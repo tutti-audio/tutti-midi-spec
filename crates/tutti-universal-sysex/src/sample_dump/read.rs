@@ -25,15 +25,16 @@ use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7};
 
 use super::{
-    Channels, DataPacket, ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Format,
-    Handshake, HandshakeKind, Header, Index, LongSampleIndex, LoopNumber, LoopRequest, LoopTarget,
-    LoopTransmission, LoopType, Message, Name, Period, Rate, SAMPLE_PACKET_BYTES, Text,
+    Channels, DataPacket, ExtendedHeader, ExtendedLoopPointTransmission, ExtendedLoopType,
+    ExtendedWordNumber, Format, Handshake, HandshakeFlag, Header, LoopNumber,
+    LoopPointTransmission, LoopPointsRequest, LoopTarget, LoopType, Message, Name, PACKET_BYTES,
+    Period, Rate, Text, WordNumber,
 };
 use tutti_ump::reserved::MaybeReserved;
 
-use crate::Checksum;
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::read::{Res, u7, u14, u21};
+use crate::universal::Checksum;
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
 fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
@@ -49,13 +50,15 @@ fn format(input: &mut &[u8]) -> Res<Format> {
     any.verify_map(Format::new).parse_next(input)
 }
 
-fn index(input: &mut &[u8]) -> Res<Index> {
-    u21.verify_map(|value| Index::new(value.get()))
+fn index(input: &mut &[u8]) -> Res<WordNumber> {
+    u21.verify_map(|value| WordNumber::new(value.get()))
         .parse_next(input)
 }
 
-fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
-    le::<5>.verify_map(LongSampleIndex::new).parse_next(input)
+fn long_index(input: &mut &[u8]) -> Res<ExtendedWordNumber> {
+    le::<5>
+        .verify_map(ExtendedWordNumber::new)
+        .parse_next(input)
 }
 
 /// A loop type: one the table defines, or the reserved byte, kept as read.
@@ -112,9 +115,9 @@ fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
 }
 
 fn handshake(input: &mut &[u8]) -> Res<Handshake> {
-    let kind = any.verify_map(HandshakeKind::new).parse_next(input)?;
+    let flag = any.verify_map(HandshakeFlag::new).parse_next(input)?;
     let packet = u7.parse_next(input)?;
-    Ok(Handshake { kind, packet })
+    Ok(Handshake { flag, packet })
 }
 
 fn text(input: &mut &[u8]) -> Res<Text> {
@@ -129,13 +132,13 @@ fn text(input: &mut &[u8]) -> Res<Text> {
     Ok(text)
 }
 
-fn extended_header(input: &mut &[u8]) -> Res<ExtendedDumpHeader> {
+fn extended_header(input: &mut &[u8]) -> Res<ExtendedHeader> {
     let (sample, format, integer, fraction) =
         (u14, format, rate_part, rate_part).parse_next(input)?;
     let (length, loop_start, loop_end) = (long_index, long_index, long_index).parse_next(input)?;
     let (loop_type, channels) =
         (extended_loop_type, any.verify_map(Channels::new)).parse_next(input)?;
-    Ok(ExtendedDumpHeader {
+    Ok(ExtendedHeader {
         sample,
         format,
         rate: Rate { integer, fraction },
@@ -153,7 +156,7 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
         0x01 => {
             let (sample, target, loop_type, start, end) =
                 (u14, target, loop_type, index, index).parse_next(input)?;
-            Message::LoopPoint(LoopTransmission {
+            Message::LoopPointTransmission(LoopPointTransmission {
                 sample,
                 target,
                 loop_type,
@@ -163,19 +166,23 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
         }
         0x02 => {
             let (sample, target) = (u14, target).parse_next(input)?;
-            Message::LoopRequest(LoopRequest { sample, target })
+            Message::LoopPointsRequest(LoopPointsRequest { sample, target })
         }
         0x03 => {
             let sample = u14.parse_next(input)?;
             let (tag, name) = (text, text).parse_next(input)?;
-            Message::Name(Name { sample, tag, name })
+            Message::Name(Name {
+                sample,
+                language_tag: tag,
+                name,
+            })
         }
         0x04 => Message::NameRequest(u14.parse_next(input)?),
         0x05 => Message::ExtendedHeader(extended_header.parse_next(input)?),
         0x06 => {
             let (sample, target, loop_type, start, end) =
                 (u14, target, extended_loop_type, long_index, long_index).parse_next(input)?;
-            Message::ExtendedLoopPoint(ExtendedLoopTransmission {
+            Message::ExtendedLoopPoint(ExtendedLoopPointTransmission {
                 sample,
                 target,
                 loop_type,
@@ -185,7 +192,7 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
         }
         0x07 => {
             let (sample, target) = (u14, target).parse_next(input)?;
-            Message::ExtendedLoopRequest(LoopRequest { sample, target })
+            Message::ExtendedLoopRequest(LoopPointsRequest { sample, target })
         }
         _ => return Ok(None),
     }))
@@ -205,12 +212,12 @@ fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<Message>> {
         any.parse_next(input)?;
     }
     Ok(match first {
-        0x01 => Parsed::unchecked(Message::Header(header.parse_next(input)?)),
+        0x01 => Parsed::unchecked(Message::DumpHeader(header.parse_next(input)?)),
         0x02 => {
             let (packet, checksum) = packet.parse_next(input)?;
-            Parsed::checked(Message::Packet(packet), Checksum::Xor(checksum))
+            Parsed::checked(Message::DataPacket(packet), Checksum::Xor(checksum))
         }
-        0x03 => Parsed::unchecked(Message::Request(u14.parse_next(input)?)),
+        0x03 => Parsed::unchecked(Message::DumpRequest(u14.parse_next(input)?)),
         _ => Parsed::unchecked(Message::Handshake(handshake.parse_next(input)?)),
     })
 }
@@ -226,4 +233,4 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     .parse_next(input)
 }
 
-const _: () = assert!(SAMPLE_PACKET_BYTES == 120);
+const _: () = assert!(PACKET_BYTES == 120);

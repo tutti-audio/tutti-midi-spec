@@ -5,8 +5,8 @@ use crate::machine_control::mtc;
 use tutti_midi1::U7;
 
 use super::field::{EventFlags, Segment};
-use super::values::{Fragment, Name, Position, Selection, Slot, Speed, Step};
-use super::{InfoField, Sequence};
+use super::values::{Fragment, InformationFieldName, Position, Selection, Slot, Speed, Step};
+use super::{InformationField, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 
 /// MASKED WRITE (`41`, RP-013 p.26): changes some bits of one byte of a bitmap
@@ -14,7 +14,7 @@ use crate::device_id::{DeviceId, Recipient};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MaskedWrite {
     /// The mask-writeable field.
-    pub field: Name,
+    pub field: InformationFieldName,
     /// The byte of the bitmap, 0 being the first after the count.
     pub byte: U7,
     /// A one marks a bit to change.
@@ -27,16 +27,16 @@ pub struct MaskedWrite {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Update {
     /// `00`: send the fields now, and again whenever they change.
-    Begin(Sequence<Name>),
+    Begin(Sequence<InformationFieldName>),
     /// `01`: stop sending them; a `7F` anywhere in the list stops every update.
-    End(Sequence<Name>),
+    End(Sequence<InformationFieldName>),
 }
 
 /// LOCATE (`44`, RP-013 pp.28 and 29).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Locate {
     /// `00`: to the time in a general purpose register, `08` to `0F`.
-    Field(Name),
+    Field(InformationFieldName),
     /// `01`: to the time given, which carries subframes.
     Target(Position),
 }
@@ -55,20 +55,20 @@ pub enum SystemMaster {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Arithmetic {
     /// Where the result goes.
-    pub destination: Name,
+    pub destination: InformationFieldName,
     /// The first source.
-    pub first: Name,
+    pub first: InformationFieldName,
     /// The second source.
-    pub second: Name,
+    pub second: InformationFieldName,
 }
 
 /// MOVE (`4C`, RP-013 p.32): copies one time code field to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Move {
     /// Where it goes.
-    pub destination: Name,
+    pub destination: InformationFieldName,
     /// Where it comes from.
-    pub source: Name,
+    pub source: InformationFieldName,
 }
 
 /// PROCEDURE (`50`, RP-013 pp.34 and 35).
@@ -100,9 +100,9 @@ pub enum Event {
         flags: EventFlags,
         /// The stream: `01` selected time code, `02` selected master code, `06`
         /// generator time code, `07` MIDI time code input.
-        trigger_source: Name,
+        trigger_source: InformationFieldName,
         /// The register holding the trigger time, `08` to `0F`.
-        time: Name,
+        time: InformationFieldName,
         /// The one command it runs.
         command: Sequence<Command>,
     },
@@ -139,7 +139,7 @@ pub enum Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReservedCommand {
     /// Its code.
-    pub name: Name,
+    pub name: InformationFieldName,
     /// Its data, without the count byte.
     pub data: Fragment,
 }
@@ -174,11 +174,11 @@ pub enum Command {
     /// `0D`.
     MmcReset,
     /// `40`: load the fields.
-    Write(Sequence<InfoField>),
+    Write(Sequence<InformationField>),
     /// `41`.
     MaskedWrite(MaskedWrite),
     /// `42`: send these fields.
-    Read(Sequence<Name>),
+    Read(Sequence<InformationFieldName>),
     /// `43`.
     Update(Update),
     /// `44`.
@@ -196,7 +196,7 @@ pub enum Command {
     /// `4A`.
     GeneratorCommand(generator::Action),
     /// `4B`: MIDI TIME CODE COMMAND.
-    MtcCommand(mtc::Action),
+    MidiTimeCodeCommand(mtc::Action),
     /// `4C`.
     Move(Move),
     /// `4D`.
@@ -204,7 +204,7 @@ pub enum Command {
     /// `4E`.
     Subtract(Arithmetic),
     /// `4F`: convert the field to drop frame.
-    DropFrameAdjust(Name),
+    DropFrameAdjust(InformationFieldName),
     /// `50`.
     Procedure(Procedure),
     /// `51`.

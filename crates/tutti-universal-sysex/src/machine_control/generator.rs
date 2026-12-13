@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use super::CommandSuccess;
-use super::values::Name;
+use super::values::InformationFieldName;
 use crate::bits::Bits;
 
 /// The action of GENERATOR COMMAND (`4A`, RP-013 p.31) and the command
@@ -90,7 +90,7 @@ pub struct SetUp {
     pub jam: JamReference,
     /// The source of copy or jam: `01` selected time code, `02` selected
     /// master code, `7F` as defined locally.
-    pub source: Name,
+    pub source: InformationFieldName,
     /// What a vanished source does to the generator.
     pub mode: JamMode,
 }

@@ -14,7 +14,7 @@ impl universal::Payload {
         self.put_all([0x07]);
         match message {
             Message::Header(header) => self.put_file_header(header),
-            Message::Packet(packet) => self.put_file_packet(packet),
+            Message::DataPacket(packet) => self.put_file_packet(packet),
             Message::Request(request) => self.put_file_request(request),
         }
     }

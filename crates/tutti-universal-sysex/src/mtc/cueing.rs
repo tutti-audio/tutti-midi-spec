@@ -3,8 +3,8 @@
 //! sub-ID#1 `04` ([`SetUp`], with the time of the event), and their Real Time counterparts,
 //! sub-ID#1 `05` ([`Message`], without a time: "as soon as you receive this").
 //!
-//! [`read()`](fn@crate::read) turns each into [`MtcSetUp`](crate::NonRealTime::MtcSetUp)
-//! or [`MtcCueing`](crate::RealTime::MtcCueing), and
+//! [`read()`](fn@crate::read) turns each into [`MidiTimeCode`](crate::universal::NonRealTime::MidiTimeCode)
+//! or [`MidiCueing`](crate::universal::RealTime::MidiCueing), and
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # The event
@@ -23,8 +23,8 @@
 //! # Additional information
 //!
 //! Additional information is "a nibblized MIDI data stream, LS nibble first" (an event name:
-//! nibblized ASCII): one byte `0000nnnn` a nibble. [`CueInfo`] holds the nibbles, at most
-//! [`MTC_MAX_INFO_NIBBLES`]. The specification sets no limit; this crate sets it.
+//! nibblized ASCII): one byte `0000nnnn` a nibble. [`AdditionalInformation`] holds the nibbles, at most
+//! [`MAX_ADDITIONAL_INFORMATION_NIBBLES`]. The specification sets no limit; this crate sets it.
 
 mod read;
 mod write;
@@ -43,21 +43,21 @@ pub(crate) use read::{parse_cueing, parse_set_up};
 /// The most nibbles of additional information the crate holds: 128, sixty-four bytes. The MTC
 /// text sets no maximum; a message with more is
 /// [`Read::Malformed`](crate::universal::Read::Malformed).
-pub const MTC_MAX_INFO_NIBBLES: usize = 128;
+pub const MAX_ADDITIONAL_INFORMATION_NIBBLES: usize = 128;
 
 /// The additional information of an event: a nibblized stream, least significant nibble
 /// first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CueInfo(InlineList<U4, MTC_MAX_INFO_NIBBLES>);
+pub struct AdditionalInformation(InlineList<U4, MAX_ADDITIONAL_INFORMATION_NIBBLES>);
 
-impl CueInfo {
+impl AdditionalInformation {
     /// No information.
     #[must_use]
     pub fn empty() -> Self {
         Self(InlineList::with_filler(U4::MIN))
     }
 
-    /// The information of these nibbles; `None` for more than [`MTC_MAX_INFO_NIBBLES`].
+    /// The information of these nibbles; `None` for more than [`MAX_ADDITIONAL_INFORMATION_NIBBLES`].
     #[must_use]
     pub fn from_nibbles(nibbles: &[U4]) -> Option<Self> {
         InlineList::from_slice_with(U4::MIN, nibbles).map(Self)
@@ -65,7 +65,7 @@ impl CueInfo {
 
     /// The information that carries `data`, each byte as its low nibble and then its high one
     /// (the MIDI Note On `91 46 7F` is `01 09 06 04 0F 07`); `None` for more than
-    /// [`MTC_MAX_INFO_NIBBLES`] / 2 bytes.
+    /// [`MAX_ADDITIONAL_INFORMATION_NIBBLES`] / 2 bytes.
     #[must_use]
     pub fn from_data(data: &[u8]) -> Option<Self> {
         let mut list = InlineList::with_filler(U4::MIN);
@@ -124,11 +124,11 @@ pub enum Special {
 
 /// The time of a Set-Up message: `hr mn sc fr ff`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CueTime {
+pub struct SetUpTime {
     /// The labels and the frame rate.
     pub time_code: TimeCode,
     /// The fractional frame, `ff`, in hundredths of a frame.
-    pub subframes: machine_control::Subframes,
+    pub fractional_frames: machine_control::Subframes,
 }
 
 /// An event a Set-Up or a Real Time cueing message states: its type, its number and its
@@ -144,20 +144,20 @@ pub enum Event {
     /// `06` Event Stop.
     EventStop(U14),
     /// `07` Event Start with additional information.
-    EventStartWithInfo(U14, CueInfo),
+    EventStartWithAdditionalInformation(U14, AdditionalInformation),
     /// `08` Event Stop with additional information.
-    EventStopWithInfo(U14, CueInfo),
+    EventStopWithAdditionalInformation(U14, AdditionalInformation),
     /// `0B` Cue Point: an individual event occurrence, a "hit" point.
     CuePoint(U14),
     /// `0C` Cue Point with additional information.
-    CuePointWithInfo(U14, CueInfo),
+    CuePointWithAdditionalInformation(U14, AdditionalInformation),
     /// `0E` Event Name in additional information: nibblized ASCII naming the event number.
-    EventName(U14, CueInfo),
+    EventName(U14, AdditionalInformation),
 }
 
 /// What a Non-Real Time Set-Up message asks (sub-ID#2 `00` to `0E`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Action {
+pub enum SetUpType {
     /// `00` Special: the event number is `sl 00`, the [`Special`] code.
     Special(Special),
     /// An event of either form.
@@ -178,9 +178,9 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetUp {
     /// The SMPTE/MIDI Time Code time at which the event is to occur.
-    pub time: CueTime,
+    pub time: SetUpTime,
     /// What it asks.
-    pub action: Action,
+    pub action: SetUpType,
 }
 
 /// A Real Time MTC Cueing message (`05`): an event "as soon as you receive this".

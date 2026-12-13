@@ -2,16 +2,13 @@
 //! <data> F7`, its cue and time data, and the two-phase commit messages.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
-use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::show_control;
-use tutti_universal_sysex::show_control::SHOW_CUE_MAX_BYTES;
+use tutti_universal_sysex::show_control::MAX_CUE_BYTES;
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::{
-    Addressed, BadChecksum, Checksum, DeviceId, Recipient, Universal, read,
-};
+use tutti_universal_sysex::universal::{BadChecksum, Checksum, MalformedError, RealTime};
+use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
 
 use tutti_midi1::{U7, U14};
 
@@ -22,17 +19,17 @@ fn parse(bytes: &[u8]) -> universal::Read {
 fn message(bytes: &[u8]) -> (Recipient, show_control::Message) {
     match parse(bytes) {
         universal::Read::Universal(Addressed {
-            destination,
+            device_id,
             message: Universal::RealTime(RealTime::ShowControl(message)),
-        }) => (destination, message),
+        }) => (device_id, message),
         other => panic!("{other:02X?}"),
     }
 }
 
-/// The payload bytes of a message to `destination`, framed with `F0` and `F7`.
-fn framed(destination: Recipient, message: show_control::Message) -> Vec<u8> {
+/// The payload bytes of a message to `device_id`, framed with `F0` and `F7`.
+fn framed(device_id: Recipient, message: show_control::Message) -> Vec<u8> {
     let payload = Addressed {
-        destination,
+        device_id,
         message: Universal::RealTime(RealTime::ShowControl(message)),
     }
     .payload();
@@ -55,7 +52,7 @@ fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 }
 
 /// 01:02:03:04.50 at 30 frames: `hr` is `0tthhhhh` with `tt` 11 (MSC section 3.2.1).
-fn time() -> show_control::Time {
+fn time() -> show_control::StandardTimeSpecification {
     let label = machine_control::TimeLabel::new(
         mtc::TimeCode::new(
             mtc::Rate::Fps30,
@@ -68,7 +65,7 @@ fn time() -> show_control::Time {
         )
         .unwrap(),
     );
-    show_control::Time::new(machine_control::StandardTimeCode {
+    show_control::StandardTimeSpecification::new(machine_control::StandardTimeCode {
         label,
         tail: machine_control::TimeTail::Subframes(machine_control::Subframes::new(50).unwrap()),
     })
@@ -87,8 +84,8 @@ fn a_cue_is_number_list_and_path_as_ascii_with_null_delimiters() {
         0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01, 0x32, 0x33, 0x35, 0x2E, 0x36, 0x00, 0x33, 0x36, 0x2E,
         0x36, 0x00, 0x35, 0x39, 0xF7,
     ];
-    let (destination, heard) = message(&bytes);
-    assert_eq!(destination, Recipient::AllCall);
+    let (device_id, heard) = message(&bytes);
+    assert_eq!(device_id, Recipient::AllCall);
     assert_eq!(heard.format(), show_control::CommandFormat::Lighting);
     let expected = cue("235.6")
         .with_list("36.6")
@@ -96,7 +93,7 @@ fn a_cue_is_number_list_and_path_as_ascii_with_null_delimiters() {
         .with_path("59")
         .unwrap();
     assert_eq!(heard.command(), show_control::Command::Go(Some(expected)));
-    assert_eq!(framed(destination, heard), bytes);
+    assert_eq!(framed(device_id, heard), bytes);
     // `<Q_number> F7` and `<Q_number> 00 <Q_list> F7` are the two short forms.
     let (_, number_only) = message(&[0xF0, 0x7F, 0x01, 0x02, 0x01, 0x01, 0x31, 0x32, 0xF7]);
     assert_eq!(
@@ -164,7 +161,7 @@ fn a_cue_that_breaks_the_field_rules_is_malformed() {
             matches!(
                 parse(bytes),
                 universal::Read::Malformed {
-                    destination: Recipient::AllCall,
+                    device_id: Recipient::AllCall,
                     ..
                 }
             ),
@@ -239,8 +236,8 @@ fn the_command_formats_are_the_index_list() {
         (0x45, ShutterControls),
         (0x50, ProcessControl),
         (0x51, HydraulicOil),
-        (0x52, Water),
-        (0x53, CarbonDioxide),
+        (0x52, H2o),
+        (0x53, Co2),
         (0x54, CompressedAir),
         (0x55, NaturalGas),
         (0x56, Fog),
@@ -286,14 +283,14 @@ fn reserved_and_undefined_codes_are_unrecognized() {
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0xF7]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -306,8 +303,8 @@ fn reserved_and_undefined_codes_are_unrecognized() {
 #[test]
 fn the_all_types_reset_to_all_call_is_one_message() {
     let bytes = [0xF0, 0x7F, 0x7F, 0x02, 0x7F, 0x0A, 0xF7];
-    let (destination, heard) = message(&bytes);
-    assert_eq!(destination, Recipient::AllCall);
+    let (device_id, heard) = message(&bytes);
+    assert_eq!(device_id, Recipient::AllCall);
     assert_eq!(
         heard,
         show_control::Message::new(
@@ -316,7 +313,7 @@ fn the_all_types_reset_to_all_call_is_one_message() {
         )
         .unwrap()
     );
-    assert_eq!(framed(destination, heard), bytes);
+    assert_eq!(framed(device_id, heard), bytes);
     let (group, _) = message(&[0xF0, 0x7F, 0x70, 0x02, 0x01, 0x01, 0xF7]);
     assert_eq!(group, Recipient::Device(DeviceId::new(0x70).unwrap()));
 }
@@ -453,15 +450,15 @@ fn the_general_and_sound_commands_carry_their_data() {
     ];
     for (code, data, command) in cases {
         let bytes = framed_message(code, &data);
-        let (destination, heard) = message(&bytes);
+        let (device_id, heard) = message(&bytes);
         assert_eq!(heard.command(), command, "{code:02X}");
-        assert_eq!(framed(destination, heard), bytes, "{code:02X}");
+        assert_eq!(framed(device_id, heard), bytes, "{code:02X}");
     }
     // OPEN_CUE_LIST requires its list (section 5).
     assert_eq!(
         parse(&framed_message(0x1B, &[])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -469,7 +466,7 @@ fn the_general_and_sound_commands_carry_their_data() {
     assert_eq!(
         parse(&framed_message(0x06, &[0, 4, 0x7F, 1, 0x61])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -554,7 +551,7 @@ fn the_standard_time_has_flags_subframes_and_status() {
         assert_eq!(
             parse(&bad),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "{bad:02X?}"
@@ -569,34 +566,46 @@ fn the_standard_time_has_flags_subframes_and_status() {
 #[test]
 fn a_status_code_is_s1_times_four_plus_s2_times_512() {
     let cases = [
-        (show_control::Status::UNKNOWN, 0x0000, [0x00, 0x00]),
-        (show_control::Status::CHECKSUM_ERROR, 0x8000, [0x00, 0x40]),
-        (show_control::Status::COMPLETING, 0x8004, [0x01, 0x40]),
-        (show_control::Status::TIMEOUT, 0x8020, [0x08, 0x40]),
-        (show_control::Status::NOT_STANDING_BY, 0x8024, [0x09, 0x40]),
+        (show_control::StatusCode::UNKNOWN, 0x0000, [0x00, 0x00]),
         (
-            show_control::Status::DEADMAN_INTERLOCK_NOT_ESTABLISHED,
+            show_control::StatusCode::CHECKSUM_ERROR,
+            0x8000,
+            [0x00, 0x40],
+        ),
+        (show_control::StatusCode::COMPLETING, 0x8004, [0x01, 0x40]),
+        (show_control::StatusCode::TIMEOUT, 0x8020, [0x08, 0x40]),
+        (
+            show_control::StatusCode::NOT_STANDING_BY,
+            0x8024,
+            [0x09, 0x40],
+        ),
+        (
+            show_control::StatusCode::DEADMAN_INTERLOCK_NOT_ESTABLISHED,
             0x8040,
             [0x10, 0x40],
         ),
         (
-            show_control::Status::TOO_MANY_CUES_ACTIVE,
+            show_control::StatusCode::TOO_MANY_CUES_ACTIVE,
             0x805C,
             [0x17, 0x40],
         ),
-        (show_control::Status::READING_NEW_CUES, 0x80B0, [0x2C, 0x40]),
+        (
+            show_control::StatusCode::READING_NEW_CUES,
+            0x80B0,
+            [0x2C, 0x40],
+        ),
     ];
     for (status, code, bytes) in cases {
         assert_eq!(status.get(), code);
         assert_eq!(status.to_bytes().map(|b| b.get()), bytes);
         let [s1, s2] = u7s(bytes);
-        assert_eq!(show_control::Status::from_bytes(s1, s2), status);
+        assert_eq!(show_control::StatusCode::from_bytes(s1, s2), status);
     }
     // A command_format dependent code: `10 04` is a data pair `01 08`.
     let [s1, s2] = u7s([0x01, 0x08]);
-    assert_eq!(show_control::Status::from_bytes(s1, s2).get(), 0x1004);
-    assert!(show_control::Status::new(0x8002).is_none());
-    assert!(show_control::Status::new(0xFFFC).is_some());
+    assert_eq!(show_control::StatusCode::from_bytes(s1, s2).get(), 0x1004);
+    assert!(show_control::StatusCode::new(0x8002).is_none());
+    assert!(show_control::StatusCode::new(0xFFFC).is_some());
 }
 
 /// MSC section 5, 20 to 26: the two-phase commit messages carry `cc cc` (the checksum, which the writer
@@ -673,7 +682,7 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
             0x25,
             vec![0x00, 0x00, 0x01, 0x40, 0x07, 0x00],
             show_control::Command::Cancelled {
-                status: show_control::Status::COMPLETING,
+                status: show_control::StatusCode::COMPLETING,
                 sequence,
             },
         ),
@@ -681,30 +690,30 @@ fn the_two_phase_commit_messages_carry_checksum_sequence_and_status() {
             0x26,
             vec![0x00, 0x00, 0x10, 0x40, 0x07, 0x00],
             show_control::Command::Abort {
-                status: show_control::Status::DEADMAN_INTERLOCK_NOT_ESTABLISHED,
+                status: show_control::StatusCode::DEADMAN_INTERLOCK_NOT_ESTABLISHED,
                 sequence,
             },
         ),
     ];
     for (code, data, command) in cases {
         let bytes = framed_message(code, &data);
-        let (destination, heard) = message(&bytes);
+        let (device_id, heard) = message(&bytes);
         assert_eq!(heard.format(), show_control::CommandFormat::Turntables);
         assert_eq!(heard.command(), command, "{code:02X}");
-        assert_eq!(framed(destination, heard), bytes, "{code:02X}");
+        assert_eq!(framed(device_id, heard), bytes, "{code:02X}");
     }
     // STANDBY requires a cue number; ABORT has nothing after its sequence number.
     assert_eq!(
         parse(&framed_message(0x20, &[0x00, 0x00, 7, 0, 0, 0, 0, 0])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&framed_message(0x26, &[0x00, 0x00, 0x10, 0x40, 7, 0, 0])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::TrailingBytes,
         }
     );
@@ -855,14 +864,14 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
         // One more byte is 129. A command with data before its cue refuses the message,
         // naming its length; a GO's cue is already the longest a cue holds, so the cue itself
         // is refused.
-        if room < SHOW_CUE_MAX_BYTES {
+        if room < MAX_CUE_BYTES {
             assert_eq!(
                 show_control::Message::new(show_control::CommandFormat::Sound, build(room + 1)),
                 Err(show_control::Error::TooLong { length: 129 }),
                 "{name}"
             );
         } else {
-            assert_eq!(room, SHOW_CUE_MAX_BYTES, "{name}");
+            assert_eq!(room, MAX_CUE_BYTES, "{name}");
             assert_eq!(
                 show_control::Cue::new(&digits(room + 1)),
                 Err(show_control::CueError::TooLong)
@@ -870,10 +879,10 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
         }
     }
     // A cue or a field alone holds up to what the longest command can: a GO's.
-    assert_eq!(SHOW_CUE_MAX_BYTES, 121);
-    assert!(show_control::Cue::new(&digits(SHOW_CUE_MAX_BYTES)).is_ok());
+    assert_eq!(MAX_CUE_BYTES, 121);
+    assert!(show_control::Cue::new(&digits(MAX_CUE_BYTES)).is_ok());
     assert_eq!(
-        show_control::Cue::new(&digits(SHOW_CUE_MAX_BYTES + 1)),
+        show_control::Cue::new(&digits(MAX_CUE_BYTES + 1)),
         Err(show_control::CueError::TooLong)
     );
     // Delimiters count: 60 + `00` + 61 is 122 bytes with them, and one digit less fits.
@@ -884,7 +893,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     );
     // A message read is held to the same limit: 121 bytes of cue in a GO is read, 122 is not.
     let mut go = vec![0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01];
-    go.extend(std::iter::repeat_n(0x37, SHOW_CUE_MAX_BYTES));
+    go.extend(std::iter::repeat_n(0x37, MAX_CUE_BYTES));
     go.push(0xF7);
     assert_eq!(go.len(), 128);
     assert!(matches!(parse(&go), universal::Read::Universal(_)));
@@ -893,7 +902,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     assert_eq!(
         parse(&go),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -909,7 +918,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     assert_eq!(
         parse(&standby),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -961,12 +970,12 @@ fn a_standby_checksum_is_the_spec_sum_of_two_byte_values() {
         },
     )
     .unwrap();
-    let destination = Recipient::Device(DeviceId::new(5).unwrap());
+    let device_id = Recipient::Device(DeviceId::new(5).unwrap());
     let expected = [
         0xF0, 0x7F, 0x05, 0x02, 0x7F, 0x20, 0x69, 0x44, 0x34, 0x24, 0, 0, 0, 0, 0x31, 0xF7,
     ];
-    assert_eq!(framed(destination, message), expected);
-    assert_eq!(message_of_to(&expected), (destination, message));
+    assert_eq!(framed(device_id, message), expected);
+    assert_eq!(message_of_to(&expected), (device_id, message));
     // The test's own arithmetic is the same.
     assert_eq!(
         msc_checksum(5, &expected[4..expected.len() - 1]),
@@ -983,14 +992,14 @@ fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
     let good = [
         0xF0, 0x7F, 0x05, 0x02, 0x7F, 0x20, 0x69, 0x44, 0x34, 0x24, 0, 0, 0, 0, 0x31, 0xF7,
     ];
-    let destination = Recipient::Device(DeviceId::new(5).unwrap());
+    let device_id = Recipient::Device(DeviceId::new(5).unwrap());
     // Every other byte of the message, changed to another value that still parses, is a mismatch:
     // a data byte, the cue, the sequence number, the command format, and the device.
     for (at, changed) in [(8, 0x35), (10, 0x01), (14, 0x32), (4, 0x01), (2, 0x06)] {
         let mut bytes = good;
         bytes[at] = changed;
         let universal::Read::BadChecksum(BadChecksum {
-            destination: heard,
+            device_id: heard,
             expected,
             found,
         }) = parse(&bytes)
@@ -1014,7 +1023,7 @@ fn a_corrupted_two_phase_message_reads_as_a_bad_checksum() {
     let mut bytes = good;
     bytes[6] = 0x6A;
     assert!(matches!(parse(&bytes), universal::Read::BadChecksum(_)));
-    assert_eq!(destination, Recipient::Device(DeviceId::new(5).unwrap()));
+    assert_eq!(device_id, Recipient::Device(DeviceId::new(5).unwrap()));
     // A message that is not a two-phase one has no checksum to fail: GO with any bytes.
     assert!(matches!(
         parse(&[0xF0, 0x7F, 0x05, 0x02, 0x7F, 0x01, 0x31, 0xF7]),
@@ -1087,7 +1096,7 @@ mod properties {
         digits(60).prop_map(|text| show_control::CueField::new(&text).unwrap())
     }
 
-    fn time_strategy() -> impl Strategy<Value = show_control::Time> {
+    fn time_strategy() -> impl Strategy<Value = show_control::StandardTimeSpecification> {
         (
             prop::sample::select(mtc::Rate::ALL.to_vec()),
             (0u8..24, 0u8..60, 0u8..60, 0u8..24),
@@ -1127,7 +1136,11 @@ mod properties {
                 } else {
                     machine_control::Sign::Positive
                 });
-                show_control::Time::new(machine_control::StandardTimeCode { label, tail }).unwrap()
+                show_control::StandardTimeSpecification::new(machine_control::StandardTimeCode {
+                    label,
+                    tail,
+                })
+                .unwrap()
             })
     }
 
@@ -1177,7 +1190,7 @@ mod properties {
             ((0u8..128, 0u8..128), u14s()).prop_map(|((s1, s2), sequence)| {
                 let [s1, s2] = u7s([s1, s2]);
                 show_control::Command::Abort {
-                    status: show_control::Status::from_bytes(s1, s2),
+                    status: show_control::StatusCode::from_bytes(s1, s2),
                     sequence,
                 }
             }),
@@ -1201,12 +1214,12 @@ mod properties {
         /// Spec: m1/p.34#6
         #[test]
         fn a_written_message_reads_back(format in format(), command in command(), device in 0u8..128) {
-            let destination = Recipient::from(U7::new(device).unwrap());
+            let device_id = Recipient::from(U7::new(device).unwrap());
             let message = show_control::Message::new(format, command).unwrap();
-            let bytes = framed(destination, message);
+            let bytes = framed(device_id, message);
             prop_assert!(bytes.len() <= 128);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
-                destination,
+                device_id,
                 message: Universal::RealTime(RealTime::ShowControl(message)),
             }));
         }

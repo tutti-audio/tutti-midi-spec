@@ -3,11 +3,11 @@
 //! commit messages the pair exchange.
 //!
 //! [`read()`](fn@crate::read) turns `F0 7F <device_ID> 02 <command_format> <command> <data>
-//! F7` into [`ShowControl`](crate::RealTime::ShowControl) of a [`Message`]:
+//! F7` into [`ShowControl`](crate::universal::RealTime::ShowControl) of a [`Message`]:
 //! the [`CommandFormat`] (section 4.1) and a [`Command`] (sections 4.3 to 4.5 and
 //! 5), each with its data as typed values: a [`Cue`] for `<Q_number> 00 <Q_list> 00
-//! <Q_path>` (section 3.1), a [`Time`] for the Standard Time Specification (section
-//! 3.2.1), a [`Status`] for a two-phase commit status code (section 6.7).
+//! <Q_path>` (section 3.1), a [`StandardTimeSpecification`] for the Standard Time Specification (section
+//! 3.2.1), a [`StatusCode`] for a two-phase commit status code (section 6.7).
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # Bounds
@@ -16,11 +16,11 @@
 //! "The total number of bytes in a Show Control message should not exceed 128"; section 3.1:
 //! the cue data "must not cause the total length of the MIDI Show Control message to exceed
 //! 128 bytes"). The limit is the message's, not a field's, so what a cue may hold depends on
-//! the command that carries it: a GO holds a cue of [`SHOW_CUE_MAX_BYTES`] bytes, a STANDING_BY
+//! the command that carries it: a GO holds a cue of [`MAX_CUE_BYTES`] bytes, a STANDING_BY
 //! 112. [`Message::new`] refuses a message past the limit with
 //! [`Error::TooLong`], so every [`Message`] is writable; a message read is
 //! within it, or is [`Read::Malformed`](crate::universal::Read::Malformed). A cue or a
-//! field alone is held in room for the longest a command can take, [`SHOW_CUE_MAX_BYTES`].
+//! field alone is held in room for the longest a command can take, [`MAX_CUE_BYTES`].
 //!
 //! # The two-phase commit checksum
 //!
@@ -33,8 +33,8 @@
 //! does not say which byte of a pair is the high one for the sum; this crate takes the
 //! checksum's own order. A message whose checksum does not hold is
 //! [`Read::BadChecksum`](crate::universal::Read::BadChecksum) with a
-//! [`TwoPhase`](crate::Checksum::TwoPhase) of each, and a receiver answers it with an
-//! ABORT of status [`Status::CHECKSUM_ERROR`].
+//! [`TwoPhase`](crate::universal::Checksum::TwoPhase) of each, and a receiver answers it with an
+//! ABORT of status [`StatusCode::CHECKSUM_ERROR`].
 //!
 //! # What is not read
 //!
@@ -56,13 +56,13 @@ pub(crate) use read::parse;
 
 /// The most bytes between `F0` and `F7` of a Show Control message: 128 less the two
 /// delimiters (MSC section 2.1 note 2).
-pub const SHOW_CONTROL_MAX_PAYLOAD: usize = 126;
+pub const MAX_PAYLOAD: usize = 126;
 
 /// The most bytes of a [`Cue`] or [`CueField`] on the wire, delimiters included: the
-/// 121 data bytes a command may hold ([`SHOW_CONTROL_MAX_PAYLOAD`] less `7F <device_ID> 02
+/// 121 data bytes a command may hold ([`MAX_PAYLOAD`] less `7F <device_ID> 02
 /// <command_format> <command>`), which a GO with no other data takes whole. A command with
 /// data of its own before the cue holds a shorter one ([`Message::new`]).
-pub const SHOW_CUE_MAX_BYTES: usize = SHOW_CONTROL_MAX_PAYLOAD - 5;
+pub const MAX_CUE_BYTES: usize = MAX_PAYLOAD - 5;
 
 /// The bytes of a Standard Time Specification.
 const TIME_BYTES: usize = 5;
@@ -207,10 +207,10 @@ pub enum CommandFormat {
     HydraulicOil,
     /// `52`: H2O.
     #[wire(0x52)]
-    Water,
+    H2o,
     /// `53`: CO2.
     #[wire(0x53)]
-    CarbonDioxide,
+    Co2,
     /// `54`: Compressed Air.
     #[wire(0x54)]
     CompressedAir,
@@ -256,8 +256,8 @@ pub enum CueError {
     /// A byte that is no ASCII digit `0` to `9` (`30` to `39`) and no decimal point (`2E`).
     #[error("a cue number, list or path holds ASCII digits and decimal points only")]
     NotNumber,
-    /// More than [`SHOW_CUE_MAX_BYTES`] bytes with the delimiters.
-    #[error("a cue is at most {SHOW_CUE_MAX_BYTES} bytes with its delimiters")]
+    /// More than [`MAX_CUE_BYTES`] bytes with the delimiters.
+    #[error("a cue is at most {MAX_CUE_BYTES} bytes with its delimiters")]
     TooLong,
     /// A path without a list: the list is required if the path is sent (section 3.1).
     #[error("a cue path is sent with a cue list")]
@@ -268,11 +268,11 @@ pub enum CueError {
 /// decimal point `.` delineating subsections, at least one character (MSC section 3.1).
 /// Two decimal points together are accepted, as the specification asks receivers to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CueField(InlineList<u8, SHOW_CUE_MAX_BYTES>);
+pub struct CueField(InlineList<u8, MAX_CUE_BYTES>);
 
 impl CueField {
     /// The field `text`, refused when empty, not made of digits and decimal points, or longer
-    /// than [`SHOW_CUE_MAX_BYTES`].
+    /// than [`MAX_CUE_BYTES`].
     ///
     /// # Errors
     ///
@@ -310,7 +310,7 @@ impl CueField {
 
 /// A cue as the data of a command: `<Q_number> 00 <Q_list> 00 <Q_path>` (MSC section 3.1).
 /// The number is required; the list is optional, and the path is optional and only with a
-/// list. A cue is at most [`SHOW_CUE_MAX_BYTES`] bytes with its delimiters, and fewer in a
+/// list. A cue is at most [`MAX_CUE_BYTES`] bytes with its delimiters, and fewer in a
 /// command with data before it ([`Message::new`]).
 ///
 /// ```
@@ -389,7 +389,7 @@ impl Cue {
     }
 
     fn checked(cue: Self) -> Result<Self, CueError> {
-        if cue.wire_len() > SHOW_CUE_MAX_BYTES {
+        if cue.wire_len() > MAX_CUE_BYTES {
             return Err(CueError::TooLong);
         }
         Ok(cue)
@@ -427,9 +427,9 @@ impl Cue {
 /// It is an [`machine_control::StandardTimeCode`]: the labels, the frame rate as the two-bit code, the colour
 /// frame bit, the sign and the subframes or the [status](machine_control::CodeStatus).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Time(machine_control::StandardTimeCode);
+pub struct StandardTimeSpecification(machine_control::StandardTimeCode);
 
-impl Time {
+impl StandardTimeSpecification {
     /// The time `code`, or `None` for a blank label or a status with the "no time code" bit
     /// (`n`), which are Machine Control's and reserved here.
     #[must_use]
@@ -466,18 +466,18 @@ impl Time {
 /// it and `0004` to `0FFC` on the manufacturer too; the constants are the standard ones.
 ///
 /// ```
-/// use tutti_universal_sysex::show_control::Status;
+/// use tutti_universal_sysex::show_control::StatusCode;
 ///
 /// // 80 24, "not standing by", is sent as `09 40`.
-/// let bytes = Status::NOT_STANDING_BY.to_bytes();
+/// let bytes = StatusCode::NOT_STANDING_BY.to_bytes();
 /// assert_eq!(bytes.map(|b| b.get()), [0x09, 0x40]);
-/// assert_eq!(Status::from_bytes(bytes[0], bytes[1]), Status::NOT_STANDING_BY);
+/// assert_eq!(StatusCode::from_bytes(bytes[0], bytes[1]), StatusCode::NOT_STANDING_BY);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a status code (a multiple of 4)", valid = |raw| raw & 3 == 0))]
-pub struct Status(u16);
+pub struct StatusCode(u16);
 
-impl Status {
+impl StatusCode {
     /// `00 00`: unknown or undefined error (ABORT).
     pub const UNKNOWN: Self = Self(0x0000);
     /// `80 04`: completing (CANCELLED).
@@ -609,7 +609,7 @@ pub enum Command {
     /// `04` TIMED_GO: a transition of the given time (with subframes, type `{ff}`) to a cue.
     TimedGo {
         /// The transition time.
-        time: Time,
+        time: StandardTimeSpecification,
         /// The cue; none is the next one.
         cue: Option<Cue>,
     },
@@ -622,7 +622,7 @@ pub enum Command {
         /// The generic control value (LSB first on the wire).
         value: U14,
         /// The time to reach the value.
-        time: Option<Time>,
+        time: Option<StandardTimeSpecification>,
     },
     /// `07` FIRE: triggers the macro with this number.
     Fire(U7),
@@ -653,7 +653,7 @@ pub enum Command {
     /// `18` SET_CLOCK: sets the clock to a time; the list, if sent.
     SetClock {
         /// The time.
-        time: Time,
+        time: StandardTimeSpecification,
         /// The cue list.
         list: Option<CueField>,
     },
@@ -683,7 +683,7 @@ pub enum Command {
         /// The sequence number of the STANDBY it answers.
         sequence: U14,
         /// The most time the cue takes to execute.
-        max_time: Time,
+        max_time: StandardTimeSpecification,
         /// The cue, optionally.
         cue: Option<Cue>,
     },
@@ -713,14 +713,14 @@ pub enum Command {
     /// `25` CANCELLED (device to controller): the CANCEL was honored.
     Cancelled {
         /// What became of the cue.
-        status: Status,
+        status: StatusCode,
         /// The sequence number of the CANCEL it answers.
         sequence: U14,
     },
     /// `26` ABORT (device to controller): a STANDBY, GO_2PC or CANCEL failed.
     Abort {
         /// Why.
-        status: Status,
+        status: StatusCode,
         /// The sequence number of the message that failed.
         sequence: U14,
     },
@@ -771,7 +771,7 @@ impl Message {
     /// `F7`: a cue that fits a GO may not fit a STANDBY, which holds eight bytes before it.
     pub fn new(format: CommandFormat, command: Command) -> Result<Self, Error> {
         let length = Self::FRAMING_BYTES + command.data_len();
-        if length > SHOW_CONTROL_MAX_PAYLOAD + 2 {
+        if length > MAX_PAYLOAD + 2 {
             return Err(Error::TooLong { length });
         }
         Ok(Self { format, command })
@@ -811,7 +811,7 @@ impl Command {
     fn data_len(&self) -> usize {
         let cue = |cue: &Option<Cue>| cue.as_ref().map_or(0, Cue::wire_len);
         let list = |field: &Option<CueField>| field.as_ref().map_or(0, |f| f.as_bytes().len());
-        let time = |time: &Option<Time>| time.map_or(0, |_| TIME_BYTES);
+        let time = |time: &Option<StandardTimeSpecification>| time.map_or(0, |_| TIME_BYTES);
         match self {
             Self::Go(c)
             | Self::Stop(c)

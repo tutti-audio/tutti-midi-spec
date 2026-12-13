@@ -10,8 +10,8 @@ use tutti_units::Unit;
 use crate::bits::Bits;
 
 use super::values::{
-    Fragment, Name, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
-    TrackBitmap, UserBits,
+    Fragment, InformationFieldName, Position, SegmentBytes, Slot, Speed, StandardShortTimeCode,
+    StandardTimeCode, StandardTrackBitmap, UserBits,
 };
 use super::{BytesError, Command, Sequence};
 
@@ -66,9 +66,9 @@ pub enum TimeCodeName {
     Gp7,
 }
 
-impl From<TimeCodeName> for Name {
+impl From<TimeCodeName> for InformationFieldName {
     fn from(name: TimeCodeName) -> Self {
-        Name::base(U7::masked(name.get())).expect("a time code name is 01 to 7F")
+        InformationFieldName::base(U7::masked(name.get())).expect("a time code name is 01 to 7F")
     }
 }
 
@@ -152,7 +152,7 @@ pub enum MotionControlState {
 
 /// The motion control process a tally names (RP-013 p.56).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MotionProcess {
+pub enum MotionControlProcess {
     /// `0B`.
     #[wire(0x0B)]
     Chase,
@@ -170,7 +170,7 @@ pub struct MotionControlTally {
     /// The most recently activated state.
     pub state: MotionControlState,
     /// The most recently activated process.
-    pub process: MotionProcess,
+    pub process: MotionControlProcess,
     /// How the state fared.
     pub state_success: McsSuccess,
     /// How the process fared.
@@ -405,7 +405,7 @@ pub enum CommandSuccess {
 
 /// VITC INSERT ENABLE (`63`, RP-013 p.72).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct VitcInsert {
+pub struct VitcInsertEnable {
     /// `00` disable, `01` enable, `7F` as selected locally.
     pub control: U7,
     /// The first horizontal line, `7F` as selected locally.
@@ -451,7 +451,7 @@ pub enum EventResponse {
         /// When it triggers.
         flags: EventFlags,
         /// The time code stream it triggers against: `01`, `02`, `06` or `07`.
-        trigger_source: Name,
+        trigger_source: InformationFieldName,
         /// The trigger time.
         time: Position,
         /// The command it runs.
@@ -637,7 +637,7 @@ pub enum ErrorCode {
     /// A code of the table.
     Kind(ErrorKind),
     /// `00 nn` or `00 00 nn`.
-    Extended(Name),
+    Extended(InformationFieldName),
 }
 
 /// A COMMAND ERROR's flags (RP-013 p.51).
@@ -705,7 +705,7 @@ impl SupportBitmap {
     /// Whether `name` is supported: its bit is set. Names past the bytes sent
     /// are unsupported.
     #[must_use]
-    pub fn supports(&self, name: Name) -> bool {
+    pub fn supports(&self, name: InformationFieldName) -> bool {
         let set = match name.extension() {
             super::values::Extension::Base => 0,
             super::values::Extension::First => 20,
@@ -752,7 +752,7 @@ pub struct Signature {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OtherField {
     /// Its name.
-    pub name: Name,
+    pub name: InformationFieldName,
     /// Its data, without the count byte.
     pub data: Fragment,
 }
@@ -760,7 +760,7 @@ pub struct OtherField {
 /// An information field: one response of a Machine Control Response message,
 /// or one field a WRITE loads (RP-013 pp.44 to 74).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum InfoField {
+pub enum InformationField {
     /// A time code field (`01` to `0F`).
     TimeCode(TimeCodeName, StandardTimeCode),
     /// The short form of a time code field (`21` to `2F`).
@@ -770,7 +770,7 @@ pub enum InfoField {
     /// UPDATE RATE (`41`): the minimum interval between updates in frames.
     UpdateRate(U7),
     /// RESPONSE ERROR (`42`): the fields that were asked for and are not there.
-    ResponseError(Sequence<Name>),
+    ResponseError(Sequence<InformationFieldName>),
     /// COMMAND ERROR (`43`).
     CommandError(ErrorReport),
     /// COMMAND ERROR LEVEL (`44`): `00` all disabled, `7F` all enabled.
@@ -778,9 +778,9 @@ pub enum InfoField {
     /// TIME STANDARD (`45`).
     TimeStandard(crate::mtc::Rate),
     /// SELECTED TIME CODE SOURCE (`46`).
-    TimeCodeSource(TimeCodeSource),
+    SelectedTimeCodeSource(TimeCodeSource),
     /// SELECTED TIME CODE USERBITS (`47`).
-    TimeCodeUserBits(UserBits),
+    SelectedTimeCodeUserbits(UserBits),
     /// MOTION CONTROL TALLY (`48`).
     MotionControlTally(MotionControlTally),
     /// VELOCITY TALLY (`49`).
@@ -794,17 +794,17 @@ pub enum InfoField {
     /// RECORD STATUS (`4D`).
     RecordStatus(RecordStatus),
     /// TRACK RECORD STATUS (`4E`).
-    TrackRecordStatus(TrackBitmap),
+    TrackRecordStatus(StandardTrackBitmap),
     /// TRACK RECORD READY (`4F`).
-    TrackRecordReady(TrackBitmap),
+    TrackRecordReady(StandardTrackBitmap),
     /// GLOBAL MONITOR (`50`).
     GlobalMonitor(GlobalMonitor),
     /// RECORD MONITOR (`51`).
     RecordMonitor(RecordMonitor),
     /// TRACK SYNC MONITOR (`52`).
-    TrackSyncMonitor(TrackBitmap),
+    TrackSyncMonitor(StandardTrackBitmap),
     /// TRACK INPUT MONITOR (`53`).
-    TrackInputMonitor(TrackBitmap),
+    TrackInputMonitor(StandardTrackBitmap),
     /// STEP LENGTH (`54`): hundredths of a frame.
     StepLength(U7),
     /// PLAY SPEED REFERENCE (`55`).
@@ -835,9 +835,9 @@ pub enum InfoField {
     /// EVENT RESPONSE (`61`).
     EventResponse(EventResponse),
     /// TRACK MUTE (`62`).
-    TrackMute(TrackBitmap),
+    TrackMute(StandardTrackBitmap),
     /// VITC INSERT ENABLE (`63`).
-    VitcInsertEnable(VitcInsert),
+    VitcInsertEnable(VitcInsertEnable),
     /// RESPONSE SEGMENT (`64`).
     ResponseSegment(Segment),
     /// FAILURE (`65`): ASCII text for the controller's display.

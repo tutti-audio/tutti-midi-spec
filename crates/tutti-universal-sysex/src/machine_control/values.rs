@@ -560,19 +560,19 @@ pub enum Track {
 }
 
 /// The most bitmap bytes a field holds in one message: 317 tracks.
-pub const MMC_MAX_TRACK_BITMAP_BYTES: usize = 46;
+pub const MAX_TRACK_BITMAP_BYTES: usize = 46;
 
 /// The standard track bitmap (RP-013 p.11): a bit a track, seven to a byte,
 /// trailing zero bytes left off. A track past the bytes is inactive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct TrackBitmap(Fragment);
+pub struct StandardTrackBitmap(Fragment);
 
-impl TrackBitmap {
+impl StandardTrackBitmap {
     /// No track active.
     pub const NONE: Self = Self(Fragment(Bytes::EMPTY));
 
     /// The bitmap of `bits`, or `None` for a reserved bit set or more than
-    /// [`MMC_MAX_TRACK_BITMAP_BYTES`].
+    /// [`MAX_TRACK_BITMAP_BYTES`].
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
         Fragment::new(bits).and_then(Self::checked)
@@ -677,12 +677,12 @@ pub enum Extension {
 /// (RP-013 pp.5 and 6): one to three bytes, the last `01` to `7F`. Three
 /// leading zeros are not a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Name {
+pub struct InformationFieldName {
     extension: Extension,
     code: U7,
 }
 
-impl Name {
+impl InformationFieldName {
     /// The name `code` at `extension`, or `None` for code 0.
     #[must_use]
     pub const fn new(extension: Extension, code: U7) -> Option<Self> {
@@ -739,7 +739,7 @@ pub struct Fragment(Bytes);
 
 impl Fragment {
     /// The most bytes a fragment holds.
-    pub const MAX: usize = MMC_MAX_TRACK_BITMAP_BYTES;
+    pub const MAX: usize = MAX_TRACK_BITMAP_BYTES;
 
     /// The fragment of `bytes`, or `None` for more than [`MAX`](Self::MAX).
     #[must_use]
@@ -781,19 +781,19 @@ impl TryFrom<&[u8]> for Fragment {
 
 /// The most string bytes one segment carries: a message holds 48 bytes, and
 /// the segment command takes its code, its count and its identification.
-pub const MMC_SEGMENT_BYTES: usize = 45;
+pub const SEGMENT_BYTES: usize = 45;
 
 /// The string bytes of one [`Segment`](super::Segment): at most
-/// [`MMC_SEGMENT_BYTES`] data bytes, each below 128, so a segment always fits
+/// [`SEGMENT_BYTES`] data bytes, each below 128, so a segment always fits
 /// one message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SegmentBytes(Bytes);
 
 impl SegmentBytes {
-    /// The bytes, or `None` for more than [`MMC_SEGMENT_BYTES`].
+    /// The bytes, or `None` for more than [`SEGMENT_BYTES`].
     #[must_use]
     pub fn new(bytes: &[U7]) -> Option<Self> {
-        if bytes.len() > MMC_SEGMENT_BYTES {
+        if bytes.len() > SEGMENT_BYTES {
             return None;
         }
         Bytes::from_seven(bytes).ok().map(Self)
@@ -814,12 +814,10 @@ impl TryFrom<&[u8]> for SegmentBytes {
     /// # Errors
     ///
     /// [`BytesError::NotSevenBit`] for a byte over 127 and
-    /// [`BytesError::TooLong`] for more than [`MMC_SEGMENT_BYTES`].
+    /// [`BytesError::TooLong`] for more than [`SEGMENT_BYTES`].
     fn try_from(bytes: &[u8]) -> Result<Self, BytesError> {
-        if bytes.len() > MMC_SEGMENT_BYTES {
-            return Err(BytesError::TooLong {
-                max: MMC_SEGMENT_BYTES,
-            });
+        if bytes.len() > SEGMENT_BYTES {
+            return Err(BytesError::TooLong { max: SEGMENT_BYTES });
         }
         Bytes::from_wire(bytes).map(Self)
     }

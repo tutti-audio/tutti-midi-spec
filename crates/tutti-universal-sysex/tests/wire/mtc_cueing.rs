@@ -3,14 +3,15 @@
 //! messages `F0 7F <device ID> 05 <type> sl sm <info> F7`.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::mtc::cueing;
-use tutti_universal_sysex::mtc::cueing::{CueInfo, MTC_MAX_INFO_NIBBLES};
+use tutti_universal_sysex::mtc::cueing::{
+    AdditionalInformation, MAX_ADDITIONAL_INFORMATION_NIBBLES,
+};
 use tutti_universal_sysex::universal;
+use tutti_universal_sysex::universal::{MalformedError, NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
-use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::U4;
 use tutti_midi1::{U7, U14};
@@ -21,7 +22,7 @@ fn parse(bytes: &[u8]) -> universal::Read {
 
 fn framed(message: Universal) -> Vec<u8> {
     let payload = Addressed {
-        destination: Recipient::AllCall,
+        device_id: Recipient::AllCall,
         message,
     }
     .payload();
@@ -40,14 +41,14 @@ fn universal(bytes: &[u8]) -> Universal {
 
 fn set_up(bytes: &[u8]) -> cueing::SetUp {
     match universal(bytes) {
-        Universal::NonRealTime(NonRealTime::MtcSetUp(set_up)) => set_up,
+        Universal::NonRealTime(NonRealTime::MidiTimeCode(set_up)) => set_up,
         other => panic!("{other:?}"),
     }
 }
 
 fn cueing(bytes: &[u8]) -> cueing::Message {
     match universal(bytes) {
-        Universal::RealTime(RealTime::MtcCueing(cueing)) => cueing,
+        Universal::RealTime(RealTime::MidiCueing(cueing)) => cueing,
         other => panic!("{other:?}"),
     }
 }
@@ -57,8 +58,8 @@ fn u14(raw: u16) -> U14 {
 }
 
 /// 10:59:30:24.99 at 25 frames: `hr` is `0yyzzzzz` with `yy` 01.
-fn time() -> cueing::CueTime {
-    cueing::CueTime {
+fn time() -> cueing::SetUpTime {
+    cueing::SetUpTime {
         time_code: mtc::TimeCode::new(
             mtc::Rate::Fps25,
             mtc::Labels {
@@ -69,7 +70,7 @@ fn time() -> cueing::CueTime {
             },
         )
         .unwrap(),
-        subframes: machine_control::Subframes::new(99).unwrap(),
+        fractional_frames: machine_control::Subframes::new(99).unwrap(),
     }
 }
 
@@ -90,58 +91,70 @@ fn set_up_bytes(sub: u8, tail: &[u8]) -> Vec<u8> {
 #[test]
 fn every_set_up_type_is_read_and_written() {
     let n = u14(300);
-    let note_on = CueInfo::from_data(&[0x91, 0x46, 0x7F]).unwrap();
+    let note_on = AdditionalInformation::from_data(&[0x91, 0x46, 0x7F]).unwrap();
     let info_tail = [0x2C, 0x02, 0x01, 0x09, 0x06, 0x04, 0x0F, 0x07];
-    let cases: Vec<(u8, Vec<u8>, cueing::Action)> = vec![
+    let cases: Vec<(u8, Vec<u8>, cueing::SetUpType)> = vec![
         (
             0x01,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::PunchIn(n)),
+            cueing::SetUpType::Event(cueing::Event::PunchIn(n)),
         ),
         (
             0x02,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::PunchOut(n)),
+            cueing::SetUpType::Event(cueing::Event::PunchOut(n)),
         ),
-        (0x03, vec![0x2C, 0x02], cueing::Action::DeletePunchIn(n)),
-        (0x04, vec![0x2C, 0x02], cueing::Action::DeletePunchOut(n)),
+        (0x03, vec![0x2C, 0x02], cueing::SetUpType::DeletePunchIn(n)),
+        (0x04, vec![0x2C, 0x02], cueing::SetUpType::DeletePunchOut(n)),
         (
             0x05,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::EventStart(n)),
+            cueing::SetUpType::Event(cueing::Event::EventStart(n)),
         ),
         (
             0x06,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::EventStop(n)),
+            cueing::SetUpType::Event(cueing::Event::EventStop(n)),
         ),
         (
             0x07,
             info_tail.to_vec(),
-            cueing::Action::Event(cueing::Event::EventStartWithInfo(n, note_on)),
+            cueing::SetUpType::Event(cueing::Event::EventStartWithAdditionalInformation(
+                n, note_on,
+            )),
         ),
         (
             0x08,
             info_tail.to_vec(),
-            cueing::Action::Event(cueing::Event::EventStopWithInfo(n, note_on)),
+            cueing::SetUpType::Event(cueing::Event::EventStopWithAdditionalInformation(
+                n, note_on,
+            )),
         ),
-        (0x09, vec![0x2C, 0x02], cueing::Action::DeleteEventStart(n)),
-        (0x0A, vec![0x2C, 0x02], cueing::Action::DeleteEventStop(n)),
+        (
+            0x09,
+            vec![0x2C, 0x02],
+            cueing::SetUpType::DeleteEventStart(n),
+        ),
+        (
+            0x0A,
+            vec![0x2C, 0x02],
+            cueing::SetUpType::DeleteEventStop(n),
+        ),
         (
             0x0B,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::CuePoint(n)),
+            cueing::SetUpType::Event(cueing::Event::CuePoint(n)),
         ),
         (
             0x0C,
             info_tail.to_vec(),
-            cueing::Action::Event(cueing::Event::CuePointWithInfo(n, note_on)),
+            cueing::SetUpType::Event(cueing::Event::CuePointWithAdditionalInformation(n, note_on)),
         ),
-        (0x0D, vec![0x2C, 0x02], cueing::Action::DeleteCuePoint(n)),
+        (0x0D, vec![0x2C, 0x02], cueing::SetUpType::DeleteCuePoint(n)),
         (
             0x0E,
             vec![0x2C, 0x02],
-            cueing::Action::Event(cueing::Event::EventName(n, CueInfo::empty())),
+            cueing::SetUpType::Event(cueing::Event::EventName(n, AdditionalInformation::empty())),
         ),
     ];
     for (sub, tail, action) in cases {
@@ -152,7 +165,7 @@ fn every_set_up_type_is_read_and_written() {
         };
         assert_eq!(set_up(&bytes), expected, "{sub:02X}");
         assert_eq!(
-            framed(Universal::NonRealTime(NonRealTime::MtcSetUp(expected))),
+            framed(Universal::NonRealTime(NonRealTime::MidiTimeCode(expected))),
             bytes.as_slice(),
             "{sub:02X}"
         );
@@ -166,20 +179,20 @@ fn every_set_up_type_is_read_and_written() {
 /// Spec: rp-004/mtc#3
 #[test]
 fn additional_information_is_nibblized_least_significant_nibble_first() {
-    let info = CueInfo::from_data(&[0x91, 0x46, 0x7F]).unwrap();
+    let info = AdditionalInformation::from_data(&[0x91, 0x46, 0x7F]).unwrap();
     let nibbles: Vec<u8> = info.nibbles().iter().map(|n| n.get()).collect();
     assert_eq!(nibbles, [0x01, 0x09, 0x06, 0x04, 0x0F, 0x07]);
     assert_eq!(info.data().collect::<Vec<_>>(), [0x91, 0x46, 0x7F]);
     // "Hit" is 48 69 74.
-    let name = CueInfo::from_data(b"Hit").unwrap();
+    let name = AdditionalInformation::from_data(b"Hit").unwrap();
     let bytes = set_up_bytes(0x0E, &[0x00, 0x00, 0x08, 0x04, 0x09, 0x06, 0x04, 0x07]);
     assert_eq!(
         set_up(&bytes).action,
-        cueing::Action::Event(cueing::Event::EventName(u14(0), name))
+        cueing::SetUpType::Event(cueing::Event::EventName(u14(0), name))
     );
     assert_eq!(name.data().collect::<Vec<_>>(), b"Hit");
     // An odd number of nibbles is kept, its last nibble has no byte.
-    let odd = CueInfo::from_nibbles(&[
+    let odd = AdditionalInformation::from_nibbles(&[
         U4::new(1).unwrap(),
         U4::new(2).unwrap(),
         U4::new(3).unwrap(),
@@ -187,14 +200,24 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
     .unwrap();
     assert_eq!(odd.data().collect::<Vec<_>>(), [0x21]);
     // Bounded: 128 nibbles.
-    assert!(CueInfo::from_nibbles(&[U4::new(0).unwrap(); MTC_MAX_INFO_NIBBLES]).is_some());
-    assert!(CueInfo::from_nibbles(&[U4::new(0).unwrap(); MTC_MAX_INFO_NIBBLES + 1]).is_none());
+    assert!(
+        AdditionalInformation::from_nibbles(
+            &[U4::new(0).unwrap(); MAX_ADDITIONAL_INFORMATION_NIBBLES]
+        )
+        .is_some()
+    );
+    assert!(
+        AdditionalInformation::from_nibbles(
+            &[U4::new(0).unwrap(); MAX_ADDITIONAL_INFORMATION_NIBBLES + 1]
+        )
+        .is_none()
+    );
     let mut over = vec![0x00, 0x00];
-    over.extend([0x01; MTC_MAX_INFO_NIBBLES + 1]);
+    over.extend([0x01; MAX_ADDITIONAL_INFORMATION_NIBBLES + 1]);
     assert_eq!(
         parse(&set_up_bytes(0x07, &over)),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -202,7 +225,7 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
     assert_eq!(
         parse(&set_up_bytes(0x07, &[0, 0, 0x10])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -210,7 +233,7 @@ fn additional_information_is_nibblized_least_significant_nibble_first() {
     assert_eq!(
         parse(&set_up_bytes(0x05, &[0, 0, 0x01])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::TrailingBytes,
         }
     );
@@ -234,11 +257,11 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
         let bytes = set_up_bytes(0x00, &[code, 0x00]);
         let expected = cueing::SetUp {
             time: time(),
-            action: cueing::Action::Special(special),
+            action: cueing::SetUpType::Special(special),
         };
         assert_eq!(set_up(&bytes), expected);
         assert_eq!(
-            framed(Universal::NonRealTime(NonRealTime::MtcSetUp(expected))),
+            framed(Universal::NonRealTime(NonRealTime::MidiTimeCode(expected))),
             bytes
         );
     }
@@ -253,7 +276,7 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
     assert_eq!(
         parse(&set_up_bytes(0x00, &[])),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -268,7 +291,7 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     for (code, rate) in [
         (0u8, mtc::Rate::Fps24),
         (1, mtc::Rate::Fps25),
-        (2, mtc::Rate::Fps2997Df),
+        (2, mtc::Rate::Fps30DropFrame),
         (3, mtc::Rate::Fps30),
     ] {
         let mut bytes = set_up_bytes(0x01, &[0, 0]);
@@ -282,7 +305,7 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     assert_eq!(
         parse(&bytes),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -291,14 +314,14 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
     assert_eq!(
         parse(&bytes),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7E, 0x7F, 0x04, 0x01, 0x2A, 0x3B, 0xF7]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -316,7 +339,7 @@ fn the_set_up_time_is_a_time_code_with_hundredths_of_a_frame() {
 #[test]
 fn the_real_time_messages_have_no_time_and_no_deletes() {
     let n = u14(300);
-    let info = CueInfo::from_data(&[0x91, 0x46, 0x7F]).unwrap();
+    let info = AdditionalInformation::from_data(&[0x91, 0x46, 0x7F]).unwrap();
     let info_tail = [0x2C, 0x02, 0x01, 0x09, 0x06, 0x04, 0x0F, 0x07];
     let cases: Vec<(u8, Vec<u8>, cueing::Message)> = vec![
         (0x00, vec![0x04, 0x00], cueing::Message::SystemStop),
@@ -343,12 +366,12 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
         (
             0x07,
             info_tail.to_vec(),
-            cueing::Message::Event(cueing::Event::EventStartWithInfo(n, info)),
+            cueing::Message::Event(cueing::Event::EventStartWithAdditionalInformation(n, info)),
         ),
         (
             0x08,
             info_tail.to_vec(),
-            cueing::Message::Event(cueing::Event::EventStopWithInfo(n, info)),
+            cueing::Message::Event(cueing::Event::EventStopWithAdditionalInformation(n, info)),
         ),
         (
             0x0B,
@@ -358,7 +381,7 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
         (
             0x0C,
             info_tail.to_vec(),
-            cueing::Message::Event(cueing::Event::CuePointWithInfo(n, info)),
+            cueing::Message::Event(cueing::Event::CuePointWithAdditionalInformation(n, info)),
         ),
         (
             0x0E,
@@ -372,7 +395,7 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
         bytes.push(0xF7);
         assert_eq!(cueing(&bytes), expected, "{sub:02X}");
         assert_eq!(
-            framed(Universal::RealTime(RealTime::MtcCueing(expected))),
+            framed(Universal::RealTime(RealTime::MidiCueing(expected))),
             bytes,
             "{sub:02X}"
         );
@@ -394,7 +417,7 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x05, 0x05, 0x00, 0xF7]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -409,11 +432,13 @@ mod properties {
         (0u16..0x4000).prop_map(u14)
     }
 
-    fn info() -> impl Strategy<Value = CueInfo> {
-        proptest::collection::vec(0u8..16, 0..=MTC_MAX_INFO_NIBBLES).prop_map(|nibbles| {
-            let nibbles: Vec<U4> = nibbles.into_iter().map(|n| U4::new(n).unwrap()).collect();
-            CueInfo::from_nibbles(&nibbles).unwrap()
-        })
+    fn info() -> impl Strategy<Value = AdditionalInformation> {
+        proptest::collection::vec(0u8..16, 0..=MAX_ADDITIONAL_INFORMATION_NIBBLES).prop_map(
+            |nibbles| {
+                let nibbles: Vec<U4> = nibbles.into_iter().map(|n| U4::new(n).unwrap()).collect();
+                AdditionalInformation::from_nibbles(&nibbles).unwrap()
+            },
+        )
     }
 
     fn event() -> impl Strategy<Value = cueing::Event> {
@@ -422,15 +447,18 @@ mod properties {
             number().prop_map(cueing::Event::PunchOut),
             number().prop_map(cueing::Event::EventStart),
             number().prop_map(cueing::Event::EventStop),
-            (number(), info()).prop_map(|(n, i)| cueing::Event::EventStartWithInfo(n, i)),
-            (number(), info()).prop_map(|(n, i)| cueing::Event::EventStopWithInfo(n, i)),
+            (number(), info())
+                .prop_map(|(n, i)| cueing::Event::EventStartWithAdditionalInformation(n, i)),
+            (number(), info())
+                .prop_map(|(n, i)| cueing::Event::EventStopWithAdditionalInformation(n, i)),
             number().prop_map(cueing::Event::CuePoint),
-            (number(), info()).prop_map(|(n, i)| cueing::Event::CuePointWithInfo(n, i)),
+            (number(), info())
+                .prop_map(|(n, i)| cueing::Event::CuePointWithAdditionalInformation(n, i)),
             (number(), info()).prop_map(|(n, i)| cueing::Event::EventName(n, i)),
         ]
     }
 
-    fn cue_time() -> impl Strategy<Value = cueing::CueTime> {
+    fn cue_time() -> impl Strategy<Value = cueing::SetUpTime> {
         (
             prop::sample::select(mtc::Rate::ALL.to_vec()),
             0u8..24,
@@ -439,7 +467,7 @@ mod properties {
             0u8..24,
             0u8..100,
         )
-            .prop_map(|(rate, h, m, s, f, ff)| cueing::CueTime {
+            .prop_map(|(rate, h, m, s, f, ff)| cueing::SetUpTime {
                 time_code: mtc::TimeCode::new(
                     rate,
                     mtc::Labels {
@@ -450,11 +478,11 @@ mod properties {
                     },
                 )
                 .unwrap(),
-                subframes: machine_control::Subframes::new(ff).unwrap(),
+                fractional_frames: machine_control::Subframes::new(ff).unwrap(),
             })
     }
 
-    fn action() -> impl Strategy<Value = cueing::Action> {
+    fn action() -> impl Strategy<Value = cueing::SetUpType> {
         prop_oneof![
             prop::sample::select(vec![
                 cueing::Special::TimeCodeOffset,
@@ -464,13 +492,13 @@ mod properties {
                 cueing::Special::SystemStop,
                 cueing::Special::EventListRequest,
             ])
-            .prop_map(cueing::Action::Special),
-            event().prop_map(cueing::Action::Event),
-            number().prop_map(cueing::Action::DeletePunchIn),
-            number().prop_map(cueing::Action::DeletePunchOut),
-            number().prop_map(cueing::Action::DeleteEventStart),
-            number().prop_map(cueing::Action::DeleteEventStop),
-            number().prop_map(cueing::Action::DeleteCuePoint),
+            .prop_map(cueing::SetUpType::Special),
+            event().prop_map(cueing::SetUpType::Event),
+            number().prop_map(cueing::SetUpType::DeletePunchIn),
+            number().prop_map(cueing::SetUpType::DeletePunchOut),
+            number().prop_map(cueing::SetUpType::DeleteEventStart),
+            number().prop_map(cueing::SetUpType::DeleteEventStop),
+            number().prop_map(cueing::SetUpType::DeleteCuePoint),
         ]
     }
 
@@ -487,13 +515,13 @@ mod properties {
         /// Spec: rp-004/cueing#3
         #[test]
         fn a_written_set_up_reads_back(time in cue_time(), action in action(), device in 0u8..128) {
-            let destination = Recipient::from(U7::new(device).unwrap());
-            let message = Universal::NonRealTime(NonRealTime::MtcSetUp(cueing::SetUp { time, action }));
-            let payload = Addressed { destination, message }.payload();
+            let device_id = Recipient::from(U7::new(device).unwrap());
+            let message = Universal::NonRealTime(NonRealTime::MidiTimeCode(cueing::SetUp { time, action }));
+            let payload = Addressed { device_id, message }.payload();
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));
             bytes.push(0xF7);
-            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { destination, message }));
+            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { device_id, message }));
         }
 
         /// The same of the Real Time form.
@@ -501,13 +529,13 @@ mod properties {
         /// Spec: rp-004/cueing#4
         #[test]
         fn a_written_cueing_message_reads_back(event in event(), stop in any::<bool>(), device in 0u8..128) {
-            let destination = Recipient::from(U7::new(device).unwrap());
-            let message = Universal::RealTime(RealTime::MtcCueing(if stop { cueing::Message::SystemStop } else { cueing::Message::Event(event) }));
-            let payload = Addressed { destination, message }.payload();
+            let device_id = Recipient::from(U7::new(device).unwrap());
+            let message = Universal::RealTime(RealTime::MidiCueing(if stop { cueing::Message::SystemStop } else { cueing::Message::Event(event) }));
+            let payload = Addressed { device_id, message }.payload();
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));
             bytes.push(0xF7);
-            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { destination, message }));
+            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { device_id, message }));
         }
     }
 }

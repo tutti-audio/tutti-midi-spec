@@ -17,14 +17,12 @@ use winnow::token::{any, take_while};
 use tutti_midi1::U7;
 
 use super::group;
-use super::{
-    DataPacket, FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES, Header, Message, Name, Request, Type,
-};
-use crate::Checksum;
+use super::{DataPacket, Header, Message, NAME_MAX_BYTES, Name, PACKET_MAX_BYTES, Request, Type};
 use crate::DeviceId;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::{Res, u7, u28};
+use crate::universal::Checksum;
 
 /// The source device id: any but the all-call.
 fn source(input: &mut &[u8]) -> Res<DeviceId> {
@@ -39,11 +37,9 @@ fn file_type(input: &mut &[u8]) -> Res<Type> {
 
 /// The rest of the message as a name, printable and within the crate's bound.
 fn name(input: &mut &[u8]) -> Res<Name> {
-    take_while(0..=FILE_NAME_MAX_BYTES, |byte: u8| {
-        (0x20..=0x7E).contains(&byte)
-    })
-    .verify_map(|bytes: &[u8]| Name::from_bytes(bytes).ok())
-    .parse_next(input)
+    take_while(0..=NAME_MAX_BYTES, |byte: u8| (0x20..=0x7E).contains(&byte))
+        .verify_map(|bytes: &[u8]| Name::from_bytes(bytes).ok())
+        .parse_next(input)
 }
 
 fn header(input: &mut &[u8]) -> Res<Header> {
@@ -68,7 +64,7 @@ fn request(input: &mut &[u8]) -> Res<Request> {
 /// The stored bytes of `encoded`: each group of up to eight is a byte of sign bits (the first
 /// file byte's in bit 6) and the low seven bits of up to seven bytes. A group of the sign byte
 /// alone holds no byte and is no group.
-fn decode(encoded: &[u8]) -> Option<InlineList<u8, FILE_PACKET_MAX_BYTES>> {
+fn decode(encoded: &[u8]) -> Option<InlineList<u8, PACKET_MAX_BYTES>> {
     let mut data = InlineList::new();
     for group in encoded.chunks(8) {
         let (&signs, low) = group.split_first()?;
@@ -102,7 +98,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
             0x01 => Parsed::unchecked(Message::Header(header.parse_next(input)?)),
             0x02 => {
                 let (packet, checksum) = packet.parse_next(input)?;
-                Parsed::checked(Message::Packet(packet), Checksum::Xor(checksum))
+                Parsed::checked(Message::DataPacket(packet), Checksum::Xor(checksum))
             }
             0x03 => Parsed::unchecked(Message::Request(request.parse_next(input)?)),
             _ => return Ok(None),

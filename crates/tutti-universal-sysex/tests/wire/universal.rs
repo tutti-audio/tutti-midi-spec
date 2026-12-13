@@ -3,7 +3,6 @@
 
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::general_information;
 use tutti_universal_sysex::gm;
@@ -11,8 +10,8 @@ use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc::{self, QuarterFrameCycle};
 use tutti_universal_sysex::tuning;
 use tutti_universal_sysex::universal;
+use tutti_universal_sysex::universal::{MalformedError, NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
-use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
@@ -36,8 +35,8 @@ fn heard(bytes: &[u8]) -> Addressed {
 }
 
 /// The base-set Command or Information Field name `code`.
-fn name(code: u8) -> machine_control::Name {
-    machine_control::Name::base(U7::new(code).unwrap()).unwrap()
+fn name(code: u8) -> machine_control::InformationFieldName {
+    machine_control::InformationFieldName::base(U7::new(code).unwrap()).unwrap()
 }
 
 fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
@@ -56,9 +55,9 @@ fn an_identity_request_is_the_inquiry_of_p40() {
             general_information::Message::IdentityRequest
         ))
     );
-    assert_eq!(a.destination, Recipient::AllCall);
+    assert_eq!(a.device_id, Recipient::AllCall);
     let a = heard(&[0xF0, 0x7E, 0x05, 0x06, 0x01, 0xF7]);
-    assert_eq!(a.destination, Recipient::Device(DeviceId::new(5).unwrap()));
+    assert_eq!(a.device_id, Recipient::Device(DeviceId::new(5).unwrap()));
 }
 
 /// M1 p.40: `06 02 mm ff ff dd dd ss ss ss ss`, the 14-bit family and member
@@ -106,16 +105,16 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
 fn general_midi_on_and_off() {
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7]).message,
-        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::On))
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOn))
     );
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x02, 0xF7]).message,
-        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Off))
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOff))
     );
     // GM2 section 4.9.1: `F0 7E <device ID> 09 03 F7` is General MIDI 2 System On.
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7]).message,
-        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2On))
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2SystemOn))
     );
 }
 
@@ -195,14 +194,14 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
     for (code, rate) in [
         (0u8, mtc::Rate::Fps24),
         (1, mtc::Rate::Fps25),
-        (2, mtc::Rate::Fps2997Df),
+        (2, mtc::Rate::Fps30DropFrame),
         (3, mtc::Rate::Fps30),
     ] {
         let a = full(code << 5 | 23, 59, 58, 17);
-        assert_eq!(a.destination, Recipient::AllCall);
+        assert_eq!(a.device_id, Recipient::AllCall);
         assert_eq!(
             a.message,
-            Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(
+            Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(
                 mtc::TimeCode::new(
                     rate,
                     mtc::Labels {
@@ -255,7 +254,7 @@ fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
         framed.push(0xF7);
         assert_eq!(
             heard(&framed).message,
-            Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time)))
+            Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time)))
         );
     }
 }
@@ -272,7 +271,7 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
     for (code, rate) in [
         (0u8, mtc::Rate::Fps24),
         (1, mtc::Rate::Fps25),
-        (2, mtc::Rate::Fps2997Df),
+        (2, mtc::Rate::Fps30DropFrame),
         (3, mtc::Rate::Fps30),
     ] {
         for hours in 0..24u8 {
@@ -421,8 +420,8 @@ fn an_mtc_full_message_is_a_start_and_an_end_packet() {
 /// The payload of the Full Message of `time` to every device.
 fn full_message_payload(time: mtc::TimeCode) -> Vec<u8> {
     Addressed {
-        destination: Recipient::AllCall,
-        message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time))),
+        device_id: Recipient::AllCall,
+        message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time))),
     }
     .payload()
     .iter()
@@ -540,7 +539,7 @@ fn an_mtc_full_message_out_of_range_is_unread() {
         assert_eq!(
             parse(&bytes(hr, mn, sc, fr)),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "{hr} {mn} {sc} {fr}"
@@ -625,7 +624,7 @@ fn what_is_not_read_is_foreign_unrecognized_or_malformed() {
         assert_eq!(
             parse(malformed),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error,
             },
             "{malformed:02X?}"
@@ -645,11 +644,11 @@ fn reader(own: u8) -> universal::Reader {
 }
 
 fn non_real_time_tuning(message: tuning::NonRealTime) -> Universal {
-    Universal::NonRealTime(NonRealTime::Tuning(message))
+    Universal::NonRealTime(NonRealTime::MidiTuningStandard(message))
 }
 
 fn real_time_tuning(message: tuning::RealTime) -> Universal {
-    Universal::RealTime(RealTime::Tuning(message))
+    Universal::RealTime(RealTime::MidiTuningStandard(message))
 }
 
 fn feed(reader: &mut universal::Reader, umps: impl IntoIterator<Item = Ump>) -> Vec<Addressed> {
@@ -669,22 +668,22 @@ const REPLY: [u8; 15] = [
 #[test]
 fn the_all_call_and_the_own_id_are_heard_and_no_other() {
     let mut r = reader(5);
-    let destination = |id: u8| {
+    let device_id = |id: u8| {
         let mut bytes = VOLUME;
         bytes[2] = id;
         bytes
     };
-    let all = feed(&mut r, packets(0, &destination(0x7F)));
+    let all = feed(&mut r, packets(0, &device_id(0x7F)));
     assert_eq!(
-        all.iter().map(|h| h.destination).collect::<Vec<_>>(),
+        all.iter().map(|h| h.device_id).collect::<Vec<_>>(),
         [Recipient::AllCall]
     );
-    let own = feed(&mut r, packets(0, &destination(5)));
+    let own = feed(&mut r, packets(0, &device_id(5)));
     assert_eq!(
-        own.iter().map(|h| h.destination).collect::<Vec<_>>(),
+        own.iter().map(|h| h.device_id).collect::<Vec<_>>(),
         [Recipient::Device(DeviceId::new(5).unwrap())]
     );
-    assert!(feed(&mut r, packets(0, &destination(6))).is_empty());
+    assert!(feed(&mut r, packets(0, &device_id(6))).is_empty());
 }
 
 /// A message longer than one packet is reassembled (M2-104 section 7.7): it is
@@ -787,7 +786,7 @@ fn a_tuning_dump_crosses_the_reader_and_a_corrupt_one_is_counted() {
     assert_eq!(heard.len(), 1);
     assert!(matches!(
         heard[0].message,
-        Universal::NonRealTime(NonRealTime::Tuning(
+        Universal::NonRealTime(NonRealTime::MidiTuningStandard(
             tuning::NonRealTime::KeyBasedTuningDump { .. }
         ))
     ));
@@ -988,7 +987,8 @@ fn the_all_call_is_no_devices_own_id() {
 mod mmc {
     use super::*;
     use tutti_universal_sysex::machine_control::{
-        MMC_MAX_DATA, McpSuccess, McsSuccess, MotionControlState, MotionControlTally, MotionProcess,
+        MAX_DATA, McpSuccess, McsSuccess, MotionControlProcess, MotionControlState,
+        MotionControlTally,
     };
 
     /// The data bytes `wire`, each of which is below 128.
@@ -1006,9 +1006,9 @@ mod mmc {
     fn to_commands(device: u8, data: &[u8]) -> (Recipient, Vec<machine_control::Command>) {
         match heard(&framed(device, 0x06, data)) {
             Addressed {
-                destination,
+                device_id,
                 message: Universal::RealTime(RealTime::MachineControl(commands)),
-            } => (destination, commands.iter().collect()),
+            } => (device_id, commands.iter().collect()),
             other => panic!("{other:?}"),
         }
     }
@@ -1019,7 +1019,7 @@ mod mmc {
         commands.remove(0)
     }
 
-    fn response(source: u8, data: &[u8]) -> (DeviceId, Vec<machine_control::InfoField>) {
+    fn response(source: u8, data: &[u8]) -> (DeviceId, Vec<machine_control::InformationField>) {
         match parse(&framed(source, 0x07, data)) {
             universal::Read::MachineControlResponse { from, fields } => {
                 (from, fields.iter().collect())
@@ -1028,7 +1028,7 @@ mod mmc {
         }
     }
 
-    fn fields(source: u8, data: &[u8]) -> Vec<machine_control::InfoField> {
+    fn fields(source: u8, data: &[u8]) -> Vec<machine_control::InformationField> {
         response(source, data).1
     }
 
@@ -1057,12 +1057,12 @@ mod mmc {
         for (code, rate) in [
             (0u8, mtc::Rate::Fps24),
             (1, mtc::Rate::Fps25),
-            (2, mtc::Rate::Fps2997Df),
+            (2, mtc::Rate::Fps30DropFrame),
             (3, mtc::Rate::Fps30),
         ] {
             assert_eq!(
                 fields(1, &[0x45, 0x01, code << 5]),
-                [machine_control::InfoField::TimeStandard(rate)],
+                [machine_control::InformationField::TimeStandard(rate)],
                 "{rate:?}"
             );
         }
@@ -1099,7 +1099,7 @@ mod mmc {
         }
     }
 
-    /// RP-013 p.5: the device ID is the destination, `7F` is the all-call, and
+    /// RP-013 p.5: the device ID is the device_id, `7F` is the all-call, and
     /// any other ID names a device or a group.
     ///
     /// Spec: rp-013/p.5#1
@@ -1125,8 +1125,8 @@ mod mmc {
     /// Spec: rp-013/p.4#1
     #[test]
     fn a_message_holds_several_commands_in_order() {
-        let (destination, commands) = to_commands(0x01, &[0x07, 0x03]);
-        assert_eq!(destination, Recipient::Device(DeviceId::new(1).unwrap()));
+        let (device_id, commands) = to_commands(0x01, &[0x07, 0x03]);
+        assert_eq!(device_id, Recipient::Device(DeviceId::new(1).unwrap()));
         assert_eq!(
             commands,
             [
@@ -1181,7 +1181,7 @@ mod mmc {
         let machine_control::Command::Locate(machine_control::Locate::Target(p)) = target else {
             panic!()
         };
-        assert_eq!(p.label.time_code().rate(), mtc::Rate::Fps2997Df);
+        assert_eq!(p.label.time_code().rate(), mtc::Rate::Fps30DropFrame);
         assert_eq!(
             (
                 p.label.time_code().timecode().hours(),
@@ -1215,7 +1215,7 @@ mod mmc {
         assert_eq!(
             locate(0x18, 0, 0, 0, 0),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "hour 24"
@@ -1223,7 +1223,7 @@ mod mmc {
         assert_eq!(
             locate(0x00, 60, 0, 0, 0),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "minute 60"
@@ -1231,7 +1231,7 @@ mod mmc {
         assert_eq!(
             locate(0x00, 0, 0, 24, 0),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "frame 24 at 24 fps"
@@ -1239,7 +1239,7 @@ mod mmc {
         assert_eq!(
             locate(0x00, 0, 0, 0, 100),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "subframes 100"
@@ -1247,7 +1247,7 @@ mod mmc {
         assert_eq!(
             locate(0x00, 0, 0x40, 1, 0),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "blank with a frame"
@@ -1255,7 +1255,7 @@ mod mmc {
         assert_eq!(
             locate(0x00, 0, 0, 0x20, 0),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "status where subframes are due"
@@ -1345,7 +1345,7 @@ mod mmc {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "an UPDATE sub-command other than 00 and 01"
@@ -1365,7 +1365,7 @@ mod mmc {
         };
         assert_eq!(
             fields.iter().collect::<Vec<_>>(),
-            [machine_control::InfoField::TimeCode(
+            [machine_control::InformationField::TimeCode(
                 machine_control::TimeCodeName::SelectedTimeCode,
                 machine_control::StandardTimeCode {
                     label: label(0, 0, 0, 0),
@@ -1409,7 +1409,7 @@ mod mmc {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 0x7F, 0x01])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "7F is no group's number"
@@ -1447,7 +1447,7 @@ mod mmc {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x50, 0x02, 0x03, 0x7F])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "7F is reserved, not a name to execute"
@@ -1516,7 +1516,7 @@ mod mmc {
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[0x00, 0x00, 0x00])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "a third extension level"
@@ -1529,20 +1529,20 @@ mod mmc {
     /// Spec: rp-013/p.2#3
     #[test]
     fn a_message_is_at_most_48_bytes() {
-        assert_eq!(MMC_MAX_DATA, 48);
+        assert_eq!(MAX_DATA, 48);
         let long = |n: usize| framed(0x7F, 0x06, &vec![0x01; n]);
         assert!(matches!(parse(&long(48)), universal::Read::Universal(_)));
         assert_eq!(
             parse(&long(49)),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             }
         );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "no command"
@@ -1587,13 +1587,19 @@ mod mmc {
     /// Spec: rp-013/p.4#2
     #[test]
     fn a_response_has_a_source_device() {
-        assert_eq!(fields(5, &[0x7C]), [machine_control::InfoField::Wait]);
-        assert_eq!(fields(5, &[0x7F]), [machine_control::InfoField::Resume]);
+        assert_eq!(
+            fields(5, &[0x7C]),
+            [machine_control::InformationField::Wait]
+        );
+        assert_eq!(
+            fields(5, &[0x7F]),
+            [machine_control::InformationField::Resume]
+        );
         assert_eq!(response(5, &[0x7C]).0, DeviceId::new(5).unwrap());
         assert_eq!(
             parse(&framed(0x7F, 0x07, &[0x7C])),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             }
         );
@@ -1605,13 +1611,13 @@ mod mmc {
     /// Spec: rp-013/p.78#1
     #[test]
     fn a_time_code_response_reads_as_the_example_says() {
-        let [machine_control::InfoField::TimeCode(name, code)] =
+        let [machine_control::InformationField::TimeCode(name, code)] =
             fields(1, &[0x01, 0x43, 0x02, 0x15, 0x21, 0x00])[..]
         else {
             panic!()
         };
         assert_eq!(name, machine_control::TimeCodeName::SelectedTimeCode);
-        assert_eq!(code.label.time_code().rate(), mtc::Rate::Fps2997Df);
+        assert_eq!(code.label.time_code().rate(), mtc::Rate::Fps30DropFrame);
         assert_eq!(
             (
                 code.label.time_code().timecode().hours(),
@@ -1630,7 +1636,7 @@ mod mmc {
     /// Spec: rp-013/p.9#1
     #[test]
     fn a_short_time_code_is_two_bytes() {
-        let [machine_control::InfoField::ShortTimeCode(name, short)] =
+        let [machine_control::InformationField::ShortTimeCode(name, short)] =
             fields(1, &[0x21, 0x05, 0x32])[..]
         else {
             panic!()
@@ -1649,7 +1655,7 @@ mod mmc {
     /// Spec: rp-013/p.56#1
     #[test]
     fn a_motion_control_tally_is_state_process_and_success() {
-        let [machine_control::InfoField::MotionControlTally(rewind)] =
+        let [machine_control::InformationField::MotionControlTally(rewind)] =
             fields(1, &[0x48, 0x03, 0x05, 0x44, 0x01])[..]
         else {
             panic!()
@@ -1658,12 +1664,12 @@ mod mmc {
             rewind,
             MotionControlTally {
                 state: MotionControlState::Rewind,
-                process: MotionProcess::Locate,
+                process: MotionControlProcess::Locate,
                 state_success: McsSuccess::Achieved,
                 process_success: McpSuccess::Active,
             }
         );
-        let [machine_control::InfoField::MotionControlTally(done)] =
+        let [machine_control::InformationField::MotionControlTally(done)] =
             fields(1, &[0x48, 0x03, 0x01, 0x44, 0x11])[..]
         else {
             panic!()
@@ -1672,7 +1678,7 @@ mod mmc {
         assert_eq!(
             parse(&framed(1, 0x07, &[0x48, 0x03, 0x01, 0x44, 0x07])),
             universal::Read::Malformed {
-                destination: Recipient::Device(DeviceId::new(1).unwrap()),
+                device_id: Recipient::Device(DeviceId::new(1).unwrap()),
                 error: MalformedError::Field,
             },
             "success code 7 is undefined"
@@ -1694,7 +1700,7 @@ mod mmc {
             0x02, 0x1E, 0, 0, 0, 0x02, 0x13, 0, 0, 0, 0x3F, 0x62, 0x07, 0x01, 0x0C, 0x37, 0, 0, 0,
             0x09,
         ]);
-        let [machine_control::InfoField::Signature(s)] = fields(1, &data)[..] else {
+        let [machine_control::InformationField::Signature(s)] = fields(1, &data)[..] else {
             panic!()
         };
         assert_eq!((s.major.get(), s.minor.get()), (1, 0));
@@ -1706,8 +1712,8 @@ mod mmc {
         assert!(s.fields.supports(name(0x48)), "MOTION CONTROL TALLY");
         assert!(!s.fields.supports(name(0x49)));
         // Written back, the same bytes.
-        let mut list = machine_control::Sequence::<machine_control::InfoField>::new();
-        list.push(&machine_control::InfoField::Signature(s))
+        let mut list = machine_control::Sequence::<machine_control::InformationField>::new();
+        list.push(&machine_control::InformationField::Signature(s))
             .unwrap();
         assert_eq!(list.as_slice(), seven(&data));
     }
@@ -1718,7 +1724,7 @@ mod mmc {
     /// Spec: rp-013/p.50#1
     #[test]
     fn a_response_error_names_the_unsupported_fields() {
-        let [machine_control::InfoField::ResponseError(names)] =
+        let [machine_control::InformationField::ResponseError(names)] =
             fields(1, &[0x42, 0x02, 0x10, 0x11])[..]
         else {
             panic!()
@@ -1732,7 +1738,7 @@ mod mmc {
     /// Spec: rp-013/p.51#1
     #[test]
     fn a_command_error_reads_its_parts() {
-        let [machine_control::InfoField::CommandError(clear)] =
+        let [machine_control::InformationField::CommandError(clear)] =
             fields(1, &[0x43, 0x04, 0x00, 0x00, 0x7F, 0x00])[..]
         else {
             panic!()
@@ -1742,7 +1748,7 @@ mod mmc {
             machine_control::ErrorCode::Kind(machine_control::ErrorKind::NoErrors)
         );
         assert!(clear.command.is_none() && !clear.flags.halted);
-        let [machine_control::InfoField::CommandError(error)] =
+        let [machine_control::InformationField::CommandError(error)] =
             fields(1, &[0x43, 0x06, 0x11, 0x3F, 0x40, 0x02, 0x00, 0x44])[..]
         else {
             panic!()
@@ -1810,7 +1816,7 @@ mod mmc {
         ];
         for (code, kind) in table {
             assert_eq!(kind.get(), code, "{kind:?}");
-            let [machine_control::InfoField::CommandError(report)] =
+            let [machine_control::InformationField::CommandError(report)] =
                 fields(1, &[0x43, 0x04, 0x00, 0x00, code, 0x00])[..]
             else {
                 panic!("{code:#04x}")
@@ -1826,14 +1832,14 @@ mod mmc {
             assert_eq!(
                 parse(&framed(1, 0x07, &[0x43, 0x04, 0x00, 0x00, code, 0x00])),
                 universal::Read::Malformed {
-                    destination: Recipient::Device(DeviceId::new(1).unwrap()),
+                    device_id: Recipient::Device(DeviceId::new(1).unwrap()),
                     error: MalformedError::Field,
                 },
                 "{code:#04x}"
             );
         }
         // `00 20` is the extended class of the immediate operational errors.
-        let [machine_control::InfoField::CommandError(report)] =
+        let [machine_control::InformationField::CommandError(report)] =
             fields(1, &[0x43, 0x05, 0x00, 0x00, 0x00, 0x20, 0x00])[..]
         else {
             panic!()
@@ -1852,12 +1858,12 @@ mod mmc {
     fn a_status_byte_with_a_reserved_bit_is_not_read() {
         assert!(matches!(
             fields(1, &[0x01, 0x60, 0, 0, 0x20, 0b0100_1000])[..],
-            [machine_control::InfoField::TimeCode(..)]
+            [machine_control::InformationField::TimeCode(..)]
         ));
         assert_eq!(
             parse(&framed(1, 0x07, &[0x01, 0x60, 0, 0, 0x20, 0b0000_0001])),
             universal::Read::Malformed {
-                destination: Recipient::Device(DeviceId::new(1).unwrap()),
+                device_id: Recipient::Device(DeviceId::new(1).unwrap()),
                 error: MalformedError::Field,
             }
         );
@@ -1871,7 +1877,7 @@ mod mmc {
     #[test]
     fn a_track_bitmap_places_each_track() {
         let audio = |n| machine_control::Track::Audio(machine_control::AudioTrack::new(n).unwrap());
-        let [machine_control::InfoField::TrackRecordReady(bitmap)] =
+        let [machine_control::InformationField::TrackRecordReady(bitmap)] =
             fields(1, &[0x4F, 0x02, 0b0100000, 0b0000001])[..]
         else {
             panic!()
@@ -1880,20 +1886,20 @@ mod mmc {
         assert!(bitmap.contains(audio(3)));
         assert!(!bitmap.contains(audio(2)) && !bitmap.contains(machine_control::Track::Video));
         assert!(!bitmap.contains(audio(300)), "past the bytes sent");
-        let built = machine_control::TrackBitmap::NONE
+        let built = machine_control::StandardTrackBitmap::NONE
             .with(audio(1))
             .with(audio(10));
         assert_eq!(built.as_slice(), seven(&[0b0100000, 0, 1]));
         // The last audio track fills the last byte.
         assert_eq!(
-            machine_control::TrackBitmap::NONE
+            machine_control::StandardTrackBitmap::NONE
                 .with(audio(317))
                 .as_slice()
                 .len(),
             46
         );
         assert!(
-            machine_control::TrackBitmap::new(&seven(&[0b10])).is_none(),
+            machine_control::StandardTrackBitmap::new(&seven(&[0b10])).is_none(),
             "the reserved bit"
         );
     }
@@ -1905,13 +1911,13 @@ mod mmc {
     fn procedure_and_event_responses_can_be_invalid() {
         assert!(matches!(
             fields(1, &[0x60, 0x01, 0x7F])[..],
-            [machine_control::InfoField::ProcedureResponse(
+            [machine_control::InformationField::ProcedureResponse(
                 tutti_universal_sysex::machine_control::ProcedureResponse::Invalid
             )]
         ));
         assert!(matches!(
             fields(1, &[0x61, 0x01, 0x7F])[..],
-            [machine_control::InfoField::EventResponse(
+            [machine_control::InformationField::EventResponse(
                 tutti_universal_sysex::machine_control::EventResponse::Invalid
             )]
         ));
@@ -1926,9 +1932,9 @@ mod mmc {
         let commands = [
             machine_control::Command::Locate(machine_control::Locate::Field(name(0x09))),
             machine_control::Command::Update(machine_control::Update::Begin({
-                let mut n =
-                    tutti_universal_sysex::machine_control::Sequence::<machine_control::Name>::new(
-                    );
+                let mut n = tutti_universal_sysex::machine_control::Sequence::<
+                    machine_control::InformationFieldName,
+                >::new();
                 n.push(&name(0x48)).unwrap();
                 n
             })),
@@ -1942,7 +1948,7 @@ mod mmc {
             machine_control::Command::GeneratorCommand(
                 tutti_universal_sysex::machine_control::generator::Action::CopyJam,
             ),
-            machine_control::Command::MtcCommand(
+            machine_control::Command::MidiTimeCodeCommand(
                 tutti_universal_sysex::machine_control::mtc::Action::Follow,
             ),
             machine_control::Command::Move(tutti_universal_sysex::machine_control::Move {
@@ -2026,7 +2032,7 @@ mod mmc {
         ))
         .unwrap();
         assert_eq!(list.as_slice()[6].get(), 0x44);
-        let [machine_control::InfoField::ShortTimeCode(_, short)] =
+        let [machine_control::InformationField::ShortTimeCode(_, short)] =
             fields(1, &[0x21, 0x45, 0x32])[..]
         else {
             panic!()
@@ -2281,7 +2287,7 @@ mod mmc {
         assert!(machine_control::SegmentBytes::new(&[U7::new(2).unwrap(); 45]).is_some());
         assert!(machine_control::SegmentBytes::new(&[U7::new(2).unwrap(); 46]).is_none());
         let full = segment(machine_control::SegmentPlace::First, 0, &[0x02; 45]);
-        assert_eq!(segment_message(full).len(), 3 + MMC_MAX_DATA);
+        assert_eq!(segment_message(full).len(), 3 + MAX_DATA);
     }
 
     /// RP-013 p.40 (b): a COMMAND SEGMENT whose count is more than the bytes left
@@ -2293,11 +2299,8 @@ mod mmc {
     #[test]
     fn a_segment_whose_count_passes_the_message_is_truncated() {
         let truncated = |data: &[u8]| match parse(&framed(0x7F, 0x06, data)) {
-            universal::Read::MachineControlTruncated {
-                destination,
-                before,
-            } => {
-                assert_eq!(destination, Recipient::AllCall);
+            universal::Read::MachineControlTruncated { device_id, before } => {
+                assert_eq!(device_id, Recipient::AllCall);
                 before.iter().collect::<Vec<_>>()
             }
             other => panic!("{other:?}"),
@@ -2363,14 +2366,14 @@ mod mmc {
     #[test]
     fn response_segments_reassemble_fields() {
         use machine_control::SegmentPlace::{First, Later};
-        let mut r = machine_control::Reassembler::<machine_control::InfoField>::new();
+        let mut r = machine_control::Reassembler::<machine_control::InformationField>::new();
         assert!(
             r.push(segment(First, 1, &[0x48, 0x03, 0x05]))
                 .unwrap()
                 .is_none()
         );
         let done = r.push(segment(Later, 0, &[0x44, 0x01])).unwrap().unwrap();
-        let [machine_control::InfoField::MotionControlTally(tally)] =
+        let [machine_control::InformationField::MotionControlTally(tally)] =
             done.iter().collect::<Vec<_>>()[..]
         else {
             panic!()
@@ -2407,7 +2410,7 @@ mod mmc {
         assert_eq!(joined, string);
         // Each is a message of at most 48 data bytes.
         for s in segments {
-            assert!(segment_message(s).len() <= 3 + MMC_MAX_DATA);
+            assert!(segment_message(s).len() <= 3 + MAX_DATA);
         }
         assert_eq!(machine_control::Segments::new(&string).unwrap().len(), 3);
     }
@@ -2660,28 +2663,19 @@ mod write {
     use tutti_midi1::U14;
     use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, Offsets};
 
-    fn payload(destination: Recipient, message: Universal) -> Vec<u8> {
-        Addressed {
-            destination,
-            message,
-        }
-        .payload()
-        .iter()
-        .map(|b| b.get())
-        .collect()
+    fn payload(device_id: Recipient, message: Universal) -> Vec<u8> {
+        Addressed { device_id, message }
+            .payload()
+            .iter()
+            .map(|b| b.get())
+            .collect()
     }
 
-    fn reads_back(destination: Recipient, message: Universal) {
+    fn reads_back(device_id: Recipient, message: Universal) {
         let mut framed = vec![0xF0];
-        framed.extend(payload(destination, message));
+        framed.extend(payload(device_id, message));
         framed.push(0xF7);
-        assert_eq!(
-            heard(&framed),
-            Addressed {
-                destination,
-                message
-            }
-        );
+        assert_eq!(heard(&framed), Addressed { device_id, message });
     }
 
     /// M1 p.57: Master Volume is `04 01` and a 14-bit value, least significant byte
@@ -2730,7 +2724,7 @@ mod write {
         assert_eq!(
             payload(
                 Recipient::AllCall,
-                Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Off))
+                Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOff))
             ),
             [0x7E, 0x7F, 0x09, 0x02]
         );
@@ -2773,7 +2767,7 @@ mod write {
             bank: U7::new(1).unwrap(),
             program: U7::new(3).unwrap(),
             name,
-            table: KeyTable::new([tuning::Frequency::NO_CHANGE; 128]),
+            table: KeyTable::new([tuning::FrequencyData::NO_CHANGE; 128]),
         };
         let mut expected = vec![0x7E, 0x7F, 0x08, 0x04, 0x01, 0x03];
         expected.extend([0x41; 16]);
@@ -2789,17 +2783,18 @@ mod write {
         changes
             .push_within_capacity(KeyChange {
                 key: NoteNumber::new(60).unwrap(),
-                frequency: tuning::Frequency::from_parts(
+                frequency: tuning::FrequencyData::from_parts(
                     U7::new(61).unwrap(),
                     U14::new(0x1234).unwrap(),
                 ),
             })
             .unwrap();
-        let change = tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::ChangeWithBank {
-            bank: U7::new(4).unwrap(),
-            program: U7::new(2).unwrap(),
-            changes,
-        });
+        let change =
+            tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::SingleNoteTuningChangeBank {
+                bank: U7::new(4).unwrap(),
+                program: U7::new(2).unwrap(),
+                changes,
+            });
         assert_eq!(
             payload(Recipient::AllCall, real_time_tuning(change)),
             [
@@ -2826,9 +2821,9 @@ mod write {
     #[test]
     fn tuning_messages_read_back() {
         let name = tuning::Name::new(u7s([0x41; 16]));
-        let mut words = [tuning::Frequency::NO_CHANGE; 128];
+        let mut words = [tuning::FrequencyData::NO_CHANGE; 128];
         for (key, word) in words.iter_mut().enumerate() {
-            *word = tuning::Frequency::from_parts(
+            *word = tuning::FrequencyData::from_parts(
                 U7::new(key as u8).unwrap(),
                 U14::new(key as u16 * 3).unwrap(),
             );
@@ -2837,14 +2832,14 @@ mod write {
         changes
             .push_within_capacity(KeyChange {
                 key: NoteNumber::new(60).unwrap(),
-                frequency: tuning::Frequency::from_parts(
+                frequency: tuning::FrequencyData::from_parts(
                     U7::new(61).unwrap(),
                     U14::new(0x1234).unwrap(),
                 ),
             })
             .unwrap();
         let fine = Offsets::<U14>::ZERO;
-        let change = tuning::ChangeWithBank {
+        let change = tuning::SingleNoteTuningChangeBank {
             bank: U7::new(4).unwrap(),
             program: U7::new(2).unwrap(),
             changes,
@@ -2854,10 +2849,10 @@ mod write {
             offsets: Offsets::<U7>::ZERO,
         };
         for message in [
-            tuning::NonRealTime::BulkDumpRequest {
+            tuning::NonRealTime::BulkTuningDumpRequest {
                 program: U7::new(3).unwrap(),
             },
-            tuning::NonRealTime::BulkDumpRequestBank {
+            tuning::NonRealTime::BulkTuningDumpRequestBank {
                 bank: U7::new(1).unwrap(),
                 program: U7::new(3).unwrap(),
             },
@@ -2901,8 +2896,12 @@ mod write {
     /// Spec: rp-013/p.4#3
     #[test]
     fn a_response_reads_back_from_its_source() {
-        let mut fields = machine_control::Sequence::<machine_control::InfoField>::new();
-        assert!(fields.push(&machine_control::InfoField::Wait).is_ok());
+        let mut fields = machine_control::Sequence::<machine_control::InformationField>::new();
+        assert!(
+            fields
+                .push(&machine_control::InformationField::Wait)
+                .is_ok()
+        );
         let source = DeviceId::new(5).unwrap();
         let mut framed = vec![0xF0];
         framed.extend(fields.payload(source).as_bytes());
@@ -3011,7 +3010,7 @@ mod properties {
                 prop_assert!(
                     u64::from(time.timecode().frames()) < SmpteFrameRate::from(time.rate()).labels_per_second()
                 );
-                let full = Addressed { destination: Recipient::AllCall, message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time))) };
+                let full = Addressed { device_id: Recipient::AllCall, message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time))) };
                 let mut framed = vec![0xF0];
                 framed.extend(full.payload().iter().map(|b| b.get()));
                 framed.push(0xF7);
@@ -3028,7 +3027,6 @@ mod properties {
 /// Spec: m1/p.34#30
 #[test]
 fn a_read_that_is_no_message_converts_to_its_error() {
-    use tutti_universal_sysex::MalformedError;
     let converted = |bytes: &[u8]| Addressed::try_from(parse(bytes));
     assert!(converted(&VOLUME).is_ok());
     assert_eq!(
@@ -3046,7 +3044,7 @@ fn a_read_that_is_no_message_converts_to_its_error() {
     assert_eq!(
         converted(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0xF7]),
         Err(universal::Error::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         })
     );

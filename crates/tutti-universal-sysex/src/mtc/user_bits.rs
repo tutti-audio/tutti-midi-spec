@@ -25,9 +25,9 @@ pub struct UserBits {
     /// Binary Groups 1 to 8 (`u1` to `u8`), `aaaa` to `hhhh`, in that order.
     pub groups: [U4; 8],
     /// Binary Group Flag 1, `j`: SMPTE time code bit 59 (EBU bit 43).
-    pub flag_1: bool,
+    pub binary_group_flag_j: bool,
     /// Binary Group Flag 0, `i`: SMPTE time code bit 43 (EBU bit 27).
-    pub flag_0: bool,
+    pub binary_group_flag_i: bool,
 }
 
 impl UserBits {
@@ -40,8 +40,8 @@ impl UserBits {
         let nibble = |group: usize| U4::nibbles_of(characters[3 - group / 2])[group % 2];
         Self {
             groups: core::array::from_fn(nibble),
-            flag_1: false,
-            flag_0: false,
+            binary_group_flag_j: false,
+            binary_group_flag_i: false,
         }
     }
 
@@ -75,8 +75,8 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<UserBits> {
     )
         .map(|((a, b, c, d, e, f, g, h), flags)| UserBits {
             groups: [a, b, c, d, e, f, g, h],
-            flag_1: Bits::new(flags).flag(1),
-            flag_0: Bits::new(flags).flag(0),
+            binary_group_flag_j: Bits::new(flags).flag(1),
+            binary_group_flag_i: Bits::new(flags).flag(0),
         })
         .parse_next(input)
 }
@@ -88,8 +88,8 @@ impl universal::Payload {
         self.put_u7s(bits.groups.map(|group| U7::masked(group.get())));
         self.put_u7(
             Bits::zero()
-                .with_flag(1, bits.flag_1)
-                .with_flag(0, bits.flag_0)
+                .with_flag(1, bits.binary_group_flag_j)
+                .with_flag(0, bits.binary_group_flag_i)
                 .byte(),
         );
     }

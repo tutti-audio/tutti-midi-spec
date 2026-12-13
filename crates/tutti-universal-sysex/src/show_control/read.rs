@@ -32,8 +32,8 @@ use winnow::token::{any, literal, take_while};
 use tutti_midi1::U7;
 
 use super::{
-    Checksum, Command, CommandFormat, Cue, CueField, Message, SHOW_CONTROL_MAX_PAYLOAD, Status,
-    Time,
+    Checksum, Command, CommandFormat, Cue, CueField, MAX_PAYLOAD, Message,
+    StandardTimeSpecification, StatusCode,
 };
 
 use crate::grammar::{Parsed, committed, recognised, unrecognised};
@@ -41,7 +41,7 @@ use crate::read::{Res, u7, u14};
 
 /// The data bytes a command holds after `02 <command_format> <command>`, with the header
 /// `7F <device_ID>` and the three bytes before them inside the payload's 126.
-const MAX_DATA: usize = SHOW_CONTROL_MAX_PAYLOAD - 5;
+const MAX_DATA: usize = MAX_PAYLOAD - 5;
 
 /// The bytes of one cue field: ASCII digits and decimal points, or none.
 fn cue_bytes<'i>(input: &mut &'i [u8]) -> Res<&'i [u8]> {
@@ -90,9 +90,11 @@ fn field(input: &mut &[u8]) -> Res<CueField> {
     optional_field.verify_map(|field| field).parse_next(input)
 }
 
-fn time(input: &mut &[u8]) -> Res<Time> {
+fn time(input: &mut &[u8]) -> Res<StandardTimeSpecification> {
     (u7, u7, u7, u7, u7)
-        .verify_map(|(hr, mn, sc, fr, last)| Time::from_wire([hr, mn, sc, fr, last]))
+        .verify_map(|(hr, mn, sc, fr, last)| {
+            StandardTimeSpecification::from_wire([hr, mn, sc, fr, last])
+        })
         .parse_next(input)
 }
 
@@ -111,9 +113,9 @@ fn cue_data(input: &mut &[u8]) -> Res<[U7; 4]> {
 }
 
 /// `s1 s2`.
-fn status(input: &mut &[u8]) -> Res<Status> {
+fn status(input: &mut &[u8]) -> Res<StatusCode> {
     (u7, u7)
-        .map(|(s1, s2)| Status::from_bytes(s1, s2))
+        .map(|(s1, s2)| StatusCode::from_bytes(s1, s2))
         .parse_next(input)
 }
 
@@ -246,7 +248,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     let command = recognised(command(input, code))?;
     let message = Message { format, command };
     Ok(match found {
-        Some(found) => Parsed::checked(message, crate::Checksum::TwoPhase(found)),
+        Some(found) => Parsed::checked(message, crate::universal::Checksum::TwoPhase(found)),
         None => Parsed::unchecked(message),
     })
 }

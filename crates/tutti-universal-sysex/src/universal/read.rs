@@ -51,16 +51,17 @@ use tutti_midi1::{MidiChannel, U7, U14, U21};
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::{
-    controller_destination, dls, file_dump, file_reference, key_based, mobile_phone,
+    controller_destination_setting, dls, file_dump, file_reference, key_based_instrument_control,
+    mobile_phone_control,
     mtc::{cueing as mtc_cueing, user_bits as mtc_user_bits},
-    notation, sample_dump, scalable_polyphony, show_control, visual_control,
+    notation_information, sample_dump, scalable_polyphony, show_control, visual_control,
 };
 
 use super::{
     Addressed, BadChecksum, Checksum, Class, MalformedError, NonRealTime, Read, RealTime,
     Recipient, Universal, timing_of,
 };
-use crate::device_control::{self, global_parameter};
+use crate::device_control::{self, global_parameter_control};
 use crate::tuning::{KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, Offsets};
 use crate::{general_information, gm};
 
@@ -112,9 +113,9 @@ fn general_information(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
 fn general_midi(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
     family(0x09, |_, sub| {
         Ok(match sub {
-            0x01 => Some(gm::Mode::On),
-            0x02 => Some(gm::Mode::Off),
-            0x03 => Some(gm::Mode::Level2On),
+            0x01 => Some(gm::Mode::SystemOn),
+            0x02 => Some(gm::Mode::SystemOff),
+            0x03 => Some(gm::Mode::Level2SystemOn),
             _ => None,
         }
         .map(|mode| Parsed::unchecked(NonRealTime::GeneralMidi(mode))))
@@ -164,7 +165,7 @@ fn mtc(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
             )),
             _ => None,
         }
-        .map(|message| Parsed::unchecked(RealTime::Mtc(message))))
+        .map(|message| Parsed::unchecked(RealTime::MidiTimeCode(message))))
     })
     .parse_next(input)
 }
@@ -177,10 +178,10 @@ fn u14_msb_first(input: &mut &[u8]) -> Res<U14> {
         .parse_next(input)
 }
 
-/// Frequency data: `xx yy zz` (MTS, Frequency Data Format).
-fn frequency(input: &mut &[u8]) -> Res<tuning::Frequency> {
+/// FrequencyData data: `xx yy zz` (MTS, FrequencyData Data Format).
+fn frequency(input: &mut &[u8]) -> Res<tuning::FrequencyData> {
     (u7, u14_msb_first)
-        .map(|(semitone, fraction)| tuning::Frequency::from_parts(semitone, fraction))
+        .map(|(semitone, fraction)| tuning::FrequencyData::from_parts(semitone, fraction))
         .parse_next(input)
 }
 
@@ -209,7 +210,7 @@ where
 
 /// 128 frequency words, key 0 first.
 fn key_table(input: &mut &[u8]) -> Res<KeyTable> {
-    let mut words = [tuning::Frequency::NO_CHANGE; 128];
+    let mut words = [tuning::FrequencyData::NO_CHANGE; 128];
     for word in &mut words {
         *word = frequency.parse_next(input)?;
     }
@@ -255,10 +256,10 @@ fn offsets_two_byte(input: &mut &[u8]) -> Res<Offsets<U14>> {
         .parse_next(input)
 }
 
-fn change_with_bank(input: &mut &[u8]) -> Res<tuning::ChangeWithBank> {
+fn change_with_bank(input: &mut &[u8]) -> Res<tuning::SingleNoteTuningChangeBank> {
     let (bank, program) = (u7, u7).parse_next(input)?;
     let changes = key_changes.parse_next(input)?;
-    Ok(tuning::ChangeWithBank {
+    Ok(tuning::SingleNoteTuningChangeBank {
         bank,
         program,
         changes,
@@ -287,9 +288,9 @@ fn key_dump(input: &mut &[u8]) -> Res<(tuning::Name, KeyTable, U7)> {
 fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
     use tuning::NonRealTime as N;
     family(0x08, |input, sub| {
-        let plain = |message| Parsed::unchecked(NonRealTime::Tuning(message));
+        let plain = |message| Parsed::unchecked(NonRealTime::MidiTuningStandard(message));
         Ok(Some(match sub {
-            0x00 => plain(N::BulkDumpRequest {
+            0x00 => plain(N::BulkTuningDumpRequest {
                 program: u7.parse_next(input)?,
             }),
             // The spec lets receivers ignore the checksum of that message: the
@@ -305,13 +306,13 @@ fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
             }
             0x03 => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
-                plain(N::BulkDumpRequestBank { bank, program })
+                plain(N::BulkTuningDumpRequestBank { bank, program })
             }
             0x04 => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let (name, table, checksum) = key_dump.parse_next(input)?;
                 Parsed::checked(
-                    NonRealTime::Tuning(N::KeyBasedTuningDump {
+                    NonRealTime::MidiTuningStandard(N::KeyBasedTuningDump {
                         bank,
                         program,
                         name,
@@ -326,7 +327,7 @@ fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
                 let offsets = offsets_one_byte.parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Parsed::checked(
-                    NonRealTime::Tuning(N::ScaleOctaveTuningDump1Byte {
+                    NonRealTime::MidiTuningStandard(N::ScaleOctaveTuningDump1Byte {
                         bank,
                         program,
                         name,
@@ -341,7 +342,7 @@ fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
                 let offsets = offsets_two_byte.parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Parsed::checked(
-                    NonRealTime::Tuning(N::ScaleOctaveTuningDump2Byte {
+                    NonRealTime::MidiTuningStandard(N::ScaleOctaveTuningDump2Byte {
                         bank,
                         program,
                         name,
@@ -369,7 +370,7 @@ fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
 fn tuning_real_time(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
     use tuning::RealTime as R;
     family(0x08, |input, sub| {
-        let plain = |message| Parsed::unchecked(RealTime::Tuning(message));
+        let plain = |message| Parsed::unchecked(RealTime::MidiTuningStandard(message));
         Ok(Some(match sub {
             0x02 => {
                 let program = u7.parse_next(input)?;
@@ -393,7 +394,7 @@ fn tuning_real_time(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
 
 /// `06` and its commands, or `07` and its responses from `to`, the rest of the
 /// message (RP-013 p.2).
-fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Read>> {
+fn machine_control(device_id: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Read>> {
     move |input: &mut &[u8]| {
         let sub_id = peek(any).parse_next(input)?;
         if !matches!(sub_id, 0x06 | 0x07) {
@@ -401,21 +402,17 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Pars
         }
         any.parse_next(input)?;
         let bytes = rest.parse_next(input)?;
-        let read = match (sub_id, destination) {
+        let read = match (sub_id, device_id) {
             (0x06, _) => machine_control::commands(bytes)
                 .map(|commands| {
                     Read::Universal(Addressed {
-                        destination,
+                        device_id,
                         message: Universal::RealTime(RealTime::MachineControl(commands)),
                     })
                 })
                 .or_else(|| {
-                    machine_control::truncated_segment(bytes).map(|before| {
-                        Read::MachineControlTruncated {
-                            destination,
-                            before,
-                        }
-                    })
+                    machine_control::truncated_segment(bytes)
+                        .map(|before| Read::MachineControlTruncated { device_id, before })
                 }),
             (_, Recipient::Device(from)) => machine_control::fields(bytes)
                 .map(|fields| Read::MachineControlResponse { from, fields }),
@@ -430,15 +427,10 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Pars
 /// sub-ID that is none of the grammar's backtracks; once one is, any failure is a cut.
 fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
     let class = any.verify_map(timing_of).parse_next(input)?;
-    let destination = committed(device.parse_next(input))?;
+    let device_id = committed(device.parse_next(input))?;
     // A payload that ends before its sub-ID#1 is cut short, not of another kind.
     committed(peek(any).parse_next(input))?;
-    let sent = move |message| {
-        Read::Universal(Addressed {
-            destination,
-            message,
-        })
-    };
+    let sent = move |message| Read::Universal(Addressed { device_id, message });
     let non_real_time = move |message| sent(Universal::NonRealTime(message));
     let real_time = move |message| sent(Universal::RealTime(message));
     let read = match class {
@@ -449,7 +441,7 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
                 tuning_non_real_time,
                 sample_dump::parse.map(|read| read.map(NonRealTime::SampleDump)),
                 file_dump::parse.map(|read| read.map(NonRealTime::FileDump)),
-                mtc_cueing::parse_set_up.map(|read| read.map(NonRealTime::MtcSetUp)),
+                mtc_cueing::parse_set_up.map(|read| read.map(NonRealTime::MidiTimeCode)),
                 dls::parse.map(|read| read.map(NonRealTime::Dls)),
                 file_reference::parse.map(|read| read.map(NonRealTime::FileReference)),
             )),
@@ -460,28 +452,31 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
         Class::RealTime => alt((
             alt((
                 mtc.map(|read| read.map(real_time)),
-                machine_control(destination),
+                machine_control(device_id),
                 device_control.map(|read| read.map(real_time)),
                 tuning_real_time.map(|read| read.map(real_time)),
                 show_control::parse.map(|read| read.map(|m| real_time(RealTime::ShowControl(m)))),
-                notation::parse.map(|read| read.map(|m| real_time(RealTime::Notation(m)))),
+                notation_information::parse
+                    .map(|read| read.map(|m| real_time(RealTime::NotationInformation(m)))),
                 mtc_cueing::parse_cueing
-                    .map(|read| read.map(|m| real_time(RealTime::MtcCueing(m)))),
+                    .map(|read| read.map(|m| real_time(RealTime::MidiCueing(m)))),
             )),
             alt((
-                global_parameter::parsed.map(|read| {
+                global_parameter_control::parsed.map(|read| {
                     read.map(|m| {
                         real_time(RealTime::DeviceControl(
                             device_control::Message::GlobalParameterControl(m),
                         ))
                     })
                 }),
-                controller_destination::parse
-                    .map(|read| read.map(|m| real_time(RealTime::ControllerDestination(m)))),
-                key_based::parse.map(|read| read.map(|m| real_time(RealTime::KeyBasedControl(m)))),
+                controller_destination_setting::parse
+                    .map(|read| read.map(|m| real_time(RealTime::ControllerDestinationSetting(m)))),
+                key_based_instrument_control::parse
+                    .map(|read| read.map(|m| real_time(RealTime::KeyBasedInstrumentControl(m)))),
                 scalable_polyphony::parse
                     .map(|read| read.map(|m| real_time(RealTime::ScalablePolyphony(m)))),
-                mobile_phone::parse.map(|read| read.map(|m| real_time(RealTime::MobilePhone(m)))),
+                mobile_phone_control::parse
+                    .map(|read| read.map(|m| real_time(RealTime::MobilePhoneControl(m)))),
             )),
         ))
         .parse_next(input)?,
@@ -527,7 +522,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
             };
             return match payload.get(1).and_then(|&device| U7::new(device)) {
                 Some(device) => Read::Malformed {
-                    destination: Recipient::from(device),
+                    device_id: Recipient::from(device),
                     error,
                 },
                 None => Read::HeaderTruncated,
@@ -536,7 +531,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
         Err(_) => return Read::Unrecognized,
     };
     // A message with a checksum is an `Addressed` one.
-    if let (Some(found), Read::Universal(Addressed { destination, .. })) = (checksum, read) {
+    if let (Some(found), Read::Universal(Addressed { device_id, .. })) = (checksum, read) {
         let expected = match found {
             Checksum::Xor(_) => payload
                 .split_last()
@@ -565,7 +560,7 @@ pub(super) fn parse(payload: &[u8]) -> Read {
         };
         if let Some(expected) = expected.filter(|expected| *expected != found) {
             return Read::BadChecksum(BadChecksum {
-                destination,
+                device_id,
                 expected,
                 found,
             });

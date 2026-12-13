@@ -4,12 +4,12 @@
 use tutti_midi_set::Set;
 use tutti_music::PitchClass;
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
 use tutti_universal_sysex::tuning::{self, KeyTable, Offsets};
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::{
-    BadChecksum, Checksum, NonRealTime, RealTime, Recipient, Universal, read,
+use tutti_universal_sysex::universal::{
+    BadChecksum, Checksum, MalformedError, NonRealTime, RealTime,
 };
+use tutti_universal_sysex::{Recipient, Universal, read};
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
@@ -24,7 +24,7 @@ fn parse(payload: &[u8]) -> universal::Read {
 fn read_non_real_time(payload: &[u8]) -> tuning::NonRealTime {
     match parse(payload) {
         universal::Read::Universal(a) => match a.message {
-            Universal::NonRealTime(NonRealTime::Tuning(t)) => t,
+            Universal::NonRealTime(NonRealTime::MidiTuningStandard(t)) => t,
             other => panic!("{other:?}"),
         },
         other => panic!("{other:?}"),
@@ -34,7 +34,7 @@ fn read_non_real_time(payload: &[u8]) -> tuning::NonRealTime {
 fn read_real_time(payload: &[u8]) -> tuning::RealTime {
     match parse(payload) {
         universal::Read::Universal(a) => match a.message {
-            Universal::RealTime(RealTime::Tuning(t)) => t,
+            Universal::RealTime(RealTime::MidiTuningStandard(t)) => t,
             other => panic!("{other:?}"),
         },
         other => panic!("{other:?}"),
@@ -53,7 +53,7 @@ const NAME: &[u8; 16] = b"Just Intonation ";
 /// The table the dump tests send: key `k` at `k` semitones and `k` steps.
 fn table_bytes() -> (Vec<u8>, KeyTable) {
     let mut bytes = Vec::new();
-    let mut words = [tuning::Frequency::NO_CHANGE; 128];
+    let mut words = [tuning::FrequencyData::NO_CHANGE; 128];
     for k in 0..128u32 {
         let (fraction, semitone) = (k, k);
         bytes.extend([
@@ -61,12 +61,12 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
             (fraction >> 7) as u8,
             (fraction & 0x7F) as u8,
         ]);
-        words[k as usize] = tuning::Frequency::new(semitone << 14 | fraction).unwrap();
+        words[k as usize] = tuning::FrequencyData::new(semitone << 14 | fraction).unwrap();
     }
     (bytes, KeyTable::new(words))
 }
 
-/// MTS, Frequency Data Format: `3C 00 00` is middle C, `45 00 00` is A440,
+/// MTS, FrequencyData Data Format: `3C 00 00` is middle C, `45 00 00` is A440,
 /// `45 00 01` one step (0.0061 cents) above it, and the fraction is sent most
 /// significant byte first: `44 7F 7F` is the step below A440.
 ///
@@ -87,7 +87,7 @@ fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     assert_eq!(change(69, 0x44, 0x7F, 0x7F).get(), (69 << 14) - 1);
     // 01 00 00 and 00 01 00 differ: the middle byte is the fraction's high 7.
     assert_eq!(change(1, 0x00, 0x01, 0x00).get(), 128);
-    assert_eq!(change(1, 0x7F, 0x7F, 0x7E), tuning::Frequency::TOP);
+    assert_eq!(change(1, 0x7F, 0x7F, 0x7E), tuning::FrequencyData::TOP);
 }
 
 /// MTS: `7F 7F 7F` is the no-change word and is a value, not a sentinel the caller
@@ -103,7 +103,7 @@ fn seven_f_seven_f_seven_f_is_the_no_change_word() {
     };
     let word = changes.as_slice()[0].frequency;
     assert!(word.is_no_change() && word.pitch().is_none());
-    assert_eq!(word, tuning::Frequency::NO_CHANGE);
+    assert_eq!(word, tuning::FrequencyData::NO_CHANGE);
 }
 
 /// `F0 7E <device ID> 08 00 tt F7`, and the bank form `08 03 bb tt`.
@@ -113,13 +113,13 @@ fn seven_f_seven_f_seven_f_is_the_no_change_word() {
 fn a_bulk_dump_request_names_a_program_and_maybe_a_bank() {
     assert_eq!(
         read_non_real_time(&[0x7E, 0x7F, 0x08, 0x00, 0x05]),
-        tuning::NonRealTime::BulkDumpRequest {
+        tuning::NonRealTime::BulkTuningDumpRequest {
             program: U7::new(5).unwrap()
         }
     );
     assert_eq!(
         read_non_real_time(&[0x7E, 0x7F, 0x08, 0x03, 0x02, 0x7F]),
-        tuning::NonRealTime::BulkDumpRequestBank {
+        tuning::NonRealTime::BulkTuningDumpRequestBank {
             bank: U7::new(2).unwrap(),
             program: U7::new(0x7F).unwrap()
         }
@@ -165,7 +165,7 @@ fn a_dump_that_is_short_of_a_word_is_unread() {
     assert_eq!(
         parse(&payload),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -288,7 +288,7 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
     assert_eq!(
         parse(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -297,7 +297,7 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
             0x7F, 0x7F, 0x08, 0x02, 0x04, 0x01, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
         ]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::TrailingBytes,
         }
     );
@@ -356,7 +356,7 @@ fn the_channel_bytes_name_channels_by_bit() {
         p.extend([0x40; 12]);
         match parse(&p) {
             universal::Read::Universal(a) => match a.message {
-                Universal::RealTime(RealTime::Tuning(
+                Universal::RealTime(RealTime::MidiTuningStandard(
                     tuning::RealTime::ScaleOctaveTuning1Byte(tuning::ScaleOctave {
                         channels, ..
                     }),
@@ -422,7 +422,7 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     assert_eq!(
         parse(&two),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -454,8 +454,9 @@ fn a_message_of_127_changes_is_read() {
     for k in 0..127u8 {
         p.extend([k, k, 0x00, 0x00]);
     }
-    let tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::ChangeWithBank {
-        changes, ..
+    let tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::SingleNoteTuningChangeBank {
+        changes,
+        ..
     }) = read_real_time(&p)
     else {
         panic!()
@@ -472,8 +473,8 @@ fn a_message_of_127_changes_is_read() {
 fn frequency_data_keeps_the_range_contract() {
     tutti_test_support::range_contract::check_range_contract(
         &tutti_test_support::range_contract::RangeContract {
-            new: tuning::Frequency::new,
-            get: tuning::Frequency::get,
+            new: tuning::FrequencyData::new,
+            get: tuning::FrequencyData::get,
             valid: &[0, 1, 0x1F_FFFE, 0x1F_FFFF],
             invalid: &[0x20_0000, u32::MAX],
         },
@@ -488,7 +489,7 @@ fn frequency_data_keeps_the_range_contract() {
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     let change = tutti_universal_sysex::tuning::KeyChange {
         key: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
-        frequency: tutti_universal_sysex::tuning::Frequency::equal(
+        frequency: tutti_universal_sysex::tuning::FrequencyData::equal(
             tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
         ),
     };

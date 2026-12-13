@@ -54,7 +54,7 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
     let table = KeyTable::equal_temperament();
     assert_eq!(round_trip(&table), table);
     for len in [0usize, 127, 129] {
-        let words = vec![tuning::Frequency::NO_CHANGE; len];
+        let words = vec![tuning::FrequencyData::NO_CHANGE; len];
         let json = serde_json::to_value(&words).unwrap();
         let refused = serde_json::from_value::<KeyTable>(json).unwrap_err();
         assert!(refused.to_string().contains("128"), "{len}: {refused}");
@@ -64,7 +64,7 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
         );
     }
 
-    let words = vec![tuning::Frequency::NO_CHANGE; 5];
+    let words = vec![tuning::FrequencyData::NO_CHANGE; 5];
     assert_eq!(
         KeyTable::try_from(words).unwrap_err(),
         tuning::ListError::KeyTable { count: 5 }
@@ -72,7 +72,7 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
 
     let change = KeyChange {
         key: NoteNumber::new(60).unwrap(),
-        frequency: tuning::Frequency::from_parts(U7::new(61).unwrap(), U14::new(8192).unwrap()),
+        frequency: tuning::FrequencyData::from_parts(U7::new(61).unwrap(), U14::new(8192).unwrap()),
     };
     let mut changes = KeyChanges::new();
     assert_eq!(changes.push_within_capacity(change), Ok(()));
@@ -91,10 +91,10 @@ fn a_key_table_and_a_change_list_read_back_only_at_their_wire_counts() {
 /// Spec: mts/frequency-data#6
 #[test]
 fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
-    let word = tuning::Frequency::from_parts(U7::new(69).unwrap(), U14::new(1).unwrap());
+    let word = tuning::FrequencyData::from_parts(U7::new(69).unwrap(), U14::new(1).unwrap());
     assert_eq!(round_trip(&word), word);
-    assert!(serde_json::from_value::<tuning::Frequency>(0x1F_FFFFu32.into()).is_ok());
-    assert!(serde_json::from_value::<tuning::Frequency>(0x20_0000u32.into()).is_err());
+    assert!(serde_json::from_value::<tuning::FrequencyData>(0x1F_FFFFu32.into()).is_ok());
+    assert!(serde_json::from_value::<tuning::FrequencyData>(0x20_0000u32.into()).is_err());
 
     let mask = Set::<MidiChannel>::new(0x8001).unwrap();
     assert_eq!(round_trip(&mask), mask);

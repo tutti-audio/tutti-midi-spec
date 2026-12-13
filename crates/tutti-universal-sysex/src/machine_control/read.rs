@@ -1,5 +1,5 @@
 //! The Machine Control grammar, on top of the Universal one: the bytes after
-//! `06` (commands) or `07` (responses) as `Sequence<Command>` and `Sequence<InfoField>`.
+//! `06` (commands) or `07` (responses) as `Sequence<Command>` and `Sequence<InformationField>`.
 //!
 //! ```text
 //! commands   := 06 command+                          -- to a device, group or all
@@ -31,10 +31,10 @@ use super::command::{
 };
 use super::field::*;
 use super::values::{
-    Extension, Fragment, Name, Position, SegmentBytes, Selection, Slot, Speed,
-    StandardShortTimeCode, StandardTimeCode, Step, TrackBitmap, UserBitFlags, UserBits,
+    Extension, Fragment, InformationFieldName, Position, SegmentBytes, Selection, Slot, Speed,
+    StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags, UserBits,
 };
-use super::{Bytes, MMC_MAX_DATA, Sequence};
+use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 pub(crate) use crate::read::Res;
 use crate::read::u7;
@@ -48,10 +48,10 @@ fn byte(input: &mut &[u8]) -> Res<u8> {
 }
 
 /// A name of one to three bytes (RP-013 p.5).
-pub(crate) fn name(input: &mut &[u8]) -> Res<Name> {
+pub(crate) fn name(input: &mut &[u8]) -> Res<InformationFieldName> {
     for extension in [Extension::Base, Extension::First, Extension::Second] {
         let byte = u7.parse_next(input)?;
-        if let Some(name) = Name::new(extension, byte) {
+        if let Some(name) = InformationFieldName::new(extension, byte) {
             return Ok(name);
         }
     }
@@ -241,7 +241,7 @@ fn motion_tally(d: &[u8]) -> Option<MotionControlTally> {
     let (state_success, process_success) = MotionControlTally::successes(U7::new(status)?)?;
     Some(MotionControlTally {
         state: MotionControlState::new(state)?,
-        process: MotionProcess::new(process)?,
+        process: MotionControlProcess::new(process)?,
         state_success,
         process_success,
     })
@@ -309,11 +309,11 @@ fn mtc_set_up(d: &[u8]) -> Option<mtc::SetUp> {
     })
 }
 
-fn vitc(d: &[u8]) -> Option<VitcInsert> {
+fn vitc(d: &[u8]) -> Option<VitcInsertEnable> {
     let [control, first_line, second_line] = *d else {
         return None;
     };
-    Some(VitcInsert {
+    Some(VitcInsertEnable {
         control: U7::new(control)?,
         first_line: U7::new(first_line)?,
         second_line: U7::new(second_line)?,
@@ -364,70 +364,72 @@ fn event_response(d: &[u8]) -> Option<EventResponse> {
 }
 
 /// The data of the counted field `code`, typed.
-fn field_data(code: u8, d: &[u8]) -> Option<InfoField> {
-    let tracks = |d: &[u8]| TrackBitmap::from_wire(d);
+fn field_data(code: u8, d: &[u8]) -> Option<InformationField> {
+    let tracks = |d: &[u8]| StandardTrackBitmap::from_wire(d);
     Some(match code {
-        0x40 => InfoField::Signature(signature(d)?),
-        0x41 => InfoField::UpdateRate(one_u7(d)?),
-        0x42 => InfoField::ResponseError(sequence(d)?),
-        0x43 => InfoField::CommandError(command_error(d)?),
-        0x44 => InfoField::CommandErrorLevel(one_u7(d)?),
-        0x45 => InfoField::TimeStandard(match *d {
+        0x40 => InformationField::Signature(signature(d)?),
+        0x41 => InformationField::UpdateRate(one_u7(d)?),
+        0x42 => InformationField::ResponseError(sequence(d)?),
+        0x43 => InformationField::CommandError(command_error(d)?),
+        0x44 => InformationField::CommandErrorLevel(one_u7(d)?),
+        0x45 => InformationField::TimeStandard(match *d {
             [byte] => match crate::mtc::Rate::from_hours_byte(U7::new(byte)?) {
                 (rate, 0) => rate,
                 _ => return None,
             },
             _ => return None,
         }),
-        0x46 => InfoField::TimeCodeSource(one(d, TimeCodeSource::new)?),
-        0x47 => InfoField::TimeCodeUserBits(user_bits(d)?),
-        0x48 => InfoField::MotionControlTally(motion_tally(d)?),
-        0x49 => InfoField::VelocityTally(speed(d)?),
-        0x4A => InfoField::StopMode(one(d, StopMode::new)?),
-        0x4B => InfoField::FastMode(one(d, FastMode::new)?),
-        0x4C => InfoField::RecordMode(one(d, RecordMode::new)?),
-        0x4D => InfoField::RecordStatus(record_status(d)?),
-        0x4E => InfoField::TrackRecordStatus(tracks(d)?),
-        0x4F => InfoField::TrackRecordReady(tracks(d)?),
-        0x50 => InfoField::GlobalMonitor(one(d, GlobalMonitor::new)?),
-        0x51 => InfoField::RecordMonitor(one(d, RecordMonitor::new)?),
-        0x52 => InfoField::TrackSyncMonitor(tracks(d)?),
-        0x53 => InfoField::TrackInputMonitor(tracks(d)?),
-        0x54 => InfoField::StepLength(one_u7(d)?),
-        0x55 => InfoField::PlaySpeedReference(one(d, PlaySpeedReference::new)?),
-        0x56 => InfoField::FixedSpeed(one_u7(d)?),
-        0x57 => InfoField::LifterDefeat(one(d, LifterDefeat::new)?),
-        0x58 => InfoField::ControlDisable(one(d, ControlDisable::new)?),
-        0x59 => InfoField::ResolvedPlayMode(one(d, ResolvedPlayMode::new)?),
-        0x5A => InfoField::ChaseMode(one(d, ChaseMode::new)?),
-        0x5B => InfoField::GeneratorCommandTally(generator_tally(d)?),
-        0x5C => InfoField::GeneratorSetUp(generator_set_up(d)?),
-        0x5D => InfoField::GeneratorUserBits(user_bits(d)?),
-        0x5E => InfoField::MtcCommandTally(mtc_tally(d)?),
-        0x5F => InfoField::MtcSetUp(mtc_set_up(d)?),
-        0x60 => InfoField::ProcedureResponse(procedure_response(d)?),
-        0x61 => InfoField::EventResponse(event_response(d)?),
-        0x62 => InfoField::TrackMute(tracks(d)?),
-        0x63 => InfoField::VitcInsertEnable(vitc(d)?),
-        0x64 => InfoField::ResponseSegment(segment(d)?),
-        0x65 => InfoField::Failure(fragment(d)?),
+        0x46 => InformationField::SelectedTimeCodeSource(one(d, TimeCodeSource::new)?),
+        0x47 => InformationField::SelectedTimeCodeUserbits(user_bits(d)?),
+        0x48 => InformationField::MotionControlTally(motion_tally(d)?),
+        0x49 => InformationField::VelocityTally(speed(d)?),
+        0x4A => InformationField::StopMode(one(d, StopMode::new)?),
+        0x4B => InformationField::FastMode(one(d, FastMode::new)?),
+        0x4C => InformationField::RecordMode(one(d, RecordMode::new)?),
+        0x4D => InformationField::RecordStatus(record_status(d)?),
+        0x4E => InformationField::TrackRecordStatus(tracks(d)?),
+        0x4F => InformationField::TrackRecordReady(tracks(d)?),
+        0x50 => InformationField::GlobalMonitor(one(d, GlobalMonitor::new)?),
+        0x51 => InformationField::RecordMonitor(one(d, RecordMonitor::new)?),
+        0x52 => InformationField::TrackSyncMonitor(tracks(d)?),
+        0x53 => InformationField::TrackInputMonitor(tracks(d)?),
+        0x54 => InformationField::StepLength(one_u7(d)?),
+        0x55 => InformationField::PlaySpeedReference(one(d, PlaySpeedReference::new)?),
+        0x56 => InformationField::FixedSpeed(one_u7(d)?),
+        0x57 => InformationField::LifterDefeat(one(d, LifterDefeat::new)?),
+        0x58 => InformationField::ControlDisable(one(d, ControlDisable::new)?),
+        0x59 => InformationField::ResolvedPlayMode(one(d, ResolvedPlayMode::new)?),
+        0x5A => InformationField::ChaseMode(one(d, ChaseMode::new)?),
+        0x5B => InformationField::GeneratorCommandTally(generator_tally(d)?),
+        0x5C => InformationField::GeneratorSetUp(generator_set_up(d)?),
+        0x5D => InformationField::GeneratorUserBits(user_bits(d)?),
+        0x5E => InformationField::MtcCommandTally(mtc_tally(d)?),
+        0x5F => InformationField::MtcSetUp(mtc_set_up(d)?),
+        0x60 => InformationField::ProcedureResponse(procedure_response(d)?),
+        0x61 => InformationField::EventResponse(event_response(d)?),
+        0x62 => InformationField::TrackMute(tracks(d)?),
+        0x63 => InformationField::VitcInsertEnable(vitc(d)?),
+        0x64 => InformationField::ResponseSegment(segment(d)?),
+        0x65 => InformationField::Failure(fragment(d)?),
         _ => return None,
     })
 }
 
 /// One information field.
-pub(crate) fn info_field(input: &mut &[u8]) -> Res<InfoField> {
+pub(crate) fn info_field(input: &mut &[u8]) -> Res<InformationField> {
     let name = name.parse_next(input)?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
     let other = |data: &[u8]| {
-        fragment(data).map_or_else(bad, |data| Ok(InfoField::Other(OtherField { name, data })))
+        fragment(data).map_or_else(bad, |data| {
+            Ok(InformationField::Other(OtherField { name, data }))
+        })
     };
     match shape(code) {
         Shape::Time5 => {
             let bytes = take(5usize).parse_next(input)?;
             match (base, TimeCodeName::new(code), time_code_bytes(bytes)) {
-                (true, Some(field), Some(time)) => Ok(InfoField::TimeCode(field, time)),
+                (true, Some(field), Some(time)) => Ok(InformationField::TimeCode(field, time)),
                 (true, None, _) | (false, ..) => other(bytes),
                 _ => bad(),
             }
@@ -439,7 +441,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> Res<InfoField> {
                 code.checked_sub(0x20).and_then(TimeCodeName::new),
                 short_time_code(bytes),
             ) {
-                (true, Some(field), Some(time)) => Ok(InfoField::ShortTimeCode(field, time)),
+                (true, Some(field), Some(time)) => Ok(InformationField::ShortTimeCode(field, time)),
                 (true, None, _) | (false, ..) => other(bytes),
                 _ => bad(),
             }
@@ -456,15 +458,15 @@ pub(crate) fn info_field(input: &mut &[u8]) -> Res<InfoField> {
             }
             other(data)
         }
-        Shape::None if base && code == 0x7C => Ok(InfoField::Wait),
-        Shape::None if base && code == 0x7F => Ok(InfoField::Resume),
+        Shape::None if base && code == 0x7C => Ok(InformationField::Wait),
+        Shape::None if base && code == 0x7F => Ok(InformationField::Resume),
         Shape::None => other(&[]),
     }
 }
 
 // --- commands ---
 
-fn names_pair(d: &[u8]) -> Option<(Name, Name)> {
+fn names_pair(d: &[u8]) -> Option<(InformationFieldName, InformationFieldName)> {
     within(d, |input: &mut &[u8]| {
         Ok((name.parse_next(input)?, name.parse_next(input)?))
     })
@@ -551,7 +553,9 @@ fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
     Some(match code {
         0x40 => Command::Write(sequence(d)?),
         0x41 => Command::MaskedWrite(masked_write(d)?),
-        0x42 => Command::Read(sequence::<Name>(d)? as Sequence<Name>),
+        0x42 => {
+            Command::Read(sequence::<InformationFieldName>(d)? as Sequence<InformationFieldName>)
+        }
         0x43 => Command::Update(update(d)?),
         0x44 => Command::Locate(locate(d)?),
         0x45 => Command::VariablePlay(speed(d)?),
@@ -567,7 +571,7 @@ fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
             _ => return None,
         }),
         0x4A => Command::GeneratorCommand(one(d, generator::Action::new)?),
-        0x4B => Command::MtcCommand(one(d, mtc::Action::new)?),
+        0x4B => Command::MidiTimeCodeCommand(one(d, mtc::Action::new)?),
         0x4C => {
             let (destination, source) = names_pair(d)?;
             Command::Move(Move {
@@ -644,9 +648,9 @@ pub(crate) fn command(input: &mut &[u8]) -> Res<Command> {
     }
 }
 
-/// The bytes after `06`: one or more commands, at most [`MMC_MAX_DATA`].
+/// The bytes after `06`: one or more commands, at most [`MAX_DATA`].
 pub(crate) fn commands(rest: &[u8]) -> Option<Sequence<Command>> {
-    if rest.is_empty() || rest.len() > MMC_MAX_DATA {
+    if rest.is_empty() || rest.len() > MAX_DATA {
         return None;
     }
     sequence(rest)
@@ -674,9 +678,9 @@ pub(crate) fn truncated_segment(rest: &[u8]) -> Option<Sequence<Command>> {
     None
 }
 
-/// The bytes after `07`: one or more information fields, at most [`MMC_MAX_DATA`].
-pub(crate) fn fields(rest: &[u8]) -> Option<Sequence<InfoField>> {
-    if rest.is_empty() || rest.len() > MMC_MAX_DATA {
+/// The bytes after `07`: one or more information fields, at most [`MAX_DATA`].
+pub(crate) fn fields(rest: &[u8]) -> Option<Sequence<InformationField>> {
+    if rest.is_empty() || rest.len() > MAX_DATA {
         return None;
     }
     sequence(rest)

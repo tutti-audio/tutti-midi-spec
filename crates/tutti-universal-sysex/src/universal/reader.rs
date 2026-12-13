@@ -7,7 +7,7 @@ use tutti_ump::assembler::Step;
 use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Losses;
 
-use super::{Addressed, BadChecksum, Read, UNIVERSAL_MAX_PAYLOAD, read};
+use super::{Addressed, BadChecksum, MAX_PAYLOAD, Read, read};
 use crate::device_id::{DeviceId, Recipient};
 
 /// The longest message the reader takes in, `F0` and `F7` included: a Single
@@ -16,7 +16,7 @@ use crate::device_id::{DeviceId, Recipient};
 const MAX_MESSAGE: usize = 528;
 
 // The longest message the crate writes, `F0` and `F7` around it, fits the reader's room.
-const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
+const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 
 /// Receives Universal System Exclusive messages for one device from a UMP stream. Feed it each
 /// UMP of one group with [`push`](Self::push); it reassembles the packets of a message and
@@ -95,10 +95,10 @@ impl Reader {
         };
         let addressed = match read(message) {
             Read::Universal(addressed) => addressed,
-            Read::BadChecksum(BadChecksum { destination, .. })
-            | Read::MachineControlTruncated { destination, .. }
-            | Read::Malformed { destination, .. } => {
-                self.lose_if_for_us(destination);
+            Read::BadChecksum(BadChecksum { device_id, .. })
+            | Read::MachineControlTruncated { device_id, .. }
+            | Read::Malformed { device_id, .. } => {
+                self.lose_if_for_us(device_id);
                 return None;
             }
             // A header that names no one is counted, as the message may be ours.
@@ -113,7 +113,7 @@ impl Reader {
                 return None;
             }
         };
-        self.is_for_us(addressed.destination).then_some(addressed)
+        self.is_for_us(addressed.device_id).then_some(addressed)
     }
 
     /// Counts one loss when `recipient` names this reader's device.

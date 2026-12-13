@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use super::CommandSuccess;
-use super::values::Name;
+use super::values::InformationFieldName;
 use crate::bits::Bits;
 
 /// The action of MIDI TIME CODE COMMAND (`4B`, RP-013 p.31) and the command
@@ -52,7 +52,7 @@ pub struct SetUp {
     /// The flags.
     pub flags: Flags,
     /// The time code source: `01`, `02`, `06`, `07`, or `7F` as defined locally.
-    pub source: Name,
+    pub source: InformationFieldName,
 }
 
 impl Flags {

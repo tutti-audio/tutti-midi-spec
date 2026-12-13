@@ -18,12 +18,12 @@ use winnow::token::any;
 use tutti_midi1::U4;
 use tutti_midi1::U7;
 
-use super::{Action, CueInfo, CueTime, Event, Message, SetUp, Special};
+use super::{AdditionalInformation, Event, Message, SetUp, SetUpTime, SetUpType, Special};
 use crate::grammar::{Parsed, family};
 use crate::mtc::TimeCode;
 use crate::read::{Res, u7, u14};
 
-fn time(input: &mut &[u8]) -> Res<CueTime> {
+fn time(input: &mut &[u8]) -> Res<SetUpTime> {
     (
         u7,
         u7,
@@ -31,18 +31,18 @@ fn time(input: &mut &[u8]) -> Res<CueTime> {
         u7,
         any.verify_map(machine_control::Subframes::new),
     )
-        .verify_map(|(hr, mn, sc, fr, subframes)| {
-            Some(CueTime {
+        .verify_map(|(hr, mn, sc, fr, fractional_frames)| {
+            Some(SetUpTime {
                 time_code: TimeCode::from_hours_byte(hr, mn, sc, fr)?,
-                subframes,
+                fractional_frames,
             })
         })
         .parse_next(input)
 }
 
 /// The rest of the message as nibbles.
-fn info(input: &mut &[u8]) -> Res<CueInfo> {
-    let mut info = CueInfo::empty();
+fn info(input: &mut &[u8]) -> Res<AdditionalInformation> {
+    let mut info = AdditionalInformation::empty();
     while !input.is_empty() {
         let nibble = any.verify_map(U4::new).parse_next(input)?;
         if info.push(nibble).is_err() {
@@ -61,10 +61,10 @@ fn event(input: &mut &[u8], st: u8) -> Res<Option<Event>> {
         0x02 => Event::PunchOut(number),
         0x05 => Event::EventStart(number),
         0x06 => Event::EventStop(number),
-        0x07 => Event::EventStartWithInfo(number, info.parse_next(input)?),
-        0x08 => Event::EventStopWithInfo(number, info.parse_next(input)?),
+        0x07 => Event::EventStartWithAdditionalInformation(number, info.parse_next(input)?),
+        0x08 => Event::EventStopWithAdditionalInformation(number, info.parse_next(input)?),
         0x0B => Event::CuePoint(number),
-        0x0C => Event::CuePointWithInfo(number, info.parse_next(input)?),
+        0x0C => Event::CuePointWithAdditionalInformation(number, info.parse_next(input)?),
         0x0E => Event::EventName(number, info.parse_next(input)?),
         _ => return Ok(None),
     }))
@@ -83,16 +83,16 @@ pub(crate) fn parse_set_up(input: &mut &[u8]) -> Res<Parsed<SetUp>> {
         let time = time.parse_next(input)?;
         let action = match st {
             0x00 => match special.parse_next(input)? {
-                Some(special) => Action::Special(special),
+                Some(special) => SetUpType::Special(special),
                 None => return Ok(None),
             },
-            0x03 => Action::DeletePunchIn(u14.parse_next(input)?),
-            0x04 => Action::DeletePunchOut(u14.parse_next(input)?),
-            0x09 => Action::DeleteEventStart(u14.parse_next(input)?),
-            0x0A => Action::DeleteEventStop(u14.parse_next(input)?),
-            0x0D => Action::DeleteCuePoint(u14.parse_next(input)?),
+            0x03 => SetUpType::DeletePunchIn(u14.parse_next(input)?),
+            0x04 => SetUpType::DeletePunchOut(u14.parse_next(input)?),
+            0x09 => SetUpType::DeleteEventStart(u14.parse_next(input)?),
+            0x0A => SetUpType::DeleteEventStop(u14.parse_next(input)?),
+            0x0D => SetUpType::DeleteCuePoint(u14.parse_next(input)?),
             _ => match event(input, st)? {
-                Some(event) => Action::Event(event),
+                Some(event) => SetUpType::Event(event),
                 None => return Ok(None),
             },
         };

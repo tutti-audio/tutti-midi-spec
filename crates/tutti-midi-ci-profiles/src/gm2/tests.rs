@@ -105,15 +105,15 @@ fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
 fn the_original_gm_messages_report_the_profile_enabled_or_disabled() {
     use tutti_universal_sysex::gm;
     assert_eq!(
-        FunctionBlock::state_after(gm::Mode::On),
+        FunctionBlock::state_after(gm::Mode::SystemOn),
         ci_profile::State::Enabled
     );
     assert_eq!(
-        FunctionBlock::state_after(gm::Mode::Level2On),
+        FunctionBlock::state_after(gm::Mode::Level2SystemOn),
         ci_profile::State::Enabled
     );
     assert_eq!(
-        FunctionBlock::state_after(gm::Mode::Off),
+        FunctionBlock::state_after(gm::Mode::SystemOff),
         ci_profile::State::Disabled
     );
 }

@@ -4,32 +4,32 @@
 //! its specification, read and written back byte for byte.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::controller_destination::{
-    ControlSource, ControlledParameter, ControllerDestination, Destination, DestinationController,
+use tutti_universal_sysex::controller_destination_setting;
+use tutti_universal_sysex::controller_destination_setting::{
+    ControlSource, ControlledParameter, Destination,
 };
 use tutti_universal_sysex::device_control;
-use tutti_universal_sysex::device_control::global_parameter::{
-    GlobalParameter, GlobalParameterControl, ParameterWidth, SlotNumber, SlotPath, ValueWidth,
+use tutti_universal_sysex::device_control::global_parameter_control;
+use tutti_universal_sysex::device_control::global_parameter_control::{
+    ParameterIdWidth, SlotNumber, SlotPath, ValueWidth,
 };
-use tutti_universal_sysex::dls::DlsControl;
+use tutti_universal_sysex::dls;
 use tutti_universal_sysex::file_reference;
 use tutti_universal_sysex::file_reference::{
-    BankOffset, InstrumentMap, InstrumentSelection, MapFlags, OpenFile, ReferenceFormat,
-    ReferenceType, ReferenceUrl, Selection, WavSelection,
+    BankOffset, InstrumentSelectMap, InstrumentSelection, MapFlags, OpenFile, Selection,
+    WavSelection,
 };
-use tutti_universal_sysex::key_based::{KeyBasedControl, KeyControl, KeyController};
-use tutti_universal_sysex::mobile_phone::{
-    ALL_INSTANCES, DeviceClass, FollowRange, FollowRanges, MobilePhoneControl, PhoneClass,
-    PhoneCommand, Rgb,
+use tutti_universal_sysex::key_based_instrument_control;
+use tutti_universal_sysex::mobile_phone_control;
+use tutti_universal_sysex::mobile_phone_control::{
+    ALL_INSTANCES, DeviceClass, DeviceClassId, FollowRange, FollowRanges, Rgb,
 };
 use tutti_universal_sysex::scalable_polyphony::{ChannelMip, MipError, MipTable, MipValue};
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::visual_control::{
-    EffectControlNumber, MvcAssignment, MvcController, MvcReceive, MvcSetting, MvcSpeedRange,
-    VisualControl,
-};
-use tutti_universal_sysex::{Addressed, MalformedError, Recipient, Universal, read};
-use tutti_universal_sysex::{NonRealTime, RealTime};
+use tutti_universal_sysex::universal::{MalformedError, NonRealTime, RealTime};
+use tutti_universal_sysex::visual_control;
+use tutti_universal_sysex::visual_control::EffectControlNumber;
+use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
 use tutti_midi1::U28;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -40,29 +40,22 @@ fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn written(destination: Recipient, message: Universal) -> Vec<u8> {
-    let payload = Addressed {
-        destination,
-        message,
-    }
-    .payload();
+fn written(device_id: Recipient, message: Universal) -> Vec<u8> {
+    let payload = Addressed { device_id, message }.payload();
     let mut bytes = vec![0xF0];
     bytes.extend(payload.as_slice().iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }
 
-/// `bytes` read as `message` for `destination`, and `message` written as `bytes`.
+/// `bytes` read as `message` for `device_id`, and `message` written as `bytes`.
 #[track_caller]
-fn both_ways(bytes: &[u8], destination: Recipient, message: Universal) {
+fn both_ways(bytes: &[u8], device_id: Recipient, message: Universal) {
     assert_eq!(
         parse(bytes),
-        universal::Read::Universal(Addressed {
-            destination,
-            message
-        })
+        universal::Read::Universal(Addressed { device_id, message })
     );
-    assert_eq!(written(destination, message), bytes);
+    assert_eq!(written(device_id, message), bytes);
 }
 
 fn all_call() -> Recipient {
@@ -85,7 +78,7 @@ fn note(raw: u8) -> NoteNumber {
     NoteNumber::new(raw).unwrap()
 }
 
-mod dls {
+mod dls_tests {
     use super::*;
 
     /// The four sub-IDs of Non-Real Time `0A` (the MIDI.org table).
@@ -94,10 +87,10 @@ mod dls {
     #[test]
     fn the_four_dls_messages_are_their_table_sub_ids() {
         for (sub, message) in [
-            (0x01, DlsControl::On),
-            (0x02, DlsControl::Off),
-            (0x03, DlsControl::VoiceAllocationOff),
-            (0x04, DlsControl::VoiceAllocationOn),
+            (0x01, dls::Message::On),
+            (0x02, dls::Message::Off),
+            (0x03, dls::Message::VoiceAllocationOff),
+            (0x04, dls::Message::VoiceAllocationOn),
         ] {
             both_ways(
                 &[0xF0, 0x7E, 0x7F, 0x0A, sub, 0xF7],
@@ -124,7 +117,7 @@ mod dls {
     }
 }
 
-mod controller_destination {
+mod controller_destination_tests {
     use super::*;
 
     /// CA-022's example: Channel Pressure on Channel 7 to pitch (`42`), filter cutoff (`60`) and
@@ -133,7 +126,10 @@ mod controller_destination {
     /// Spec: ca-022/example#1
     #[test]
     fn the_channel_pressure_example_reads_and_writes() {
-        let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(6));
+        let message = controller_destination_setting::Message::new(
+            ControlSource::ChannelPressure,
+            channel(6),
+        );
         let message = [(0x00, 0x42), (0x01, 0x60), (0x05, 0x20)].into_iter().fold(
             message,
             |message, (parameter, range)| {
@@ -150,7 +146,7 @@ mod controller_destination {
                 0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x06, 0x00, 0x42, 0x01, 0x60, 0x05, 0x20, 0xF7,
             ],
             all_call(),
-            Universal::RealTime(RealTime::ControllerDestination(message)),
+            Universal::RealTime(RealTime::ControllerDestinationSetting(message)),
         );
         assert_eq!(
             message.destinations()[1].parameter,
@@ -163,22 +159,26 @@ mod controller_destination {
     /// Spec: ca-022/3#1
     #[test]
     fn a_control_change_source_carries_its_controller() {
-        let message = ControllerDestination::new(
-            ControlSource::ControlChange(DestinationController::new(0x01).unwrap()),
+        let message = controller_destination_setting::Message::new(
+            ControlSource::ControlChange(
+                controller_destination_setting::ControllerNumber::new(0x01).unwrap(),
+            ),
             channel(0),
         );
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x01, 0xF7],
             all_call(),
-            Universal::RealTime(RealTime::ControllerDestination(message)),
+            Universal::RealTime(RealTime::ControllerDestinationSetting(message)),
         );
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x02, 0x0F, 0xF7],
             all_call(),
-            Universal::RealTime(RealTime::ControllerDestination(ControllerDestination::new(
-                ControlSource::PolyKeyPressure,
-                channel(15),
-            ))),
+            Universal::RealTime(RealTime::ControllerDestinationSetting(
+                controller_destination_setting::Message::new(
+                    ControlSource::PolyKeyPressure,
+                    channel(15),
+                ),
+            )),
         );
     }
 
@@ -188,16 +188,19 @@ mod controller_destination {
     /// Spec: ca-022/3#2
     #[test]
     fn a_reserved_parameter_is_kept_and_a_bad_controller_is_refused() {
-        let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(1))
-            .with_destination(Destination {
-                parameter: MaybeReserved::from_raw(0x06),
-                range: u7(0x10),
-            })
-            .unwrap();
+        let message = controller_destination_setting::Message::new(
+            ControlSource::ChannelPressure,
+            channel(1),
+        )
+        .with_destination(Destination {
+            parameter: MaybeReserved::from_raw(0x06),
+            range: u7(0x10),
+        })
+        .unwrap();
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x01, 0x06, 0x10, 0xF7],
             all_call(),
-            Universal::RealTime(RealTime::ControllerDestination(message)),
+            Universal::RealTime(RealTime::ControllerDestinationSetting(message)),
         );
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x20, 0xF7]),
@@ -206,7 +209,7 @@ mod controller_destination {
     }
 }
 
-mod key_based {
+mod key_based_tests {
     use super::*;
 
     /// CA-023's form `0A 01 0n kk [nn vv]`: key 36 of Channel 10 with Volume and Pan.
@@ -214,14 +217,14 @@ mod key_based {
     /// Spec: ca-023/1#1
     #[test]
     fn a_key_based_message_is_channel_key_and_pairs() {
-        let message = KeyBasedControl::new(channel(9), note(36))
-            .control(KeyControl {
-                controller: KeyController::VOLUME,
+        let message = key_based_instrument_control::Message::new(channel(9), note(36))
+            .control(key_based_instrument_control::Control {
+                controller: key_based_instrument_control::ControllerNumber::NOTE_VOLUME,
                 value: u7(0x40),
             })
             .unwrap()
-            .control(KeyControl {
-                controller: KeyController::PAN,
+            .control(key_based_instrument_control::Control {
+                controller: key_based_instrument_control::ControllerNumber::PAN,
                 value: u7(0x20),
             })
             .unwrap();
@@ -230,7 +233,7 @@ mod key_based {
                 0xF0, 0x7F, 0x7F, 0x0A, 0x01, 0x09, 0x24, 0x07, 0x40, 0x0A, 0x20, 0xF7,
             ],
             all_call(),
-            Universal::RealTime(RealTime::KeyBasedControl(message)),
+            Universal::RealTime(RealTime::KeyBasedInstrumentControl(message)),
         );
     }
 
@@ -329,11 +332,11 @@ mod scalable_polyphony {
     }
 }
 
-mod mobile_phone {
+mod mobile_phone_tests {
     use super::*;
 
-    fn standard(class: DeviceClass) -> PhoneClass {
-        PhoneClass::Standard(MaybeReserved::Value(class))
+    fn standard(class: DeviceClass) -> DeviceClassId {
+        DeviceClassId::Standard(MaybeReserved::Value(class))
     }
 
     /// RP-046 section 3.1: Reset every device.
@@ -344,11 +347,13 @@ mod mobile_phone {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x7F, 0x7F, 0x02, 0xF7],
             all_call(),
-            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
-                class: standard(DeviceClass::All),
-                index: ALL_INSTANCES,
-                command: PhoneCommand::Reset,
-            })),
+            Universal::RealTime(RealTime::MobilePhoneControl(
+                mobile_phone_control::Message {
+                    class: standard(DeviceClass::All),
+                    index: ALL_INSTANCES,
+                    command: mobile_phone_control::Command::Reset,
+                },
+            )),
         );
     }
 
@@ -357,15 +362,20 @@ mod mobile_phone {
     /// Spec: rp-046/3.2#1
     #[test]
     fn the_ring_vibrator_turns_on_and_off() {
-        for (cmd, command) in [(0x03, PhoneCommand::On), (0x04, PhoneCommand::Off)] {
+        for (cmd, command) in [
+            (0x03, mobile_phone_control::Command::On),
+            (0x04, mobile_phone_control::Command::Off),
+        ] {
             both_ways(
                 &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, cmd, 0xF7],
                 all_call(),
-                Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
-                    class: standard(DeviceClass::Vibrator),
-                    index: u7(0),
-                    command,
-                })),
+                Universal::RealTime(RealTime::MobilePhoneControl(
+                    mobile_phone_control::Message {
+                        class: standard(DeviceClass::Vibrator),
+                        index: u7(0),
+                        command,
+                    },
+                )),
             );
         }
     }
@@ -380,15 +390,17 @@ mod mobile_phone {
                 0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x03, 0x04, 0x06, 0x7F, 0x00, 0x7F, 0xF7,
             ],
             all_call(),
-            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
-                class: standard(DeviceClass::Led),
-                index: u7(4),
-                command: PhoneCommand::SetColor(Rgb {
-                    red: u7(0x7F),
-                    green: u7(0),
-                    blue: u7(0x7F),
-                }),
-            })),
+            Universal::RealTime(RealTime::MobilePhoneControl(
+                mobile_phone_control::Message {
+                    class: standard(DeviceClass::Led),
+                    index: u7(4),
+                    command: mobile_phone_control::Command::SetColorRgb(Rgb {
+                        red: u7(0x7F),
+                        green: u7(0),
+                        blue: u7(0x7F),
+                    }),
+                },
+            )),
         );
     }
 
@@ -416,11 +428,13 @@ mod mobile_phone {
                 0xF7,
             ],
             all_call(),
-            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
-                class: standard(DeviceClass::Led),
-                index: u7(4),
-                command: PhoneCommand::FollowChannels(ranges),
-            })),
+            Universal::RealTime(RealTime::MobilePhoneControl(
+                mobile_phone_control::Message {
+                    class: standard(DeviceClass::Led),
+                    index: u7(4),
+                    command: mobile_phone_control::Command::FollowMidiChannels(ranges),
+                },
+            )),
         );
     }
 
@@ -431,7 +445,7 @@ mod mobile_phone {
     fn a_reserved_class_is_kept() {
         let read = parse(&[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x20, 0x00, 0x07, 0x40, 0xF7]);
         let universal::Read::Universal(Addressed {
-            message: Universal::RealTime(RealTime::MobilePhone(message)),
+            message: Universal::RealTime(RealTime::MobilePhoneControl(message)),
             ..
         }) = read
         else {
@@ -439,9 +453,12 @@ mod mobile_phone {
         };
         assert_eq!(
             message.class,
-            PhoneClass::Standard(MaybeReserved::from_raw(0x20))
+            DeviceClassId::Standard(MaybeReserved::from_raw(0x20))
         );
-        assert_eq!(message.command, PhoneCommand::SetLevel(u7(0x40)));
+        assert_eq!(
+            message.command,
+            mobile_phone_control::Command::SetLevel(u7(0x40))
+        );
     }
 }
 
@@ -459,12 +476,12 @@ mod global_parameter_tests {
             .unwrap()
             .then(SlotNumber(U14::from_halves(u7(0x02), u7(0x03))))
             .unwrap();
-        let message = GlobalParameterControl::new(
+        let message = global_parameter_control::Message::new(
             path,
-            ParameterWidth::new(1).unwrap(),
+            ParameterIdWidth::new(1).unwrap(),
             ValueWidth::new(2).unwrap(),
         )
-        .parameter(GlobalParameter {
+        .parameter(global_parameter_control::Parameter {
             id: U28::new(4).unwrap(),
             value: U28::new(0x12 | (0x34 << 7)).unwrap(),
         })
@@ -487,12 +504,12 @@ mod global_parameter_tests {
     /// Spec: ca-024/reverb#1
     #[test]
     fn the_reverb_slot_with_a_two_byte_id_is_most_significant_first() {
-        let message = GlobalParameterControl::new(
+        let message = global_parameter_control::Message::new(
             SlotPath::gm2_reverb(),
-            ParameterWidth::new(2).unwrap(),
+            ParameterIdWidth::new(2).unwrap(),
             ValueWidth::new(1).unwrap(),
         )
-        .parameter(GlobalParameter {
+        .parameter(global_parameter_control::Parameter {
             id: U28::new(0x0102).unwrap(),
             value: U28::new(0x40).unwrap(),
         })
@@ -513,9 +530,9 @@ mod global_parameter_tests {
     /// Spec: ca-024/1#1
     #[test]
     fn an_empty_path_is_top_level_and_a_wide_id_is_refused() {
-        let message = GlobalParameterControl::new(
+        let message = global_parameter_control::Message::new(
             SlotPath::top(),
-            ParameterWidth::new(1).unwrap(),
+            ParameterIdWidth::new(1).unwrap(),
             ValueWidth::new(1).unwrap(),
         );
         both_ways(
@@ -527,7 +544,7 @@ mod global_parameter_tests {
         );
         assert!(
             message
-                .parameter(GlobalParameter {
+                .parameter(global_parameter_control::Parameter {
                     id: U28::new(0x80).unwrap(),
                     value: U28::new(0).unwrap(),
                 })
@@ -540,7 +557,7 @@ mod global_parameter_tests {
     }
 }
 
-mod visual_control {
+mod visual_control_tests {
     use super::*;
 
     fn sum(body: &[u8]) -> u8 {
@@ -562,9 +579,9 @@ mod visual_control {
                 &bytes,
                 Recipient::Device(tutti_universal_sysex::DeviceId::new(0).unwrap()),
                 Universal::NonRealTime(NonRealTime::VisualControl(if on {
-                    VisualControl::on()
+                    visual_control::Message::on()
                 } else {
-                    VisualControl::off()
+                    visual_control::Message::off()
                 })),
             );
         }
@@ -577,9 +594,13 @@ mod visual_control {
     /// Spec: rp-050/2.3.3#1
     #[test]
     fn two_consecutive_settings_share_one_address() {
-        let message = VisualControl::new(MvcSetting::ClipChannel(MvcReceive::Channel(channel(14))))
-            .then(MvcSetting::EffectChannel(MvcReceive::Channel(channel(14))))
-            .unwrap();
+        let message = visual_control::Message::new(visual_control::Parameter::ClipControlChannel(
+            visual_control::Receive::Channel(channel(14)),
+        ))
+        .then(visual_control::Parameter::EffectControlChannel(
+            visual_control::Receive::Channel(channel(14)),
+        ))
+        .unwrap();
         both_ways(
             &[
                 0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x01, 0x0E, 0x0E, 0x53, 0xF7,
@@ -588,8 +609,8 @@ mod visual_control {
             Universal::NonRealTime(NonRealTime::VisualControl(message)),
         );
         assert!(
-            VisualControl::on()
-                .then(MvcSetting::KeyboardLower(note(0)))
+            visual_control::Message::on()
+                .then(visual_control::Parameter::KeyboardLower(note(0)))
                 .is_none()
         );
     }
@@ -606,8 +627,10 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::PlaybackSpeedRange(MaybeReserved::Value(MvcSpeedRange::ZeroToFour)),
+            Universal::NonRealTime(NonRealTime::VisualControl(visual_control::Message::new(
+                visual_control::Parameter::PlaybackSpeedRange(MaybeReserved::Value(
+                    visual_control::SpeedRange::ZeroToFour,
+                )),
             ))),
         );
         let reserved = [0x10, 0x30, 0x01, 0x0A];
@@ -617,8 +640,8 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::PlaybackSpeedRange(MaybeReserved::from_raw(0x0A)),
+            Universal::NonRealTime(NonRealTime::VisualControl(visual_control::Message::new(
+                visual_control::Parameter::PlaybackSpeedRange(MaybeReserved::from_raw(0x0A)),
             ))),
         );
     }
@@ -636,8 +659,10 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::PlaybackSpeedControl(MvcAssignment::Aftertouch),
+            Universal::NonRealTime(NonRealTime::VisualControl(visual_control::Message::new(
+                visual_control::Parameter::PlaybackSpeedControlAssign(
+                    visual_control::Assignment::Aftertouch,
+                ),
             ))),
         );
         let body = [0x10, 0x20, 0x00, 0x04, 0x07];
@@ -647,10 +672,12 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::EffectControl(
+            Universal::NonRealTime(NonRealTime::VisualControl(visual_control::Message::new(
+                visual_control::Parameter::EffectControlAssign(
                     EffectControlNumber::new(1).unwrap(),
-                    MvcAssignment::ControlChange(MvcController::new(0x47).unwrap()),
+                    visual_control::Assignment::ControlChange(
+                        visual_control::ControllerNumber::new(0x47).unwrap(),
+                    ),
                 ),
             ))),
         );
@@ -674,13 +701,13 @@ mod visual_control {
 mod file_reference_tests {
     use super::*;
 
-    fn open_file(format: ReferenceFormat, url: &str) -> OpenFile {
+    fn open_file(format: file_reference::Format, url: &str) -> OpenFile {
         OpenFile {
-            file_type: ReferenceType {
+            file_type: file_reference::FileType {
                 format,
                 lowercase: false,
             },
-            url: ReferenceUrl::new(url).unwrap(),
+            url: file_reference::Url::new(url).unwrap(),
         }
     }
 
@@ -699,7 +726,7 @@ mod file_reference_tests {
             all_call(),
             Universal::NonRealTime(NonRealTime::FileReference(file_reference::Message::Open {
                 context: u14(5),
-                file: open_file(ReferenceFormat::Dls, "a.dls"),
+                file: open_file(file_reference::Format::Dls, "a.dls"),
             })),
         );
     }
@@ -723,7 +750,7 @@ mod file_reference_tests {
     /// Spec: ca-018/open#2
     #[test]
     fn open_and_select_carries_instrument_maps() {
-        let map = InstrumentMap {
+        let map = InstrumentSelectMap {
             destination_bank: u14(0x0081),
             destination_program: u7(0x02),
             source_bank: u14(0),
@@ -746,7 +773,7 @@ mod file_reference_tests {
             Universal::NonRealTime(NonRealTime::FileReference(
                 file_reference::Message::OpenAndSelect {
                     context: u14(0),
-                    file: open_file(ReferenceFormat::Sf2, "b.sf2"),
+                    file: open_file(file_reference::Format::Sf2, "b.sf2"),
                     selection: Selection::Instruments(selection),
                 },
             )),
@@ -765,7 +792,7 @@ mod file_reference_tests {
         });
         let message = file_reference::Message::OpenAndSelect {
             context: u14(1),
-            file: open_file(ReferenceFormat::Dls, "x"),
+            file: open_file(file_reference::Format::Dls, "x"),
             selection: Selection::Instruments(selection),
         };
         let bytes = written(
@@ -777,7 +804,7 @@ mod file_reference_tests {
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
-                destination: all_call(),
+                device_id: all_call(),
                 message: Universal::NonRealTime(NonRealTime::FileReference(message))
             })
         );
@@ -810,7 +837,7 @@ mod file_reference_tests {
         };
         let message = file_reference::Message::OpenAndSelect {
             context: u14(2),
-            file: open_file(ReferenceFormat::Wav, "w"),
+            file: open_file(file_reference::Format::Wav, "w"),
             selection: Selection::Wav(selection),
         };
         let bytes = written(
@@ -824,7 +851,7 @@ mod file_reference_tests {
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
-                destination: all_call(),
+                device_id: all_call(),
                 message: Universal::NonRealTime(NonRealTime::FileReference(message))
             })
         );
@@ -835,23 +862,21 @@ mod file_reference_tests {
 /// message with every slot filled is written and read back, and a pair past it is refused.
 mod longest_payload {
     use super::*;
-    use tutti_universal_sysex::controller_destination::MAX_DESTINATIONS;
-    use tutti_universal_sysex::device_control::global_parameter::{
-        GlobalParameterError, MAX_SLOT_PATH,
-    };
+    use tutti_universal_sysex::controller_destination_setting::MAX_DESTINATIONS;
+    use tutti_universal_sysex::device_control::global_parameter_control::MAX_SLOT_PATH;
     use tutti_universal_sysex::file_reference::{MAX_INSTRUMENT_MAPS, MAX_URL_BYTES};
-    use tutti_universal_sysex::key_based::MAX_KEY_CONTROLS;
-    use tutti_universal_sysex::mobile_phone::{MAX_FOLLOW_RANGES, MAX_PHONE_DATA, PhoneBytes};
-    use tutti_universal_sysex::universal::UNIVERSAL_MAX_PAYLOAD;
+    use tutti_universal_sysex::key_based_instrument_control::MAX_CONTROLS;
+    use tutti_universal_sysex::mobile_phone_control::{MAX_DATA_BYTES, MAX_FOLLOW_RANGES};
+    use tutti_universal_sysex::universal::MAX_PAYLOAD;
 
     #[track_caller]
     fn round_trips(message: Universal) {
         let bytes = written(all_call(), message);
-        assert!(bytes.len() <= UNIVERSAL_MAX_PAYLOAD + 2);
+        assert!(bytes.len() <= MAX_PAYLOAD + 2);
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
-                destination: all_call(),
+                device_id: all_call(),
                 message
             })
         );
@@ -860,36 +885,40 @@ mod longest_payload {
     /// Spec: ca-023/1#4
     #[test]
     fn key_based_pairs_fill_the_payload() {
-        let control = KeyControl {
-            controller: KeyController::VOLUME,
+        let control = key_based_instrument_control::Control {
+            controller: key_based_instrument_control::ControllerNumber::NOTE_VOLUME,
             value: u7(0x40),
         };
-        let mut message = KeyBasedControl::new(channel(0), note(0));
-        for _ in 0..MAX_KEY_CONTROLS {
+        let mut message = key_based_instrument_control::Message::new(channel(0), note(0));
+        for _ in 0..MAX_CONTROLS {
             message = message.control(control).unwrap();
         }
-        round_trips(Universal::RealTime(RealTime::KeyBasedControl(message)));
+        round_trips(Universal::RealTime(RealTime::KeyBasedInstrumentControl(
+            message,
+        )));
         assert!(message.control(control).is_none());
     }
 
     /// Spec: ca-022/3#3
     #[test]
     fn controller_destination_pairs_fill_the_payload() {
-        let destination = Destination {
+        let device_id = Destination {
             parameter: MaybeReserved::Value(ControlledParameter::Pitch),
             range: u7(0x40),
         };
-        let mut message = ControllerDestination::new(
-            ControlSource::ControlChange(DestinationController::new(0x10).unwrap()),
+        let mut message = controller_destination_setting::Message::new(
+            ControlSource::ControlChange(
+                controller_destination_setting::ControllerNumber::new(0x10).unwrap(),
+            ),
             channel(0),
         );
         for _ in 0..MAX_DESTINATIONS {
-            message = message.with_destination(destination).unwrap();
+            message = message.with_destination(device_id).unwrap();
         }
-        round_trips(Universal::RealTime(RealTime::ControllerDestination(
+        round_trips(Universal::RealTime(RealTime::ControllerDestinationSetting(
             message,
         )));
-        assert!(message.with_destination(destination).is_none());
+        assert!(message.with_destination(device_id).is_none());
     }
 
     /// `sw` is a seven-bit count, so a path has up to 127 entries; the pairs after it fill what
@@ -903,23 +932,26 @@ mod longest_payload {
             path = path.then(SlotNumber(u14(1))).unwrap();
         }
         assert!(path.then(SlotNumber(u14(1))).is_none());
-        let pair = GlobalParameter {
+        let pair = global_parameter_control::Parameter {
             id: U28::new(1).unwrap(),
             value: U28::new(2).unwrap(),
         };
-        let mut message = GlobalParameterControl::new(
+        let mut message = global_parameter_control::Message::new(
             path,
-            ParameterWidth::new(1).unwrap(),
+            ParameterIdWidth::new(1).unwrap(),
             ValueWidth::new(1).unwrap(),
         );
         // 7F, the device ID, 5 header bytes and 2 per path entry leave 256 bytes of 2-byte pairs.
-        for _ in 0..(UNIVERSAL_MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
+        for _ in 0..(MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
             message = message.parameter(pair).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(message),
         )));
-        assert_eq!(message.parameter(pair), Err(GlobalParameterError::Full));
+        assert_eq!(
+            message.parameter(pair),
+            Err(global_parameter_control::Error::Full)
+        );
     }
 
     /// Spec: rp-046/3.4#2
@@ -932,9 +964,9 @@ mod longest_payload {
         };
         let ranges = FollowRanges::new(&[range; MAX_FOLLOW_RANGES]).unwrap();
         assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
-        round_trips(Universal::RealTime(RealTime::MobilePhone(
-            MobilePhoneControl {
-                class: PhoneClass::Manufacturer {
+        round_trips(Universal::RealTime(RealTime::MobilePhoneControl(
+            mobile_phone_control::Message {
+                class: DeviceClassId::Manufacturer {
                     manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
                         u7(0),
                         u7(1),
@@ -944,14 +976,14 @@ mod longest_payload {
                     class: u7(3),
                 },
                 index: ALL_INSTANCES,
-                command: PhoneCommand::FollowChannels(ranges),
+                command: mobile_phone_control::Command::FollowMidiChannels(ranges),
             },
         )));
-        let data = PhoneBytes::new(&[u7(5); MAX_PHONE_DATA]).unwrap();
-        assert!(PhoneBytes::new(&[u7(5); MAX_PHONE_DATA + 1]).is_none());
-        round_trips(Universal::RealTime(RealTime::MobilePhone(
-            MobilePhoneControl {
-                class: PhoneClass::Manufacturer {
+        let data = mobile_phone_control::DataBytes::new(&[u7(5); MAX_DATA_BYTES]).unwrap();
+        assert!(mobile_phone_control::DataBytes::new(&[u7(5); MAX_DATA_BYTES + 1]).is_none());
+        round_trips(Universal::RealTime(RealTime::MobilePhoneControl(
+            mobile_phone_control::Message {
+                class: DeviceClassId::Manufacturer {
                     manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
                         u7(0),
                         u7(1),
@@ -961,7 +993,7 @@ mod longest_payload {
                     class: u7(3),
                 },
                 index: ALL_INSTANCES,
-                command: PhoneCommand::Manufacturer {
+                command: mobile_phone_control::Command::Manufacturer {
                     manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
                         u7(0),
                         u7(1),
@@ -979,7 +1011,7 @@ mod longest_payload {
     /// Spec: ca-018/open#2
     #[test]
     fn a_selection_with_the_longest_url_fills_the_payload() {
-        let map = InstrumentMap {
+        let map = InstrumentSelectMap {
             destination_bank: u14(1),
             destination_program: u7(2),
             source_bank: u14(3),
@@ -996,11 +1028,11 @@ mod longest_payload {
             file_reference::Message::OpenAndSelect {
                 context: u14(1),
                 file: OpenFile {
-                    file_type: ReferenceType {
-                        format: ReferenceFormat::Dls,
+                    file_type: file_reference::FileType {
+                        format: file_reference::Format::Dls,
                         lowercase: false,
                     },
-                    url: ReferenceUrl::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
+                    url: file_reference::Url::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
                 },
                 selection: Selection::Instruments(selection),
             },

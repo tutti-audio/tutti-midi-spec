@@ -8,14 +8,14 @@ use core::marker::PhantomData;
 use tutti_midi1::U7;
 
 use super::field::{Segment, SegmentCount, SegmentPlace};
-use super::values::{MMC_SEGMENT_BYTES, SegmentBytes};
+use super::values::{SEGMENT_BYTES, SegmentBytes};
 use super::{BytesError, Item};
 
 /// The most segments a string has: the identification byte counts down from 63.
-pub const MMC_MAX_SEGMENTS: usize = 64;
+pub const MAX_SEGMENTS: usize = 64;
 
 /// The longest string that goes in segments.
-pub const MMC_MAX_SEGMENTED: usize = MMC_MAX_SEGMENTS * MMC_SEGMENT_BYTES;
+pub const MAX_SEGMENTED: usize = MAX_SEGMENTS * SEGMENT_BYTES;
 
 /// The segments of one string, first to last: each [`Segment`] names its
 /// place and how many segments follow it.
@@ -44,21 +44,19 @@ pub struct Segments<'a> {
 }
 
 impl<'a> Segments<'a> {
-    /// The segments of `string`: [`MMC_SEGMENT_BYTES`] bytes each, the last
+    /// The segments of `string`: [`SEGMENT_BYTES`] bytes each, the last
     /// holding the rest. An empty string has none.
     ///
     /// # Errors
     ///
-    /// [`BytesError::TooLong`] for a string over [`MMC_MAX_SEGMENTED`] bytes.
+    /// [`BytesError::TooLong`] for a string over [`MAX_SEGMENTED`] bytes.
     pub fn new(string: &'a [U7]) -> Result<Self, BytesError> {
-        if string.len() > MMC_MAX_SEGMENTED {
-            return Err(BytesError::TooLong {
-                max: MMC_MAX_SEGMENTED,
-            });
+        if string.len() > MAX_SEGMENTED {
+            return Err(BytesError::TooLong { max: MAX_SEGMENTED });
         }
         Ok(Self {
             rest: string,
-            left: string.len().div_ceil(MMC_SEGMENT_BYTES),
+            left: string.len().div_ceil(SEGMENT_BYTES),
             first: true,
         })
     }
@@ -71,7 +69,7 @@ impl Iterator for Segments<'_> {
         if self.left == 0 {
             return None;
         }
-        let (now, rest) = self.rest.split_at(self.rest.len().min(MMC_SEGMENT_BYTES));
+        let (now, rest) = self.rest.split_at(self.rest.len().min(SEGMENT_BYTES));
         self.rest = rest;
         self.left -= 1;
         let place = if core::mem::take(&mut self.first) {
@@ -207,10 +205,10 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 /// ```
 #[derive(Debug)]
 pub struct Reassembler<T> {
-    /// The string so far: `len` bytes of room for [`MMC_MAX_SEGMENTED`], which a string of
-    /// at most [`MMC_MAX_SEGMENTS`] segments of at most [`MMC_SEGMENT_BYTES`] bytes fills at
+    /// The string so far: `len` bytes of room for [`MAX_SEGMENTED`], which a string of
+    /// at most [`MAX_SEGMENTS`] segments of at most [`SEGMENT_BYTES`] bytes fills at
     /// most.
-    bytes: [U7; MMC_MAX_SEGMENTED],
+    bytes: [U7; MAX_SEGMENTED],
     len: usize,
     /// The count the next later segment must carry, while a string is in progress.
     due: Option<SegmentCount>,
@@ -228,7 +226,7 @@ impl<T: Item> Reassembler<T> {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            bytes: [U7::MIN; MMC_MAX_SEGMENTED],
+            bytes: [U7::MIN; MAX_SEGMENTED],
             len: 0,
             due: None,
             item: PhantomData,
@@ -274,7 +272,7 @@ impl<T: Item> Reassembler<T> {
         if segment.place() == SegmentPlace::First {
             self.len = 0;
         }
-        // At most `MMC_MAX_SEGMENTS` segments are taken in: the first leaves due a count of
+        // At most `MAX_SEGMENTS` segments are taken in: the first leaves due a count of
         // at most 63, each later one the count below it.
         let segment_bytes = segment.bytes().as_slice();
         let end = self.len + segment_bytes.len();

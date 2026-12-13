@@ -5,8 +5,8 @@ use crate::universal;
 use tutti_midi1::{Septets, U7, U14, U21};
 
 use super::{
-    DataPacket, ExtendedDumpHeader, ExtendedLoopTransmission, Header, LoopRequest, LoopTarget,
-    LoopTransmission, Message, Name, Text,
+    DataPacket, ExtendedHeader, ExtendedLoopPointTransmission, Header, LoopPointTransmission,
+    LoopPointsRequest, LoopTarget, Message, Name, Text,
 };
 use crate::bits::count_byte;
 
@@ -14,18 +14,18 @@ impl universal::Payload {
     /// The message and, for a data packet, its checksum.
     pub(crate) fn put_sample_dump(&mut self, message: &Message) {
         match message {
-            Message::Header(header) => self.put_dump_header(header),
-            Message::Packet(packet) => self.put_data_packet(packet),
-            Message::Request(sample) => {
+            Message::DumpHeader(header) => self.put_dump_header(header),
+            Message::DataPacket(packet) => self.put_data_packet(packet),
+            Message::DumpRequest(sample) => {
                 self.put_all([0x03]);
                 self.put_u14_lsb_first(*sample);
             }
             Message::Handshake(handshake) => {
-                self.put_u7(U7::masked(handshake.kind.get()));
+                self.put_u7(U7::masked(handshake.flag.get()));
                 self.put_u7(handshake.packet);
             }
-            Message::LoopPoint(point) => self.put_loop_point(point),
-            Message::LoopRequest(request) => self.put_loop_request(0x02, request),
+            Message::LoopPointTransmission(point) => self.put_loop_point(point),
+            Message::LoopPointsRequest(request) => self.put_loop_request(0x02, request),
             Message::Name(name) => self.put_name_transmission(name),
             Message::NameRequest(sample) => {
                 self.put_all([0x05, 0x04]);
@@ -81,7 +81,7 @@ impl universal::Payload {
         self.put_checksum();
     }
 
-    fn put_loop_point(&mut self, point: &LoopTransmission) {
+    fn put_loop_point(&mut self, point: &LoopPointTransmission) {
         self.put_all([0x05, 0x01]);
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);
@@ -90,7 +90,7 @@ impl universal::Payload {
         self.put_u21(point.end.get());
     }
 
-    fn put_loop_request(&mut self, sub: u8, request: &LoopRequest) {
+    fn put_loop_request(&mut self, sub: u8, request: &LoopPointsRequest) {
         self.put_all([0x05, sub]);
         self.put_u14_lsb_first(request.sample);
         self.put_target(request.target);
@@ -105,11 +105,11 @@ impl universal::Payload {
     fn put_name_transmission(&mut self, name: &Name) {
         self.put_all([0x05, 0x03]);
         self.put_u14_lsb_first(name.sample);
-        self.put_text(&name.tag);
+        self.put_text(&name.language_tag);
         self.put_text(&name.name);
     }
 
-    fn put_extended_header(&mut self, header: &ExtendedDumpHeader) {
+    fn put_extended_header(&mut self, header: &ExtendedHeader) {
         self.put_all([0x05, 0x05]);
         self.put_u14_lsb_first(header.sample);
         self.put_u7(U7::masked(header.format.get()));
@@ -122,7 +122,7 @@ impl universal::Payload {
         self.put_u7(U7::masked(header.channels.get()));
     }
 
-    fn put_extended_loop_point(&mut self, point: &ExtendedLoopTransmission) {
+    fn put_extended_loop_point(&mut self, point: &ExtendedLoopPointTransmission) {
         self.put_all([0x05, 0x06]);
         self.put_u14_lsb_first(point.sample);
         self.put_target(point.target);

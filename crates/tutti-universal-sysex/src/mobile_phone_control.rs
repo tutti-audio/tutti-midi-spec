@@ -7,9 +7,9 @@
 //! reserved and kept as a [`MaybeReserved`]'s reserved value) or a manufacturer's class: code `1`, then
 //! the manufacturer's SysEx id and its own class byte, which this crate reads in that order
 //! before the device index. The index is `0` to `126` or `127` for every instance of the class
-//! (section 2.3). The command is one of [`PhoneCommand`] (section 2.4); a reserved command code
+//! (section 2.3). The command is one of [`Command`] (section 2.4); a reserved command code
 //! keeps its data bytes as read. [`read()`](fn@crate::read) turns it into
-//! [`MobilePhone`](crate::RealTime::MobilePhone).
+//! [`MobilePhoneControl`](crate::universal::RealTime::MobilePhoneControl) of a [`Message`].
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -32,13 +32,13 @@ const PHONE_HEADER: usize = 12;
 
 /// The most `Channel, LowNote, HighNote` triples this crate holds in a Follow MIDI Channels
 /// command. The specification sets no limit, so this is the number of triples that fit in
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after the longest header.
+/// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after the longest header.
 pub const MAX_FOLLOW_RANGES: usize = items_fitting(PHONE_HEADER, 3);
 
 /// The most data bytes this crate keeps of a manufacturer-specific or reserved command. The
 /// specification sets no limit, so this is the number of bytes that fit in
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after the longest header.
-pub const MAX_PHONE_DATA: usize = items_fitting(PHONE_HEADER, 1);
+/// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after the longest header.
+pub const MAX_DATA_BYTES: usize = items_fitting(PHONE_HEADER, 1);
 
 /// A standard device class (RP-046 section 2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -63,7 +63,7 @@ pub enum DeviceClass {
 
 /// The destination class of a command: a standard class or a manufacturer's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PhoneClass {
+pub enum DeviceClassId {
     /// A standard class, or a reserved code kept as read.
     Standard(MaybeReserved<DeviceClass>),
     /// Code `1`: a manufacturer's class, by the manufacturer's SysEx id and its own class byte.
@@ -124,12 +124,12 @@ impl FollowRanges {
     }
 }
 
-/// The bytes of a manufacturer-specific or reserved command, at most [`MAX_PHONE_DATA`].
+/// The bytes of a manufacturer-specific or reserved command, at most [`MAX_DATA_BYTES`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PhoneBytes(InlineList<U7, MAX_PHONE_DATA>);
+pub struct DataBytes(InlineList<U7, MAX_DATA_BYTES>);
 
-impl PhoneBytes {
-    /// The bytes `data`; `None` past [`MAX_PHONE_DATA`].
+impl DataBytes {
+    /// The bytes `data`; `None` past [`MAX_DATA_BYTES`].
     #[must_use]
     pub fn new(data: &[U7]) -> Option<Self> {
         InlineList::from_slice_with(U7::MIN, data).map(Self)
@@ -144,7 +144,7 @@ impl PhoneBytes {
 
 /// A command of the Mobile Phone Control message (section 2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PhoneCommand {
+pub enum Command {
     /// `2`: Reset, no data: a vibrator or LED goes off with its default frequency or colour, a
     /// display or keypad to its default.
     Reset,
@@ -154,9 +154,9 @@ pub enum PhoneCommand {
     Off,
     /// `5`: Follow MIDI Channels: a Note On in a range acts as On and a Note Off as Off; the
     /// empty list cancels.
-    FollowChannels(FollowRanges),
+    FollowMidiChannels(FollowRanges),
     /// `6`: Set Color RGB (an LED's colour, a display's or keypad's background or border).
-    SetColor(Rgb),
+    SetColorRgb(Rgb),
     /// `7`: Set Level, `00` off to `7F` full (an LED's brightness, a vibrator's level).
     SetLevel(U7),
     /// `1`: a manufacturer's command: its SysEx id and its own bytes.
@@ -164,26 +164,26 @@ pub enum PhoneCommand {
         /// The manufacturer.
         manufacturer: ManufacturerId,
         /// The command's bytes after the id.
-        data: PhoneBytes,
+        data: DataBytes,
     },
     /// A command code the specification reserves (`0` and `8` to `127`), kept with its bytes.
     Reserved {
         /// The code.
         code: U7,
         /// The bytes after it.
-        data: PhoneBytes,
+        data: DataBytes,
     },
 }
 
 /// A Mobile Phone Control message: one command to one device or all of a class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MobilePhoneControl {
+pub struct Message {
     /// `deviceClassID`: the class addressed.
-    pub class: PhoneClass,
+    pub class: DeviceClassId,
     /// `deviceIndex`: the instance, [`ALL_INSTANCES`] for all of them.
     pub index: U7,
     /// `cmdID` and its data.
-    pub command: PhoneCommand,
+    pub command: Command,
 }
 
 fn manufacturer(c: &mut Cursor<'_>) -> Option<ManufacturerId> {
@@ -195,20 +195,20 @@ fn manufacturer(c: &mut Cursor<'_>) -> Option<ManufacturerId> {
     }
 }
 
-fn bytes(c: &mut Cursor<'_>) -> Option<PhoneBytes> {
+fn bytes(c: &mut Cursor<'_>) -> Option<DataBytes> {
     let mut list = InlineList::with_filler(U7::MIN);
     while !c.is_empty() {
         list.push_within_capacity(c.u7()?).ok()?;
     }
-    Some(PhoneBytes(list))
+    Some(DataBytes(list))
 }
 
-fn command(c: &mut Cursor<'_>) -> Option<PhoneCommand> {
+fn command(c: &mut Cursor<'_>) -> Option<Command> {
     let code = c.u7()?;
     Some(match code.get() {
-        2 => PhoneCommand::Reset,
-        3 => PhoneCommand::On,
-        4 => PhoneCommand::Off,
+        2 => Command::Reset,
+        3 => Command::On,
+        4 => Command::Off,
         5 => {
             let mut ranges = InlineList::with_filler(FollowRange {
                 channel: MidiChannel::MIN,
@@ -223,19 +223,19 @@ fn command(c: &mut Cursor<'_>) -> Option<PhoneCommand> {
                 };
                 ranges.push_within_capacity(range).ok()?;
             }
-            PhoneCommand::FollowChannels(FollowRanges(ranges))
+            Command::FollowMidiChannels(FollowRanges(ranges))
         }
-        6 => PhoneCommand::SetColor(Rgb {
+        6 => Command::SetColorRgb(Rgb {
             red: c.u7()?,
             green: c.u7()?,
             blue: c.u7()?,
         }),
-        7 => PhoneCommand::SetLevel(c.u7()?),
-        1 => PhoneCommand::Manufacturer {
+        7 => Command::SetLevel(c.u7()?),
+        1 => Command::Manufacturer {
             manufacturer: manufacturer(c)?,
             data: bytes(c)?,
         },
-        _ => PhoneCommand::Reserved {
+        _ => Command::Reserved {
             code,
             data: bytes(c)?,
         },
@@ -243,7 +243,7 @@ fn command(c: &mut Cursor<'_>) -> Option<PhoneCommand> {
 }
 
 /// `0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MobilePhoneControl>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x0C, |input, sub| {
         if sub != 0x00 {
             return Ok(None);
@@ -251,15 +251,15 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MobilePhoneControl>> {
         let message = run(input, |c| {
             let class = c.u7()?;
             let class = if class.get() == 1 {
-                PhoneClass::Manufacturer {
+                DeviceClassId::Manufacturer {
                     manufacturer: manufacturer(c)?,
                     class: c.u7()?,
                 }
             } else {
-                PhoneClass::Standard(MaybeReserved::from_raw(class.get()))
+                DeviceClassId::Standard(MaybeReserved::from_raw(class.get()))
             };
             let index = c.u7()?;
-            Some(MobilePhoneControl {
+            Some(Message {
                 class,
                 index,
                 command: command(c)?,
@@ -281,11 +281,11 @@ impl universal::Payload {
     }
 
     /// `0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
-    pub(crate) fn put_mobile_phone(&mut self, message: &MobilePhoneControl) {
+    pub(crate) fn put_mobile_phone(&mut self, message: &Message) {
         self.put_all([0x0C, 0x00]);
         match message.class {
-            PhoneClass::Standard(class) => self.put_u7(U7::masked(class.to_raw())),
-            PhoneClass::Manufacturer {
+            DeviceClassId::Standard(class) => self.put_u7(U7::masked(class.to_raw())),
+            DeviceClassId::Manufacturer {
                 manufacturer,
                 class,
             } => {
@@ -296,10 +296,10 @@ impl universal::Payload {
         }
         self.put_u7(message.index);
         match &message.command {
-            PhoneCommand::Reset => self.put_all([0x02]),
-            PhoneCommand::On => self.put_all([0x03]),
-            PhoneCommand::Off => self.put_all([0x04]),
-            PhoneCommand::FollowChannels(ranges) => {
+            Command::Reset => self.put_all([0x02]),
+            Command::On => self.put_all([0x03]),
+            Command::Off => self.put_all([0x04]),
+            Command::FollowMidiChannels(ranges) => {
                 self.put_all([0x05]);
                 for range in ranges.as_slice() {
                     self.put_u7s([
@@ -309,20 +309,20 @@ impl universal::Payload {
                     ]);
                 }
             }
-            PhoneCommand::SetColor(rgb) => {
+            Command::SetColorRgb(rgb) => {
                 self.put_all([0x06]);
                 self.put_u7s([rgb.red, rgb.green, rgb.blue]);
             }
-            PhoneCommand::SetLevel(level) => {
+            Command::SetLevel(level) => {
                 self.put_all([0x07]);
                 self.put_u7(*level);
             }
-            PhoneCommand::Manufacturer { manufacturer, data } => {
+            Command::Manufacturer { manufacturer, data } => {
                 self.put_all([0x01]);
                 self.put_manufacturer(*manufacturer);
                 self.put_u7s(data.as_slice().iter().copied());
             }
-            PhoneCommand::Reserved { code, data } => {
+            Command::Reserved { code, data } => {
                 self.put_u7(*code);
                 self.put_u7s(data.as_slice().iter().copied());
             }

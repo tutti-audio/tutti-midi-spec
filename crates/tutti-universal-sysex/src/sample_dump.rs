@@ -4,7 +4,7 @@
 //! flags).
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`SampleDump`](crate::NonRealTime::SampleDump) of a [`Message`], and
+//! [`SampleDump`](crate::universal::NonRealTime::SampleDump) of a [`Message`], and
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # Data packets and their checksum
@@ -43,11 +43,11 @@ use crate::inline_list::InlineList;
 pub(crate) use read::parse;
 
 /// The data bytes of a Data Packet: 120 (M1 p.37).
-pub const SAMPLE_PACKET_BYTES: usize = 120;
+pub const PACKET_BYTES: usize = 120;
 
 /// The most bytes of a sample name or its language tag: the length field is one data byte
 /// (CA-019, "up to 127 characters").
-pub const SAMPLE_TEXT_BYTES: usize = 127;
+pub const TEXT_BYTES: usize = 127;
 
 /// The significant bits of a sample word, `8` to `28` (M1 p.37, "# of significant bits from
 /// 8-28").
@@ -70,7 +70,7 @@ impl Format {
     /// The words of a packet: 60, 40 or 30 (M1 p.39).
     #[must_use]
     pub const fn words_per_packet(self) -> usize {
-        SAMPLE_PACKET_BYTES / self.bytes_per_word()
+        PACKET_BYTES / self.bytes_per_word()
     }
 }
 
@@ -83,12 +83,12 @@ pub struct Period(u32);
 /// (M1 p.37, `gg gg gg`, `hh hh hh`, `ii ii ii`; p.38, `dd dd dd`, `ee ee ee`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 21))]
-pub struct Index(u32);
+pub struct WordNumber(u32);
 
 /// A word number or a count of words, 35 bits: up to 32 GB (CA-019, `hh hh hh hh hh`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a 35-bit word count", valid = |raw| raw <= 0x7_FFFF_FFFF))]
-pub struct LongSampleIndex(u64);
+pub struct ExtendedWordNumber(u64);
 
 /// The audio channels of an extended dump, `1` to `127` (CA-019: `ll = 0` "should be
 /// considered an error condition").
@@ -114,7 +114,7 @@ pub enum LoopTarget {
 
 /// The handshaking flag of a [`Handshake`]: the message's sub-ID#1 (M1 pp.36 and 44).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum HandshakeKind {
+pub enum HandshakeFlag {
     /// `7F`: the last data packet was received correctly; send the next.
     #[wire(0x7F)]
     Ack,
@@ -136,7 +136,7 @@ pub enum HandshakeKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Handshake {
     /// ACK, NAK, CANCEL, WAIT or EOF.
-    pub kind: HandshakeKind,
+    pub flag: HandshakeFlag,
     /// The packet being acknowledged, rejected or aborted on; ignored by EOF.
     pub packet: U7,
 }
@@ -212,11 +212,11 @@ pub struct Header {
     /// The sample period in nanoseconds.
     pub period: Period,
     /// The length in words.
-    pub length: Index,
+    pub length: WordNumber,
     /// The word number of the sustain loop's start.
-    pub loop_start: Index,
+    pub loop_start: WordNumber,
     /// The word number of the sustain loop's end.
-    pub loop_end: Index,
+    pub loop_end: WordNumber,
     /// The loop type.
     pub loop_type: MaybeReserved<LoopType>,
 }
@@ -229,7 +229,7 @@ pub struct DataPacket {
     pub number: U7,
     /// The 120 data bytes: words of the format, most significant byte first, the significant
     /// bits left-justified in the 7-bit bytes and the rest zero.
-    pub data: [U7; SAMPLE_PACKET_BYTES],
+    pub data: [U7; PACKET_BYTES],
 }
 
 impl DataPacket {
@@ -238,7 +238,7 @@ impl DataPacket {
     pub const fn new(number: U7) -> Self {
         Self {
             number,
-            data: [U7::MIN; SAMPLE_PACKET_BYTES],
+            data: [U7::MIN; PACKET_BYTES],
         }
     }
 
@@ -303,7 +303,7 @@ pub enum WordError {
 /// A loop point transmission (`05 01`, M1 p.38): defines the loop `target` of a sample.
 /// With [`LoopTarget::All`] it deletes every loop, and the fields after it are carried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LoopTransmission {
+pub struct LoopPointTransmission {
     /// The sample number.
     pub sample: U14,
     /// The loop; `All` deletes all loops.
@@ -311,15 +311,15 @@ pub struct LoopTransmission {
     /// The loop type.
     pub loop_type: MaybeReserved<LoopType>,
     /// The loop start address, in samples.
-    pub start: Index,
+    pub start: WordNumber,
     /// The loop end address, in samples.
-    pub end: Index,
+    pub end: WordNumber,
 }
 
 /// A loop points request (`05 02`, M1 p.38) and an extended one (`05 07`, CA-019): the loop
 /// `target` of a sample, or all of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LoopRequest {
+pub struct LoopPointsRequest {
     /// The sample number.
     pub sample: U14,
     /// The loop; `All` requests all loops.
@@ -338,7 +338,7 @@ pub struct Rate {
 
 /// The Extended Dump Header (`05 05`, CA-019).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ExtendedDumpHeader {
+pub struct ExtendedHeader {
     /// The sample number.
     pub sample: U14,
     /// The significant bits of a word.
@@ -346,21 +346,21 @@ pub struct ExtendedDumpHeader {
     /// The sample rate.
     pub rate: Rate,
     /// The length in words.
-    pub length: LongSampleIndex,
+    pub length: ExtendedWordNumber,
     /// The word number of the sustain loop's start.
-    pub loop_start: LongSampleIndex,
+    pub loop_start: ExtendedWordNumber,
     /// The word number of the sustain loop's end: the last sample played.
-    pub loop_end: LongSampleIndex,
+    pub loop_end: ExtendedWordNumber,
     /// The loop type.
     pub loop_type: ExtendedLoopType,
     /// The audio channels, interleaved.
     pub channels: Channels,
 }
 
-/// The Extended Loop Point Transmission (`05 06`, CA-019): [`LoopTransmission`] with the
+/// The Extended Loop Point Transmission (`05 06`, CA-019): [`LoopPointTransmission`] with the
 /// extended loop type and 35-bit addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ExtendedLoopTransmission {
+pub struct ExtendedLoopPointTransmission {
     /// The sample number.
     pub sample: U14,
     /// The loop; `All` deletes all loops.
@@ -368,14 +368,14 @@ pub struct ExtendedLoopTransmission {
     /// The loop type.
     pub loop_type: ExtendedLoopType,
     /// The loop start address.
-    pub start: LongSampleIndex,
+    pub start: ExtendedWordNumber,
     /// The loop end address.
-    pub end: LongSampleIndex,
+    pub end: ExtendedWordNumber,
 }
 
-/// Up to [`SAMPLE_TEXT_BYTES`] data bytes: a sample name or its language tag (CA-019).
+/// Up to [`TEXT_BYTES`] data bytes: a sample name or its language tag (CA-019).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Text(InlineList<U7, SAMPLE_TEXT_BYTES>);
+pub struct Text(InlineList<U7, TEXT_BYTES>);
 
 impl Text {
     /// No bytes.
@@ -384,7 +384,7 @@ impl Text {
         Self(InlineList::with_filler(U7::MIN))
     }
 
-    /// The text of `bytes`, or `None` for more than [`SAMPLE_TEXT_BYTES`] or a byte over 127.
+    /// The text of `bytes`, or `None` for more than [`TEXT_BYTES`] or a byte over 127.
     #[must_use]
     pub fn new(bytes: &[u8]) -> Option<Self> {
         let mut list = InlineList::with_filler(U7::MIN);
@@ -408,7 +408,7 @@ pub struct Name {
     /// The sample number.
     pub sample: U14,
     /// The language tag, empty by default.
-    pub tag: Text,
+    pub language_tag: Text,
     /// The name.
     pub name: Text,
 }
@@ -418,25 +418,25 @@ pub struct Name {
 #[non_exhaustive]
 pub enum Message {
     /// Dump Header (`01`, M1 p.37).
-    Header(Header),
+    DumpHeader(Header),
     /// Data Packet (`02`, M1 p.37).
-    Packet(DataPacket),
+    DataPacket(DataPacket),
     /// Dump Request (`03`, M1 p.37): the sample number, LSB first.
-    Request(U14),
+    DumpRequest(U14),
     /// ACK, NAK, CANCEL, WAIT or EOF (`7F`, `7E`, `7D`, `7C`, `7B`, M1 p.36).
     Handshake(Handshake),
     /// Loop Point Transmission (`05 01`, M1 p.38).
-    LoopPoint(LoopTransmission),
+    LoopPointTransmission(LoopPointTransmission),
     /// Loop Points Request (`05 02`, M1 p.38).
-    LoopRequest(LoopRequest),
+    LoopPointsRequest(LoopPointsRequest),
     /// Sample Name Transmission (`05 03`, CA-019).
     Name(Name),
     /// Sample Name Request (`05 04`, CA-019): the sample number.
     NameRequest(U14),
     /// Extended Dump Header (`05 05`, CA-019).
-    ExtendedHeader(ExtendedDumpHeader),
+    ExtendedHeader(ExtendedHeader),
     /// Extended Loop Point Transmission (`05 06`, CA-019).
-    ExtendedLoopPoint(ExtendedLoopTransmission),
+    ExtendedLoopPoint(ExtendedLoopPointTransmission),
     /// Extended Loop Point Request (`05 07`, CA-019).
-    ExtendedLoopRequest(LoopRequest),
+    ExtendedLoopRequest(LoopPointsRequest),
 }

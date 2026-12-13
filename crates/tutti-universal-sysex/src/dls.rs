@@ -8,7 +8,7 @@
 //! [`Read::Malformed`](crate::universal::Read::Malformed). This crate only defines the message
 //! values; what a device does on receiving them is described in the Downloadable Sounds
 //! specifications, which are not public.
-//! [`read()`](fn@crate::read) turns one into [`Dls`](crate::NonRealTime::Dls).
+//! [`read()`](fn@crate::read) turns one into [`Dls`](crate::universal::NonRealTime::Dls).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -20,7 +20,7 @@ use winnow::Parser;
 
 /// A DLS control message (Universal Non-Real Time `0A`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum DlsControl {
+pub enum Message {
     /// `0A 01`: Turn DLS On.
     #[wire(0x01)]
     On,
@@ -36,16 +36,13 @@ pub enum DlsControl {
 }
 
 /// `0A` and its sub-ID#2.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<DlsControl>> {
-    family(0x0A, |_, sub| {
-        Ok(DlsControl::new(sub).map(Parsed::unchecked))
-    })
-    .parse_next(input)
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+    family(0x0A, |_, sub| Ok(Message::new(sub).map(Parsed::unchecked))).parse_next(input)
 }
 
 impl universal::Payload {
     /// `0A <sub-ID#2>`.
-    pub(crate) fn put_dls(&mut self, message: DlsControl) {
+    pub(crate) fn put_dls(&mut self, message: Message) {
         self.put_all([0x0A]);
         self.put_u7(U7::masked(message.get()));
     }

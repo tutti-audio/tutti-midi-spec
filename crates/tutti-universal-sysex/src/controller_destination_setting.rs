@@ -11,7 +11,7 @@
 //! `rr` is defined by the recommended practice that uses the message (General MIDI Level 2).
 //! Destinations set earlier for the source are cleared on receipt, Channel by Channel.
 //! [`read()`](fn@crate::read) turns it into
-//! [`ControllerDestination`](crate::RealTime::ControllerDestination).
+//! [`Message`](crate::universal::RealTime::ControllerDestinationSetting).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -28,7 +28,7 @@ use winnow::Parser;
 
 /// The most pairs this crate holds in one message. The specification sets no limit, so this is
 /// the number of pairs that fit in
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `09 <source> 0n [cc]`.
+/// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after `09 <source> 0n [cc]`.
 pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 
 /// A controlled parameter (CA-022, `pp`).
@@ -60,7 +60,7 @@ pub enum ControlledParameter {
     what = "a Controller Destination control number (01 to 1F, 40 to 5F)",
     valid = |raw| matches!(raw, 0x01..=0x1F | 0x40..=0x5F)
 ))]
-pub struct DestinationController(u8);
+pub struct ControllerNumber(u8);
 
 /// What is routed (CA-022, sub-ID#2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -70,7 +70,7 @@ pub enum ControlSource {
     /// `02`: Polyphonic Key Pressure (Aftertouch).
     PolyKeyPressure,
     /// `03`: a Control Change message, by its number.
-    ControlChange(DestinationController),
+    ControlChange(ControllerNumber),
 }
 
 /// One `pp rr` pair: a controlled parameter and the range of the response.
@@ -84,7 +84,7 @@ pub struct Destination {
 
 /// A Controller Destination Setting message (CA-022).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ControllerDestination {
+pub struct Message {
     /// The source routed.
     pub source: ControlSource,
     /// `0n`: the Channel.
@@ -92,7 +92,7 @@ pub struct ControllerDestination {
     destinations: InlineList<Destination, MAX_DESTINATIONS>,
 }
 
-impl ControllerDestination {
+impl Message {
     /// A message for `source` on `channel` with no destination, which clears the source's.
     #[must_use]
     pub fn new(source: ControlSource, channel: MidiChannel) -> Self {
@@ -123,7 +123,7 @@ impl ControllerDestination {
 }
 
 /// `09 <source> 0n [cc] [pp rr] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x09, |input, sub| {
         if !matches!(sub, 0x01..=0x03) {
             return Ok(None);
@@ -133,9 +133,9 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
             let source = match sub {
                 0x01 => ControlSource::ChannelPressure,
                 0x02 => ControlSource::PolyKeyPressure,
-                _ => ControlSource::ControlChange(DestinationController::new(c.u7()?.get())?),
+                _ => ControlSource::ControlChange(ControllerNumber::new(c.u7()?.get())?),
             };
-            let mut message = ControllerDestination::new(source, channel);
+            let mut message = Message::new(source, channel);
             while !c.is_empty() {
                 let parameter = MaybeReserved::from_raw(c.u7()?.get());
                 let range = c.u7()?;
@@ -150,7 +150,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
 
 impl universal::Payload {
     /// `09 <source> 0n [cc] [pp rr] ...`.
-    pub(crate) fn put_controller_destination(&mut self, message: &ControllerDestination) {
+    pub(crate) fn put_controller_destination(&mut self, message: &Message) {
         self.put_all([0x09]);
         let (sub, controller) = match message.source {
             ControlSource::ChannelPressure => (0x01, None),

@@ -6,11 +6,11 @@
 pub enum Mode {
     /// `09 01`, GM1 System On (M1 p.52; GM2 section 4.9.2): the device goes to General
     /// MIDI System Level 1's initial status.
-    On,
+    SystemOn,
     /// `09 02`, GM System Off (M1 p.52; GM2 section 4.9.3): a device with another
     /// initialized mode returns to it; a device that is exclusively GM ignores it.
-    Off,
+    SystemOff,
     /// `09 03`, GM2 System On (GM2 section 4.9.1): the device goes to General MIDI System
     /// Level 2's initial status.
-    Level2On,
+    Level2SystemOn,
 }

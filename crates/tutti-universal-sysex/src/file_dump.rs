@@ -3,7 +3,7 @@
 //! of a file transmitted between two devices.
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`FileDump`](crate::NonRealTime::FileDump) of a [`Message`], and
+//! [`FileDump`](crate::universal::NonRealTime::FileDump) of a [`Message`], and
 //! [`payload`](crate::Addressed::payload) writes the bytes back. The header's
 //! `<device ID>` is the message's destination ([`Addressed`](crate::Addressed)); the Header and
 //! the Request also carry the device id of the source, `ss`, which is never the all-call
@@ -14,7 +14,7 @@
 //! A [`DataPacket`] is `F0 7E <device ID> 07 02 <packet #> <byte count> <data> <chksm> F7`:
 //! no source id, as the specification's layout and its "137 bytes maximum" (`F0`, six bytes,
 //! 128 encoded data bytes, the checksum and `F7`) have it, though its common header lists
-//! one. The packet holds the file's bytes as they are stored (1 to [`FILE_PACKET_MAX_BYTES`] of
+//! one. The packet holds the file's bytes as they are stored (1 to [`PACKET_MAX_BYTES`] of
 //! them); the wire carries them "7-bit-ized": each group of seven stored bytes is sent as eight,
 //! the sign bits first (`0ABCDEFG`) then the low seven bits of each byte, and a short last
 //! group has its sign bits in the top bits of its first byte (`0ABC0000`). `<byte count>` is
@@ -32,7 +32,7 @@
 //! sample dump module's [`Handshake`](crate::sample_dump::Handshake)s, since the bytes of one
 //! cannot tell which dump they belong to: a receiver answers a Header with an ACK, Wait or
 //! Cancel, a Data Packet with an ACK, NAK, Wait or Cancel, and the sender ends a transfer with
-//! an EOF ([`HandshakeKind::EndOfFile`](crate::sample_dump::HandshakeKind::EndOfFile)), which
+//! an EOF ([`HandshakeFlag::EndOfFile`](crate::sample_dump::HandshakeFlag::EndOfFile)), which
 //! needs no response. The packet number of an ACK to a Header is undefined, and that of a
 //! Wait, a Cancel and an EOF is ignored.
 
@@ -51,11 +51,11 @@ pub(crate) use read::parse;
 /// The most characters of a file name this crate holds. The specification gives a name "any
 /// length" ("The filename may be any length, and may be omitted entirely"); this is the
 /// crate's own bound.
-pub const FILE_NAME_MAX_BYTES: usize = 128;
+pub const NAME_MAX_BYTES: usize = 128;
 
 /// The most stored bytes of a data packet: 128 encoded bytes are sixteen groups of seven
 /// ("this corresponds to sixteen groups of seven bytes, or 112 stored bytes").
-pub const FILE_PACKET_MAX_BYTES: usize = 112;
+pub const PACKET_MAX_BYTES: usize = 112;
 
 /// The kind of file, four 7-bit ASCII bytes (`<type>`): a general description of it, of which
 /// the specification recommends the associated constants.
@@ -105,8 +105,8 @@ pub enum NameError {
     /// A character outside printable ASCII, `20` to `7E`.
     #[error("a file name holds printable ASCII (20 to 7E) only")]
     NotPrintable,
-    /// More than [`FILE_NAME_MAX_BYTES`] characters.
-    #[error("a file name is at most {FILE_NAME_MAX_BYTES} characters")]
+    /// More than [`NAME_MAX_BYTES`] characters.
+    #[error("a file name is at most {NAME_MAX_BYTES} characters")]
     TooLong,
 }
 
@@ -114,7 +114,7 @@ pub enum NameError {
 /// empty, which asks for or sends "whatever is currently loaded". Colons and backslashes may be
 /// read as path separators by a receiver. The default is no name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Name(InlineList<u8, FILE_NAME_MAX_BYTES>);
+pub struct Name(InlineList<u8, NAME_MAX_BYTES>);
 
 impl Name {
     /// The name `text`.
@@ -185,8 +185,8 @@ pub enum DataPacketError {
     /// No bytes: "one would never need to send zero bytes".
     #[error("a data packet holds at least one byte")]
     Empty,
-    /// More than [`FILE_PACKET_MAX_BYTES`] bytes.
-    #[error("a data packet holds at most {FILE_PACKET_MAX_BYTES} bytes")]
+    /// More than [`PACKET_MAX_BYTES`] bytes.
+    #[error("a data packet holds at most {PACKET_MAX_BYTES} bytes")]
     TooLong,
 }
 
@@ -194,7 +194,7 @@ pub enum DataPacketError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DataPacket {
     number: U7,
-    data: InlineList<u8, FILE_PACKET_MAX_BYTES>,
+    data: InlineList<u8, PACKET_MAX_BYTES>,
 }
 
 impl DataPacket {
@@ -232,7 +232,7 @@ pub enum Message {
     /// `01`: the file about to be sent.
     Header(Header),
     /// `02`: a run of the file.
-    Packet(DataPacket),
+    DataPacket(DataPacket),
     /// `03`: a request for a file.
     Request(Request),
 }

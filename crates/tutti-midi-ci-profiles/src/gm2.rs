@@ -92,14 +92,14 @@ impl FunctionBlock {
     /// use tutti_midi_ci_profiles::gm2::FunctionBlock;
     /// use tutti_universal_sysex::gm::Mode;
     ///
-    /// assert_eq!(FunctionBlock::state_after(Mode::Level2On), State::Enabled);
-    /// assert_eq!(FunctionBlock::state_after(Mode::Off), State::Disabled);
+    /// assert_eq!(FunctionBlock::state_after(Mode::Level2SystemOn), State::Enabled);
+    /// assert_eq!(FunctionBlock::state_after(Mode::SystemOff), State::Disabled);
     /// ```
     #[must_use]
     pub const fn state_after(message: gm::Mode) -> ci_profile::State {
         match message {
-            gm::Mode::On | gm::Mode::Level2On => ci_profile::State::Enabled,
-            gm::Mode::Off => ci_profile::State::Disabled,
+            gm::Mode::SystemOn | gm::Mode::Level2SystemOn => ci_profile::State::Enabled,
+            gm::Mode::SystemOff => ci_profile::State::Disabled,
         }
     }
 

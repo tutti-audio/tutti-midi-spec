@@ -73,7 +73,7 @@ impl Inquiry {
         out: &mut impl Extend<Action>,
     ) -> Self {
         let payload = Addressed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             message: Universal::NonRealTime(NonRealTime::GeneralInformation(
                 Message::IdentityRequest,
             )),

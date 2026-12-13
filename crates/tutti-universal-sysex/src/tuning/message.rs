@@ -48,9 +48,9 @@ impl Offsets<U14> {
 ///
 /// ```compile_fail,E0308
 /// use tutti_midi1::U7;
-/// use tutti_universal_sysex::tuning::{ChangeWithBank, KeyChanges};
+/// use tutti_universal_sysex::tuning::{SingleNoteTuningChangeBank, KeyChanges};
 ///
-/// let _ = ChangeWithBank { bank: None, program: U7::new(0).unwrap(), changes: KeyChanges::new() };
+/// let _ = SingleNoteTuningChangeBank { bank: None, program: U7::new(0).unwrap(), changes: KeyChanges::new() };
 /// ```
 ///
 /// and the non-real-time class has no bankless Single Note Tuning Change; that form is real time
@@ -62,7 +62,7 @@ impl Offsets<U14> {
 /// let _ = NonRealTime::NoteChange;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ChangeWithBank {
+pub struct SingleNoteTuningChangeBank {
     /// The bank.
     pub bank: U7,
     /// The tuning program.
@@ -90,7 +90,7 @@ pub struct ScaleOctave<T> {
 pub enum NonRealTime {
     /// Bulk Tuning Dump Request (`08 00`): the receiving instrument answers with the Bulk Tuning
     /// Dump Reply.
-    BulkDumpRequest {
+    BulkTuningDumpRequest {
         /// The tuning program.
         program: U7,
     },
@@ -104,7 +104,7 @@ pub enum NonRealTime {
         table: KeyTable,
     },
     /// Bulk Tuning Dump Request (Bank) (`08 03`).
-    BulkDumpRequestBank {
+    BulkTuningDumpRequestBank {
         /// The bank.
         bank: U7,
         /// The tuning program.
@@ -144,7 +144,7 @@ pub enum NonRealTime {
         offsets: Offsets<U14>,
     },
     /// Single Note Tuning Change with Bank Select (`08 07`).
-    SingleNoteTuningChangeWithBank(ChangeWithBank),
+    SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank),
     /// Scale/Octave Tuning, 1 byte (`08 08`).
     ScaleOctaveTuning1Byte(ScaleOctave<U7>),
     /// Scale/Octave Tuning, 2 byte (`08 09`).
@@ -163,7 +163,7 @@ pub enum RealTime {
         changes: KeyChanges,
     },
     /// Single Note Tuning Change with Bank Select (`08 07`).
-    SingleNoteTuningChangeWithBank(ChangeWithBank),
+    SingleNoteTuningChangeWithBank(SingleNoteTuningChangeBank),
     /// Scale/Octave Tuning, 1 byte (`08 08`).
     ScaleOctaveTuning1Byte(ScaleOctave<U7>),
     /// Scale/Octave Tuning, 2 byte (`08 09`).

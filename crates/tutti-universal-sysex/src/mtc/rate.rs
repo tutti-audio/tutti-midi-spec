@@ -22,9 +22,9 @@ pub enum Rate {
     /// Code 1: 25 frames per second.
     #[wire(1)]
     Fps25,
-    /// Code 2: 29.97 frames per second, drop-frame (30 labels a second).
+    /// Code 2: 30 frames per second, drop-frame (RP-004, Time Code Type; the rate is 29.97 frames a second, 30 labels a second).
     #[wire(2)]
-    Fps2997Df,
+    Fps30DropFrame,
     /// Code 3: 30 frames per second, non-drop.
     #[wire(3)]
     Fps30,
@@ -55,7 +55,7 @@ impl From<Rate> for SmpteFrameRate {
         match rate {
             Rate::Fps24 => Self::Fps24,
             Rate::Fps25 => Self::Fps25,
-            Rate::Fps2997Df => Self::Fps2997Df,
+            Rate::Fps30DropFrame => Self::Fps2997Df,
             Rate::Fps30 => Self::Fps30,
         }
     }
@@ -74,7 +74,7 @@ impl TryFrom<SmpteFrameRate> for Rate {
         match rate {
             SmpteFrameRate::Fps24 => Ok(Self::Fps24),
             SmpteFrameRate::Fps25 => Ok(Self::Fps25),
-            SmpteFrameRate::Fps2997Df => Ok(Self::Fps2997Df),
+            SmpteFrameRate::Fps2997Df => Ok(Self::Fps30DropFrame),
             SmpteFrameRate::Fps30 => Ok(Self::Fps30),
             _ => Err(RateError(rate)),
         }

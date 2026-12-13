@@ -6,7 +6,7 @@
 //! controller number and its value. The value `40` selects the factory default and the others
 //! adjust relative to the preset (absolute for Pan, Reverb Send and Chorus Send); what a unit
 //! means is for the recommended practice that uses the message (General MIDI Level 2).
-//! [`read()`](fn@crate::read) turns it into [`KeyBasedControl`](crate::RealTime::KeyBasedControl).
+//! [`read()`](fn@crate::read) turns it into [`Message`](crate::universal::RealTime::KeyBasedInstrumentControl).
 
 use crate::universal;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -22,8 +22,8 @@ use winnow::Parser;
 
 /// The most controller and value pairs this crate holds in one message. The specification sets no
 /// limit, so this is the number of pairs that fit in
-/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
-pub const MAX_KEY_CONTROLS: usize = items_fitting(4, 2);
+/// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after `0A 01 0n kk`.
+pub const MAX_CONTROLS: usize = items_fitting(4, 2);
 
 /// A controller number a Key-Based Instrument Control message may use (CA-023): any but Bank
 /// Select MSB and LSB (`00`, `20`), Data Entry MSB and LSB (`06`, `26`), RPN and NRPN (`60` to
@@ -35,11 +35,11 @@ pub const MAX_KEY_CONTROLS: usize = items_fitting(4, 2);
     valid = |raw| raw < 0x80
         && !matches!(raw, 0x00 | 0x06 | 0x20 | 0x26 | 0x60..=0x65 | 0x7A..=0x7F)
 ))]
-pub struct KeyController(u8);
+pub struct ControllerNumber(u8);
 
-impl KeyController {
+impl ControllerNumber {
     /// `07`, Note Volume.
-    pub const VOLUME: Self = Self(0x07);
+    pub const NOTE_VOLUME: Self = Self(0x07);
     /// `0A`, Pan, absolute.
     pub const PAN: Self = Self(0x0A);
     /// `5B`, Reverb Send, absolute.
@@ -54,40 +54,40 @@ impl KeyController {
 
 /// One `nn vv` pair: a controller and its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct KeyControl {
+pub struct Control {
     /// `nn`: the controller.
-    pub controller: KeyController,
+    pub controller: ControllerNumber,
     /// `vv`: its value; `40` is the factory default where the controller is relative.
     pub value: U7,
 }
 
 /// A Key-Based Instrument Control message (CA-023): the controllers of one key of one Channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct KeyBasedControl {
+pub struct Message {
     /// `0n`: the Channel.
     pub channel: MidiChannel,
     /// `kk`: the key.
     pub key: NoteNumber,
-    controls: InlineList<KeyControl, MAX_KEY_CONTROLS>,
+    controls: InlineList<Control, MAX_CONTROLS>,
 }
 
-impl KeyBasedControl {
+impl Message {
     /// A message for `key` of `channel` with no controller yet.
     #[must_use]
     pub fn new(channel: MidiChannel, key: NoteNumber) -> Self {
         Self {
             channel,
             key,
-            controls: InlineList::with_filler(KeyControl {
-                controller: KeyController::VOLUME,
+            controls: InlineList::with_filler(Control {
+                controller: ControllerNumber::NOTE_VOLUME,
                 value: U7::MIN,
             }),
         }
     }
 
-    /// This message with `control` added; `None` past [`MAX_KEY_CONTROLS`].
+    /// This message with `control` added; `None` past [`MAX_CONTROLS`].
     #[must_use]
-    pub fn control(mut self, control: KeyControl) -> Option<Self> {
+    pub fn control(mut self, control: Control) -> Option<Self> {
         self.controls
             .push_within_capacity(control)
             .ok()
@@ -96,13 +96,13 @@ impl KeyBasedControl {
 
     /// The pairs, in order.
     #[must_use]
-    pub fn controls(&self) -> &[KeyControl] {
+    pub fn controls(&self) -> &[Control] {
         self.controls.as_slice()
     }
 }
 
 /// `0A 01 0n kk [nn vv] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<KeyBasedControl>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x0A, |input, sub| {
         if sub != 0x01 {
             return Ok(None);
@@ -110,11 +110,11 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<KeyBasedControl>> {
         let message = run(input, |c| {
             let channel = MidiChannel::new(c.u7()?.get())?;
             let key = NoteNumber::new(c.u7()?.get())?;
-            let mut message = KeyBasedControl::new(channel, key);
+            let mut message = Message::new(channel, key);
             while !c.is_empty() {
-                let controller = KeyController::new(c.u7()?.get())?;
+                let controller = ControllerNumber::new(c.u7()?.get())?;
                 let value = c.u7()?;
-                message = message.control(KeyControl { controller, value })?;
+                message = message.control(Control { controller, value })?;
             }
             Some(message)
         })?;
@@ -125,7 +125,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<KeyBasedControl>> {
 
 impl universal::Payload {
     /// `0A 01 0n kk [nn vv] ...`.
-    pub(crate) fn put_key_based(&mut self, message: &KeyBasedControl) {
+    pub(crate) fn put_key_based(&mut self, message: &Message) {
         self.put_all([0x0A, 0x01]);
         self.put_u7(U7::masked(message.channel.get()));
         self.put_u7(U7::masked(message.key.get()));

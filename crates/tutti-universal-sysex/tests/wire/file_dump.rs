@@ -3,16 +3,13 @@
 //! transfer uses.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
-use tutti_universal_sysex::NonRealTime;
 use tutti_universal_sysex::file_dump;
-use tutti_universal_sysex::file_dump::{FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES};
+use tutti_universal_sysex::file_dump::{NAME_MAX_BYTES, PACKET_MAX_BYTES};
 use tutti_universal_sysex::sample_dump;
-use tutti_universal_sysex::sample_dump::{Handshake, HandshakeKind};
+use tutti_universal_sysex::sample_dump::{Handshake, HandshakeFlag};
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::{
-    Addressed, BadChecksum, Checksum, DeviceId, Recipient, Universal, read,
-};
+use tutti_universal_sysex::universal::{BadChecksum, Checksum, MalformedError, NonRealTime};
+use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
 
 use tutti_midi1::U7;
 use tutti_midi1::U28;
@@ -21,31 +18,27 @@ fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn framed(destination: Recipient, message: Universal) -> Vec<u8> {
-    let payload = Addressed {
-        destination,
-        message,
-    }
-    .payload();
+fn framed(device_id: Recipient, message: Universal) -> Vec<u8> {
+    let payload = Addressed { device_id, message }.payload();
     let mut bytes = vec![0xF0];
     bytes.extend(payload.iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }
 
-/// Reads `bytes` as the one message `expected`, to `destination`, and writes it back to `bytes`.
-fn round_trips(bytes: &[u8], destination: Recipient, expected: file_dump::Message) {
+/// Reads `bytes` as the one message `expected`, to `device_id`, and writes it back to `bytes`.
+fn round_trips(bytes: &[u8], device_id: Recipient, expected: file_dump::Message) {
     assert_eq!(
         parse(bytes),
         universal::Read::Universal(Addressed {
-            destination,
+            device_id,
             message: Universal::NonRealTime(NonRealTime::FileDump(expected)),
         }),
         "{bytes:02X?}"
     );
     assert_eq!(
         framed(
-            destination,
+            device_id,
             Universal::NonRealTime(NonRealTime::FileDump(expected))
         ),
         bytes,
@@ -139,7 +132,7 @@ fn the_source_is_never_the_all_call() {
     assert_eq!(
         parse(&header),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::Field,
         }
     );
@@ -149,7 +142,7 @@ fn the_source_is_never_the_all_call() {
     assert_eq!(
         parse(&request),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::Field,
         }
     );
@@ -221,9 +214,9 @@ fn a_name_is_printable_ascii() {
         Err(file_dump::NameError::NotPrintable)
     );
     assert_eq!(file_dump::Name::new(" ~").unwrap().as_str(), " ~");
-    assert!(file_dump::Name::new(&"a".repeat(FILE_NAME_MAX_BYTES)).is_ok());
+    assert!(file_dump::Name::new(&"a".repeat(NAME_MAX_BYTES)).is_ok());
     assert_eq!(
-        file_dump::Name::new(&"a".repeat(FILE_NAME_MAX_BYTES + 1)),
+        file_dump::Name::new(&"a".repeat(NAME_MAX_BYTES + 1)),
         Err(file_dump::NameError::TooLong)
     );
     for byte in [0x00, 0x1F, 0x7F] {
@@ -233,7 +226,7 @@ fn a_name_is_printable_ascii() {
         assert_eq!(
             parse(&request),
             universal::Read::Malformed {
-                destination: DEVICE,
+                device_id: DEVICE,
                 error: MalformedError::TrailingBytes,
             },
             "{byte:02X}"
@@ -241,12 +234,12 @@ fn a_name_is_printable_ascii() {
     }
     // A name past the crate's bound is malformed as well.
     let mut long = vec![0xF0, 0x7E, 0x05, 0x07, 0x03, 0x02, 0x54, 0x45, 0x58, 0x54];
-    long.extend(std::iter::repeat_n(0x61, FILE_NAME_MAX_BYTES + 1));
+    long.extend(std::iter::repeat_n(0x61, NAME_MAX_BYTES + 1));
     long.push(0xF7);
     assert_eq!(
         parse(&long),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::TrailingBytes,
         }
     );
@@ -263,7 +256,7 @@ fn a_short_group_has_its_sign_bits_in_the_top_bits_of_its_first_byte() {
     let bytes = [
         0xF0, 0x7E, 0x05, 0x07, 0x02, 0x00, 0x03, 0x50, 0x01, 0x02, 0x7F, 0x51, 0xF7,
     ];
-    round_trips(&bytes, DEVICE, file_dump::Message::Packet(packet));
+    round_trips(&bytes, DEVICE, file_dump::Message::DataPacket(packet));
     assert_eq!(xor(&bytes), 0x51);
     assert_eq!(packet.data(), [0x81, 0x02, 0xFF]);
     assert_eq!(packet.number().get(), 0);
@@ -285,7 +278,7 @@ fn a_full_group_is_the_sign_bits_then_seven_low_parts() {
     round_trips(
         &bytes,
         DEVICE,
-        file_dump::Message::Packet(file_dump::DataPacket::new(u7(0x7F), &data).unwrap()),
+        file_dump::Message::DataPacket(file_dump::DataPacket::new(u7(0x7F), &data).unwrap()),
     );
     // Eight bytes: the eighth, `C3`, is a group of its own: sign `40`, low `43`.
     let mut eight = data.to_vec();
@@ -297,7 +290,7 @@ fn a_full_group_is_the_sign_bits_then_seven_low_parts() {
     round_trips(
         &bytes,
         DEVICE,
-        file_dump::Message::Packet(file_dump::DataPacket::new(u7(1), &eight).unwrap()),
+        file_dump::Message::DataPacket(file_dump::DataPacket::new(u7(1), &eight).unwrap()),
     );
 }
 
@@ -307,13 +300,15 @@ fn a_full_group_is_the_sign_bits_then_seven_low_parts() {
 /// Spec: m1/p.42#3
 #[test]
 fn the_longest_packet_is_137_bytes() {
-    let data: Vec<u8> = (0..FILE_PACKET_MAX_BYTES as u32)
+    let data: Vec<u8> = (0..PACKET_MAX_BYTES as u32)
         .map(|n| (n * 37 + 5) as u8)
         .collect();
     let packet = file_dump::DataPacket::new(u7(3), &data).unwrap();
     let bytes = framed(
         DEVICE,
-        Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::Packet(packet))),
+        Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::DataPacket(
+            packet,
+        ))),
     );
     assert_eq!(bytes.len(), 137);
     assert_eq!(bytes[6], 127);
@@ -321,19 +316,18 @@ fn the_longest_packet_is_137_bytes() {
     assert_eq!(
         parse(&bytes),
         universal::Read::Universal(Addressed {
-            destination: DEVICE,
-            message: Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::Packet(
+            device_id: DEVICE,
+            message: Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::DataPacket(
                 packet
             ))),
         })
     );
     assert_eq!(
-        file_dump::DataPacket::new(u7(0), &data[..FILE_PACKET_MAX_BYTES - 1])
-            .map(|p| p.data().len()),
+        file_dump::DataPacket::new(u7(0), &data[..PACKET_MAX_BYTES - 1]).map(|p| p.data().len()),
         Ok(111)
     );
     assert_eq!(
-        file_dump::DataPacket::new(u7(0), &[0; FILE_PACKET_MAX_BYTES + 1]),
+        file_dump::DataPacket::new(u7(0), &[0; PACKET_MAX_BYTES + 1]),
         Err(file_dump::DataPacketError::TooLong)
     );
     assert_eq!(
@@ -356,7 +350,7 @@ fn a_bad_checksum_is_named() {
     assert_eq!(
         parse(&bytes),
         universal::Read::BadChecksum(BadChecksum {
-            destination: DEVICE,
+            device_id: DEVICE,
             expected: Checksum::Xor(u7(0x51)),
             found: Checksum::Xor(u7(0x52)),
         })
@@ -381,7 +375,7 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
             matches!(
                 parse(&cut(count, &[0x50, 0x01, 0x02, 0x7F])),
                 universal::Read::Malformed {
-                    destination: DEVICE,
+                    device_id: DEVICE,
                     ..
                 }
             ),
@@ -392,7 +386,7 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
     assert_eq!(
         parse(&cut(8, &[0x00, 1, 2, 3, 4, 5, 6, 7, 0x00])),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::Field,
         }
     );
@@ -400,7 +394,7 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
     assert_eq!(
         parse(&cut(0, &[0x00])),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::Field,
         }
     );
@@ -414,20 +408,20 @@ fn a_packet_whose_count_or_groups_are_wrong_is_malformed() {
 #[test]
 fn a_transfer_is_answered_with_the_generic_handshake() {
     for (flag, kind) in [
-        (0x7F, HandshakeKind::Ack),
-        (0x7E, HandshakeKind::Nak),
-        (0x7D, HandshakeKind::Cancel),
-        (0x7C, HandshakeKind::Wait),
-        (0x7B, HandshakeKind::EndOfFile),
+        (0x7F, HandshakeFlag::Ack),
+        (0x7E, HandshakeFlag::Nak),
+        (0x7D, HandshakeFlag::Cancel),
+        (0x7C, HandshakeFlag::Wait),
+        (0x7B, HandshakeFlag::EndOfFile),
     ] {
         let bytes = [0xF0, 0x7E, 0x05, flag, 0x2A, 0xF7];
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
-                destination: DEVICE,
+                device_id: DEVICE,
                 message: Universal::NonRealTime(NonRealTime::SampleDump(
                     sample_dump::Message::Handshake(Handshake {
-                        kind,
+                        flag: kind,
                         packet: u7(0x2A),
                     })
                 )),
@@ -455,7 +449,7 @@ fn what_file_dump_does_not_read() {
         assert_eq!(
             parse(cut),
             universal::Read::Malformed {
-                destination: DEVICE,
+                device_id: DEVICE,
                 error: MalformedError::Truncated,
             },
             "{cut:02X?}"
@@ -468,7 +462,7 @@ fn what_file_dump_does_not_read() {
     assert_eq!(
         parse(&long),
         universal::Read::Malformed {
-            destination: DEVICE,
+            device_id: DEVICE,
             error: MalformedError::TrailingBytes,
         }
     );
@@ -497,7 +491,7 @@ mod properties {
     }
 
     fn name() -> impl Strategy<Value = file_dump::Name> {
-        proptest::collection::vec(0x20u8..=0x7E, 0..=FILE_NAME_MAX_BYTES)
+        proptest::collection::vec(0x20u8..=0x7E, 0..=NAME_MAX_BYTES)
             .prop_map(|bytes| file_dump::Name::new(std::str::from_utf8(&bytes).unwrap()).unwrap())
     }
 
@@ -520,9 +514,9 @@ mod properties {
             }),
             (
                 0u8..128,
-                proptest::collection::vec(any::<u8>(), 1..=FILE_PACKET_MAX_BYTES)
+                proptest::collection::vec(any::<u8>(), 1..=PACKET_MAX_BYTES)
             )
-                .prop_map(|(number, data)| file_dump::Message::Packet(
+                .prop_map(|(number, data)| file_dump::Message::DataPacket(
                     file_dump::DataPacket::new(u7(number), &data).unwrap()
                 )),
         ]
@@ -537,16 +531,16 @@ mod properties {
         /// Spec: m1/p.34#2
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
-            let destination = Recipient::from(u7(device));
-            let bytes = framed(destination, Universal::NonRealTime(NonRealTime::FileDump(message)));
+            let device_id = Recipient::from(u7(device));
+            let bytes = framed(device_id, Universal::NonRealTime(NonRealTime::FileDump(message)));
             prop_assert!(bytes.iter().skip(1).take(bytes.len() - 2).all(|b| *b < 0x80));
-            if let file_dump::Message::Packet(packet) = message {
+            if let file_dump::Message::DataPacket(packet) = message {
                 let groups = packet.data().len().div_ceil(7);
                 prop_assert_eq!(bytes.len(), 9 + packet.data().len() + groups);
                 prop_assert!(bytes.len() <= 137);
             }
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
-                destination,
+                device_id,
                 message: Universal::NonRealTime(NonRealTime::FileDump(message)),
             }));
         }

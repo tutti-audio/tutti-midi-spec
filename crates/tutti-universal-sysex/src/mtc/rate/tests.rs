@@ -12,7 +12,7 @@ fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
     let table = [
         (0u8, Rate::Fps24, SmpteFrameRate::Fps24, 24u64),
         (1, Rate::Fps25, SmpteFrameRate::Fps25, 25),
-        (2, Rate::Fps2997Df, SmpteFrameRate::Fps2997Df, 30),
+        (2, Rate::Fps30DropFrame, SmpteFrameRate::Fps2997Df, 30),
         (3, Rate::Fps30, SmpteFrameRate::Fps30, 30),
     ];
     for (code, rate, smpte, labels) in table {

@@ -6,15 +6,15 @@
 //! address of the first parameter, its data and the data of the parameters at the addresses
 //! after it, then a checksum that makes the low seven bits of the address, the data and the
 //! checksum sum to zero ([`Checksum::AddressSum`]). A message is
-//! the [`MvcSetting`]s it carries, the first at its address and each next one at the address
-//! after the last: [`VisualControl::then`] refuses one that does not follow. An address in a
+//! the [`Parameter`]s it carries, the first at its address and each next one at the address
+//! after the last: [`Message::then`] refuses one that does not follow. An address in a
 //! reserved area, a value outside its parameter's range or a message that starts in the middle
 //! of a two-byte setting is [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
-//! The message with [`MvcSetting::Enabled`] (`true`, then optionally the channels and the note
+//! The message with [`Parameter::Enabled`] (`true`, then optionally the channels and the note
 //! switch) is "MIDI Visual Control ON", and `false` alone is "MIDI Visual Control OFF" (sections
 //! 2.3.4 and 2.3.5). [`read()`](fn@crate::read) turns a message into
-//! [`VisualControl`](crate::NonRealTime::VisualControl).
+//! [`VisualControl`](crate::universal::NonRealTime::VisualControl) of a [`Message`].
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -24,15 +24,15 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
-use crate::Checksum;
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
+use crate::universal::Checksum;
 use winnow::Parser;
 
 /// The most settings of one message: the parameters of the address map from `10 00 00` on.
-pub const MAX_MVC_SETTINGS: usize = 8;
+pub const MAX_SETTINGS: usize = 8;
 
 /// The Control Change number assigned to a control: `01` to `1F` or `40` to `5F` (section
 /// 2.3.2).
@@ -41,12 +41,12 @@ pub const MAX_MVC_SETTINGS: usize = 8;
     what = "an MVC control change number (01 to 1F, 40 to 5F)",
     valid = |raw| matches!(raw, 0x01..=0x1F | 0x40..=0x5F)
 ))]
-pub struct MvcController(u8);
+pub struct ControllerNumber(u8);
 
 /// A control's message assignment: the 8-bit value a pair of data bytes (its most and its least
 /// significant nibble) carries (section 2.3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MvcAssignment {
+pub enum Assignment {
     /// `D0`: Channel Pressure (Aftertouch).
     Aftertouch,
     /// `E0`: Pitch Bend Change.
@@ -54,12 +54,12 @@ pub enum MvcAssignment {
     /// `FF`: no assignment.
     NotAssigned,
     /// A Control Change number.
-    ControlChange(MvcController),
+    ControlChange(ControllerNumber),
     /// A value the table leaves reserved, as read.
     Reserved(u8),
 }
 
-impl MvcAssignment {
+impl Assignment {
     /// The assignment of the 8-bit value `raw`.
     #[must_use]
     pub fn from_raw(raw: u8) -> Self {
@@ -67,7 +67,7 @@ impl MvcAssignment {
             0xD0 => Self::Aftertouch,
             0xE0 => Self::PitchBend,
             0xFF => Self::NotAssigned,
-            _ => MvcController::new(raw).map_or(Self::Reserved(raw), Self::ControlChange),
+            _ => ControllerNumber::new(raw).map_or(Self::Reserved(raw), Self::ControlChange),
         }
     }
 
@@ -86,7 +86,7 @@ impl MvcAssignment {
 
 /// A receive Channel setting: a Channel or off (`10`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MvcReceive {
+pub enum Receive {
     /// `00` to `0F`: Channels 1 to 16.
     Channel(MidiChannel),
     /// `10`: off.
@@ -102,7 +102,7 @@ pub struct EffectControlNumber(u8);
 /// A Playback Speed Control Range (section 2.3.9): the speed multiples at the control's
 /// minimum, centre and maximum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum MvcSpeedRange {
+pub enum SpeedRange {
     /// `00`: 0.0, 1.0, 2.0 (the default).
     #[wire(0x00)]
     ZeroToTwo,
@@ -155,23 +155,23 @@ pub enum MvcSpeedRange {
 
 /// One parameter of the MVC address map and its value (section 2.3.2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MvcSetting {
+pub enum Parameter {
     /// `10 00 00`: MIDI Visual Control on (`1`) or off (`0`).
     Enabled(bool),
     /// `10 00 01`: CCM, the Clip Control receive Channel.
-    ClipChannel(MvcReceive),
+    ClipControlChannel(Receive),
     /// `10 00 02`: ECM, the Effect Control receive Channel.
-    EffectChannel(MvcReceive),
+    EffectControlChannel(Receive),
     /// `10 00 03`: NME, Note On and Off messages select visual content.
-    NoteMessages(bool),
+    NoteMessageEnabled(bool),
     /// `10 10 00` and `01`: the control assigned to Playback Speed.
-    PlaybackSpeedControl(MvcAssignment),
+    PlaybackSpeedControlAssign(Assignment),
     /// `10 10 02` and `03`: the control assigned to Dissolve Time.
-    DissolveTimeControl(MvcAssignment),
+    DissolveTimeControlAssign(Assignment),
     /// `10 20 00` to `05`: the control assigned to an Effect Control.
-    EffectControl(EffectControlNumber, MvcAssignment),
+    EffectControlAssign(EffectControlNumber, Assignment),
     /// `10 30 01`: the Playback Speed Control Range, or the reserved value read.
-    PlaybackSpeedRange(MaybeReserved<MvcSpeedRange>),
+    PlaybackSpeedRange(MaybeReserved<SpeedRange>),
     /// `10 30 02`: the lowest note of the Keyboard Range.
     KeyboardLower(NoteNumber),
     /// `10 30 03`: the highest note of the Keyboard Range.
@@ -180,34 +180,34 @@ pub enum MvcSetting {
 
 /// The address of a parameter: three data bytes, `10 xx yy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct MvcAddress(pub [U7; 3]);
+pub struct Address(pub [U7; 3]);
 
-impl MvcSetting {
+impl Parameter {
     /// The address of the setting's first data byte.
     #[must_use]
-    pub fn address(&self) -> MvcAddress {
+    pub fn address(&self) -> Address {
         let (mid, low) = match self {
             Self::Enabled(_) => (0x00, 0x00),
-            Self::ClipChannel(_) => (0x00, 0x01),
-            Self::EffectChannel(_) => (0x00, 0x02),
-            Self::NoteMessages(_) => (0x00, 0x03),
-            Self::PlaybackSpeedControl(_) => (0x10, 0x00),
-            Self::DissolveTimeControl(_) => (0x10, 0x02),
-            Self::EffectControl(number, _) => (0x20, 2 * (number.get() - 1)),
+            Self::ClipControlChannel(_) => (0x00, 0x01),
+            Self::EffectControlChannel(_) => (0x00, 0x02),
+            Self::NoteMessageEnabled(_) => (0x00, 0x03),
+            Self::PlaybackSpeedControlAssign(_) => (0x10, 0x00),
+            Self::DissolveTimeControlAssign(_) => (0x10, 0x02),
+            Self::EffectControlAssign(number, _) => (0x20, 2 * (number.get() - 1)),
             Self::PlaybackSpeedRange(_) => (0x30, 0x01),
             Self::KeyboardLower(_) => (0x30, 0x02),
             Self::KeyboardUpper(_) => (0x30, 0x03),
         };
-        MvcAddress([0x10, mid, low].map(U7::masked))
+        Address([0x10, mid, low].map(U7::masked))
     }
 
     /// How many data bytes the setting is: two for an assignment (its two nibbles), else one.
     #[must_use]
     pub fn width(&self) -> u8 {
         match self {
-            Self::PlaybackSpeedControl(_)
-            | Self::DissolveTimeControl(_)
-            | Self::EffectControl(..) => 2,
+            Self::PlaybackSpeedControlAssign(_)
+            | Self::DissolveTimeControlAssign(_)
+            | Self::EffectControlAssign(..) => 2,
             _ => 1,
         }
     }
@@ -215,16 +215,16 @@ impl MvcSetting {
     fn put(&self, out: &mut universal::Payload) {
         let byte = |raw: u8| U7::masked(raw);
         match self {
-            Self::Enabled(on) | Self::NoteMessages(on) => out.put_u7(byte(u8::from(*on))),
-            Self::ClipChannel(receive) | Self::EffectChannel(receive) => {
+            Self::Enabled(on) | Self::NoteMessageEnabled(on) => out.put_u7(byte(u8::from(*on))),
+            Self::ClipControlChannel(receive) | Self::EffectControlChannel(receive) => {
                 out.put_u7(byte(match receive {
-                    MvcReceive::Channel(channel) => channel.get(),
-                    MvcReceive::Off => 0x10,
+                    Receive::Channel(channel) => channel.get(),
+                    Receive::Off => 0x10,
                 }))
             }
-            Self::PlaybackSpeedControl(assignment)
-            | Self::DissolveTimeControl(assignment)
-            | Self::EffectControl(_, assignment) => {
+            Self::PlaybackSpeedControlAssign(assignment)
+            | Self::DissolveTimeControlAssign(assignment)
+            | Self::EffectControlAssign(_, assignment) => {
                 let [low, high] = U4::nibbles_of(assignment.to_raw());
                 out.put_u7s([byte(high.get()), byte(low.get())]);
             }
@@ -236,15 +236,15 @@ impl MvcSetting {
 
 /// A MIDI Visual Control Data Set message: settings at consecutive addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct VisualControl {
-    settings: InlineList<MvcSetting, MAX_MVC_SETTINGS>,
+pub struct Message {
+    settings: InlineList<Parameter, MAX_SETTINGS>,
 }
 
-impl VisualControl {
+impl Message {
     /// A message that sets `first`.
     #[must_use]
-    pub fn new(first: MvcSetting) -> Self {
-        let mut settings = InlineList::with_filler(MvcSetting::Enabled(false));
+    pub fn new(first: Parameter) -> Self {
+        let mut settings = InlineList::with_filler(Parameter::Enabled(false));
         // One of the capacity is free in a new list.
         let _ = settings.push_within_capacity(first);
         Self { settings }
@@ -253,22 +253,22 @@ impl VisualControl {
     /// "MIDI Visual Control ON" with no further setting (section 2.3.4).
     #[must_use]
     pub fn on() -> Self {
-        Self::new(MvcSetting::Enabled(true))
+        Self::new(Parameter::Enabled(true))
     }
 
     /// "MIDI Visual Control OFF" (section 2.3.5).
     #[must_use]
     pub fn off() -> Self {
-        Self::new(MvcSetting::Enabled(false))
+        Self::new(Parameter::Enabled(false))
     }
 
     /// This message with `next` set after the last setting; `None` when `next` is not at the
-    /// address that follows it, or past [`MAX_MVC_SETTINGS`].
+    /// address that follows it, or past [`MAX_SETTINGS`].
     #[must_use]
-    pub fn then(mut self, next: MvcSetting) -> Option<Self> {
+    pub fn then(mut self, next: Parameter) -> Option<Self> {
         let last = self.settings.as_slice().last()?;
         let [a, b, c] = last.address().0;
-        let after = MvcAddress([a, b, U7::new(c.get() + last.width())?]);
+        let after = Address([a, b, U7::new(c.get() + last.width())?]);
         if next.address() != after {
             return None;
         }
@@ -277,16 +277,16 @@ impl VisualControl {
 
     /// The settings, in address order.
     #[must_use]
-    pub fn settings(&self) -> &[MvcSetting] {
+    pub fn settings(&self) -> &[Parameter] {
         self.settings.as_slice()
     }
 }
 
-fn receive(c: &mut Cursor<'_>) -> Option<MvcReceive> {
+fn receive(c: &mut Cursor<'_>) -> Option<Receive> {
     let raw = c.u7()?.get();
     match raw {
-        0x10 => Some(MvcReceive::Off),
-        _ => MidiChannel::new(raw).map(MvcReceive::Channel),
+        0x10 => Some(Receive::Off),
+        _ => MidiChannel::new(raw).map(Receive::Channel),
     }
 }
 
@@ -298,33 +298,33 @@ fn switch(c: &mut Cursor<'_>) -> Option<bool> {
     }
 }
 
-fn assignment(c: &mut Cursor<'_>) -> Option<MvcAssignment> {
+fn assignment(c: &mut Cursor<'_>) -> Option<Assignment> {
     let high = U4::new(c.u7()?.get())?;
     let low = U4::new(c.u7()?.get())?;
-    Some(MvcAssignment::from_raw(U4::byte_of(low, high)))
+    Some(Assignment::from_raw(U4::byte_of(low, high)))
 }
 
 /// The setting whose address is `[10 mid low]`, read from the bytes at `c`.
-fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<MvcSetting> {
+fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<Parameter> {
     Some(match (mid, low) {
-        (0x00, 0x00) => MvcSetting::Enabled(switch(c)?),
-        (0x00, 0x01) => MvcSetting::ClipChannel(receive(c)?),
-        (0x00, 0x02) => MvcSetting::EffectChannel(receive(c)?),
-        (0x00, 0x03) => MvcSetting::NoteMessages(switch(c)?),
-        (0x10, 0x00) => MvcSetting::PlaybackSpeedControl(assignment(c)?),
-        (0x10, 0x02) => MvcSetting::DissolveTimeControl(assignment(c)?),
+        (0x00, 0x00) => Parameter::Enabled(switch(c)?),
+        (0x00, 0x01) => Parameter::ClipControlChannel(receive(c)?),
+        (0x00, 0x02) => Parameter::EffectControlChannel(receive(c)?),
+        (0x00, 0x03) => Parameter::NoteMessageEnabled(switch(c)?),
+        (0x10, 0x00) => Parameter::PlaybackSpeedControlAssign(assignment(c)?),
+        (0x10, 0x02) => Parameter::DissolveTimeControlAssign(assignment(c)?),
         (0x20, 0x00 | 0x02 | 0x04) => {
-            MvcSetting::EffectControl(EffectControlNumber::new(low / 2 + 1)?, assignment(c)?)
+            Parameter::EffectControlAssign(EffectControlNumber::new(low / 2 + 1)?, assignment(c)?)
         }
-        (0x30, 0x01) => MvcSetting::PlaybackSpeedRange(MaybeReserved::from_raw(c.u7()?.get())),
-        (0x30, 0x02) => MvcSetting::KeyboardLower(NoteNumber::new(c.u7()?.get())?),
-        (0x30, 0x03) => MvcSetting::KeyboardUpper(NoteNumber::new(c.u7()?.get())?),
+        (0x30, 0x01) => Parameter::PlaybackSpeedRange(MaybeReserved::from_raw(c.u7()?.get())),
+        (0x30, 0x02) => Parameter::KeyboardLower(NoteNumber::new(c.u7()?.get())?),
+        (0x30, 0x03) => Parameter::KeyboardUpper(NoteNumber::new(c.u7()?.get())?),
         _ => return None,
     })
 }
 
 /// `0C 01 [10 xx yy] data ... SUM`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<VisualControl>> {
+pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x0C, |input, sub| {
         if sub != 0x01 {
             return Ok(None);
@@ -338,7 +338,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<VisualControl>> {
                 return None;
             }
             let first = setting(mid, low, &mut data)?;
-            let mut message = VisualControl::new(first);
+            let mut message = Message::new(first);
             low += first.width();
             while !data.is_empty() {
                 let next = setting(mid, low, &mut data)?;
@@ -354,7 +354,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<VisualControl>> {
 
 impl universal::Payload {
     /// `0C 01 [10 xx yy] data ... SUM`.
-    pub(crate) fn put_visual_control(&mut self, message: &VisualControl) {
+    pub(crate) fn put_visual_control(&mut self, message: &Message) {
         self.put_all([0x0C, 0x01]);
         let start = self.len();
         if let Some(first) = message.settings().first() {

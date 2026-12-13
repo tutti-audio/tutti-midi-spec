@@ -1,12 +1,10 @@
 //! Device Control (Universal Real Time System Exclusive sub-ID#1 `04`): Master Volume and Master
 //! Balance (M1 p.57), Master Fine Tuning and Master Coarse Tuning (CA-025) and Global Parameter
-//! Control (CA-024, [`global_parameter`]).
+//! Control (CA-024, [`global_parameter_control`]).
 
-pub mod global_parameter;
+pub mod global_parameter_control;
 
 use tutti_midi1::{U7, U14};
-
-use global_parameter::GlobalParameterControl;
 
 /// A Device Control message: one variant per row of the sub-ID#2 table.
 // Copy, and read on the audio thread: boxing the parameter control would allocate there.
@@ -23,5 +21,5 @@ pub enum Message {
     /// Master Coarse Tuning (`04 04`, CA-025): the MSB, `0x40` is A440 and a step is a semitone.
     MasterCoarseTuning(U7),
     /// Global Parameter Control (`04 05`, CA-024).
-    GlobalParameterControl(GlobalParameterControl),
+    GlobalParameterControl(global_parameter_control::Message),
 }

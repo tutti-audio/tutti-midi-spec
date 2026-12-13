@@ -6,7 +6,8 @@ use super::command::{
 };
 use super::field::*;
 use super::values::{
-    Extension, Name, Position, Selection, Slot, StandardShortTimeCode, StandardTimeCode, UserBits,
+    Extension, InformationFieldName, Position, Selection, Slot, StandardShortTimeCode,
+    StandardTimeCode, UserBits,
 };
 use super::{Bytes, BytesError};
 use crate::device_id::Recipient;
@@ -15,7 +16,7 @@ use tutti_midi1::U7;
 type Out<'a> = &'a mut Bytes;
 type Done = Result<(), BytesError>;
 
-pub(crate) fn name(name: Name, out: Out<'_>) -> Done {
+pub(crate) fn name(name: InformationFieldName, out: Out<'_>) -> Done {
     match name.extension() {
         Extension::Base => {}
         Extension::First => out.push(0)?,
@@ -74,7 +75,7 @@ fn event_flags(flags: EventFlags) -> u8 {
     flags.wire().get()
 }
 
-fn names(names: &super::Sequence<Name>, out: Out<'_>) -> Done {
+fn names(names: &super::Sequence<InformationFieldName>, out: Out<'_>) -> Done {
     out.extend_seven(names.as_slice())
 }
 
@@ -103,73 +104,75 @@ fn command_error(e: ErrorReport, out: Out<'_>) -> Done {
 }
 
 /// One information field.
-pub(crate) fn info_field(field: &InfoField, out: Out<'_>) -> Done {
+pub(crate) fn info_field(field: &InformationField, out: Out<'_>) -> Done {
     let one = |code: u8, out: Out<'_>, byte: u8| counted(code, out, |b| b.push(byte));
-    let tracks = |code: u8, out: Out<'_>, t: &super::values::TrackBitmap| {
+    let tracks = |code: u8, out: Out<'_>, t: &super::values::StandardTrackBitmap| {
         counted(code, out, |b| b.extend_seven(t.as_slice()))
     };
     match *field {
-        InfoField::TimeCode(which, code) => {
+        InformationField::TimeCode(which, code) => {
             out.push(which.get())?;
             time_code(code, out)
         }
-        InfoField::ShortTimeCode(which, code) => {
+        InformationField::ShortTimeCode(which, code) => {
             out.push(which.get() + 0x20)?;
             short_time_code(code, out)
         }
-        InfoField::Signature(s) => counted(0x40, out, |b| {
+        InformationField::Signature(s) => counted(0x40, out, |b| {
             b.extend(&[s.major.get(), s.minor.get(), 0, 0])?;
             b.push(s.commands.len())?;
             b.extend_seven(s.commands.as_slice())?;
             b.push(s.fields.len())?;
             b.extend_seven(s.fields.as_slice())
         }),
-        InfoField::UpdateRate(v) => one(0x41, out, v.get()),
-        InfoField::ResponseError(n) => counted(0x42, out, |b| names(&n, b)),
-        InfoField::CommandError(e) => counted(0x43, out, |b| command_error(e, b)),
-        InfoField::CommandErrorLevel(v) => one(0x44, out, v.get()),
-        InfoField::TimeStandard(t) => one(0x45, out, t.hours_byte(0).get()),
-        InfoField::TimeCodeSource(v) => one(0x46, out, v.get()),
-        InfoField::TimeCodeUserBits(u) => counted(0x47, out, |b| user_bits(u, b)),
-        InfoField::MotionControlTally(t) => counted(0x48, out, |b| motion_tally(t, b)),
-        InfoField::VelocityTally(s) => counted(0x49, out, |b| b.extend(&s.wire().map(U7::get))),
-        InfoField::StopMode(v) => one(0x4A, out, v.get()),
-        InfoField::FastMode(v) => one(0x4B, out, v.get()),
-        InfoField::RecordMode(v) => one(0x4C, out, v.get()),
-        InfoField::RecordStatus(s) => one(0x4D, out, s.wire().get()),
-        InfoField::TrackRecordStatus(t) => tracks(0x4E, out, &t),
-        InfoField::TrackRecordReady(t) => tracks(0x4F, out, &t),
-        InfoField::GlobalMonitor(v) => one(0x50, out, v.get()),
-        InfoField::RecordMonitor(v) => one(0x51, out, v.get()),
-        InfoField::TrackSyncMonitor(t) => tracks(0x52, out, &t),
-        InfoField::TrackInputMonitor(t) => tracks(0x53, out, &t),
-        InfoField::StepLength(v) => one(0x54, out, v.get()),
-        InfoField::PlaySpeedReference(v) => one(0x55, out, v.get()),
-        InfoField::FixedSpeed(v) => one(0x56, out, v.get()),
-        InfoField::LifterDefeat(v) => one(0x57, out, v.get()),
-        InfoField::ControlDisable(v) => one(0x58, out, v.get()),
-        InfoField::ResolvedPlayMode(v) => one(0x59, out, v.get()),
-        InfoField::ChaseMode(v) => one(0x5A, out, v.get()),
-        InfoField::GeneratorCommandTally(t) => counted(0x5B, out, |b| {
+        InformationField::UpdateRate(v) => one(0x41, out, v.get()),
+        InformationField::ResponseError(n) => counted(0x42, out, |b| names(&n, b)),
+        InformationField::CommandError(e) => counted(0x43, out, |b| command_error(e, b)),
+        InformationField::CommandErrorLevel(v) => one(0x44, out, v.get()),
+        InformationField::TimeStandard(t) => one(0x45, out, t.hours_byte(0).get()),
+        InformationField::SelectedTimeCodeSource(v) => one(0x46, out, v.get()),
+        InformationField::SelectedTimeCodeUserbits(u) => counted(0x47, out, |b| user_bits(u, b)),
+        InformationField::MotionControlTally(t) => counted(0x48, out, |b| motion_tally(t, b)),
+        InformationField::VelocityTally(s) => {
+            counted(0x49, out, |b| b.extend(&s.wire().map(U7::get)))
+        }
+        InformationField::StopMode(v) => one(0x4A, out, v.get()),
+        InformationField::FastMode(v) => one(0x4B, out, v.get()),
+        InformationField::RecordMode(v) => one(0x4C, out, v.get()),
+        InformationField::RecordStatus(s) => one(0x4D, out, s.wire().get()),
+        InformationField::TrackRecordStatus(t) => tracks(0x4E, out, &t),
+        InformationField::TrackRecordReady(t) => tracks(0x4F, out, &t),
+        InformationField::GlobalMonitor(v) => one(0x50, out, v.get()),
+        InformationField::RecordMonitor(v) => one(0x51, out, v.get()),
+        InformationField::TrackSyncMonitor(t) => tracks(0x52, out, &t),
+        InformationField::TrackInputMonitor(t) => tracks(0x53, out, &t),
+        InformationField::StepLength(v) => one(0x54, out, v.get()),
+        InformationField::PlaySpeedReference(v) => one(0x55, out, v.get()),
+        InformationField::FixedSpeed(v) => one(0x56, out, v.get()),
+        InformationField::LifterDefeat(v) => one(0x57, out, v.get()),
+        InformationField::ControlDisable(v) => one(0x58, out, v.get()),
+        InformationField::ResolvedPlayMode(v) => one(0x59, out, v.get()),
+        InformationField::ChaseMode(v) => one(0x5A, out, v.get()),
+        InformationField::GeneratorCommandTally(t) => counted(0x5B, out, |b| {
             b.push(t.command.get())?;
             b.push(t.status().get())
         }),
-        InfoField::GeneratorSetUp(s) => counted(0x5C, out, |b| {
+        InformationField::GeneratorSetUp(s) => counted(0x5C, out, |b| {
             b.push(s.reference().get())?;
             name(s.source, b)?;
             b.push(s.mode.get())
         }),
-        InfoField::GeneratorUserBits(u) => counted(0x5D, out, |b| user_bits(u, b)),
-        InfoField::MtcCommandTally(t) => counted(0x5E, out, |b| {
+        InformationField::GeneratorUserBits(u) => counted(0x5D, out, |b| user_bits(u, b)),
+        InformationField::MtcCommandTally(t) => counted(0x5E, out, |b| {
             b.push(t.command.get())?;
             b.push(t.success.get())
         }),
-        InfoField::MtcSetUp(s) => counted(0x5F, out, |b| {
+        InformationField::MtcSetUp(s) => counted(0x5F, out, |b| {
             let f = s.flags;
             b.push(f.wire().get())?;
             name(s.source, b)
         }),
-        InfoField::ProcedureResponse(p) => counted(0x60, out, |b| match p {
+        InformationField::ProcedureResponse(p) => counted(0x60, out, |b| match p {
             ProcedureResponse::Invalid => b.push(0x7F),
             ProcedureResponse::Procedure {
                 procedure,
@@ -179,7 +182,7 @@ pub(crate) fn info_field(field: &InfoField, out: Out<'_>) -> Done {
                 b.extend_seven(commands.as_slice())
             }
         }),
-        InfoField::EventResponse(e) => counted(0x61, out, |b| match e {
+        InformationField::EventResponse(e) => counted(0x61, out, |b| match e {
             EventResponse::Invalid => b.push(0x7F),
             EventResponse::Event {
                 event,
@@ -195,15 +198,15 @@ pub(crate) fn info_field(field: &InfoField, out: Out<'_>) -> Done {
                 b.extend_seven(command.as_slice())
             }
         }),
-        InfoField::TrackMute(t) => tracks(0x62, out, &t),
-        InfoField::VitcInsertEnable(v) => counted(0x63, out, |b| {
+        InformationField::TrackMute(t) => tracks(0x62, out, &t),
+        InformationField::VitcInsertEnable(v) => counted(0x63, out, |b| {
             b.extend(&[v.control.get(), v.first_line.get(), v.second_line.get()])
         }),
-        InfoField::ResponseSegment(s) => counted(0x64, out, |b| segment(s, b)),
-        InfoField::Failure(text) => counted(0x65, out, |b| b.extend_seven(text.as_slice())),
-        InfoField::Wait => out.push(0x7C),
-        InfoField::Resume => out.push(0x7F),
-        InfoField::Other(other) => {
+        InformationField::ResponseSegment(s) => counted(0x64, out, |b| segment(s, b)),
+        InformationField::Failure(text) => counted(0x65, out, |b| b.extend_seven(text.as_slice())),
+        InformationField::Wait => out.push(0x7C),
+        InformationField::Resume => out.push(0x7F),
+        InformationField::Other(other) => {
             name(other.name, out)?;
             if (0x40..=0x77).contains(&other.name.code().get()) {
                 out.push(other.data.len())?;
@@ -277,7 +280,7 @@ pub(crate) fn command(command: &Command, out: Out<'_>) -> Done {
             })
         }),
         Command::GeneratorCommand(a) => counted(0x4A, out, |b| b.push(a.get())),
-        Command::MtcCommand(a) => counted(0x4B, out, |b| b.push(a.get())),
+        Command::MidiTimeCodeCommand(a) => counted(0x4B, out, |b| b.push(a.get())),
         Command::Move(Move {
             destination,
             source,

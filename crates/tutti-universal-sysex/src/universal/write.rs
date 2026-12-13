@@ -19,7 +19,7 @@ use crate::{device_control, general_information, gm, mtc};
 /// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
 /// Change of [`MAX_KEY_CHANGES`] changes with a bank (`7F dev 08 07 bank prog
 /// ll` and four bytes a change), the longest message of the grammar.
-pub const UNIVERSAL_MAX_PAYLOAD: usize = 7 + 4 * MAX_KEY_CHANGES;
+pub const MAX_PAYLOAD: usize = 7 + 4 * MAX_KEY_CHANGES;
 
 /// The bytes every payload starts with: `7F <device ID>`.
 pub(crate) const ADDRESS: usize = 2;
@@ -28,14 +28,14 @@ pub(crate) const ADDRESS: usize = 2;
 /// bound of a list the specification leaves open, which no message can pass because it would not
 /// fit the payload.
 pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
-    (UNIVERSAL_MAX_PAYLOAD - ADDRESS - header) / item
+    (MAX_PAYLOAD - ADDRESS - header) / item
 }
 
 /// The payload of one Universal message: the bytes between `F0` and `F7`, held
 /// inline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
-    buf: [U7; UNIVERSAL_MAX_PAYLOAD],
+    buf: [U7; MAX_PAYLOAD],
     len: usize,
 }
 
@@ -49,12 +49,12 @@ impl Payload {
 
     pub(crate) fn new() -> Self {
         Self {
-            buf: [U7::new(0).unwrap(); UNIVERSAL_MAX_PAYLOAD],
+            buf: [U7::new(0).unwrap(); MAX_PAYLOAD],
             len: 0,
         }
     }
 
-    // The callers write at most `UNIVERSAL_MAX_PAYLOAD` bytes, the longest message.
+    // The callers write at most `MAX_PAYLOAD` bytes, the longest message.
     /// The bytes written so far.
     pub(crate) fn len(&self) -> usize {
         self.len
@@ -96,7 +96,7 @@ impl Payload {
         self.put_u7(value.lsb());
     }
 
-    fn put_frequency(&mut self, word: tuning::Frequency) {
+    fn put_frequency(&mut self, word: tuning::FrequencyData) {
         self.put_u7(word.semitone());
         self.put_u14_msb_first(word.fraction());
     }
@@ -153,7 +153,7 @@ impl Payload {
     fn put_tuning_non_real_time(&mut self, message: &tuning::NonRealTime) {
         use tuning::NonRealTime as N;
         match message {
-            N::BulkDumpRequest { program } => {
+            N::BulkTuningDumpRequest { program } => {
                 self.put_all([0x08, 0x00]);
                 self.put_u7(*program);
             }
@@ -166,7 +166,7 @@ impl Payload {
                 self.put_u7(*program);
                 self.put_key_dump(name, table);
             }
-            N::BulkDumpRequestBank { bank, program } => {
+            N::BulkTuningDumpRequestBank { bank, program } => {
                 self.put_all([0x08, 0x03]);
                 self.put_u7s([*bank, *program]);
             }
@@ -249,7 +249,7 @@ impl Payload {
         self.put_checksum();
     }
 
-    fn put_change_with_bank(&mut self, change: &tuning::ChangeWithBank) {
+    fn put_change_with_bank(&mut self, change: &tuning::SingleNoteTuningChangeBank) {
         self.put_all([0x08, 0x07]);
         self.put_u7s([change.bank, change.program]);
         self.put_key_changes(&change.changes);
@@ -283,10 +283,11 @@ impl Addressed {
     ///
     /// ```
     /// use tutti_midi1::U14;
-    /// use tutti_universal_sysex::{Addressed, RealTime, Recipient, Universal, device_control};
+    /// use tutti_universal_sysex::universal::RealTime;
+    /// use tutti_universal_sysex::{Addressed, Recipient, Universal, device_control};
     ///
     /// let master_volume = Addressed {
-    ///     destination: Recipient::AllCall,
+    ///     device_id: Recipient::AllCall,
     ///     message: Universal::RealTime(RealTime::DeviceControl(
     ///         device_control::Message::MasterVolume(U14::new(0x3FFF).unwrap()),
     ///     )),
@@ -296,7 +297,7 @@ impl Addressed {
     /// ```
     pub fn payload(&self) -> Payload {
         let mut out = Payload::new();
-        let device = self.destination.device_byte();
+        let device = self.device_id.device_byte();
         let header = |out: &mut Payload, class: Class| {
             out.put_u7s([class_of(class).sysex_bytes()[0], device]);
         };
@@ -308,7 +309,7 @@ impl Addressed {
             Universal::RealTime(RealTime::MachineControl(commands)) => {
                 out.put_u7s(
                     commands
-                        .payload(self.destination)
+                        .payload(self.device_id)
                         .as_bytes()
                         .iter()
                         .copied()
@@ -340,14 +341,14 @@ impl Payload {
             NonRealTime::GeneralMidi(mode) => self.put_all([
                 0x09,
                 match mode {
-                    gm::Mode::On => 0x01,
-                    gm::Mode::Off => 0x02,
-                    gm::Mode::Level2On => 0x03,
+                    gm::Mode::SystemOn => 0x01,
+                    gm::Mode::SystemOff => 0x02,
+                    gm::Mode::Level2SystemOn => 0x03,
                 },
             ]),
-            NonRealTime::Tuning(message) => self.put_tuning_non_real_time(message),
+            NonRealTime::MidiTuningStandard(message) => self.put_tuning_non_real_time(message),
             NonRealTime::SampleDump(message) => self.put_sample_dump(message),
-            NonRealTime::MtcSetUp(message) => self.put_mtc_set_up(message),
+            NonRealTime::MidiTimeCode(message) => self.put_mtc_set_up(message),
             NonRealTime::FileDump(message) => self.put_file_dump(message),
             NonRealTime::Dls(message) => self.put_dls(*message),
             NonRealTime::FileReference(message) => self.put_file_reference(message),
@@ -358,7 +359,7 @@ impl Payload {
     /// The sub-IDs and body of a Real Time message other than Machine Control.
     fn put_real_time(&mut self, message: &RealTime) {
         match message {
-            RealTime::Mtc(mtc::Message::FullMessage(time)) => {
+            RealTime::MidiTimeCode(mtc::Message::FullMessage(time)) => {
                 self.put_all([0x01, 0x01]);
                 let timecode = time.timecode();
                 self.put_u7s([
@@ -368,7 +369,7 @@ impl Payload {
                     U7::masked(timecode.frames()),
                 ]);
             }
-            RealTime::Mtc(mtc::Message::UserBits(bits)) => self.put_mtc_user_bits(bits),
+            RealTime::MidiTimeCode(mtc::Message::UserBits(bits)) => self.put_mtc_user_bits(bits),
             RealTime::DeviceControl(message) => match message {
                 device_control::Message::MasterVolume(value) => {
                     self.put_all([0x04, 0x01]);
@@ -389,14 +390,16 @@ impl Payload {
                     self.put_global_parameter(message);
                 }
             },
-            RealTime::Tuning(message) => self.put_tuning_real_time(message),
+            RealTime::MidiTuningStandard(message) => self.put_tuning_real_time(message),
             RealTime::ShowControl(message) => self.put_show_control(message),
-            RealTime::Notation(message) => self.put_notation(message),
-            RealTime::MtcCueing(message) => self.put_mtc_cueing(message),
-            RealTime::ControllerDestination(message) => self.put_controller_destination(message),
-            RealTime::KeyBasedControl(message) => self.put_key_based(message),
+            RealTime::NotationInformation(message) => self.put_notation(message),
+            RealTime::MidiCueing(message) => self.put_mtc_cueing(message),
+            RealTime::ControllerDestinationSetting(message) => {
+                self.put_controller_destination(message)
+            }
+            RealTime::KeyBasedInstrumentControl(message) => self.put_key_based(message),
             RealTime::ScalablePolyphony(message) => self.put_scalable_polyphony(message),
-            RealTime::MobilePhone(message) => self.put_mobile_phone(message),
+            RealTime::MobilePhoneControl(message) => self.put_mobile_phone(message),
             // Written by `Addressed::payload`, which names no class byte of its own for it.
             RealTime::MachineControl(_) => {}
         }

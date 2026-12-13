@@ -10,13 +10,13 @@
 //! [`SlotPath::gm2_reverb`] and [`SlotPath::gm2_chorus`] are its two effects.
 //!
 //! The specification bounds no width or length. A parameter id and a value are held as
-//! [`U28`], so a width is `1` to `4` bytes ([`ParameterWidth`], [`ValueWidth`]: the septets of
+//! [`U28`], so a width is `1` to `4` bytes ([`ParameterIdWidth`], [`ValueWidth`]: the septets of
 //! a `U28`, not a limit the specification states). The path is at most [`MAX_SLOT_PATH`]
 //! entries, which `sw`, a seven-bit count, bounds. The pairs are as many as fit
-//! [`UNIVERSAL_MAX_PAYLOAD`] with the path
-//! ([`MAX_GLOBAL_PARAMETERS`] at most); a message past one is
+//! [`MAX_PAYLOAD`] with the path
+//! ([`MAX_PARAMETERS`] at most); a message past one is
 //! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`GlobalParameter`](crate::RealTime::DeviceControl).
+//! turns it into [`Message`] of [`device_control::Message::GlobalParameterControl`](crate::device_control::Message::GlobalParameterControl).
 
 use crate::universal;
 use tutti_midi1::U28;
@@ -27,7 +27,7 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, items_fitting};
+use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
 use winnow::Parser;
 
 /// The most slot path entries of one message: `sw` is a seven-bit count.
@@ -37,13 +37,13 @@ pub const MAX_SLOT_PATH: usize = 127;
 const HEADER: usize = 5;
 
 /// The most parameter and value pairs this crate holds in one message, at one byte each: the pairs that fit in
-/// [`UNIVERSAL_MAX_PAYLOAD`] after the header, with no path.
-pub const MAX_GLOBAL_PARAMETERS: usize = items_fitting(HEADER, 2);
+/// [`MAX_PAYLOAD`] after the header, with no path.
+pub const MAX_PARAMETERS: usize = items_fitting(HEADER, 2);
 
 /// The byte width of a parameter id, `pw`: `1` to `4`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 4))]
-pub struct ParameterWidth(u8);
+pub struct ParameterIdWidth(u8);
 
 /// The byte width of a parameter value, `vw`: `1` to `4`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -97,53 +97,53 @@ impl SlotPath {
 
 /// One parameter and its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct GlobalParameter {
+pub struct Parameter {
     /// `pp`: the parameter id, `pw` bytes.
     pub id: U28,
     /// `vv`: the value, `vw` bytes.
     pub value: U28,
 }
 
-/// Why a pair cannot join a [`GlobalParameterControl`].
+/// Why a pair cannot join a [`Message`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
-pub enum GlobalParameterError {
+pub enum Error {
     /// The id does not fit the parameter width.
     #[error("the parameter id does not fit the parameter width")]
     IdTooWide,
     /// The value does not fit the value width.
     #[error("the value does not fit the value width")]
     ValueTooWide,
-    /// The pair would pass the longest payload ([`UNIVERSAL_MAX_PAYLOAD`]).
+    /// The pair would pass the longest payload ([`MAX_PAYLOAD`]).
     #[error("the parameters do not fit the longest payload")]
     Full,
 }
 
 /// A Global Parameter Control message (CA-024).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct GlobalParameterControl {
+pub struct Message {
     /// The slot path of the object edited.
     pub slot_path: SlotPath,
     /// `pw`.
-    pub parameter_width: ParameterWidth,
+    pub parameter_id_width: ParameterIdWidth,
     /// `vw`.
     pub value_width: ValueWidth,
-    parameters: InlineList<GlobalParameter, MAX_GLOBAL_PARAMETERS>,
+    parameters: InlineList<Parameter, MAX_PARAMETERS>,
 }
 
-impl GlobalParameterControl {
+impl Message {
     /// A message to `slot_path` with ids and values of the given byte widths and no pair yet.
     #[must_use]
     pub fn new(
         slot_path: SlotPath,
-        parameter_width: ParameterWidth,
+        parameter_id_width: ParameterIdWidth,
         value_width: ValueWidth,
     ) -> Self {
         Self {
             slot_path,
-            parameter_width,
+            parameter_id_width,
             value_width,
-            parameters: InlineList::with_filler(GlobalParameter {
+            parameters: InlineList::with_filler(Parameter {
                 id: U28::MIN,
                 value: U28::MIN,
             }),
@@ -154,50 +154,50 @@ impl GlobalParameterControl {
     ///
     /// # Errors
     ///
-    /// [`GlobalParameterError`] when the id or value is wider than its width, or the message is
+    /// [`Error`] when the id or value is wider than its width, or the message is
     /// full.
-    pub fn parameter(mut self, parameter: GlobalParameter) -> Result<Self, GlobalParameterError> {
-        if Septets::new(u64::from(parameter.id.get()), self.parameter_width.get()).is_none() {
-            return Err(GlobalParameterError::IdTooWide);
+    pub fn parameter(mut self, parameter: Parameter) -> Result<Self, Error> {
+        if Septets::new(u64::from(parameter.id.get()), self.parameter_id_width.get()).is_none() {
+            return Err(Error::IdTooWide);
         }
         if Septets::new(u64::from(parameter.value.get()), self.value_width.get()).is_none() {
-            return Err(GlobalParameterError::ValueTooWide);
+            return Err(Error::ValueTooWide);
         }
         let used = ADDRESS
             + HEADER
             + 2 * self.slot_path.as_slice().len()
-            + usize::from(self.parameter_width.get() + self.value_width.get())
+            + usize::from(self.parameter_id_width.get() + self.value_width.get())
                 * (self.parameters.as_slice().len() + 1);
-        if used > UNIVERSAL_MAX_PAYLOAD {
-            return Err(GlobalParameterError::Full);
+        if used > MAX_PAYLOAD {
+            return Err(Error::Full);
         }
         self.parameters
             .push_within_capacity(parameter)
-            .map_err(|_| GlobalParameterError::Full)?;
+            .map_err(|_| Error::Full)?;
         Ok(self)
     }
 
     /// The pairs, in order.
     #[must_use]
-    pub fn parameters(&self) -> &[GlobalParameter] {
+    pub fn parameters(&self) -> &[Parameter] {
         self.parameters.as_slice()
     }
 }
 
 /// `05 sw pw vw [sh sl]* [pp vv]*`, after the `04` of Device Control.
-pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
+pub(crate) fn parse_body(input: &mut &[u8]) -> Res<Message> {
     run(input, |c| {
         let path_len = c.u7()?.get();
-        let parameter_width = ParameterWidth::new(c.u7()?.get())?;
+        let parameter_id_width = ParameterIdWidth::new(c.u7()?.get())?;
         let value_width = ValueWidth::new(c.u7()?.get())?;
         let mut slot_path = SlotPath::top();
         for _ in 0..path_len {
             slot_path = slot_path.then(SlotNumber(c.u14_be()?))?;
         }
-        let mut message = GlobalParameterControl::new(slot_path, parameter_width, value_width);
+        let mut message = Message::new(slot_path, parameter_id_width, value_width);
         while !c.is_empty() {
             let mut id = [U7::MIN; 4];
-            let id = id.get_mut(..usize::from(parameter_width.get()))?;
+            let id = id.get_mut(..usize::from(parameter_id_width.get()))?;
             for byte in id.iter_mut().rev() {
                 *byte = c.u7()?;
             }
@@ -206,7 +206,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
             for byte in value.iter_mut() {
                 *byte = c.u7()?;
             }
-            let parameter = GlobalParameter {
+            let parameter = Parameter {
                 id: U28::new(u32::try_from(Septets::from_le_bytes(id)?.get()).ok()?)?,
                 value: U28::new(u32::try_from(Septets::from_le_bytes(value)?.get()).ok()?)?,
             };
@@ -217,7 +217,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
 }
 
 /// The `04` family is the Device Control one; this is its sub-ID#2 `05` as a [`Parsed`].
-pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<GlobalParameterControl>> {
+pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<Message>> {
     family(0x04, |input, sub| {
         if sub != 0x05 {
             return Ok(None);
@@ -229,17 +229,20 @@ pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<GlobalParameterControl>> {
 
 impl universal::Payload {
     /// `04 05 sw pw vw [sh sl]* [pp vv]*`.
-    pub(crate) fn put_global_parameter(&mut self, message: &GlobalParameterControl) {
+    pub(crate) fn put_global_parameter(&mut self, message: &Message) {
         self.put_all([0x04, 0x05]);
         self.put_u7(crate::bits::count_byte(message.slot_path.as_slice().len()));
-        self.put_u7(U7::masked(message.parameter_width.get()));
+        self.put_u7(U7::masked(message.parameter_id_width.get()));
         self.put_u7(U7::masked(message.value_width.get()));
         for slot in message.slot_path.as_slice() {
             self.put_u7s([slot.0.msb(), slot.0.lsb()]);
         }
         for parameter in message.parameters() {
             // `parameter` checked that both fit their widths.
-            let id = Septets::new(u64::from(parameter.id.get()), message.parameter_width.get());
+            let id = Septets::new(
+                u64::from(parameter.id.get()),
+                message.parameter_id_width.get(),
+            );
             self.put_u7s(id.into_iter().flat_map(|id| id.to_le_bytes().rev()));
             let value = Septets::new(u64::from(parameter.value.get()), message.value_width.get());
             self.put_u7s(value.into_iter().flat_map(Septets::to_le_bytes));

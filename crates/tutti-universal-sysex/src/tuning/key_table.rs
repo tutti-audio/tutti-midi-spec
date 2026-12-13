@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 
-use super::{Frequency, ListError};
+use super::{FrequencyData, ListError};
 
 /// A tuning's frequency data for all 128 keys, in order from note 0 to
 /// note 127: what a Bulk Tuning Dump holds and what a tuning program stores.
@@ -12,22 +12,22 @@ use super::{Frequency, ListError};
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
-    serde(try_from = "Vec<Frequency>", into = "Vec<Frequency>")
+    serde(try_from = "Vec<FrequencyData>", into = "Vec<FrequencyData>")
 )]
-pub struct KeyTable([Frequency; 128]);
+pub struct KeyTable([FrequencyData; 128]);
 
-impl From<KeyTable> for Vec<Frequency> {
+impl From<KeyTable> for Vec<FrequencyData> {
     fn from(table: KeyTable) -> Self {
         table.0.to_vec()
     }
 }
 
-impl TryFrom<Vec<Frequency>> for KeyTable {
+impl TryFrom<Vec<FrequencyData>> for KeyTable {
     type Error = ListError;
 
-    fn try_from(words: Vec<Frequency>) -> Result<Self, Self::Error> {
+    fn try_from(words: Vec<FrequencyData>) -> Result<Self, Self::Error> {
         let len = words.len();
-        <[Frequency; 128]>::try_from(words)
+        <[FrequencyData; 128]>::try_from(words)
             .map(Self)
             .map_err(|_| ListError::KeyTable { count: len })
     }
@@ -43,10 +43,10 @@ impl KeyTable {
 
     /// The table of [`equal_temperament`](Self::equal_temperament), built when the crate compiles.
     const EQUAL_TEMPERAMENT: Self = {
-        let mut words = [Frequency::NO_CHANGE; 128];
+        let mut words = [FrequencyData::NO_CHANGE; 128];
         let mut key: u8 = 0;
         while key < 128 {
-            words[key as usize] = Frequency::equal(NoteNumber::new(key).unwrap());
+            words[key as usize] = FrequencyData::equal(NoteNumber::new(key).unwrap());
             key += 1;
         }
         Self(words)
@@ -54,31 +54,31 @@ impl KeyTable {
 
     /// A table from its 128 words.
     #[must_use]
-    pub const fn new(words: [Frequency; 128]) -> Self {
+    pub const fn new(words: [FrequencyData; 128]) -> Self {
         Self(words)
     }
 
     /// The word of `key`.
     #[must_use]
-    pub const fn get(&self, key: NoteNumber) -> Frequency {
+    pub const fn get(&self, key: NoteNumber) -> FrequencyData {
         self.0[key.get() as usize]
     }
 
-    /// Sets the word of `key`. A [`Frequency::NO_CHANGE`] word leaves what is stored (the
+    /// Sets the word of `key`. A [`FrequencyData::NO_CHANGE`] word leaves what is stored (the
     /// specification has the instrument keep its stored frequency data for that key).
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi1::channel_voice::NoteNumber;
-    /// use tutti_universal_sysex::tuning::{Frequency, KeyTable};
+    /// use tutti_universal_sysex::tuning::{FrequencyData, KeyTable};
     ///
     /// let key = NoteNumber::new(60).unwrap();
     /// let mut table = KeyTable::equal_temperament();
-    /// table.set(key, Frequency::NO_CHANGE);
-    /// assert_eq!(table.get(key), Frequency::equal(key));
+    /// table.set(key, FrequencyData::NO_CHANGE);
+    /// assert_eq!(table.get(key), FrequencyData::equal(key));
     /// ```
-    pub fn set(&mut self, key: NoteNumber, word: Frequency) {
+    pub fn set(&mut self, key: NoteNumber, word: FrequencyData) {
         if !word.is_no_change() {
             self.0[usize::from(key.get())] = word;
         }
@@ -86,7 +86,7 @@ impl KeyTable {
 
     /// The words, key 0 first.
     #[must_use]
-    pub const fn words(&self) -> &[Frequency; 128] {
+    pub const fn words(&self) -> &[FrequencyData; 128] {
         &self.0
     }
 }

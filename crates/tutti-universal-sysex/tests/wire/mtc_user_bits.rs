@@ -2,11 +2,10 @@
 //! `F0 7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9 F7`, 15 bytes.
 
 use tutti_ump::sysex7;
-use tutti_universal_sysex::MalformedError;
-use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::mtc::user_bits;
 use tutti_universal_sysex::universal;
+use tutti_universal_sysex::universal::{MalformedError, RealTime};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
 
 use tutti_midi1::U4;
@@ -16,10 +15,10 @@ fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn framed(destination: Recipient, bits: user_bits::UserBits) -> Vec<u8> {
+fn framed(device_id: Recipient, bits: user_bits::UserBits) -> Vec<u8> {
     let payload = Addressed {
-        destination,
-        message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
+        device_id,
+        message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(bits))),
     }
     .payload();
     let mut bytes = vec![0xF0];
@@ -44,32 +43,34 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
     assert_eq!(bytes.len(), 15);
     let expected = user_bits::UserBits {
         groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
-        flag_1: true,
-        flag_0: false,
+        binary_group_flag_j: true,
+        binary_group_flag_i: false,
     };
     assert_eq!(
         parse(&bytes),
         universal::Read::Universal(Addressed {
-            destination: Recipient::AllCall,
-            message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(expected))),
+            device_id: Recipient::AllCall,
+            message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(expected))),
         })
     );
     assert_eq!(framed(Recipient::AllCall, expected), bytes);
     // The four flag combinations are `u9` 0 to 3, `j` the higher bit.
-    for (flags, (flag_1, flag_0)) in [(0, (false, false)), (1, (false, true)), (3, (true, true))] {
+    for (flags, (binary_group_flag_j, binary_group_flag_i)) in
+        [(0, (false, false)), (1, (false, true)), (3, (true, true))]
+    {
         let mut bytes = bytes;
         bytes[13] = flags;
         let bits = user_bits::UserBits {
             groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
-            flag_1,
-            flag_0,
+            binary_group_flag_j,
+            binary_group_flag_i,
         };
         assert_eq!(framed(Recipient::AllCall, bits), bytes, "{flags}");
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
-                destination: Recipient::AllCall,
-                message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
+                device_id: Recipient::AllCall,
+                message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(bits))),
             })
         );
     }
@@ -84,14 +85,14 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
 fn the_groups_reassemble_as_four_characters() {
     let bits = user_bits::UserBits {
         groups: nibbles([1, 2, 3, 4, 5, 6, 7, 8]),
-        flag_1: false,
-        flag_0: false,
+        binary_group_flag_j: false,
+        binary_group_flag_i: false,
     };
     assert_eq!(bits.characters(), [0x87, 0x65, 0x43, 0x21]);
     let take = user_bits::UserBits::from_characters(*b"TAKE");
     assert_eq!(take.groups, nibbles([5, 4, 0xB, 4, 1, 4, 4, 5]));
     assert_eq!(take.characters(), *b"TAKE");
-    assert!(!take.flag_1 && !take.flag_0);
+    assert!(!take.binary_group_flag_j && !take.binary_group_flag_i);
 }
 
 /// "u1 0000aaaa ... u9 000000ji": a byte with a bit set above those is malformed, as is a message
@@ -109,7 +110,7 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         assert_eq!(
             parse(&bytes),
             universal::Read::Malformed {
-                destination: Recipient::AllCall,
+                device_id: Recipient::AllCall,
                 error: MalformedError::Field,
             },
             "u{}",
@@ -121,14 +122,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     assert_eq!(
         parse(&flags),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Field,
         }
     );
@@ -137,14 +138,14 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     assert_eq!(
         parse(&long),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::TrailingBytes,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
         universal::Read::Malformed {
-            destination: Recipient::AllCall,
+            device_id: Recipient::AllCall,
             error: MalformedError::Truncated,
         }
     );
@@ -160,8 +161,8 @@ fn the_full_message_is_not_the_user_bits() {
     assert_eq!(
         parse(&full),
         universal::Read::Universal(Addressed {
-            destination: Recipient::AllCall,
-            message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(
+            device_id: Recipient::AllCall,
+            message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(
                 mtc::TimeCode::new(
                     mtc::Rate::Fps30,
                     mtc::Labels {
@@ -201,17 +202,17 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(
             groups in prop::array::uniform8(0u8..16),
-            flag_1 in any::<bool>(),
-            flag_0 in any::<bool>(),
+            binary_group_flag_j in any::<bool>(),
+            binary_group_flag_i in any::<bool>(),
             device in 0u8..128,
         ) {
-            let destination = Recipient::from(U7::new(device).unwrap());
-            let bits = user_bits::UserBits { groups: nibbles(groups), flag_1, flag_0 };
-            let bytes = framed(destination, bits);
+            let device_id = Recipient::from(U7::new(device).unwrap());
+            let bits = user_bits::UserBits { groups: nibbles(groups), binary_group_flag_j, binary_group_flag_i };
+            let bytes = framed(device_id, bits);
             prop_assert_eq!(bytes.len(), 15);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
-                destination,
-                message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
+                device_id,
+                message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(bits))),
             }));
             prop_assert_eq!(user_bits::UserBits::from_characters(bits.characters()).groups, bits.groups);
         }

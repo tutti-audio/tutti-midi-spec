@@ -9,14 +9,15 @@ The MIDI 1.0 Universal System Exclusive family, read from and written to SysEx7 
 Reading a Master Volume message and writing it back:
 
 ```
-use tutti_universal_sysex::{Addressed, Recipient, RealTime, Universal, device_control, read};
+use tutti_universal_sysex::universal::RealTime;
+use tutti_universal_sysex::{Addressed, Recipient, Universal, device_control, read};
 use tutti_universal_sysex::Read;
 
 // Master Volume to every device, 0x3FFF (least significant byte first).
 let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
 let message = tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap();
 let Read::Universal(addressed) = read(message) else { panic!() };
-assert_eq!(addressed.destination, Recipient::AllCall);
+assert_eq!(addressed.device_id, Recipient::AllCall);
 assert!(matches!(
     addressed.message,
     Universal::RealTime(RealTime::DeviceControl(device_control::Message::MasterVolume(v)))

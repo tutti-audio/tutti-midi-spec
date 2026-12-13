@@ -55,23 +55,23 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
 #[test]
 fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
     let mut list = Sequence::<Command>::new();
-    for _ in 0..MMC_MAX_DATA {
+    for _ in 0..MAX_DATA {
         list.push(&Command::Play).unwrap();
     }
     assert_eq!(
         list.push(&Command::Play),
-        Err(BytesError::TooLong { max: MMC_MAX_DATA })
+        Err(BytesError::TooLong { max: MAX_DATA })
     );
-    assert_eq!(list.as_slice().len(), MMC_MAX_DATA);
+    assert_eq!(list.as_slice().len(), MAX_DATA);
 
     let mut bytes = Bytes::EMPTY;
     assert_eq!(bytes.extend(&[0x01, 0x80]), Err(BytesError::NotSevenBit));
     assert_eq!(bytes.len(), 0);
     assert_eq!(
-        bytes.extend(&[0x7F; MMC_MAX_DATA + 1]),
-        Err(BytesError::TooLong { max: MMC_MAX_DATA })
+        bytes.extend(&[0x7F; MAX_DATA + 1]),
+        Err(BytesError::TooLong { max: MAX_DATA })
     );
-    assert_eq!(bytes.extend(&[0x7F; MMC_MAX_DATA]), Ok(()));
+    assert_eq!(bytes.extend(&[0x7F; MAX_DATA]), Ok(()));
 }
 
 /// Every frame of a day is its own label at 25, 30 and 30000/1001 fps, and
@@ -82,7 +82,11 @@ fn a_list_refuses_the_49th_byte_and_a_byte_above_127_by_name() {
 #[test]
 fn from_frames_labels_every_frame_of_the_day_once_and_refuses_the_rest() {
     use tutti_units::TimecodeFrames;
-    for rate in [mtc::Rate::Fps25, mtc::Rate::Fps30, mtc::Rate::Fps2997Df] {
+    for rate in [
+        mtc::Rate::Fps25,
+        mtc::Rate::Fps30,
+        mtc::Rate::Fps30DropFrame,
+    ] {
         let day = i64::try_from(SmpteFrameRate::from(rate).frames_per_day()).unwrap();
         let none = TimecodeFrames::ZERO;
         for whole in 0..day {

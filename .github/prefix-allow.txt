@@ -11,3 +11,4 @@ tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9
 tutti-ump StreamId "Stream ID", M2-104 section 7.8 (System Exclusive 8)
 tutti-ump StreamIds "Stream ID", M2-104 section 7.8 (System Exclusive 8): the Stream IDs of a receiver, the plural of StreamId
 tutti-ump UmpVersion "UMP Version", M2-104 section 7.1.1 and Table 5
+tutti-universal-sysex FileType CA-018 "file type" (<type>: "Four 7-bit ASCII bytes: case insensitive file type", Open File message)

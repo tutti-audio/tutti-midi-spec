@@ -1,10 +1,10 @@
-//! [`Frequency`]: one frequency data word of MTS.
+//! [`FrequencyData`]: one frequency data word of MTS.
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{U7, U14, U21};
 use tutti_units::{Real, Semitones, Unit};
 
-/// Steps of a [`Frequency`] in a semitone: the 14-bit fraction.
+/// Steps of a [`FrequencyData`] in a semitone: the 14-bit fraction.
 pub(super) const FRACTION_STEPS: u32 = U14::MAX.get() as u32 + 1;
 
 /// One frequency data word of MTS: 21 bits, the semitone (7 bits) over the
@@ -19,9 +19,9 @@ pub(super) const FRACTION_STEPS: u32 = U14::MAX.get() as u32 + 1;
     what = "frequency data (21 bits)",
     valid = |raw| raw <= 0x1F_FFFF
 ))]
-pub struct Frequency(u32);
+pub struct FrequencyData(u32);
 
-impl Frequency {
+impl FrequencyData {
     /// `7F 7F 7F`: no change (the instrument keeps what it has for the key).
     pub const NO_CHANGE: Self = Self(0x1F_FFFF);
     /// `7F 7F 7E`: the top of the range, the highest frequency a word names.

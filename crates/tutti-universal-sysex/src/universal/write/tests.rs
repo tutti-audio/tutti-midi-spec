@@ -6,14 +6,14 @@ use crate::machine_control;
 use crate::mtc;
 use crate::mtc::cueing;
 use crate::mtc::user_bits;
-use crate::notation;
-use crate::notation::BarNumber;
+use crate::notation_information;
+use crate::notation_information::BarNumber;
 use crate::sample_dump;
 use crate::show_control;
 use crate::tuning;
 use crate::universal::Read;
+use crate::universal::{NonRealTime, RealTime};
 use crate::{DeviceId, Recipient, read};
-use crate::{NonRealTime, RealTime};
 use tutti_midi1::identity::SoftwareRevision;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::sysex7;
@@ -39,27 +39,27 @@ const fn index(message: &Universal) -> usize {
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::MasterCoarseTuning(_),
         )) => 6,
-        Universal::NonRealTime(NonRealTime::Tuning(_)) => 7,
-        Universal::RealTime(RealTime::Tuning(_)) => 25,
-        Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(_))) => 8,
+        Universal::NonRealTime(NonRealTime::MidiTuningStandard(_)) => 7,
+        Universal::RealTime(RealTime::MidiTuningStandard(_)) => 25,
+        Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(_))) => 8,
         Universal::RealTime(RealTime::MachineControl(_)) => 9,
         Universal::RealTime(RealTime::ShowControl(_)) => 10,
         Universal::NonRealTime(NonRealTime::SampleDump(_)) => 11,
-        Universal::RealTime(RealTime::Notation(_)) => 12,
-        Universal::NonRealTime(NonRealTime::MtcSetUp(_)) => 13,
-        Universal::RealTime(RealTime::MtcCueing(_)) => 14,
+        Universal::RealTime(RealTime::NotationInformation(_)) => 12,
+        Universal::NonRealTime(NonRealTime::MidiTimeCode(_)) => 13,
+        Universal::RealTime(RealTime::MidiCueing(_)) => 14,
         Universal::NonRealTime(NonRealTime::FileDump(_)) => 15,
-        Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(_))) => 16,
+        Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(_))) => 16,
         Universal::NonRealTime(NonRealTime::Dls(_)) => 17,
         Universal::NonRealTime(NonRealTime::FileReference(_)) => 18,
         Universal::NonRealTime(NonRealTime::VisualControl(_)) => 19,
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(_),
         )) => 20,
-        Universal::RealTime(RealTime::ControllerDestination(_)) => 21,
-        Universal::RealTime(RealTime::KeyBasedControl(_)) => 22,
+        Universal::RealTime(RealTime::ControllerDestinationSetting(_)) => 21,
+        Universal::RealTime(RealTime::KeyBasedInstrumentControl(_)) => 22,
         Universal::RealTime(RealTime::ScalablePolyphony(_)) => 23,
-        Universal::RealTime(RealTime::MobilePhone(_)) => 24,
+        Universal::RealTime(RealTime::MobilePhoneControl(_)) => 24,
     }
 }
 
@@ -88,8 +88,8 @@ fn every_universal_message_is_written_and_read_back() {
                 ]),
             }),
         )),
-        Universal::NonRealTime(NonRealTime::GeneralMidi(crate::gm::Mode::On)),
-        Universal::NonRealTime(NonRealTime::GeneralMidi(crate::gm::Mode::Level2On)),
+        Universal::NonRealTime(NonRealTime::GeneralMidi(crate::gm::Mode::SystemOn)),
+        Universal::NonRealTime(NonRealTime::GeneralMidi(crate::gm::Mode::Level2SystemOn)),
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::MasterVolume(U14::new(0x1234).unwrap()),
         )),
@@ -102,14 +102,16 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::MasterCoarseTuning(U7::new(0x40).unwrap()),
         )),
-        Universal::NonRealTime(NonRealTime::Tuning(tuning::NonRealTime::BulkDumpRequest {
-            program: U7::new(3).unwrap(),
-        })),
-        Universal::RealTime(RealTime::Tuning(tuning::RealTime::NoteChange {
+        Universal::NonRealTime(NonRealTime::MidiTuningStandard(
+            tuning::NonRealTime::BulkTuningDumpRequest {
+                program: U7::new(3).unwrap(),
+            },
+        )),
+        Universal::RealTime(RealTime::MidiTuningStandard(tuning::RealTime::NoteChange {
             program: U7::new(3).unwrap(),
             changes: tuning::KeyChanges::new(),
         })),
-        Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(
+        Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(
             mtc::TimeCode::new(
                 mtc::Rate::Fps30,
                 mtc::Labels {
@@ -131,14 +133,14 @@ fn every_universal_message_is_written_and_read_back() {
             )
             .unwrap(),
         )),
-        Universal::NonRealTime(NonRealTime::SampleDump(sample_dump::Message::Request(
+        Universal::NonRealTime(NonRealTime::SampleDump(sample_dump::Message::DumpRequest(
             U14::new(300).unwrap(),
         ))),
-        Universal::RealTime(RealTime::Notation(notation::Message::BarNumber(
-            BarNumber::Unknown,
-        ))),
-        Universal::NonRealTime(NonRealTime::MtcSetUp(cueing::SetUp {
-            time: cueing::CueTime {
+        Universal::RealTime(RealTime::NotationInformation(
+            notation_information::Message::BarNumber(BarNumber::Unknown),
+        )),
+        Universal::NonRealTime(NonRealTime::MidiTimeCode(cueing::SetUp {
+            time: cueing::SetUpTime {
                 time_code: mtc::TimeCode::new(
                     mtc::Rate::Fps25,
                     mtc::Labels {
@@ -149,11 +151,11 @@ fn every_universal_message_is_written_and_read_back() {
                     },
                 )
                 .unwrap(),
-                subframes: machine_control::Subframes::new(50).unwrap(),
+                fractional_frames: machine_control::Subframes::new(50).unwrap(),
             },
-            action: cueing::Action::DeleteCuePoint(U14::new(9).unwrap()),
+            action: cueing::SetUpType::DeleteCuePoint(U14::new(9).unwrap()),
         })),
-        Universal::RealTime(RealTime::MtcCueing(cueing::Message::SystemStop)),
+        Universal::RealTime(RealTime::MidiCueing(cueing::Message::SystemStop)),
         Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::Request(
             file_dump::Request {
                 source: DeviceId::new(2).unwrap(),
@@ -161,35 +163,36 @@ fn every_universal_message_is_written_and_read_back() {
                 name: file_dump::Name::new("a.mid").unwrap(),
             },
         ))),
-        Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(
+        Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(
             user_bits::UserBits::from_characters(*b"TAKE"),
         ))),
-        Universal::NonRealTime(NonRealTime::Dls(crate::dls::DlsControl::On)),
+        Universal::NonRealTime(NonRealTime::Dls(crate::dls::Message::On)),
         Universal::NonRealTime(NonRealTime::FileReference(
             crate::file_reference::Message::Close {
                 context: U14::new(5).unwrap(),
             },
         )),
         Universal::NonRealTime(NonRealTime::VisualControl(
-            crate::visual_control::VisualControl::on(),
+            crate::visual_control::Message::on(),
         )),
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(
-                crate::device_control::global_parameter::GlobalParameterControl::new(
-                    crate::device_control::global_parameter::SlotPath::gm2_reverb(),
-                    crate::device_control::global_parameter::ParameterWidth::new(1).unwrap(),
-                    crate::device_control::global_parameter::ValueWidth::new(1).unwrap(),
+                crate::device_control::global_parameter_control::Message::new(
+                    crate::device_control::global_parameter_control::SlotPath::gm2_reverb(),
+                    crate::device_control::global_parameter_control::ParameterIdWidth::new(1)
+                        .unwrap(),
+                    crate::device_control::global_parameter_control::ValueWidth::new(1).unwrap(),
                 ),
             ),
         )),
-        Universal::RealTime(RealTime::ControllerDestination(
-            crate::controller_destination::ControllerDestination::new(
-                crate::controller_destination::ControlSource::ChannelPressure,
+        Universal::RealTime(RealTime::ControllerDestinationSetting(
+            crate::controller_destination_setting::Message::new(
+                crate::controller_destination_setting::ControlSource::ChannelPressure,
                 tutti_midi1::MidiChannel::new(0).unwrap(),
             ),
         )),
-        Universal::RealTime(RealTime::KeyBasedControl(
-            crate::key_based::KeyBasedControl::new(
+        Universal::RealTime(RealTime::KeyBasedInstrumentControl(
+            crate::key_based_instrument_control::Message::new(
                 tutti_midi1::MidiChannel::new(9).unwrap(),
                 tutti_midi1::channel_voice::NoteNumber::new(36).unwrap(),
             ),
@@ -197,41 +200,31 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::RealTime(RealTime::ScalablePolyphony(
             crate::scalable_polyphony::MipTable::new(),
         )),
-        Universal::RealTime(RealTime::MobilePhone(
-            crate::mobile_phone::MobilePhoneControl {
-                class: crate::mobile_phone::PhoneClass::Standard(
+        Universal::RealTime(RealTime::MobilePhoneControl(
+            crate::mobile_phone_control::Message {
+                class: crate::mobile_phone_control::DeviceClassId::Standard(
                     tutti_ump::reserved::MaybeReserved::Value(
-                        crate::mobile_phone::DeviceClass::Vibrator,
+                        crate::mobile_phone_control::DeviceClass::Vibrator,
                     ),
                 ),
-                index: crate::mobile_phone::ALL_INSTANCES,
-                command: crate::mobile_phone::PhoneCommand::On,
+                index: crate::mobile_phone_control::ALL_INSTANCES,
+                command: crate::mobile_phone_control::Command::On,
             },
         )),
     ];
     let mut seen = [false; 26];
     for message in samples {
         seen[index(&message)] = true;
-        for destination in [
+        for device_id in [
             Recipient::AllCall,
             Recipient::Device(DeviceId::new(5).unwrap()),
         ] {
-            let payload = Addressed {
-                destination,
-                message,
-            }
-            .payload();
+            let payload = Addressed { device_id, message }.payload();
             let mut framed = alloc::vec![0xF0];
             framed.extend(payload.as_slice().iter().map(|b| b.get()));
             framed.push(0xF7);
             let read = read(sysex7::Message::try_from(&framed[..]).unwrap());
-            assert_eq!(
-                read,
-                Read::Universal(Addressed {
-                    destination,
-                    message
-                })
-            );
+            assert_eq!(read, Read::Universal(Addressed { device_id, message }));
         }
     }
     assert!(seen.iter().all(|&s| s), "a variant has no sample");

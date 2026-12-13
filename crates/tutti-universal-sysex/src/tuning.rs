@@ -2,7 +2,7 @@
 //! CA-020, CA-021, RP-020): the frequency data word, the key table and the
 //! messages that carry them, as typed values.
 //!
-//! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::RealTime::Tuning) of each class
+//! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::universal::RealTime::MidiTuningStandard) of each class
 //! holds. The messages carry tuning data only; applying it to notes is up
 //! to the instrument. This module defines the values and messages.
 //!
@@ -12,9 +12,9 @@
 //! equal-tempered semitone below the frequency, the next two (14 bits, most
 //! significant first) the fraction of 100 cents above that semitone. So a
 //! word is a pitch in units of `1/16384` semitone above MIDI note 0, and
-//! [`Frequency::pitch`] reads it as that many [`Semitones`](tutti_units::Semitones). `7F 7F 7F` is
+//! [`FrequencyData::pitch`] reads it as that many [`Semitones`](tutti_units::Semitones). `7F 7F 7F` is
 //! reserved to mean no change rather than a frequency: it is
-//! [`Frequency::NO_CHANGE`], a value of the same type, and has no pitch.
+//! [`FrequencyData::NO_CHANGE`], a value of the same type, and has no pitch.
 
 mod error;
 mod frequency;
@@ -23,10 +23,10 @@ mod key_table;
 mod message;
 
 pub use error::ListError;
-pub use frequency::Frequency;
+pub use frequency::FrequencyData;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, Name};
-pub use message::{ChangeWithBank, NonRealTime, Offsets, RealTime, ScaleOctave};
+pub use message::{NonRealTime, Offsets, RealTime, ScaleOctave, SingleNoteTuningChangeBank};
 
 #[cfg(test)]
 mod tests;

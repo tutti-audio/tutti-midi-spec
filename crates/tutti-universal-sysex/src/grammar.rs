@@ -10,8 +10,8 @@ use winnow::Parser;
 use winnow::error::ErrMode;
 use winnow::token::literal;
 
-use crate::Checksum;
 use crate::read::{Res, u7};
+use crate::universal::Checksum;
 
 /// What a message read, and the checksum it carried, if its kind has one to check.
 #[derive(Debug, Clone, Copy)]

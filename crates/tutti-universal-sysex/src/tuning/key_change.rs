@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 
-use super::{Frequency, ListError};
+use super::{FrequencyData, ListError};
 use crate::inline_list::InlineList;
 
 /// One change of a Single Note Tuning Change: a key and its new word
@@ -14,7 +14,7 @@ pub struct KeyChange {
     /// The key.
     pub key: NoteNumber,
     /// What it is tuned to (or no change).
-    pub frequency: Frequency,
+    pub frequency: FrequencyData,
 }
 
 /// The most changes one message holds: `ll` is a data byte.
@@ -34,7 +34,7 @@ impl KeyChanges {
     /// The filler of the slots no change has taken.
     const BLANK: KeyChange = KeyChange {
         key: NoteNumber::new(0).unwrap(),
-        frequency: Frequency::NO_CHANGE,
+        frequency: FrequencyData::NO_CHANGE,
     };
 
     /// No changes.

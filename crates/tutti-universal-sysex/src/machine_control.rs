@@ -3,11 +3,11 @@
 //! device sends back.
 //!
 //! [`read()`](fn@crate::read) turns a message into
-//! [`MachineControl`](crate::RealTime::MachineControl) (a
+//! [`MachineControl`](crate::universal::RealTime::MachineControl) (a
 //! `Sequence<Command>` list) or
 //! [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse)
-//! (a `Sequence<InfoField>` list). Each list holds the validated bytes of one message and
-//! yields typed [`Command`]s or [`InfoField`]s; it allocates nothing and is
+//! (a `Sequence<InformationField>` list). Each list holds the validated bytes of one message and
+//! yields typed [`Command`]s or [`InformationField`]s; it allocates nothing and is
 //! `Copy`.
 //!
 //! # Addressing
@@ -23,15 +23,15 @@
 //!
 //! Every command of RP-013 pp.15 and 20 to 43 and every response and
 //! information field of pp.16 and 44 to 74 is a variant of [`Command`] or
-//! [`InfoField`]. A code the specification leaves undefined is kept as
+//! [`InformationField`]. A code the specification leaves undefined is kept as
 //! [`ReservedCommand`] or [`OtherField`], skipped by the length its code gives
 //! (RP-013 p.6), including the extension sets (`00 nn`, `00 00 nn`). A message
 //! that is not a whole number of well-formed commands or fields, or is longer
-//! than [`MMC_MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed).
+//! than [`MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
 //! # Writing
 //!
-//! [`Sequence::<Command>::payload`] and [`Sequence::<InfoField>::payload`] build the payload of a message,
+//! [`Sequence::<Command>::payload`] and [`Sequence::<InformationField>::payload`] build the payload of a message,
 //! the bytes between `F0` and `F7`, which tutti-ump's `tutti_ump::sysex7::Packets` packs.
 //!
 //! ```
@@ -78,33 +78,33 @@ pub use command::{
 };
 pub use field::{
     ChaseMode, CommandSuccess, ControlDisable, ErrorCode, ErrorCommand, ErrorFlags, ErrorKind,
-    ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor, InfoField,
-    LifterDefeat, McpSuccess, McsSuccess, MotionControlState, MotionControlTally, MotionProcess,
-    OtherField, PlaySpeedReference, ProcedureResponse, RecordActivity, RecordMode, RecordMonitor,
-    RecordStatus, ResolvedPlayMode, Segment, SegmentCount, SegmentPlace, Signature, StopMode,
-    SupportBitmap, TimeCodeName, TimeCodeSource, VitcInsert,
+    ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor,
+    InformationField, LifterDefeat, McpSuccess, McsSuccess, MotionControlProcess,
+    MotionControlState, MotionControlTally, OtherField, PlaySpeedReference, ProcedureResponse,
+    RecordActivity, RecordMode, RecordMonitor, RecordStatus, ResolvedPlayMode, Segment,
+    SegmentCount, SegmentPlace, Signature, StopMode, SupportBitmap, TimeCodeName, TimeCodeSource,
+    VitcInsertEnable,
 };
-pub use segmentation::{
-    MMC_MAX_SEGMENTED, MMC_MAX_SEGMENTS, Reassembler, SegmentError, Segments, Text,
-};
+pub use segmentation::{MAX_SEGMENTED, MAX_SEGMENTS, Reassembler, SegmentError, Segments, Text};
 pub use values::{
-    AudioTrack, CodeStatus, Direction, Extension, Fragment, MMC_MAX_TRACK_BITMAP_BYTES,
-    MMC_SEGMENT_BYTES, Mantissa, Name, Position, PositionError, SegmentBytes, Selection, Shift,
-    ShortFrames, Sign, Slot, Speed, StandardShortTimeCode, StandardTimeCode, Step, StepCount,
-    Subframes, TimeLabel, TimeTail, Track, TrackBitmap, UserBitFlags, UserBits,
+    AudioTrack, CodeStatus, Direction, Extension, Fragment, InformationFieldName,
+    MAX_TRACK_BITMAP_BYTES, Mantissa, Position, PositionError, SEGMENT_BYTES, SegmentBytes,
+    Selection, Shift, ShortFrames, Sign, Slot, Speed, StandardShortTimeCode, StandardTimeCode,
+    StandardTrackBitmap, Step, StepCount, Subframes, TimeLabel, TimeTail, Track, UserBitFlags,
+    UserBits,
 };
 
 pub(crate) use read::{commands, fields, truncated_segment};
 
 /// The most bytes a message holds after its sub-ID (RP-013 p.2).
-pub const MMC_MAX_DATA: usize = 48;
+pub const MAX_DATA: usize = 48;
 
 /// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BytesError {
-    /// More bytes than the message or string holds: [`MMC_MAX_DATA`] for a message,
-    /// [`MMC_MAX_SEGMENTED`] for a segmented string.
+    /// More bytes than the message or string holds: [`MAX_DATA`] for a message,
+    /// [`MAX_SEGMENTED`] for a segmented string.
     #[error("a Machine Control message or string holds at most {max} bytes")]
     TooLong {
         /// The most bytes it holds.
@@ -115,21 +115,21 @@ pub enum BytesError {
     NotSevenBit,
 }
 
-/// Up to [`MMC_MAX_DATA`] data bytes, each a [`U7`].
+/// Up to [`MAX_DATA`] data bytes, each a [`U7`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Bytes {
-    buf: [U7; MMC_MAX_DATA],
+    buf: [U7; MAX_DATA],
     len: u8,
 }
 
 impl Bytes {
     pub(crate) const EMPTY: Self = Self {
-        buf: [U7::MIN; MMC_MAX_DATA],
+        buf: [U7::MIN; MAX_DATA],
         len: 0,
     };
 
     /// The bytes of the wire, checked once: each below 128 and at most
-    /// [`MMC_MAX_DATA`].
+    /// [`MAX_DATA`].
     pub(crate) fn from_wire(bytes: &[u8]) -> Result<Self, BytesError> {
         let mut out = Self::EMPTY;
         out.extend(bytes)?;
@@ -184,9 +184,9 @@ impl Bytes {
         let end = usize::from(self.len) + more;
         u8::try_from(end)
             .ok()
-            .filter(|&len| usize::from(len) <= MMC_MAX_DATA)
+            .filter(|&len| usize::from(len) <= MAX_DATA)
             .map(|len| (end, len))
-            .ok_or(BytesError::TooLong { max: MMC_MAX_DATA })
+            .ok_or(BytesError::TooLong { max: MAX_DATA })
     }
 }
 
@@ -202,7 +202,7 @@ mod sealed {
 }
 
 /// A type that a [`Sequence`] can hold. You cannot implement this trait; it is implemented for
-/// [`Command`], [`InfoField`], [`Name`] and [`Recipient`].
+/// [`Command`], [`InformationField`], [`InformationFieldName`] and [`Recipient`].
 pub trait Item: sealed::Sealed {}
 
 impl sealed::Sealed for Command {
@@ -215,7 +215,7 @@ impl sealed::Sealed for Command {
 }
 impl Item for Command {}
 
-impl sealed::Sealed for InfoField {
+impl sealed::Sealed for InformationField {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::info_field(input)
     }
@@ -223,9 +223,9 @@ impl sealed::Sealed for InfoField {
         write::info_field(self, out)
     }
 }
-impl Item for InfoField {}
+impl Item for InformationField {}
 
-impl sealed::Sealed for Name {
+impl sealed::Sealed for InformationFieldName {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
         read::name(input)
     }
@@ -233,7 +233,7 @@ impl sealed::Sealed for Name {
         write::name(*self, out)
     }
 }
-impl Item for Name {}
+impl Item for InformationFieldName {}
 
 impl sealed::Sealed for Recipient {
     fn parse(input: &mut &[u8]) -> read::Res<Self> {
@@ -246,7 +246,7 @@ impl sealed::Sealed for Recipient {
 impl Item for Recipient {}
 
 /// A list of Machine Control commands or information fields, stored in message form, in at most
-/// [`MMC_MAX_DATA`] bytes. What it holds is checked when the list is built or read, so
+/// [`MAX_DATA`] bytes. What it holds is checked when the list is built or read, so
 /// [`iter`](Self::iter) cannot fail.
 ///
 /// # Examples
@@ -312,7 +312,7 @@ impl<T: Item> Sequence<T> {
     ///
     /// # Errors
     ///
-    /// [`BytesError`] when it does not fit in [`MMC_MAX_DATA`] bytes or holds a
+    /// [`BytesError`] when it does not fit in [`MAX_DATA`] bytes or holds a
     /// byte above 127; the list is unchanged.
     pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
         let mut grown = self.bytes;
@@ -440,7 +440,7 @@ impl Sequence<Command> {
     }
 }
 
-impl Sequence<InfoField> {
+impl Sequence<InformationField> {
     /// The payload of the Response message from `source` (`7F source 07
     /// fields`), the bytes between `F0` and `F7`.
     #[must_use]
@@ -450,23 +450,23 @@ impl Sequence<InfoField> {
 }
 
 /// The payload of one Machine Control message: `7F`, a device ID, the
-/// sub-ID and up to [`MMC_MAX_DATA`] data bytes, held inline so that building
+/// sub-ID and up to [`MAX_DATA`] data bytes, held inline so that building
 /// and sending one allocates nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
-    buf: [u8; 3 + MMC_MAX_DATA],
+    buf: [u8; 3 + MAX_DATA],
     len: u8,
 }
 
 impl Payload {
     /// `7F`, the device ID, the sub-ID and the data.
     fn framed(device: u8, sub_id: u8, data: &Bytes) -> Self {
-        let mut buf = [0; 3 + MMC_MAX_DATA];
+        let mut buf = [0; 3 + MAX_DATA];
         buf[..3].copy_from_slice(&[0x7F, device, sub_id]);
         buf[3..3 + usize::from(data.len())].copy_from_slice(data.wire());
         Self {
             buf,
-            // `Bytes` holds at most `MMC_MAX_DATA` bytes.
+            // `Bytes` holds at most `MAX_DATA` bytes.
             len: 3 + data.len(),
         }
     }
