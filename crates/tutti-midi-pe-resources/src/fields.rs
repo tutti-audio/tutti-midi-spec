@@ -11,7 +11,6 @@ use tutti_ump::{Bank, ManufacturerBytesError, MidiChannel, U7};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
-use crate::kind::PeResource;
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;
 use crate::resource::state::UnixSeconds;
@@ -123,6 +122,7 @@ impl TryFrom<&str> for ParamPath {
 
 /// Text that is no [`ParamPath`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ParamPathError {
     /// More than [`ParamPath::MAX_LEN`] bytes (M2-117 Table 5).
     #[error("the path is {len} bytes, and at most {} fit", ParamPath::MAX_LEN)]
@@ -207,6 +207,7 @@ impl PeMidiMode {
 /// A raw number that is not a MIDI mode: outside 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0} is not a MIDI mode (1 to 4)")]
+#[non_exhaustive]
 pub struct PeMidiModeError(pub i64);
 
 impl TryFrom<i64> for PeMidiMode {
@@ -351,6 +352,7 @@ pub(super) fn u7_array<const N: usize>(json: &PeJson) -> Option<[U7; N]> {
 /// refuses to carry.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("Property Data refused at {place}")]
+#[non_exhaustive]
 pub struct PeDataError {
     /// Where the fault is.
     pub place: Place,
@@ -379,9 +381,6 @@ pub enum PeDataValueError {
     /// The entry of a list is not an object.
     #[error("not an object")]
     NotAnObject,
-    /// The Property Data is another Resource's.
-    #[error("the Property Data is of {0}")]
-    OfResource(PeResource),
 }
 
 /// Why a value of the right JSON type is not valid: the error of the type that

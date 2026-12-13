@@ -125,6 +125,23 @@ fn a_state_list_entry_has_the_properties_of_table_3() {
     assert_eq!(PeData::StateList(list).to_json(), Some(json(&lower)));
 }
 
+// M2-111 §2.3: the reply the spec gives, with three States, is read and written back
+// as it came.
+#[test]
+fn the_state_list_of_the_spec_example_round_trips() {
+    let text = r#"[
+        {"title":"User Programs","stateId":"userPrograms","stateRev":"ahd822nkdla","timestamp":1583330400,"description":"This is all of the User Programs","size":300},
+        {"title":"Samples","stateId":"samples","stateRev":"dj8293n3289","timestamp":1579701600,"description":"A complete snapshot of all the Samples","size":2056789},
+        {"title":"Buffer","stateId":"buffer","stateRev":"adoi234dvd","timestamp":1580652000,"description":"This is the current buffer RAM Memory","size":4456953}]"#;
+    let data = PeData::decode(StandardResource::StateList, &json(text)).unwrap();
+    let PeData::StateList(list) = &data else {
+        panic!("not a StateList");
+    };
+    assert_eq!(list.as_slice().len(), 3);
+    assert_eq!(list.as_slice()[1].size.unwrap().get(), 2_056_789);
+    assert_eq!(data.to_json(), Some(json(text)));
+}
+
 // M2-111 §2.3: `title` and `stateId` are required, the rest optional.
 #[test]
 fn a_state_list_entry_requires_title_and_state_id() {

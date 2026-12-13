@@ -1084,3 +1084,6 @@ impl Initiator for ResourceInitiator {
         self.through(now, out, PeInitiator::on_timeout);
     }
 }
+
+#[cfg(test)]
+mod tests;

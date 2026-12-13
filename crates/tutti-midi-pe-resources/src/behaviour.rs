@@ -1661,3 +1661,138 @@ fn the_responder_refuses_resource_list_what_it_does_not_declare() {
         PeStatus::NotAllowed
     );
 }
+
+fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {
+    let actions = collected(|out| script.init.get(&get(resource), script.now, out)).unwrap();
+    script.take(actions.1);
+    script.last_request_id()
+}
+
+fn local_on_list() -> PeResourceList {
+    PeResourceList::new().with(
+        ResourceEntry::standard(StandardResource::LocalOn)
+            .build()
+            .unwrap(),
+    )
+}
+
+// M2-103 §6.1: a reply whose body is no JSON ends the Get with the JSON fault.
+#[test]
+fn a_reply_body_that_is_no_json_ends_the_get_with_a_json_fault() {
+    let mut script = Script::new(&local_on_list());
+    let id = one_get(&mut script, StandardResource::LocalOn);
+    script.reply_with(
+        id,
+        PeMessageKind::GET_REPLY,
+        PeReply::new(PeStatus::Ok),
+        b"{".to_vec(),
+    );
+    assert!(matches!(
+        script.events.as_slice(),
+        [ResourceEvent::Got {
+            result: Err(ResourceError::Json(_)),
+            ..
+        }]
+    ));
+}
+
+// M2-109 §2.2: LocalOn is a boolean, so a reply of another type is the Resource's data
+// fault.
+#[test]
+fn a_reply_that_is_not_the_resources_data_ends_the_get_with_a_data_fault() {
+    let mut script = Script::new(&local_on_list());
+    let id = one_get(&mut script, StandardResource::LocalOn);
+    script.reply(id, PeStatus::Ok, None, &json("7"));
+    assert!(matches!(
+        script.events.as_slice(),
+        [ResourceEvent::Got {
+            result: Err(ResourceError::Data(PeDataError {
+                fault: PeDataValueError::WrongType("a boolean"),
+                ..
+            })),
+            ..
+        }]
+    ));
+}
+
+// M2-103 §8.2: a Get is refused before it is sent when the Initiator holds as many
+// requests as the peer takes at once.
+#[test]
+fn a_get_past_the_requests_the_peer_takes_is_a_transaction_fault() {
+    let mut script = Script::new(&local_on_list());
+    let refused = (0..8)
+        .map(|_| {
+            collected(|out| {
+                script
+                    .init
+                    .get(&get(StandardResource::LocalOn), script.now, out)
+            })
+        })
+        .find_map(Result::err);
+    assert!(matches!(refused, Some(CallError::Pe(_))), "{refused:?}");
+}
+
+// M2-111 §3.2: a state the device does not list in its ResourceList cannot be got.
+#[test]
+fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
+    let mut script = Script::new(&local_on_list());
+    let entry = PeStateEntry::new(
+        StateId::new("buffer").unwrap(),
+        PeText::new("Buffer").unwrap(),
+    );
+    let refused = collected(|out| {
+        script.init.get_state(
+            &entry,
+            tutti_midi_ci::BodyLimit::new(100).unwrap(),
+            script.now,
+            out,
+        )
+    });
+    assert!(matches!(
+        refused,
+        Err(GetStateError::Call(CallError::Refused(_)))
+    ));
+}
+
+// M2-103 §10: a change to a Resource that is not declared is the store's refusal; a
+// change that cannot be made is the change's.
+#[test]
+fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause() {
+    let mut link = Link::new(store(), 256);
+    let undeclared = crate::exchange::target(StandardResource::ExternalSync);
+    assert!(matches!(
+        collected(|out| link.resp.publish(
+            &mut link.store,
+            &undeclared,
+            PeData::ExternalSync(true),
+            link.now,
+            out
+        ))
+        .map(|((), v)| v),
+        Err(PublishError::Store(StoreError::NotDeclared(_)))
+    ));
+    let device = crate::exchange::target(StandardResource::DeviceInfo);
+    let update = PartialUpdate::new().with(pointer("/nowhere/deeper"), PartialValue::Integer(1));
+    assert!(matches!(
+        collected(|out| link
+            .resp
+            .change(&mut link.store, &device, update, link.now, out))
+        .map(|((), v)| v),
+        Err(PublishError::Change(_))
+    ));
+}
+
+// M2-103 §13.1.1: a simple action's `propData` is the data of its Resource.
+#[test]
+fn a_simple_action_with_data_of_another_type_is_a_data_fault() {
+    let text = r#"[{"bankPC":[0,1,1],"title":"Piano","links":[
+        {"resource":"LocalOn","propData":7,"role":"simpleAction","title":"on"}]}]"#;
+    let data = PeData::decode(StandardResource::ProgramList, &json(text)).unwrap();
+    let PeData::ProgramList(list) = &data else {
+        panic!("not ProgramList");
+    };
+    assert!(matches!(
+        ResourceSet::try_from(&list.as_slice()[0].links[0]),
+        Err(ActionError::Data(_))
+    ));
+}

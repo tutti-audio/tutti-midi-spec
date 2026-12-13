@@ -562,6 +562,7 @@ impl ResourceStore {
 /// A state that is not sent where it was not taken from.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the state was saved from another device than the one it is restored to")]
+#[non_exhaustive]
 pub struct StateDeviceError {
     /// The identity the state was saved with.
     pub saved: DeviceIdentity,

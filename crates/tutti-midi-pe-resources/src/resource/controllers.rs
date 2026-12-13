@@ -138,6 +138,7 @@ impl PeController {
 
 /// A `ctrlIndex` that does not fit its `ctrlType` (M2-117 Table 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ControllerIndexError {
     /// The type needs an index and the entry has none.
     #[error("a `{}` controller needs a ctrlIndex", .kind.as_str())]
@@ -462,6 +463,7 @@ impl PeChCtrlEntry {
 /// (M2-117 §2.1.3, §3.1.3).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{controller:?}{} is listed twice, and not once for transmit and once for recognize", channel_text(.channel))]
+#[non_exhaustive]
 pub struct ControllerListError {
     /// The controller listed twice.
     pub controller: PeController,
