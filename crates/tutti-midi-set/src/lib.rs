@@ -1,6 +1,6 @@
 #![doc = include_str!("../README.md")]
-//! This crate holds [`MidiSet`], [`MidiSlot`] and the sealed [`Word`] storage they name, and nothing else: a generic bit set that no MIDI
-//! specification defines. `tutti-ump`'s slot types implement [`MidiSlot`] here; a type of another
+//! This crate holds [`MidiSet`], [`MidiSlot`] and the sealed [`Bits`] storage they name, and nothing else: a generic bit set that no MIDI
+//! specification defines. This crate implements [`MidiSlot`] for the slot types of `tutti-midi1` and `tutti-ump`; a type of another
 //! crate (a Request ID, a drum instrument) implements it in its own.
 //!
 //! A [`MidiSet`] is a set of the members of one small, numbered range (the sixteen channels or
@@ -14,9 +14,9 @@
 mod iter;
 mod set;
 mod slot;
-mod word;
+mod bits;
 
 pub use iter::MidiSetIter;
 pub use set::MidiSet;
 pub use slot::MidiSlot;
-pub use word::Word;
+pub use bits::Bits;

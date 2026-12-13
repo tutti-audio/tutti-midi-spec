@@ -181,9 +181,6 @@ tutti-midi-file SmfReadError pending
 tutti-midi-file SmfTicksPerFrame pending
 tutti-midi-file SmfTicksPerQuarter pending
 tutti-midi-file SmfTimeline pending
-tutti-midi-set MidiSet pending
-tutti-midi-set MidiSetIter pending
-tutti-midi-set MidiSlot pending
 tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages
 tutti-mpe McmError pending
 tutti-mpe MpeLayout pending

@@ -8,7 +8,7 @@ use tutti_midi_set::{MidiSet, MidiSlot};
 pub(crate) struct Slot62(pub(crate) u8);
 
 impl MidiSlot for Slot62 {
-    type Word = u64;
+    type Bits = u64;
 
     const SLOTS: u64 = (1 << 62) - 1;
 

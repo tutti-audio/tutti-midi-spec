@@ -2,16 +2,16 @@
 
 use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
-use crate::{MidiSlot, word::Word};
+use crate::{MidiSlot, bits::Ops};
 
 /// The members of a [`MidiSet`](crate::MidiSet), lowest first.
 pub struct MidiSetIter<T: MidiSlot> {
-    bits: T::Word,
+    bits: T::Bits,
     slots: PhantomData<T>,
 }
 
 impl<T: MidiSlot> MidiSetIter<T> {
-    pub(crate) const fn new(bits: T::Word) -> Self {
+    pub(crate) const fn new(bits: T::Bits) -> Self {
         Self {
             bits,
             slots: PhantomData,

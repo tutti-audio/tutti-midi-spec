@@ -1,6 +1,6 @@
 //! The slot of a member of a small numbered range.
 
-use crate::word::Word;
+use crate::bits::Bits;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::MidiGroup;
@@ -10,17 +10,17 @@ use tutti_ump::sysex8;
 /// A value that is one slot of a small numbered range, so that a [`MidiSet`](crate::MidiSet) of
 /// it is one bit per slot.
 ///
-/// `tutti-ump` implements it for [`MidiChannel`], [`MidiGroup`], [`tutti_ump::function_block::Id`],
+/// This crate implements it for [`MidiChannel`], [`MidiGroup`], [`tutti_ump::function_block::Id`],
 /// [`NoteNumber`] and [`tutti_ump::sysex8::StreamId`]; a type of another crate implements it for a range of
-/// its own, over the narrowest `Word` that holds it (`u16`, `u32`, `u64`, `u128` or
+/// its own, over the narrowest [`Bits`] that holds it (`u16`, `u32`, `u64`, `u128` or
 /// `[u128; 2]`).
 pub trait MidiSlot: Copy {
-    /// The storage of a set of this slot: a word with a bit for every slot of the range.
-    type Word: Word;
+    /// The storage of a set of this slot: the bits with one set for every slot of the range.
+    type Bits: Bits;
 
-    /// The word with a bit set for each slot of the range: the only bits a set of this
+    /// The bits with one set for each slot of the range: the only bits a set of this
     /// slot may hold.
-    const SLOTS: Self::Word;
+    const SLOTS: Self::Bits;
 
     /// The member's slot, from 0: a bit of [`SLOTS`](Self::SLOTS).
     fn slot(self) -> u8;
@@ -30,7 +30,7 @@ pub trait MidiSlot: Copy {
 }
 
 impl MidiSlot for MidiChannel {
-    type Word = u16;
+    type Bits = u16;
 
     const SLOTS: u16 = u16::MAX;
 
@@ -44,7 +44,7 @@ impl MidiSlot for MidiChannel {
 }
 
 impl MidiSlot for MidiGroup {
-    type Word = u16;
+    type Bits = u16;
 
     const SLOTS: u16 = u16::MAX;
 
@@ -58,7 +58,7 @@ impl MidiSlot for MidiGroup {
 }
 
 impl MidiSlot for function_block::Id {
-    type Word = u32;
+    type Bits = u32;
 
     const SLOTS: u32 = u32::MAX;
 
@@ -72,7 +72,7 @@ impl MidiSlot for function_block::Id {
 }
 
 impl MidiSlot for NoteNumber {
-    type Word = u128;
+    type Bits = u128;
 
     const SLOTS: u128 = u128::MAX;
 
@@ -86,7 +86,7 @@ impl MidiSlot for NoteNumber {
 }
 
 impl MidiSlot for sysex8::StreamId {
-    type Word = [u128; 2];
+    type Bits = [u128; 2];
 
     const SLOTS: [u128; 2] = [u128::MAX; 2];
 

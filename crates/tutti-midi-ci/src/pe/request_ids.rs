@@ -6,7 +6,7 @@ use super::capabilities::SimultaneousRequests;
 use super::chunk::PeRequestId;
 
 impl MidiSlot for PeRequestId {
-    type Word = u128;
+    type Bits = u128;
 
     const SLOTS: u128 = u128::MAX;
 

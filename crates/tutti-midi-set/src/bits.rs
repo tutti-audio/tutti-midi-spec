@@ -1,45 +1,50 @@
-//! The storage of a set: the word a [`MidiSlot`](crate::MidiSlot) names.
+//! The storage of a set: the bits a [`MidiSlot`](crate::MidiSlot) names.
 
 use core::fmt::Debug;
 use core::hash::Hash;
 
 mod sealed {
-    /// Closes [`Word`](super::Word): the crate implements it for the widths a slot range needs.
-    pub trait Sealed {}
+    /// The operations on a set's bits; closes [`Bits`](super::Bits), which the crate implements
+    /// for the widths a slot range needs.
+    pub trait Ops: Copy + Eq + core::hash::Hash + core::fmt::Debug {
+        /// No bit set.
+        const EMPTY: Self;
+        /// How many bits are held.
+        const BITS: u32;
+
+        /// Sets the bit of `slot`.
+        fn set(&mut self, slot: u8);
+        /// Clears the bit of `slot`.
+        fn clear(&mut self, slot: u8);
+        /// Whether the bit of `slot` is set.
+        fn has(&self, slot: u8) -> bool;
+        /// How many bits are set.
+        fn count(&self) -> u32;
+        /// The lowest set slot.
+        fn lowest(&self) -> Option<u8>;
+        /// The highest set slot.
+        fn highest(&self) -> Option<u8>;
+        /// The bits with those below `slot` cleared.
+        fn at_or_above(self, slot: u8) -> Self;
+        /// The lowest `n` bits set: `n` is at most `BITS`.
+        fn below(n: u32) -> Self;
+        /// The bits of either.
+        fn or(self, other: Self) -> Self;
+        /// The bits of both.
+        fn and(self, other: Self) -> Self;
+        /// The bits of `self` that `other` lacks.
+        fn and_not(self, other: Self) -> Self;
+    }
 }
+
+pub(crate) use sealed::Ops;
 
 /// The storage of a set: a fixed number of bits, addressed by slot. It is implemented for `u16`,
 /// `u32`, `u64`, `u128` and `[u128; 2]`, and no other type implements it: a [`MidiSlot`](crate::MidiSlot)
-/// names the narrowest of them that holds its range.
-pub trait Word: sealed::Sealed + Copy + Eq + Hash + Debug {
-    /// No bit set.
-    const EMPTY: Self;
-    /// How many bits the word holds.
-    const BITS: u32;
+/// names the narrowest of them that holds its range. Its operations are the crate's.
+pub trait Bits: sealed::Ops {}
 
-    /// Sets the bit of `slot`.
-    fn set(&mut self, slot: u8);
-    /// Clears the bit of `slot`.
-    fn clear(&mut self, slot: u8);
-    /// Whether the bit of `slot` is set.
-    fn has(&self, slot: u8) -> bool;
-    /// How many bits are set.
-    fn count(&self) -> u32;
-    /// The lowest set slot.
-    fn lowest(&self) -> Option<u8>;
-    /// The highest set slot.
-    fn highest(&self) -> Option<u8>;
-    /// The word with the bits below `slot` cleared.
-    fn at_or_above(self, slot: u8) -> Self;
-    /// The word with the lowest `n` bits set: `n` is at most `BITS`.
-    fn below(n: u32) -> Self;
-    /// The bits of either word.
-    fn or(self, other: Self) -> Self;
-    /// The bits of both words.
-    fn and(self, other: Self) -> Self;
-    /// The bits of `self` that `other` lacks.
-    fn and_not(self, other: Self) -> Self;
-}
+impl<I: sealed::Ops> Bits for I {}
 
 /// An unsigned integer storage, worked on as the `u128` it widens to.
 trait Int: Copy + Eq + Hash + Debug {
@@ -102,14 +107,12 @@ impl Int for u128 {
     }
 }
 
-/// The slot of a `u32` bit index, which a word of at most 256 bits keeps within a `u8`.
+/// The slot of a `u32` bit index, which bits of at most 256 bits keeps within a `u8`.
 fn slot_of(index: u32) -> u8 {
     u8::try_from(index).unwrap_or(u8::MAX)
 }
 
-impl<I: Int> sealed::Sealed for I {}
-
-impl<I: Int> Word for I {
+impl<I: Int> sealed::Ops for I {
     const EMPTY: Self = I::ZERO;
     const BITS: u32 = <I as Int>::BITS;
 
@@ -152,9 +155,7 @@ impl<I: Int> Word for I {
 }
 
 /// 256 bits: two `u128`, the low one first.
-impl sealed::Sealed for [u128; 2] {}
-
-impl Word for [u128; 2] {
+impl sealed::Ops for [u128; 2] {
     const EMPTY: Self = [0; 2];
     const BITS: u32 = 256;
 
@@ -190,8 +191,8 @@ impl Word for [u128; 2] {
     }
     fn below(n: u32) -> Self {
         [
-            <u128 as Word>::below(n.min(128)),
-            <u128 as Word>::below(n.saturating_sub(128)),
+            <u128 as Ops>::below(n.min(128)),
+            <u128 as Ops>::below(n.saturating_sub(128)),
         ]
     }
     fn or(self, other: Self) -> Self {

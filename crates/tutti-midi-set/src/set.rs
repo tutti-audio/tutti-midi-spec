@@ -7,7 +7,7 @@ use core::{
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Sub, SubAssign},
 };
 
-use crate::{MidiSetIter, MidiSlot, word::Word};
+use crate::{MidiSetIter, MidiSlot, bits::Ops};
 
 /// A set of the members of one small range, one bit each: the sixteen
 /// [`MidiChannel`](tutti_midi1::MidiChannel)s or [`MidiGroup`](tutti_ump::MidiGroup)s, the
@@ -18,31 +18,31 @@ use crate::{MidiSetIter, MidiSlot, word::Word};
 /// std's do, [`iter`](Self::iter) walks the members lowest first, and the set collects, extends,
 /// compares, hashes and (with `T: Debug`) prints as the members. It is `Copy` and holds no
 /// allocation, so its methods take `self`.
-pub struct MidiSet<T: MidiSlot>(T::Word, PhantomData<fn() -> T>);
+pub struct MidiSet<T: MidiSlot>(T::Bits, PhantomData<fn() -> T>);
 
 impl<T: MidiSlot> MidiSet<T> {
     /// No member.
-    pub const EMPTY: Self = Self(<T::Word as Word>::EMPTY, PhantomData);
+    pub const EMPTY: Self = Self(<T::Bits as Ops>::EMPTY, PhantomData);
     /// Every member of the range.
     pub const ALL: Self = Self(T::SLOTS, PhantomData);
 
     /// The set whose bit `n` is the member of slot `n`, or `None` when a bit is no slot of the
     /// range ([`MidiSlot::SLOTS`]); a range that fills its word has none.
     #[must_use]
-    pub fn new(bits: T::Word) -> Option<Self> {
+    pub fn new(bits: T::Bits) -> Option<Self> {
         (bits.and(T::SLOTS) == bits).then_some(Self(bits, PhantomData))
     }
 
     /// The set of the bits of `bits` that are slots of the range; the others are dropped. For
     /// the bits a decoder has just framed from a field wider than the range.
     #[must_use]
-    pub fn masked(bits: T::Word) -> Self {
+    pub fn masked(bits: T::Bits) -> Self {
         Self(bits.and(T::SLOTS), PhantomData)
     }
 
     /// The bits: bit `n` is the member of slot `n`.
     #[must_use]
-    pub const fn bits(self) -> T::Word {
+    pub const fn bits(self) -> T::Bits {
         self.0
     }
 
@@ -73,7 +73,7 @@ impl<T: MidiSlot> MidiSet<T> {
     #[inline]
     #[must_use]
     pub fn is_empty(self) -> bool {
-        self.0 == <T::Word as Word>::EMPTY
+        self.0 == <T::Bits as Ops>::EMPTY
     }
 
     /// How many members there are.
@@ -86,7 +86,7 @@ impl<T: MidiSlot> MidiSet<T> {
     /// Empties the set.
     #[inline]
     pub fn clear(&mut self) {
-        self.0 = <T::Word as Word>::EMPTY;
+        self.0 = <T::Bits as Ops>::EMPTY;
     }
 
     /// The lowest member.
@@ -283,7 +283,7 @@ impl<T: MidiSlot + fmt::Debug> fmt::Debug for MidiSet<T> {
 #[cfg(feature = "serde")]
 impl<T: MidiSlot> serde::Serialize for MidiSet<T>
 where
-    T::Word: serde::Serialize,
+    T::Bits: serde::Serialize,
 {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.0.serialize(serializer)
@@ -294,10 +294,10 @@ where
 #[cfg(feature = "serde")]
 impl<'de, T: MidiSlot> serde::Deserialize<'de> for MidiSet<T>
 where
-    T::Word: serde::Deserialize<'de>,
+    T::Bits: serde::Deserialize<'de>,
 {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(T::Word::deserialize(deserializer)?)
+        Self::new(T::Bits::deserialize(deserializer)?)
             .ok_or_else(|| serde::de::Error::custom("a bit of the set is past its range"))
     }
 }
