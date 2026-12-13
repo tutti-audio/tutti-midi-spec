@@ -3,11 +3,14 @@
 
 use tutti_ump::U7;
 
-use crate::bits::Bits;
+use crate::bits::{Bits, has_sign, with_sign};
 
-/// The sign bit of the sign byte for the file byte at `place` in its group.
-const fn sign_bit(place: usize) -> u8 {
-    6 - place as u8
+/// The sign bit of the sign byte for the file byte at `place` in its group (`0` to `6`): the
+/// first byte's is bit 6.
+const SIGN_BITS: [u8; 7] = [6, 5, 4, 3, 2, 1, 0];
+
+fn sign_bit(place: usize) -> u8 {
+    SIGN_BITS[place]
 }
 
 /// The sign byte of `group`, at most seven file bytes.
@@ -16,16 +19,12 @@ pub(super) fn signs(group: &[u8]) -> U7 {
         .iter()
         .enumerate()
         .fold(Bits::zero(), |bits, (place, &byte)| {
-            bits.with_flag(sign_bit(place), byte >= 0x80)
+            bits.with_flag(sign_bit(place), has_sign(byte))
         })
         .byte()
 }
 
 /// The file byte at `place` of a group with sign byte `signs` and low seven bits `low`.
 pub(super) fn file_byte(signs: U7, place: usize, low: U7) -> u8 {
-    if Bits::of(signs).flag(sign_bit(place)) {
-        low.get() | 0x80
-    } else {
-        low.get()
-    }
+    with_sign(low, Bits::of(signs).flag(sign_bit(place)))
 }

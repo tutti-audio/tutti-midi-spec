@@ -45,7 +45,7 @@ use winnow::token::{any, literal};
 use tutti_ump::U7;
 use tutti_ump::sysex::Sysex7Payload;
 
-use tutti_midi_sysex::read::{Res, u7};
+use field::{Res, u7};
 
 use super::{CI_SUB_ID_1, Destination, Muid, class_of, is_universal_non_real_time};
 
@@ -97,6 +97,7 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
 }
 
 mod discovery;
+mod field;
 mod process;
 mod profile;
 

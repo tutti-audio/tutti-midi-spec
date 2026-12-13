@@ -30,6 +30,8 @@ mod read;
 mod write;
 
 use tutti_midi_derive::WireEnum;
+
+use crate::bits::{byte_of_nibbles, nibbles_of};
 use tutti_ump::{U4, U14};
 
 use crate::inline_list::InlineList;
@@ -68,8 +70,9 @@ impl CueInfo {
     pub fn from_data(data: &[u8]) -> Option<Self> {
         let mut list = InlineList::new();
         for byte in data {
-            list.push_within_capacity(U4::masked(*byte)).ok()?;
-            list.push_within_capacity(U4::masked(*byte >> 4)).ok()?;
+            for nibble in nibbles_of(*byte) {
+                list.push_within_capacity(nibble).ok()?;
+            }
         }
         Some(Self(list))
     }
@@ -86,7 +89,7 @@ impl CueInfo {
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|[low, high]| low.get() | (high.get() << 4))
+            .map(|[low, high]| byte_of_nibbles(*low, *high))
     }
 
     /// Adds a nibble, or gives it back when the list is full.

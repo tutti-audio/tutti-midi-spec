@@ -1,0 +1,238 @@
+//! Global Parameter Control (CA-024): Universal Real Time System Exclusive sub-ID#1 `04`
+//! (Device Control), sub-ID#2 `05`, the editing of a parameter of a device that belongs to no
+//! Channel, such as an effect's, found by a path through the device's objects.
+//!
+//! `F0 7F <device ID> 04 05 sw pw vw [[sh sl] ...] [pp vv] ... F7`: the number of two-byte
+//! entries of the slot path (`sw`, which may be `0`), the byte widths of a parameter id (`pw`)
+//! and of a value (`vw`), the slot path, and parameter and value pairs to the end. A parameter
+//! id is sent most significant byte first and a value least significant byte first. A slot path
+//! of one entry whose MSB is `1` is reserved for General MIDI Level 2:
+//! [`SlotPath::gm2_reverb`] and [`SlotPath::gm2_chorus`] are its two effects.
+//!
+//! The specification bounds no width or length; this crate reads widths of `1` to `4` bytes
+//! ([`ParameterWidth`], [`ValueWidth`]), at most [`MAX_SLOT_PATH`] path entries and
+//! [`MAX_GLOBAL_PARAMETERS`] pairs, and a message past one is
+//! [`UniversalRead::Malformed`](crate::UniversalRead::Malformed). [`read()`](fn@crate::read)
+//! turns it into [`Universal::GlobalParameter`](crate::Universal::GlobalParameter).
+
+use tutti_ump::{U7, U14, U28};
+use tutti_units::Unit;
+
+use crate::bits::{fits_in_bytes, from_le7_bytes, le7_bytes};
+use crate::cursor::run;
+use crate::grammar::{Parsed, family};
+use crate::inline_list::InlineList;
+use crate::read::Res;
+use crate::universal::write::UniversalPayload;
+use winnow::Parser;
+
+/// The most slot path entries of one message: this crate's cap.
+pub const MAX_SLOT_PATH: usize = 8;
+
+/// The most parameter and value pairs of one message: this crate's cap.
+pub const MAX_GLOBAL_PARAMETERS: usize = 32;
+
+/// The byte width of a parameter id, `pw`: `1` to `4`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(min = 1, max = 4))]
+pub struct ParameterWidth(u8);
+
+/// The byte width of a parameter value, `vw`: `1` to `4`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(min = 1, max = 4))]
+pub struct ValueWidth(u8);
+
+/// One slot path entry `sh sl`: a 14-bit slot number, its MSB first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SlotNumber(pub U14);
+
+/// The slot path to the object that holds the parameters: the entries from the top of the
+/// device's hierarchy down, none for top-level parameters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SlotPath(InlineList<SlotNumber, MAX_SLOT_PATH>);
+
+impl SlotPath {
+    /// The path of the top-level parameters, `sw` of `0`.
+    #[must_use]
+    pub fn top() -> Self {
+        Self(InlineList::with_filler(SlotNumber(U14::MIN)))
+    }
+
+    /// This path with `slot` below it; `None` past [`MAX_SLOT_PATH`].
+    #[must_use]
+    pub fn then(mut self, slot: SlotNumber) -> Option<Self> {
+        self.0.push_within_capacity(slot).ok().map(|()| self)
+    }
+
+    /// The entries, top first.
+    #[must_use]
+    pub fn as_slice(&self) -> &[SlotNumber] {
+        self.0.as_slice()
+    }
+
+    /// General MIDI Level 2's Reverb, slot `01 01` (CA-024's example).
+    #[must_use]
+    pub fn gm2_reverb() -> Self {
+        Self::top()
+            .then(SlotNumber(U14::from_halves(U7::masked(1), U7::masked(1))))
+            .unwrap_or_else(Self::top)
+    }
+
+    /// General MIDI Level 2's Chorus, slot `01 02` (CA-024's example).
+    #[must_use]
+    pub fn gm2_chorus() -> Self {
+        Self::top()
+            .then(SlotNumber(U14::from_halves(U7::masked(1), U7::masked(2))))
+            .unwrap_or_else(Self::top)
+    }
+}
+
+/// One parameter and its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GlobalParameter {
+    /// `pp`: the parameter id, `pw` bytes.
+    pub id: U28,
+    /// `vv`: the value, `vw` bytes.
+    pub value: U28,
+}
+
+/// Why a pair cannot join a [`GlobalParameterControl`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum GlobalParameterError {
+    /// The id does not fit the parameter width.
+    #[error("the parameter id does not fit the parameter width")]
+    IdTooWide,
+    /// The value does not fit the value width.
+    #[error("the value does not fit the value width")]
+    ValueTooWide,
+    /// The message already has [`MAX_GLOBAL_PARAMETERS`] pairs.
+    #[error("a message has at most {MAX_GLOBAL_PARAMETERS} parameters")]
+    Full,
+}
+
+/// A Global Parameter Control message (CA-024).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct GlobalParameterControl {
+    /// The slot path of the object edited.
+    pub slot_path: SlotPath,
+    /// `pw`.
+    pub parameter_width: ParameterWidth,
+    /// `vw`.
+    pub value_width: ValueWidth,
+    parameters: InlineList<GlobalParameter, MAX_GLOBAL_PARAMETERS>,
+}
+
+impl GlobalParameterControl {
+    /// A message to `slot_path` with ids and values of the given byte widths and no pair yet.
+    #[must_use]
+    pub fn new(
+        slot_path: SlotPath,
+        parameter_width: ParameterWidth,
+        value_width: ValueWidth,
+    ) -> Self {
+        Self {
+            slot_path,
+            parameter_width,
+            value_width,
+            parameters: InlineList::with_filler(GlobalParameter {
+                id: U28::MIN,
+                value: U28::MIN,
+            }),
+        }
+    }
+
+    /// This message with `parameter` added.
+    ///
+    /// # Errors
+    ///
+    /// [`GlobalParameterError`] when the id or value is wider than its width, or the message is
+    /// full.
+    pub fn with_parameter(
+        mut self,
+        parameter: GlobalParameter,
+    ) -> Result<Self, GlobalParameterError> {
+        if !fits_in_bytes(parameter.id.get(), self.parameter_width.get()) {
+            return Err(GlobalParameterError::IdTooWide);
+        }
+        if !fits_in_bytes(parameter.value.get(), self.value_width.get()) {
+            return Err(GlobalParameterError::ValueTooWide);
+        }
+        self.parameters
+            .push_within_capacity(parameter)
+            .map_err(|_| GlobalParameterError::Full)?;
+        Ok(self)
+    }
+
+    /// The pairs, in order.
+    #[must_use]
+    pub fn parameters(&self) -> &[GlobalParameter] {
+        self.parameters.as_slice()
+    }
+}
+
+/// `05 sw pw vw [sh sl]* [pp vv]*`, after the `04` of Device Control.
+pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
+    run(input, |c| {
+        let path_len = c.u7()?.get();
+        let parameter_width = ParameterWidth::new(c.u7()?.get())?;
+        let value_width = ValueWidth::new(c.u7()?.get())?;
+        let mut slot_path = SlotPath::top();
+        for _ in 0..path_len {
+            slot_path = slot_path.then(SlotNumber(c.u14_be()?))?;
+        }
+        let mut message = GlobalParameterControl::new(slot_path, parameter_width, value_width);
+        while !c.is_empty() {
+            let mut id = [U7::MIN; 4];
+            let id = id.get_mut(..usize::from(parameter_width.get()))?;
+            for byte in id.iter_mut().rev() {
+                *byte = c.u7()?;
+            }
+            let mut value = [U7::MIN; 4];
+            let value = value.get_mut(..usize::from(value_width.get()))?;
+            for byte in value.iter_mut() {
+                *byte = c.u7()?;
+            }
+            let parameter = GlobalParameter {
+                id: U28::new(u32::try_from(from_le7_bytes(id)).ok()?)?,
+                value: U28::new(u32::try_from(from_le7_bytes(value)).ok()?)?,
+            };
+            message = message.with_parameter(parameter).ok()?;
+        }
+        Some(message)
+    })
+}
+
+/// The `04` family is the Device Control one; this is its sub-ID#2 `05` as a [`Parsed`].
+pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<GlobalParameterControl>> {
+    family(0x04, |input, sub| {
+        if sub != 0x05 {
+            return Ok(None);
+        }
+        Ok(Some(Parsed::unchecked(parse_body.parse_next(input)?)))
+    })
+    .parse_next(input)
+}
+
+impl UniversalPayload {
+    /// `04 05 sw pw vw [sh sl]* [pp vv]*`.
+    pub(crate) fn put_global_parameter(&mut self, message: &GlobalParameterControl) {
+        self.put_all([0x04, 0x05]);
+        self.put_u7(crate::bits::count_byte(message.slot_path.as_slice().len()));
+        self.put_u7(U7::masked(message.parameter_width.get()));
+        self.put_u7(U7::masked(message.value_width.get()));
+        for slot in message.slot_path.as_slice() {
+            self.put_u7s([slot.0.msb(), slot.0.lsb()]);
+        }
+        let (pw, vw) = (
+            usize::from(message.parameter_width.get()),
+            usize::from(message.value_width.get()),
+        );
+        for parameter in message.parameters() {
+            let id = le7_bytes::<4>(u64::from(parameter.id.get()));
+            self.put_u7s(id.into_iter().take(pw).rev());
+            let value = le7_bytes::<4>(u64::from(parameter.value.get()));
+            self.put_u7s(value.into_iter().take(vw));
+        }
+    }
+}

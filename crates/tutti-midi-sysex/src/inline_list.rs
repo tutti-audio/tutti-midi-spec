@@ -8,14 +8,14 @@ use core::hash::{Hash, Hasher};
 #[derive(Clone, Copy)]
 pub(crate) struct InlineList<T: Copy, const N: usize> {
     items: [T; N],
-    len: u8,
+    len: u16,
 }
 
 impl<T: Copy, const N: usize> InlineList<T, N> {
     /// The length is held in a byte.
     const FITS: () = assert!(
-        N <= u8::MAX as usize,
-        "an InlineList holds at most 255 items"
+        N <= u16::MAX as usize,
+        "an InlineList holds at most 65535 items"
     );
 
     /// An empty list whose unused slots hold `filler`.

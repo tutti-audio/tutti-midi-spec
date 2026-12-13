@@ -34,6 +34,8 @@ where
 }
 
 /// RP-013 pp.8, 9, 11, 30, 36, 5, 68 and 44 to 47: the bytes each field defines.
+///
+/// Spec: rp-013/p.8#7
 #[test]
 fn a_wire_enum_reads_exactly_the_bytes_the_spec_defines() {
     assert_defined(&[0, 1], MmcDirection::new);
@@ -47,6 +49,8 @@ fn a_wire_enum_reads_exactly_the_bytes_the_spec_defines() {
 }
 
 /// RP-013 p.9: a short time code's frames are `0` to `29`.
+///
+/// Spec: rp-013/p.9#2
 #[test]
 fn a_short_time_codes_frames_keep_the_range_contract() {
     check_range_contract(&RangeContract {

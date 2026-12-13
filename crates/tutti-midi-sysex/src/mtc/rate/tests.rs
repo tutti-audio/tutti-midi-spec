@@ -5,6 +5,8 @@ use tutti_ump::U7;
 /// code reads back to the rate and the rate to its code, only the low two bits
 /// are read, each converts to the timecode rate of the same speed and back, and
 /// a code's frame field wraps at the labels of its rate.
+///
+/// Spec: m1/p.53#1
 #[test]
 fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
     let table = [
@@ -29,6 +31,8 @@ fn the_mtc_code_is_the_two_bit_field_of_the_spec() {
 
 /// **MTC has no code for the seven other rates**: each is refused, carrying the
 /// rate it was asked for.
+///
+/// Spec: rp-004/mtc#1
 #[test]
 fn a_rate_without_an_mtc_code_is_refused_with_itself() {
     let coded = MtcRate::ALL.map(SmpteFrameRate::from);

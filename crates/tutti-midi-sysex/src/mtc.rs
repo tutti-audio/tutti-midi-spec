@@ -7,4 +7,4 @@ mod time_code;
 
 pub use quarter_frame::{QuarterFrame, QuarterFrameCycle, QuarterFramePiece};
 pub use rate::{MtcRate, MtcRateError};
-pub use time_code::MtcTimeCode;
+pub use time_code::{MtcLabels, MtcTimeCode};

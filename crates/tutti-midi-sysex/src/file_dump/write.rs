@@ -1,10 +1,11 @@
 //! The File Dump writer: a [`FileDump`] as the bytes after the Non-Real Time header, the
 //! inverse of the reader field for field.
 
-use tutti_ump::U7;
-
 use super::group;
 use super::{FileDataPacket, FileDump, FileHeader, FileName, FileRequest, FileType};
+use tutti_ump::U7;
+
+use crate::bits::{count_byte, low_seven};
 use crate::universal::write::UniversalPayload;
 
 impl UniversalPayload {
@@ -38,7 +39,7 @@ impl UniversalPayload {
     }
 
     fn put_file_name(&mut self, name: &FileName) {
-        self.put_u7s(name.as_bytes().iter().copied().map(U7::masked));
+        self.put_u7s(name.as_bytes().iter().copied().map(low_seven));
     }
 
     /// `02 kk cc <encoded> chksm`: the stored bytes in groups of seven, each sent as a byte of
@@ -48,10 +49,10 @@ impl UniversalPayload {
         self.put_u7(packet.number());
         let encoded: usize = packet.data().chunks(7).map(|group| group.len() + 1).sum();
         // At most 128 encoded bytes, a data byte after the subtraction of one.
-        self.put_u7(U7::masked((encoded - 1) as u8));
+        self.put_u7(count_byte(encoded - 1));
         for group in packet.data().chunks(7) {
             self.put_u7(group::signs(group));
-            self.put_u7s(group.iter().map(|byte| U7::masked(*byte)));
+            self.put_u7s(group.iter().map(|byte| low_seven(*byte)));
         }
         self.put_checksum();
     }

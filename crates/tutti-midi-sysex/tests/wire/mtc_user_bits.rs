@@ -1,6 +1,8 @@
 //! The MTC User Bits message (MIDI Time Code specification, "User Bits"):
 //! `F0 7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9 F7`, 15 bytes.
 
+use tutti_midi_sysex::Malformation;
+use tutti_midi_sysex::MtcLabels;
 use tutti_midi_sysex::mtc_user_bits::MtcUserBits;
 use tutti_midi_sysex::{
     Addressed, MtcRate, MtcTimeCode, Recipient, Universal, UniversalRead, read,
@@ -30,6 +32,8 @@ fn nibbles(raw: [u8; 8]) -> [U4; 8] {
 
 /// The message is 15 bytes: `u1` to `u8` are Binary Groups 1 to 8 as `0000aaaa` to `0000hhhh`, and
 /// `u9` is `000000ji`, `j` the flag of SMPTE bit 59 and `i` that of bit 43.
+///
+/// Spec: rp-004/user-bits#1
 #[test]
 fn the_message_is_eight_groups_and_two_flag_bits() {
     let bytes = [
@@ -72,6 +76,8 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
 /// "they should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee ddddcccc
 /// bbbbaaaa": groups 1 to 8 holding `1..8` are the characters `87 65 43 21`, and `TAKE` is
 /// groups `5 4 B 4 1 4 4 5`.
+///
+/// Spec: rp-004/user-bits#2
 #[test]
 fn the_groups_reassemble_as_four_characters() {
     let bits = MtcUserBits {
@@ -88,6 +94,8 @@ fn the_groups_reassemble_as_four_characters() {
 
 /// "u1 0000aaaa ... u9 000000ji": a byte with a bit set above those is malformed, as is a message
 /// cut short or with a byte over.
+///
+/// Spec: rp-004/user-bits#3
 #[test]
 fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     let good = [
@@ -99,7 +107,8 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         assert_eq!(
             parse(&bytes),
             UniversalRead::Malformed {
-                destination: Recipient::AllCall
+                destination: Recipient::AllCall,
+                cause: Malformation::Field,
             },
             "u{}",
             at - 4
@@ -110,13 +119,15 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     assert_eq!(
         parse(&flags),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     assert_eq!(
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Field,
         }
     );
     let mut long = good.to_vec();
@@ -124,19 +135,23 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
     assert_eq!(
         parse(&long),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::TrailingBytes,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x01, 0xF7]),
         UniversalRead::Malformed {
-            destination: Recipient::AllCall
+            destination: Recipient::AllCall,
+            cause: Malformation::Truncated,
         }
     );
 }
 
 /// The User Bits (`01 02`) and the Full Message (`01 01`) share a sub-ID#1 and are read apart; a
 /// sub-ID#2 past them is not read.
+///
+/// Spec: rp-004/mtc#5
 #[test]
 fn the_full_message_is_not_the_user_bits() {
     let full = [0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x61, 0x02, 0x03, 0x04, 0xF7];
@@ -145,7 +160,16 @@ fn the_full_message_is_not_the_user_bits() {
         UniversalRead::Universal(Addressed {
             destination: Recipient::AllCall,
             message: Universal::MtcFullMessage(
-                MtcTimeCode::new(MtcRate::Fps30, 1, 2, 3, 4).unwrap()
+                MtcTimeCode::new(
+                    MtcRate::Fps30,
+                    MtcLabels {
+                        hours: 1,
+                        minutes: 2,
+                        seconds: 3,
+                        frames: 4
+                    }
+                )
+                .unwrap()
             ),
         })
     );
@@ -170,6 +194,8 @@ mod properties {
 
         /// What is written reads back as the same value, to every kind of recipient; and the
         /// characters of a value are the ones it was made from.
+        ///
+        /// Spec: m1/p.34#3
         #[test]
         fn a_written_message_reads_back(
             groups in prop::array::uniform8(0u8..16),
