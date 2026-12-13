@@ -42,14 +42,12 @@ fn reassembly() -> PeReassemblyLimits {
 #[test]
 fn the_state_machines_never_panic_on_any_message() {
     let t0 = Instant::now();
-    let mut device = CiDevice::new(
+    let mut device = CiDevice::builder(
         device_identity_one_byte_manufacturer(),
-        CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE,
         MaxSysexSize::new(512).unwrap(),
-        || 0x0200_0001,
-        t0,
-        &mut Vec::new(),
-    );
+    )
+    .categories(CiCategories::PROFILE_CONFIGURATION | CiCategories::PROPERTY_EXCHANGE)
+    .start(|| 0x0200_0001, t0, &mut Vec::new());
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();
     let mut profiles = ProfileInitiator::new(own, peer, t0, &mut Vec::new());

@@ -68,7 +68,7 @@ mod wait;
 pub use web_time;
 
 pub use action::CiAction;
-pub use device::{CiDevice, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
+pub use device::{CiDevice, CiDeviceBuilder, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
 pub use discovery::{
     CiCategories, DeviceBody, DiscoveryData, MaxSysexSize, ReplyData, ReplyVersion2, SUB_ID2_ACK,
     SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_ENDPOINT_REPLY,

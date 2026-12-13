@@ -1,9 +1,8 @@
-use std::sync::Arc;
 use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    CiAction, CiCategories, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,
+    CiAction, CiDevice, CiDeviceId, CiMessage, Decoded, MaxSysexSize, Muid,
     OfferError, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileList,
     ProfileLists, ProfileOffer, ProfileOfferEntry, ProfileState,
 };
@@ -270,15 +269,9 @@ fn identity() -> DeviceIdentity {
 
 /// A device that asks the MPE rule and offers `offer`.
 fn device(offer: &ProfileOffer) -> (CiDevice<impl FnMut() -> u32>, Muid) {
-    let device = CiDevice::new(
-        identity(),
-        CiCategories::empty(),
-        MaxSysexSize::new(512).unwrap(),
-        || OURS,
-        Instant::now(),
-        &mut Vec::new(),
-    );
-    let mut device = device.profile_rule(Arc::new(MpeProfileRule));
+    let mut device = CiDevice::builder(identity(), MaxSysexSize::new(512).unwrap())
+        .profile_rule(MpeProfileRule)
+        .start(|| OURS, Instant::now(), &mut Vec::new());
     let _ = collected(|out| device.offer_profiles(offer, out));
     let own = device.muid();
     (device, own)

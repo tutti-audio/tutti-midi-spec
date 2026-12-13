@@ -48,6 +48,14 @@ fn identity() -> DeviceIdentity {
 fn device(
     draws: impl IntoIterator<Item = u32>,
 ) -> (CiDevice<impl FnMut() -> u32>, Vec<CiAction>, Instant) {
+    device_with(draws, |builder| builder)
+}
+
+/// A device built with the options `tweak` sets.
+fn device_with(
+    draws: impl IntoIterator<Item = u32>,
+    tweak: impl FnOnce(CiDeviceBuilder) -> CiDeviceBuilder,
+) -> (CiDevice<impl FnMut() -> u32>, Vec<CiAction>, Instant) {
     let now = Instant::now();
     let mut queue = draws.into_iter();
     let mut counter = 0x0400_0000u32;
@@ -58,14 +66,11 @@ fn device(
         })
     };
     let mut actions = Vec::new();
-    let device = CiDevice::new(
+    let device = tweak(CiDevice::builder(
         identity(),
-        CiCategories::empty(),
         MaxSysexSize::new(512).unwrap(),
-        entropy,
-        now,
-        &mut actions,
-    );
+    ))
+    .start(entropy, now, &mut actions);
     (device, actions, now)
 }
 

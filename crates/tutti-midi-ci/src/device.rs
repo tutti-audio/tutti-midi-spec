@@ -16,13 +16,13 @@
 //!
 //! # The rules
 //!
-//! - Discovery as Initiator (§4.1, §5.5): [`CiDevice::new`] and every new MUID start a
+//! - Discovery as Initiator (§4.1, §5.5): [`CiDeviceBuilder::start`] and every new MUID start a
 //!   round: a Discovery from the device's MUID to the Broadcast MUID, Output Path ID 0
 //!   (§5.5.4: one MIDI Out). The round's window is [`DISCOVERY_WINDOW`] (§5.5.5);
 //!   [`CiAction::WindowClosed`] is signalled once when it ends.
 //! - Replies (§5.6): a Reply to Discovery addressed to the device records its peer
 //!   ([`CiAction::Found`]). Replies for another MUID are not the device's. The table
-//!   holds at most [`CiDevice::max_peers`] peers: a Reply past it is refused and
+//!   holds at most [`CiDeviceBuilder::max_peers`] peers: a Reply past it is refused and
 //!   counted ([`CiDevice::dropped`]).
 //! - Collision among replies (§5.9.2): a second reply with the same source MUID in a
 //!   round means two Responders share a MUID; the device sends an Invalidate MUID for it
@@ -78,7 +78,7 @@
 //!   §5.7 and §5.8 give none, the id is a convenience (Appendix A.1.1), and a peer
 //!   that never answers is just one with no id.
 //! - Endpoint Inquiry as Responder (§5.8): a device given the Product Instance Id
-//!   of its UMP Endpoint ([`CiDevice::product_instance_id`]) replies with it
+//!   of its UMP Endpoint ([`CiDeviceBuilder::product_instance_id`]) replies with it
 //!   (§5.8.3.1); one given none NAKs (§5.8: a device that cannot provide the
 //!   requested information replies with a NAK), status `0x00`.
 //!
@@ -111,7 +111,7 @@ use tutti_ump::stream::ProductInstanceId;
 /// How long a Discovery waits for its replies: at least 3 seconds (§5.5.5).
 pub const DISCOVERY_WINDOW: Duration = Duration::from_secs(3);
 
-/// How many peers a [`CiDevice`] holds unless [`max_peers`](CiDevice::max_peers)
+/// How many peers a [`CiDevice`] holds unless [`max_peers`](CiDeviceBuilder::max_peers)
 /// says otherwise.
 pub const DEFAULT_MAX_PEERS: usize = 256;
 
@@ -171,44 +171,56 @@ impl<R> std::fmt::Debug for CiDevice<R> {
     }
 }
 
-impl<R: FnMut() -> u32> CiDevice<R> {
-    /// A device with a MUID drawn from `entropy`, and, in `out`, the actions that start its
-    /// first round at `now`: the Discovery to send.
-    ///
-    /// `max_sysex_size` is what it can receive (§5.5.3: 128 or more, which the type
-    /// holds); `categories` are what it supports, [`CiCategories::empty`] for
-    /// Management alone. The Output Path ID and Function Block of its Discovery data
-    /// are the device's, not a caller's: 0 and none.
-    pub fn new(
-        identity: DeviceIdentity,
-        categories: CiCategories,
-        max_sysex_size: MaxSysexSize,
-        mut entropy: R,
-        now: Instant,
-        out: &mut impl Extend<CiAction>,
-    ) -> Self {
-        let muid = draw(&mut entropy, |_| false);
-        let mut device = Self {
-            muid,
-            own: DeviceBody::new(identity, categories, max_sysex_size),
-            entropy,
-            peers: BTreeMap::new(),
+/// The options of a [`CiDevice`] and what it starts from: [`CiDevice::builder`], then
+/// [`start`](Self::start).
+#[derive(Clone)]
+pub struct CiDeviceBuilder {
+    identity: DeviceIdentity,
+    categories: CiCategories,
+    max_sysex_size: MaxSysexSize,
+    max_peers: usize,
+    instance_id: Option<ProductInstanceId>,
+    rule: Option<Arc<dyn ProfileRule>>,
+}
+
+impl std::fmt::Debug for CiDeviceBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CiDeviceBuilder")
+            .field("identity", &self.identity)
+            .field("categories", &self.categories)
+            .field("max_sysex_size", &self.max_sysex_size)
+            .field("max_peers", &self.max_peers)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CiDevice<()> {
+    /// The builder of a device that answers as `identity` and receives SysEx messages of up
+    /// to `max_sysex_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
+    /// no default).
+    #[must_use]
+    pub fn builder(identity: DeviceIdentity, max_sysex_size: MaxSysexSize) -> CiDeviceBuilder {
+        CiDeviceBuilder {
+            identity,
+            categories: CiCategories::empty(),
+            max_sysex_size,
             max_peers: DEFAULT_MAX_PEERS,
-            refused: Losses::ZERO,
             instance_id: None,
-            round: Round {
-                window_end: Some(now),
-                closed: true,
-                replied: BTreeSet::new(),
-            },
-            profiles: ProfileResponder::default(),
-        };
-        device.start_round(now, out);
-        device
+            rule: None,
+        }
+    }
+}
+
+impl CiDeviceBuilder {
+    /// What the device supports, [`CiCategories::empty`] (Management alone) unless set.
+    #[must_use]
+    pub fn categories(mut self, categories: CiCategories) -> Self {
+        self.categories = categories;
+        self
     }
 
     /// Holds at most `max` peers (and takes at most `max` Replies a round): a
-    /// Reply past it is refused and counted ([`dropped`](Self::dropped)).
+    /// Reply past it is refused and counted ([`dropped`](CiDevice::dropped)).
     /// [`DEFAULT_MAX_PEERS`] unless set.
     #[must_use]
     pub fn max_peers(mut self, max: usize) -> Self {
@@ -226,8 +238,51 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         self
     }
 
+    /// What the device asks before it enables a Profile a peer's Set Profile On
+    /// names (the default admits every Profile).
+    #[must_use]
+    pub fn profile_rule(mut self, rule: impl ProfileRule + 'static) -> Self {
+        self.rule = Some(Arc::new(rule));
+        self
+    }
+
+    /// The device with a MUID drawn from `entropy`, and, in `out`, the actions that start its
+    /// first round at `now`: the Discovery to send. The Output Path ID and Function Block of
+    /// its Discovery data are the device's, not a caller's: 0 and none.
+    pub fn start<R: FnMut() -> u32>(
+        self,
+        mut entropy: R,
+        now: Instant,
+        out: &mut impl Extend<CiAction>,
+    ) -> CiDevice<R> {
+        let muid = draw(&mut entropy, |_| false);
+        let mut profiles = ProfileResponder::default();
+        if let Some(rule) = self.rule {
+            profiles.set_rule(rule);
+        }
+        let mut device = CiDevice {
+            muid,
+            own: DeviceBody::new(self.identity, self.categories, self.max_sysex_size),
+            entropy,
+            peers: BTreeMap::new(),
+            max_peers: self.max_peers,
+            refused: Losses::ZERO,
+            instance_id: self.instance_id,
+            round: Round {
+                window_end: Some(now),
+                closed: true,
+                replied: BTreeSet::new(),
+            },
+            profiles,
+        };
+        device.start_round(now, out);
+        device
+    }
+}
+
+impl<R: FnMut() -> u32> CiDevice<R> {
     /// The Replies to Discovery refused because the device held
-    /// [`max_peers`](Self::max_peers) already, each [lost](Losses::lost) once.
+    /// [`max_peers`](CiDeviceBuilder::max_peers) already, each [lost](Losses::lost) once.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.refused
@@ -267,14 +322,6 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     #[must_use]
     pub const fn profiles(&self) -> &ProfileTable {
         self.profiles.table()
-    }
-
-    /// The device with `rule` as what it asks before it enables a Profile a peer's Set Profile On
-    /// names (the default admits every Profile).
-    #[must_use]
-    pub fn profile_rule(mut self, rule: Arc<dyn ProfileRule>) -> Self {
-        self.profiles.set_rule(rule);
-        self
     }
 
     /// The peers found, in MUID order.

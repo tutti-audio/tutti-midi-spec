@@ -66,20 +66,19 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
 #[test]
 fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
     let now = Instant::now();
-    let mut device = CiDevice::new(
-        identity(),
-        CiCategories::PROPERTY_EXCHANGE,
-        MaxSysexSize::new(512).unwrap(),
-        {
-            let mut n = 0x0400_0000u32;
-            move || {
-                n += 1;
-                n
-            }
-        },
-        now,
-        &mut Vec::new(),
-    );
+    let mut device = CiDevice::builder(identity(), MaxSysexSize::new(512).unwrap())
+        .categories(CiCategories::PROPERTY_EXCHANGE)
+        .start(
+            {
+                let mut n = 0x0400_0000u32;
+                move || {
+                    n += 1;
+                    n
+                }
+            },
+            now,
+            &mut Vec::new(),
+        );
     for kind in [PeMessageKind::GET_INQUIRY, PeMessageKind::SET_INQUIRY] {
         assert!(collected(|out| device.on_message(&pe_message(kind), now, out)).is_empty());
     }
