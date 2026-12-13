@@ -69,6 +69,7 @@ fn invalidate() -> Vec<u8> {
         target: Muid::new(5).unwrap(),
     }
     .encode()
+    .to_vec()
 }
 
 #[test]
@@ -275,7 +276,7 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
         let bytes = message.encode();
         assert_eq!(decoded(&bytes), message);
         for id in (0x00..=0x0F).chain([0x7E]) {
-            let mut moved = bytes.clone();
+            let mut moved = bytes.to_vec();
             moved[1] = id;
             let got = unread(&moved);
             assert_eq!(
@@ -326,7 +327,8 @@ fn the_broadcast_rule_is_held_in_both_directions() {
         source: Muid::new(SRC).unwrap(),
         data: sample(),
     }
-    .encode();
+    .encode()
+    .to_vec();
     discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le7());
     assert_eq!(
         unread(&discovery_to_one).reason,
@@ -358,7 +360,7 @@ fn the_broadcast_rule_is_held_in_both_directions() {
             nak: StatusMessage::new(U7::new(0x34).unwrap(), NakStatus::Nak),
         },
     ] {
-        let mut bytes = msg.encode();
+        let mut bytes = msg.encode().to_vec();
         assert_eq!(decoded(&bytes), msg);
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         assert_eq!(
@@ -470,10 +472,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
     use tutti_ump::{Form, Message, MidiGroup};
     let message = long_message();
     let payload = message.encode();
-    let packets: Vec<_> = message
-        .packets(MidiGroup::new(3).unwrap())
-        .unwrap()
-        .collect();
+    let packets: Vec<_> = payload.packets(MidiGroup::new(3).unwrap()).collect();
     assert_eq!(packets.len(), payload.len().div_ceil(6));
     let mut bytes = Vec::new();
     for (i, ump) in packets.iter().enumerate() {
@@ -490,7 +489,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
         assert_eq!(packet.status(), want);
         bytes.extend_from_slice(packet.bytes());
     }
-    assert_eq!(bytes, payload);
+    assert_eq!(bytes, *payload);
 }
 
 #[test]
@@ -541,14 +540,17 @@ fn the_preamble_tells_property_exchange_and_set_profile_on() {
     assert!(is_set_profile_on(payload(&[0x7E, 0x7F, 0x0D, 0x22])));
 }
 
-/// A payload byte of 128 or more is refused with its index, never dropped from
-/// the packets: M2-104 §7.7 SysEx7 carries 7-bit bytes only.
+/// A payload byte of 128 or more is a codec fault, never sent short: M2-104 §7.7 SysEx7
+/// carries 7-bit bytes only.
 #[test]
-fn a_payload_that_is_not_seven_bit_is_refused_not_sent_short() {
-    let group = MidiGroup::new(3).unwrap();
-    assert_eq!(
-        sysex7_packets(group, &[0x01, 0x80, 0x02]).err(),
-        Some(tutti_ump::sysex::Sysex7Error::NotSevenBit { index: 1 })
-    );
-    assert_eq!(sysex7_packets(group, &[0x01, 0x7F]).unwrap().count(), 1);
+#[should_panic(expected = "seven-bit")]
+fn a_payload_that_is_not_seven_bit_is_never_built() {
+    let _ = crate::CiPayload::new(vec![0x01, 0x80, 0x02]);
+}
+
+/// A payload of seven-bit bytes is one `Complete` packet up to six bytes.
+#[test]
+fn a_short_payload_is_one_complete_packet() {
+    let payload = crate::CiPayload::new(vec![0x01, 0x7F]);
+    assert_eq!(payload.packets(MidiGroup::new(3).unwrap()).count(), 1);
 }

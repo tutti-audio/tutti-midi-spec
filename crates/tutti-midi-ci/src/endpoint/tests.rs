@@ -29,7 +29,7 @@ fn the_inquiry_is_table_9_byte_for_byte() {
     want.extend(Muid::new(0x0123_4567).unwrap().to_le7());
     want.extend(Muid::new(0x0007_7777).unwrap().to_le7());
     want.push(0x00);
-    assert_eq!(inquiry().encode(), want);
+    assert_eq!(inquiry().encode().to_vec(), want);
     assert_eq!(
         CiMessage::decode(payload(&want)),
         Decoded::Message(inquiry())
@@ -45,7 +45,7 @@ fn the_reply_is_table_11_byte_for_byte() {
     want.extend(Muid::new(0x0123_4567).unwrap().to_le7());
     want.extend([0x00, 0x03, 0x00]);
     want.extend(*b"A-7");
-    assert_eq!(reply("A-7").encode(), want);
+    assert_eq!(reply("A-7").encode().to_vec(), want);
     assert_eq!(
         CiMessage::decode(payload(&want)),
         Decoded::Message(reply("A-7"))
@@ -70,7 +70,7 @@ fn an_empty_and_a_forty_two_byte_id_round_trip() {
 fn an_id_over_forty_two_bytes_is_refused_on_the_wire() {
     let long = "x".repeat(43);
     assert_eq!(ProductInstanceId::new(&long), None);
-    let mut bytes = reply("").encode();
+    let mut bytes = reply("").encode().to_vec();
     bytes.truncate(bytes.len() - 2);
     bytes.extend([43, 0]);
     bytes.extend(long.bytes());
@@ -92,7 +92,7 @@ fn a_reply_whose_data_is_not_printable_ascii_or_runs_short_is_unread() {
         &[0x00, 0x05, 0x00, b'a'][..],
         &[0x00][..],
     ] {
-        let mut bytes = reply("").encode();
+        let mut bytes = reply("").encode().to_vec();
         bytes.truncate(bytes.len() - 3);
         bytes.extend(tail);
         let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
@@ -106,7 +106,7 @@ fn a_reply_whose_data_is_not_printable_ascii_or_runs_short_is_unread() {
 fn a_reserved_status_is_unread_in_both_messages_and_nakked_generic() {
     // Table 10: 0x01 to 0x7F are reserved.
     for message in [inquiry(), reply("A")] {
-        let mut bytes = message.encode();
+        let mut bytes = message.encode().to_vec();
         let at = 13;
         bytes[at] = 0x01;
         let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
@@ -126,7 +126,7 @@ fn a_reserved_status_is_unread_in_both_messages_and_nakked_generic() {
 fn an_endpoint_message_to_the_broadcast_muid_is_refused() {
     // §3.3.3: neither is defined with the Broadcast MUID.
     for message in [inquiry(), reply("A")] {
-        let mut bytes = message.encode();
+        let mut bytes = message.encode().to_vec();
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
             panic!("unread");
@@ -137,7 +137,7 @@ fn an_endpoint_message_to_the_broadcast_muid_is_refused() {
 
 #[test]
 fn an_inquiry_with_no_status_is_malformed() {
-    let mut bytes = inquiry().encode();
+    let mut bytes = inquiry().encode().to_vec();
     bytes.pop();
     let Decoded::Unread(unread) = CiMessage::decode(payload(&bytes)) else {
         panic!("unread");

@@ -96,7 +96,7 @@ fn the_inquiry_is_table_17_byte_for_byte() {
         destination: Muid::new(DST).unwrap(),
     };
     let want = preamble(0x03, 0x20, to_dst());
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
     assert_eq!(SUB_ID2_PROFILE_INQUIRY.get(), 0x20);
     assert_eq!(
@@ -121,7 +121,7 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     want.extend([0x00, 0x21, 0x09, 5, 6]);
     want.extend([1, 0]); // cdp
     want.extend([0x41, 0, 0, 7, 8]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     let CiMessage::ProfileReply { profiles, .. } = decoded(&want) else {
         panic!("a reply")
     };
@@ -139,7 +139,7 @@ fn a_reply_declaring_no_profiles_is_two_zero_counts() {
     };
     let mut want = preamble(0x7F, 0x21, to_dst());
     want.extend([0, 0, 0, 0]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
 }
 
@@ -192,7 +192,7 @@ fn set_on_is_table_24_with_the_channels_requested_lsb_first() {
     let mut want = preamble(0x00, 0x22, to_dst());
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x02, 0x01]); // 130 = 1 << 7 | 2
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
 }
 
@@ -211,7 +211,7 @@ fn a_set_on_to_the_group_or_function_block_is_table_24_with_zero_channels() {
         };
         let mut want = preamble(device, 0x22, to_dst());
         want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-        assert_eq!(message.encode(), want, "{device:#x}");
+        assert_eq!(message.encode().to_vec(), want, "{device:#x}");
         assert_eq!(decoded(&want), message);
     }
 }
@@ -247,7 +247,7 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
             want.extend(Muid::new(SRC).unwrap().to_le7());
             want.extend([0x7F, 0x7F, 0x7F, 0x7F]);
             want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-            assert_eq!(message.encode(), want, "{sub:#x} at {device:#x}");
+            assert_eq!(message.encode().to_vec(), want, "{sub:#x} at {device:#x}");
             assert_eq!(decoded(&want), message);
         }
     }
@@ -297,7 +297,7 @@ fn set_off_is_table_25_with_two_reserved_bytes_that_are_ignored() {
     };
     let mut want = preamble(0x7E, 0x23, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
     // Reserved bytes: whatever a sender puts there, the message is the same.
     let n = want.len();
@@ -329,7 +329,7 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
         };
         let mut want = preamble(0x09, sub, BROADCAST);
         want.extend([0x7E, 1, 2, 3, 4, 3, 0]);
-        assert_eq!(message.encode(), want, "{sub:#x}");
+        assert_eq!(message.encode().to_vec(), want, "{sub:#x}");
         assert_eq!(decoded(&want), message);
         assert_eq!(message.destination(), Destination::Broadcast);
         // A report always carries the Broadcast MUID as its Destination MUID.
@@ -353,7 +353,7 @@ fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
     for (message, sub) in [(&added, 0x26u8), (&removed, 0x27)] {
         let mut want = preamble(0x7F, sub, BROADCAST);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
-        assert_eq!(message.encode(), want);
+        assert_eq!(message.encode().to_vec(), want);
         assert_eq!(&decoded(&want), message);
         let mut unicast = want.clone();
         unicast[9..13].copy_from_slice(&to_dst());
@@ -371,7 +371,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     };
     let mut want = preamble(0x02, 0x28, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
-    assert_eq!(inquiry.encode(), want);
+    assert_eq!(inquiry.encode().to_vec(), want);
     assert_eq!(decoded(&want), inquiry);
 
     let data = ChannelsDetail {
@@ -390,7 +390,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     // M2-102 Table 8: length 4, in use 0, maximum 200 = 1 << 7 | 72.
     want.extend([0x04, 0x00, 0x00, 0x00, 72, 1]);
-    assert_eq!(reply.encode(), want);
+    assert_eq!(reply.encode().to_vec(), want);
     let CiMessage::ProfileDetailsReply { data: got, .. } = decoded(&want) else {
         panic!("a reply")
     };
@@ -421,7 +421,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         want.extend([0x00, 0x21, 0x09, 5, 6]);
         want.extend([3, 0, 0, 0]);
         want.extend([1, 2, 3]);
-        assert_eq!(message.encode(), want);
+        assert_eq!(message.encode().to_vec(), want);
         assert_eq!(decoded(&want), message);
         assert_eq!(message.destination(), destination);
     }
@@ -798,7 +798,7 @@ fn a_profile_on_request_is_table_24_with_broadcast_muids() {
         profile: standard_profile(),
     };
     assert_eq!(
-        on.encode(),
+        *on.encode(),
         [
             0x7E, 0x02, 0x0D, 0x22, 0x02, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7E,
             0x31, 0x00, 0x01, 0x01, 0x01, 0x01,
@@ -849,7 +849,10 @@ fn a_profile_on_request_is_cut_into_sysex7_packets() {
         target: ProfileTarget::Group,
         profile: standard_profile(),
     };
-    let packets: Vec<_> = on.packets(tutti_ump::MidiGroup::new(3).unwrap()).collect();
+    let payload = on.encode();
+    let packets: Vec<_> = payload
+        .packets(tutti_ump::MidiGroup::new(3).unwrap())
+        .collect();
     assert_eq!(packets.len(), 4);
     assert!(
         packets

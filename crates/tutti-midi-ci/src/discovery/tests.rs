@@ -179,7 +179,8 @@ fn a_version_1_discovery_reply_message_is_read() {
         destination: Muid::new(DST).unwrap(),
         data: sample_reply(),
     }
-    .encode();
+    .encode()
+    .to_vec();
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
     match decoded(&bytes) {
@@ -214,7 +215,8 @@ fn a_reply_shorter_than_version_1_is_malformed() {
         destination: Muid::new(DST).unwrap(),
         data: sample_reply(),
     }
-    .encode();
+    .encode()
+    .to_vec();
     bytes.truncate(13 + 15);
     assert!(matches!(
         CiMessage::decode(payload(&bytes)),

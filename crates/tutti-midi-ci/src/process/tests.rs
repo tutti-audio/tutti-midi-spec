@@ -150,7 +150,7 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
         destination: Muid::new(DST).unwrap(),
     };
     let mut want = preamble(0x7F, 0x40, to_dst());
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
     // Per-channel requests are not allowed: the Device ID is 0x7F, and a message
     // on another Device ID is not read.
@@ -171,7 +171,7 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     };
     let mut want = preamble(0x7F, 0x41, to_dst());
     want.push(0x01);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
     // A reserved feature bit of a later revision is dropped; none is not
     // supported.
@@ -210,7 +210,7 @@ fn the_message_report_inquiry_is_table_43_byte_for_byte() {
     let mut want = preamble(0x7F, 0x42, to_dst());
     // Control, system bitmap, the reserved byte, controllers, notes.
     want.extend([0x7F, 0b101, 0x00, 0b10_0001, 0b1_0001]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
 }
 
@@ -225,7 +225,7 @@ fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
         let message = inquiry(DataControl::Capabilities, scope);
         let mut want = preamble(id, 0x42, to_dst());
         want.extend([0x00, 0, 0, 0, 0]);
-        assert_eq!(message.encode(), want, "{id:#x}");
+        assert_eq!(message.encode().to_vec(), want, "{id:#x}");
         assert_eq!(decoded(&want).header().device_id, scope.address());
     }
 }
@@ -240,7 +240,7 @@ fn a_message_report_inquiry_of_a_channel_carries_its_channelized_bitmaps() {
     let message = inquiry(DataControl::NonDefault, scope);
     let mut want = preamble(0x05, 0x42, to_dst());
     want.extend([0x01, 0x00, 0x00, 0b1_0000, 0b10]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
 }
 
@@ -293,7 +293,7 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
     };
     let mut want = preamble(0x7E, 0x43, to_dst());
     want.extend([0x00, 0x00, 0b110, 0x00]);
-    assert_eq!(message.encode(), want);
+    assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(&want), message);
     // System bits on a Group.
     want[13] = 0x01;
@@ -312,7 +312,7 @@ fn the_end_of_message_report_is_table_46_with_no_body() {
             destination: Muid::new(DST).unwrap(),
         };
         let want = preamble(id, 0x44, to_dst());
-        assert_eq!(message.encode(), want);
+        assert_eq!(message.encode().to_vec(), want);
         assert_eq!(decoded(&want), message);
     }
 }

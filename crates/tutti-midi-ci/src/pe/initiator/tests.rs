@@ -245,7 +245,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
         panic!("one message, got {actions:?}");
     };
     assert_eq!(
-        message.encode(),
+        *message.encode(),
         [
             0x7E, 0x7F, 0x0D, 0x30, 0x02, // preamble, sub-ID#2, version 2
             0x01, 0, 0, 0x08, // our MUID, 0x0100_0001, 7 bits a byte, least significant first
@@ -378,7 +378,7 @@ fn a_get_is_one_header_only_chunk() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]);
-    assert_eq!(message.encode(), expected);
+    assert_eq!(message.encode().to_vec(), expected);
 }
 
 // M2-103 §9, §6.2: the reply is reassembled whatever its chunks, its Property

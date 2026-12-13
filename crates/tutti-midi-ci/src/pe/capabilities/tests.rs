@@ -31,7 +31,7 @@ fn the_capabilities_inquiry_lays_out_table_30() {
         }),
     );
     assert_eq!(
-        message.encode(),
+        *message.encode(),
         [
             0x7E, 0x7F, 0x0D, 0x30, 0x02, 1, 0, 0, 0, 2, 0, 0, 0, // preamble and MUIDs
             4, 0, 0, // count, major, minor
@@ -84,7 +84,8 @@ fn fields_a_later_version_appends_are_ignored() {
         CiHeader::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesReply(PeCapabilities::new(SimultaneousRequests::new(2).unwrap())),
     )
-    .encode();
+    .encode()
+    .to_vec();
     bytes.extend([5, 6]);
     let CiMessage::PropertyExchange {
         message: PeCiMessage::CapabilitiesReply(caps),
@@ -167,7 +168,7 @@ fn a_get_inquiry_lays_out_table_33() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode(), expected);
+    assert_eq!(message.encode().to_vec(), expected);
     assert_eq!(decoded(&expected), message);
 }
 
@@ -202,7 +203,8 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
         CiHeader::new(Muid::new(1).unwrap()),
         PeCiMessage::CapabilitiesInquiry(PeCapabilities::new(SimultaneousRequests::ONE)),
     )
-    .encode();
+    .encode()
+    .to_vec();
     bytes[3] = 0x3E;
     assert!(matches!(
         CiMessage::decode(payload(&bytes)),
@@ -265,7 +267,7 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode(), expected);
+    assert_eq!(message.encode().to_vec(), expected);
     assert_eq!(decoded(&expected), message);
     assert_eq!(chunk.notified(), Some(PeStatus::Terminate));
 
