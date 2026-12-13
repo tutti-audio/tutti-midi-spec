@@ -126,24 +126,24 @@ fn a_late_opening_meta_is_dropped_and_listed() {
     assert_eq!(
         placed(&file),
         [
-            changed(0, 0, Lead::SequenceNumber(4), LeadRepair::Late),
-            changed(0, 0, Lead::SmpteOffset(at), LeadRepair::Late),
+            changed(0, 0, OpeningMeta::SequenceNumber(4), LeadChange::Late),
+            changed(0, 0, OpeningMeta::SmpteOffset(at), LeadChange::Late),
             changed(
                 0,
                 5,
-                Lead::TrackName(b"late".as_slice().into()),
-                LeadRepair::Late
+                OpeningMeta::TrackName(b"late".as_slice().into()),
+                LeadChange::Late
             ),
             changed(
                 0,
                 480,
-                Lead::Copyright(b"(C)".as_slice().into()),
-                LeadRepair::Late
+                OpeningMeta::Copyright(b"(C)".as_slice().into()),
+                LeadChange::Late
             ),
         ]
     );
     let again = read_bytes(encoded(&file)).unwrap();
-    assert_eq!((&again, again.repairs()), (&file, [].as_slice()));
+    assert_eq!((&again, again.read_changes()), (&file, [].as_slice()));
 }
 
 /// A Track Name or copyright notice at tick 0 but after a channel message is at
@@ -172,14 +172,14 @@ fn an_opening_meta_at_time_0_after_an_event_is_moved() {
             changed(
                 0,
                 0,
-                Lead::TrackName(b"n".as_slice().into()),
-                LeadRepair::Moved
+                OpeningMeta::TrackName(b"n".as_slice().into()),
+                LeadChange::Moved
             ),
             changed(
                 0,
                 0,
-                Lead::Copyright(b"(C)".as_slice().into()),
-                LeadRepair::Moved
+                OpeningMeta::Copyright(b"(C)".as_slice().into()),
+                LeadChange::Moved
             ),
         ]
     );
@@ -218,18 +218,18 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
     assert_eq!(
         placed(&file),
         [
-            changed(0, 0, Lead::SequenceNumber(2), LeadRepair::Duplicate),
+            changed(0, 0, OpeningMeta::SequenceNumber(2), LeadChange::Duplicate),
             changed(
                 0,
                 0,
-                Lead::TrackName(b"b".as_slice().into()),
-                LeadRepair::Duplicate
+                OpeningMeta::TrackName(b"b".as_slice().into()),
+                LeadChange::Duplicate
             ),
             changed(
                 0,
                 0,
-                Lead::Copyright(b"(C) 2".as_slice().into()),
-                LeadRepair::Duplicate
+                OpeningMeta::Copyright(b"(C) 2".as_slice().into()),
+                LeadChange::Duplicate
             ),
         ]
     );
@@ -251,17 +251,17 @@ fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
     );
     assert_eq!(file.sequence_number(0), Some(7));
     assert_eq!(file.smpte_offset(0), Some(at));
-    let truncated = |lead, extra: &[u8]| changed(0, 0, lead, LeadRepair::Truncated(extra.into()));
+    let truncated = |lead, extra: &[u8]| changed(0, 0, lead, LeadChange::Truncated(extra.into()));
     assert_eq!(
         placed(&file),
         [
-            truncated(Lead::SequenceNumber(7), &[0xAA, 0xBB]),
-            truncated(Lead::SmpteOffset(at), &[0xCC]),
+            truncated(OpeningMeta::SequenceNumber(7), &[0xAA, 0xBB]),
+            truncated(OpeningMeta::SmpteOffset(at), &[0xCC]),
         ]
     );
     assert_eq!(body(&file)[..6], [0, 0xFF, 0x00, 2, 0, 7]);
     let again = read_bytes(encoded(&file)).unwrap();
-    assert_eq!((&again, again.repairs()), (&file, [].as_slice()));
+    assert_eq!((&again, again.read_changes()), (&file, [].as_slice()));
     // Late as well: both changes are listed.
     let late = read(
         0,
@@ -273,8 +273,8 @@ fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
     assert_eq!(
         placed(&late),
         [
-            truncated(Lead::SequenceNumber(7), &[0xAA]),
-            changed(0, 0, Lead::SequenceNumber(7), LeadRepair::Late),
+            truncated(OpeningMeta::SequenceNumber(7), &[0xAA]),
+            changed(0, 0, OpeningMeta::SequenceNumber(7), LeadChange::Late),
         ]
     );
 }
@@ -304,8 +304,8 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
         [changed(
             0,
             100,
-            Lead::TrackName(b"late".as_slice().into()),
-            LeadRepair::Late
+            OpeningMeta::TrackName(b"late".as_slice().into()),
+            LeadChange::Late
         )]
     );
 }
@@ -343,18 +343,18 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
     assert_eq!(
         placed(&file),
         [
-            ReadRepair::SysExEscaped {
+            ReadChange::SysExEscaped {
                 track: 0,
                 at: Tick::new(1)
             },
-            ReadRepair::SysExClosed {
+            ReadChange::SysExClosed {
                 track: 0,
                 at: Tick::new(0)
             },
         ]
     );
     let again = read_bytes(encoded(&file)).unwrap();
-    assert_eq!((&again, again.repairs()), (&file, [].as_slice()));
+    assert_eq!((&again, again.read_changes()), (&file, [].as_slice()));
 }
 
 /// A copyright notice is in the first track: one in another track is dropped
@@ -370,8 +370,8 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
             [changed(
                 1,
                 0,
-                Lead::Copyright(b"(C)".as_slice().into()),
-                LeadRepair::NotInFirstTrack
+                OpeningMeta::Copyright(b"(C)".as_slice().into()),
+                LeadChange::NotInFirstTrack
             )]
         );
     }
@@ -383,7 +383,7 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
 /// that is ended is read as it is.
 #[test]
 fn an_unended_divided_sysex_is_closed_and_listed() {
-    let closed = |at| ReadRepair::SysExClosed {
+    let closed = |at| ReadChange::SysExClosed {
         track: 0,
         at: Tick::new(at),
     };
@@ -408,7 +408,7 @@ fn an_unended_divided_sysex_is_closed_and_listed() {
     assert_eq!(events[3], complete(&[5]));
     assert_eq!(placed(&file), [closed(0), closed(3)]);
     let again = read_bytes(encoded(&file)).unwrap();
-    assert_eq!((&again, again.repairs()), (&file, [].as_slice()));
+    assert_eq!((&again, again.read_changes()), (&file, [].as_slice()));
     // Ended: the packets stay as the file has them.
     let ended = read(
         0,

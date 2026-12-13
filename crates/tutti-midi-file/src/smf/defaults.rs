@@ -4,7 +4,7 @@ use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Bpm;
 
-use super::{Event, Kind, Meta, ReadRepair, Tick, Track};
+use super::{Event, Kind, Meta, ReadChange, Tick, Track};
 
 /// Gives each timeline the Set Tempo and Time Signature SMF 1.0 section 2.2 asks
 /// every file to specify, at tick 0 of the timeline's first track after the
@@ -16,7 +16,7 @@ use super::{Event, Kind, Meta, ReadRepair, Tick, Track};
 /// Time Signature example's 24 clocks a click and 8 32nd notes to the
 /// quarter), so the file plays as it did. In an SMPTE division they are as
 /// inert as any other tempo. Returns what it added.
-pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<ReadRepair> {
+pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<ReadChange> {
     let timelines: Vec<std::ops::Range<usize>> = if kind.shares_timeline() {
         std::iter::once(0..tracks.len()).collect()
     } else {
@@ -52,10 +52,10 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<R
                 .insert_at(lead + offset, Tick::new(0), meta.into());
         }
         if tempo {
-            added.push(ReadRepair::DefaultTempo { track: first });
+            added.push(ReadChange::DefaultTempo { track: first });
         }
         if meter {
-            added.push(ReadRepair::DefaultTimeSignature { track: first });
+            added.push(ReadChange::DefaultTimeSignature { track: first });
         }
     }
     added
@@ -124,7 +124,7 @@ pub(crate) fn tempo_map_of(
     }
     Ok(Arc::new(TempoMap::new(points.into_iter().map(
         |(tick, tempo)| TempoPoint {
-            beat: tick.beats(ticks_per_quarter),
+            beat: tick.to_beats(ticks_per_quarter),
             tempo,
             transition: Transition::Step,
         },

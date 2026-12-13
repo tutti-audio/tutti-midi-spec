@@ -62,8 +62,8 @@ use super::{
     Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source,
 };
 use crate::smf::{
-    Event, Kind, Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind,
-    ReadRepair, SmpteOffset, SysEx, TextKind, Tick, Track,
+    Event, Kind, LeadChange, MalformedMeta, Meta, MicrosPerQuarter, Opening, OpeningMeta,
+    OtherMetaKind, ReadChange, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
 use crate::smf::{ParseError, ReadError};
 use crate::smf::{RunPart, SysexRun, split_extra};
@@ -203,18 +203,18 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], Event, ContextError<ParseErr
 }
 
 /// What an event of a track is: an event of the model, one of the meta events
-/// that open a track (a [`Lead`], which the model keeps as a field, with the
+/// that open a track (a [`OpeningMeta`], which the model keeps as a field, with the
 /// bytes past what it defines), an `F0` event with an 8-bit byte (its data), or
 /// the End of Track that ends the track.
 #[derive(Clone)]
 enum Item {
     Event(Event),
-    Lead(Lead, Box<[u8]>),
+    Lead(OpeningMeta, Box<[u8]>),
     EightBitSysEx(Box<[u8]>),
     EndOfTrack,
 }
 
-/// A meta event's type byte and data as the model's [`Meta`] or [`Lead`], or the track's
+/// A meta event's type byte and data as the model's [`Meta`] or [`OpeningMeta`], or the track's
 /// end. A fixed-size event with more data than it defines is read for the
 /// bytes it defines and keeps the rest as `extra` (SMF 1.0 section 3.3: a
 /// program ignores what is past what it knows). An event of a typed kind (End
@@ -269,16 +269,16 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
                 extra: extra.into(),
             }))
         }
-        (MetaType::Copyright, _) => Item::Lead(Lead::Copyright(data.into()), Box::default()),
-        (MetaType::TrackName, _) => Item::Lead(Lead::TrackName(data.into()), Box::default()),
+        (MetaType::Copyright, _) => Item::Lead(OpeningMeta::Copyright(data.into()), Box::default()),
+        (MetaType::TrackName, _) => Item::Lead(OpeningMeta::TrackName(data.into()), Box::default()),
         (MetaType::SequenceNumber, &[a, b, ref extra @ ..]) => Item::Lead(
-            Lead::SequenceNumber(u16::from_be_bytes([a, b])),
+            OpeningMeta::SequenceNumber(u16::from_be_bytes([a, b])),
             extra.into(),
         ),
         (MetaType::SmpteOffset, _) => split_extra(data)
             .and_then(|(wire, extra)| SmpteOffset::from_wire(wire).map(|offset| (offset, extra)))
             .map_or_else(malformed, |(offset, extra)| {
-                Item::Lead(Lead::SmpteOffset(offset), extra)
+                Item::Lead(OpeningMeta::SmpteOffset(offset), extra)
             }),
         (MetaType::ChannelPrefix, _) => split_extra(data)
             .and_then(|([channel], extra)| {
@@ -422,31 +422,39 @@ struct Leads {
 }
 
 /// Settles a track's `lead` at `tick` into its field, and answers what the file
-/// had wrong: the event with its [`LeadRepair`] when it is not where SMF 1.0
+/// had wrong: the event with its [`LeadChange`] when it is not where SMF 1.0
 /// section 3.3 puts it. `leading` says the track has had only meta events at
 /// tick 0 so far.
-fn settle(track: &mut Leads, lead: Lead, tick: Tick, leading: bool) -> Option<(Lead, LeadRepair)> {
+fn settle(
+    track: &mut Leads,
+    lead: OpeningMeta,
+    tick: Tick,
+    leading: bool,
+) -> Option<(OpeningMeta, LeadChange)> {
     // A Sequence Number and an SMPTE Offset are at the very start; a name and
     // a notice only at time 0.
-    let at_start_only = matches!(lead, Lead::SequenceNumber(_) | Lead::SmpteOffset(_));
+    let at_start_only = matches!(
+        lead,
+        OpeningMeta::SequenceNumber(_) | OpeningMeta::SmpteOffset(_)
+    );
     if tick != Tick::new(0) || (at_start_only && !leading) {
-        return Some((lead, LeadRepair::Late));
+        return Some((lead, LeadChange::Late));
     }
     let taken = match lead {
-        Lead::SequenceNumber(_) => track.number.is_some(),
-        Lead::TrackName(_) => track.name.is_some(),
-        Lead::SmpteOffset(_) => track.smpte_start.is_some(),
-        Lead::Copyright(_) => track.copyright.is_some(),
+        OpeningMeta::SequenceNumber(_) => track.number.is_some(),
+        OpeningMeta::TrackName(_) => track.name.is_some(),
+        OpeningMeta::SmpteOffset(_) => track.smpte_start.is_some(),
+        OpeningMeta::Copyright(_) => track.copyright.is_some(),
     };
     if taken {
-        return Some((lead, LeadRepair::Duplicate));
+        return Some((lead, LeadChange::Duplicate));
     }
-    let moved = (!at_start_only && !leading).then(|| (lead.clone(), LeadRepair::Moved));
+    let moved = (!at_start_only && !leading).then(|| (lead.clone(), LeadChange::Moved));
     match lead {
-        Lead::SequenceNumber(number) => track.number = Some(number),
-        Lead::TrackName(name) => track.name = Some(name),
-        Lead::SmpteOffset(offset) => track.smpte_start = Some(offset),
-        Lead::Copyright(notice) => track.copyright = Some(notice),
+        OpeningMeta::SequenceNumber(number) => track.number = Some(number),
+        OpeningMeta::TrackName(name) => track.name = Some(name),
+        OpeningMeta::SmpteOffset(offset) => track.smpte_start = Some(offset),
+        OpeningMeta::Copyright(notice) => track.copyright = Some(notice),
     }
     moved
 }
@@ -460,7 +468,7 @@ fn close_sysex(
     track: usize,
     events: &mut [(Tick, Event)],
     raw: &[usize],
-    changes: &mut Vec<ReadRepair>,
+    changes: &mut Vec<ReadChange>,
 ) {
     let mut close = |events: &mut [(Tick, Event)], parts: &[usize]| {
         let Some(&first) = parts.first() else {
@@ -469,7 +477,7 @@ fn close_sysex(
         let (at, event) = &mut events[first];
         if let Event::SysEx(SysEx::Start(data)) = event {
             *event = Event::SysEx(SysEx::Complete(std::mem::take(data)));
-            changes.push(ReadRepair::SysExClosed { track, at: *at });
+            changes.push(ReadChange::SysExClosed { track, at: *at });
         }
     };
     let mut run = SysexRun::new();
@@ -487,7 +495,7 @@ fn close_sysex(
 /// A track body: its events at absolute ticks, its end, and what was changed
 /// to make it writable (`index` is the track's). The last event, if it is an
 /// End of Track (`FF 2F 00`), is the track's end and not an event.
-fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), Failure> {
+fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadChange>), Failure> {
     let items = steps(body)
         .scan(0u64, |tick, step| {
             Some(step.map(|s| {
@@ -526,23 +534,23 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
                     .chain(data.iter().copied())
                     .collect();
                 events.push((tick, Event::SysEx(SysEx::Escape(bytes))));
-                changes.push(ReadRepair::SysExEscaped {
+                changes.push(ReadChange::SysExEscaped {
                     track: index,
                     at: tick,
                 });
             }
             Item::Lead(lead, extra) => {
                 if !extra.is_empty() {
-                    changes.push(ReadRepair::Lead {
+                    changes.push(ReadChange::Lead {
                         track: index,
                         at: tick,
                         lead: lead.clone(),
-                        placement: LeadRepair::Truncated(extra),
+                        placement: LeadChange::Truncated(extra),
                     });
                 }
                 changes.extend(
                     settle(&mut leads, lead, tick, leading).map(|(lead, placement)| {
-                        ReadRepair::Lead {
+                        ReadChange::Lead {
                             track: index,
                             at: tick,
                             lead,
@@ -610,14 +618,14 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     if header.kind == Kind::Format0 && declared != 1 {
         return Err(smf_error(0, ParseError::FormatZeroTracks));
     }
-    let (mut tracks, mut found, mut repairs) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut tracks, mut found, mut read_changes) = (Vec::new(), Vec::new(), Vec::new());
     for (index, &(at, body)) in chunks.iter().enumerate() {
         // The body starts after the chunk's type and length.
         let (read, leads, changes) =
             track(index, body).map_err(|f| refused(Some(index), at + 8 + f.at, &f.faults))?;
         tracks.push(read);
         found.push(leads);
-        repairs.extend(changes);
+        read_changes.extend(changes);
     }
     // SMF 1.0 section 3.3: a format 0 or 1 file's one sequence is numbered in
     // its first track, a format 1 file's SMPTE Offset is stored with its tempo
@@ -630,22 +638,22 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         if index == 0 {
             copyright = leads.copyright.take();
         }
-        let mut outside = |lead: Option<Lead>| {
-            repairs.extend(lead.map(|lead| ReadRepair::Lead {
+        let mut outside = |lead: Option<OpeningMeta>| {
+            read_changes.extend(lead.map(|lead| ReadChange::Lead {
                 track: index,
                 at: Tick::new(0),
                 lead,
-                placement: LeadRepair::NotInFirstTrack,
+                placement: LeadChange::NotInFirstTrack,
             }));
         };
         if index > 0 {
             if header.kind.shares_timeline() {
-                outside(leads.number.take().map(Lead::SequenceNumber));
+                outside(leads.number.take().map(OpeningMeta::SequenceNumber));
             }
             if header.kind == Kind::Format1 {
-                outside(leads.smpte_start.take().map(Lead::SmpteOffset));
+                outside(leads.smpte_start.take().map(OpeningMeta::SmpteOffset));
             }
-            outside(leads.copyright.take().map(Lead::Copyright));
+            outside(leads.copyright.take().map(OpeningMeta::Copyright));
         }
         openings.push(Opening {
             number: leads.number,
@@ -658,6 +666,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         tracks,
         openings,
         copyright,
-        source: Source::Read(repairs),
+        source: Source::Read(read_changes),
     })
 }

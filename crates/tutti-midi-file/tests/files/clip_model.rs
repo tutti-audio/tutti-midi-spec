@@ -140,9 +140,9 @@ fn a_clip_reads_at_absolute_ticks() {
     assert_eq!(events[0].0, Tick::new(0));
     assert_eq!(events[1].0, Tick::new(96));
     assert_eq!(events[0].1, on(60, 0xABCD));
-    assert_eq!(events[1].0.beats(file.dctpq()), Beat::new(1.0));
+    assert_eq!(events[1].0.to_beats(file.dctpq()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
-    assert_eq!(file.end_of_clip().beats(file.dctpq()), Beat::new(2.0));
+    assert_eq!(file.end_of_clip().to_beats(file.dctpq()), Beat::new(2.0));
     // And a clip's notes keep all 16 bits.
     let notes: Vec<_> = file.sequence().notes().collect();
     assert_eq!(notes.len(), 1);
@@ -286,7 +286,7 @@ fn the_meter_map_is_the_set_time_signature_messages() {
         TimeSignature::from_numbers(6, 8).unwrap()
     );
     assert_eq!(map.bar_start(BarNumber::new(2)), Beat::new(3.0));
-    assert!(file.refused_time_signatures().is_empty());
+    assert!(file.invalid_time_signatures().is_empty());
 
     let bare = read_clip(clip(&valid())).unwrap();
     assert_eq!(
@@ -339,7 +339,7 @@ fn a_flex_time_signature_denominator_of_zero_is_refused() {
         file.meter_map().signature_at(Beat::ZERO),
         TimeSignature::from_numbers(4, 4).unwrap()
     );
-    let refused = file.refused_time_signatures();
+    let refused = file.invalid_time_signatures();
     assert_eq!(refused.len(), 1);
     assert_eq!(
         (
@@ -365,7 +365,7 @@ fn a_clip_of_one_note_is_these_bytes() {
     let sequence = clip::Sequence::new()
         .push(Tick::new(0), on(60, 0xC000))
         .unwrap()
-        .end_of_clip_at(Tick::new(96));
+        .with_end_of_clip(Tick::new(96));
     let file = Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap();
     let expected: Vec<u8> = b"SMF2CLIP"
         .iter()

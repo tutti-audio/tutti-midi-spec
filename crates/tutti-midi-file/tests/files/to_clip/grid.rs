@@ -593,7 +593,7 @@ fn a_pickup_bar_has_its_own_signature_and_the_next_bar_a_new_one() {
         .collect();
     assert_eq!(signatures, [pickup, bar]);
     // The pickup is one beat: the second bar begins a quarter note in.
-    assert_eq!(Tick::new(480).beats(done.clip.dctpq()), Beat::new(1.0));
+    assert_eq!(Tick::new(480).to_beats(done.clip.dctpq()), Beat::new(1.0));
 }
 
 /// Without a signature for the pickup, a 4/4 bar is counted from the start of

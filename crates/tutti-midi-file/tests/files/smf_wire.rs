@@ -743,7 +743,7 @@ fn four_four() -> Event {
 #[test]
 fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_0).unwrap();
-    assert!(matches!(file.format(), Format::Format0(_)));
+    assert!(matches!(file.to_format(), Format::Format0(_)));
     assert_eq!(file.division(), SMF_DIVISION);
     assert_eq!(file.tracks().len(), 1);
     let events = file.tracks()[0].events();
@@ -761,7 +761,7 @@ fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte(
 #[test]
 fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_1).unwrap();
-    assert!(matches!(file.format(), Format::Format1 { .. }));
+    assert!(matches!(file.to_format(), Format::Format1 { .. }));
     assert_eq!(file.tracks().len(), 4);
     let tempo_track = &file.tracks()[0];
     assert_eq!(tempo_track.events()[0], (Tick::new(0), four_four()));

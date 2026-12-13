@@ -1,7 +1,7 @@
 #[cfg(doc)]
 use super::Event;
 use super::{
-    Clock, Format, Kind, Lead, Opening, ReadRepair, Sequence, SmpteOffset, Track, check_run,
+    Clock, Format, Kind, Opening, OpeningMeta, ReadChange, Sequence, SmpteOffset, Track, check_run,
     check_smf, leads, specify_tempo_and_meter,
 };
 use crate::smf;
@@ -60,7 +60,7 @@ pub struct Smf {
     /// which share one, and one per track otherwise.
     clocks: Vec<Clock>,
     /// What a read changed to make the tracks writable.
-    pub(super) repairs: Vec<ReadRepair>,
+    pub(super) read_changes: Vec<ReadChange>,
 }
 
 /// Two files are equal when their format, division and tracks are; the tempo
@@ -168,12 +168,12 @@ impl Smf {
             copyright,
             measured,
             clocks,
-            repairs: match source {
+            read_changes: match source {
                 Source::Authored => Vec::new(),
-                Source::Read(mut repairs) => {
-                    repairs.extend(defaulted);
-                    repairs.sort_by_key(ReadRepair::track);
-                    repairs
+                Source::Read(mut read_changes) => {
+                    read_changes.extend(defaulted);
+                    read_changes.sort_by_key(ReadChange::track);
+                    read_changes
                 }
             },
         })
@@ -184,7 +184,7 @@ impl Smf {
     /// Problems that SMF 1.0 leaves open are corrected rather than refused:
     /// events that must open a track but sit later, System Exclusive messages
     /// that never end, and a missing tempo or time signature. Each correction
-    /// is listed by [`repairs`](Self::repairs).
+    /// is listed by [`read_changes`](Self::read_changes).
     ///
     /// # Errors
     ///
@@ -202,7 +202,7 @@ impl Smf {
     /// let file = Smf::new(Division::per_quarter(96), Format::Format0(FirstTrack::new(Track::new())))?;
     /// let read = Smf::from_bytes(&file.to_bytes())?;
     /// assert_eq!(read.division(), Division::per_quarter(96));
-    /// assert!(read.repairs().is_empty());
+    /// assert!(read.read_changes().is_empty());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReadError> {
@@ -239,7 +239,7 @@ impl Smf {
     /// Change it and pass it to [`Smf::new`] with [`division`](Self::division)
     /// to build a modified file.
     #[must_use]
-    pub fn format(&self) -> Format {
+    pub fn to_format(&self) -> Format {
         Format::new(
             self.kind,
             &self.tracks,
@@ -282,8 +282,8 @@ impl Smf {
         &self.tracks
     }
 
-    /// The [`Lead`]s of each track, as the writer puts them first.
-    pub(crate) fn leads(&self) -> Vec<Vec<Lead>> {
+    /// The [`OpeningMeta`]s of each track, as the writer puts them first.
+    pub(crate) fn leads(&self) -> Vec<Vec<OpeningMeta>> {
         leads(&self.tracks, &self.openings, self.copyright.as_deref())
     }
 
@@ -301,7 +301,7 @@ impl Smf {
     /// what a reader does with a file that breaks this. This crate accepts
     /// such a file, fixes the problem and records it here. A misplaced event
     /// is moved into its field or dropped, and an unfinished System Exclusive
-    /// message is closed ([`ReadRepair`] lists every case).
+    /// message is closed ([`ReadChange`] lists every case).
     ///
     /// # Default tempo and time signature
     ///
@@ -310,7 +310,7 @@ impl Smf {
     /// When a track of a format 0 or 1 file, or a pattern of a format 2 file
     /// (or a track of a file with a format above 2), has none at tick 0, the
     /// reader adds the default there and lists it
-    /// ([`ReadRepair::DefaultTempo`], [`ReadRepair::DefaultTimeSignature`]).
+    /// ([`ReadChange::DefaultTempo`], [`ReadChange::DefaultTimeSignature`]).
     /// This happens for an SMPTE division too, where they have no effect.
     ///
     /// # Examples
@@ -318,18 +318,18 @@ impl Smf {
     /// A file with no tempo gets the default one, and the read says so:
     ///
     /// ```
-    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, ReadRepair, Smf, Track};
+    /// use tutti_midi_file::smf::{Division, FirstTrack, Format, ReadChange, Smf, Track};
     ///
     /// // A header and one empty track, written by hand, with no Set Tempo.
     /// let mut bytes = Vec::from(*b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0");
     /// bytes.extend_from_slice(b"MTrk\0\0\0\x04\0\xFF\x2F\0");
     /// let file = Smf::from_bytes(&bytes)?;
-    /// assert!(file.repairs().iter().any(|r| matches!(r, ReadRepair::DefaultTempo { .. })));
+    /// assert!(file.read_changes().iter().any(|r| matches!(r, ReadChange::DefaultTempo { .. })));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn repairs(&self) -> &[ReadRepair] {
-        &self.repairs
+    pub fn read_changes(&self) -> &[ReadChange] {
+        &self.read_changes
     }
 
     /// Returns the copyright notice as raw bytes (the format does not name a

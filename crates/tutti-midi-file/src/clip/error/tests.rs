@@ -17,6 +17,6 @@ fn a_clip_build_error_names_its_part() {
     assert!(interrupted.to_string().starts_with("Sequence: "));
     assert_eq!(
         BuildError::from(TooLargeError).to_string(),
-        "larger than the writer holds"
+        "a value is too large to write"
     );
 }

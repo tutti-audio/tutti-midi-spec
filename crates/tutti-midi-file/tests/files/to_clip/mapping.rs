@@ -425,11 +425,11 @@ fn the_division_and_the_end_carry_over() {
             Track::new()
                 .push(Tick::new(10), note(0, 60))
                 .unwrap()
-                .ending_at(Tick::new(400)),
+                .with_end(Tick::new(400)),
             Track::new()
                 .push(Tick::new(10), note(1, 60))
                 .unwrap()
-                .ending_at(Tick::new(250)),
+                .with_end(Tick::new(250)),
         ],
     )
     .unwrap();

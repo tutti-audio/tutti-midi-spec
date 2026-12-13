@@ -619,7 +619,8 @@ pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ParseError> {
     let packets: Vec<Packet> = header[leading..]
         .iter()
         .flat_map(|&(tick, ump)| {
-            let delta = u32::try_from(tick.ticks_since(at).unwrap_or(0)).unwrap_or(u32::MAX);
+            let delta =
+                u32::try_from(tick.checked_ticks_since(at).unwrap_or(0)).unwrap_or(u32::MAX);
             at = tick;
             [
                 Packet {

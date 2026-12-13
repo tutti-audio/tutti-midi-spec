@@ -4,7 +4,7 @@ use crate::support::event_spans;
 use tutti_midi_file::Tick;
 use tutti_midi_file::clip::Clip;
 use tutti_midi_file::smf::{
-    Clock, Division, Event, FirstTrack, Format, Meta, Metrical, Pattern, ReadRepair, Smf, SysEx,
+    Clock, Division, Event, FirstTrack, Format, Meta, Metrical, Pattern, ReadChange, Smf, SysEx,
     Track,
 };
 use tutti_midi_file::{clip, smf};
@@ -31,7 +31,10 @@ pub(crate) fn note(channel: u8, key: u8) -> Event {
 /// The sequence of `file`'s one timeline, a file of format 0 or 1.
 pub(crate) fn sequence(file: &Smf) -> smf::Sequence<'_> {
     assert!(
-        matches!(file.format(), Format::Format0(_) | Format::Format1 { .. }),
+        matches!(
+            file.to_format(),
+            Format::Format0(_) | Format::Format1 { .. }
+        ),
         "a file of one timeline"
     );
     file.sequences().next().expect("a file has a sequence")
@@ -64,7 +67,7 @@ pub(crate) fn timeline(file: &Smf) -> smf::Timeline {
 /// The independent sequences of `file`, a file of format 2 or above.
 pub(crate) fn sequences(file: &Smf) -> Vec<smf::Sequence<'_>> {
     assert!(
-        matches!(file.format(), Format::Format2 { .. }),
+        matches!(file.to_format(), Format::Format2 { .. }),
         "a file of independent sequences"
     );
     file.sequences().collect()
@@ -148,13 +151,13 @@ pub(crate) fn without_defaults(bytes: &[u8]) -> Vec<u8> {
 
 /// `file`'s changes a read made other than giving it the default tempo and
 /// time signature.
-pub(crate) fn placed(file: &Smf) -> Vec<ReadRepair> {
-    file.repairs()
+pub(crate) fn placed(file: &Smf) -> Vec<ReadChange> {
+    file.read_changes()
         .iter()
         .filter(|n| {
             !matches!(
                 n,
-                ReadRepair::DefaultTempo { .. } | ReadRepair::DefaultTimeSignature { .. }
+                ReadChange::DefaultTempo { .. } | ReadChange::DefaultTimeSignature { .. }
             )
         })
         .cloned()
@@ -162,12 +165,12 @@ pub(crate) fn placed(file: &Smf) -> Vec<ReadRepair> {
 }
 
 /// The events of track `track` of `file`, a read file, without the Set Tempo and
-/// Time Signature the read inserted there ([`ReadRepair::DefaultTempo`],
-/// [`ReadRepair::DefaultTimeSignature`]): the first of each kind at tick 0.
+/// Time Signature the read inserted there ([`ReadChange::DefaultTempo`],
+/// [`ReadChange::DefaultTimeSignature`]): the first of each kind at tick 0.
 pub(crate) fn unspecified(file: &Smf, track: usize) -> Vec<(Tick, Event)> {
-    let inserted = |wanted: ReadRepair| file.repairs().contains(&wanted);
-    let mut tempo = inserted(ReadRepair::DefaultTempo { track });
-    let mut meter = inserted(ReadRepair::DefaultTimeSignature { track });
+    let inserted = |wanted: ReadChange| file.read_changes().contains(&wanted);
+    let mut tempo = inserted(ReadChange::DefaultTempo { track });
+    let mut meter = inserted(ReadChange::DefaultTimeSignature { track });
     let events = file.tracks()[track].events();
     let opening = events
         .iter()

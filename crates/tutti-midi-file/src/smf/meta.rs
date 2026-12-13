@@ -3,9 +3,9 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Bpm;
 
-#[cfg(doc)]
-use super::{Lead, Track};
 use super::{MalformedMeta, MicrosPerQuarter, OtherMetaKind};
+#[cfg(doc)]
+use super::{OpeningMeta, Track};
 
 /// The kind of a text meta event: general text, instrument name, lyric,
 /// marker, cue point, program name or device name (SMF 1.0 section 3.3, types 1
@@ -136,7 +136,7 @@ pub struct Other {
 ///
 /// The End of Track event is the track's [`end`](Track::end), and the events
 /// that must open a track (Sequence Number, copyright notice, Track Name, SMPTE
-/// Offset) are fields of the track and file ([`Lead`]), so they are not `Meta`
+/// Offset) are fields of the track and file ([`OpeningMeta`]), so they are not `Meta`
 /// values. Text is kept as bytes because the specification names no encoding.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

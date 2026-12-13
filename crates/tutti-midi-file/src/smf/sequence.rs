@@ -6,7 +6,7 @@ use tutti_units::{Beat, Seconds};
 
 #[cfg(doc)]
 use super::Smf;
-use super::{Event, RefusedTimeSignature, Tick, Timeline, Track, meter_of, stated_of, tempo_map};
+use super::{Event, InvalidTimeSignature, Tick, Timeline, Track, meter_of, stated_of, tempo_map};
 use crate::smf::{Division, FrameRate, TicksPerFrame, TicksPerQuarter};
 #[cfg(doc)]
 use tutti_music::TimeSignature;
@@ -46,7 +46,7 @@ impl Clock {
                 let tempo_map = tempo_map(ticks.into(), tracks)?;
                 let beats = merged(tracks)
                     .into_iter()
-                    .map(|(tick, event)| (tick.beats(ticks.into()), event));
+                    .map(|(tick, event)| (tick.to_beats(ticks.into()), event));
                 let (meter, refused) = meter_of(stated_of(beats));
                 Self::Metrical(Metrical {
                     ticks,
@@ -95,7 +95,7 @@ pub struct Metrical {
     ticks: TicksPerQuarter,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
-    refused: Vec<RefusedTimeSignature>,
+    refused: Vec<InvalidTimeSignature>,
 }
 
 impl Metrical {
@@ -122,7 +122,7 @@ impl Metrical {
     /// ```
     #[must_use]
     pub fn beat_at(&self, tick: Tick) -> Beat {
-        tick.beats(self.ticks.into())
+        tick.to_beats(self.ticks.into())
     }
 
     /// Returns the time in seconds from the start to `tick`, following the
@@ -168,7 +168,7 @@ impl Metrical {
     ///
     /// A change in the middle of a bar shortens that bar. Time Signature events
     /// that cannot be represented as a [`TimeSignature`] are not included; see
-    /// [`refused_time_signatures`](Self::refused_time_signatures).
+    /// [`invalid_time_signatures`](Self::invalid_time_signatures).
     #[must_use]
     pub fn meter_map(&self) -> &MeterMap {
         &self.meter
@@ -178,7 +178,7 @@ impl Metrical {
     /// [`meter_map`](Self::meter_map) because they cannot be represented, for
     /// example a numerator of 0.
     #[must_use]
-    pub fn refused_time_signatures(&self) -> &[RefusedTimeSignature] {
+    pub fn invalid_time_signatures(&self) -> &[InvalidTimeSignature] {
         &self.refused
     }
 }

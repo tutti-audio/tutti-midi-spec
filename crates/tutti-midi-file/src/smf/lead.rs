@@ -7,11 +7,11 @@ use crate::smf::MetaType;
 /// Track Name, SMPTE Offset or copyright notice (SMF 1.0 section 3.3).
 ///
 /// This crate stores them as fields of the track or file rather than as
-/// events, so they cannot end up later in the track. A [`ReadRepair`] names the
+/// events, so they cannot end up later in the track. A [`ReadChange`] names the
 /// one it changed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum Lead {
+pub enum OpeningMeta {
     /// `FF 00 02 ssss`: the number of the track's sequence
     /// ([`FirstTrack::sequence_number`], [`Pattern::sequence_number`]).
     SequenceNumber(u16),
@@ -25,7 +25,7 @@ pub enum Lead {
     Copyright(Box<[u8]>),
 }
 
-impl Lead {
+impl OpeningMeta {
     /// The meta event's type byte and data.
     pub(crate) fn wire(&self) -> (u8, Vec<u8>) {
         match self {
@@ -40,11 +40,11 @@ impl Lead {
     }
 }
 
-/// What a read did to a [`Lead`] event that was not placed as SMF 1.0 section
-/// 3.3 requires ([`ReadRepair::Lead`]).
+/// What a read did to a [`OpeningMeta`] event that was not placed as SMF 1.0 section
+/// 3.3 requires ([`ReadChange::Lead`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum LeadRepair {
+pub enum LeadChange {
     /// The event was at tick 0 but not first in its track (for example a Track
     /// Name after a note). It is now the track's field and is written first.
     Moved,
@@ -64,21 +64,21 @@ pub enum LeadRepair {
     Truncated(Box<[u8]>),
 }
 
-/// A correction the reader made to a file it read; see [`Smf::repairs`].
+/// A correction the reader made to a file it read; see [`Smf::read_changes`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum ReadRepair {
-    /// A [`Lead`] event the file had out of place, with the tick it was at.
+pub enum ReadChange {
+    /// A [`OpeningMeta`] event the file had out of place, with the tick it was at.
     Lead {
         /// The track.
         track: usize,
         /// The tick the event was at.
         at: Tick,
         /// The event: kept as the track's field when `placement` is
-        /// [`Moved`](LeadRepair::Moved), dropped otherwise.
-        lead: Lead,
+        /// [`Moved`](LeadChange::Moved), dropped otherwise.
+        lead: OpeningMeta,
         /// What was done.
-        placement: LeadRepair,
+        placement: LeadChange,
     },
     /// The track needed a Set Tempo at tick 0 and had none, so one of 120
     /// beats per minute was added (SMF 1.0 section 2.2).
@@ -116,7 +116,7 @@ pub enum ReadRepair {
     },
 }
 
-impl ReadRepair {
+impl ReadChange {
     /// The track the change was made in.
     pub(super) fn track(&self) -> usize {
         match self {

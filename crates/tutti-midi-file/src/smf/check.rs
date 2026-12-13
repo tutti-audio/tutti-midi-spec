@@ -14,8 +14,10 @@ pub(crate) fn check_run(
 ) -> Result<(), BuildError> {
     // The events are in order and `end` is not before the last, so a gap is
     // `Some`; a delta is a vlq, at most `VLQ_MAX`.
-    let too_wide =
-        |from: Tick, to: Tick| to.ticks_since(from).is_some_and(|gap| gap > smf::VLQ_MAX);
+    let too_wide = |from: Tick, to: Tick| {
+        to.checked_ticks_since(from)
+            .is_some_and(|gap| gap > smf::VLQ_MAX)
+    };
     let mut at = Tick::new(0);
     for (tick, _) in events {
         if too_wide(at, *tick) {

@@ -21,7 +21,7 @@ use unicode_normalization::UnicodeNormalization;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{Clock, Lead, Smf, SysEx};
+use super::{Clock, OpeningMeta, Smf, SysEx};
 use crate::Tick;
 use crate::clip::{Clip, ConfigurationHeader};
 #[cfg(doc)]
@@ -121,14 +121,14 @@ pub enum DropReason {
 }
 
 /// Something dropped from a track: an [`Event`], or one of the track's starting
-/// metadata items ([`Lead`]).
+/// metadata items ([`OpeningMeta`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
     /// An event of the track.
     Event(Event),
     /// A field of the track, at tick 0.
-    Lead(Lead),
+    Lead(OpeningMeta),
 }
 
 /// An SMF event or track field that is not in the clip: where it was (`track`,
@@ -372,18 +372,18 @@ fn text(
     Ok(packets.collect())
 }
 
-/// What one of a track's [`Lead`]s becomes: its clip events, or the reason it
+/// What one of a track's [`OpeningMeta`]s becomes: its clip events, or the reason it
 /// has none.
-fn convert_lead(track: usize, lead: &Lead) -> std::result::Result<Vec<Ump>, DropReason> {
+fn convert_lead(track: usize, lead: &OpeningMeta) -> std::result::Result<Vec<Ump>, DropReason> {
     match lead {
         // SMF 1.0 section 3.3: in a format 0 track, or the first track of a
         // format 1 file, the name is the sequence's, otherwise the track's. The
         // sequence is the Composition (Song) Name of Appendix B.
-        Lead::TrackName(name) if track == 0 => text(MetadataText::CompositionName, name),
-        Lead::TrackName(_) => Err(DropReason::TrackName),
-        Lead::Copyright(notice) => text(MetadataText::Copyright, notice),
-        Lead::SmpteOffset(_) => Err(DropReason::SuccessorUndefined),
-        Lead::SequenceNumber(_) => Err(DropReason::NoSuccessor),
+        OpeningMeta::TrackName(name) if track == 0 => text(MetadataText::CompositionName, name),
+        OpeningMeta::TrackName(_) => Err(DropReason::TrackName),
+        OpeningMeta::Copyright(notice) => text(MetadataText::Copyright, notice),
+        OpeningMeta::SmpteOffset(_) => Err(DropReason::SuccessorUndefined),
+        OpeningMeta::SequenceNumber(_) => Err(DropReason::NoSuccessor),
     }
 }
 

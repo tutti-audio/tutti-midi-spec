@@ -290,7 +290,7 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
     assert_eq!(&bytes[8..10], [0x00, 0x03]);
     let file = read(&bytes);
     assert!(matches!(
-        file.format(),
+        file.to_format(),
         Format::Format2 { undefined, .. } if undefined == UndefinedFormat::new(3)
     ));
     assert_eq!(file.tracks().len(), 2);
@@ -310,7 +310,7 @@ fn a_format_word_is_kept_whatever_it_is() {
         assert_eq!(encoded(&file)[8..10], word.to_be_bytes());
         assert_eq!(
             matches!(
-                file.format(),
+                file.to_format(),
                 Format::Format2 {
                     undefined: Some(_),
                     ..

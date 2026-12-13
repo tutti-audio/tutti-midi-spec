@@ -47,7 +47,7 @@ fn a_gap_past_a_u32_round_trips() {
         clip::Sequence::new()
             .push(Tick::new(at), on(60, 1))
             .unwrap()
-            .end_of_clip_at(Tick::new(at + 7)),
+            .with_end_of_clip(Tick::new(at + 7)),
     )
     .unwrap();
     let bytes = encoded_clip(&file);
@@ -64,7 +64,7 @@ fn a_gap_too_long_to_write_is_too_large() {
         Clip::new(
             DIVISION,
             ConfigurationHeader::new(),
-            clip::Sequence::new().end_of_clip_at(Tick::new(u64::MAX))
+            clip::Sequence::new().with_end_of_clip(Tick::new(u64::MAX))
         ),
         Err(clip::BuildError::TooLarge(TooLargeError))
     );

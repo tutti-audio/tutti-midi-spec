@@ -40,7 +40,7 @@ fn a_time_signature_at_tick_zero_is_the_meter_from_beat_zero() {
         (at.bar, at.beat_in_bar),
         (BarNumber::new(2), BeatsPerBar::new(2).unwrap())
     );
-    assert!(metrical(&file).refused_time_signatures().is_empty());
+    assert!(metrical(&file).invalid_time_signatures().is_empty());
 }
 
 /// Spec: smf/time-signature#1, smf/time-signature#2
@@ -92,7 +92,7 @@ fn an_smf_denominator_power_of_zero_is_a_whole_note() {
         metrical(&file).meter_map().signature_at(Beat::ZERO),
         TimeSignature::from_numbers(4, 1).unwrap()
     );
-    assert!(metrical(&file).refused_time_signatures().is_empty());
+    assert!(metrical(&file).invalid_time_signatures().is_empty());
 }
 
 /// A numerator of 0 is no time signature: it is no change, and it is listed.
@@ -104,7 +104,7 @@ fn a_time_signature_no_meter_holds_is_listed_and_makes_no_change() {
         view.meter_map().signature_at(Beat::new(9.0)),
         TimeSignature::from_numbers(4, 4).unwrap()
     );
-    let refused = view.refused_time_signatures();
+    let refused = view.invalid_time_signatures();
     assert_eq!(refused.len(), 1);
     assert_eq!((refused[0].beat, refused[0].numerator), (Beat::new(2.0), 0));
 }

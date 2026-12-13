@@ -46,7 +46,7 @@ pub enum ReadError {
 /// (section 3.3) cannot be broken when building, because they are fields of
 /// [`FirstTrack`](crate::smf::FirstTrack) and
 /// [`Pattern`](crate::smf::Pattern). A read of a file that breaks it corrects it
-/// and lists the correction in [`Smf::repairs`](crate::smf::Smf::repairs).
+/// and lists the correction in [`Smf::read_changes`](crate::smf::Smf::read_changes).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {

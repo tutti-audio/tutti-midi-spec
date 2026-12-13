@@ -11,11 +11,11 @@ use super::{Event, Meta};
 /// whose denominator field is 0, which M2-104 section 7.5.4 calls non-standard
 /// (an SMF's power 0 is a whole note and is accepted).
 ///
-/// Listed by [`Metrical::refused_time_signatures`] and
-/// [`Clip::refused_time_signatures`](crate::clip::Clip::refused_time_signatures).
+/// Listed by [`Metrical::invalid_time_signatures`] and
+/// [`Clip::invalid_time_signatures`](crate::clip::Clip::invalid_time_signatures).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct RefusedTimeSignature {
+pub struct InvalidTimeSignature {
     /// Where the event lands.
     pub beat: Beat,
     /// The numerator, as the wire states it.
@@ -77,14 +77,14 @@ pub(crate) fn stated_of<'a>(
 pub(crate) fn meter_change_at(
     beat: Beat,
     stated: Stated,
-) -> Result<MeterChange, RefusedTimeSignature> {
+) -> Result<MeterChange, InvalidTimeSignature> {
     stated
         .denominator
         .and_then(|denominator| {
             TimeSignature::from_numbers(u32::from(stated.numerator), denominator)
         })
         .map(|signature| MeterChange::new(beat, signature))
-        .ok_or(RefusedTimeSignature {
+        .ok_or(InvalidTimeSignature {
             beat,
             numerator: stated.numerator,
             denominator_power: stated.denominator_power,
@@ -95,7 +95,7 @@ pub(crate) fn meter_change_at(
 /// holds.
 pub(crate) fn meter_of(
     stated: impl Iterator<Item = (Beat, Stated)>,
-) -> (MeterMap, Vec<RefusedTimeSignature>) {
+) -> (MeterMap, Vec<InvalidTimeSignature>) {
     let (mut changes, mut refused) = (Vec::new(), Vec::new());
     for (beat, stated) in stated {
         match meter_change_at(beat, stated) {

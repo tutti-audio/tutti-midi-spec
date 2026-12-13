@@ -87,14 +87,14 @@
 //! three belong to the file: set them with [`FirstTrack`] (format 0 and 1) or
 //! [`Pattern`] (format 2) and read them with [`Smf::copyright_notice`],
 //! [`Smf::sequence_number`] and [`Smf::smpte_offset`]. The four are called
-//! [`Lead`]s. A [`Track`] cloned out of a file carries only its name.
+//! [`OpeningMeta`]s. A [`Track`] cloned out of a file carries only its name.
 //!
 //! ## Files that break the rules
 //!
 //! Many files in the wild put that metadata in the wrong place, leave out the
 //! tempo, or leave a System Exclusive message unfinished. Reading one does not
 //! fail. The read corrects the problem so the file can be written back, and
-//! records each correction in [`Smf::repairs`] as a [`ReadRepair`]: a late or
+//! records each correction in [`Smf::read_changes`] as a [`ReadChange`]: a late or
 //! duplicate event is dropped, one at tick 0 but not first is moved into its
 //! field, and an unfinished System Exclusive message is closed. A file you
 //! build with [`Smf::new`] is checked instead, and refused with a
@@ -107,7 +107,7 @@
 //! the first track of a format 0 or 1 file (its tracks share one timeline), or
 //! a format 2 pattern, has no Set Tempo or Time Signature, [`Smf::new`] and a
 //! read add the default at tick 0. A read lists each one it added
-//! ([`ReadRepair::DefaultTempo`], [`ReadRepair::DefaultTimeSignature`]).
+//! ([`ReadChange::DefaultTempo`], [`ReadChange::DefaultTimeSignature`]).
 //!
 //! ## Truncated files
 //!
@@ -268,7 +268,7 @@ pub mod smf;
 use clip::ConfigurationHeader;
 #[cfg(doc)]
 use smf::{
-    Clock, Converted, FirstTrack, Format, Lead, Meta, Metrical, Pattern, ReadRepair, Smpte,
+    Clock, Converted, FirstTrack, Format, Meta, Metrical, OpeningMeta, Pattern, ReadChange, Smpte,
     ToClipError, Track,
 };
 
@@ -278,6 +278,6 @@ pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;
 pub use ordered::OutOfOrderError;
 pub use smf::Smf;
-pub use smf::meter::RefusedTimeSignature;
+pub use smf::meter::InvalidTimeSignature;
 pub use smf::notes::PairedNote;
 pub use smf::tick::Tick;

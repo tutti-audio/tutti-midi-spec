@@ -16,7 +16,7 @@ use super::{Division, ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATU
 use crate::TooLargeError;
 use crate::smf::BuildError;
 use crate::smf::with_extra;
-use crate::smf::{Event, Kind, Lead, Meta, SysEx, Tick, Track};
+use crate::smf::{Event, Kind, Meta, OpeningMeta, SysEx, Tick, Track};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are
@@ -162,7 +162,7 @@ fn encode(event: &Event) -> Encoded {
 type Fold = (Vec<u8>, Running);
 
 /// A lead as the meta event at delta 0 that it is.
-fn lead_event(lead: &Lead) -> Encoded {
+fn lead_event(lead: &OpeningMeta) -> Encoded {
     let (kind, data) = lead.wire();
     counted(&[META_STATUS, kind], &data)
 }
@@ -180,7 +180,7 @@ fn append((mut out, running): Fold, delta: u64, event: &Event) -> Fold {
 
 /// A track body's opening: each lead after a delta of 0. Each is a meta event,
 /// so no running status survives it.
-fn opening(leads: &[Lead]) -> Vec<u8> {
+fn opening(leads: &[OpeningMeta]) -> Vec<u8> {
     leads
         .iter()
         .flat_map(|lead| std::iter::once(0).chain(lead_event(lead).bytes().to_vec()))
@@ -188,7 +188,7 @@ fn opening(leads: &[Lead]) -> Vec<u8> {
 }
 
 /// A track's body: its events, then End of Track at its `end`.
-fn body(track: &Track, leads: &[Lead]) -> Vec<u8> {
+fn body(track: &Track, leads: &[OpeningMeta]) -> Vec<u8> {
     let (out, _) = track.run.deltas().fold(
         (opening(leads), Running::default()),
         |fold, (delta, _, event)| append(fold, delta, event),
@@ -240,7 +240,10 @@ pub(crate) struct Measured {
 /// [`BuildError::TooLarge`] for an event or a chunk past its length field. A
 /// caller has checked the rest ([`Smf`](crate::smf::Smf)'s constructor):
 /// events in order and only group-0 MIDI 1.0 messages.
-pub(crate) fn measure(tracks: &[Track], leads: &[Vec<Lead>]) -> Result<Measured, BuildError> {
+pub(crate) fn measure(
+    tracks: &[Track],
+    leads: &[Vec<OpeningMeta>],
+) -> Result<Measured, BuildError> {
     let count = u16::try_from(tracks.len()).map_err(|_| BuildError::TooManyTracks {
         tracks: tracks.len(),
     })?;
@@ -295,7 +298,7 @@ pub(crate) fn write(
     kind: Kind,
     division: Division,
     tracks: &[Track],
-    leads: &[Vec<Lead>],
+    leads: &[Vec<OpeningMeta>],
     measured: &Measured,
 ) -> Vec<u8> {
     let header: Vec<u8> = [kind.word(), measured.tracks, division.word()]

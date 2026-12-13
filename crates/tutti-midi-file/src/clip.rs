@@ -24,7 +24,7 @@ use tutti_units::{Beat, Bpm, Seconds};
 
 use crate::ordered::Ordered;
 use crate::smf::{Stated, meter_of, pair_notes, tempo_map_of};
-use crate::{OutOfOrderError, PairedNote, RefusedTimeSignature, Tick, TooLargeError};
+use crate::{InvalidTimeSignature, OutOfOrderError, PairedNote, Tick, TooLargeError};
 
 mod error;
 pub(crate) mod wire;
@@ -76,12 +76,12 @@ impl ConfigurationHeader {
         Ok(self)
     }
 
-    /// Sets where the header ends, which is the tick of Start of Clip, to
-    /// `end`, or to the tick of the last message if that is later. Leave time
+    /// Raises where the header ends, which is the tick of Start of Clip, to at least
+    /// `start`, or to the tick of the last message if that is later. Leave time
     /// here if the receiver needs it to configure itself.
     #[must_use]
-    pub fn start_of_clip_at(mut self, end: Tick) -> Self {
-        self.run.end_at_least(end);
+    pub fn with_start_of_clip(mut self, start: Tick) -> Self {
+        self.run.end_at_least(start);
         self
     }
 
@@ -150,7 +150,7 @@ impl ConfigurationHeader {
     /// The Set Profile On messages ([`profile_messages`](Self::profile_messages))
     /// and the Set Tempo and Set Time Signature messages that define the clip's
     /// tempo ([`Clip::tempo_map`]) and meter ([`Clip::meter_map`], or
-    /// [`Clip::refused_time_signatures`]) are not included. A Set Tempo of 0
+    /// [`Clip::invalid_time_signatures`]) are not included. A Set Tempo of 0
     /// defines no tempo, so it is included.
     pub fn setup_messages(&self) -> impl Iterator<Item = (Tick, Ump)> + '_ {
         let leading = self.profile_messages().len();
@@ -277,10 +277,10 @@ impl Sequence {
         Ok(self)
     }
 
-    /// Sets where the clip ends (the End of Clip message) to `end`, or to the
+    /// Raises where the clip ends (the End of Clip message) to at least `end`, or to the
     /// last event's tick if that is later.
     #[must_use]
-    pub fn end_of_clip_at(mut self, end: Tick) -> Self {
+    pub fn with_end_of_clip(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -357,7 +357,7 @@ pub struct Clip {
     sequence: Sequence,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
-    refused: Vec<RefusedTimeSignature>,
+    refused: Vec<InvalidTimeSignature>,
 }
 
 /// Two Clip Files are equal when their division, header and sequence are; the
@@ -536,7 +536,7 @@ impl Clip {
     /// cannot be represented as a [`TimeSignature`](tutti_music::TimeSignature),
     /// including a denominator field of 0 (M2-104 section 7.5.4 reads it as
     /// non-standard), is not included; see
-    /// [`refused_time_signatures`](Self::refused_time_signatures).
+    /// [`invalid_time_signatures`](Self::invalid_time_signatures).
     #[must_use]
     pub fn meter_map(&self) -> &MeterMap {
         &self.meter
@@ -546,7 +546,7 @@ impl Clip {
     /// [`meter_map`](Self::meter_map) because they cannot be represented, in
     /// order.
     #[must_use]
-    pub fn refused_time_signatures(&self) -> &[RefusedTimeSignature] {
+    pub fn invalid_time_signatures(&self) -> &[InvalidTimeSignature] {
         &self.refused
     }
 
@@ -564,7 +564,7 @@ impl Clip {
     #[must_use]
     pub fn seconds_at(&self, tick: Tick) -> Seconds {
         self.tempo_map
-            .seconds_at(tick.beats(self.ticks_per_quarter))
+            .seconds_at(tick.to_beats(self.ticks_per_quarter))
     }
 
     /// Returns the sequence as UMP packets with their positions in beats, in
@@ -577,7 +577,7 @@ impl Clip {
         let tpq = self.ticks_per_quarter;
         let mut timeline = Timeline::default();
         for &(tick, ump) in self.sequence.events() {
-            let beat = tick.beats(tpq);
+            let beat = tick.to_beats(tpq);
             match ump.decode() {
                 Ok(_) => timeline.packets.push((beat, ump)),
                 Err(unknown) => timeline.unknown.push((beat, unknown)),
@@ -657,7 +657,7 @@ fn stated<'a>(
     let sequence = sequence
         .events()
         .iter()
-        .map(move |&(tick, ump)| (tick.beats(ticks_per_quarter), ump));
+        .map(move |&(tick, ump)| (tick.to_beats(ticks_per_quarter), ump));
     header
         .chain(sequence)
         .filter_map(|(beat, ump)| match Statement::from(ump) {

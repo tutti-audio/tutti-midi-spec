@@ -1,6 +1,6 @@
 #[cfg(doc)]
 use super::Smf;
-use super::{Kind, Lead, Opening, SmpteOffset, Track, UndefinedFormat};
+use super::{Kind, Opening, OpeningMeta, SmpteOffset, Track, UndefinedFormat};
 #[cfg(doc)]
 use crate::smf::BuildError;
 use crate::smf::{Division, SmfParts, Source};
@@ -105,7 +105,7 @@ impl Pattern {
 /// [`Format0`](Self::Format0) is one track, [`Format1`](Self::Format1) is
 /// several tracks that share one timeline, the first holding the tempo changes,
 /// and [`Format2`](Self::Format2) is independent patterns (SMF 1.0 section
-/// 2.1). Pass it to [`Smf::new`]; [`Smf::format`] gives back the value a file
+/// 2.1). Pass it to [`Smf::new`]; [`Smf::to_format`] gives back the value a file
 /// was built with. Each format holds the Sequence Number, SMPTE Offset and
 /// copyright notice only where the specification allows them, so none can be
 /// misplaced.
@@ -245,14 +245,14 @@ pub(crate) fn append_notice(held: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> 
     }
 }
 
-/// The [`Lead`]s of each track in the order the writer puts them first at tick
+/// The [`OpeningMeta`]s of each track in the order the writer puts them first at tick
 /// 0: the copyright notice (the first track's), the Sequence Number, the Track
 /// Name, the SMPTE Offset (this crate's order, see [`Track`]).
 pub(crate) fn leads(
     tracks: &[Track],
     openings: &[Opening],
     copyright: Option<&[u8]>,
-) -> Vec<Vec<Lead>> {
+) -> Vec<Vec<OpeningMeta>> {
     tracks
         .iter()
         .zip(openings)
@@ -261,10 +261,10 @@ pub(crate) fn leads(
             [
                 copyright
                     .filter(|_| index == 0)
-                    .map(|notice| Lead::Copyright(notice.into())),
-                opening.number.map(Lead::SequenceNumber),
-                track.name.clone().map(Lead::TrackName),
-                opening.smpte_start.map(Lead::SmpteOffset),
+                    .map(|notice| OpeningMeta::Copyright(notice.into())),
+                opening.number.map(OpeningMeta::SequenceNumber),
+                track.name.clone().map(OpeningMeta::TrackName),
+                opening.smpte_start.map(OpeningMeta::SmpteOffset),
             ]
             .into_iter()
             .flatten()

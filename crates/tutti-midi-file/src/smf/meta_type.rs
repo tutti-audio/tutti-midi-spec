@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 /// The type byte of a meta event the model types, bar the text events
 /// ([`TextKind`](crate::smf::TextKind)): the discriminants are the bytes.
 ///
-/// The reader dispatches on it, the writer and [`Lead`](crate::smf::Lead) write it
+/// The reader dispatches on it, the writer and [`OpeningMeta`](crate::smf::OpeningMeta) write it
 /// back, and [`OtherMetaKind`](crate::smf::OtherMetaKind) refuses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub(crate) enum MetaType {

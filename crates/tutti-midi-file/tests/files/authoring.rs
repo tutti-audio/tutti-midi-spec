@@ -52,17 +52,20 @@ fn file(tracks: Vec<Track>) -> Smf {
 #[test]
 fn a_tick_moves_by_counts_and_a_quarter_is_the_division() {
     assert_eq!(Tick::new(1_000).checked_add(480), Some(Tick::new(1_480)));
-    assert_eq!(Tick::new(1_480).ticks_since(Tick::new(1_000)), Some(480));
     assert_eq!(
-        Tick::quarters(3, TicksPerQuarterNote::new(96).unwrap()),
+        Tick::new(1_480).checked_ticks_since(Tick::new(1_000)),
+        Some(480)
+    );
+    assert_eq!(
+        Tick::from_quarters(3, TicksPerQuarterNote::new(96).unwrap()),
         Some(Tick::new(288))
     );
     assert_eq!(
-        Tick::new(720).beats(TicksPerQuarterNote::new(480).unwrap()),
+        Tick::new(720).to_beats(TicksPerQuarterNote::new(480).unwrap()),
         Beat::new(1.5)
     );
-    let seven = Tick::quarters(7, DIVISION).unwrap();
-    assert_eq!(seven.beats(DIVISION), Beat::new(7.0));
+    let seven = Tick::from_quarters(7, DIVISION).unwrap();
+    assert_eq!(seven.to_beats(DIVISION), Beat::new(7.0));
 }
 
 /// The ends of `u64` are not wrapped: an add past the last tick, a distance
@@ -75,14 +78,14 @@ fn tick_arithmetic_past_the_ends_of_u64_is_none() {
     );
     assert_eq!(Tick::new(u64::MAX).checked_add(1), None);
     assert_eq!(Tick::new(u64::MAX - 5).checked_add(6), None);
-    assert_eq!(Tick::new(9).ticks_since(Tick::new(10)), None);
-    assert_eq!(Tick::new(10).ticks_since(Tick::new(10)), Some(0));
+    assert_eq!(Tick::new(9).checked_ticks_since(Tick::new(10)), None);
+    assert_eq!(Tick::new(10).checked_ticks_since(Tick::new(10)), Some(0));
     let two = TicksPerQuarterNote::new(2).unwrap();
     assert_eq!(
-        Tick::quarters(u64::MAX / 2, two),
+        Tick::from_quarters(u64::MAX / 2, two),
         Some(Tick::new(u64::MAX - 1))
     );
-    assert_eq!(Tick::quarters(u64::MAX / 2 + 1, two), None);
+    assert_eq!(Tick::from_quarters(u64::MAX / 2 + 1, two), None);
 }
 
 // ---- the builder -----------------------------------------------------------
@@ -458,7 +461,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
         U7::new(100).unwrap(),
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
-    assert!(matches!(f.format(), Format::Format2 { .. }));
+    assert!(matches!(f.to_format(), Format::Format2 { .. }));
     let smf::Division::Metrical(ticks) = sequences(&f)[0].division() else {
         panic!("a metrical file");
     };
@@ -602,12 +605,12 @@ fn a_files_format_rebuilds_the_file() {
         read_bytes(build_smf(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
     ];
     for file in built {
-        let rebuilt = Smf::new(file.division(), file.format()).unwrap();
+        let rebuilt = Smf::new(file.division(), file.to_format()).unwrap();
         assert_eq!(rebuilt, file);
         assert_eq!(encoded(&rebuilt), encoded(&file));
     }
     let undefined = read_bytes(build_smf(7, Division::Metrical(96), &[vec![]])).unwrap();
-    let Format::Format2 { undefined, .. } = undefined.format() else {
+    let Format::Format2 { undefined, .. } = undefined.to_format() else {
         panic!("a format word above 2 is read as format 2");
     };
     assert_eq!(undefined.map(|word| word.get()), Some(7));

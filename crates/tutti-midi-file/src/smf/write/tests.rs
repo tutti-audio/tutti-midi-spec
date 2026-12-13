@@ -5,7 +5,7 @@ use tutti_midi1::{MidiChannel, U7};
 
 use super::{measure, write};
 use crate::smf::Division;
-use crate::smf::{Event, Kind, Lead, Meta, SysEx, TextKind, Tick, Track};
+use crate::smf::{Event, Kind, Meta, OpeningMeta, SysEx, TextKind, Tick, Track};
 
 fn note_on(key: u8) -> Event {
     Event::Midi {
@@ -18,7 +18,7 @@ fn note_on(key: u8) -> Event {
 }
 
 /// `measure` of one track, and the length `write` gives the same file.
-fn lengths(track: Track, leads: Vec<Lead>) -> (u64, usize) {
+fn lengths(track: Track, leads: Vec<OpeningMeta>) -> (u64, usize) {
     let tracks = [track];
     let leads = [leads];
     let division = Division::per_quarter(480);
@@ -90,6 +90,6 @@ fn escape_start_lead_and_wide_delta_are_measured_as_written() {
         .unwrap()
         .push(Tick::new(200), note_on(60))
         .unwrap();
-    let lead = Lead::TrackName((*b"ab").into());
+    let lead = OpeningMeta::TrackName((*b"ab").into());
     assert_eq!(lengths(track, vec![lead]), (56, 56));
 }

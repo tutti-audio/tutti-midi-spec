@@ -35,12 +35,12 @@ impl Tick {
     /// use tutti_midi_file::Tick;
     /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
-    /// assert_eq!(Tick::quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(1_920)));
-    /// assert_eq!(Tick::quarters(u64::MAX, TicksPerQuarterNote::new(2).unwrap()), None);
+    /// assert_eq!(Tick::from_quarters(4, TicksPerQuarterNote::new(480).unwrap()), Some(Tick::new(1_920)));
+    /// assert_eq!(Tick::from_quarters(u64::MAX, TicksPerQuarterNote::new(2).unwrap()), None);
     /// ```
     #[inline]
     #[must_use]
-    pub const fn quarters(count: u64, ticks_per_quarter: TicksPerQuarterNote) -> Option<Self> {
+    pub const fn from_quarters(count: u64, ticks_per_quarter: TicksPerQuarterNote) -> Option<Self> {
         match count.checked_mul(ticks_per_quarter.get() as u64) {
             Some(ticks) => Some(Self(ticks)),
             None => None,
@@ -70,12 +70,12 @@ impl Tick {
     /// ```
     /// use tutti_midi_file::Tick;
     ///
-    /// assert_eq!(Tick::new(15).ticks_since(Tick::new(10)), Some(5));
-    /// assert_eq!(Tick::new(10).ticks_since(Tick::new(15)), None);
+    /// assert_eq!(Tick::new(15).checked_ticks_since(Tick::new(10)), Some(5));
+    /// assert_eq!(Tick::new(10).checked_ticks_since(Tick::new(15)), None);
     /// ```
     #[inline]
     #[must_use]
-    pub const fn ticks_since(self, earlier: Tick) -> Option<u64> {
+    pub const fn checked_ticks_since(self, earlier: Tick) -> Option<u64> {
         self.0.checked_sub(earlier.0)
     }
 
@@ -88,16 +88,16 @@ impl Tick {
     /// use tutti_units::Beat;
     /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
-    /// assert_eq!(Tick::new(720).beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
+    /// assert_eq!(Tick::new(720).to_beats(TicksPerQuarterNote::new(480).unwrap()), Beat::new(1.5));
     /// ```
     #[inline]
     #[must_use]
-    pub fn beats(self, ticks_per_quarter: TicksPerQuarterNote) -> Beat {
+    pub fn to_beats(self, ticks_per_quarter: TicksPerQuarterNote) -> Beat {
         Beat::new(self.0 as f64 / f64::from(ticks_per_quarter.get()))
     }
 
     /// The tick nearest `beat` in a file of division `ticks_per_quarter`: the
-    /// inverse of [`beats`](Self::beats).
+    /// inverse of [`to_beats`](Self::to_beats).
     ///
     /// A beat between two ticks rounds to the nearer; exactly halfway rounds to
     /// the later. `None` for a beat before 0, NaN, or whose tick is past

@@ -156,7 +156,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
                 .unwrap()
             )
         );
-        assert_eq!(file.repairs(), []);
+        assert_eq!(file.read_changes(), []);
         assert_eq!(at(0).1, Event::Meta(Meta::text(TextKind::Text, "text")));
         assert_eq!(at(2).1, Event::Meta(Meta::text(TextKind::Lyric, "la")));
         assert_eq!(at(3).1, Event::Meta(Meta::text(TextKind::Marker, "Verse")));
@@ -296,7 +296,7 @@ fn format_2_keeps_its_sequences_apart() {
     ));
     assert_eq!(&encoded(&file)[8..10], &[0, 2]);
     assert!(
-        matches!(file.format(), Format::Format2 { .. }) && file.sequences().len() == 2,
+        matches!(file.to_format(), Format::Format2 { .. }) && file.sequences().len() == 2,
         "one timeline a track"
     );
     assert_eq!(file.tracks().len(), 2);
@@ -643,7 +643,7 @@ fn a_zero_division_is_refused() {
         Err(smf::ReadError::Parse {
             track: None,
             offset: 0,
-            error: smf::ParseError::ZeroTicksPerBeat
+            error: smf::ParseError::ZeroTicksPerQuarter
         })
     ));
 }
@@ -1058,7 +1058,7 @@ fn bytes_of_neither_container_are_named_as_such() {
 #[test]
 fn an_end_over_28_bits_after_the_last_event_is_refused() {
     let end = Tick::new(5 + 0x1000_0000);
-    let late = track(vec![(5, on(0, 60, 1))]).ending_at(end);
+    let late = track(vec![(5, on(0, 60, 1))]).with_end(end);
     assert_eq!(
         crate::common::format0(SMF_DIVISION, late).map(drop),
         Err(smf::BuildError::EndTooFar { track: 0, end })

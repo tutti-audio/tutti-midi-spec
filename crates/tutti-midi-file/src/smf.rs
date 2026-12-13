@@ -45,7 +45,7 @@ pub use event::{Event, SysEx};
 pub use fault::ParseError;
 pub use format::{FirstTrack, Format, Pattern};
 pub use kind::UndefinedFormat;
-pub use lead::{Lead, LeadRepair, ReadRepair};
+pub use lead::{LeadChange, OpeningMeta, ReadChange};
 pub use meta::{
     ChannelPrefix, KeySignature, Meta, Other, SequencerSpecific, SetTempo, Text, TextKind,
     TimeSignature,
@@ -66,7 +66,7 @@ pub(crate) use format::leads;
 pub(crate) use kind::Kind;
 pub(crate) use lead::Opening;
 pub(crate) use meta_kind::{split_extra, with_extra};
-pub(crate) use meter::RefusedTimeSignature;
+pub(crate) use meter::InvalidTimeSignature;
 pub(crate) use meter::{Stated, meter_of, stated_of};
 pub(crate) use notes::PairedNote;
 pub(crate) use notes::pair_notes;
@@ -132,6 +132,10 @@ impl From<TicksPerQuarter> for TicksPerQuarterNote {
 /// [`get`](Self::get) and [`new`](Self::new) convert to and from that stored
 /// byte (`0xE8`, `0xE7`, `0xE3`, `0xE2`). SMF 1.0 section 2.1 says "-29
 /// corresponds to 30 drop frame", the 30000/1001 rate.
+///
+/// These are the four values the SMF header allows, which is why the type is the header's own
+/// and not [`tutti_music::SmpteFrameRate`], the frame rates of SMPTE timecode in general
+/// (which `From<FrameRate>` converts to).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum FrameRate {
     /// 24 frames per second (stored as -24).
@@ -218,7 +222,7 @@ impl Division {
     ///
     /// # Errors
     ///
-    /// [`ParseError::ZeroTicksPerBeat`] for the word 0,
+    /// [`ParseError::ZeroTicksPerQuarter`] for the word 0,
     /// [`ParseError::InvalidFrameRate`] for a top bit set over a high byte
     /// that is none of -24, -25, -29 and -30, and
     /// [`ParseError::ZeroTicksPerFrame`] for an SMPTE division of no
@@ -228,7 +232,7 @@ impl Division {
         if word & 0x8000 == 0 {
             return TicksPerQuarter::new(word)
                 .map(Self::Metrical)
-                .ok_or(ParseError::ZeroTicksPerBeat);
+                .ok_or(ParseError::ZeroTicksPerQuarter);
         }
         let fps = FrameRate::new(high).ok_or(ParseError::InvalidFrameRate)?;
         let ticks_per_frame = TicksPerFrame::new(low).ok_or(ParseError::ZeroTicksPerFrame)?;
@@ -270,5 +274,5 @@ pub(crate) enum Source {
     Authored,
     /// A read, with what it changed to make the tracks writable: a read keeps a
     /// file that breaks those rules.
-    Read(Vec<ReadRepair>),
+    Read(Vec<ReadChange>),
 }

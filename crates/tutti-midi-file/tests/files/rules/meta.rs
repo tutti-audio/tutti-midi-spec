@@ -93,8 +93,8 @@ fn a_format_1_file_has_one_sequence_number_in_its_first_track() {
         [changed(
             1,
             0,
-            Lead::SequenceNumber(3),
-            LeadRepair::NotInFirstTrack
+            OpeningMeta::SequenceNumber(3),
+            LeadChange::NotInFirstTrack
         )]
     );
     let kept = read(2, &tracks);
@@ -274,13 +274,23 @@ fn an_smpte_offset_is_at_the_start_of_the_track() {
     assert_eq!(after_a_note.smpte_offset(0), None);
     assert_eq!(
         placed(&after_a_note),
-        [changed(0, 0, Lead::SmpteOffset(at), LeadRepair::Late)]
+        [changed(
+            0,
+            0,
+            OpeningMeta::SmpteOffset(at),
+            LeadChange::Late
+        )]
     );
     let after_a_delta = read(0, &[vec![meta(5, 0x54, &wire)]]);
     assert_eq!(after_a_delta.smpte_offset(0), None);
     assert_eq!(
         placed(&after_a_delta),
-        [changed(0, 5, Lead::SmpteOffset(at), LeadRepair::Late)]
+        [changed(
+            0,
+            5,
+            OpeningMeta::SmpteOffset(at),
+            LeadChange::Late
+        )]
     );
 }
 
@@ -319,8 +329,8 @@ fn a_format_1_smpte_offset_is_the_first_tracks() {
         [changed(
             1,
             0,
-            Lead::SmpteOffset(at),
-            LeadRepair::NotInFirstTrack
+            OpeningMeta::SmpteOffset(at),
+            LeadChange::NotInFirstTrack
         )]
     );
     let second = read(2, &tracks);

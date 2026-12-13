@@ -149,32 +149,32 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
     let defaults = vec![tempo(120.0), signature];
     let both = |track: usize| {
         [
-            ReadRepair::DefaultTempo { track },
-            ReadRepair::DefaultTimeSignature { track },
+            ReadChange::DefaultTempo { track },
+            ReadChange::DefaultTimeSignature { track },
         ]
     };
 
     let zero = read(0, &[note(0)]);
     assert_eq!(head(&zero, 0), defaults);
-    assert_eq!(zero.repairs(), both(0));
+    assert_eq!(zero.read_changes(), both(0));
 
     let one = read(1, &[note(0), note(0)]);
     assert_eq!(head(&one, 0), defaults);
     assert_eq!(one.tracks()[1].events().len(), 1);
-    assert_eq!(one.repairs(), both(0));
+    assert_eq!(one.read_changes(), both(0));
 
     let two = read(2, &[note(0), note(0)]);
     assert_eq!((head(&two, 0), head(&two, 1)), (defaults.clone(), defaults));
-    assert_eq!(two.repairs(), [both(0), both(1)].concat());
+    assert_eq!(two.read_changes(), [both(0), both(1)].concat());
 
     // A format above 2 is read as format 2: each track its own pattern.
     let three = read(3, &[note(0), note(0)]);
-    assert_eq!(three.repairs(), [both(0), both(1)].concat());
+    assert_eq!(three.read_changes(), [both(0), both(1)].concat());
 
     let tempo_only = read(0, &[vec![RawEvent::tempo(0, 1_000_000)]]);
     assert_eq!(
-        tempo_only.repairs(),
-        [ReadRepair::DefaultTimeSignature { track: 0 }]
+        tempo_only.read_changes(),
+        [ReadChange::DefaultTimeSignature { track: 0 }]
     );
     let given = read(
         0,
@@ -183,7 +183,7 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
             RawEvent::time_signature(0, 3, 2),
         ]],
     );
-    assert!(given.repairs().is_empty());
+    assert!(given.read_changes().is_empty());
 }
 
 /// The tracks of a format 0 or 1 file share one timeline, so a tempo or time
@@ -197,8 +197,8 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
     let meter_here = || vec![RawEvent::time_signature(0, 3, 2)];
     let tempo_in_second = read(1, &[note(), tempo_here()]);
     assert_eq!(
-        tempo_in_second.repairs(),
-        [ReadRepair::DefaultTimeSignature { track: 0 }]
+        tempo_in_second.read_changes(),
+        [ReadChange::DefaultTimeSignature { track: 0 }]
     );
     assert!(
         !tempo_in_second.tracks()[0]
@@ -208,8 +208,8 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
     );
     let meter_in_third = read(1, &[note(), note(), meter_here()]);
     assert_eq!(
-        meter_in_third.repairs(),
-        [ReadRepair::DefaultTempo { track: 0 }]
+        meter_in_third.read_changes(),
+        [ReadChange::DefaultTempo { track: 0 }]
     );
     assert!(
         !meter_in_third.tracks()[0]
@@ -221,14 +221,14 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
             ))
     );
     let both = read(0, &[tempo_here().into_iter().chain(meter_here()).collect()]);
-    assert!(both.repairs().is_empty());
+    assert!(both.read_changes().is_empty());
     let pattern = read(2, &[note(), tempo_here()]);
     assert_eq!(
-        pattern.repairs(),
+        pattern.read_changes(),
         [
-            ReadRepair::DefaultTempo { track: 0 },
-            ReadRepair::DefaultTimeSignature { track: 0 },
-            ReadRepair::DefaultTimeSignature { track: 1 },
+            ReadChange::DefaultTempo { track: 0 },
+            ReadChange::DefaultTimeSignature { track: 0 },
+            ReadChange::DefaultTimeSignature { track: 1 },
         ]
     );
 }

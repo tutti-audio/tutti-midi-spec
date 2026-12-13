@@ -18,7 +18,7 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// the track has an end position never before its last event. Build one with
 /// [`Track::new`] and [`note`](Self::note), [`meta`](Self::meta),
 /// [`push`](Self::push), [`named`](Self::named) and
-/// [`ending_at`](Self::ending_at). A track holds its name but not the other
+/// [`with_end`](Self::with_end). A track holds its name but not the other
 /// metadata that opens a track (Sequence Number, SMPTE Offset, copyright
 /// notice); those belong to the file and are set with [`FirstTrack`] or
 /// [`Pattern`]. The writer puts the metadata ahead of every other event at tick
@@ -182,19 +182,19 @@ impl Track {
         Ok(self)
     }
 
-    /// Sets where the track ends (its End of Track event) to `end`; if a later
+    /// Raises where the track ends (its End of Track event) to at least `end`; if a later
     /// event exists the track ends at that event instead.
     ///
     /// ```
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::smf::Track;
     ///
-    /// let track = Track::new().ending_at(Tick::new(1_920));
+    /// let track = Track::new().with_end(Tick::new(1_920));
     /// assert_eq!(track.end(), Tick::new(1_920));
-    /// assert_eq!(track.ending_at(Tick::new(0)).end(), Tick::new(1_920));
+    /// assert_eq!(track.with_end(Tick::new(0)).end(), Tick::new(1_920));
     /// ```
     #[must_use]
-    pub fn ending_at(mut self, end: Tick) -> Self {
+    pub fn with_end(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -290,7 +290,7 @@ impl Track {
     /// assert_eq!(timeline.packets[1].0, Beat::new(2.0));
     /// ```
     pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> Timeline {
-        self.timeline_by(|tick| tick.beats(ticks_per_quarter))
+        self.timeline_by(|tick| tick.to_beats(ticks_per_quarter))
     }
 
     /// The track's events as the packets a clip plays, at the beats `beat_at`

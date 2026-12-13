@@ -13,7 +13,7 @@ use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::{
-    Event, FirstTrack, Format, Lead, LeadRepair, Meta, Pattern, ReadRepair, Smf,
+    Event, FirstTrack, Format, LeadChange, Meta, OpeningMeta, Pattern, ReadChange, Smf,
     SmpteFractionalFrames, SmpteOffset, SysEx, TextKind, Track,
 };
 use tutti_midi1::channel_voice::NoteNumber;
@@ -79,9 +79,9 @@ fn start(data: &[u8]) -> Event {
     Event::SysEx(common::start(data))
 }
 
-/// What a read changed: a `Lead` event of `track` at `at`, and what was done.
-fn changed(track: usize, at: u64, lead: Lead, placement: LeadRepair) -> ReadRepair {
-    ReadRepair::Lead {
+/// What a read changed: a `OpeningMeta` event of `track` at `at`, and what was done.
+fn changed(track: usize, at: u64, lead: OpeningMeta, placement: LeadChange) -> ReadChange {
+    ReadChange::Lead {
         track,
         at: Tick::new(at),
         lead,

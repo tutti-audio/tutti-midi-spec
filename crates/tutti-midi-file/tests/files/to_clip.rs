@@ -16,7 +16,7 @@ use tutti_midi_file::Tick;
 use tutti_midi_file::clip::Clip;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::{
-    DropReason, Event, FirstTrack, Format, Lead, LyricChange, Meta, MicrosPerQuarter,
+    DropReason, Event, FirstTrack, Format, LyricChange, Meta, MicrosPerQuarter, OpeningMeta,
     OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset, TextKind, Track,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};

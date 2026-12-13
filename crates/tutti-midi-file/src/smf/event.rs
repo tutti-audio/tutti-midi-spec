@@ -3,7 +3,7 @@ use tutti_ump::{Message, Ump};
 
 use super::Meta;
 #[cfg(doc)]
-use super::ReadRepair;
+use super::ReadChange;
 #[cfg(doc)]
 use crate::smf::BuildError;
 
@@ -19,7 +19,7 @@ use crate::smf::BuildError;
 /// [`start`](Self::start) return `None` if any byte is 128 or more, and `F0`
 /// and `F7` are not part of the data. A file whose `F0` event holds a byte of
 /// 128 or more is read as an [`Escape`](Self::Escape) of the bytes it transmits
-/// ([`ReadRepair::SysExEscaped`]).
+/// ([`ReadChange::SysExEscaped`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SysEx {

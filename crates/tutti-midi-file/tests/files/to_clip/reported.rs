@@ -101,11 +101,11 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // The report holds the event itself.
     assert_eq!(
         converted.dropped[0].part,
-        smf::Part::Lead(Lead::SequenceNumber(1))
+        smf::Part::Lead(OpeningMeta::SequenceNumber(1))
     );
     assert_eq!(
         converted.dropped[1].part,
-        smf::Part::Lead(Lead::SmpteOffset(offset))
+        smf::Part::Lead(OpeningMeta::SmpteOffset(offset))
     );
     assert_eq!(converted.dropped[11].part, smf::Part::Event(escape));
     assert_eq!(converted.dropped[12].part, smf::Part::Event(whole_note));

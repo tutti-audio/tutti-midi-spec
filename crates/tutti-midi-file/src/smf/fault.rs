@@ -14,7 +14,7 @@ pub enum ParseError {
     VariableLengthQuantity,
     /// The division is zero ticks per quarter note.
     #[error("the division declares zero ticks per quarter note")]
-    ZeroTicksPerBeat,
+    ZeroTicksPerQuarter,
     /// An SMPTE division whose frame rate is none of the four (-24, -25, -29
     /// and -30).
     #[error("the SMPTE division names a frame rate that is none of -24, -25, -29 and -30")]

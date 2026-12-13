@@ -414,7 +414,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             events
                 .into_iter()
                 .collect::<clip::Sequence>()
-                .end_of_clip_at(Tick::new(100)),
+                .with_end_of_clip(Tick::new(100)),
         )
     };
     let interrupted = |events| match build(events) {

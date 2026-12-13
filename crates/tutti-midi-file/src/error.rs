@@ -30,5 +30,5 @@ pub enum ReadError {
 /// would need more than 4 GiB of padding messages (M2-116 section 3.2.2 sets
 /// no such limit).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[error("larger than the writer holds")]
+#[error("a value is too large to write")]
 pub struct TooLargeError;
