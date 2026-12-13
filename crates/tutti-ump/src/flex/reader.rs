@@ -2,10 +2,10 @@
 //! [`TextAssembler`] joins the packets of a text message. The writer is
 //! the rest of [`flex`].
 
+use crate::Form;
 use crate::assembler::{LaneCountError, LanePool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
-use crate::sysex7::Form;
 use crate::unicode::BoundedText;
 use crate::{Message, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -118,9 +118,9 @@ impl<const N: usize> TextAssembler<(), N> {
     /// The buffer length that holds `lanes` open texts of `N` bytes.
     ///
     /// It is on `TextAssembler<(), N>` so that a caller sizing a buffer names no
-    /// buffer type: `TextAssembler::<(), 64>::room_for(lanes)`.
+    /// buffer type: `TextAssembler::<(), 64>::buffer_len(lanes)`.
     #[must_use]
-    pub const fn room_for(lanes: usize) -> usize {
+    pub const fn buffer_len(lanes: usize) -> usize {
         N * lanes
     }
 }
@@ -146,7 +146,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     pub fn push(&mut self, ump: Ump) -> Step<Text<'_>> {
         let Ok(Message::FlexData(group, data)) = ump.decode() else {
             self.pool.interrupt(ump);
-            return Step::Unrelated;
+            return Step::Ignored;
         };
         let Some(Packet {
             address,
@@ -156,7 +156,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         }) = data.text()
         else {
             self.pool.interrupt(ump);
-            return Step::Unrelated;
+            return Step::Ignored;
         };
         let g = group.index();
         let same = |a: flex::Address, k: flex::Status| a == address && k == kind;
@@ -168,7 +168,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             Form::Start => {
                 self.pool.supersede(g);
                 self.start(g, address, kind, &bytes);
-                Step::Held
+                Step::Consumed
             }
             Form::Continue | Form::End => match self.pool.slot(g) {
                 Some(Slot::Assembling(Open {
@@ -182,7 +182,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
                 })) if same(a, k) => {
                     if form == Form::Continue {
                         self.extend(g, lane, len, &bytes, false);
-                        Step::Held
+                        Step::Consumed
                     } else {
                         self.finish(group, lane, len, &bytes)
                     }
@@ -194,18 +194,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
                     if form == Form::End {
                         self.pool.clear(g);
                     }
-                    Step::Held
+                    Step::Consumed
                 }
                 // Another message's packet interrupts the open one, and is itself
                 // a packet of no message the assembler holds.
                 Some(_) => {
                     self.pool.lose(g);
                     self.orphan(g, address, kind, form);
-                    Step::Held
+                    Step::Consumed
                 }
                 None => {
                     self.orphan(g, address, kind, form);
-                    Step::Held
+                    Step::Consumed
                 }
             },
         }
@@ -310,17 +310,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             ..
         })) = self.pool.slot(g)
         else {
-            return Step::Held;
+            return Step::Consumed;
         };
         let Some(tail) = Self::padded(bytes) else {
             self.invalid += Losses::lost(1);
             self.pool.clear(g);
-            return Step::Held;
+            return Step::Consumed;
         };
         let tail = tail.len();
         if !self.extend(g, lane, len, &bytes[..tail], true) {
             self.pool.clear(g);
-            return Step::Held;
+            return Step::Consumed;
         }
         self.pool.clear(g);
         let total = len + tail;
@@ -336,7 +336,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ) -> Step<Text<'_>> {
         let Some(text) = Self::padded(bytes) else {
             self.invalid += Losses::lost(1);
-            return Step::Held;
+            return Step::Consumed;
         };
         let len = text.len();
         self.single[..len].copy_from_slice(text);
@@ -366,7 +366,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             }),
             _ => {
                 self.invalid += Losses::lost(1);
-                Step::Held
+                Step::Consumed
             }
         }
     }

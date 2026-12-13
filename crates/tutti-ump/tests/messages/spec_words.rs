@@ -34,12 +34,12 @@ use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
+use tutti_ump::Form;
 use tutti_ump::Unknown;
 use tutti_ump::channel_voice::{BendValue, ControlValue};
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
 use tutti_ump::stream::Protocol;
-use tutti_ump::sysex7::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump};

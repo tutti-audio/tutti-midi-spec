@@ -12,7 +12,7 @@ use tutti_ump::channel_voice;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 fn words(voice: midi2::ChannelVoice) -> [u32; 4] {
@@ -212,14 +212,14 @@ fn playing_position_is_registered_per_note_controller_0c() {
     assert!(matches!(
         voice,
         midi2::ChannelVoice::RegisteredPerNote {
-            controller: Field::Reserved(controller),
+            controller: MaybeReserved::Reserved(controller),
             ..
         } if controller.get() == 0x0C
     ));
     assert_eq!(
         PlayingPosition::from_voice(&midi2::ChannelVoice::RegisteredPerNote {
             note: NoteNumber::new(60).unwrap(),
-            controller: Field::Value(RegisteredPerNoteController::Pan),
+            controller: MaybeReserved::Value(RegisteredPerNoteController::Pan),
             value: ControlValue::new(0),
         }),
         None

@@ -14,11 +14,11 @@ use crate::stream::{BlockDiscovery, BlockNameChunk, Chunk, EndpointDiscovery, St
 use crate::sysex7;
 use crate::sysex8;
 
+use crate::Form;
 use crate::discovery::Protocols;
 use crate::midi2::{Attribute, RegisteredPerNoteController};
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::stream::Protocol;
-use crate::sysex7::Form;
 use crate::utility::{DeltaClockstamp, Jr, Utility};
 use crate::{Address, Message, MidiGroup, Ump};
 use core::num::NonZeroU16;
@@ -33,7 +33,7 @@ impl From<Stream> for Ump {
 
 /// Encodes a message as its packet.
 ///
-/// Reserved bits are written as zero, and a [`reserved::Field::Reserved`](crate::reserved::Field::Reserved)
+/// Reserved bits are written as zero, and a [`reserved::MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved)
 /// value is written back as it was read, so `Ump::from(ump.decode().unwrap()) == ump` for any packet that
 /// decodes and whose reserved bits are zero.
 ///
@@ -319,11 +319,11 @@ fn flex_head(g: MidiGroup, f: Form, address: flex::Address, bank: u32, status: u
     head(0xD, g) | (f.bits() << 22) | (addr << 20) | (channel << 16) | (bank << 8) | status
 }
 
-fn letter(l: Option<Field<Letter>>) -> u32 {
+fn letter(l: Option<MaybeReserved<Letter>>) -> u32 {
     l.map_or(0, |l| u32::from(l.raw(u8::from)) & 0xf)
 }
 
-fn accidental(a: Field<Accidental>) -> u32 {
+fn accidental(a: MaybeReserved<Accidental>) -> u32 {
     u32::from(a.raw(u8::from)) & 0xf
 }
 

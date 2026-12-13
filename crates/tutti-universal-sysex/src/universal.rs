@@ -244,7 +244,7 @@ pub struct BadChecksum {
 /// bytes, is a cause here, and the message is not delivered: its SysEx bytes are still the
 /// `tutti_ump::sysex7::Message` the caller read it from, so a forwarder passes them on unchanged. Where a
 /// specification reserves a value of a field in a message a receiver is to keep, the field is a
-/// [`Field`](tutti_ump::reserved::Field) that holds it as [`Reserved`](tutti_ump::reserved::Reserved) instead.
+/// [`MaybeReserved`](tutti_ump::reserved::MaybeReserved) that holds it as [`Reserved`](tutti_ump::reserved::Reserved) instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Malformation {

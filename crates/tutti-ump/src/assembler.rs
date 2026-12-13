@@ -19,11 +19,11 @@ use tutti_units::Losses;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step<T> {
     /// The packet is not part of any message this assembler reads; handle it yourself.
-    Unrelated,
+    Ignored,
     /// The packet was consumed, but no message is complete yet: it is the start or middle
     /// of a message, part of one being discarded (and counted), or not a well-formed
     /// packet.
-    Held,
+    Consumed,
     /// A message completed.
     Complete(T),
 }

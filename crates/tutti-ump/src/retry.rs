@@ -22,16 +22,16 @@ use crate::Instant;
 /// use tutti_ump::Instant;
 /// use tutti_ump::retry::Schedule;
 ///
-/// let mut schedule = Schedule::first(
+/// let mut schedule = Schedule::new(
 ///     Instant::from_micros(0),
 ///     Duration::from_millis(100),
 ///     NonZeroU8::new(2).unwrap(),
 /// );
-/// assert!(!schedule.due(Instant::from_micros(50_000)));
-/// assert!(schedule.due(Instant::from_micros(100_000)));
-/// assert!(!schedule.spent());
+/// assert!(!schedule.is_due(Instant::from_micros(50_000)));
+/// assert!(schedule.is_due(Instant::from_micros(100_000)));
+/// assert!(!schedule.is_exhausted());
 /// schedule.resend(Instant::from_micros(100_000));
-/// assert!(schedule.spent());
+/// assert!(schedule.is_exhausted());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Schedule {
@@ -46,7 +46,7 @@ impl Schedule {
     /// `timeout` for a reply, and is sent at most `attempts` times in all, the first
     /// included.
     #[must_use]
-    pub fn first(now: Instant, timeout: Duration, attempts: NonZeroU8) -> Self {
+    pub fn new(now: Instant, timeout: Duration, attempts: NonZeroU8) -> Self {
         Self {
             timeout,
             attempts,
@@ -57,7 +57,7 @@ impl Schedule {
 
     /// Returns `true` if the wait for the last send's reply is over at `now`.
     #[must_use]
-    pub fn due(self, now: Instant) -> bool {
+    pub fn is_due(self, now: Instant) -> bool {
         self.wait.is_some_and(|at| now >= at)
     }
 
@@ -70,7 +70,7 @@ impl Schedule {
 
     /// Returns `true` if every attempt has been made.
     #[must_use]
-    pub const fn spent(self) -> bool {
+    pub const fn is_exhausted(self) -> bool {
         self.sent >= self.attempts.get()
     }
 

@@ -5,13 +5,13 @@
 //! the Flex text format, so each property is checked for both.
 
 use core::str::FromStr;
+use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Data, Lyric, Packet, PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody,
     SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
-use tutti_ump::sysex7::Form;
 use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_units::Losses;

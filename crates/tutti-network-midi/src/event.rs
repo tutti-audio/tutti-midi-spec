@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 
 use tutti_ump::Ump;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 
 use crate::{ByeReason, CommandCode, EndpointIdentity, NakReason, NonceError, SequenceNumber};
@@ -94,7 +94,7 @@ pub enum Event {
         /// Which end ended it.
         ended_by: EndedBy,
         /// Why the Session ended, as the peer or this endpoint stated it.
-        reason: Field<ByeReason>,
+        reason: MaybeReserved<ByeReason>,
     },
     /// The Host could not issue a nonce to an Invitation that needs one, and
     /// refused the Invitation.
@@ -116,9 +116,9 @@ pub enum Event {
         /// The peer's address.
         peer: SocketAddr,
         /// The reason the peer gave for refusing the command.
-        reason: Field<NakReason>,
+        reason: MaybeReserved<NakReason>,
         /// The Command Code of the command that was refused.
-        refused: Field<CommandCode>,
+        refused: MaybeReserved<CommandCode>,
     },
 }
 

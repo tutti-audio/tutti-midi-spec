@@ -11,7 +11,7 @@ use crate::stream::BlockName;
 use crate::sysex8;
 
 use crate::MidiGroup;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 
 /// The message in which an Endpoint describes one Function Block: its number, direction,
@@ -25,22 +25,22 @@ pub struct Info {
     /// Whether the block is active.
     pub active: bool,
     /// Which block.
-    pub id: Field<Id>,
+    pub id: MaybeReserved<Id>,
     /// Its direction.
-    pub direction: Field<Direction>,
+    pub direction: MaybeReserved<Direction>,
     /// A hint to a user interface about whether the block mainly sends or receives.
     pub ui_hint: UiHint,
     /// `None` if the block is not a MIDI 1.0 port; otherwise the port's bandwidth limit (`0x03` is
     /// reserved and kept as read).
-    pub midi1: Option<Field<Midi1Bandwidth>>,
+    pub midi1: Option<MaybeReserved<Midi1Bandwidth>>,
     /// The first Group it spans.
-    pub first_group: Field<MidiGroup>,
+    pub first_group: MaybeReserved<MidiGroup>,
     /// How many Groups it spans.
-    pub groups_spanned: Field<GroupSpan>,
+    pub groups_spanned: MaybeReserved<GroupSpan>,
     /// The MIDI-CI message version: `None` is `0`, no MIDI-CI; a value above
     /// `0x1F` is reserved, as read. A reserved `0` writes as `0` and so reads
     /// back as `None`.
-    pub midi_ci_version: Option<Field<CiVersion>>,
+    pub midi_ci_version: Option<MaybeReserved<CiVersion>>,
     /// Simultaneous SysEx 8 streams supported.
     pub max_sysex8_streams: sysex8::MaxStreams,
 }
@@ -390,10 +390,10 @@ impl Block {
 }
 
 /// The value of a field, or `error` of its reserved raw.
-fn value<T: Copy>(field: Field<T>, error: fn(Reserved) -> Error) -> Result<T, Error> {
+fn value<T: Copy>(field: MaybeReserved<T>, error: fn(Reserved) -> Error) -> Result<T, Error> {
     match field {
-        Field::Value(value) => Ok(value),
-        Field::Reserved(reserved) => Err(error(reserved)),
+        MaybeReserved::Value(value) => Ok(value),
+        MaybeReserved::Reserved(reserved) => Err(error(reserved)),
     }
 }
 
@@ -402,13 +402,13 @@ impl From<(Id, &Block)> for Info {
     fn from((id, block): (Id, &Block)) -> Self {
         Self {
             active: block.active,
-            id: Field::Value(id),
-            direction: Field::Value(block.direction),
+            id: MaybeReserved::Value(id),
+            direction: MaybeReserved::Value(block.direction),
             ui_hint: block.ui_hint,
-            midi1: block.midi1.map(Field::Value),
-            first_group: Field::Value(block.groups.first),
-            groups_spanned: Field::Value(block.groups.span),
-            midi_ci_version: block.midi_ci.map(Field::Value),
+            midi1: block.midi1.map(MaybeReserved::Value),
+            first_group: MaybeReserved::Value(block.groups.first),
+            groups_spanned: MaybeReserved::Value(block.groups.span),
+            midi_ci_version: block.midi_ci.map(MaybeReserved::Value),
             max_sysex8_streams: block.max_sysex8_streams,
         }
     }

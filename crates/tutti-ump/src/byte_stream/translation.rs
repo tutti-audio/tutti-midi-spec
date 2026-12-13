@@ -63,7 +63,7 @@ pub enum NoMidi1FormError {
 /// a Registered or Assignable Controller with its value. Use a
 /// [`Translator`](crate::byte_stream::Translator), which watches the sequence. A MIDI 2.0
 /// receiver ignores a Control Change with these indexes (M2-104 section 7.4.6; see
-/// [`receivers_ignore`]), and Appendix D.3.3 says they do not translate alone.
+/// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone.
 ///
 /// Each variant holds the controller number that was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -120,14 +120,14 @@ impl IgnoredInMidi2Error {
 ///
 /// ```
 /// use tutti_ump::midi1::controller::ControllerNumber;
-/// use tutti_ump::byte_stream::receivers_ignore;
+/// use tutti_ump::byte_stream::is_ignored_by_midi2_receivers;
 ///
-/// assert!(receivers_ignore(ControllerNumber::BANK_SELECT));
-/// assert!(receivers_ignore(ControllerNumber::RPN_MSB));
-/// assert!(!receivers_ignore(ControllerNumber::VOLUME));
+/// assert!(is_ignored_by_midi2_receivers(ControllerNumber::BANK_SELECT));
+/// assert!(is_ignored_by_midi2_receivers(ControllerNumber::RPN_MSB));
+/// assert!(!is_ignored_by_midi2_receivers(ControllerNumber::VOLUME));
 /// ```
 #[must_use]
-pub const fn receivers_ignore(controller: ControllerNumber) -> bool {
+pub const fn is_ignored_by_midi2_receivers(controller: ControllerNumber) -> bool {
     IgnoredInMidi2Error::from_controller(controller).is_some()
 }
 
@@ -148,7 +148,7 @@ pub enum ExtremeValues {
     /// become the maximum. A Note On velocity is the one exception, in every mode: it
     /// never becomes 0 (D.2.1).
     #[default]
-    Scaled,
+    DefaultTranslation,
     /// Never produces the minimum or maximum unless the MIDI 2.0 value was exactly that: a
     /// value above its minimum becomes at least 1, and one below its maximum becomes at
     /// most the maximum less 1. It covers every value scaled from a minimum through a
@@ -157,9 +157,9 @@ pub enum ExtremeValues {
     ///
     /// It does not apply to the Registered Controllers that M2-115 section 4.1
     /// zero-extends (indices 0 to 31): they are fixed-point numbers or pairs of fields with
-    /// no special extreme, and they convert as in [`Scaled`](Self::Scaled). M2-104 D.1.5
+    /// no special extreme, and they convert as in [`DefaultTranslation`](Self::DefaultTranslation). M2-104 D.1.5
     /// says "some properties" and names none.
-    Avoided,
+    AvoidExtremes,
 }
 
 impl ExtremeValues {
@@ -168,8 +168,8 @@ impl ExtremeValues {
     #[must_use]
     fn seven(self, downscaled: U7, source: u32, source_bits: u32) -> U7 {
         match self {
-            Self::Scaled => downscaled,
-            Self::Avoided => {
+            Self::DefaultTranslation => downscaled,
+            Self::AvoidExtremes => {
                 U7::masked(avoid(u32::from(downscaled.get()), source, source_bits, 7) as u8)
             }
         }
@@ -190,7 +190,7 @@ impl ExtremeValues {
     /// use tutti_ump::midi1::U7;
     ///
     /// // Index 0 (pitch bend sensitivity) is zero-extended: 12 semitones is 12 << 25.
-    /// let data = ExtremeValues::Scaled.registered(U7::MIN, ControlValue::new(12 << 25));
+    /// let data = ExtremeValues::DefaultTranslation.registered(U7::MIN, ControlValue::new(12 << 25));
     /// assert_eq!(data.msb().get(), 12);
     /// assert_eq!(data.lsb().get(), 0);
     /// ```
@@ -218,8 +218,8 @@ impl ExtremeValues {
     /// use tutti_ump::channel_voice::ControlValue;
     ///
     /// // 1 is just above the minimum: it scales to 0, or is kept off 0 when avoiding extremes.
-    /// assert_eq!(ExtremeValues::Scaled.assignable(ControlValue::new(1)).get(), 0);
-    /// assert_eq!(ExtremeValues::Avoided.assignable(ControlValue::new(1)).get(), 1);
+    /// assert_eq!(ExtremeValues::DefaultTranslation.assignable(ControlValue::new(1)).get(), 0);
+    /// assert_eq!(ExtremeValues::AvoidExtremes.assignable(ControlValue::new(1)).get(), 1);
     /// ```
     #[inline]
     #[must_use]
@@ -232,8 +232,10 @@ impl ExtremeValues {
     #[must_use]
     fn fourteen(self, downscaled: U14, source: u32) -> U14 {
         match self {
-            Self::Scaled => downscaled,
-            Self::Avoided => U14::masked(avoid(u32::from(downscaled.get()), source, 32, 14) as u16),
+            Self::DefaultTranslation => downscaled,
+            Self::AvoidExtremes => {
+                U14::masked(avoid(u32::from(downscaled.get()), source, 32, 14) as u16)
+            }
         }
     }
 
@@ -359,7 +361,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// # Errors
 ///
 /// Returns [`IgnoredInMidi2Error`] for a Control Change that a MIDI 2.0 receiver ignores
-/// ([`receivers_ignore`]: Bank Select, Data Entry, the RPN and NRPN selects). A run of them
+/// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A run of them
 /// is a Program Change bank or a Registered or Assignable Controller, which only a
 /// [`Translator`](crate::byte_stream::Translator) builds (M2-104 D.3.3).
 ///
@@ -517,7 +519,7 @@ impl Message {
     ///
     /// It keeps no state, so it fits an output that speaks MIDI 1.0 and nothing else.
     /// `extremes` is how a value that converts to the smallest or largest MIDI 1.0 value is
-    /// written (D.1.5); [`ExtremeValues::Scaled`] is the Default Translation (M2-115
+    /// written (D.1.5); [`ExtremeValues::DefaultTranslation`] is the Default Translation (M2-115
     /// section 3.4).
     ///
     /// - A MIDI 1.0 channel voice or System message is its own bytes.
@@ -559,7 +561,7 @@ impl Message {
     /// let bank = Bank { msb: U7::new(3).unwrap(), lsb: U7::new(4).unwrap() };
     /// let program = tutti_ump::midi2::ChannelVoice::ProgramChange { program: U7::new(9).unwrap(), bank: Some(bank) };
     /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, program)
-    ///     .to_midi1(ExtremeValues::Scaled)
+    ///     .to_midi1(ExtremeValues::DefaultTranslation)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();
@@ -582,7 +584,7 @@ impl Message {
     ///     value: ControlValue::new(12 << 25),
     /// };
     /// let sent: Vec<Vec<u8>> = Message::Midi2ChannelVoice(to, bend_range)
-    ///     .to_midi1(ExtremeValues::Scaled)
+    ///     .to_midi1(ExtremeValues::DefaultTranslation)
     ///     .unwrap()
     ///     .map(|bytes| bytes.as_slice().to_vec())
     ///     .collect();

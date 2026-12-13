@@ -4,7 +4,7 @@
 //!
 //! `F0 7F <phone ID> 0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes> F7` (section 2.1).
 //! The device class is one of [`DeviceClass`] (section 2.2: the codes `0`, `6` to `126` are
-//! reserved and kept as a [`Field`]'s reserved value) or a manufacturer's class: code `1`, then
+//! reserved and kept as a [`MaybeReserved`]'s reserved value) or a manufacturer's class: code `1`, then
 //! the manufacturer's SysEx id and its own class byte, which this crate reads in that order
 //! before the device index. The index is `0` to `126` or `127` for every instance of the class
 //! (section 2.3). The command is one of [`PhoneCommand`] (section 2.4); a reserved command code
@@ -16,7 +16,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
@@ -65,7 +65,7 @@ pub enum DeviceClass {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PhoneClass {
     /// A standard class, or a reserved code kept as read.
-    Standard(Field<DeviceClass>),
+    Standard(MaybeReserved<DeviceClass>),
     /// Code `1`: a manufacturer's class, by the manufacturer's SysEx id and its own class byte.
     Manufacturer {
         /// The manufacturer.
@@ -256,7 +256,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MobilePhoneControl>> {
                     class: c.u7()?,
                 }
             } else {
-                PhoneClass::Standard(Field::from_raw(class.get()))
+                PhoneClass::Standard(MaybeReserved::from_raw(class.get()))
             };
             let index = c.u7()?;
             Some(MobilePhoneControl {

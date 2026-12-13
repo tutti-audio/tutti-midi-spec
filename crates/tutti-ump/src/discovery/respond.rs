@@ -3,7 +3,7 @@
 
 use super::replies::{Plan, Replies};
 use crate::discovery::Endpoint;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::{
     BlockDiscovery, BlockFilter, BlockSelect, DiscoveryFilter, EndpointDiscovery, Stream,
@@ -143,14 +143,14 @@ impl Endpoint {
                 )))
             }
             Stream::FunctionBlockDiscovery(BlockDiscovery {
-                block: Field::Value(select),
+                block: MaybeReserved::Value(select),
                 filter,
             }) => {
                 let plan = Plan::NONE.blocks(select, filter, self.count);
                 Some(Response::Discovery(Replies::new(self, plan)))
             }
             Stream::FunctionBlockDiscovery(BlockDiscovery {
-                block: Field::Reserved(_),
+                block: MaybeReserved::Reserved(_),
                 ..
             }) => Some(Response::Discovery(Replies::empty())),
             Stream::StreamConfigurationRequest(requested) => {
@@ -209,7 +209,7 @@ impl Endpoint {
 
     /// Takes the parts of `asked` the Capabilities allow.
     fn configure(&mut self, requested: stream::Configuration) -> Notification {
-        if let Field::Value(protocol) = requested.protocol
+        if let MaybeReserved::Value(protocol) = requested.protocol
             && self.capabilities.protocols().contains(protocol)
         {
             self.protocol = protocol;

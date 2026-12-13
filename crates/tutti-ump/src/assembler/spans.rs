@@ -29,8 +29,8 @@ use crate::mixed_data_set::{Packet, Payload};
 use crate::stream::{BlockNameChunk, Chunk, Stream};
 use crate::sysex8;
 
-use crate::reserved::Field;
-use crate::sysex7::Form;
+use crate::Form;
+use crate::reserved::MaybeReserved;
 use crate::{Message, MessageType, MidiGroup, Ump};
 
 /// Which message of several packets a packet belongs to.
@@ -41,7 +41,7 @@ enum Run {
     Text(MidiGroup, flex::Address, flex::Status),
     EndpointName,
     ProductInstanceId,
-    BlockName(Field<function_block::Id>),
+    BlockName(MaybeReserved<function_block::Id>),
 }
 
 /// A packet's place in what it is part of.
@@ -105,7 +105,7 @@ fn part(ump: Ump) -> Part {
 /// ```
 /// use tutti_ump::{Message, MidiGroup, Ump};
 /// use tutti_ump::assembler::message_len;
-/// use tutti_ump::sysex7::Form;
+/// use tutti_ump::Form;
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))
@@ -248,7 +248,7 @@ impl Run {
 /// ```
 /// use tutti_ump::{Message, MidiGroup, Ump};
 /// use tutti_ump::assembler::messages;
-/// use tutti_ump::sysex7::Form;
+/// use tutti_ump::Form;
 ///
 /// let packet = |status, data: &[u8]| {
 ///     Ump::from(Message::SysEx7(MidiGroup::MIN, tutti_ump::sysex7::Packet::new(status, data).unwrap()))

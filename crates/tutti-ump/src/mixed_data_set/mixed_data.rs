@@ -175,7 +175,7 @@ struct Skip {
 ///
 /// A consumer feeds every UMP of its stream to [`push`](Self::push). The
 /// assembler reads the Mixed Data Set UMPs of message type `0x5` and
-/// answers [`Step::Unrelated`] to the rest (a System Exclusive 8
+/// answers [`Step::Ignored`] to the rest (a System Exclusive 8
 /// packet included). A completed set borrows the assembler until the next
 /// `push`.
 ///
@@ -270,7 +270,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// The buffer length that holds `lanes` open sets of `max_payload` bytes.
     #[must_use]
-    pub const fn room_for(max_payload: usize, lanes: usize) -> usize {
+    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
         max_payload * lanes
     }
 
@@ -299,7 +299,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             Ok(Message::MixedData(group, Packet::Payload(Payload { mds_id, bytes }))) => {
                 self.payload(group, mds_id, &bytes)
             }
-            _ => Step::Unrelated,
+            _ => Step::Ignored,
         }
     }
 
@@ -341,16 +341,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             } else if h.chunk.is_some() {
                 self.pool.count_drop();
             }
-            return Step::Held;
+            return Step::Consumed;
         };
         let Some(Entry { run, .. }) = self.pool.slot(i) else {
-            return Step::Held;
+            return Step::Consumed;
         };
         match run {
             Slot::Discarding(_) if first => self.begin(i, group, &h),
             Slot::Discarding(_) => {
                 self.discard(i, group, &h, false);
-                Step::Held
+                Step::Consumed
             }
             Slot::Assembling(_) if first => {
                 self.pool.count_drop();
@@ -368,7 +368,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     Some(n) if !past_end => self.accept(i, group, &h, open, n),
                     _ => {
                         self.discard(i, group, &h, true);
-                        Step::Held
+                        Step::Consumed
                     }
                 }
             }
@@ -406,7 +406,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         if open.umps == 0 && open.ends {
             return self.deliver(i);
         }
-        Step::Held
+        Step::Consumed
     }
 
     fn payload(
@@ -429,15 +429,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     }),
                 );
             }
-            return Step::Held;
+            return Step::Consumed;
         };
         let Some(Entry { run, .. }) = self.pool.slot(i) else {
-            return Step::Held;
+            return Step::Consumed;
         };
         match run {
             Slot::Discarding(Skip { skip, ends }) => {
                 self.skip(i, group, mds_id, skip.saturating_sub(1), ends);
-                Step::Held
+                Step::Consumed
             }
             Slot::Assembling(mut open) => {
                 let take = usize::from(open.data_left).min(PAYLOAD_BYTES);
@@ -446,7 +446,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     self.pool.count_drop();
                     let skip = open.umps.saturating_sub(1);
                     self.skip(i, group, mds_id, skip, open.ends && open.umps != 0);
-                    return Step::Held;
+                    return Step::Consumed;
                 }
                 let len = open.len;
                 self.pool.lane_mut(i)[len..len + take].copy_from_slice(&bytes[..take]);
@@ -457,7 +457,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 if open.umps == 0 && open.ends {
                     return self.deliver(i);
                 }
-                Step::Held
+                Step::Consumed
             }
         }
     }
@@ -470,7 +470,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             run: Slot::Assembling(open),
         }) = self.pool.take(i)
         else {
-            return Step::Held;
+            return Step::Consumed;
         };
         let data = &self.pool.lane(i)[..open.len];
         Step::Complete(MixedDataSet {

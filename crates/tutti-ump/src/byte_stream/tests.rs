@@ -1,10 +1,10 @@
 use super::*;
+use crate::Form;
 use crate::Ump;
 use crate::channel_voice::Bank;
 use crate::channel_voice::ControlValue;
 use crate::midi2;
 use crate::sysex7;
-use crate::sysex7::Form;
 use crate::{Address, Message, MidiGroup};
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};
@@ -157,7 +157,7 @@ fn a_framed_packet_parses_back_to_itself() {
 
 fn midi1_bytes(first: u32) -> Option<Vec<u8>> {
     let message = Ump::masked([first, 0, 0, 0]).decode().ok()?;
-    let mut sent = message.to_midi1(ExtremeValues::Scaled).ok()?;
+    let mut sent = message.to_midi1(ExtremeValues::DefaultTranslation).ok()?;
     sent.next().map(|b| b.as_slice().to_vec())
 }
 
@@ -216,7 +216,7 @@ fn a_registered_controller_is_four_control_changes_of_three_bytes() {
         },
     );
     let sent: Vec<usize> = rpn
-        .to_midi1(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::DefaultTranslation)
         .unwrap()
         .map(|b| b.as_slice().len())
         .collect();

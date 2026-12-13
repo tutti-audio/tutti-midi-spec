@@ -50,7 +50,7 @@ fn nrpn(address: Address, bank: u8, index: u8, value: u32) -> Message {
 /// Spec: m2-104/6.2#4
 #[test]
 fn a_registered_controller_is_four_control_changes() {
-    let n = ExtremeValues::Scaled;
+    let n = ExtremeValues::DefaultTranslation;
     // RPN 0/0 is zero-extended: 14-bit 0x1234 (MSB 0x24, LSB 0x34) in the top bits.
     assert_eq!(
         bytes_of(n, rpn(A, 0, 0, 0x1234 << 18)),
@@ -66,7 +66,7 @@ fn a_registered_controller_is_four_control_changes() {
 /// **D.2.3: an Assignable Controller selects with CC 99 and CC 98.**
 #[test]
 fn an_assignable_controller_selects_with_nrpn_controllers() {
-    let n = ExtremeValues::Scaled;
+    let n = ExtremeValues::DefaultTranslation;
     let out = bytes_of(
         n,
         nrpn(
@@ -97,7 +97,7 @@ fn an_assignable_controller_selects_with_nrpn_controllers() {
 /// another one, for the other kind and on any channel or group.
 #[test]
 fn every_controller_is_the_full_sequence_of_four() {
-    let n = ExtremeValues::Scaled;
+    let n = ExtremeValues::DefaultTranslation;
     let again = [
         vec![0xB0, 101, 0],
         vec![0xB0, 100, 0],
@@ -166,7 +166,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
         ]
     };
     for moved in [ControllerNumber::RPN_LSB, ControllerNumber::RESET_ALL] {
-        let n = ExtremeValues::Scaled;
+        let n = ExtremeValues::DefaultTranslation;
         bytes_of(n, rpn(A, 0, 0, 0));
         bytes_of(
             n,
@@ -192,7 +192,7 @@ fn a_passing_select_or_reset_leaves_the_sequence_whole() {
 fn rpn_0_to_31_translates_with_rounding() {
     for (bank, index) in [(0, 7), (0, 31), (1, 0), (1, 31), (127, 7)] {
         let data = |value| {
-            let n = ExtremeValues::Scaled;
+            let n = ExtremeValues::DefaultTranslation;
             let out = bytes_of(n, rpn(A, bank, index, value));
             (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
         };
@@ -210,7 +210,7 @@ fn rpn_0_to_31_translates_with_rounding() {
 #[test]
 fn other_controllers_translate_by_shift() {
     let data = |message: Message| {
-        let n = ExtremeValues::Scaled;
+        let n = ExtremeValues::DefaultTranslation;
         let out = bytes_of(n, message);
         (u16::from(out[2][2]) << 7) | u16::from(out[3][2])
     };
@@ -244,7 +244,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
             },
         )
     };
-    let n = ExtremeValues::Scaled;
+    let n = ExtremeValues::DefaultTranslation;
     assert_eq!(
         bytes_of(n, pc(5, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 5]]
@@ -265,7 +265,7 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
 /// stateless messages pass as `midi1()` sends them.
 #[test]
 fn a_quiet_note_on_is_velocity_1() {
-    let n = ExtremeValues::Scaled;
+    let n = ExtremeValues::DefaultTranslation;
     let on = Message::Midi2ChannelVoice(
         A,
         midi2::ChannelVoice::NoteOn {
@@ -299,11 +299,11 @@ fn relative_controllers_have_no_midi_1_form() {
     );
     for message in [registered, assignable] {
         assert!(matches!(
-            message.to_midi1(ExtremeValues::Scaled),
+            message.to_midi1(ExtremeValues::DefaultTranslation),
             Err(NoMidi1FormError::Relative)
         ));
         assert!(matches!(
-            message.to_midi1(ExtremeValues::Avoided),
+            message.to_midi1(ExtremeValues::AvoidExtremes),
             Err(NoMidi1FormError::Relative)
         ));
     }
@@ -315,7 +315,10 @@ fn relative_controllers_have_no_midi_1_form() {
 #[test]
 fn a_controller_is_never_refused() {
     for message in [rpn(A, 0, 0, 0), nrpn(A, 0, 0, 0)] {
-        for mode in [ExtremeValues::Scaled, ExtremeValues::Avoided] {
+        for mode in [
+            ExtremeValues::DefaultTranslation,
+            ExtremeValues::AvoidExtremes,
+        ] {
             assert_eq!(bytes_of(mode, message).len(), 4);
         }
     }
@@ -345,7 +348,10 @@ fn the_round_trip_returns_the_controller_sequence() {
             let mut back = Vec::new();
             for ump in sent {
                 if let Some(u) = t.push(ump) {
-                    back.extend(bytes_of(ExtremeValues::Scaled, u.decode().unwrap()));
+                    back.extend(bytes_of(
+                        ExtremeValues::DefaultTranslation,
+                        u.decode().unwrap(),
+                    ));
                 }
             }
             let want: Vec<Vec<u8>> = [
@@ -402,8 +408,8 @@ fn note(on: bool, velocity: u16) -> Message {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
-    let default = ExtremeValues::Scaled;
-    let avoided = ExtremeValues::Avoided;
+    let default = ExtremeValues::DefaultTranslation;
+    let avoided = ExtremeValues::AvoidExtremes;
     for (value, scaled, kept) in [
         (0x0000_0000, 0, 0),
         (0x0000_0001, 0, 1),
@@ -433,7 +439,7 @@ fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn avoided_extremes_cover_velocity_bend_pressure_and_controller_data() {
-    let n = ExtremeValues::Avoided;
+    let n = ExtremeValues::AvoidExtremes;
     assert_eq!(bytes_of(n, note(false, 0x0001)), [vec![0x80, 60, 1]]);
     assert_eq!(bytes_of(n, note(false, 0x0000)), [vec![0x80, 60, 0]]);
     assert_eq!(bytes_of(n, note(true, 0xFFFE)), [vec![0x90, 60, 126]]);
@@ -475,12 +481,12 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
             vec![0xB0, 38, lsb],
         ];
         assert_eq!(
-            bytes_of(ExtremeValues::Avoided, rpn(A, 0, 0, value)),
+            bytes_of(ExtremeValues::AvoidExtremes, rpn(A, 0, 0, value)),
             want,
             "{value:#x}"
         );
         assert_eq!(
-            bytes_of(ExtremeValues::Scaled, rpn(A, 0, 0, value)),
+            bytes_of(ExtremeValues::DefaultTranslation, rpn(A, 0, 0, value)),
             want,
             "{value:#x}"
         );
@@ -491,7 +497,7 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
 /// Changes of three bytes, is four messages of twelve bytes in all.
 #[test]
 fn a_controllers_sequence_is_the_longest() {
-    let sent = bytes_of(ExtremeValues::Scaled, rpn(A, 0, 0, 12 << 25));
+    let sent = bytes_of(ExtremeValues::DefaultTranslation, rpn(A, 0, 0, 12 << 25));
     assert_eq!(sent.len(), 4);
     let bytes: usize = sent.iter().map(Vec::len).sum();
     assert_eq!(bytes, 12);
@@ -503,7 +509,7 @@ fn a_controllers_sequence_is_the_longest() {
 #[test]
 fn message_to_midi1_is_the_default_translation() {
     let sent: Vec<Vec<u8>> = rpn(A, 0, 0, 12 << 25)
-        .to_midi1(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::DefaultTranslation)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect();

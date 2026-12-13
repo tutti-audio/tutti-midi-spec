@@ -84,7 +84,7 @@ proptest! {
     #[test]
     fn to_midi1_sends_at_most_four_messages_of_twelve_bytes(ump in packet()) {
         let Ok(message) = ump.decode() else { return Ok(()); };
-        let Ok(sent) = message.to_midi1(ExtremeValues::Scaled) else { return Ok(()); };
+        let Ok(sent) = message.to_midi1(ExtremeValues::DefaultTranslation) else { return Ok(()); };
         let (mut messages, mut bytes) = (0, 0);
         for sent in sent {
             messages += 1;

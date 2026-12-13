@@ -4,9 +4,9 @@
 //! spec's fields as well as against the writer.
 
 use tutti_midi1::MidiChannel;
+use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::sysex7;
-use tutti_ump::sysex7::Form;
 use tutti_ump::sysex8;
 use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -247,7 +247,7 @@ fn other_messages_inside_a_message_end_nothing() {
     for ump in [pkt(START, 0, &[1]), note, sx7, mds, pkt(END, 0, &[2])] {
         match a.push(ump) {
             Step::Complete(m) => done.push(m.payload.to_vec()),
-            Step::Unrelated | Step::Held => {}
+            Step::Ignored | Step::Consumed => {}
         }
     }
     assert_eq!(done, [vec![1, 2]]);
@@ -380,12 +380,12 @@ fn reset_drops_open_messages() {
 #[test]
 fn only_sysex8_packets_are_taken() {
     let mut a = assembler(1);
-    assert_eq!(a.push(Ump::masked([0x0000_0000; 4])), Step::Unrelated);
+    assert_eq!(a.push(Ump::masked([0x0000_0000; 4])), Step::Ignored);
     assert_eq!(
         a.push(Ump::masked([0x5081_0010, 1, 0x0041_0000, 0])),
-        Step::Unrelated
+        Step::Ignored
     );
-    assert_eq!(a.push(pkt(START, 0, &[1])), Step::Held);
+    assert_eq!(a.push(pkt(START, 0, &[1])), Step::Consumed);
     // Round trips through `Message` agree with the raw builder.
     let Ok(Message::SysEx8(_, p)) = pkt(START, 0, &[1]).decode() else {
         unreachable!()

@@ -8,7 +8,7 @@ use crate::stream::BlockNameChunk;
 use tutti_units::Losses;
 
 use super::{Capabilities, Endpoint};
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::{Message, Ump};
 use crate::{
@@ -151,7 +151,7 @@ impl discovery::Reader {
                     set(&mut self.instance_id, id);
                 }
                 Some(stream::Text::BlockName {
-                    block: Field::Value(id),
+                    block: MaybeReserved::Value(id),
                     name,
                 }) => self.hear_name(id, name),
                 _ => {}
@@ -168,7 +168,7 @@ impl discovery::Reader {
     }
 
     fn hear_info(&mut self, info: EndpointInfo) {
-        let Field::Value(count) = info.function_blocks else {
+        let MaybeReserved::Value(count) = info.function_blocks else {
             self.refused += Losses::lost(1);
             return;
         };
@@ -289,8 +289,10 @@ impl discovery::Reader {
             .ok_or(NotComplete::MissingConfiguration)?;
         let protocols = info.protocols.ok_or(NotComplete::NoProtocol)?;
         let protocol = match configuration.protocol {
-            Field::Value(protocol) => protocol,
-            Field::Reserved(reserved) => return Err(NotComplete::ReservedProtocol(reserved)),
+            MaybeReserved::Value(protocol) => protocol,
+            MaybeReserved::Reserved(reserved) => {
+                return Err(NotComplete::ReservedProtocol(reserved));
+            }
         };
         let capabilities = Capabilities::builder(protocols)
             .receive_jr_timestamps(info.rx_jr)

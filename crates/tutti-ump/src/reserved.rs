@@ -5,7 +5,7 @@
 /// key letter of 8 to 15, a Function Block direction of 0, or a controller number Appendix A
 /// leaves open (M2-104 section 2.1.3).
 ///
-/// A program cannot construct one; it only comes from decoding (or [`Field::from_raw`]). Use
+/// A program cannot construct one; it only comes from decoding (or [`MaybeReserved::from_raw`]). Use
 /// [`get`](Self::get) for the raw number. A message read from the wire keeps its reserved
 /// value and re-encodes exactly.
 ///
@@ -32,26 +32,26 @@ impl Reserved {
 }
 
 /// A field of a message that has a fixed set of valid values: either a
-/// [`Value`](Field::Value) of type `T`, or a [`Reserved`](Field::Reserved) number outside the
+/// [`Value`](MaybeReserved::Value) of type `T`, or a [`Reserved`](MaybeReserved::Reserved) number outside the
 /// set, as received.
 ///
-/// Only the decoder and [`Field::from_raw`] build a `Reserved`, so a message a receiver read
+/// Only the decoder and [`MaybeReserved::from_raw`] build a `Reserved`, so a message a receiver read
 /// re-encodes exactly.
 ///
 /// # Examples
 ///
 /// ```
 /// use tutti_ump::function_block::Id;
-/// use tutti_ump::reserved::Field;
+/// use tutti_ump::reserved::MaybeReserved;
 ///
-/// assert!(matches!(Field::<Id>::from_raw(5), Field::Value(id) if id.get() == 5));
-/// assert!(matches!(Field::<Id>::from_raw(40), Field::Reserved(r) if r.get() == 40));
+/// assert!(matches!(MaybeReserved::<Id>::from_raw(5), MaybeReserved::Value(id) if id.get() == 5));
+/// assert!(matches!(MaybeReserved::<Id>::from_raw(40), MaybeReserved::Reserved(r) if r.get() == 40));
 /// ```
 ///
 /// ```compile_fail,E0423
-/// use tutti_ump::reserved::Field;
+/// use tutti_ump::reserved::MaybeReserved;
 /// use tutti_ump::reserved::Reserved;
-/// let _: Field<tutti_ump::function_block::Id> = Field::Reserved(Reserved(40));
+/// let _: MaybeReserved<tutti_ump::function_block::Id> = MaybeReserved::Reserved(Reserved(40));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -62,14 +62,14 @@ impl Reserved {
         bound(deserialize = "T: serde::Deserialize<'de> + TryFrom<u8>")
     )
 )]
-pub enum Field<T> {
+pub enum MaybeReserved<T> {
     /// A value in range.
     Value(T),
     /// A raw outside the range, as read.
     Reserved(Reserved),
 }
 
-impl<T: Copy> Field<T> {
+impl<T: Copy> MaybeReserved<T> {
     /// The value, or `None` for a reserved raw.
     #[must_use]
     pub const fn value(self) -> Option<T> {
@@ -96,18 +96,18 @@ impl<T: Copy> Field<T> {
     }
 }
 
-impl<T: Copy + TryFrom<u8>> Field<T> {
+impl<T: Copy + TryFrom<u8>> MaybeReserved<T> {
     /// The field of a raw read from somewhere other than a packet (a number an
     /// operating system holds, say): the value when it is in range, else the
     /// [`Reserved`] raw as read. A raw the table does not define is kept as
     /// [`Reserved`], never refused, so it writes back unchanged.
     ///
     /// ```
-    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::stream::Protocol;
     ///
-    /// assert_eq!(Field::<Protocol>::from_raw(2), Field::Value(Protocol::Midi2));
-    /// assert!(matches!(Field::<Protocol>::from_raw(0), Field::Reserved(r) if r.get() == 0));
+    /// assert_eq!(MaybeReserved::<Protocol>::from_raw(2), MaybeReserved::Value(Protocol::Midi2));
+    /// assert!(matches!(MaybeReserved::<Protocol>::from_raw(0), MaybeReserved::Reserved(r) if r.get() == 0));
     /// ```
     #[must_use]
     pub fn from_raw(raw: u8) -> Self {
@@ -118,7 +118,7 @@ impl<T: Copy + TryFrom<u8>> Field<T> {
     }
 }
 
-impl<T: Copy> Field<T>
+impl<T: Copy> MaybeReserved<T>
 where
     u8: From<T>,
 {
@@ -127,11 +127,11 @@ where
     /// unchanged.
     ///
     /// ```
-    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::stream::Protocol;
     ///
-    /// assert_eq!(Field::Value(Protocol::Midi2).to_raw(), 2);
-    /// assert_eq!(Field::<Protocol>::from_raw(0).to_raw(), 0);
+    /// assert_eq!(MaybeReserved::Value(Protocol::Midi2).to_raw(), 2);
+    /// assert_eq!(MaybeReserved::<Protocol>::from_raw(0).to_raw(), 0);
     /// ```
     #[must_use]
     pub fn to_raw(self) -> u8 {
@@ -139,20 +139,20 @@ where
     }
 }
 
-impl<T> From<T> for Field<T> {
+impl<T> From<T> for MaybeReserved<T> {
     fn from(value: T) -> Self {
         Self::Value(value)
     }
 }
 
-/// Why a serialized [`Field::Reserved`] is refused: its raw is one the field's
+/// Why a serialized [`MaybeReserved::Reserved`] is refused: its raw is one the field's
 /// table defines, so it is a value and no reserved raw.
 #[cfg(feature = "serde")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("{0:#04x} is in the field's range, so it is no reserved raw")]
 struct DefinedValueError(u8);
 
-/// The serde form of a [`Field`], read back through the table's own check.
+/// The serde form of a [`MaybeReserved`], read back through the table's own check.
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]
 enum FieldRepr<T> {
@@ -161,7 +161,7 @@ enum FieldRepr<T> {
 }
 
 #[cfg(feature = "serde")]
-impl<T: TryFrom<u8>> TryFrom<FieldRepr<T>> for Field<T> {
+impl<T: TryFrom<u8>> TryFrom<FieldRepr<T>> for MaybeReserved<T> {
     type Error = DefinedValueError;
 
     fn try_from(repr: FieldRepr<T>) -> Result<Self, Self::Error> {

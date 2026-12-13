@@ -118,12 +118,12 @@ impl Capabilities {
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
     /// use tutti_ump::stream::{EndpointInfo, UmpVersion};
-    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::reserved::MaybeReserved;
     ///
     /// let info = EndpointInfo {
     ///     version: UmpVersion::V1_1,
     ///     static_function_blocks: true,
-    ///     function_blocks: Field::Value(tutti_ump::function_block::Count::ONE),
+    ///     function_blocks: MaybeReserved::Value(tutti_ump::function_block::Count::ONE),
     ///     protocols: Some(Protocols::Both),
     ///     rx_jr: true,
     ///     tx_jr: false,

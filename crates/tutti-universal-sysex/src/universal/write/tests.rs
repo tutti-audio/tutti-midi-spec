@@ -200,7 +200,9 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::RealTime(RealTime::MobilePhone(
             crate::mobile_phone::MobilePhoneControl {
                 class: crate::mobile_phone::PhoneClass::Standard(
-                    tutti_ump::reserved::Field::Value(crate::mobile_phone::DeviceClass::Vibrator),
+                    tutti_ump::reserved::MaybeReserved::Value(
+                        crate::mobile_phone::DeviceClass::Vibrator,
+                    ),
                 ),
                 index: crate::mobile_phone::ALL_INSTANCES,
                 command: crate::mobile_phone::PhoneCommand::On,

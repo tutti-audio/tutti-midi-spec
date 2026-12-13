@@ -34,7 +34,7 @@ use tutti_universal_sysex::{NonRealTime, RealTime};
 use tutti_midi1::U28;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
@@ -139,7 +139,7 @@ mod controller_destination {
             |message, (parameter, range)| {
                 message
                     .destination(Destination {
-                        parameter: Field::from_raw(parameter),
+                        parameter: MaybeReserved::from_raw(parameter),
                         range: u7(range),
                     })
                     .unwrap()
@@ -154,7 +154,7 @@ mod controller_destination {
         );
         assert_eq!(
             message.destinations()[1].parameter,
-            Field::Value(ControlledParameter::FilterCutoff)
+            MaybeReserved::Value(ControlledParameter::FilterCutoff)
         );
     }
 
@@ -190,7 +190,7 @@ mod controller_destination {
     fn a_reserved_parameter_is_kept_and_a_bad_controller_is_refused() {
         let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(1))
             .destination(Destination {
-                parameter: Field::from_raw(0x06),
+                parameter: MaybeReserved::from_raw(0x06),
                 range: u7(0x10),
             })
             .unwrap();
@@ -333,7 +333,7 @@ mod mobile_phone {
     use super::*;
 
     fn standard(class: DeviceClass) -> PhoneClass {
-        PhoneClass::Standard(Field::Value(class))
+        PhoneClass::Standard(MaybeReserved::Value(class))
     }
 
     /// RP-046 section 3.1: Reset every device.
@@ -437,7 +437,10 @@ mod mobile_phone {
         else {
             panic!("{read:?}");
         };
-        assert_eq!(message.class, PhoneClass::Standard(Field::from_raw(0x20)));
+        assert_eq!(
+            message.class,
+            PhoneClass::Standard(MaybeReserved::from_raw(0x20))
+        );
         assert_eq!(message.command, PhoneCommand::SetLevel(u7(0x40)));
     }
 }
@@ -604,7 +607,7 @@ mod visual_control {
             &bytes,
             all_call(),
             Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::PlaybackSpeedRange(Field::Value(MvcSpeedRange::ZeroToFour)),
+                MvcSetting::PlaybackSpeedRange(MaybeReserved::Value(MvcSpeedRange::ZeroToFour)),
             ))),
         );
         let reserved = [0x10, 0x30, 0x01, 0x0A];
@@ -615,7 +618,7 @@ mod visual_control {
             &bytes,
             all_call(),
             Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
-                MvcSetting::PlaybackSpeedRange(Field::from_raw(0x0A)),
+                MvcSetting::PlaybackSpeedRange(MaybeReserved::from_raw(0x0A)),
             ))),
         );
     }
@@ -873,7 +876,7 @@ mod longest_payload {
     #[test]
     fn controller_destination_pairs_fill_the_payload() {
         let destination = Destination {
-            parameter: Field::Value(ControlledParameter::Pitch),
+            parameter: MaybeReserved::Value(ControlledParameter::Pitch),
             range: u7(0x40),
         };
         let mut message = ControllerDestination::new(

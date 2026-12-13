@@ -29,10 +29,10 @@ use tutti_ump::stream::{DiscoveryFilter, EndpointDiscovery, EndpointInfo, Stream
 use tutti_ump::sysex8;
 
 use tutti_midi1::U4;
+use tutti_ump::Form;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
-use tutti_ump::sysex7::Form;
 use tutti_ump::{Message, MidiGroup, Ump};
 
 /// Decode gives the message, and encode gives the words back.
@@ -205,7 +205,7 @@ fn function_block_fields() {
     else {
         panic!()
     };
-    assert!(matches!(zero.direction, Field::Reserved(r) if r.get() == 0));
+    assert!(matches!(zero.direction, MaybeReserved::Reserved(r) if r.get() == 0));
     // MIDI 1.0: 0x00 not, 0x01 yes unrestricted, 0x02 yes restricted to
     // 31.25 kbps, 0x03 reserved.
     for (bits, port) in [
@@ -223,7 +223,7 @@ fn function_block_fields() {
     else {
         panic!()
     };
-    assert!(matches!(three.midi1, Some(Field::Reserved(r)) if r.get() == 3));
+    assert!(matches!(three.midi1, Some(MaybeReserved::Reserved(r)) if r.get() == 3));
 }
 
 // §7.1.8, Figure 22: the User Interface Hint is the two bits 5-4 of the first word (0 unknown,

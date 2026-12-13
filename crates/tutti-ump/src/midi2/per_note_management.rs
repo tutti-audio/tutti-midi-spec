@@ -7,7 +7,7 @@
 //! controllers. A Per-Note Management message sent first detaches the earlier notes and
 //! resets the controllers to their defaults, so the new note starts clean.
 //!
-//! [`Sender`] watches the Channel Voice messages you are about to send, in order, and tells
+//! [`PerNoteManagementSender`] watches the Channel Voice messages you are about to send, in order, and tells
 //! you when a Per-Note Management message must go first: before the first Per-Note
 //! Controller of a new note, or before its Note On if no controller came first (C.2: "the
 //! Sender inserts a Per-Note Management message with Detach bit set before any new Note On
@@ -49,13 +49,13 @@ struct Keys {
 /// ```
 /// use tutti_ump::channel_voice::NoteVelocity;
 /// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
-/// use tutti_ump::midi2::per_note_management::Sender;
+/// use tutti_ump::midi2::per_note_management::PerNoteManagementSender;
 /// use tutti_ump::midi2::{ChannelVoice, PerNoteManagement};
 /// use tutti_ump::{Address, MidiGroup};
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let note = NoteNumber::new(60).unwrap();
-/// let mut sender = Sender::new(PerNoteManagement::Detach);
+/// let mut sender = PerNoteManagementSender::new(PerNoteManagement::Detach);
 /// let on = ChannelVoice::note_on(note, NoteVelocity::new(0x8000));
 /// // The first Note On of a key needs a management message sent before it ...
 /// assert_eq!(sender.before(address, &on), Some(PerNoteManagement::Detach.voice(note)));
@@ -64,12 +64,12 @@ struct Keys {
 /// assert_eq!(sender.before(address, &pressure), None);
 /// ```
 #[derive(Clone, Debug)]
-pub struct Sender {
+pub struct PerNoteManagementSender {
     management: PerNoteManagement,
     channels: Box<[Keys; ADDRESSES]>,
 }
 
-impl Sender {
+impl PerNoteManagementSender {
     /// A Sender that inserts `management`, which should detach (C.2: "with Detach bit set").
     #[must_use]
     pub fn new(management: PerNoteManagement) -> Self {

@@ -17,7 +17,7 @@
 //!    truth (section 7.1.6.1 step 3: the Receiver may refuse any part).
 //! 3. **Function Blocks Discovery** (step 4): ask for every block's Info and Name.
 //!
-//! The initiator reports what the peer declared and nothing it infers: [`Initiator::heard`]
+//! The initiator reports what the peer declared and nothing it infers: [`Initiator::reader`]
 //! is the [`Reader`] of the replies, exactly as received (a reserved Protocol stays
 //! reserved, a block that never came stays absent), and [`Reader::endpoint`] builds an
 //! [`Endpoint`](super::Endpoint) from it when the declaration holds together.
@@ -27,7 +27,7 @@
 //! [`Timing::attempts`] times in all. Then Endpoint Discovery and Select Protocol give up
 //! and the peer has not answered ([`Ending::Unanswered`]); Function Blocks
 //! Discovery is complete with the blocks that arrived. Once every block's Info is in,
-//! the Names have [`Timing::name_grace`] to follow, since a block with no name sends
+//! the Names have [`Timing::name_timeout`] to follow, since a block with no name sends
 //! none (a conforming peer answers one Name per block, an empty one included, section 7.1.9).
 
 use core::num::NonZeroU8;
@@ -36,7 +36,7 @@ use core::time::Duration;
 use tutti_units::Losses;
 
 use crate::Instant;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::retry::Schedule;
 use crate::stream::{self, BlockFilter, BlockSelect, DiscoveryFilter, Stream, UmpVersion};
 use crate::{Message, Ump, function_block};
@@ -56,25 +56,25 @@ use super::{Capabilities, Reader};
 /// let timing = Timing::new(Duration::from_millis(200), NonZeroU8::new(3).unwrap(), Duration::from_millis(50));
 /// assert_eq!(timing.step(), Duration::from_millis(200));
 /// assert_eq!(timing.attempts().get(), 3);
-/// assert_eq!(timing.name_grace(), Duration::from_millis(50));
+/// assert_eq!(timing.name_timeout(), Duration::from_millis(50));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Timing {
     step: Duration,
     attempts: NonZeroU8,
-    name_grace: Duration,
+    name_timeout: Duration,
 }
 
 impl Timing {
     /// A step waits `step` for its answer before it is sent again, and is sent `attempts`
     /// times in all, the first included. Once every Function Block's Info is in, the Names
-    /// have `name_grace` to follow.
+    /// have `name_timeout` to follow.
     #[must_use]
-    pub const fn new(step: Duration, attempts: NonZeroU8, name_grace: Duration) -> Self {
+    pub const fn new(step: Duration, attempts: NonZeroU8, name_timeout: Duration) -> Self {
         Self {
             step,
             attempts,
-            name_grace,
+            name_timeout,
         }
     }
 
@@ -92,25 +92,25 @@ impl Timing {
 
     /// How long Function Blocks Discovery waits for Names once every Info is in.
     #[must_use]
-    pub const fn name_grace(self) -> Duration {
-        self.name_grace
+    pub const fn name_timeout(self) -> Duration {
+        self.name_timeout
     }
 }
 
 /// How an Endpoint Discovery ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Ending {
-    /// Discovery finished and the peer answered. [`Initiator::heard`] holds what it said,
+    /// Discovery finished and the peer answered. [`Initiator::reader`] holds what it said,
     /// which may differ from what you asked for: its last Stream Configuration Notification,
     /// whether or not that is what was wanted. A Function Block whose Info or Name never
     /// arrived is absent from it.
-    Negotiated,
-    /// A step went unanswered after every send: nothing more than what [`Initiator::heard`]
+    Finished,
+    /// A step went unanswered after every send: nothing more than what [`Initiator::reader`]
     /// holds is known of the peer.
     Unanswered,
     /// The peer's Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol
     /// (M2-104 section 7.1.2 gives such an Endpoint none to be in), so there is no Protocol to
-    /// request. The Endpoint Info is in [`Initiator::heard`].
+    /// request. The Endpoint Info is in [`Initiator::reader`].
     NoProtocol,
 }
 
@@ -119,10 +119,10 @@ pub enum Ending {
 pub enum Action {
     /// Send this packet to the peer.
     Send(Ump),
-    /// The discovery is over; read [`Initiator::heard`].
+    /// The discovery is over; read [`Initiator::reader`].
     Ended(Ending),
-    /// Returned after discovery finished ([`Negotiated`](Ending::Negotiated)): the peer sent
-    /// new information that changes what [`Initiator::heard`] holds. That is a Stream
+    /// Returned after discovery finished ([`Finished`](Ending::Finished)): the peer sent
+    /// new information that changes what [`Initiator::reader`] holds. That is a Stream
     /// Configuration Notification that differs from the last, or (when the Endpoint did not
     /// declare its Function Blocks static) a Function Block Info or Name that differs from
     /// what is held.
@@ -137,7 +137,7 @@ enum Phase {
     Request(stream::Configuration),
     /// Waiting for the Info of every Function Block.
     Infos,
-    /// Every Info is in, since `since`, which starts the [`Timing::name_grace`] for the Names.
+    /// Every Info is in, since `since`, which starts the [`Timing::name_timeout`] for the Names.
     Names {
         since: Instant,
     },
@@ -152,7 +152,7 @@ enum Phase {
 /// [`on_timeout`](Self::on_timeout) when [`deadline`](Self::deadline) passes. Each call
 /// appends [`Action`]s to the collection you provide: send a packet, or the discovery has
 /// ended. The initiator does not read a clock or send anything itself: you supply the time
-/// and the transport. What the peer said is in [`heard`](Self::heard). It is the side of
+/// and the transport. What the peer said is in [`reader`](Self::reader). It is the side of
 /// Endpoint Discovery (M2-104 section 7.1.1) that asks;
 /// [`Endpoint::respond`](super::Endpoint::respond) is the side that answers.
 ///
@@ -162,11 +162,11 @@ enum Phase {
 /// use core::num::NonZeroU8;
 /// use core::time::Duration;
 /// use tutti_ump::discovery::{Action, Ending, Initiator, Timing};
-/// use tutti_ump::reserved::Field;
+/// use tutti_ump::reserved::MaybeReserved;
 /// use tutti_ump::stream::{Configuration, Protocol};
 /// use tutti_ump::Instant;
 ///
-/// let wanted = Configuration { protocol: Field::Value(Protocol::Midi2), rx_jr: false, tx_jr: false };
+/// let wanted = Configuration { protocol: MaybeReserved::Value(Protocol::Midi2), rx_jr: false, tx_jr: false };
 /// let timing = Timing::new(Duration::from_millis(100), NonZeroU8::new(2).unwrap(), Duration::ZERO);
 /// let mut out: Vec<Action> = Vec::new();
 /// let mut initiator = Initiator::new(wanted, timing, Instant::from_micros(0), &mut out);
@@ -207,7 +207,7 @@ impl Initiator {
         let connection = Self {
             wanted,
             phase: Phase::Discover,
-            retry: Schedule::first(now, timing.step, timing.attempts),
+            retry: Schedule::new(now, timing.step, timing.attempts),
             timing,
             reader: Reader::new(),
         };
@@ -219,7 +219,7 @@ impl Initiator {
     /// Device Identity, names, the last Stream Configuration Notification and the Function
     /// Block Infos and Names that arrived. Nothing is inferred or repaired.
     #[must_use]
-    pub const fn heard(&self) -> &Reader {
+    pub const fn reader(&self) -> &Reader {
         &self.reader
     }
 
@@ -246,7 +246,7 @@ impl Initiator {
     pub fn deadline(&self) -> Option<Instant> {
         match self.phase {
             Phase::Done(_) => None,
-            Phase::Names { since } => Some(since + self.timing.name_grace),
+            Phase::Names { since } => Some(since + self.timing.name_timeout),
             _ => self.retry.deadline(),
         }
     }
@@ -255,7 +255,7 @@ impl Initiator {
     /// A message that is not a UMP Stream message, and one the current step does not wait
     /// for, are ignored.
     ///
-    /// After a [`Negotiated`](Ending::Negotiated) ending the peer may still change what it
+    /// After a [`Finished`](Ending::Finished) ending the peer may still change what it
     /// said, and the initiator follows it, answering [`Action::Changed`]: a Stream
     /// Configuration Notification is the Protocol and JR Timestamps in use whenever it comes
     /// (section 7.1.6.1 step 3), but a Function Block Info or Name is read only when the Endpoint
@@ -272,7 +272,7 @@ impl Initiator {
             return None;
         };
         match self.phase {
-            Phase::Done(Ending::Negotiated) => self.follow(stream),
+            Phase::Done(Ending::Finished) => self.follow(stream),
             Phase::Done(Ending::Unanswered | Ending::NoProtocol) => None,
             Phase::Discover => self.discover(stream, now),
             Phase::Request(_) => match stream {
@@ -298,21 +298,21 @@ impl Initiator {
 
     fn elapse(&mut self, now: Instant) -> Option<Action> {
         if let Phase::Names { since } = self.phase {
-            return if now.duration_since(since) >= self.timing.name_grace {
-                Some(self.end(Ending::Negotiated))
+            return if now.duration_since(since) >= self.timing.name_timeout {
+                Some(self.end(Ending::Finished))
             } else {
                 None
             };
         }
-        if matches!(self.phase, Phase::Done(_)) || !self.retry.due(now) {
+        if matches!(self.phase, Phase::Done(_)) || !self.retry.is_due(now) {
             return None;
         }
-        if !self.retry.spent() {
+        if !self.retry.is_exhausted() {
             self.retry.resend(now);
             return Some(Action::Send(self.packet_for_step()));
         }
         Some(match self.phase {
-            Phase::Infos => self.end(Ending::Negotiated),
+            Phase::Infos => self.end(Ending::Finished),
             _ => self.end(Ending::Unanswered),
         })
     }
@@ -346,7 +346,7 @@ impl Initiator {
 
     fn start_blocks(&mut self, now: Instant) -> Option<Action> {
         if self.declared().next().is_none() {
-            return Some(self.end(Ending::Negotiated));
+            return Some(self.end(Ending::Finished));
         }
         self.phase = Phase::Infos;
         Some(self.send_step(now))
@@ -374,7 +374,7 @@ impl Initiator {
             .declared()
             .all(|id| self.reader.block_name(id).is_some())
         {
-            Some(self.end(Ending::Negotiated))
+            Some(self.end(Ending::Finished))
         } else {
             None
         }
@@ -421,7 +421,7 @@ impl Initiator {
     }
 
     fn send_step(&mut self, now: Instant) -> Action {
-        self.retry = Schedule::first(now, self.timing.step, self.timing.attempts);
+        self.retry = Schedule::new(now, self.timing.step, self.timing.attempts);
         Action::Send(self.packet_for_step())
     }
 
@@ -430,7 +430,7 @@ impl Initiator {
             Phase::Request(wanted) => Stream::StreamConfigurationRequest(wanted),
             Phase::Infos | Phase::Names { .. } => {
                 Stream::FunctionBlockDiscovery(stream::BlockDiscovery {
-                    block: Field::Value(BlockSelect::All),
+                    block: MaybeReserved::Value(BlockSelect::All),
                     filter: BlockFilter::ALL,
                 })
             }

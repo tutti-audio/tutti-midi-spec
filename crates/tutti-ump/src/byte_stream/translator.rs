@@ -253,7 +253,7 @@ impl Channel {
 /// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter.
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
-/// section 7.4.6, [`receivers_ignore`](crate::byte_stream::receivers_ignore)), and every other packet
+/// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::byte_stream::is_ignored_by_midi2_receivers)), and every other packet
 /// passes through unchanged. Each packet in gives at most one packet out.
 ///
 /// A Data Entry MSB (CC 6) is held back until its LSB (CC 38), a later CC 6 or a new select
@@ -375,7 +375,7 @@ impl byte_stream::Translator {
             Ok(Message::Midi2ChannelVoice(
                 _,
                 midi2::ChannelVoice::ControlChange { controller, .. },
-            )) if crate::byte_stream::receivers_ignore(controller) => {
+            )) if crate::byte_stream::is_ignored_by_midi2_receivers(controller) => {
                 return None;
             }
             _ => return Some(ump),

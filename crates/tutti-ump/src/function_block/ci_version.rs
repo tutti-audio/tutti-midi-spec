@@ -18,16 +18,16 @@
 ))]
 pub struct CiVersion(u8);
 
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),
 /// the version when it is one, else the reserved raw as read.
-pub(crate) fn read(raw: u8) -> Option<Field<CiVersion>> {
-    (raw != 0).then(|| Field::from_raw(raw))
+pub(crate) fn read(raw: u8) -> Option<MaybeReserved<CiVersion>> {
+    (raw != 0).then(|| MaybeReserved::from_raw(raw))
 }
 
 /// The Function Block Info byte of `version`.
-pub(crate) fn raw(version: Option<Field<CiVersion>>) -> u8 {
+pub(crate) fn raw(version: Option<MaybeReserved<CiVersion>>) -> u8 {
     version.map_or(0, |field| field.raw(CiVersion::get))
 }

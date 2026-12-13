@@ -4,7 +4,7 @@ use tutti_ump::MidiGroup;
 use tutti_ump::discovery::{Capabilities, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupRange;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{EndpointInfo, UmpVersion};
@@ -13,7 +13,7 @@ fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
     EndpointInfo {
         version: UmpVersion::V1_1,
         static_function_blocks: true,
-        function_blocks: Field::Value(function_block::Count::ONE),
+        function_blocks: MaybeReserved::Value(function_block::Count::ONE),
         protocols: Protocols::from_bits(midi1, midi2),
         rx_jr,
         tx_jr,
@@ -22,7 +22,7 @@ fn info(midi1: bool, midi2: bool, rx_jr: bool, tx_jr: bool) -> EndpointInfo {
 
 fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> stream::Configuration {
     stream::Configuration {
-        protocol: Field::Value(protocol),
+        protocol: MaybeReserved::Value(protocol),
         rx_jr,
         tx_jr,
     }

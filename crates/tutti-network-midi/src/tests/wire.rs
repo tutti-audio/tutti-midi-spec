@@ -12,7 +12,7 @@ use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
 use tutti_ump::Ump;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 
 use crate::tests::sim::identity;
@@ -21,9 +21,9 @@ const SIG: [u8; 4] = *b"MIDI";
 
 /// The reserved raw a Command Code that is not in Table 8 reads as.
 fn reserved_code(raw: u8) -> Reserved {
-    match Field::<CommandCode>::from_raw(raw) {
-        Field::Reserved(reserved) => reserved,
-        Field::Value(code) => panic!("{raw:#04x} is {code:?}, no reserved code"),
+    match MaybeReserved::<CommandCode>::from_raw(raw) {
+        MaybeReserved::Reserved(reserved) => reserved,
+        MaybeReserved::Value(code) => panic!("{raw:#04x} is {code:?}, no reserved code"),
     }
 }
 
@@ -171,7 +171,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
 #[test]
 fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payload() {
     let err = Command::RetransmitError(RetransmitError {
-        reason: Field::Value(RetransmitErrorReason::BufferMiss),
+        reason: MaybeReserved::Value(RetransmitErrorReason::BufferMiss),
         first: SequenceNumber::new(0x1234),
     });
     assert_eq!(cmd_bytes(&err), [0x81, 0x01, 0x01, 0x00, 0x12, 0x34, 0, 0]);
@@ -182,7 +182,7 @@ fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payloa
 #[test]
 fn nak_carries_the_refused_header_then_padded_text() {
     let nak = Command::Nak(Box::new(Nak {
-        reason: Field::Value(NakReason::NotSupported),
+        reason: MaybeReserved::Value(NakReason::NotSupported),
         refused: Header::from_word(0xAB00_0000),
         text: NakText::new("hello").unwrap(),
     }));
@@ -194,7 +194,7 @@ fn nak_carries_the_refused_header_then_padded_text() {
     );
     assert_eq!(one(&cmd_bytes(&nak)).unwrap(), nak);
     let bare = Command::Nak(Box::new(Nak {
-        reason: Field::Value(NakReason::Malformed),
+        reason: MaybeReserved::Value(NakReason::Malformed),
         refused: Header::from_word(0x2001_0000),
         text: NakText::default(),
     }));
@@ -211,7 +211,7 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
     let plain = Command::Bye(Box::new(Bye::new(ByeReason::Timeout)));
     assert_eq!(cmd_bytes(&plain), [0xF0, 0x00, 0x04, 0x00]);
     let worded = Command::Bye(Box::new(Bye {
-        reason: Field::Value(ByeReason::UserTerminated),
+        reason: MaybeReserved::Value(ByeReason::UserTerminated),
         text: ByeText::new("bye").unwrap(),
     }));
     assert_eq!(
@@ -225,19 +225,19 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
 #[test]
 fn bye_reasons_round_trip_every_code_including_reserved() {
     for code in 0..=255u8 {
-        assert_eq!(Field::<ByeReason>::from_raw(code).to_raw(), code);
+        assert_eq!(MaybeReserved::<ByeReason>::from_raw(code).to_raw(), code);
     }
     assert_eq!(
-        Field::<ByeReason>::from_raw(0x43),
-        Field::Value(ByeReason::AuthenticationFailed)
+        MaybeReserved::<ByeReason>::from_raw(0x43),
+        MaybeReserved::Value(ByeReason::AuthenticationFailed)
     );
     assert_eq!(
-        Field::<ByeReason>::from_raw(0x80),
-        Field::Value(ByeReason::InvitationCanceled)
+        MaybeReserved::<ByeReason>::from_raw(0x80),
+        MaybeReserved::Value(ByeReason::InvitationCanceled)
     );
     assert!(matches!(
-        Field::<ByeReason>::from_raw(0x20),
-        Field::Reserved(r) if r.get() == 0x20
+        MaybeReserved::<ByeReason>::from_raw(0x20),
+        MaybeReserved::Reserved(r) if r.get() == 0x20
     ));
 }
 
@@ -318,7 +318,7 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
 fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_name() {
     let nonce = Nonce::new(*b"nUWrn*@#$hjfwnkL").unwrap();
     let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: Field::Value(AuthState::DigestWrong),
+        state: MaybeReserved::Value(AuthState::DigestWrong),
         nonce,
         identity: identity("Studio", "HOST-1"),
     }));
@@ -339,7 +339,7 @@ fn user_authentication_required_has_three_states() {
         (UserAuthState::UserNotFound, 2),
     ] {
         let c = Command::UserAuthRequired(Box::new(UserAuthChallenge {
-            state: Field::Value(state),
+            state: MaybeReserved::Value(state),
             nonce: Nonce::new(*b"XI|~=NNRVaD;XCPL").unwrap(),
             identity: identity("A", "B"),
         }));
@@ -423,12 +423,12 @@ fn every_command_round_trips() {
         Command::Accepted(id),
         Command::Pending(id),
         Command::AuthRequired(Box::new(AuthChallenge {
-            state: Field::Value(AuthState::First),
+            state: MaybeReserved::Value(AuthState::First),
             nonce,
             identity: id,
         })),
         Command::UserAuthRequired(Box::new(UserAuthChallenge {
-            state: Field::Value(UserAuthState::UserNotFound),
+            state: MaybeReserved::Value(UserAuthState::UserNotFound),
             nonce,
             identity: id,
         })),
@@ -439,18 +439,18 @@ fn every_command_round_trips() {
             count: None,
         }),
         Command::RetransmitError(RetransmitError {
-            reason: Field::from_raw(9),
+            reason: MaybeReserved::from_raw(9),
             first: SequenceNumber::new(2),
         }),
         Command::SessionReset,
         Command::SessionResetReply,
         Command::Nak(Box::new(Nak {
-            reason: Field::from_raw(0x55),
+            reason: MaybeReserved::from_raw(0x55),
             refused: Header::from_word(0x0102_0304),
             text: NakText::new("why").unwrap(),
         })),
         Command::Bye(Box::new(Bye {
-            reason: Field::from_raw(0x99),
+            reason: MaybeReserved::from_raw(0x99),
             text: ByeText::new("é").unwrap(),
         })),
         Command::ByeReply,
@@ -461,7 +461,7 @@ fn every_command_round_trips() {
     let parsed: Vec<_> = Commands::new(&bytes).unwrap().map(Result::unwrap).collect();
     assert_eq!(parsed, commands);
     for c in &commands {
-        assert_eq!(c.header().code(), Field::Value(c.code()));
+        assert_eq!(c.header().code(), MaybeReserved::Value(c.code()));
         assert_eq!(
             usize::from(c.header().payload_words()) * 4 + 4,
             cmd_bytes(c).len()
@@ -656,7 +656,7 @@ fn an_invitation_name_over_twenty_five_words_is_refused() {
 fn a_reserved_authentication_state_is_kept_as_read() {
     let nonce = Nonce::new(*b"0123456789abcdef").unwrap();
     let auth = Command::AuthRequired(Box::new(AuthChallenge {
-        state: Field::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthState::First),
         nonce,
         identity: identity("A", "B"),
     }));
@@ -666,11 +666,11 @@ fn a_reserved_authentication_state_is_kept_as_read() {
     let Command::AuthRequired(challenge) = &read else {
         panic!("{read:?}")
     };
-    assert!(matches!(challenge.state, Field::Reserved(r) if r.get() == 2));
+    assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 2));
     assert_eq!(cmd_bytes(&read), bytes);
 
     let user = Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: Field::Value(UserAuthState::First),
+        state: MaybeReserved::Value(UserAuthState::First),
         nonce,
         identity: identity("A", "B"),
     }));
@@ -680,7 +680,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
     let Command::UserAuthRequired(challenge) = &read else {
         panic!("{read:?}")
     };
-    assert!(matches!(challenge.state, Field::Reserved(r) if r.get() == 3));
+    assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 3));
     assert_eq!(cmd_bytes(&read), bytes);
 }
 
@@ -689,7 +689,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
 #[test]
 fn a_non_ascii_nonce_is_refused() {
     let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: Field::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthState::First),
         nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     }));
@@ -703,7 +703,7 @@ fn a_non_ascii_nonce_is_refused() {
 #[test]
 fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
     let mut bytes = cmd_bytes(&Command::AuthRequired(Box::new(AuthChallenge {
-        state: Field::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthState::First),
         nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     })));
@@ -801,7 +801,7 @@ fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
     ]) else {
         panic!("a Bye")
     };
-    assert_eq!(bye.reason, Field::Value(ByeReason::UserTerminated));
+    assert_eq!(bye.reason, MaybeReserved::Value(ByeReason::UserTerminated));
     assert_eq!(
         (bye.text.as_str(), bye.text.cut()),
         ("ok", NonZeroUsize::new(6))
@@ -924,7 +924,7 @@ fn the_command_codes_are_the_values_of_table_8() {
     assert_eq!(table.len(), CommandCode::ALL.len());
     for (code, raw) in table {
         assert_eq!(code.get(), raw);
-        assert_eq!(Header::new(code, 0, 0).code(), Field::Value(code));
+        assert_eq!(Header::new(code, 0, 0).code(), MaybeReserved::Value(code));
     }
 }
 
@@ -987,12 +987,12 @@ fn the_ump_data_examples_are_these_words() {
 #[test]
 fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
     let nak = Command::Nak(Box::new(Nak {
-        reason: Field::Value(NakReason::Other),
+        reason: MaybeReserved::Value(NakReason::Other),
         refused: Header::from_word(0),
         text: NakText::new(&"n".repeat(1016)).unwrap(),
     }));
     let bye = Command::Bye(Box::new(Bye {
-        reason: Field::Value(ByeReason::Unknown),
+        reason: MaybeReserved::Value(ByeReason::Unknown),
         text: ByeText::new(&"b".repeat(1020)).unwrap(),
     }));
     let user = Command::InvitationWithUserAuth(Box::new(UserAuthentication {

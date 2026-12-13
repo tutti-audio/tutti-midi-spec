@@ -4,15 +4,11 @@
 
 use core::iter::FusedIterator;
 
-mod form;
-
-pub use form::Form;
-
 use alloc::boxed::Box;
 
 use crate::assembler::{LaneCountError, LanePool, Slot, Step};
 
-use crate::{MessageType, MidiGroup, Ump};
+use crate::{Form, MessageType, MidiGroup, Ump};
 use tutti_midi1::U7;
 use tutti_units::Losses;
 
@@ -139,7 +135,7 @@ impl Packet {
     /// Universal SysEx header.
     ///
     /// ```
-    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::Form;
     /// use tutti_ump::sysex7::{Packet, Payload};
     ///
     /// let packet = Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
@@ -310,7 +306,7 @@ impl<'a> Message<'a> {
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, Message};
-/// use tutti_ump::sysex7::Form;
+/// use tutti_ump::Form;
 ///
 /// use tutti_ump::sysex7::{Packets, Payload};
 ///
@@ -325,7 +321,7 @@ pub struct Packets<'a> {
     /// The payload not yet packed.
     rest: Rest<'a>,
     /// Where the run lies in its message.
-    part: SysEx7Part,
+    part: Form,
     /// Whether a packet has been yielded, so an empty payload is one packet.
     emitted: bool,
 }
@@ -371,33 +367,6 @@ impl Rest<'_> {
     }
 }
 
-/// Which part of a SysEx message a slice of data is, when you send the message in several
-/// calls (M2-104 section 7.7): the whole of it, or one of the parts a divided message is
-/// sent in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SysEx7Part {
-    /// The whole message.
-    Only,
-    /// The first part of a divided message.
-    First,
-    /// A part between the first and the last.
-    Middle,
-    /// The last part of a divided message.
-    Last,
-}
-
-impl SysEx7Part {
-    /// Whether the part's first packet is the message's first.
-    const fn opens(self) -> bool {
-        matches!(self, Self::Only | Self::First)
-    }
-
-    /// Whether the part's last packet is the message's last.
-    const fn closes(self) -> bool {
-        matches!(self, Self::Only | Self::Last)
-    }
-}
-
 impl<'a> Packets<'a> {
     /// The packets of `payload`, a [`Message`]'s or a checked
     /// [`Payload`]. Nothing is masked and nothing is allocated.
@@ -406,22 +375,23 @@ impl<'a> Packets<'a> {
         Self {
             group,
             rest: Rest::Bytes(payload.0),
-            part: SysEx7Part::Only,
+            part: Form::Complete,
             emitted: false,
         }
     }
 
     /// Returns the packets for one `part` of a message you are sending in pieces, `data`
-    /// being the part's bytes. Send the parts in order, `First` through `Last`.
+    /// being the part's bytes: [`Complete`](Form::Complete) for the whole message,
+    /// [`Start`](Form::Start) for its first part, [`Continue`](Form::Continue) for a part
+    /// between the first and the last and [`End`](Form::End) for its last. Send the parts in
+    /// order, `Start` through `End`.
     ///
-    /// The first packet of a [`First`](SysEx7Part::First) part is a `Start`
-    /// (a `Complete` when the part is [`Only`](SysEx7Part::Only)), the last
-    /// packet of a [`Last`](SysEx7Part::Last) part an `End`, and every other
-    /// packet a `Continue`; each carries six bytes except a part's last, which
-    /// carries the rest. A part with no bytes is one packet with none. The
-    /// caller sends a divided message's parts in order, `First` through `Last`.
+    /// The first packet of a `Start` part is a `Start` (a `Complete` when the part is
+    /// `Complete`), the last packet of an `End` part an `End`, and every other packet a
+    /// `Continue`; each carries six bytes except a part's last, which carries the rest. A
+    /// part with no bytes is one packet with none.
     #[must_use]
-    pub fn part(group: MidiGroup, data: &'a [U7], part: SysEx7Part) -> Self {
+    pub fn part(group: MidiGroup, data: &'a [U7], part: Form) -> Self {
         Self {
             group,
             rest: Rest::Seven(data),
@@ -509,7 +479,7 @@ struct Open {
 /// [`Payload`] (the bytes between the `0xF0` and `0xF7`, which UMP SysEx7 does not
 /// carry), which borrows the assembler until the next call: read it, or copy it, before
 /// pushing again. The assembler uses a buffer `B` you provide (a `Vec<u8>`, a boxed slice
-/// or an array) and never allocates or grows it; [`Assembler::room_for`] says how large to
+/// or an array) and never allocates or grows it; [`Assembler::buffer_len`] says how large to
 /// make it. It keeps one open message for each Group, so two Groups' messages can
 /// interleave.
 ///
@@ -593,15 +563,15 @@ enum Done {
 
 impl Assembler<()> {
     /// Returns the buffer size, in bytes, needed to hold `lanes` open messages of up to
-    /// `max_payload` bytes. Call it as `Assembler::room_for(max_payload, lanes)`.
+    /// `max_payload` bytes. Call it as `Assembler::buffer_len(max_payload, lanes)`.
     #[must_use]
-    pub const fn room_for(max_payload: usize, lanes: usize) -> usize {
+    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
         max_payload * lanes
     }
 }
 
 impl Assembler<Box<[u8]>> {
-    /// Creates an assembler over a boxed buffer of [`room_for`](Assembler::room_for)
+    /// Creates an assembler over a boxed buffer of [`buffer_len`](Assembler::buffer_len)
     /// bytes, for payloads of up to `max_payload` bytes, with up to `lanes` open at once.
     /// Allocates the buffer once; create it before you start processing.
     ///
@@ -610,7 +580,7 @@ impl Assembler<Box<[u8]>> {
     /// [`LaneCountError::TooMany`] for more than sixteen lanes (checked before
     /// the buffer is allocated).
     pub fn boxed(max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
-        let room = Assembler::room_for(max_payload, lanes);
+        let room = Assembler::buffer_len(max_payload, lanes);
         Self::new(alloc::vec![0; room].into_boxed_slice(), max_payload, lanes)
     }
 }
@@ -640,18 +610,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Takes in one UMP of the stream, whatever it is. Never allocates.
     ///
     /// A SysEx7 packet extends or completes its Group's message. Any other UMP
-    /// is [`Step::Unrelated`], for the caller to convert as usual, and ends
+    /// is [`Step::Ignored`], for the caller to convert as usual, and ends
     /// its Group's open message unless it is a System Real Time message (see
     /// the type's rule). A malformed SysEx7 packet (a length past six, a data
-    /// byte of 128 or more) is [`Step::Held`] and has no effect.
+    /// byte of 128 or more) is [`Step::Consumed`] and has no effect.
     #[expect(
         clippy::missing_panics_doc,
         reason = "the expect cannot fail: a completed payload holds only 7-bit bytes"
     )]
     pub fn push(&mut self, ump: Ump) -> Step<Payload<'_>> {
         let bytes = match self.take(ump) {
-            Step::Unrelated => return Step::Unrelated,
-            Step::Held => return Step::Held,
+            Step::Ignored => return Step::Ignored,
+            Step::Consumed => return Step::Consumed,
             Step::Complete(Done::Lane { start, len }) => &self.pool.buf()[start..start + len],
             Step::Complete(Done::Single { len }) => &self.single[..len],
         };
@@ -663,7 +633,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         let (group, packet) = match ump.decode() {
             Ok(crate::Message::SysEx7(group, packet)) => (group, packet),
             Ok(_) => return self.other(ump),
-            Err(_) if ump.message_type() == MessageType::SysEx7 => return Step::Held,
+            Err(_) if ump.message_type() == MessageType::SysEx7 => return Step::Consumed,
             Err(_) => return self.other(ump),
         };
         let payload = packet.bytes();
@@ -676,7 +646,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             Form::Start => {
                 self.pool.supersede(g);
                 self.start(g, payload);
-                Step::Held
+                Step::Consumed
             }
             Form::Continue => {
                 match self.pool.slot(g) {
@@ -687,17 +657,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     // No message open: counted, and its rest skipped up to its End.
                     None => self.pool.drop_whole(g, ()),
                 }
-                Step::Held
+                Step::Consumed
             }
             Form::End => match self.pool.slot(g) {
                 Some(Slot::Assembling(Open { lane, len })) => self.finish(g, lane, len, payload),
                 Some(Slot::Discarding(())) => {
                     self.pool.clear(g);
-                    Step::Held
+                    Step::Consumed
                 }
                 None => {
                     self.pool.count_drop();
-                    Step::Held
+                    Step::Consumed
                 }
             },
         }
@@ -725,7 +695,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// A UMP that is not a well-formed SysEx7 packet.
     fn other(&mut self, ump: Ump) -> Step<Done> {
         self.pool.interrupt(ump);
-        Step::Unrelated
+        Step::Ignored
     }
 
     /// Open a message on Group `g`: `payload`, in a free lane.
@@ -763,7 +733,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         let Some(Slot::Assembling(Open { len, .. })) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
             self.pool.clear(g);
-            return Step::Held;
+            return Step::Consumed;
         };
         self.pool.clear(g);
         let start = self.pool.lane_start(lane);
@@ -775,7 +745,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         // With no lane there is no stream to carry a message: it is dropped, as a multi-packet one is.
         if payload.len() > self.max_payload() || self.pool.lanes() == 0 {
             self.pool.count_drop();
-            return Step::Held;
+            return Step::Consumed;
         }
         self.single[..payload.len()].copy_from_slice(payload);
         Step::Complete(Done::Single { len: payload.len() })

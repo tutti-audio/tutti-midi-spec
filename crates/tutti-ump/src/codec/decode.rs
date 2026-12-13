@@ -35,11 +35,11 @@ use crate::{
 };
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
+use crate::Form;
 use crate::discovery::Protocols;
 use crate::midi2::{Attribute, OtherAttribute, PerNoteManagement, Pitch};
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
-use crate::sysex7::Form;
 use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use crate::{Address, Message, MidiGroup, Ump, Unknown};
 use crate::{
@@ -78,13 +78,13 @@ impl Ump {
     /// bounds that has no reserved form (a Mixed Data Set chunk size or manufacturer
     /// id, a System Exclusive byte count). A reserved value in an enumerated field the
     /// specification defines does not fail: it is kept as
-    /// [`reserved::Field::Reserved`](crate::reserved::Field::Reserved), or as the
+    /// [`reserved::MaybeReserved::Reserved`](crate::reserved::MaybeReserved::Reserved), or as the
     /// reserved variant of its enumeration, and re-encodes unchanged.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::stream::Stream;
     /// use tutti_ump::{Message, Ump};
     ///
@@ -98,7 +98,7 @@ impl Ump {
     /// let Ok(Message::Stream(Stream::EndpointInfo(info))) = info.decode() else {
     ///     unreachable!()
     /// };
-    /// assert!(matches!(info.function_blocks, Field::Reserved(r) if r.get() == 40));
+    /// assert!(matches!(info.function_blocks, MaybeReserved::Reserved(r) if r.get() == 40));
     ///
     /// // A System Exclusive 7 packet that claims 7 data bytes, one more than a packet
     /// // holds, cannot be framed: the packet comes back in `Unknown`.
@@ -351,7 +351,7 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
     match (w0 >> 20) & 0xf {
         0x0 => Some(midi2::ChannelVoice::RegisteredPerNote {
             note: note(w0, 1),
-            controller: Field::from_raw(index),
+            controller: MaybeReserved::from_raw(index),
             value: ControlValue::new(data),
         }),
         0x1 => Some(midi2::ChannelVoice::AssignablePerNote {
@@ -423,20 +423,20 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
 
 /// A note letter field: `None` for 0, the letter for 1 to 7, and the raw value
 /// for 8 to 15, which are reserved.
-fn letter(nibble: u32) -> Option<Field<Letter>> {
+fn letter(nibble: u32) -> Option<MaybeReserved<Letter>> {
     match nibble & 0xf {
         0 => None,
-        n => Some(Field::from_raw(n as u8)),
+        n => Some(MaybeReserved::from_raw(n as u8)),
     }
 }
 
-fn accidental(nibble: u32) -> Field<Accidental> {
-    Field::from_raw((nibble & 0xf) as u8)
+fn accidental(nibble: u32) -> MaybeReserved<Accidental> {
+    MaybeReserved::from_raw((nibble & 0xf) as u8)
 }
 
 fn alteration(nibbles: u32) -> Alteration {
     Alteration {
-        kind: Field::from_raw(((nibbles >> 4) & 0xf) as u8),
+        kind: MaybeReserved::from_raw(((nibbles >> 4) & 0xf) as u8),
         degree: U4::masked((nibbles & 0xf) as u8),
     }
 }
@@ -509,7 +509,7 @@ fn chord_name(w: [u32; 4]) -> ChordName {
     ChordName {
         tonic_accidental: accidental(w[1] >> 28),
         tonic: letter(w[1] >> 24),
-        chord_type: Field::read(ChordType::new(byte(w[1], 2)), byte(w[1], 2)),
+        chord_type: MaybeReserved::read(ChordType::new(byte(w[1], 2)), byte(w[1], 2)),
         alterations: [
             alteration(w[1] >> 8),
             alteration(w[1]),
@@ -518,7 +518,7 @@ fn chord_name(w: [u32; 4]) -> ChordName {
         ],
         bass: ChordBass {
             pitch: bass_pitch,
-            chord_type: Field::read(ChordType::new(byte(w[3], 2)), byte(w[3], 2)),
+            chord_type: MaybeReserved::read(ChordType::new(byte(w[3], 2)), byte(w[3], 2)),
             alterations: [alteration(w[3] >> 8), alteration(w[3])],
         },
     }
@@ -547,7 +547,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x01 if complete => Some(Stream::EndpointInfo(EndpointInfo {
             version,
             static_function_blocks: flag(w[1], 31),
-            function_blocks: Field::from_raw(byte(w[1], 3) & 0x7f),
+            function_blocks: MaybeReserved::from_raw(byte(w[1], 3) & 0x7f),
             protocols: Protocols::from_bits(flag(w[1], 8), flag(w[1], 9)),
             rx_jr: flag(w[1], 1),
             tx_jr: flag(w[1], 0),
@@ -569,7 +569,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x05 if complete => Some(Stream::StreamConfigurationRequest(stream_config(w0))),
         0x06 if complete => Some(Stream::StreamConfigurationNotification(stream_config(w0))),
         0x10 if complete => Some(Stream::FunctionBlockDiscovery(BlockDiscovery {
-            block: Field::from_raw(byte(w0, 1)),
+            block: MaybeReserved::from_raw(byte(w0, 1)),
             filter: BlockFilter {
                 info: flag(w0, 0),
                 name: flag(w0, 1),
@@ -577,7 +577,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         })),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
         0x12 => Some(Stream::FunctionBlockName(BlockNameChunk {
-            block: Field::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
+            block: MaybeReserved::read(function_block::Id::new(byte(w0, 1)), byte(w0, 1)),
             form: form(w0, 26),
             bytes: bytes_at(w, 3),
         })),
@@ -591,12 +591,12 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
 pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
     function_block::Info {
         active: flag(w0, 15),
-        id: Field::from_raw(byte(w0, 1) & 0x7f),
-        direction: Field::from_raw((w0 & 0x3) as u8),
+        id: MaybeReserved::from_raw(byte(w0, 1) & 0x7f),
+        direction: MaybeReserved::from_raw((w0 & 0x3) as u8),
         ui_hint: UiHint::masked(w0 >> 4),
         midi1: Midi1Bandwidth::read(((w0 >> 2) & 0x3) as u8),
-        first_group: Field::from_raw(byte(w1, 3)),
-        groups_spanned: Field::from_raw(byte(w1, 2)),
+        first_group: MaybeReserved::from_raw(byte(w1, 3)),
+        groups_spanned: MaybeReserved::from_raw(byte(w1, 2)),
         midi_ci_version: crate::function_block::ci_version::read(byte(w1, 1)),
         max_sysex8_streams: sysex8::MaxStreams::new(byte(w1, 0)),
     }
@@ -604,7 +604,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
 
 pub(crate) fn stream_config(w0: u32) -> stream::Configuration {
     stream::Configuration {
-        protocol: Field::from_raw(byte(w0, 1)),
+        protocol: MaybeReserved::from_raw(byte(w0, 1)),
         rx_jr: flag(w0, 1),
         tx_jr: flag(w0, 0),
     }

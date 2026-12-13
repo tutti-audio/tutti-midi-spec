@@ -44,7 +44,7 @@ const MAX_PACKETS: usize = 32;
 /// and an `End` of 12 bytes each.
 pub const TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
-/// Why an [`Entry`] cannot be made.
+/// Why an [`ListEntry`] cannot be made.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
@@ -62,15 +62,15 @@ pub enum EntryError {
 
 /// One entity of a list in a text, such as one composer of a Composer Name
 /// message: a Flex text with no comma, as the comma separates the entities
-/// (M2-104 section 7.5.9.1). A list is [`Entry::join`].
+/// (M2-104 section 7.5.9.1). A list is [`ListEntry::join`].
 ///
 /// A Flex text is a `BoundedText<0, TEXT_MAX_LEN>`: UTF-8 with no NUL, no
 /// leading byte order mark and at most [`TEXT_MAX_LEN`] bytes (M2-104
 /// sections 7.5.1 and 7.5.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Entry(BoundedText<0, TEXT_MAX_LEN>);
+pub struct ListEntry(BoundedText<0, TEXT_MAX_LEN>);
 
-impl core::str::FromStr for Entry {
+impl core::str::FromStr for ListEntry {
     type Err = EntryError;
 
     fn from_str(entry: &str) -> Result<Self, EntryError> {
@@ -78,7 +78,7 @@ impl core::str::FromStr for Entry {
     }
 }
 
-impl Entry {
+impl ListEntry {
     /// The entry `entry`.
     ///
     /// # Errors
@@ -109,10 +109,10 @@ impl Entry {
     /// Never: the joined bytes are whole `&str`s, so they are UTF-8.
     ///
     /// ```
-    /// use tutti_ump::flex::Entry;
+    /// use tutti_ump::flex::ListEntry;
     ///
-    /// let entries = ["John Lennon", "Paul McCartney"].map(|e| e.parse::<Entry>().unwrap());
-    /// let composers = Entry::join(&entries).unwrap();
+    /// let entries = ["John Lennon", "Paul McCartney"].map(|e| e.parse::<ListEntry>().unwrap());
+    /// let composers = ListEntry::join(&entries).unwrap();
     /// assert_eq!(composers.as_str(), "John Lennon, Paul McCartney");
     /// ```
     pub fn join(entries: &[Self]) -> Result<BoundedText<0, TEXT_MAX_LEN>, BoundedTextError> {
@@ -191,13 +191,13 @@ impl Iso8601Date {
     }
 }
 
-impl core::fmt::Display for Entry {
+impl core::fmt::Display for ListEntry {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.0.as_str())
     }
 }
 
-impl AsRef<str> for Entry {
+impl AsRef<str> for ListEntry {
     fn as_ref(&self) -> &str {
         self.0.as_str()
     }
@@ -508,7 +508,7 @@ impl MetadataText {
     /// ```
     /// use tutti_ump::{Message, MidiGroup};
     /// use tutti_ump::unicode::BoundedText;
-    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::Form;
     /// use tutti_ump::flex::{self, Data, MetadataText};
     ///
     /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();

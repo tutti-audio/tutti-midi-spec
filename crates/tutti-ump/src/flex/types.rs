@@ -10,10 +10,10 @@ use tutti_units::Unit;
 
 use tutti_music::TimeSignature;
 
+use crate::Form;
 use crate::flex::{BarAccents, SetTempo};
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
-use crate::sysex7::Form;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::U4;
 use tutti_midi1::system::System;
@@ -32,7 +32,7 @@ pub enum Address {
 
 /// A note letter: `A` is 1 to `G` is 7. The field's `0` is `None` where a
 /// message uses it, and `8` to `15` are reserved: a
-/// [`Field::Reserved`].
+/// [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -295,14 +295,14 @@ impl TryFrom<TimeSignature> for Metronome {
 ///
 /// ```
 /// use tutti_ump::flex::{KeySignature, Letter, SharpsFlats};
-/// use tutti_ump::reserved::Field;
+/// use tutti_ump::reserved::MaybeReserved;
 ///
 /// // D major: two sharps, tonic D.
 /// let key = KeySignature {
 ///     sharps_flats: SharpsFlats::new(2),
-///     tonic: Some(Field::Value(Letter::D)),
+///     tonic: Some(MaybeReserved::Value(Letter::D)),
 /// };
-/// assert_eq!(key.tonic, Some(Field::Value(Letter::D)));
+/// assert_eq!(key.tonic, Some(MaybeReserved::Value(Letter::D)));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -310,11 +310,11 @@ pub struct KeySignature {
     /// Sharps or flats; `None` for the field's `-8`, unknown or non-standard.
     pub sharps_flats: Option<SharpsFlats>,
     /// The tonic; `None` is unknown or non-standard.
-    pub tonic: Option<Field<Letter>>,
+    pub tonic: Option<MaybeReserved<Letter>>,
 }
 
 /// An accidental on a chord note (Tables 13 and 15). A value the tables
-/// reserve is a [`Field::Reserved`].
+/// reserve is a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -354,7 +354,7 @@ impl From<Accidental> for u8 {
 }
 
 /// What an alteration does to a chord degree. A reserved type (`5` to `15`) is
-/// a [`Field::Reserved`].
+/// a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -398,7 +398,7 @@ impl From<AlterationKind> for u8 {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Alteration {
     /// What it does.
-    pub kind: Field<AlterationKind>,
+    pub kind: MaybeReserved<AlterationKind>,
     /// The degree (1 is the root, 3 the third).
     pub degree: U4,
 }
@@ -408,9 +408,9 @@ pub struct Alteration {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordPitch {
     /// The accidental.
-    pub accidental: Field<Accidental>,
+    pub accidental: MaybeReserved<Accidental>,
     /// The note letter.
-    pub letter: Field<Letter>,
+    pub letter: MaybeReserved<Letter>,
 }
 
 /// A chord's bass note and the chord on it.
@@ -421,7 +421,7 @@ pub struct ChordBass {
     /// note `0`).
     pub pitch: Option<ChordPitch>,
     /// The bass chord type; `0` clears the bass chord.
-    pub chord_type: Field<ChordType>,
+    pub chord_type: MaybeReserved<ChordType>,
     /// Up to two alterations of the bass chord.
     pub alterations: [Alteration; 2],
 }
@@ -432,11 +432,11 @@ pub struct ChordBass {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChordName {
     /// The tonic's accidental.
-    pub tonic_accidental: Field<Accidental>,
+    pub tonic_accidental: MaybeReserved<Accidental>,
     /// The tonic; `None` is unknown (no chord).
-    pub tonic: Option<Field<Letter>>,
+    pub tonic: Option<MaybeReserved<Letter>>,
     /// The chord type.
-    pub chord_type: Field<ChordType>,
+    pub chord_type: MaybeReserved<ChordType>,
     /// Up to four alterations.
     pub alterations: [Alteration; 4],
     /// The bass.
@@ -611,7 +611,7 @@ impl Data {
 }
 
 /// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the
-/// wire is a [`Field::Reserved`], not a value of
+/// wire is a [`MaybeReserved::Reserved`], not a value of
 /// this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]

@@ -2,7 +2,7 @@
 //! carries.
 
 use tutti_midi_derive::WireEnum;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 /// A Command Code (M2-124 Table 8): which Command Packet follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -66,7 +66,7 @@ pub enum CommandCode {
 ///
 /// A NAK carries the header of the command it refuses, so the header is a
 /// value of its own, and it keeps the Command Code it was read with: a code
-/// this crate does not know reads as a reserved [`Field`].
+/// this crate does not know reads as a reserved [`MaybeReserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Header(u32);
 
@@ -107,8 +107,8 @@ impl Header {
 
     /// The Command Code, or the reserved raw of one this crate does not know.
     #[must_use]
-    pub(crate) fn code(self) -> Field<CommandCode> {
-        Field::from_raw(self.0.to_be_bytes()[0])
+    pub(crate) fn code(self) -> MaybeReserved<CommandCode> {
+        MaybeReserved::from_raw(self.0.to_be_bytes()[0])
     }
 
     /// The payload length in 32-bit words.

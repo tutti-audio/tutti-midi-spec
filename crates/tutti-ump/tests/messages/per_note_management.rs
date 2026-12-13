@@ -5,9 +5,9 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::{BendValue, ControlValue, NoteVelocity};
-use tutti_ump::midi2::per_note_management::Sender;
+use tutti_ump::midi2::per_note_management::PerNoteManagementSender;
 use tutti_ump::midi2::{self, Attribute, PerNoteManagement, RegisteredPerNoteController};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Address, MidiGroup};
 
 const fn at(group: u8, channel: u8) -> Address {
@@ -42,17 +42,20 @@ fn off(note: u8) -> midi2::ChannelVoice {
 fn pan(note: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::RegisteredPerNote {
         note: n(note),
-        controller: Field::Value(RegisteredPerNoteController::Pan),
+        controller: MaybeReserved::Value(RegisteredPerNoteController::Pan),
         value: ControlValue::MAX,
     }
 }
 
-fn manager(choice: PerNoteManagement) -> Sender {
-    Sender::new(choice)
+fn manager(choice: PerNoteManagement) -> PerNoteManagementSender {
+    PerNoteManagementSender::new(choice)
 }
 
 /// What a sender sends for `script`, the management owed put in.
-fn send(m: &mut Sender, script: &[midi2::ChannelVoice]) -> Vec<midi2::ChannelVoice> {
+fn send(
+    m: &mut PerNoteManagementSender,
+    script: &[midi2::ChannelVoice],
+) -> Vec<midi2::ChannelVoice> {
     script
         .iter()
         .flat_map(|&v| m.before(A, &v).into_iter().chain([v]))
@@ -320,7 +323,7 @@ fn every_note_is_managed_once_and_a_sounding_notes_controllers_owe_nothing() {
 /// Appendix C.2 and C.3: every message of a script is sent without allocating.
 #[test]
 fn per_note_management_allocates_nothing() {
-    let mut sender = Sender::new(PerNoteManagement::Detach);
+    let mut sender = PerNoteManagementSender::new(PerNoteManagement::Detach);
     let on = |number| midi2::ChannelVoice::note_on(n(number), NoteVelocity::MAX);
     let off = |number| midi2::ChannelVoice::note_off(n(number), NoteVelocity::MIN);
     let bend = midi2::ChannelVoice::PerNotePitchBend {

@@ -4,7 +4,7 @@ use crate::function_block;
 use core::iter::FusedIterator;
 
 use crate::discovery::Endpoint;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::stream::{
     BlockFilter, BlockNameChunk, BlockSelect, Chunk, DiscoveryFilter, EndpointInfo, Stream,
     text_packets,
@@ -206,7 +206,7 @@ impl<'a> Replies<'a> {
             INFO => Some(Stream::EndpointInfo(EndpointInfo {
                 version: Endpoint::VERSION,
                 static_function_blocks: endpoint.static_blocks,
-                function_blocks: Field::Value(endpoint.count),
+                function_blocks: MaybeReserved::Value(endpoint.count),
                 protocols: Some(endpoint.capabilities.protocols()),
                 rx_jr: endpoint.capabilities.receive_jr_timestamps(),
                 tx_jr: endpoint.capabilities.transmit_jr_timestamps(),
@@ -235,7 +235,7 @@ impl<'a> Replies<'a> {
                 let block = endpoint.block(id)?;
                 let (form, bytes) = text_packets::<13>(block.name().as_bytes()).nth(at)?;
                 Some(Stream::FunctionBlockName(BlockNameChunk {
-                    block: Field::Value(id),
+                    block: MaybeReserved::Value(id),
                     form,
                     bytes,
                 }))

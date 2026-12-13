@@ -15,7 +15,7 @@ use tutti_ump::sysex8;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::controller::ControllerNumber;
 use tutti_ump::midi2::{OtherAttribute, Pitch};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::utility::{TicksPerQuarterNote, Timestamp};
 use tutti_ump::{Message, MidiGroup, Ump};
@@ -147,7 +147,7 @@ fn a_bounded_field_is_refused_one_past_either_end() {
 /// A packet read back keeps its length within its capacity.
 #[test]
 fn a_packet_longer_than_its_capacity_is_refused() {
-    let seven = sysex7::Packet::new(tutti_ump::sysex7::Form::Complete, &[1, 2, 3]).unwrap();
+    let seven = sysex7::Packet::new(tutti_ump::Form::Complete, &[1, 2, 3]).unwrap();
     let text = serde_json::to_string(&seven).unwrap();
     assert_eq!(
         serde_json::from_str::<sysex7::Packet>(&text).unwrap(),
@@ -182,15 +182,18 @@ proptest! {
 /// accents of a defined shape are refused.
 #[test]
 fn a_reserved_value_that_is_not_reserved_is_refused() {
-    let reserved: Field<function_block::Id> = serde_json::from_str(r#"{"Reserved":40}"#).unwrap();
+    let reserved: MaybeReserved<function_block::Id> =
+        serde_json::from_str(r#"{"Reserved":40}"#).unwrap();
     assert_eq!(
         serde_json::to_string(&reserved).unwrap(),
         r#"{"Reserved":40}"#
     );
-    let value: Field<function_block::Id> = serde_json::from_str(r#"{"Value":5}"#).unwrap();
+    let value: MaybeReserved<function_block::Id> = serde_json::from_str(r#"{"Value":5}"#).unwrap();
     assert_eq!(value.value(), Some(function_block::Id::new(5).unwrap()));
-    assert!(serde_json::from_str::<Field<function_block::Id>>(r#"{"Reserved":5}"#).is_err());
-    assert!(serde_json::from_str::<Field<function_block::Id>>(r#"{"Value":32}"#).is_err());
+    assert!(
+        serde_json::from_str::<MaybeReserved<function_block::Id>>(r#"{"Reserved":5}"#).is_err()
+    );
+    assert!(serde_json::from_str::<MaybeReserved<function_block::Id>>(r#"{"Value":32}"#).is_err());
 
     let attribute: OtherAttribute = serde_json::from_str("[4,9]").unwrap();
     assert_eq!((attribute.kind(), attribute.data()), (4, 9));

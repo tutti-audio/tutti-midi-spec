@@ -28,9 +28,9 @@ use tutti_ump::flex::{
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::reserved::Field;
+use tutti_ump::Form;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Stream;
-use tutti_ump::sysex7::Form;
 use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
 use tutti_ump::{Message, MidiGroup, Ump, packets};

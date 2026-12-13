@@ -111,7 +111,7 @@ fn fieldless_variants<'a>(
 /// # Reserved values
 ///
 /// Where a specification reserves the rest of the range, the `tutti-ump` crate has a wrapper,
-/// `reserved::Field`, that keeps a reserved number instead of refusing it. It needs only
+/// `reserved::MaybeReserved`, that keeps a reserved number instead of refusing it. It needs only
 /// `TryFrom<u8>` and `u8: From<Self>`, which this derive writes.
 ///
 /// Two variants with one byte do not compile, and the error names the type and the variants:

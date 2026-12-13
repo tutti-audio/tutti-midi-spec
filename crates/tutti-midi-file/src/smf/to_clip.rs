@@ -12,7 +12,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::flex::{MetadataText, SyllableError};
 
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{Message, MidiGroup, Ump};
@@ -337,7 +337,9 @@ fn key_signature(sharps: i8, minor: bool) -> Option<KeySignature> {
     let major = i16::from(sharps) + if minor { 3 } else { 0 };
     Some(KeySignature {
         sharps_flats: Some(sharps_flats),
-        tonic: Some(Field::Value(CIRCLE[(major + 1).rem_euclid(7) as usize])),
+        tonic: Some(MaybeReserved::Value(
+            CIRCLE[(major + 1).rem_euclid(7) as usize],
+        )),
     })
 }
 

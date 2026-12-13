@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
 
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::unicode::BoundedTextError;
@@ -49,7 +49,7 @@ pub(crate) struct Invitation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AuthChallenge {
     /// Why the Host asks.
-    pub state: Field<AuthState>,
+    pub state: MaybeReserved<AuthState>,
     /// The nonce the Client hashes with the shared secret.
     pub nonce: Nonce,
     /// Who the Host is.
@@ -60,7 +60,7 @@ pub(crate) struct AuthChallenge {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct UserAuthChallenge {
     /// Why the Host asks.
-    pub state: Field<UserAuthState>,
+    pub state: MaybeReserved<UserAuthState>,
     /// The nonce the Client hashes with the user name and password.
     pub nonce: Nonce,
     /// Who the Host is.
@@ -116,7 +116,7 @@ pub(crate) struct RetransmitRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct RetransmitError {
     /// Why.
-    pub reason: Field<RetransmitErrorReason>,
+    pub reason: MaybeReserved<RetransmitErrorReason>,
     /// The oldest UMP Data Command the sender still holds: every earlier
     /// number asked for is lost.
     pub first: SequenceNumber,
@@ -127,7 +127,7 @@ pub(crate) struct RetransmitError {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Nak {
     /// Why.
-    pub reason: Field<NakReason>,
+    pub reason: MaybeReserved<NakReason>,
     /// The header of the command that is refused.
     pub refused: Header,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
@@ -141,7 +141,7 @@ pub(crate) struct Nak {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Bye {
     /// Why.
-    pub reason: Field<ByeReason>,
+    pub reason: MaybeReserved<ByeReason>,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
     /// read up to the last whole character before the bad byte, and the Bye
     /// still ends the Session.
@@ -153,7 +153,7 @@ impl Nak {
     #[must_use]
     pub(crate) fn new(reason: NakReason, refused: Header) -> Self {
         Self {
-            reason: Field::Value(reason),
+            reason: MaybeReserved::Value(reason),
             refused,
             text: NakText::default(),
         }
@@ -165,7 +165,7 @@ impl Bye {
     #[must_use]
     pub(crate) fn new(reason: ByeReason) -> Self {
         Self {
-            reason: Field::Value(reason),
+            reason: MaybeReserved::Value(reason),
             text: ByeText::default(),
         }
     }
@@ -469,8 +469,8 @@ impl Command {
     /// ignored (M2-124 section 5.3).
     pub(crate) fn decode(header: Header, payload: &[u32]) -> Result<Self, ParseError> {
         let code = match header.code() {
-            Field::Value(code) => code,
-            Field::Reserved(raw) => return Err(ParseError::UnknownCode(raw)),
+            MaybeReserved::Value(code) => code,
+            MaybeReserved::Reserved(raw) => return Err(ParseError::UnknownCode(raw)),
         };
         let bad_length = || ParseError::Length {
             code,
@@ -507,7 +507,7 @@ impl Command {
             )?)),
             CommandCode::AuthRequired => {
                 let (nonce, identity) = read_challenge(header, payload, bad_length)?;
-                let state = Field::from_raw(header.data2());
+                let state = MaybeReserved::from_raw(header.data2());
                 Ok(Self::AuthRequired(Box::new(AuthChallenge {
                     state,
                     nonce,
@@ -516,7 +516,7 @@ impl Command {
             }
             CommandCode::UserAuthRequired => {
                 let (nonce, identity) = read_challenge(header, payload, bad_length)?;
-                let state = Field::from_raw(header.data2());
+                let state = MaybeReserved::from_raw(header.data2());
                 Ok(Self::UserAuthRequired(Box::new(UserAuthChallenge {
                     state,
                     nonce,
@@ -541,7 +541,7 @@ impl Command {
             CommandCode::RetransmitError => {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitError(RetransmitError {
-                    reason: Field::from_raw(header.data1()),
+                    reason: MaybeReserved::from_raw(header.data1()),
                     first: SequenceNumber::new(high_half_of(word)),
                 }))
             }
@@ -551,7 +551,7 @@ impl Command {
                 let (refused, text) = payload.split_first().ok_or_else(bad_length)?;
                 let text = read_advisory_text(text);
                 Ok(Self::Nak(Box::new(Nak {
-                    reason: Field::from_raw(header.data1()),
+                    reason: MaybeReserved::from_raw(header.data1()),
                     refused: Header::from_word(*refused),
                     text,
                 })))
@@ -559,7 +559,7 @@ impl Command {
             CommandCode::Bye => {
                 let text = read_advisory_text(payload);
                 Ok(Self::Bye(Box::new(Bye {
-                    reason: Field::from_raw(header.data1()),
+                    reason: MaybeReserved::from_raw(header.data1()),
                     text,
                 })))
             }

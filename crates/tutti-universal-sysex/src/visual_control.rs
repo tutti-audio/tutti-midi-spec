@@ -21,7 +21,7 @@ use tutti_midi_derive::WireEnum;
 use tutti_midi1::U4;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 use crate::Checksum;
@@ -171,7 +171,7 @@ pub enum MvcSetting {
     /// `10 20 00` to `05`: the control assigned to an Effect Control.
     EffectControl(EffectControlNumber, MvcAssignment),
     /// `10 30 01`: the Playback Speed Control Range, or the reserved value read.
-    PlaybackSpeedRange(Field<MvcSpeedRange>),
+    PlaybackSpeedRange(MaybeReserved<MvcSpeedRange>),
     /// `10 30 02`: the lowest note of the Keyboard Range.
     KeyboardLower(NoteNumber),
     /// `10 30 03`: the highest note of the Keyboard Range.
@@ -316,7 +316,7 @@ fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<MvcSetting> {
         (0x20, 0x00 | 0x02 | 0x04) => {
             MvcSetting::EffectControl(EffectControlNumber::new(low / 2 + 1)?, assignment(c)?)
         }
-        (0x30, 0x01) => MvcSetting::PlaybackSpeedRange(Field::from_raw(c.u7()?.get())),
+        (0x30, 0x01) => MvcSetting::PlaybackSpeedRange(MaybeReserved::from_raw(c.u7()?.get())),
         (0x30, 0x02) => MvcSetting::KeyboardLower(NoteNumber::new(c.u7()?.get())?),
         (0x30, 0x03) => MvcSetting::KeyboardUpper(NoteNumber::new(c.u7()?.get())?),
         _ => return None,

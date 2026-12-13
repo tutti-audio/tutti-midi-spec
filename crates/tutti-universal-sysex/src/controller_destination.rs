@@ -7,7 +7,7 @@
 //! `cc` (`01` to `1F` and `40` to `5F`: any other number is ignored by a receiver, so a message
 //! with one is [`Read::Malformed`](crate::universal::Read::Malformed)). The pairs name a
 //! controlled parameter and its range; the parameters the table defines are
-//! [`ControlledParameter`] and any other `pp` is kept as a [`Field`]'s reserved value. The range
+//! [`ControlledParameter`] and any other `pp` is kept as a [`MaybeReserved`]'s reserved value. The range
 //! `rr` is defined by the recommended practice that uses the message (General MIDI Level 2).
 //! Destinations set earlier for the source are cleared on receipt, Channel by Channel.
 //! [`read()`](fn@crate::read) turns it into
@@ -16,7 +16,7 @@
 use crate::universal;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 use crate::cursor::run;
@@ -77,7 +77,7 @@ pub enum ControlSource {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Destination {
     /// `pp`: the parameter, or the reserved value read.
-    pub parameter: Field<ControlledParameter>,
+    pub parameter: MaybeReserved<ControlledParameter>,
     /// `rr`: the range, as the recommended practice defines it.
     pub range: U7,
 }
@@ -100,7 +100,7 @@ impl ControllerDestination {
             source,
             channel,
             destinations: InlineList::with_filler(Destination {
-                parameter: Field::Value(ControlledParameter::Pitch),
+                parameter: MaybeReserved::Value(ControlledParameter::Pitch),
                 range: U7::MIN,
             }),
         }
@@ -137,7 +137,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<ControllerDestination>> {
             };
             let mut message = ControllerDestination::new(source, channel);
             while !c.is_empty() {
-                let parameter = Field::from_raw(c.u7()?.get());
+                let parameter = MaybeReserved::from_raw(c.u7()?.get());
                 let range = c.u7()?;
                 message = message.destination(Destination { parameter, range })?;
             }

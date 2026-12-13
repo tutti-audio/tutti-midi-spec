@@ -12,7 +12,7 @@ fn is_dcs(ump: Ump) -> bool {
 }
 
 /// A MIDI-CI message `7E 7F 0D <sub_id2> ...` as one System Exclusive packet.
-fn ci(sub_id2: u8, status: tutti_ump::sysex7::Form) -> Ump {
+fn ci(sub_id2: u8, status: tutti_ump::Form) -> Ump {
     sysex7(status, &[0x7E, 0x7F, 0x0D, sub_id2, 0, 0])
 }
 
@@ -92,7 +92,7 @@ fn the_header_time_signature_is_at_delta_zero() {
 /// Spec: m2-116/6.4#1, m2-116/7.2#1
 #[test]
 fn property_exchange_is_refused_everywhere() {
-    use tutti_ump::sysex7::Form::{Complete, Start};
+    use tutti_ump::Form::{Complete, Start};
     for sub_id2 in [0x30, 0x34, 0x3F] {
         for status in [Complete, Start] {
             let pe = ci(sub_id2, status);
@@ -279,10 +279,7 @@ fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
 /// then the DCS of the DCTPQ, is a Delta Clockstamp inside the message.
 #[test]
 fn an_unfinished_set_profile_on_is_refused() {
-    let start_only = sysex7(
-        tutti_ump::sysex7::Form::Start,
-        &[0x7E, 0x7F, 0x0D, 0x22, 1, 2],
-    );
+    let start_only = sysex7(tutti_ump::Form::Start, &[0x7E, 0x7F, 0x0D, 0x22, 1, 2]);
     let mut parts = vec![start_only];
     parts.extend(with_header(&[]));
     assert_eq!(clip_error(&parts), (0, clip::ParseError::ProfileOnDelta));
@@ -313,7 +310,7 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
 /// Spec: m2-116/6#2, m2-116/6#8, m2-116/6#9, m2-116/7#1, m2-116/7#2, m2-104/7.1.10#1, m2-104/7.1.11#1
 #[test]
 fn a_written_clip_stamps_every_message_and_ends_the_header_at_start_of_clip() {
-    let sysex = sysex7(tutti_ump::sysex7::Form::Complete, &[0x7D, 1, 2, 3]);
+    let sysex = sysex7(tutti_ump::Form::Complete, &[0x7D, 1, 2, 3]);
     let file = read_clip(clip(&with_header(&[
         dcs(0),
         program_change(),
@@ -492,7 +489,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: arranger,
-            form: tutti_ump::sysex7::Form::Complete,
+            form: tutti_ump::Form::Complete,
             bytes: *b"other group!",
         }),
     )
@@ -505,7 +502,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: arranger,
-            form: tutti_ump::sysex7::Form::Complete,
+            form: tutti_ump::Form::Complete,
             bytes: *b"interrupting",
         }),
     )

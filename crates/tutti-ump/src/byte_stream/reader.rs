@@ -4,7 +4,7 @@ use tutti_midi1::sysex::Byte;
 use tutti_midi1::wire::Parser;
 use tutti_midi1::{Message as Midi1, U7};
 
-use crate::sysex7::Form;
+use crate::Form;
 use crate::{Address, Message, MidiGroup, sysex7};
 
 /// The most data bytes of a SysEx7 packet (M2-104 section 7.7).

@@ -5,10 +5,10 @@
 
 use core::str::FromStr;
 use tutti_midi1::system::{Common, RealTime, System};
+use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{Data, SetTempo, Setup, TextAssembler};
-use tutti_ump::sysex7::Form;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::{Jr, Timestamp, Utility};
 use tutti_ump::{Message, MidiGroup, Ump};
@@ -322,23 +322,23 @@ fn a_text_over_capacity_is_dropped_whole() {
 
 /// A Continue or End with no open message is a loss, counted: a Continue once for its
 /// whole message (the rest of it is skipped up to its End), an End alone once. A packet
-/// that is no Flex text is `Unrelated`.
+/// that is no Flex text is `Ignored`.
 #[test]
 fn orphans_are_counted_and_other_umps_pass() {
     let mut a = assembler(1);
     for form in [Form::Continue, Form::End] {
         let step = a.push(packet(G0, LYRICS, form, b"abcdefghijkl"));
-        assert_eq!(step, Step::Held);
+        assert_eq!(step, Step::Consumed);
     }
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
     let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
-    assert_eq!(step, Step::Held);
+    assert_eq!(step, Step::Consumed);
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
     let tempo = Ump::from(Message::FlexData(
         G0,
         Data::Setup(Setup::SetTempo(SetTempo::new(1))),
     ));
-    assert_eq!(a.push(tempo), Step::Unrelated);
+    assert_eq!(a.push(tempo), Step::Ignored);
 }
 
 /// An upstream gap and a reset drop the open message, once each, so the rest
@@ -398,7 +398,7 @@ mod counted_once {
             G0,
             Data::Setup(Setup::SetTempo(SetTempo::new(1))),
         ));
-        assert_eq!(a.push(tempo), Step::Unrelated);
+        assert_eq!(a.push(tempo), Step::Ignored);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);

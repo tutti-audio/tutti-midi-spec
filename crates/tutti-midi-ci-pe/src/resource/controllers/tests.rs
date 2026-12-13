@@ -11,7 +11,7 @@ use tutti_midi1::controller::Rpn;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::OutOfRange;
 
 const ALL_CTRL: &str = r#"[
@@ -353,11 +353,11 @@ fn a_controller_index_is_the_type_the_lower_crate_holds() {
     assert_eq!(controllers[1], Controller::Nrpn(Nrpn::new(u7(3), u7(55))));
     assert_eq!(
         controllers[2],
-        Controller::PerNoteRegistered(Field::Value(RegisteredPerNoteController::Volume))
+        Controller::PerNoteRegistered(MaybeReserved::Value(RegisteredPerNoteController::Volume))
     );
     assert!(matches!(
         controllers[3],
-        Controller::PerNoteRegistered(Field::Reserved(raw)) if raw.get() == 200
+        Controller::PerNoteRegistered(MaybeReserved::Reserved(raw)) if raw.get() == 200
     ));
     assert_eq!(controllers[4], Controller::PerNoteAssignable(74));
 }

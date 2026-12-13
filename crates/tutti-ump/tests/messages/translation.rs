@@ -19,9 +19,9 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::{Common, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
+use tutti_ump::Form;
 use tutti_ump::midi2::{Attribute, PerNoteManagement, Pitch, RegisteredPerNoteController};
-use tutti_ump::reserved::Field;
-use tutti_ump::sysex7::Form;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup};
 use tutti_ump::{channel_voice::Bank, channel_voice::NoteVelocity};
@@ -36,7 +36,7 @@ fn address(channel: u8) -> Address {
 
 fn bytes(message: Message) -> Vec<Vec<u8>> {
     message
-        .to_midi1(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::DefaultTranslation)
         .unwrap()
         .map(|b| b.as_slice().to_vec())
         .collect()
@@ -44,7 +44,7 @@ fn bytes(message: Message) -> Vec<Vec<u8>> {
 
 /// Why `message` has no MIDI 1.0 bytes.
 fn refusal(message: Message) -> Option<NoMidi1FormError> {
-    message.to_midi1(ExtremeValues::Scaled).err()
+    message.to_midi1(ExtremeValues::DefaultTranslation).err()
 }
 
 /// The one MIDI 1.0 voice message `voice` is under `mode`, read back from its bytes.
@@ -71,7 +71,7 @@ fn voice1(
 fn a_note_on_never_translates_to_velocity_zero() {
     for velocity in 0..=u16::MAX {
         let Ok(tutti_midi1::channel_voice::ChannelVoice::NoteOn { velocity: got, .. }) = voice1(
-            ExtremeValues::Scaled,
+            ExtremeValues::DefaultTranslation,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(velocity),
@@ -94,7 +94,7 @@ fn a_note_on_never_translates_to_velocity_zero() {
 fn a_note_off_keeps_a_zero_velocity() {
     for (velocity, want) in [(0, 0), (0x01FF, 0), (0x0200, 1), (0xFFFF, 127)] {
         let off = voice1(
-            ExtremeValues::Scaled,
+            ExtremeValues::DefaultTranslation,
             midi2::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: NoteVelocity::new(velocity),
@@ -252,7 +252,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             for voice in voices {
                 assert_eq!(
                     voice1(
-                        ExtremeValues::Scaled,
+                        ExtremeValues::DefaultTranslation,
                         midi2::ChannelVoice::try_from(voice).unwrap()
                     ),
                     Ok(voice),
@@ -264,7 +264,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
                 controller,
                 value: v,
             };
-            if tutti_ump::byte_stream::receivers_ignore(controller) {
+            if tutti_ump::byte_stream::is_ignored_by_midi2_receivers(controller) {
                 assert_eq!(
                     Message::Midi1ChannelVoice(address(0), change).to_midi2(),
                     Err(IgnoredInMidi2Error::from_controller(controller).unwrap()),
@@ -273,7 +273,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             } else {
                 assert_eq!(
                     voice1(
-                        ExtremeValues::Scaled,
+                        ExtremeValues::DefaultTranslation,
                         midi2::ChannelVoice::try_from(change).unwrap()
                     ),
                     Ok(change),
@@ -291,7 +291,7 @@ fn to_midi1_returns_what_to_midi2_was_given() {
             };
             assert_eq!(
                 voice1(
-                    ExtremeValues::Scaled,
+                    ExtremeValues::DefaultTranslation,
                     midi2::ChannelVoice::try_from(on).unwrap()
                 ),
                 Ok(want),
@@ -312,7 +312,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
     };
     let per_note_controller = midi2::ChannelVoice::RegisteredPerNote {
         note,
-        controller: Field::Value(RegisteredPerNoteController::Volume),
+        controller: MaybeReserved::Value(RegisteredPerNoteController::Volume),
         value: ControlValue::new(1),
     };
     let relative = midi2::ChannelVoice::RelativeRegistered {
@@ -329,7 +329,11 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         (relative, NoMidi1FormError::Relative),
         (management, NoMidi1FormError::PerNoteManagement),
     ] {
-        assert_eq!(voice1(ExtremeValues::Scaled, voice), Err(kind), "{voice:?}");
+        assert_eq!(
+            voice1(ExtremeValues::DefaultTranslation, voice),
+            Err(kind),
+            "{voice:?}"
+        );
         assert_eq!(
             refusal(Message::Midi2ChannelVoice(address(0), voice)),
             Some(kind),
@@ -553,7 +557,7 @@ fn a_note_on_velocity_never_translates_to_a_note_off() {
 /// **`Message::to_midi1` applies D.1.5 to every value it translates**: with the extremes
 /// avoided a value above 0 never downscales to 0, and one below its maximum never to
 /// the maximum, at each width; the minimum and maximum downscale to themselves.
-/// Scaled is the plain shift.
+/// DefaultTranslation is the plain shift.
 /// Spec: m2-104/d.1.5#1
 #[test]
 fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
@@ -579,9 +583,18 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         (0, 0, 0),
         (u32::MAX, 127, 127),
     ] {
-        assert_eq!(cc_of(voice1(ExtremeValues::Scaled, cc(value))), scaled);
-        assert_eq!(cc_of(voice1(ExtremeValues::Avoided, cc(value))), avoided);
-        assert_eq!(cc_of(voice1(ExtremeValues::Scaled, cc(value))), scaled);
+        assert_eq!(
+            cc_of(voice1(ExtremeValues::DefaultTranslation, cc(value))),
+            scaled
+        );
+        assert_eq!(
+            cc_of(voice1(ExtremeValues::AvoidExtremes, cc(value))),
+            avoided
+        );
+        assert_eq!(
+            cc_of(voice1(ExtremeValues::DefaultTranslation, cc(value))),
+            scaled
+        );
     }
 
     let note = NoteNumber::new(60).unwrap();
@@ -597,15 +610,15 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     // A Note On velocity never downscales to 0 (D.2.1), and one below the maximum
     // is off the maximum when avoided.
     assert_eq!(
-        velocity_of(voice1(ExtremeValues::Avoided, on(1))),
+        velocity_of(voice1(ExtremeValues::AvoidExtremes, on(1))),
         U7::new(1).unwrap()
     );
     assert_eq!(
-        velocity_of(voice1(ExtremeValues::Avoided, on(0xFFFE))),
+        velocity_of(voice1(ExtremeValues::AvoidExtremes, on(0xFFFE))),
         U7::new(126).unwrap()
     );
     assert_eq!(
-        velocity_of(voice1(ExtremeValues::Scaled, on(0xFFFE))),
+        velocity_of(voice1(ExtremeValues::DefaultTranslation, on(0xFFFE))),
         U7::new(127).unwrap()
     );
 
@@ -615,15 +628,15 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         other => panic!("{other:?}"),
     };
     assert_eq!(
-        bend_of(voice1(ExtremeValues::Avoided, bend(1))),
+        bend_of(voice1(ExtremeValues::AvoidExtremes, bend(1))),
         U14::new(1).unwrap()
     );
     assert_eq!(
-        bend_of(voice1(ExtremeValues::Avoided, bend(u32::MAX - 1))),
+        bend_of(voice1(ExtremeValues::AvoidExtremes, bend(u32::MAX - 1))),
         U14::new(0x3FFE).unwrap()
     );
     assert_eq!(
-        bend_of(voice1(ExtremeValues::Scaled, bend(1))),
+        bend_of(voice1(ExtremeValues::DefaultTranslation, bend(1))),
         U14::new(0).unwrap()
     );
 }
@@ -661,7 +674,7 @@ fn registered_controller_data_rounds_to_14_bits_below_index_32() {
         mode.registered(U7::new(index).unwrap(), ControlValue::new(value))
             .get()
     };
-    let scaled = ExtremeValues::Scaled;
+    let scaled = ExtremeValues::DefaultTranslation;
     // Half of the 2^18 range rounds up: 0x1_FFFF is below it and 0x2_0000 is at it.
     assert_eq!(back(scaled, 0, 0x1_FFFF), 0);
     assert_eq!(back(scaled, 0, 0x2_0000), 1);
@@ -675,8 +688,8 @@ fn registered_controller_data_rounds_to_14_bits_below_index_32() {
     assert_eq!(back(scaled, 32, u32::MAX), 0x3FFF);
     // D.1.5: avoiding the extremes keeps a value above 0 off 0 where the data is scaled, and
     // leaves the zero-extended index as it was.
-    assert_eq!(back(ExtremeValues::Avoided, 32, 1), 1);
-    assert_eq!(back(ExtremeValues::Avoided, 0, 1), 0);
+    assert_eq!(back(ExtremeValues::AvoidExtremes, 32, 1), 1);
+    assert_eq!(back(ExtremeValues::AvoidExtremes, 0, 1), 0);
 }
 
 /// `Message::to_midi2` turns a MIDI 1.0 channel voice message into the MIDI 2.0 one that M2-115

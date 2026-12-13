@@ -40,7 +40,7 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
     ump_of(mcm)
         .decode()
         .unwrap()
-        .to_midi1(ExtremeValues::Scaled)
+        .to_midi1(ExtremeValues::DefaultTranslation)
         .unwrap()
         .map(|bytes| bytes.as_slice().try_into().unwrap())
         .collect()

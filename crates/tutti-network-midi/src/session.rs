@@ -24,7 +24,7 @@ use crate::{
     Header, Invitation, Nak, NakReason, PingId, RetransmitError, RetransmitRequest, SendError,
     SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthentication,
 };
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 pub(crate) use client::ClientRole;
 pub(crate) use host::{Capacity, HostRole};
@@ -301,7 +301,7 @@ impl<R: Role> Session<R> {
         match error {
             crate::ParseError::UnknownCode(_) => core.nak(NakReason::NotSupported, header),
             crate::ParseError::Truncated => {}
-            _ if header.code() == Field::Value(CommandCode::Invitation) => {
+            _ if header.code() == MaybeReserved::Value(CommandCode::Invitation) => {
                 if matches!(core.phase, Phase::Idle) {
                     core.refuse(now, ByeReason::ProtocolError);
                 }
@@ -391,7 +391,7 @@ impl<R: Role> Core<R> {
         self.phase = Phase::Closing { repeat, reason };
     }
 
-    fn finish(&mut self, ended_by: EndedBy, reason: Field<ByeReason>) {
+    fn finish(&mut self, ended_by: EndedBy, reason: MaybeReserved<ByeReason>) {
         self.phase = Phase::Idle;
         self.link = Link::new();
         self.remote = None;
@@ -515,8 +515,8 @@ impl<R: Role> Core<R> {
 
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
         self.count_cut_text(nak.text.cut());
-        if nak.reason == Field::Value(NakReason::NotSupported)
-            && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
+        if nak.reason == MaybeReserved::Value(NakReason::NotSupported)
+            && nak.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
             self.link.on_retransmit_not_supported(now);

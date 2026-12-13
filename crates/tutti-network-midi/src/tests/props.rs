@@ -17,7 +17,7 @@ use crate::{
     UserAuthState, UserAuthentication, Username,
 };
 use tutti_ump::Ump;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use crate::tests::sim::{host_config, host_of, identity, max_queued_events, session_config};
 
@@ -49,8 +49,8 @@ fn packets() -> impl Strategy<Value = Vec<Ump>> {
 
 /// Any raw of a field of the enum `T`: the values its table defines and the
 /// reserved ones, as the reader keeps them.
-fn field<T: Copy + TryFrom<u8> + std::fmt::Debug>() -> impl Strategy<Value = Field<T>> {
-    any::<u8>().prop_map(Field::from_raw)
+fn field<T: Copy + TryFrom<u8> + std::fmt::Debug>() -> impl Strategy<Value = MaybeReserved<T>> {
+    any::<u8>().prop_map(MaybeReserved::from_raw)
 }
 
 fn command() -> impl Strategy<Value = Command> {
@@ -247,11 +247,11 @@ proptest! {
             prop_assert_eq!(
                 result,
                 Err(match header.code() {
-                    Field::Value(code) => ParseError::Length {
+                    MaybeReserved::Value(code) => ParseError::Length {
                         code,
                         words: header.payload_words(),
                     },
-                    Field::Reserved(raw) => ParseError::UnknownCode(raw),
+                    MaybeReserved::Reserved(raw) => ParseError::UnknownCode(raw),
                 })
             );
         }

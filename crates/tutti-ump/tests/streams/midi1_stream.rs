@@ -15,7 +15,7 @@ use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
 use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_ump::sysex7::Form;
+use tutti_ump::Form;
 use tutti_ump::{Address, Message, MidiGroup};
 
 /// A sink that counts the messages and keeps none, so a read allocates nothing.

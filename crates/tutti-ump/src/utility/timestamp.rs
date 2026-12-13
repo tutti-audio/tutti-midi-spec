@@ -30,7 +30,7 @@ impl Timestamp {
     pub const WRAP: Samples = Samples::new(1 << 16);
 
     /// Half of [`WRAP`](Self::WRAP): the largest step [`since`](Self::since) and
-    /// [`near`](Self::near) read unambiguously, the one below which a timestamp's 16 bits name
+    /// [`to_frame_near`](Self::to_frame_near) read unambiguously, the one below which a timestamp's 16 bits name
     /// one running count.
     pub const HALF_WRAP: Samples = Samples::new(1 << 15);
 
@@ -75,12 +75,12 @@ impl Timestamp {
     /// use tutti_units::Frame;
     ///
     /// // 2 ticks past the wrap, seen from a count just before the second wrap.
-    /// assert_eq!(Timestamp::new(1).near(Frame::new(0x1_FFFE)), Frame::new(0x2_0001));
+    /// assert_eq!(Timestamp::new(1).to_frame_near(Frame::new(0x1_FFFE)), Frame::new(0x2_0001));
     /// // 0xFFFF seen from 5: one tick before frame 0 is no frame, so the next wrap's.
-    /// assert_eq!(Timestamp::new(0xFFFF).near(Frame::new(5)), Frame::new(0xFFFF));
+    /// assert_eq!(Timestamp::new(0xFFFF).to_frame_near(Frame::new(5)), Frame::new(0xFFFF));
     /// ```
     #[must_use]
-    pub const fn near(self, running: Frame) -> Frame {
+    pub const fn to_frame_near(self, running: Frame) -> Frame {
         let from = running.get();
         let step = self.since(Self::masked(from));
         let behind = step.unsigned_abs() as u64;
@@ -115,7 +115,7 @@ mod tests {
 
     /// The count nearest a reference has the value's low 16 bits and is within half a wrap.
     #[test]
-    fn near_is_the_count_with_the_low_bits_within_half_a_wrap() {
+    fn to_frame_near_is_the_count_with_the_low_bits_within_half_a_wrap() {
         for running in [
             0u64,
             5,
@@ -127,7 +127,9 @@ mod tests {
             0x12_3456_7890,
         ] {
             for ticks in [0u16, 1, 0x7FFF, 0x8000, 0x8001, 0xFFFE, 0xFFFF] {
-                let near = Timestamp::new(ticks).near(Frame::new(running)).get();
+                let near = Timestamp::new(ticks)
+                    .to_frame_near(Frame::new(running))
+                    .get();
                 assert_eq!(near & 0xFFFF, u64::from(ticks));
                 // Half a wrap either side, or the next wrap where frame 0 bounds it.
                 let distance = near.abs_diff(running);
@@ -137,9 +139,9 @@ mod tests {
     }
 
     #[test]
-    fn near_a_tie_is_the_earlier_count() {
+    fn to_frame_near_a_tie_is_the_earlier_count() {
         assert_eq!(
-            Timestamp::new(0x8000).near(Frame::new(0x1_0000)),
+            Timestamp::new(0x8000).to_frame_near(Frame::new(0x1_0000)),
             Frame::new(0x0_8000)
         );
     }

@@ -1,12 +1,12 @@
 //! The numbers and tags of a Function Block (M2-104 sections 6 and 7.1.8).
 
 use crate::function_block;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use tutti_units::Unit;
 
 /// A Function Block number (`0..=31`). A reserved number read from the
-/// wire is a [`Field::Reserved`], not a value of
+/// wire is a [`MaybeReserved::Reserved`], not a value of
 /// this type.
 ///
 /// # Examples
@@ -37,7 +37,7 @@ impl tutti_midi_set::Slot for Id {
 }
 
 /// How many Groups a Function Block spans (`1..=16`). A reserved count read
-/// from the wire is a [`Field::Reserved`].
+/// from the wire is a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 1, max = 16))]
@@ -45,7 +45,7 @@ pub struct GroupSpan(u8);
 
 /// How many Function Blocks an Endpoint Info Notification declares
 /// (`0..=32`, M2-104 section 7.1.2). A reserved count (`33..=127`) read from the
-/// wire is a [`Field::Reserved`],
+/// wire is a [`MaybeReserved::Reserved`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
@@ -73,7 +73,7 @@ impl function_block::Count {
 }
 
 /// A Function Block's connection direction (section 7.1.8), from the device's own side; `0b00` is
-/// reserved, a [`Field::Reserved`].
+/// reserved, a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -186,13 +186,13 @@ pub enum Midi1Bandwidth {
 impl Midi1Bandwidth {
     /// The port status a Function Block Info byte reads as: `None` for `0` (no MIDI 1.0 port),
     /// the bandwidth when it is one, else the reserved raw as read.
-    pub(crate) fn read(raw: u8) -> Option<Field<Self>> {
-        (raw != 0).then(|| Field::from_raw(raw))
+    pub(crate) fn read(raw: u8) -> Option<MaybeReserved<Self>> {
+        (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
     /// The Function Block Info byte of `port`.
-    pub(crate) fn raw(port: Option<Field<Self>>) -> u8 {
-        port.map_or(0, Field::to_raw)
+    pub(crate) fn raw(port: Option<MaybeReserved<Self>>) -> u8 {
+        port.map_or(0, MaybeReserved::to_raw)
     }
 }
 

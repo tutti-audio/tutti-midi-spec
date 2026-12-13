@@ -8,15 +8,15 @@ use core::time::Duration;
 use tutti_midi1::U7;
 use tutti_midi1::identity::{DeviceIdentity, SoftwareRevision};
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_ump::Form;
 use tutti_ump::Instant;
 use tutti_ump::discovery::{Action, Ending, Initiator, Timing};
 use tutti_ump::function_block::CiVersion;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{
     BlockName, DiscoveryFilter, EndpointName, ProductInstanceId, Stream, UmpVersion,
 };
-use tutti_ump::sysex7::Form;
 use tutti_ump::sysex8::MaxStreams;
 use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_ump::{discovery, function_block, stream};
@@ -39,7 +39,7 @@ const TIMING: Timing = Timing::new(
 /// both ways.
 fn wanted() -> stream::Configuration {
     stream::Configuration {
-        protocol: Field::Value(Protocol::Midi2),
+        protocol: MaybeReserved::Value(Protocol::Midi2),
         rx_jr: true,
         tx_jr: true,
     }
@@ -153,7 +153,7 @@ fn stream(s: Stream) -> Message {
 /// holds together.
 fn learned(discovery: &Initiator) -> discovery::Endpoint {
     discovery
-        .heard()
+        .reader()
         .endpoint()
         .expect("the peer declared a whole Endpoint")
 }
@@ -255,7 +255,7 @@ fn discovery_asking(name: bool, configuration: bool) -> Stream {
     })
 }
 
-fn notification(protocol: impl Into<Field<Protocol>>, rx_jr: bool, tx_jr: bool) -> Message {
+fn notification(protocol: impl Into<MaybeReserved<Protocol>>, rx_jr: bool, tx_jr: bool) -> Message {
     stream(Stream::StreamConfigurationNotification(
         stream::Configuration {
             protocol: protocol.into(),
@@ -293,7 +293,7 @@ fn in_blocks(t0: Instant, n: u8) -> Initiator {
 /// As [`in_blocks`], for a peer that declares its blocks static or not.
 fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
     let wanted = stream::Configuration {
-        protocol: Field::Value(Protocol::Midi1),
+        protocol: MaybeReserved::Value(Protocol::Midi1),
         rx_jr: false,
         tx_jr: false,
     };
@@ -318,7 +318,7 @@ fn info_of(n: u8) -> Message {
     stream(Stream::FunctionBlockInfo(function_block::Info {
         active: true,
         id: id(n).into(),
-        direction: Field::Value(function_block::Direction::Input),
+        direction: MaybeReserved::Value(function_block::Direction::Input),
         ui_hint: function_block::UiHint::Receiver,
         midi1: None,
         first_group: MidiGroup::new(n).unwrap().into(),

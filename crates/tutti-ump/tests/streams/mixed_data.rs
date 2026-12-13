@@ -481,9 +481,9 @@ fn reset_drops_open_sets() {
 #[test]
 fn only_mixed_data_umps_are_taken() {
     let mut a = assembler(1);
-    assert_eq!(a.push(Ump::masked([0; 4])), Step::Unrelated);
-    assert_eq!(a.push(Ump::masked([0x5003_0100, 0, 0, 0])), Step::Unrelated);
-    assert_eq!(a.push(header(G0, 0, 32, 1, 1)), Step::Held);
+    assert_eq!(a.push(Ump::masked([0; 4])), Step::Ignored);
+    assert_eq!(a.push(Ump::masked([0x5003_0100, 0, 0, 0])), Step::Ignored);
+    assert_eq!(a.push(header(G0, 0, 32, 1, 1)), Step::Consumed);
 }
 
 /// Section 7.9, Number of Valid Bytes: when the data does not fill the last

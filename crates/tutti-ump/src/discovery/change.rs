@@ -6,7 +6,7 @@ use super::replies::{Plan, Replies};
 use crate::discovery;
 use crate::discovery::Endpoint;
 use crate::function_block;
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId};
@@ -49,7 +49,7 @@ pub enum ChangeError {
     NoSuchBlock(function_block::Id),
     /// The Protocol is not one the Capabilities support, or is reserved.
     #[error("the Protocol {0:?} is not one the Endpoint supports")]
-    ProtocolNotSupported(Field<Protocol>),
+    ProtocolNotSupported(MaybeReserved<Protocol>),
     /// A JR direction is on that the Capabilities do not support.
     #[error(
         "JR Timestamps are on for a direction the Endpoint does not support (receive: {rx}, transmit: {tx})"

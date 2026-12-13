@@ -5,7 +5,7 @@ use crate::common::endpoint::{blocks, caps, fixture, id, identity, named, stream
 use tutti_ump::discovery;
 use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
 use tutti_ump::function_block;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream;
 use tutti_ump::stream::Protocol;
 use tutti_ump::stream::{BlockDiscovery, DiscoveryFilter, EndpointDiscovery, Stream, UmpVersion};
@@ -28,7 +28,7 @@ fn feed_words(reader: &mut discovery::Reader, words: [u32; 4]) {
 /// What a peer answers to a Discovery of everything.
 fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
     let all = Stream::FunctionBlockDiscovery(BlockDiscovery {
-        block: Field::from_raw(0xFF),
+        block: MaybeReserved::from_raw(0xFF),
         filter: stream::BlockFilter {
             info: true,
             name: true,

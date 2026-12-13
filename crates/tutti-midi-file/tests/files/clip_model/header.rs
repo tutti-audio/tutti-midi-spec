@@ -38,7 +38,7 @@ fn a_message_before_the_dctpq_is_refused() {
         clip_error(&note_first),
         (0, clip::ParseError::DctpqNotFirst)
     );
-    let other_sysex = sysex7(tutti_ump::sysex7::Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]);
+    let other_sysex = sysex7(tutti_ump::Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]);
     let mut parts = vec![other_sysex];
     parts.extend(with_header(&[]));
     assert_eq!(clip_error(&parts), (0, clip::ParseError::DctpqNotFirst));
@@ -57,7 +57,7 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
             value: ControlValue::CENTER,
         },
     ));
-    let sysex = sysex7(tutti_ump::sysex7::Form::Complete, &[0x7D, 1, 2, 3]);
+    let sysex = sysex7(tutti_ump::Form::Complete, &[0x7D, 1, 2, 3]);
     let file = read_clip(clip(&with_header(&[
         dcs(0),
         program_change(),

@@ -12,7 +12,7 @@ use tutti_midi1::U7;
 use tutti_midi1::{
     channel_voice::NoteNumber, controller::ControllerNumber, controller::Nrpn, controller::Rpn,
 };
-use tutti_ump::sysex7::Form;
+use tutti_ump::Form;
 use tutti_ump::{Message, MidiGroup};
 use tutti_ump::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
@@ -131,7 +131,7 @@ fn to_midi1_allocates_nothing() {
     let mut bytes = 0;
     assert_no_alloc(|| {
         for message in input {
-            if let Ok(sent) = message.to_midi1(ExtremeValues::Scaled) {
+            if let Ok(sent) = message.to_midi1(ExtremeValues::DefaultTranslation) {
                 for sent in sent {
                     messages += 1;
                     bytes += sent.as_slice().len();

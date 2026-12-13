@@ -23,11 +23,11 @@ fn the_happy_path_reaches_midi2_with_jr() {
 
     let mut peer = device();
     let (end, sent) = run(&mut c, &mut peer, first, at(t0, 10));
-    assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[1].words(), [0xF005_0203, 0, 0, 0]);
     assert_eq!(sent[2].words(), [0xF010_FF03, 0, 0, 0]);
-    assert_eq!(c.ending(), Some(Ending::Negotiated));
+    assert_eq!(c.ending(), Some(Ending::Finished));
     assert_eq!(c.deadline(), None);
 
     // The peer now holds the configuration it was asked for, and the
@@ -35,7 +35,7 @@ fn the_happy_path_reaches_midi2_with_jr() {
     assert_eq!(
         learned(&c).configuration(),
         stream::Configuration {
-            protocol: Field::Value(Protocol::Midi2),
+            protocol: MaybeReserved::Value(Protocol::Midi2),
             rx_jr: true,
             tx_jr: true
         }
@@ -65,7 +65,7 @@ fn a_midi1_peer_is_not_asked_to_change() {
     let first = discovery_of(first);
     let mut peer = midi1_device(EndpointName::new("Keystep").ok());
     let (end, sent) = run(&mut c, &mut peer, first, t0);
-    assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
     assert!(
         sent.iter().all(|p| (p.words()[0] >> 16) & 0x3FF != 0x05),
         "no Stream Configuration Request"
@@ -73,7 +73,7 @@ fn a_midi1_peer_is_not_asked_to_change() {
     assert_eq!(sent[1].words(), [0xF010_FF03, 0, 0, 0]);
     assert_eq!(
         learned(&c).configuration().protocol,
-        Field::Value(Protocol::Midi1)
+        MaybeReserved::Value(Protocol::Midi1)
     );
     assert_eq!(learned(&c).name().unwrap().as_str(), "Keystep");
     assert_eq!(learned(&c).blocks().len(), 1);
@@ -117,7 +117,7 @@ fn the_request_asks_only_for_what_the_peer_supports() {
 fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
     let t0 = Instant::from_micros(0);
     let wanted = stream::Configuration {
-        protocol: Field::Value(Protocol::Midi1),
+        protocol: MaybeReserved::Value(Protocol::Midi1),
         rx_jr: false,
         tx_jr: false,
     };
@@ -134,7 +134,7 @@ fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
     let _ = ask(
         &mut peer,
         Stream::StreamConfigurationRequest(stream::Configuration {
-            protocol: Field::Value(Protocol::Midi2),
+            protocol: MaybeReserved::Value(Protocol::Midi2),
             rx_jr: true,
             tx_jr: true,
         }),
@@ -153,13 +153,13 @@ fn a_peer_already_configured_is_not_asked() {
     let first = discovery_of(first);
     let mut peer = device();
     let configured = stream::Configuration {
-        protocol: Field::Value(Protocol::Midi2),
+        protocol: MaybeReserved::Value(Protocol::Midi2),
         rx_jr: true,
         tx_jr: true,
     };
     let _ = ask(&mut peer, Stream::StreamConfigurationRequest(configured));
     let (end, sent) = run(&mut c, &mut peer, first, t0);
-    assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
     assert_eq!(sent.len(), 2);
     assert_eq!(learned(&c).configuration(), configured);
 }
@@ -171,11 +171,11 @@ fn a_notification_of_another_protocol_is_reported_as_it_is() {
     let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     let a = c.receives(notification(Protocol::Midi1, false, true), at(t0, 5));
-    assert_eq!(a, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(a, Some(Action::Ended(Ending::Finished)));
     assert_eq!(
         learned(&c).configuration(),
         stream::Configuration {
-            protocol: Field::Value(Protocol::Midi1),
+            protocol: MaybeReserved::Value(Protocol::Midi1),
             rx_jr: false,
             tx_jr: true
         }
@@ -188,10 +188,10 @@ fn a_notification_of_another_protocol_is_reported_as_it_is() {
 fn a_reserved_protocol_in_a_notification_is_reported_as_received() {
     let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
-    c.receives(notification(Field::from_raw(9), true, true), t0);
+    c.receives(notification(MaybeReserved::from_raw(9), true, true), t0);
     assert_eq!(
-        c.heard().configuration().unwrap().protocol,
-        Field::from_raw(9)
+        c.reader().configuration().unwrap().protocol,
+        MaybeReserved::from_raw(9)
     );
 }
 

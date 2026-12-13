@@ -14,7 +14,7 @@ use tutti_ump::discovery::{
 use tutti_ump::function_block;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::function_block::{GroupRange, Midi1Bandwidth, UiHint};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::reserved::Reserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::{
@@ -70,10 +70,10 @@ fn name_heads(packets: &[Ump]) -> Vec<u32> {
         .collect()
 }
 
-fn res<T>(field: Field<T>) -> Reserved {
+fn res<T>(field: MaybeReserved<T>) -> Reserved {
     match field {
-        Field::Reserved(reserved) => reserved,
-        Field::Value(_) => panic!("a defined value"),
+        MaybeReserved::Reserved(reserved) => reserved,
+        MaybeReserved::Value(_) => panic!("a defined value"),
     }
 }
 
@@ -368,7 +368,7 @@ fn a_supported_configuration_is_granted() {
     assert_eq!(replies, [Ump::masked([0xF006_0203, 0, 0, 0])]);
     assert_eq!(
         endpoint.configuration().protocol,
-        Field::Value(Protocol::Midi2)
+        MaybeReserved::Value(Protocol::Midi2)
     );
     assert!(endpoint.configuration().rx_jr && endpoint.configuration().tx_jr);
 }
@@ -385,8 +385,8 @@ fn an_unsupported_protocol_keeps_the_current_one() {
     let Notification::Current { requested, current } = notification else {
         panic!("confirmed");
     };
-    assert_eq!(requested.protocol, Field::Value(Protocol::Midi2));
-    assert_eq!(current.protocol, Field::Value(Protocol::Midi1));
+    assert_eq!(requested.protocol, MaybeReserved::Value(Protocol::Midi2));
+    assert_eq!(current.protocol, MaybeReserved::Value(Protocol::Midi1));
     assert_eq!(replies, [Ump::masked([0xF006_0100, 0, 0, 0])]);
 }
 
@@ -709,37 +709,37 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
 
     let valid = function_block::Info::from((id(1), &blocks()[1]));
     let bad_id = function_block::Info {
-        id: Field::from_raw(40),
+        id: MaybeReserved::from_raw(40),
         ..valid
     };
     let bad_direction = function_block::Info {
-        direction: Field::from_raw(0),
+        direction: MaybeReserved::from_raw(0),
         ..valid
     };
     let bad_midi1 = function_block::Info {
-        midi1: Some(Field::from_raw(3)),
+        midi1: Some(MaybeReserved::from_raw(3)),
         ..valid
     };
     let bad_first = function_block::Info {
-        first_group: Field::from_raw(16),
+        first_group: MaybeReserved::from_raw(16),
         ..valid
     };
     let bad_span = function_block::Info {
-        groups_spanned: Field::from_raw(0),
+        groups_spanned: MaybeReserved::from_raw(0),
         ..valid
     };
     let bad_ci = function_block::Info {
-        midi_ci_version: Some(Field::from_raw(0x40)),
+        midi_ci_version: Some(MaybeReserved::from_raw(0x40)),
         ..valid
     };
     let past = function_block::Info {
-        first_group: Field::Value(group(15)),
-        groups_spanned: Field::Value(span(2)),
+        first_group: MaybeReserved::Value(group(15)),
+        groups_spanned: MaybeReserved::Value(span(2)),
         midi1: None,
         ..valid
     };
     let wide_port = function_block::Info {
-        groups_spanned: Field::Value(span(2)),
+        groups_spanned: MaybeReserved::Value(span(2)),
         ..valid
     };
     let cases = [
@@ -903,7 +903,7 @@ fn a_change_to_the_held_value_notifies_nothing() {
 
 fn active(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> tutti_ump::stream::Configuration {
     tutti_ump::stream::Configuration {
-        protocol: Field::Value(protocol),
+        protocol: MaybeReserved::Value(protocol),
         rx_jr,
         tx_jr,
     }
@@ -936,7 +936,7 @@ fn an_active_change_notifies_the_configuration() {
                 false
             )))
             .unwrap_err(),
-        ChangeError::ProtocolNotSupported(Field::Value(Protocol::Midi2))
+        ChangeError::ProtocolNotSupported(MaybeReserved::Value(Protocol::Midi2))
     );
     assert_eq!(
         endpoint
@@ -952,7 +952,7 @@ fn an_active_change_notifies_the_configuration() {
         }
     );
     // A reserved Protocol is read as sent, and no Capabilities support it.
-    let reserved = Field::<Protocol>::from_raw(3);
+    let reserved = MaybeReserved::<Protocol>::from_raw(3);
     assert_eq!(
         endpoint
             .change(discovery::Change::Active(

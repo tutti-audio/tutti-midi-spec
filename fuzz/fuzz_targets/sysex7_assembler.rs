@@ -31,7 +31,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
             Step::Complete(done) => {
                 assert!(done.bytes().len() <= max_payload);
             }
-            Step::Unrelated | Step::Held => {}
+            Step::Ignored | Step::Consumed => {}
         }
         let now = assembler.dropped().total();
         // A packet loses at most two messages: the open one and the new one.

@@ -29,7 +29,7 @@ use super::{
     Handshake, HandshakeKind, Header, Index, LongSampleIndex, LoopNumber, LoopRequest, LoopTarget,
     LoopTransmission, LoopType, Message, Name, Period, Rate, SAMPLE_PACKET_BYTES, Text,
 };
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use crate::Checksum;
 use crate::grammar::{Parsed, committed, family, unrecognised};
@@ -59,8 +59,9 @@ fn long_index(input: &mut &[u8]) -> Res<LongSampleIndex> {
 }
 
 /// A loop type: one the table defines, or the reserved byte, kept as read.
-fn loop_type(input: &mut &[u8]) -> Res<Field<LoopType>> {
-    u7.map(|byte| Field::from_raw(byte.get())).parse_next(input)
+fn loop_type(input: &mut &[u8]) -> Res<MaybeReserved<LoopType>> {
+    u7.map(|byte| MaybeReserved::from_raw(byte.get()))
+        .parse_next(input)
 }
 
 fn extended_loop_type(input: &mut &[u8]) -> Res<ExtendedLoopType> {

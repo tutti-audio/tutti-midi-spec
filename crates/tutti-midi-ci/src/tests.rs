@@ -510,7 +510,7 @@ fn long_message() -> message::Message {
 /// Continues and an End; reassembled they are the payload.
 #[test]
 fn packets_carry_the_payload_in_sysex7_packets() {
-    use tutti_ump::sysex7::Form;
+    use tutti_ump::Form;
     use tutti_ump::{Message, MidiGroup};
     let message = long_message();
     let payload = message.encode();

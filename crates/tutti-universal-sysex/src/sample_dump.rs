@@ -35,7 +35,7 @@ mod write;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U28;
 use tutti_midi1::{Septets, U7, U14};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
 use crate::inline_list::InlineList;
@@ -218,7 +218,7 @@ pub struct Header {
     /// The word number of the sustain loop's end.
     pub loop_end: Index,
     /// The loop type.
-    pub loop_type: Field<LoopType>,
+    pub loop_type: MaybeReserved<LoopType>,
 }
 
 /// A Data Packet (`02`, M1 p.37): the running packet count and 120 data bytes. The checksum
@@ -309,7 +309,7 @@ pub struct LoopTransmission {
     /// The loop; `All` deletes all loops.
     pub target: LoopTarget,
     /// The loop type.
-    pub loop_type: Field<LoopType>,
+    pub loop_type: MaybeReserved<LoopType>,
     /// The loop start address, in samples.
     pub start: Index,
     /// The loop end address, in samples.

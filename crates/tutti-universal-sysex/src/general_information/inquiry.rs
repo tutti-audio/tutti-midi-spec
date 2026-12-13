@@ -22,7 +22,7 @@ use core::time::Duration;
 
 use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::retry::Schedule;
-use tutti_ump::{Instant, MidiGroup, Ump, sysex7};
+use tutti_ump::{Form, Instant, MidiGroup, Ump, sysex7};
 
 use super::Message;
 use crate::universal::{NonRealTime, Universal};
@@ -80,12 +80,12 @@ impl Inquiry {
         }
         .payload();
         // A part is at least one packet, and four bytes fit in one (at most six do).
-        let request = sysex7::Packets::part(group, &payload, sysex7::SysEx7Part::Only)
+        let request = sysex7::Packets::part(group, &payload, Form::Complete)
             .next()
             .expect("a SysEx7 part is at least one packet");
         let inquiry = Self {
             request,
-            phase: Phase::Asking(Schedule::first(now, timeout, attempts)),
+            phase: Phase::Asking(Schedule::new(now, timeout, attempts)),
         };
         out.extend([Action::Send(request)]);
         inquiry
@@ -123,10 +123,10 @@ impl Inquiry {
         let Phase::Asking(mut retry) = self.phase else {
             return;
         };
-        if !retry.due(now) {
+        if !retry.is_due(now) {
             return;
         }
-        if retry.spent() {
+        if retry.is_exhausted() {
             self.phase = Phase::Done;
             out.extend([Action::GaveUp]);
             return;

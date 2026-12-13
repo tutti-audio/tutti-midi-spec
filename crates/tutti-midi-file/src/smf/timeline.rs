@@ -1,6 +1,6 @@
 use tutti_midi1::U7;
+use tutti_ump::Form;
 use tutti_ump::sysex7;
-use tutti_ump::sysex7::SysEx7Part;
 use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Beat;
 
@@ -112,10 +112,10 @@ impl Timeline {
         let last = payloads.len() - 1;
         for (i, (beat, bytes)) in payloads.iter().enumerate() {
             let part = match i {
-                0 if last == 0 => SysEx7Part::Only,
-                0 => SysEx7Part::First,
-                i if i == last => SysEx7Part::Last,
-                _ => SysEx7Part::Middle,
+                0 if last == 0 => Form::Complete,
+                0 => Form::Start,
+                i if i == last => Form::End,
+                _ => Form::Continue,
             };
             for packet in sysex7::Packets::part(MidiGroup::MIN, bytes, part) {
                 self.packets.push((*beat, packet));

@@ -5,7 +5,7 @@ use tutti_ump::MidiGroup;
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupRange, GroupSpan};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 
 fn block(direction: function_block::Direction) -> function_block::Block {
@@ -20,7 +20,10 @@ fn an_endpoint_reports_the_protocol_it_started_in() {
         let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), protocol)
             .build()
             .unwrap();
-        assert_eq!(endpoint.configuration().protocol, Field::Value(protocol));
+        assert_eq!(
+            endpoint.configuration().protocol,
+            MaybeReserved::Value(protocol)
+        );
     }
 }
 

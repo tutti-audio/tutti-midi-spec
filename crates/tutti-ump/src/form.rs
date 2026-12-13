@@ -20,6 +20,16 @@ pub enum Form {
 }
 
 impl Form {
+    /// Whether a part of this form starts the message: `Complete` or `Start`.
+    pub(crate) const fn opens(self) -> bool {
+        matches!(self, Self::Complete | Self::Start)
+    }
+
+    /// Whether a part of this form ends the message: `Complete` or `End`.
+    pub(crate) const fn closes(self) -> bool {
+        matches!(self, Self::Complete | Self::End)
+    }
+
     /// The form of the next packet of a run: a first packet is a `Complete`
     /// when nothing follows it and a `Start` otherwise, a later one an `End`
     /// or a `Continue`.

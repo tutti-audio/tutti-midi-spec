@@ -4,13 +4,13 @@
 
 use core::str::FromStr;
 use tutti_midi1::MidiChannel;
+use tutti_ump::Form;
 use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText, Name,
+    Data, EntryError, Iso8601Date, Language, ListEntry, Lyric, MetadataStatus, MetadataText, Name,
     PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
-use tutti_ump::sysex7::Form;
 use tutti_ump::unicode::BoundedText;
 use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::{Message, MidiGroup, Ump};
@@ -99,7 +99,7 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
         Some(BoundedTextError::Bom)
     );
     assert!(Text::from_str("a\u{FEFF}b").is_ok());
-    assert!(Entry::from_str("\u{FEFF}a").is_err());
+    assert!(ListEntry::from_str("\u{FEFF}a").is_err());
 }
 
 /// A Flex Data message has at most 32 packets: a Start, 30 Continue and an
@@ -250,11 +250,11 @@ fn project_and_clip_names_are_addressed_to_the_group() {
 #[test]
 fn several_entities_in_one_text_are_separated_by_commas() {
     let list = |entries: &[&str]| {
-        let entries: Vec<Entry> = entries
+        let entries: Vec<ListEntry> = entries
             .iter()
-            .map(|e| Entry::from_str(e).unwrap())
+            .map(|e| ListEntry::from_str(e).unwrap())
             .collect();
-        Entry::join(&entries)
+        ListEntry::join(&entries)
     };
     assert_eq!(
         list(&["John Lennon", "Paul McCartney"]).unwrap().as_str(),
@@ -263,11 +263,11 @@ fn several_entities_in_one_text_are_separated_by_commas() {
     assert_eq!(list(&["Solo"]).unwrap().as_str(), "Solo");
     assert_eq!(list(&[]).unwrap().as_str(), "");
     assert_eq!(
-        Entry::from_str("Lennon, John").err(),
+        ListEntry::from_str("Lennon, John").err(),
         Some(EntryError::Comma)
     );
     // An empty entry would leave two separators in a row.
-    assert_eq!(Entry::from_str("").err(), Some(EntryError::Empty));
+    assert_eq!(ListEntry::from_str("").err(), Some(EntryError::Empty));
     // A list past the longest text is refused.
     let long = "x".repeat(200);
     assert_eq!(
@@ -415,7 +415,7 @@ fn a_recording_date_is_common_format_text() {
 /// A text newtype shows and borrows the text it holds.
 #[test]
 fn the_text_newtypes_display_and_borrow_their_text() {
-    let entry = Entry::from_str("John Lennon").unwrap();
+    let entry = ListEntry::from_str("John Lennon").unwrap();
     assert_eq!(
         (entry.to_string(), entry.as_ref()),
         ("John Lennon".into(), "John Lennon")
@@ -435,11 +435,11 @@ fn the_text_newtypes_display_and_borrow_their_text() {
 #[test]
 fn the_flex_text_types_build_from_a_str_with_new() {
     assert_eq!(
-        Entry::new("John Lennon").unwrap().as_ref() as &str,
+        ListEntry::new("John Lennon").unwrap().as_ref() as &str,
         "John Lennon"
     );
     for bad in ["", "a, b", "a\0"] {
-        assert!(Entry::new(bad).is_err(), "{bad:?}");
+        assert!(ListEntry::new(bad).is_err(), "{bad:?}");
     }
     assert_eq!(SyllableBody::new("la").unwrap().as_str(), "la");
     assert_eq!(SyllableBody::new("").unwrap().as_str(), "");

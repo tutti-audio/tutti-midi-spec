@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tutti_midi_testing::ms;
 use tutti_ump::Instant;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 
 use crate::{
@@ -121,7 +121,7 @@ fn a_declined_invitation_ends_with_the_user_declined_reason() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::UserDeclined)
+        reason: MaybeReserved::Value(ByeReason::UserDeclined)
     }));
     assert_eq!(sim.client.state(), SessionState::Idle);
     assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
@@ -174,7 +174,7 @@ fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: Field::Value(ByeReason::InvitationCanceled)
+        reason: MaybeReserved::Value(ByeReason::InvitationCanceled)
     }));
 }
 
@@ -264,7 +264,7 @@ fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let [Command::Nak(nak)] = &sim.commands(Direction::ClientToHost)[..] else {
         panic!("expected a NAK")
     };
-    assert_eq!(nak.reason, Field::Value(NakReason::NotExpected));
+    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
     assert_eq!(nak.refused, inv.header());
 }
 
@@ -287,7 +287,7 @@ fn the_right_shared_secret_establishes_the_session() {
     let to_client = sim.commands(Direction::HostToClient);
     assert!(matches!(
         to_client[0],
-        Command::AuthRequired(ref c) if c.state == Field::Value(AuthState::First) && c.nonce == fixed_nonce()
+        Command::AuthRequired(ref c) if c.state == MaybeReserved::Value(AuthState::First) && c.nonce == fixed_nonce()
     ));
     let to_host = sim.commands(Direction::ClientToHost);
     assert!(to_host.contains(&Command::InvitationWithAuth(
@@ -320,7 +320,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::AuthRequired(c) if c.state == Field::Value(AuthState::DigestWrong)
+                Command::AuthRequired(c) if c.state == MaybeReserved::Value(AuthState::DigestWrong)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
@@ -477,7 +477,7 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
         assert!(sim.client_events.contains(&Event::Closed {
             peer: host_addr(),
             ended_by: EndedBy::Remote,
-            reason: Field::Value(ByeReason::NoMatchingAuthentication)
+            reason: MaybeReserved::Value(ByeReason::NoMatchingAuthentication)
         }));
         assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
         assert_eq!(
@@ -610,7 +610,7 @@ fn a_known_user_with_the_right_password_establishes_the_session() {
     assert_eq!(sim.client.state(), SessionState::Established);
     assert!(matches!(
         sim.commands(Direction::HostToClient)[0],
-        Command::UserAuthRequired(ref c) if c.state == Field::Value(UserAuthState::First)
+        Command::UserAuthRequired(ref c) if c.state == MaybeReserved::Value(UserAuthState::First)
     ));
 }
 
@@ -625,7 +625,7 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::UserAuthRequired(c) if c.state == Field::Value(UserAuthState::UserNotFound)
+                Command::UserAuthRequired(c) if c.state == MaybeReserved::Value(UserAuthState::UserNotFound)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
@@ -694,7 +694,7 @@ fn a_wrong_password_is_told_the_digest_is_wrong() {
 
 /// What a Client answers when a challenge reaches it: the NAKs, as a Host
 /// would see them.
-fn naks_from_client(sim: &Sim) -> Vec<(Field<NakReason>, u32)> {
+fn naks_from_client(sim: &Sim) -> Vec<(MaybeReserved<NakReason>, u32)> {
     sim.commands(Direction::ClientToHost)
         .into_iter()
         .filter_map(|c| match c {
@@ -706,7 +706,7 @@ fn naks_from_client(sim: &Sim) -> Vec<(Field<NakReason>, u32)> {
 
 fn auth_required() -> Command {
     Command::AuthRequired(Box::new(AuthChallenge {
-        state: Field::Value(AuthState::First),
+        state: MaybeReserved::Value(AuthState::First),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
@@ -714,7 +714,7 @@ fn auth_required() -> Command {
 
 fn user_auth_required() -> Command {
     Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: Field::Value(UserAuthState::First),
+        state: MaybeReserved::Value(UserAuthState::First),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
@@ -735,7 +735,7 @@ fn a_client_that_sent_no_invitation_naks_a_challenge_as_not_expected() {
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                Field::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::NotExpected),
                 challenge.header().word()
             )]
         );
@@ -770,7 +770,7 @@ fn a_client_naks_a_challenge_for_a_method_its_invitation_did_not_advertise() {
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                Field::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::NotExpected),
                 challenge.header().word()
             )]
         );
@@ -796,7 +796,7 @@ fn a_nak_quotes_the_header_as_received() {
     sim.flush();
     assert_eq!(
         naks_from_client(&sim),
-        vec![(Field::Value(NakReason::BadPingReply), 0x2101_1234)]
+        vec![(MaybeReserved::Value(NakReason::BadPingReply), 0x2101_1234)]
     );
 }
 
@@ -1006,7 +1006,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == Field::Value(NakReason::NotSupported) && n.refused.code() == Field::Value(CommandCode::RetransmitRequest)
+                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::NotSupported) && n.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
             ))
     );
     assert!(sim.host_events.contains(&Event::DataLost {
@@ -1277,7 +1277,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     assert!(matches!(
         last,
         Some(Event::Closed {
-            reason: Field::Value(ByeReason::PowerDown),
+            reason: MaybeReserved::Value(ByeReason::PowerDown),
             ..
         })
     ));
@@ -1475,7 +1475,7 @@ fn a_ping_reply_nobody_asked_for_gets_a_bad_ping_reply_nak() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == Field::Value(NakReason::BadPingReply)
+                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::BadPingReply)
             ))
     );
 }
@@ -1504,12 +1504,12 @@ fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::Timeout)
+        reason: MaybeReserved::Value(ByeReason::Timeout)
     }));
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: Field::Value(ByeReason::Timeout)
+        reason: MaybeReserved::Value(ByeReason::Timeout)
     }));
     assert_eq!(sim.client.state(), SessionState::Idle);
 }
@@ -1527,12 +1527,12 @@ fn a_bye_is_answered_once_and_both_ends_return_to_idle() {
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminated)
     }));
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: Field::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminated)
     }));
     let replies = sim
         .commands(Direction::HostToClient)
@@ -1575,7 +1575,7 @@ fn a_bye_with_the_longest_message_the_wire_allows_ends_the_session() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminated)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1596,7 +1596,7 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::UserTerminated)
+        reason: MaybeReserved::Value(ByeReason::UserTerminated)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1652,7 +1652,7 @@ fn a_host_that_powers_down_ends_every_session() {
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: Field::Value(ByeReason::PowerDown)
+        reason: MaybeReserved::Value(ByeReason::PowerDown)
     }));
 }
 
@@ -1811,7 +1811,7 @@ fn an_unknown_command_gets_a_nak_for_command_not_supported() {
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!()
     };
-    assert_eq!(nak.reason, Field::Value(NakReason::NotSupported));
+    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotSupported));
     assert_eq!(nak.refused.word(), 0x5500_0000);
     assert_eq!(
         sim.host.state(client_addr()),
@@ -1829,7 +1829,7 @@ fn a_malformed_command_gets_a_nak_for_command_malformed() {
     sim.flush();
     assert!(matches!(
         &sim.commands(Direction::HostToClient)[..],
-        [Command::Nak(n)] if n.reason == Field::Value(NakReason::Malformed)
+        [Command::Nak(n)] if n.reason == MaybeReserved::Value(NakReason::Malformed)
     ));
 }
 
@@ -1991,7 +1991,7 @@ fn a_host_naks_a_pending_or_a_challenge_as_not_expected() {
         let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
             panic!("expected one NAK for {command:?}")
         };
-        assert_eq!(nak.reason, Field::Value(NakReason::NotExpected));
+        assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
         assert_eq!(nak.refused, command.header());
         assert_eq!(sim.host.state(client_addr()), SessionState::Established);
     }
@@ -2058,7 +2058,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         let [Command::Nak(nak)] = &naks[..] else {
             panic!("expected one NAK, got {naks:?}")
         };
-        assert_eq!(nak.reason, Field::Value(NakReason::NotExpected));
+        assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
         assert_eq!(nak.refused, other.header());
         assert_eq!(sim.host.state(peer), SessionState::AuthenticationRequired);
 
@@ -2086,7 +2086,7 @@ fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!("expected one NAK for the Accepted")
     };
-    assert_eq!(nak.reason, Field::Value(NakReason::NotExpected));
+    assert_eq!(nak.reason, MaybeReserved::Value(NakReason::NotExpected));
     assert_eq!(nak.refused, accepted.header());
     assert_eq!(sim.host.state(client_addr()), SessionState::Established);
 
@@ -2104,7 +2104,7 @@ fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                Field::Value(NakReason::NotExpected),
+                MaybeReserved::Value(NakReason::NotExpected),
                 command.header().word()
             )]
         );
@@ -2137,7 +2137,7 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
             count: Some(NonZeroU16::MIN),
         }),
         Command::RetransmitError(RetransmitError {
-            reason: Field::Value(RetransmitErrorReason::BufferMiss),
+            reason: MaybeReserved::Value(RetransmitErrorReason::BufferMiss),
             first: SequenceNumber::new(4),
         }),
     ];
@@ -2170,7 +2170,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
         (
             Credentials::default().secret("1234"),
             Command::AuthRequired(Box::new(AuthChallenge {
-                state: Field::from_raw(2),
+                state: MaybeReserved::from_raw(2),
                 nonce: fixed_nonce(),
                 identity: identity("Studio", "HOST-1"),
             })),
@@ -2179,7 +2179,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
         (
             Credentials::default().user(Username::new("Rosa").unwrap(), "pw"),
             Command::UserAuthRequired(Box::new(UserAuthChallenge {
-                state: Field::from_raw(3),
+                state: MaybeReserved::from_raw(3),
                 nonce: fixed_nonce(),
                 identity: identity("Studio", "HOST-1"),
             })),
@@ -2294,7 +2294,7 @@ fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected(
         .commands(Direction::ClientToHost)
         .into_iter()
         .filter(
-            |c| matches!(c, Command::Nak(n) if n.reason == Field::Value(NakReason::BadPingReply)),
+            |c| matches!(c, Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::BadPingReply)),
         )
         .count();
     assert_eq!(naks, 1, "only the forgotten Ping's reply is unexpected");

@@ -15,8 +15,8 @@ fn a_reply_after_settling_is_ignored() {
     for r in answers(&mut peer, first) {
         assert_eq!(c.receives(msg(r), at(t0, 3100)), None);
     }
-    assert_eq!(c.heard().info(), None);
-    assert_eq!(c.heard().configuration(), None);
+    assert_eq!(c.reader().info(), None);
+    assert_eq!(c.reader().configuration(), None);
     assert_eq!(c.ending(), Some(Ending::Unanswered));
 }
 
@@ -30,17 +30,17 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
     let first = discovery_of(first);
     let mut peer = midi1_device(None);
     let (end, _) = run(&mut c, &mut peer, first, t0);
-    assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
     assert_eq!(
-        c.heard().configuration().unwrap().protocol,
-        Field::Value(Protocol::Midi1)
+        c.reader().configuration().unwrap().protocol,
+        MaybeReserved::Value(Protocol::Midi1)
     );
     assert_eq!(
         c.receives(notification(Protocol::Midi2, true, false), t0),
         Some(Action::Changed)
     );
-    let active = c.heard().configuration().unwrap();
-    assert_eq!(active.protocol, Field::Value(Protocol::Midi2));
+    let active = c.reader().configuration().unwrap();
+    assert_eq!(active.protocol, MaybeReserved::Value(Protocol::Midi2));
     assert!(active.rx_jr && !active.tx_jr);
     assert_eq!(
         c.receives(notification(Protocol::Midi2, true, false), t0),
@@ -58,7 +58,7 @@ fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
     for i in 0..n {
         c.receives(block_name_packet(i, Form::Complete, b"old"), t0);
     }
-    assert_eq!(c.ending(), Some(Ending::Negotiated));
+    assert_eq!(c.ending(), Some(Ending::Finished));
     c
 }
 

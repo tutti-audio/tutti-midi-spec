@@ -13,7 +13,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, Pitch};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 fn u4(raw: u8) -> U4 {
@@ -329,13 +329,13 @@ fn table_5_stroke_direction() {
         let attribute = attr(0x10, bits << 6);
         assert_eq!(
             NoteArticulation::try_from(attribute).unwrap().stroke,
-            Field::Value(stroke)
+            MaybeReserved::Value(stroke)
         );
     }
     // The reserved direction is kept as read and written back as it was.
     let reserved = attr(0x10, 3 << 6);
     let read = NoteArticulation::try_from(reserved).unwrap();
-    assert!(matches!(read.stroke, Field::Reserved(raw) if raw.get() == 3));
+    assert!(matches!(read.stroke, MaybeReserved::Reserved(raw) if raw.get() == 3));
     assert_eq!(read.to_attribute(), reserved);
 }
 

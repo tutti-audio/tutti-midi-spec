@@ -9,12 +9,12 @@ use core::iter::FusedIterator;
 
 use tutti_units::Losses;
 
-use crate::reserved::Field;
+use crate::Form;
+use crate::reserved::MaybeReserved;
 use crate::stream::{
     BLOCK_NAME_BYTES, BlockName, BlockNameChunk, Chunk, ENDPOINT_NAME_BYTES, EndpointName,
     INSTANCE_ID_BYTES, ProductInstanceId, Stream,
 };
-use crate::sysex7::Form;
 
 /// Returns an iterator over the packets of a text message, each holding `W` bytes.
 ///
@@ -32,7 +32,7 @@ use crate::sysex7::Form;
 /// ```
 ///
 /// ```
-/// use tutti_ump::sysex7::Form;
+/// use tutti_ump::Form;
 /// use tutti_ump::stream::{text_packets};
 ///
 /// let mut packets = text_packets::<4>(b"hello");
@@ -109,7 +109,7 @@ pub enum Text {
     /// A Function Block Name Notification (section 7.1.9).
     BlockName {
         /// The block the name is of.
-        block: Field<function_block::Id>,
+        block: MaybeReserved<function_block::Id>,
         /// Its name.
         name: BlockName,
     },
@@ -200,7 +200,7 @@ impl stream::TextAssembler {
                     .map(stream::Text::ProductInstanceId)
             }
             Stream::FunctionBlockName(BlockNameChunk { block, form, bytes }) => {
-                let Field::Value(id) = block else {
+                let MaybeReserved::Value(id) = block else {
                     // A reserved number names no lane: its message is lost,
                     // counted at its `Start` or `Complete`.
                     if matches!(form, Form::Start | Form::Complete) {
@@ -578,7 +578,7 @@ mod tests {
     fn block_stream(block: u8, text: &[u8]) -> impl Iterator<Item = Stream> {
         text_packets::<13>(text).map(move |(form, bytes)| {
             Stream::FunctionBlockName(BlockNameChunk {
-                block: Field::from_raw(block),
+                block: MaybeReserved::from_raw(block),
                 form,
                 bytes,
             })
@@ -620,7 +620,7 @@ mod tests {
         assert_eq!(
             last(&mut a, block_stream(3, "b".repeat(91).as_bytes())),
             Some(stream::Text::BlockName {
-                block: Field::from_raw(3),
+                block: MaybeReserved::from_raw(3),
                 name: BlockName::new(&"b".repeat(91)).unwrap()
             })
         );
@@ -703,7 +703,7 @@ mod tests {
                 };
                 b[..fill].fill(bytes[0]);
                 let stream = Stream::FunctionBlockName(BlockNameChunk {
-                    block: Field::from_raw(block),
+                    block: MaybeReserved::from_raw(block),
                     form,
                     bytes: b,
                 });

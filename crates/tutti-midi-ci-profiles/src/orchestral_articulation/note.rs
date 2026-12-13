@@ -23,7 +23,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::midi2;
 use tutti_ump::midi2::{Attribute, OtherAttribute};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use super::{
     ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
@@ -356,10 +356,10 @@ pub enum Error {
 struct AttributeData(u16);
 
 /// The raw stroke bits of a stroke field.
-const fn stroke_raw(stroke: Field<Stroke>) -> u8 {
+const fn stroke_raw(stroke: MaybeReserved<Stroke>) -> u8 {
     match stroke {
-        Field::Value(stroke) => stroke.get(),
-        Field::Reserved(raw) => raw.get(),
+        MaybeReserved::Value(stroke) => stroke.get(),
+        MaybeReserved::Reserved(raw) => raw.get(),
     }
 }
 
@@ -383,8 +383,8 @@ impl AttributeData {
     }
 
     /// The stroke direction: `0x3`, which Table 5 reserves, is kept as the raw read.
-    fn stroke(self) -> Field<Stroke> {
-        Field::from_raw((self.0 >> 6 & 0x3) as u8)
+    fn stroke(self) -> MaybeReserved<Stroke> {
+        MaybeReserved::from_raw((self.0 >> 6 & 0x3) as u8)
     }
 
     const fn reset_round_robin(self) -> bool {
@@ -438,7 +438,7 @@ pub struct NoteArticulation {
     pub variation: U4,
     /// The stroke direction. The reserved `0x3` a sender wrote is kept, so a forwarder writes it
     /// back as it was.
-    pub stroke: Field<Stroke>,
+    pub stroke: MaybeReserved<Stroke>,
     /// Whether the receiver plays its first round-robin sound and restarts the sequence.
     /// Round-robin means taking turns between recorded variations of the same sound.
     pub reset_round_robin: bool,
@@ -464,7 +464,7 @@ impl NoteArticulation {
         Self {
             articulation,
             variation: U4::masked(0),
-            stroke: Field::Value(Stroke::Automatic),
+            stroke: MaybeReserved::Value(Stroke::Automatic),
             reset_round_robin: false,
             string: StringAssignment::Unassigned,
         }

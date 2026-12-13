@@ -4,7 +4,7 @@ use tutti_ump::Message;
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use crate::Conflict;
 use crate::ExpectedJson;
@@ -34,7 +34,7 @@ pub enum Controller {
     PitchBend,
     /// `pnrc`: a Per-Note Registered Controller (M2-104 Appendix A Table 22). A number the table does
     /// not define is kept as it was read.
-    PerNoteRegistered(Field<RegisteredPerNoteController>),
+    PerNoteRegistered(MaybeReserved<RegisteredPerNoteController>),
     /// `pnac`: a Per-Note Assignable Controller, by index.
     PerNoteAssignable(u8),
     /// `pnp`: Per-Note Pitch Bend.
@@ -185,7 +185,7 @@ impl Controller {
                 Self::Nrpn(Nrpn::new(seven(bank)?, seven(index)?))
             }
             (CtrlKind::PerNoteRegistered, Some(&[n])) => {
-                Self::PerNoteRegistered(Field::from_raw(byte(n)?))
+                Self::PerNoteRegistered(MaybeReserved::from_raw(byte(n)?))
             }
             (CtrlKind::PerNoteAssignable, Some(&[n])) => Self::PerNoteAssignable(byte(n)?),
             (kind, None) => return Err(ControllerIndexError::Missing { kind }),

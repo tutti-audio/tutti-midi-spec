@@ -123,7 +123,7 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
                 flex::Address::Group,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(sharps),
-                    tonic: Some(Field::Value(tonic)),
+                    tonic: Some(MaybeReserved::Value(tonic)),
                 }
             ),
             "{sharps} {minor}"

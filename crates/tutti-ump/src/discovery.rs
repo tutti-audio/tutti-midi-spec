@@ -34,7 +34,7 @@ pub use respond::{Notification, Response};
 
 use crate::MidiGroup;
 use crate::function_block::{self, GroupRange, UiHintError};
-use crate::reserved::Field;
+use crate::reserved::MaybeReserved;
 use crate::stream;
 use crate::stream::Protocol;
 use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion};
@@ -150,7 +150,7 @@ impl Endpoint {
     #[must_use]
     pub const fn configuration(&self) -> stream::Configuration {
         stream::Configuration {
-            protocol: Field::Value(self.protocol),
+            protocol: MaybeReserved::Value(self.protocol),
             rx_jr: self.rx_jr,
             tx_jr: self.tx_jr,
         }

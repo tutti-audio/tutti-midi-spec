@@ -14,7 +14,7 @@ use tutti_midi1::{channel_voice::NoteNumber, controller::Rpn};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123 §8.1.1):
 /// the subrange of the value selects the mute.
@@ -81,7 +81,7 @@ impl PlayingPosition {
     pub fn to_voice(self, note: NoteNumber) -> midi2::ChannelVoice {
         midi2::ChannelVoice::RegisteredPerNote {
             note,
-            controller: Field::<RegisteredPerNoteController>::from_raw(PLAYING_POSITION),
+            controller: MaybeReserved::<RegisteredPerNoteController>::from_raw(PLAYING_POSITION),
             value: self.0,
         }
     }
@@ -93,7 +93,7 @@ impl PlayingPosition {
         match message {
             midi2::ChannelVoice::RegisteredPerNote {
                 note,
-                controller: Field::Reserved(controller),
+                controller: MaybeReserved::Reserved(controller),
                 value,
             } if controller.get() == PLAYING_POSITION => Some((*note, Self(*value))),
             _ => None,

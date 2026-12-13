@@ -21,8 +21,8 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
         Some(Action::Ended(Ending::Unanswered))
     );
     assert_eq!(c.ending(), Some(Ending::Unanswered));
-    assert_eq!(c.heard().info(), None);
-    assert_eq!(c.heard().configuration(), None);
+    assert_eq!(c.reader().info(), None);
+    assert_eq!(c.reader().configuration(), None);
     assert_eq!(c.elapsed(at(t0, 9000)), None);
 }
 
@@ -38,7 +38,7 @@ fn a_retry_that_is_answered_goes_on() {
     assert_eq!(again, first);
     let mut peer = device();
     let (end, _) = run(&mut c, &mut peer, again, at(t0, 1100));
-    assert_eq!(end, Some(Action::Ended(Ending::Negotiated)));
+    assert_eq!(end, Some(Action::Ended(Ending::Finished)));
 }
 
 // A peer that told us something but never its Stream Configuration has not answered the
@@ -59,9 +59,9 @@ fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
         c.elapsed(at(t0, 3000)),
         Some(Action::Ended(Ending::Unanswered))
     );
-    assert_eq!(c.heard().configuration(), None);
+    assert_eq!(c.reader().configuration(), None);
     assert_eq!(
-        c.heard().name().unwrap().as_str(),
+        c.reader().name().unwrap().as_str(),
         "A long endpoint name of 40 characters!"
     );
 }
@@ -81,11 +81,11 @@ fn an_unanswered_request_ends_unanswered() {
         c.elapsed(at(t0, 3000)),
         Some(Action::Ended(Ending::Unanswered))
     );
-    let info = c.heard().info().unwrap();
+    let info = c.reader().info().unwrap();
     assert_eq!(info.protocols, Some(discovery::Protocols::Both));
     assert_eq!(
-        c.heard().configuration().unwrap().protocol,
-        Field::Value(Protocol::Midi1)
+        c.reader().configuration().unwrap().protocol,
+        MaybeReserved::Value(Protocol::Midi1)
     );
 }
 
@@ -108,7 +108,7 @@ fn an_endpoint_info_with_no_protocol_ends_with_no_protocol() {
         c.receives(notification(Protocol::Midi1, false, false), t0),
         Some(Action::Ended(Ending::NoProtocol))
     );
-    assert_eq!(c.heard().info().unwrap().protocols, None);
+    assert_eq!(c.reader().info().unwrap().protocols, None);
     assert_eq!(c.deadline(), None);
 }
 

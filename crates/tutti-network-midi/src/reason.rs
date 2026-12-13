@@ -1,7 +1,7 @@
 //! The enumerated reasons and states a Command Packet carries (M2-124 Tables
 //! 15, 17, 25, 27 and 32).
 //!
-//! A field of one of these enums is read as a [`Field`](tutti_ump::reserved::Field): a
+//! A field of one of these enums is read as a [`MaybeReserved`](tutti_ump::reserved::MaybeReserved): a
 //! value the table defines, or the reserved raw as it arrived. Tables 15 and
 //! 17 reserve the values past the last one, and a later revision may define
 //! them, so a command that carries one is read and written back unchanged and

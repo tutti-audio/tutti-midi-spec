@@ -5,10 +5,10 @@ use crate::discovery::{Capabilities, Protocols};
 use crate::function_block;
 use crate::stream;
 
-use crate::reserved::Field;
+use crate::Form;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::stream::Protocol;
-use crate::sysex7::Form;
 use tutti_midi1::identity::DeviceIdentity;
 
 /// A UMP version (Table 5).
@@ -83,8 +83,8 @@ pub struct EndpointInfo {
     /// The Function Blocks never change.
     pub static_function_blocks: bool,
     /// How many Function Blocks: `0..=32` is defined, a `33..=127` read from
-    /// the wire is a [`Field::Reserved`].
-    pub function_blocks: Field<function_block::Count>,
+    /// the wire is a [`MaybeReserved::Reserved`].
+    pub function_blocks: MaybeReserved<function_block::Count>,
     /// The Protocols it supports (the `M2` and `M1` bits); `None` when neither bit is set.
     pub protocols: Option<Protocols>,
     /// Receives JR Timestamps.
@@ -98,7 +98,7 @@ pub struct EndpointInfo {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Configuration {
     /// The protocol.
-    pub protocol: Field<Protocol>,
+    pub protocol: MaybeReserved<Protocol>,
     /// Receive JR Timestamps.
     pub rx_jr: bool,
     /// Transmit JR Timestamps.
@@ -109,7 +109,7 @@ impl stream::Configuration {
     /// The MIDI 1.0 Protocol with no JR Timestamps either way (section 7.1.6.2: Protocol `0x01`,
     /// RXJR and TXJR clear).
     pub const MIDI1: Self = Self {
-        protocol: Field::Value(Protocol::Midi1),
+        protocol: MaybeReserved::Value(Protocol::Midi1),
         rx_jr: false,
         tx_jr: false,
     };
@@ -123,26 +123,28 @@ impl stream::Configuration {
     ///
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
-    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::stream::Protocol;
     ///
-    /// let wanted = tutti_ump::stream::Configuration { protocol: Field::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
+    /// let wanted = tutti_ump::stream::Configuration { protocol: MaybeReserved::Value(Protocol::Midi2), rx_jr: true, tx_jr: true };
     /// let midi1_only = Capabilities::builder(Protocols::Midi1).transmit_jr_timestamps(true).build();
     /// assert_eq!(
     ///     wanted.within(midi1_only),
-    ///     tutti_ump::stream::Configuration { protocol: Field::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
+    ///     tutti_ump::stream::Configuration { protocol: MaybeReserved::Value(Protocol::Midi1), rx_jr: false, tx_jr: true }
     /// );
     /// ```
     #[must_use]
     pub const fn within(self, capabilities: Capabilities) -> Self {
         let protocols = capabilities.protocols();
         let protocol = match self.protocol {
-            Field::Value(Protocol::Midi1) if protocols.contains(Protocol::Midi1) => Protocol::Midi1,
+            MaybeReserved::Value(Protocol::Midi1) if protocols.contains(Protocol::Midi1) => {
+                Protocol::Midi1
+            }
             _ if protocols.contains(Protocol::Midi2) => Protocol::Midi2,
             _ => Protocol::Midi1,
         };
         Self {
-            protocol: Field::Value(protocol),
+            protocol: MaybeReserved::Value(protocol),
             rx_jr: self.rx_jr && capabilities.receive_jr_timestamps(),
             tx_jr: self.tx_jr && capabilities.transmit_jr_timestamps(),
         }
@@ -150,7 +152,7 @@ impl stream::Configuration {
 }
 
 /// Which Function Block a Discovery asks about (section 7.1.7). A number above 31
-/// other than `0xFF` is a [`Field::Reserved`].
+/// other than `0xFF` is a [`MaybeReserved::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BlockSelect {
@@ -216,7 +218,7 @@ pub struct EndpointDiscovery {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockDiscovery {
     /// The block asked about.
-    pub block: Field<BlockSelect>,
+    pub block: MaybeReserved<BlockSelect>,
     /// What it asks for.
     pub filter: BlockFilter,
 }
@@ -239,7 +241,7 @@ pub struct Chunk {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockNameChunk {
     /// Which block.
-    pub block: Field<function_block::Id>,
+    pub block: MaybeReserved<function_block::Id>,
     /// The packet's place.
     pub form: Form,
     /// The bytes.

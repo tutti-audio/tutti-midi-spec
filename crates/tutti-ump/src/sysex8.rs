@@ -9,8 +9,8 @@ mod stream_ids;
 use stream_ids::Lease;
 pub use stream_ids::{Stream, StreamIds};
 
+use crate::Form;
 use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::sysex7::Form;
 use crate::{MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -271,7 +271,7 @@ impl AsRef<[u8]> for Packet {
 ///
 /// ```
 /// use tutti_ump::{Message, MidiGroup};
-/// use tutti_ump::sysex7::Form;
+/// use tutti_ump::Form;
 ///
 /// use tutti_ump::sysex8::{Packets, StreamId};
 ///
@@ -363,7 +363,7 @@ impl Packets<'_> {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::Form;
     /// use tutti_ump::sysex8::{Packets, StreamId};
     /// use tutti_ump::{Message, MidiGroup};
     ///
@@ -389,7 +389,7 @@ impl Packets<'_> {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::sysex7::Form;
+    /// use tutti_ump::Form;
     /// use tutti_ump::sysex8::{Packets, StreamId};
     /// use tutti_ump::{Message, MidiGroup};
     ///
@@ -416,7 +416,7 @@ impl FusedIterator for Packets<'_> {}
 ///
 /// A consumer feeds every UMP of its stream to [`push`](Self::push). The
 /// assembler reads the System Exclusive 8 packets and answers
-/// [`Step::Unrelated`] to the rest (a Mixed Data Set UMP included). A
+/// [`Step::Ignored`] to the rest (a Mixed Data Set UMP included). A
 /// completed message borrows the assembler until the next `push`.
 ///
 /// # Rules (section 7.8 and 7.8.1)
@@ -437,7 +437,7 @@ impl FusedIterator for Packets<'_> {}
 ///   counts nothing, the sender having cancelled it. An `End` whose `# of
 ///   bytes` is 1 is a normal one with no data.
 /// - **A packet whose `# of bytes` is 0, or 0xF outside an `End`,** is not a
-///   packet (section 7.8): it is [`Step::Held`] and has no other
+///   packet (section 7.8): it is [`Step::Consumed`] and has no other
 ///   effect.
 /// - **Over capacity the whole message is dropped,** never cut: more than
 ///   `max_payload` bytes, or no free lane. Its remaining packets are skipped
@@ -499,7 +499,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// The buffer length that holds `lanes` open messages of `max_payload`
     /// bytes.
     #[must_use]
-    pub const fn room_for(max_payload: usize, lanes: usize) -> usize {
+    pub const fn buffer_len(max_payload: usize, lanes: usize) -> usize {
         max_payload * lanes
     }
 
@@ -525,14 +525,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         match ump.decode() {
             Ok(crate::Message::SysEx8(group, p)) if p.is_abort() => {
                 self.abort(group, p.stream_id());
-                Step::Held
+                Step::Consumed
             }
             Ok(crate::Message::SysEx8(group, p)) => self.packet(group, &p),
             // Status 0 to 3 of type 5 with a `# of bytes` that is no count.
             Err(_) if ump.message_type() == MessageType::Data128 && ump.status_nibble() <= 0x3 => {
-                Step::Held
+                Step::Consumed
             }
-            _ => Step::Unrelated,
+            _ => Step::Ignored,
         }
     }
 
@@ -563,7 +563,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 }
                 if bytes.len() > self.pool.lane_len() {
                     self.pool.count_drop();
-                    return Step::Held;
+                    return Step::Consumed;
                 }
                 self.single[..bytes.len()].copy_from_slice(bytes);
                 Step::Complete(Message {
@@ -579,11 +579,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 }
                 let Some(i) = i.or_else(|| self.pool.reclaimable()) else {
                     self.pool.count_drop();
-                    return Step::Held;
+                    return Step::Consumed;
                 };
                 self.set(i, group, stream_id, Slot::Assembling(0));
                 self.extend(i, group, stream_id, 0, bytes);
-                Step::Held
+                Step::Consumed
             }
             Form::Continue => {
                 match self.find(group, stream_id) {
@@ -598,12 +598,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     }
                     None => self.orphan(group, stream_id),
                 }
-                Step::Held
+                Step::Consumed
             }
             Form::End => {
                 let Some(i) = self.find(group, stream_id) else {
                     self.pool.count_drop();
-                    return Step::Held;
+                    return Step::Consumed;
                 };
                 match self.pool.slot(i) {
                     Some(Entry {
@@ -617,7 +617,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                         }) = self.pool.slot(i)
                         else {
                             self.pool.clear(i);
-                            return Step::Held;
+                            return Step::Consumed;
                         };
                         self.pool.clear(i);
                         Step::Complete(Message {
@@ -628,7 +628,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     }
                     _ => {
                         self.pool.clear(i);
-                        Step::Held
+                        Step::Consumed
                     }
                 }
             }

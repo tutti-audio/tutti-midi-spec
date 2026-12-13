@@ -195,7 +195,8 @@ fn a_parameter_number_replaces_one_half_and_keeps_the_other() {
 /// its bytes through `AsRef<[u8]>`.
 #[test]
 fn spec_text_forms_display_and_payloads_read_as_bytes() {
-    use tutti_ump::sysex7::{Form, Message as SysEx7Message, Packet, Payload};
+    use tutti_ump::Form;
+    use tutti_ump::sysex7::{Message as SysEx7Message, Packet, Payload};
     use tutti_ump::sysex8;
 
     assert_eq!(tutti_ump::stream::Protocol::Midi1.to_string(), "MIDI 1.0");

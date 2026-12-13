@@ -109,7 +109,7 @@
 //! - Bits the specification marks reserved are ignored when decoding and written as zero
 //!   when encoding (M2-104 section 2.1.3).
 //! - A field whose value the specification reserves does not make decoding fail. It is
-//!   kept: an enumerated field decodes to [`reserved::Field::Reserved`], which holds the
+//!   kept: an enumerated field decodes to [`reserved::MaybeReserved::Reserved`], which holds the
 //!   raw number. Re-encoding writes it back unchanged, so a program can forward a message
 //!   from a newer revision of the specification. You cannot construct one yourself. The
 //!   same holds for a reserved Ticks Per Quarter Note
@@ -154,8 +154,8 @@
 //! [`crate::sysex7::Assembler`], [`crate::sysex8::Assembler`], [`mixed_data_set::Assembler`],
 //! [`flex::TextAssembler`] and [`crate::stream::TextAssembler`]. You give one a buffer; it
 //! never allocates or grows. Feed it every packet of the stream with `push`; it answers
-//! with a [`Step`](assembler::Step): `Complete` with the finished message, `Held` while a
-//! message is still arriving, or `Unrelated` when the packet is not one of its kind. The
+//! with a [`Step`](assembler::Step): `Complete` with the finished message, `Consumed` while a
+//! message is still arriving, or `Ignored` when the packet is not one of its kind. The
 //! buffer is divided into lanes, one slot for each message that can be open at once. A
 //! message that cannot be assembled (it ran too long, another packet interrupted it, its
 //! start was missed) is discarded whole and counted once in `dropped()`. The assemblers
@@ -197,6 +197,7 @@ pub mod channel_voice;
 mod codec;
 pub mod discovery;
 pub mod flex;
+mod form;
 pub mod function_block;
 mod instant;
 mod message;
@@ -217,6 +218,7 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
+pub use form::Form;
 pub use instant::Instant;
 pub use message::{Message, Unknown};
 pub use ump::{MessageType, Packets, Ump, WordsError, packets};

@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use tutti_ump::Instant;
 
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 
 use super::{Core, Phase, Repeat, Role, Session};
 use crate::{
@@ -148,7 +148,7 @@ impl Role for ClientRole {
         let Some(digest) = digest else {
             return core.nak(NakReason::NotExpected, header);
         };
-        if challenge.state == Field::Value(AuthState::DigestWrong) {
+        if challenge.state == MaybeReserved::Value(AuthState::DigestWrong) {
             return core.authentication_failed(now, AuthFailure::DigestWrong);
         }
         core.remote = Some(challenge.identity);
@@ -177,13 +177,13 @@ impl Role for ClientRole {
         };
         // A state the table reserves still carries a challenge to invitation.
         match challenge.state {
-            Field::Value(UserAuthState::DigestWrong) => {
+            MaybeReserved::Value(UserAuthState::DigestWrong) => {
                 return core.authentication_failed(now, AuthFailure::DigestWrong);
             }
-            Field::Value(UserAuthState::UserNotFound) => {
+            MaybeReserved::Value(UserAuthState::UserNotFound) => {
                 return core.authentication_failed(now, AuthFailure::UserNotFound);
             }
-            Field::Value(UserAuthState::First) | Field::Reserved(_) => {}
+            MaybeReserved::Value(UserAuthState::First) | MaybeReserved::Reserved(_) => {}
         }
         core.remote = Some(challenge.identity);
         let repeat = core.start_repeat(now, Command::InvitationWithUserAuth(invitation));

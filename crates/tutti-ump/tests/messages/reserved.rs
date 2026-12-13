@@ -30,7 +30,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::channel_voice::NoteVelocity;
 use tutti_ump::function_block::CiVersion;
 use tutti_ump::midi2::{Attribute, Pitch, RegisteredPerNoteController};
-use tutti_ump::reserved::Field;
+use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::stream::Protocol;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
@@ -261,11 +261,11 @@ trait Raw {
     fn raw(&self) -> Option<u8>;
 }
 
-impl<T> Raw for Field<T> {
+impl<T> Raw for MaybeReserved<T> {
     fn raw(&self) -> Option<u8> {
         match self {
-            Field::Reserved(r) => Some(r.get()),
-            Field::Value(_) => None,
+            MaybeReserved::Reserved(r) => Some(r.get()),
+            MaybeReserved::Value(_) => None,
         }
     }
 }
@@ -344,7 +344,7 @@ fn reserved_values_are_kept() {
         else {
             panic!("{controller}")
         };
-        let Field::Reserved(reserved) = read_as else {
+        let MaybeReserved::Reserved(reserved) = read_as else {
             panic!("{controller} is held as {read_as:?}")
         };
         assert_eq!(u32::from(reserved.get()), controller);
@@ -403,7 +403,7 @@ fn reserved_values_are_kept() {
         else {
             panic!("{count}")
         };
-        let Field::Reserved(reserved) = info.function_blocks else {
+        let MaybeReserved::Reserved(reserved) = info.function_blocks else {
             panic!("{count} is held as {:?}", info.function_blocks)
         };
         assert_eq!(reserved.get(), count);
@@ -428,7 +428,7 @@ fn reserved_values_are_kept() {
         else {
             panic!("{protocol}")
         };
-        let Field::Reserved(reserved) = config.protocol else {
+        let MaybeReserved::Reserved(reserved) = config.protocol else {
             panic!("{:?}", config.protocol)
         };
         assert_eq!(reserved.get(), protocol);
@@ -438,7 +438,7 @@ fn reserved_values_are_kept() {
     for block in [32u8, 0xFE] {
         let words = [0xF010_0003 | u32::from(block) << 8, 0, 0, 0];
         let Message::Stream(Stream::FunctionBlockDiscovery(BlockDiscovery {
-            block: Field::Reserved(reserved),
+            block: MaybeReserved::Reserved(reserved),
             ..
         })) = read(words)
         else {
@@ -452,7 +452,7 @@ fn reserved_values_are_kept() {
         [0xD610_0006, 0x0301_0000, 0, 0x801C_0000],
     ] {
         let c = chord_of(words);
-        let reserved = |f: Field<ChordType>| matches!(f, Field::Reserved(r) if r.get() == 0x1C);
+        let reserved = |f: MaybeReserved<ChordType>| matches!(f, MaybeReserved::Reserved(r) if r.get() == 0x1C);
         assert!(reserved(c.chord_type) || reserved(c.bass.chord_type));
         assert!(ChordType::new(0x1C).is_none());
     }
@@ -469,8 +469,8 @@ fn an_inactive_function_block_with_zeroed_fields_is_still_read() {
     };
     assert!(!info.active);
     assert_eq!(info.id.value().map(function_block::Id::get), Some(5));
-    assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0));
-    assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0));
+    assert!(matches!(info.direction, MaybeReserved::Reserved(r) if r.get() == 0));
+    assert!(matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0));
     assert_eq!(
         Ump::from(Message::Stream(Stream::FunctionBlockInfo(info))),
         Ump::masked([0xF011_0500, 0, 0, 0])
@@ -499,18 +499,20 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
             words
         );
         match check {
-            0 => assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0)),
-            1 => assert!(matches!(info.midi1, Some(Field::Reserved(r)) if r.get() == 3)),
-            2 => assert!(matches!(info.id, Field::Reserved(r) if r.get() == 0x23)),
-            3 => assert!(matches!(info.first_group, Field::Reserved(r) if r.get() == 0x10)),
-            4 => assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0)),
-            _ => assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0x11)),
+            0 => assert!(matches!(info.direction, MaybeReserved::Reserved(r) if r.get() == 0)),
+            1 => assert!(matches!(info.midi1, Some(MaybeReserved::Reserved(r)) if r.get() == 3)),
+            2 => assert!(matches!(info.id, MaybeReserved::Reserved(r) if r.get() == 0x23)),
+            3 => assert!(matches!(info.first_group, MaybeReserved::Reserved(r) if r.get() == 0x10)),
+            4 => assert!(matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0)),
+            _ => assert!(
+                matches!(info.groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0x11)
+            ),
         }
     }
     // Function Block Name: a block above 31.
     assert!(matches!(
         read([0xF012_2000, 0, 0, 0]),
-        Message::Stream(Stream::FunctionBlockName(BlockNameChunk { block: Field::Reserved(r), .. })) if r.get() == 0x20
+        Message::Stream(Stream::FunctionBlockName(BlockNameChunk { block: MaybeReserved::Reserved(r), .. })) if r.get() == 0x20
     ));
 }
 
@@ -705,7 +707,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(-3),
-                    tonic: tonic.map(Field::Value),
+                    tonic: tonic.map(MaybeReserved::Value),
                 },
             ))));
         }
@@ -790,7 +792,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
 }
 
 /// The numbers a host outside the wire holds of a Function Block (an operating
-/// system's record, say), read through `Field::from_raw`.
+/// system's record, say), read through `MaybeReserved::from_raw`.
 #[derive(Clone, Copy, Debug)]
 struct RawBlock {
     active: bool,
@@ -806,14 +808,14 @@ impl RawBlock {
     fn info(self) -> function_block::Info {
         function_block::Info {
             active: self.active,
-            id: Field::from_raw(self.id),
-            direction: Field::from_raw(self.direction),
+            id: MaybeReserved::from_raw(self.id),
+            direction: MaybeReserved::from_raw(self.direction),
             ui_hint: UiHint::Sender,
-            midi1: (self.midi1 != 0).then(|| Field::from_raw(self.midi1)),
-            first_group: Field::from_raw(self.first_group),
-            groups_spanned: Field::from_raw(self.groups_spanned),
+            midi1: (self.midi1 != 0).then(|| MaybeReserved::from_raw(self.midi1)),
+            first_group: MaybeReserved::from_raw(self.first_group),
+            groups_spanned: MaybeReserved::from_raw(self.groups_spanned),
             midi_ci_version: (self.midi_ci_version != 0)
-                .then(|| Field::from_raw(self.midi_ci_version)),
+                .then(|| MaybeReserved::from_raw(self.midi_ci_version)),
             max_sysex8_streams: sysex8::MaxStreams::new(9),
         }
     }
@@ -872,29 +874,29 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     let defined = read(|_| {});
     assert_eq!(
         defined.id,
-        Field::Value(function_block::Id::new(3).unwrap())
+        MaybeReserved::Value(function_block::Id::new(3).unwrap())
     );
     assert_eq!(
         defined.first_group,
-        Field::Value(MidiGroup::new(4).unwrap())
+        MaybeReserved::Value(MidiGroup::new(4).unwrap())
     );
     assert_eq!(
         defined.groups_spanned,
-        Field::Value(GroupSpan::new(2).unwrap())
+        MaybeReserved::Value(GroupSpan::new(2).unwrap())
     );
     assert!(
-        matches!(read(|b| b.first_group = 16).first_group, Field::Reserved(r) if r.get() == 16)
+        matches!(read(|b| b.first_group = 16).first_group, MaybeReserved::Reserved(r) if r.get() == 16)
     );
     assert!(
-        matches!(read(|b| b.groups_spanned = 17).groups_spanned, Field::Reserved(r) if r.get() == 17)
+        matches!(read(|b| b.groups_spanned = 17).groups_spanned, MaybeReserved::Reserved(r) if r.get() == 17)
     );
     assert!(
-        matches!(read(|b| b.groups_spanned = 0).groups_spanned, Field::Reserved(r) if r.get() == 0)
+        matches!(read(|b| b.groups_spanned = 0).groups_spanned, MaybeReserved::Reserved(r) if r.get() == 0)
     );
     assert_eq!(defined.midi_ci_version, None);
     assert_eq!(
         read(|b| b.midi_ci_version = 0x1F).midi_ci_version,
-        Some(Field::Value(CiVersion::new(0x1F).unwrap()))
+        Some(MaybeReserved::Value(CiVersion::new(0x1F).unwrap()))
     );
     // A reserved MIDI-CI version on the wire is kept as read and writes back unchanged.
     for raw in [0x20u32, 0xFF] {
@@ -908,12 +910,12 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
             words
         );
         assert!(
-            matches!(block.midi_ci_version, Some(Field::Reserved(r)) if u32::from(r.get()) == raw),
+            matches!(block.midi_ci_version, Some(MaybeReserved::Reserved(r)) if u32::from(r.get()) == raw),
             "{raw:#x}"
         );
     }
-    assert!(matches!(read(|b| b.id = 200).id, Field::Reserved(r) if r.get() == 200));
-    assert!(matches!(read(|b| b.id = 128).id, Field::Reserved(r) if r.get() == 128));
+    assert!(matches!(read(|b| b.id = 200).id, MaybeReserved::Reserved(r) if r.get() == 200));
+    assert!(matches!(read(|b| b.id = 128).id, MaybeReserved::Reserved(r) if r.get() == 128));
     // Written, the 7-bit block number keeps to its bits: the active flag above it is not touched.
     let wide = read(|b| {
         b.id = 200;
@@ -924,19 +926,19 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     assert_eq!(word & 0x8000, 0);
     assert!(matches!(
         read(|b| b.direction = 255).direction,
-        Field::Reserved(r) if r.get() == 255
+        MaybeReserved::Reserved(r) if r.get() == 255
     ));
     assert!(matches!(
         read(|b| b.midi1 = 255).midi1,
-        Some(Field::Reserved(r)) if r.get() == 255
+        Some(MaybeReserved::Reserved(r)) if r.get() == 255
     ));
     assert!(matches!(
         read(|b| b.direction = 4).direction,
-        Field::Reserved(_)
+        MaybeReserved::Reserved(_)
     ));
     assert!(matches!(
         read(|b| b.midi1 = 4).midi1,
-        Some(Field::Reserved(_))
+        Some(MaybeReserved::Reserved(_))
     ));
     assert_eq!(
         read(|b| b.midi1 = 4).direction,
@@ -944,11 +946,19 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     );
     for raw in 0..=u8::MAX {
         assert_eq!(
-            matches!(Field::<Protocol>::from_raw(raw), Field::Reserved(_)),
+            matches!(
+                MaybeReserved::<Protocol>::from_raw(raw),
+                MaybeReserved::Reserved(_)
+            ),
             !matches!(raw, 1 | 2),
             "{raw}"
         );
     }
-    assert_eq!(Field::<Protocol>::from_raw(1), Protocol::Midi1.into());
-    assert!(matches!(Field::<Protocol>::from_raw(0), Field::Reserved(r) if r.get() == 0));
+    assert_eq!(
+        MaybeReserved::<Protocol>::from_raw(1),
+        Protocol::Midi1.into()
+    );
+    assert!(
+        matches!(MaybeReserved::<Protocol>::from_raw(0), MaybeReserved::Reserved(r) if r.get() == 0)
+    );
 }

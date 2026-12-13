@@ -8,8 +8,8 @@ mod pitch;
 pub use attribute::{Attribute, OtherAttribute, OtherAttributeError};
 pub use pitch::Pitch;
 
-use crate::byte_stream::receivers_ignore;
-use crate::reserved::Field;
+use crate::byte_stream::is_ignored_by_midi2_receivers;
+use crate::reserved::MaybeReserved;
 use crate::reserved::Reserved;
 use crate::{
     channel_voice::Bank, channel_voice::BendValue, channel_voice::ControlValue,
@@ -23,7 +23,7 @@ use tutti_midi1::{
 
 /// A Registered Per-Note Controller number, one of the controllers defined in M2-104
 /// Appendix A, Table 22. A number the table does not define decodes as a reserved value; see
-/// [`reserved::Field`](crate::reserved::Field). [`TryFrom<u8>`] accepts a number the table
+/// [`reserved::MaybeReserved`](crate::reserved::MaybeReserved). [`TryFrom<u8>`] accepts a number the table
 /// defines and refuses a reserved one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -198,7 +198,7 @@ pub enum ChannelVoice {
         /// The note.
         note: NoteNumber,
         /// The controller.
-        controller: Field<RegisteredPerNoteController>,
+        controller: MaybeReserved<RegisteredPerNoteController>,
         /// Its value.
         value: ControlValue,
     },
@@ -325,7 +325,9 @@ impl ChannelVoice {
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
-            Self::ControlChange { controller, .. } if !receivers_ignore(controller) => {
+            Self::ControlChange { controller, .. }
+                if !is_ignored_by_midi2_receivers(controller) =>
+            {
                 controller.effect()
             }
             Self::ProgramChange { .. } => Some(ChannelEffect::Sets(ChannelState::Program)),

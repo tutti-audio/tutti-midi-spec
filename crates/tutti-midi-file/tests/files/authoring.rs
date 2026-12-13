@@ -16,7 +16,7 @@ use tutti_midi_file::smf::{Event, Format, Meta, Smf, TextKind, TimelineDrop, Tra
 use tutti_midi_file::{MidiFile, OutOfOrderError, ReadError, Tick};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::sysex7::Form;
+use tutti_ump::Form;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_units::{Beat, Bpm};
