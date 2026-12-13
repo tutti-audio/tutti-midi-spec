@@ -37,7 +37,7 @@ fn the_largest_answer_allocates_nothing() {
     let stream = discovery();
     let mut packets = 0;
     assert_no_alloc(|| {
-        let Some(Response::Answered(replies)) = endpoint.respond(stream) else {
+        let Some(Response::Discovery(replies)) = endpoint.respond(stream) else {
             unreachable!()
         };
         assert_eq!(replies.len(), Replies::MAX);

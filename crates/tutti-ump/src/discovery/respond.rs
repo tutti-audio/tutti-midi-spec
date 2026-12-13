@@ -21,29 +21,29 @@ use crate::{Message, Ump};
 /// direction turned off. A part it cannot take keeps its value.
 ///
 /// The owner switches its transport when it sees a configuration: §7.1.6.2 has an Endpoint
-/// that was asked to transmit JR Timestamps "prefix all messages with JR Timestamps", and
-/// the Endpoint that asked to receive them send none "until after a Stream Configuration
+/// that was requested to transmit JR Timestamps "prefix all messages with JR Timestamps", and
+/// the Endpoint that requested to receive them send none "until after a Stream Configuration
 /// Notification" arrives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Outcome {
-    /// Every part asked for is now active.
-    Granted(stream::Configuration),
-    /// Some part could not be taken: `asked` is what was asked, `active` what the Endpoint
-    /// is in.
-    Reduced {
-        /// The request.
-        asked: stream::Configuration,
+pub enum Notification {
+    /// The Notification confirms the requested configuration: every part of it is active.
+    Confirmed(stream::Configuration),
+    /// The Endpoint could not change some or all parts, and the Notification reports its
+    /// current configuration.
+    Current {
+        /// The Stream Configuration Request.
+        requested: stream::Configuration,
         /// The configuration the Endpoint is in, which the Notification reports.
-        active: stream::Configuration,
+        current: stream::Configuration,
     },
 }
 
-impl Outcome {
+impl Notification {
     /// The configuration the Endpoint is in after the request.
     #[must_use]
     pub const fn configuration(self) -> stream::Configuration {
         match self {
-            Self::Granted(active) | Self::Reduced { active, .. } => active,
+            Self::Confirmed(current) | Self::Current { current, .. } => current,
         }
     }
 }
@@ -57,13 +57,13 @@ impl Outcome {
 pub enum Response<'a> {
     /// A Discovery, answered with as many packets as it asks for and the Endpoint has,
     /// possibly none.
-    Answered(Replies<'a>),
+    Discovery(Replies<'a>),
     /// A Stream Configuration Request: what became active, and its Notification (§7.1.6.3:
     /// an Endpoint "shall send a Stream Configuration Notification ... as a reply to a
     /// Stream Configuration Request message").
-    Configured {
+    Configuration {
         /// What the request changed.
-        outcome: Outcome,
+        notification: Notification,
         /// The Notification.
         replies: Replies<'a>,
     },
@@ -75,7 +75,7 @@ impl<'a> IntoIterator for Response<'a> {
 
     fn into_iter(self) -> Replies<'a> {
         match self {
-            Self::Answered(replies) | Self::Configured { replies, .. } => replies,
+            Self::Discovery(replies) | Self::Configuration { replies, .. } => replies,
         }
     }
 }
@@ -91,10 +91,10 @@ impl Endpoint {
     ///   Endpoint holds the part. The Discovery of a version below 1.1 gets `None`:
     ///   UMP 1.0 defines no Stream message, so "only the fields, values, and bits defined in
     ///   the received version" are none. A higher version is answered by the 1.1 fields.
-    /// - **Function Block Discovery** (§7.1.7 to §7.1.9): the Info of the block asked for, and
+    /// - **Function Block Discovery** (§7.1.7 to §7.1.9): the Info of the block requested for, and
     ///   its Name; `0xFF` is one of each per Function Block. A number the Endpoint does not
     ///   have, and a reserved one, is answered with nothing: the spec has no negative reply.
-    /// - **Stream Configuration Request** (§7.1.6.1): see [`Outcome`]. The Notification
+    /// - **Stream Configuration Request** (§7.1.6.1): see [`Notification`]. The Notification
     ///   is always sent.
     /// - Anything else, a packet that is no Stream message too, gets `None`.
     ///
@@ -133,7 +133,7 @@ impl Endpoint {
             Stream::EndpointDiscovery(EndpointDiscovery { version, filter })
                 if version >= UmpVersion::V1_1 =>
             {
-                Some(Response::Answered(Replies::new(
+                Some(Response::Discovery(Replies::new(
                     self,
                     Plan::endpoint(filter),
                 )))
@@ -143,16 +143,16 @@ impl Endpoint {
                 filter,
             }) => {
                 let plan = Plan::NONE.blocks(select, filter, self.count);
-                Some(Response::Answered(Replies::new(self, plan)))
+                Some(Response::Discovery(Replies::new(self, plan)))
             }
             Stream::FunctionBlockDiscovery(BlockDiscovery {
                 block: Field::Reserved(_),
                 ..
-            }) => Some(Response::Answered(Replies::empty())),
-            Stream::StreamConfigurationRequest(asked) => {
-                let outcome = self.configure(asked);
-                Some(Response::Configured {
-                    outcome,
+            }) => Some(Response::Discovery(Replies::empty())),
+            Stream::StreamConfigurationRequest(requested) => {
+                let notification = self.configure(requested);
+                Some(Response::Configuration {
+                    notification,
                     replies: Replies::new(self, Plan::configuration()),
                 })
             }
@@ -178,19 +178,22 @@ impl Endpoint {
     }
 
     /// Takes the parts of `asked` the Capabilities allow.
-    fn configure(&mut self, asked: stream::Configuration) -> Outcome {
-        if let Field::Value(protocol) = asked.protocol
+    fn configure(&mut self, requested: stream::Configuration) -> Notification {
+        if let Field::Value(protocol) = requested.protocol
             && self.capabilities.protocols().contains(protocol)
         {
             self.protocol = protocol;
         }
-        self.rx_jr = asked.rx_jr && self.capabilities.receives_jr();
-        self.tx_jr = asked.tx_jr && self.capabilities.sends_jr();
+        self.rx_jr = requested.rx_jr && self.capabilities.receives_jr();
+        self.tx_jr = requested.tx_jr && self.capabilities.sends_jr();
         let active = self.configuration();
-        if active == asked {
-            Outcome::Granted(asked)
+        if active == requested {
+            Notification::Confirmed(requested)
         } else {
-            Outcome::Reduced { asked, active }
+            Notification::Current {
+                requested,
+                current: active,
+            }
         }
     }
 }

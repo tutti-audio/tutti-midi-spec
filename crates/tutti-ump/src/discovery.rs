@@ -22,7 +22,7 @@ pub use capabilities::{Capabilities, Protocols};
 pub use change::{Change, ChangeError};
 pub use reader::{NotComplete, Reader};
 pub use replies::Replies;
-pub use respond::{Outcome, Response};
+pub use respond::{Notification, Response};
 
 use crate::MidiGroup;
 use crate::function_block::{self, GroupRange, UiHintError};
