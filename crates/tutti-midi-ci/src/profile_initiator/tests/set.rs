@@ -124,7 +124,7 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
     let ProfileId::Standard(base) = profile(1) else {
         panic!("a Standard Defined Profile");
     };
-    let requested = ProfileId::Standard(base.at_highest_level());
+    let requested = ProfileId::Standard(base.with_highest_possible_level());
     let actions = collected(|out| i.set_on(target, requested, now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -363,11 +363,11 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
         .unwrap();
     assert_eq!(
         collected(|out| i.set_on(profile::Target::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(RequestError::AlreadyInquiring)
+        Err(RequestError::AlreadyPending)
     );
     assert_eq!(
         collected(|out| i.set_off(DeviceId::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(RequestError::AlreadyInquiring)
+        Err(RequestError::AlreadyPending)
     );
     // Another Profile or address is a request of its own.
     assert!(

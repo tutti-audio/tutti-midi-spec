@@ -24,7 +24,7 @@ impl Link {
     }
 
     /// Returns `true` if `message` is addressed to this device alone.
-    pub fn is_to_us(&self, message: &message::Message) -> bool {
+    pub fn is_addressed_to_this_device(&self, message: &message::Message) -> bool {
         message.destination() == Destination::Muid(self.own)
     }
 

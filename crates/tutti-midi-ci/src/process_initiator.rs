@@ -42,7 +42,7 @@
 //! starts the wait again, for the End; so the time a report takes is bounded by
 //! the peer's silence, not by how much it has to say.
 
-use crate::wait::{passed as deadline_passed, sooner};
+use crate::wait::{earlier, has_passed};
 use crate::{AckStatus, NakStatus};
 use crate::{Action, InquiryError};
 use crate::{management, process_inquiry};
@@ -119,7 +119,7 @@ pub enum ReportEvent {
 pub enum ProcessError {
     /// A report is still waiting for its Reply or its End.
     #[error("a MIDI Message Report is already pending")]
-    AlreadyInquiring,
+    AlreadyPending,
     /// The peer's capabilities say it does not support MIDI Message Report.
     #[error("the peer does not support MIDI Message Report")]
     NotSupported,
@@ -243,7 +243,7 @@ impl ProcessInitiator {
     ///
     /// # Errors
     ///
-    /// [`ProcessError::AlreadyInquiring`] while a report is waiting, and
+    /// [`ProcessError::AlreadyPending`] while a report is waiting, and
     /// [`ProcessError::NotSupported`] once the peer's capabilities lack MIDI
     /// Message Report. A request made before the capabilities are known is sent:
     /// the spec does not require the inquiry first.
@@ -254,7 +254,7 @@ impl ProcessInitiator {
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) -> Result<(), ProcessError> {
         if self.report.is_some() {
-            return Err(ProcessError::AlreadyInquiring);
+            return Err(ProcessError::AlreadyPending);
         }
         if self
             .features()
@@ -351,7 +351,7 @@ impl ProcessInitiator {
     pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.capabilities.deadline())
             .chain(self.report.map(|report| report.wait))
-            .fold(None, sooner)
+            .fold(None, earlier)
     }
 
     /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
@@ -365,7 +365,7 @@ impl ProcessInitiator {
         let Decoded::Message(message) = decoded else {
             return;
         };
-        if !self.link.is_from_peer(message) || !self.link.is_to_us(message) {
+        if !self.link.is_from_peer(message) || !self.link.is_addressed_to_this_device(message) {
             return;
         }
         let address = message.header().device_id;
@@ -427,7 +427,7 @@ impl ProcessInitiator {
         }
         if self
             .report
-            .is_some_and(|report| deadline_passed(report.wait, now))
+            .is_some_and(|report| has_passed(report.wait, now))
         {
             self.report = None;
             out.extend([Action::Event(ProcessEvent::Report(Err(

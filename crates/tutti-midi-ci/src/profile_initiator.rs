@@ -64,7 +64,7 @@
 //! An inquiry waits the reply timeout for its reply.
 
 use crate::Action;
-use crate::wait::{passed as deadline_passed, sooner};
+use crate::wait::{earlier, has_passed};
 use crate::{AckStatus, NakStatus};
 use crate::{management, profile_configuration};
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,7 +230,7 @@ pub enum RequestError {
     /// The same request, or a Set On or Off of the same Profile at the same
     /// address, is still waiting for its answer.
     #[error("a request for that Profile at that address is already pending")]
-    AlreadyInquiring,
+    AlreadyPending,
     /// A Set Profile On asks for more Channels than the peer declared as the
     /// Profile's maximum (M2-102 §2.5.1; M2-120 §3.1, §A.3).
     #[error("{} Channels requested, past the declared maximum {}", .requested.get(), .max.get())]
@@ -506,7 +506,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyInquiring`] when a Set On or Off of that Profile at
+    /// [`RequestError::AlreadyPending`] when a Set On or Off of that Profile at
     /// that address is waiting; [`RequestError::OverMaximum`] when `target`
     /// names more Channels than the peer declared for the Profile
     /// ([`Entry::max`]): nothing is sent, and a maximum not yet known
@@ -547,7 +547,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyInquiring`] as for [`set_on`](Self::set_on).
+    /// [`RequestError::AlreadyPending`] as for [`set_on`](Self::set_on).
     pub fn set_off(
         &mut self,
         address: DeviceId,
@@ -574,7 +574,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyInquiring`] when the same inquiry is waiting.
+    /// [`RequestError::AlreadyPending`] when the same inquiry is waiting.
     pub fn details(
         &mut self,
         address: DeviceId,
@@ -609,7 +609,11 @@ impl Initiator {
     /// that [`set_on`](Self::set_on) can refuse a request over it. An inquiry already
     /// waiting for the same answer is not asked again. Nothing is sent, and `out` is left
     /// unchanged, when every Profile on a Channel already has a declared maximum.
-    pub fn inquire_details(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
+    pub fn inquire_number_of_channels(
+        &mut self,
+        now: Instant,
+        out: &mut impl Extend<Action<Event>>,
+    ) {
         let unknown: Vec<_> = self
             .table
             .addresses()
@@ -747,7 +751,7 @@ impl Initiator {
                     && pending.request.profile() == request.profile())
         });
         if clash {
-            return Err(RequestError::AlreadyInquiring);
+            return Err(RequestError::AlreadyPending);
         }
         self.pending.push(InFlight {
             request,
@@ -771,7 +775,7 @@ impl Initiator {
     pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.inquiry.deadline())
             .chain(self.pending.iter().map(|pending| pending.wait))
-            .fold(None, sooner)
+            .fold(None, earlier)
     }
 
     /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
@@ -786,7 +790,7 @@ impl Initiator {
             return;
         };
         let from_peer = self.link.is_from_peer(message);
-        let to_us = self.link.is_to_us(message);
+        let to_us = self.link.is_addressed_to_this_device(message);
         let address = message.header().device_id;
         match message {
             message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
@@ -914,7 +918,7 @@ impl Initiator {
         }
         let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
-            .partition(|pending| deadline_passed(pending.wait, now));
+            .partition(|pending| has_passed(pending.wait, now));
         self.pending = waiting;
         out.extend(expired.into_iter().map(|pending| {
             Action::Event(Event::Resolved {

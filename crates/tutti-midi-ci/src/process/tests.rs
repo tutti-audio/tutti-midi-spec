@@ -72,7 +72,7 @@ fn the_note_data_bitmap_is_d0_to_d4_of_table_43() {
 
 #[test]
 fn the_message_data_control_is_closed_over_table_44() {
-    assert_eq!(DataControl::new(0x00), Some(DataControl::Capabilities));
+    assert_eq!(DataControl::new(0x00), Some(DataControl::NoData));
     assert_eq!(DataControl::new(0x01), Some(DataControl::NonDefault));
     assert_eq!(DataControl::new(0x7F), Some(DataControl::Full));
     for raw in (0x02..=0x7E).chain(0x80..=0xFF) {
@@ -230,7 +230,7 @@ fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
         (ReportScope::none(DeviceId::Group), 0x7E),
         (ReportScope::none(DeviceId::FunctionBlock), 0x7F),
     ] {
-        let message = inquiry(DataControl::Capabilities, scope);
+        let message = inquiry(DataControl::NoData, scope);
         let mut want = preamble(id, 0x42, to_dst());
         want.extend([0x00, 0, 0, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{id:#x}");

@@ -6,7 +6,7 @@
 //! to send in reply comes back as a [`Signal`].
 
 use tutti_midi_ci::property_exchange::Party;
-use tutti_midi_ci::wait::{passed as deadline_passed, sooner};
+use tutti_midi_ci::wait::{earlier, has_passed};
 use tutti_midi_ci::{
     ChunkNo, ChunkPosition, Muid, TimeoutWait,
     property_exchange::{Chunk, MessageKind, RequestId},
@@ -274,7 +274,7 @@ impl Reassembler {
     /// The instant the earliest message times out, or `None` when none is held.
     #[must_use]
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.streams.iter().map(|s| s.wait).fold(None, sooner)
+        self.streams.iter().map(|s| s.wait).fold(None, earlier)
     }
 
     /// Takes a chunk that arrived at `now`.
@@ -344,7 +344,7 @@ impl Reassembler {
             request_id: id,
         };
         self.streams
-            .retain(|s| !(s.key == key && deadline_passed(s.wait, now)));
+            .retain(|s| !(s.key == key && has_passed(s.wait, now)));
         let at = self.streams.iter().position(|s| s.key == key);
         let number = match chunk.position() {
             ChunkPosition::Abandoned => {
@@ -540,7 +540,7 @@ impl Reassembler {
     /// (M2-103 §12.2).
     pub fn expire(&mut self, now: Instant, out: &mut impl Extend<Expired>) {
         self.streams.retain(|s| {
-            let due = deadline_passed(s.wait, now);
+            let due = has_passed(s.wait, now);
             if due {
                 out.extend([Expired {
                     peer: s.key.peer,

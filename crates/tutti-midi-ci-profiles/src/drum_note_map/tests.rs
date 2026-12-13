@@ -423,7 +423,7 @@ fn the_level_byte_7f_is_the_minimum_level() {
         let ProfileId::Standard(id) = level.profile() else {
             panic!("a Standard Defined Profile");
         };
-        ProfileId::Standard(id.at_highest_level())
+        ProfileId::Standard(id.with_highest_possible_level())
     };
     let top = highest(Level::MeetsMinimum);
     assert_eq!(Level::from_profile(top), Some(Level::MeetsMinimum));

@@ -149,7 +149,7 @@ pub trait Levels: Copy + Sized + 'static {
         let highest = Self::HIGHEST?;
         match (self.profile(), highest.profile()) {
             (ProfileId::Standard(this), ProfileId::Standard(top)) if this == top => {
-                Some(ProfileId::Standard(this.at_highest_level()))
+                Some(ProfileId::Standard(this.with_highest_possible_level()))
             }
             _ => None,
         }

@@ -121,7 +121,7 @@ use crate::header::{self, Change, MediaType, ResourceId, ResourceName, Subscribe
 use crate::status::{self, Signal, TIMEOUT};
 use tutti_midi_ci::handshake::Handshake;
 use tutti_midi_ci::link::Link;
-use tutti_midi_ci::wait::{passed as deadline_passed, sooner};
+use tutti_midi_ci::wait::{earlier, has_passed};
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
@@ -682,7 +682,7 @@ impl Initiator {
     pub fn deadline(&self) -> Option<Instant> {
         let waits = iter::once(self.phase.deadline())
             .chain(self.pending.iter().map(|pending| pending.wait))
-            .fold(None, sooner);
+            .fold(None, earlier);
         waits
             .into_iter()
             .chain(self.reassembler.next_deadline())
@@ -708,11 +708,7 @@ impl Initiator {
                 self.conclude(at, Err(TransactionError::TimedOut), out);
             }
         }
-        while let Some(at) = self
-            .pending
-            .iter()
-            .position(|p| deadline_passed(p.wait, now))
-        {
+        while let Some(at) = self.pending.iter().position(|p| has_passed(p.wait, now)) {
             self.on_pending_timeout(at, now, out);
         }
     }
@@ -766,7 +762,7 @@ impl Initiator {
         let Decoded::Message(message) = decoded else {
             return;
         };
-        if !self.link.is_from_peer(message) || !self.link.is_to_us(message) {
+        if !self.link.is_from_peer(message) || !self.link.is_addressed_to_this_device(message) {
             return;
         }
         match message {

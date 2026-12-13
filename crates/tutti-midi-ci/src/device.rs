@@ -104,7 +104,7 @@ use tutti_units::Losses;
 
 use crate::action::{self, Action};
 use crate::profile_responder::ProfileResponder;
-use crate::wait::passed as deadline_passed;
+use crate::wait::has_passed;
 use {
     super::{
         CI_VERSION, Decoded, Destination, DeviceBody, DiscoveryData, EndpointInfo, EndpointStatus,
@@ -423,7 +423,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// ends the Discovery round, and reports [`action::Event::WindowClosed`], once
     /// [`DISCOVERY_WINDOW`] has passed. Calling it earlier does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<action::Event>>) {
-        if !self.round.closed && deadline_passed(self.round.window_end, now) {
+        if !self.round.closed && has_passed(self.round.window_end, now) {
             self.round.closed = true;
             out.extend([Action::Event(action::Event::WindowClosed)]);
         }

@@ -120,12 +120,12 @@ fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
             .collect()
     };
     assert_eq!(
-        inquired(&collected(|out| i.inquire_details(now, out))),
+        inquired(&collected(|out| i.inquire_number_of_channels(now, out))),
         [(channel(1), profile(1)), (channel(1), profile(2))],
         "the Group's Profile has no Channel count"
     );
     assert!(
-        inquired(&collected(|out| i.inquire_details(now, out))).is_empty(),
+        inquired(&collected(|out| i.inquire_number_of_channels(now, out))).is_empty(),
         "both inquiries are waiting"
     );
 }

@@ -108,7 +108,7 @@ pub enum DataControl {
     /// `0x00`: report no data. Only the Reply and the End are sent, which shows which
     /// messages the Responder can report.
     #[wire(0x00)]
-    Capabilities,
+    NoData,
     /// `0x01`: only the controllers with non-default values, the notes that are
     /// active and the per-note controllers with non-default values.
     #[wire(0x01)]

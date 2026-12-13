@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{management, property_exchange};
 
-use tutti_midi_ci::wait::passed;
+use tutti_midi_ci::wait::has_passed;
 use tutti_ump::Instant;
 
 use tutti_units::Losses;
@@ -557,7 +557,7 @@ impl ResourceResponder {
         self.expired = expired;
         let (live, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outgoing)
             .into_iter()
-            .partition(|o| !passed(o.wait, now));
+            .partition(|o| !has_passed(o.wait, now));
         self.outgoing = live;
         for o in expired {
             self.release(o.peer, o.id);
@@ -565,7 +565,7 @@ impl ResourceResponder {
         }
         self.streams_timed_out(now, out);
         for at in 0..self.deferred.len() {
-            if passed(self.deferred[at].renew, now) {
+            if has_passed(self.deferred[at].renew, now) {
                 let d = &mut self.deferred[at];
                 d.renew = now.checked_add(d.wait.duration());
                 let (peer, id, wait) = (d.received.peer, d.received.request_id, d.wait);
@@ -586,7 +586,7 @@ impl ResourceResponder {
     fn streams_timed_out(&mut self, now: Instant, out: &mut impl Extend<ResponderAction>) {
         let mut at = 0;
         while at < self.streams.len() {
-            if !passed(self.streams[at].wait, now) {
+            if !has_passed(self.streams[at].wait, now) {
                 at += 1;
                 continue;
             }

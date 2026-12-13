@@ -69,7 +69,7 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
     // a Channel is never refused, as an inquiry reaches the device on the first
     // Group of its Function Block.
     for control in [
-        DataControl::Capabilities,
+        DataControl::NoData,
         DataControl::NonDefault,
         DataControl::Full,
     ] {

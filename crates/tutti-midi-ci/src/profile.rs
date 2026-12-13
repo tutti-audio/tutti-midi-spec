@@ -114,19 +114,24 @@ impl StandardProfile {
 
     /// The Level a Set Profile On names to ask for the highest one the receiver
     /// offers: `0x7F`, "Highest Possible" (M2-102 §3.2, Table 13).
-    pub const HIGHEST_LEVEL: U7 = U7::new(0x7F).unwrap();
+    pub const HIGHEST_POSSIBLE_LEVEL: U7 = U7::new(0x7F).unwrap();
 
-    /// Returns this Profile with its Level set to [`HIGHEST_LEVEL`](Self::HIGHEST_LEVEL), so
+    /// Returns this Profile with its Level set to [`HIGHEST_POSSIBLE_LEVEL`](Self::HIGHEST_POSSIBLE_LEVEL), so
     /// that a Set Profile On naming it asks for the highest Level the receiver supports.
     #[must_use]
-    pub const fn at_highest_level(self) -> Self {
-        Self::new(self.bank, self.number, self.version, Self::HIGHEST_LEVEL)
+    pub const fn with_highest_possible_level(self) -> Self {
+        Self::new(
+            self.bank,
+            self.number,
+            self.version,
+            Self::HIGHEST_POSSIBLE_LEVEL,
+        )
     }
 
     /// Returns `true` if this names "Highest Possible" (Level `0x7F`) and not one Level.
     #[must_use]
-    pub const fn asks_highest_level(self) -> bool {
-        self.level.get() == Self::HIGHEST_LEVEL.get()
+    pub const fn is_highest_possible_level(self) -> bool {
+        self.level.get() == Self::HIGHEST_POSSIBLE_LEVEL.get()
     }
 }
 
@@ -181,7 +186,7 @@ impl ProfileId {
     pub fn is_met_by(self, other: Self) -> bool {
         match (self, other) {
             (Self::Standard(requested), Self::Standard(level))
-                if requested.asks_highest_level() =>
+                if requested.is_highest_possible_level() =>
             {
                 requested.bank == level.bank
                     && requested.number == level.number
@@ -648,7 +653,7 @@ pub enum SetProfileOnError {
     /// The payload is not a Set Profile On message: the bytes are not `7E <device> 0D 22`
     /// and a preamble, or are too short for one.
     #[error("not a MIDI-CI Set Profile On")]
-    NotThatMessage,
+    NotSetProfileOn,
     /// The Message Format Version byte is 0 or has a reserved bit set.
     #[error("{0:#04x} is not a MIDI-CI Message Format Version")]
     Version(u8),
@@ -679,10 +684,10 @@ impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
     /// or a Group or Function Block address asks for a Channel count other than 0.
     fn try_from(payload: sysex7::Payload<'_>) -> Result<Self, SetProfileOnError> {
         let Some((preamble, body)) = read::preamble(payload) else {
-            return Err(SetProfileOnError::NotThatMessage);
+            return Err(SetProfileOnError::NotSetProfileOn);
         };
         if preamble.sub_id2 != SUB_ID2_SET_PROFILE_ON {
-            return Err(SetProfileOnError::NotThatMessage);
+            return Err(SetProfileOnError::NotSetProfileOn);
         }
         CiVersion::new(preamble.version).ok_or(SetProfileOnError::Version(preamble.version))?;
         let device_id = DeviceId::new(preamble.device_id)

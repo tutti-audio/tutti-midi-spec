@@ -476,7 +476,7 @@ fn a_second_report_is_refused_while_one_is_in_flight() {
         .unwrap();
     assert_eq!(
         collected(|out| initiator.report(function_block(), now, out)).map(|((), v)| v),
-        Err(ProcessError::AlreadyInquiring)
+        Err(ProcessError::AlreadyPending)
     );
     collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), now, out));
     collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out));

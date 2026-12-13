@@ -1054,11 +1054,11 @@ fn a_profile_on_request_names_what_is_wrong_with_the_bytes() {
     other[3] = 0x23;
     assert_eq!(
         SetProfileOn::try_from(payload(&other)),
-        Err(SetProfileOnError::NotThatMessage)
+        Err(SetProfileOnError::NotSetProfileOn)
     );
     assert_eq!(
         SetProfileOn::try_from(payload(&[0x7E, 0x7E])),
-        Err(SetProfileOnError::NotThatMessage)
+        Err(SetProfileOnError::NotSetProfileOn)
     );
 }
 

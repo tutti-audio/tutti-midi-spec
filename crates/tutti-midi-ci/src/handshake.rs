@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::TimeoutWait;
-use crate::wait::passed as deadline_passed;
+use crate::wait::has_passed;
 use tutti_ump::Instant;
 
 /// The state of the first inquiry sent to a peer (a Profile Inquiry, a Process Inquiry
@@ -85,7 +85,7 @@ impl<K, A> Handshake<K, A> {
     /// Ends the wait without an answer if `now` has reached its deadline. Returns
     /// `true` if it did.
     pub fn expire(&mut self, now: Instant) -> bool {
-        if matches!(self, Self::Inquiring { wait, .. } if deadline_passed(*wait, now)) {
+        if matches!(self, Self::Inquiring { wait, .. } if has_passed(*wait, now)) {
             *self = Self::Idle;
             true
         } else {
