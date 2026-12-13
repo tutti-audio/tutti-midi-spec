@@ -79,7 +79,7 @@ impl MipTable {
     ///
     /// [`MipError`] when it has 16 pairs, names the Channel already, or has a value below the
     /// last one.
-    pub fn with_pair(mut self, pair: ChannelMip) -> Result<Self, MipError> {
+    pub fn pair(mut self, pair: ChannelMip) -> Result<Self, MipError> {
         let pairs = self.pairs.as_slice();
         if pairs.iter().any(|have| have.channel == pair.channel) {
             return Err(MipError::RepeatedChannel);
@@ -120,7 +120,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MipTable>> {
             while !c.is_empty() {
                 let channel = MidiChannel::new(c.u7()?.get())?;
                 let polyphony = MipValue::new(c.u7()?.get())?;
-                table = table.with_pair(ChannelMip { channel, polyphony }).ok()?;
+                table = table.pair(ChannelMip { channel, polyphony }).ok()?;
             }
             Some(table)
         })?;

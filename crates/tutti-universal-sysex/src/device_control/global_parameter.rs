@@ -156,10 +156,7 @@ impl GlobalParameterControl {
     ///
     /// [`GlobalParameterError`] when the id or value is wider than its width, or the message is
     /// full.
-    pub fn with_parameter(
-        mut self,
-        parameter: GlobalParameter,
-    ) -> Result<Self, GlobalParameterError> {
+    pub fn parameter(mut self, parameter: GlobalParameter) -> Result<Self, GlobalParameterError> {
         if Septets::new(u64::from(parameter.id.get()), self.parameter_width.get()).is_none() {
             return Err(GlobalParameterError::IdTooWide);
         }
@@ -213,7 +210,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<GlobalParameterControl> {
                 id: U28::new(u32::try_from(Septets::from_le7(id)?.get()).ok()?)?,
                 value: U28::new(u32::try_from(Septets::from_le7(value)?.get()).ok()?)?,
             };
-            message = message.with_parameter(parameter).ok()?;
+            message = message.parameter(parameter).ok()?;
         }
         Some(message)
     })
@@ -241,7 +238,7 @@ impl universal::Payload {
             self.put_u7s([slot.0.msb(), slot.0.lsb()]);
         }
         for parameter in message.parameters() {
-            // `with_parameter` checked that both fit their widths.
+            // `parameter` checked that both fit their widths.
             let id = Septets::new(u64::from(parameter.id.get()), message.parameter_width.get());
             self.put_u7s(id.into_iter().flat_map(|id| id.to_le7().rev()));
             let value = Septets::new(u64::from(parameter.value.get()), message.value_width.get());

@@ -138,7 +138,7 @@ mod controller_destination {
             message,
             |message, (parameter, range)| {
                 message
-                    .with_destination(Destination {
+                    .destination(Destination {
                         parameter: Field::from_raw(parameter),
                         range: u7(range),
                     })
@@ -189,7 +189,7 @@ mod controller_destination {
     #[test]
     fn a_reserved_parameter_is_kept_and_a_bad_controller_is_refused() {
         let message = ControllerDestination::new(ControlSource::ChannelPressure, channel(1))
-            .with_destination(Destination {
+            .destination(Destination {
                 parameter: Field::from_raw(0x06),
                 range: u7(0x10),
             })
@@ -215,12 +215,12 @@ mod key_based {
     #[test]
     fn a_key_based_message_is_channel_key_and_pairs() {
         let message = KeyBasedControl::new(channel(9), note(36))
-            .with_control(KeyControl {
+            .control(KeyControl {
                 controller: KeyController::VOLUME,
                 value: u7(0x40),
             })
             .unwrap()
-            .with_control(KeyControl {
+            .control(KeyControl {
                 controller: KeyController::PAN,
                 value: u7(0x20),
             })
@@ -278,7 +278,7 @@ mod scalable_polyphony {
 
     fn table(pairs: &[(u8, u8)]) -> Result<MipTable, MipError> {
         pairs.iter().try_fold(MipTable::new(), |table, &(cc, vv)| {
-            table.with_pair(ChannelMip {
+            table.pair(ChannelMip {
                 channel: channel(cc),
                 polyphony: MipValue::new(vv).unwrap(),
             })
@@ -461,7 +461,7 @@ mod global_parameter_tests {
             ParameterWidth::new(1).unwrap(),
             ValueWidth::new(2).unwrap(),
         )
-        .with_parameter(GlobalParameter {
+        .parameter(GlobalParameter {
             id: U28::new(4).unwrap(),
             value: U28::new(0x12 | (0x34 << 7)).unwrap(),
         })
@@ -489,7 +489,7 @@ mod global_parameter_tests {
             ParameterWidth::new(2).unwrap(),
             ValueWidth::new(1).unwrap(),
         )
-        .with_parameter(GlobalParameter {
+        .parameter(GlobalParameter {
             id: U28::new(0x0102).unwrap(),
             value: U28::new(0x40).unwrap(),
         })
@@ -524,7 +524,7 @@ mod global_parameter_tests {
         );
         assert!(
             message
-                .with_parameter(GlobalParameter {
+                .parameter(GlobalParameter {
                     id: U28::new(0x80).unwrap(),
                     value: U28::new(0).unwrap(),
                 })
@@ -731,7 +731,7 @@ mod file_reference_tests {
             },
             volume: u7(0x7F),
         };
-        let selection = InstrumentSelection::from_file().with_map(map).unwrap();
+        let selection = InstrumentSelection::from_file().map(map).unwrap();
         // `<len>` is 19: the type (4), `b.sf2` and its NUL (6), the count (1) and the map (8).
         let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0B, 0x03, 0x00, 0x00, 0x13, 0x00];
         bytes.extend(*b"SF2 b.sf2");
@@ -863,10 +863,10 @@ mod longest_payload {
         };
         let mut message = KeyBasedControl::new(channel(0), note(0));
         for _ in 0..MAX_KEY_CONTROLS {
-            message = message.with_control(control).unwrap();
+            message = message.control(control).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::KeyBasedControl(message)));
-        assert!(message.with_control(control).is_none());
+        assert!(message.control(control).is_none());
     }
 
     /// Spec: ca-022/3#3
@@ -881,12 +881,12 @@ mod longest_payload {
             channel(0),
         );
         for _ in 0..MAX_DESTINATIONS {
-            message = message.with_destination(destination).unwrap();
+            message = message.destination(destination).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::ControllerDestination(
             message,
         )));
-        assert!(message.with_destination(destination).is_none());
+        assert!(message.destination(destination).is_none());
     }
 
     /// `sw` is a seven-bit count, so a path has up to 127 entries; the pairs after it fill what
@@ -911,15 +911,12 @@ mod longest_payload {
         );
         // 7F, the device ID, 5 header bytes and 2 per path entry leave 256 bytes of 2-byte pairs.
         for _ in 0..(UNIVERSAL_MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
-            message = message.with_parameter(pair).unwrap();
+            message = message.parameter(pair).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(message),
         )));
-        assert_eq!(
-            message.with_parameter(pair),
-            Err(GlobalParameterError::Full)
-        );
+        assert_eq!(message.parameter(pair), Err(GlobalParameterError::Full));
     }
 
     /// Spec: rp-046/3.4#2
@@ -989,9 +986,9 @@ mod longest_payload {
         };
         let mut selection = InstrumentSelection::from_file();
         for _ in 0..MAX_INSTRUMENT_MAPS {
-            selection = selection.with_map(map).unwrap();
+            selection = selection.map(map).unwrap();
         }
-        assert!(selection.with_map(map).is_none());
+        assert!(selection.map(map).is_none());
         round_trips(Universal::NonRealTime(NonRealTime::FileReference(
             file_reference::Message::OpenAndSelect {
                 context: u14(1),

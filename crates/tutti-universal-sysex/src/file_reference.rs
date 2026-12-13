@@ -228,7 +228,7 @@ impl InstrumentSelection {
     /// This selection with `map` added; `None` past [`MAX_INSTRUMENT_MAPS`] or when it has a
     /// bank offset, which is for a selection of no map.
     #[must_use]
-    pub fn with_map(mut self, map: InstrumentMap) -> Option<Self> {
+    pub fn map(mut self, map: InstrumentMap) -> Option<Self> {
         if self.offset.is_some() {
             return None;
         }
@@ -361,7 +361,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
         if bits.any(2, 5) {
             return None;
         }
-        selection = selection.with_map(InstrumentMap {
+        selection = selection.map(InstrumentMap {
             destination_bank,
             destination_program,
             source_bank,

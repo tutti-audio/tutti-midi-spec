@@ -86,7 +86,7 @@ impl KeyBasedControl {
 
     /// This message with `control` added; `None` past [`MAX_KEY_CONTROLS`].
     #[must_use]
-    pub fn with_control(mut self, control: KeyControl) -> Option<Self> {
+    pub fn control(mut self, control: KeyControl) -> Option<Self> {
         self.controls
             .push_within_capacity(control)
             .ok()
@@ -113,7 +113,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<KeyBasedControl>> {
             while !c.is_empty() {
                 let controller = KeyController::new(c.u7()?.get())?;
                 let value = c.u7()?;
-                message = message.with_control(KeyControl { controller, value })?;
+                message = message.control(KeyControl { controller, value })?;
             }
             Some(message)
         })?;
