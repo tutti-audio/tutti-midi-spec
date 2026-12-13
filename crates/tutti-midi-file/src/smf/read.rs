@@ -195,9 +195,7 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], Event, ContextError<ParseErr
                 _ => return None,
             };
             match parse_exact(&bytes)? {
-                Message::ChannelVoice(channel, message) => {
-                    Some(Event::Channel { channel, message })
-                }
+                Message::ChannelVoice(channel, message) => Some(Event::Midi { channel, message }),
                 _ => None,
             }
         })
@@ -347,7 +345,7 @@ fn event<'a>(
                 );
                 (item, Running::CANCELLED)
             }),
-            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(Event::Escape(d.into())), Running::CANCELLED)),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(Event::SysEx(SysEx::Escape(d.into()))), Running::CANCELLED)),
             0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Running::after_channel(status))),
             _ => refuse(ParseError::SystemStatus),
         }
@@ -521,7 +519,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
                 let bytes = std::iter::once(SYSEX_STATUS)
                     .chain(data.iter().copied())
                     .collect();
-                events.push((tick, Event::Escape(bytes)));
+                events.push((tick, Event::SysEx(SysEx::Escape(bytes))));
                 changes.push(ReadRepair::SysExEscaped {
                     track: index,
                     at: tick,

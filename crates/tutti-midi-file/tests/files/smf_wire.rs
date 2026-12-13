@@ -7,6 +7,7 @@ use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
+use tutti_midi_file::smf::SysEx;
 use tutti_midi_file::smf::{DropReason, Event, Format, Meta, MicrosPerQuarter, Smf, TextKind};
 
 use tutti_units::Seconds;
@@ -34,7 +35,7 @@ fn voices(bytes: &[u8]) -> Vec<tutti_midi1::channel_voice::ChannelVoice> {
     unspecified(&file, 0)
         .iter()
         .filter_map(|(_, e)| match e {
-            Event::Channel { message, .. } => Some(*message),
+            Event::Midi { message, .. } => Some(*message),
             _ => None,
         })
         .collect()
@@ -416,7 +417,7 @@ fn a_sysex_and_an_escape_are_written_as_their_spec_bytes() {
     assert_eq!(
         track_body(vec![
             (0, Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))),
-            (0, Event::Escape(Box::new([1, 2, 3]))),
+            (0, Event::SysEx(SysEx::Escape(Box::new([1, 2, 3])))),
         ]),
         [
             0x00, 0xF0, 0x05, 0x7E, 0x7F, 0x09, 0x01, 0xF7, //
@@ -473,7 +474,7 @@ fn a_written_file_reads_back_equal() {
         (0, note(0, 60)),
         (5, note(0, 62)),
         (200, Event::SysEx(common::complete(&[0x7E, 0x7F]))),
-        (200, Event::Escape(Box::new([1, 2]))),
+        (200, Event::SysEx(SysEx::Escape(Box::new([1, 2])))),
         (300, note(0, 64)),
         (0x0FFF_FFFF, note(0, 65)),
     ];
@@ -806,11 +807,13 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
             ),
             (
                 Tick::new(200),
-                Event::Escape(Box::new([0x43, 0x12, 0x00, 0x43, 0x12, 0x00]))
+                Event::SysEx(SysEx::Escape(Box::new([
+                    0x43, 0x12, 0x00, 0x43, 0x12, 0x00
+                ])))
             ),
             (
                 Tick::new(300),
-                Event::Escape(Box::new([0x43, 0x12, 0x00, 0xF7]))
+                Event::SysEx(SysEx::Escape(Box::new([0x43, 0x12, 0x00, 0xF7])))
             ),
         ]
     );

@@ -122,14 +122,14 @@ impl Track {
     ) -> Self {
         self.run.place(
             start,
-            Event::Channel {
+            Event::Midi {
                 channel,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_on(note, velocity),
             },
         );
         self.run.place(
             end.max(start),
-            Event::Channel {
+            Event::Midi {
                 channel,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_off(note, RELEASE_VELOCITY),
             },
@@ -222,7 +222,7 @@ impl Track {
         let mut prefix = None;
         self.events().iter().map(move |(tick, event)| {
             let channel = match event {
-                Event::Channel { channel, .. } => {
+                Event::Midi { channel, .. } => {
                     prefix = None;
                     Some(*channel)
                 }
@@ -278,7 +278,7 @@ impl Track {
             self.events()
                 .iter()
                 .filter_map(|(tick, event)| match event {
-                    Event::Channel { channel, message } => {
+                    Event::Midi { channel, message } => {
                         Some((*tick, channel_packet(*channel, *message)))
                     }
                     _ => None,

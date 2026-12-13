@@ -276,12 +276,12 @@ impl<'a> Sequence<'a> {
     ///
     /// The rule, one event at a time:
     ///
-    /// - A [`Channel`](Event::Channel) message passes as its MIDI 1.0
+    /// - A [`Midi`](Event::Midi) message passes as its MIDI 1.0
     ///   packet on the first Group.
     /// - A [`SysEx`](Event::SysEx) ending in `F7` goes out as its SysEx7
     ///   packets (M2-104 section 7.7), all at the event's beat.
     /// - A divided message (SMF 1.0 section 3.2: an `F0` event not ending in
-    ///   `F7` starts it, the [`Escape`](Event::Escape) events after it
+    ///   `F7` starts it, the [`Escape`](crate::smf::SysEx::Escape) events after it
     ///   continue it, and the one ending in `F7` ends it) goes out as a SysEx7
     ///   Start, Continues and an End, each packet at the beat of the event its
     ///   bytes are in, six bytes to a packet at most: the pauses between its

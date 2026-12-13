@@ -70,7 +70,7 @@ fn format0_lead(first: FirstTrack) -> Smf {
 /// The packet of an SMF event that is a message.
 fn packet(event: Event) -> Ump {
     match event {
-        Event::Channel { channel, message } => Ump::from(Message::midi1(channel, message)),
+        Event::Midi { channel, message } => Ump::from(Message::midi1(channel, message)),
         _ => unreachable!("the event is a channel message"),
     }
 }

@@ -13,7 +13,7 @@
 //! | | [`crate::smf::Smf`] | [`crate::clip::Clip`] |
 //! |---|---|---|
 //! | holds | a format, a division, [`Track`]s, a copyright notice, the repairs a read made | the division (DCTPQ), a [`crate::clip::ConfigurationHeader`], a [`crate::clip::Sequence`] |
-//! | an event is | a [`crate::smf::Event`]: a channel message, a `SysEx` or `Escape` of any length, a [`Meta`] | a packet, as stored |
+//! | an event is | a [`crate::smf::Event`]: a `Midi` message, a `SysEx` (`F0` or `F7`) of any length, a [`Meta`] | a packet, as stored |
 //! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
 //! | built with | [`crate::smf::Smf::new`] over a [`Format`] | [`crate::clip::Clip::new`] over a header and a sequence |
 //! | read with | [`crate::smf::Smf::from_bytes`] ([`crate::smf::ReadError`]) | [`crate::clip::Clip::from_bytes`] ([`crate::clip::ReadError`]) |
@@ -28,8 +28,8 @@
 //!
 //! ## A Standard MIDI File
 //!
-//! - **A [`crate::smf::Event`]** is a `Channel` message (MIDI 1.0, with no Group), a
-//!   `SysEx` or `Escape` of any length, or a `Meta` (text,
+//! - **A [`crate::smf::Event`]** is a `Midi` message (MIDI 1.0, with no Group), a
+//!   `SysEx` of any length (`F0` or `F7`), or a `Meta` (text,
 //!   channel prefix, tempo, time and key signature, sequencer-specific, the rest
 //!   as bytes). The four metas that open a track (Sequence Number, Track Name,
 //!   SMPTE Offset, copyright notice) are the fields of its track ([`Lead`]).

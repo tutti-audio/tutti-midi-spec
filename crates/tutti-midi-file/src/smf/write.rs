@@ -140,7 +140,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
 /// One event as bytes.
 fn encode(event: &Event) -> Encoded {
     match event {
-        Event::Channel { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
+        Event::Midi { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
         // `F0`, then the length of the rest: the payload and its `F7`.
         Event::SysEx(SysEx::Complete(data)) => {
             let framed: Vec<u8> = frame(data).collect();
@@ -150,7 +150,7 @@ fn encode(event: &Event) -> Encoded {
             &[SYSEX_STATUS],
             &data.iter().map(|b| b.get()).collect::<Vec<u8>>(),
         ),
-        Event::Escape(data) => counted(&[ESCAPE_STATUS], data),
+        Event::SysEx(SysEx::Escape(data)) => counted(&[ESCAPE_STATUS], data),
         Event::Meta(meta) => {
             let (kind, data) = meta_parts(meta);
             counted(&[META_STATUS, kind], &data)

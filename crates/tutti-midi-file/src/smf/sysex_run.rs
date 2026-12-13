@@ -34,10 +34,10 @@ impl RunPart {
         match event {
             Event::SysEx(SysEx::Complete(_)) => Self::Whole,
             Event::SysEx(SysEx::Start(_)) => Self::Start,
-            Event::Escape(data) => Self::Escape {
+            Event::SysEx(SysEx::Escape(data)) => Self::Escape {
                 ends: data.last() == Some(&ESCAPE_STATUS),
             },
-            Event::Channel { .. } => Self::Channel,
+            Event::Midi { .. } => Self::Channel,
             Event::Meta(_) => Self::Meta,
         }
     }

@@ -50,7 +50,7 @@ fn a_track_chunk_always_has_an_event() {
 /// Spec: smf/track-chunks#12, smf/track-chunks#18, smf/track-chunks#19, smf/track-chunks#20
 #[test]
 fn a_sysex_message_ends_in_f7() {
-    let escape = |d: &[u8]| Event::Escape(d.into());
+    let escape = |d: &[u8]| Event::SysEx(SysEx::Escape(d.into()));
     let marker = ev(Meta::text(TextKind::Marker, "m"));
     let check = |events| one(events).map(drop);
     let file = one(vec![(0, complete(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
@@ -340,7 +340,10 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
     );
     let events: Vec<_> = unspecified(&file, 0).into_iter().map(|(_, e)| e).collect();
     assert_eq!(events[0], complete(&[1, 2]));
-    assert_eq!(events[1], Event::Escape(vec![0xF0, 0x90, 5, 0xF7].into()));
+    assert_eq!(
+        events[1],
+        Event::SysEx(SysEx::Escape(vec![0xF0, 0x90, 5, 0xF7].into()))
+    );
     assert_eq!(
         placed(&file),
         [

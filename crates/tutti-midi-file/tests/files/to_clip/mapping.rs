@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
 /// SMF 1.0: 500000 us per quarter is 120 bpm; M2-104 section 7.5.3: the field
@@ -247,9 +248,9 @@ fn a_complete_sysex_is_sysex7_packets() {
 #[test]
 fn a_sysex_that_is_not_one_complete_message_is_reported() {
     let divided = Event::SysEx(common::start(&[0x7E, 1, 2]));
-    let rest = Event::Escape(vec![3, 0xF7].into());
+    let rest = Event::SysEx(SysEx::Escape(vec![3, 0xF7].into()));
     // An `F0` event with an 8-bit byte is read as the escape of the bytes it sends.
-    let eight_bit = Event::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into());
+    let eight_bit = Event::SysEx(SysEx::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into()));
     let smf = read_bytes(build_smf(
         0,
         Division::Metrical(TPQ),

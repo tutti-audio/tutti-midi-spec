@@ -16,7 +16,7 @@ use super::{Event, RunPart, SysEx, SysexRun, Then, channel_packet};
 pub struct Timeline {
     /// The packets at their beats, in order.
     pub packets: Vec<(Beat, Ump)>,
-    /// The [`SysEx`](Event::SysEx) and [`Escape`](Event::Escape)
+    /// The [`SysEx`](Event::SysEx) and [`Escape`](SysEx::Escape)
     /// events that have no packet, at their beats and with why, in order. A divided message that gave none is all
     /// of its parts.
     pub dropped: Vec<(Beat, Event, TimelineDrop)>,
@@ -49,7 +49,7 @@ impl Timeline {
                 (Event::SysEx(SysEx::Complete(_)), _) => timeline.complete(&[(beat, event)]),
                 (_, Then::Closed(parts)) => timeline.complete(&parts),
                 (_, Then::Bare) => timeline.discard(beat, event, TimelineDrop::BareEscape),
-                (Event::Channel { channel, message }, _) => timeline
+                (Event::Midi { channel, message }, _) => timeline
                     .packets
                     .push((beat, channel_packet(*channel, *message))),
                 _ => {}
@@ -83,10 +83,10 @@ impl Timeline {
             .enumerate()
             .map(|(i, &(beat, event))| {
                 let bytes: Option<Vec<U7>> = match event {
-                    Event::SysEx(sysex) => Some(sysex.data().to_vec()),
+                    Event::SysEx(SysEx::Complete(data) | SysEx::Start(data)) => Some(data.to_vec()),
                     // The last packet of a divided message ends in `F7`, which
                     // no SysEx7 packet holds.
-                    Event::Escape(data) => {
+                    Event::SysEx(SysEx::Escape(data)) => {
                         let data = if i + 1 == parts.len() {
                             &data[..data.len() - 1]
                         } else {

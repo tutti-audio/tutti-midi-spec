@@ -394,9 +394,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
     let other = |events| Ok((Rank::Other, events));
     match ev {
         // A MIDI 1.0 channel message on the first Group.
-        Event::Channel { channel, message } => {
-            other(vec![super::channel_packet(*channel, *message)])
-        }
+        Event::Midi { channel, message } => other(vec![super::channel_packet(*channel, *message)]),
         // A divided message's first packet is not one complete message.
         Event::SysEx(SysEx::Start(_)) => Err(DropReason::SysexNotComplete),
         Event::SysEx(SysEx::Complete(body)) => {
@@ -412,7 +410,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                 sysex7::Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())
         }
-        Event::Escape(_) => Err(DropReason::NoSuccessor),
+        Event::SysEx(SysEx::Escape(_)) => Err(DropReason::NoSuccessor),
         Event::Meta(meta) => match meta {
             Meta::Tempo {
                 micros_per_quarter, ..

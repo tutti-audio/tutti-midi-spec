@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
 /// Each event with no UMP form, with its tick and reason, in clip order.
@@ -10,7 +11,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
             data: vec![1, 2].into(),
         })
     };
-    let escape = Event::Escape(vec![0xF3, 1].into());
+    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 1].into()));
     let offset = SmpteOffset::new(
         SmpteTimecode::zero(SmpteFrameRate::Fps25),
         SmpteFractionalFrames::new(0).unwrap(),

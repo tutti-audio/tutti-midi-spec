@@ -8,7 +8,7 @@ use crate::smf::Division;
 use crate::smf::{Event, Kind, Lead, Meta, SysEx, TextKind, Tick, Track};
 
 fn note_on(key: u8) -> Event {
-    Event::Channel {
+    Event::Midi {
         channel: MidiChannel::new(0).unwrap(),
         message: tutti_midi1::channel_voice::ChannelVoice::note_on(
             NoteNumber::new(key).unwrap(),
@@ -77,7 +77,7 @@ fn running_status_resets_after_sysex_and_meta() {
 /// (5); End of Track at delta 0 (4). 34 body bytes, 56 in all.
 #[test]
 fn escape_start_lead_and_wide_delta_are_measured_as_written() {
-    let escape = Event::Escape([1, 2, 3].into());
+    let escape = Event::SysEx(SysEx::Escape([1, 2, 3].into()));
     let start = Event::SysEx(SysEx::start(&[5, 6]).unwrap());
     let track = Track::new()
         .push(Tick::new(0), note_on(60))

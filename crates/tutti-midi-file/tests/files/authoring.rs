@@ -10,6 +10,7 @@ use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
 use tutti_midi_file::smf;
+use tutti_midi_file::smf::SysEx;
 
 use tutti_midi_file::smf::{Event, Format, Meta, Smf, TextKind, TimelineDrop, Track};
 use tutti_midi_file::{MidiFile, OutOfOrderError, ReadError, Tick};
@@ -27,7 +28,7 @@ const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 fn on(tick: u64, key: u8) -> (Tick, Event) {
     (
         Tick::new(tick),
-        Event::Channel {
+        Event::Midi {
             channel: MidiChannel::MIN,
             message: tutti_midi1::channel_voice::ChannelVoice::note_on(
                 NoteNumber::new(key).unwrap(),
@@ -104,12 +105,12 @@ fn a_note_is_an_on_at_its_start_and_an_off_at_its_end() {
     assert_eq!((*t0, *t1), (Tick::new(100), Tick::new(150)));
     assert!(matches!(
         e0,
-        Event::Channel { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } }
             if *channel == ch && note.get() == 60 && velocity.get() == 90
     ));
     assert!(matches!(
         e1,
-        Event::Channel { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. } }
             if *channel == ch && note.get() == 60
     ));
     assert_eq!(track.end(), Tick::new(150));
@@ -196,7 +197,7 @@ fn push_refuses_an_event_before_the_last() {
     let track = Track::new()
         .push(
             Tick::new(10),
-            Event::Channel {
+            Event::Midi {
                 channel: MidiChannel::MIN,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_on(
                     NoteNumber::new(60).unwrap(),
@@ -317,7 +318,7 @@ fn a_sysex_event_is_its_sysex7_packets_at_its_beat() {
         timeline.dropped,
         [(
             Beat::new(2.0),
-            Event::Escape(vec![0xF0, 0x90, 0xF7].into()),
+            Event::SysEx(SysEx::Escape(vec![0xF0, 0x90, 0xF7].into())),
             TimelineDrop::BareEscape
         ),]
     );
@@ -353,12 +354,14 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
         .unwrap()
         .push(
             Tick::new(200),
-            Event::Escape(vec![0x43, 0x12, 0x00, 0x43, 0x12, 0x00].into()),
+            Event::SysEx(SysEx::Escape(
+                vec![0x43, 0x12, 0x00, 0x43, 0x12, 0x00].into(),
+            )),
         )
         .unwrap()
         .push(
             Tick::new(300),
-            Event::Escape(vec![0x43, 0x12, 0x00, 0xF7].into()),
+            Event::SysEx(SysEx::Escape(vec![0x43, 0x12, 0x00, 0xF7].into())),
         )
         .unwrap();
     let f = file(vec![track]);
@@ -389,7 +392,10 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
         .unwrap()
         .push(Tick::new(10), Meta::text(TextKind::Marker, "m"))
         .unwrap()
-        .push(Tick::new(20), Event::Escape(vec![9, 0xF7].into()))
+        .push(
+            Tick::new(20),
+            Event::SysEx(SysEx::Escape(vec![9, 0xF7].into())),
+        )
         .unwrap();
     let timeline = timeline(&file(vec![track]));
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
@@ -410,9 +416,9 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
 /// Spec: smf/track-chunks#20, smf/track-chunks#21
 #[test]
 fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
-    let escape = Event::Escape(vec![0xF3, 0x01].into());
+    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 0x01].into()));
     let first = Event::SysEx(common::start(&[1, 2]));
-    let second = Event::Escape(vec![3, 0xF7].into());
+    let second = Event::SysEx(SysEx::Escape(vec![3, 0xF7].into()));
     let f = read_bytes(build_smf(
         1,
         Division::Metrical(TPQ),
@@ -470,7 +476,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
 #[test]
 fn an_eight_bit_divided_message_is_listed() {
     let part = Event::SysEx(common::start(&[1]));
-    let end = Event::Escape(vec![0x90, 0xF7].into());
+    let end = Event::SysEx(SysEx::Escape(vec![0x90, 0xF7].into()));
     let track = Track::new()
         .push(Tick::new(0), part.clone())
         .unwrap()

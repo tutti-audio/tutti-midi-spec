@@ -125,7 +125,7 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
             tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity }
         }
     };
-    let smf_event = |on| Event::Channel {
+    let smf_event = |on| Event::Midi {
         channel: MidiChannel::MIN,
         message: message(on),
     };
@@ -145,7 +145,7 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let b = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(a.tracks()[0].notes(), b.sequence().notes());
     // The file's Set Tempo and Time Signature come first.
-    let Event::Channel { channel, message } = a.tracks()[0].events()[2].1 else {
+    let Event::Midi { channel, message } = a.tracks()[0].events()[2].1 else {
         panic!("a channel message");
     };
     assert_eq!(

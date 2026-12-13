@@ -35,7 +35,7 @@ fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
 }
 
 fn voice(channel: u8, voice: tutti_midi1::channel_voice::ChannelVoice) -> Event {
-    Event::Channel {
+    Event::Midi {
         channel: MidiChannel::new(channel).unwrap(),
         message: voice,
     }
@@ -219,7 +219,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
             panic!("a whole SysEx message");
         };
         assert_eq!(long.len(), 300);
-        assert_eq!(at(23).1, Event::Escape(vec![1, 2, 3].into()));
+        assert_eq!(at(23).1, Event::SysEx(SysEx::Escape(vec![1, 2, 3].into())));
         assert_eq!(at(24).0, Tick::new(20 + u64::from(BEAT)));
 
         let written = encoded(&file);
@@ -322,7 +322,7 @@ fn format_2_keeps_its_sequences_apart() {
     for sequence in &sequences {
         let beats: Vec<Beat> = sequence
             .events(metrical_of(*sequence).tempo_map())
-            .filter(|(_, e)| matches!(e, Event::Channel { .. }))
+            .filter(|(_, e)| matches!(e, Event::Midi { .. }))
             .map(|(beat, _)| beat)
             .collect();
         assert_eq!(beats, [Beat::new(1.0)]);

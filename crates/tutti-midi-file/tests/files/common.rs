@@ -19,7 +19,7 @@ pub(crate) fn track(events: Vec<(u64, Event)>) -> Track {
 
 /// A Note On of `key` at velocity 100 on `channel`.
 pub(crate) fn note(channel: u8, key: u8) -> Event {
-    Event::Channel {
+    Event::Midi {
         channel: MidiChannel::new(channel).unwrap(),
         message: tutti_midi1::channel_voice::ChannelVoice::note_on(
             NoteNumber::new(key).unwrap(),
