@@ -3,26 +3,6 @@
 use crate::testing::*;
 use crate::*;
 
-// M2-103 §14: Property Data of a Resource this crate has no type for is kept as
-// JSON, whether the manufacturer's or not modelled; a typed Resource is never opaque.
-/// Spec: m2-103/8.1#1
-#[test]
-fn a_resource_without_a_type_is_opaque_json() {
-    let program = custom("X-ProgramEdit");
-    let data = ok(program.clone(), r#"{"name":"PIANO 4","lfoSpeed":30}"#);
-    assert_eq!(data.resource(), program);
-    let PeData::Opaque(opaque) = &data else {
-        panic!("not opaque");
-    };
-    assert!(opaque.body().json().unwrap().as_object().is_some());
-    let state = PeResource::from_name(&tutti_midi_ci::ResourceName::new("TuningList").unwrap());
-    assert!(matches!(
-        state,
-        PeResource::Untyped(UntypedResource::Unmodelled(_))
-    ));
-    assert!(matches!(ok(state, "[]"), PeData::Opaque(_)));
-}
-
 // M2-103 §14.3: a standard Resource's name is the standard Resource, so no entry
 // that may override flags is made for it, and a manufacturer's name is custom.
 /// Spec: m2-103/14.3#3

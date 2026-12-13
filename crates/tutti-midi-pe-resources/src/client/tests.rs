@@ -1,5 +1,7 @@
 //! The walk of a paginated list.
 
+mod media;
+
 mod pagination;
 mod requests;
 mod subscription;

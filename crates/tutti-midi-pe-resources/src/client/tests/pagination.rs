@@ -85,3 +85,81 @@ fn a_failed_page_fails_the_walk_with_its_status() {
     };
     assert!(matches!(**outcome, PeOutcome::Failed(ref r) if r.status() == PeStatus::NotFound));
 }
+
+// M2-103 §8.6.2: the walk asks for offset 0, then for the entries after those it
+// has, and ends with `totalCount` of them, in order.
+/// Spec: m2-103/8.6.2#5, m2-103/8.6.2#6
+#[test]
+fn the_walk_gathers_the_pages_of_a_list() {
+    let mut link = Link::new(store(), 256);
+    let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "general"));
+    let made = collected(|out| {
+        link.init
+            .get_list(&get, NonZeroU32::new(3).unwrap(), link.now, out)
+    });
+    let call = link.call(made);
+    let Ok(PeData::ProgramList(list)) = link.got(call) else {
+        panic!("{:?}", link.events);
+    };
+    let titles: Vec<&str> = list.as_slice().iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Program 0",
+            "Program 1",
+            "Program 2",
+            "Program 3",
+            "Program 4",
+            "Program 5",
+            "Program 6"
+        ]
+    );
+    let pages: Vec<(u32, u32)> = link
+        .get_requests()
+        .iter()
+        .filter(|r| r.resource.as_str() == "ProgramList")
+        .map(|r| {
+            let page = r.page.unwrap();
+            (page.offset, page.limit.get())
+        })
+        .collect();
+    assert_eq!(pages, [(0, 3), (3, 3), (6, 3)]);
+}
+
+// M2-103 §8.6.2: "If offset and limit are not used, the Property Data shall contain
+// the whole list": a list whose entry does not paginate is got in one Get.
+/// Spec: m2-103/8.6.2#7, m2-105/4.2#1, m2-105/4.3#1
+#[test]
+fn a_list_that_does_not_paginate_is_got_whole() {
+    let mut link = Link::new(store(), 256);
+    let made = collected(|out| {
+        link.init.get_list(
+            &get(StandardResource::ChannelList),
+            NonZeroU32::new(1).unwrap(),
+            link.now,
+            out,
+        )
+    });
+    let call = link.call(made);
+    let Ok(PeData::ChannelList(list)) = link.got(call) else {
+        panic!("{:?}", link.events);
+    };
+    assert_eq!(list.as_slice().len(), 2);
+    let requests = link.get_requests();
+    let channel_gets = requests
+        .iter()
+        .filter(|r| r.resource.as_str() == "ChannelList")
+        .count();
+    assert_eq!(channel_gets, 1);
+    assert!(requests.iter().all(|r| r.page.is_none()));
+    // A Resource that is no list is not walked.
+    assert!(matches!(
+        collected(|out| link.init.get_list(
+            &get(StandardResource::LocalOn),
+            NonZeroU32::new(1).unwrap(),
+            link.now,
+            out
+        )),
+        Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
+    ));
+}

@@ -7,19 +7,12 @@ use tutti_midi_ci::CiHeader;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PartialError;
 use tutti_midi_ci::PartialUpdate;
 use tutti_midi_ci::PartialValue;
 use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::PeExtraError;
 use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeHeader;
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeObject;
 use tutti_midi_ci::PeOutcome;
 use tutti_midi_ci::PePage;
 use tutti_midi_ci::PeSet;
@@ -32,27 +25,6 @@ use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_test_support::collected;
 
-// M2-103 §3.2 steps 2 and 3: after the Capabilities Reply the Initiator gets
-// ResourceList, which has an entry for each Resource and none for itself.
-/// Spec: m2-103/9.1#1
-#[test]
-fn the_resource_list_is_got_after_the_capabilities() {
-    let link = Link::new(store(), 256);
-    assert!(matches!(link.events[0], ResourceEvent::Ready(_)));
-    let ResourceEvent::ResourceList(list) = &link.events[1] else {
-        panic!("{:?}", link.events);
-    };
-    assert_eq!(*list, link.store.resource_list());
-    assert_eq!(link.init.resource_list(), Some(list));
-    assert!(list.entry(&StandardResource::ResourceList).is_none());
-    assert!(list.entry(&StandardResource::DeviceInfo).is_some());
-    assert!(
-        list.entry(&custom("X-ProgramEdit"))
-            .unwrap()
-            .require_res_id()
-    );
-}
-
 // M2-103 §8.2 Tables 17 and 18, M2-105 Table 6: Get DeviceInfo.
 /// Spec: m2-105/3.1#1, m2-105/3.2#1
 #[test]
@@ -64,20 +36,6 @@ fn get_returns_the_data_of_the_resource() {
     });
     let call = link.call(made);
     assert_eq!(link.got(call), Ok(PeData::DeviceInfo(device_info())));
-}
-
-// M2-103 §14.2: a Resource the ResourceList does not have is refused before it is sent.
-#[test]
-fn a_resource_not_in_the_list_is_refused_by_the_initiator() {
-    let mut link = Link::new(store(), 256);
-    let made = collected(|out| {
-        link.init
-            .get(&get(StandardResource::ModeList), link.now, out)
-    });
-    assert!(matches!(
-        made,
-        Err(CallError::Refused(RequestRefusedError::NotListed(_)))
-    ));
 }
 
 // M2-103 Table 15: 404 is a Resource the device does not support or find, and the
@@ -204,24 +162,6 @@ fn a_partial_set_changes_what_a_later_get_returns() {
     )
     .unwrap();
     assert_eq!(link.got(call), Ok(expected));
-}
-
-// M2-103 §10: a Set the entry does not allow is not sent; and one the Responder
-// refuses comes back with its status.
-#[test]
-fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
-    let mut link = Link::new(store(), 256);
-    let sent = link.wire.len();
-    let set = ResourceSet::full(
-        target(StandardResource::ChannelMode),
-        PeData::ChannelMode(PeMidiMode::OmniOnPoly),
-    )
-    .unwrap();
-    assert!(matches!(
-        collected(|out| link.init.set(&set, link.now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
-    ));
-    assert_eq!(link.wire.len(), sent);
 }
 
 // M2-101 §8: a message from a device the Responder has not been told of is not
@@ -357,98 +297,6 @@ fn a_publish_that_cannot_be_made_names_the_resource() {
     );
 }
 
-// M2-103 §7.1.1, §10: one JSON value type reads and writes both: a header property
-// and a change of a Partial Set are scalars, Property Data is anything.
-#[test]
-fn a_header_property_and_a_change_are_scalars_of_the_one_json_type() {
-    let mut extra = PeExtra::default();
-    let name = tutti_midi_ci::PropertyName::new("x-a").unwrap();
-    assert_eq!(
-        extra.insert(name.clone(), PeJson::Array(vec![])),
-        Err(PeExtraError::NotScalar)
-    );
-    assert_eq!(
-        extra.insert(name.clone(), PeJson::Null),
-        Err(PeExtraError::NotScalar)
-    );
-    assert!(extra.insert(name, PeJson::Integer(1)).is_ok());
-    assert_eq!(
-        PartialValue::try_from(&PeJson::Object(PeObject::new())),
-        Err(PartialError::NotAChange)
-    );
-    // The grammar of Header Data has no whitespace and no nesting; Property Data has both.
-    assert!(PeHeader::try_from(br#"{"resource": "A"}"#.as_slice()).is_err());
-    assert!(PeHeader::try_from(br#"{"resource":"A","x-n":[1]}"#.as_slice()).is_err());
-    assert!(PeJson::try_from(br#"{"resource": "A", "x-n": [1]}"#.as_slice()).is_ok());
-}
-
-// M2-103 Table 72: a `resId` of a Link, and the `actionResId` of a selector, are 1 to
-// 36 characters of letters, digits and underscores, and no other.
-/// Spec: m2-103/13.1.2#7
-#[test]
-fn a_link_res_id_has_only_the_characters_of_a_res_id() {
-    let entry = |res_id: &str, action_res_id: &str| {
-        format!(
-            r#"[{{"title":"T","channel":1,"links":[{{"resource":"X-OptionList","resId":"{res_id}",
-            "role":"selectorAction","actionResource":"X-O","actionResId":"{action_res_id}",
-            "selectedProperty":"p"}}]}}]"#
-        )
-    };
-    let reads = |text: String| PeData::decode(StandardResource::ChannelList, &json(&text)).is_ok();
-    assert!(reads(entry("a_1", "b_2")));
-    let too_long = "a".repeat(37);
-    for bad in ["", "a b", "a-b", "a/b", "a.b", too_long.as_str()] {
-        assert!(!reads(entry(bad, "b_2")), "resId {bad:?}");
-        assert!(!reads(entry("a_1", bad)), "actionResId {bad:?}");
-    }
-    // The resId the Initiator fills into the Set it makes is the Link's, in those
-    // characters.
-    let text = r#"[{"title":"T","channel":1,"links":[{"resource":"X-OptionList","resId":"a_1",
-        "role":"selectorAction","actionResource":"X-ProgramEdit","actionResId":"abcd",
-        "selectedProperty":"p"}]}]"#;
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(text)).unwrap()
-    else {
-        panic!("not ChannelList");
-    };
-    let mut chosen = PeObject::new();
-    chosen.insert("p", program_edit().to_json().unwrap());
-    let set = ResourceSet::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
-    let mut link = Link::new(store(), 256);
-    let made = collected(|out| link.init.set(&set, link.now, out));
-    link.call(made);
-    let sent: Vec<_> = link
-        .wire
-        .iter()
-        .filter_map(|(to_resp, m)| match m {
-            CiMessage::PropertyExchange {
-                message: PeCiMessage::Chunk { kind, chunk },
-                ..
-            } if *to_resp && *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
-                match PeHeader::try_from(chunk.header()) {
-                    Ok(PeHeader::Request(request)) => Some(request),
-                    _ => None,
-                }
-            }
-            _ => None,
-        })
-        .collect();
-    let [request] = &sent[..] else {
-        panic!("one Set inquiry, got {sent:?}");
-    };
-    let res_id = request
-        .res_id
-        .as_ref()
-        .expect("the resId is filled")
-        .as_str();
-    assert_eq!(res_id, "abcd");
-    assert!(
-        res_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_')
-    );
-}
-
 // M2-103 §14: ResourceList has no entry that declares pagination, Flow Control or
 // Subscription, so a Get of it with a page is 400, with Flow Control 406, and a
 // Start Subscription to it 405.
@@ -499,4 +347,28 @@ fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause
         .map(|((), v)| v),
         Err(PublishError::Change(_))
     ));
+}
+
+// M2-103 §8.7, M2-109 §2.3 Table: Set LocalOn, then Get it.
+/// Spec: m2-109/2.2#1, m2-109/2.3#1
+#[test]
+fn set_replaces_the_data_and_get_reads_it_back() {
+    let mut link = Link::new(store(), 256);
+    let set = ResourceSet::full(target(StandardResource::LocalOn), PeData::LocalOn(true)).unwrap();
+    let made = collected(|out| link.init.set(&set, link.now, out));
+    let call = link.call(made);
+    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
+    assert!(matches!(
+        link.served.last(),
+        Some(ResponderEvent::Changed {
+            how: PeSetScope::Whole,
+            ..
+        })
+    ));
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::LocalOn), link.now, out)
+    });
+    let call = link.call(made);
+    assert_eq!(link.got(call), Ok(PeData::LocalOn(true)));
 }

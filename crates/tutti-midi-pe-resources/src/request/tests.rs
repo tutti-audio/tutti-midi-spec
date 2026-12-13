@@ -16,33 +16,6 @@ use tutti_midi_ci::testing::PEER;
 use tutti_midi_test_support::collected;
 use web_time::Instant;
 
-// M2-103 §13.1.1 Table 69: a ProgramList entry with `simpleAction` Links, each with
-// its `propData`.
-#[test]
-fn a_simple_action_link_reads_table_69() {
-    let text = r#"[{"bankPC":[0,1,1],"title":"Piano","links":[
-        {"resource":"X-Copy","propData":"0_1_1","role":"simpleAction","title":"copy"},
-        {"resource":"X-Paste","propData":"0_1_1","role":"simpleAction","title":"paste",
-         "confirmMsg":"Paste over Piano?","confirmType":"yesno","confirmIcon":"warning"}]}]"#;
-    let data = PeData::decode(StandardResource::ProgramList, &json(text)).unwrap();
-    let PeData::ProgramList(list) = &data else {
-        panic!("not ProgramList");
-    };
-    let links = &list.as_slice()[0].links;
-    let Some(LinkRole::Simple(copy)) = &links[0].role else {
-        panic!("not simple");
-    };
-    assert_eq!(copy.prop_data, PeJson::String("0_1_1".to_owned()));
-    assert!(copy.confirmation.is_none());
-    let Some(LinkRole::Simple(paste)) = &links[1].role else {
-        panic!("not simple");
-    };
-    let confirmation = paste.confirmation.as_ref().unwrap();
-    assert_eq!(confirmation.kind, Some(ConfirmType::YesNo));
-    assert_eq!(confirmation.icon, Some(ConfirmIcon::Warning));
-    assert_eq!(data.to_json(), Some(json(text)));
-}
-
 // M2-103 §13.1.1 Table 70: the button Sets the Resource of the Link with the `propData`.
 /// Spec: m2-103/13.1.1#2
 #[test]
@@ -60,51 +33,6 @@ fn a_simple_action_is_a_set_of_its_prop_data() {
         panic!("not a full set");
     };
     assert_eq!(data.to_wire(), (None, br#""0_1_1""#.to_vec()));
-}
-
-// M2-103 §13.1.1 Table 68: `propData` is required of a `simpleAction`; the question
-// of a confirmation needs its message.
-#[test]
-fn a_simple_action_requires_its_properties() {
-    let entry = |link: &str| format!(r#"[{{"title":"T","channel":1,"links":[{link}]}}]"#);
-    let good = r#"{"resource":"X-A","role":"simpleAction","propData":1}"#;
-    assert!(PeData::decode(StandardResource::ChannelList, &json(&entry(good))).is_ok());
-    for bad in [
-        r#"{"resource":"X-A","role":"simpleAction"}"#,
-        r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmType":"yesno"}"#,
-        r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmMsg":"?","confirmType":"maybe"}"#,
-        r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmMsg":"?","confirmIcon":"star"}"#,
-    ] {
-        assert!(
-            PeData::decode(StandardResource::ChannelList, &json(&entry(bad))).is_err(),
-            "{bad}"
-        );
-    }
-}
-
-fn selector_channels() -> &'static str {
-    r#"[{"channel":1,"bankPC":[0,1,120],"title":"Piano","links":[
-        {"resource":"X-AudioOutList","resId":"ch1","role":"selectorAction","title":"Stereo Main",
-         "selectedProperty":"output","actionResource":"X-Output","actionResId":"ch1"}]}]"#
-}
-
-// M2-103 §13.1.2 Table 73: a ChannelList with a `selectorAction` Link.
-/// Spec: m2-103/13.1.2#2
-#[test]
-fn a_selector_action_link_reads_table_73() {
-    let data = PeData::decode(StandardResource::ChannelList, &json(selector_channels())).unwrap();
-    let PeData::ChannelList(list) = &data else {
-        panic!("not ChannelList");
-    };
-    let link = &list.as_slice()[0].links[0];
-    let Some(LinkRole::Selector(action)) = &link.role else {
-        panic!("not a selector");
-    };
-    assert_eq!(link.resource, custom("X-AudioOutList"));
-    assert_eq!(action.action_resource, custom("X-Output"));
-    assert_eq!(action.action_res_id, Some(id("ch1")));
-    assert_eq!(action.selected_property.as_str(), "output");
-    assert_eq!(data.to_json(), Some(json(selector_channels())));
 }
 
 // M2-103 §13.1.2 Table 76: the chosen entry's `selectedProperty` is the Property
@@ -136,49 +64,6 @@ fn a_selection_is_a_set_of_the_selected_property() {
         ResourceSet::from_selection(link, &lacking),
         Err(ActionError::NoSelectedProperty(_))
     ));
-}
-
-// M2-103 Table 72: `actionResource` and `selectedProperty` are required of a
-// `selectorAction`.
-#[test]
-fn a_selector_action_requires_its_properties() {
-    let entry = |link: &str| format!(r#"[{{"title":"T","channel":1,"links":[{link}]}}]"#);
-    for bad in [
-        r#"{"resource":"X-L","role":"selectorAction","selectedProperty":"output"}"#,
-        r#"{"resource":"X-L","role":"selectorAction","actionResource":"X-O"}"#,
-        r#"{"resource":"X-L","role":"selectorAction","actionResource":"X-O","selectedProperty":"not a name"}"#,
-    ] {
-        assert!(
-            PeData::decode(StandardResource::ChannelList, &json(&entry(bad))).is_err(),
-            "{bad}"
-        );
-    }
-}
-
-// M2-103 §13 Table 64: any other role is kept by its name, of at most 32
-// characters, the manufacturer's `x-` roles among them.
-/// Spec: m2-103/13#4
-#[test]
-fn another_role_is_kept_by_name() {
-    let entry = |role: &str| {
-        format!(r#"[{{"title":"T","channel":1,"links":[{{"resource":"X-A","role":"{role}"}}]}}]"#)
-    };
-    let text = entry("x-vendorRole");
-    let PeData::ChannelList(list) =
-        PeData::decode(StandardResource::ChannelList, &json(&text)).unwrap()
-    else {
-        panic!("not ChannelList");
-    };
-    assert!(
-        matches!(&list.as_slice()[0].links[0].role, Some(LinkRole::Other(n)) if n.as_str() == "x-vendorRole")
-    );
-    assert!(
-        PeData::decode(
-            StandardResource::ChannelList,
-            &json(&entry(&"r".repeat(33)))
-        )
-        .is_err()
-    );
 }
 
 // M2-103 §13.1: an Initiator makes an action only of a role the Link declares: a
@@ -376,47 +261,6 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
     ));
 }
 
-// M2-103 §14: ResourceList has no entry of its own, so it declares no pagination, no
-// Flow Control, no Set and no Subscription, and an Initiator that does not know the
-// peer's ResourceList yet refuses what the Responder refuses with 400, 406 and 405.
-#[test]
-fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
-    let now = Instant::now();
-    let mut init = ResourceInitiator::new(
-        Muid::new(OURS).unwrap(),
-        Muid::new(PEER).unwrap(),
-        initiator_settings(512),
-        now,
-        &mut Vec::new(),
-    );
-    let target = || ResourceTarget::try_from(StandardResource::ResourceList).unwrap();
-    let page = PePage {
-        offset: 0,
-        limit: NonZeroU32::new(5).unwrap(),
-    };
-    assert!(matches!(
-        collected(|out| init.get(&ResourceGet::new(target()).paged(page), now, out)),
-        Err(CallError::Refused(
-            RequestRefusedError::NotDeclaredPaginable(_)
-        ))
-    ));
-    assert!(matches!(
-        collected(|out| init.get(&ResourceGet::new(target()).flow_controlled(), now, out)),
-        Err(CallError::Refused(
-            RequestRefusedError::FlowControlNotDeclared(_)
-        ))
-    ));
-    assert!(matches!(
-        collected(|out| init.subscribe(&ResourceGet::new(target()), now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
-    ));
-    let set = ResourceSet::full(target(), PeData::ResourceList(PeResourceList::new())).unwrap();
-    assert!(matches!(
-        collected(|out| init.set(&set, now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
-    ));
-}
-
 // M2-103 §10: the changes of a Partial Set are JSON, so an entry that lists no
 // `application/json` is not partially set.
 #[test]
@@ -567,19 +411,31 @@ fn a_subscription_needs_can_subscribe() {
     assert_eq!(get.check_subscribe(&subscribable), Ok(()));
 }
 
-// M2-103 §8.5: a Resource with entries has one entry for each `resId`: data put under
-// a `resId` held already replaces it, and other `resId`s keep theirs.
-/// Spec: m2-103/8.5#3
+// M2-103 §8.3: a media type is declared by type and subtype; the parameters and the
+// case of a request's media type do not make it another type.
+/// Spec: m2-103/8.1#2
 #[test]
-fn a_store_keeps_one_entry_for_each_res_id() {
-    let mut store = ResourceStore::new();
-    store.declare(entry_of(StandardResource::ProgramList));
-    let target =
-        |name: &str| ResourceTarget::entry(StandardResource::ProgramList, id(name)).unwrap();
-    store.put(Some(id("a")), programs(1)).unwrap();
-    store.put(Some(id("b")), programs(2)).unwrap();
-    store.put(Some(id("a")), programs(3)).unwrap();
-    assert_eq!(store.get(&target("a")), Some(&programs(3)));
-    assert_eq!(store.get(&target("b")), Some(&programs(2)));
-    assert_eq!(store.get(&target("c")), None);
+fn a_media_type_is_matched_by_type_and_subtype() {
+    let entry = custom_entry("X-Blob", r#"{"title":"Blob"}"#)
+        .can_set(CanSet::Full)
+        .media_types(vec![MediaType::OCTET_STREAM])
+        .build()
+        .unwrap();
+    let set_of = |text: &str| {
+        let binary = PeBinary::new(MediaType::new(text).unwrap(), vec![1]).unwrap();
+        let data = PeData::Opaque(PeOpaque::binary(custom_name("X-Blob"), binary));
+        ResourceSet::full(crate::testing::target(custom("X-Blob")), data).unwrap()
+    };
+    assert_eq!(
+        set_of("Application/Octet-Stream; x=1").check(&entry),
+        Ok(())
+    );
+    assert!(matches!(
+        set_of("application/x-other; application/octet-stream").check(&entry),
+        Err(RequestRefusedError::MediaTypeNotDeclared { .. })
+    ));
+    // What is written is the type as it was made.
+    let (written, _) = blob_data("X-Blob", &[1]).to_wire();
+    assert_eq!(written, Some(octets()));
+    assert_eq!(PeData::LocalOn(true).to_wire().0, None);
 }

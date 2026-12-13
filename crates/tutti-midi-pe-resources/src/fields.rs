@@ -776,28 +776,4 @@ pub(super) fn u32_json(value: u32) -> PeJson {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::{CtrlKind, CtrlValueKind};
-    use tutti_midi_ci::UnlistedTextError;
-
-    /// **A property value reads back the variant that writes it, and other text lists every
-    /// value in declaration order** (M2-117 Table 5): `chPress` is spelled with a capital P
-    /// and `cc` is not `CC`.
-    #[test]
-    fn a_text_enum_reads_back_its_values_and_lists_them_for_other_text() {
-        assert_eq!(CtrlKind::new("chPress"), Some(CtrlKind::ChannelPressure));
-        assert_eq!(CtrlKind::ChannelPressure.as_str(), "chPress");
-        assert_eq!(CtrlKind::new("CC"), None);
-        let refused = CtrlValueKind::try_from("never").expect_err("not a value kind");
-        assert_eq!(
-            refused,
-            UnlistedTextError {
-                allowed: &["absolute", "relative", "both", "none"],
-            }
-        );
-        for text in refused.allowed {
-            let kind = CtrlValueKind::new(text).expect("a listed value reads");
-            assert_eq!(kind.as_str(), *text);
-        }
-    }
-}
+mod tests;

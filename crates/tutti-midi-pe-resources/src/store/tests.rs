@@ -54,3 +54,71 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
         Err(StoreError::ActionNotDeclared(custom("X-Nowhere")))
     );
 }
+
+// M2-103 §8.5, §14.2: a Resource that has entries says `requireResId` true in the
+// ResourceList, and one that has none says it is not; the store holds each to it.
+/// Spec: m2-103/8.5#5
+#[test]
+fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
+    let mut store = ResourceStore::new();
+    store.declare(entry_of(StandardResource::ProgramList));
+    let edit = custom_entry("X-Edit", r#"{"title":"Edit","type":"object"}"#)
+        .require_res_id(true)
+        .build()
+        .unwrap();
+    store.declare(edit);
+    store.declare(entry_of(StandardResource::LocalOn));
+    let edit_data = || PeData::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
+    assert!(store.put(Some(id("a")), programs(1)).is_ok());
+    assert!(store.put(Some(id("a")), edit_data()).is_ok());
+    assert_eq!(
+        store.put(None, programs(1)),
+        Err(StoreError::ResIdDisagrees {
+            resource: StandardResource::ProgramList.into(),
+            required: true
+        })
+    );
+    assert_eq!(
+        store.put(None, edit_data()),
+        Err(StoreError::ResIdDisagrees {
+            resource: custom("X-Edit"),
+            required: true
+        })
+    );
+    assert_eq!(
+        store.put(Some(id("a")), PeData::LocalOn(true)),
+        Err(StoreError::ResIdDisagrees {
+            resource: StandardResource::LocalOn.into(),
+            required: false
+        })
+    );
+    let list = store.resource_list();
+    let requires = |resource: PeResource| list.entry(&resource).unwrap().require_res_id();
+    assert!(requires(StandardResource::ProgramList.into()));
+    assert!(requires(custom("X-Edit")));
+    assert!(!requires(StandardResource::LocalOn.into()));
+    // On the wire a manufacturer's entry says so.
+    let written = list.entry(&custom("X-Edit")).unwrap().to_json().encode();
+    assert!(
+        String::from_utf8(written)
+            .unwrap()
+            .contains(r#""requireResId":true"#)
+    );
+}
+
+// M2-103 §8.5: a Resource with entries has one entry for each `resId`: data put under
+// a `resId` held already replaces it, and other `resId`s keep theirs.
+/// Spec: m2-103/8.5#3
+#[test]
+fn a_store_keeps_one_entry_for_each_res_id() {
+    let mut store = ResourceStore::new();
+    store.declare(entry_of(StandardResource::ProgramList));
+    let target =
+        |name: &str| ResourceTarget::entry(StandardResource::ProgramList, id(name)).unwrap();
+    store.put(Some(id("a")), programs(1)).unwrap();
+    store.put(Some(id("b")), programs(2)).unwrap();
+    store.put(Some(id("a")), programs(3)).unwrap();
+    assert_eq!(store.get(&target("a")), Some(&programs(3)));
+    assert_eq!(store.get(&target("b")), Some(&programs(2)));
+    assert_eq!(store.get(&target("c")), None);
+}

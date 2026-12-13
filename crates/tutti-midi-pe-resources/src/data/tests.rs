@@ -3,7 +3,6 @@
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::MediaType;
-use tutti_midi_ci::PeJson;
 
 // M2-103 §6.1.5: only a Resource without a type holds data that is not JSON; and
 // binary data is not of the JSON media type.
@@ -26,35 +25,6 @@ fn only_an_untyped_resource_holds_binary_data() {
     assert_eq!(json_bytes, PeData::LocalOn(true));
 }
 
-// M2-103 §8.3: a media type is declared by type and subtype; the parameters and the
-// case of a request's media type do not make it another type.
-/// Spec: m2-103/8.1#2
-#[test]
-fn a_media_type_is_matched_by_type_and_subtype() {
-    let entry = custom_entry("X-Blob", r#"{"title":"Blob"}"#)
-        .can_set(CanSet::Full)
-        .media_types(vec![MediaType::OCTET_STREAM])
-        .build()
-        .unwrap();
-    let set_of = |text: &str| {
-        let binary = PeBinary::new(MediaType::new(text).unwrap(), vec![1]).unwrap();
-        let data = PeData::Opaque(PeOpaque::binary(custom_name("X-Blob"), binary));
-        ResourceSet::full(crate::testing::target(custom("X-Blob")), data).unwrap()
-    };
-    assert_eq!(
-        set_of("Application/Octet-Stream; x=1").check(&entry),
-        Ok(())
-    );
-    assert!(matches!(
-        set_of("application/x-other; application/octet-stream").check(&entry),
-        Err(RequestRefusedError::MediaTypeNotDeclared { .. })
-    ));
-    // What is written is the type as it was made.
-    let (written, _) = blob_data("X-Blob", &[1]).to_wire();
-    assert_eq!(written, Some(octets()));
-    assert_eq!(PeData::LocalOn(true).to_wire().0, None);
-}
-
 // M2-103 §6.1.6: Property Data is JSON unless `mediaType` declares another type; a
 // parameter of `application/json` does not make the data another type.
 /// Spec: m2-103/6.1.6#1
@@ -67,13 +37,22 @@ fn json_with_parameters_decodes_as_a_typed_value() {
     );
 }
 
-// An extension is the manufacturer's when its name starts `x-` (M2-103 §6.1.4).
-/// Spec: m2-103/6.1.4#2
+// M2-103 §14: Property Data of a Resource this crate has no type for is kept as
+// JSON, whether the manufacturer's or not modelled; a typed Resource is never opaque.
+/// Spec: m2-103/8.1#1
 #[test]
-fn only_a_vendor_name_is_an_extension() {
-    let mut extensions = PeExtensions::default();
-    let plain = tutti_midi_ci::PropertyName::new("title").unwrap();
-    assert!(extensions.insert(plain, PeJson::Null).is_err());
-    let vendor = tutti_midi_ci::PropertyName::new("x-key").unwrap();
-    assert!(extensions.insert(vendor, PeJson::Bool(true)).is_ok());
+fn a_resource_without_a_type_is_opaque_json() {
+    let program = custom("X-ProgramEdit");
+    let data = ok(program.clone(), r#"{"name":"PIANO 4","lfoSpeed":30}"#);
+    assert_eq!(data.resource(), program);
+    let PeData::Opaque(opaque) = &data else {
+        panic!("not opaque");
+    };
+    assert!(opaque.body().json().unwrap().as_object().is_some());
+    let state = PeResource::from_name(&tutti_midi_ci::ResourceName::new("TuningList").unwrap());
+    assert!(matches!(
+        state,
+        PeResource::Untyped(UntypedResource::Unmodelled(_))
+    ));
+    assert!(matches!(ok(state, "[]"), PeData::Opaque(_)));
 }

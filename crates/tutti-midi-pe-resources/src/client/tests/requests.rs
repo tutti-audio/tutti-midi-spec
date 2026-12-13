@@ -2,11 +2,17 @@
 
 use crate::testing::*;
 use crate::*;
+use std::num::NonZeroU32;
+use tutti_midi_ci::Muid;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::PePage;
 use tutti_midi_ci::PeReply;
 use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::PeStatus;
+use tutti_midi_ci::testing::OURS;
+use tutti_midi_ci::testing::PEER;
 use tutti_midi_test_support::collected;
+use web_time::Instant;
 
 fn one_get(script: &mut Script, resource: StandardResource) -> PeRequestId {
     let actions = collected(|out| script.init.get(&get(resource), script.now, out)).unwrap();
@@ -98,4 +104,98 @@ fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
         refused,
         Err(GetStateError::Call(CallError::Refused(_)))
     ));
+}
+
+// M2-103 §14: ResourceList has no entry of its own, so it declares no pagination, no
+// Flow Control, no Set and no Subscription, and an Initiator that does not know the
+// peer's ResourceList yet refuses what the Responder refuses with 400, 406 and 405.
+#[test]
+fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
+    let now = Instant::now();
+    let mut init = ResourceInitiator::new(
+        Muid::new(OURS).unwrap(),
+        Muid::new(PEER).unwrap(),
+        initiator_settings(512),
+        now,
+        &mut Vec::new(),
+    );
+    let target = || ResourceTarget::try_from(StandardResource::ResourceList).unwrap();
+    let page = PePage {
+        offset: 0,
+        limit: NonZeroU32::new(5).unwrap(),
+    };
+    assert!(matches!(
+        collected(|out| init.get(&ResourceGet::new(target()).paged(page), now, out)),
+        Err(CallError::Refused(
+            RequestRefusedError::NotDeclaredPaginable(_)
+        ))
+    ));
+    assert!(matches!(
+        collected(|out| init.get(&ResourceGet::new(target()).flow_controlled(), now, out)),
+        Err(CallError::Refused(
+            RequestRefusedError::FlowControlNotDeclared(_)
+        ))
+    ));
+    assert!(matches!(
+        collected(|out| init.subscribe(&ResourceGet::new(target()), now, out)),
+        Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
+    ));
+    let set = ResourceSet::full(target(), PeData::ResourceList(PeResourceList::new())).unwrap();
+    assert!(matches!(
+        collected(|out| init.set(&set, now, out)),
+        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+    ));
+}
+
+// M2-103 §3.2 steps 2 and 3: after the Capabilities Reply the Initiator gets
+// ResourceList, which has an entry for each Resource and none for itself.
+/// Spec: m2-103/9.1#1
+#[test]
+fn the_resource_list_is_got_after_the_capabilities() {
+    let link = Link::new(store(), 256);
+    assert!(matches!(link.events[0], ResourceEvent::Ready(_)));
+    let ResourceEvent::ResourceList(list) = &link.events[1] else {
+        panic!("{:?}", link.events);
+    };
+    assert_eq!(*list, link.store.resource_list());
+    assert_eq!(link.init.resource_list(), Some(list));
+    assert!(list.entry(&StandardResource::ResourceList).is_none());
+    assert!(list.entry(&StandardResource::DeviceInfo).is_some());
+    assert!(
+        list.entry(&custom("X-ProgramEdit"))
+            .unwrap()
+            .require_res_id()
+    );
+}
+
+// M2-103 §14.2: a Resource the ResourceList does not have is refused before it is sent.
+#[test]
+fn a_resource_not_in_the_list_is_refused_by_the_initiator() {
+    let mut link = Link::new(store(), 256);
+    let made = collected(|out| {
+        link.init
+            .get(&get(StandardResource::ModeList), link.now, out)
+    });
+    assert!(matches!(
+        made,
+        Err(CallError::Refused(RequestRefusedError::NotListed(_)))
+    ));
+}
+
+// M2-103 §10: a Set the entry does not allow is not sent; and one the Responder
+// refuses comes back with its status.
+#[test]
+fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
+    let mut link = Link::new(store(), 256);
+    let sent = link.wire.len();
+    let set = ResourceSet::full(
+        target(StandardResource::ChannelMode),
+        PeData::ChannelMode(PeMidiMode::OmniOnPoly),
+    )
+    .unwrap();
+    assert!(matches!(
+        collected(|out| link.init.set(&set, link.now, out)),
+        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+    ));
+    assert_eq!(link.wire.len(), sent);
 }

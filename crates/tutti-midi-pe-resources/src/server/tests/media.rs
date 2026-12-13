@@ -14,6 +14,7 @@ use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeSet;
 use tutti_midi_ci::PeSetScope;
 use tutti_midi_ci::PeStatus;
+use tutti_midi_ci::PeSubscription;
 use tutti_midi_ci::ResourceName;
 use tutti_midi_test_support::collected;
 
@@ -41,84 +42,6 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
         assert_eq!(list.as_slice().len(), 2, "{encoding:?}");
         assert_eq!(list.as_slice()[1].channel.get(), 10);
     }
-}
-
-// M2-103 §6.1.6: the encodings a Resource supports are found with the ResourceList
-// inquiry: the Initiator knows each entry's, and uses only those.
-/// Spec: m2-103/6.1.6#3
-#[test]
-fn the_encodings_of_a_resource_are_those_the_resource_list_gave() {
-    let mut link = Link::new(store(), 256);
-    let list = link.init.resource_list().expect("the list was got").clone();
-    let encodings = |name: &str| {
-        list.entry(&custom_or_standard(name))
-            .unwrap()
-            .encodings()
-            .to_vec()
-    };
-    assert_eq!(
-        encodings("ChannelList"),
-        [
-            PeEncoding::Ascii,
-            PeEncoding::Mcoded7,
-            PeEncoding::ZlibMcoded7
-        ]
-    );
-    assert_eq!(encodings("DeviceInfo"), [PeEncoding::Ascii]);
-    assert_eq!(encodings("X-Blob"), [PeEncoding::Mcoded7]);
-    // Each one the list gives is used; the ones it does not give are not.
-    for (resource, encoding, listed) in [
-        (
-            PeResource::from(StandardResource::ChannelList),
-            PeEncoding::ZlibMcoded7,
-            true,
-        ),
-        (
-            StandardResource::DeviceInfo.into(),
-            PeEncoding::ZlibMcoded7,
-            false,
-        ),
-        (custom("X-Blob"), PeEncoding::Ascii, false),
-    ] {
-        let made = collected(|out| {
-            link.init
-                .get(&get(resource).encoded(encoding), link.now, out)
-        });
-        assert_eq!(
-            !matches!(
-                made,
-                Err(CallError::Refused(
-                    RequestRefusedError::EncodingNotDeclared { .. }
-                ))
-            ),
-            listed
-        );
-    }
-}
-
-fn custom_or_standard(name: &str) -> PeResource {
-    PeResource::from_name(&tutti_midi_ci::ResourceName::new(name).unwrap())
-}
-
-// M2-103 §14.2: an encoding the entry does not list is refused before it is sent.
-#[test]
-fn an_unlisted_encoding_is_refused_by_the_initiator() {
-    let mut link = Link::new(store(), 256);
-    let sent = link.wire.len();
-    let made = collected(|out| {
-        link.init.get(
-            &get(StandardResource::DeviceInfo).encoded(PeEncoding::Mcoded7),
-            link.now,
-            out,
-        )
-    });
-    assert!(matches!(
-        made,
-        Err(CallError::Refused(
-            RequestRefusedError::EncodingNotDeclared { .. }
-        ))
-    ));
-    assert_eq!(link.wire.len(), sent);
 }
 
 // M2-103 Table 15: 415 is an encoding the Resource does not support.
@@ -320,4 +243,32 @@ fn a_partial_change_does_not_apply_to_binary_data() {
         .map(|((), v)| v),
         Err(PublishError::Data(_))
     ));
+}
+
+// M2-103 §7.5: a `full` update of binary data carries the media type, and the
+// Initiator holds the bytes.
+#[test]
+fn a_full_update_of_binary_data_carries_its_media_type() {
+    let (mut link, target) = subscribed_link(4, custom("X-Blob"), None);
+    let new = blob_bytes(40);
+    let actions = collected(|out| {
+        link.resp.publish(
+            &mut link.store,
+            &target,
+            blob_data("X-Blob", &new),
+            link.now,
+            out,
+        )
+    })
+    .map(|((), v)| v)
+    .unwrap();
+    let updates = updates_of(&actions);
+    let [(PeSubscription::Update { media_type, .. }, _)] = updates.as_slice() else {
+        panic!("{updates:?}");
+    };
+    assert_eq!(*media_type, Some(octets()));
+    link.publish(actions);
+    let (_, held, how) = link.updates().pop().unwrap();
+    assert_eq!(how, UpdateKind::Full);
+    assert_eq!(held, blob_data("X-Blob", &new));
 }

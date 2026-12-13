@@ -7,7 +7,6 @@ use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::Initiator;
 use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::Muid;
 use tutti_midi_ci::PE_TIMEOUT;
 use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeChunk;
@@ -18,7 +17,6 @@ use tutti_midi_ci::PeHeader;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeSetScope;
 use tutti_midi_ci::PeSignal;
 use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::PeTerminator;
@@ -26,7 +24,6 @@ use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::split_message;
-use tutti_midi_ci::testing::OURS;
 use tutti_midi_test_support::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -42,30 +39,6 @@ fn the_responder_answers_406_for_flow_control_it_does_not_do() {
     );
 }
 
-// M2-103 §8.7, M2-109 §2.3 Table: Set LocalOn, then Get it.
-/// Spec: m2-109/2.2#1, m2-109/2.3#1
-#[test]
-fn set_replaces_the_data_and_get_reads_it_back() {
-    let mut link = Link::new(store(), 256);
-    let set = ResourceSet::full(target(StandardResource::LocalOn), PeData::LocalOn(true)).unwrap();
-    let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.call(made);
-    assert_eq!(link.set_result(call), Ok(PeStatus::Ok));
-    assert!(matches!(
-        link.served.last(),
-        Some(ResponderEvent::Changed {
-            how: PeSetScope::Whole,
-            ..
-        })
-    ));
-    let made = collected(|out| {
-        link.init
-            .get(&get(StandardResource::LocalOn), link.now, out)
-    });
-    let call = link.call(made);
-    assert_eq!(link.got(call), Ok(PeData::LocalOn(true)));
-}
-
 fn acks_and_naks(actions: &[ResponderAction]) -> Vec<PeSignal> {
     actions
         .iter()
@@ -79,30 +52,6 @@ fn acks_and_naks(actions: &[ResponderAction]) -> Vec<PeSignal> {
             _ => None,
         })
         .collect()
-}
-
-// M2-103 §12.2: a Subscription message nobody replied to is given up after the
-// timeout, which frees its Request ID for what waits.
-#[test]
-fn a_timeout_frees_the_request_id_for_the_queue() {
-    let (mut link, target) = subscribed_link(1, StandardResource::ChannelList, None);
-    collected(|out| {
-        link.resp
-            .publish(&mut link.store, &target, channels(1), link.now, out)
-    })
-    .map(|((), v)| v)
-    .unwrap();
-    collected(|out| {
-        link.resp
-            .publish(&mut link.store, &target, channels(2), link.now, out)
-    })
-    .map(|((), v)| v)
-    .unwrap();
-    assert!(link.resp.deadline().is_some());
-    let later = link.now + PE_TIMEOUT + Duration::from_millis(1);
-    let sent = collected(|out| link.resp.on_timeout(&mut link.store, later, out));
-    assert_eq!(updates_of(&sent).len(), 1);
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
 }
 
 /// A link whose ChannelList is long enough for several chunks.

@@ -957,3 +957,57 @@ pub(crate) fn flow_get(resource: &str) -> PeHeader {
     request.flow_control = PeFlowControl::On;
     PeHeader::Request(request)
 }
+
+/// The Subscription Ids the transaction layer answers for are the ones the
+/// Resource client holds data for, in the same order. Ids only: the Resource of
+/// each is the per-table tests'.
+pub(crate) fn assert_one_table(link: &Link) {
+    let answered: Vec<_> = link
+        .init
+        .transactions()
+        .subscriptions()
+        .map(|(i, _)| i)
+        .collect();
+    let held: Vec<_> = link.init.subscriptions().map(|(i, ..)| i).collect();
+    assert_eq!(answered, held);
+}
+
+/// A reply of the Initiator to a Subscription message of the Responder's.
+pub(crate) fn reply_to_update(
+    link: &mut Link,
+    id: PeRequestId,
+    status: PeStatus,
+) -> Vec<ResponderAction> {
+    let chunks = split_message(
+        id,
+        &PeHeader::Reply(PeReply::new(status)),
+        &[],
+        MaxSysexSize::new(256).unwrap(),
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    for chunk in chunks {
+        out.extend(collected(|out| {
+            link.resp.on_message(
+                &mut link.store,
+                &pe_message(PeCiMessage::Chunk {
+                    kind: PeMessageKind::SUBSCRIPTION_REPLY,
+                    chunk,
+                }),
+                link.now,
+                out,
+            )
+        }));
+    }
+    out
+}
+
+pub(crate) fn custom_or_standard(name: &str) -> PeResource {
+    PeResource::from_name(&tutti_midi_ci::ResourceName::new(name).unwrap())
+}
+
+pub(crate) fn selector_channels() -> &'static str {
+    r#"[{"channel":1,"bankPC":[0,1,120],"title":"Piano","links":[
+        {"resource":"X-AudioOutList","resId":"ch1","role":"selectorAction","title":"Stereo Main",
+         "selectedProperty":"output","actionResource":"X-Output","actionResId":"ch1"}]}]"#
+}
