@@ -22,7 +22,7 @@
 //!     NoteNumber::new(60).unwrap(),
 //!     U7::new(100).unwrap(),
 //! );
-//! let original = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+//! let original = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
 //! let bytes = original.to_bytes();
 //!
 //! // Read it. `MidiFile` looks at the first bytes to tell the two kinds apart.
@@ -55,7 +55,7 @@
 //!
 //! | | [`Smf`] | [`Clip`] |
 //! |---|---|---|
-//! | holds | a format, a division, [`Track`]s, a copyright notice, the corrections a read made | the number of ticks per quarter note (the DCTPQ), a [`ConfigurationHeader`], a [`clip::Sequence`] |
+//! | holds | a format, a division, [`Track`]s, a copyright notice, the corrections a read made | the number of ticks per quarter note (the DCTPQ), a [`ConfigurationHeader`], a [`clip::SequenceData`] |
 //! | an event is | a [`smf::track::Event`]: a `Midi` message, a `sysex::Event` (`F0` or `F7`) of any length, or a [`meta::Event`] | a UMP packet exactly as it appears in the file |
 //! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
 //! | built with | [`Smf::new`] over a [`Format`] | [`Clip::new`] over a header and a sequence |
@@ -69,7 +69,7 @@
 //! timelines the tracks of an [`Smf`] share, and a [`smf::Sequence`]'s
 //! [`events`](smf::Sequence::events) gives the merged timeline as
 //! [`Beat`](tutti_units::Beat)s. [`Track::notes`] and
-//! [`clip::Sequence::notes`] pair each Note On with its Note Off.
+//! [`clip::SequenceData::notes`] pair each Note On with its Note Off.
 //!
 //! # A Standard MIDI File
 //!
@@ -113,7 +113,7 @@
 //!
 //! ## Truncated files
 //!
-//! A file cut off before its end is an error ([`smf::read::ParseError::ChunkCutOff`]
+//! A file cut off before its end is an error ([`smf::read::ParseError::ChunkTruncated`]
 //! and its siblings, with the position it was found at), never a shorter file.
 //!
 //! ## Format 2
@@ -141,7 +141,7 @@
 //! ## SMPTE time
 //!
 //! A division with its top bit set ([`smf::header::Division::Smpte`]) counts ticks of
-//! `fps * ticks per frame` a second, with 29.97 being 30000/1001.
+//! `frames_per_second * ticks per frame` a second, with 29.97 being 30000/1001.
 //! [`Smpte::seconds_at`] and [`smf::Sequence::events_in_seconds`] answer in
 //! seconds. Such a file has no beat grid, tempo map or meter of its own
 //! ([`Clock::Smpte`] holds the rate and ticks per frame only), so
@@ -150,7 +150,7 @@
 //!
 //! # A Clip File
 //!
-//! A [`Clip`] keeps UMP packets as stored. A [`clip::Sequence`] holds
+//! A [`Clip`] keeps UMP packets as stored. A [`clip::SequenceData`] holds
 //! `(Tick, Ump)` pairs. Padding (NOOP) messages, JR Clock and JR Timestamp
 //! messages and the Utility messages that M2-104 does not define are not kept
 //! as events (a write puts the padding back where a long gap needs it). Any
@@ -171,8 +171,8 @@
 //! leading Set Profile On messages are read as typed
 //! [`SetProfileOn`](tutti_midi_ci::profile::SetProfileOn) values
 //! ([`ConfigurationHeader::profiles`]) and written with
-//! [`ConfigurationHeader::profile_on`]. One that cannot be read is refused
-//! with [`clip::ParseError::ProfileOn`].
+//! [`ConfigurationHeader::set_profile_on`]. One that cannot be read is refused
+//! with [`clip::ParseError::SetProfileOn`].
 //!
 //! A clip's first bar starts at Start of Clip, tick 0 of the sequence. A
 //! pickup bar is a first bar with a Set Time Signature of its own length, and
@@ -208,20 +208,20 @@
 //! The two file types have different methods, so mixing them is a compile
 //! error rather than a runtime failure.
 //!
-//! A [`Track`] has no `profile_on`: that is a Clip File header setting.
+//! A [`Track`] has no `set_profile_on`: that is a Clip File header setting.
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, SetProfileOn}};
 //! use tutti_midi_file::smf::track::Track;
 //!
 //! let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
-//! let _ = Track::new().profile_on(on);
+//! let _ = Track::new().set_profile_on(on);
 //! ```
 //!
-//! A [`clip::Sequence`] has no track name:
+//! A [`clip::SequenceData`] has no track name:
 //!
 //! ```compile_fail,E0599
-//! let _ = tutti_midi_file::clip::Sequence::new().named("Lead");
+//! let _ = tutti_midi_file::clip::SequenceData::new().named("Lead");
 //! ```
 //!
 //! A meta event is not a packet, so a Clip File's sequence takes no tempo meta
@@ -232,7 +232,7 @@
 //! use tutti_midi_file::smf::meta;
 //! use tutti_units::Bpm;
 //!
-//! let _ = tutti_midi_file::clip::Sequence::new().push(Tick::new(0), meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap());
+//! let _ = tutti_midi_file::clip::SequenceData::new().push(Tick::new(0), meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap());
 //! ```
 //!
 //! A [`Clip`] has no `to_clip`: it already is a clip.
@@ -242,7 +242,7 @@
 //! use tutti_midi_file::clip::ConfigurationHeader;
 //! use tutti_ump::utility::TicksPerQuarterNote;
 //!
-//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::Sequence::new())
+//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::SequenceData::new())
 //!     .unwrap();
 //! let _ = clip.to_clip();
 //! ```
@@ -254,7 +254,7 @@
 //! use tutti_midi_file::clip::ConfigurationHeader;
 //! use tutti_ump::utility::TicksPerQuarterNote;
 //!
-//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::Sequence::new())
+//! let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), tutti_midi_file::clip::SequenceData::new())
 //!     .unwrap();
 //! let _ = clip.format();
 //! ```

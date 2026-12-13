@@ -66,11 +66,11 @@ pub struct SmpteFractionalFrames(u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
     time: mtc::TimeCode,
-    fractional: SmpteFractionalFrames,
+    fractional_frames: SmpteFractionalFrames,
 }
 
 impl SmpteOffset {
-    /// Creates an offset of `time` plus `fractional` hundredths of a frame, or
+    /// Creates an offset of `time` plus `fractional_frames` hundredths of a frame, or
     /// returns `None` if the frame rate of `time` is not one that MIDI Time
     /// Code can encode (24, 25, 29.97 drop-frame or 30).
     ///
@@ -85,9 +85,12 @@ impl SmpteOffset {
     /// assert_eq!(offset.time(), time);
     /// ```
     #[must_use]
-    pub fn new(time: SmpteTimecode, fractional: SmpteFractionalFrames) -> Option<Self> {
+    pub fn new(time: SmpteTimecode, fractional_frames: SmpteFractionalFrames) -> Option<Self> {
         let time = mtc::TimeCode::try_from(time).ok()?;
-        Some(Self { time, fractional })
+        Some(Self {
+            time,
+            fractional_frames,
+        })
     }
 
     /// The hours, minutes, seconds and frames, at the rate the hour byte names.
@@ -98,8 +101,8 @@ impl SmpteOffset {
 
     /// The fractional frames, in 100ths of a frame.
     #[must_use]
-    pub const fn fractional(self) -> SmpteFractionalFrames {
-        self.fractional
+    pub const fn fractional_frames(self) -> SmpteFractionalFrames {
+        self.fractional_frames
     }
 
     /// The offset of the five data bytes, `None` for a byte that is out of its
@@ -118,7 +121,7 @@ impl SmpteOffset {
         )?;
         Some(Self {
             time,
-            fractional: SmpteFractionalFrames::new(fraction)?,
+            fractional_frames: SmpteFractionalFrames::new(fraction)?,
         })
     }
 
@@ -129,7 +132,7 @@ impl SmpteOffset {
             self.time().minutes(),
             self.time().seconds(),
             self.time().frames(),
-            self.fractional.get(),
+            self.fractional_frames.get(),
         ]
     }
 }
@@ -143,7 +146,7 @@ const fn is_typed(kind: u8) -> bool {
 }
 
 /// The type byte (0 to 127) of a meta event this crate has no named variant for
-/// ([`Event::Other`](crate::smf::meta::Event::Other)).
+/// ([`Event::Other`](crate::smf::meta::Event::Unknown)).
 ///
 /// Type bytes that have a variant are refused, so the same event never has two
 /// representations.
@@ -163,23 +166,23 @@ pub struct Type(u8);
 /// file writes back exactly. Building a file never produces one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Malformed {
-    kind: u8,
+    event_type: u8,
     data: Box<[u8]>,
 }
 
 impl Malformed {
     /// The event the reader found: its type byte and data.
-    pub(crate) fn new(kind: u8, data: &[u8]) -> Self {
+    pub(crate) fn new(event_type: u8, data: &[u8]) -> Self {
         Self {
-            kind,
+            event_type,
             data: data.into(),
         }
     }
 
     /// The type byte as the file has it.
     #[must_use]
-    pub const fn kind(&self) -> u8 {
-        self.kind
+    pub const fn event_type(&self) -> u8 {
+        self.event_type
     }
 
     /// The data as the file has it, without its length.

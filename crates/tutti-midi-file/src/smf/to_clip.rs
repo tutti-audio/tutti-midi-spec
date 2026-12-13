@@ -63,17 +63,17 @@ pub enum Reason {
     /// No UMP message replaces it (M2-116 Appendix B lists none): Sequence
     /// Number, Marker, Cue Point, Instrument, Program and Device Name,
     /// Sequencer Specific, any other meta event, and an `F7` escape.
-    NoSuccessor,
+    NoReplacement,
     /// SMPTE Offset. M2-116 Appendix B names an SMPTE Offset message as its
     /// successor, defined in M2-104, but M2-104 v1.1.2 defines no such
     /// message, so there is nothing to write it as yet.
-    SuccessorUndefined,
+    ReplacementUndefined,
     /// Channel Prefix and MIDI Port Prefix. They address the meta events
     /// that follow to a channel or port, which the UMP does in the packet: a
     /// Flex Data message carries its own address and a group names the port.
     /// This conversion addresses every meta message to the whole group, so
     /// the prefix has nothing left to say.
-    ReplacedByAddressing,
+    Addressing,
     /// The name of a track that is not the sequence's: a clip has no tracks
     /// to name (SMF 1.0 section 3.3: only the first track of a format 1 file
     /// names the sequence).
@@ -100,7 +100,7 @@ pub enum Reason {
     /// A System Exclusive event that is not one complete message from `F0` to
     /// `F7`: the first packet of a divided message (its `F0` part has no `F7`).
     /// SysEx7 carries only the complete one.
-    SysexNotComplete,
+    SysExNotComplete,
     /// A MIDI-CI Property Exchange message (Universal System Exclusive
     /// `7E`, sub-ID#1 `0D`, sub-ID#2 `30` to `3F`, M2-101 section 8):
     /// Property Data for PE Resources is not included in a Clip File
@@ -110,7 +110,7 @@ pub enum Reason {
     /// A Set Tempo or Time Signature that a later one of its kind replaced:
     /// a clip holds one of each at a position, and the later event wins
     /// where both land on one (see [`Smf::to_clip`]).
-    Superseded,
+    Replaced,
     /// A meta event of a typed kind whose data the kind does not define
     /// ([`meta::Event::Malformed`]): its value cannot be read.
     MalformedMeta,
@@ -133,7 +133,7 @@ pub enum Part {
     /// An event of the track.
     Event(Event),
     /// A field of the track, at tick 0.
-    Lead(meta::Opening),
+    Opening(meta::Opening),
 }
 
 /// An SMF event or track field that is not in the clip: where it was (`track`,
@@ -214,7 +214,7 @@ pub struct Output {
     /// The tempo and time signature events that were off their grid and sit
     /// on the nearest grid position in the clip, in the order of `from`. An
     /// event that took the position of an earlier one of its kind is in
-    /// `dropped` as [`Reason::Superseded`] instead.
+    /// `dropped` as [`Reason::Replaced`] instead.
     pub moved: Vec<Moved>,
     /// The lyrics whose text the clip changes, by event and change, in the
     /// order of `tick`: a lyric is not lost, and what it says is not what the
@@ -251,7 +251,7 @@ fn snap(tick: u64, origin: u64, step: u64, end: u64) -> u64 {
 /// Whether `event` is a Set Tempo with a tempo: not a zero, which has no Flex
 /// form.
 fn has_tempo(event: &Event) -> bool {
-    matches!(event, Event::Meta(meta::Event::SetTempo(crate::smf::meta::SetTempo { micros_per_quarter, .. })) if micros_per_quarter.bpm().is_some())
+    matches!(event, Event::Meta(meta::Event::SetTempo(crate::smf::meta::SetTempo { microseconds_per_quarter_note, .. })) if microseconds_per_quarter_note.bpm().is_some())
 }
 
 /// Whether a Time Signature converts: a whole-note denominator or a numerator
@@ -282,10 +282,10 @@ fn flex(setup: Setup) -> Ump {
     Message::FlexData(Group::MIN, Data::Setup(setup)).into()
 }
 
-/// The Set Tempo message of `micros_per_quarter`, `None` for the zero that is
+/// The Set Tempo message of `microseconds_per_quarter_note`, `None` for the zero that is
 /// no tempo.
-fn tempo(micros_per_quarter: MicrosecondsPerQuarterNote) -> Option<Ump> {
-    SetTempo::from_micros_per_quarter(micros_per_quarter.get())
+fn tempo(microseconds_per_quarter_note: MicrosecondsPerQuarterNote) -> Option<Ump> {
+    SetTempo::from_micros_per_quarter(microseconds_per_quarter_note.get())
         .map(|tempo| flex(Setup::SetTempo(tempo)))
 }
 
@@ -299,7 +299,7 @@ fn signature(
     numerator: NonZeroU8,
     denominator: u8,
     number_of_32nd_notes: u8,
-    clocks_per_click: u8,
+    midi_clocks_per_metronome_click: u8,
 ) -> [Ump; 2] {
     [
         flex(Setup::SetTimeSignature(SetTimeSignature {
@@ -312,7 +312,7 @@ fn signature(
         // bar and Parts 2 and 3 zero, and a Subdivision Clicks value of 0
         // means none (M2-104 section 7.5.5).
         flex(Setup::SetMetronome(SetMetronome {
-            clocks_per_click,
+            clocks_per_click: midi_clocks_per_metronome_click,
             accents: BarAccents::Undivided(numerator),
             subdivision_clicks_1: 0,
             subdivision_clicks_2: 0,
@@ -379,16 +379,18 @@ fn text(
 
 /// What one of a track's [`meta::Opening`]s becomes: its clip events, or the reason it
 /// has none.
-fn convert_lead(track: usize, lead: &meta::Opening) -> std::result::Result<Vec<Ump>, Reason> {
-    match lead {
+fn convert_opening(track: usize, opening: &meta::Opening) -> std::result::Result<Vec<Ump>, Reason> {
+    match opening {
         // SMF 1.0 section 3.3: in a format 0 track, or the first track of a
         // format 1 file, the name is the sequence's, otherwise the track's. The
         // sequence is the Composition (Song) Name of Appendix B.
-        meta::Opening::TrackName(name) if track == 0 => text(MetadataText::CompositionName, name),
-        meta::Opening::TrackName(_) => Err(Reason::TrackName),
-        meta::Opening::Copyright(notice) => text(MetadataText::CopyrightNotice, notice),
-        meta::Opening::SmpteOffset(_) => Err(Reason::SuccessorUndefined),
-        meta::Opening::SequenceNumber(_) => Err(Reason::NoSuccessor),
+        meta::Opening::SequenceTrackName(name) if track == 0 => {
+            text(MetadataText::CompositionName, name)
+        }
+        meta::Opening::SequenceTrackName(_) => Err(Reason::TrackName),
+        meta::Opening::CopyrightNotice(notice) => text(MetadataText::CopyrightNotice, notice),
+        meta::Opening::SmpteOffset(_) => Err(Reason::ReplacementUndefined),
+        meta::Opening::SequenceNumber(_) => Err(Reason::NoReplacement),
     }
 }
 
@@ -400,32 +402,33 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
         // A MIDI 1.0 channel message on the first Group.
         Event::Midi { channel, message } => other(vec![super::channel_packet(*channel, *message)]),
         // A divided message's first packet is not one complete message.
-        Event::SysEx(sysex::Event::Start(_)) => Err(Reason::SysexNotComplete),
+        Event::SysEx(sysex::Event::FirstPacket(_)) => Err(Reason::SysExNotComplete),
         Event::SysEx(sysex::Event::Complete(body)) => {
             let body: Vec<u8> = body.iter().map(|b| b.get()).collect();
             let Ok(payload) = sysex7::Payload::try_from(&body[..]) else {
-                return Err(Reason::SysexNotComplete);
+                return Err(Reason::SysExNotComplete);
             };
             if is_property_exchange(payload) {
                 return Err(Reason::PropertyExchange);
             }
             let whole: Vec<u8> = system_exclusive(&body).collect();
             let message =
-                sysex7::Message::try_from(&whole[..]).map_err(|_| Reason::SysexNotComplete)?;
+                sysex7::Message::try_from(&whole[..]).map_err(|_| Reason::SysExNotComplete)?;
             other(message.packets(Group::MIN).collect())
         }
-        Event::SysEx(sysex::Event::Escape(_)) => Err(Reason::NoSuccessor),
+        Event::SysEx(sysex::Event::Escape(_)) => Err(Reason::NoReplacement),
         Event::Meta(meta) => match meta {
             meta::Event::SetTempo(crate::smf::meta::SetTempo {
-                micros_per_quarter, ..
-            }) => tempo(*micros_per_quarter)
+                microseconds_per_quarter_note,
+                ..
+            }) => tempo(*microseconds_per_quarter_note)
                 .map(|ump| (Rank::Tempo, vec![ump]))
                 .ok_or(Reason::ZeroTempo),
             meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
                 numerator,
                 denominator_power,
-                clocks_per_click,
-                thirty_seconds_per_quarter,
+                midi_clocks_per_metronome_click,
+                thirty_second_notes_per_midi_quarter_note,
                 ..
             }) => {
                 if *denominator_power == 0 {
@@ -437,40 +440,50 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
                     signature(
                         numerator,
                         *denominator_power,
-                        *thirty_seconds_per_quarter,
-                        *clocks_per_click,
+                        *thirty_second_notes_per_midi_quarter_note,
+                        *midi_clocks_per_metronome_click,
                     )
                     .to_vec(),
                 ))
             }
-            meta::Event::KeySignature(crate::smf::meta::KeySignature { sharps, minor, .. }) => {
-                let key = key_signature(*sharps, *minor).ok_or(Reason::KeySignatureOutOfRange)?;
+            meta::Event::KeySignature(crate::smf::meta::KeySignature {
+                sharps_flats,
+                minor,
+                ..
+            }) => {
+                let key =
+                    key_signature(*sharps_flats, *minor).ok_or(Reason::KeySignatureOutOfRange)?;
                 other(vec![flex(Setup::SetKeySignature(
                     flex::Address::Group,
                     key,
                 ))])
             }
-            meta::Event::Text(crate::smf::meta::TextEvent { kind, bytes }) => {
+            meta::Event::Text(crate::smf::meta::TextEvent {
+                text_type: kind,
+                bytes,
+            }) => {
                 let kind = match kind {
                     // Any text is what the Unknown Metadata Text message is
                     // for (M2-104 Table 16, bank 1 status 0).
                     TextType::Text => MetadataText::UnknownMetadataTextEvent,
                     // The rest have no successor. A lyric is read with the
                     // lyrics around it (see `Source`), so it is not here.
-                    _ => return Err(Reason::NoSuccessor),
+                    _ => return Err(Reason::NoReplacement),
                 };
                 other(text(kind, bytes)?)
             }
             meta::Event::Malformed(_) => Err(Reason::MalformedMeta),
             meta::Event::MidiChannelPrefix(crate::smf::meta::MidiChannelPrefix { .. }) => {
-                Err(Reason::ReplacedByAddressing)
+                Err(Reason::Addressing)
             }
             meta::Event::SequencerSpecific(crate::smf::meta::SequencerSpecific { .. }) => {
-                Err(Reason::NoSuccessor)
+                Err(Reason::NoReplacement)
             }
-            meta::Event::Other(crate::smf::meta::Unknown { kind, .. }) => Err(match kind.get() {
-                0x21 => Reason::ReplacedByAddressing,
-                _ => Reason::NoSuccessor,
+            meta::Event::Unknown(crate::smf::meta::Unknown {
+                event_type: kind, ..
+            }) => Err(match kind.get() {
+                0x21 => Reason::Addressing,
+                _ => Reason::NoReplacement,
             }),
         },
     }
@@ -516,7 +529,7 @@ impl Smf {
     ///
     /// Format 1's tracks are merged into the clip's one sequence by tick, with
     /// ties in track order and then the track's own order, as
-    /// [`events`](Sequence::events) does. The [header](Clip::header) is empty,
+    /// [`events`](Sequence::events) does. The [header](Clip::configuration_header) is empty,
     /// because the sequence data carries the tempo (M2-116 section 7.1.1).
     ///
     /// # Tempo and time signature
@@ -551,7 +564,7 @@ impl Smf {
     /// When a tempo (or a Time Signature) lands on the position of the
     /// previous one of its kind, whether both moved there or both were at that
     /// tick, the later one wins and the earlier is in [`Output::dropped`]
-    /// as [`Reason::Superseded`]. A Time Signature that replaces another
+    /// as [`Reason::Replaced`]. A Time Signature that replaces another
     /// counts its bars from the signature before the replaced one.
     ///
     /// # Lyrics
@@ -596,7 +609,7 @@ impl Smf {
     ///     NoteNumber::new(60).unwrap(),
     ///     U7::new(100).unwrap(),
     /// );
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
     /// let converted = file.to_clip()?;
     /// assert!(converted.dropped.is_empty());
     /// assert_eq!(converted.clip.dctpq().get(), 480);
@@ -615,7 +628,7 @@ impl Smf {
         let Clock::Metrical(metrical) = sequence.clock() else {
             return Err(Error::Smpte);
         };
-        let tpq = TicksPerQuarterNote::from(metrical.ticks_per_quarter());
+        let tpq = TicksPerQuarterNote::from(metrical.ticks_per_quarter_note());
         // Track order, then the track's own: the stable sort by tick keeps it.
         let mut all: Vec<(Tick, usize, &Event)> = file
             .tracks()
@@ -628,7 +641,7 @@ impl Smf {
         let end = file
             .tracks()
             .iter()
-            .map(|t| t.end())
+            .map(|t| t.end_of_track())
             .max()
             .unwrap_or_default();
         let tempo_step = whole_tick_step(u64::from(tpq.get()), 24);
@@ -704,7 +717,7 @@ impl Smf {
         };
         let mut placed: Vec<(Tick, Rank, Ump)> = Vec::new();
         if !live_at_start(
-            |m| matches!(m, meta::Event::SetTempo(crate::smf::meta::SetTempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some()),
+            |m| matches!(m, meta::Event::SetTempo(crate::smf::meta::SetTempo { microseconds_per_quarter_note, .. }) if microseconds_per_quarter_note.bpm().is_some()),
         ) {
             placed.push((
                 Tick::new(0),
@@ -725,7 +738,7 @@ impl Smf {
         let mut lyrics = Lyrics::default();
         for (index, landing) in landings.iter().enumerate() {
             if let Event::Meta(meta::Event::Text(crate::smf::meta::TextEvent {
-                kind: TextType::Lyric,
+                text_type: TextType::Lyric,
                 bytes,
             })) = landing.event
             {
@@ -743,16 +756,16 @@ impl Smf {
         let mut moved = Vec::new();
         let mut altered = Vec::new();
         // The fields that open each track are at tick 0, ahead of its events.
-        for (track, track_leads) in file.leads().into_iter().enumerate() {
-            for lead in track_leads {
-                match convert_lead(track, &lead) {
+        for (track, track_openings) in file.openings().into_iter().enumerate() {
+            for opening in track_openings {
+                match convert_opening(track, &opening) {
                     Ok(events) => {
                         placed.extend(events.into_iter().map(|e| (Tick::new(0), Rank::Other, e)))
                     }
                     Err(reason) => dropped.push(Dropped {
                         track,
                         tick: Tick::new(0),
-                        part: Part::Lead(lead),
+                        part: Part::Opening(opening),
                         reason,
                     }),
                 }
@@ -771,7 +784,7 @@ impl Smf {
         {
             let mut changes = Vec::new();
             let converted = if superseded {
-                Err(Reason::Superseded)
+                Err(Reason::Replaced)
             } else {
                 match source {
                     Source::Event => convert(event),
@@ -819,7 +832,7 @@ impl Smf {
         // Stable: within a tick and rank, the merge order.
         placed.sort_by_key(|&(tick, rank, _)| (tick, rank));
 
-        let sequence = crate::clip::Sequence::from_read(
+        let sequence = crate::clip::SequenceData::from_read(
             placed.into_iter().map(|(tick, _, e)| (tick, e)).collect(),
             end,
         );

@@ -1,5 +1,6 @@
 use super::{
-    Clock, Kind, OpeningFields, Sequence, check_run, check_smf, leads, specify_tempo_and_meter,
+    Clock, Kind, OpeningFields, Sequence, check_run, check_smf, opening_events,
+    specify_tempo_and_meter,
 };
 use crate::smf;
 use crate::smf::header::Division;
@@ -44,7 +45,7 @@ use tutti_tempo::TempoMap;
 /// let track = Track::new()
 ///     .meta(Tick::new(0), meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap())
 ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-/// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+/// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
 ///
 /// let again = Smf::from_bytes(&file.to_bytes())?;
 /// assert_eq!(again, file);
@@ -121,7 +122,7 @@ impl Smf {
     /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// use tutti_midi_file::smf::track::Track;
     ///
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// // The default tempo and time signature were added at tick 0.
     /// assert_eq!(file.tracks()[0].events().len(), 2);
     /// let bytes = file.to_bytes();
@@ -154,13 +155,16 @@ impl Smf {
             });
         }
         for (i, track) in tracks.iter().enumerate() {
-            check_run(i, track.events(), track.end())?;
+            check_run(i, track.events(), track.end_of_track())?;
         }
         if matches!(source, Source::Authored) {
             check_smf(kind, &tracks)?;
         }
         let defaulted = specify_tempo_and_meter(kind, &mut tracks);
-        let measured = smf::measure(&tracks, &leads(&tracks, &openings, copyright.as_deref()))?;
+        let measured = smf::measure(
+            &tracks,
+            &opening_events(&tracks, &openings, copyright.as_deref()),
+        )?;
         let clocks = if kind.shares_timeline() {
             vec![Clock::new(division, &tracks)?]
         } else {
@@ -210,9 +214,9 @@ impl Smf {
     /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// use tutti_midi_file::smf::track::Track;
     ///
-    /// let file = Smf::new(Division::per_quarter(96), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let file = Smf::new(Division::per_quarter_note(96), Format::Format0(FirstTrack::new(Track::new())))?;
     /// let read = Smf::from_bytes(&file.to_bytes())?;
-    /// assert_eq!(read.division(), Division::per_quarter(96));
+    /// assert_eq!(read.division(), Division::per_quarter_note(96));
     /// assert!(read.read_changes().is_empty());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -232,7 +236,7 @@ impl Smf {
     /// # use tutti_midi_file::Smf;
     /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
     /// # use tutti_midi_file::smf::track::Track;
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// assert_eq!(Smf::from_bytes(&file.to_bytes())?, file);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -242,7 +246,7 @@ impl Smf {
             self.kind,
             self.division,
             &self.tracks,
-            &leads(&self.tracks, &self.openings, self.copyright.as_deref()),
+            &opening_events(&self.tracks, &self.openings, self.copyright.as_deref()),
             &self.measured,
         )
     }
@@ -252,7 +256,7 @@ impl Smf {
     /// Change it and pass it to [`Smf::new`] with [`division`](Self::division)
     /// to build a modified file.
     #[must_use]
-    pub fn to_format(&self) -> Format {
+    pub fn format(&self) -> Format {
         Format::new(
             self.kind,
             &self.tracks,
@@ -296,8 +300,8 @@ impl Smf {
     }
 
     /// The [`meta::Opening`]s of each track, as the writer puts them first.
-    pub(crate) fn leads(&self) -> Vec<Vec<meta::Opening>> {
-        leads(&self.tracks, &self.openings, self.copyright.as_deref())
+    pub(crate) fn openings(&self) -> Vec<Vec<meta::Opening>> {
+        opening_events(&self.tracks, &self.openings, self.copyright.as_deref())
     }
 
     /// Returns the corrections the reader made so the file could be written

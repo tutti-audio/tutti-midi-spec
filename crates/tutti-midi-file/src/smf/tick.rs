@@ -81,7 +81,7 @@ impl Tick {
 
     /// Converts to a position in quarter notes (beats) for a file with
     /// `ticks_per_quarter` ticks per quarter note
-    /// ([`Metrical::ticks_per_quarter`]).
+    /// ([`Metrical::ticks_per_quarter_note`]).
     ///
     /// ```
     /// use tutti_midi_file::Tick;

@@ -22,7 +22,7 @@ fn the_headers_profile_is_read_typed() {
     ]))
     .unwrap();
     assert_eq!(
-        file.header().profiles(),
+        file.configuration_header().profiles(),
         vec![
             SetProfileOn {
                 target: ci_profile::Target::Group,
@@ -43,7 +43,10 @@ fn the_headers_profile_is_read_typed() {
     );
     // The write keeps them.
     let back = read_clip(encoded_clip(&file)).unwrap();
-    assert_eq!(back.header().profiles(), file.header().profiles());
+    assert_eq!(
+        back.configuration_header().profiles(),
+        file.configuration_header().profiles()
+    );
 }
 
 /// A header whose Set Profile On is Message Format Version 1, which has no
@@ -53,7 +56,7 @@ fn the_headers_profile_is_read_typed() {
 fn a_version_1_set_profile_on_loads_with_no_channels() {
     let file = read_with_leading(&profile_payload(0x03, 1, MPE, &[])).unwrap();
     assert_eq!(
-        file.header().profiles(),
+        file.configuration_header().profiles(),
         vec![SetProfileOn {
             target: ci_profile::Target::Channel {
                 channel: MidiChannel::new(3).unwrap(),
@@ -69,7 +72,7 @@ fn a_version_1_set_profile_on_loads_with_no_channels() {
 #[test]
 fn a_header_without_a_set_profile_on_has_no_profile() {
     let file = read_with_leading(&[]).unwrap();
-    assert!(file.header().profiles().is_empty());
+    assert!(file.configuration_header().profiles().is_empty());
 }
 
 /// A Set Profile On that is not one is refused when the file is read, and the
@@ -80,8 +83,8 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
     let bad = profile_payload(0x7E, 2, MPE, &[3, 0]);
     assert!(matches!(
         read_with_leading(&bad),
-        Err(clip::ReadError::Build(clip::BuildError::Format(
-            clip::ParseError::ProfileOn(SetProfileOnError::ChannelsForBlock(3))
+        Err(clip::ReadError::Build(clip::BuildError::Parse(
+            clip::ParseError::SetProfileOn(SetProfileOnError::ChannelsForBlock(3))
         )))
     ));
 }
@@ -99,10 +102,13 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         profile: mpe_profile(),
     };
     let with_program = read_clip(clip(&with_header(&[dcs(0), program_change()]))).unwrap();
-    let header = with_program.header().clone().profile_on(on);
+    let header = with_program
+        .configuration_header()
+        .clone()
+        .set_profile_on(on);
     assert_eq!(header.profiles(), vec![on]);
     assert_eq!(header.messages().len(), set_profile_on_of(MPE).len() + 1);
-    let file = Clip::new(DIVISION, header, with_program.sequence().clone()).unwrap();
+    let file = Clip::new(DIVISION, header, with_program.sequence_data().clone()).unwrap();
     let bytes = encoded_clip(&file);
     let want = clip(&then(&[
         &set_profile_on_of(MPE),
@@ -115,7 +121,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         target: ci_profile::Target::FunctionBlock,
         profile: gm2_function_block_profile(),
     };
-    let both = file.header().clone().profile_on(second);
+    let both = file.configuration_header().clone().set_profile_on(second);
     assert_eq!(both.profiles(), vec![on, second]);
     assert_eq!(both.messages().last().unwrap().1, program_change());
 }
@@ -155,9 +161,9 @@ fn the_first_tempo_and_signature_use_the_delta_clockstamp_before_start_of_clip()
             on(60, 1)
         ]
     );
-    let events = &file.sequence().events();
+    let events = &file.sequence_data().events();
     assert!(events.iter().all(|(tick, _)| *tick == Tick::new(0)));
-    assert_eq!(file.header().start_of_clip(), Tick::new(5));
+    assert_eq!(file.configuration_header().start_of_clip(), Tick::new(5));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
 }
 
@@ -194,9 +200,9 @@ fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
-    let ticks: Vec<_> = file.sequence().events().iter().map(|e| e.0).collect();
+    let ticks: Vec<_> = file.sequence_data().events().iter().map(|e| e.0).collect();
     assert_eq!(ticks, [Tick::new(0), Tick::new(0)]);
-    assert_eq!(file.header().start_of_clip(), Tick::new(5));
+    assert_eq!(file.configuration_header().start_of_clip(), Tick::new(5));
 }
 
 /// A packet no definition covers has no message to play: the timeline lists it
@@ -214,7 +220,7 @@ fn a_packet_no_definition_covers_is_listed_not_played() {
     let clip = Clip::new(
         DIVISION,
         ConfigurationHeader::new(),
-        clip::Sequence::new()
+        clip::SequenceData::new()
             .push(Tick::new(0), reserved)
             .unwrap()
             .push(Tick::new(96), known)
@@ -239,12 +245,12 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
         midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::MAX),
     )
     .into();
-    let header = ConfigurationHeader::new().profile_on(SetProfileOn {
+    let header = ConfigurationHeader::new().set_profile_on(SetProfileOn {
         target: ci_profile::Target::Group,
         profile: mpe_profile(),
     });
     assert!(!header.messages().is_empty());
-    let sequence = clip::Sequence::new().push(Tick::new(48), note).unwrap();
+    let sequence = clip::SequenceData::new().push(Tick::new(48), note).unwrap();
     let file = Clip::new(DIVISION, header, sequence).unwrap();
     assert_eq!(file.timeline().packets, [(Beat::new(0.5), note)]);
 }
@@ -281,17 +287,19 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
         target: ci_profile::Target::Group,
         profile: mpe_profile(),
     };
-    let header = messages
-        .into_iter()
-        .fold(ConfigurationHeader::new().profile_on(profile), |h, m| {
-            h.push(Tick::new(0), m).unwrap()
-        });
+    let header = messages.into_iter().fold(
+        ConfigurationHeader::new().set_profile_on(profile),
+        |h, m| h.push(Tick::new(0), m).unwrap(),
+    );
     // The Set Profile On packets lead; the six pushed messages follow them.
     assert_eq!(header.profiles(), [profile]);
-    assert!(!header.profile_messages().is_empty());
-    assert_eq!(header.profile_messages().len() + 6, header.messages().len());
+    assert!(!header.set_profile_on_messages().is_empty());
     assert_eq!(
-        header.setup_messages().collect::<Vec<_>>(),
+        header.set_profile_on_messages().len() + 6,
+        header.messages().len()
+    );
+    assert_eq!(
+        header.other_messages().collect::<Vec<_>>(),
         [
             (Tick::new(0), zero_tempo),
             (Tick::new(0), program_change()),

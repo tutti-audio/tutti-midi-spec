@@ -1,5 +1,5 @@
 //! What building or reading a Clip File refused: [`ReadError`],
-//! [`BuildError`], [`Part`] and [`RefusalError`].
+//! [`BuildError`], [`Part`] and [`Unsupported`].
 
 use thiserror::Error;
 
@@ -36,9 +36,9 @@ pub enum ReadError {
 pub enum Part {
     /// The configuration header (M2-116 section 6), which has its own
     /// timeline.
-    Header,
+    ConfigurationHeader,
     /// The Sequence Data (section 7).
-    Sequence,
+    SequenceData,
 }
 
 /// Why a header and sequence cannot be made into a Clip File. Returned by
@@ -55,7 +55,7 @@ pub enum BuildError {
     /// message (sections 6 to 6.2, 6.4 and 7.2). A build raises no other
     /// [`ParseError`] variant: the rest are rules of the byte stream.
     #[error("the clip is not well formed")]
-    Format(#[from] ParseError),
+    Parse(#[from] ParseError),
     /// A Flex Data message (a text of several packets) is interrupted by
     /// another message, or has no End: a message between its Start and End is
     /// only a Continue of it or a System Real Time message (M2-104 section
@@ -69,12 +69,12 @@ pub enum BuildError {
         at: Tick,
     },
     /// The Clip File cannot hold a message.
-    #[error("{part:?}: {refusal}")]
-    Refused {
+    #[error("{part:?}: {message}")]
+    Unsupported {
         /// The part it is in.
         part: Part,
-        /// Which rule it broke.
-        refusal: RefusalError,
+        /// Which message it cannot hold.
+        message: Unsupported,
     },
     /// A gap between two messages is so long it would need more padding (NOOP)
     /// messages than this crate will write (over 4 GiB of them). M2-116
@@ -89,18 +89,18 @@ pub enum BuildError {
     Tempo(#[from] tutti_tempo::TempoError),
 }
 
-/// Why a Clip File cannot hold a particular message ([`BuildError::Refused`]):
+/// Why a Clip File cannot hold a particular message ([`BuildError::Unsupported`]):
 /// it is one of the file's own structure messages (a Utility message, Start of
 /// Clip or End of Clip).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum RefusalError {
+pub enum Unsupported {
     /// A Utility message is the Clip File's own structure.
     #[error("a Utility message is the Clip File's own structure")]
     Utility,
     /// Start and End of Clip are the Clip File's own structure.
     #[error("Start of Clip and End of Clip are the Clip File's own structure")]
-    Structure,
+    StartOrEndOfClip,
 }
 
 impl From<TooLarge> for BuildError {

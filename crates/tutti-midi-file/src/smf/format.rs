@@ -110,7 +110,7 @@ impl Pattern {
 /// [`Format0`](Self::Format0) is one track, [`Format1`](Self::Format1) is
 /// several tracks that share one timeline, the first holding the tempo changes,
 /// and [`Format2`](Self::Format2) is independent patterns (SMF 1.0 section
-/// 2.1). Pass it to [`Smf::new`]; [`Smf::to_format`] gives back the value a file
+/// 2.1). Pass it to [`Smf::new`]; [`Smf::format`] gives back the value a file
 /// was built with. Each format holds the Sequence Number, SMPTE Offset and
 /// copyright notice only where the specification allows them, so none can be
 /// misplaced.
@@ -124,7 +124,7 @@ impl Pattern {
 ///
 /// let first = FirstTrack::new(Track::new().named("Conductor")).copyright_notice("(c) 2026");
 /// let one_timeline = Smf::new(
-///     Division::per_quarter(480),
+///     Division::per_quarter_note(480),
 ///     Format::Format1 { first, tracks: vec![Track::new()] },
 /// )?;
 /// assert_eq!(one_timeline.copyright_notice(), Some(&b"(c) 2026"[..]));
@@ -132,8 +132,8 @@ impl Pattern {
 ///
 /// let patterns = vec![Pattern::new(Track::new()), Pattern::new(Track::new())];
 /// let independent = Smf::new(
-///     Division::per_quarter(480),
-///     Format::Format2 { copyright: None, patterns, undefined: None },
+///     Division::per_quarter_note(480),
+///     Format::Format2 { copyright_notice: None, patterns, unknown: None },
 /// )?;
 /// assert_eq!(independent.sequences().len(), 2);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -160,12 +160,12 @@ pub enum Format {
         /// The copyright notice of the file as it is stored, written as the
         /// first event of the first pattern (SMF 1.0 section 3.3). Notices of
         /// several pieces go together in this one.
-        copyright: Option<Box<[u8]>>,
+        copyright_notice: Option<Box<[u8]>>,
         /// The patterns, in file order.
         patterns: Vec<Pattern>,
         /// The format word when it is above 2, which the file is written back
         /// with; `None` for the defined format 2.
-        undefined: Option<UnknownFormat>,
+        unknown: Option<UnknownFormat>,
     },
 }
 
@@ -191,9 +191,9 @@ impl Format {
                 )
             }
             Self::Format2 {
-                copyright,
+                copyright_notice: copyright,
                 patterns,
-                undefined,
+                unknown: undefined,
             } => {
                 let (tracks, openings) = patterns.into_iter().map(|p| (p.track, p.opening)).unzip();
                 (Kind::Format2(undefined), tracks, openings, copyright)
@@ -229,7 +229,7 @@ impl Format {
                 tracks: tracks[1..].to_vec(),
             },
             Kind::Format2(undefined) => Self::Format2 {
-                copyright: copyright.map(Into::into),
+                copyright_notice: copyright.map(Into::into),
                 patterns: tracks
                     .iter()
                     .zip(openings)
@@ -238,7 +238,7 @@ impl Format {
                         opening,
                     })
                     .collect(),
-                undefined,
+                unknown: undefined,
             },
         }
     }
@@ -255,7 +255,7 @@ pub(crate) fn append_notice(held: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> 
 /// The [`meta::Opening`]s of each track in the order the writer puts them first at tick
 /// 0: the copyright notice (the first track's), the Sequence Number, the Track
 /// Name, the SMPTE Offset (this crate's order, see [`Track`]).
-pub(crate) fn leads(
+pub(crate) fn opening_events(
     tracks: &[Track],
     openings: &[OpeningFields],
     copyright: Option<&[u8]>,
@@ -268,9 +268,9 @@ pub(crate) fn leads(
             [
                 copyright
                     .filter(|_| index == 0)
-                    .map(|notice| meta::Opening::Copyright(notice.into())),
+                    .map(|notice| meta::Opening::CopyrightNotice(notice.into())),
                 opening.number.map(meta::Opening::SequenceNumber),
-                track.name.clone().map(meta::Opening::TrackName),
+                track.name.clone().map(meta::Opening::SequenceTrackName),
                 opening.smpte_start.map(meta::Opening::SmpteOffset),
             ]
             .into_iter()

@@ -11,12 +11,12 @@ use super::read::{BuildError, Change};
 ///
 /// A short message is [`Complete`](Self::Complete); you leave out the closing
 /// `F7`, which the writer adds. A long message can be split into a
-/// [`Start`](Self::Start) followed by [`Escape`](Self::Escape) events, the last
+/// [`FirstPacket`](Self::FirstPacket) followed by [`Escape`](Self::Escape) events, the last
 /// ending with `F7`, with no other MIDI event between them
 /// ([`BuildError::SysExInterrupted`], [`BuildError::SysExNotEnded`]).
 ///
 /// Bytes inside a message are 7-bit: [`complete`](Self::complete) and
-/// [`start`](Self::start) return `None` if any byte is 128 or more, and `F0`
+/// [`first_packet`](Self::first_packet) return `None` if any byte is 128 or more, and `F0`
 /// and `F7` are not part of the data. A file whose `F0` event holds a byte of
 /// 128 or more is read as an [`Escape`](Self::Escape) of the bytes it transmits
 /// ([`ReadChange::SysExEscaped`](super::read::Change::SysExEscaped)).
@@ -27,7 +27,7 @@ pub enum Event {
     /// part of them.
     Complete(Box<[U7]>),
     /// The first packet of a divided message: the bytes after the `F0`.
-    Start(Box<[U7]>),
+    FirstPacket(Box<[U7]>),
     /// The continuation of a split message, or arbitrary bytes to transmit (an
     /// SMF `F7` event). The file format does not tell the two apart, so neither
     /// does this crate: it holds exactly the bytes to send.
@@ -60,12 +60,12 @@ impl Event {
     /// ```
     /// use tutti_midi_file::smf::sysex;
     ///
-    /// assert!(sysex::Event::start(&[0x43, 0x12]).is_some());
-    /// assert!(sysex::Event::start(&[0xF7]).is_none());
+    /// assert!(sysex::Event::first_packet(&[0x43, 0x12]).is_some());
+    /// assert!(sysex::Event::first_packet(&[0xF7]).is_none());
     /// ```
     #[must_use]
-    pub fn start(bytes: &[u8]) -> Option<Self> {
-        seven_bit(bytes).map(Self::Start)
+    pub fn first_packet(bytes: &[u8]) -> Option<Self> {
+        seven_bit(bytes).map(Self::FirstPacket)
     }
 }
 

@@ -21,14 +21,14 @@ fn what_a_clip_cannot_hold_is_refused() {
         )),
     ] {
         let refusal = if matches!(structure, Message::Stream(_)) {
-            RefusalError::Structure
+            Unsupported::StartOrEndOfClip
         } else {
-            RefusalError::Utility
+            Unsupported::Utility
         };
         assert!(
             matches!(
                 one(structure.into()),
-                Err(clip::BuildError::Refused { part: clip::Part::Sequence, refusal: got }) if got == refusal
+                Err(clip::BuildError::Unsupported { part: clip::Part::SequenceData, message: got }) if got == refusal
             ),
             "{structure:?}"
         );
@@ -44,10 +44,10 @@ fn a_gap_past_a_u32_round_trips() {
     let file = Clip::new(
         DIVISION,
         ConfigurationHeader::new(),
-        clip::Sequence::new()
+        clip::SequenceData::new()
             .push(Tick::new(at), on(60, 1))
             .unwrap()
-            .with_end_of_clip(Tick::new(at + 7)),
+            .end_of_clip_at_least(Tick::new(at + 7)),
     )
     .unwrap();
     let bytes = encoded_clip(&file);
@@ -64,7 +64,7 @@ fn a_gap_too_long_to_write_is_too_large() {
         Clip::new(
             DIVISION,
             ConfigurationHeader::new(),
-            clip::Sequence::new().with_end_of_clip(Tick::new(u64::MAX))
+            clip::SequenceData::new().end_of_clip_at_least(Tick::new(u64::MAX))
         ),
         Err(clip::BuildError::TooLarge)
     );
@@ -75,7 +75,7 @@ fn a_gap_too_long_to_write_is_too_large() {
 fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::events::Note> {
     Clip::new(DIVISION, ConfigurationHeader::new(), sequence(events))
         .unwrap()
-        .sequence()
+        .sequence_data()
         .notes()
         .collect()
 }
@@ -144,13 +144,13 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     .unwrap();
     let a = read_bytes(encoded(&smf)).unwrap();
     let b = read_clip(encoded_clip(&clip)).unwrap();
-    assert!(a.tracks()[0].notes().eq(b.sequence().notes()));
+    assert!(a.tracks()[0].notes().eq(b.sequence_data().notes()));
     // The file's Set Tempo and Time Signature come first.
     let Event::Midi { channel, message } = a.tracks()[0].events()[2].1 else {
         panic!("a channel message");
     };
     assert_eq!(
         Ump::from(Message::midi1(channel, message)),
-        b.sequence().events()[0].1
+        b.sequence_data().events()[0].1
     );
 }

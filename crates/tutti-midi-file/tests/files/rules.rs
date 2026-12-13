@@ -30,7 +30,7 @@ mod read_changes;
 
 const TPQ: u16 = 480;
 const BEAT: u32 = TPQ as u32;
-const DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
+const DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
 fn meta(delta: u32, kind: u8, data: &[u8]) -> RawEvent {
     let mut bytes = vec![0xFF, kind, data.len() as u8];
@@ -81,11 +81,16 @@ fn start(data: &[u8]) -> Event {
 }
 
 /// What a read changed: a `meta::Opening` event of `track` at `at`, and what was done.
-fn changed(track: usize, at: u64, lead: meta::Opening, placement: read::Placement) -> read::Change {
-    read::Change::Lead {
+fn changed(
+    track: usize,
+    at: u64,
+    opening: meta::Opening,
+    placement: read::Placement,
+) -> read::Change {
+    read::Change::Opening {
         track,
         at: Tick::new(at),
-        lead,
+        opening,
         placement,
     }
 }
@@ -99,7 +104,7 @@ fn held(event: &Event) -> (u8, Vec<u8>) {
     let Event::Meta(meta::Event::Malformed(m)) = event else {
         panic!("a malformed meta event, not {event:?}");
     };
-    (m.kind(), m.data().to_vec())
+    (m.event_type(), m.data().to_vec())
 }
 
 fn tempo(bpm: f64) -> Event {

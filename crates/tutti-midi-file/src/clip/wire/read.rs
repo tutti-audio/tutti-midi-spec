@@ -59,18 +59,18 @@ enum Fault {
     MissingDctpq,
     ZeroDctpq,
     DctpqNotFirst,
-    DctpqDelta,
-    ProfileOnDelta,
+    DctpqDeltaClockstamp,
+    SetProfileOnDeltaClockstamp,
     PropertyExchange,
     DuplicateDctpq,
     MissingStartOfClip,
     DuplicateStartOfClip,
-    DuplicateHeaderTempo,
-    DuplicateHeaderTimeSignature,
-    MisplacedHeaderTempo,
-    MisplacedHeaderTimeSignature,
+    DuplicateConfigurationHeaderSetTempo,
+    DuplicateConfigurationHeaderSetTimeSignature,
+    MisplacedConfigurationHeaderSetTempo,
+    MisplacedConfigurationHeaderSetTimeSignature,
     MissingEndOfClip,
-    TrailingData,
+    DataAfterEndOfClip,
 }
 
 /// A [`Fault`] and where the rule that found it began: the packets that were
@@ -265,13 +265,13 @@ fn preamble_item(input: &mut Input<'_>) -> Res<Vec<Ump>> {
     peek(profile_first).parse_next(input)?;
     let start = input.len();
     if before.dcs.is_some() {
-        return halt(Fault::ProfileOnDelta, start).parse_next(input);
+        return halt(Fault::SetProfileOnDeltaClockstamp, start).parse_next(input);
     }
     match set_profile_on.parse_next(input) {
         Ok(message) => Ok(message),
         // A message's parts are adjacent: a DCS cut it, or something else did.
         Err(_) => match input.first().map(|p| p.kind) {
-            Some(Kind::Dcs(_)) => halt(Fault::ProfileOnDelta, start).parse_next(input),
+            Some(Kind::Dcs(_)) => halt(Fault::SetProfileOnDeltaClockstamp, start).parse_next(input),
             _ => halt(Fault::DctpqNotFirst, start).parse_next(input),
         },
     }
@@ -312,7 +312,7 @@ fn dctpq(input: &mut Input<'_>) -> Res<TicksPerQuarterNote> {
     let start = input.len();
     let (before, ticks) = alt((dctpq_after_gap, halt_here(fault))).parse_next(input)?;
     if before.dcs != Some(0) || before.ticks() != 0 {
-        return halt(Fault::DctpqDelta, start).parse_next(input);
+        return halt(Fault::DctpqDeltaClockstamp, start).parse_next(input);
     }
     match ticks {
         Some(ticks) => Ok(ticks),
@@ -381,18 +381,18 @@ fn header_message<'a>(
         match kind {
             Kind::Message(Message::FlexData(_, ref flex)) if is_set_tempo(flex) => halt(
                 if tempo {
-                    Fault::DuplicateHeaderTempo
+                    Fault::DuplicateConfigurationHeaderSetTempo
                 } else {
-                    Fault::MisplacedHeaderTempo
+                    Fault::MisplacedConfigurationHeaderSetTempo
                 },
                 start,
             )
             .parse_next(input),
             Kind::Message(Message::FlexData(_, ref flex)) if is_set_time_signature(flex) => halt(
                 if signature {
-                    Fault::DuplicateHeaderTimeSignature
+                    Fault::DuplicateConfigurationHeaderSetTimeSignature
                 } else {
-                    Fault::MisplacedHeaderTimeSignature
+                    Fault::MisplacedConfigurationHeaderSetTimeSignature
                 },
                 start,
             )
@@ -472,7 +472,7 @@ fn clip(input: &mut Input<'_>) -> Res<Clip> {
         bracket(|k| matches!(k, Kind::EndOfClip), Fault::MissingEndOfClip).parse_next(input)?;
     // Section 7.3: no data follows the End of Clip message.
     if !input.is_empty() {
-        return halt(Fault::TrailingData, input.len()).parse_next(input);
+        return halt(Fault::DataAfterEndOfClip, input.len()).parse_next(input);
     }
     Ok(Clip {
         ticks_per_quarter,
@@ -508,23 +508,31 @@ fn error_of(e: &winnow::error::ErrMode<ContextError<FaultAt>>, torn: bool) -> (P
 fn rule_of(fault: Fault, torn: bool) -> ParseError {
     match fault {
         Fault::MissingDctpq | Fault::MissingStartOfClip | Fault::MissingEndOfClip if torn => {
-            ParseError::MessageCutOff
+            ParseError::MessageTruncated
         }
         Fault::MissingDctpq => ParseError::MissingDctpq,
         Fault::ZeroDctpq => ParseError::ZeroDctpq,
         Fault::DctpqNotFirst => ParseError::DctpqNotFirst,
-        Fault::DctpqDelta => ParseError::DctpqDelta,
-        Fault::ProfileOnDelta => ParseError::ProfileOnDelta,
+        Fault::DctpqDeltaClockstamp => ParseError::DctpqDeltaClockstamp,
+        Fault::SetProfileOnDeltaClockstamp => ParseError::SetProfileOnDeltaClockstamp,
         Fault::PropertyExchange => ParseError::PropertyExchange,
         Fault::DuplicateDctpq => ParseError::DuplicateDctpq,
         Fault::MissingStartOfClip => ParseError::MissingStartOfClip,
         Fault::DuplicateStartOfClip => ParseError::DuplicateStartOfClip,
-        Fault::DuplicateHeaderTempo => ParseError::DuplicateHeaderTempo,
-        Fault::DuplicateHeaderTimeSignature => ParseError::DuplicateHeaderTimeSignature,
-        Fault::MisplacedHeaderTempo => ParseError::MisplacedHeaderTempo,
-        Fault::MisplacedHeaderTimeSignature => ParseError::MisplacedHeaderTimeSignature,
+        Fault::DuplicateConfigurationHeaderSetTempo => {
+            ParseError::DuplicateConfigurationHeaderSetTempo
+        }
+        Fault::DuplicateConfigurationHeaderSetTimeSignature => {
+            ParseError::DuplicateConfigurationHeaderSetTimeSignature
+        }
+        Fault::MisplacedConfigurationHeaderSetTempo => {
+            ParseError::MisplacedConfigurationHeaderSetTempo
+        }
+        Fault::MisplacedConfigurationHeaderSetTimeSignature => {
+            ParseError::MisplacedConfigurationHeaderSetTimeSignature
+        }
         Fault::MissingEndOfClip => ParseError::MissingEndOfClip,
-        Fault::TrailingData => ParseError::TrailingData,
+        Fault::DataAfterEndOfClip => ParseError::DataAfterEndOfClip,
     }
 }
 
@@ -568,7 +576,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
     let clip = clip.parse_next(&mut input).map_err(|e| {
         let (error, remaining) = error_of(&e, torn);
         // A cut-off packet stands past the last whole one.
-        let at = if error == ParseError::MessageCutOff {
+        let at = if error == ParseError::MessageTruncated {
             packets.len()
         } else {
             packets.len() - remaining
@@ -578,7 +586,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
     if torn {
         return Err(ReadError::Parse {
             word: taken,
-            error: ParseError::TrailingData,
+            error: ParseError::DataAfterEndOfClip,
         });
     }
 
@@ -613,7 +621,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
 pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ParseError> {
     let leading = leading_profile_len(header);
     for message in super::profiles(header[..leading].iter().map(|&(_, ump)| ump)) {
-        message.map_err(ParseError::ProfileOn)?;
+        message.map_err(ParseError::SetProfileOn)?;
     }
     let mut at = Tick::new(0);
     let packets: Vec<Packet> = header[leading..]

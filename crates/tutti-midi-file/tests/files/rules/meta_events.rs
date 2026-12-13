@@ -41,8 +41,8 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
     let file = Smf::new(
         DIVISION,
         Format::Format2 {
-            copyright: None,
-            undefined: None,
+            copyright_notice: None,
+            unknown: None,
             patterns: vec![
                 Pattern::new(played()).sequence_number(7),
                 Pattern::new(played()),
@@ -112,7 +112,9 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(meta::Event::channel_prefix(MidiChannel::new(15).unwrap()))
+        ev(meta::Event::midi_channel_prefix(
+            MidiChannel::new(15).unwrap()
+        ))
     );
     assert_eq!(held(&events[1].1), malformed(0x20, &[16]));
     assert_eq!(
@@ -128,7 +130,11 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
 #[test]
 fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
     let text = |kind, s| ev(meta::Event::text(kind, s));
-    let prefix = |c| ev(meta::Event::channel_prefix(MidiChannel::new(c).unwrap()));
+    let prefix = |c| {
+        ev(meta::Event::midi_channel_prefix(
+            MidiChannel::new(c).unwrap(),
+        ))
+    };
     let t = track(vec![
         (0, prefix(3)),
         (0, text(TextType::InstrumentName, "flute")),
@@ -153,7 +159,11 @@ fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
 /// Spec: smf/channel-prefix#3
 #[test]
 fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
-    let prefix = |c| ev(meta::Event::channel_prefix(MidiChannel::new(c).unwrap()));
+    let prefix = |c| {
+        ev(meta::Event::midi_channel_prefix(
+            MidiChannel::new(c).unwrap(),
+        ))
+    };
     let name = |s| ev(meta::Event::text(TextType::InstrumentName, s));
     let file = one(vec![
         (0, prefix(0)),
@@ -482,8 +492,8 @@ fn all_copyright_notices_are_one_event_first_in_the_first_track() {
             tracks: vec![played()],
         },
         Format::Format2 {
-            copyright: Some(Box::from(&b"(C)"[..])),
-            undefined: None,
+            copyright_notice: Some(Box::from(&b"(C)"[..])),
+            unknown: None,
             patterns: vec![Pattern::new(played()), Pattern::new(played())],
         },
     ];
@@ -557,8 +567,8 @@ fn a_format_2_pattern_writes_its_own_smpte_offset() {
     let file = Smf::new(
         DIVISION,
         Format::Format2 {
-            copyright: None,
-            undefined: None,
+            copyright_notice: None,
+            unknown: None,
             patterns: vec![
                 Pattern::new(played()).smpte_offset(a),
                 Pattern::new(played()),

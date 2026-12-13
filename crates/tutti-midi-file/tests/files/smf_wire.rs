@@ -17,7 +17,7 @@ use tutti_midi_file::smf::{meta, to_clip};
 use tutti_units::Seconds;
 
 const TPQ: u16 = 96;
-const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
+const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
 fn file(events: Vec<RawEvent>) -> Vec<u8> {
     build_smf(0, Division::Metrical(TPQ), &[events])
@@ -87,7 +87,7 @@ fn a_quantity_writes_to_its_bytes() {
             track(vec![(
                 u64::from(value),
                 Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-                    kind: TextType::Text,
+                    text_type: TextType::Text,
                     bytes: Box::default(),
                 })),
             )]),
@@ -317,18 +317,18 @@ fn a_meta_event_longer_than_defined_is_read_for_what_it_defines() {
         metas,
         [
             &meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::new([0xAA, 0xBB]),
             }),
             &meta::Event::TimeSignature(smf::meta::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
-                clocks_per_click: 24,
-                thirty_seconds_per_quarter: 8,
+                midi_clocks_per_metronome_click: 24,
+                thirty_second_notes_per_midi_quarter_note: 8,
                 extra: Box::new([3, 4]),
             }),
             &meta::Event::KeySignature(smf::meta::KeySignature {
-                sharps: -3,
+                sharps_flats: -3,
                 minor: true,
                 extra: Box::new([0x99]),
             }),
@@ -398,7 +398,7 @@ fn the_writer_elides_a_repeated_status() {
 #[test]
 fn the_writer_restates_a_status_after_a_meta_event() {
     let meta = Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-        kind: TextType::Marker,
+        text_type: TextType::Marker,
         bytes: Box::new(*b"m"),
     }));
     assert_eq!(
@@ -444,7 +444,7 @@ fn a_length_of_128_or_more_is_a_multi_byte_quantity() {
     ]
     .concat();
     let meta = Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-        kind: TextType::Text,
+        text_type: TextType::Text,
         bytes: text.into_boxed_slice(),
     }));
     assert_eq!(track_body(vec![(0, meta)]), want);
@@ -471,7 +471,7 @@ fn a_written_file_reads_back_equal() {
         (
             0,
             Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::default(),
             })),
         ),
@@ -523,7 +523,7 @@ fn a_typed_meta_event_with_data_its_type_does_not_define_is_kept_malformed() {
         let Event::Meta(meta::Event::Malformed(malformed)) = &events[0].1 else {
             panic!("{kind:#04x} {data:?}: {:?}", events[0].1);
         };
-        assert_eq!((malformed.kind(), malformed.data()), (kind, data));
+        assert_eq!((malformed.event_type(), malformed.data()), (kind, data));
         // Written back as the file had it, and read as the same.
         let written = encoded(&read);
         let mut event = vec![0xFF, kind, data.len() as u8];
@@ -555,7 +555,7 @@ fn a_second_header_chunk_is_refused_where_it_starts() {
         Err(smf::read::ReadError::Parse {
             track: None,
             offset: 14,
-            error: smf::read::ParseError::SecondHeader
+            error: smf::read::ParseError::SecondHeaderChunk
         })
     ));
 }
@@ -570,7 +570,7 @@ fn a_header_shorter_than_six_bytes_is_refused() {
         Err(smf::read::ReadError::Parse {
             track: None,
             offset: 0,
-            error: smf::read::ParseError::ShortHeader
+            error: smf::read::ParseError::ShortHeaderChunk
         })
     ));
 }
@@ -622,7 +622,7 @@ fn every_text_meta_type_reads_and_writes_back() {
         let field = if meta_type == 0x02 {
             read.copyright_notice()
         } else {
-            track.name_bytes()
+            track.track_name_bytes()
         };
         assert_eq!(field, Some(&b"x"[..]), "{meta_type:#x}");
         assert_eq!(without_defaults(&encoded(&read)), bytes, "{meta_type:#x}");
@@ -729,7 +729,7 @@ const EXAMPLE_FORMAT_1: [u8; 14 + 28 + 24 + 23 + 29] = [
 
 fn tempo_500000() -> Event {
     Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo {
-        micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+        microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
         extra: Box::default(),
     }))
 }
@@ -738,8 +738,8 @@ fn four_four() -> Event {
     Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     }))
 }
@@ -751,7 +751,7 @@ fn four_four() -> Event {
 #[test]
 fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_0).unwrap();
-    assert!(matches!(file.to_format(), Format::Format0(_)));
+    assert!(matches!(file.format(), Format::Format0(_)));
     assert_eq!(file.division(), SMF_DIVISION);
     assert_eq!(file.tracks().len(), 1);
     let events = file.tracks()[0].events();
@@ -769,12 +769,12 @@ fn the_spec_format_0_example_reads_as_its_figures_and_writes_back_byte_for_byte(
 #[test]
 fn the_spec_format_1_example_reads_as_four_tracks_and_writes_back_byte_for_byte() {
     let file = read_bytes(EXAMPLE_FORMAT_1).unwrap();
-    assert!(matches!(file.to_format(), Format::Format1 { .. }));
+    assert!(matches!(file.format(), Format::Format1 { .. }));
     assert_eq!(file.tracks().len(), 4);
     let tempo_track = &file.tracks()[0];
     assert_eq!(tempo_track.events()[0], (Tick::new(0), four_four()));
     assert_eq!(tempo_track.events()[1], (Tick::new(0), tempo_500000()));
-    assert_eq!(tempo_track.end(), Tick::new(384));
+    assert_eq!(tempo_track.end_of_track(), Tick::new(384));
     assert_eq!(encoded(&file), EXAMPLE_FORMAT_1);
 }
 
@@ -844,8 +844,8 @@ fn the_spec_time_signature_example_is_six_eight_with_36_clocks_a_click() {
         Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
             numerator: 6,
             denominator_power: 3,
-            clocks_per_click: 0x24,
-            thirty_seconds_per_quarter: 8,
+            midi_clocks_per_metronome_click: 0x24,
+            thirty_second_notes_per_midi_quarter_note: 8,
             extra: Box::default(),
         }))
     );
@@ -876,7 +876,7 @@ fn a_key_signature_is_seven_flats_to_seven_sharps_and_a_mode() {
             assert_eq!(
                 unspecified(&read, 0)[0].1,
                 Event::Meta(meta::Event::KeySignature(smf::meta::KeySignature {
-                    sharps,
+                    sharps_flats: sharps,
                     minor,
                     extra: Box::default(),
                 })),
@@ -945,7 +945,7 @@ fn text_bytes_with_the_high_bit_set_read_and_write_back_unchanged() {
     assert_eq!(
         unspecified(&read, 0)[0].1,
         Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-            kind: TextType::Text,
+            text_type: TextType::Text,
             bytes: Box::new([0xE9, b'a']),
         }))
     );

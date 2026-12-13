@@ -28,7 +28,7 @@ use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
-const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
+const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
 fn on(tick: u64, key: u8) -> (Tick, Event) {
     (
@@ -121,7 +121,7 @@ fn a_note_is_an_on_at_its_start_and_an_off_at_its_end() {
         Event::Midi { channel, message: tutti_midi1::channel_voice::Message::NoteOff { note, .. } }
             if *channel == ch && note.get() == 60
     ));
-    assert_eq!(track.end(), Tick::new(150));
+    assert_eq!(track.end_of_track(), Tick::new(150));
 }
 
 /// A note whose end is before its start is a note of no length, at the
@@ -137,7 +137,7 @@ fn a_note_ending_before_it_starts_has_no_length() {
     );
     let ticks: Vec<Tick> = track.events().iter().map(|(t, _)| *t).collect();
     assert_eq!(ticks, [Tick::new(100), Tick::new(100)]);
-    assert_eq!(track.end(), Tick::new(100));
+    assert_eq!(track.end_of_track(), Tick::new(100));
 }
 
 /// Notes added in any order, a chord and overlapping notes all leave the
@@ -170,7 +170,7 @@ fn notes_in_any_order_leave_the_events_in_tick_order() {
         ); // a chord with it
     let ticks: Vec<u64> = track.events().iter().map(|(t, _)| t.get()).collect();
     assert_eq!(ticks, [0, 0, 480, 480, 960, 960]);
-    assert_eq!(track.end(), Tick::new(960));
+    assert_eq!(track.end_of_track(), Tick::new(960));
     // And a file takes it as it is.
     crate::common::format0(SMF_DIVISION, track).unwrap();
 }
@@ -198,7 +198,7 @@ fn a_tempo_is_a_meta_event_at_its_tick() {
             ),
         ]
     );
-    assert_eq!(track.end(), Tick::new(960));
+    assert_eq!(track.end_of_track(), Tick::new(960));
 }
 
 /// `push` appends: an event before the last is refused with both ticks, and
@@ -223,7 +223,7 @@ fn push_refuses_an_event_before_the_last() {
         )
         .unwrap();
     assert_eq!(track.events().len(), 2);
-    assert_eq!(track.end(), Tick::new(10));
+    assert_eq!(track.end_of_track(), Tick::new(10));
     let err = track
         .clone()
         .push(
@@ -248,12 +248,12 @@ fn collecting_events_sorts_them_by_tick_keeping_ties_in_order() {
     let (a, b, c) = (on(480, 1), on(0, 2), on(480, 3));
     let track: Track = [a.clone(), b.clone(), c.clone()].into_iter().collect();
     assert_eq!(track.events(), [b.clone(), a.clone(), c.clone()]);
-    assert_eq!(track.end(), Tick::new(480));
+    assert_eq!(track.end_of_track(), Tick::new(480));
     // Extending an existing track merges into the same order.
     let mut more = Track::new().push(b.0, b.1.clone()).unwrap();
     more.extend([c.clone(), a.clone()]);
     assert_eq!(more.events(), [b, c, a]);
-    assert_eq!(more.end(), Tick::new(480));
+    assert_eq!(more.end_of_track(), Tick::new(480));
 }
 
 // ---- the timeline ----------------------------------------------------------
@@ -475,7 +475,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
         U7::new(100).unwrap(),
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
-    assert!(matches!(f.to_format(), Format::Format2 { .. }));
+    assert!(matches!(f.format(), Format::Format2 { .. }));
     let smf::header::Division::Metrical(ticks) = sequences(&f)[0].division() else {
         panic!("a metrical file");
     };
@@ -600,7 +600,7 @@ fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
             ),
         ]
     );
-    let file = crate::common::format0(smf::header::Division::per_quarter(480), track).unwrap();
+    let file = crate::common::format0(smf::header::Division::per_quarter_note(480), track).unwrap();
     assert_eq!(
         metrical(&file).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(60.0).unwrap()
@@ -613,27 +613,27 @@ fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
 #[test]
 fn a_files_format_rebuilds_the_file() {
     let built = [
-        common::format0(smf::header::Division::per_quarter(96), Track::new()).unwrap(),
+        common::format0(smf::header::Division::per_quarter_note(96), Track::new()).unwrap(),
         common::format1(
-            smf::header::Division::per_quarter(96),
+            smf::header::Division::per_quarter_note(96),
             vec![Track::new(), Track::new()],
         )
         .unwrap(),
         common::format2(
-            smf::header::Division::per_quarter(96),
+            smf::header::Division::per_quarter_note(96),
             vec![Track::new(), Track::new()],
         )
         .unwrap(),
         read_bytes(build_smf(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
     ];
     for file in built {
-        let rebuilt = Smf::new(file.division(), file.to_format()).unwrap();
+        let rebuilt = Smf::new(file.division(), file.format()).unwrap();
         assert_eq!(rebuilt, file);
         assert_eq!(encoded(&rebuilt), encoded(&file));
     }
     let undefined = read_bytes(build_smf(7, Division::Metrical(96), &[vec![]])).unwrap();
-    let Format::Format2 { undefined, .. } = undefined.to_format() else {
+    let Format::Format2 { unknown, .. } = undefined.format() else {
         panic!("a format word above 2 is read as format 2");
     };
-    assert_eq!(undefined.map(|word| word.get()), Some(7));
+    assert_eq!(unknown.map(|word| word.get()), Some(7));
 }

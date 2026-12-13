@@ -35,7 +35,7 @@ fn a_track_chunk_always_has_an_event() {
     bytes[18..22].copy_from_slice(&0u32.to_be_bytes());
     let read = read_bytes(&bytes).unwrap();
     assert!(unspecified(&read, 0).is_empty());
-    assert_eq!(read.tracks()[0].end(), Tick::new(0));
+    assert_eq!(read.tracks()[0].end_of_track(), Tick::new(0));
 }
 
 /// A System Exclusive message ends in `F7` however a device sent it: whole in an
@@ -118,7 +118,11 @@ fn a_late_opening_meta_is_dropped_and_listed() {
     );
     let t = &file.tracks()[0];
     assert_eq!(
-        (file.sequence_number(0), t.name(), file.copyright_notice()),
+        (
+            file.sequence_number(0),
+            t.track_name(),
+            file.copyright_notice()
+        ),
         (None, None, None)
     );
     assert_eq!(file.smpte_offset(0), None);
@@ -136,13 +140,13 @@ fn a_late_opening_meta_is_dropped_and_listed() {
             changed(
                 0,
                 5,
-                meta::Opening::TrackName(b"late".as_slice().into()),
+                meta::Opening::SequenceTrackName(b"late".as_slice().into()),
                 read::Placement::Late
             ),
             changed(
                 0,
                 480,
-                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                meta::Opening::CopyrightNotice(b"(C)".as_slice().into()),
                 read::Placement::Late
             ),
         ]
@@ -167,7 +171,7 @@ fn an_opening_meta_at_time_0_after_an_event_is_moved() {
     );
     let t = &moved.tracks()[0];
     assert_eq!(
-        (t.name(), moved.copyright_notice()),
+        (t.track_name(), moved.copyright_notice()),
         (Some("n"), Some(&b"(C)"[..]))
     );
     assert_eq!(unspecified(&moved, 0).len(), 1);
@@ -177,13 +181,13 @@ fn an_opening_meta_at_time_0_after_an_event_is_moved() {
             changed(
                 0,
                 0,
-                meta::Opening::TrackName(b"n".as_slice().into()),
+                meta::Opening::SequenceTrackName(b"n".as_slice().into()),
                 read::Placement::Moved
             ),
             changed(
                 0,
                 0,
-                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                meta::Opening::CopyrightNotice(b"(C)".as_slice().into()),
                 read::Placement::Moved
             ),
         ]
@@ -217,7 +221,11 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
     );
     let t = &file.tracks()[0];
     assert_eq!(
-        (file.sequence_number(0), t.name(), file.copyright_notice()),
+        (
+            file.sequence_number(0),
+            t.track_name(),
+            file.copyright_notice()
+        ),
         (Some(1), Some("a"), Some(&b"(C) 1"[..]))
     );
     assert_eq!(
@@ -232,13 +240,13 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
             changed(
                 0,
                 0,
-                meta::Opening::TrackName(b"b".as_slice().into()),
+                meta::Opening::SequenceTrackName(b"b".as_slice().into()),
                 read::Placement::Duplicate
             ),
             changed(
                 0,
                 0,
-                meta::Opening::Copyright(b"(C) 2".as_slice().into()),
+                meta::Opening::CopyrightNotice(b"(C) 2".as_slice().into()),
                 read::Placement::Duplicate
             ),
         ]
@@ -313,14 +321,14 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
     let length = u32::from_be_bytes(bytes[18..22].try_into().unwrap()) - 4;
     bytes[18..22].copy_from_slice(&length.to_be_bytes());
     let file = read_bytes(&bytes).unwrap();
-    assert_eq!(file.tracks()[0].end(), Tick::new(100));
+    assert_eq!(file.tracks()[0].end_of_track(), Tick::new(100));
     assert_eq!(unspecified(&file, 0).len(), 2);
     assert_eq!(
         placed(&file),
         [changed(
             0,
             100,
-            meta::Opening::TrackName(b"late".as_slice().into()),
+            meta::Opening::SequenceTrackName(b"late".as_slice().into()),
             read::Placement::Late
         )]
     );
@@ -332,10 +340,10 @@ fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() 
 fn a_sysex_payload_refuses_a_byte_of_128_or_more() {
     for byte in [0x80, 0xF0, 0xF7, 0xFF] {
         assert_eq!(sysex::Event::complete(&[1, byte]), None, "{byte:#x}");
-        assert_eq!(sysex::Event::start(&[byte]), None, "{byte:#x}");
+        assert_eq!(sysex::Event::first_packet(&[byte]), None, "{byte:#x}");
     }
     assert!(sysex::Event::complete(&[0, 0x7F]).is_some());
-    assert!(sysex::Event::start(&[]).is_some());
+    assert!(sysex::Event::first_packet(&[]).is_some());
 }
 
 /// An `F0` event with a byte of 128 or more is no SysEx message: it is read as
@@ -386,7 +394,7 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
             [changed(
                 1,
                 0,
-                meta::Opening::Copyright(b"(C)".as_slice().into()),
+                meta::Opening::CopyrightNotice(b"(C)".as_slice().into()),
                 read::Placement::NotInFirstTrack
             )]
         );

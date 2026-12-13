@@ -9,7 +9,7 @@ fn the_default_set_tempo_is_500_000_micros_per_quarter() {
     assert_eq!(
         default_tempo(),
         meta::Event::SetTempo(crate::smf::meta::SetTempo {
-            micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+            microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
             extra: Box::default(),
         })
     );

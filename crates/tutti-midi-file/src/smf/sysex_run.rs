@@ -33,7 +33,7 @@ impl From<&Event> for RunPart {
     fn from(event: &Event) -> Self {
         match event {
             Event::SysEx(sysex::Event::Complete(_)) => Self::Whole,
-            Event::SysEx(sysex::Event::Start(_)) => Self::Start,
+            Event::SysEx(sysex::Event::FirstPacket(_)) => Self::Start,
             Event::SysEx(sysex::Event::Escape(data)) => Self::Escape {
                 ends: data.last() == Some(&ESCAPE_STATUS),
             },

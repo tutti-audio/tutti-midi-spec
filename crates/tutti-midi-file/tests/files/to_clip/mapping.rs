@@ -11,7 +11,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
         (
             0,
             meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::default(),
             })),
         ),
@@ -29,7 +29,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let slow = format0(vec![(
         0,
         meta(meta::Event::SetTempo(smf::meta::SetTempo {
-            micros_per_quarter: MicrosecondsPerQuarterNote::new(0xFF_FFFF).unwrap(),
+            microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(0xFF_FFFF).unwrap(),
             extra: Box::default(),
         })),
     )]);
@@ -52,7 +52,7 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
         (
             0,
             meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::default(),
             })),
         ),
@@ -61,8 +61,8 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
             meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
-                clocks_per_click: 36,
-                thirty_seconds_per_quarter: 8,
+                midi_clocks_per_metronome_click: 36,
+                thirty_second_notes_per_midi_quarter_note: 8,
                 extra: Box::default(),
             })),
         ),
@@ -102,7 +102,7 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
         let smf = format0(vec![(
             0,
             meta(meta::Event::KeySignature(smf::meta::KeySignature {
-                sharps,
+                sharps_flats: sharps,
                 minor,
                 extra: Box::default(),
             })),
@@ -190,7 +190,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
         (
             0,
             meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::default(),
             })),
         ),
@@ -274,17 +274,17 @@ fn a_sysex_that_is_not_one_complete_message_is_reported() {
             (
                 0,
                 smf::to_clip::Part::Event(divided),
-                to_clip::Reason::SysexNotComplete
+                to_clip::Reason::SysExNotComplete
             ),
             (
                 1,
                 smf::to_clip::Part::Event(rest),
-                to_clip::Reason::NoSuccessor
+                to_clip::Reason::NoReplacement
             ),
             (
                 2,
                 smf::to_clip::Part::Event(eight_bit),
-                to_clip::Reason::NoSuccessor
+                to_clip::Reason::NoReplacement
             ),
         ]
     );
@@ -338,15 +338,16 @@ fn the_first_tempo_and_signature_lead_the_clip() {
                     meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
                         numerator: 3,
                         denominator_power: 2,
-                        clocks_per_click: 24,
-                        thirty_seconds_per_quarter: 8,
+                        midi_clocks_per_metronome_click: 24,
+                        thirty_second_notes_per_midi_quarter_note: 8,
                         extra: Box::default(),
                     })),
                 ),
                 (
                     0,
                     meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                        micros_per_quarter: MicrosecondsPerQuarterNote::new(1_000_000).unwrap(),
+                        microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(1_000_000)
+                            .unwrap(),
                         extra: Box::default(),
                     })),
                 ),
@@ -377,7 +378,7 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
         (
             960,
             meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::new(250_000).unwrap(),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(250_000).unwrap(),
                 extra: Box::default(),
             })),
         ),
@@ -414,7 +415,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
     let smf = format0(vec![(
         0,
         meta(meta::Event::SetTempo(smf::meta::SetTempo {
-            micros_per_quarter: MicrosecondsPerQuarterNote::new(1_000_000).unwrap(),
+            microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(1_000_000).unwrap(),
             extra: Box::default(),
         })),
     )]);
@@ -432,21 +433,21 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
 #[test]
 fn the_division_and_the_end_carry_over() {
     let smf = crate::common::format1(
-        smf::header::Division::per_quarter(96),
+        smf::header::Division::per_quarter_note(96),
         vec![
             Track::new()
                 .push(Tick::new(10), note(0, 60))
                 .unwrap()
-                .with_end(Tick::new(400)),
+                .end_of_track_at_least(Tick::new(400)),
             Track::new()
                 .push(Tick::new(10), note(1, 60))
                 .unwrap()
-                .with_end(Tick::new(250)),
+                .end_of_track_at_least(Tick::new(250)),
         ],
     )
     .unwrap();
     let clip = smf.to_clip().unwrap().clip;
     assert_eq!(clip.dctpq().get(), 96);
     assert_eq!(clip.end_of_clip(), Tick::new(400));
-    assert!(clip.header().messages().is_empty());
+    assert!(clip.configuration_header().messages().is_empty());
 }

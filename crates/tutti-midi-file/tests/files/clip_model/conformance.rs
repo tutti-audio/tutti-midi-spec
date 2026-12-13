@@ -29,16 +29,22 @@ fn the_dctpq_has_a_zero_delta_clockstamp_before_it() {
         parts
     };
     assert!(read_clip(clip(&with(&[dcs(0)]))).is_ok());
-    assert_eq!(clip_error(&with(&[])), (0, clip::ParseError::DctpqDelta));
+    assert_eq!(
+        clip_error(&with(&[])),
+        (0, clip::ParseError::DctpqDeltaClockstamp)
+    );
     assert_eq!(
         clip_error(&with(&[dcs(5)])),
-        (0, clip::ParseError::DctpqDelta)
+        (0, clip::ParseError::DctpqDeltaClockstamp)
     );
     // It follows the Set Profile On messages, and its DCS is the one after them.
     assert!(read_clip(clip(&with(&then(&[&set_profile_on(), &[dcs(0)]])))).is_ok());
     assert_eq!(
         clip_error(&with(&then(&[&set_profile_on(), &[dcs(2)]]))),
-        (set_profile_on().len(), clip::ParseError::DctpqDelta)
+        (
+            set_profile_on().len(),
+            clip::ParseError::DctpqDeltaClockstamp
+        )
     );
 }
 
@@ -56,14 +62,14 @@ fn a_set_profile_on_has_no_delta_clockstamp_before_it() {
     assert!(read_clip(clip(&with(&set_profile_on()))).is_ok());
     assert_eq!(
         clip_error(&with(&then(&[&[dcs(0)], &set_profile_on()]))),
-        (1, clip::ParseError::ProfileOnDelta)
+        (1, clip::ParseError::SetProfileOnDeltaClockstamp)
     );
     // Nor before a later packet of one message.
     let parts = set_profile_on();
     let cut = then(&[&parts[..1], &[dcs(0)], &parts[1..]]);
     assert_eq!(
         clip_error(&with(&cut)),
-        (0, clip::ParseError::ProfileOnDelta)
+        (0, clip::ParseError::SetProfileOnDeltaClockstamp)
     );
 }
 
@@ -79,7 +85,10 @@ fn the_header_time_signature_is_at_delta_zero() {
     ] {
         assert_eq!(
             clip_error(&with_header(&header)),
-            (packet, clip::ParseError::MisplacedHeaderTimeSignature),
+            (
+                packet,
+                clip::ParseError::MisplacedConfigurationHeaderSetTimeSignature
+            ),
             "{header:?}"
         );
     }
@@ -124,7 +133,7 @@ fn property_exchange_is_refused_everywhere() {
                     ConfigurationHeader::new(),
                     sequence(vec![(0, pe)])
                 ),
-                Err(clip::BuildError::Format(clip::ParseError::PropertyExchange)),
+                Err(clip::BuildError::Parse(clip::ParseError::PropertyExchange)),
                 "{sub_id2:#x}"
             );
         }
@@ -164,7 +173,7 @@ fn the_header_keeps_its_duration() {
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
-    let header = file.header();
+    let header = file.configuration_header();
     assert_eq!(header.messages().len(), 1);
     assert_eq!(header.messages()[0].0, Tick::new(4));
     assert_eq!(header.start_of_clip(), Tick::new(30));
@@ -177,11 +186,11 @@ fn the_header_keeps_its_duration() {
     // A header with no message has its duration too.
     let empty = [dcs(0), dctpq(TPQ), dcs(12), start(), dcs(0), end()];
     let file = read_clip(clip(&empty)).unwrap();
-    assert_eq!(file.header().start_of_clip(), Tick::new(12));
+    assert_eq!(file.configuration_header().start_of_clip(), Tick::new(12));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
     // None, as in `valid`, is zero.
     let file = read_clip(clip(&valid())).unwrap();
-    assert_eq!(file.header().start_of_clip(), Tick::new(0));
+    assert_eq!(file.configuration_header().start_of_clip(), Tick::new(0));
 }
 
 fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
@@ -244,7 +253,7 @@ fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
         let bytes = Clip::new(
             DIVISION,
             ConfigurationHeader::new(),
-            events.iter().copied().collect::<clip::Sequence>(),
+            events.iter().copied().collect::<clip::SequenceData>(),
         )
         .unwrap();
         let bytes = encoded_clip(&bytes);
@@ -261,7 +270,7 @@ fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
         );
         // Either way it reads back as the same events at the same ticks.
         let back = read_clip(&bytes).unwrap();
-        assert_eq!(back.sequence().events(), events, "{kind:?}");
+        assert_eq!(back.sequence_data().events(), events, "{kind:?}");
     }
     // Two separate Lyric messages at one tick are two messages: each its own DCS.
     let mut two = text_packets(lyrics, "one");
@@ -269,14 +278,14 @@ fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
     let bytes = Clip::new(
         DIVISION,
         ConfigurationHeader::new(),
-        two.iter().copied().collect::<clip::Sequence>(),
+        two.iter().copied().collect::<clip::SequenceData>(),
     )
     .unwrap();
     let bytes = encoded_clip(&bytes);
     let written = packets_of(&bytes);
     let first = written.iter().position(|&u| u == two[0].1).unwrap();
     assert!(is_dcs(written[first + 1]));
-    assert_eq!(read_clip(&bytes).unwrap().sequence().events(), two);
+    assert_eq!(read_clip(&bytes).unwrap().sequence_data().events(), two);
 }
 
 /// A Set Profile On message is complete before the DCTPQ: a Start with no End,
@@ -286,7 +295,10 @@ fn an_unfinished_set_profile_on_is_refused() {
     let start_only = sysex7(tutti_ump::Form::Start, &[0x7E, 0x7F, 0x0D, 0x22, 1, 2]);
     let mut parts = vec![start_only];
     parts.extend(with_header(&[]));
-    assert_eq!(clip_error(&parts), (0, clip::ParseError::ProfileOnDelta));
+    assert_eq!(
+        clip_error(&parts),
+        (0, clip::ParseError::SetProfileOnDeltaClockstamp)
+    );
 }
 
 /// Section 7.3: nothing follows End of Clip, not even half a packet.
@@ -301,7 +313,7 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
         // The first word of the Note On, after the clip's words.
         Err(clip::ReadError::Parse {
             word,
-            error: clip::ParseError::TrailingData,
+            error: clip::ParseError::DataAfterEndOfClip,
         }) if word == (clip(&valid()).len() - 8) / 4
     ));
 }
@@ -365,7 +377,7 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
     parts.extend(at_zero);
     parts.extend([dcs(u32::from(TPQ)), off(64), dcs(0), end()]);
     let file = read_clip(clip(&parts)).unwrap();
-    let events = &file.sequence().events();
+    let events = &file.sequence_data().events();
     assert_eq!(events.len(), 5);
     let ticks: Vec<Tick> = events.iter().map(|e| e.0).collect();
     assert_eq!(
@@ -382,7 +394,7 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
         assert_eq!(event.1, want);
     }
     let back = read_clip(encoded_clip(&file)).unwrap();
-    assert_eq!(back.sequence().events(), *events);
+    assert_eq!(back.sequence_data().events(), *events);
 }
 
 /// M2-104 section 7.5.2: within a Group, between the Start and the End of a
@@ -417,13 +429,13 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             ConfigurationHeader::new(),
             events
                 .into_iter()
-                .collect::<clip::Sequence>()
-                .with_end_of_clip(Tick::new(100)),
+                .collect::<clip::SequenceData>()
+                .end_of_clip_at_least(Tick::new(100)),
         )
     };
     let interrupted = |events| match build(events) {
         Err(clip::BuildError::TextInterrupted {
-            part: clip::Part::Sequence,
+            part: clip::Part::SequenceData,
             at,
         }) => Some(at),
         Ok(_) => None,

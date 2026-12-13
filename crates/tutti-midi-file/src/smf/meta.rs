@@ -6,11 +6,11 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Bpm;
 
-pub use super::lead::Opening;
 pub use super::meta_kind::{
     Malformed, MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, Type,
 };
 pub use super::meter::InvalidTimeSignature;
+pub use super::opening::Opening;
 #[cfg(doc)]
 use super::track::Track;
 
@@ -54,7 +54,7 @@ pub enum TextType {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TextEvent {
     /// The kind of text.
-    pub kind: TextType,
+    pub text_type: TextType,
     /// The text, as the file stores it.
     pub bytes: Box<[u8]>,
 }
@@ -67,7 +67,7 @@ pub struct TextEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetTempo {
     /// Microseconds per quarter note.
-    pub micros_per_quarter: MicrosecondsPerQuarterNote,
+    pub microseconds_per_quarter_note: MicrosecondsPerQuarterNote,
     /// Bytes after the three this crate interprets. SMF 1.0 section 3.3 says
     /// programs ignore them; they are kept so the file writes back unchanged.
     pub extra: Box<[u8]>,
@@ -82,10 +82,10 @@ pub struct TimeSignature {
     /// eighth note).
     pub denominator_power: u8,
     /// The number of MIDI clocks in a metronome click.
-    pub clocks_per_click: u8,
+    pub midi_clocks_per_metronome_click: u8,
     /// The number of notated 32nd notes in a MIDI quarter note (24 MIDI
     /// clocks), usually 8.
-    pub thirty_seconds_per_quarter: u8,
+    pub thirty_second_notes_per_midi_quarter_note: u8,
     /// Bytes after the four this crate interprets, as `extra` of [`SetTempo`].
     /// A longer Time Signature occurs: compound signatures extend the event at
     /// its end (`FF 58 06 ...`, SMF 1.0 section 3.3).
@@ -98,7 +98,7 @@ pub struct KeySignature {
     /// The number of sharps (positive) or flats (negative). The valid range is
     /// -7 to 7, but any value read from a file is kept so it writes back
     /// unchanged.
-    pub sharps: i8,
+    pub sharps_flats: i8,
     /// Whether the key is minor.
     pub minor: bool,
     /// Bytes after the two this crate interprets, as `extra` of [`SetTempo`].
@@ -133,7 +133,7 @@ pub struct SequencerSpecific {
 pub struct Unknown {
     /// The type byte. It is never one that has a named variant, so a write
     /// and a read give the same event.
-    pub kind: Type,
+    pub event_type: Type,
     /// The data, without its length.
     pub data: Box<[u8]>,
 }
@@ -141,7 +141,7 @@ pub struct Unknown {
 /// A meta event: information in a track that is not a MIDI message, such as
 /// tempo, time signature or text (SMF 1.0 section 3.3).
 ///
-/// The End of Track event is the track's [`end`](Track::end), and the events
+/// The End of Track event is the track's [`end_of_track`](Track::end_of_track), and the events
 /// that must open a track (Sequence Number, copyright notice, Track Name, SMPTE
 /// Offset) are fields of the track and file ([`Opening`]), so they are not `Event`
 /// values. Text is kept as bytes because the specification names no encoding.
@@ -161,7 +161,7 @@ pub enum Event {
     /// Sequencer-Specific (`7F`).
     SequencerSpecific(SequencerSpecific),
     /// A meta event of any other type.
-    Other(Unknown),
+    Unknown(Unknown),
     /// A meta event of a typed kind whose data the kind does not define, kept
     /// as the file has it ([`Malformed`]).
     Malformed(Malformed),
@@ -191,12 +191,12 @@ impl Event {
         // `as` saturates, and a value past the field fails `new` below.
         let micros = MicrosecondsPerQuarterNote::new(micros as u32).filter(|m| m.get() != 0)?;
         Some(Self::SetTempo(SetTempo {
-            micros_per_quarter: micros,
+            microseconds_per_quarter_note: micros,
             extra: Box::default(),
         }))
     }
 
-    /// Creates a text event of `kind` holding `text` as UTF-8.
+    /// Creates a text event of `text_type` holding `text` as UTF-8.
     ///
     /// # Examples
     ///
@@ -207,9 +207,9 @@ impl Event {
     /// let _marker = meta::Event::text(TextType::Marker, "Chorus");
     /// ```
     #[must_use]
-    pub fn text(kind: TextType, text: &str) -> Self {
+    pub fn text(text_type: TextType, text: &str) -> Self {
         Self::Text(TextEvent {
-            kind,
+            text_type,
             bytes: text.as_bytes().into(),
         })
     }
@@ -244,10 +244,10 @@ impl Event {
     /// use tutti_midi_file::smf::meta;
     /// use tutti_midi1::MidiChannel;
     ///
-    /// let _prefix = meta::Event::channel_prefix(MidiChannel::MIN);
+    /// let _prefix = meta::Event::midi_channel_prefix(MidiChannel::MIN);
     /// ```
     #[must_use]
-    pub fn channel_prefix(channel: MidiChannel) -> Self {
+    pub fn midi_channel_prefix(channel: MidiChannel) -> Self {
         Self::MidiChannelPrefix(MidiChannelPrefix {
             channel,
             extra: Box::default(),

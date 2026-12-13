@@ -7,8 +7,8 @@ use tutti_ump::flex;
 #[test]
 fn what_has_no_successor_is_reported_with_its_tick() {
     let other = |kind: u8| {
-        meta(meta::Event::Other(smf::meta::Unknown {
-            kind: meta::Type::new(kind).unwrap(),
+        meta(meta::Event::Unknown(smf::meta::Unknown {
+            event_type: meta::Type::new(kind).unwrap(),
             data: vec![1, 2].into(),
         }))
     };
@@ -21,14 +21,16 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     let whole_note = meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 0,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     }));
     let events = vec![
         (
             0,
-            meta(meta::Event::channel_prefix(MidiChannel::new(3).unwrap())),
+            meta(meta::Event::midi_channel_prefix(
+                MidiChannel::new(3).unwrap(),
+            )),
         ),
         (5, other(0x21)), // port prefix
         (7, text(TextType::Marker, "A")),
@@ -53,15 +55,15 @@ fn what_has_no_successor_is_reported_with_its_tick() {
             meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
                 numerator: 0,
                 denominator_power: 2,
-                clocks_per_click: 24,
-                thirty_seconds_per_quarter: 8,
+                midi_clocks_per_metronome_click: 24,
+                thirty_second_notes_per_midi_quarter_note: 8,
                 extra: Box::default(),
             })),
         ),
         (
             14,
             meta(meta::Event::KeySignature(smf::meta::KeySignature {
-                sharps: 8,
+                sharps_flats: 8,
                 minor: false,
                 extra: Box::default(),
             })),
@@ -85,32 +87,32 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     assert_eq!(
         reasons,
         [
-            (0, NoSuccessor),
-            (0, SuccessorUndefined),
-            (0, ReplacedByAddressing),
-            (5, ReplacedByAddressing),
-            (7, NoSuccessor),
-            (7, NoSuccessor),
-            (8, NoSuccessor),
-            (8, NoSuccessor),
-            (9, NoSuccessor),
-            (10, NoSuccessor),
-            (11, NoSuccessor),
-            (12, NoSuccessor),
+            (0, NoReplacement),
+            (0, ReplacementUndefined),
+            (0, Addressing),
+            (5, Addressing),
+            (7, NoReplacement),
+            (7, NoReplacement),
+            (8, NoReplacement),
+            (8, NoReplacement),
+            (9, NoReplacement),
+            (10, NoReplacement),
+            (11, NoReplacement),
+            (12, NoReplacement),
             (13, WholeNoteDenominator),
             (13, ZeroNumerator),
             (14, KeySignatureOutOfRange),
-            (15, NoSuccessor),
+            (15, NoReplacement),
         ]
     );
     // The report holds the event itself.
     assert_eq!(
         converted.dropped[0].part,
-        smf::to_clip::Part::Lead(meta::Opening::SequenceNumber(1))
+        smf::to_clip::Part::Opening(meta::Opening::SequenceNumber(1))
     );
     assert_eq!(
         converted.dropped[1].part,
-        smf::to_clip::Part::Lead(meta::Opening::SmpteOffset(offset))
+        smf::to_clip::Part::Opening(meta::Opening::SmpteOffset(offset))
     );
     assert_eq!(
         converted.dropped[11].part,
@@ -191,9 +193,9 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
     assert_eq!(
         order,
         [
-            (0, to_clip::Reason::NoSuccessor),
+            (0, to_clip::Reason::NoReplacement),
             (1, to_clip::Reason::TrackName),
-            (1, to_clip::Reason::NoSuccessor),
+            (1, to_clip::Reason::NoReplacement),
         ]
     );
 }
@@ -203,7 +205,7 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
     let latin1 = Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-        kind: TextType::Lyric,
+        text_type: TextType::Lyric,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
     }));
     let smf = format0_lead(
@@ -307,7 +309,8 @@ fn the_clip_round_trips_through_its_bytes() {
                 (
                     0,
                     meta(meta::Event::SetTempo(smf::meta::SetTempo {
-                        micros_per_quarter: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
+                        microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000)
+                            .unwrap(),
                         extra: Box::default(),
                     })),
                 ),
@@ -323,7 +326,7 @@ fn the_clip_round_trips_through_its_bytes() {
                 (
                     0,
                     meta(meta::Event::KeySignature(smf::meta::KeySignature {
-                        sharps: -3,
+                        sharps_flats: -3,
                         minor: true,
                         extra: Box::default(),
                     })),

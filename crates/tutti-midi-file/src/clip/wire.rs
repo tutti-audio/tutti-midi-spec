@@ -95,28 +95,28 @@ pub(crate) struct ParsedClip {
 ///
 /// The structure rules are one variant each: [`DctpqNotFirst`](Self::DctpqNotFirst)
 /// and [`DuplicateDctpq`](Self::DuplicateDctpq) (section 6),
-/// [`DuplicateHeaderTempo`](Self::DuplicateHeaderTempo),
-/// [`MisplacedHeaderTempo`](Self::MisplacedHeaderTempo),
-/// [`DuplicateHeaderTimeSignature`](Self::DuplicateHeaderTimeSignature) and
-/// [`MisplacedHeaderTimeSignature`](Self::MisplacedHeaderTimeSignature)
-/// (sections 6.1 to 6.1.2), [`DctpqDelta`](Self::DctpqDelta) and
-/// [`ProfileOnDelta`](Self::ProfileOnDelta) (sections 3.2.1 and 6),
+/// [`DuplicateConfigurationHeaderSetTempo`](Self::DuplicateConfigurationHeaderSetTempo),
+/// [`MisplacedConfigurationHeaderSetTempo`](Self::MisplacedConfigurationHeaderSetTempo),
+/// [`DuplicateConfigurationHeaderSetTimeSignature`](Self::DuplicateConfigurationHeaderSetTimeSignature) and
+/// [`MisplacedConfigurationHeaderSetTimeSignature`](Self::MisplacedConfigurationHeaderSetTimeSignature)
+/// (sections 6.1 to 6.1.2), [`DctpqDeltaClockstamp`](Self::DctpqDeltaClockstamp) and
+/// [`SetProfileOnDeltaClockstamp`](Self::SetProfileOnDeltaClockstamp) (sections 3.2.1 and 6),
 /// [`PropertyExchange`](Self::PropertyExchange) (sections 6.4 and 7.2),
-/// [`ProfileOn`](Self::ProfileOn) (section 6.2),
+/// [`SetProfileOn`](Self::SetProfileOn) (section 6.2),
 /// [`DuplicateStartOfClip`](Self::DuplicateStartOfClip) (section 7) and
-/// [`TrailingData`](Self::TrailingData) (section 7.3).
+/// [`DataAfterEndOfClip`](Self::DataAfterEndOfClip) (section 7.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {
     /// Fewer than 8 bytes, or the leading 8 bytes are not `SMF2CLIP`.
     #[error("the file does not begin with the SMF2CLIP magic")]
-    BadMagic,
+    FileHeader,
     /// The body length is not a whole number of 32-bit UMP words.
     #[error("the clip body is not a whole number of 32-bit words")]
     Unaligned,
     /// A packet claims more words than remain in the stream.
     #[error("a message runs past the end of the clip file")]
-    MessageCutOff,
+    MessageTruncated,
     /// No DCTPQ (tick-unit declaration) in the file.
     #[error("the clip file declares no DCTPQ")]
     MissingDctpq,
@@ -136,15 +136,15 @@ pub enum ParseError {
     /// The DCTPQ has a Delta Clockstamp that is not 0, or has none (M2-116
     /// sections 3.2.1 and 6 require a clockstamp of 0 before it).
     #[error("the clip file's DCTPQ has no Delta Clockstamp of 0 before it")]
-    DctpqDelta,
+    DctpqDeltaClockstamp,
     /// A Set Profile On message has a Delta Clockstamp before it. Section 6:
     /// a Set Profile On has none.
     #[error("the clip header's Set Profile On has a Delta Clockstamp before it")]
-    ProfileOnDelta,
+    SetProfileOnDeltaClockstamp,
     /// A Set Profile On message of the header that is not one: the MIDI-CI
     /// message of M2-101 section 7.8 is what section 6.2 puts there.
     #[error("the clip header's Set Profile On is malformed")]
-    ProfileOn(#[source] SetProfileOnError),
+    SetProfileOn(#[source] SetProfileOnError),
     /// A MIDI-CI Property Exchange message (Universal System Exclusive `7E`,
     /// sub-ID#1 `0D`, sub-ID#2 `30` to `3F`). Section 6.4: Property Data for PE
     /// Resources is not included in a Clip File; section 7.2: the
@@ -164,21 +164,21 @@ pub enum ParseError {
     /// A second Set Tempo in the header. Section 6.1: the header holds at
     /// most one.
     #[error("the clip header has more than one Set Tempo")]
-    DuplicateHeaderTempo,
+    DuplicateConfigurationHeaderSetTempo,
     /// A second Set Time Signature in the header. Section 6.1.2: at most one.
     #[error("the clip header has more than one Set Time Signature")]
-    DuplicateHeaderTimeSignature,
+    DuplicateConfigurationHeaderSetTimeSignature,
     /// The header's Set Tempo is not the first message after the DCTPQ, or its
     /// Delta Clockstamp is not 0. Section 6.1.1: it is first, with a DCS
     /// of 0 or sharing the DCTPQ's.
     #[error("the clip header's Set Tempo does not follow the DCTPQ at delta 0")]
-    MisplacedHeaderTempo,
+    MisplacedConfigurationHeaderSetTempo,
     /// The header's Set Time Signature does not immediately follow the Set
     /// Tempo (or the DCTPQ, in a header with no Set Tempo), or its Delta
     /// Clockstamp is not 0. Section 6.1.2: it uses the Delta Clockstamp
     /// that precedes the DCTPQ or has a preceding one of 0 ticks.
     #[error("the clip header's Set Time Signature does not follow the Set Tempo at delta 0")]
-    MisplacedHeaderTimeSignature,
+    MisplacedConfigurationHeaderSetTimeSignature,
     /// No End of Clip message. Section 7: the sequence data
     /// has one End of Clip message, last.
     #[error("the clip file has no End of Clip message")]
@@ -188,7 +188,7 @@ pub enum ParseError {
     /// There is no multi-clip clip file: that is what the MIDI Container File
     /// is for.
     #[error("the clip file has data after its End of Clip message")]
-    TrailingData,
+    DataAfterEndOfClip,
 }
 
 /// Whether `message` starts a MIDI-CI Property Exchange message: a System
@@ -256,9 +256,9 @@ pub(crate) fn write(
     // A DCS field is only 20 bits, so a delta beyond `DCS_MAX` is expressed as
     // DCS and NOOP restarts (M2-116 section 3.2.2): see `push_delta`.
     let mut previous: Option<Ump> = None;
-    let mut lead = Lead::Tempo;
+    let mut opening = Lead::Tempo;
     for (delta, tick, &ump) in sequence.deltas() {
-        let rides = lead.rides_start(tick, ump);
+        let rides = opening.rides_start(tick, ump);
         let shares = delta == 0 && (rides || previous.is_some_and(|p| continues_text(p, ump)));
         if shares {
             push_words(&mut out.bytes, ump.words());

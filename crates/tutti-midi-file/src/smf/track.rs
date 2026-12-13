@@ -74,7 +74,7 @@ pub(crate) fn channel_packet(
 /// the track has an end position never before its last event. Build one with
 /// [`Track::new`] and [`note`](Self::note), [`meta`](Self::meta),
 /// [`push`](Self::push), [`named`](Self::named) and
-/// [`with_end`](Self::with_end). A track holds its name but not the other
+/// [`end_of_track_at_least`](Self::end_of_track_at_least). A track holds its name but not the other
 /// metadata that opens a track (Sequence Number, SMPTE Offset, copyright
 /// notice); those belong to the file and are set with [`FirstTrack`] or
 /// [`Pattern`]. The writer puts the metadata ahead of every other event at tick
@@ -106,7 +106,7 @@ impl Track {
     ///     .meta(Tick::new(0), meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap())
     ///     .note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
     ///     .note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
-    /// assert_eq!(track.end(), Tick::new(960));
+    /// assert_eq!(track.end_of_track(), Tick::new(960));
     /// assert_eq!(track.events().len(), 5);
     /// ```
     #[must_use]
@@ -132,7 +132,7 @@ impl Track {
 
     /// Where the track ends: an SMF's End of Track. Not before the last event.
     #[must_use]
-    pub fn end(&self) -> Tick {
+    pub fn end_of_track(&self) -> Tick {
         self.run.end()
     }
 
@@ -248,12 +248,12 @@ impl Track {
     /// use tutti_midi_file::Tick;
     /// use tutti_midi_file::smf::track::Track;
     ///
-    /// let track = Track::new().with_end(Tick::new(1_920));
-    /// assert_eq!(track.end(), Tick::new(1_920));
-    /// assert_eq!(track.with_end(Tick::new(0)).end(), Tick::new(1_920));
+    /// let track = Track::new().end_of_track_at_least(Tick::new(1_920));
+    /// assert_eq!(track.end_of_track(), Tick::new(1_920));
+    /// assert_eq!(track.end_of_track_at_least(Tick::new(0)).end_of_track(), Tick::new(1_920));
     /// ```
     #[must_use]
-    pub fn with_end(mut self, end: Tick) -> Self {
+    pub fn end_of_track_at_least(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -268,7 +268,7 @@ impl Track {
     /// use tutti_midi_file::smf::track::Track;
     ///
     /// let track = Track::new().named("Lead");
-    /// assert_eq!(track.name(), Some("Lead"));
+    /// assert_eq!(track.track_name(), Some("Lead"));
     /// ```
     #[must_use]
     pub fn named(mut self, name: &str) -> Self {
@@ -278,7 +278,7 @@ impl Track {
 
     /// Returns the name as bytes in the file's own encoding, or `None`.
     #[must_use]
-    pub fn name_bytes(&self) -> Option<&[u8]> {
+    pub fn track_name_bytes(&self) -> Option<&[u8]> {
         self.name.as_deref()
     }
 
@@ -300,7 +300,7 @@ impl Track {
     ///
     /// let track = Track::new()
     ///     .meta(Tick::new(0), meta::Event::text(TextType::Text, "before"))
-    ///     .meta(Tick::new(0), meta::Event::channel_prefix(MidiChannel::MIN))
+    ///     .meta(Tick::new(0), meta::Event::midi_channel_prefix(MidiChannel::MIN))
     ///     .meta(Tick::new(0), meta::Event::text(TextType::Text, "after"));
     /// let channels: Vec<_> = track.events_with_channel().map(|(_, _, channel)| channel).collect();
     /// // No prefix yet, the prefix itself, then the channel it names.
@@ -366,10 +366,10 @@ impl Track {
         )
     }
 
-    /// Returns the name if it is valid UTF-8; [`name_bytes`](Self::name_bytes)
+    /// Returns the name if it is valid UTF-8; [`track_name_bytes`](Self::track_name_bytes)
     /// gives the raw bytes.
     #[must_use]
-    pub fn name(&self) -> Option<&str> {
+    pub fn track_name(&self) -> Option<&str> {
         std::str::from_utf8(self.name.as_deref()?).ok()
     }
 

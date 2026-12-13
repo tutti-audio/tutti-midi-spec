@@ -20,7 +20,7 @@ use crate::Smf;
 /// use tutti_midi_file::smf::track::Track;
 ///
 /// let file = Smf::new(
-///     Division::per_quarter(480),
+///     Division::per_quarter_note(480),
 ///     Format::Format0(FirstTrack::new(Track::new())),
 /// )?;
 /// match MidiFile::from_bytes(&file.to_bytes())? {

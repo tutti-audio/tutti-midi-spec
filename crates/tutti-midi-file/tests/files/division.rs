@@ -61,7 +61,7 @@ fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
         assert_eq!(division_bytes(&bytes), word);
         let file = read(&bytes);
         let division = smf::header::Division::Smpte {
-            fps,
+            frames_per_second: fps,
             ticks_per_frame: TicksPerFrame::new(ticks_per_frame).unwrap(),
         };
         assert_eq!(file.division(), division, "{word:02X?}");
@@ -78,7 +78,10 @@ fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
 fn a_division_word_with_its_top_bit_clear_is_ticks_per_quarter() {
     for tpq in [1u16, 96, 480, 0x7FFF] {
         let file = read(&one_note(Division::Metrical(tpq)));
-        assert_eq!(file.division(), smf::header::Division::per_quarter(tpq));
+        assert_eq!(
+            file.division(),
+            smf::header::Division::per_quarter_note(tpq)
+        );
         assert_eq!(division_bytes(&encoded(&file)), tpq.to_be_bytes());
     }
 }
@@ -206,26 +209,29 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
     assert_eq!(
         smpte.division(),
         smf::header::Division::Smpte {
-            fps: FrameRate::Fps25,
+            frames_per_second: FrameRate::Fps25,
             ticks_per_frame: TicksPerFrame::new(40).unwrap()
         }
     );
-    assert_eq!(smpte.clock().seconds_at(smpte.end()), Seconds::new(2.5));
+    assert_eq!(
+        smpte.clock().seconds_at(smpte.end_of_track()),
+        Seconds::new(2.5)
+    );
     // A quarter-note grid does not exist: the clock holds the rate and ticks
     // per frame and no tempo map, and there is no clip.
     let Clock::Smpte(clock) = smpte.clock() else {
         panic!("an SMPTE clock");
     };
-    assert_eq!(clock.fps(), SmpteFrameRate::Fps25);
+    assert_eq!(clock.frames_per_second(), SmpteFrameRate::Fps25);
     assert_eq!(clock.ticks_per_frame(), TicksPerFrame::new(40).unwrap());
     assert_eq!(file.to_clip().map(drop), Err(to_clip::Error::Smpte));
     // The Set Tempo is still an event and is written back.
     assert!(matches!(
         file.tracks()[0].events()[0].1,
         Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo {
-            micros_per_quarter,
+            microseconds_per_quarter_note,
             ..
-        })) if micros_per_quarter == MicrosecondsPerQuarterNote::new(1_000_000).unwrap()
+        })) if microseconds_per_quarter_note == MicrosecondsPerQuarterNote::new(1_000_000).unwrap()
     ));
     assert_eq!(encoded(&file), bytes);
 }
@@ -251,7 +257,7 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
     let smpte = sequences(&file);
     assert!(smpte.iter().all(|s| s.division()
         == smf::header::Division::Smpte {
-            fps: FrameRate::Fps25,
+            frames_per_second: FrameRate::Fps25,
             ticks_per_frame: TicksPerFrame::new(40).unwrap()
         }));
     let at: Vec<Vec<Seconds>> = smpte
@@ -293,8 +299,8 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
     assert_eq!(&bytes[8..10], [0x00, 0x03]);
     let file = read(&bytes);
     assert!(matches!(
-        file.to_format(),
-        Format::Format2 { undefined, .. } if undefined == UnknownFormat::new(3)
+        file.format(),
+        Format::Format2 { unknown, .. } if unknown == UnknownFormat::new(3)
     ));
     assert_eq!(file.tracks().len(), 2);
     assert_eq!(file.tracks()[1].events()[2].0, Tick::new(48));
@@ -313,9 +319,9 @@ fn a_format_word_is_kept_whatever_it_is() {
         assert_eq!(encoded(&file)[8..10], word.to_be_bytes());
         assert_eq!(
             matches!(
-                file.to_format(),
+                file.format(),
                 Format::Format2 {
-                    undefined: Some(_),
+                    unknown: Some(_),
                     ..
                 }
             ),

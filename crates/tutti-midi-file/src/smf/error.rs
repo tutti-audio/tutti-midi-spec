@@ -62,7 +62,7 @@ pub enum BuildError {
     },
     /// Two events are further apart than an SMF's delta (28 bits).
     #[error("track {track}: the gap before tick {} is wider than the wire holds", at.get())]
-    Gap {
+    DeltaTimeTooLarge {
         /// The track.
         track: usize,
         /// The tick the gap ends at.
@@ -70,7 +70,7 @@ pub enum BuildError {
     },
     /// The track ends further after its last event than the wire's delta holds.
     #[error("track {track}: ends at tick {}, too long after its last event", end.get())]
-    EndTooFar {
+    EndOfTrackDeltaTimeTooLarge {
         /// The track.
         track: usize,
         /// Where it ends.

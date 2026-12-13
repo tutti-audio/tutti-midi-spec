@@ -8,7 +8,7 @@ use tutti_midi_file::smf::header::Division;
 use crate::common::{encoded, read_bytes, track};
 
 fn file(tpq: u16) -> Smf {
-    crate::common::format0(Division::per_quarter(tpq), track(vec![])).unwrap()
+    crate::common::format0(Division::per_quarter_note(tpq), track(vec![])).unwrap()
 }
 
 /// The bytes of a file read to the file, whichever type reads them.

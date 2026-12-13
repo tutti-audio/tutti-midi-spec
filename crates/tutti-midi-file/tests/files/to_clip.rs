@@ -45,7 +45,7 @@ mod mapping;
 mod reported;
 
 const TPQ: u16 = 480;
-const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter(TPQ);
+const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
 fn meta(m: meta::Event) -> Event {
     Event::Meta(m)
@@ -85,7 +85,7 @@ fn message(ump: &Ump) -> Option<Message> {
 }
 
 fn events_of(file: &Clip) -> &[(Tick, Ump)] {
-    file.sequence().events()
+    file.sequence_data().events()
 }
 
 const DEFAULT_TEMPO: SetTempo = SetTempo::new(50_000_000);

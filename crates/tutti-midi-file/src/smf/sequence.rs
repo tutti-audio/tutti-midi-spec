@@ -59,10 +59,10 @@ impl Clock {
                 })
             }
             Division::Smpte {
-                fps,
+                frames_per_second,
                 ticks_per_frame,
             } => Self::Smpte(Smpte {
-                fps,
+                frames_per_second,
                 ticks_per_frame,
             }),
         })
@@ -74,7 +74,7 @@ impl Clock {
         match self {
             Self::Metrical(metrical) => Division::Metrical(metrical.ticks),
             Self::Smpte(smpte) => Division::Smpte {
-                fps: smpte.fps,
+                frames_per_second: smpte.frames_per_second,
                 ticks_per_frame: smpte.ticks_per_frame,
             },
         }
@@ -104,7 +104,7 @@ pub struct Metrical {
 impl Metrical {
     /// Returns the number of ticks per quarter note.
     #[must_use]
-    pub fn ticks_per_quarter(&self) -> TicksPerQuarterNote {
+    pub fn ticks_per_quarter_note(&self) -> TicksPerQuarterNote {
         self.ticks
     }
 
@@ -120,7 +120,7 @@ impl Metrical {
     /// use tutti_midi_file::smf::track::Track;
     /// use tutti_units::Beat;
     ///
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// let sequence = file.sequences().next().expect("a file has a sequence");
     /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
     /// assert_eq!(metrical.beat_at(Tick::new(720)), Beat::new(1.5));
@@ -147,7 +147,7 @@ impl Metrical {
     /// use tutti_units::Seconds;
     ///
     /// // With no Set Tempo the default is 120 BPM: a quarter note is half a second.
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(Track::new())))?;
     /// let sequence = file.sequences().next().expect("a file has a sequence");
     /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
     /// assert_eq!(metrical.seconds_at(Tick::new(960)), Seconds::new(1.0));
@@ -199,15 +199,15 @@ impl Metrical {
 /// map or meter.
 #[derive(Clone, Copy, Debug)]
 pub struct Smpte {
-    fps: FrameRate,
+    frames_per_second: FrameRate,
     ticks_per_frame: TicksPerFrame,
 }
 
 impl Smpte {
     /// Returns the frame rate.
     #[must_use]
-    pub fn fps(self) -> SmpteFrameRate {
-        self.fps.into()
+    pub fn frames_per_second(self) -> SmpteFrameRate {
+        self.frames_per_second.into()
     }
 
     /// Returns the number of ticks in a frame.
@@ -218,12 +218,12 @@ impl Smpte {
 
     /// Returns the time in seconds from the start to `tick`.
     ///
-    /// A second holds `fps * ticks per frame` ticks, with 29.97 frames per
+    /// A second holds `frames_per_second * ticks per frame` ticks, with 29.97 frames per
     /// second being 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30
     /// drop frame").
     #[must_use]
     pub fn seconds_at(self, tick: Tick) -> Seconds {
-        let (frames, per) = self.fps().ratio();
+        let (frames, per) = self.frames_per_second().ratio();
         let ticks = frames * u64::from(self.ticks_per_frame.get());
         Seconds::new(tick.get() as f64 * per as f64 / ticks as f64)
     }
@@ -277,8 +277,12 @@ impl<'a> Sequence<'a> {
     /// Returns the tick at which the sequence ends: the latest end of its
     /// tracks, or the last event if that is later.
     #[must_use]
-    pub fn end(self) -> Tick {
-        self.tracks.iter().map(Track::end).max().unwrap_or_default()
+    pub fn end_of_track(self) -> Tick {
+        self.tracks
+            .iter()
+            .map(Track::end_of_track)
+            .max()
+            .unwrap_or_default()
     }
 
     /// Returns every event with its time in seconds, in time order.
@@ -352,7 +356,7 @@ impl<'a> Sequence<'a> {
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
     /// let track = Track::new().note(Tick::new(480), Tick::new(960), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
-    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
     /// let sequence = file.sequences().next().expect("a file has a sequence");
     /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
     /// let clip = sequence.timeline(metrical.tempo_map());

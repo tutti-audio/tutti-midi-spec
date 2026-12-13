@@ -31,10 +31,7 @@ pub(crate) fn note(channel: u8, key: u8) -> Event {
 /// The sequence of `file`'s one timeline, a file of format 0 or 1.
 pub(crate) fn sequence(file: &Smf) -> smf::Sequence<'_> {
     assert!(
-        matches!(
-            file.to_format(),
-            Format::Format0(_) | Format::Format1 { .. }
-        ),
+        matches!(file.format(), Format::Format0(_) | Format::Format1 { .. }),
         "a file of one timeline"
     );
     file.sequences().next().expect("a file has a sequence")
@@ -67,7 +64,7 @@ pub(crate) fn timeline(file: &Smf) -> smf::timeline::Timeline {
 /// The independent sequences of `file`, a file of format 2 or above.
 pub(crate) fn sequences(file: &Smf) -> Vec<smf::Sequence<'_>> {
     assert!(
-        matches!(file.to_format(), Format::Format2 { .. }),
+        matches!(file.format(), Format::Format2 { .. }),
         "a file of independent sequences"
     );
     file.sequences().collect()
@@ -80,7 +77,7 @@ pub(crate) fn complete(bytes: &[u8]) -> sysex::Event {
 
 /// The first packet of a divided SysEx message, of the 7-bit `bytes`.
 pub(crate) fn start(bytes: &[u8]) -> sysex::Event {
-    sysex::Event::start(bytes).expect("7-bit data")
+    sysex::Event::first_packet(bytes).expect("7-bit data")
 }
 
 /// A format 0 file of `track`.
@@ -109,9 +106,9 @@ pub(crate) fn format2(
     Smf::new(
         division,
         Format::Format2 {
-            copyright: None,
+            copyright_notice: None,
             patterns: tracks.into_iter().map(Pattern::new).collect(),
-            undefined: None,
+            unknown: None,
         },
     )
 }

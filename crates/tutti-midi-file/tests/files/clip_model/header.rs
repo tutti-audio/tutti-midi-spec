@@ -12,7 +12,7 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
     let mut parts = messages.clone();
     parts.extend(with_header(&[]));
     let file = read_clip(clip(&parts)).unwrap();
-    let header = file.header().messages();
+    let header = file.configuration_header().messages();
     assert_eq!(header.len(), messages.len());
     assert!(header.iter().all(|(t, _)| *t == Tick::new(0)));
     // The write puts them before the DCTPQ again, with no DCS between.
@@ -68,15 +68,15 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
     ])))
     .unwrap();
     let ticks: Vec<u64> = file
-        .header()
+        .configuration_header()
         .messages()
         .iter()
         .map(|(t, _)| t.get())
         .collect();
     assert_eq!(ticks, [0, 10, 15]);
-    assert_eq!(file.header().messages()[2].1, sysex);
+    assert_eq!(file.configuration_header().messages()[2].1, sysex);
     // Not on the sequence's timeline, not sounding at bar 1.
-    assert_eq!(file.sequence().events().len(), 2);
+    assert_eq!(file.sequence_data().events().len(), 2);
     assert_eq!(file.timeline().packets.len(), 2);
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
 }
@@ -87,7 +87,7 @@ fn two_header_set_tempos_are_refused() {
     let parts = with_header(&[dcs(0), set_tempo(100.0), dcs(0), set_tempo(90.0)]);
     assert_eq!(
         clip_error(&parts),
-        (4, clip::ParseError::DuplicateHeaderTempo)
+        (4, clip::ParseError::DuplicateConfigurationHeaderSetTempo)
     );
 }
 
@@ -99,12 +99,12 @@ fn a_header_set_tempo_not_first_or_not_at_delta_zero_is_misplaced() {
     let after_other = with_header(&[dcs(0), program_change(), dcs(0), set_tempo(100.0)]);
     assert_eq!(
         clip_error(&after_other),
-        (4, clip::ParseError::MisplacedHeaderTempo)
+        (4, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
     );
     let late = with_header(&[dcs(7), set_tempo(100.0)]);
     assert_eq!(
         clip_error(&late),
-        (2, clip::ParseError::MisplacedHeaderTempo)
+        (2, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
     );
     // Sharing the DCTPQ's DCS (no DCS of its own) is first at delta 0.
     let sharing = with_header(&[set_tempo(100.0)]);
@@ -117,7 +117,10 @@ fn two_header_time_signatures_are_refused() {
     let parts = with_header(&[dcs(0), time_signature(), dcs(0), time_signature()]);
     assert_eq!(
         clip_error(&parts),
-        (4, clip::ParseError::DuplicateHeaderTimeSignature)
+        (
+            4,
+            clip::ParseError::DuplicateConfigurationHeaderSetTimeSignature
+        )
     );
 }
 
@@ -136,18 +139,24 @@ fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
     ]);
     assert_eq!(
         clip_error(&behind_other),
-        (6, clip::ParseError::MisplacedHeaderTimeSignature)
+        (
+            6,
+            clip::ParseError::MisplacedConfigurationHeaderSetTimeSignature
+        )
     );
     let before_tempo = with_header(&[dcs(0), time_signature(), dcs(0), set_tempo(100.0)]);
     // The tempo is then not first.
     assert_eq!(
         clip_error(&before_tempo),
-        (4, clip::ParseError::MisplacedHeaderTempo)
+        (4, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
     );
     let after_other_no_tempo = with_header(&[dcs(0), program_change(), dcs(0), time_signature()]);
     assert_eq!(
         clip_error(&after_other_no_tempo),
-        (4, clip::ParseError::MisplacedHeaderTimeSignature)
+        (
+            4,
+            clip::ParseError::MisplacedConfigurationHeaderSetTimeSignature
+        )
     );
     for ok in [
         with_header(&[dcs(0), set_tempo(100.0), dcs(0), time_signature()]),
@@ -180,7 +189,7 @@ fn the_header_set_tempo_is_the_tempo_from_the_start_of_the_sequence() {
     // One beat at 100 BPM (0.6 s) and one at 50 (1.2 s).
     let close = |a: Seconds, b: f64| assert!((a.get() - b).abs() < 1e-9, "{a:?} vs {b}");
     close(file.seconds_at(Tick::new(2 * u64::from(q))), 1.8);
-    assert_eq!(file.header().messages().len(), 1);
+    assert_eq!(file.configuration_header().messages().len(), 1);
 }
 
 /// Section 3.2.2: a gap past 1,048,575 ticks is written as a DCS of 1,048,575

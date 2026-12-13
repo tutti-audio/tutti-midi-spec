@@ -4,7 +4,7 @@ use tutti_ump::flex;
 
 fn tempo_event(micros: u32) -> Event {
     meta(meta::Event::SetTempo(smf::meta::SetTempo {
-        micros_per_quarter: MicrosecondsPerQuarterNote::new(micros).unwrap(),
+        microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(micros).unwrap(),
         extra: Box::default(),
     }))
 }
@@ -13,8 +13,8 @@ fn signature_meta(numerator: u8, power: u8) -> Event {
     meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator,
         denominator_power: power,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     }))
 }
@@ -72,7 +72,7 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
 #[test]
 fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
     let smf = crate::common::format0(
-        smf::header::Division::per_quarter(100),
+        smf::header::Division::per_quarter_note(100),
         track(vec![(30, tempo_event(400_000)), (60, note(0, 60))]),
     )
     .unwrap();
@@ -87,7 +87,7 @@ fn the_clock_grid_of_an_odd_division_is_its_whole_tick_positions() {
 #[test]
 fn a_tempo_does_not_move_past_the_end_of_the_clip() {
     let smf = crate::common::format0(
-        smf::header::Division::per_quarter(96),
+        smf::header::Division::per_quarter_note(96),
         Track::new()
             .push(Tick::new(90), tempo_event(400_000))
             .unwrap(),
@@ -147,7 +147,7 @@ fn events_on_their_grids_are_not_moved() {
 }
 
 fn smf_at(tpq: u16, events: Vec<(u64, Event)>) -> Smf {
-    crate::common::format0(smf::header::Division::per_quarter(tpq), track(events)).unwrap()
+    crate::common::format0(smf::header::Division::per_quarter_note(tpq), track(events)).unwrap()
 }
 
 fn flex_events(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<(u64, Ump)> {
@@ -199,10 +199,7 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(
-        dropped,
-        [(Tick::new(200).get(), to_clip::Reason::Superseded)]
-    );
+    assert_eq!(dropped, [(Tick::new(200).get(), to_clip::Reason::Replaced)]);
     let moves: Vec<_> = done
         .moved
         .iter()
@@ -239,7 +236,7 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(dropped, [(22, to_clip::Reason::Superseded)]);
+    assert_eq!(dropped, [(22, to_clip::Reason::Replaced)]);
 }
 
 /// A Set Tempo of 0 us has no Flex form (the field 0 is none, M2-104 section
@@ -360,7 +357,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
         .iter()
         .map(|d| (d.tick.get(), d.reason))
         .collect();
-    assert_eq!(dropped, [(200, to_clip::Reason::Superseded)]);
+    assert_eq!(dropped, [(200, to_clip::Reason::Replaced)]);
     let moves: Vec<_> = done
         .moved
         .iter()

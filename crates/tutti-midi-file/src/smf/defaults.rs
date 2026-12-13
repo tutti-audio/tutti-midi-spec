@@ -82,8 +82,8 @@ fn default_time_signature() -> meta::Event {
     meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     })
 }
@@ -98,9 +98,9 @@ pub(crate) fn tempo_map(
         .flat_map(Track::events)
         .filter_map(|(tick, event)| match event {
             Event::Meta(meta::Event::SetTempo(crate::smf::meta::SetTempo {
-                micros_per_quarter,
+                microseconds_per_quarter_note,
                 ..
-            })) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
+            })) => microseconds_per_quarter_note.bpm().map(|bpm| (*tick, bpm)),
             _ => None,
         })
         .collect();

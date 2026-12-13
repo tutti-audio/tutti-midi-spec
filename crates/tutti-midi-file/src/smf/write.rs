@@ -60,10 +60,10 @@ impl Encoded {
     }
 }
 
-/// `lead`, the length of `data` as a vlq, then `data`.
-fn counted(lead: &[u8], data: &[u8]) -> Encoded {
+/// `opening`, the length of `data` as a vlq, then `data`.
+fn counted(opening: &[u8], data: &[u8]) -> Encoded {
     Encoded::Other {
-        bytes: lead
+        bytes: opening
             .iter()
             .copied()
             .chain(vlq(data.len() as u64))
@@ -88,21 +88,22 @@ impl Encoded {
 /// A meta event's type byte and data.
 fn meta_parts(meta: &meta::Event) -> (u8, Vec<u8>) {
     match meta {
-        meta::Event::Text(crate::smf::meta::TextEvent { kind, bytes }) => {
-            (kind.get(), bytes.to_vec())
-        }
+        meta::Event::Text(crate::smf::meta::TextEvent {
+            text_type: kind,
+            bytes,
+        }) => (kind.get(), bytes.to_vec()),
         meta::Event::SetTempo(crate::smf::meta::SetTempo {
-            micros_per_quarter,
+            microseconds_per_quarter_note,
             extra,
         }) => (
             MetaType::SetTempo.get(),
-            with_extra(&micros_per_quarter.to_wire(), extra),
+            with_extra(&microseconds_per_quarter_note.to_wire(), extra),
         ),
         meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
             numerator,
             denominator_power,
-            clocks_per_click,
-            thirty_seconds_per_quarter,
+            midi_clocks_per_metronome_click,
+            thirty_second_notes_per_midi_quarter_note,
             extra,
         }) => (
             MetaType::TimeSignature.get(),
@@ -110,19 +111,19 @@ fn meta_parts(meta: &meta::Event) -> (u8, Vec<u8>) {
                 &[
                     *numerator,
                     *denominator_power,
-                    *clocks_per_click,
-                    *thirty_seconds_per_quarter,
+                    *midi_clocks_per_metronome_click,
+                    *thirty_second_notes_per_midi_quarter_note,
                 ],
                 extra,
             ),
         ),
         meta::Event::KeySignature(crate::smf::meta::KeySignature {
-            sharps,
+            sharps_flats,
             minor,
             extra,
         }) => (
             MetaType::KeySignature.get(),
-            with_extra(&[sharps.cast_unsigned(), u8::from(*minor)], extra),
+            with_extra(&[sharps_flats.cast_unsigned(), u8::from(*minor)], extra),
         ),
         meta::Event::MidiChannelPrefix(crate::smf::meta::MidiChannelPrefix { channel, extra }) => (
             MetaType::ChannelPrefix.get(),
@@ -139,8 +140,11 @@ fn meta_parts(meta: &meta::Event) -> (u8, Vec<u8>) {
                 with_extra(&id[..id_len], data),
             )
         }
-        meta::Event::Other(crate::smf::meta::Unknown { kind, data }) => (kind.get(), data.to_vec()),
-        meta::Event::Malformed(malformed) => (malformed.kind(), malformed.data().to_vec()),
+        meta::Event::Unknown(crate::smf::meta::Unknown {
+            event_type: kind,
+            data,
+        }) => (kind.get(), data.to_vec()),
+        meta::Event::Malformed(malformed) => (malformed.event_type(), malformed.data().to_vec()),
     }
 }
 
@@ -153,7 +157,7 @@ fn encode(event: &Event) -> Encoded {
             let framed: Vec<u8> = system_exclusive(data).collect();
             counted(&[SYSEX_STATUS], &framed[1..])
         }
-        Event::SysEx(sysex::Event::Start(data)) => counted(
+        Event::SysEx(sysex::Event::FirstPacket(data)) => counted(
             &[SYSEX_STATUS],
             &data.iter().map(|b| b.get()).collect::<Vec<u8>>(),
         ),
@@ -168,9 +172,9 @@ fn encode(event: &Event) -> Encoded {
 /// A track body's fold state: the bytes so far and the running status.
 type Fold = (Vec<u8>, Running);
 
-/// A lead as the meta event at delta 0 that it is.
-fn lead_event(lead: &meta::Opening) -> Encoded {
-    let (kind, data) = lead.wire();
+/// A opening as the meta event at delta 0 that it is.
+fn opening_event(opening: &meta::Opening) -> Encoded {
+    let (kind, data) = opening.wire();
     counted(&[META_STATUS, kind], &data)
 }
 
@@ -185,19 +189,19 @@ fn append((mut out, running): Fold, delta: u64, event: &Event) -> Fold {
     (out, running)
 }
 
-/// A track body's opening: each lead after a delta of 0. Each is a meta event,
+/// A track body's opening: each opening after a delta of 0. Each is a meta event,
 /// so no running status survives it.
-fn opening(leads: &[meta::Opening]) -> Vec<u8> {
-    leads
+fn opening(openings: &[meta::Opening]) -> Vec<u8> {
+    openings
         .iter()
-        .flat_map(|lead| std::iter::once(0).chain(lead_event(lead).bytes().to_vec()))
+        .flat_map(|opening| std::iter::once(0).chain(opening_event(opening).bytes().to_vec()))
         .collect()
 }
 
 /// A track's body: its events, then End of Track at its `end`.
-fn body(track: &Track, leads: &[meta::Opening]) -> Vec<u8> {
+fn body(track: &Track, openings: &[meta::Opening]) -> Vec<u8> {
     let (out, _) = track.run.deltas().fold(
-        (opening(leads), Running::default()),
+        (opening(openings), Running::default()),
         |fold, (delta, _, event)| append(fold, delta, event),
     );
     out.into_iter()
@@ -238,29 +242,29 @@ pub(crate) struct Measured {
 /// It runs [`write()`]'s encoding and running-status fold event by event and
 /// keeps only the lengths, so a size rule is written once. It allocates the
 /// bytes of one event at a time (a sysex, escape or meta event's, and a
-/// lead's), none for a channel message, and never a track body.
+/// opening's), none for a channel message, and never a track body.
 ///
 /// # Errors
 ///
 /// [`BuildError::TooManyTracks`] for more tracks than the header counts,
-/// [`BuildError::Gap`] for a delta past a vlq and
+/// [`BuildError::DeltaTimeTooLarge`] for a delta past a vlq and
 /// [`BuildError::TooLarge`] for an event or a chunk past its length field. A
 /// caller has checked the rest ([`Smf`](crate::Smf)'s constructor):
 /// events in order and only group-0 MIDI 1.0 messages.
 pub(crate) fn measure(
     tracks: &[Track],
-    leads: &[Vec<meta::Opening>],
+    openings: &[Vec<meta::Opening>],
 ) -> Result<Measured, BuildError> {
     let count = u16::try_from(tracks.len()).map_err(|_| BuildError::TooManyTracks {
         tracks: tracks.len(),
     })?;
     let mut file = (HEADER_CHUNK_LEN + CHUNK_FRAME_LEN) as u64;
     let mut bodies = Vec::with_capacity(tracks.len());
-    for (index, (track, track_leads)) in tracks.iter().zip(leads).enumerate() {
+    for (index, (track, track_openings)) in tracks.iter().zip(openings).enumerate() {
         let mut running = Running::default();
         let mut total = 0u64;
-        for lead in track_leads {
-            let encoded = lead_event(lead);
+        for opening in track_openings {
+            let encoded = opening_event(opening);
             encoded.check()?;
             // The delta of 0, then the event.
             total += 1 + encoded.bytes().len() as u64;
@@ -272,7 +276,8 @@ pub(crate) fn measure(
             total += (vlq_len(delta, index, tick)? + bytes.len()) as u64;
             running = after;
         }
-        total += (vlq_len(track.run.end_delta(), index, track.end())? + END_OF_TRACK.len()) as u64;
+        total += (vlq_len(track.run.end_delta(), index, track.end_of_track())? + END_OF_TRACK.len())
+            as u64;
         bodies.push(u32::try_from(total).map_err(|_| TooLarge)?);
         file += CHUNK_FRAME_LEN as u64 + total;
     }
@@ -286,7 +291,7 @@ pub(crate) fn measure(
 /// The bytes of the vlq of `delta`, the gap before `at` in track `track`.
 fn vlq_len(delta: u64, track: usize, at: Tick) -> Result<usize, BuildError> {
     if delta > VLQ_MAX {
-        return Err(BuildError::Gap { track, at });
+        return Err(BuildError::DeltaTimeTooLarge { track, at });
     }
     Ok(vlq(delta).count())
 }
@@ -300,12 +305,12 @@ const HEADER_CHUNK_LEN: usize = 6;
 /// Writes `tracks` as an SMF of `format` and `division`.
 ///
 /// Each track ends with an End of Track at its `end`. `measured` is what
-/// [`measure`] said of these same tracks and leads.
+/// [`measure`] said of these same tracks and openings.
 pub(crate) fn write(
     kind: Kind,
     division: Division,
     tracks: &[Track],
-    leads: &[Vec<meta::Opening>],
+    openings: &[Vec<meta::Opening>],
     measured: &Measured,
 ) -> Vec<u8> {
     let header: Vec<u8> = [kind.word(), measured.tracks, division.word()]
@@ -315,8 +320,8 @@ pub(crate) fn write(
     // The length is a capacity hint only.
     let mut out = Vec::with_capacity(usize::try_from(measured.len).unwrap_or_default());
     out.extend(chunk(b"MThd", HEADER_CHUNK_LEN as u32, &header));
-    for ((track, track_leads), &len) in tracks.iter().zip(leads).zip(&measured.bodies) {
-        out.extend(chunk(b"MTrk", len, &body(track, track_leads)));
+    for ((track, track_openings), &len) in tracks.iter().zip(openings).zip(&measured.bodies) {
+        out.extend(chunk(b"MTrk", len, &body(track, track_openings)));
     }
     out
 }

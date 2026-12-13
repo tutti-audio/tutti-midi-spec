@@ -14,7 +14,7 @@ pub enum ParseError {
     VariableLengthQuantity,
     /// The division is zero ticks per quarter note.
     #[error("the division declares zero ticks per quarter note")]
-    ZeroTicksPerQuarter,
+    ZeroTicksPerQuarterNote,
     /// An SMPTE division whose frame rate is none of the four (-24, -25, -29
     /// and -30).
     #[error("the SMPTE division names a frame rate that is none of -24, -25, -29 and -30")]
@@ -25,13 +25,13 @@ pub enum ParseError {
     ZeroTicksPerFrame,
     /// The file does not begin with the header chunk.
     #[error("the file does not begin with a header chunk")]
-    MissingHeader,
+    MissingHeaderChunk,
     /// The header chunk is shorter than its six bytes.
     #[error("the header chunk is shorter than six bytes")]
-    ShortHeader,
+    ShortHeaderChunk,
     /// A second header chunk after the first.
     #[error("the file holds a second header chunk")]
-    SecondHeader,
+    SecondHeaderChunk,
     /// A channel message whose data bytes are missing or have their top bit set.
     #[error("a channel message has a missing data byte or one with its top bit set")]
     ChannelData,
@@ -55,11 +55,11 @@ pub enum ParseError {
     /// A chunk's type and length are short of eight bytes, or its body runs
     /// past the end of the file.
     #[error("a chunk runs past the end of the file")]
-    ChunkCutOff,
+    ChunkTruncated,
     /// The header declares more track chunks than the file holds.
     #[error("the file holds fewer track chunks than the header declares")]
-    TracksCutOff,
+    TracksTruncated,
     /// An event ends past the end of its track chunk.
     #[error("an event is cut off by the end of its chunk")]
-    EventCutOff,
+    EventTruncated,
 }

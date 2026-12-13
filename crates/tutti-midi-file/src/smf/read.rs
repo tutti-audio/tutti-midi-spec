@@ -12,7 +12,7 @@
 //
 // 1. **Framing** ([`chunk`], [`smf`]): the header chunk, then chunks of
 //    `type, length, body` until the input ends. A chunk cut off anywhere is
-//    [`ParseError::ChunkCutOff`]; an unknown chunk type is skipped (SMF 1.0 section
+//    [`ParseError::ChunkTruncated`]; an unknown chunk type is skipped (SMF 1.0 section
 //    2: a program expects alien chunks and treats them as absent).
 // 2. **Tracks** ([`track`]): each `MTrk` body into events.
 //
@@ -39,7 +39,7 @@
 // # What this reads strictly
 //
 // A chunk that runs past the end, fewer tracks than the header declares
-// ([`ParseError::TracksCutOff`]); more tracks than declared, a format 0 file without
+// ([`ParseError::TracksTruncated`]); more tracks than declared, a format 0 file without
 // exactly one track, a second header chunk, a data byte with its top bit set,
 // a running status with none active, a variable-length quantity over four
 // bytes, an event cut off inside its chunk, a zero division, and an SMPTE
@@ -64,7 +64,7 @@ use tutti_midi1::data_format::parse_exact;
 
 pub use super::error::{BuildError, ReadError};
 pub use super::fault::ParseError;
-pub use super::lead::{Change, Placement};
+pub use super::opening::{Change, Placement};
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source};
 use crate::smf::header::Division;
 use crate::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
@@ -138,13 +138,13 @@ fn header_body(input: &mut &[u8]) -> Res<Header> {
 /// The header chunk: `MThd`, a length of at least six, the body.
 fn header(input: &mut &[u8]) -> Res<Header> {
     literal(b"MThd")
-        .context(ParseError::MissingHeader)
+        .context(ParseError::MissingHeaderChunk)
         .parse_next(input)?;
     let mut body = counted(be_u32)
-        .context(ParseError::ChunkCutOff)
+        .context(ParseError::ChunkTruncated)
         .parse_next(input)?;
     header_body
-        .context(ParseError::ShortHeader)
+        .context(ParseError::ShortHeaderChunk)
         .parse_next(&mut body)
 }
 
@@ -157,11 +157,11 @@ enum Chunk<'a> {
 /// `type, length, body`, framed and not yet read.
 fn chunk<'a>(input: &mut &'a [u8]) -> Res<Chunk<'a>> {
     let (kind, body) = (take(4usize), counted(be_u32))
-        .context(ParseError::ChunkCutOff)
+        .context(ParseError::ChunkTruncated)
         .parse_next(input)?;
     match kind {
         b"MTrk" => Ok(Chunk::Track(body)),
-        b"MThd" => refuse(ParseError::SecondHeader).parse_next(input),
+        b"MThd" => refuse(ParseError::SecondHeaderChunk).parse_next(input),
         _ => Ok(Chunk::Alien),
     }
 }
@@ -213,7 +213,7 @@ fn channel<'a>(status: u8) -> impl Parser<&'a [u8], Event, ContextError<ParseErr
 #[derive(Clone)]
 enum Item {
     Event(Event),
-    Lead(meta::Opening, Box<[u8]>),
+    Opening(meta::Opening, Box<[u8]>),
     EightBitSysEx(Box<[u8]>),
     EndOfTrack,
 }
@@ -224,20 +224,20 @@ enum Item {
 /// program ignores what is past what it knows). An event of a typed kind (End
 /// of Track, tempo, time and key signature) whose data is shorter than the
 /// kind defines or has an undefined value, or whose type byte has its top bit
-/// set, is kept as [`meta::Event::Malformed`]: [`meta::Event::Other`] holds no typed kind.
+/// set, is kept as [`meta::Event::Malformed`]: [`meta::Event::Unknown`] holds no typed kind.
 fn meta_of(kind: u8, data: &[u8]) -> Item {
     let event = |meta| Item::Event(Event::Meta(meta));
     let malformed = || event(meta::Event::Malformed(meta::Malformed::new(kind, data)));
     if let Some(text_kind) = TextType::new(kind) {
         return event(meta::Event::Text(crate::smf::meta::TextEvent {
-            kind: text_kind,
+            text_type: text_kind,
             bytes: data.into(),
         }));
     }
     let Some(typed) = MetaType::new(kind) else {
         return meta::Type::new(kind).map_or_else(malformed, |kind| {
-            event(meta::Event::Other(crate::smf::meta::Unknown {
-                kind,
+            event(meta::Event::Unknown(crate::smf::meta::Unknown {
+                event_type: kind,
                 data: data.into(),
             }))
         });
@@ -246,7 +246,7 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
         (MetaType::EndOfTrack, []) => Item::EndOfTrack,
         (MetaType::SetTempo, &[a, b, c, ref extra @ ..]) => {
             event(meta::Event::SetTempo(crate::smf::meta::SetTempo {
-                micros_per_quarter: MicrosecondsPerQuarterNote::from_wire([a, b, c]),
+                microseconds_per_quarter_note: MicrosecondsPerQuarterNote::from_wire([a, b, c]),
                 extra: extra.into(),
             }))
         }
@@ -255,40 +255,41 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
             &[
                 numerator,
                 denominator_power,
-                clocks_per_click,
-                thirty_seconds_per_quarter,
+                midi_clocks_per_metronome_click,
+                thirty_second_notes_per_midi_quarter_note,
                 ref extra @ ..,
             ],
         ) => event(meta::Event::TimeSignature(
             crate::smf::meta::TimeSignature {
                 numerator,
                 denominator_power,
-                clocks_per_click,
-                thirty_seconds_per_quarter,
+                midi_clocks_per_metronome_click,
+                thirty_second_notes_per_midi_quarter_note,
                 extra: extra.into(),
             },
         )),
         (MetaType::KeySignature, &[sharps, minor @ (0 | 1), ref extra @ ..]) => {
             event(meta::Event::KeySignature(crate::smf::meta::KeySignature {
-                sharps: i8::from_be_bytes([sharps]),
+                sharps_flats: i8::from_be_bytes([sharps]),
                 minor: minor == 1,
                 extra: extra.into(),
             }))
         }
         (MetaType::Copyright, _) => {
-            Item::Lead(meta::Opening::Copyright(data.into()), Box::default())
+            Item::Opening(meta::Opening::CopyrightNotice(data.into()), Box::default())
         }
-        (MetaType::TrackName, _) => {
-            Item::Lead(meta::Opening::TrackName(data.into()), Box::default())
-        }
-        (MetaType::SequenceNumber, &[a, b, ref extra @ ..]) => Item::Lead(
+        (MetaType::TrackName, _) => Item::Opening(
+            meta::Opening::SequenceTrackName(data.into()),
+            Box::default(),
+        ),
+        (MetaType::SequenceNumber, &[a, b, ref extra @ ..]) => Item::Opening(
             meta::Opening::SequenceNumber(u16::from_be_bytes([a, b])),
             extra.into(),
         ),
         (MetaType::SmpteOffset, _) => split_extra(data)
             .and_then(|(wire, extra)| SmpteOffset::from_wire(wire).map(|offset| (offset, extra)))
             .map_or_else(malformed, |(offset, extra)| {
-                Item::Lead(meta::Opening::SmpteOffset(offset), extra)
+                Item::Opening(meta::Opening::SmpteOffset(offset), extra)
             }),
         (MetaType::ChannelPrefix, _) => split_extra(data)
             .and_then(|([channel], extra)| {
@@ -339,7 +340,7 @@ fn meta(input: &mut &[u8]) -> Res<Item> {
 fn sysex(data: &[u8]) -> Option<sysex::Event> {
     match data.split_last() {
         Some((&ESCAPE_STATUS, whole)) => sysex::Event::complete(whole),
-        _ => sysex::Event::start(data),
+        _ => sysex::Event::first_packet(data),
     }
 }
 
@@ -427,47 +428,47 @@ fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
 /// The opening metas a track's chunk held, before the file's format says which
 /// the file keeps.
 #[derive(Default)]
-struct Leads {
+struct TrackOpenings {
     number: Option<u16>,
     name: Option<Box<[u8]>>,
     smpte_start: Option<SmpteOffset>,
     copyright: Option<Box<[u8]>>,
 }
 
-/// Settles a track's `lead` at `tick` into its field, and answers what the file
+/// Settles a track's `opening` at `tick` into its field, and answers what the file
 /// had wrong: the event with its [`Placement`] when it is not where SMF 1.0
 /// section 3.3 puts it. `leading` says the track has had only meta events at
 /// tick 0 so far.
 fn settle(
-    track: &mut Leads,
-    lead: meta::Opening,
+    track: &mut TrackOpenings,
+    opening: meta::Opening,
     tick: Tick,
     leading: bool,
 ) -> Option<(meta::Opening, Placement)> {
     // A Sequence Number and an SMPTE Offset are at the very start; a name and
     // a notice only at time 0.
     let at_start_only = matches!(
-        lead,
+        opening,
         meta::Opening::SequenceNumber(_) | meta::Opening::SmpteOffset(_)
     );
     if tick != Tick::new(0) || (at_start_only && !leading) {
-        return Some((lead, Placement::Late));
+        return Some((opening, Placement::Late));
     }
-    let taken = match lead {
+    let taken = match opening {
         meta::Opening::SequenceNumber(_) => track.number.is_some(),
-        meta::Opening::TrackName(_) => track.name.is_some(),
+        meta::Opening::SequenceTrackName(_) => track.name.is_some(),
         meta::Opening::SmpteOffset(_) => track.smpte_start.is_some(),
-        meta::Opening::Copyright(_) => track.copyright.is_some(),
+        meta::Opening::CopyrightNotice(_) => track.copyright.is_some(),
     };
     if taken {
-        return Some((lead, Placement::Duplicate));
+        return Some((opening, Placement::Duplicate));
     }
-    let moved = (!at_start_only && !leading).then(|| (lead.clone(), Placement::Moved));
-    match lead {
+    let moved = (!at_start_only && !leading).then(|| (opening.clone(), Placement::Moved));
+    match opening {
         meta::Opening::SequenceNumber(number) => track.number = Some(number),
-        meta::Opening::TrackName(name) => track.name = Some(name),
+        meta::Opening::SequenceTrackName(name) => track.name = Some(name),
         meta::Opening::SmpteOffset(offset) => track.smpte_start = Some(offset),
-        meta::Opening::Copyright(notice) => track.copyright = Some(notice),
+        meta::Opening::CopyrightNotice(notice) => track.copyright = Some(notice),
     }
     moved
 }
@@ -488,7 +489,7 @@ fn close_sysex(
             return;
         };
         let (at, event) = &mut events[first];
-        if let Event::SysEx(sysex::Event::Start(data)) = event {
+        if let Event::SysEx(sysex::Event::FirstPacket(data)) = event {
             *event = Event::SysEx(sysex::Event::Complete(std::mem::take(data)));
             changes.push(Change::SysExClosed { track, at: *at });
         }
@@ -508,7 +509,7 @@ fn close_sysex(
 /// A track body: its events at absolute ticks, its end, and what was changed
 /// to make it writable (`index` is the track's). The last event, if it is an
 /// End of Track (`FF 2F 00`), is the track's end and not an event.
-fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<Change>), Failure> {
+fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>), Failure> {
     let items = steps(body)
         .scan(0u64, |tick, step| {
             Some(step.map(|s| {
@@ -522,7 +523,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<Change>), Failu
     // track's end: what follows it would be dropped, and the model is lossless.
     let count = items.len();
     let mut events = Vec::with_capacity(count);
-    let mut leads = Leads::default();
+    let mut held = TrackOpenings::default();
     let mut changes = Vec::new();
     let mut raw = Vec::new();
     // Only meta events, all at tick 0, so far.
@@ -552,23 +553,23 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<Change>), Failu
                     at: tick,
                 });
             }
-            Item::Lead(lead, extra) => {
+            Item::Opening(opening, extra) => {
                 if !extra.is_empty() {
-                    changes.push(Change::Lead {
+                    changes.push(Change::Opening {
                         track: index,
                         at: tick,
-                        lead: lead.clone(),
+                        opening: opening.clone(),
                         placement: Placement::Truncated(extra),
                     });
                 }
-                changes.extend(
-                    settle(&mut leads, lead, tick, leading).map(|(lead, placement)| Change::Lead {
+                changes.extend(settle(&mut held, opening, tick, leading).map(
+                    |(opening, placement)| Change::Opening {
                         track: index,
                         at: tick,
-                        lead,
+                        opening,
                         placement,
-                    }),
-                );
+                    },
+                ));
                 leading &= tick == Tick::new(0);
             }
             Item::EndOfTrack if position + 1 == count => end = Some(tick),
@@ -583,8 +584,8 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<Change>), Failu
     close_sysex(index, &mut events, &raw, &mut changes);
     let end = end.unwrap_or(last);
     let mut track = Track::from_read(events, end);
-    track.name = leads.name.take();
-    Ok((track, leads, changes))
+    track.name = held.name.take();
+    Ok((track, held, changes))
 }
 
 // ---- the edge --------------------------------------------------------------
@@ -601,7 +602,10 @@ fn refused(track: Option<usize>, offset: usize, faults: &[ParseError]) -> ReadEr
     ReadError::Parse {
         track,
         offset,
-        error: faults.first().copied().unwrap_or(ParseError::EventCutOff),
+        error: faults
+            .first()
+            .copied()
+            .unwrap_or(ParseError::EventTruncated),
     }
 }
 
@@ -621,7 +625,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         error,
     };
     if chunks.len() < declared {
-        return Err(smf_error(bytes.len(), ParseError::TracksCutOff));
+        return Err(smf_error(bytes.len(), ParseError::TracksTruncated));
     }
     if chunks.len() > declared {
         return Err(smf_error(chunks[declared].0, ParseError::ExtraTracks));
@@ -632,43 +636,43 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (mut tracks, mut found, mut read_changes) = (Vec::new(), Vec::new(), Vec::new());
     for (index, &(at, body)) in chunks.iter().enumerate() {
         // The body starts after the chunk's type and length.
-        let (read, leads, changes) =
+        let (read, held, changes) =
             track(index, body).map_err(|f| refused(Some(index), at + 8 + f.at, &f.faults))?;
         tracks.push(read);
-        found.push(leads);
+        found.push(held);
         read_changes.extend(changes);
     }
     // SMF 1.0 section 3.3: a format 0 or 1 file's one sequence is numbered in
     // its first track, a format 1 file's SMPTE Offset is stored with its tempo
     // map, and a copyright notice is in the first track. What the file keeps
-    // is the lead's and the patterns'; a meta event found elsewhere is dropped
+    // is the opening's and the patterns'; a meta event found elsewhere is dropped
     // and listed.
     let mut copyright = None;
     let mut openings = Vec::new();
-    for (index, mut leads) in found.into_iter().enumerate() {
+    for (index, mut held) in found.into_iter().enumerate() {
         if index == 0 {
-            copyright = leads.copyright.take();
+            copyright = held.copyright.take();
         }
-        let mut outside = |lead: Option<meta::Opening>| {
-            read_changes.extend(lead.map(|lead| Change::Lead {
+        let mut outside = |opening: Option<meta::Opening>| {
+            read_changes.extend(opening.map(|opening| Change::Opening {
                 track: index,
                 at: Tick::new(0),
-                lead,
+                opening,
                 placement: Placement::NotInFirstTrack,
             }));
         };
         if index > 0 {
             if header.kind.shares_timeline() {
-                outside(leads.number.take().map(meta::Opening::SequenceNumber));
+                outside(held.number.take().map(meta::Opening::SequenceNumber));
             }
             if header.kind == Kind::Format1 {
-                outside(leads.smpte_start.take().map(meta::Opening::SmpteOffset));
+                outside(held.smpte_start.take().map(meta::Opening::SmpteOffset));
             }
-            outside(leads.copyright.take().map(meta::Opening::Copyright));
+            outside(held.copyright.take().map(meta::Opening::CopyrightNotice));
         }
         openings.push(OpeningFields {
-            number: leads.number,
-            smpte_start: leads.smpte_start,
+            number: held.number,
+            smpte_start: held.smpte_start,
         });
     }
     Ok(SmfParts {

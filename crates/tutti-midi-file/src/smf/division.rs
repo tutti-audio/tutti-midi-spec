@@ -79,7 +79,7 @@ impl From<FrameRate> for SmpteFrameRate {
 /// use tutti_midi_file::smf::header::{Division, FrameRate, TicksPerFrame};
 ///
 /// // The specification's millisecond file: 25 frames a second, 40 ticks a frame.
-/// let ms = Division::Smpte { fps: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
+/// let ms = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
 /// assert_eq!(ms.word(), 0xE728);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -90,7 +90,7 @@ pub enum Division {
     /// four the header names ([`FrameRate`]).
     Smpte {
         /// Frames per second.
-        fps: FrameRate,
+        frames_per_second: FrameRate,
         /// The resolution within a frame.
         ticks_per_frame: TicksPerFrame,
     },
@@ -111,11 +111,11 @@ impl Division {
     /// ```
     /// use tutti_midi_file::smf::header::Division;
     ///
-    /// assert_eq!(Division::per_quarter(480).word(), 480);
+    /// assert_eq!(Division::per_quarter_note(480).word(), 480);
     /// ```
     #[must_use]
     #[track_caller]
-    pub const fn per_quarter(ticks_per_quarter: u16) -> Self {
+    pub const fn per_quarter_note(ticks_per_quarter: u16) -> Self {
         Self::Metrical(TicksPerQuarterNote::new(ticks_per_quarter).unwrap())
     }
 
@@ -123,7 +123,7 @@ impl Division {
     ///
     /// # Errors
     ///
-    /// [`ParseError::ZeroTicksPerQuarter`] for the word 0,
+    /// [`ParseError::ZeroTicksPerQuarterNote`] for the word 0,
     /// [`ParseError::InvalidFrameRate`] for a top bit set over a high byte
     /// that is none of -24, -25, -29 and -30, and
     /// [`ParseError::ZeroTicksPerFrame`] for an SMPTE division of no
@@ -133,12 +133,12 @@ impl Division {
         if word & 0x8000 == 0 {
             return TicksPerQuarterNote::new(word)
                 .map(Self::Metrical)
-                .ok_or(ParseError::ZeroTicksPerQuarter);
+                .ok_or(ParseError::ZeroTicksPerQuarterNote);
         }
-        let fps = FrameRate::new(high).ok_or(ParseError::InvalidFrameRate)?;
+        let frames_per_second = FrameRate::new(high).ok_or(ParseError::InvalidFrameRate)?;
         let ticks_per_frame = TicksPerFrame::new(low).ok_or(ParseError::ZeroTicksPerFrame)?;
         Ok(Self::Smpte {
-            fps,
+            frames_per_second,
             ticks_per_frame,
         })
     }
@@ -149,9 +149,9 @@ impl Division {
         match self {
             Self::Metrical(ticks) => ticks.get(),
             Self::Smpte {
-                fps,
+                frames_per_second,
                 ticks_per_frame,
-            } => u16::from_be_bytes([fps.get(), ticks_per_frame.get()]),
+            } => u16::from_be_bytes([frames_per_second.get(), ticks_per_frame.get()]),
         }
     }
 }

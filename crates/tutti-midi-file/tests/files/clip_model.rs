@@ -14,7 +14,7 @@ use tutti_midi_ci::{
 };
 use tutti_midi_file::Clip;
 use tutti_midi_file::Smf;
-use tutti_midi_file::clip::{ConfigurationHeader, RefusalError};
+use tutti_midi_file::clip::{ConfigurationHeader, Unsupported};
 use tutti_midi_file::smf::header::Division;
 use tutti_midi_file::smf::track::Event;
 use tutti_midi_file::{MidiFile, Tick, midi_file};
@@ -38,7 +38,7 @@ mod structure;
 
 const TPQ: u16 = 96;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
-const SMF_DIVISION: Division = Division::per_quarter(TPQ);
+const SMF_DIVISION: Division = Division::per_quarter_note(TPQ);
 const MAGIC: &[u8; 8] = b"SMF2CLIP";
 
 fn utility(u: Utility) -> Ump {
@@ -125,7 +125,7 @@ fn clip_error(parts: &[Ump]) -> (usize, clip::ParseError) {
 }
 
 /// The sequence of `events`, each `(tick, packet)`.
-fn sequence(events: Vec<(u64, Ump)>) -> clip::Sequence {
+fn sequence(events: Vec<(u64, Ump)>) -> clip::SequenceData {
     events.into_iter().map(|(t, e)| (Tick::new(t), e)).collect()
 }
 
@@ -138,7 +138,7 @@ fn a_clip_reads_at_absolute_ticks() {
         Some(midi_file::Kind::Clip)
     );
     assert_eq!(file.dctpq(), DIVISION);
-    let events = &file.sequence().events();
+    let events = &file.sequence_data().events();
     assert_eq!(events.len(), 2, "structure is not an event");
     assert_eq!(events[0].0, Tick::new(0));
     assert_eq!(events[1].0, Tick::new(96));
@@ -147,7 +147,7 @@ fn a_clip_reads_at_absolute_ticks() {
     // The clip's length is the delta before End of Clip.
     assert_eq!(file.end_of_clip().to_beats(file.dctpq()), Beat::new(2.0));
     // And a clip's notes keep all 16 bits.
-    let notes: Vec<_> = file.sequence().notes().collect();
+    let notes: Vec<_> = file.sequence_data().notes().collect();
     assert_eq!(notes.len(), 1);
     assert_eq!(
         (notes[0].start, notes[0].end),
@@ -199,7 +199,10 @@ fn a_gap_past_the_dcs_field_round_trips() {
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
-    assert_eq!(file.sequence().events()[2].0, Tick::new(u64::from(gap)));
+    assert_eq!(
+        file.sequence_data().events()[2].0,
+        Tick::new(u64::from(gap))
+    );
     let written = encoded_clip(&file);
     assert_eq!(read_clip(&written).unwrap(), file);
 }
@@ -212,8 +215,12 @@ fn a_packet_no_definition_covers_survives() {
     parts.insert(6, reserved);
     parts.insert(6, dcs(0));
     let file = read_clip(clip(&parts)).unwrap();
-    let kept = file.sequence().events().iter().any(|(_, e)| *e == reserved);
-    assert!(kept, "{:?}", file.sequence().events());
+    let kept = file
+        .sequence_data()
+        .events()
+        .iter()
+        .any(|(_, e)| *e == reserved);
+    assert!(kept, "{:?}", file.sequence_data().events());
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
 }
 
@@ -245,7 +252,7 @@ fn the_tempo_map_is_the_set_tempo_messages() {
         Bpm::new(60.0).unwrap()
     );
     // The messages are events, kept.
-    assert_eq!(file.sequence().events().len(), 2);
+    assert_eq!(file.sequence_data().events().len(), 2);
 
     let bare = read_clip(clip(&valid())).unwrap();
     assert_eq!(
@@ -365,10 +372,10 @@ fn a_flex_time_signature_denominator_of_zero_is_refused() {
 /// Spec: m2-116/5, m2-116/6, m2-116/7, m2-116/7.3
 #[test]
 fn a_clip_of_one_note_is_these_bytes() {
-    let sequence = clip::Sequence::new()
+    let sequence = clip::SequenceData::new()
         .push(Tick::new(0), on(60, 0xC000))
         .unwrap()
-        .with_end_of_clip(Tick::new(96));
+        .end_of_clip_at_least(Tick::new(96));
     let file = Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap();
     let expected: Vec<u8> = b"SMF2CLIP"
         .iter()

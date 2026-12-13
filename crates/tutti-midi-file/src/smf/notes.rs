@@ -49,7 +49,7 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
 
 /// The notes of `packets`, a Note On paired with its Note Off, in order of
 /// onset and then `(group, channel, note)`: the pairing of [`Track::notes`]
-/// and [`crate::clip::Sequence::notes`].
+/// and [`crate::clip::SequenceData::notes`].
 pub(crate) fn pair_notes(
     packets: impl Iterator<Item = (Tick, Ump)>,
 ) -> impl ExactSizeIterator<Item = Note> {
@@ -97,7 +97,7 @@ pub(crate) fn pair_notes(
 
 /// A note: a Note On together with the Note Off that ends it, as returned by
 /// [`Track::notes`] and
-/// [`clip::Sequence::notes`](crate::clip::Sequence::notes).
+/// [`clip::SequenceData::notes`](crate::clip::SequenceData::notes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Note {
     /// The UMP Group; always the first Group for an SMF. Notes on different

@@ -13,16 +13,16 @@ fn tpq(ticks: u16) -> TicksPerQuarterNote {
 }
 
 fn file(ticks_per_quarter: u16) -> Smf {
-    crate::common::format0(Division::per_quarter(ticks_per_quarter), track(vec![])).unwrap()
+    crate::common::format0(Division::per_quarter_note(ticks_per_quarter), track(vec![])).unwrap()
 }
 
 #[test]
 fn tick_at_inverts_beat_at_for_every_tick_at_each_division() {
     for tpq in [480, 96, 100] {
-        let (file, per_quarter) = (file(tpq), self::tpq(tpq));
+        let (file, per_quarter_note) = (file(tpq), self::tpq(tpq));
         for t in (0..=40_000).chain([1 << 40, (1 << 52) + 1]) {
             assert_eq!(
-                Tick::from_beat(metrical(&file).beat_at(Tick::new(t)), per_quarter),
+                Tick::from_beat(metrical(&file).beat_at(Tick::new(t)), per_quarter_note),
                 Some(Tick::new(t)),
                 "tick {t} at {tpq}"
             );

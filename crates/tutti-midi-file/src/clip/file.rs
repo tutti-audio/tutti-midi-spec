@@ -6,8 +6,8 @@ use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Seconds;
 
 use super::{
-    BuildError, ConfigurationHeader, ParseError, Part, ReadError, Sequence, Timeline, check_part,
-    stated, tempo_map, text_interrupted, wire,
+    BuildError, ConfigurationHeader, ParseError, Part, ReadError, SequenceData, Timeline,
+    check_part, stated, tempo_map, text_interrupted, wire,
 };
 use crate::Tick;
 use crate::smf::meta::InvalidTimeSignature;
@@ -25,12 +25,12 @@ use crate::smf::meter_of;
 /// ```
 /// use tutti_midi_file::Tick;
 /// use tutti_midi_file::Clip;
-/// use tutti_midi_file::clip::{ConfigurationHeader, Sequence};
+/// use tutti_midi_file::clip::{ConfigurationHeader, SequenceData};
 /// use tutti_midi1::{MidiChannel, U7};
 /// use tutti_midi1::channel_voice::NoteNumber;
 /// use tutti_ump::utility::TicksPerQuarterNote;
 ///
-/// let sequence = Sequence::new()
+/// let sequence = SequenceData::new()
 ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
 /// let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), sequence)?;
 ///
@@ -42,7 +42,7 @@ use crate::smf::meter_of;
 pub struct Clip {
     ticks_per_quarter: TicksPerQuarterNote,
     header: ConfigurationHeader,
-    sequence: Sequence,
+    sequence: SequenceData,
     tempo_map: Arc<TempoMap>,
     meter: MeterMap,
     refused: Vec<InvalidTimeSignature>,
@@ -89,11 +89,11 @@ impl Clip {
     pub fn new(
         ticks_per_quarter: TicksPerQuarterNote,
         header: ConfigurationHeader,
-        sequence: Sequence,
+        sequence: SequenceData,
     ) -> Result<Self, BuildError> {
         for (part, messages) in [
-            (Part::Header, header.messages()),
-            (Part::Sequence, sequence.events()),
+            (Part::ConfigurationHeader, header.messages()),
+            (Part::SequenceData, sequence.events()),
         ] {
             if let Some(at) = text_interrupted(messages) {
                 return Err(BuildError::TextInterrupted { part, at });
@@ -106,11 +106,11 @@ impl Clip {
     fn build(
         ticks_per_quarter: TicksPerQuarterNote,
         header: ConfigurationHeader,
-        sequence: Sequence,
+        sequence: SequenceData,
     ) -> Result<Self, BuildError> {
-        check_part(Part::Header, header.messages())?;
+        check_part(Part::ConfigurationHeader, header.messages())?;
         wire::check_header(header.messages())?;
-        check_part(Part::Sequence, sequence.events())?;
+        check_part(Part::SequenceData, sequence.events())?;
         if wire::restart_bytes(header.start_of_clip().max(sequence.end_of_clip()))
             > u64::from(u32::MAX)
         {
@@ -139,20 +139,20 @@ impl Clip {
     ///
     /// [`ReadError::Parse`] for a malformed or cut-off file, naming the
     /// rule it broke and the word it was found at (a file that does not begin
-    /// with the magic is [`ParseError::BadMagic`]), and
+    /// with the magic is [`ParseError::FileHeader`]), and
     /// [`ReadError::Build`] if the messages are not a file the
     /// constructor holds (a header whose Set Profile On does not read is
-    /// [`ParseError::ProfileOn`] there, and the tempo messages must make a
+    /// [`ParseError::SetProfileOn`] there, and the tempo messages must make a
     /// tempo map).
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_file::Clip;
-    /// use tutti_midi_file::clip::{ConfigurationHeader, Sequence};
+    /// use tutti_midi_file::clip::{ConfigurationHeader, SequenceData};
     /// use tutti_ump::utility::TicksPerQuarterNote;
     ///
-    /// let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), Sequence::new())?;
+    /// let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), SequenceData::new())?;
     /// assert_eq!(Clip::from_bytes(&clip.to_bytes())?, clip);
     /// assert!(Clip::from_bytes(b"MThd").is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -161,14 +161,14 @@ impl Clip {
         let Some(body) = bytes.strip_prefix(&wire::CLIP_FILE_MAGIC) else {
             return Err(ReadError::Parse {
                 word: 0,
-                error: ParseError::BadMagic,
+                error: ParseError::FileHeader,
             });
         };
         let parsed = wire::parse(body)?;
         Ok(Self::build(
             parsed.ticks_per_quarter,
             ConfigurationHeader::from_read(parsed.header, parsed.header_end),
-            Sequence::from_read(parsed.events, parsed.end),
+            SequenceData::from_read(parsed.events, parsed.end),
         )?)
     }
 
@@ -192,13 +192,13 @@ impl Clip {
 
     /// Returns the configuration header.
     #[must_use]
-    pub fn header(&self) -> &ConfigurationHeader {
+    pub fn configuration_header(&self) -> &ConfigurationHeader {
         &self.header
     }
 
     /// Returns the music: the sequence of timed messages.
     #[must_use]
-    pub fn sequence(&self) -> &Sequence {
+    pub fn sequence_data(&self) -> &SequenceData {
         &self.sequence
     }
 

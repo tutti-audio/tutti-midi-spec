@@ -20,12 +20,12 @@ fn note_on(key: u8) -> Event {
 }
 
 /// `measure` of one track, and the length `write` gives the same file.
-fn lengths(track: Track, leads: Vec<meta::Opening>) -> (u64, usize) {
+fn lengths(track: Track, openings: Vec<meta::Opening>) -> (u64, usize) {
     let tracks = [track];
-    let leads = [leads];
-    let division = Division::per_quarter(480);
-    let measured = measure(&tracks, &leads).unwrap();
-    let written = write(Kind::Format0, division, &tracks, &leads, &measured).len();
+    let openings = [openings];
+    let division = Division::per_quarter_note(480);
+    let measured = measure(&tracks, &openings).unwrap();
+    let written = write(Kind::Format0, division, &tracks, &openings, &measured).len();
     (measured.len, written)
 }
 
@@ -72,15 +72,15 @@ fn running_status_resets_after_sysex_and_meta() {
 }
 
 /// An `F7` escape cancels running status too, a divided sysex's first packet
-/// carries no `F7`, a lead is a meta event at delta 0, and a delta past 127 is
-/// a two-byte quantity. The body: lead Track Name `00 FF 03 02 'a' 'b'` (6);
+/// carries no `F7`, a opening is a meta event at delta 0, and a delta past 127 is
+/// a two-byte quantity. The body: opening Track Name `00 FF 03 02 'a' 'b'` (6);
 /// Note On (4); escape `00 F7 03 01 02 03` (6); Note On with status (4); sysex
 /// start `00 F0 02 05 06` (5); Note On at delta 200 (`81 48`) with status
 /// (5); End of Track at delta 0 (4). 34 body bytes, 56 in all.
 #[test]
 fn escape_start_lead_and_wide_delta_are_measured_as_written() {
     let escape = Event::SysEx(sysex::Event::Escape([1, 2, 3].into()));
-    let start = Event::SysEx(sysex::Event::start(&[5, 6]).unwrap());
+    let start = Event::SysEx(sysex::Event::first_packet(&[5, 6]).unwrap());
     let track = Track::new()
         .push(Tick::new(0), note_on(60))
         .unwrap()
@@ -92,6 +92,6 @@ fn escape_start_lead_and_wide_delta_are_measured_as_written() {
         .unwrap()
         .push(Tick::new(200), note_on(60))
         .unwrap();
-    let lead = meta::Opening::TrackName((*b"ab").into());
-    assert_eq!(lengths(track, vec![lead]), (56, 56));
+    let opening = meta::Opening::SequenceTrackName((*b"ab").into());
+    assert_eq!(lengths(track, vec![opening]), (56, 56));
 }

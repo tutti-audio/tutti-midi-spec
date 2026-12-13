@@ -9,7 +9,7 @@ fn empty_clip() -> Clip {
     Clip::new(
         utility::TicksPerQuarterNote::new(96).unwrap(),
         ConfigurationHeader::new(),
-        crate::clip::Sequence::new(),
+        crate::clip::SequenceData::new(),
     )
     .unwrap()
 }
@@ -20,7 +20,7 @@ fn detect_tells_the_two_midi_formats_apart() {
     assert_eq!(Kind::from_bytes(&clip), Some(Kind::Clip));
 
     let smf = Smf::new(
-        crate::smf::header::Division::per_quarter(480),
+        crate::smf::header::Division::per_quarter_note(480),
         crate::smf::header::Format::Format0(crate::smf::header::FirstTrack::new(
             crate::smf::track::Track::default(),
         )),

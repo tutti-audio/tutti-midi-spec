@@ -23,12 +23,12 @@ pub(crate) fn check_run(
     let mut at = Tick::new(0);
     for (tick, _) in events {
         if too_wide(at, *tick) {
-            return Err(BuildError::Gap { track, at: *tick });
+            return Err(BuildError::DeltaTimeTooLarge { track, at: *tick });
         }
         at = *tick;
     }
     if too_wide(at, end) {
-        return Err(BuildError::EndTooFar { track, end });
+        return Err(BuildError::EndOfTrackDeltaTimeTooLarge { track, end });
     }
     Ok(())
 }

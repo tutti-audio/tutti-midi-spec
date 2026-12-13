@@ -16,14 +16,14 @@ pub enum Opening {
     /// `FF 00 02 ssss`: the number of the track's sequence
     /// ([`FirstTrack::sequence_number`](crate::smf::header::FirstTrack::sequence_number), [`Pattern::sequence_number`](crate::smf::header::Pattern::sequence_number)).
     SequenceNumber(u16),
-    /// `FF 03`: the track's name, as the file stores it ([`Track::named`](crate::smf::track::Track::named)).
-    TrackName(Box<[u8]>),
+    /// `FF 03`: the sequence or track name, as the file stores it ([`Track::named`](crate::smf::track::Track::named)).
+    SequenceTrackName(Box<[u8]>),
     /// `FF 54 05 hr mn se fr ff`: the SMPTE time the track starts at
     /// ([`FirstTrack::smpte_offset`](crate::smf::header::FirstTrack::smpte_offset), [`Pattern::smpte_offset`](crate::smf::header::Pattern::smpte_offset)).
     SmpteOffset(SmpteOffset),
     /// `FF 02`: the copyright notice, as the file stores it
     /// ([`FirstTrack::copyright_notice`](crate::smf::header::FirstTrack::copyright_notice)).
-    Copyright(Box<[u8]>),
+    CopyrightNotice(Box<[u8]>),
 }
 
 impl Opening {
@@ -34,15 +34,15 @@ impl Opening {
                 MetaType::SequenceNumber.get(),
                 number.to_be_bytes().to_vec(),
             ),
-            Self::TrackName(name) => (MetaType::TrackName.get(), name.to_vec()),
+            Self::SequenceTrackName(name) => (MetaType::TrackName.get(), name.to_vec()),
             Self::SmpteOffset(offset) => (MetaType::SmpteOffset.get(), offset.to_wire().to_vec()),
-            Self::Copyright(notice) => (MetaType::Copyright.get(), notice.to_vec()),
+            Self::CopyrightNotice(notice) => (MetaType::Copyright.get(), notice.to_vec()),
         }
     }
 }
 
 /// What a read did to a [`Opening`] event that was not placed as SMF 1.0 section
-/// 3.3 requires ([`Change::Lead`]).
+/// 3.3 requires ([`Change::Opening`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Placement {
@@ -70,14 +70,14 @@ pub enum Placement {
 #[non_exhaustive]
 pub enum Change {
     /// A [`Opening`] event the file had out of place, with the tick it was at.
-    Lead {
+    Opening {
         /// The track.
         track: usize,
         /// The tick the event was at.
         at: Tick,
         /// The event: kept as the track's field when `placement` is
         /// [`Moved`](Placement::Moved), dropped otherwise.
-        lead: Opening,
+        opening: Opening,
         /// What was done.
         placement: Placement,
     },
@@ -121,7 +121,7 @@ impl Change {
     /// The track the change was made in.
     pub(super) fn track(&self) -> usize {
         match self {
-            Self::Lead { track, .. }
+            Self::Opening { track, .. }
             | Self::DefaultTempo { track }
             | Self::DefaultTimeSignature { track }
             | Self::SysExEscaped { track, .. }

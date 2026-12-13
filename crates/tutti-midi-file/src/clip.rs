@@ -1,7 +1,7 @@
 //! MIDI 2.0 Clip Files (M2-116, `.midi2`): one clip of UMP messages.
 //!
 //! A [`Clip`](crate::Clip) has a [`ConfigurationHeader`] of messages that set up the
-//! receiver, a [`Sequence`] of timed messages, and the number of ticks per
+//! receiver, a [`SequenceData`] of timed messages, and the number of ticks per
 //! quarter note (the DCTPQ) that gives the ticks their length.
 
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ mod error;
 pub(crate) mod file;
 pub(crate) mod wire;
 
-pub use error::{BuildError, Part, ReadError, RefusalError};
+pub use error::{BuildError, Part, ReadError, Unsupported};
 pub use wire::ParseError;
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
@@ -81,7 +81,7 @@ impl ConfigurationHeader {
     /// `start`, or to the tick of the last message if that is later. Leave time
     /// here if the receiver needs it to configure itself.
     #[must_use]
-    pub fn with_start_of_clip(mut self, start: Tick) -> Self {
+    pub fn start_of_clip_at_least(mut self, start: Tick) -> Self {
         self.run.end_at_least(start);
         self
     }
@@ -98,11 +98,11 @@ impl ConfigurationHeader {
     /// use tutti_midi_file::clip::ConfigurationHeader;
     ///
     /// let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
-    /// let header = ConfigurationHeader::new().profile_on(on);
+    /// let header = ConfigurationHeader::new().set_profile_on(on);
     /// assert_eq!(header.profiles(), vec![on]);
     /// ```
     #[must_use]
-    pub fn profile_on(mut self, request: SetProfileOn) -> Self {
+    pub fn set_profile_on(mut self, request: SetProfileOn) -> Self {
         let leading = wire::leading_profile_len(self.run.events());
         let payload = request.encode();
         for (offset, packet) in payload.packets(Group::MIN).enumerate() {
@@ -116,14 +116,14 @@ impl ConfigurationHeader {
     ///
     /// A header holds only messages that can be read: a file whose Set Profile
     /// On cannot be read is refused when it is read, and
-    /// [`profile_on`](Self::profile_on) writes only whole ones.
+    /// [`set_profile_on`](Self::set_profile_on) writes only whole ones.
     #[must_use]
     pub fn profiles(&self) -> Vec<SetProfileOn> {
-        wire::profiles(self.profile_messages().iter().map(|&(_, ump)| ump))
+        wire::profiles(self.set_profile_on_messages().iter().map(|&(_, ump)| ump))
             .inspect(|request| {
                 // A header holds only Set Profile On messages that read: a
                 // read file's are checked by `check_header` when it is built,
-                // and `profile_on` writes whole ones.
+                // and `set_profile_on` writes whole ones.
                 debug_assert!(request.is_ok(), "a built header's profiles read");
             })
             .flatten()
@@ -133,7 +133,7 @@ impl ConfigurationHeader {
     /// Returns the Set Profile On messages as UMP packets, each with its tick;
     /// [`profiles`](Self::profiles) returns them decoded.
     #[must_use]
-    pub fn profile_messages(&self) -> &[(Tick, Ump)] {
+    pub fn set_profile_on_messages(&self) -> &[(Tick, Ump)] {
         let packets = self.run.events();
         &packets[..wire::leading_profile_len(packets)]
     }
@@ -148,13 +148,13 @@ impl ConfigurationHeader {
     /// Returns the messages that configure a receiver, such as Bank Select and
     /// Program Change, in order.
     ///
-    /// The Set Profile On messages ([`profile_messages`](Self::profile_messages))
+    /// The Set Profile On messages ([`set_profile_on_messages`](Self::set_profile_on_messages))
     /// and the Set Tempo and Set Time Signature messages that define the clip's
     /// tempo ([`Clip::tempo_map`](crate::Clip::tempo_map)) and meter ([`Clip::meter_map`](crate::Clip::meter_map), or
     /// [`Clip::invalid_time_signatures`](crate::Clip::invalid_time_signatures)) are not included. A Set Tempo of 0
     /// defines no tempo, so it is included.
-    pub fn setup_messages(&self) -> impl Iterator<Item = (Tick, Ump)> + '_ {
-        let leading = self.profile_messages().len();
+    pub fn other_messages(&self) -> impl Iterator<Item = (Tick, Ump)> + '_ {
+        let leading = self.set_profile_on_messages().len();
         self.messages()[leading..]
             .iter()
             .copied()
@@ -175,25 +175,25 @@ impl ConfigurationHeader {
 ///
 /// Packets are stored as given, with no conversion between MIDI 1.0 and MIDI
 /// 2.0 forms: a MIDI 1.0 Note On with velocity 0 stays as it is. Build one with
-/// [`Sequence::new`], [`note`](Self::note) and [`push`](Self::push); they keep
+/// [`SequenceData::new`], [`note`](Self::note) and [`push`](Self::push); they keep
 /// the events in tick order and the end at or after the last event.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Sequence {
+pub struct SequenceData {
     run: Ordered<Ump>,
 }
 
-impl Sequence {
+impl SequenceData {
     /// Creates an empty sequence that ends at tick 0.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::clip::Sequence;
+    /// use tutti_midi_file::clip::SequenceData;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
-    /// let sequence = Sequence::new()
+    /// let sequence = SequenceData::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
     ///     .note(Tick::new(96), Tick::new(192), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
     /// assert_eq!(sequence.end_of_clip(), Tick::new(192));
@@ -263,13 +263,13 @@ impl Sequence {
     ///
     /// ```
     /// use tutti_midi_file::Tick;
-    /// use tutti_midi_file::clip::Sequence;
+    /// use tutti_midi_file::clip::SequenceData;
     /// use tutti_midi1::{MidiChannel, U7};
     /// use tutti_midi1::channel_voice::{self, NoteNumber};
     /// use tutti_ump::Message;
     ///
     /// let on = Message::midi1(MidiChannel::MIN, channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
-    /// let sequence = Sequence::new().push(Tick::new(10), on)?;
+    /// let sequence = SequenceData::new().push(Tick::new(10), on)?;
     /// assert!(sequence.push(Tick::new(5), on).is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -281,7 +281,7 @@ impl Sequence {
     /// Raises where the clip ends (the End of Clip message) to at least `end`, or to the
     /// last event's tick if that is later.
     #[must_use]
-    pub fn with_end_of_clip(mut self, end: Tick) -> Self {
+    pub fn end_of_clip_at_least(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -310,9 +310,9 @@ impl Sequence {
 
 /// A sequence of the events, in tick order: a stable sort, so events at one
 /// tick stay in the order given. Ends at the last of them.
-impl FromIterator<(Tick, Ump)> for Sequence {
+impl FromIterator<(Tick, Ump)> for SequenceData {
     fn from_iter<I: IntoIterator<Item = (Tick, Ump)>>(events: I) -> Self {
-        let mut sequence = Sequence::new();
+        let mut sequence = SequenceData::new();
         sequence.extend(events);
         sequence
     }
@@ -321,7 +321,7 @@ impl FromIterator<(Tick, Ump)> for Sequence {
 /// Adds the events, then puts the sequence in tick order (a stable sort, so
 /// events at one tick stay in the order added) and moves its end to the last
 /// event's if that is past it.
-impl Extend<(Tick, Ump)> for Sequence {
+impl Extend<(Tick, Ump)> for SequenceData {
     fn extend<I: IntoIterator<Item = (Tick, Ump)>>(&mut self, events: I) {
         self.run.extend(events);
     }
@@ -372,14 +372,19 @@ impl From<Ump> for Statement {
 fn check_part(part: Part, messages: &[(Tick, Ump)]) -> Result<(), BuildError> {
     for (_, ump) in messages {
         let refusal = match ump.decode() {
-            Ok(Message::Utility(_)) => RefusalError::Utility,
-            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => RefusalError::Structure,
+            Ok(Message::Utility(_)) => Unsupported::Utility,
+            Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => {
+                Unsupported::StartOrEndOfClip
+            }
             Ok(message) if wire::property_exchange(&message) => {
                 return Err(ParseError::PropertyExchange.into());
             }
             _ => continue,
         };
-        return Err(BuildError::Refused { part, refusal });
+        return Err(BuildError::Unsupported {
+            part,
+            message: refusal,
+        });
     }
     Ok(())
 }
@@ -391,7 +396,7 @@ fn check_part(part: Part, messages: &[(Tick, Ump)]) -> Result<(), BuildError> {
 fn stated<'a>(
     ticks_per_quarter: TicksPerQuarterNote,
     header: &'a ConfigurationHeader,
-    sequence: &'a Sequence,
+    sequence: &'a SequenceData,
 ) -> impl Iterator<Item = (Beat, Stated)> + 'a {
     let header = header.messages().iter().map(|&(_, ump)| (Beat::ZERO, ump));
     let sequence = sequence
@@ -409,7 +414,7 @@ fn stated<'a>(
 fn tempo_map(
     ticks_per_quarter: TicksPerQuarterNote,
     header: &ConfigurationHeader,
-    sequence: &Sequence,
+    sequence: &SequenceData,
 ) -> Result<Arc<TempoMap>, tutti_tempo::TempoError> {
     let set_tempo = |ump: &Ump| match Statement::from(*ump) {
         Statement::Tempo(bpm) => Some(bpm),

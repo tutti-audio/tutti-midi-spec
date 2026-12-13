@@ -13,8 +13,8 @@ fn a_format_1_tempo_map_is_the_first_track() {
     let time = ev(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 3,
         denominator_power: 2,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     }));
     let tracks = |event: Event| vec![played(), track(vec![(480, event)])];
@@ -145,8 +145,8 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
     let signature = Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
-        clocks_per_click: 24,
-        thirty_seconds_per_quarter: 8,
+        midi_clocks_per_metronome_click: 24,
+        thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     }));
     let defaults = vec![tempo(120.0), signature];

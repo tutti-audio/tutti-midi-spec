@@ -91,9 +91,9 @@ impl Timeline {
             .enumerate()
             .map(|(i, &(beat, event))| {
                 let bytes: Option<Vec<U7>> = match event {
-                    Event::SysEx(sysex::Event::Complete(data) | sysex::Event::Start(data)) => {
-                        Some(data.to_vec())
-                    }
+                    Event::SysEx(
+                        sysex::Event::Complete(data) | sysex::Event::FirstPacket(data),
+                    ) => Some(data.to_vec()),
                     // The last packet of a divided message ends in `F7`, which
                     // no SysEx7 packet holds.
                     Event::SysEx(sysex::Event::Escape(data)) => {

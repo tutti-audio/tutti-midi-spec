@@ -36,7 +36,10 @@ fn data_after_end_of_clip_is_refused() {
     let mut parts = valid();
     parts.extend([dcs(0), on(61, 1)]);
     // The Delta Clockstamp after the ten packets of the clip.
-    assert_eq!(clip_error(&parts), (10, clip::ParseError::TrailingData));
+    assert_eq!(
+        clip_error(&parts),
+        (10, clip::ParseError::DataAfterEndOfClip)
+    );
 }
 
 /// Spec: m2-116/3.2.1#1, m2-116/6#5
@@ -83,7 +86,7 @@ fn a_wall_clock_clip_has_a_millisecond_tick() {
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
-    let events = &file.sequence().events();
+    let events = &file.sequence_data().events();
     let note = events
         .iter()
         .find(|(_, e)| matches!(e.decode(), Ok(Message::Midi2ChannelVoice(..))))
@@ -138,7 +141,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         Clip::from_bytes(b"SMF2CLI"),
         Err(clip::ReadError::Parse {
             word: 0,
-            error: clip::ParseError::BadMagic,
+            error: clip::ParseError::FileHeader,
         })
     );
     // And the Standard MIDI File's reader names what it did not find: its header
@@ -148,14 +151,14 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         Err(smf::read::ReadError::Parse {
             track: None,
             offset: 0,
-            error: smf::read::ParseError::MissingHeader,
+            error: smf::read::ParseError::MissingHeaderChunk,
         })
     );
     assert_eq!(
         Clip::from_bytes(b"MThd\0\0\0\x06\0\0\0\x01\0\x60"),
         Err(clip::ReadError::Parse {
             word: 0,
-            error: clip::ParseError::BadMagic,
+            error: clip::ParseError::FileHeader,
         })
     );
     let mut odd = good.clone();
@@ -175,7 +178,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
         // The one word of the cut packet is past the whole packets.
         Err(clip::ReadError::Parse {
             word,
-            error: clip::ParseError::MessageCutOff,
+            error: clip::ParseError::MessageTruncated,
         }) if word == (cut.len() - 8) / 4 - 1
     ));
 }
