@@ -7,13 +7,13 @@ use tutti_midi_ci::{
 };
 use tutti_ump::MidiChannel;
 
-use crate::{MpeChannels, MpeOverlapError, MpeZoneSet, MpeZoneSpan, ProfileSpec, ProfileZone};
+use crate::{MpeChannels, MpeOverlapError, MpeZoneSpan, ProfileSpec, ProfileZone, ZoneSet};
 
 /// The MPE Profile zones a [`ProfileTable`] has enabled, and the ones it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnabledMpeZones {
     /// The zones held together, or `None` with no zone.
-    pub zones: Option<MpeZoneSet>,
+    pub zones: Option<ZoneSet<MpeZoneSpan>>,
     /// Each zone left out, as the overlap with the zone held that refused it.
     pub refused: Vec<MpeOverlapError>,
 }
@@ -33,7 +33,7 @@ fn held_together(zones: impl IntoIterator<Item = MpeZoneSpan>) -> EnabledMpeZone
     let mut found = EnabledMpeZones::default();
     for zone in zones {
         found.zones = match found.zones {
-            None => Some(MpeZoneSet::single(zone)),
+            None => Some(ZoneSet::single(zone)),
             Some(held) => match held.with(zone) {
                 Ok(joined) => Some(joined),
                 Err(overlap) => {

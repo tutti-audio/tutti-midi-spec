@@ -2,7 +2,7 @@
 //! declares: its [`MpeFeatures`], with the support values they hold.
 //!
 //! The zone the Profile enables is a [`ProfileZone`](crate::ProfileZone), and a
-//! Group's zones together [`ProfileZones`](crate::ProfileZones).
+//! Group's zones together [`ZoneSet`](crate::ZoneSet).
 
 use tutti_midi_ci::InquiryTarget;
 use tutti_midi_derive::WireEnum;

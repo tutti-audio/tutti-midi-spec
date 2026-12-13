@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport};
+use crate::{ControllerSupport, MpeChannels, MpeFeatures, PitchBendSupport, ZoneSet};
 use tutti_ump::U7;
 
 fn ch(n: u8) -> MidiChannel {
@@ -62,74 +62,6 @@ fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     }
 }
 
-/// M2-120 section 3.4: zones never share a channel; a set refuses one that does,
-/// and is the same set whichever order its zones were added.
-/// Spec: m2-120/3.4#1
-#[test]
-fn profile_zones_never_share_a_channel_and_a_set_has_no_order() {
-    let low = pzone(0, 4);
-    let mid = pzone(4, 4);
-    let high = pzone(8, 8);
-    assert_eq!(ProfileZones::single(low).with(pzone(3, 2)), None);
-    assert_eq!(ProfileZones::single(low).with(low), None);
-    assert_eq!(ProfileZones::single(high).with(pzone(7, 2)), None);
-    let a = ProfileZones::single(low)
-        .with(mid)
-        .and_then(|s| s.with(high))
-        .expect("disjoint zones");
-    let b = ProfileZones::single(high)
-        .with(low)
-        .and_then(|s| s.with(mid))
-        .expect("disjoint zones");
-    assert_eq!(a, b);
-    assert_eq!(
-        a.zones().map(|z| z.manager().get()).collect::<Vec<_>>(),
-        [0, 4, 8]
-    );
-    assert_eq!(a.zone_of(ch(6)), Some(&mid));
-    assert_eq!(a.zone_of(ch(8)), Some(&high));
-}
-
-/// Two channels is the least a Profile zone has, so eight zones fill the sixteen
-/// channels and a ninth cannot be added.
-#[test]
-fn eight_profile_zones_fill_the_channels_and_a_ninth_is_refused() {
-    let mut set = ProfileZones::single(pzone(0, 2));
-    for manager in (2..16).step_by(2) {
-        set = set.with(pzone(manager, 2)).expect("fits");
-    }
-    assert_eq!(set.zones().count(), ProfileZones::MAX);
-    assert!(MidiChannel::all().all(|c| set.zone_of(c).is_some()));
-    for manager in 0..15 {
-        assert_eq!(set.with(pzone(manager, 2)), None, "manager {manager}");
-    }
-}
-
-/// A zone sharing a channel with an earlier one is refused, whole (M2-120
-/// section 3.4), and a list of no zone is no set.
-#[test]
-fn a_profile_zone_sharing_a_channel_with_an_earlier_one_is_refused() {
-    let set = ProfileZones::single(pzone(8, 4));
-    assert_eq!(set.with(pzone(10, 4)), None);
-    assert_eq!(set.with(pzone(8, 4)), None);
-    assert_eq!(
-        set.with(pzone(0, 4)),
-        Some(ProfileZones::single(pzone(0, 4)).with(pzone(8, 4)).unwrap())
-    );
-    assert_eq!(
-        ProfileZones::try_from(vec![pzone(8, 4), pzone(10, 4), pzone(0, 4)]),
-        Err(ProfileZonesError::Overlap)
-    );
-    assert_eq!(
-        ProfileZones::try_from(vec![pzone(8, 4), pzone(0, 4)]),
-        Ok(ProfileZones::single(pzone(0, 4)).with(pzone(8, 4)).unwrap())
-    );
-    assert_eq!(
-        ProfileZones::try_from(Vec::new()),
-        Err(ProfileZonesError::Empty)
-    );
-}
-
 /// A Profile zone starts with a polyphonic Channel Response and keeps the one it is given.
 #[test]
 fn a_zone_keeps_its_channel_response() {
@@ -155,7 +87,7 @@ mod serde_tests {
             third_dimension: ControllerSupport::Unsupported,
             ..MpeFeatures::default()
         };
-        let set = ProfileZones::single(
+        let set = ZoneSet::single(
             pzone(0, 4)
                 .with_response(ChannelResponse::Monophonic)
                 .with_features(bipolar),
@@ -166,7 +98,7 @@ mod serde_tests {
         ))
         .unwrap();
         let json = serde_json::to_string(&set).unwrap();
-        let back = serde_json::from_str::<ProfileZones>(&json).unwrap();
+        let back = serde_json::from_str::<ZoneSet<ProfileZone>>(&json).unwrap();
         assert_eq!(back, set);
         assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
 
@@ -181,7 +113,7 @@ mod serde_tests {
             serde_json::json!([0, 4])
         );
         let overlapping = serde_json::to_value([pzone(0, 4), pzone(3, 2)]).unwrap();
-        assert!(serde_json::from_value::<ProfileZones>(overlapping).is_err());
+        assert!(serde_json::from_value::<ZoneSet<ProfileZone>>(overlapping).is_err());
     }
 
     /// A zone persisted before it carried features reads with the features of a

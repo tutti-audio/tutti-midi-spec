@@ -6,7 +6,7 @@ use tutti_midi_mpe::PitchBendSensitivity;
 use tutti_ump::{MidiChannel, U7};
 
 use crate::profile::level_one;
-use crate::{ChannelResponse, MpeFeatures, MpeZoneSet, MpeZoneSpan, ProfileSpec};
+use crate::{ChannelResponse, MpeFeatures, MpeZoneSpan, ProfileSpec};
 
 /// One zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled
 /// anywhere, the channels above it, the one bend range of the Manager and
@@ -107,99 +107,6 @@ impl ProfileZone {
     pub const fn with_features(mut self, features: MpeFeatures) -> Self {
         self.features = features;
         self
-    }
-}
-
-/// A list of Profile zones that is not a [`ProfileZones`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[non_exhaustive]
-pub enum ProfileZonesError {
-    /// The list holds no zone.
-    #[error("no MPE Profile zone")]
-    Empty,
-    /// Two zones share a channel.
-    #[error("MPE Profile zones share a channel")]
-    Overlap,
-}
-
-/// The MIDI-CI MPE Profile zones of one Group: at least one, in order of
-/// Manager Channel, no two sharing a channel (M2-120 section 3.4). A Manager
-/// with at least one Member each fills the sixteen channels with at most
-/// [`MAX`](Self::MAX) zones.
-///
-/// [`with`](Self::with) refuses a zone that shares a channel with one held.
-/// The zones are kept in order of their Manager, so equal sets compare equal
-/// whatever order their zones were added in. There is no empty set:
-/// [`single`](Self::single) and [`with`](Self::with) build every set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(
-    feature = "serde",
-    serde(try_from = "Vec<ProfileZone>", into = "Vec<ProfileZone>")
-)]
-pub struct ProfileZones {
-    zones: [Option<ProfileZone>; Self::MAX],
-}
-
-impl From<ProfileZones> for Vec<ProfileZone> {
-    fn from(zones: ProfileZones) -> Self {
-        zones.zones().copied().collect()
-    }
-}
-
-impl TryFrom<Vec<ProfileZone>> for ProfileZones {
-    type Error = ProfileZonesError;
-
-    fn try_from(zones: Vec<ProfileZone>) -> Result<Self, Self::Error> {
-        let mut zones = zones.into_iter();
-        let first = zones.next().ok_or(ProfileZonesError::Empty)?;
-        zones
-            .try_fold(Self::single(first), |set, zone| set.with(zone))
-            .ok_or(ProfileZonesError::Overlap)
-    }
-}
-
-impl ProfileZones {
-    /// The most zones: eight, every zone with two channels at least.
-    pub const MAX: usize = MpeZoneSet::MAX;
-
-    /// The set of `zone` alone.
-    #[must_use]
-    pub const fn single(zone: ProfileZone) -> Self {
-        let mut zones = [None; Self::MAX];
-        zones[0] = Some(zone);
-        Self { zones }
-    }
-
-    /// The set with `zone` added, or `None` when it shares a channel with one
-    /// of the zones held.
-    #[must_use]
-    pub fn with(self, zone: ProfileZone) -> Option<Self> {
-        if self.zones().any(|held| held.span().overlaps(zone.span())) {
-            return None;
-        }
-        // The zones share no channel and each has two, so one of the eight places is free: the
-        // zone takes the place of the first that is free or has a higher Manager, and the
-        // zones from there move up, the last (free) one wrapping to the front of them.
-        let mut zones = self.zones;
-        let at = zones
-            .iter()
-            .position(|held| held.is_none_or(|held| held.manager() > zone.manager()))?;
-        zones[at..].rotate_right(1);
-        zones[at] = Some(zone);
-        Some(Self { zones })
-    }
-
-    /// The zones, lowest Manager first.
-    pub fn zones(&self) -> impl Iterator<Item = &ProfileZone> + Clone {
-        self.zones.iter().flatten()
-    }
-
-    /// The zone that owns `channel` (as its Manager or one of its Members), if
-    /// any. The zones share no channel, so there is at most one.
-    #[must_use]
-    pub fn zone_of(&self, channel: MidiChannel) -> Option<&ProfileZone> {
-        self.zones().find(|z| z.span().contains(channel))
     }
 }
 
