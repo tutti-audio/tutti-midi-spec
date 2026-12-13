@@ -143,7 +143,7 @@ fn the_group_is_on_every_packet() {
     }
 }
 
-/// The writer's packets assemble back into the framed message, for every
+/// The writer's packets assemble back into the message's payload, for every
 /// length, through `tutti_ump::sysex7::Message::packets`.
 #[test]
 fn the_assembler_gives_back_the_message() {
@@ -162,7 +162,11 @@ fn the_assembler_gives_back_the_message() {
                 assert!(out.replace(done.bytes().to_vec()).is_none());
             }
         }
-        assert_eq!(out.as_deref(), Some(framed.as_slice()), "length {len}");
+        assert_eq!(
+            out.as_deref(),
+            Some(message.payload().bytes()),
+            "length {len}"
+        );
         assert_eq!(asm.dropped(), Losses::ZERO);
         // The two entry points agree.
         assert!(message.packets(group).eq(sysex7_packets(group, &p)));

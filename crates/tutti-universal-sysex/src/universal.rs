@@ -426,8 +426,8 @@ pub enum UniversalRead {
 /// assert!(matches!(heard.message, Universal::MasterVolume(v) if v.get() == 0x3FFF));
 /// ```
 #[must_use]
-pub fn read(message: sysex7::Message<'_>) -> UniversalRead {
-    let payload = message.payload().bytes();
+pub fn read<'a>(message: impl Into<sysex7::Payload<'a>>) -> UniversalRead {
+    let payload = message.into().bytes();
     match payload.first().copied().and_then(timing_of) {
         Some(_) => read::parse(payload),
         None => UniversalRead::Foreign,
