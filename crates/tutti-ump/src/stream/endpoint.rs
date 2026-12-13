@@ -208,7 +208,7 @@ impl Endpoint {
 ///     .unwrap();
 /// assert_eq!(endpoint.blocks(), [block]);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use = "an EndpointBuilder does nothing until `build`"]
 pub struct EndpointBuilder {
     capabilities: Capabilities,

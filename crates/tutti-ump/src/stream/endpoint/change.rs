@@ -7,7 +7,7 @@ use crate::Protocol;
 use crate::stream::{DeviceIdentity, Endpoint, EndpointName, FunctionBlockId, ProductInstanceId};
 
 /// One change of an [`Endpoint`], applied by [`Endpoint::change`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EndpointChange {
     /// The Endpoint now supports `Capabilities`. The configuration it is in falls to what
