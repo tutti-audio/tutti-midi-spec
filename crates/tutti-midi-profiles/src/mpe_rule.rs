@@ -69,10 +69,70 @@ fn enabled_zones(table: &ProfileTable) -> impl Iterator<Item = (MidiChannel, Mpe
 ///
 /// This is the lenient reading, for a caller that follows the zones a peer enabled and skips the
 /// rest (a live input). A caller that must refuse a peer whose Profiles make no zone (choosing
-/// what to send to a Function Block) wants the strict one.
+/// what to send to a Function Block) wants [`strict_mpe_zones`].
 #[must_use]
 pub fn mpe_zones(table: &ProfileTable) -> EnabledMpeZones {
     held_together(enabled_zones(table).map(|(_, zone)| zone))
+}
+
+/// Why a [`ProfileTable`]'s enabled MPE Profiles are not a set of zones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum MpeTableError {
+    /// The Profile is enabled on an address that is no Channel: a zone is on a Manager Channel
+    /// (M2-120 section 3.1).
+    #[error("the MPE Profile is enabled on {0:?}, which is not a Channel")]
+    NotOnChannel(CiDeviceId),
+    /// The Profile is enabled on a Channel with no Number of Channels reported (a Version 1 peer
+    /// sends none).
+    #[error("the MPE Profile on {0:?} reported no Number of Channels")]
+    ChannelsUnknown(MidiChannel),
+    /// The Profile is enabled for a count of Channels that makes no zone: fewer than two, or past
+    /// Channel 16.
+    #[error("{channels:?} Channels from {manager:?} make no MPE zone")]
+    NotAZone {
+        /// The Manager Channel the Profile is enabled on.
+        manager: MidiChannel,
+        /// The count the Enabled Report gave.
+        channels: ProfileChannels,
+    },
+    /// Two enabled zones share a Channel (M2-120 section 3.4).
+    #[error(transparent)]
+    Overlap(#[from] MpeOverlapError),
+}
+
+/// The zones of the MPE Profile (M2-120) enabled in `table`, strictly: an enabled Profile that
+/// makes no zone, or shares a Channel with another, is an error rather than skipped. `None` when
+/// the Profile is enabled nowhere. A caller that must know the peer is understood wants this
+/// reading; [`mpe_zones`] is the lenient one.
+///
+/// # Errors
+///
+/// [`MpeTableError`] for the first enabled Profile that is no zone of the set.
+pub fn strict_mpe_zones(
+    table: &ProfileTable,
+) -> Result<Option<ZoneSet<MpeZoneSpan>>, MpeTableError> {
+    let mut zones: Option<ZoneSet<MpeZoneSpan>> = None;
+    for address in table.addresses() {
+        let Some(entry) = table.get(address, ProfileZone::PROFILE) else {
+            continue;
+        };
+        if entry.state() != ProfileState::Enabled {
+            continue;
+        }
+        let CiDeviceId::Channel(manager) = address else {
+            return Err(MpeTableError::NotOnChannel(address));
+        };
+        let channels = entry
+            .channels()
+            .ok_or(MpeTableError::ChannelsUnknown(manager))?;
+        let span = zone(manager, channels).ok_or(MpeTableError::NotAZone { manager, channels })?;
+        zones = Some(match zones {
+            None => ZoneSet::single(span),
+            Some(held) => held.with(span)?,
+        });
+    }
+    Ok(zones)
 }
 
 /// The rule that an MPE Profile zone is a zone and shares no Channel with another enabled one

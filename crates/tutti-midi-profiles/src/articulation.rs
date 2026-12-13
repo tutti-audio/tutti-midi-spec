@@ -16,7 +16,7 @@
 //! Data message. [`SoundSet`] is the two together and applies the fallback of
 //! §6.1 to a requested sound.
 
-use tutti_ump::{MidiChannel, U4, U7, U14, Voice2};
+use tutti_ump::{MidiChannel, U4, U7, Voice2};
 use tutti_units::Unit;
 
 mod note;
@@ -36,7 +36,7 @@ pub use sounds::{
     ShortSound,
 };
 
-use tutti_midi_ci::{InquiryTarget, ProfileId, ProfileTable, SevenBitData};
+use tutti_midi_ci::{InquiryTarget, ProfileId, ProfileTable};
 
 use crate::data::Bitmap;
 use crate::profile::level_one;
@@ -176,7 +176,7 @@ impl ArticulationFeatures {
 /// §9.1): the optional features and, for each of the eight defined
 /// Classifications, the Variations of each Subclass. The Target Data is 130
 /// bytes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ArticulationDetails {
     /// The optional features supported.
     pub features: ArticulationFeatures,
@@ -203,36 +203,28 @@ fn read_counts<const N: usize>(
     Ok(out)
 }
 
-/// The count bytes of `classes`, 16 each.
-fn write_counts(classes: &[SubclassCounts], out: &mut Vec<u8>) {
-    for counts in classes {
-        out.extend(counts.0.iter().map(|count| count.get()));
-    }
-}
+impl ArticulationDetails {
+    /// Inquiry Target `0x01`, Profile Optional Features Supported (M2-123
+    /// §9.1.1).
+    pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
-/// The data, whose bytes are 7-bit by construction.
-fn data(bytes: Vec<u8>) -> SevenBitData<U14> {
-    SevenBitData::<U14>::try_from(bytes)
-        .expect("the bitmap bytes are 7-bit and the counts at most 16, 130 bytes long")
-}
+    /// The Target Data length: the two bitmap bytes and 16 counts for each of
+    /// eight Classifications.
+    pub const DATA_LEN: usize = 2 + 8 * 16;
 
-impl TryFrom<&SevenBitData<U14>> for ArticulationDetails {
-    type Error = ArticulationDetailsError;
-
-    /// The reply to Inquiry Target `0x01` in `data`.
+    /// Reads the Inquiry Target Data (§9.1.2, Tables 21 and 22).
     ///
     /// # Errors
     ///
-    /// [`ArticulationDetailsError`] for data that is not [`LEN`](Self::LEN)
+    /// [`ArticulationDetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN)
     /// bytes, sets a reserved feature bit, or has a count above 16.
-    fn try_from(data: &SevenBitData<U14>) -> Result<Self, ArticulationDetailsError> {
-        let bytes = data.as_bytes();
-        let (bitmap, counts) = bytes
+    pub fn from_data(data: &[u8]) -> Result<Self, ArticulationDetailsError> {
+        let (bitmap, counts) = data
             .split_first_chunk::<2>()
-            .filter(|_| bytes.len() == Self::LEN)
+            .filter(|_| data.len() == Self::DATA_LEN)
             .ok_or(DataError::Length {
-                expected: Self::LEN,
-                got: bytes.len(),
+                expected: Self::DATA_LEN,
+                got: data.len(),
             })?;
         let features = Bitmap::read::<2>(bitmap, ArticulationFeatures::DEFINED)?;
         Ok(Self {
@@ -240,16 +232,6 @@ impl TryFrom<&SevenBitData<U14>> for ArticulationDetails {
             sounds: read_counts(counts, 2)?,
         })
     }
-}
-
-impl ArticulationDetails {
-    /// Inquiry Target `0x01`, Profile Optional Features Supported (M2-123
-    /// §9.1.1).
-    pub const TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
-
-    /// The Target Data length: the two bitmap bytes and 16 counts for each of
-    /// eight Classifications.
-    pub const LEN: usize = 2 + 8 * 16;
 
     /// The declaration of the features and the Variations of each Subclass of
     /// the Classifications `0x10` to `0x17`, in that order.
@@ -275,53 +257,58 @@ impl ArticulationDetails {
     ///
     /// // The bitmap and 16 counts for each of eight Classifications.
     /// let data = ArticulationDetails::default().to_data();
-    /// assert_eq!(data.as_bytes().len(), ArticulationDetails::LEN);
-    /// assert_eq!(ArticulationDetails::LEN, 130);
+    /// assert_eq!(data.len(), ArticulationDetails::DATA_LEN);
+    /// assert_eq!(ArticulationDetails::DATA_LEN, 130);
     /// ```
     #[must_use]
-    pub fn to_data(&self) -> SevenBitData<U14> {
-        let mut out = Vec::with_capacity(Self::LEN);
-        out.extend(self.features.to_bitmap().to_bytes::<2>());
-        write_counts(&self.sounds, &mut out);
-        data(out)
+    pub fn to_data(self) -> [u8; Self::DATA_LEN] {
+        let mut out = [0; Self::DATA_LEN];
+        let (bitmap, counts) = out.split_at_mut(2);
+        bitmap.copy_from_slice(&self.features.to_bitmap().to_bytes::<2>());
+        write_counts(&self.sounds, counts);
+        out
+    }
+}
+
+/// Writes the 16 count bytes of each of `classes` into `out`.
+fn write_counts(classes: &[SubclassCounts], out: &mut [u8]) {
+    for (bytes, counts) in out.as_chunks_mut::<16>().0.iter_mut().zip(classes) {
+        for (byte, count) in bytes.iter_mut().zip(counts.0) {
+            *byte = count.get();
+        }
     }
 }
 
 /// The reply to Profile Details Inquiry for Inquiry Target `0x40` (M2-123
 /// §9.2): the Variations of each Subclass of the six custom Classifications
 /// `0x1A` to `0x1F`. The Target Data is 96 bytes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CustomSounds([SubclassCounts; 6]);
-
-impl TryFrom<&SevenBitData<U14>> for CustomSounds {
-    type Error = ArticulationDetailsError;
-
-    /// The reply to Inquiry Target `0x40` in `data`.
-    ///
-    /// # Errors
-    ///
-    /// [`ArticulationDetailsError`] for data that is not [`LEN`](Self::LEN)
-    /// bytes or has a count above 16.
-    fn try_from(data: &SevenBitData<U14>) -> Result<Self, ArticulationDetailsError> {
-        let bytes = data.as_bytes();
-        if bytes.len() != Self::LEN {
-            return Err(DataError::Length {
-                expected: Self::LEN,
-                got: bytes.len(),
-            }
-            .into());
-        }
-        Ok(Self(read_counts(bytes, 0)?))
-    }
-}
 
 impl CustomSounds {
     /// Inquiry Target `0x40`, Profile Specific, Discover Manufacturer Specific
     /// Sounds (M2-123 §9.2.1).
-    pub const TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
+    pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
 
     /// The Target Data length: 16 counts for each of six Classifications.
-    pub const LEN: usize = 6 * 16;
+    pub const DATA_LEN: usize = 6 * 16;
+
+    /// Reads the Inquiry Target Data (§9.2.2, Tables 24 and 25).
+    ///
+    /// # Errors
+    ///
+    /// [`ArticulationDetailsError`] for data that is not [`DATA_LEN`](Self::DATA_LEN) bytes or
+    /// has a count above 16.
+    pub fn from_data(data: &[u8]) -> Result<Self, ArticulationDetailsError> {
+        if data.len() != Self::DATA_LEN {
+            return Err(DataError::Length {
+                expected: Self::DATA_LEN,
+                got: data.len(),
+            }
+            .into());
+        }
+        Ok(Self(read_counts(data, 0)?))
+    }
 
     /// The declaration for the Classifications `0x1A` to `0x1F`, in that order.
     #[must_use]
@@ -337,10 +324,10 @@ impl CustomSounds {
 
     /// The Target Data of the reply (§9.2.2, Tables 24 and 25).
     #[must_use]
-    pub fn to_data(&self) -> SevenBitData<U14> {
-        let mut out = Vec::with_capacity(Self::LEN);
+    pub fn to_data(self) -> [u8; Self::DATA_LEN] {
+        let mut out = [0; Self::DATA_LEN];
         write_counts(&self.0, &mut out);
-        data(out)
+        out
     }
 }
 

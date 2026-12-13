@@ -79,6 +79,9 @@ impl MpeFeatures {
     /// The Inquiry Target of the Optional Features Details message (M2-120 Table 8).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 
+    /// The Target Data length: the bitmap byte and three enumerators.
+    pub const DATA_LEN: usize = 4;
+
     /// `D0` of byte 1, the Channel Response Type Notification; the others are reserved.
     const FLAG_BITS: u64 = 0b1;
 
@@ -91,7 +94,7 @@ impl MpeFeatures {
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let [flags, pitch_bend, pressure, third] = *data else {
             return Err(DataError::Length {
-                expected: 4,
+                expected: Self::DATA_LEN,
                 got: data.len(),
             });
         };
@@ -106,15 +109,16 @@ impl MpeFeatures {
     }
 }
 
-impl From<MpeFeatures> for [u8; 4] {
-    /// The four bytes of the Inquiry Target Data.
-    fn from(features: MpeFeatures) -> Self {
-        let [flags] = Bitmap::of_flags([features.channel_response_notification]).to_bytes();
+impl MpeFeatures {
+    /// The Inquiry Target Data. The reserved bits of the bitmap are zero.
+    #[must_use]
+    pub fn to_data(self) -> [u8; Self::DATA_LEN] {
+        let [flags] = Bitmap::of_flags([self.channel_response_notification]).to_bytes();
         [
             flags,
-            features.pitch_bend.get(),
-            features.channel_pressure.get(),
-            features.third_dimension.get(),
+            self.pitch_bend.get(),
+            self.channel_pressure.get(),
+            self.third_dimension.get(),
         ]
     }
 }

@@ -176,6 +176,64 @@ fn an_mpe_profile_that_makes_no_zone_is_not_one() {
     assert_eq!(mpe_zones(i.table()), EnabledMpeZones::default());
 }
 
+/// M2-120 §3.1, §3.4: the strict reading holds the zones of the reported counts, and refuses what
+/// the lenient one skips: a count that makes no zone, a zone on the Group, a Profile listed with
+/// no count, and a zone that shares a Channel.
+/// Spec: m2-120/3.4#1
+#[test]
+fn the_strict_reading_refuses_what_the_lenient_one_skips() {
+    let table_with = |messages: &[Decoded]| {
+        let mut i = known();
+        for message in messages {
+            collected(|out| i.on_message(message, Instant::now(), out));
+        }
+        i
+    };
+    let held = table_with(&[
+        enabled(channel(8), ProfileZone::PROFILE, 3),
+        enabled(channel(0), ProfileZone::PROFILE, 4),
+    ]);
+    let zones = strict_mpe_zones(held.table()).unwrap().unwrap();
+    assert_eq!(zones.zones().collect::<Vec<_>>(), [zone(0, 4), zone(8, 3)]);
+    assert_eq!(strict_mpe_zones(known().table()), Ok(None));
+
+    let one = table_with(&[enabled(channel(0), ProfileZone::PROFILE, 1)]);
+    assert_eq!(
+        strict_mpe_zones(one.table()),
+        Err(MpeTableError::NotAZone {
+            manager: MidiChannel::new(0).unwrap(),
+            channels: ProfileChannels::new(1).unwrap(),
+        })
+    );
+    let group = table_with(&[enabled(CiDeviceId::Group, ProfileZone::PROFILE, 4)]);
+    assert_eq!(
+        strict_mpe_zones(group.table()),
+        Err(MpeTableError::NotOnChannel(CiDeviceId::Group))
+    );
+    let uncounted = table_with(&[Decoded::Message(CiMessage::ProfileEnabled {
+        source: Muid::new(PEER).unwrap(),
+        format: ProfileFormat::Version1 {
+            address: channel(8),
+        },
+        profile: ProfileZone::PROFILE,
+    })]);
+    assert_eq!(
+        strict_mpe_zones(uncounted.table()),
+        Err(MpeTableError::ChannelsUnknown(MidiChannel::new(8).unwrap()))
+    );
+    let overlap = table_with(&[
+        enabled(channel(0), ProfileZone::PROFILE, 4),
+        enabled(channel(2), ProfileZone::PROFILE, 3),
+    ]);
+    assert_eq!(
+        strict_mpe_zones(overlap.table()),
+        Err(MpeTableError::Overlap(MpeOverlapError {
+            held: zone(0, 4),
+            added: zone(2, 3)
+        }))
+    );
+}
+
 fn identity() -> DeviceIdentity {
     DeviceIdentity {
         manufacturer: ManufacturerId::try_from([

@@ -81,97 +81,221 @@ impl MutuallyExclusiveSet {
     }
 }
 
-/// Defines the instruments of Table 5 in order of Note Number: the variant,
-/// the name, the Mutually Exclusive Set (0 for none) and the recommended pan
-/// (percent, negative to the left).
-macro_rules! instruments {
-    ($($variant:ident, $name:literal, $mes:literal, $pan:literal;)*) => {
-        /// A drum sound of the Default Drum Note Map (M2-125 §4.1, Table 5), named
-        /// for the sound its Note Number plays. A sound's tone is the device's
-        /// own; only its role is defined.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub enum DrumInstrument {
-            $(
-                #[doc = $name]
-                $variant,
-            )*
-        }
-
-        /// Every instrument, in order of Note Number.
-        const INSTRUMENTS: [DrumInstrument; 62] = [$(DrumInstrument::$variant),*];
-        /// The name of each instrument.
-        const NAMES: [&str; 62] = [$($name),*];
-        /// The Mutually Exclusive Set of each instrument; 0 is none.
-        const SETS: [u8; 62] = [$($mes),*];
-        /// The recommended pan of each instrument in percent, negative to the left.
-        const PANS: [i8; 62] = [$($pan),*];
-    };
+/// A drum sound of the Default Drum Note Map (M2-125 §4.1, Table 5), named
+/// for the sound its Note Number plays. A sound's tone is the device's
+/// own; only its role is defined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DrumInstrument {
+    /// High Q.
+    HighQ,
+    /// Slap.
+    Slap,
+    /// Scratch Push.
+    ScratchPush,
+    /// Scratch Pull.
+    ScratchPull,
+    /// Sticks.
+    Sticks,
+    /// Square Click.
+    SquareClick,
+    /// Metronome Click.
+    MetronomeClick,
+    /// Metronome Bell.
+    MetronomeBell,
+    /// Acoustic Bass Drum.
+    AcousticBassDrum,
+    /// Bass Drum 1.
+    BassDrum1,
+    /// Side Stick.
+    SideStick,
+    /// Acoustic Snare.
+    AcousticSnare,
+    /// Hand Clap.
+    HandClap,
+    /// Electric Snare.
+    ElectricSnare,
+    /// Low Floor Tom.
+    LowFloorTom,
+    /// Closed Hi-hat.
+    ClosedHiHat,
+    /// High Floor Tom.
+    HighFloorTom,
+    /// Pedal Hi-hat.
+    PedalHiHat,
+    /// Low Tom.
+    LowTom,
+    /// Open Hi-hat.
+    OpenHiHat,
+    /// Low-Mid Tom.
+    LowMidTom,
+    /// High Mid Tom.
+    HighMidTom,
+    /// Crash Cymbal 1.
+    CrashCymbal1,
+    /// High Tom.
+    HighTom,
+    /// Ride Cymbal 1.
+    RideCymbal1,
+    /// Chinese Cymbal.
+    ChineseCymbal,
+    /// Ride Bell.
+    RideBell,
+    /// Tambourine.
+    Tambourine,
+    /// Splash Cymbal.
+    SplashCymbal,
+    /// Cowbell.
+    Cowbell,
+    /// Crash Cymbal 2.
+    CrashCymbal2,
+    /// Vibra-slap.
+    VibraSlap,
+    /// Ride Cymbal 2.
+    RideCymbal2,
+    /// High Bongo.
+    HighBongo,
+    /// Low Bongo.
+    LowBongo,
+    /// Mute High Conga.
+    MuteHighConga,
+    /// Open High Conga.
+    OpenHighConga,
+    /// Low Conga.
+    LowConga,
+    /// High Timbale.
+    HighTimbale,
+    /// Low Timbale.
+    LowTimbale,
+    /// High Agogo.
+    HighAgogo,
+    /// Low Agogo.
+    LowAgogo,
+    /// Cabasa.
+    Cabasa,
+    /// Maracas.
+    Maracas,
+    /// Short Whistle.
+    ShortWhistle,
+    /// Long Whistle.
+    LongWhistle,
+    /// Short Guiro.
+    ShortGuiro,
+    /// Long Guiro.
+    LongGuiro,
+    /// Claves.
+    Claves,
+    /// High Wood Block.
+    HighWoodBlock,
+    /// Low Wood Block.
+    LowWoodBlock,
+    /// Mute Cuica.
+    MuteCuica,
+    /// Open Cuica.
+    OpenCuica,
+    /// Mute Triangle.
+    MuteTriangle,
+    /// Open Triangle.
+    OpenTriangle,
+    /// Shaker.
+    Shaker,
+    /// Jingle Bell.
+    JingleBell,
+    /// Bell Tree.
+    BellTree,
+    /// Castanets.
+    Castanets,
+    /// Mute Surdo.
+    MuteSurdo,
+    /// Open Surdo.
+    OpenSurdo,
+    /// Applause.
+    Applause,
 }
 
-instruments! {
-    HighQ, "High Q", 0, -23;
-    Slap, "Slap", 0, -23;
-    ScratchPush, "Scratch Push", 7, -16;
-    ScratchPull, "Scratch Pull", 7, -16;
-    Sticks, "Sticks", 0, 0;
-    SquareClick, "Square Click", 0, -16;
-    MetronomeClick, "Metronome Click", 0, 0;
-    MetronomeBell, "Metronome Bell", 0, 0;
-    AcousticBassDrum, "Acoustic Bass Drum", 0, 0;
-    BassDrum1, "Bass Drum 1", 0, 0;
-    SideStick, "Side Stick", 0, 0;
-    AcousticSnare, "Acoustic Snare", 0, 0;
-    HandClap, "Hand Clap", 0, -16;
-    ElectricSnare, "Electric Snare", 0, 0;
-    LowFloorTom, "Low Floor Tom", 0, -47;
-    ClosedHiHat, "Closed Hi-hat", 1, 32;
-    HighFloorTom, "High Floor Tom", 0, -28;
-    PedalHiHat, "Pedal Hi-hat", 1, 32;
-    LowTom, "Low Tom", 0, -9;
-    OpenHiHat, "Open Hi-hat", 1, 32;
-    LowMidTom, "Low-Mid Tom", 0, 10;
-    HighMidTom, "High Mid Tom", 0, 29;
-    CrashCymbal1, "Crash Cymbal 1", 0, 32;
-    HighTom, "High Tom", 0, 48;
-    RideCymbal1, "Ride Cymbal 1", 0, -31;
-    ChineseCymbal, "Chinese Cymbal", 0, -31;
-    RideBell, "Ride Bell", 0, -31;
-    Tambourine, "Tambourine", 0, 16;
-    SplashCymbal, "Splash Cymbal", 0, -16;
-    Cowbell, "Cowbell", 0, 32;
-    CrashCymbal2, "Crash Cymbal 2", 0, -31;
-    VibraSlap, "Vibra-slap", 0, -55;
-    RideCymbal2, "Ride Cymbal 2", 0, -31;
-    HighBongo, "High Bongo", 0, 56;
-    LowBongo, "Low Bongo", 0, 56;
-    MuteHighConga, "Mute High Conga", 0, -39;
-    OpenHighConga, "Open High Conga", 0, -39;
-    LowConga, "Low Conga", 0, -39;
-    HighTimbale, "High Timbale", 0, 32;
-    LowTimbale, "Low Timbale", 0, 32;
-    HighAgogo, "High Agogo", 0, -55;
-    LowAgogo, "Low Agogo", 0, -55;
-    Cabasa, "Cabasa", 0, -55;
-    Maracas, "Maracas", 0, -63;
-    ShortWhistle, "Short Whistle", 2, 56;
-    LongWhistle, "Long Whistle", 2, 56;
-    ShortGuiro, "Short Guiro", 3, 48;
-    LongGuiro, "Long Guiro", 3, 48;
-    Claves, "Claves", 0, 32;
-    HighWoodBlock, "High Wood Block", 0, 56;
-    LowWoodBlock, "Low Wood Block", 0, 56;
-    MuteCuica, "Mute Cuica", 4, -31;
-    OpenCuica, "Open Cuica", 4, -31;
-    MuteTriangle, "Mute Triangle", 5, -63;
-    OpenTriangle, "Open Triangle", 5, -63;
-    Shaker, "Shaker", 0, 48;
-    JingleBell, "Jingle Bell", 0, 56;
-    BellTree, "Bell Tree", 0, 60;
-    Castanets, "Castanets", 0, -47;
-    MuteSurdo, "Mute Surdo", 6, -31;
-    OpenSurdo, "Open Surdo", 6, -31;
-    Applause, "Applause", 0, 0;
+/// One row of Table 5.
+struct Row {
+    instrument: DrumInstrument,
+    name: &'static str,
+    /// The Mutually Exclusive Set, 0 for none.
+    set: u8,
+    /// The recommended pan in percent, negative to the left.
+    pan: i8,
 }
+
+const fn row(instrument: DrumInstrument, name: &'static str, set: u8, pan: i8) -> Row {
+    Row {
+        instrument,
+        name,
+        set,
+        pan,
+    }
+}
+
+/// Table 5, in order of Note Number from [`DrumInstrument::FIRST_NOTE`].
+const TABLE: [Row; 62] = [
+    row(DrumInstrument::HighQ, "High Q", 0, -23),
+    row(DrumInstrument::Slap, "Slap", 0, -23),
+    row(DrumInstrument::ScratchPush, "Scratch Push", 7, -16),
+    row(DrumInstrument::ScratchPull, "Scratch Pull", 7, -16),
+    row(DrumInstrument::Sticks, "Sticks", 0, 0),
+    row(DrumInstrument::SquareClick, "Square Click", 0, -16),
+    row(DrumInstrument::MetronomeClick, "Metronome Click", 0, 0),
+    row(DrumInstrument::MetronomeBell, "Metronome Bell", 0, 0),
+    row(DrumInstrument::AcousticBassDrum, "Acoustic Bass Drum", 0, 0),
+    row(DrumInstrument::BassDrum1, "Bass Drum 1", 0, 0),
+    row(DrumInstrument::SideStick, "Side Stick", 0, 0),
+    row(DrumInstrument::AcousticSnare, "Acoustic Snare", 0, 0),
+    row(DrumInstrument::HandClap, "Hand Clap", 0, -16),
+    row(DrumInstrument::ElectricSnare, "Electric Snare", 0, 0),
+    row(DrumInstrument::LowFloorTom, "Low Floor Tom", 0, -47),
+    row(DrumInstrument::ClosedHiHat, "Closed Hi-hat", 1, 32),
+    row(DrumInstrument::HighFloorTom, "High Floor Tom", 0, -28),
+    row(DrumInstrument::PedalHiHat, "Pedal Hi-hat", 1, 32),
+    row(DrumInstrument::LowTom, "Low Tom", 0, -9),
+    row(DrumInstrument::OpenHiHat, "Open Hi-hat", 1, 32),
+    row(DrumInstrument::LowMidTom, "Low-Mid Tom", 0, 10),
+    row(DrumInstrument::HighMidTom, "High Mid Tom", 0, 29),
+    row(DrumInstrument::CrashCymbal1, "Crash Cymbal 1", 0, 32),
+    row(DrumInstrument::HighTom, "High Tom", 0, 48),
+    row(DrumInstrument::RideCymbal1, "Ride Cymbal 1", 0, -31),
+    row(DrumInstrument::ChineseCymbal, "Chinese Cymbal", 0, -31),
+    row(DrumInstrument::RideBell, "Ride Bell", 0, -31),
+    row(DrumInstrument::Tambourine, "Tambourine", 0, 16),
+    row(DrumInstrument::SplashCymbal, "Splash Cymbal", 0, -16),
+    row(DrumInstrument::Cowbell, "Cowbell", 0, 32),
+    row(DrumInstrument::CrashCymbal2, "Crash Cymbal 2", 0, -31),
+    row(DrumInstrument::VibraSlap, "Vibra-slap", 0, -55),
+    row(DrumInstrument::RideCymbal2, "Ride Cymbal 2", 0, -31),
+    row(DrumInstrument::HighBongo, "High Bongo", 0, 56),
+    row(DrumInstrument::LowBongo, "Low Bongo", 0, 56),
+    row(DrumInstrument::MuteHighConga, "Mute High Conga", 0, -39),
+    row(DrumInstrument::OpenHighConga, "Open High Conga", 0, -39),
+    row(DrumInstrument::LowConga, "Low Conga", 0, -39),
+    row(DrumInstrument::HighTimbale, "High Timbale", 0, 32),
+    row(DrumInstrument::LowTimbale, "Low Timbale", 0, 32),
+    row(DrumInstrument::HighAgogo, "High Agogo", 0, -55),
+    row(DrumInstrument::LowAgogo, "Low Agogo", 0, -55),
+    row(DrumInstrument::Cabasa, "Cabasa", 0, -55),
+    row(DrumInstrument::Maracas, "Maracas", 0, -63),
+    row(DrumInstrument::ShortWhistle, "Short Whistle", 2, 56),
+    row(DrumInstrument::LongWhistle, "Long Whistle", 2, 56),
+    row(DrumInstrument::ShortGuiro, "Short Guiro", 3, 48),
+    row(DrumInstrument::LongGuiro, "Long Guiro", 3, 48),
+    row(DrumInstrument::Claves, "Claves", 0, 32),
+    row(DrumInstrument::HighWoodBlock, "High Wood Block", 0, 56),
+    row(DrumInstrument::LowWoodBlock, "Low Wood Block", 0, 56),
+    row(DrumInstrument::MuteCuica, "Mute Cuica", 4, -31),
+    row(DrumInstrument::OpenCuica, "Open Cuica", 4, -31),
+    row(DrumInstrument::MuteTriangle, "Mute Triangle", 5, -63),
+    row(DrumInstrument::OpenTriangle, "Open Triangle", 5, -63),
+    row(DrumInstrument::Shaker, "Shaker", 0, 48),
+    row(DrumInstrument::JingleBell, "Jingle Bell", 0, 56),
+    row(DrumInstrument::BellTree, "Bell Tree", 0, 60),
+    row(DrumInstrument::Castanets, "Castanets", 0, -47),
+    row(DrumInstrument::MuteSurdo, "Mute Surdo", 6, -31),
+    row(DrumInstrument::OpenSurdo, "Open Surdo", 6, -31),
+    row(DrumInstrument::Applause, "Applause", 0, 0),
+];
 
 impl DrumInstrument {
     /// The lowest Note Number of the map (27).
@@ -186,7 +310,7 @@ impl DrumInstrument {
     pub const fn of_note(note: NoteNumber) -> Option<Self> {
         let n = note.get();
         if n >= Self::FIRST_NOTE.get() && n <= Self::LAST_NOTE.get() {
-            Some(INSTRUMENTS[(n - Self::FIRST_NOTE.get()) as usize])
+            Some(TABLE[(n - Self::FIRST_NOTE.get()) as usize].instrument)
         } else {
             None
         }
@@ -194,7 +318,7 @@ impl DrumInstrument {
 
     /// Every instrument, in order of Note Number.
     pub fn all() -> impl Iterator<Item = Self> {
-        INSTRUMENTS.into_iter()
+        TABLE.iter().map(|row| row.instrument)
     }
 
     const fn index(self) -> usize {
@@ -212,19 +336,19 @@ impl DrumInstrument {
     /// The name Table 5 gives it.
     #[must_use]
     pub const fn name(self) -> &'static str {
-        NAMES[self.index()]
+        TABLE[self.index()].name
     }
 
     /// The Mutually Exclusive Set it belongs to, if any.
     #[must_use]
     pub const fn mutually_exclusive_set(self) -> Option<MutuallyExclusiveSet> {
-        MutuallyExclusiveSet::new(SETS[self.index()])
+        MutuallyExclusiveSet::new(TABLE[self.index()].set)
     }
 
     /// The recommended (optional) pan position (M2-125 §4.1, Table 5).
     #[must_use]
     pub fn recommended_pan(self) -> Pan {
-        Pan::clamped(f64::from(PANS[self.index()]) / 100.0)
+        Pan::clamped(f64::from(TABLE[self.index()].pan) / 100.0)
     }
 }
 
@@ -335,7 +459,7 @@ impl DrumControl {
 impl MidiSlot for DrumInstrument {
     type Word = u64;
 
-    const SLOTS: u64 = (1 << INSTRUMENTS.len()) - 1;
+    const SLOTS: u64 = (1 << TABLE.len()) - 1;
 
     fn slot(self) -> u8 {
         // The discriminant is at most 61.
@@ -343,7 +467,7 @@ impl MidiSlot for DrumInstrument {
     }
 
     fn from_slot(slot: u8) -> Option<Self> {
-        INSTRUMENTS.get(usize::from(slot)).copied()
+        TABLE.get(usize::from(slot)).map(|row| row.instrument)
     }
 }
 

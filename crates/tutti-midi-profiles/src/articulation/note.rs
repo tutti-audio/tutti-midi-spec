@@ -237,32 +237,29 @@ impl Articulation {
     ///
     /// [`ArticulationError::ReservedSubclass`] when the Classification's table
     /// reserves the Subclass.
-    pub const fn from_parts(
+    pub fn from_parts(
         classification: Classification,
         subclass: U4,
     ) -> Result<Self, ArticulationError> {
-        macro_rules! row {
-            ($variant:ident, $table:ident) => {
-                match $table::new(subclass.get()) {
-                    Some(row) => Ok(Self::$variant(row)),
-                    None => Err(ArticulationError::ReservedSubclass {
-                        classification,
-                        subclass,
-                    }),
-                }
-            };
-        }
+        let reserved = ArticulationError::ReservedSubclass {
+            classification,
+            subclass,
+        };
+        let raw = subclass.get();
         match classification {
-            Classification::Core => row!(Core, CoreSound),
-            Classification::Shorts => row!(Short, ShortSound),
-            Classification::SameNote => row!(SameNote, SameNoteSound),
-            Classification::IntervallicTrills => row!(IntervallicTrill, IntervallicTrill),
-            Classification::SustainedColors => row!(Color, ColorSound),
-            Classification::Gestures => row!(Gesture, GestureSound),
-            Classification::Runs => row!(Run, RunSound),
-            Classification::Effects => row!(Effect, EffectSound),
-            Classification::Custom(custom) => Ok(Self::Custom(custom, subclass)),
+            Classification::Core => CoreSound::new(raw).map(Self::Core),
+            Classification::Shorts => ShortSound::new(raw).map(Self::Short),
+            Classification::SameNote => SameNoteSound::new(raw).map(Self::SameNote),
+            Classification::IntervallicTrills => {
+                IntervallicTrill::new(raw).map(Self::IntervallicTrill)
+            }
+            Classification::SustainedColors => ColorSound::new(raw).map(Self::Color),
+            Classification::Gestures => GestureSound::new(raw).map(Self::Gesture),
+            Classification::Runs => RunSound::new(raw).map(Self::Run),
+            Classification::Effects => EffectSound::new(raw).map(Self::Effect),
+            Classification::Custom(custom) => Some(Self::Custom(custom, subclass)),
         }
+        .ok_or(reserved)
     }
 }
 

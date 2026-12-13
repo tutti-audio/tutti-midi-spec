@@ -98,7 +98,7 @@ pub use mpe::{
     MpeReach, MpeRole, MpeRouting, MpeZoneSpan, MpeZoneSpanError, NoteStart, PitchBendSupport,
     ProfileZone, Requirement, ZoneSet, ZoneSetError, Zoned,
 };
-pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, mpe_zones};
+pub use mpe_rule::{EnabledMpeZones, MpeProfileRule, MpeTableError, mpe_zones, strict_mpe_zones};
 pub use profile::{ProfileLevel, ProfileSpec};
 pub use profile_details::{ProfileDetails, ProfileDetailsError};
 pub use rotary::{RotaryControl, RotarySpeaker, RotaryValue};

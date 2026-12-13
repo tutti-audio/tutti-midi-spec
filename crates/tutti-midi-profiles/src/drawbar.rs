@@ -395,9 +395,12 @@ impl OrganFeatures {
     /// `D0` to `D4`; `D5` to `D7` are reserved.
     const DEFINED: u64 = 0b1_1111;
 
+    /// The Target Data length: one bitmap byte.
+    pub const DATA_LEN: usize = 1;
+
     /// The Inquiry Target Data. The reserved bits `D5` to `D7` are zero.
     #[must_use]
-    pub fn to_data(self) -> [u8; 1] {
+    pub fn to_data(self) -> [u8; Self::DATA_LEN] {
         Bitmap::of_flags([
             self.soft_pedal,
             self.vibrato_chorus,
