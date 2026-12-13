@@ -1300,6 +1300,7 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-set",
+ "tutti-midi-testing",
  "tutti-midi1",
  "tutti-music",
  "tutti-test-support",

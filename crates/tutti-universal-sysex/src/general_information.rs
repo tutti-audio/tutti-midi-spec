@@ -1,5 +1,10 @@
 //! General Information (Universal Non-Real Time System Exclusive sub-ID#1 `06`, M1 p.40): the
-//! Device Inquiry.
+//! Device Inquiry. [`Message`] is the Identity Request and Reply; [`Inquiry`] is the side that
+//! asks.
+
+mod inquiry;
+
+pub use inquiry::{Action, Inquiry};
 
 use tutti_midi1::identity::DeviceIdentity;
 use tutti_midi1::sysex::ManufacturerId;
