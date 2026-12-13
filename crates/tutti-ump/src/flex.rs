@@ -2,10 +2,10 @@
 //! [`SetTimeSignature`], [`Metronome`], [`KeySignature`], [`SetTempo`] and chord
 //! types) and the text messages.
 //!
-//! The writer of text: each kind of text has an entry point whose parameters are the
-//! values the specification allows, so a wrong message cannot be written
-//! ([`text_packets`], [`lyric_packets`] and the others). The reader is
-//! [`TextAssembler`], which joins the packets of a text message.
+//! The writer of text: a [`MetadataText`] or a [`PerformanceText`] holds the payload its
+//! Status takes, so a wrong message cannot be written, and writes its own
+//! [`packets`](MetadataText::packets). The reader is [`TextAssembler`], which joins the
+//! packets of a text message.
 
 use core::iter::FusedIterator;
 
@@ -22,11 +22,12 @@ pub use flex_tempo::SetTempo;
 pub use reader::{Text, TextAssembler};
 pub use types::{
     Accidental, Address, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType,
-    Data, KeySignature, Letter, Metronome, NoMeterError, NoWholeClocksError, SetTimeSignature,
-    SharpsFlats, TextKind, WholeNoteDenominatorError,
+    Data, KeySignature, Letter, MetadataStatus, Metronome, NoMeterError, NoWholeClocksError,
+    Packet, PerformanceStatus, SetTimeSignature, Setup, SharpsFlats, Status,
+    WholeNoteDenominatorError,
 };
 
-use crate::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
+use crate::{BoundedText, BoundedTextError, Message, MidiGroup, Ump};
 use thiserror::Error;
 
 use crate::stream;
@@ -225,76 +226,6 @@ impl AsRef<str> for SyllableBody {
     }
 }
 
-/// The texts of Table 16 that are plain text: not a name sent to the Group,
-/// a date or a lyric, which have their own entry points.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PlainTextKind {
-    /// Unknown Metadata Text (bank 1, status 0).
-    UnknownMetadata,
-    /// Composition (Song) Name.
-    CompositionName,
-    /// Copyright Notice.
-    Copyright,
-    /// Composer Name.
-    Composer,
-    /// Lyricist Name.
-    Lyricist,
-    /// Arranger Name.
-    Arranger,
-    /// Publisher Name.
-    Publisher,
-    /// Primary Performer Name.
-    PrimaryPerformer,
-    /// Accompanying Performer Name.
-    AccompanyingPerformer,
-    /// Recording/Concert Location.
-    RecordingLocation,
-    /// Unknown Performance Text Events (bank 2, status 0).
-    UnknownPerformance,
-    /// Lyrics Language (a BCP 47 identifier).
-    LyricsLanguage,
-    /// Ruby Language (a BCP 47 identifier).
-    RubyLanguage,
-}
-
-impl From<PlainTextKind> for TextKind {
-    fn from(kind: PlainTextKind) -> Self {
-        match kind {
-            PlainTextKind::UnknownMetadata => Self::UnknownMetadata,
-            PlainTextKind::CompositionName => Self::CompositionName,
-            PlainTextKind::Copyright => Self::Copyright,
-            PlainTextKind::Composer => Self::Composer,
-            PlainTextKind::Lyricist => Self::Lyricist,
-            PlainTextKind::Arranger => Self::Arranger,
-            PlainTextKind::Publisher => Self::Publisher,
-            PlainTextKind::PrimaryPerformer => Self::PrimaryPerformer,
-            PlainTextKind::AccompanyingPerformer => Self::AccompanyingPerformer,
-            PlainTextKind::RecordingLocation => Self::RecordingLocation,
-            PlainTextKind::UnknownPerformance => Self::UnknownPerformance,
-            PlainTextKind::LyricsLanguage => Self::LyricsLanguage,
-            PlainTextKind::RubyLanguage => Self::RubyLanguage,
-        }
-    }
-}
-
-/// Which of the two lyric texts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LyricKind {
-    /// Lyric Data (section 7.5.10).
-    Lyrics,
-    /// Ruby Data (section 7.5.12).
-    Ruby,
-}
-
-impl From<LyricKind> for TextKind {
-    fn from(kind: LyricKind) -> Self {
-        match kind {
-            LyricKind::Lyrics => Self::Lyrics,
-            LyricKind::Ruby => Self::Ruby,
-        }
-    }
-}
-
 /// Why a [`SyllableBody`] cannot be made.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -387,7 +318,7 @@ pub struct Syllable {
     pub end: SyllableEnd,
 }
 
-/// What follows a melisma that ends a word (see [`melisma_end_packets`]).
+/// What follows a melisma that ends a word (see [`Lyric::WordEnd`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WordEnd {
     /// A space: the word ends.
@@ -409,218 +340,282 @@ impl WordEnd {
     }
 }
 
-/// The packets of the Project Name `name`, addressed to the Group (Table 16:
-/// the address field should be 1).
-#[must_use]
-pub fn project_name_packets(
-    group: MidiGroup,
-    name: &BoundedText<0, TEXT_MAX_LEN>,
-) -> TextPackets<'_> {
-    TextPackets::new(
-        group,
-        Address::Group,
-        TextKind::ProjectName,
-        name.as_str().as_bytes(),
-    )
-}
+/// The text of a language message: a BCP 47 language identifier, ASCII (M2-104 section
+/// 7.5.11), such as `en` or `ja-JP`. It checks the identifier's shape, subtags of one to
+/// eight letters or digits joined by hyphens, not the registry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Language(BoundedText<0, TEXT_MAX_LEN>);
 
-/// The packets of the MIDI Clip Name `name`, addressed to the Group (Table
-/// 16: the address field should be 1).
-#[must_use]
-pub fn clip_name_packets(group: MidiGroup, name: &BoundedText<0, TEXT_MAX_LEN>) -> TextPackets<'_> {
-    TextPackets::new(
-        group,
-        Address::Group,
-        TextKind::ClipName,
-        name.as_str().as_bytes(),
-    )
-}
+/// A text that is not a BCP 47 language identifier's shape.
+#[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[error(
+    "not a BCP 47 language identifier: subtags of one to eight ASCII letters or digits joined by hyphens"
+)]
+pub struct LanguageError;
 
-/// The packets of the Recording/Concert Date `date` (section 7.5.9.2).
-#[must_use]
-pub fn recording_date_packets(
-    group: MidiGroup,
-    address: Address,
-    date: &Iso8601Date,
-) -> TextPackets<'_> {
-    TextPackets::new(
-        group,
-        address,
-        TextKind::RecordingDate,
-        date.0.as_str().as_bytes(),
-    )
-}
+impl core::str::FromStr for Language {
+    type Err = LanguageError;
 
-/// The packets of `text` of a plain kind.
-///
-/// A text of up to 12 bytes is one `Complete` packet (an empty one is a
-/// `Complete` of zeros). A longer one is a `Start`, any number of `Continue`,
-/// then an `End`, each carrying 12 bytes but the last, which carries one to 12
-/// and is padded with zeros. Nothing is allocated, and the packets carry no
-/// timing.
-///
-/// ```
-/// use tutti_ump::{BoundedText, Form, Message, MidiGroup};
-/// use tutti_ump::flex::{self, Data, PlainTextKind};
-///
-/// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
-/// let mut packets =
-///     flex::text_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, PlainTextKind::Copyright, &text);
-/// assert_eq!(packets.len(), 2);
-/// let Ok(Message::FlexData(_, Data::Text { form, .. })) = packets.next().unwrap().decode() else {
-///     unreachable!()
-/// };
-/// assert_eq!(form, Form::Start);
-/// ```
-#[must_use]
-pub fn text_packets(
-    group: MidiGroup,
-    address: Address,
-    kind: PlainTextKind,
-    text: &BoundedText<0, TEXT_MAX_LEN>,
-) -> TextPackets<'_> {
-    TextPackets::new(group, address, kind.into(), text.as_str().as_bytes())
-}
-
-/// The packets of one Lyric Data or Ruby Data message (sections 7.5.10 and
-/// 7.5.12): the syllable and the space, carriage return or carriage return
-/// and line feed that ends it, in one `Complete` packet or a run ending in
-/// `End`, the bytes after the end zero.
-#[must_use]
-pub fn lyric_packets(
-    group: MidiGroup,
-    address: Address,
-    kind: LyricKind,
-    syllable: &Syllable,
-) -> LyricPackets {
-    let body = syllable.body.0.as_str().as_bytes();
-    let end = syllable.end.text().as_bytes();
-    let mut text = [0; TEXT_MAX_LEN];
-    text[..body.len()].copy_from_slice(body);
-    text[body.len()..body.len() + end.len()].copy_from_slice(end);
-    LyricPackets {
-        group,
-        address,
-        kind: kind.into(),
-        text,
-        len: body.len() + end.len(),
-        at: 0,
-        started: false,
+    fn from_str(text: &str) -> Result<Self, LanguageError> {
+        Self::new(text)
     }
 }
 
-/// A melisma that ends a word: the all-zero `Complete` Lyric or Ruby packet,
-/// and at once after it the message holding the space (and carriage return
-/// and line feed) that ends the word (M2-104 sections 7.5.10.1 and 7.5.12.1).
-///
-/// ```
-/// use tutti_ump::MidiGroup;
-/// use tutti_ump::flex::{self, LyricKind, WordEnd};
-///
-/// let (group, address) = (MidiGroup::new(0).unwrap(), tutti_ump::flex::Address::Group);
-/// let packets: Vec<_> =
-///     flex::melisma_end_packets(group, address, LyricKind::Lyrics, WordEnd::Word).collect();
-/// assert_eq!(packets.len(), 2);
-/// ```
-#[must_use]
-pub fn melisma_end_packets(
-    group: MidiGroup,
-    address: Address,
-    kind: LyricKind,
-    end: WordEnd,
-) -> MelismaEndPackets {
-    MelismaEndPackets {
-        group,
-        address,
-        kind: kind.into(),
-        melisma: true,
-        word_end: stream::text_packets(end.text().as_bytes()),
-    }
-}
-
-/// The Ump of one packet of a text message.
-fn flex_ump(
-    group: MidiGroup,
-    address: Address,
-    kind: TextKind,
-    (form, bytes): (Form, [u8; BYTES_PER_PACKET]),
-) -> Ump {
-    Ump::from(Message::FlexData(
-        group,
-        Data::Text {
-            address,
-            kind,
-            form,
-            bytes,
-        },
-    ))
-}
-
-/// The packets of one text; see [`text_packets`].
-#[derive(Clone, Debug)]
-pub struct TextPackets<'a> {
-    group: MidiGroup,
-    address: Address,
-    kind: TextKind,
-    packets: stream::TextPackets<'a, BYTES_PER_PACKET>,
-}
-
-impl<'a> TextPackets<'a> {
-    fn new(group: MidiGroup, address: Address, kind: TextKind, bytes: &'a [u8]) -> Self {
-        Self {
-            group,
-            address,
-            kind,
-            packets: stream::text_packets(bytes),
+impl Language {
+    /// The identifier `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`LanguageError`] for an empty text, an empty subtag, a subtag of more than eight
+    /// characters, or a character that is not an ASCII letter, digit or hyphen.
+    pub fn new(text: &str) -> Result<Self, LanguageError> {
+        let subtag = |tag: &str| {
+            (1..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphanumeric())
+        };
+        if !text.split('-').all(subtag) {
+            return Err(LanguageError);
         }
+        text.parse().map(Self).map_err(|_| LanguageError)
+    }
+
+    /// The identifier.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
     }
 }
 
-impl Iterator for TextPackets<'_> {
-    type Item = Ump;
-
-    fn next(&mut self) -> Option<Ump> {
-        let packet = self.packets.next()?;
-        Some(flex_ump(self.group, self.address, self.kind, packet))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.packets.size_hint()
+impl core::fmt::Display for Language {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.0.as_str())
     }
 }
 
-impl ExactSizeIterator for TextPackets<'_> {}
-impl FusedIterator for TextPackets<'_> {}
+impl AsRef<str> for Language {
+    fn as_ref(&self) -> &str {
+        self.0.as_str()
+    }
+}
 
-/// The packets of one lyric message; see [`lyric_packets`]. It holds
-/// the syllable joined to its end, which the framing of [`text_packets`]
-/// reads from.
+/// One Lyric Data or Ruby Data message (sections 7.5.10 and 7.5.12).
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a Copy value built once and written, never stored in bulk; boxing would allocate"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lyric {
+    /// A syllable and how it ends.
+    Syllable(Syllable),
+    /// A melisma (sections 7.5.10.1 and 7.5.12.1): the all-zero `Complete` packet, the
+    /// previous syllable continues.
+    Melisma,
+    /// The message that follows a melisma that ends a word: a space, and the carriage
+    /// return and line feed that end the line and the paragraph.
+    WordEnd(WordEnd),
+}
+
+/// A Metadata Text message (Status Bank 1, Table 16), each Status with the payload it
+/// takes. The Project Name and the MIDI Clip Name are sent to the Group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MetadataText {
+    /// Unknown Metadata Text.
+    Unknown(BoundedText<0, TEXT_MAX_LEN>),
+    /// Project Name.
+    ProjectName(BoundedText<0, TEXT_MAX_LEN>),
+    /// Composition (Song) Name.
+    CompositionName(BoundedText<0, TEXT_MAX_LEN>),
+    /// MIDI Clip Name.
+    ClipName(BoundedText<0, TEXT_MAX_LEN>),
+    /// Copyright Notice.
+    Copyright(BoundedText<0, TEXT_MAX_LEN>),
+    /// Composer Name.
+    Composer(BoundedText<0, TEXT_MAX_LEN>),
+    /// Lyricist Name.
+    Lyricist(BoundedText<0, TEXT_MAX_LEN>),
+    /// Arranger Name.
+    Arranger(BoundedText<0, TEXT_MAX_LEN>),
+    /// Publisher Name.
+    Publisher(BoundedText<0, TEXT_MAX_LEN>),
+    /// Primary Performer Name.
+    PrimaryPerformer(BoundedText<0, TEXT_MAX_LEN>),
+    /// Accompanying Performer Name.
+    AccompanyingPerformer(BoundedText<0, TEXT_MAX_LEN>),
+    /// Recording/Concert Date (section 7.5.9.2).
+    RecordingDate(Iso8601Date),
+    /// Recording/Concert Location.
+    RecordingLocation(BoundedText<0, TEXT_MAX_LEN>),
+}
+
+/// A Performance Text message (Status Bank 2, Table 16), each Status with the payload it
+/// takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PerformanceText {
+    /// Unknown Performance Text Events.
+    Unknown(BoundedText<0, TEXT_MAX_LEN>),
+    /// Lyrics (Lyric Data, section 7.5.10).
+    Lyrics(Lyric),
+    /// Lyrics Language (section 7.5.11).
+    LyricsLanguage(Language),
+    /// Ruby (Ruby Data, section 7.5.12).
+    Ruby(Lyric),
+    /// Ruby Language.
+    RubyLanguage(Language),
+}
+
+/// The bytes of a [`Lyric`] message.
+fn lyric_bytes(lyric: &Lyric) -> ([u8; TEXT_MAX_LEN], usize) {
+    let mut text = [0; TEXT_MAX_LEN];
+    let len = match lyric {
+        Lyric::Melisma => 0,
+        Lyric::WordEnd(end) => {
+            let end = end.text().as_bytes();
+            text[..end.len()].copy_from_slice(end);
+            end.len()
+        }
+        Lyric::Syllable(syllable) => {
+            let body = syllable.body.0.as_str().as_bytes();
+            let end = syllable.end.text().as_bytes();
+            text[..body.len()].copy_from_slice(body);
+            text[body.len()..body.len() + end.len()].copy_from_slice(end);
+            body.len() + end.len()
+        }
+    };
+    (text, len)
+}
+
+fn plain(text: &BoundedText<0, TEXT_MAX_LEN>) -> ([u8; TEXT_MAX_LEN], usize) {
+    let bytes = text.as_str().as_bytes();
+    let mut out = [0; TEXT_MAX_LEN];
+    out[..bytes.len()].copy_from_slice(bytes);
+    (out, bytes.len())
+}
+
+impl MetadataText {
+    /// The packets of this message, addressed to `address` of `group`. A text of up to
+    /// 12 bytes is one `Complete` packet (an empty one is a `Complete` of zeros). A longer
+    /// one is a `Start`, any number of `Continue`, then an `End`, each carrying 12 bytes
+    /// but the last, which carries one to 12 and is padded with zeros. Nothing is
+    /// allocated, and the packets carry no timing.
+    ///
+    /// A Project Name and a MIDI Clip Name are sent to the Group (Table 16): `address` is
+    /// not read for them.
+    ///
+    /// ```
+    /// use tutti_ump::{BoundedText, Form, Message, MidiGroup};
+    /// use tutti_ump::flex::{self, Data, MetadataText};
+    ///
+    /// let text = "thirteen byte".parse::<BoundedText<0, 384>>().unwrap();
+    /// let mut packets = MetadataText::Copyright(text)
+    ///     .packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
+    /// assert_eq!(packets.len(), 2);
+    /// let Ok(Message::FlexData(_, Data::MetadataText(packet))) = packets.next().unwrap().decode()
+    /// else {
+    ///     unreachable!()
+    /// };
+    /// assert_eq!(packet.form, Form::Start);
+    /// ```
+    #[must_use]
+    pub fn packets(&self, group: MidiGroup, address: Address) -> Packets {
+        use MetadataStatus as S;
+        let (status, (text, len), address) = match self {
+            Self::Unknown(t) => (S::Unknown, plain(t), address),
+            Self::ProjectName(t) => (S::ProjectName, plain(t), Address::Group),
+            Self::CompositionName(t) => (S::CompositionName, plain(t), address),
+            Self::ClipName(t) => (S::ClipName, plain(t), Address::Group),
+            Self::Copyright(t) => (S::Copyright, plain(t), address),
+            Self::Composer(t) => (S::Composer, plain(t), address),
+            Self::Lyricist(t) => (S::Lyricist, plain(t), address),
+            Self::Arranger(t) => (S::Arranger, plain(t), address),
+            Self::Publisher(t) => (S::Publisher, plain(t), address),
+            Self::PrimaryPerformer(t) => (S::PrimaryPerformer, plain(t), address),
+            Self::AccompanyingPerformer(t) => (S::AccompanyingPerformer, plain(t), address),
+            Self::RecordingDate(d) => (S::RecordingDate, plain(&d.0), address),
+            Self::RecordingLocation(t) => (S::RecordingLocation, plain(t), address),
+        };
+        Packets::new(group, address, Status::Metadata(status), text, len)
+    }
+}
+
+impl PerformanceText {
+    /// The packets of this message, addressed to `address` of `group`, framed as
+    /// [`MetadataText::packets`] frames them. A [`Lyric`] is its syllable joined to its
+    /// end (sections 7.5.10 and 7.5.12), the bytes after the end zero.
+    ///
+    /// ```
+    /// use tutti_ump::MidiGroup;
+    /// use tutti_ump::flex::{self, Lyric, PerformanceText, WordEnd};
+    ///
+    /// let (group, address) = (MidiGroup::new(0).unwrap(), flex::Address::Group);
+    /// let melisma = PerformanceText::Lyrics(Lyric::Melisma).packets(group, address);
+    /// let end = PerformanceText::Lyrics(Lyric::WordEnd(WordEnd::Word)).packets(group, address);
+    /// assert_eq!(melisma.chain(end).count(), 2);
+    /// ```
+    #[must_use]
+    pub fn packets(&self, group: MidiGroup, address: Address) -> Packets {
+        use PerformanceStatus as S;
+        let (status, (text, len)) = match self {
+            Self::Unknown(t) => (S::Unknown, plain(t)),
+            Self::Lyrics(l) => (S::Lyrics, lyric_bytes(l)),
+            Self::LyricsLanguage(l) => (S::LyricsLanguage, plain(&l.0)),
+            Self::Ruby(l) => (S::Ruby, lyric_bytes(l)),
+            Self::RubyLanguage(l) => (S::RubyLanguage, plain(&l.0)),
+        };
+        Packets::new(group, address, Status::Performance(status), text, len)
+    }
+}
+
+/// The packets of one text message; see [`MetadataText::packets`] and
+/// [`PerformanceText::packets`]. It holds a copy of the text.
 #[derive(Clone, Debug)]
-pub struct LyricPackets {
+pub struct Packets {
     group: MidiGroup,
     address: Address,
-    kind: TextKind,
+    status: Status,
     text: [u8; TEXT_MAX_LEN],
     len: usize,
     at: usize,
     started: bool,
 }
 
-impl LyricPackets {
+impl Packets {
+    fn new(
+        group: MidiGroup,
+        address: Address,
+        status: Status,
+        text: [u8; TEXT_MAX_LEN],
+        len: usize,
+    ) -> Self {
+        Self {
+            group,
+            address,
+            status,
+            text,
+            len,
+            at: 0,
+            started: false,
+        }
+    }
+
     /// The packets still to come.
     fn rest(&self) -> stream::TextPackets<'_, BYTES_PER_PACKET> {
         stream::TextPackets::resume(&self.text[self.at..self.len], self.started)
     }
 }
 
-impl Iterator for LyricPackets {
+impl Iterator for Packets {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
-        let packet = self.rest().next()?;
+        let (form, bytes) = self.rest().next()?;
         self.at += (self.len - self.at).min(BYTES_PER_PACKET);
         self.started = true;
-        Some(flex_ump(self.group, self.address, self.kind, packet))
+        let data = Data::from(Packet {
+            address: self.address,
+            status: self.status,
+            form,
+            bytes,
+        });
+        Some(Ump::from(Message::FlexData(self.group, data)))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -628,39 +623,5 @@ impl Iterator for LyricPackets {
     }
 }
 
-impl ExactSizeIterator for LyricPackets {}
-impl FusedIterator for LyricPackets {}
-
-/// The packets of a melisma that ends a word: see
-/// [`melisma_end_packets`].
-#[derive(Clone, Debug)]
-pub struct MelismaEndPackets {
-    group: MidiGroup,
-    address: Address,
-    kind: TextKind,
-    /// Whether the melisma, the all-zero `Complete` packet, is still to come.
-    melisma: bool,
-    word_end: stream::TextPackets<'static, BYTES_PER_PACKET>,
-}
-
-impl Iterator for MelismaEndPackets {
-    type Item = Ump;
-
-    fn next(&mut self) -> Option<Ump> {
-        let packet = if self.melisma {
-            self.melisma = false;
-            (Form::Complete, [0; BYTES_PER_PACKET])
-        } else {
-            self.word_end.next()?
-        };
-        Some(flex_ump(self.group, self.address, self.kind, packet))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let n = usize::from(self.melisma) + self.word_end.len();
-        (n, Some(n))
-    }
-}
-
-impl ExactSizeIterator for MelismaEndPackets {}
-impl FusedIterator for MelismaEndPackets {}
+impl ExactSizeIterator for Packets {}
+impl FusedIterator for Packets {}

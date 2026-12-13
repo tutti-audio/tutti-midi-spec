@@ -27,13 +27,19 @@ fn at_ticks(clip: &ClipFile, wanted: fn(&Ump) -> bool) -> Vec<u64> {
 }
 
 fn is_tempo(e: &Ump) -> bool {
-    matches!(message(e), Some(Message::FlexData(_, Data::SetTempo(_))))
+    matches!(
+        message(e),
+        Some(Message::FlexData(_, Data::Setup(Setup::SetTempo(_))))
+    )
 }
 
 fn is_signature(e: &Ump) -> bool {
     matches!(
         message(e),
-        Some(Message::FlexData(_, Data::SetTimeSignature(_)))
+        Some(Message::FlexData(
+            _,
+            Data::Setup(Setup::SetTimeSignature(_))
+        ))
     )
 }
 
@@ -174,7 +180,7 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
         is_signature(e)
             || matches!(
                 message(e),
-                Some(Message::FlexData(_, Data::SetMetronome(_)))
+                Some(Message::FlexData(_, Data::Setup(Setup::SetMetronome(_))))
             )
     });
     let [default_sig, default_metronome] = signature_events(4, 2, 8, 24);
@@ -217,8 +223,11 @@ fn two_tempos_that_snap_to_one_position_leave_the_later() {
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
-            (0, flex(Data::SetTempo(DEFAULT_TEMPO))),
-            (20, flex(Data::SetTempo(SetTempo::new(30_000_000))))
+            (0, flex(Data::Setup(Setup::SetTempo(DEFAULT_TEMPO)))),
+            (
+                20,
+                flex(Data::Setup(Setup::SetTempo(SetTempo::new(30_000_000))))
+            )
         ]
     );
     let dropped: Vec<_> = done
@@ -246,8 +255,11 @@ fn a_zero_tempo_is_dropped_and_is_not_the_first_tempo() {
     assert_eq!(
         flex_events(&done.clip, is_tempo),
         [
-            (0, flex(Data::SetTempo(DEFAULT_TEMPO))),
-            (480, flex(Data::SetTempo(SetTempo::new(25_000_000)))),
+            (0, flex(Data::Setup(Setup::SetTempo(DEFAULT_TEMPO)))),
+            (
+                480,
+                flex(Data::Setup(Setup::SetTempo(SetTempo::new(25_000_000))))
+            ),
         ]
     );
     let dropped: Vec<_> = done
@@ -273,7 +285,10 @@ fn a_tempo_that_snaps_to_tick_zero_is_the_only_one_there() {
     assert_eq!(again, clip);
     assert_eq!(
         flex_events(&again, is_tempo),
-        [(0, flex(Data::SetTempo(SetTempo::new(100_000_000))))]
+        [(
+            0,
+            flex(Data::Setup(Setup::SetTempo(SetTempo::new(100_000_000))))
+        )]
     );
 }
 
@@ -356,11 +371,11 @@ fn lyrics_of(file: &ClipFile) -> Vec<(u64, String)> {
         .filter_map(|(tick, e)| match message(e) {
             Some(Message::FlexData(
                 _,
-                Data::Text {
-                    kind: flex::TextKind::Lyrics,
+                Data::PerformanceText(flex::Packet {
+                    status: flex::PerformanceStatus::Lyrics,
                     bytes,
                     ..
-                },
+                }),
             )) => {
                 let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
                 Some((

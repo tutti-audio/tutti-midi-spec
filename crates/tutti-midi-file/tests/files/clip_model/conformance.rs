@@ -174,29 +174,35 @@ fn the_header_keeps_its_duration() {
     assert_eq!(file.header().end(), Tick::new(0));
 }
 
-fn text_packets(kind: flex::TextKind, text: &str) -> Vec<(Tick, Ump)> {
+fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
     use tutti_ump::BoundedText;
 
-    use tutti_ump::flex::{LyricKind, PlainTextKind, Syllable, SyllableBody, SyllableEnd};
+    use tutti_ump::flex::{
+        Lyric, MetadataText, PerformanceText, Syllable, SyllableBody, SyllableEnd,
+    };
     let (group, address) = (MidiGroup::MIN, flex::Address::Group);
-    let lyric = |kind| {
+    let lyric = |message: fn(Lyric) -> PerformanceText| {
         let syllable = Syllable {
             body: text.parse::<SyllableBody>().unwrap(),
             end: SyllableEnd::None,
         };
-        flex::lyric_packets(group, address, kind, &syllable).collect::<Vec<_>>()
+        message(Lyric::Syllable(syllable))
+            .packets(group, address)
+            .collect::<Vec<_>>()
     };
-    let plain = |kind| {
+    let plain = |message: fn(BoundedText<0, { flex::TEXT_MAX_LEN }>) -> MetadataText| {
         let text = text
             .parse::<BoundedText<0, { flex::TEXT_MAX_LEN }>>()
             .unwrap();
-        flex::text_packets(group, address, kind, &text).collect::<Vec<_>>()
+        message(text).packets(group, address).collect::<Vec<_>>()
     };
     let umps = match kind {
-        flex::TextKind::Lyrics => lyric(LyricKind::Lyrics),
-        flex::TextKind::Ruby => lyric(LyricKind::Ruby),
-        flex::TextKind::Composer => plain(PlainTextKind::Composer),
-        flex::TextKind::Arranger => plain(PlainTextKind::Arranger),
+        flex::Status::Performance(flex::PerformanceStatus::Lyrics) => {
+            lyric(PerformanceText::Lyrics)
+        }
+        flex::Status::Performance(flex::PerformanceStatus::Ruby) => lyric(PerformanceText::Ruby),
+        flex::Status::Metadata(flex::MetadataStatus::Composer) => plain(MetadataText::Composer),
+        flex::Status::Metadata(flex::MetadataStatus::Arranger) => plain(MetadataText::Arranger),
         other => panic!("{other:?}"),
     };
     umps.into_iter().map(|ump| (Tick::new(10), ump)).collect()
@@ -210,10 +216,15 @@ fn text_packets(kind: flex::TextKind, text: &str) -> Vec<(Tick, Ump)> {
 /// Spec: m2-116/3.2.2#1, m2-104/7.5.10#5, m2-104/7.5.12#5
 #[test]
 fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
-    use tutti_ump::flex::TextKind::{Composer, Lyrics, Ruby};
+    use tutti_ump::flex::{MetadataStatus, PerformanceStatus, Status};
+    let (composer, lyrics, ruby) = (
+        Status::Metadata(MetadataStatus::Composer),
+        Status::Performance(PerformanceStatus::Lyrics),
+        Status::Performance(PerformanceStatus::Ruby),
+    );
     // 20 bytes: a Start and an End packet (12 bytes each).
     let syllable = "abcdefghijklmnopqrst";
-    for (kind, shared) in [(Lyrics, true), (Ruby, true), (Composer, false)] {
+    for (kind, shared) in [(lyrics, true), (ruby, true), (composer, false)] {
         let events = text_packets(kind, syllable);
         assert_eq!(events.len(), 2);
         let bytes = ClipFile::new(
@@ -239,8 +250,8 @@ fn the_parts_of_a_lyric_or_ruby_message_share_one_delta_clockstamp() {
         assert_eq!(back.sequence().events(), events, "{kind:?}");
     }
     // Two separate Lyric messages at one tick are two messages: each its own DCS.
-    let mut two = text_packets(Lyrics, "one");
-    two.extend(text_packets(Lyrics, "two"));
+    let mut two = text_packets(lyrics, "one");
+    two.extend(text_packets(lyrics, "two"));
     let bytes = ClipFile::new(
         DIVISION,
         ClipHeader::new(),
@@ -371,7 +382,11 @@ fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
 #[test]
 fn a_flex_message_is_not_interrupted_in_a_clip() {
     use tutti_midi1::system::{Common, RealTime, System};
-    use tutti_ump::flex::TextKind::{Arranger, Composer};
+    use tutti_ump::flex::{MetadataStatus, Status};
+    let (arranger, composer) = (
+        Status::Metadata(MetadataStatus::Arranger),
+        Status::Metadata(MetadataStatus::Composer),
+    );
     // 25 bytes: a Start, a Continue and an End, at ticks 10, 20 and 30.
     let text = "0123456789ab0123456789abX";
     let at = |tick: u64, (_, event): (Tick, Ump)| (Tick::new(tick), event);
@@ -400,7 +415,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         Ok(_) => None,
         Err(other) => panic!("{other:?}"),
     };
-    let composer = parts(Composer);
+    let composer = parts(composer);
     let note = (Tick::new(15), on(60, 1));
     let real_time = |system, tick| {
         (
@@ -461,12 +476,12 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     let mut elsewhere = with(note);
     elsewhere[1].1 = Message::FlexData(
         MidiGroup::new(1).unwrap(),
-        Data::Text {
+        Data::from(flex::Packet {
             address: flex::Address::Group,
-            kind: Arranger,
+            status: arranger,
             form: tutti_ump::Form::Complete,
             bytes: *b"other group!",
-        },
+        }),
     )
     .into();
     assert_eq!(interrupted(elsewhere), None);
@@ -474,12 +489,12 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     let mut complete = with((Tick::new(15), composer[2].1));
     complete[1].1 = Message::FlexData(
         MidiGroup::MIN,
-        Data::Text {
+        Data::from(flex::Packet {
             address: flex::Address::Group,
-            kind: Arranger,
+            status: arranger,
             form: tutti_ump::Form::Complete,
             bytes: *b"interrupting",
-        },
+        }),
     )
     .into();
     assert_eq!(interrupted(complete), Some(Tick::new(15)));
@@ -489,6 +504,6 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     assert_eq!(interrupted(composer[1..].to_vec()), Some(Tick::new(20)));
     assert_eq!(interrupted(composer[2..].to_vec()), Some(Tick::new(30)));
     let mut other_kind = composer.clone();
-    other_kind[1] = at(20, parts(Arranger).remove(1));
+    other_kind[1] = at(20, parts(arranger).remove(1));
     assert_eq!(interrupted(other_kind), Some(Tick::new(20)));
 }

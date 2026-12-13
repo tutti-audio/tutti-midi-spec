@@ -20,7 +20,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
         events_of(&clip)[0],
         (
             Tick::new(0),
-            flex(Data::SetTempo(SetTempo::new(50_000_000)))
+            flex(Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000))))
         )
     );
     // The widest the wire holds still fits the field: 0xFFFFFF us is 1_677_721_500.
@@ -34,7 +34,7 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let clip = shared(&slow).to_clip().unwrap().clip;
     assert_eq!(
         events_of(&clip)[0].1,
-        flex(Data::SetTempo(SetTempo::new(1_677_721_500)))
+        flex(Data::Setup(Setup::SetTempo(SetTempo::new(1_677_721_500))))
     );
 }
 
@@ -73,8 +73,8 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
     assert_eq!((&a.1, &b.1), (&sig, &metronome));
     // The Metronome's accent parts add up to the Time Signature's beats.
     let (
-        Some(Message::FlexData(_, Data::SetTimeSignature(time))),
-        Some(Message::FlexData(_, Data::SetMetronome(click))),
+        Some(Message::FlexData(_, Data::Setup(Setup::SetTimeSignature(time)))),
+        Some(Message::FlexData(_, Data::Setup(Setup::SetMetronome(click)))),
     ) = (message(&a.1), message(&b.1))
     else {
         panic!("{a:?} {b:?}")
@@ -109,7 +109,9 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
         let key = events_of(&clip)
             .iter()
             .find_map(|(_, e)| match message(e) {
-                Some(Message::FlexData(_, Data::SetKeySignature(a, k))) => Some((a, k)),
+                Some(Message::FlexData(_, Data::Setup(Setup::SetKeySignature(a, k)))) => {
+                    Some((a, k))
+                }
                 _ => None,
             })
             .unwrap();
@@ -143,17 +145,17 @@ fn copyright_and_lyrics_are_flex_text_over_several_packets() {
         got,
         [
             (
-                flex::TextKind::Copyright,
+                flex::Status::Metadata(flex::MetadataStatus::Copyright),
                 Form::Start,
                 b"(c) 2026 Som".to_vec()
             ),
             (
-                flex::TextKind::Copyright,
+                flex::Status::Metadata(flex::MetadataStatus::Copyright),
                 Form::End,
                 b"eone Else\0\0\0".to_vec()
             ),
             (
-                flex::TextKind::Lyrics,
+                flex::Status::Performance(flex::PerformanceStatus::Lyrics),
                 Form::Complete,
                 b"la\0\0\0\0\0\0\0\0\0\0".to_vec()
             ),
@@ -161,7 +163,15 @@ fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     );
     let ticks: Vec<u64> = events_of(&clip)
         .iter()
-        .filter(|(_, e)| matches!(message(e), Some(Message::FlexData(_, Data::Text { .. }))))
+        .filter(|(_, e)| {
+            matches!(
+                message(e),
+                Some(Message::FlexData(
+                    _,
+                    Data::MetadataText(_) | Data::PerformanceText(_)
+                ))
+            )
+        })
         .map(|(t, _)| t.get())
         .collect();
     assert_eq!(ticks, [0, 0, 10]);
@@ -205,7 +215,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
     assert_eq!(stamp(&packets[start - 1]), Some(0));
     assert!(matches!(
         packets[start + 1],
-        Message::FlexData(_, Data::SetTempo(DEFAULT_TEMPO))
+        Message::FlexData(_, Data::Setup(Setup::SetTempo(DEFAULT_TEMPO)))
     ));
 }
 
@@ -334,7 +344,7 @@ fn the_first_tempo_and_signature_lead_the_clip() {
     let clip = shared(&smf).to_clip().unwrap().clip;
     let [sig, metronome] = signature_events(3, 2, 8, 24);
     let want = [
-        flex(Data::SetTempo(SetTempo::new(100_000_000))),
+        flex(Data::Setup(Setup::SetTempo(SetTempo::new(100_000_000)))),
         sig,
         metronome,
         packet(note(0, 60)),
@@ -367,12 +377,15 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
     assert_eq!(
         got,
         [
-            (0, flex(Data::SetTempo(DEFAULT_TEMPO))),
+            (0, flex(Data::Setup(Setup::SetTempo(DEFAULT_TEMPO)))),
             (0, sig),
             (0, metronome),
             (0, packet(note(0, 60))),
             // The later tempo is on a 1/24-quarter position (960 is a multiple of 20), so it stays.
-            (960, flex(Data::SetTempo(SetTempo::new(25_000_000)))),
+            (
+                960,
+                flex(Data::Setup(Setup::SetTempo(SetTempo::new(25_000_000))))
+            ),
         ]
     );
     // Two beats at the default 120 bpm (1 s), then two at 240 bpm (0.5 s).
@@ -395,7 +408,7 @@ fn a_tempo_at_tick_zero_is_not_defaulted() {
     let tempos: Vec<_> = events_of(&clip)
         .iter()
         .filter_map(|(_, e)| match message(e) {
-            Some(Message::FlexData(_, Data::SetTempo(t))) => Some(t),
+            Some(Message::FlexData(_, Data::Setup(Setup::SetTempo(t)))) => Some(t),
             _ => None,
         })
         .collect();

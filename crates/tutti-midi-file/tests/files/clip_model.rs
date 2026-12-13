@@ -21,7 +21,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{BarNumber, TimeSignature};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::channel_voice::NoteVelocity;
-use tutti_ump::flex::{Data, SetTempo};
+use tutti_ump::flex::{Data, SetTempo, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp, Utility};
 use tutti_ump::{Address, Message, MidiGroup, Ump};
@@ -66,7 +66,7 @@ fn off(note: u8) -> Ump {
 fn set_tempo(bpm: f64) -> Ump {
     Message::FlexData(
         MidiGroup::MIN,
-        Data::SetTempo(SetTempo::new((6.0e9 / bpm) as u32)),
+        Data::Setup(Setup::SetTempo(SetTempo::new((6.0e9 / bpm) as u32))),
     )
     .into()
 }
@@ -446,11 +446,11 @@ fn program_change() -> Ump {
 fn signature(numerator: u8, denominator: u8) -> Ump {
     Message::FlexData(
         MidiGroup::MIN,
-        Data::SetTimeSignature(flex::SetTimeSignature {
+        Data::Setup(Setup::SetTimeSignature(flex::SetTimeSignature {
             numerator,
             denominator,
             thirty_seconds: 8,
-        }),
+        })),
     )
     .into()
 }

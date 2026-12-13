@@ -16,7 +16,7 @@
 //! its high bit set where the figure draws that bit as `0` (System messages,
 //! SysEx 7 data), which is part of the byte being 7-bit, not a reserved bit.
 
-use crate::flex;
+use crate::flex::{self, Setup};
 use crate::flex::{
     Accidental, Alteration, BarAccents, ChordBass, ChordName, ChordPitch, ChordType, Data,
     KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
@@ -407,29 +407,36 @@ fn alteration(nibbles: u32) -> Alteration {
     }
 }
 
-fn flex_text_kind(bank: u8, status: u8) -> Option<flex::TextKind> {
-    use crate::flex::TextKind as K;
-    match (bank, status) {
-        (1, 0x00) => Some(K::UnknownMetadata),
-        (1, 0x01) => Some(K::ProjectName),
-        (1, 0x02) => Some(K::CompositionName),
-        (1, 0x03) => Some(K::ClipName),
-        (1, 0x04) => Some(K::Copyright),
-        (1, 0x05) => Some(K::Composer),
-        (1, 0x06) => Some(K::Lyricist),
-        (1, 0x07) => Some(K::Arranger),
-        (1, 0x08) => Some(K::Publisher),
-        (1, 0x09) => Some(K::PrimaryPerformer),
-        (1, 0x0A) => Some(K::AccompanyingPerformer),
-        (1, 0x0B) => Some(K::RecordingDate),
-        (1, 0x0C) => Some(K::RecordingLocation),
-        (2, 0x00) => Some(K::UnknownPerformance),
-        (2, 0x01) => Some(K::Lyrics),
-        (2, 0x02) => Some(K::LyricsLanguage),
-        (2, 0x03) => Some(K::Ruby),
-        (2, 0x04) => Some(K::RubyLanguage),
-        _ => None,
-    }
+fn metadata_status(status: u8) -> Option<flex::MetadataStatus> {
+    use crate::flex::MetadataStatus as S;
+    Some(match status {
+        0x00 => S::Unknown,
+        0x01 => S::ProjectName,
+        0x02 => S::CompositionName,
+        0x03 => S::ClipName,
+        0x04 => S::Copyright,
+        0x05 => S::Composer,
+        0x06 => S::Lyricist,
+        0x07 => S::Arranger,
+        0x08 => S::Publisher,
+        0x09 => S::PrimaryPerformer,
+        0x0A => S::AccompanyingPerformer,
+        0x0B => S::RecordingDate,
+        0x0C => S::RecordingLocation,
+        _ => return None,
+    })
+}
+
+fn performance_status(status: u8) -> Option<flex::PerformanceStatus> {
+    use crate::flex::PerformanceStatus as S;
+    Some(match status {
+        0x00 => S::Unknown,
+        0x01 => S::Lyrics,
+        0x02 => S::LyricsLanguage,
+        0x03 => S::Ruby,
+        0x04 => S::RubyLanguage,
+        _ => return None,
+    })
 }
 
 fn flex(w: [u32; 4]) -> Option<Data> {
@@ -444,45 +451,48 @@ fn flex(w: [u32; 4]) -> Option<Data> {
     let complete = form(w0, 22) == Form::Complete;
     match (bank, status) {
         (0x00, 0x00) if complete && address == flex::Address::Group => {
-            Some(Data::SetTempo(SetTempo::new(w[1])))
+            Some(Data::Setup(Setup::SetTempo(SetTempo::new(w[1]))))
         }
         (0x00, 0x01) if complete && address == flex::Address::Group => {
-            Some(Data::SetTimeSignature(SetTimeSignature {
+            Some(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
                 numerator: byte(w[1], 3),
                 denominator: byte(w[1], 2),
                 thirty_seconds: byte(w[1], 1),
-            }))
+            })))
         }
         (0x00, 0x02) if complete && address == flex::Address::Group => {
             let accents = BarAccents::wire([byte(w[1], 2), byte(w[1], 1), byte(w[1], 0)]);
-            Some(Data::SetMetronome(Metronome {
+            Some(Data::Setup(Setup::SetMetronome(Metronome {
                 clocks_per_click: byte(w[1], 3),
                 accents,
                 subdivision_1: byte(w[2], 3),
                 subdivision_2: byte(w[2], 2),
-            }))
+            })))
         }
         (0x00, 0x05) if complete => {
             // A signed nibble: `-8` is unknown or non-standard.
             let sharps_flats = ((w[1] >> 28) as i8) << 4 >> 4;
-            Some(Data::SetKeySignature(
+            Some(Data::Setup(Setup::SetKeySignature(
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(sharps_flats),
                     tonic: letter(w[1] >> 24),
                 },
-            ))
+            )))
         }
-        (0x00, 0x06) if complete => Some(Data::SetChordName(address, chord_name(w))),
-        (0x01 | 0x02, _) => {
-            let kind = flex_text_kind(bank, status)?;
-            Some(Data::Text {
-                address,
-                kind,
-                form: form(w0, 22),
-                bytes: bytes_at(w, 4),
-            })
-        }
+        (0x00, 0x06) if complete => Some(Data::Setup(Setup::SetChordName(address, chord_name(w)))),
+        (0x01, _) => Some(Data::MetadataText(flex::Packet {
+            address,
+            status: metadata_status(status)?,
+            form: form(w0, 22),
+            bytes: bytes_at(w, 4),
+        })),
+        (0x02, _) => Some(Data::PerformanceText(flex::Packet {
+            address,
+            status: performance_status(status)?,
+            form: form(w0, 22),
+            bytes: bytes_at(w, 4),
+        })),
         _ => None,
     }
 }

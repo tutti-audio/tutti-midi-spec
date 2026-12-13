@@ -13,9 +13,10 @@ use tutti_ump::sysex7;
 use tutti_midi_ci::is_property_exchange;
 use tutti_midi1::wire::frame;
 use tutti_ump::flex::{
-    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
+    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
+    SharpsFlats,
 };
-use tutti_ump::flex::{PlainTextKind, SyllableError};
+use tutti_ump::flex::{MetadataText, SyllableError};
 
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{BoundedText, Field, Message, MidiGroup, Ump};
@@ -270,15 +271,15 @@ enum Rank {
     Other,
 }
 
-fn flex(flex: Data) -> Ump {
-    Message::FlexData(MidiGroup::MIN, flex).into()
+fn flex(setup: Setup) -> Ump {
+    Message::FlexData(MidiGroup::MIN, Data::Setup(setup)).into()
 }
 
 /// The Set Tempo message of `micros_per_quarter`, `None` for the zero that is
 /// no tempo.
 fn tempo(micros_per_quarter: MicrosPerQuarter) -> Option<Ump> {
     SetTempo::from_micros_per_quarter(micros_per_quarter.get())
-        .map(|tempo| flex(Data::SetTempo(tempo)))
+        .map(|tempo| flex(Setup::SetTempo(tempo)))
 }
 
 /// The 120 bpm tempo a file with none has.
@@ -294,7 +295,7 @@ fn signature(
     clocks_per_click: u8,
 ) -> [Ump; 2] {
     [
-        flex(Data::SetTimeSignature(SetTimeSignature {
+        flex(Setup::SetTimeSignature(SetTimeSignature {
             numerator: numerator.get(),
             denominator,
             thirty_seconds,
@@ -303,7 +304,7 @@ fn signature(
         // An undivided bar has Bar Accent Part 1 equal to the beats in the
         // bar and Parts 2 and 3 zero, and a Subdivision Clicks value of 0
         // means none (M2-104 section 7.5.5).
-        flex(Data::SetMetronome(Metronome {
+        flex(Setup::SetMetronome(Metronome {
             clocks_per_click,
             accents: BarAccents::Undivided(numerator),
             subdivision_1: 0,
@@ -356,11 +357,14 @@ fn message_text(bytes: &[u8]) -> std::result::Result<String, DropReason> {
 }
 
 /// A text as its Flex packets, or why it has none.
-fn text(kind: PlainTextKind, bytes: &[u8]) -> std::result::Result<Vec<Ump>, DropReason> {
+fn text(
+    message: fn(BoundedText<0, { flex::TEXT_MAX_LEN }>) -> MetadataText,
+    bytes: &[u8],
+) -> std::result::Result<Vec<Ump>, DropReason> {
     let text = message_text(bytes)?
         .parse::<BoundedText<0, { flex::TEXT_MAX_LEN }>>()
         .map_err(|e| DropReason::Text(e.into()))?;
-    let packets = flex::text_packets(MidiGroup::MIN, flex::Address::Group, kind, &text);
+    let packets = message(text).packets(MidiGroup::MIN, flex::Address::Group);
     Ok(packets.collect())
 }
 
@@ -371,9 +375,9 @@ fn convert_lead(track: usize, lead: &Lead) -> std::result::Result<Vec<Ump>, Drop
         // SMF 1.0 section 3.3: in a format 0 track, or the first track of a
         // format 1 file, the name is the sequence's, otherwise the track's. The
         // sequence is the Composition (Song) Name of Appendix B.
-        Lead::TrackName(name) if track == 0 => text(PlainTextKind::CompositionName, name),
+        Lead::TrackName(name) if track == 0 => text(MetadataText::CompositionName, name),
         Lead::TrackName(_) => Err(DropReason::TrackName),
-        Lead::Copyright(notice) => text(PlainTextKind::Copyright, notice),
+        Lead::Copyright(notice) => text(MetadataText::Copyright, notice),
         Lead::SmpteOffset(_) => Err(DropReason::SuccessorUndefined),
         Lead::SequenceNumber(_) => Err(DropReason::NoSuccessor),
     }
@@ -435,13 +439,16 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             Meta::KeySignature { sharps, minor, .. } => {
                 let key =
                     key_signature(*sharps, *minor).ok_or(DropReason::KeySignatureOutOfRange)?;
-                other(vec![flex(Data::SetKeySignature(flex::Address::Group, key))])
+                other(vec![flex(Setup::SetKeySignature(
+                    flex::Address::Group,
+                    key,
+                ))])
             }
             Meta::Text { kind, bytes } => {
                 let kind = match kind {
                     // Any text is what the Unknown Metadata Text message is
                     // for (M2-104 Table 16, bank 1 status 0).
-                    TextKind::Text => PlainTextKind::UnknownMetadata,
+                    TextKind::Text => MetadataText::Unknown,
                     // The rest have no successor. A lyric is read with the
                     // lyrics around it (see `Source`), so it is not here.
                     _ => return Err(DropReason::NoSuccessor),
@@ -488,7 +495,7 @@ impl Shared<'_> {
     /// | divisions per quarter | the DCTPQ, and ticks carry over |
     /// | End of Track | End of Clip, at the longest track's end |
     ///
-    /// Texts are split over Flex packets by [`tutti_ump::flex::text_packets`].
+    /// Texts are split over Flex packets by [`tutti_ump::flex::MetadataText::packets`].
     ///
     /// A lyric's text is read as karaoke text and written as Lyric Data
     /// (M2-104 section 7.5.10: a syllable a message, and a space, a carriage
@@ -652,7 +659,7 @@ impl Shared<'_> {
             placed.push((
                 Tick::new(0),
                 Rank::Tempo,
-                flex(Data::SetTempo(DEFAULT_TEMPO)),
+                flex(Setup::SetTempo(DEFAULT_TEMPO)),
             ));
         }
         if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {

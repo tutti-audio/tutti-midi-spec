@@ -1,7 +1,7 @@
 //! `From<Message> for Ump`: a message to its canonical words, reserved bits
 //! zero. The mirror of `decode.rs`.
 
-use crate::flex;
+use crate::flex::{self, Setup};
 use crate::flex::{
     Accidental, Alteration, ChordName, ChordPitch, ChordType, Data, KeySignature, Letter,
 };
@@ -337,40 +337,46 @@ fn chord_name(c: ChordName) -> [u32; 4] {
     ]
 }
 
-fn flex_text_kind(k: flex::TextKind) -> (u32, u32) {
-    use crate::flex::TextKind as K;
-    match k {
-        K::UnknownMetadata => (1, 0x00),
-        K::ProjectName => (1, 0x01),
-        K::CompositionName => (1, 0x02),
-        K::ClipName => (1, 0x03),
-        K::Copyright => (1, 0x04),
-        K::Composer => (1, 0x05),
-        K::Lyricist => (1, 0x06),
-        K::Arranger => (1, 0x07),
-        K::Publisher => (1, 0x08),
-        K::PrimaryPerformer => (1, 0x09),
-        K::AccompanyingPerformer => (1, 0x0A),
-        K::RecordingDate => (1, 0x0B),
-        K::RecordingLocation => (1, 0x0C),
-        K::UnknownPerformance => (2, 0x00),
-        K::Lyrics => (2, 0x01),
-        K::LyricsLanguage => (2, 0x02),
-        K::Ruby => (2, 0x03),
-        K::RubyLanguage => (2, 0x04),
+const fn metadata_status(status: flex::MetadataStatus) -> u32 {
+    use crate::flex::MetadataStatus as S;
+    match status {
+        S::Unknown => 0x00,
+        S::ProjectName => 0x01,
+        S::CompositionName => 0x02,
+        S::ClipName => 0x03,
+        S::Copyright => 0x04,
+        S::Composer => 0x05,
+        S::Lyricist => 0x06,
+        S::Arranger => 0x07,
+        S::Publisher => 0x08,
+        S::PrimaryPerformer => 0x09,
+        S::AccompanyingPerformer => 0x0A,
+        S::RecordingDate => 0x0B,
+        S::RecordingLocation => 0x0C,
+    }
+}
+
+const fn performance_status(status: flex::PerformanceStatus) -> u32 {
+    use crate::flex::PerformanceStatus as S;
+    match status {
+        S::Unknown => 0x00,
+        S::Lyrics => 0x01,
+        S::LyricsLanguage => 0x02,
+        S::Ruby => 0x03,
+        S::RubyLanguage => 0x04,
     }
 }
 
 fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
     let complete = |address, bank, status| flex_head(g, Form::Complete, address, bank, status);
     match f {
-        Data::SetTempo(t) => [complete(flex::Address::Group, 0, 0x00), t.get(), 0, 0],
-        Data::SetTimeSignature(t) => pack(
+        Data::Setup(Setup::SetTempo(t)) => [complete(flex::Address::Group, 0, 0x00), t.get(), 0, 0],
+        Data::Setup(Setup::SetTimeSignature(t)) => pack(
             complete(flex::Address::Group, 0, 0x01),
             4,
             [t.numerator, t.denominator, t.thirty_seconds],
         ),
-        Data::SetMetronome(m) => {
+        Data::Setup(Setup::SetMetronome(m)) => {
             let [a, b, c] = m.accents.parts();
             pack(
                 complete(flex::Address::Group, 0, 0x02),
@@ -385,21 +391,22 @@ fn flex(g: MidiGroup, f: Data) -> [u32; 4] {
                 ],
             )
         }
-        Data::SetKeySignature(a, k) => [complete(a, 0, 0x05), key_signature(k), 0, 0],
-        Data::SetChordName(a, c) => {
+        Data::Setup(Setup::SetKeySignature(a, k)) => [complete(a, 0, 0x05), key_signature(k), 0, 0],
+        Data::Setup(Setup::SetChordName(a, c)) => {
             let mut w = chord_name(c);
             w[0] = complete(a, 0, 0x06);
             w
         }
-        Data::Text {
-            address,
-            kind,
-            form,
-            bytes,
-        } => {
-            let (bank, status) = flex_text_kind(kind);
-            pack(flex_head(g, form, address, bank, status), 4, bytes)
-        }
+        Data::MetadataText(p) => pack(
+            flex_head(g, p.form, p.address, 1, metadata_status(p.status)),
+            4,
+            p.bytes,
+        ),
+        Data::PerformanceText(p) => pack(
+            flex_head(g, p.form, p.address, 2, performance_status(p.status)),
+            4,
+            p.bytes,
+        ),
     }
 }
 

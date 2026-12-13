@@ -393,14 +393,15 @@ fn the_shaped_generator_reaches_every_flex_text_kind() {
     use proptest::strategy::ValueTree;
     use proptest::test_runner::TestRunner;
     use std::collections::HashSet;
-    use tutti_ump::flex::Data;
     let mut runner = TestRunner::deterministic();
     let strategy = shaped();
     let mut kinds = HashSet::new();
     for _ in 0..20_000 {
         let w = strategy.new_tree(&mut runner).unwrap().current();
-        if let Ok(Message::FlexData(_, Data::Text { kind, .. })) = Ump::masked(w).decode() {
-            kinds.insert(format!("{kind:?}"));
+        if let Ok(Message::FlexData(_, data)) = Ump::masked(w).decode()
+            && let Some(packet) = data.text()
+        {
+            kinds.insert(format!("{:?}", packet.status));
         }
     }
     assert_eq!(kinds.len(), 18, "{kinds:?}");

@@ -256,16 +256,19 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
 /// messages, which are the header's profiles.
 #[test]
 fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
-    let zero_tempo: Ump =
-        Message::FlexData(MidiGroup::MIN, Data::SetTempo(SetTempo::new(0))).into();
+    let zero_tempo: Ump = Message::FlexData(
+        MidiGroup::MIN,
+        Data::Setup(Setup::SetTempo(SetTempo::new(0))),
+    )
+    .into();
     let metronome: Ump = Message::FlexData(
         MidiGroup::MIN,
-        Data::SetMetronome(flex::Metronome {
+        Data::Setup(Setup::SetMetronome(flex::Metronome {
             clocks_per_click: 24,
             accents: flex::BarAccents::Undivided(std::num::NonZeroU8::new(3).unwrap()),
             subdivision_1: 0,
             subdivision_2: 0,
-        }),
+        })),
     )
     .into();
     let messages = [

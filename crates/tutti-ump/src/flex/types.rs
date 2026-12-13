@@ -1,6 +1,6 @@
 //! The Flex Data values (M2-104 section 7.5): the wire's integers and enums of
 //! Set Tempo, Time Signature, Metronome, Key Signature, Chord Name and the text
-//! kinds. [`Message`](crate::Message) holds a [`Data`]; the writer and the
+//! Statuses. [`Message`](crate::Message) holds a [`Data`]; the writer and the
 //! reader of the text sit above both.
 
 use crate::flex;
@@ -75,11 +75,26 @@ impl From<Letter> for u8 {
     }
 }
 
-/// Flex Data messages (M2-104 §7.5). Set Tempo, Set Time Signature and Set
-/// Metronome are Group messages and carry no address.
+/// The Flex Data messages by Status Bank (M2-104 Table 11), one packet each. A text
+/// message is several packets, joined by a [`TextAssembler`](crate::flex::TextAssembler)
+/// and written from a [`MetadataText`](crate::flex::MetadataText) or a
+/// [`PerformanceText`](crate::flex::PerformanceText).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Data {
+    /// Bank 0, Setup and Performance Events.
+    Setup(Setup),
+    /// Bank 1, Metadata Text: one packet of a text message.
+    MetadataText(Packet<MetadataStatus>),
+    /// Bank 2, Performance Text: one packet of a text message.
+    PerformanceText(Packet<PerformanceStatus>),
+}
+
+/// The Setup and Performance Events of Status Bank 0 (Table 11). Set Tempo, Set Time
+/// Signature and Set Metronome are Group messages and carry no address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Setup {
     /// Set Tempo.
     SetTempo(SetTempo),
     /// Set Time Signature.
@@ -90,17 +105,21 @@ pub enum Data {
     SetKeySignature(flex::Address, KeySignature),
     /// Set Chord Name.
     SetChordName(flex::Address, ChordName),
-    /// A text message: one packet's 12 bytes, zero-padded.
-    Text {
-        /// Where it goes.
-        address: flex::Address,
-        /// Which text.
-        kind: flex::TextKind,
-        /// The packet's place in the message.
-        form: Form,
-        /// The bytes.
-        bytes: [u8; 12],
-    },
+}
+
+/// One packet of a text message of the Status Bank whose Status is `S`: its 12 bytes,
+/// zero-padded (M2-104 section 7.5.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Packet<S> {
+    /// Where it goes.
+    pub address: flex::Address,
+    /// Which text of the bank.
+    pub status: S,
+    /// The packet's place in the message.
+    pub form: Form,
+    /// The bytes.
+    pub bytes: [u8; 12],
 }
 
 /// Flex Data Set Time Signature fields (§7.5.4).
@@ -402,46 +421,105 @@ pub struct ChordName {
     pub bass: ChordBass,
 }
 
-/// The messages that use the Flex text format (Table 16).
+/// The Status of a Metadata Text message (Status Bank 1, Table 16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum TextKind {
-    /// Bank 1, status 0.
-    UnknownMetadata,
-    /// Bank 1, status 1.
+pub enum MetadataStatus {
+    /// Status 0.
+    Unknown,
+    /// Status 1.
     ProjectName,
-    /// Bank 1, status 2.
+    /// Status 2.
     CompositionName,
-    /// Bank 1, status 3.
+    /// Status 3.
     ClipName,
-    /// Bank 1, status 4.
+    /// Status 4.
     Copyright,
-    /// Bank 1, status 5.
+    /// Status 5.
     Composer,
-    /// Bank 1, status 6.
+    /// Status 6.
     Lyricist,
-    /// Bank 1, status 7.
+    /// Status 7.
     Arranger,
-    /// Bank 1, status 8.
+    /// Status 8.
     Publisher,
-    /// Bank 1, status 9.
+    /// Status 9.
     PrimaryPerformer,
-    /// Bank 1, status 0xA.
+    /// Status 0xA.
     AccompanyingPerformer,
-    /// Bank 1, status 0xB (ISO 8601).
+    /// Status 0xB (ISO 8601).
     RecordingDate,
-    /// Bank 1, status 0xC.
+    /// Status 0xC.
     RecordingLocation,
-    /// Bank 2, status 0.
-    UnknownPerformance,
-    /// Bank 2, status 1.
+}
+
+/// The Status of a Performance Text message (Status Bank 2, Table 16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum PerformanceStatus {
+    /// Status 0.
+    Unknown,
+    /// Status 1.
     Lyrics,
-    /// Bank 2, status 2.
+    /// Status 2.
     LyricsLanguage,
-    /// Bank 2, status 3.
+    /// Status 3.
     Ruby,
-    /// Bank 2, status 4.
+    /// Status 4.
     RubyLanguage,
+}
+
+/// The Status Bank and Status of a text message (Table 16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Status {
+    /// Status Bank 1.
+    Metadata(MetadataStatus),
+    /// Status Bank 2.
+    Performance(PerformanceStatus),
+}
+
+impl From<Packet<Status>> for Data {
+    fn from(packet: Packet<Status>) -> Self {
+        let Packet {
+            address,
+            status,
+            form,
+            bytes,
+        } = packet;
+        match status {
+            Status::Metadata(status) => Self::MetadataText(Packet {
+                address,
+                status,
+                form,
+                bytes,
+            }),
+            Status::Performance(status) => Self::PerformanceText(Packet {
+                address,
+                status,
+                form,
+                bytes,
+            }),
+        }
+    }
+}
+
+impl Data {
+    /// The packet of a text message of either bank, with the bank in its [`Status`]; `None`
+    /// for a Setup message.
+    #[must_use]
+    pub fn text(self) -> Option<Packet<Status>> {
+        let (address, status, form, bytes) = match self {
+            Self::Setup(_) => return None,
+            Self::MetadataText(p) => (p.address, Status::Metadata(p.status), p.form, p.bytes),
+            Self::PerformanceText(p) => (p.address, Status::Performance(p.status), p.form, p.bytes),
+        };
+        Some(Packet {
+            address,
+            status,
+            form,
+            bytes,
+        })
+    }
 }
 
 /// A chord type, `0x00..=0x1B` (Table 14). A reserved type read from the

@@ -14,7 +14,7 @@ use tutti_tempo::TempoMap;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::system::{RealTime, System};
-use tutti_ump::flex::Data;
+use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{Address, Form, Message, MidiGroup, Ump, Unknown};
@@ -590,10 +590,10 @@ pub(crate) enum Statement {
 impl Statement {
     pub(crate) fn of(ump: Ump) -> Self {
         match ump.decode() {
-            Ok(Message::FlexData(_, Data::SetTempo(field))) => {
+            Ok(Message::FlexData(_, Data::Setup(Setup::SetTempo(field)))) => {
                 field.bpm().map_or(Self::Unused, Self::Tempo)
             }
-            Ok(Message::FlexData(_, Data::SetTimeSignature(field))) => {
+            Ok(Message::FlexData(_, Data::Setup(Setup::SetTimeSignature(field)))) => {
                 Self::Meter(Stated::flex(&field))
             }
             _ => Self::Unused,
@@ -674,22 +674,17 @@ fn tempo_map(
 /// with a message open that is not one of those, or a Continue or End with no
 /// message of its own open, or of the last event if a message is left open.
 fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
-    let mut open: HashMap<MidiGroup, (flex::Address, flex::TextKind)> = HashMap::new();
+    let mut open: HashMap<MidiGroup, (flex::Address, flex::Status)> = HashMap::new();
     for &(tick, ump) in events {
         let Some(group) = ump.group() else {
             continue;
         };
         match ump.decode() {
-            Ok(Message::FlexData(
-                _,
-                Data::Text {
-                    address,
-                    kind,
-                    form,
-                    ..
-                },
-            )) => {
-                let key = (address, kind);
+            Ok(Message::FlexData(_, data)) if data.text().is_some() => {
+                let Some(packet) = data.text() else {
+                    continue;
+                };
+                let (form, key) = (packet.form, (packet.address, packet.status));
                 match (form, open.get(&group).copied()) {
                     (Form::Complete, None) => {}
                     (Form::Start, None) => {

@@ -7,8 +7,8 @@ use tutti_midi1::MidiChannel;
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Data, Entry, EntryError, Iso8601Date, LyricKind, PlainTextKind, Syllable, SyllableBody,
-    SyllableEnd, TextAssembler,
+    Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText,
+    PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
 use tutti_ump::{BoundedText, BoundedTextError, Form, Message, MidiGroup, Ump};
 
@@ -19,31 +19,18 @@ fn text(s: &str) -> Text {
 }
 
 fn packets(s: &str) -> Vec<(Form, [u8; 12])> {
-    flex::text_packets(
-        MidiGroup::new(3).unwrap(),
-        flex::Address::Group,
-        PlainTextKind::Composer,
-        &text(s),
-    )
-    .map(|ump| {
-        let Ok(Message::FlexData(
-            group,
-            Data::Text {
-                address,
-                kind,
-                form,
-                bytes,
-            },
-        )) = ump.decode()
-        else {
-            panic!("not Flex text");
-        };
-        assert_eq!(group, MidiGroup::new(3).unwrap());
-        assert_eq!(address, flex::Address::Group);
-        assert_eq!(kind, flex::TextKind::Composer);
-        (form, bytes)
-    })
-    .collect()
+    MetadataText::Composer(text(s))
+        .packets(MidiGroup::new(3).unwrap(), flex::Address::Group)
+        .map(|ump| {
+            let Ok(Message::FlexData(group, Data::MetadataText(packet))) = ump.decode() else {
+                panic!("not Metadata Text");
+            };
+            assert_eq!(group, MidiGroup::new(3).unwrap());
+            assert_eq!(packet.address, flex::Address::Group);
+            assert_eq!(packet.status, MetadataStatus::Composer);
+            (packet.form, packet.bytes)
+        })
+        .collect()
 }
 
 /// Spec: m2-104/7.5.1#2
@@ -87,7 +74,8 @@ fn the_length_is_exact() {
         ("0123456789ab0123456789ab", 2),
     ] {
         let name = text(s);
-        let it = flex::project_name_packets(MidiGroup::new(0).unwrap(), &name);
+        let it = MetadataText::ProjectName(name)
+            .packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
         assert_eq!(it.len(), n, "{s}");
         assert_eq!(it.count(), n, "{s}");
     }
@@ -119,7 +107,8 @@ fn a_leading_byte_order_mark_is_refused_on_the_write_side() {
 fn a_message_has_at_most_32_packets() {
     let longest = "x".repeat(flex::TEXT_MAX_LEN);
     let name = text(&longest);
-    let umps = flex::project_name_packets(MidiGroup::new(0).unwrap(), &name);
+    let umps =
+        MetadataText::ProjectName(name).packets(MidiGroup::new(0).unwrap(), flex::Address::Group);
     assert_eq!(umps.len(), 32);
     assert_eq!(
         Text::from_str(&format!("{longest}x")).err(),
@@ -129,20 +118,15 @@ fn a_message_has_at_most_32_packets() {
     );
 }
 
-type Seen = Vec<(MidiGroup, flex::Address, flex::TextKind, Form)>;
+type Seen = Vec<(MidiGroup, flex::Address, Status, Form)>;
 
 fn seen(packets: impl Iterator<Item = Ump>) -> Seen {
     packets
         .map(|ump| match ump.decode() {
-            Ok(Message::FlexData(
-                group,
-                Data::Text {
-                    address,
-                    kind,
-                    form,
-                    ..
-                },
-            )) => (group, address, kind, form),
+            Ok(Message::FlexData(group, data)) => {
+                let packet = data.text().expect("Flex text");
+                (group, packet.address, packet.status, packet.form)
+            }
             other => panic!("not Flex text: {other:?}"),
         })
         .collect()
@@ -156,62 +140,64 @@ fn seen(packets: impl Iterator<Item = Ump>) -> Seen {
 /// Spec: m2-104/7.5#1
 #[test]
 fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
-    use PlainTextKind as P;
-    const PLAIN: [PlainTextKind; 13] = [
-        P::UnknownMetadata,
-        P::CompositionName,
-        P::Copyright,
-        P::Composer,
-        P::Lyricist,
-        P::Arranger,
-        P::Publisher,
-        P::PrimaryPerformer,
-        P::AccompanyingPerformer,
-        P::RecordingLocation,
-        P::UnknownPerformance,
-        P::LyricsLanguage,
-        P::RubyLanguage,
-    ];
+    use MetadataStatus as M;
+    use MetadataText as T;
     // 25 bytes (twelve, twelve and one): a date, a syllable and a name at once.
     let s = "2026-11-15T10:30:00+09:00";
+    let language = "abcdefgh-abcdefgh-abcdefg";
     let group = MidiGroup::new(5).unwrap();
-    let syllable = Syllable {
+    let syllable = Lyric::Syllable(Syllable {
         body: SyllableBody::from_str(s).unwrap(),
         end: SyllableEnd::None,
-    };
+    });
     let date = s.parse::<Iso8601Date>().unwrap();
+    let language = language.parse::<Language>().unwrap();
     for address in [
         flex::Address::Group,
         flex::Address::Channel(MidiChannel::new(9).unwrap()),
     ] {
-        let mut all: Vec<(flex::TextKind, Vec<Ump>)> = PLAIN
-            .iter()
-            .map(|&k| {
-                (
-                    k.into(),
-                    flex::text_packets(group, address, k, &text(s)).collect(),
-                )
-            })
-            .collect();
-        all.push((
-            flex::TextKind::RecordingDate,
-            flex::recording_date_packets(group, address, &date).collect(),
-        ));
-        for k in [LyricKind::Lyrics, LyricKind::Ruby] {
-            all.push((
-                k.into(),
-                flex::lyric_packets(group, address, k, &syllable).collect(),
-            ));
-        }
+        let metadata = |status, value: MetadataText| {
+            (
+                Status::Metadata(status),
+                value.packets(group, address).collect::<Vec<_>>(),
+            )
+        };
+        let performance = |status, value: PerformanceText| {
+            (
+                Status::Performance(status),
+                value.packets(group, address).collect::<Vec<_>>(),
+            )
+        };
+        let mut all = vec![
+            metadata(M::Unknown, T::Unknown(text(s))),
+            metadata(M::CompositionName, T::CompositionName(text(s))),
+            metadata(M::Copyright, T::Copyright(text(s))),
+            metadata(M::Composer, T::Composer(text(s))),
+            metadata(M::Lyricist, T::Lyricist(text(s))),
+            metadata(M::Arranger, T::Arranger(text(s))),
+            metadata(M::Publisher, T::Publisher(text(s))),
+            metadata(M::PrimaryPerformer, T::PrimaryPerformer(text(s))),
+            metadata(M::AccompanyingPerformer, T::AccompanyingPerformer(text(s))),
+            metadata(M::RecordingLocation, T::RecordingLocation(text(s))),
+            metadata(M::RecordingDate, T::RecordingDate(date)),
+            performance(
+                PerformanceStatus::Unknown,
+                PerformanceText::Unknown(text(s)),
+            ),
+            performance(
+                PerformanceStatus::LyricsLanguage,
+                PerformanceText::LyricsLanguage(language),
+            ),
+            performance(
+                PerformanceStatus::RubyLanguage,
+                PerformanceText::RubyLanguage(language),
+            ),
+            performance(PerformanceStatus::Lyrics, PerformanceText::Lyrics(syllable)),
+            performance(PerformanceStatus::Ruby, PerformanceText::Ruby(syllable)),
+        ];
         if address == flex::Address::Group {
-            all.push((
-                flex::TextKind::ProjectName,
-                flex::project_name_packets(group, &text(s)).collect(),
-            ));
-            all.push((
-                flex::TextKind::ClipName,
-                flex::clip_name_packets(group, &text(s)).collect(),
-            ));
+            all.push(metadata(M::ProjectName, T::ProjectName(text(s))));
+            all.push(metadata(M::ClipName, T::ClipName(text(s))));
         }
         for (kind, packets) in all {
             let want: Seen = [Form::Start, Form::Continue, Form::End]
@@ -224,28 +210,28 @@ fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
 }
 
 /// Table 16: the Project Name and the MIDI Clip Name have their Address field
-/// set to 1 (Group). Their entry points take no address, so a Channel is not
-/// written.
+/// set to 1 (Group), whatever address they are asked to be written at.
 /// Spec: m2-104/7.5.9.1#1, m2-104/7.5.9.1#2
 #[test]
 fn project_and_clip_names_are_addressed_to_the_group() {
     let group = MidiGroup::new(2).unwrap();
+    let channel = flex::Address::Channel(MidiChannel::new(4).unwrap());
     let name = text("Demo");
     assert_eq!(
-        seen(flex::project_name_packets(group, &name)),
+        seen(MetadataText::ProjectName(name).packets(group, channel)),
         [(
             group,
             flex::Address::Group,
-            flex::TextKind::ProjectName,
+            Status::Metadata(MetadataStatus::ProjectName),
             Form::Complete
         )]
     );
     assert_eq!(
-        seen(flex::clip_name_packets(group, &name)),
+        seen(MetadataText::ClipName(name).packets(group, channel)),
         [(
             group,
             flex::Address::Group,
-            flex::TextKind::ClipName,
+            Status::Metadata(MetadataStatus::ClipName),
             Form::Complete
         )]
     );
@@ -383,7 +369,8 @@ fn a_recording_date_keeps_its_text() {
     let date = written.parse::<Iso8601Date>().unwrap();
     let mut assembler = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
     let mut read = None;
-    for ump in flex::recording_date_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, &date)
+    for ump in
+        MetadataText::RecordingDate(date).packets(MidiGroup::new(0).unwrap(), flex::Address::Group)
     {
         if let Step::Complete(t) = assembler.push(ump) {
             read = Some(t.text.to_owned());
@@ -400,7 +387,8 @@ fn a_recording_date_keeps_its_text() {
 fn a_recording_date_is_common_format_text() {
     let words = |date: &str| -> Vec<[u32; 4]> {
         let date = date.parse::<Iso8601Date>().unwrap();
-        flex::recording_date_packets(MidiGroup::new(0).unwrap(), flex::Address::Group, &date)
+        MetadataText::RecordingDate(date)
+            .packets(MidiGroup::new(0).unwrap(), flex::Address::Group)
             .map(<[u32; 4]>::from)
             .collect()
     };
@@ -458,5 +446,27 @@ fn the_flex_text_types_build_from_a_str_with_new() {
     );
     for bad in ["11/15/2026", "2026-13", ""] {
         assert!(Iso8601Date::new(bad).is_err(), "{bad:?}");
+    }
+}
+
+/// M2-104 section 7.5.11: a language message holds a BCP 47 identifier, which
+/// is ASCII: subtags of one to eight letters or digits joined by hyphens.
+/// Spec: m2-104/7.5.11#1
+#[test]
+fn a_language_is_a_bcp_47_shape() {
+    for good in ["en", "ja-JP", "zh-Hant-TW", "x-private", "de-1996"] {
+        assert!(good.parse::<Language>().is_ok(), "{good}");
+    }
+    for bad in [
+        "",
+        "-",
+        "en-",
+        "-en",
+        "en_US",
+        "日本語",
+        "abcdefghi",
+        "en US",
+    ] {
+        assert!(bad.parse::<Language>().is_err(), "{bad:?}");
     }
 }

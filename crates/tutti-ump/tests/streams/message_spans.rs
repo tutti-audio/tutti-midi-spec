@@ -170,12 +170,12 @@ fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
     let text = |form| {
         Ump::from(Message::FlexData(
             G,
-            Data::Text {
+            Data::from(flex::Packet {
                 address: flex::Address::Group,
-                kind: flex::TextKind::Lyrics,
+                status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
                 form,
                 bytes: [b'a'; 12],
-            },
+            }),
         ))
     };
     let clock = Ump::from(Message::Utility(utility::Utility::Jr(utility::Jr::Clock(
@@ -217,12 +217,12 @@ fn a_flex_text_is_one_message_from_start_to_end() {
     let text = |form| {
         Ump::from(Message::FlexData(
             G,
-            Data::Text {
+            Data::from(flex::Packet {
                 address: flex::Address::Group,
-                kind: flex::TextKind::Lyrics,
+                status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
                 form,
                 bytes: [b'a'; 12],
-            },
+            }),
         ))
     };
     assert_eq!(

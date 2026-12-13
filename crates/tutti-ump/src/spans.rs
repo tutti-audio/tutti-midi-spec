@@ -23,7 +23,6 @@
 //! Exclusive Message").
 
 use crate::flex;
-use crate::flex::Data;
 use crate::function_block;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream::{BlockNameChunk, Chunk, Stream};
@@ -36,7 +35,7 @@ use crate::{Field, Form, Message, MessageType, MidiGroup, Ump};
 enum Run {
     SysEx7(MidiGroup),
     SysEx8(MidiGroup, sysex8::StreamId),
-    Text(MidiGroup, flex::Address, flex::TextKind),
+    Text(MidiGroup, flex::Address, flex::Status),
     EndpointName,
     ProductInstanceId,
     BlockName(Field<function_block::Id>),
@@ -75,15 +74,10 @@ fn part(ump: Ump) -> Part {
         Ok(Message::MixedData(_, Packet::Header(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))
         }
-        Ok(Message::FlexData(
-            group,
-            Data::Text {
-                address,
-                kind,
-                form: at,
-                ..
-            },
-        )) => form(at, Run::Text(group, address, kind)),
+        Ok(Message::FlexData(group, data)) => match data.text() {
+            Some(p) => form(p.form, Run::Text(group, p.address, p.status)),
+            None => Part::Whole,
+        },
         Ok(Message::Stream(Stream::EndpointName(Chunk { form: at, bytes: _ }))) => {
             form(at, Run::EndpointName)
         }

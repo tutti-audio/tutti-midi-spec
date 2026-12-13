@@ -42,7 +42,7 @@ use winnow::token::any;
 use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
 use tutti_ump::{Form, Message, MessageType, Ump, packets};
 
-use tutti_ump::flex::Data;
+use tutti_ump::flex::{Data, Setup};
 
 use tutti_ump::stream::Stream;
 
@@ -321,11 +321,11 @@ fn dctpq(input: &mut Input<'_>) -> Res<TicksPerQuarterNote> {
 // ---- the configuration header ----------------------------------------------
 
 fn is_set_tempo(flex: &Data) -> bool {
-    matches!(flex, Data::SetTempo(_))
+    matches!(flex, Data::Setup(Setup::SetTempo(_)))
 }
 
 fn is_set_time_signature(flex: &Data) -> bool {
-    matches!(flex, Data::SetTimeSignature(_))
+    matches!(flex, Data::Setup(Setup::SetTimeSignature(_)))
 }
 
 /// A Flex message of the kind `is`, at delta 0: M2-116 section 6.1.1 says the

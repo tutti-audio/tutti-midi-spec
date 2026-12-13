@@ -12,7 +12,8 @@ use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
+    ChordType, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
+    SharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
@@ -587,27 +588,27 @@ fn flex_setup() {
     // Set Tempo, 120 bpm: 0.5 s per quarter = 50,000,000 units of 10 ns.
     pin(
         [0xD610_0000, 0x02FA_F080, 0, 0],
-        f(Data::SetTempo(SetTempo::new(50_000_000))),
+        f(Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000)))),
     );
     // 3/4: numerator 3, denominator 2 (a quarter), 8 thirty-seconds in 24
     // clocks.
     pin(
         [0xD610_0001, 0x0302_0800, 0, 0],
-        f(Data::SetTimeSignature(SetTimeSignature {
+        f(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
             numerator: 3,
             denominator: 2,
             thirty_seconds: 8,
-        })),
+        }))),
     );
     // Figure 73, 5/4 as 3+2 with eighth-note subdivisions.
     pin(
         [0xD610_0002, 0x1803_0200, 0x0200_0000, 0],
-        f(Data::SetMetronome(Metronome {
+        f(Data::Setup(Setup::SetMetronome(Metronome {
             clocks_per_click: 24,
             accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
             subdivision_1: 2,
             subdivision_2: 0,
-        })),
+        }))),
     );
 }
 
@@ -622,23 +623,26 @@ fn flex_key_and_chord() {
     // Five sharps, tonic D (4): D sharp. Nibbles 5 and 4 lead word 2.
     pin(
         [0xD610_0005, 0x5400_0000, 0, 0],
-        f(Data::SetKeySignature(
+        f(Data::Setup(Setup::SetKeySignature(
             flex::Address::Group,
             key(5, Some(Letter::D.into())),
-        )),
+        ))),
     );
     // Four flats is 0xC. Addressed to channel 3: address 0, channel nibble 3.
     pin(
         [0xD603_0005, 0xC400_0000, 0, 0],
-        f(Data::SetKeySignature(
+        f(Data::Setup(Setup::SetKeySignature(
             flex::Address::Channel(MidiChannel::new(3).unwrap()),
             key(-4, Some(Letter::D.into())),
-        )),
+        ))),
     );
     // -8 and tonic 0: unknown.
     pin(
         [0xD610_0005, 0x8000_0000, 0, 0],
-        f(Data::SetKeySignature(flex::Address::Group, key(-8, None))),
+        f(Data::Setup(Setup::SetKeySignature(
+            flex::Address::Group,
+            key(-8, None),
+        ))),
     );
 
     // C major add 9, bass is the tonic. Word 2: sharps/flats 0, tonic 3,
@@ -646,7 +650,7 @@ fn flex_key_and_chord() {
     // bass sharps/flats -8, bass note 0.
     pin(
         [0xD610_0006, 0x0301_1900, 0x0000_0000, 0x8000_0000],
-        f(Data::SetChordName(
+        f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             ChordName {
                 tonic_accidental: Accidental::Natural.into(),
@@ -659,13 +663,13 @@ fn flex_key_and_chord() {
                     alterations: [none(), none()],
                 },
             },
-        )),
+        ))),
     );
     // E flat minor 7th (0x09), raise 5 and lower 7, over B flat major with the
     // third subtracted. Flat is 0xF; alteration 3 and 4 fill word 3.
     pin(
         [0xD610_0006, 0xF509_0000, 0x3547_0000, 0xF201_2300],
-        f(Data::SetChordName(
+        f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             ChordName {
                 tonic_accidental: Accidental::Flat.into(),
@@ -686,7 +690,7 @@ fn flex_key_and_chord() {
                     alterations: [alt(AlterationKind::Subtract, 3), none()],
                 },
             },
-        )),
+        ))),
     );
 }
 
@@ -696,12 +700,12 @@ fn flex_text() {
     let t = |address, kind, form, bytes| {
         Message::FlexData(
             g(6),
-            Data::Text {
+            Data::from(flex::Packet {
                 address,
-                kind,
+                status: kind,
                 form,
                 bytes,
-            },
+            }),
         )
     };
     // Project Name (bank 1, status 1), Complete, group address: "Hi".
@@ -709,7 +713,7 @@ fn flex_text() {
         [0xD610_0101, 0x4869_0000, 0, 0],
         t(
             flex::Address::Group,
-            flex::TextKind::ProjectName,
+            flex::Status::Metadata(flex::MetadataStatus::ProjectName),
             Form::Complete,
             *b"Hi\0\0\0\0\0\0\0\0\0\0",
         ),
@@ -719,7 +723,7 @@ fn flex_text() {
         [0xD642_0104, 0x436F_7079, 0x7269_6768, 0x7420_3230],
         t(
             flex::Address::Channel(MidiChannel::new(2).unwrap()),
-            flex::TextKind::Copyright,
+            flex::Status::Metadata(flex::MetadataStatus::Copyright),
             Form::Start,
             *b"Copyright 20",
         ),
@@ -729,7 +733,7 @@ fn flex_text() {
         [0xD6D0_0201, 0x6C61_0000, 0, 0],
         t(
             flex::Address::Group,
-            flex::TextKind::Lyrics,
+            flex::Status::Performance(flex::PerformanceStatus::Lyrics),
             Form::End,
             *b"la\0\0\0\0\0\0\0\0\0\0",
         ),
@@ -739,7 +743,7 @@ fn flex_text() {
         [0xD690_0203, 0x6162_6364, 0x6566_6768, 0x696A_6B6C],
         t(
             flex::Address::Group,
-            flex::TextKind::Ruby,
+            flex::Status::Performance(flex::PerformanceStatus::Ruby),
             Form::Continue,
             *b"abcdefghijkl",
         ),
@@ -749,7 +753,7 @@ fn flex_text() {
         [0xD610_010C, 0, 0, 0],
         t(
             flex::Address::Group,
-            flex::TextKind::RecordingLocation,
+            flex::Status::Metadata(flex::MetadataStatus::RecordingLocation),
             Form::Complete,
             [0; 12],
         ),
@@ -758,7 +762,7 @@ fn flex_text() {
         [0xD610_0204, 0, 0, 0],
         t(
             flex::Address::Group,
-            flex::TextKind::RubyLanguage,
+            flex::Status::Performance(flex::PerformanceStatus::RubyLanguage),
             Form::Complete,
             [0; 12],
         ),
@@ -1046,7 +1050,7 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     // as a bass chord type.
     pin(
         [0xD610_0006, 0x031B_0000, 0, 0x7 << 24 | 0x1B << 16],
-        f(Data::SetChordName(
+        f(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             ChordName {
                 tonic_accidental: Accidental::Natural.into(),
@@ -1062,7 +1066,7 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
                     alterations: [none(), none()],
                 },
             },
-        )),
+        ))),
     );
     // Text is checked as a whole after reassembly, not per packet: a Start
     // may end inside a character (the euro sign is E2 82 AC) and the Continue
@@ -1070,12 +1074,12 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     let text = |form, bytes| {
         Message::FlexData(
             g(6),
-            Data::Text {
+            Data::from(flex::Packet {
                 address: flex::Address::Group,
-                kind: flex::TextKind::Lyrics,
+                status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
                 form,
                 bytes,
-            },
+            }),
         )
     };
     pin(

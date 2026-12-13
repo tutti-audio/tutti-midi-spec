@@ -15,7 +15,7 @@ use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, ChordBass, ChordName, ChordPitch, ChordType, Data,
-    KeySignature, Letter, SharpsFlats,
+    KeySignature, Letter, Setup, SharpsFlats,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
@@ -247,7 +247,7 @@ fn flex_of(words: [u32; 4]) -> flex::Data {
 
 fn chord_of(words: [u32; 4]) -> ChordName {
     match flex_of(words) {
-        Data::SetChordName(_, chord) => chord,
+        Data::Setup(Setup::SetChordName(_, chord)) => chord,
         other => panic!("{other:?}"),
     }
 }
@@ -348,22 +348,33 @@ fn reserved_values_are_kept() {
         assert_eq!(read_as.raw(), Some(reserved.get()));
     }
     // Flex Address 2 and 3 are reserved (Table 10).
-    let Data::SetKeySignature(address, key) = flex_of([0xD620_0005, 0x5400_0000, 0, 0]) else {
+    let Data::Setup(Setup::SetKeySignature(address, key)) =
+        flex_of([0xD620_0005, 0x5400_0000, 0, 0])
+    else {
         panic!()
     };
     assert_eq!(
         (address.raw(), key.tonic),
         (Some(2), Some(Letter::D.into()))
     );
-    let Data::Text { address, kind, .. } = flex_of([0xD630_0101, 0x4800_0000, 0, 0]) else {
+    let Some(flex::Packet {
+        address,
+        status: kind,
+        ..
+    }) = flex_of([0xD630_0101, 0x4800_0000, 0, 0]).text()
+    else {
         panic!()
     };
     assert_eq!(
         (address.raw(), kind),
-        (Some(3), flex::TextKind::ProjectName)
+        (
+            Some(3),
+            flex::Status::Metadata(flex::MetadataStatus::ProjectName)
+        )
     );
     // Key Signature tonic 8 to 15 is reserved.
-    let Data::SetKeySignature(_, key) = flex_of([0xD610_0005, 0x5800_0000, 0, 0]) else {
+    let Data::Setup(Setup::SetKeySignature(_, key)) = flex_of([0xD610_0005, 0x5800_0000, 0, 0])
+    else {
         panic!()
     };
     assert_eq!(key.tonic.and_then(|t| t.raw()), Some(8));
@@ -687,13 +698,13 @@ fn a_constructed_message_encodes_no_reserved_value() {
         flex::Address::Group,
     ] {
         for tonic in letters {
-            round_trip(flex(Data::SetKeySignature(
+            round_trip(flex(Data::Setup(Setup::SetKeySignature(
                 address,
                 KeySignature {
                     sharps_flats: SharpsFlats::new(-3),
                     tonic: tonic.map(Field::Value),
                 },
-            )));
+            ))));
         }
     }
     let accidentals = [
@@ -712,7 +723,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
     ];
     for tonic_accidental in accidentals {
         for kind in kinds {
-            round_trip(flex(Data::SetChordName(
+            round_trip(flex(Data::Setup(Setup::SetChordName(
                 flex::Address::Group,
                 ChordName {
                     tonic_accidental: tonic_accidental.into(),
@@ -736,7 +747,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                         alterations: [none; 2],
                     },
                 },
-            )));
+            ))));
         }
     }
     for direction in [

@@ -8,13 +8,50 @@ use core::str::FromStr;
 use tutti_ump::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    Data, LyricKind, Syllable, SyllableBody, SyllableEnd, SyllableError, TextAssembler, WordEnd,
+    Data, Lyric, Packet, PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody,
+    SyllableEnd, SyllableError, TextAssembler, WordEnd,
 };
 use tutti_ump::{BoundedTextError, Form, Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
+
+/// Which of the two lyric texts.
+#[derive(Clone, Copy, Debug)]
+enum LyricKind {
+    Lyrics,
+    Ruby,
+}
+
 const KINDS: [LyricKind; 2] = [LyricKind::Lyrics, LyricKind::Ruby];
+
+impl LyricKind {
+    fn text(self, lyric: Lyric) -> PerformanceText {
+        match self {
+            Self::Lyrics => PerformanceText::Lyrics(lyric),
+            Self::Ruby => PerformanceText::Ruby(lyric),
+        }
+    }
+
+    fn status(self) -> PerformanceStatus {
+        match self {
+            Self::Lyrics => PerformanceStatus::Lyrics,
+            Self::Ruby => PerformanceStatus::Ruby,
+        }
+    }
+
+    /// The melisma, then the message that ends the word after it.
+    fn melisma_end(self, end: WordEnd) -> impl Iterator<Item = Ump> {
+        let (group, address) = (G0, flex::Address::Group);
+        let melisma = self.text(Lyric::Melisma).packets(group, address);
+        melisma.chain(self.text(Lyric::WordEnd(end)).packets(group, address))
+    }
+
+    fn packets(self, syllable: &Syllable) -> impl ExactSizeIterator<Item = Ump> + use<> {
+        self.text(Lyric::Syllable(*syllable))
+            .packets(G0, flex::Address::Group)
+    }
+}
 
 /// The syllable of `text`: its body, and the space, CR or CR LF it ends with.
 fn syllable(text: &str) -> Syllable {
@@ -33,23 +70,23 @@ fn syllable(text: &str) -> Syllable {
 }
 
 fn parts(kind: LyricKind, text: &str) -> Vec<(Form, [u8; 12])> {
-    flex::lyric_packets(G0, flex::Address::Group, kind, &syllable(text))
+    kind.packets(&syllable(text))
         .map(|ump| match ump.decode() {
-            Ok(Message::FlexData(_, Data::Text { form, bytes, .. })) => (form, bytes),
+            Ok(Message::FlexData(_, Data::PerformanceText(p))) => (p.form, p.bytes),
             other => panic!("not Flex text: {other:?}"),
         })
         .collect()
 }
 
-fn packet(kind: flex::TextKind, form: Form, bytes: [u8; 12]) -> Ump {
+fn packet(kind: LyricKind, form: Form, bytes: [u8; 12]) -> Ump {
     Ump::from(Message::FlexData(
         G0,
-        Data::Text {
+        Data::PerformanceText(Packet {
             address: flex::Address::Group,
-            kind,
+            status: kind.status(),
             form,
             bytes,
-        },
+        }),
     ))
 }
 
@@ -65,12 +102,7 @@ fn read_all(packets: impl Iterator<Item = Ump>) -> Vec<String> {
 }
 
 fn read(kind: LyricKind, text: &str) -> String {
-    let got = read_all(flex::lyric_packets(
-        G0,
-        flex::Address::Group,
-        kind,
-        &syllable(text),
-    ));
+    let got = read_all(kind.packets(&syllable(text)));
     assert_eq!(got.len(), 1);
     got.into_iter().next().unwrap()
 }
@@ -138,8 +170,8 @@ fn a_start_packet_never_holds_a_zero() {
         let mut a = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
         let mut start = [b'a'; 12];
         start[7] = 0;
-        a.push(packet(kind.into(), Form::Start, start));
-        let done = a.push(packet(kind.into(), Form::End, [b'b'; 12]));
+        a.push(packet(kind, Form::Start, start));
+        let done = a.push(packet(kind, Form::End, [b'b'; 12]));
         assert!(!matches!(done, Step::Complete(_)), "{kind:?}");
         assert_eq!(a.invalid(), Losses::lost(1), "{kind:?}");
     }
@@ -177,20 +209,15 @@ fn a_trailing_space_cr_or_cr_lf_is_kept() {
 fn an_all_zero_complete_packet_is_a_melisma() {
     for kind in KINDS {
         let mut a = TextAssembler::<_, 64>::new(vec![0; 64], 1).unwrap();
-        let Step::Complete(melisma) = a.push(packet(kind.into(), Form::Complete, [0; 12])) else {
+        let Step::Complete(melisma) = a.push(packet(kind, Form::Complete, [0; 12])) else {
             panic!("{kind:?}");
         };
         assert_eq!(
-            (melisma.kind, melisma.text),
-            (flex::TextKind::from(kind), "")
+            (melisma.status, melisma.text),
+            (Status::Performance(kind.status()), "")
         );
         assert_eq!(read(kind, ""), "");
-        let word_end = read_all(flex::melisma_end_packets(
-            G0,
-            flex::Address::Group,
-            kind,
-            WordEnd::Paragraph,
-        ));
+        let word_end = read_all(kind.melisma_end(WordEnd::Paragraph));
         assert_eq!(word_end, ["", " \r\n"]);
     }
 }
@@ -228,7 +255,7 @@ fn a_message_holds_one_syllable() {
         end: SyllableEnd::Paragraph,
     };
     for kind in KINDS {
-        let packets = flex::lyric_packets(G0, flex::Address::Group, kind, &longest);
+        let packets = kind.packets(&longest);
         assert_eq!(packets.len(), 32);
     }
     for (end, text) in [
@@ -242,10 +269,7 @@ fn a_message_holds_one_syllable() {
             end,
         };
         for kind in KINDS {
-            assert_eq!(
-                read_all(flex::lyric_packets(G0, flex::Address::Group, kind, &la)),
-                [text]
-            );
+            assert_eq!(read_all(kind.packets(&la)), [text]);
         }
     }
 }
@@ -263,13 +287,12 @@ fn a_melisma_that_ends_a_word_is_followed_by_a_space() {
             (WordEnd::Line, " \r"),
             (WordEnd::Paragraph, " \r\n"),
         ] {
-            let got: Vec<Ump> =
-                flex::melisma_end_packets(G0, flex::Address::Group, kind, end).collect();
+            let got: Vec<Ump> = kind.melisma_end(end).collect();
             assert_eq!(got.len(), 2);
-            assert_eq!(got[0], packet(kind.into(), Form::Complete, [0; 12]));
+            assert_eq!(got[0], packet(kind, Form::Complete, [0; 12]));
             let mut padded = [0; 12];
             padded[..text.len()].copy_from_slice(text.as_bytes());
-            assert_eq!(got[1], packet(kind.into(), Form::Complete, padded));
+            assert_eq!(got[1], packet(kind, Form::Complete, padded));
         }
     }
 }

@@ -114,7 +114,10 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         .filter(|(_, e)| {
             matches!(
                 message(e),
-                Some(Message::FlexData(_, Data::SetTimeSignature(_)))
+                Some(Message::FlexData(
+                    _,
+                    Data::Setup(Setup::SetTimeSignature(_))
+                ))
             )
         })
         .map(|(t, _)| t.get())
@@ -136,7 +139,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     assert_eq!(
         flex_texts(&converted.clip),
         [(
-            flex::TextKind::CompositionName,
+            flex::Status::Metadata(flex::MetadataStatus::CompositionName),
             Form::Complete,
             b"Sonata\0\0\0\0\0\0".to_vec()
         )]
@@ -148,7 +151,7 @@ fn the_first_track_names_the_sequence_and_the_others_are_reported() {
     let zero = format0_track(Track::new().named("Solo"));
     assert_eq!(
         flex_texts(&shared(&zero).to_clip().unwrap().clip)[0].0,
-        flex::TextKind::CompositionName
+        flex::Status::Metadata(flex::MetadataStatus::CompositionName)
     );
 }
 
@@ -209,7 +212,7 @@ fn text_that_flex_cannot_carry_is_reported() {
     assert_eq!(
         flex_texts(&converted.clip),
         [(
-            flex::TextKind::UnknownMetadata,
+            flex::Status::Metadata(flex::MetadataStatus::Unknown),
             Form::Complete,
             b"remark\0\0\0\0\0\0".to_vec()
         )]
@@ -231,12 +234,12 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
         flex_texts(&converted.clip),
         [
             (
-                flex::TextKind::Copyright,
+                flex::Status::Metadata(flex::MetadataStatus::Copyright),
                 Form::Complete,
                 b"me\0\0\0\0\0\0\0\0\0\0".to_vec()
             ),
             (
-                flex::TextKind::Lyrics,
+                flex::Status::Performance(flex::PerformanceStatus::Lyrics),
                 Form::Complete,
                 b"caf\xC3\xA9\0\0\0\0\0\0\0".to_vec()
             ),

@@ -20,7 +20,7 @@ use tutti_ump::discovery::Protocols;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Accidental, Alteration, AlterationKind, BarAccents, ChordBass, ChordName, ChordPitch,
-    ChordType, Data, Letter, Metronome,
+    ChordType, Data, Letter, Metronome, Setup,
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
@@ -47,38 +47,38 @@ fn pin(words: [u32; 4], message: Message) {
 /// Spec: m2-104/msg/d/01.00, m2-104/msg/d/01.01, m2-104/msg/d/01.02, m2-104/msg/d/01.03, m2-104/msg/d/01.04, m2-104/msg/d/01.05, m2-104/msg/d/01.06, m2-104/msg/d/01.07, m2-104/msg/d/01.08, m2-104/msg/d/01.09, m2-104/msg/d/01.0a, m2-104/msg/d/01.0b, m2-104/msg/d/01.0c, m2-104/msg/d/02.00, m2-104/msg/d/02.01, m2-104/msg/d/02.02, m2-104/msg/d/02.03, m2-104/msg/d/02.04
 #[test]
 fn flex_text_statuses_are_table_16() {
-    use tutti_ump::flex::TextKind as K;
-    let table: [(u32, K); 18] = [
-        (0x0100, K::UnknownMetadata),
-        (0x0101, K::ProjectName),
-        (0x0102, K::CompositionName),
-        (0x0103, K::ClipName),
-        (0x0104, K::Copyright),
-        (0x0105, K::Composer),
-        (0x0106, K::Lyricist),
-        (0x0107, K::Arranger),
-        (0x0108, K::Publisher),
-        (0x0109, K::PrimaryPerformer),
-        (0x010A, K::AccompanyingPerformer),
-        (0x010B, K::RecordingDate),
-        (0x010C, K::RecordingLocation),
-        (0x0200, K::UnknownPerformance),
-        (0x0201, K::Lyrics),
-        (0x0202, K::LyricsLanguage),
-        (0x0203, K::Ruby),
-        (0x0204, K::RubyLanguage),
+    use tutti_ump::flex::{MetadataStatus as M, PerformanceStatus as P, Status};
+    let table: [(u32, Status); 18] = [
+        (0x0100, Status::Metadata(M::Unknown)),
+        (0x0101, Status::Metadata(M::ProjectName)),
+        (0x0102, Status::Metadata(M::CompositionName)),
+        (0x0103, Status::Metadata(M::ClipName)),
+        (0x0104, Status::Metadata(M::Copyright)),
+        (0x0105, Status::Metadata(M::Composer)),
+        (0x0106, Status::Metadata(M::Lyricist)),
+        (0x0107, Status::Metadata(M::Arranger)),
+        (0x0108, Status::Metadata(M::Publisher)),
+        (0x0109, Status::Metadata(M::PrimaryPerformer)),
+        (0x010A, Status::Metadata(M::AccompanyingPerformer)),
+        (0x010B, Status::Metadata(M::RecordingDate)),
+        (0x010C, Status::Metadata(M::RecordingLocation)),
+        (0x0200, Status::Performance(P::Unknown)),
+        (0x0201, Status::Performance(P::Lyrics)),
+        (0x0202, Status::Performance(P::LyricsLanguage)),
+        (0x0203, Status::Performance(P::Ruby)),
+        (0x0204, Status::Performance(P::RubyLanguage)),
     ];
     for (bank_status, kind) in table {
         pin(
             [0xD010_0000 | bank_status, 0, 0, 0],
             Message::FlexData(
                 MidiGroup::MIN,
-                Data::Text {
+                Data::from(flex::Packet {
                     address: flex::Address::Group,
-                    kind,
+                    status: kind,
                     form: Form::Complete,
                     bytes: [0; 12],
-                },
+                }),
             ),
         );
     }
@@ -119,7 +119,7 @@ fn accidentals_are_tables_13_and_15() {
     let chord = |tonic_accidental: Accidental, pitch| {
         Message::FlexData(
             MidiGroup::MIN,
-            Data::SetChordName(
+            Data::Setup(Setup::SetChordName(
                 flex::Address::Group,
                 ChordName {
                     tonic_accidental: tonic_accidental.into(),
@@ -132,7 +132,7 @@ fn accidentals_are_tables_13_and_15() {
                         alterations: [no_alteration; 2],
                     },
                 },
-            ),
+            )),
         )
     };
     for (nibble, accidental) in table {
@@ -442,7 +442,7 @@ fn metronome_fields_in_order() {
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::FlexData(
             MidiGroup::MIN,
-            Data::SetMetronome(Metronome {
+            Data::Setup(Setup::SetMetronome(Metronome {
                 clocks_per_click: 24,
                 accents: BarAccents::Three(
                     NonZeroU8::new(3).unwrap(),
@@ -451,7 +451,7 @@ fn metronome_fields_in_order() {
                 ),
                 subdivision_1: 6,
                 subdivision_2: 7,
-            }),
+            })),
         ),
     );
 }

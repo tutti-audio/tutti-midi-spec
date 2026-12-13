@@ -25,7 +25,7 @@
 use tutti_ump::flex;
 use tutti_ump::{MidiGroup, Ump};
 
-use tutti_ump::flex::{LyricKind, Syllable, SyllableBody, SyllableEnd};
+use tutti_ump::flex::{Lyric, PerformanceText, Syllable, SyllableBody, SyllableEnd};
 
 use super::{DropReason, LyricChange};
 
@@ -87,13 +87,9 @@ impl Lyrics {
                 syllables
                     .into_iter()
                     .flat_map(|Piece { body, end }| {
-                        flex::lyric_packets(
-                            MidiGroup::MIN,
-                            flex::Address::Group,
-                            LyricKind::Lyrics,
-                            &Syllable { body, end },
-                        )
-                        .collect::<Vec<_>>()
+                        PerformanceText::Lyrics(Lyric::Syllable(Syllable { body, end }))
+                            .packets(MidiGroup::MIN, flex::Address::Group)
+                            .collect::<Vec<_>>()
                     })
                     .collect()
             });

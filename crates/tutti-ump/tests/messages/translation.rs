@@ -347,12 +347,12 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
         refusal(Message::Stream(Stream::StartOfClip)),
         Some(NoMidi1FormError::Stream)
     );
-    let text = Data::Text {
+    let text = Data::from(flex::Packet {
         address: flex::Address::Group,
-        kind: flex::TextKind::Lyrics,
+        status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
         form: Form::Complete,
         bytes: [b'a'; 12],
-    };
+    });
     assert_eq!(
         refusal(Message::FlexData(MidiGroup::MIN, text)),
         Some(NoMidi1FormError::FlexData)

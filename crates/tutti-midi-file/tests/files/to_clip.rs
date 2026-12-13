@@ -20,7 +20,8 @@ use tutti_midi_file::{
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
 use tutti_ump::flex::{
-    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, SharpsFlats,
+    BarAccents, Data, KeySignature, Letter, Metronome, SetTempo, SetTimeSignature, Setup,
+    SharpsFlats,
 };
 
 use tutti_midi1::MidiChannel;
@@ -82,34 +83,31 @@ const DEFAULT_TEMPO: SetTempo = SetTempo::new(50_000_000);
 
 fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
     [
-        flex(Data::SetTimeSignature(SetTimeSignature {
+        flex(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
             numerator: n,
             denominator: d,
             thirty_seconds: bb,
-        })),
+        }))),
         // M2-104 section 7.5.5: an undivided bar's Bar Accent Part 1 is
         // the number of beats in the bar, the other two zero; a
         // Subdivision Clicks value of 0 means none.
-        flex(Data::SetMetronome(Metronome {
+        flex(Data::Setup(Setup::SetMetronome(Metronome {
             clocks_per_click: cc,
             accents: BarAccents::Undivided(NonZeroU8::new(n).unwrap()),
             subdivision_1: 0,
             subdivision_2: 0,
-        })),
+        }))),
     ]
 }
 
 /// The Flex text of each packet, with its place in the message.
-fn flex_texts(file: &ClipFile) -> Vec<(flex::TextKind, Form, Vec<u8>)> {
+fn flex_texts(file: &ClipFile) -> Vec<(flex::Status, Form, Vec<u8>)> {
     events_of(file)
         .iter()
         .filter_map(|(_, e)| match message(e) {
-            Some(Message::FlexData(
-                _,
-                Data::Text {
-                    kind, form, bytes, ..
-                },
-            )) => Some((kind, form, bytes.to_vec())),
+            Some(Message::FlexData(_, data)) => {
+                data.text().map(|p| (p.status, p.form, p.bytes.to_vec()))
+            }
             _ => None,
         })
         .collect()
