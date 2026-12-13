@@ -9,8 +9,8 @@ use web_time::Instant;
 use tutti_network_midi::{
     AuthDelay, AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials,
     EndpointIdentity, Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleStop,
-    LivenessTimeout, NetworkEndpoint, Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait,
-    RepeatInterval, Requests, Retransmit, SessionConfig, Transmit,
+    LivenessTimeout, Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait, RepeatInterval,
+    Requests, Retransmit, SessionConfig, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -31,9 +31,9 @@ pub(crate) fn session_config_with(
 ) -> SessionConfig {
     let ms = Duration::from_millis;
     SessionConfig::new(
-        Fec::Repeats(NonZeroU8::new(2).unwrap()),
-        Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
-        Requests::UpTo(NonZeroU8::new(5).unwrap()),
+        Some(Fec::new(NonZeroU8::new(2).unwrap())),
+        Some(Retransmit::new(NonZeroUsize::new(256).unwrap())),
+        Some(Requests::new(NonZeroU8::new(5).unwrap())),
         IdleInterval::new(Duration::from_millis(10)).unwrap(),
         ReorderWait::new(ms(10)).unwrap(),
         PingInterval::new(ms(2_000)).unwrap(),
@@ -166,7 +166,7 @@ impl Sim {
     pub(crate) fn open() -> Self {
         Self::new(
             host_config(identity("Studio", "HOST-1")),
-            Credentials::none(),
+            Credentials::default(),
             session_config(),
         )
     }

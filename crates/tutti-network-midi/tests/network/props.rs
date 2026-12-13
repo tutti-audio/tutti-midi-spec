@@ -12,8 +12,8 @@ use std::num::NonZeroU16;
 use tutti_network_midi::{
     Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
     Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak,
-    NakReason, NakText, NetworkEndpoint, Nonce, ParseError, PingId, RetransmitErrorReason,
-    RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber, UmpData, UserAuthChallenge,
+    NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
+    RetransmitRequest, SIGNATURE, SequenceNumber, Transmit, UmpData, UserAuthChallenge,
     UserAuthState, UserAuthentication, Username,
 };
 use tutti_ump::Ump;
@@ -121,7 +121,7 @@ fn command() -> impl Strategy<Value = Command> {
             })
         }),
         (field::<RetransmitErrorReason>(), sequence()).prop_map(|(reason, first)| {
-            Command::RetransmitError(RetransmitRefusal { reason, first })
+            Command::RetransmitError(RetransmitError { reason, first })
         }),
         Just(Command::SessionReset),
         Just(Command::SessionResetReply),
@@ -316,8 +316,8 @@ fn peer(index: u8) -> SocketAddr {
 }
 
 /// What an endpoint sent is a datagram a peer reads whole.
-fn assert_readable(endpoint: &mut impl NetworkEndpoint) -> Result<(), TestCaseError> {
-    while let Some(transmit) = endpoint.poll_transmit() {
+fn assert_readable(transmits: impl Iterator<Item = Transmit>) -> Result<(), TestCaseError> {
+    for transmit in transmits {
         let commands = Commands::new(&transmit.datagram);
         prop_assert!(commands.is_ok(), "sent without the signature");
         for command in commands.unwrap() {
@@ -327,7 +327,6 @@ fn assert_readable(endpoint: &mut impl NetworkEndpoint) -> Result<(), TestCaseEr
             );
         }
     }
-    while endpoint.poll_event().is_some() {}
     Ok(())
 }
 
@@ -353,7 +352,8 @@ proptest! {
             host.on_message(peer(from), &bytes, now);
             now += Duration::from_millis(advance_ms);
             host.on_timeout(now);
-            assert_readable(&mut host)?;
+            assert_readable(std::iter::from_fn(|| host.poll_transmit()))?;
+            while host.poll_event().is_some() {}
         }
     }
 
@@ -366,9 +366,9 @@ proptest! {
     ) {
         let identity = identity("Laptop", "CLIENT-1");
         let credentials = if secret {
-            Credentials::none().secret("1234")
+            Credentials::default().secret("1234")
         } else {
-            Credentials::none()
+            Credentials::default()
         };
         let mut now = Instant::now();
         let mut client = Client::new(identity, credentials, session_config(), peer(0), max_queued_events(), now);
@@ -377,7 +377,8 @@ proptest! {
             client.on_message(peer(0), &bytes, now);
             now += Duration::from_millis(advance_ms);
             client.on_timeout(now);
-            assert_readable(&mut client)?;
+            assert_readable(std::iter::from_fn(|| client.poll_transmit()))?;
+            while client.poll_event().is_some() {}
         }
     }
 }

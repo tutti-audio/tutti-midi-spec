@@ -12,11 +12,10 @@ use web_time::Instant;
 use tutti_network_midi::{
     Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
     ByeReason, Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event,
-    Fec, Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, NetworkEndpoint,
-    Nonce, NonceError, PingId, PingInterval, ReorderWait, Requests, Retransmit, RetransmitCount,
-    RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SendError, SequenceNumber,
-    SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication,
-    Username,
+    Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, Nonce, NonceError,
+    PingId, PingInterval, ReorderWait, Requests, Retransmit, RetransmitError,
+    RetransmitErrorReason, RetransmitRequest, SendError, SequenceNumber, SessionConfig,
+    SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
 use crate::sim::{
@@ -86,7 +85,7 @@ fn an_invitation_to_an_open_host_establishes_both_ends_and_each_learns_the_other
 fn a_pending_reply_waits_for_the_application_then_accepts() {
     let mut sim = Sim::new(
         host_with(Admission::Confirm),
-        Credentials::none(),
+        Credentials::default(),
         session_config(),
     );
     sim.connect();
@@ -113,7 +112,7 @@ fn a_pending_reply_waits_for_the_application_then_accepts() {
 fn a_declined_invitation_ends_with_the_user_declined_reason() {
     let mut sim = Sim::new(
         host_with(Admission::Confirm),
-        Credentials::none(),
+        Credentials::default(),
         session_config(),
     );
     sim.connect();
@@ -216,7 +215,7 @@ fn a_malformed_invitation_is_a_protocol_error_bye() {
 fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     let mut config = host_with(Admission::Open);
     config = config.max_sessions(std::num::NonZeroUsize::MIN);
-    let mut sim = Sim::new(config, Credentials::none(), session_config());
+    let mut sim = Sim::new(config, Credentials::default(), session_config());
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
     let inv = datagram(&Command::Invitation(Invitation {
@@ -274,7 +273,7 @@ fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
 fn secret_sim(client_secret: &str) -> Sim {
     Sim::new(
         host_with(Admission::SharedSecret("5483".into())),
-        Credentials::none().secret(client_secret),
+        Credentials::default().secret(client_secret),
         session_config(),
     )
 }
@@ -380,7 +379,7 @@ fn the_delay_after_each_failed_digest_doubles() {
 fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     let mut sim = Sim::new(
         host_with(Admission::SharedSecret("5483".into())),
-        Credentials::none().secret("5483"),
+        Credentials::default().secret("5483"),
         session_config(),
     );
     // A guesser invites, and answers every challenge with a wrong digest.
@@ -416,7 +415,11 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         NonZeroU8::new(2).unwrap(),
         AuthDelay::new(ms(30)).unwrap(),
     ));
-    let mut sim = Sim::new(config, Credentials::none().secret("5483"), session_config());
+    let mut sim = Sim::new(
+        config,
+        Credentials::default().secret("5483"),
+        session_config(),
+    );
     let guesser = "10.0.0.9:7000".parse().unwrap();
     let inv = datagram(&Command::Invitation(Invitation {
         methods: AuthMethods::SHARED_SECRET,
@@ -460,13 +463,16 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
     let users =
         || Admission::Users(vec![(Username::new("Rosa").unwrap(), "RPBqBno".into())].into());
     let cases = [
-        (Admission::SharedSecret("5483".into()), Credentials::none()),
         (
             Admission::SharedSecret("5483".into()),
-            Credentials::none().user(Username::new("Rosa").unwrap(), "RPBqBno"),
+            Credentials::default(),
         ),
-        (users(), Credentials::none()),
-        (users(), Credentials::none().secret("5483")),
+        (
+            Admission::SharedSecret("5483".into()),
+            Credentials::default().user(Username::new("Rosa").unwrap(), "RPBqBno"),
+        ),
+        (users(), Credentials::default()),
+        (users(), Credentials::default().secret("5483")),
     ];
     for (admission, credentials) in cases {
         let mut sim = Sim::new(host_with(admission), credentials, session_config());
@@ -505,7 +511,7 @@ fn no_nonce() -> Result<Nonce, NonceError> {
 fn a_host_without_a_nonce_refuses_the_invitation_that_needs_one() {
     let mut sim = Sim::with_nonces(
         host_with(Admission::SharedSecret("5483".into())),
-        Credentials::none().secret("5483"),
+        Credentials::default().secret("5483"),
         session_config(),
         no_nonce,
     );
@@ -523,7 +529,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     NONCE_CALLS.store(0, Ordering::SeqCst);
     let mut sim = Sim::with_nonces(
         host_with(Admission::SharedSecret("5483".into())),
-        Credentials::none().secret("5483"),
+        Credentials::default().secret("5483"),
         session_config(),
         counting_nonce,
     );
@@ -557,7 +563,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     sim.log.clear();
     let mut again = tutti_network_midi::Client::new(
         identity("Laptop", "CLIENT-1"),
-        Credentials::none().secret("5483"),
+        Credentials::default().secret("5483"),
         session_config(),
         host_addr(),
         max_queued_events(),
@@ -594,7 +600,7 @@ fn users_sim(user: &str, password: &str) -> Sim {
         host_with(Admission::Users(
             vec![(Username::new("Rosa").unwrap(), "RPBqBno".into())].into(),
         )),
-        Credentials::none().user(Username::new(user).unwrap(), password),
+        Credentials::default().user(Username::new(user).unwrap(), password),
         session_config(),
     )
 }
@@ -677,7 +683,7 @@ fn a_client_that_sent_no_invitation_naks_a_challenge_as_not_expected() {
     for challenge in [auth_required(), user_auth_required()] {
         let mut sim = Sim::new(
             host_config(identity("Studio", "HOST-1")),
-            Credentials::none().secret("1234"),
+            Credentials::default().secret("1234"),
             session_config(),
         );
         sim.client
@@ -702,14 +708,14 @@ fn a_client_naks_a_challenge_for_a_method_its_invitation_did_not_advertise() {
     let cases = [
         // Holds a user, advertised USER: a shared-secret challenge is unexpected.
         (
-            Credentials::none().user(Username::new("Rosa").unwrap(), "pw"),
+            Credentials::default().user(Username::new("Rosa").unwrap(), "pw"),
             auth_required(),
         ),
         // Holds a secret, advertised SHARED_SECRET: a user challenge is unexpected.
-        (Credentials::none().secret("1234"), user_auth_required()),
+        (Credentials::default().secret("1234"), user_auth_required()),
         // Advertised nothing: neither is expected.
-        (Credentials::none(), auth_required()),
-        (Credentials::none(), user_auth_required()),
+        (Credentials::default(), auth_required()),
+        (Credentials::default(), user_auth_required()),
     ];
     for (credentials, challenge) in cases {
         // A Host that holds the Invitation pending leaves it unanswered.
@@ -825,7 +831,7 @@ fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_reque
 }
 
 fn no_fec() -> SessionConfig {
-    session_config().fec(Fec::Off)
+    session_config().fec(None)
 }
 
 fn lossy_sim(client: SessionConfig, lost: Vec<usize>) -> Sim {
@@ -833,7 +839,7 @@ fn lossy_sim(client: SessionConfig, lost: Vec<usize>) -> Sim {
 }
 
 fn lossy_sim_with(host: HostConfig, client: SessionConfig, lost: Vec<usize>) -> Sim {
-    let mut sim = Sim::new(host, Credentials::none(), client);
+    let mut sim = Sim::new(host, Credentials::default(), client);
     sim.connect();
     sim.client_events.clear();
     sim.host_events.clear();
@@ -871,7 +877,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
         sim.commands(Direction::HostToClient)
             .contains(&Command::RetransmitRequest(RetransmitRequest {
                 first: SequenceNumber::new(1),
-                count: RetransmitCount::Commands(NonZeroU16::MIN)
+                count: Some(NonZeroU16::MIN)
             }))
     );
     assert!(
@@ -887,7 +893,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
     // Only the last command is kept; commands 1 and 2 are gone.
     let mut sim = lossy_sim(
         no_fec()
-            .retransmit(Retransmit::Buffer(std::num::NonZeroUsize::MIN))
+            .retransmit(Some(Retransmit::new(std::num::NonZeroUsize::MIN)))
             .idle_interval(IdleInterval::new(ms(300)).unwrap()),
         vec![2, 3],
     );
@@ -945,7 +951,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
 /// Spec: m2-124/7.2.3#10, m2-124/7.2.3#11
 #[test]
 fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
-    let mut sim = lossy_sim(no_fec().retransmit(Retransmit::Unsupported), vec![2]);
+    let mut sim = lossy_sim(no_fec().retransmit(None), vec![2]);
     let notes: Vec<_> = (60..63).map(note_on).collect();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
@@ -986,7 +992,7 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     host = host.session(
         no_fec()
             .reorder_wait(ReorderWait::new(hour).unwrap())
-            .requests(Requests::UpTo(std::num::NonZeroU8::MAX))
+            .requests(Some(Requests::new(std::num::NonZeroU8::MAX)))
             .ping_interval(PingInterval::new(hour).unwrap())
             .liveness_timeout(LivenessTimeout::new(hour).unwrap()),
     );
@@ -1055,7 +1061,7 @@ fn duplicated_datagrams_deliver_each_ump_once() {
 fn commands_arriving_out_of_order_are_delivered_in_order() {
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
-        Credentials::none(),
+        Credentials::default(),
         no_fec(),
     );
     sim.connect();
@@ -1160,7 +1166,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
-        Credentials::none(),
+        Credentials::default(),
         session_config(),
         host_addr(),
         max_queued_events(),
@@ -1241,7 +1247,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
-        Credentials::none(),
+        Credentials::default(),
         session_config(),
         host_addr(),
         max_queued_events(),
@@ -1350,7 +1356,7 @@ fn zero_length_commands_slow_down_and_then_stop() {
 fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interval() {
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
-        Credentials::none(),
+        Credentials::default(),
         session_config().idle_interval(IdleInterval::new(ms(300)).unwrap()),
     );
     sim.connect();
@@ -1650,7 +1656,7 @@ fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
     // commands it sent before the reset with an Error and no data.
     let request = datagram(&Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::ZERO,
-        count: RetransmitCount::All,
+        count: None,
     }));
     sim.client.on_message(host_addr(), &request, sim.now);
     sim.host.on_message(client_addr(), &request, sim.now);
@@ -1861,8 +1867,8 @@ fn only_an_invitation_below_capacity_creates_a_host_entry() {
 #[test]
 fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     let mut host = host_config(identity("Studio", "HOST-1"));
-    host = host.session(session_config().requests(Requests::Never));
-    let mut sim = Sim::new(host, Credentials::none(), no_fec());
+    host = host.session(session_config().requests(None));
+    let mut sim = Sim::new(host, Credentials::default(), no_fec());
     sim.connect();
     sim.host_events.clear();
     let notes: Vec<_> = (60..63).map(note_on).collect();
@@ -1978,7 +1984,11 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         ),
     ];
     for (admission, methods, other, same) in cases {
-        let mut sim = Sim::new(host_with(admission), Credentials::none(), session_config());
+        let mut sim = Sim::new(
+            host_with(admission),
+            Credentials::default(),
+            session_config(),
+        );
         let peer = "10.0.0.9:7000".parse().unwrap();
         let start = sim.now;
         let invite = datagram(&Command::Invitation(Invitation {
@@ -2081,9 +2091,9 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
         Command::SessionResetReply,
         Command::RetransmitRequest(RetransmitRequest {
             first: SequenceNumber::ZERO,
-            count: RetransmitCount::Commands(NonZeroU16::MIN),
+            count: Some(NonZeroU16::MIN),
         }),
-        Command::RetransmitError(RetransmitRefusal {
+        Command::RetransmitError(RetransmitError {
             reason: Field::Value(RetransmitErrorReason::BufferMiss),
             first: SequenceNumber::new(4),
         }),
@@ -2115,7 +2125,7 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
 fn a_client_answers_a_challenge_whose_state_is_reserved() {
     let cases = [
         (
-            Credentials::none().secret("1234"),
+            Credentials::default().secret("1234"),
             Command::AuthRequired(Box::new(AuthChallenge {
                 state: Field::from_raw(2),
                 nonce: fixed_nonce(),
@@ -2124,7 +2134,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
             CommandCode::InvitationWithAuth,
         ),
         (
-            Credentials::none().user(Username::new("Rosa").unwrap(), "pw"),
+            Credentials::default().user(Username::new("Rosa").unwrap(), "pw"),
             Command::UserAuthRequired(Box::new(UserAuthChallenge {
                 state: Field::from_raw(3),
                 nonce: fixed_nonce(),
@@ -2157,7 +2167,7 @@ fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
     let ahead = |window: u16| {
         let mut host = host_config(identity("Studio", "HOST-1"));
         host = host.session(session_config_with(2_000, window, 8));
-        let mut sim = Sim::new(host, Credentials::none(), no_fec());
+        let mut sim = Sim::new(host, Credentials::default(), no_fec());
         sim.connect();
         sim.host_events.clear();
         let mut datagrams = Vec::new();
@@ -2191,7 +2201,7 @@ fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
 fn the_zero_length_commands_stop_at_the_idle_stop_the_application_chose() {
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
-        Credentials::none(),
+        Credentials::default(),
         session_config_with(40, 256, 8),
     );
     sim.connect();
@@ -2209,7 +2219,7 @@ fn the_zero_length_commands_stop_at_the_idle_stop_the_application_chose() {
 fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected() {
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
-        Credentials::none(),
+        Credentials::default(),
         session_config_with(2_000, 256, 1),
     );
     sim.connect();

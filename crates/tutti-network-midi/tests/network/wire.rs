@@ -5,9 +5,9 @@ use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_network_midi::{
     AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Command, CommandCode, Commands,
     DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak, NakReason,
-    NakText, Nonce, ParseError, PingId, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
-    RetransmitRequest, SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError,
-    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason, RetransmitRequest,
+    SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError, UserAuthChallenge,
+    UserAuthState, UserAuthentication, Username,
 };
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
@@ -161,7 +161,7 @@ fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
 fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_payload() {
     let req = Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::new(0xFFFE),
-        count: RetransmitCount::Commands(NonZeroU16::new(3).unwrap()),
+        count: Some(NonZeroU16::new(3).unwrap()),
     });
     assert_eq!(cmd_bytes(&req), [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]);
     assert_eq!(one(&cmd_bytes(&req)).unwrap(), req);
@@ -170,7 +170,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
 /// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
 #[test]
 fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payload() {
-    let err = Command::RetransmitError(RetransmitRefusal {
+    let err = Command::RetransmitError(RetransmitError {
         reason: Field::Value(RetransmitErrorReason::BufferMiss),
         first: SequenceNumber::new(0x1234),
     });
@@ -436,9 +436,9 @@ fn every_command_round_trips() {
         Command::PingReply(PingId::new(u32::MAX)),
         Command::RetransmitRequest(RetransmitRequest {
             first: SequenceNumber::new(65535),
-            count: RetransmitCount::All,
+            count: None,
         }),
-        Command::RetransmitError(RetransmitRefusal {
+        Command::RetransmitError(RetransmitError {
             reason: Field::from_raw(9),
             first: SequenceNumber::new(2),
         }),

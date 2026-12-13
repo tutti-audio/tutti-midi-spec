@@ -105,57 +105,64 @@ pub struct IdleStop(Duration);
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
 pub struct AuthDelay(Duration);
 
-/// Forward error correction (M2-124 section 7.2.2), an optional mechanism.
+/// Forward error correction (M2-124 section 7.2.2), an optional mechanism: each
+/// new command follows this many earlier ones. A Session without it holds
+/// `None` where a `Fec` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Fec {
-    /// No earlier command is sent again.
-    Off,
-    /// Each new command follows this many earlier ones.
-    Repeats(NonZeroU8),
-}
+pub struct Fec(NonZeroU8);
 
 impl Fec {
-    pub(crate) const fn repeats(self) -> u8 {
-        match self {
-            Self::Off => 0,
-            Self::Repeats(n) => n.get(),
-        }
+    /// Each new command follows `repeats` earlier ones.
+    #[must_use]
+    pub const fn new(repeats: NonZeroU8) -> Self {
+        Self(repeats)
+    }
+
+    /// How many earlier commands follow each new one.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU8 {
+        self.0
     }
 }
 
-/// Serving Retransmit Requests (M2-124 section 7.2.3), an optional mechanism.
+/// Serving Retransmit Requests (M2-124 section 7.2.3), an optional mechanism:
+/// the last this many sent UMP Data Commands are kept to be sent again. A
+/// Session that does not implement it holds `None` where a `Retransmit` goes,
+/// and answers a request with a NAK.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Retransmit {
-    /// Retransmit is not implemented: a request is answered with a NAK.
-    Unsupported,
-    /// The last this many sent UMP Data Commands are kept to be sent again.
-    Buffer(NonZeroUsize),
-}
+pub struct Retransmit(NonZeroUsize);
 
 impl Retransmit {
-    pub(crate) const fn capacity(self) -> usize {
-        match self {
-            Self::Unsupported => 0,
-            Self::Buffer(n) => n.get(),
-        }
+    /// Keeps the last `buffer` sent UMP Data Commands.
+    #[must_use]
+    pub const fn new(buffer: NonZeroUsize) -> Self {
+        Self(buffer)
+    }
+
+    /// How many sent commands are kept.
+    #[must_use]
+    pub const fn get(self) -> NonZeroUsize {
+        self.0
     }
 }
 
-/// Asking for missing commands with Retransmit Requests.
+/// Asking for missing commands with Retransmit Requests: a gap is asked for up
+/// to this many times. A Session that never asks holds `None` where a
+/// `Requests` goes, and gives a gap up as lost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Requests {
-    /// A gap is given up as lost without asking.
-    Never,
-    /// A gap is asked for up to this many times.
-    UpTo(NonZeroU8),
-}
+pub struct Requests(NonZeroU8);
 
 impl Requests {
-    pub(crate) const fn limit(self) -> u8 {
-        match self {
-            Self::Never => 0,
-            Self::UpTo(n) => n.get(),
-        }
+    /// A gap is asked for up to `limit` times.
+    #[must_use]
+    pub const fn new(limit: NonZeroU8) -> Self {
+        Self(limit)
+    }
+
+    /// How many times a gap is asked for.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU8 {
+        self.0
     }
 }
 
@@ -167,11 +174,11 @@ impl Requests {
 /// delay of about 10 ms) and none for the rest, so this crate has no default.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SessionConfig {
-    pub(crate) fec: Fec,
-    pub(crate) retransmit: Retransmit,
+    pub(crate) fec: Option<Fec>,
+    pub(crate) retransmit: Option<Retransmit>,
     pub(crate) idle_interval: IdleInterval,
     pub(crate) reorder_wait: ReorderWait,
-    pub(crate) requests: Requests,
+    pub(crate) requests: Option<Requests>,
     pub(crate) ping_interval: PingInterval,
     pub(crate) liveness_timeout: LivenessTimeout,
     pub(crate) repeat_interval: RepeatInterval,
@@ -217,6 +224,22 @@ impl AuthThrottle {
 }
 
 impl SessionConfig {
+    /// How many earlier commands follow each new one: 0 without [`Fec`].
+    pub(crate) fn fec_repeats(&self) -> u8 {
+        self.fec.map_or(0, |fec| fec.get().get())
+    }
+
+    /// How many sent commands are kept for Retransmit Requests: 0 without
+    /// [`Retransmit`].
+    pub(crate) fn retransmit_capacity(&self) -> usize {
+        self.retransmit.map_or(0, |buffer| buffer.get().get())
+    }
+
+    /// How many times a gap is asked for: 0 without [`Requests`].
+    pub(crate) fn request_limit(&self) -> u8 {
+        self.requests.map_or(0, |requests| requests.get().get())
+    }
+
     /// A Session that sends, repeats, probes and recovers as these choices say.
     ///
     /// `repeat_interval` is the delay between the repeats of an Invitation,
@@ -237,9 +260,9 @@ impl SessionConfig {
     /// swapped; each value is also a setter of the same type, which replaces it.
     #[must_use]
     pub const fn new(
-        fec: Fec,
-        retransmit: Retransmit,
-        requests: Requests,
+        fec: Option<Fec>,
+        retransmit: Option<Retransmit>,
+        requests: Option<Requests>,
         idle_interval: IdleInterval,
         reorder_wait: ReorderWait,
         ping_interval: PingInterval,
@@ -272,7 +295,7 @@ impl SessionConfig {
     /// again (forward error correction, M2-124 section 7.2.2). Two repeats
     /// is the recommended figure.
     #[must_use]
-    pub const fn fec(mut self, fec: Fec) -> Self {
+    pub const fn fec(mut self, fec: Option<Fec>) -> Self {
         self.fec = fec;
         self
     }
@@ -280,7 +303,7 @@ impl SessionConfig {
     /// Whether this end answers Retransmit Requests, and how many sent UMP
     /// Data Commands it keeps to do so.
     #[must_use]
-    pub const fn retransmit(mut self, retransmit: Retransmit) -> Self {
+    pub const fn retransmit(mut self, retransmit: Option<Retransmit>) -> Self {
         self.retransmit = retransmit;
         self
     }
@@ -306,7 +329,7 @@ impl SessionConfig {
     /// Requests it sends for one gap before giving it up as lost. The wait
     /// between requests doubles.
     #[must_use]
-    pub const fn requests(mut self, requests: Requests) -> Self {
+    pub const fn requests(mut self, requests: Option<Requests>) -> Self {
         self.requests = requests;
         self
     }
@@ -386,9 +409,9 @@ mod tests {
     fn config() -> SessionConfig {
         let ms = |n| MS(n);
         SessionConfig::new(
-            Fec::Off,
-            Retransmit::Unsupported,
-            Requests::Never,
+            None,
+            None,
+            None,
             IdleInterval::new(MS(10)).unwrap(),
             ReorderWait::new(ms(10)).unwrap(),
             PingInterval::new(ms(2000)).unwrap(),

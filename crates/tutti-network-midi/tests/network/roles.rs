@@ -7,8 +7,8 @@ use web_time::Instant;
 
 use tutti_network_midi::{
     Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
-    DatagramBuilder, Digest, Event, Host, Invitation, NetworkEndpoint, PingId, SessionState,
-    Username, identity_from_txt, txt_properties,
+    DatagramBuilder, Digest, Event, Host, Invitation, PingId, SessionState, Username,
+    identity_from_txt, txt_properties,
 };
 
 use crate::sim::{host_addr, host_config, host_of, identity, max_queued_events, session_config};
@@ -24,7 +24,7 @@ fn peer(port: u16, name: &str, id: &str, now: Instant) -> Peer {
         addr: SocketAddr::from(([10, 0, 0, 9], port)),
         client: Client::new(
             identity(name, id),
-            Credentials::none(),
+            Credentials::default(),
             session_config(),
             host_addr(),
             max_queued_events(),
@@ -200,7 +200,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     // Its Client's Invitation, and the replies of its Host in each admission.
     let mut client = Client::new(
         device,
-        Credentials::none(),
+        Credentials::default(),
         session_config(),
         host_addr(),
         max_queued_events(),

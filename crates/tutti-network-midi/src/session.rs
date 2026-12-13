@@ -21,8 +21,8 @@ use crate::CommandCode;
 use crate::link::{Link, Received};
 use crate::{
     AuthChallenge, AuthFailure, Bye, ByeReason, Command, Digest, EndedBy, EndpointIdentity, Event,
-    Header, Invitation, Nak, NakReason, PingId, Retransmit, RetransmitRefusal, RetransmitRequest,
-    SendError, SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthentication,
+    Header, Invitation, Nak, NakReason, PingId, RetransmitError, RetransmitRequest, SendError,
+    SessionConfig, SessionState, UmpData, UserAuthChallenge, UserAuthentication,
 };
 use tutti_ump::reserved::Field;
 
@@ -470,9 +470,7 @@ impl<R: Role> Core<R> {
 
     fn on_retransmit_request(&mut self, now: Instant, header: Header, request: RetransmitRequest) {
         match self.phase {
-            Phase::Established | Phase::Resetting(_)
-                if self.cfg.retransmit == Retransmit::Unsupported =>
-            {
+            Phase::Established | Phase::Resetting(_) if self.cfg.retransmit == None => {
                 self.nak(NakReason::NotSupported, header);
             }
             Phase::Established => self.link.retransmit(request, &mut self.out),
@@ -481,7 +479,7 @@ impl<R: Role> Core<R> {
         }
     }
 
-    fn on_retransmit_error(&mut self, now: Instant, error: RetransmitRefusal) {
+    fn on_retransmit_error(&mut self, now: Instant, error: RetransmitError) {
         match self.phase {
             Phase::Established => {
                 let received = self.link.on_retransmit_error(error);

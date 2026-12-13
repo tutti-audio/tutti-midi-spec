@@ -1,5 +1,7 @@
-//! [`Client`] and [`Host`]: the two roles over any number of datagrams, and
-//! [`NetworkEndpoint`], the boundary a socket driver feeds.
+//! [`Client`] and [`Host`]: the two roles over any number of datagrams. Each
+//! takes a datagram or the clock and gives a datagram, an event or the next
+//! time it wants the clock; neither blocks, reads a clock or touches the
+//! network.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -17,49 +19,10 @@ use crate::{
     NonceSource, SendError, SessionConfig, SessionState, Transmit,
 };
 
-/// An endpoint whose every input is a datagram or the clock, and whose every
-/// output is a datagram, an event or the next time it wants the clock.
-///
-/// [`Client`] and [`Host`] are the two; a socket link (`NetworkLink` in
-/// `tutti-network-midi-udp`) feeds one of them from a socket. Nothing here blocks, reads a clock or
-/// touches the network.
-pub trait NetworkEndpoint {
-    /// Takes a datagram received from `from` at `now`.
-    fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant);
-
-    /// Does the work that is due at `now`: repeats, pings, retransmit
-    /// requests, idle declarations and timeouts.
-    fn on_timeout(&mut self, now: Instant);
-
-    /// The next datagram to send, if one is queued.
-    fn poll_transmit(&mut self) -> Option<Transmit>;
-
-    /// The next event for the application, if one is queued.
-    fn poll_event(&mut self) -> Option<Event>;
-
-    /// What was dropped since the endpoint was made. Events dropped because
-    /// as many events as the endpoint's queue holds were already waiting for
-    /// [`poll_event`](Self::poll_event): a data event that found the queue full
-    /// is [lost](Losses::lost), and an event a later session-life event
-    /// displaced is [evicted](Losses::evicted); an application that polls
-    /// events never sees these counts rise. A Bye or NAK whose advisory text a
-    /// peer sent partly unreadable is [lost](Losses::lost) too, though the
-    /// command is acted on, and so is each UMP Data Command given up as lost
-    /// (an [`Event::DataLost`] reports the run).
-    fn dropped(&self) -> Losses;
-
-    /// When [`on_timeout`](Self::on_timeout) next has work, if ever.
-    fn deadline(&self) -> Option<Instant>;
-
-    /// Ends every Session with a Bye, as an endpoint that powers down does
-    /// ([`ByeReason::PowerDown`]).
-    fn close_all(&mut self, now: Instant);
-}
-
 /// The events an endpoint holds for the application, at most as many as its
 /// cap: an application that never polls costs the endpoint a bounded amount of
 /// memory. Every event lost is counted
-/// ([`dropped`](NetworkEndpoint::dropped)).
+/// ([`dropped`](Host::dropped)).
 ///
 /// A data event (`Ump`, `DataLost`, `Reset`, `Nak`) that finds the queue full
 /// is dropped. The events of a session's life (`Established`, `Confirm`,
@@ -232,8 +195,9 @@ impl Client {
     }
 }
 
-impl NetworkEndpoint for Client {
-    fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
+impl Client {
+    /// Takes a datagram received from `from` at `now`.
+    pub fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
         // A Client talks to its Host's address alone.
         if from != self.host {
             return;
@@ -242,35 +206,52 @@ impl NetworkEndpoint for Client {
         self.outbox.drain(self.host, &mut self.session);
     }
 
-    fn on_timeout(&mut self, now: Instant) {
+    /// Does the work that is due at `now`: repeats, pings, retransmit
+    /// requests, idle declarations and timeouts.
+    pub fn on_timeout(&mut self, now: Instant) {
         self.session.on_timeout(now);
         self.outbox.drain(self.host, &mut self.session);
     }
 
-    fn poll_transmit(&mut self) -> Option<Transmit> {
+    /// The next datagram to send, if one is queued.
+    pub fn poll_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
-    fn poll_event(&mut self) -> Option<Event> {
+    /// The next event for the application, if one is queued.
+    pub fn poll_event(&mut self) -> Option<Event> {
         self.outbox.events.pop()
     }
 
-    fn dropped(&self) -> Losses {
+    /// What was dropped since this was made: events dropped because as many
+    /// events as its queue holds were already waiting for
+    /// [`poll_event`](Self::poll_event) (a data event that found the queue full
+    /// is [lost](Losses::lost), and an event a later session-life event
+    /// displaced is [evicted](Losses::evicted)), a Bye or NAK whose advisory
+    /// text a peer sent partly unreadable ([lost](Losses::lost), though the
+    /// command is acted on), and each UMP Data Command given up as lost (an
+    /// [`Event::DataLost`] reports the run).
+    #[must_use]
+    pub fn dropped(&self) -> Losses {
         self.outbox.losses
     }
 
-    fn deadline(&self) -> Option<Instant> {
+    /// When [`on_timeout`](Self::on_timeout) next has work, if ever.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
         self.session.deadline()
     }
 
-    fn close_all(&mut self, now: Instant) {
+    /// Ends every Session with a Bye, as an endpoint that powers down does
+    /// ([`ByeReason::PowerDown`]).
+    pub fn close_all(&mut self, now: Instant) {
         self.close(now, ByeReason::PowerDown);
     }
 }
 
 /// How many events an endpoint holds for the application: a [`Client`] or a [`Host`] drops
 /// the data events that find the queue full and counts them
-/// ([`dropped`](NetworkEndpoint::dropped)). Its own type, so it is not swapped with the
+/// ([`dropped`](Host::dropped)). Its own type, so it is not swapped with the
 /// number of Clients a Host serves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EventCapacity(NonZeroUsize);
@@ -469,8 +450,9 @@ impl Host {
     }
 }
 
-impl NetworkEndpoint for Host {
-    fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
+impl Host {
+    /// Takes a datagram received from `from` at `now`.
+    pub fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
         if let Some(session) = self.sessions.get_mut(&from) {
             feed(session, now, datagram);
             self.outbox.drain(from, session);
@@ -503,7 +485,9 @@ impl NetworkEndpoint for Host {
         }
     }
 
-    fn on_timeout(&mut self, now: Instant) {
+    /// Does the work that is due at `now`: repeats, pings, retransmit
+    /// requests, idle declarations and timeouts.
+    pub fn on_timeout(&mut self, now: Instant) {
         let peers: Vec<SocketAddr> = self.sessions.keys().copied().collect();
         for peer in peers {
             if let Some(session) = self.sessions.get_mut(&peer) {
@@ -514,23 +498,38 @@ impl NetworkEndpoint for Host {
         }
     }
 
-    fn poll_transmit(&mut self) -> Option<Transmit> {
+    /// The next datagram to send, if one is queued.
+    pub fn poll_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
-    fn poll_event(&mut self) -> Option<Event> {
+    /// The next event for the application, if one is queued.
+    pub fn poll_event(&mut self) -> Option<Event> {
         self.outbox.events.pop()
     }
 
-    fn dropped(&self) -> Losses {
+    /// What was dropped since this was made: events dropped because as many
+    /// events as its queue holds were already waiting for
+    /// [`poll_event`](Self::poll_event) (a data event that found the queue full
+    /// is [lost](Losses::lost), and an event a later session-life event
+    /// displaced is [evicted](Losses::evicted)), a Bye or NAK whose advisory
+    /// text a peer sent partly unreadable ([lost](Losses::lost), though the
+    /// command is acted on), and each UMP Data Command given up as lost (an
+    /// [`Event::DataLost`] reports the run).
+    #[must_use]
+    pub fn dropped(&self) -> Losses {
         self.outbox.losses
     }
 
-    fn deadline(&self) -> Option<Instant> {
+    /// When [`on_timeout`](Self::on_timeout) next has work, if ever.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
         self.sessions.values().filter_map(Session::deadline).min()
     }
 
-    fn close_all(&mut self, now: Instant) {
+    /// Ends every Session with a Bye, as an endpoint that powers down does
+    /// ([`ByeReason::PowerDown`]).
+    pub fn close_all(&mut self, now: Instant) {
         let peers: Vec<SocketAddr> = self.sessions.keys().copied().collect();
         for peer in peers {
             self.close(now, peer, ByeReason::PowerDown);

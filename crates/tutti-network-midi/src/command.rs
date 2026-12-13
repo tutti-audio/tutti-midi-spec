@@ -106,41 +106,15 @@ impl PingId {
 pub struct RetransmitRequest {
     /// The first UMP Data Command asked for.
     pub first: SequenceNumber,
-    /// How many commands are asked for.
-    pub count: RetransmitCount,
-}
-
-/// How many UMP Data Commands a Retransmit Request asks for (M2-124 Table 30):
-/// the wire says `0x0000` for every one sent since the first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RetransmitCount {
-    /// Every command still held, from the first one asked for.
-    All,
-    /// This many commands, from the first one asked for.
-    Commands(NonZeroU16),
-}
-
-impl RetransmitCount {
-    /// The count the wire carries: `0` for [`All`](Self::All).
-    pub(crate) const fn wire(self) -> u16 {
-        match self {
-            Self::All => 0,
-            Self::Commands(n) => n.get(),
-        }
-    }
-}
-
-impl From<Option<NonZeroU16>> for RetransmitCount {
-    /// `None` asks for every command.
-    fn from(count: Option<NonZeroU16>) -> Self {
-        count.map_or(Self::All, Self::Commands)
-    }
+    /// How many commands are asked for: `None` for every one sent since the
+    /// first (M2-124 Table 30 says `0x0000`).
+    pub count: Option<NonZeroU16>,
 }
 
 /// A Retransmit Error (M2-124 section 7.2.4): the sender cannot resend what
 /// was asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RetransmitRefusal {
+pub struct RetransmitError {
     /// Why.
     pub reason: Field<RetransmitErrorReason>,
     /// The oldest UMP Data Command the sender still holds: every earlier
@@ -222,7 +196,7 @@ pub enum Command {
     /// Retransmit Request, `0x80`.
     RetransmitRequest(RetransmitRequest),
     /// Retransmit Error, `0x81`.
-    RetransmitError(RetransmitRefusal),
+    RetransmitError(RetransmitError),
     /// Session Reset, `0x82`.
     SessionReset,
     /// Session Reset Reply, `0x83`.
@@ -469,7 +443,9 @@ impl Command {
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
             Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
-            Self::RetransmitRequest(req) => out.extend([word_of_high_half(req.count.wire())]),
+            Self::RetransmitRequest(req) => {
+                out.extend([word_of_high_half(req.count.map_or(0, NonZeroU16::get))])
+            }
             Self::RetransmitError(err) => out.extend([word_of_high_half(err.first.get())]),
             Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}
             Self::Nak(nak) => {
@@ -559,12 +535,12 @@ impl Command {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitRequest(RetransmitRequest {
                     first: SequenceNumber::new(header.data()),
-                    count: NonZeroU16::new(high_half_of(word)).into(),
+                    count: NonZeroU16::new(high_half_of(word)),
                 }))
             }
             CommandCode::RetransmitError => {
                 let word = *payload.first().ok_or_else(bad_length)?;
-                Ok(Self::RetransmitError(RetransmitRefusal {
+                Ok(Self::RetransmitError(RetransmitError {
                     reason: Field::from_raw(header.data1()),
                     first: SequenceNumber::new(high_half_of(word)),
                 }))

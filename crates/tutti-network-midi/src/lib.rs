@@ -16,7 +16,7 @@
 //!   section 6, authentication, keep-alive Pings, Session Reset, forward error
 //!   correction, retransmit and the idle declaration. They take datagrams and
 //!   an [`Instant`](web_time::Instant), and hand back [`Transmit`]s and
-//!   [`Event`]s ([`NetworkEndpoint`]); they own no socket and read no clock.
+//!   [`Event`]s ([`Client`], [`Host`]); they own no socket and read no clock.
 //!   A [`Host`] takes its nonces from a [`NonceSource`], so the crate reads no random bytes.
 //!
 //! ```
@@ -27,7 +27,7 @@
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_network_midi::{
 //!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
-//!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, NetworkEndpoint, Nonce,
+//!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, Nonce,
 //!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, Requests,
 //!     Retransmit, SessionConfig, SessionState,
 //! };
@@ -36,9 +36,9 @@
 //! let ms = Duration::from_millis;
 //! let session_config = || {
 //!     SessionConfig::new(
-//!         Fec::Repeats(NonZeroU8::new(2).unwrap()),
-//!         Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
-//!         Requests::UpTo(NonZeroU8::new(5).unwrap()),
+//!         Some(Fec::new(NonZeroU8::new(2).unwrap())),
+//!         Some(Retransmit::new(NonZeroUsize::new(256).unwrap())),
+//!         Some(Requests::new(NonZeroU8::new(5).unwrap())),
 //!         IdleInterval::new(Duration::from_millis(10)).unwrap(),
 //!         ReorderWait::new(ms(10)).unwrap(),
 //!         PingInterval::new(ms(2_000)).unwrap(),
@@ -77,7 +77,7 @@
 //! );
 //! let mut client = Client::new(
 //!     identity("Laptop", "CLIENT-1"),
-//!     Credentials::none(),
+//!     Credentials::default(),
 //!     session_config(),
 //!     host_addr,
 //!     EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
@@ -127,8 +127,8 @@ pub use web_time;
 
 pub use auth::{Digest, Nonce, NonceError, NonceSource};
 pub use command::{
-    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitCount,
-    RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
+    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitError,
+    RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
 pub use config::{
     AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
@@ -142,7 +142,7 @@ pub use discovery::{
     SERVICE_TTL, SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt,
     txt_properties,
 };
-pub use endpoint::{Client, EventCapacity, Host, HostConfig, NetworkEndpoint};
+pub use endpoint::{Client, EventCapacity, Host, HostConfig};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
 pub use header::{CommandCode, Header};
 pub use identity::{EndpointIdentity, IdentityError};
