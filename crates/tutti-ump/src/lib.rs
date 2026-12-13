@@ -46,7 +46,8 @@
 //! native-UMP transport's) into [`Ump`]s.
 //!
 //! The root holds the packet ([`Ump`], [`MessageType`], [`Message`], [`Unknown`],
-//! [`packets`]) and the addressing ([`MidiGroup`], [`Address`]). Each part of M2-104 is a
+//! [`packets`]), the addressing ([`MidiGroup`], [`Address`]) and [`Instant`], the point in time
+//! every machine that waits takes as its `now`. Each part of M2-104 is a
 //! module named for it, and an item never repeats its module's name: [`reserved`] (2.1.3),
 //! [`unicode`] (1.8) and [`assembler`] (what the five assemblers share) hold the types the
 //! messages share, and [`sysex7::Form`], [`stream::Protocol`] and
@@ -165,6 +166,7 @@ mod codec;
 pub mod discovery;
 pub mod flex;
 pub mod function_block;
+mod instant;
 mod message;
 pub mod midi2;
 pub mod mixed_data_set;
@@ -183,5 +185,6 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
+pub use instant::Instant;
 pub use message::{Message, Unknown};
 pub use ump::{MessageType, Packets, Ump, WordsError, packets};
