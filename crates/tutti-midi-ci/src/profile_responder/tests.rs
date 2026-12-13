@@ -732,3 +732,34 @@ fn a_channel_entry_needs_at_least_one_channel_but_a_group_entry_has_none() {
     );
     assert!(offer(channel(0), one().enabled(ProfileChannels::new(1).unwrap())).is_ok());
 }
+
+/// M2-102 §2.4: a list of the Reply counts its Ids in two 7-bit bytes, so an address holds at
+/// most `ProfileList::MAX_LEN` Profiles and the offer refuses the next by name.
+#[test]
+fn an_address_holds_at_most_a_lists_count_of_profiles() {
+    let entry = ProfileOfferEntry::new(ProfileChannels::new(1).unwrap());
+    let id = |n: usize| {
+        ProfileId::from_bytes([
+            0x7E,
+            (n >> 14) as u8,
+            ((n >> 7) & 0x7F) as u8,
+            (n & 0x7F) as u8,
+            1,
+        ])
+        .unwrap()
+    };
+    let at = |count: usize| {
+        ProfileOffer::try_from(
+            (0..count)
+                .map(|n| (channel(0), id(n), entry))
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert!(at(ProfileList::MAX_LEN).is_ok());
+    assert_eq!(
+        at(ProfileList::MAX_LEN + 1),
+        Err(OfferError::TooManyProfiles {
+            address: channel(0)
+        })
+    );
+}

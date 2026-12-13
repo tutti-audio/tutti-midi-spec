@@ -149,6 +149,14 @@ pub enum OfferError {
     /// width of a Group or Function Block (§7.8, §7.10).
     #[error("a Profile on a Channel uses at least 1 Channel")]
     NoChannels,
+    /// More Profiles at one address than a Reply to Profile Inquiry lists: each of its two lists
+    /// counts its Ids in two 7-bit bytes ([`ProfileList::MAX_LEN`], M2-102 §2.4), and an address
+    /// whose Profiles are all enabled, or all disabled, fills one list.
+    #[error("more than {} Profiles at one address", ProfileList::MAX_LEN)]
+    TooManyProfiles {
+        /// The address.
+        address: CiDeviceId,
+    },
     /// The rule given to [`ProfileOffer::admitted`] refuses the entry: it enables a Profile the
     /// rule does not admit alongside the entries of the offer before it.
     #[error("the Profile rule refuses to enable the Profile at that address")]
@@ -189,6 +197,12 @@ impl ProfileOffer {
                 enabled,
                 max: entry.max,
             });
+        }
+        if self.entries.len() >= ProfileList::MAX_LEN
+            && !self.entries.contains_key(&(address, profile))
+            && self.entries.keys().filter(|(at, _)| *at == address).count() >= ProfileList::MAX_LEN
+        {
+            return Err(OfferError::TooManyProfiles { address });
         }
         self.entries.insert((address, profile), entry);
         Ok(())
@@ -449,7 +463,8 @@ impl ProfileResponder {
         }
     }
 
-    /// The two lists of the Reply for `address`; a list past what a Reply holds is cut.
+    /// The two lists of the Reply for `address`: an offer holds at most `MAX_LEN` Profiles at an
+    /// address ([`OfferError::TooManyProfiles`]), so each list fits its count.
     fn lists(&self, address: CiDeviceId) -> ProfileLists {
         let (mut enabled, mut disabled) = (Vec::new(), Vec::new());
         for (profile, entry) in self.table.profiles(address) {
@@ -458,9 +473,8 @@ impl ProfileResponder {
                 ProfileState::Disabled => disabled.push(profile),
             }
         }
-        let list = |mut ids: Vec<ProfileId>| {
-            ids.truncate(ProfileList::MAX_LEN);
-            ProfileList::new(ids).unwrap_or_default()
+        let list = |ids: Vec<ProfileId>| {
+            ProfileList::new(ids).expect("an offer holds at most MAX_LEN Profiles at an address")
         };
         ProfileLists::new(list(enabled), list(disabled))
     }
