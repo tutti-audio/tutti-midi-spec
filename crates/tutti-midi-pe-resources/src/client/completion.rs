@@ -235,7 +235,7 @@ impl ResourceInitiator {
             let held = self
                 .cache
                 .fresh(&walk.target, Some(page), now)
-                .and_then(|c| Some((c.data.to_json()?, c.total_count?)));
+                .and_then(|c| Some((c.data.to_json().ok()?, c.total_count?)));
             if let Some(held) = held {
                 match walk.step(Ok(held)) {
                     Stepped::More => continue,

@@ -151,7 +151,7 @@ pub(crate) fn fails(resource: impl Into<PeResource>, text: &str) -> PeDataError 
 pub(crate) fn round_trips(resource: impl Into<PeResource>, text: &str) -> PeData {
     let resource = resource.into();
     let data = ok(resource.clone(), text);
-    assert_eq!(data.to_json(), Some(json(text)), "{text}");
+    assert_eq!(data.to_json(), Ok(json(text)), "{text}");
     assert_eq!(
         PeData::decode(resource, &data.to_json().unwrap()),
         Ok(data.clone())

@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use crate::data::PeData;
+use crate::data::{PeBinary, PeData};
 use crate::fields::PeDataError;
 use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
 use crate::resource::link::{LinkRole, PeLink};
@@ -425,7 +425,10 @@ impl ResourceSet {
     /// The [`RequestRefusedError`] that names what the entry does not allow.
     pub fn check(&self, entry: &ResourceEntry) -> Result<(), RequestRefusedError> {
         let (scope, media_type) = match &self.body {
-            SetBody::Full(data) => (PeSetScope::Whole, data.media_type()),
+            SetBody::Full(data) => (
+                PeSetScope::Whole,
+                data.to_json().err().map(PeBinary::media_type),
+            ),
             SetBody::Partial(_) => (PeSetScope::Partial, None),
         };
         SetHeader {

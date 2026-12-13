@@ -38,24 +38,6 @@ impl OpaqueBody {
             Self::Binary(binary) => (Some(binary.media_type.clone()), binary.bytes.clone()),
         }
     }
-
-    /// The media type of the data when it is not JSON.
-    #[must_use]
-    pub fn media_type(&self) -> Option<&MediaType> {
-        match self {
-            Self::Json(_) => None,
-            Self::Binary(binary) => Some(&binary.media_type),
-        }
-    }
-
-    /// The data, when it is JSON.
-    #[must_use]
-    pub fn json(&self) -> Option<&PeJson> {
-        match self {
-            Self::Json(json) => Some(json),
-            Self::Binary(_) => None,
-        }
-    }
 }
 
 /// Property Data that is not JSON, with the media type its header declares
@@ -251,22 +233,17 @@ impl PeData {
         }
     }
 
-    /// The Property Data as JSON, or `None` for the data of a Resource that is not
-    /// JSON.
-    #[must_use]
-    pub fn to_json(&self) -> Option<PeJson> {
+    /// The Property Data as JSON, or the binary data of a Resource that is not JSON
+    /// (its media type is [`PeBinary::media_type`]).
+    ///
+    /// # Errors
+    ///
+    /// The [`PeBinary`] the data is, when it is not JSON.
+    pub fn to_json(&self) -> Result<PeJson, &PeBinary> {
         match self.parts().1 {
-            Content::Typed(value) => Some(value.to_json()),
-            Content::Body(body) => body.json().cloned(),
-        }
-    }
-
-    /// The media type of the data when it is not JSON.
-    #[must_use]
-    pub fn media_type(&self) -> Option<&MediaType> {
-        match self.parts().1 {
-            Content::Typed(_) => None,
-            Content::Body(body) => body.media_type(),
+            Content::Typed(value) => Ok(value.to_json()),
+            Content::Body(OpaqueBody::Json(json)) => Ok(json.clone()),
+            Content::Body(OpaqueBody::Binary(binary)) => Err(binary),
         }
     }
 

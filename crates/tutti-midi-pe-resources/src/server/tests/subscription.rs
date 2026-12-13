@@ -135,14 +135,11 @@ fn a_set_is_announced_to_the_subscribers() {
     let PeData::Opaque(opaque) = data else {
         panic!("not opaque");
     };
+    let OpaqueBody::Json(body) = opaque.body() else {
+        panic!("not JSON");
+    };
     assert_eq!(
-        opaque
-            .body()
-            .json()
-            .unwrap()
-            .as_object()
-            .unwrap()
-            .get("pitchEnvelope"),
+        body.as_object().unwrap().get("pitchEnvelope"),
         Some(&json(r#"{"rates":[94,67,95,60],"levels":[50,50,50,99]}"#))
     );
 }

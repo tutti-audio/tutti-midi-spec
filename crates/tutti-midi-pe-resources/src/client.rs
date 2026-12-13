@@ -487,7 +487,7 @@ fn read_full(
 /// The data with the changes of a `partial` update made, when they can be.
 fn apply_partial(held: &PeData, bytes: &[u8]) -> Option<PeData> {
     let update = PartialUpdate::try_from(&PeJson::try_from(bytes).ok()?).ok()?;
-    let changed = update.apply(&held.to_json()?).ok()?;
+    let changed = update.apply(&held.to_json().ok()?).ok()?;
     PeData::decode(held.resource(), &changed).ok()
 }
 

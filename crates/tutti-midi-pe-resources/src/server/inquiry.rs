@@ -40,7 +40,7 @@ impl ResourceResponder {
         let mut reply = PeReply::new(PeStatus::Ok);
         let (media_type, mut bytes) = data.to_wire();
         if let Some(page) = request.page {
-            let Some(PeJson::Array(mut items)) = data.to_json() else {
+            let Some(PeJson::Array(mut items)) = data.to_json().ok() else {
                 return Err(refusal(PeStatus::BadRequest, "only a list has pages"));
             };
             let total = items.len();
@@ -195,7 +195,7 @@ impl ResourceResponder {
             .get(target)
             .cloned()
             .ok_or_else(|| PublishError::NoData(target.resource().clone()))?;
-        let json = held.to_json().ok_or_else(|| {
+        let json = held.to_json().map_err(|_binary| {
             PeDataError::new(
                 target.resource().as_str(),
                 crate::fields::PeDataValueError::NotValid(
