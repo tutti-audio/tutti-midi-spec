@@ -14,6 +14,15 @@ use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::{Address, Form, Message, MidiGroup};
 
+/// A sink that counts the messages and keeps none, so a read allocates nothing.
+struct Count(u64);
+
+impl Extend<Message> for Count {
+    fn extend<I: IntoIterator<Item = Message>>(&mut self, messages: I) {
+        self.0 += messages.into_iter().count() as u64;
+    }
+}
+
 /// A small, fast generator: the same stream for the same seed.
 struct Rng(u64);
 
@@ -47,18 +56,18 @@ fn the_state_is_small() {
 /// panic and no allocation.
 #[test]
 fn every_three_byte_stream_is_survived() {
-    let mut messages = 0u64;
+    let mut messages = Count(0);
     assert_no_alloc(|| {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
                     let mut parser = Reader::new(MidiGroup::MIN);
-                    messages += parser.push_all(&[a, b, c]).count() as u64;
+                    parser.push_all(&[a, b, c], &mut messages);
                 }
             }
         }
     });
-    assert!(messages > 0);
+    assert!(messages.0 > 0);
 }
 
 /// 16 MiB of bytes shaped like MIDI (statuses and data in useful proportions)
@@ -69,21 +78,21 @@ fn seeded_random_bytes_are_survived() {
     let mut rng = Rng(0x1234_5678_9ABC_DEF1);
     let mut parser = Reader::new(MidiGroup::MIN);
     let mut block = vec![0u8; 1 << 20];
-    let mut messages = 0u64;
+    let mut messages = Count(0);
     for _ in 0..16 {
         for slot in &mut block {
             *slot = shaped_byte(&mut rng);
         }
         assert_no_alloc(|| {
-            messages += parser.push_all(&block).count() as u64;
+            parser.push_all(&block, &mut messages);
             parser.end_of_message();
-            messages += block
+            messages.0 += block
                 .windows(3)
                 .filter(|w| parse_exact(MidiGroup::MIN, w).is_some())
                 .count() as u64;
         });
     }
-    assert!(messages > 0);
+    assert!(messages.0 > 0);
 }
 
 /// A byte with MIDI's shape: statuses, `0xF0`, `0xF7`, real-time and data.
@@ -104,8 +113,10 @@ fn shaped_byte(rng: &mut Rng) -> u8 {
 fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
         let mut parser = Reader::new(MidiGroup::MIN);
-        assert_eq!(parser.push_all(&[0xF7, 1, 2]).count(), 0);
-        assert_eq!(parser.push_all(&[0x90, 60]).count(), 0);
+        let mut messages = Count(0);
+        parser.push_all(&[0xF7, 1, 2], &mut messages);
+        parser.push_all(&[0x90, 60], &mut messages);
+        assert_eq!(messages.0, 0);
         assert!(parse_exact(MidiGroup::MIN, &[0xF7, 1, 2]).is_none());
         assert!(parse_exact(MidiGroup::MIN, &[0x90, 60]).is_none());
     });
@@ -117,24 +128,29 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
 fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
     let mut parser = Reader::new(MidiGroup::MIN);
     let mut packets = 0u32;
+    let mut out = Vec::with_capacity(4);
     assert_no_alloc(|| {
-        assert_eq!(parser.push(0xF0), None);
+        parser.push(0xF0, &mut out);
+        assert!(out.is_empty());
         for i in 0..(1 << 20) {
-            if let Some(Message::SysEx7(_, packet)) = parser.push((i % 128) as u8) {
+            parser.push((i % 128) as u8, &mut out);
+            if let Some(Message::SysEx7(_, packet)) = out.pop() {
                 assert_ne!(packet.form(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
                 packets += 1;
             }
         }
-        let note = parser.push_all(&[0x90, 60, 100]).next();
-        assert!(matches!(note, Some(Message::Midi1ChannelVoice(..))));
-        let mut after = None;
-        for message in parser.push_all(&[0xF0, 1, 0xF7]) {
-            assert!(after.replace(message).is_none());
-        }
+        // The Note On cuts the message: the held bytes go out as its End, then the note.
+        parser.push_all(&[0x90, 60, 100], &mut out);
         assert!(matches!(
-            after,
-            Some(Message::SysEx7(_, p)) if p.form() == Form::Complete
+            out[..],
+            [Message::SysEx7(_, p), Message::Midi1ChannelVoice(..)] if p.form() == Form::End
+        ));
+        out.clear();
+        parser.push_all(&[0xF0, 1, 0xF7], &mut out);
+        assert!(matches!(
+            out[..],
+            [Message::SysEx7(_, p)] if p.form() == Form::Complete
         ));
     });
     assert_eq!(packets, ((1 << 20) - 1) / 6);
@@ -294,7 +310,8 @@ fn generated_streams_read_back_to_their_messages() {
             .filter(|m| matches!(m, Message::SysEx7(..)))
             .count() as u32;
 
-        let got: Vec<Message> = Reader::new(MidiGroup::MIN).push_all(&bytes).collect();
+        let mut got: Vec<Message> = Vec::new();
+        Reader::new(MidiGroup::MIN).push_all(&bytes, &mut got);
         assert_eq!(got, want, "{bytes:02X?}");
 
         // The same stream cut into pieces reads the same.
@@ -303,7 +320,7 @@ fn generated_streams_read_back_to_their_messages() {
         let mut rest = &bytes[..];
         while !rest.is_empty() {
             let (head, tail) = rest.split_at(1 + rng.below(rest.len() as u64) as usize);
-            pieces.extend(parser.push_all(head));
+            parser.push_all(head, &mut pieces);
             rest = tail;
         }
         assert_eq!(pieces, want, "{bytes:02X?}");

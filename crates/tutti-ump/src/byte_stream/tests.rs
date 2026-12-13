@@ -9,7 +9,9 @@ use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
-    Reader::new(MidiGroup::MIN).push_all(bytes).collect()
+    let mut out = Vec::new();
+    Reader::new(MidiGroup::MIN).push_all(bytes, &mut out);
+    out
 }
 
 // ---- spec-literal wire bytes ----------------------------------------------------
@@ -38,7 +40,8 @@ fn the_group_is_the_parsers() {
     wire.extend([0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF]);
     wire.extend([0xF0, 1, 0xF7]);
     wire.extend((0xF0..=0xF0).chain(1..=13).chain([0xF7]));
-    let messages: Vec<Message> = Reader::new(g).push_all(&wire).collect();
+    let mut messages: Vec<Message> = Vec::new();
+    Reader::new(g).push_all(&wire, &mut messages);
     let groups: Vec<MidiGroup> = messages
         .iter()
         .map(|m| match *m {
@@ -62,6 +65,45 @@ fn the_group_is_the_parsers() {
 }
 
 // ---- SysEx -----------------------------------------------------------------------
+
+/// MIDI 1.0, System Exclusive: any status byte except a real-time one ends the message. A
+/// message cut by a Note On after eight data bytes is a `Start`, then an `End` holding the
+/// two bytes left, then the Note On.
+#[test]
+fn a_status_byte_ends_a_sysex_message_with_its_end_packet() {
+    let mut wire = vec![0xF0];
+    wire.extend(1..=8u8);
+    wire.extend([0x90, 60, 100]);
+    let messages = parse(&wire);
+    let [
+        Message::SysEx7(_, start),
+        Message::SysEx7(_, end),
+        Message::Midi1ChannelVoice(..),
+    ] = messages[..]
+    else {
+        panic!("{messages:?}");
+    };
+    assert_eq!((start.form(), start.bytes().len()), (Form::Start, 6));
+    assert_eq!((end.form(), end.bytes().len()), (Form::End, 2));
+}
+
+/// A cut message the reader holds fewer than six bytes of ends as a `Complete`, and a second
+/// `0xF0` starts a message after it; a real-time byte inside does not cut.
+#[test]
+fn a_second_start_ends_the_first_and_real_time_does_not_cut() {
+    let messages = parse(&[0xF0, 1, 0xF8, 2, 0xF0, 3, 0xF7]);
+    let forms: Vec<_> = messages
+        .iter()
+        .map(|m| match m {
+            Message::SysEx7(_, packet) => Some((packet.form(), packet.bytes().len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        forms,
+        [None, Some((Form::Complete, 2)), Some((Form::Complete, 1))]
+    );
+}
 
 // ---- one message at the start of a fixed field ------------------------------------
 

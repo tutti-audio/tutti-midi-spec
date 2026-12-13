@@ -10,7 +10,9 @@ fuzz_target!(|input: (u8, &[u8])| {
     let (group, bytes) = input;
     let group = MidiGroup::masked(group);
     let mut parser = Reader::new(group);
-    for message in parser.push_all(bytes) {
+    let mut messages = Vec::new();
+    parser.push_all(bytes, &mut messages);
+    for message in messages {
         assert_eq!(Ump::from(message).decode(), Ok(message));
     }
     parser.end_of_message();

@@ -1,7 +1,6 @@
 //! The reader of a MIDI 1.0 byte stream on a Group.
 
 use tutti_midi1::sysex::Byte;
-use tutti_midi1::system::System;
 use tutti_midi1::wire::Parser;
 use tutti_midi1::{Message as Midi1, U7};
 
@@ -65,8 +64,9 @@ impl Run {
 /// (type `0x3`) of six data bytes: a `Complete` packet when it has six or fewer, otherwise a
 /// `Start`, a `Continue` for each six after, and an `End` with the rest, which goes out at the
 /// `0xF7`. A message that is cut (a status byte other than a real-time one arrives before the
-/// `0xF7`, or another `0xF0`) is dropped with the bytes held back: M2-104 section 7.7.1 has the
-/// next message on the Group terminate it, so the packets already out get no `End`.
+/// `0xF7`, or another `0xF0`) has ended: any such status byte ends a System Exclusive message
+/// (MIDI 1.0, System Exclusive), so the reader writes the `End` (a `Complete` when none went
+/// out) with the bytes it holds, then reads the new message.
 ///
 /// It holds at most six bytes and allocates nothing.
 ///
@@ -76,7 +76,8 @@ impl Run {
 ///
 /// let group = MidiGroup::new(2).unwrap();
 /// let mut reader = Reader::new(group);
-/// let note_on: Vec<Message> = reader.push_all(&[0x90, 60, 100]).collect();
+/// let mut note_on: Vec<Message> = Vec::new();
+/// reader.push_all(&[0x90, 60, 100], &mut note_on);
 /// assert!(matches!(note_on[..], [Message::Midi1ChannelVoice(address, _)] if address.group == group));
 /// ```
 #[derive(Clone, Debug)]
@@ -98,42 +99,48 @@ impl Reader {
         }
     }
 
-    /// Reads one byte; the message it completes, if any.
-    #[must_use]
-    pub fn push(&mut self, byte: u8) -> Option<Message> {
-        let message = self.parser.push(byte)?;
+    /// Reads one byte, writing the messages it completes to `out`: none, one, or two when the
+    /// byte cuts a System Exclusive message (the `End` of the cut message, then the new one).
+    pub fn push(&mut self, byte: u8, out: &mut impl Extend<Message>) {
         let group = self.group;
-        match message {
+        if ends_sysex(byte)
+            && let Some(run) = self.open.take()
+        {
+            out.extend([Message::SysEx7(group, run.finish())]);
+        }
+        let Some(message) = self.parser.push(byte) else {
+            return;
+        };
+        let message = match message {
             Midi1::SysEx(Byte::Start) => {
                 self.open = Some(Run::EMPTY);
-                None
+                return;
             }
             Midi1::SysEx(Byte::Data(data)) => {
-                let packet = self.open.as_mut()?.push(data)?;
-                Some(Message::SysEx7(group, packet))
+                let Some(packet) = self.open.as_mut().and_then(|run| run.push(data)) else {
+                    return;
+                };
+                Message::SysEx7(group, packet)
             }
             Midi1::SysEx(Byte::End) => {
-                let run = self.open.take()?;
-                Some(Message::SysEx7(group, run.finish()))
+                let Some(run) = self.open.take() else {
+                    return;
+                };
+                Message::SysEx7(group, run.finish())
             }
-            Midi1::System(system) if is_real_time(system) => Some(Message::System(group, system)),
-            Midi1::System(system) => {
-                self.open = None;
-                Some(Message::System(group, system))
-            }
+            Midi1::System(system) => Message::System(group, system),
             Midi1::ChannelVoice(channel, voice) => {
-                self.open = None;
-                Some(Message::Midi1ChannelVoice(
-                    Address { group, channel },
-                    voice,
-                ))
+                Message::Midi1ChannelVoice(Address { group, channel }, voice)
             }
-        }
+        };
+        out.extend([message]);
     }
 
-    /// The messages in `bytes`, in order.
-    pub fn push_all<'a>(&'a mut self, bytes: &'a [u8]) -> impl Iterator<Item = Message> + 'a {
-        bytes.iter().filter_map(|&byte| self.push(byte))
+    /// Reads `bytes` in order, writing the messages to `out`.
+    pub fn push_all(&mut self, bytes: &[u8], out: &mut impl Extend<Message>) {
+        for &byte in bytes {
+            self.push(byte, out);
+        }
     }
 
     /// Ends the message being read and the running status, but not a System Exclusive message in
@@ -149,16 +156,10 @@ impl Reader {
     }
 }
 
-const fn is_real_time(system: System) -> bool {
-    matches!(
-        system,
-        System::TimingClock
-            | System::Start
-            | System::Continue
-            | System::Stop
-            | System::ActiveSensing
-            | System::Reset
-    )
+/// A status byte that ends a System Exclusive message: any but a real-time one, which may sit
+/// inside it, and `0xF7`, which is its own end (MIDI 1.0, System Exclusive).
+const fn ends_sysex(byte: u8) -> bool {
+    matches!(byte, 0x80..=0xF6)
 }
 
 /// The one message at the start of `bytes` on `group`, as
