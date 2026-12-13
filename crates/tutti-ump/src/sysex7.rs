@@ -88,7 +88,7 @@ impl Packet {
     /// If `data` holds more than six bytes: every caller cuts its chunks to six.
     pub(crate) fn from_chunk(status: Form, data: &[U7]) -> Self {
         assert!(data.len() <= 6, "a SysEx7 packet carries at most six bytes");
-        let mut bytes = [U7::default(); 6];
+        let mut bytes = [U7::MIN; 6];
         bytes[..data.len()].copy_from_slice(data);
         Self {
             status,
@@ -109,7 +109,7 @@ impl Packet {
         if data.len() > 6 {
             return Err(PacketError::TooLong);
         }
-        let mut bytes = [U7::default(); 6];
+        let mut bytes = [U7::MIN; 6];
         for (slot, &b) in bytes.iter_mut().zip(data) {
             *slot = U7::new(b).ok_or(PacketError::NotSevenBit)?;
         }
@@ -356,7 +356,7 @@ impl Rest<'_> {
 
     /// The first (up to) six values and what follows them.
     fn split(self) -> ([U7; 6], usize, Self) {
-        let mut chunk = [U7::default(); 6];
+        let mut chunk = [U7::MIN; 6];
         let n = self.len().min(6);
         match self {
             Self::Bytes(b) => {

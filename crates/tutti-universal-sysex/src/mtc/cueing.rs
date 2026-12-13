@@ -54,13 +54,13 @@ impl CueInfo {
     /// No information.
     #[must_use]
     pub fn empty() -> Self {
-        Self(InlineList::new())
+        Self(InlineList::with_filler(U4::MIN))
     }
 
     /// The information of these nibbles; `None` for more than [`MTC_MAX_INFO_NIBBLES`].
     #[must_use]
     pub fn from_nibbles(nibbles: &[U4]) -> Option<Self> {
-        InlineList::from_slice(nibbles).map(Self)
+        InlineList::from_slice_with(U4::MIN, nibbles).map(Self)
     }
 
     /// The information that carries `data`, each byte as its low nibble and then its high one
@@ -68,7 +68,7 @@ impl CueInfo {
     /// [`MTC_MAX_INFO_NIBBLES`] / 2 bytes.
     #[must_use]
     pub fn from_data(data: &[u8]) -> Option<Self> {
-        let mut list = InlineList::new();
+        let mut list = InlineList::with_filler(U4::MIN);
         for byte in data {
             for nibble in U4::nibbles_of(*byte) {
                 list.push_within_capacity(nibble).ok()?;

@@ -381,13 +381,13 @@ impl Text {
     /// No bytes.
     #[must_use]
     pub fn empty() -> Self {
-        Self(InlineList::new())
+        Self(InlineList::with_filler(U7::MIN))
     }
 
     /// The text of `bytes`, or `None` for more than [`SAMPLE_TEXT_BYTES`] or a byte over 127.
     #[must_use]
     pub fn new(bytes: &[u8]) -> Option<Self> {
-        let mut list = InlineList::new();
+        let mut list = InlineList::with_filler(U7::MIN);
         for byte in bytes {
             list.push_within_capacity(U7::new(*byte)?).ok()?;
         }

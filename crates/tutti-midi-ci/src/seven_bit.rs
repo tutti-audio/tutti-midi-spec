@@ -25,7 +25,7 @@ mod sealed {
 }
 
 /// The wire field that counts the bytes of a [`SevenBitData`]: [`U14`] or [`U28`].
-pub trait LengthField: sealed::Sealed + Copy + Default {
+pub trait LengthField: sealed::Sealed + Copy {
     /// The most bytes the field holds.
     const MAX_LEN: usize;
 
@@ -57,8 +57,15 @@ impl LengthField for U28 {
 /// of a Reply to Profile Details Inquiry (§7.7.3, [`U14`], at most 16383 bytes,
 /// whose format is the target's) or the data of a Profile Specific Data message
 /// (§7.12, [`U28`], at most 2^28 - 1 bytes, whose meaning is the Profile's).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SevenBitData<L: LengthField>(Vec<u8>, PhantomData<L>);
+
+impl<L: LengthField> Default for SevenBitData<L> {
+    /// No data: a length field of zero.
+    fn default() -> Self {
+        Self(Vec::new(), PhantomData)
+    }
+}
 
 impl<L: LengthField> TryFrom<Vec<u8>> for SevenBitData<L> {
     type Error = DataError;

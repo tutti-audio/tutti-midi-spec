@@ -38,7 +38,7 @@ pub trait StatusCode: sealed::Sealed + Copy + Default {
 /// understand: everything past its first byte was added in Message Format
 /// Version 2, an older device sent an empty NAK, and each absent field reads as
 /// zero or empty.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct StatusMessage<S: StatusCode> {
     /// `Original Transaction Sub-ID#2 Classification`: the sub-ID#2 of the
     /// message this answers (ACK, §5.10.1), or of the message being NAK'd, 0 if
@@ -59,8 +59,15 @@ pub struct StatusMessage<S: StatusCode> {
 /// a Property Exchange message has its Request ID and Chunk number (M2-103 §12);
 /// Process Inquiry's are reserved. Any five 7-bit bytes are held as they came, so
 /// every status read writes back as it was.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StatusDetails([U7; 5]);
+
+impl Default for StatusDetails {
+    /// Five zero bytes: what an absent Details field reads as (NAK, §5.11.1).
+    fn default() -> Self {
+        Self([U7::MIN; 5])
+    }
+}
 
 impl StatusDetails {
     /// The Details naming `profile`.
@@ -132,7 +139,8 @@ impl<S: StatusCode> StatusMessage<S> {
         Self {
             original_sub_id2: sub_id2,
             status,
-            ..Self::default()
+            details: StatusDetails::default(),
+            message: MessageText::default(),
         }
     }
 

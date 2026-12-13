@@ -72,7 +72,7 @@ pub(super) fn u7_or_none(input: &mut &[u8]) -> Res<Option<U7>> {
 
 /// A [`U7`], or its default when the message ended before it.
 pub(super) fn u7_or_default(input: &mut &[u8]) -> Res<U7> {
-    alt((eof.value(U7::default()), u7)).parse_next(input)
+    alt((eof.value(U7::MIN), u7)).parse_next(input)
 }
 
 /// `7E device_id 0D sub_id2 version source destination`: `None` for a message

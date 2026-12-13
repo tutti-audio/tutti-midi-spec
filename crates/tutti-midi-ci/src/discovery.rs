@@ -152,7 +152,7 @@ impl DiscoveryData {
     pub fn new(body: DeviceBody) -> Self {
         Self {
             body,
-            output_path_id: Some(U7::default()),
+            output_path_id: Some(U7::MIN),
         }
     }
 
@@ -208,7 +208,7 @@ impl ReplyData {
         Self {
             body,
             version_2: Some(ReplyVersion2 {
-                output_path_id: U7::default(),
+                output_path_id: U7::MIN,
                 function_block: None,
             }),
         }
@@ -222,7 +222,7 @@ impl ReplyData {
         Self {
             body,
             version_2: Some(ReplyVersion2 {
-                output_path_id: discovery.output_path_id.unwrap_or_default(),
+                output_path_id: discovery.output_path_id.unwrap_or(U7::MIN),
                 function_block: None,
             }),
         }

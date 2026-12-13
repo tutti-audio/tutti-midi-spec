@@ -9,7 +9,7 @@ use tutti_units::Unit;
 use crate::Septets;
 
 /// A 4-bit value (`0..=15`): a MIDI Time Code nibble, a channel number, an MDS id, a chord degree.
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 4))]
 pub struct U4(u8);
@@ -32,21 +32,19 @@ impl U4 {
 /// A 7-bit data byte (`0..=127`): a velocity, a pressure, a program, a
 /// controller value, a SysEx byte.
 #[repr(transparent)]
-#[derive(
-    Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, bytemuck::NoUninit, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct U7(u8);
 
 /// A 14-bit value (`0..=16383`): a MIDI 1.0 pitch bend, a song position.
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 14))]
 pub struct U14(u16);
 
 /// A 28-bit value (`0..=0x0FFF_FFFF`): a MIDI-CI MUID, a 28-bit size.
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 28))]
 pub struct U28(u32);
@@ -85,7 +83,7 @@ impl U28 {
 /// A 21-bit value (`0..=0x1F_FFFF`): three 7-bit data bytes, as a MIDI Tuning
 /// frequency, a Sample Dump period, length or loop point, or a channel mask
 /// carries one (M1).
-#[derive(Clone, Copy, Debug, PartialEq, Default, Eq, PartialOrd, Ord, Hash, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 21))]
 pub struct U21(u32);

@@ -194,15 +194,13 @@ fn name(input: &mut &[u8]) -> Res<tuning::Name> {
         .parse_next(input)
 }
 
-fn array<'i, T: Copy + Default, const N: usize, P>(
-    mut item: P,
-) -> impl FnMut(&mut &'i [u8]) -> Res<[T; N]>
+fn array<'i, T: Copy, const N: usize, P>(mut item: P) -> impl FnMut(&mut &'i [u8]) -> Res<[T; N]>
 where
     P: Parser<&'i [u8], T, winnow::error::ErrMode<ContextError>>,
 {
     move |input: &mut &'i [u8]| {
-        let mut out = [T::default(); N];
-        for slot in &mut out {
+        let mut out = [item.parse_next(input)?; N];
+        for slot in out.iter_mut().skip(1) {
             *slot = item.parse_next(input)?;
         }
         Ok(out)

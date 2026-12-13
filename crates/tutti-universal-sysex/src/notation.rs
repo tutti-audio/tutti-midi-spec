@@ -88,7 +88,7 @@ impl From<U14> for BarNumber {
 
 /// One `nn dd` pair of a Time Signature: the numerator and the denominator as a negative
 /// power of 2 (`dd` of 2 is a quarter note, 3 an eighth), both data bytes (M1 p.54).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MeterPair {
     /// `nn`: the number of beats.
     pub numerator: U7,
@@ -146,7 +146,7 @@ impl TimeSignature {
             meter,
             clocks_per_click: U7::masked(24),
             thirty_seconds_per_quarter: U7::masked(8),
-            additional: InlineList::new(),
+            additional: InlineList::with_filler(meter),
         }
     }
 
