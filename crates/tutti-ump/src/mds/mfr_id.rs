@@ -20,8 +20,8 @@ use tutti_units::Unit;
 /// [`From`].
 ///
 /// ```
-/// use tutti_midi1::U7;
-/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_ump::midi1::U7;
+/// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mds::MfrId;
 ///
 /// // The 21-bit id 00 21 09 is the word 0xA109.

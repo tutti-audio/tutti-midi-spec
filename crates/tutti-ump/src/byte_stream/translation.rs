@@ -36,7 +36,7 @@ pub enum NoMidi1FormError {
     #[error("a Utility message has no MIDI 1.0 message")]
     Utility,
     /// A System Exclusive 7 packet: MIDI 1.0 sends a whole message between
-    /// `0xF0` and `0xF7`, which [`frame`](tutti_midi1::wire::frame) writes.
+    /// `0xF0` and `0xF7`, which [`frame`](crate::midi1::wire::frame) writes.
     #[error("a System Exclusive 7 packet is part of a message that frame writes")]
     SysEx7,
     /// A System Exclusive 8 packet (D.2.9).
@@ -72,7 +72,7 @@ pub struct IgnoredInMidi2Error(pub ControllerNumber);
 /// carry instead.
 ///
 /// ```
-/// use tutti_midi1::channel_voice::ControllerNumber;
+/// use tutti_ump::midi1::channel_voice::ControllerNumber;
 /// use tutti_ump::byte_stream::ignored_in_midi2;
 ///
 /// assert!(ignored_in_midi2(ControllerNumber::BANK_SELECT));
@@ -285,18 +285,18 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 ///
 /// ```
 /// use tutti_ump::{channel_voice::ControlValue, channel_voice::NoteVelocity};
-/// use tutti_midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
-/// use tutti_midi1::U7;
+/// use tutti_ump::midi1::{channel_voice::ControllerNumber, channel_voice::NoteNumber};
+/// use tutti_ump::midi1::U7;
 ///
 /// // M2-115 section 3.3: a value above the center is bit-repeated up to the top.
-/// let volume = tutti_midi1::channel_voice::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
+/// let volume = tutti_ump::midi1::channel_voice::ChannelVoice::control_change(ControllerNumber::VOLUME, U7::new(127).unwrap());
 /// assert_eq!(
 ///     tutti_ump::midi2::ChannelVoice::from(volume),
 ///     tutti_ump::midi2::ChannelVoice::control_change(ControllerNumber::VOLUME, ControlValue::new(u32::MAX)),
 /// );
 /// // M2-104 D.3.1: a Note On at velocity 0 is a Note Off at release velocity 0x8000.
 /// let note = NoteNumber::new(60).unwrap();
-/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::from(tutti_midi1::channel_voice::ChannelVoice::note_on(note, U7::MIN)) else {
+/// let tutti_ump::midi2::ChannelVoice::NoteOff { velocity, .. } = tutti_ump::midi2::ChannelVoice::from(tutti_ump::midi1::channel_voice::ChannelVoice::note_on(note, U7::MIN)) else {
 ///     unreachable!()
 /// };
 /// assert_eq!(velocity, NoteVelocity::new(0x8000));
@@ -393,10 +393,10 @@ impl Message {
     ///
     /// ```
     /// use tutti_ump::{Message, Ump};
-    /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
-    /// let on = Message::midi1(MidiChannel::MIN, tutti_midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
+    /// let on = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(64).unwrap()));
     /// let Some((_, tutti_ump::midi2::ChannelVoice::NoteOn { velocity, .. })) = on.channel_voice() else { unreachable!() };
     /// assert_eq!(velocity.get(), 0x8000);
     /// ```
@@ -433,7 +433,7 @@ impl Message {
     /// - A message with no MIDI 1.0 form (a per-note controller, a relative
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
     ///   Flex and Stream message) is refused: a SysEx7 payload goes out through
-    ///   [`frame`](tutti_midi1::wire::frame).
+    ///   [`frame`](crate::midi1::wire::frame).
     ///
     /// At most four messages of three bytes each.
     ///
@@ -444,7 +444,7 @@ impl Message {
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
     /// use tutti_ump::{Address, Message, MidiGroup};
-    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
     /// use tutti_ump::channel_voice::Bank;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::new(5).unwrap() };
@@ -464,9 +464,9 @@ impl Message {
     /// ```
     /// use tutti_ump::byte_stream::ExtremeValues;
     /// use tutti_ump::{Address, Message, MidiGroup};
-    /// use tutti_midi1::MidiChannel;
+    /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::channel_voice::ControlValue;
-    /// use tutti_midi1::channel_voice::Rpn;
+    /// use tutti_ump::midi1::channel_voice::Rpn;
     ///
     /// let to = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
     /// let bend_range = tutti_ump::midi2::ChannelVoice::Registered {

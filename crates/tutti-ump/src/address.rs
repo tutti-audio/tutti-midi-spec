@@ -22,7 +22,7 @@ pub struct Address {
 ///
 /// ```
 /// use tutti_ump::{Address, MidiGroup};
-/// use tutti_midi1::MidiChannel;
+/// use tutti_ump::midi1::MidiChannel;
 ///
 /// let address = Address { group: MidiGroup::new(0).unwrap(), channel: MidiChannel::new(9).unwrap() };
 /// assert_eq!(address.to_string(), "1:10");

@@ -16,7 +16,7 @@ use tutti_midi1::system::System;
 /// different here. Utility and Stream messages have no group (M2-104 §2.1.2),
 /// so they carry none.
 ///
-/// Exhaustive on purpose, as [`tutti_midi1::channel_voice::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
+/// Exhaustive on purpose, as [`crate::midi1::channel_voice::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
 /// closes the set of message types, and [`Unknown`] carries a packet no
 /// revision defined (or this crate cannot frame), so a later revision is not a
 /// new variant. A consumer that matches on it, and on the voice messages, is
@@ -68,14 +68,14 @@ impl Unknown {
 
 impl Message {
     /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
-    /// a bare [`MidiChannel`](tutti_midi1::MidiChannel) addresses the first Group.
+    /// a bare [`MidiChannel`](crate::midi1::MidiChannel) addresses the first Group.
     ///
     /// ```
     /// use tutti_ump::Message;
-    /// use tutti_midi1::{MidiChannel, U7};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
-    /// let note = Message::midi1(MidiChannel::MIN, tutti_midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
+    /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
     /// # let _ = note;
     /// ```
     #[inline]
@@ -88,14 +88,14 @@ impl Message {
     }
 
     /// A MIDI 2.0 channel voice message (message type `0x4`) at `address`;
-    /// a bare [`MidiChannel`](tutti_midi1::MidiChannel) addresses the first Group. A 7-bit value reaches
+    /// a bare [`MidiChannel`](crate::midi1::MidiChannel) addresses the first Group. A 7-bit value reaches
     /// a MIDI 2.0 field through M2-115's scaling, not by a shift.
     ///
     /// ```
     /// use tutti_ump::{Address, Message, MidiGroup};
-    /// use tutti_midi1::MidiChannel;
+    /// use tutti_ump::midi1::MidiChannel;
     /// use tutti_ump::{channel_voice::BendValue, channel_voice::NoteVelocity};
-    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
     /// let channel = MidiChannel::new(3).unwrap();
     /// let note = Message::midi2(

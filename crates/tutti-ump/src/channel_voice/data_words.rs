@@ -17,8 +17,8 @@ use super::ControlValue;
 /// sender writes as zeros.
 ///
 /// ```
-/// use tutti_midi1::U7;
-/// use tutti_midi1::channel_voice::RegisteredData;
+/// use tutti_ump::midi1::U7;
+/// use tutti_ump::midi1::channel_voice::RegisteredData;
 /// use tutti_ump::channel_voice::ControlValue;
 ///
 /// // Coarse Tuning of 64 is the MSB alone: 0x40 << 25.

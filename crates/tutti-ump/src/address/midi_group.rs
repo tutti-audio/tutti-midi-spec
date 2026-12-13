@@ -2,13 +2,13 @@
 //!
 //! An address, not a quantity. The Group field is present in every UMP packet
 //! except Utility (type `0x0`) and UMP Stream (type `0xF`) (M2-104 §2.1.2); it
-//! is transport addressing, where a [`MidiChannel`](tutti_midi1::MidiChannel) is
+//! is transport addressing, where a [`MidiChannel`](crate::midi1::MidiChannel) is
 //! voice addressing within a group. Both are 4 bits, and they are distinct
 //! types so that a transposed pair does not compile:
 //!
 //! ```compile_fail
 //! # use tutti_ump::MidiGroup;
-//! # use tutti_midi1::MidiChannel;
+//! # use tutti_ump::midi1::MidiChannel;
 //! fn takes(_group: MidiGroup, _channel: MidiChannel) {}
 //! takes(MidiChannel::new(3).unwrap(), MidiGroup::new(1).unwrap());
 //! ```

@@ -17,9 +17,9 @@ use tutti_midi1::{U7, U14};
 ///
 /// ```
 /// use tutti_ump::channel_voice::ControlValue;
-/// use tutti_midi1::channel_voice::ControllerNumber;
+/// use tutti_ump::midi1::channel_voice::ControllerNumber;
 /// use tutti_ump::Message;
-/// use tutti_midi1::MidiChannel;
+/// use tutti_ump::midi1::MidiChannel;
 ///
 /// let half = ControlValue::new(0x8000_0000);
 /// let cc = Message::Midi2ChannelVoice(
@@ -100,7 +100,7 @@ impl ControlValue {
     ///
     /// ```
     /// use tutti_ump::channel_voice::ControlValue;
-    /// use tutti_midi1::U7;
+    /// use tutti_ump::midi1::U7;
     ///
     /// assert!(ControlValue::from(U7::new(64).unwrap()).is_on());
     /// assert!(!ControlValue::from(U7::new(63).unwrap()).is_on());
@@ -131,7 +131,7 @@ impl ControlValue {
 ///
 /// ```
 /// use tutti_ump::channel_voice::ControlValue;
-/// use tutti_midi1::U7;
+/// use tutti_ump::midi1::U7;
 ///
 /// assert_eq!(ControlValue::from(U7::new(127).unwrap()), ControlValue::MAX);
 /// ```

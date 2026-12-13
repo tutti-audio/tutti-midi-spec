@@ -17,7 +17,7 @@ use tutti_midi1::U14;
 /// ```
 /// use tutti_ump::channel_voice::BendValue;
 /// use tutti_ump::Message;
-/// use tutti_midi1::MidiChannel;
+/// use tutti_ump::midi1::MidiChannel;
 ///
 /// let bend = Message::Midi2ChannelVoice(MidiChannel::MIN.into(), tutti_ump::midi2::ChannelVoice::PitchBend(BendValue::CENTER));
 /// assert!(matches!(bend, Message::Midi2ChannelVoice(..)));
@@ -111,7 +111,7 @@ impl BendValue {
 ///
 /// ```
 /// use tutti_ump::channel_voice::BendValue;
-/// use tutti_midi1::U14;
+/// use tutti_ump::midi1::U14;
 ///
 /// assert_eq!(BendValue::from(U14::new(0x2000).unwrap()), BendValue::CENTER);
 /// ```

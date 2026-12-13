@@ -9,7 +9,7 @@
 //! # Dependencies
 //!
 //! The MIDI 1.0 values and messages this crate carries (`U7`, `MidiChannel`, `ChannelVoice`, `System`
-//! and kin) come from [`tutti_midi1`], re-exported at the root like the two below.
+//! and kin) come from [`crate::midi1`], re-exported at the root like the two below.
 //!
 //! The units and musical types in this crate's signatures (`Bpm`, `Seconds`, `Note` and
 //! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
@@ -32,8 +32,8 @@
 //!
 //! # Overview
 //!
-//! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`](tutti_midi1::MidiChannel)
-//! and [`ControllerNumber`](tutti_midi1::channel_voice::ControllerNumber) are the addresses a packet carries, as newtypes so that a
+//! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel)
+//! and [`ControllerNumber`](crate::midi1::channel_voice::ControllerNumber) are the addresses a packet carries, as newtypes so that a
 //! transposed `(group, channel)` pair does not compile. [`Message`] is one
 //! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
 //! and `From<Message> for Ump` hold the bit positions of every message. The
@@ -51,8 +51,8 @@
 //! an item never repeats its module's name:
 //!
 //! - [`utility`] (section 7.2) and [`midi2`] (7.4): the message families. The MIDI 1.0 System
-//!   (7.6) and Channel Voice (7.3) messages are [`tutti_midi1::system::System`] and
-//!   [`tutti_midi1::channel_voice::ChannelVoice`], carried by [`Message`]; [`channel_voice`]
+//!   (7.6) and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
+//!   [`crate::midi1::channel_voice::ChannelVoice`], carried by [`Message`]; [`channel_voice`]
 //!   holds the values MIDI 2.0's Channel Voice messages carry.
 //! - [`sysex7`] and [`sysex8`] (7.7, 7.8), [`mds`] (7.9): the data messages, their
 //!   packets, writers and assemblers.
@@ -105,7 +105,7 @@
 //! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
 //! are not the codec's: a consumer checks them where it builds a name.
 //!
-//! The fields are typed ([`NoteNumber`](tutti_midi1::channel_voice::NoteNumber), [`U4`], [`U7`](tutti_midi1::U7), [`U14`](tutti_midi1::U14), [`midi2::Pitch`] and
+//! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber), [`U4`], [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14), [`midi2::Pitch`] and
 //! the address types). A public `new` refuses an out-of-range raw (`new(raw).unwrap()`
 //! builds one from a literal or constant, in a `const` too), and `masked` is the
 //! one constructor that masks, for bits a decoder has just framed. Only the
@@ -173,7 +173,7 @@ pub mod sysex8;
 mod ump;
 pub mod utility;
 
-pub use tutti_midi1;
+pub use tutti_midi1 as midi1;
 pub use tutti_music;
 pub use tutti_units;
 

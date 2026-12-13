@@ -24,7 +24,7 @@ impl U4 {
 ///
 /// ```
 /// use tutti_ump::le7_bytes;
-/// use tutti_midi1::U7;
+/// use tutti_ump::midi1::U7;
 ///
 /// let bytes: [U7; 3] = le7_bytes(0x1F_FFFF);
 /// assert_eq!(bytes, [U7::MAX; 3]);

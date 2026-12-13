@@ -57,7 +57,7 @@ impl<'a> MixedDataSet<'a> {
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, U4};
-/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mds::{ChunkUmps, Identity, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {
@@ -210,7 +210,7 @@ struct Skip {
 ///
 /// ```
 /// use tutti_ump::{MidiGroup, Step, U4};
-/// use tutti_midi1::sysex::ManufacturerId;
+/// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {

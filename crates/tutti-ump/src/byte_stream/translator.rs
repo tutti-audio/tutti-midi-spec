@@ -261,12 +261,12 @@ impl Channel {
 ///
 /// ```
 /// use tutti_ump::{Address, Message, MidiGroup, Ump};
-/// use tutti_midi1::{MidiChannel, U7};
-/// use tutti_midi1::channel_voice::ControllerNumber;
+/// use tutti_ump::midi1::{MidiChannel, U7};
+/// use tutti_ump::midi1::channel_voice::ControllerNumber;
 ///
 /// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
 /// let cc = |controller: u8, value: u8| {
-///     Ump::from(Message::Midi1ChannelVoice(address, tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+///     Ump::from(Message::Midi1ChannelVoice(address, tutti_ump::midi1::channel_voice::ChannelVoice::ControlChange {
 ///         controller: ControllerNumber::new(controller).unwrap(),
 ///         value: U7::new(value).unwrap(),
 ///     }))

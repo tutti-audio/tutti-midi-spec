@@ -58,8 +58,8 @@ impl Run {
 /// Reads MIDI 1.0 bytes, one at a time, into [`Message`]s on one Group.
 ///
 /// MIDI 1.0 has no Group: a stream is one cable, so the Group is a property of the port it came
-/// in on, which the reader is built with. [`tutti_midi1::wire::Parser`] reads the bytes (running
-/// status, real-time bytes inside a message, stray bytes) into [`tutti_midi1::Message`]s; a
+/// in on, which the reader is built with. [`crate::midi1::wire::Parser`] reads the bytes (running
+/// status, real-time bytes inside a message, stray bytes) into [`crate::midi1::Message`]s; a
 /// Channel Voice message becomes message type `0x2` and a System message type `0x1`. A System
 /// Exclusive message, which MIDI 1.0 delivers a byte at a time, is grouped into SysEx7 packets
 /// (type `0x3`) of six data bytes: a `Complete` packet when it has six or fewer, otherwise a
@@ -162,7 +162,7 @@ const fn is_real_time(system: System) -> bool {
 }
 
 /// The one message at the start of `bytes` on `group`, as
-/// [`tutti_midi1::wire::parse_exact`] reads it: a padded fixed-size host event is one message and
+/// [`crate::midi1::wire::parse_exact`] reads it: a padded fixed-size host event is one message and
 /// a System Exclusive message is none.
 #[must_use]
 pub fn parse_exact(group: MidiGroup, bytes: &[u8]) -> Option<Message> {
