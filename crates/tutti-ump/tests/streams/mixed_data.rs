@@ -7,23 +7,20 @@ use core::num::NonZeroU16;
 use tutti_units::Losses;
 
 use tutti_ump::Step;
-use tutti_ump::mds::{
-    MixedDataAssembler, MixedDataChunkSize, MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity,
-    MixedDataSet,
-};
+use tutti_ump::mds::{Assembler, ChunkSize, ChunkUmps, Header, Identity, MixedDataSet};
 use tutti_ump::sysex::{SysEx8Packets, SysEx8StreamId};
 use tutti_ump::{Data128, ManufacturerId, Message, MidiGroup, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
-const ID: MixedDataIdentity = MixedDataIdentity {
+const ID: Identity = Identity {
     manufacturer: ManufacturerId::NON_COMMERCIAL,
     device: 0xFFFF,
     sub_id_1: 0x0102,
     sub_id_2: 0x0304,
 };
 
-fn assembler(lanes: usize) -> MixedDataAssembler<Vec<u8>> {
-    MixedDataAssembler::new(vec![0; 256 * lanes], 256, lanes).unwrap()
+fn assembler(lanes: usize) -> Assembler<Vec<u8>> {
+    Assembler::new(vec![0; 256 * lanes], 256, lanes).unwrap()
 }
 
 fn data(len: usize) -> Vec<u8> {
@@ -34,9 +31,9 @@ fn data(len: usize) -> Vec<u8> {
 fn header(group: MidiGroup, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump {
     Ump::from(Message::Data128(
         group,
-        Data128::MixedDataHeader(MixedDataHeader {
+        Data128::Header(Header {
             mds_id: U4::new(mds).unwrap(),
-            chunk_size: MixedDataChunkSize::new(size).unwrap(),
+            chunk_size: ChunkSize::new(size).unwrap(),
             chunks: NonZeroU16::new(chunks),
             chunk: NonZeroU16::new(chunk),
             identity: ID,
@@ -57,9 +54,9 @@ fn payload(group: MidiGroup, mds: u8, bytes: &[u8]) -> Ump {
 }
 
 /// What a stream of UMPs completes: group, MDS id, identity, data.
-type Done = (u8, u8, MixedDataIdentity, Vec<u8>);
+type Done = (u8, u8, Identity, Vec<u8>);
 
-fn feed(a: &mut MixedDataAssembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Done> {
+fn feed(a: &mut Assembler<Vec<u8>>, umps: impl IntoIterator<Item = Ump>) -> Vec<Done> {
     umps.into_iter()
         .filter_map(|u| match a.push(u) {
             Step::Complete(s) => Some((s.group.get(), s.mds_id.get(), s.identity, s.data.to_vec())),
@@ -82,24 +79,18 @@ fn set(group: MidiGroup, mds: u8, data: &[u8]) -> MixedDataSet<'_> {
 /// size takes, and the data is what the payload UMPs hold past their prefix.
 #[test]
 fn chunk_size_counts_the_header_and_whole_umps() {
-    let header_only = MixedDataChunkSize::new(16).unwrap();
+    let header_only = ChunkSize::new(16).unwrap();
     assert_eq!((header_only.payload_umps(), header_only.data_len()), (0, 0));
-    let one = MixedDataChunkSize::new(32).unwrap();
+    let one = ChunkSize::new(32).unwrap();
     assert_eq!((one.payload_umps(), one.data_len()), (1, 14));
     // One byte into a payload UMP's prefix carries nothing: not a size.
-    assert_eq!(
-        MixedDataChunkSize::new(u16::MAX).unwrap().payload_umps(),
-        4095
-    );
+    assert_eq!(ChunkSize::new(u16::MAX).unwrap().payload_umps(), 4095);
     for len in 0..300usize {
-        let size = MixedDataChunkSize::from_data_len(len).unwrap();
+        let size = ChunkSize::from_data_len(len).unwrap();
         assert_eq!(usize::from(size.data_len()), len);
         assert_eq!(usize::from(size.payload_umps()), len.div_ceil(14));
     }
-    assert_eq!(
-        MixedDataChunkSize::from_data_len(usize::from(u16::MAX)),
-        None
-    );
+    assert_eq!(ChunkSize::from_data_len(usize::from(u16::MAX)), None);
 }
 
 /// Section 7.9: zero chunks is unknown, zero for this chunk is the unverified
@@ -110,7 +101,7 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
     // MT 5, status 8, MDS id 0, size 0x10; word 2 is the count and the number; the identity is
     // manufacturer 0x007D and device 0xFFFF.
     let decode = |counts: u32| {
-        let Ok(Message::Data128(_, Data128::MixedDataHeader(h))) =
+        let Ok(Message::Data128(_, Data128::Header(h))) =
             Ump::masked([0x5080_0010, counts, 0x007D_FFFF, 0]).decode()
         else {
             panic!("not a Mixed Data header: {counts:#x}")
@@ -121,7 +112,7 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
     assert_eq!(decode(0x0000_0001), (None, Some(1)));
     assert_eq!(decode(0x0002_0000), (Some(2), None));
     assert_eq!(decode(0xFFFF_0001), (Some(0xFFFF), Some(1)));
-    assert_eq!(MixedDataChunkUmps::new(4094).unwrap().get(), 4094);
+    assert_eq!(ChunkUmps::new(4094).unwrap().get(), 4094);
 }
 
 /// Section 7.9, Figure 86 and the header fields: each header says its chunk
@@ -133,16 +124,13 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
 fn headers_carry_numbers_counts_and_sizes() {
     let bytes = data(30);
     let s = set(G0, 6, &bytes);
-    let umps: Vec<Ump> = s
-        .packets(MixedDataChunkUmps::new(1).unwrap())
-        .unwrap()
-        .collect();
+    let umps: Vec<Ump> = s.packets(ChunkUmps::new(1).unwrap()).unwrap().collect();
     // Three chunks of a header and a payload UMP, the last holding two bytes.
     assert_eq!(umps.len(), 6);
-    let headers: Vec<MixedDataHeader> = umps
+    let headers: Vec<Header> = umps
         .iter()
         .filter_map(|u| match u.decode() {
-            Ok(Message::Data128(_, Data128::MixedDataHeader(h))) => Some(h),
+            Ok(Message::Data128(_, Data128::Header(h))) => Some(h),
             _ => None,
         })
         .collect();
@@ -168,10 +156,7 @@ fn headers_carry_numbers_counts_and_sizes() {
     );
 
     let empty = set(G0, 0, &[]);
-    let umps: Vec<Ump> = empty
-        .packets(MixedDataChunkUmps::new(4).unwrap())
-        .unwrap()
-        .collect();
+    let umps: Vec<Ump> = empty.packets(ChunkUmps::new(4).unwrap()).unwrap().collect();
     assert_eq!(umps, [header(G0, 0, 16, 1, 1)]);
 }
 
@@ -186,9 +171,7 @@ fn a_written_set_reads_back_whole() {
         for len in [0, 1, 13, 14, 15, 27, 28, 29, 56, 57, 100] {
             let bytes = data(len);
             let s = set(MidiGroup::new(9).unwrap(), 15, &bytes);
-            let packets = s
-                .packets(MixedDataChunkUmps::new(per_chunk).unwrap())
-                .unwrap();
+            let packets = s.packets(ChunkUmps::new(per_chunk).unwrap()).unwrap();
             let expected = packets.len();
             let umps: Vec<Ump> = packets.collect();
             assert_eq!(umps.len(), expected, "{per_chunk} {len}");
@@ -210,15 +193,9 @@ fn mds_ids_and_groups_are_independent() {
     let (d1, d2, d3) = (data(20), data(21), data(22));
     let g1 = MidiGroup::new(1).unwrap();
     let streams = [
-        set(G0, 1, &d1)
-            .packets(MixedDataChunkUmps::new(1).unwrap())
-            .unwrap(),
-        set(G0, 2, &d2)
-            .packets(MixedDataChunkUmps::new(1).unwrap())
-            .unwrap(),
-        set(g1, 1, &d3)
-            .packets(MixedDataChunkUmps::new(1).unwrap())
-            .unwrap(),
+        set(G0, 1, &d1).packets(ChunkUmps::new(1).unwrap()).unwrap(),
+        set(G0, 2, &d2).packets(ChunkUmps::new(1).unwrap()).unwrap(),
+        set(g1, 1, &d3).packets(ChunkUmps::new(1).unwrap()).unwrap(),
     ];
     // Round-robin one UMP from each.
     let mut streams: Vec<_> = streams.into_iter().collect();
@@ -244,7 +221,7 @@ fn other_messages_inside_a_set_end_nothing() {
         .next()
         .unwrap();
     let mut umps: Vec<Ump> = set(G0, 0, &bytes)
-        .packets(MixedDataChunkUmps::new(1).unwrap())
+        .packets(ChunkUmps::new(1).unwrap())
         .unwrap()
         .collect();
     umps.insert(1, sx8);
@@ -454,24 +431,15 @@ fn an_unverified_end_drops_the_set() {
 /// fills it exactly is delivered.
 #[test]
 fn an_over_long_set_is_dropped_whole_and_counted_once() {
-    let mut a = MixedDataAssembler::new(vec![0; 40], 40, 1).unwrap();
+    let mut a = Assembler::new(vec![0; 40], 40, 1).unwrap();
     let bytes = data(41);
     let s = set(G0, 0, &bytes);
-    assert!(
-        feed(
-            &mut a,
-            s.packets(MixedDataChunkUmps::new(1).unwrap()).unwrap()
-        )
-        .is_empty()
-    );
+    assert!(feed(&mut a, s.packets(ChunkUmps::new(1).unwrap()).unwrap()).is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
     let fits = data(40);
     let s = set(G0, 0, &fits);
     assert_eq!(
-        feed(
-            &mut a,
-            s.packets(MixedDataChunkUmps::new(2).unwrap()).unwrap()
-        ),
+        feed(&mut a, s.packets(ChunkUmps::new(2).unwrap()).unwrap()),
         [(0, 0, ID, fits)]
     );
     assert_eq!(a.dropped(), Losses::lost(1));
@@ -522,7 +490,7 @@ fn the_last_payload_ump_is_padded_with_zero() {
     for len in 1..=42usize {
         let bytes = data(len);
         let last = set(G0, 6, &bytes)
-            .packets(MixedDataChunkUmps::new(4094).unwrap())
+            .packets(ChunkUmps::new(4094).unwrap())
             .unwrap()
             .filter_map(|u| match u.decode() {
                 Ok(Message::Data128(_, Data128::MixedDataPayload { bytes, .. })) => Some(bytes),
@@ -555,7 +523,7 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         (0, 0x1234, 0x5678),
         (0xABCD, 0xFFFF, 1),
     ]) {
-        let identity = MixedDataIdentity {
+        let identity = Identity {
             manufacturer,
             device,
             sub_id_1,
@@ -563,9 +531,9 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         };
         let ump = Ump::from(Message::Data128(
             G0,
-            Data128::MixedDataHeader(MixedDataHeader {
+            Data128::Header(Header {
                 mds_id: U4::new(1).unwrap(),
-                chunk_size: MixedDataChunkSize::HEADER_ONLY,
+                chunk_size: ChunkSize::HEADER_ONLY,
                 chunks: NonZeroU16::new(1),
                 chunk: NonZeroU16::new(1),
                 identity,
@@ -580,7 +548,7 @@ fn the_header_carries_device_and_sub_ids_as_written() {
             ump.words()[3],
             u32::from(sub_id_1) << 16 | u32::from(sub_id_2)
         );
-        let Ok(Message::Data128(_, Data128::MixedDataHeader(h))) = ump.decode() else {
+        let Ok(Message::Data128(_, Data128::Header(h))) = ump.decode() else {
             panic!("not a header");
         };
         assert_eq!(h.identity, identity);
@@ -595,12 +563,12 @@ mod counted_once {
     /// payload UMP, three times.
     fn umps(bytes: &[u8]) -> Vec<Ump> {
         set(G0, 0, bytes)
-            .packets(MixedDataChunkUmps::new(1).unwrap())
+            .packets(ChunkUmps::new(1).unwrap())
             .unwrap()
             .collect()
     }
 
-    fn then_the_next_set_is_whole(a: &mut MixedDataAssembler<Vec<u8>>) {
+    fn then_the_next_set_is_whole(a: &mut Assembler<Vec<u8>>) {
         let bytes = data(42);
         assert_eq!(feed(a, umps(&bytes)), [(0, 0, ID, bytes)]);
         assert_eq!(a.dropped(), Losses::lost(1), "the next set adds nothing");
@@ -625,12 +593,12 @@ mod counted_once {
 
     #[test]
     fn a_set_past_the_buffer_counts_once_and_its_rest_is_skipped() {
-        let mut a = MixedDataAssembler::new(vec![0; 30], 30, 1).unwrap();
+        let mut a = Assembler::new(vec![0; 30], 30, 1).unwrap();
         assert!(feed(&mut a, umps(&data(42))).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         let fits = data(28);
         let again = set(G0, 0, &fits)
-            .packets(MixedDataChunkUmps::new(1).unwrap())
+            .packets(ChunkUmps::new(1).unwrap())
             .unwrap();
         assert_eq!(feed(&mut a, again), [(0, 0, ID, fits)]);
         assert_eq!(a.dropped(), Losses::lost(1));

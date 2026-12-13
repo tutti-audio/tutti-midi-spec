@@ -1,12 +1,12 @@
 //! Mixed Data Sets (M2-104 section 7.9): the fields of a chunk header as
-//! types, a checked complete set, [`MixedDataPackets`] that writes it as
-//! chunks, and [`MixedDataAssembler`] that reads chunks back into it.
+//! types, a checked complete set, [`Packets`] that writes it as
+//! chunks, and [`Assembler`] that reads chunks back into it.
 
 use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
 use super::chunk::PAYLOAD_BYTES;
-use super::chunk::{MixedDataChunkUmps, MixedDataHeader, MixedDataIdentity};
+use super::chunk::{ChunkUmps, Header, Identity};
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Data128, Message, MidiGroup, U4, Ump};
 use tutti_units::Losses;
@@ -14,7 +14,7 @@ use tutti_units::Losses;
 /// A complete Mixed Data Set: its Group, MDS id, identity and data bytes.
 ///
 /// A sender builds one and writes it with [`packets`](Self::packets); the
-/// [`MixedDataAssembler`] hands one back, borrowing its buffer.
+/// [`Assembler`] hands one back, borrowing its buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MixedDataSet<'a> {
     /// The Group it travels on.
@@ -22,19 +22,19 @@ pub struct MixedDataSet<'a> {
     /// Which of the Group's 16 simultaneous sets it is.
     pub mds_id: U4,
     /// Whose data it is.
-    pub identity: MixedDataIdentity,
+    pub identity: Identity,
     /// The data: the payload of every chunk, joined, without padding.
     pub data: &'a [u8],
 }
 
 impl<'a> MixedDataSet<'a> {
     /// The set as chunks of up to `chunk` payload UMPs each: see
-    /// [`MixedDataPackets`]. `None` when the set would need more than 65535
+    /// [`Packets`]. `None` when the set would need more than 65535
     /// chunks, the most a 16-bit chunk count names.
     #[must_use]
-    pub fn packets(self, chunk: MixedDataChunkUmps) -> Option<MixedDataPackets<'a>> {
+    pub fn packets(self, chunk: ChunkUmps) -> Option<Packets<'a>> {
         let total = u16::try_from(self.data.len().div_ceil(chunk.data_len()).max(1)).ok()?;
-        Some(MixedDataPackets {
+        Some(Packets {
             set: self,
             chunk_umps: chunk,
             total,
@@ -53,16 +53,16 @@ impl<'a> MixedDataSet<'a> {
 /// are numbered from 1, each header states the set's chunk count (never
 /// unknown), and the last chunk's number equals it, which ends the set. An
 /// empty set is one header-only chunk. Nothing is allocated.
-/// [`MixedDataAssembler`] is the inverse.
+/// [`Assembler`] is the inverse.
 ///
 /// ```
 /// use tutti_ump::{ManufacturerId, MidiGroup, U4};
-/// use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
+/// use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(3).unwrap(),
-///     identity: MixedDataIdentity {
+///     identity: Identity {
 ///         manufacturer: ManufacturerId::NON_COMMERCIAL,
 ///         device: 0xFFFF,
 ///         sub_id_1: 0,
@@ -71,15 +71,15 @@ impl<'a> MixedDataSet<'a> {
 ///     data: &[7; 30],
 /// };
 /// // Fourteen bytes to a payload UMP: three UMPs and a header, in one chunk.
-/// assert_eq!(set.packets(MixedDataChunkUmps::new(8).unwrap()).unwrap().len(), 4);
+/// assert_eq!(set.packets(ChunkUmps::new(8).unwrap()).unwrap().len(), 4);
 /// // Two payload UMPs to a chunk: two chunks, five UMPs.
-/// assert_eq!(set.packets(MixedDataChunkUmps::new(2).unwrap()).unwrap().len(), 5);
+/// assert_eq!(set.packets(ChunkUmps::new(2).unwrap()).unwrap().len(), 5);
 /// ```
 #[derive(Clone, Debug)]
-pub struct MixedDataPackets<'a> {
+pub struct Packets<'a> {
     set: MixedDataSet<'a>,
     /// The most payload UMPs of a chunk.
-    chunk_umps: MixedDataChunkUmps,
+    chunk_umps: ChunkUmps,
     total: u16,
     /// The number of the chunk whose header was last written; 0 before any.
     chunk: u16,
@@ -90,7 +90,7 @@ pub struct MixedDataPackets<'a> {
     header_due: bool,
 }
 
-impl Iterator for MixedDataPackets<'_> {
+impl Iterator for Packets<'_> {
     type Item = Ump;
 
     fn next(&mut self) -> Option<Ump> {
@@ -105,7 +105,7 @@ impl Iterator for MixedDataPackets<'_> {
             self.header_due = this.is_empty();
             return Some(Ump::from(Message::Data128(
                 self.set.group,
-                Data128::MixedDataHeader(MixedDataHeader {
+                Data128::Header(Header {
                     mds_id: self.set.mds_id,
                     chunk_size,
                     chunks: NonZeroU16::new(self.total),
@@ -137,13 +137,13 @@ impl Iterator for MixedDataPackets<'_> {
     }
 }
 
-impl ExactSizeIterator for MixedDataPackets<'_> {}
-impl FusedIterator for MixedDataPackets<'_> {}
+impl ExactSizeIterator for Packets<'_> {}
+impl FusedIterator for Packets<'_> {}
 
 /// A set that is being collected, its data in the entry's lane.
 #[derive(Clone, Copy, Debug)]
 struct Open {
-    identity: MixedDataIdentity,
+    identity: Identity,
     /// The number of the chunk last accepted.
     chunk: u16,
     /// Data bytes held in the lane.
@@ -166,7 +166,7 @@ struct Skip {
     ends: bool,
 }
 
-/// Reassembles Mixed Data Sets (section 7.9) that [`MixedDataPackets`] writes
+/// Reassembles Mixed Data Sets (section 7.9) that [`Packets`] writes
 /// into whole sets, in a buffer the caller owns and that is never grown. It
 /// allocates nothing.
 ///
@@ -185,7 +185,7 @@ struct Skip {
 ///   is not the next one drops the set, counted. A header numbered 1 begins a
 ///   set, and drops an open one.
 /// - **A chunk is its header and then as many payload UMPs as its size says**
-///   ([`MixedDataChunkSize::payload_umps`](crate::mds::MixedDataChunkSize::payload_umps)). The next header before they are all in,
+///   ([`ChunkSize::payload_umps`](crate::mds::ChunkSize::payload_umps)). The next header before they are all in,
 ///   or a payload UMP past them, drops the set, counted.
 /// - **The set ends** at the chunk whose number equals the chunk count its
 ///   header gives. A chunk count of zero (`None`) lets the set go on
@@ -209,12 +209,12 @@ struct Skip {
 ///
 /// ```
 /// use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
-/// use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataAssembler, MixedDataSet};
+/// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(1).unwrap(),
-///     identity: MixedDataIdentity {
+///     identity: Identity {
 ///         manufacturer: ManufacturerId::NON_COMMERCIAL,
 ///         device: 0xFFFF,
 ///         sub_id_1: 1,
@@ -222,9 +222,9 @@ struct Skip {
 ///     },
 ///     data: b"a mixed data set of 33 bytes....!",
 /// };
-/// let mut assembler = MixedDataAssembler::new([0u8; 64], 64, 1).unwrap();
+/// let mut assembler = Assembler::new([0u8; 64], 64, 1).unwrap();
 /// let mut done = 0;
-/// for ump in set.packets(MixedDataChunkUmps::new(1).unwrap()).unwrap() {
+/// for ump in set.packets(ChunkUmps::new(1).unwrap()).unwrap() {
 ///     if let Step::Complete(whole) = assembler.push(ump) {
 ///         assert_eq!(whole, set);
 ///         done += 1;
@@ -233,12 +233,12 @@ struct Skip {
 /// assert_eq!(done, 1);
 /// ```
 #[derive(Debug)]
-pub struct MixedDataAssembler<B> {
+pub struct Assembler<B> {
     /// One lane per open set, the lane's slot naming the set.
     pool: LanePool<B, Entry<U4, Slot<Open, Skip>>>,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// An assembler over `buf` for sets of up to `max_data` data bytes, with up
     /// to `lanes` open at once (at most sixteen). It needs `lanes * max_data`
     /// bytes.
@@ -284,7 +284,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     /// Take in one UMP of the stream, whatever it is. Never allocates.
     pub fn push(&mut self, ump: Ump) -> Step<MixedDataSet<'_>> {
         match ump.decode() {
-            Ok(Message::Data128(group, Data128::MixedDataHeader(h))) => self.header(group, h),
+            Ok(Message::Data128(group, Data128::Header(h))) => self.header(group, h),
             Ok(Message::Data128(group, Data128::MixedDataPayload { mds_id, bytes })) => {
                 self.payload(group, mds_id, &bytes)
             }
@@ -297,7 +297,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     }
 
     /// Set `i` is dropped: counted if it was being collected, then skipped.
-    fn discard(&mut self, i: usize, group: MidiGroup, h: &MixedDataHeader, count: bool) {
+    fn discard(&mut self, i: usize, group: MidiGroup, h: &Header, count: bool) {
         if count {
             self.pool.count_drop();
         }
@@ -316,7 +316,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         }
     }
 
-    fn header(&mut self, group: MidiGroup, h: MixedDataHeader) -> Step<MixedDataSet<'_>> {
+    fn header(&mut self, group: MidiGroup, h: Header) -> Step<MixedDataSet<'_>> {
         let first = h.chunk == Some(NonZeroU16::MIN);
         let Some(i) = self.find(group, h.mds_id) else {
             // No open set: only chunk 1 begins one.
@@ -365,7 +365,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
     }
 
     /// A set begins with chunk 1 in free entry `i`.
-    fn begin(&mut self, i: usize, group: MidiGroup, h: &MixedDataHeader) -> Step<MixedDataSet<'_>> {
+    fn begin(&mut self, i: usize, group: MidiGroup, h: &Header) -> Step<MixedDataSet<'_>> {
         let open = Open {
             identity: h.identity,
             chunk: 0,
@@ -382,7 +382,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
         &mut self,
         i: usize,
         group: MidiGroup,
-        h: &MixedDataHeader,
+        h: &Header,
         mut open: Open,
         n: NonZeroU16,
     ) -> Step<MixedDataSet<'_>> {
@@ -473,7 +473,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> MixedDataAssembler<B> {
 
 /// Whether chunk `h` is the set's last: its number equals the chunk count it
 /// declares (section 7.9), or it is numbered zero (section 7.9.1).
-fn ends(h: &MixedDataHeader) -> bool {
+fn ends(h: &Header) -> bool {
     match (h.chunk, h.chunks) {
         (None, _) => true,
         (Some(n), Some(total)) => n == total,

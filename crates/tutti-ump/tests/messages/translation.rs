@@ -5,7 +5,7 @@
 
 use tutti_ump::OtherAttribute;
 use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
-use tutti_ump::mds::{MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
+use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
 use tutti_ump::midi1::{ExtremeValues, IgnoredInMidi2Error, Midi1Parser, NoMidi1FormError};
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex::{SysEx7Packet, SysEx8Packets, SysEx8StreamId};
@@ -364,7 +364,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
     let set = MixedDataSet {
         group: g,
         mds_id: U4::new(1).unwrap(),
-        identity: MixedDataIdentity {
+        identity: Identity {
             manufacturer: ManufacturerId::NON_COMMERCIAL,
             device: 0xFFFF,
             sub_id_1: 1,
@@ -372,10 +372,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         },
         data: &data,
     };
-    let mixed: Vec<_> = set
-        .packets(MixedDataChunkUmps::new(1).unwrap())
-        .unwrap()
-        .collect();
+    let mixed: Vec<_> = set.packets(ChunkUmps::new(1).unwrap()).unwrap().collect();
     assert!(mixed.len() > 2, "a set of several chunks");
     let utility = [
         Utility::Noop,

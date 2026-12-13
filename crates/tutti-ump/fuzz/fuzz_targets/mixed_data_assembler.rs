@@ -1,9 +1,9 @@
 #![no_main]
-//! Any stream of packets pushed through a `MixedDataAssembler` over a small buffer must not
+//! Any stream of packets pushed through a `Assembler` over a small buffer must not
 //! panic, a set it completes is no longer than `max_data`, and `dropped` never decreases and grows by at most two a packet.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_ump::mds::MixedDataAssembler;
+use tutti_ump::mds::Assembler;
 use tutti_ump::{Step, Ump};
 
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
@@ -11,7 +11,7 @@ fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let max_data = usize::from(max_data);
     // The buffer holds the lanes and a little more, as a constructor needs.
     let lanes = usize::from(lanes % 17);
-    let Ok(mut assembler) = MixedDataAssembler::new(
+    let Ok(mut assembler) = Assembler::new(
         vec![0u8; usize::from(room % 200) + lanes * max_data],
         max_data,
         lanes,

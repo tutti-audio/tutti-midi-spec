@@ -110,7 +110,7 @@
 //! # Assemblers
 //!
 //! A message of several packets is read back by one of five assemblers:
-//! [`sysex::SysEx7Assembler`], [`sysex::SysEx8Assembler`], [`mds::MixedDataAssembler`],
+//! [`sysex::SysEx7Assembler`], [`sysex::SysEx8Assembler`], [`mds::Assembler`],
 //! [`flex::FlexTextAssembler`] and [`stream::StreamTextAssembler`]. They share these rules,
 //! and each adds its own to its documentation:
 //!

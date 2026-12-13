@@ -21,7 +21,7 @@ use crate::flex::{
     FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter, Metronome,
     SharpsFlats,
 };
-use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
+use crate::mds::{ChunkSize, Header, Identity};
 use crate::stream::{
     BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
     FunctionBlockInfo, Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
@@ -237,12 +237,12 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             .ok()?;
             Some(Data128::SysEx8(p))
         }
-        0x8 => Some(Data128::MixedDataHeader(MixedDataHeader {
+        0x8 => Some(Data128::Header(Header {
             mds_id: U4::masked(low),
-            chunk_size: MixedDataChunkSize::new(w[0] as u16)?,
+            chunk_size: ChunkSize::new(w[0] as u16)?,
             chunks: NonZeroU16::new((w[1] >> 16) as u16),
             chunk: NonZeroU16::new(w[1] as u16),
-            identity: MixedDataIdentity {
+            identity: Identity {
                 manufacturer: ManufacturerId::new((w[2] >> 16) as u16)?,
                 device: w[2] as u16,
                 sub_id_1: (w[3] >> 16) as u16,

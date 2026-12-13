@@ -6,7 +6,7 @@
 
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::flex::{ChordType, SharpsFlats};
-use tutti_ump::mds::{MixedDataChunkSize, MixedDataChunkUmps};
+use tutti_ump::mds::{ChunkSize, ChunkUmps};
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::{
     BendCents, CiVersion, ControllerNumber, DeltaClockstamp, ManufacturerId, MidiChannel,
@@ -114,14 +114,14 @@ fn each_bounded_field_holds_its_stated_range() {
     // payload UMPs, the last padded, and a size one byte into a payload UMP's
     // prefix has no data. The 4094 payload UMPs the 16 bits reach.
     check_range_contract(&RangeContract {
-        new: MixedDataChunkSize::new,
-        get: MixedDataChunkSize::get,
+        new: ChunkSize::new,
+        get: ChunkSize::get,
         valid: &[16, 18, 32, 34, 48, u16::MAX],
         invalid: &[0, 15, 17, 33, 16 + 16 * 5 + 1, 16 + 16 * 4094 + 1],
     });
     check_range_contract(&RangeContract {
-        new: MixedDataChunkUmps::new,
-        get: MixedDataChunkUmps::get,
+        new: ChunkUmps::new,
+        get: ChunkUmps::get,
         valid: &[1, 2, 2047, 4093, 4094],
         invalid: &[0, 4095, 4096, u16::MAX],
     });
@@ -161,13 +161,8 @@ fn serde_refuses_what_new_refuses() {
     assert!(serde_json::from_str::<NoteNumber>("200").is_err());
     assert!(serde_json::from_str::<DeltaClockstamp>("1048576").is_err());
     assert!(serde_json::from_str::<U4>("16").is_err());
-    assert!(serde_json::from_str::<MixedDataChunkSize>("33").is_err());
-    assert_eq!(
-        serde_json::from_str::<MixedDataChunkSize>("34")
-            .unwrap()
-            .get(),
-        34
-    );
+    assert!(serde_json::from_str::<ChunkSize>("33").is_err());
+    assert_eq!(serde_json::from_str::<ChunkSize>("34").unwrap().get(), 34);
     assert!(serde_json::from_str::<ManufacturerId>("128").is_err());
     assert_eq!(
         serde_json::from_str::<ManufacturerId>("41225")

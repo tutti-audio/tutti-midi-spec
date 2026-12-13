@@ -6,7 +6,7 @@ use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 use tutti_ump::flex::{ChordType, FlexTempo, ReservedAccents, SharpsFlats};
-use tutti_ump::mds::MixedDataChunkUmps;
+use tutti_ump::mds::ChunkUmps;
 use tutti_ump::stream::{FunctionBlockCount, FunctionBlockId, GroupSpan};
 use tutti_ump::sysex::{SysEx7Packet, SysEx8Packet, SysEx8StreamCount, SysEx8StreamId};
 use tutti_ump::{
@@ -274,12 +274,9 @@ fn a_packet_is_its_four_words_and_a_chunk_count_its_bare_number() {
     assert_eq!(serde_json::from_str::<Ump>(&text).unwrap(), packet);
     assert!(serde_json::from_str::<Ump>("[1,2,3]").is_err());
 
-    let chunk = MixedDataChunkUmps::new(4094).unwrap();
+    let chunk = ChunkUmps::new(4094).unwrap();
     assert_eq!(serde_json::to_string(&chunk).unwrap(), "4094");
-    assert_eq!(
-        serde_json::from_str::<MixedDataChunkUmps>("4094").unwrap(),
-        chunk
-    );
-    assert!(serde_json::from_str::<MixedDataChunkUmps>("0").is_err());
-    assert!(serde_json::from_str::<MixedDataChunkUmps>("4095").is_err());
+    assert_eq!(serde_json::from_str::<ChunkUmps>("4094").unwrap(), chunk);
+    assert!(serde_json::from_str::<ChunkUmps>("0").is_err());
+    assert!(serde_json::from_str::<ChunkUmps>("4095").is_err());
 }

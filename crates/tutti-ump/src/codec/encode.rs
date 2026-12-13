@@ -141,7 +141,7 @@ fn data128(g: MidiGroup, d: Data128) -> [u32; 4] {
             0,
             0,
         ],
-        Data128::MixedDataHeader(m) => [
+        Data128::Header(m) => [
             h | (0x8 << 20) | (u32::from(m.mds_id.get()) << 16) | u32::from(m.chunk_size.get()),
             (u32::from(m.chunks.map_or(0, NonZeroU16::get)) << 16)
                 | u32::from(m.chunk.map_or(0, NonZeroU16::get)),

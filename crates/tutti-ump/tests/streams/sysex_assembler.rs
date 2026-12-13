@@ -368,7 +368,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
 fn a_lane_count_the_buffer_cannot_hold_is_refused() {
     use tutti_ump::LaneCountError::{TooLittleRoom, TooMany};
     use tutti_ump::flex::FlexTextAssembler;
-    use tutti_ump::mds::MixedDataAssembler;
+    use tutti_ump::mds::Assembler;
     use tutti_ump::sysex::SysEx8Assembler;
 
     let short = |have, need| Some(TooLittleRoom { have, need });
@@ -380,10 +380,7 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
         SysEx8Assembler::new(vec![0u8; 99], 50, 2).err(),
         short(99, 100)
     );
-    assert_eq!(
-        MixedDataAssembler::new(vec![0u8; 99], 50, 2).err(),
-        short(99, 100)
-    );
+    assert_eq!(Assembler::new(vec![0u8; 99], 50, 2).err(), short(99, 100));
     assert_eq!(
         FlexTextAssembler::<_, 50>::new(vec![0u8; 99], 2).err(),
         short(99, 100)
@@ -392,10 +389,7 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
     assert_eq!(SysEx7Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
     assert_eq!(SysEx7Assembler::boxed(100, 17).err(), many);
     assert_eq!(SysEx8Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
-    assert_eq!(
-        MixedDataAssembler::new(vec![0u8; 1700], 100, 17).err(),
-        many
-    );
+    assert_eq!(Assembler::new(vec![0u8; 1700], 100, 17).err(), many);
     assert_eq!(
         FlexTextAssembler::<_, 100>::new(vec![0u8; 1700], 17).err(),
         many

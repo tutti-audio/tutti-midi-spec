@@ -11,7 +11,7 @@ use tutti_ump::flex::{
     ChordType, Flex, FlexAddress, FlexTempo, FlexTextKind, FlexTimeSignature, KeySignature, Letter,
     Metronome, SharpsFlats,
 };
-use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
+use tutti_ump::mds::{ChunkSize, Header, Identity};
 use tutti_ump::stream::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
@@ -273,12 +273,12 @@ fn mixed_data_set() {
         [0x5485_0020, 0x0002_0001, 0x8213_FFFF, 0x0102_0304],
         Message::Data128(
             g(4),
-            Data128::MixedDataHeader(MixedDataHeader {
+            Data128::Header(Header {
                 mds_id: U4::new(5).unwrap(),
-                chunk_size: MixedDataChunkSize::new(0x20).unwrap(),
+                chunk_size: ChunkSize::new(0x20).unwrap(),
                 chunks: NonZeroU16::new(2),
                 chunk: NonZeroU16::new(1),
-                identity: MixedDataIdentity {
+                identity: Identity {
                     manufacturer: ManufacturerId::new(0x8213).unwrap(),
                     device: 0xFFFF,
                     sub_id_1: 0x0102,

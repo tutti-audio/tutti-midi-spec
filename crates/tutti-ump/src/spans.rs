@@ -6,7 +6,7 @@
 //! [`messages`] splits a batch there, with the framing rules the assemblers
 //! ([`SysEx7Assembler`](crate::sysex::SysEx7Assembler),
 //! [`SysEx8Assembler`](crate::sysex::SysEx8Assembler),
-//! [`MixedDataAssembler`](crate::mds::MixedDataAssembler),
+//! [`Assembler`](crate::mds::Assembler),
 //! [`FlexTextAssembler`](crate::flex::FlexTextAssembler) and
 //! [`StreamTextAssembler`](crate::stream::StreamTextAssembler)) read a stream by, without
 //! assembling a message.
@@ -71,7 +71,7 @@ fn part(ump: Ump) -> Part {
         Ok(Message::Data128(group, Data128::SysEx8Abort { stream_id })) => {
             Part::Closes(Run::SysEx8(group, stream_id))
         }
-        Ok(Message::Data128(_, Data128::MixedDataHeader(header))) => {
+        Ok(Message::Data128(_, Data128::Header(header))) => {
             Part::Chunk(usize::from(header.chunk_size.payload_umps()))
         }
         Ok(Message::FlexData(

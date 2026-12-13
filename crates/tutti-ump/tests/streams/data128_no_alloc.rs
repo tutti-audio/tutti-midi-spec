@@ -1,8 +1,8 @@
-//! `SysEx8Assembler`, `MixedDataAssembler` and their packet writers allocate
+//! `SysEx8Assembler`, `Assembler` and their packet writers allocate
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::mds::{MixedDataAssembler, MixedDataChunkUmps, MixedDataIdentity, MixedDataSet};
+use tutti_ump::mds::{Assembler, ChunkUmps, Identity, MixedDataSet};
 use tutti_ump::sysex::{SysEx8Assembler, SysEx8Packets, SysEx8StreamId};
 use tutti_ump::{ManufacturerId, MidiGroup, Step, U4};
 
@@ -24,13 +24,13 @@ fn sysex8_split_and_assemble_allocate_nothing() {
 #[test]
 fn mixed_data_split_and_assemble_allocate_nothing() {
     let data = [0xAB; 100];
-    let mut assembler = MixedDataAssembler::new(vec![0; 128], 128, 1).unwrap();
+    let mut assembler = Assembler::new(vec![0; 128], 128, 1).unwrap();
     let mut done = 0;
     assert_no_alloc(|| {
         let set = MixedDataSet {
             group: MidiGroup::new(0).unwrap(),
             mds_id: U4::new(1).unwrap(),
-            identity: MixedDataIdentity {
+            identity: Identity {
                 manufacturer: ManufacturerId::NON_COMMERCIAL,
                 device: 0,
                 sub_id_1: 0,
@@ -38,7 +38,7 @@ fn mixed_data_split_and_assemble_allocate_nothing() {
             },
             data: &data,
         };
-        for ump in set.packets(MixedDataChunkUmps::new(2).unwrap()).unwrap() {
+        for ump in set.packets(ChunkUmps::new(2).unwrap()).unwrap() {
             if let Step::Complete(s) = assembler.push(ump) {
                 done += s.data.len();
             }

@@ -1,7 +1,7 @@
 //! The 128-bit data messages (M2-104 sections 7.8 and 7.9).
 
 use crate::U4;
-use crate::mds::MixedDataHeader;
+use crate::mds::Header;
 use crate::sysex::{SysEx8Packet, SysEx8StreamId};
 
 /// Message type `0x5` (M2-104 §7.8 and §7.9).
@@ -21,7 +21,7 @@ pub enum Data128 {
         stream_id: SysEx8StreamId,
     },
     /// A Mixed Data Set chunk header.
-    MixedDataHeader(MixedDataHeader),
+    Header(Header),
     /// A Mixed Data Set payload packet: 14 bytes, zero-padded.
     MixedDataPayload {
         /// The set this belongs to.

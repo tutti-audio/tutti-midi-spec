@@ -4,7 +4,7 @@
 use core::num::NonZeroU16;
 
 use tutti_ump::flex::{Flex, FlexAddress, FlexTextKind};
-use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
+use tutti_ump::mds::{ChunkSize, Header, Identity};
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex::SysEx7Packet;
 use tutti_ump::{
@@ -227,12 +227,12 @@ fn a_flex_text_is_one_message_from_start_to_end() {
 fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
     let header = Ump::from(Message::Data128(
         G,
-        Data128::MixedDataHeader(MixedDataHeader {
+        Data128::Header(Header {
             mds_id: U4::new(3).unwrap(),
-            chunk_size: MixedDataChunkSize::from_data_len(30).unwrap(),
+            chunk_size: ChunkSize::from_data_len(30).unwrap(),
             chunks: NonZeroU16::new(1),
             chunk: NonZeroU16::new(1),
-            identity: MixedDataIdentity {
+            identity: Identity {
                 manufacturer: ManufacturerId::new(0x41).unwrap(),
                 device: 0,
                 sub_id_1: 0,
