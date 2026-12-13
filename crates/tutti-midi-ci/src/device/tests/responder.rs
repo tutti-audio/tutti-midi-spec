@@ -1,4 +1,5 @@
 use super::*;
+use crate::profile_configuration;
 
 #[test]
 fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
@@ -12,7 +13,12 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     )])
     .unwrap();
     let added = collected(|out| device.offer_profiles(&offer, out));
-    let [CiMessage::ProfileAdded { header, profile }] = sent(&added)[..] else {
+    let [
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
+            profile_configuration::ProfileAdded { header, profile },
+        )),
+    ] = sent(&added)[..]
+    else {
         panic!("an Added Report, got {added:?}");
     };
     assert_eq!((header.device_id, *profile), (channel, piano()));
@@ -22,9 +28,13 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
         CiDeviceId::FunctionBlock,
         PEER,
         OURS,
-        |header, destination| CiMessage::ProfileInquiry {
-            header,
-            destination,
+        |header, destination| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+                profile_configuration::ProfileInquiry {
+                    header,
+                    destination,
+                },
+            ))
         },
     );
     let replies = collected(|out| device.on_message(&inquiry, now, out));
@@ -35,18 +45,24 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     );
 
     let set = on(channel, PEER, OURS, |header, destination| {
-        CiMessage::SetProfileOn {
-            source: header.source,
-            destination,
-            format: ProfileFormat::current(target_at(channel, 1)),
-            profile: piano(),
-        }
+        CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            profile_configuration::SetProfileOn {
+                source: header.source,
+                destination,
+                format: ProfileFormat::current(target_at(channel, 1)),
+                profile: piano(),
+            },
+        ))
     });
     let actions = collected(|out| device.on_message(&set, now, out));
     assert!(matches!(
         actions[..],
         [
-            CiAction::Send(CiMessage::ProfileEnabled { .. }),
+            CiAction::Send(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileEnabled(
+                    profile_configuration::ProfileEnabled { .. }
+                )
+            )),
             CiAction::ProfileSwitched {
                 state: ProfileState::Enabled,
                 ..

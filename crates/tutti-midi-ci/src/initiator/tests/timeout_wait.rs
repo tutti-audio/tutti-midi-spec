@@ -1,4 +1,5 @@
 use super::*;
+use crate::management;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
 // the time left (M2-103 §12.2.1).
@@ -68,24 +69,28 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
             100,
             profile(1).to_bytes(),
         ),
-        Decoded::Message(CiMessage::Ack {
-            header: header_from(OTHER, CiDeviceId::Group),
-            destination: Muid::new(OURS).unwrap(),
-            ack: StatusMessage::new(
-                U7::new(0x22).unwrap(),
-                AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
-            )
-            .details(StatusDetails::profile(profile(1))),
-        }),
-        Decoded::Message(CiMessage::Ack {
-            header: header_from(PEER, CiDeviceId::Group),
-            destination: Muid::new(OTHER).unwrap(),
-            ack: StatusMessage::new(
-                U7::new(0x22).unwrap(),
-                AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
-            )
-            .details(StatusDetails::profile(profile(1))),
-        }),
+        Decoded::Message(CiMessage::Management(management::Message::Ack(
+            management::Ack {
+                header: header_from(OTHER, CiDeviceId::Group),
+                destination: Muid::new(OURS).unwrap(),
+                ack: StatusMessage::new(
+                    U7::new(0x22).unwrap(),
+                    AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
+                )
+                .details(StatusDetails::profile(profile(1))),
+            },
+        ))),
+        Decoded::Message(CiMessage::Management(management::Message::Ack(
+            management::Ack {
+                header: header_from(PEER, CiDeviceId::Group),
+                destination: Muid::new(OTHER).unwrap(),
+                ack: StatusMessage::new(
+                    U7::new(0x22).unwrap(),
+                    AckStatus::TimeoutWait(TimeoutWait::new(100).unwrap()),
+                )
+                .details(StatusDetails::profile(profile(1))),
+            },
+        ))),
     ] {
         assert!(collected(|out| i.on_message(&ack, now, out)).is_empty());
         assert_eq!(i.deadline(), before);
@@ -138,12 +143,14 @@ fn a_success_ack_does_not_end_a_set() {
     collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let ack = Decoded::Message(CiMessage::Ack {
-        header: header_from(PEER, CiDeviceId::Group),
-        destination: Muid::new(OURS).unwrap(),
-        ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
-            .details(StatusDetails::profile(profile(1))),
-    });
+    let ack = Decoded::Message(CiMessage::Management(management::Message::Ack(
+        management::Ack {
+            header: header_from(PEER, CiDeviceId::Group),
+            destination: Muid::new(OURS).unwrap(),
+            ack: StatusMessage::new(U7::new(0x22).unwrap(), AckStatus::Ack)
+                .details(StatusDetails::profile(profile(1))),
+        },
+    )));
     assert!(collected(|out| i.on_message(&ack, now, out)).is_empty());
     assert_eq!(i.deadline(), Some(now + PEER_REPLY_TIMEOUT));
 }

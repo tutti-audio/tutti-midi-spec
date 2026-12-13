@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::management;
 
 // M2-103 §3.2 step 2, M2-101 §8.5: Property Exchange Capabilities is asked
 // before anything else, and Table 30 is its message.
@@ -97,11 +98,13 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
         &mut Vec::new(),
     );
     let nak = StatusMessage::new(U7::new(0x30).unwrap(), NakStatus::MessageNotSupported);
-    let refusal = Decoded::Message(CiMessage::Nak {
-        header: CiHeader::new(Muid::new(PEER).unwrap()),
-        destination: Muid::new(OURS).unwrap(),
-        nak: nak.clone(),
-    });
+    let refusal = Decoded::Message(CiMessage::Management(management::Message::Nak(
+        management::Nak {
+            header: CiHeader::new(Muid::new(PEER).unwrap()),
+            destination: Muid::new(OURS).unwrap(),
+            nak: nak.clone(),
+        },
+    )));
     assert_eq!(
         collected(|out| i.on_message(&refusal, now, out)),
         [PeAction::CapabilitiesFailed(

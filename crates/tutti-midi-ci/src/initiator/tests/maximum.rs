@@ -1,4 +1,5 @@
 use super::*;
+use crate::profile_configuration;
 
 /// An Initiator that lists `profile(1)` disabled on Channel 2 and has asked for its
 /// Number of MIDI Channels; the answer, if any, is the test's.
@@ -21,17 +22,21 @@ fn asked_for_the_maximum() -> (ProfileInitiator, Instant) {
 }
 
 fn maximum_is(max: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileDetailsReply {
-        header: from_peer(channel(2)),
-        destination: Muid::new(OURS).unwrap(),
-        profile: profile(1),
-        target: InquiryTarget::NUMBER_OF_CHANNELS,
-        data: ChannelsDetail {
-            in_use: ProfileChannels::new(0).unwrap(),
-            max: ProfileChannels::new(max).unwrap(),
-        }
-        .to_data(),
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileDetailsReply(
+            profile_configuration::ProfileDetailsReply {
+                header: from_peer(channel(2)),
+                destination: Muid::new(OURS).unwrap(),
+                profile: profile(1),
+                target: InquiryTarget::NUMBER_OF_CHANNELS,
+                data: ChannelsDetail {
+                    in_use: ProfileChannels::new(0).unwrap(),
+                    max: ProfileChannels::new(max).unwrap(),
+                }
+                .to_data(),
+            },
+        ),
+    ))
 }
 
 /// Spec: m2-102/2.5.1#3, m2-120/3.1#1, m2-120/a.3#1
@@ -96,12 +101,16 @@ fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
         actions
             .iter()
             .filter_map(|action| match action {
-                ProfileAction::Send(CiMessage::ProfileDetailsInquiry {
-                    header,
-                    profile,
-                    target,
-                    ..
-                }) => {
+                ProfileAction::Send(CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDetailsInquiry(
+                        profile_configuration::ProfileDetailsInquiry {
+                            header,
+                            profile,
+                            target,
+                            ..
+                        },
+                    ),
+                )) => {
                     assert_eq!(*target, InquiryTarget::NUMBER_OF_CHANNELS);
                     Some((header.device_id, *profile))
                 }

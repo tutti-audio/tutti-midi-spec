@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::{management, property_exchange};
 
 pub(crate) fn paginating_list() -> PeResourceList {
     PeResourceList::new().with(
@@ -56,10 +57,10 @@ pub(crate) fn sent_gets(script: &Script) -> usize {
         .filter(|m| {
             matches!(
                 m,
-                CiMessage::PropertyExchange {
+                CiMessage::PropertyExchange(property_exchange::Message {
                     message: PeCiMessage::Chunk { kind, .. },
                     ..
-                } if *kind == PeMessageKind::GET_INQUIRY
+                }) if *kind == PeMessageKind::GET_INQUIRY
             )
         })
         .count()
@@ -71,11 +72,11 @@ pub(crate) fn from_initiator(message: CiMessage) -> Decoded {
 
 /// A message from the Initiator to the Responder.
 pub(crate) fn pe_message(message: PeCiMessage) -> Decoded {
-    from_initiator(CiMessage::PropertyExchange {
+    from_initiator(CiMessage::PropertyExchange(property_exchange::Message {
         header: CiHeader::new(Muid::new(OURS).unwrap()),
         destination: Muid::new(PEER).unwrap(),
         message,
-    })
+    }))
 }
 
 /// An inquiry from the Initiator, all its chunks, and what the Responder did.
@@ -111,10 +112,10 @@ pub(crate) fn chunks_of(actions: &[ResponderAction]) -> Vec<(PeMessageKind, PeCh
     actions
         .iter()
         .filter_map(|a| match a {
-            ResponderAction::Send(CiMessage::PropertyExchange {
+            ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            }) => Some((*kind, chunk.clone())),
+            })) => Some((*kind, chunk.clone())),
             _ => None,
         })
         .collect()
@@ -285,16 +286,16 @@ pub(crate) fn signal_message(transaction: PeTransaction, signal: PeSignal) -> De
     let header = CiHeader::new(Muid::new(OURS).unwrap());
     let destination = Muid::new(PEER).unwrap();
     from_initiator(match signal.answer(transaction) {
-        PeAnswer::Ack(ack) => CiMessage::Ack {
+        PeAnswer::Ack(ack) => CiMessage::Management(management::Message::Ack(management::Ack {
             header,
             destination,
             ack,
-        },
-        PeAnswer::Nak(nak) => CiMessage::Nak {
+        })),
+        PeAnswer::Nak(nak) => CiMessage::Management(management::Message::Nak(management::Nak {
             header,
             destination,
             nak,
-        },
+        })),
     })
 }
 

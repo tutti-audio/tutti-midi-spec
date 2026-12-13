@@ -1,4 +1,5 @@
 use super::*;
+use crate::management;
 
 /// Spec: m2-101/4.1#1, m2-101/5.5#1, m2-101/5.5.4#3
 #[test]
@@ -7,11 +8,11 @@ fn a_new_device_sends_a_discovery_from_its_muid_to_everyone_on_output_path_0() {
     let (device, actions, now) = device([OURS]);
     assert_eq!(device.muid(), Muid::new(OURS).unwrap());
     let [
-        CiMessage::Discovery {
+        CiMessage::Management(management::Message::Discovery(management::Discovery {
             device_id,
             source,
             data,
-        },
+        })),
     ] = sent(&actions)[..]
     else {
         panic!("one Discovery, got {actions:?}");
@@ -71,7 +72,13 @@ fn two_replies_with_one_muid_in_a_round_are_a_collision_invalidated_and_dropped(
     let (mut device, _, now) = device([OURS]);
     collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
     let actions = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
-    let [CiMessage::InvalidateMuid { header, target }] = sent(&actions)[..] else {
+    let [
+        CiMessage::Management(management::Message::InvalidateMuid(management::InvalidateMuid {
+            header,
+            target,
+        })),
+    ] = sent(&actions)[..]
+    else {
         panic!("an Invalidate MUID, got {actions:?}");
     };
     assert_eq!(
@@ -93,12 +100,12 @@ fn a_discovery_is_answered_to_its_sender_echoing_the_output_path_with_no_functio
     let (mut device, _, now) = device([OURS]);
     let actions = collected(|out| device.on_message(&discovery(PEER, 9), now, out));
     let [
-        CiMessage::DiscoveryReply {
+        CiMessage::Management(management::Message::DiscoveryReply(management::DiscoveryReply {
             source,
             destination,
             data,
             ..
-        },
+        })),
     ] = sent(&actions)[..]
     else {
         panic!("a reply, got {actions:?}");
@@ -132,8 +139,13 @@ fn a_discovery_with_our_muid_is_answered_by_option_b() {
     );
     let sent = sent(&actions);
     let [
-        CiMessage::InvalidateMuid { header, target },
-        CiMessage::Discovery { source, .. },
+        CiMessage::Management(management::Message::InvalidateMuid(management::InvalidateMuid {
+            header,
+            target,
+        })),
+        CiMessage::Management(management::Message::Discovery(management::Discovery {
+            source, ..
+        })),
     ] = sent[..]
     else {
         panic!("an Invalidate then a Discovery, got {actions:?}");
@@ -142,9 +154,12 @@ fn a_discovery_with_our_muid_is_answered_by_option_b() {
     assert_eq!(header.source, Muid::new(0x0500_0005).unwrap());
     assert_eq!(*source, Muid::new(0x0500_0005).unwrap());
     assert!(
-        !sent
-            .iter()
-            .any(|m| matches!(m, CiMessage::DiscoveryReply { .. })),
+        !sent.iter().any(|m| matches!(
+            m,
+            CiMessage::Management(management::Message::DiscoveryReply(
+                management::DiscoveryReply { .. }
+            ))
+        )),
         "Option A's reply is not sent"
     );
     assert_eq!(device.deadline(), Some(later + DISCOVERY_WINDOW));
@@ -177,7 +192,9 @@ fn an_invalidate_of_our_muid_ends_everything_changes_it_and_discovers_again_with
     assert!(actions.contains(&CiAction::Lost(Muid::new(PEER).unwrap())));
     let sent = sent(&actions);
     assert_eq!(sent.len(), 1, "only the new Discovery: {actions:?}");
-    assert!(matches!(sent[0], CiMessage::Discovery { source, .. } if *source == device.muid()));
+    assert!(
+        matches!(sent[0], CiMessage::Management(management::Message::Discovery(management::Discovery { source, .. })) if *source == device.muid())
+    );
     assert_eq!(device.peers().count(), 0);
 }
 

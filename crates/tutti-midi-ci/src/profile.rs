@@ -406,14 +406,14 @@ impl InquiryTarget {
 /// refuses a larger one. A receiver reads the message whatever its size, as a
 /// sender's mistake is not a reason to drop data.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ProfileSpecific {
+pub struct ProfileSpecificData {
     header: CiHeader,
     destination: Destination,
     profile: ProfileId,
     data: SevenBitData<U28>,
 }
 
-impl ProfileSpecific {
+impl ProfileSpecificData {
     /// The most bytes of data a message to the Broadcast MUID carries: 512 less
     /// the 24 that are not data (`F0`, the 13-byte preamble, the Profile Id, the
     /// 4-byte length and `F7`).
@@ -702,7 +702,7 @@ impl ProfileFormat {
 /// A Set Profile On that names no peer (M2-116 section 6.2): its Source and
 /// Destination MUIDs are both Broadcast, as a Clip File's header carries it.
 ///
-/// [`CiMessage::SetProfileOn`](super::CiMessage::SetProfileOn) is the message on a link, between two MUIDs;
+/// [`profile_configuration::SetProfileOn`](crate::profile_configuration::SetProfileOn) is the message on a link, between two MUIDs;
 /// this is the same message at rest. The [`ProfileTarget`] holds the Device ID
 /// and the Number of Channels Requested together as §7.8's note asks: a Group
 /// or Function Block address asks for 0 Channels, so only a Channel carries a

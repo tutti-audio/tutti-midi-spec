@@ -1,3 +1,4 @@
+use crate::{management, process_inquiry};
 use tutti_midi_testing::payload;
 use tutti_midi1::MidiChannel;
 use tutti_units::OutOfRange;
@@ -145,11 +146,13 @@ fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
 /// Spec: m2-101/9.2#1
 #[test]
 fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
-    let message = CiMessage::ProcessCapabilitiesInquiry {
-        source: Muid::new(SRC).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(DST).unwrap(),
-    };
+    let message = CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+        process_inquiry::CapabilitiesInquiry {
+            source: Muid::new(SRC).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(DST).unwrap(),
+        },
+    ));
     let mut want = preamble(0x7F, 0x40, to_dst());
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
@@ -164,12 +167,14 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
 
 #[test]
 fn the_capabilities_reply_is_table_41_with_the_features_byte() {
-    let message = CiMessage::ProcessCapabilitiesReply {
-        source: Muid::new(SRC).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(DST).unwrap(),
-        features: ProcessFeatures::MIDI_MESSAGE_REPORT,
-    };
+    let message = CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+        process_inquiry::CapabilitiesReply {
+            source: Muid::new(SRC).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(DST).unwrap(),
+            features: ProcessFeatures::MIDI_MESSAGE_REPORT,
+        },
+    ));
     let mut want = preamble(0x7F, 0x41, to_dst());
     want.push(0x01);
     assert_eq!(message.encode().to_vec(), want);
@@ -179,7 +184,10 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     *want.last_mut().unwrap() = 0x7F;
     assert_eq!(decoded(payload(&want)), message);
     *want.last_mut().unwrap() = 0x00;
-    let CiMessage::ProcessCapabilitiesReply { features, .. } = decoded(payload(&want)) else {
+    let CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+        process_inquiry::CapabilitiesReply { features, .. },
+    )) = decoded(payload(&want))
+    else {
         panic!()
     };
     assert!(features.is_empty());
@@ -191,13 +199,15 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
 }
 
 fn inquiry(control: DataControl, scope: ReportScope) -> CiMessage {
-    CiMessage::MessageReportInquiry {
-        source: Muid::new(SRC).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(DST).unwrap(),
-        control,
-        scope,
-    }
+    CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+        process_inquiry::MessageReportInquiry {
+            source: Muid::new(SRC).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(DST).unwrap(),
+            control,
+            scope,
+        },
+    ))
 }
 
 #[test]
@@ -254,7 +264,9 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
         want[13] = control;
         let got = unread(payload(&want));
         assert_eq!(got.reason, UnreadReason::Malformed, "{control:#x}");
-        let Some(CiMessage::Nak { nak, .. }) = got.nak(Muid::new(9).unwrap()) else {
+        let Some(CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))) =
+            got.nak(Muid::new(9).unwrap())
+        else {
             panic!("a NAK");
         };
         assert_eq!(nak.status, NakStatus::Malformed);
@@ -277,7 +289,10 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     let mut asked = want.clone();
     asked[15] = 0x7F;
     asked[16] = 0x7F;
-    let CiMessage::MessageReportInquiry { scope, .. } = decoded(payload(&asked)) else {
+    let CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+        process_inquiry::MessageReportInquiry { scope, .. },
+    )) = decoded(payload(&asked))
+    else {
         panic!()
     };
     assert_eq!(scope.controllers(), ChannelControllers::all());
@@ -290,12 +305,14 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
         controllers: ChannelControllers::CONTROL_CHANGE | ChannelControllers::REGISTERED_CONTROLLER,
         notes: NoteData::empty(),
     };
-    let message = CiMessage::MessageReportReply {
-        source: Muid::new(SRC).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(DST).unwrap(),
-        scope,
-    };
+    let message = CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+        process_inquiry::MessageReportReply {
+            source: Muid::new(SRC).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(DST).unwrap(),
+            scope,
+        },
+    ));
     let mut want = preamble(0x7E, 0x43, to_dst());
     want.extend([0x00, 0x00, 0b110, 0x00]);
     assert_eq!(message.encode().to_vec(), want);
@@ -312,10 +329,12 @@ fn the_end_of_message_report_is_table_46_with_no_body() {
         (CiDeviceId::Group, 0x7E),
         (CiDeviceId::FunctionBlock, 0x7F),
     ] {
-        let message = CiMessage::MessageReportEnd {
-            header: header_on(address),
-            destination: Muid::new(DST).unwrap(),
-        };
+        let message = CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            process_inquiry::MessageReportEnd {
+                header: header_on(address),
+                destination: Muid::new(DST).unwrap(),
+            },
+        ));
         let want = preamble(id, 0x44, to_dst());
         assert_eq!(message.encode().to_vec(), want);
         assert_eq!(decoded(payload(&want)), message);

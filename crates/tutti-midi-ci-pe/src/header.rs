@@ -364,7 +364,7 @@ pub enum PeHeaderError {
 }
 
 /// A header that does not fit the message that carries it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the header is {len} bytes and at most {limit} fit")]
 pub struct PeHeaderSizeError {
     /// Its length.

@@ -1,4 +1,5 @@
 use super::*;
+use crate::{management, process_inquiry};
 
 /// A device that declares Process Inquiry.
 fn process_device() -> (CiDevice<impl FnMut() -> u32>, Instant) {
@@ -16,13 +17,15 @@ fn process_device() -> (CiDevice<impl FnMut() -> u32>, Instant) {
 
 fn report_inquiry(scope: ReportScope, control: DataControl, destination: u32) -> Decoded {
     on(scope.address(), PEER, destination, |header, destination| {
-        CiMessage::MessageReportInquiry {
-            source: header.source,
-            ci_version: header.ci_version,
-            destination,
-            control,
-            scope,
-        }
+        CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+            process_inquiry::MessageReportInquiry {
+                source: header.source,
+                ci_version: header.ci_version,
+                destination,
+                control,
+                scope,
+            },
+        ))
     })
 }
 
@@ -35,19 +38,25 @@ fn a_device_declaring_process_inquiry_reports_midi_message_report_supported() {
         CiDeviceId::FunctionBlock,
         PEER,
         OURS,
-        |header, destination| CiMessage::ProcessCapabilitiesInquiry {
-            source: header.source,
-            ci_version: header.ci_version,
-            destination,
+        |header, destination| {
+            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                process_inquiry::CapabilitiesInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                },
+            ))
         },
     );
     let actions = collected(|out| device.on_message(&inquiry, now, out));
     let [
-        reply @ CiMessage::ProcessCapabilitiesReply {
-            destination,
-            features,
-            ..
-        },
+        reply @ CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+            process_inquiry::CapabilitiesReply {
+                destination,
+                features,
+                ..
+            },
+        )),
     ] = sent(&actions)[..]
     else {
         panic!("one Reply, got {actions:?}");
@@ -111,10 +120,14 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
         CiDeviceId::FunctionBlock,
         PEER,
         OURS,
-        |header, destination| CiMessage::ProcessCapabilitiesInquiry {
-            source: header.source,
-            ci_version: header.ci_version,
-            destination,
+        |header, destination| {
+            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                process_inquiry::CapabilitiesInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                },
+            ))
         },
     );
     let report = report_inquiry(
@@ -128,9 +141,11 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
     ] {
         let actions = collected(|out| device.on_message(&inquiry, now, out));
         let [
-            CiMessage::Nak {
-                destination, nak, ..
-            },
+            CiMessage::Management(management::Message::Nak(management::Nak {
+                destination,
+                nak,
+                ..
+            })),
         ] = sent(&actions)[..]
         else {
             panic!("one NAK, got {actions:?}");
@@ -148,18 +163,24 @@ fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
         CiDeviceId::FunctionBlock,
         PEER,
         OURS,
-        |header, destination| CiMessage::ProcessCapabilitiesReply {
-            source: header.source,
-            ci_version: header.ci_version,
-            destination,
-            features: ProcessFeatures::MIDI_MESSAGE_REPORT,
+        |header, destination| {
+            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+                process_inquiry::CapabilitiesReply {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                    features: ProcessFeatures::MIDI_MESSAGE_REPORT,
+                },
+            ))
         },
     );
     let end = on(CiDeviceId::Group, PEER, OURS, |header, destination| {
-        CiMessage::MessageReportEnd {
-            header,
-            destination,
-        }
+        CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+            process_inquiry::MessageReportEnd {
+                header,
+                destination,
+            },
+        ))
     });
     assert!(collected(|out| device.on_message(&reply, now, out)).is_empty());
     assert!(collected(|out| device.on_message(&end, now, out)).is_empty());

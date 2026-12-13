@@ -1,5 +1,6 @@
 use super::super::testing::{DST, header};
 use super::super::*;
+use crate::management;
 use crate::{NakStatus, StatusMessage};
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
@@ -21,18 +22,21 @@ fn unescaped(bytes: &[u8]) -> String {
 
 fn nak_of(bytes: &[u8]) -> StatusMessage<NakStatus> {
     match CiMessage::decode(payload(bytes)) {
-        Decoded::Message(CiMessage::Nak { nak, .. }) => nak,
+        Decoded::Message(CiMessage::Management(management::Message::Nak(management::Nak {
+            nak,
+            ..
+        }))) => nak,
         other => panic!("expected a NAK, got {other:?}"),
     }
 }
 
 #[test]
 fn nak_round_trips() {
-    let msg = CiMessage::Nak {
+    let msg = CiMessage::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         nak: StatusMessage::new(SUB_ID2_DISCOVERY, NakStatus::VersionNotSupported),
-    };
+    }));
     assert_eq!(
         CiMessage::decode(payload(&msg.encode())),
         Decoded::Message(msg)
@@ -51,11 +55,11 @@ fn nak_carries_its_version_2_details_and_text() {
         [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
     ))
     .message(text("body one byte short"));
-    let msg = CiMessage::Nak {
+    let msg = CiMessage::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         nak: nak.clone(),
-    };
+    }));
     assert_eq!(nak_of(&msg.encode()), nak);
 
     // The length prefix is two 7-bit LSB-first bytes, so text longer than
@@ -171,11 +175,11 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
         [7, 0, 3, 0, 0].map(|raw| U7::new(raw).unwrap()),
     ))
     .message(text("Accepted Beat"));
-    let msg = CiMessage::Ack {
+    let msg = CiMessage::Management(management::Message::Ack(management::Ack {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         ack: ack.clone(),
-    };
+    }));
     let bytes = msg.encode();
     assert_eq!(bytes[3], 0x7D);
     assert_eq!(&bytes[13..13 + 3], [0x34, 0x10, 25]);
@@ -281,11 +285,11 @@ fn a_text_is_held_to_103_escaped_bytes() {
 fn a_text_round_trips_through_a_nak() {
     for s in ["", "plain", "Pièce ♪ 5\n\\ \u{1F600} \t", "/\\u0041"] {
         let nak = StatusMessage::new(U7::new(1).unwrap(), NakStatus::Nak).message(text(s));
-        let msg = CiMessage::Nak {
+        let msg = CiMessage::Management(management::Message::Nak(management::Nak {
             header: header(),
             destination: Muid::new(DST).unwrap(),
             nak,
-        };
+        }));
         assert_eq!(nak_of(&msg.encode()).message.as_str(), s);
     }
 }

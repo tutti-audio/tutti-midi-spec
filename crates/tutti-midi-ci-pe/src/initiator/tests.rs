@@ -3,6 +3,7 @@
 //! it receives. Each test names the property of the spec it holds.
 
 use std::time::Duration;
+use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
 
 use web_time::Instant;
@@ -46,11 +47,11 @@ fn settings() -> PeSettings {
 }
 
 fn from_peer(message: PeCiMessage) -> Decoded {
-    Decoded::Message(CiMessage::PropertyExchange {
+    Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
         header: CiHeader::new(Muid::new(PEER).unwrap()),
         destination: Muid::new(OURS).unwrap(),
         message,
-    })
+    }))
 }
 
 fn caps_reply(requests: u8) -> Decoded {
@@ -92,10 +93,10 @@ fn chunks(actions: &[PeAction]) -> Vec<(PeMessageKind, PeChunk)> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } => Some((*kind, chunk.clone())),
+            }) => Some((*kind, chunk.clone())),
             _ => None,
         })
         .collect()
@@ -124,7 +125,9 @@ fn naks(actions: &[PeAction]) -> Vec<&StatusMessage<NakStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::Nak { nak, .. } => Some(nak),
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
+                Some(nak)
+            }
             _ => None,
         })
         .collect()
@@ -134,7 +137,9 @@ fn acks(actions: &[PeAction]) -> Vec<&StatusMessage<AckStatus>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
-            CiMessage::Ack { ack, .. } => Some(ack),
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
+                Some(ack)
+            }
             _ => None,
         })
         .collect()
@@ -148,16 +153,16 @@ fn signal_message(transaction: PeTransaction, signal: PeSignal) -> Decoded {
     let header = CiHeader::new(Muid::new(PEER).unwrap());
     let destination = Muid::new(OURS).unwrap();
     Decoded::Message(match signal.answer(transaction) {
-        PeAnswer::Ack(ack) => CiMessage::Ack {
+        PeAnswer::Ack(ack) => CiMessage::Management(management::Message::Ack(management::Ack {
             header,
             destination,
             ack,
-        },
-        PeAnswer::Nak(nak) => CiMessage::Nak {
+        })),
+        PeAnswer::Nak(nak) => CiMessage::Management(management::Message::Nak(management::Nak {
             header,
             destination,
             nak,
-        },
+        })),
     })
 }
 

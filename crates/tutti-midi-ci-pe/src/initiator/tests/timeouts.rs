@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::management;
 
 // M2-103 §12.2: the time between chunks is under 3 seconds, from each chunk.
 /// Spec: m2-103/12.2#2
@@ -81,17 +82,21 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
         },
     );
     collected(|out| i.on_message(&set_wait, now, out));
-    let Decoded::Message(CiMessage::Ack {
-        destination, ack, ..
-    }) = timeout_wait(request, 0x7F)
+    let Decoded::Message(CiMessage::Management(management::Message::Ack(management::Ack {
+        destination,
+        ack,
+        ..
+    }))) = timeout_wait(request, 0x7F)
     else {
         unreachable!()
     };
-    let other = Decoded::Message(CiMessage::Ack {
-        header: CiHeader::new(Muid::new(OTHER).unwrap()),
-        destination,
-        ack,
-    });
+    let other = Decoded::Message(CiMessage::Management(management::Message::Ack(
+        management::Ack {
+            header: CiHeader::new(Muid::new(OTHER).unwrap()),
+            destination,
+            ack,
+        },
+    )));
     collected(|out| i.on_message(&other, now, out));
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
 }

@@ -16,6 +16,7 @@ use crate::*;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6, Table 12: the data comes back in the encoding the Get named, ASCII,
@@ -89,10 +90,10 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         let mut header = None;
         let mut wire = Vec::new();
         for (to_resp, message) in &link.wire[mark..] {
-            if let CiMessage::PropertyExchange {
+            if let CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } = message
+            }) = message
                 && !to_resp
                 && *kind == PeMessageKind::GET_REPLY
             {
@@ -129,10 +130,10 @@ fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::PeReply> 
         .iter()
         .filter(|(destination, _)| *destination != to_initiator)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { chunk, .. },
                 ..
-            } => match PeHeader::try_from(chunk.header()) {
+            }) => match PeHeader::try_from(chunk.header()) {
                 Ok(PeHeader::Reply(r)) => Some(r),
                 _ => None,
             },
@@ -186,10 +187,10 @@ fn a_set_of_binary_data_carries_its_media_type() {
         .iter()
         .filter(|(destination, _)| *destination)
         .filter_map(|(_, m)| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
+            }) if *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
                 Some(header_of(chunk))
             }
             _ => None,

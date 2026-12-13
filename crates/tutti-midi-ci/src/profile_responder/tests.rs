@@ -1,6 +1,7 @@
 use super::super::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use super::super::*;
 use super::{OfferError, ProfileResponder};
+use crate::{management, profile_configuration};
 use tutti_midi_testing::collected;
 use tutti_midi1::MidiChannel;
 
@@ -21,27 +22,33 @@ fn one() -> ProfileOfferEntry {
 }
 
 fn inquiry(address: CiDeviceId) -> CiMessage {
-    CiMessage::ProfileInquiry {
-        header: header_from(PEER, address),
-        destination: own(),
-    }
+    CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+        profile_configuration::ProfileInquiry {
+            header: header_from(PEER, address),
+            destination: own(),
+        },
+    ))
 }
 
 fn set_on(address: CiDeviceId, channels: u16, profile: ProfileId) -> CiMessage {
-    CiMessage::SetProfileOn {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        destination: own(),
-        profile,
-    }
+    CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+        profile_configuration::SetProfileOn {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            destination: own(),
+            profile,
+        },
+    ))
 }
 
 fn set_off(address: CiDeviceId, profile: ProfileId) -> CiMessage {
-    CiMessage::SetProfileOff {
-        header: header_from(PEER, address),
-        destination: own(),
-        profile,
-    }
+    CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+        profile_configuration::SetProfileOff {
+            header: header_from(PEER, address),
+            destination: own(),
+            profile,
+        },
+    ))
 }
 
 fn responder(offer: &ProfileOffer) -> ProfileResponder {
@@ -55,17 +62,21 @@ fn reports(actions: &[CiAction]) -> Vec<(ProfileState, CiDeviceId, ProfileId, Pr
     sent(actions)
         .into_iter()
         .filter_map(|message| match message {
-            CiMessage::ProfileEnabled {
-                format, profile, ..
-            } => Some((
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                profile_configuration::ProfileEnabled {
+                    format, profile, ..
+                },
+            )) => Some((
                 ProfileState::Enabled,
                 format.address(),
                 *profile,
                 format.channels()?,
             )),
-            CiMessage::ProfileDisabled {
-                format, profile, ..
-            } => Some((
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    format, profile, ..
+                },
+            )) => Some((
                 ProfileState::Disabled,
                 format.address(),
                 *profile,
@@ -77,9 +88,11 @@ fn reports(actions: &[CiAction]) -> Vec<(ProfileState, CiDeviceId, ProfileId, Pr
 }
 
 fn lists_of(message: &CiMessage) -> (CiDeviceId, Vec<ProfileId>, Vec<ProfileId>) {
-    let CiMessage::ProfileReply {
-        header, profiles, ..
-    } = message
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply {
+            header, profiles, ..
+        },
+    )) = message
     else {
         panic!("a Reply, got {message:?}");
     };
@@ -197,7 +210,9 @@ fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one()
     let missing = ProfileId::from_bytes([0x7E, 5, 2, 3, 0x7F]).unwrap();
     let actions =
         collected(|out| responder.on_message(own(), &set_on(channel(3), 1, missing), out));
-    let [CiMessage::Nak { nak, .. }] = sent(&actions)[..] else {
+    let [CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))] =
+        sent(&actions)[..]
+    else {
         panic!("a NAK");
     };
     assert_eq!(nak.status, NakStatus::ProfileNotSupported);
@@ -225,7 +240,12 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
             ProfileChannels::new(4).unwrap()
         )]
     );
-    let [CiMessage::ProfileEnabled { source, .. }] = sent(&on)[..] else {
+    let [
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+            profile_configuration::ProfileEnabled { source, .. },
+        )),
+    ] = sent(&on)[..]
+    else {
         panic!("one Report");
     };
     assert_eq!(*source, own());
@@ -324,11 +344,11 @@ fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
     ] {
         let actions = collected(|out| responder.on_message(own(), &message, out));
         let [
-            CiMessage::Nak {
+            CiMessage::Management(management::Message::Nak(management::Nak {
                 header,
                 destination,
                 nak,
-            },
+            })),
         ] = sent(&actions)[..]
         else {
             panic!("a NAK, got {actions:?}");
@@ -338,9 +358,12 @@ fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
         assert_eq!(nak.original_sub_id2.get(), sub);
         assert_eq!(nak.status, NakStatus::ProfileNotSupported);
         let wanted = match &message {
-            CiMessage::SetProfileOn { profile, .. } | CiMessage::SetProfileOff { profile, .. } => {
-                *profile
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                profile_configuration::SetProfileOn { profile, .. },
+            ))
+            | CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                profile_configuration::SetProfileOff { profile, .. },
+            )) => *profile,
             _ => unreachable!(),
         };
         assert_eq!(nak.details.get().map(|b| b.get()), wanted.to_bytes());
@@ -391,14 +414,23 @@ fn details_name_the_channels_in_use_and_the_maximum() {
     )])
     .unwrap();
     let mut responder = responder(&offer);
-    let ask = || CiMessage::ProfileDetailsInquiry {
-        header: header_from(PEER, channel(0)),
-        destination: own(),
-        profile: piano(),
-        target: InquiryTarget::NUMBER_OF_CHANNELS,
+    let ask = || {
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
+            profile_configuration::ProfileDetailsInquiry {
+                header: header_from(PEER, channel(0)),
+                destination: own(),
+                profile: piano(),
+                target: InquiryTarget::NUMBER_OF_CHANNELS,
+            },
+        ))
     };
     let detail = |actions: &[CiAction]| {
-        let [CiMessage::ProfileDetailsReply { data, target, .. }] = sent(actions)[..] else {
+        let [
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+                profile_configuration::ProfileDetailsReply { data, target, .. },
+            )),
+        ] = sent(actions)[..]
+        else {
             panic!("a Details Reply, got {actions:?}");
         };
         assert_eq!(*target, InquiryTarget::NUMBER_OF_CHANNELS);
@@ -415,12 +447,14 @@ fn details_name_the_channels_in_use_and_the_maximum() {
 fn a_message_for_another_device_is_not_answered() {
     let offer = ProfileOffer::try_from(vec![(channel(0), piano(), one())]).unwrap();
     let mut responder = responder(&offer);
-    let to_other = CiMessage::SetProfileOn {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(channel(0), 1)),
-        destination: Muid::new(OTHER).unwrap(),
-        profile: piano(),
-    };
+    let to_other = CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+        profile_configuration::SetProfileOn {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(channel(0), 1)),
+            destination: Muid::new(OTHER).unwrap(),
+            profile: piano(),
+        },
+    ));
     assert!(collected(|out| responder.on_message(own(), &to_other, out)).is_empty());
 }
 
@@ -689,16 +723,22 @@ fn an_inquiry_target_that_is_not_the_number_of_channels_is_nakked() {
         let actions = collected(|out| {
             responder.on_message(
                 own(),
-                &CiMessage::ProfileDetailsInquiry {
-                    header: header_from(PEER, channel(0)),
-                    destination: own(),
-                    profile: piano(),
-                    target,
-                },
+                &CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDetailsInquiry(
+                        profile_configuration::ProfileDetailsInquiry {
+                            header: header_from(PEER, channel(0)),
+                            destination: own(),
+                            profile: piano(),
+                            target,
+                        },
+                    ),
+                ),
                 out,
             )
         });
-        let [CiMessage::Nak { nak, .. }] = sent(&actions)[..] else {
+        let [CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))] =
+            sent(&actions)[..]
+        else {
             panic!("a NAK, got {actions:?}");
         };
         assert_eq!(nak.status, NakStatus::Nak);

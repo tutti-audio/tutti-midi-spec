@@ -23,6 +23,7 @@ use tutti_midi_ci::PeRequestId;
 use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::PeTransaction;
 use tutti_midi_ci::TimeoutWait;
+use tutti_midi_ci::management;
 use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -42,12 +43,12 @@ fn acks_and_naks(actions: &[ResponderAction]) -> Vec<PeSignal> {
     actions
         .iter()
         .filter_map(|a| match a {
-            ResponderAction::Send(CiMessage::Ack { ack, .. }) => {
-                PeSignal::from_ack(ack).map(|(_, s)| s)
-            }
-            ResponderAction::Send(CiMessage::Nak { nak, .. }) => {
-                PeSignal::from_nak(nak).map(|(_, s)| s)
-            }
+            ResponderAction::Send(CiMessage::Management(management::Message::Ack(
+                management::Ack { ack, .. },
+            ))) => PeSignal::from_ack(ack).map(|(_, s)| s),
+            ResponderAction::Send(CiMessage::Management(management::Message::Nak(
+                management::Nak { nak, .. },
+            ))) => PeSignal::from_nak(nak).map(|(_, s)| s),
             _ => None,
         })
         .collect()

@@ -46,15 +46,19 @@ mod handshake;
 mod header;
 mod initiator;
 mod link;
+pub mod management;
 mod message;
 mod payload;
 mod pe;
 mod preamble;
 mod process;
 mod process_initiator;
+pub mod process_inquiry;
 mod profile;
+pub mod profile_configuration;
 mod profile_responder;
 mod profile_rule;
+pub mod property_exchange;
 mod read;
 mod seven_bit;
 mod status;
@@ -90,7 +94,7 @@ pub use process_initiator::{ProcessAction, ProcessError, ProcessInitiator, Repor
 pub use profile::{
     ChannelsDetail, CountedVersion, InquiryTarget, ManufacturerProfile, ProfileChannels,
     ProfileFormat, ProfileId, ProfileList, ProfileListError, ProfileLists, ProfileOnRequest,
-    ProfileSpecific, ProfileState, ProfileTarget, SUB_ID2_PROFILE_ADDED,
+    ProfileSpecificData, ProfileState, ProfileTarget, SUB_ID2_PROFILE_ADDED,
     SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY, SUB_ID2_PROFILE_DISABLED,
     SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_PROFILE_REMOVED,
     SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF,

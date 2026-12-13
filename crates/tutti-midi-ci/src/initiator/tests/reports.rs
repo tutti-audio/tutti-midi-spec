@@ -1,4 +1,5 @@
 use super::*;
+use crate::profile_configuration;
 
 /// Spec: m2-102/2.4#5, m2-102/2.4#6, m2-102/2.4#7, m2-102/2.4#8
 #[test]
@@ -12,10 +13,12 @@ fn the_reports_update_the_table_and_say_what_changed() {
     };
 
     // Added (§7.4): newly supported, disabled.
-    let added = Decoded::Message(CiMessage::ProfileAdded {
-        header: header_from(PEER, channel(1)),
-        profile: p,
-    });
+    let added = Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileAdded(profile_configuration::ProfileAdded {
+            header: header_from(PEER, channel(1)),
+            profile: p,
+        }),
+    ));
     assert_eq!(
         collected(|out| i.on_message(&added, Instant::now(), out)),
         [changed(channel(1), ProfileChange::Added)]
@@ -52,10 +55,12 @@ fn the_reports_update_the_table_and_say_what_changed() {
     assert_eq!(state(&i, channel(1), p), Some(ProfileState::Disabled));
 
     // Removed (§7.5).
-    let removed = Decoded::Message(CiMessage::ProfileRemoved {
-        header: header_from(PEER, channel(1)),
-        profile: p,
-    });
+    let removed = Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileRemoved(profile_configuration::ProfileRemoved {
+            header: header_from(PEER, channel(1)),
+            profile: p,
+        }),
+    ));
     assert_eq!(
         collected(|out| i.on_message(&removed, Instant::now(), out)),
         [changed(channel(1), ProfileChange::Removed)]
@@ -96,11 +101,13 @@ fn a_report_of_a_profile_the_table_lacks_adds_it() {
 #[test]
 fn a_report_from_another_source_is_not_this_peers() {
     let (mut i, _, _) = start();
-    let other = Decoded::Message(CiMessage::ProfileEnabled {
-        source: Muid::new(OTHER).unwrap(),
-        format: ProfileFormat::current(target_at(channel(0), 1)),
-        profile: profile(1),
-    });
+    let other = Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+            source: Muid::new(OTHER).unwrap(),
+            format: ProfileFormat::current(target_at(channel(0), 1)),
+            profile: profile(1),
+        }),
+    ));
     assert!(collected(|out| i.on_message(&other, Instant::now(), out)).is_empty());
     assert!(i.table().is_empty());
 }
@@ -134,13 +141,17 @@ fn a_version_1_peers_report_has_no_channel_count() {
         .unwrap();
     let actions = collected(|out| {
         i.on_message(
-            &Decoded::Message(CiMessage::ProfileEnabled {
-                source: Muid::new(PEER).unwrap(),
-                format: ProfileFormat::Version1 {
-                    address: channel(0),
-                },
-                profile: profile(1),
-            }),
+            &Decoded::Message(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileEnabled(
+                    profile_configuration::ProfileEnabled {
+                        source: Muid::new(PEER).unwrap(),
+                        format: ProfileFormat::Version1 {
+                            address: channel(0),
+                        },
+                        profile: profile(1),
+                    },
+                ),
+            )),
             now,
             out,
         )

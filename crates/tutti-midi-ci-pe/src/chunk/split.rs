@@ -9,7 +9,7 @@ use tutti_midi_ci::{
 use crate::header::{PeHeader, PeHeaderSizeError};
 
 /// A message that cannot be split into chunks.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SplitError {
     /// The header does not fit the Receivable Maximum SysEx Message Size.

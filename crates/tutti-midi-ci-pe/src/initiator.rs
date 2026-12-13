@@ -65,6 +65,7 @@
 //! out.
 
 use std::iter;
+use tutti_midi_ci::{management, property_exchange};
 use web_time::Instant;
 
 use tutti_midi_ci::{
@@ -523,11 +524,13 @@ impl PeInitiator {
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
         self.phase.ask(now, PE_TIMEOUT);
-        out.extend([PeAction::Send(CiMessage::PropertyExchange {
-            header: self.header(),
-            destination: self.link.peer,
-            message: PeCiMessage::CapabilitiesInquiry(self.settings.capabilities),
-        })]);
+        out.extend([PeAction::Send(CiMessage::PropertyExchange(
+            property_exchange::Message {
+                header: self.header(),
+                destination: self.link.peer,
+                message: PeCiMessage::CapabilitiesInquiry(self.settings.capabilities),
+            },
+        ))]);
     }
 
     /// Makes a request. Returns its Request ID, which names it in
@@ -539,7 +542,7 @@ impl PeInitiator {
     /// before the peer's Capabilities are known, [`PeError::TooManyRequests`] when
     /// the peer's count of requests at once are in flight,
     /// [`PeError::UnknownSubscription`] for an End of a Subscription not in the
-    /// table, and [`PeError::Chunk`] and [`PeError::Body`] for a message that
+    /// table, and [`PeError::Split`] and [`PeError::Body`] for a message that
     /// cannot be sent to this peer. A refused request uses no Request ID.
     pub fn start(
         &mut self,
@@ -729,23 +732,25 @@ impl PeInitiator {
             return;
         }
         match message {
-            CiMessage::PropertyExchange { message, .. } => match message {
-                PeCiMessage::CapabilitiesReply(capabilities) => {
-                    self.phase = Handshake::Answered(*capabilities);
-                    out.extend([PeAction::Capabilities(*capabilities)]);
+            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
+                match message {
+                    PeCiMessage::CapabilitiesReply(capabilities) => {
+                        self.phase = Handshake::Answered(*capabilities);
+                        out.extend([PeAction::Capabilities(*capabilities)]);
+                    }
+                    PeCiMessage::Chunk { kind, chunk } => {
+                        self.on_chunk(*kind, chunk.clone(), now, out);
+                    }
+                    PeCiMessage::Notify(chunk) => self.on_notify(chunk, out),
+                    PeCiMessage::CapabilitiesInquiry(_) => {}
                 }
-                PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(*kind, chunk.clone(), now, out);
-                }
-                PeCiMessage::Notify(chunk) => self.on_notify(chunk, out),
-                PeCiMessage::CapabilitiesInquiry(_) => {}
-            },
-            CiMessage::Ack { ack, .. } => {
+            }
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
                     self.on_signal(transaction, signal, now, out);
                 }
             }
-            CiMessage::Nak { nak, .. } => {
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
                     if self.phase.refuse() {
                         out.extend([PeAction::CapabilitiesFailed(
@@ -1188,25 +1193,29 @@ impl PeInitiator {
     }
 
     fn send_chunk(&self, kind: PeMessageKind, chunk: PeChunk) -> PeAction {
-        PeAction::Send(CiMessage::PropertyExchange {
+        PeAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
             header: self.header(),
             destination: self.link.peer,
             message: PeCiMessage::Chunk { kind, chunk },
-        })
+        }))
     }
 
     fn signal_action(&self, transaction: PeTransaction, signal: PeSignal) -> PeAction {
         PeAction::Send(match signal.answer(transaction) {
-            PeAnswer::Ack(ack) => CiMessage::Ack {
-                header: self.header(),
-                destination: self.link.peer,
-                ack,
-            },
-            PeAnswer::Nak(nak) => CiMessage::Nak {
-                header: self.header(),
-                destination: self.link.peer,
-                nak,
-            },
+            PeAnswer::Ack(ack) => {
+                CiMessage::Management(management::Message::Ack(management::Ack {
+                    header: self.header(),
+                    destination: self.link.peer,
+                    ack,
+                }))
+            }
+            PeAnswer::Nak(nak) => {
+                CiMessage::Management(management::Message::Nak(management::Nak {
+                    header: self.header(),
+                    destination: self.link.peer,
+                    nak,
+                }))
+            }
         })
     }
 }

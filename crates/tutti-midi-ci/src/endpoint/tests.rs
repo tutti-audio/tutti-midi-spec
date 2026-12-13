@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::management;
 use tutti_midi_testing::payload;
 use tutti_ump::stream::ProductInstanceId;
 
@@ -7,19 +8,23 @@ fn id(text: &str) -> ProductInstanceId {
 }
 
 fn inquiry() -> CiMessage {
-    CiMessage::EndpointInquiry {
-        header: CiHeader::new(Muid::new(0x0123_4567).unwrap()),
-        destination: Muid::new(0x0007_7777).unwrap(),
-        status: EndpointStatus::ProductInstanceId,
-    }
+    CiMessage::Management(management::Message::EndpointInquiry(
+        management::EndpointInquiry {
+            header: CiHeader::new(Muid::new(0x0123_4567).unwrap()),
+            destination: Muid::new(0x0007_7777).unwrap(),
+            status: EndpointStatus::ProductInstanceId,
+        },
+    ))
 }
 
 fn reply(text: &str) -> CiMessage {
-    CiMessage::EndpointReply {
-        header: CiHeader::new(Muid::new(0x0007_7777).unwrap()),
-        destination: Muid::new(0x0123_4567).unwrap(),
-        info: EndpointInfo::ProductInstanceId(id(text)),
-    }
+    CiMessage::Management(management::Message::EndpointReply(
+        management::EndpointReply {
+            header: CiHeader::new(Muid::new(0x0007_7777).unwrap()),
+            destination: Muid::new(0x0123_4567).unwrap(),
+            info: EndpointInfo::ProductInstanceId(id(text)),
+        },
+    ))
 }
 
 #[test]
@@ -113,7 +118,9 @@ fn a_reserved_status_is_unread_in_both_messages_and_nakked_generic() {
             panic!("unread");
         };
         assert_eq!(unread.reason, UnreadReason::ReservedStatus);
-        let Some(CiMessage::Nak { nak, .. }) = unread.nak(Muid::new(9).unwrap()) else {
+        let Some(CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))) =
+            unread.nak(Muid::new(9).unwrap())
+        else {
             panic!("a NAK");
         };
         assert_eq!(nak.status, NakStatus::Nak);

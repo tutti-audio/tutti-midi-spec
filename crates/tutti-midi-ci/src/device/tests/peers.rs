@@ -1,4 +1,5 @@
 use super::*;
+use crate::management;
 
 /// Spec: m2-101/9.5#1 (the Responder shall NAK a Channel not in use, Status 0x03)
 #[test]
@@ -6,11 +7,11 @@ fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() 
     let (device, _, _) = device([OURS]);
     let peer = Muid::new(PEER).unwrap();
     let scope = ReportScope::none(crate::testing::channel(4));
-    let CiMessage::Nak {
+    let CiMessage::Management(management::Message::Nak(management::Nak {
         header,
         destination,
         nak,
-    } = device.refuse_report(peer, scope)
+    })) = device.refuse_report(peer, scope)
     else {
         panic!("a NAK");
     };
@@ -64,7 +65,9 @@ fn a_new_muid_is_never_the_old_one_a_peer_or_reserved() {
 #[test]
 fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
     let (mut device, started, now) = device([OURS]);
-    let [CiMessage::Discovery { .. }] = sent(&started)[..] else {
+    let [CiMessage::Management(management::Message::Discovery(management::Discovery { .. }))] =
+        sent(&started)[..]
+    else {
         panic!("a Discovery at start, got {started:?}");
     };
     let echo = Decoded::Message(sent(&started)[0].clone());
@@ -79,7 +82,12 @@ fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
 fn our_own_reply_looped_back_is_an_echo_not_a_collision() {
     let (mut device, _, now) = device([OURS]);
     let answered = collected(|out| device.on_message(&discovery(PEER, 3), now, out));
-    let [CiMessage::DiscoveryReply { .. }] = sent(&answered)[..] else {
+    let [
+        CiMessage::Management(management::Message::DiscoveryReply(management::DiscoveryReply {
+            ..
+        })),
+    ] = sent(&answered)[..]
+    else {
         panic!("a Reply to the peer, got {answered:?}");
     };
     let echo = Decoded::Message(sent(&answered)[0].clone());

@@ -1,4 +1,5 @@
 use super::*;
+use crate::profile_configuration;
 use tutti_midi1::U28;
 
 #[test]
@@ -9,12 +10,16 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         .map(|((), v)| v)
         .unwrap();
     let [
-        ProfileAction::Send(CiMessage::ProfileDetailsInquiry {
-            header,
-            destination,
-            profile: p,
-            target: t,
-        }),
+        ProfileAction::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileDetailsInquiry(
+                profile_configuration::ProfileDetailsInquiry {
+                    header,
+                    destination,
+                    profile: p,
+                    target: t,
+                },
+            ),
+        )),
     ] = &actions[..]
     else {
         panic!("a Details Inquiry, got {actions:?}");
@@ -30,13 +35,17 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     }
     .to_data();
     let answer = |address, p, target, destination| {
-        Decoded::Message(CiMessage::ProfileDetailsReply {
-            header: from_peer(address),
-            destination: Muid::new(destination).unwrap(),
-            profile: p,
-            target,
-            data: data.clone(),
-        })
+        Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileDetailsReply(
+                profile_configuration::ProfileDetailsReply {
+                    header: from_peer(address),
+                    destination: Muid::new(destination).unwrap(),
+                    profile: p,
+                    target,
+                    data: data.clone(),
+                },
+            ),
+        ))
     };
     // Another target, Profile, address or destination is not the answer.
     for wrong in [
@@ -111,14 +120,16 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
         Destination::Broadcast,
         Destination::Muid(Muid::new(OURS).unwrap()),
     ] {
-        let message = Decoded::Message(CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(
-                header_from(PEER, channel(9)),
-                destination,
-                profile(1),
-                data.clone(),
-            )
-            .unwrap(),
+        let message = Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    header_from(PEER, channel(9)),
+                    destination,
+                    profile(1),
+                    data.clone(),
+                )
+                .unwrap(),
+            ),
         ));
         assert_eq!(
             collected(|out| i.on_message(&message, Instant::now(), out)),
@@ -135,14 +146,16 @@ fn profile_specific_data_from_the_peer_is_handed_out_whole() {
 fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
     let (mut i, _, _) = start();
     for (source, destination) in [(PEER, OTHER), (OTHER, OURS)] {
-        let message = Decoded::Message(CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(
-                header_from(source, channel(0)),
-                Destination::Muid(Muid::new(destination).unwrap()),
-                profile(1),
-                SevenBitData::<U28>::default(),
-            )
-            .unwrap(),
+        let message = Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    header_from(source, channel(0)),
+                    Destination::Muid(Muid::new(destination).unwrap()),
+                    profile(1),
+                    SevenBitData::<U28>::default(),
+                )
+                .unwrap(),
+            ),
         ));
         assert!(collected(|out| i.on_message(&message, Instant::now(), out)).is_empty());
     }

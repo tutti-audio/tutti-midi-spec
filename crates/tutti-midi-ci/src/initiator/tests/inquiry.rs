@@ -1,4 +1,5 @@
 use super::*;
+use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.2#1
 #[test]
@@ -6,10 +7,12 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     // M2-102 §2.4: an Inquiry to 0x7F asks for every Profile.
     let (initiator, actions, now) = start();
     let [
-        ProfileAction::Send(CiMessage::ProfileInquiry {
-            header,
-            destination,
-        }),
+        ProfileAction::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileInquiry(profile_configuration::ProfileInquiry {
+                header,
+                destination,
+            }),
+        )),
     ] = &actions[..]
     else {
         panic!("one Inquiry, got {actions:?}");
@@ -180,11 +183,13 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
 #[test]
 fn a_nak_of_the_inquiry_ends_it() {
     let (mut i, _, _) = start();
-    let refusal = Decoded::Message(CiMessage::Nak {
-        header: header_from(PEER, CiDeviceId::FunctionBlock),
-        destination: Muid::new(OURS).unwrap(),
-        nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
-    });
+    let refusal = Decoded::Message(CiMessage::Management(management::Message::Nak(
+        management::Nak {
+            header: header_from(PEER, CiDeviceId::FunctionBlock),
+            destination: Muid::new(OURS).unwrap(),
+            nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
+        },
+    )));
     let actions = collected(|out| i.on_message(&refusal, Instant::now(), out));
     assert!(
         matches!(&actions[..], [ProfileAction::InquiryRefused(n)] if n.status == NakStatus::MessageNotSupported)

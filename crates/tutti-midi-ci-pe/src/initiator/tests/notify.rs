@@ -1,6 +1,7 @@
 use super::set::set;
 use super::subscriptions::{subscribed, update, update_chunks};
 use super::*;
+use tutti_midi_ci::property_exchange;
 
 // An ACK or reply from another device, and a message addressed to another, change
 // nothing.
@@ -10,14 +11,14 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let (kind, chunk) = reply_chunks(request, ok(PeStatus::Ok), b"").remove(0);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
-        let message = Decoded::Message(CiMessage::PropertyExchange {
+        let message = Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
             header: CiHeader::new(Muid::new(source).unwrap()),
             destination: Muid::new(destination).unwrap(),
             message: PeCiMessage::Chunk {
                 kind,
                 chunk: chunk.clone(),
             },
-        });
+        }));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }
     assert_eq!(i.in_flight(), 1);
@@ -153,11 +154,11 @@ fn a_notify_that_is_not_for_a_request_in_flight_changes_nothing() {
     }
     let chunk = crate::status::notify(request, PeStatus::Terminate);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
-        let message = Decoded::Message(CiMessage::PropertyExchange {
+        let message = Decoded::Message(CiMessage::PropertyExchange(property_exchange::Message {
             header: CiHeader::new(Muid::new(source).unwrap()),
             destination: Muid::new(destination).unwrap(),
             message: PeCiMessage::Notify(chunk.clone()),
-        });
+        }));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }
     assert_eq!(i.in_flight(), 1);

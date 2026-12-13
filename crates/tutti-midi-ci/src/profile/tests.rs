@@ -1,3 +1,4 @@
+use crate::{management, profile_configuration};
 use proptest::prelude::*;
 use tutti_midi_testing::payload;
 use tutti_midi1::U28;
@@ -93,10 +94,12 @@ fn a_profile_id_that_is_not_one_is_refused() {
 #[test]
 fn the_inquiry_is_table_17_byte_for_byte() {
     // Device ID is the address asked; no body.
-    let message = CiMessage::ProfileInquiry {
-        header: header_on(channel(3)),
-        destination: Muid::new(DST).unwrap(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+        profile_configuration::ProfileInquiry {
+            header: header_on(channel(3)),
+            destination: Muid::new(DST).unwrap(),
+        },
+    ));
     let want = preamble(0x03, 0x20, to_dst());
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
@@ -109,14 +112,16 @@ fn the_inquiry_is_table_17_byte_for_byte() {
 
 #[test]
 fn the_reply_is_table_18_enabled_list_then_disabled_list() {
-    let message = CiMessage::ProfileReply {
-        header: header_on(CiDeviceId::Group),
-        destination: Muid::new(DST).unwrap(),
-        profiles: ProfileLists::new(
-            ProfileList::try_from(vec![piano(), vendor()]).unwrap(),
-            ProfileList::try_from(vec![one_byte_vendor()]).unwrap(),
-        ),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply {
+            header: header_on(CiDeviceId::Group),
+            destination: Muid::new(DST).unwrap(),
+            profiles: ProfileLists::new(
+                ProfileList::try_from(vec![piano(), vendor()]).unwrap(),
+                ProfileList::try_from(vec![one_byte_vendor()]).unwrap(),
+            ),
+        },
+    ));
     let mut want = preamble(0x7E, 0x21, to_dst());
     want.extend([2, 0]); // cep, LSB first
     want.extend([0x7E, 1, 2, 3, 4]);
@@ -124,7 +129,10 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     want.extend([1, 0]); // cdp
     want.extend([0x41, 0, 0, 7, 8]);
     assert_eq!(message.encode().to_vec(), want);
-    let CiMessage::ProfileReply { profiles, .. } = decoded(payload(&want)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply { profiles, .. },
+    )) = decoded(payload(&want))
+    else {
         panic!("a reply")
     };
     assert_eq!(profiles.enabled(), [piano(), vendor()]);
@@ -134,11 +142,13 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
 #[test]
 fn a_reply_declaring_no_profiles_is_two_zero_counts() {
     // §7.13.
-    let message = CiMessage::ProfileReply {
-        header: header_on(CiDeviceId::FunctionBlock),
-        destination: Muid::new(DST).unwrap(),
-        profiles: ProfileLists::none(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply {
+            header: header_on(CiDeviceId::FunctionBlock),
+            destination: Muid::new(DST).unwrap(),
+            profiles: ProfileLists::none(),
+        },
+    ));
     let mut want = preamble(0x7F, 0x21, to_dst());
     want.extend([0, 0, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
@@ -167,14 +177,19 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
         ProfileList::try_from(vec![id; 0x3FFF]).unwrap(),
         ProfileList::default(),
     );
-    let message = CiMessage::ProfileReply {
-        header: header_on(CiDeviceId::FunctionBlock),
-        destination: Muid::new(DST).unwrap(),
-        profiles: full.clone(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply {
+            header: header_on(CiDeviceId::FunctionBlock),
+            destination: Muid::new(DST).unwrap(),
+            profiles: full.clone(),
+        },
+    ));
     let bytes = message.encode();
     assert_eq!(&bytes[13..15], [0x7F, 0x7F]);
-    let CiMessage::ProfileReply { profiles, .. } = decoded(payload(&bytes)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+        profile_configuration::ProfileReply { profiles, .. },
+    )) = decoded(payload(&bytes))
+    else {
         panic!("a reply")
     };
     assert_eq!(profiles, full);
@@ -182,15 +197,17 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
 
 #[test]
 fn set_on_is_table_24_with_the_channels_requested_lsb_first() {
-    let message = CiMessage::SetProfileOn {
-        source: Muid::new(SRC).unwrap(),
-        format: ProfileFormat::current(ProfileTarget::Channel {
-            channel: MidiChannel::new(0).unwrap(),
-            channels: ProfileChannels::new(130).unwrap(),
-        }),
-        destination: Muid::new(DST).unwrap(),
-        profile: piano(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+        profile_configuration::SetProfileOn {
+            source: Muid::new(SRC).unwrap(),
+            format: ProfileFormat::current(ProfileTarget::Channel {
+                channel: MidiChannel::new(0).unwrap(),
+                channels: ProfileChannels::new(130).unwrap(),
+            }),
+            destination: Muid::new(DST).unwrap(),
+            profile: piano(),
+        },
+    ));
     let mut want = preamble(0x00, 0x22, to_dst());
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x02, 0x01]); // 130 = 1 << 7 | 2
@@ -205,12 +222,14 @@ fn a_set_on_to_the_group_or_function_block_is_table_24_with_zero_channels() {
         (0x7Eu8, ProfileTarget::Group),
         (0x7F, ProfileTarget::FunctionBlock),
     ] {
-        let message = CiMessage::SetProfileOn {
-            source: Muid::new(SRC).unwrap(),
-            format: ProfileFormat::current(target),
-            destination: Muid::new(DST).unwrap(),
-            profile: piano(),
-        };
+        let message = CiMessage::ProfileConfiguration(
+            profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
+                source: Muid::new(SRC).unwrap(),
+                format: ProfileFormat::current(target),
+                destination: Muid::new(DST).unwrap(),
+                profile: piano(),
+            }),
+        );
         let mut want = preamble(device, 0x22, to_dst());
         want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{device:#x}");
@@ -233,17 +252,21 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
                 piano(),
             );
             let message = if enabled {
-                CiMessage::ProfileEnabled {
-                    source,
-                    format,
-                    profile,
-                }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                    profile_configuration::ProfileEnabled {
+                        source,
+                        format,
+                        profile,
+                    },
+                ))
             } else {
-                CiMessage::ProfileDisabled {
-                    source,
-                    format,
-                    profile,
-                }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                    profile_configuration::ProfileDisabled {
+                        source,
+                        format,
+                        profile,
+                    },
+                ))
             };
             let mut want = vec![0x7E, device, 0x0D, sub, 0x02];
             want.extend(Muid::new(SRC).unwrap().to_le7());
@@ -272,9 +295,17 @@ fn a_group_or_function_block_address_with_channels_is_not_read() {
             bytes[1] = 0x05;
             assert!(matches!(
                 decoded(payload(&bytes)),
-                CiMessage::SetProfileOn { .. }
-                    | CiMessage::ProfileEnabled { .. }
-                    | CiMessage::ProfileDisabled { .. }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                    profile_configuration::SetProfileOn { .. }
+                )) | CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileEnabled(
+                        profile_configuration::ProfileEnabled { .. }
+                    )
+                ) | CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDisabled(
+                        profile_configuration::ProfileDisabled { .. }
+                    )
+                )
             ));
         }
     }
@@ -292,11 +323,13 @@ fn one_byte_of_the_two_count_bytes_is_malformed_at_either_version() {
 
 #[test]
 fn set_off_is_table_25_with_two_reserved_bytes_that_are_ignored() {
-    let message = CiMessage::SetProfileOff {
-        header: header_on(CiDeviceId::Group),
-        destination: Muid::new(DST).unwrap(),
-        profile: piano(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+        profile_configuration::SetProfileOff {
+            header: header_on(CiDeviceId::Group),
+            destination: Muid::new(DST).unwrap(),
+            profile: piano(),
+        },
+    ));
     let mut want = preamble(0x7E, 0x23, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
@@ -317,17 +350,21 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
             channels: ProfileChannels::new(3).unwrap(),
         };
         let message = if enabled {
-            CiMessage::ProfileEnabled {
-                source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                profile_configuration::ProfileEnabled {
+                    source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                },
+            ))
         } else {
-            CiMessage::ProfileDisabled {
-                source,
-                format: ProfileFormat::current(target),
-                profile,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    source,
+                    format: ProfileFormat::current(target),
+                    profile,
+                },
+            ))
         };
         let mut want = preamble(0x09, sub, BROADCAST);
         want.extend([0x7E, 1, 2, 3, 4, 3, 0]);
@@ -347,14 +384,18 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
 /// Spec: m2-101/7.4#2, m2-101/7.5#2, m2-102/2.4#15, m2-102/2.4#18
 #[test]
 fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
-    let added = CiMessage::ProfileAdded {
-        header: header_on(CiDeviceId::FunctionBlock),
-        profile: vendor(),
-    };
-    let removed = CiMessage::ProfileRemoved {
-        header: header_on(CiDeviceId::FunctionBlock),
-        profile: vendor(),
-    };
+    let added = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
+        profile_configuration::ProfileAdded {
+            header: header_on(CiDeviceId::FunctionBlock),
+            profile: vendor(),
+        },
+    ));
+    let removed = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
+        profile_configuration::ProfileRemoved {
+            header: header_on(CiDeviceId::FunctionBlock),
+            profile: vendor(),
+        },
+    ));
     for (message, sub) in [(&added, 0x26u8), (&removed, 0x27)] {
         let mut want = preamble(0x7F, sub, BROADCAST);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
@@ -371,12 +412,15 @@ fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
 
 #[test]
 fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
-    let inquiry = CiMessage::ProfileDetailsInquiry {
-        header: header_on(channel(2)),
-        destination: Muid::new(DST).unwrap(),
-        profile: piano(),
-        target: InquiryTarget::NUMBER_OF_CHANNELS,
-    };
+    let inquiry =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
+            profile_configuration::ProfileDetailsInquiry {
+                header: header_on(channel(2)),
+                destination: Muid::new(DST).unwrap(),
+                profile: piano(),
+                target: InquiryTarget::NUMBER_OF_CHANNELS,
+            },
+        ));
     let mut want = preamble(0x02, 0x28, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     assert_eq!(inquiry.encode().to_vec(), want);
@@ -387,19 +431,25 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
         max: ProfileChannels::new(200).unwrap(),
     }
     .to_data();
-    let reply = CiMessage::ProfileDetailsReply {
-        header: header_on(channel(2)),
-        destination: Muid::new(DST).unwrap(),
-        profile: piano(),
-        target: InquiryTarget::NUMBER_OF_CHANNELS,
-        data: data.clone(),
-    };
+    let reply =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+            profile_configuration::ProfileDetailsReply {
+                header: header_on(channel(2)),
+                destination: Muid::new(DST).unwrap(),
+                profile: piano(),
+                target: InquiryTarget::NUMBER_OF_CHANNELS,
+                data: data.clone(),
+            },
+        ));
     let mut want = preamble(0x02, 0x29, to_dst());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     // M2-102 Table 8: length 4, in use 0, maximum 200 = 1 << 7 | 72.
     want.extend([0x04, 0x00, 0x00, 0x00, 72, 1]);
     assert_eq!(reply.encode().to_vec(), want);
-    let CiMessage::ProfileDetailsReply { data: got, .. } = decoded(payload(&want)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+        profile_configuration::ProfileDetailsReply { data: got, .. },
+    )) = decoded(payload(&want))
+    else {
         panic!("a reply")
     };
     assert_eq!(
@@ -421,10 +471,16 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         (Destination::Muid(Muid::new(DST).unwrap()), to_dst()),
         (Destination::Broadcast, BROADCAST),
     ] {
-        let message = CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(header_on(channel(15)), destination, vendor(), data.clone())
+        let message =
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    header_on(channel(15)),
+                    destination,
+                    vendor(),
+                    data.clone(),
+                )
                 .unwrap(),
-        );
+            ));
         let mut want = preamble(0x0F, 0x2F, wire);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
         want.extend([3, 0, 0, 0]);
@@ -434,15 +490,16 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         assert_eq!(message.destination(), destination);
     }
     // A length of 128 is `00 01 00 00`.
-    let long = CiMessage::ProfileSpecificData(
-        ProfileSpecific::new(
-            header_on(channel(0)),
-            Destination::Muid(Muid::new(DST).unwrap()),
-            piano(),
-            SevenBitData::<U28>::try_from(vec![9; 128]).unwrap(),
-        )
-        .unwrap(),
-    );
+    let long =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileSpecificData(
+            ProfileSpecificData::new(
+                header_on(channel(0)),
+                Destination::Muid(Muid::new(DST).unwrap()),
+                piano(),
+                SevenBitData::<U28>::try_from(vec![9; 128]).unwrap(),
+            )
+            .unwrap(),
+        ));
     assert_eq!(&long.encode()[18..22], [0x00, 0x01, 0x00, 0x00]);
     assert_eq!(decoded(payload(&long.encode())), long);
 }
@@ -451,15 +508,18 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
 #[test]
 fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_delimiters() {
     let specific = |destination, len| {
-        ProfileSpecific::new(
+        ProfileSpecificData::new(
             header_on(channel(0)),
             destination,
             vendor(),
             SevenBitData::<U28>::try_from(vec![5; len]).unwrap(),
         )
     };
-    let most = ProfileSpecific::BROADCAST_MAX_DATA;
-    let at_limit = CiMessage::ProfileSpecificData(specific(Destination::Broadcast, most).unwrap());
+    let most = ProfileSpecificData::BROADCAST_MAX_DATA;
+    let at_limit =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileSpecificData(
+            specific(Destination::Broadcast, most).unwrap(),
+        ));
     // F0 and F7 around the payload `encode` gives.
     assert_eq!(at_limit.encode().len() + 2, 512);
     assert_eq!(specific(Destination::Broadcast, most + 1), None);
@@ -471,8 +531,9 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
     oversized.extend([0x00, 0x21, 0x09, 5, 6]);
     oversized.extend(U28::new((most + 1) as u32).unwrap().to_le7());
     oversized.extend(vec![5; most + 1]);
-    let Decoded::Message(CiMessage::ProfileSpecificData(read)) =
-        CiMessage::decode(payload(&oversized))
+    let Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileSpecificData(read),
+    )) = CiMessage::decode(payload(&oversized))
     else {
         panic!("a Profile Specific Data message");
     };
@@ -554,7 +615,10 @@ fn bytes_after_the_last_field_are_ignored() {
     // §5.3, as for every body.
     let mut bytes = preamble(0x7F, 0x26, BROADCAST);
     bytes.extend([0x7E, 1, 2, 3, 4, 0x55, 0x66]);
-    let CiMessage::ProfileAdded { profile, .. } = decoded(payload(&bytes)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
+        profile_configuration::ProfileAdded { profile, .. },
+    )) = decoded(payload(&bytes))
+    else {
         panic!("an Added Report")
     };
     assert_eq!(profile, piano());
@@ -567,7 +631,9 @@ fn a_malformed_profile_message_is_unread_and_nakked_0x41_on_its_address() {
     bytes.extend([0x7E, 1, 2]);
     let unread = unread(payload(&bytes));
     assert_eq!(unread.reason, UnreadReason::Malformed);
-    let CiMessage::Nak { header, nak, .. } = unread.nak(Muid::new(DST).unwrap()).unwrap() else {
+    let CiMessage::Management(management::Message::Nak(management::Nak { header, nak, .. })) =
+        unread.nak(Muid::new(DST).unwrap()).unwrap()
+    else {
         panic!("a NAK")
     };
     assert_eq!(header.device_id, channel(5));
@@ -580,11 +646,11 @@ fn a_nak_for_an_unsupported_profile_carries_status_04_and_the_profile_id() {
     // §5.11.3: for Profile Configuration the 5 detail bytes are the Profile Id.
     let nak = StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
         .details(StatusDetails::profile(piano()));
-    let message = CiMessage::Nak {
+    let message = CiMessage::Management(management::Message::Nak(management::Nak {
         header: header_on(channel(1)),
         destination: Muid::new(DST).unwrap(),
         nak,
-    };
+    }));
     let bytes = message.encode();
     assert_eq!(&bytes[13..21], [0x22, 0x04, 0x00, 0x7E, 1, 2, 3, 4]);
     assert_eq!(decoded(payload(&bytes)), message);
@@ -690,81 +756,119 @@ fn any_message() -> impl Strategy<Value = CiMessage> {
             )
         });
     prop_oneof![
-        (head(), destination()).prop_map(|(header, destination)| CiMessage::ProfileInquiry {
-            header,
-            destination
-        }),
-        (head(), destination(), lists).prop_map(|(header, destination, profiles)| {
-            CiMessage::ProfileReply {
+        (head(), destination()).prop_map(|(header, destination)| CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileInquiry(profile_configuration::ProfileInquiry {
                 header,
-                destination,
-                profiles,
-            }
+                destination
+            })
+        )),
+        (head(), destination(), lists).prop_map(|(header, destination, profiles)| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+                profile_configuration::ProfileReply {
+                    header,
+                    destination,
+                    profiles,
+                },
+            ))
         }),
         (any_format(), destination(), any_profile()).prop_map(|(format, destination, profile)| {
-            CiMessage::SetProfileOn {
-                source: Muid::new(SRC).unwrap(),
-                format,
-                destination,
-                profile,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                profile_configuration::SetProfileOn {
+                    source: Muid::new(SRC).unwrap(),
+                    format,
+                    destination,
+                    profile,
+                },
+            ))
         }),
         (head(), destination(), any_profile()).prop_map(|(header, destination, profile)| {
-            CiMessage::SetProfileOff {
-                header,
-                destination,
-                profile,
-            }
-        }),
-        (any_format(), any_profile()).prop_map(|(format, profile)| CiMessage::ProfileEnabled {
-            source: Muid::new(SRC).unwrap(),
-            format,
-            profile,
-        }),
-        (any_format(), any_profile()).prop_map(|(format, profile)| CiMessage::ProfileDisabled {
-            source: Muid::new(SRC).unwrap(),
-            format,
-            profile,
-        }),
-        (head(), any_profile())
-            .prop_map(|(header, profile)| CiMessage::ProfileAdded { header, profile }),
-        (head(), any_profile())
-            .prop_map(|(header, profile)| CiMessage::ProfileRemoved { header, profile }),
-        (head(), destination(), any_profile(), 0u8..0x80).prop_map(
-            |(header, destination, profile, target)| {
-                CiMessage::ProfileDetailsInquiry {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                profile_configuration::SetProfileOff {
                     header,
                     destination,
                     profile,
-                    target: InquiryTarget::new(U7::new(target).unwrap()),
-                }
+                },
+            ))
+        }),
+        (any_format(), any_profile()).prop_map(
+            |(format, profile)| CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileEnabled(
+                    profile_configuration::ProfileEnabled {
+                        source: Muid::new(SRC).unwrap(),
+                        format,
+                        profile,
+                    }
+                )
+            )
+        ),
+        (any_format(), any_profile()).prop_map(
+            |(format, profile)| CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileDisabled(
+                    profile_configuration::ProfileDisabled {
+                        source: Muid::new(SRC).unwrap(),
+                        format,
+                        profile,
+                    }
+                )
+            )
+        ),
+        (head(), any_profile()).prop_map(|(header, profile)| CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileAdded(profile_configuration::ProfileAdded {
+                header,
+                profile
+            })
+        )),
+        (head(), any_profile()).prop_map(|(header, profile)| CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileRemoved(profile_configuration::ProfileRemoved {
+                header,
+                profile
+            })
+        )),
+        (head(), destination(), any_profile(), 0u8..0x80).prop_map(
+            |(header, destination, profile, target)| {
+                CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDetailsInquiry(
+                        profile_configuration::ProfileDetailsInquiry {
+                            header,
+                            destination,
+                            profile,
+                            target: InquiryTarget::new(U7::new(target).unwrap()),
+                        },
+                    ),
+                )
             }
         ),
         (head(), destination(), any_profile(), 0u8..0x80, any_data()).prop_map(
             |(header, destination, profile, target, data)| {
-                CiMessage::ProfileDetailsReply {
-                    header,
-                    destination,
-                    profile,
-                    target: InquiryTarget::new(U7::new(target).unwrap()),
-                    data: SevenBitData::<U14>::try_from(data).unwrap(),
-                }
+                CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDetailsReply(
+                        profile_configuration::ProfileDetailsReply {
+                            header,
+                            destination,
+                            profile,
+                            target: InquiryTarget::new(U7::new(target).unwrap()),
+                            data: SevenBitData::<U14>::try_from(data).unwrap(),
+                        },
+                    ),
+                )
             }
         ),
         (head(), any::<bool>(), any_profile(), any_data()).prop_map(
             |(header, broadcast, profile, data)| {
-                CiMessage::ProfileSpecificData(
-                    ProfileSpecific::new(
-                        header,
-                        if broadcast {
-                            Destination::Broadcast
-                        } else {
-                            Destination::Muid(Muid::new(DST).unwrap())
-                        },
-                        profile,
-                        SevenBitData::<U28>::try_from(data).unwrap(),
-                    )
-                    .unwrap(),
+                CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileSpecificData(
+                        ProfileSpecificData::new(
+                            header,
+                            if broadcast {
+                                Destination::Broadcast
+                            } else {
+                                Destination::Muid(Muid::new(DST).unwrap())
+                            },
+                            profile,
+                            SevenBitData::<U28>::try_from(data).unwrap(),
+                        )
+                        .unwrap(),
+                    ),
                 )
             }
         ),
@@ -846,12 +950,14 @@ fn a_profile_on_request_has_the_body_of_the_message_on_a_link() {
         },
         profile: piano(),
     };
-    let message = CiMessage::SetProfileOn {
-        source: Muid::new(0x0102_0304).unwrap(),
-        format: ProfileFormat::current(on.target),
-        destination: Muid::new(0x0506_0708).unwrap(),
-        profile: on.profile,
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+        profile_configuration::SetProfileOn {
+            source: Muid::new(0x0102_0304).unwrap(),
+            format: ProfileFormat::current(on.target),
+            destination: Muid::new(0x0506_0708).unwrap(),
+            profile: on.profile,
+        },
+    ));
     assert_eq!(on.encode()[13..], message.encode()[13..]);
     assert_eq!(on.encode()[..5], message.encode()[..5]);
 }
@@ -981,22 +1087,28 @@ fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
         address: CiDeviceId::Channel(MidiChannel::new(0).unwrap()),
     };
     for message in [
-        CiMessage::SetProfileOn {
-            source,
-            format,
-            destination,
-            profile,
-        },
-        CiMessage::ProfileEnabled {
-            source,
-            format,
-            profile,
-        },
-        CiMessage::ProfileDisabled {
-            source,
-            format,
-            profile,
-        },
+        CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            profile_configuration::SetProfileOn {
+                source,
+                format,
+                destination,
+                profile,
+            },
+        )),
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+            profile_configuration::ProfileEnabled {
+                source,
+                format,
+                profile,
+            },
+        )),
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+            profile_configuration::ProfileDisabled {
+                source,
+                format,
+                profile,
+            },
+        )),
     ] {
         let bytes = message.encode();
         assert_eq!(bytes[4], 0x01);
@@ -1011,7 +1123,10 @@ fn a_version_1_header_over_a_body_with_a_count_reads_without_the_count() {
     let mut bytes = preamble(0x00, 0x24, BROADCAST);
     bytes[4] = 0x01;
     bytes.extend([0x7E, 1, 2, 3, 4, 5, 0]);
-    let CiMessage::ProfileEnabled { format, .. } = decoded(payload(&bytes)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+        profile_configuration::ProfileEnabled { format, .. },
+    )) = decoded(payload(&bytes))
+    else {
         panic!("a report")
     };
     assert_eq!(
@@ -1028,7 +1143,10 @@ fn a_later_version_report_keeps_the_version_it_carries_with_its_count() {
     let mut bytes = preamble(0x00, 0x24, BROADCAST);
     bytes[4] = 0x03;
     bytes.extend([0x7E, 1, 2, 3, 4, 5, 0]);
-    let CiMessage::ProfileEnabled { format, .. } = decoded(payload(&bytes)) else {
+    let CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+        profile_configuration::ProfileEnabled { format, .. },
+    )) = decoded(payload(&bytes))
+    else {
         panic!("a report")
     };
     assert_eq!(

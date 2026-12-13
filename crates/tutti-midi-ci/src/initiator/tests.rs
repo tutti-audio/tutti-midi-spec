@@ -1,3 +1,4 @@
+use crate::profile_configuration;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
@@ -49,14 +50,16 @@ fn reply_from(
     enabled: &[ProfileId],
     disabled: &[ProfileId],
 ) -> Decoded {
-    Decoded::Message(CiMessage::ProfileReply {
-        header: header_from(source, address),
-        destination: Muid::new(destination).unwrap(),
-        profiles: ProfileLists::new(
-            ProfileList::try_from(enabled.to_vec()).unwrap(),
-            ProfileList::try_from(disabled.to_vec()).unwrap(),
-        ),
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+            header: header_from(source, address),
+            destination: Muid::new(destination).unwrap(),
+            profiles: ProfileLists::new(
+                ProfileList::try_from(enabled.to_vec()).unwrap(),
+                ProfileList::try_from(disabled.to_vec()).unwrap(),
+            ),
+        }),
+    ))
 }
 
 fn reply(address: CiDeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> Decoded {
@@ -64,19 +67,23 @@ fn reply(address: CiDeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> 
 }
 
 fn enabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileEnabled {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        profile: p,
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            profile: p,
+        }),
+    ))
 }
 
 fn disabled(address: CiDeviceId, p: ProfileId, channels: u16) -> Decoded {
-    Decoded::Message(CiMessage::ProfileDisabled {
-        source: Muid::new(PEER).unwrap(),
-        format: ProfileFormat::current(target_at(address, channels)),
-        profile: p,
-    })
+    Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileDisabled(profile_configuration::ProfileDisabled {
+            source: Muid::new(PEER).unwrap(),
+            format: ProfileFormat::current(target_at(address, channels)),
+            profile: p,
+        }),
+    ))
 }
 
 fn state(i: &ProfileInitiator, address: CiDeviceId, p: ProfileId) -> Option<ProfileState> {

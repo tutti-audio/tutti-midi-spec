@@ -10,6 +10,7 @@ use crate::*;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
@@ -196,10 +197,10 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
         .wire
         .iter()
         .filter_map(|(to_resp, m)| match m {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } if *to_resp && *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
+            }) if *to_resp && *kind == PeMessageKind::SET_INQUIRY && !chunk.header().is_empty() => {
                 match PeHeader::try_from(chunk.header()) {
                     Ok(PeHeader::Request(request)) => Some(request),
                     _ => None,

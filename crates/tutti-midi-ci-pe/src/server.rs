@@ -2,6 +2,7 @@
 //! Resources of a [`ResourceStore`] (M2-103 §5 to §12, §14, §15).
 
 use std::borrow::Cow;
+use tutti_midi_ci::{management, property_exchange};
 
 use crate::deadline::passed;
 use web_time::Instant;
@@ -615,29 +616,33 @@ impl ResourceResponder {
             return;
         }
         match message {
-            CiMessage::PropertyExchange { message, .. } => match message {
-                PeCiMessage::CapabilitiesInquiry(capabilities) => {
-                    if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
-                        peer.takes = capabilities.requests;
+            CiMessage::PropertyExchange(property_exchange::Message { message, .. }) => {
+                match message {
+                    PeCiMessage::CapabilitiesInquiry(capabilities) => {
+                        if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
+                            peer.takes = capabilities.requests;
+                        }
+                        out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
+                            property_exchange::Message {
+                                header: self.header(),
+                                destination: source,
+                                message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
+                            },
+                        ))]);
+                        self.drain(store, source, now, out);
                     }
-                    out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
-                        header: self.header(),
-                        destination: source,
-                        message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
-                    })]);
-                    self.drain(store, source, now, out);
+                    PeCiMessage::Chunk { kind, chunk } => {
+                        self.on_chunk(store, source, *kind, chunk.clone(), now, out);
+                    }
+                    PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
                 }
-                PeCiMessage::Chunk { kind, chunk } => {
-                    self.on_chunk(store, source, *kind, chunk.clone(), now, out);
-                }
-                PeCiMessage::CapabilitiesReply(_) | PeCiMessage::Notify(_) => {}
-            },
-            CiMessage::Ack { ack, .. } => {
+            }
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 if let Some((transaction, signal)) = PeSignal::from_ack(ack) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }
             }
-            CiMessage::Nak { nak, .. } => {
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
                 if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
                     self.on_signal(store, source, transaction, signal, now, out);
                 }

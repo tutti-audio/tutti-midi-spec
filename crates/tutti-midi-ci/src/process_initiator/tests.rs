@@ -1,3 +1,4 @@
+use crate::process_inquiry;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 use web_time::Instant;
@@ -20,28 +21,34 @@ fn start() -> (ProcessInitiator, Vec<ProcessAction>, Instant) {
 }
 
 fn features_reply(features: ProcessFeatures) -> Decoded {
-    Decoded::Message(CiMessage::ProcessCapabilitiesReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        features,
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::CapabilitiesReply(process_inquiry::CapabilitiesReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            features,
+        }),
+    ))
 }
 
 fn begin(scope: ReportScope) -> Decoded {
-    Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        scope,
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            scope,
+        }),
+    ))
 }
 
 fn end(address: CiDeviceId) -> Decoded {
-    Decoded::Message(CiMessage::MessageReportEnd {
-        header: header_from(PEER, address),
-        destination: Muid::new(OURS).unwrap(),
-    })
+    Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportEnd(process_inquiry::MessageReportEnd {
+            header: header_from(PEER, address),
+            destination: Muid::new(OURS).unwrap(),
+        }),
+    ))
 }
 
 /// Every kind of message the address may be asked for.
@@ -77,7 +84,11 @@ fn known(features: ProcessFeatures) -> (ProcessInitiator, Instant) {
 fn it_starts_with_a_capabilities_inquiry_to_the_peer_on_the_function_block() {
     // §9.2: the Destination is the Function Block, never a Channel.
     let (initiator, actions, now) = start();
-    let [inquiry @ CiMessage::ProcessCapabilitiesInquiry { destination, .. }] = sent(&actions)[..]
+    let [
+        inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+            process_inquiry::CapabilitiesInquiry { destination, .. },
+        )),
+    ] = sent(&actions)[..]
     else {
         panic!("one inquiry, got {actions:?}");
     };
@@ -166,12 +177,14 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
             .map(|((), v)| v)
             .unwrap();
         let [
-            inquiry @ CiMessage::MessageReportInquiry {
-                destination,
-                control,
-                scope,
-                ..
-            },
+            inquiry @ CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+                process_inquiry::MessageReportInquiry {
+                    destination,
+                    control,
+                    scope,
+                    ..
+                },
+            )),
         ] = sent(&actions)[..]
         else {
             panic!("one inquiry, got {actions:?}");
@@ -466,18 +479,22 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
         .map(|((), v)| v)
         .unwrap();
     let scope = everything(CiDeviceId::FunctionBlock);
-    let from_other = Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(OTHER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OURS).unwrap(),
-        scope,
-    });
-    let to_other = Decoded::Message(CiMessage::MessageReportReply {
-        source: Muid::new(PEER).unwrap(),
-        ci_version: CI_VERSION,
-        destination: Muid::new(OTHER).unwrap(),
-        scope,
-    });
+    let from_other = Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(OTHER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OURS).unwrap(),
+            scope,
+        }),
+    ));
+    let to_other = Decoded::Message(CiMessage::ProcessInquiry(
+        process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
+            source: Muid::new(PEER).unwrap(),
+            ci_version: CI_VERSION,
+            destination: Muid::new(OTHER).unwrap(),
+            scope,
+        }),
+    ));
     assert!(collected(|out| initiator.on_message(&from_other, now, out)).is_empty());
     assert!(collected(|out| initiator.on_message(&to_other, now, out)).is_empty());
     assert!(collected(|out| initiator.on_message(&Decoded::NotCi, now, out)).is_empty());

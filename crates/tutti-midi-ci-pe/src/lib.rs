@@ -6,7 +6,7 @@
 //! ChannelList, JSONSchema, ModeList, CurrentMode, ChannelMode, BasicChannelRx and Tx,
 //! ProgramList, LocalOn, ExternalSync, AllCtrlList, ChCtrlList, CtrlMapList, StateList,
 //! State), typed; [`ResourceInitiator`] makes checked Get, Set and Subscribe calls over
-//! [`PeInitiator`](crate::PeInitiator), walks paginated lists and keeps the data of a
+//! [`PeInitiator`], walks paginated lists and keeps the data of a
 //! Subscription; [`ResourceResponder`] serves the [`ResourceStore`] it is handed and tells
 //! subscribers what changes. A device's states are saved with
 //! [`ResourceInitiator::get_state`] as a [`SavedState`], which

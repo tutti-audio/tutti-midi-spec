@@ -35,6 +35,7 @@
 //! - An offer cannot hold an invalid entry ([`ProfileOffer::try_from`]): a count above the maximum;
 //!   [`ProfileOffer::admitted`] holds it to a [`ProfileRule`] too.
 
+use crate::profile_configuration;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -320,16 +321,22 @@ fn report(own: Muid, address: CiDeviceId, profile: ProfileId, entry: &ProfileEnt
     );
     let format = ProfileFormat::current(target);
     CiAction::Send(match entry.state() {
-        ProfileState::Enabled => CiMessage::ProfileEnabled {
-            source: own,
-            format,
-            profile,
-        },
-        ProfileState::Disabled => CiMessage::ProfileDisabled {
-            source: own,
-            format,
-            profile,
-        },
+        ProfileState::Enabled => CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+                source: own,
+                format,
+                profile,
+            }),
+        ),
+        ProfileState::Disabled => {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    source: own,
+                    format,
+                    profile,
+                },
+            ))
+        }
     })
 }
 
@@ -368,10 +375,14 @@ impl ProfileResponder {
                 out.extend([report(own, address, profile, &disabled)]);
             }
             self.table.remove(address, profile);
-            out.extend([CiAction::Send(CiMessage::ProfileRemoved {
-                header: header(own, address),
-                profile,
-            })]);
+            out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileRemoved(
+                    profile_configuration::ProfileRemoved {
+                        header: header(own, address),
+                        profile,
+                    },
+                ),
+            ))]);
         }
         for (&(address, profile), entry) in &offer.entries {
             let was = before.entries.get(&(address, profile));
@@ -382,10 +393,14 @@ impl ProfileResponder {
             let applied = entry.applied(kept.and_then(|k| k.channels()));
             self.table.set(address, profile, applied);
             if was.is_none() {
-                out.extend([CiAction::Send(CiMessage::ProfileAdded {
-                    header: header(own, address),
-                    profile,
-                })]);
+                out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileAdded(
+                        profile_configuration::ProfileAdded {
+                            header: header(own, address),
+                            profile,
+                        },
+                    ),
+                ))]);
             }
             let reported = kept.is_none_or(|kept| {
                 kept.state() != applied.state()
@@ -407,29 +422,39 @@ impl ProfileResponder {
         out: &mut impl Extend<CiAction>,
     ) {
         match message {
-            CiMessage::ProfileInquiry {
-                header,
-                destination,
-            } if *destination == own => self.inquiry(own, header.device_id, header.source, out),
-            CiMessage::SetProfileOn {
-                source,
-                format,
-                destination,
-                profile,
-            } if *destination == own => self.set_on(own, *source, *format, *profile, out),
-            CiMessage::SetProfileOff {
-                header,
-                destination,
-                profile,
-            } if *destination == own => {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+                profile_configuration::ProfileInquiry {
+                    header,
+                    destination,
+                },
+            )) if *destination == own => self.inquiry(own, header.device_id, header.source, out),
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                profile_configuration::SetProfileOn {
+                    source,
+                    format,
+                    destination,
+                    profile,
+                },
+            )) if *destination == own => self.set_on(own, *source, *format, *profile, out),
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                profile_configuration::SetProfileOff {
+                    header,
+                    destination,
+                    profile,
+                },
+            )) if *destination == own => {
                 self.set_off(own, header.source, header.device_id, *profile, out)
             }
-            CiMessage::ProfileDetailsInquiry {
-                header,
-                destination,
-                profile,
-                target,
-            } if *destination == own => {
+            CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileDetailsInquiry(
+                    profile_configuration::ProfileDetailsInquiry {
+                        header,
+                        destination,
+                        profile,
+                        target,
+                    },
+                ),
+            ) if *destination == own => {
                 self.details(own, header.source, header.device_id, *profile, *target, out)
             }
             _ => {}
@@ -444,11 +469,13 @@ impl ProfileResponder {
         out: &mut impl Extend<CiAction>,
     ) {
         let reply = |at: CiDeviceId| {
-            CiAction::Send(CiMessage::ProfileReply {
-                header: header(own, at),
-                destination,
-                profiles: self.lists(at),
-            })
+            CiAction::Send(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileReply(profile_configuration::ProfileReply {
+                    header: header(own, at),
+                    destination,
+                    profiles: self.lists(at),
+                }),
+            ))
         };
         match address {
             CiDeviceId::FunctionBlock => out.extend(
@@ -632,13 +659,17 @@ impl ProfileResponder {
             in_use,
             max: entry.max().unwrap_or(ProfileChannels::BY_ADDRESS),
         };
-        out.extend([CiAction::Send(CiMessage::ProfileDetailsReply {
-            header: header(own, address),
-            destination,
-            profile,
-            target,
-            data: detail.to_data(),
-        })]);
+        out.extend([CiAction::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileDetailsReply(
+                profile_configuration::ProfileDetailsReply {
+                    header: header(own, address),
+                    destination,
+                    profile,
+                    target,
+                    data: detail.to_data(),
+                },
+            ),
+        ))]);
     }
 }
 

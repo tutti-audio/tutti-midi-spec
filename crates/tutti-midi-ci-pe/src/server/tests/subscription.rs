@@ -23,6 +23,7 @@ use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::PeCiMessage;
 use tutti_midi_ci::PeMessageKind;
+use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -172,10 +173,10 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     .unwrap();
     // The Subscription message the Responder sent is a `notify`, with no data.
     let notify = actions.iter().find_map(|a| match a {
-        ResponderAction::Send(CiMessage::PropertyExchange {
+        ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
             message: PeCiMessage::Chunk { chunk, .. },
             ..
-        }) => PeHeader::try_from(chunk.header()).ok(),
+        })) => PeHeader::try_from(chunk.header()).ok(),
         _ => None,
     });
     assert!(matches!(
@@ -215,10 +216,10 @@ fn the_responder_ends_a_subscription() {
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_eq!(link.resp.subscriptions().count(), 0);
     let end = link.wire.iter().find_map(|(to_resp, m)| match m {
-        CiMessage::PropertyExchange {
+        CiMessage::PropertyExchange(property_exchange::Message {
             message: PeCiMessage::Chunk { chunk, .. },
             ..
-        } if !to_resp => match PeHeader::try_from(chunk.header()) {
+        }) if !to_resp => match PeHeader::try_from(chunk.header()) {
             Ok(PeHeader::Subscription(PeSubscription::End { ended_by, .. })) => Some(ended_by),
             _ => None,
         },
@@ -250,14 +251,15 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
         b"true",
     );
     let reply = script.sent.iter().rev().find_map(|m| match m {
-        CiMessage::PropertyExchange {
+        CiMessage::PropertyExchange(property_exchange::Message {
             message: PeCiMessage::Chunk { kind, chunk },
             ..
-        } if *kind == PeMessageKind::SUBSCRIPTION_REPLY => match PeHeader::try_from(chunk.header())
-        {
-            Ok(PeHeader::Reply(r)) => Some(r.status),
-            _ => None,
-        },
+        }) if *kind == PeMessageKind::SUBSCRIPTION_REPLY => {
+            match PeHeader::try_from(chunk.header()) {
+                Ok(PeHeader::Reply(r)) => Some(r.status),
+                _ => None,
+            }
+        }
         _ => None,
     });
     assert_eq!(reply, Some(PeStatus::BadRequest));
@@ -289,10 +291,10 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     let request_id = actions
         .iter()
         .find_map(|a| match a {
-            ResponderAction::Send(CiMessage::PropertyExchange {
+            ResponderAction::Send(CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { chunk, .. },
                 ..
-            }) => Some(chunk.request_id()),
+            })) => Some(chunk.request_id()),
             _ => None,
         })
         .unwrap();
@@ -307,14 +309,14 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        let message = CiMessage::PropertyExchange {
+        let message = CiMessage::PropertyExchange(property_exchange::Message {
             header: CiHeader::new(Muid::new(OURS).unwrap()),
             destination: Muid::new(PEER).unwrap(),
             message: PeCiMessage::Chunk {
                 kind: PeMessageKind::SUBSCRIPTION_REPLY,
                 chunk,
             },
-        };
+        });
         out.extend(collected(|out| {
             link.resp
                 .on_message(&mut link.store, &Decoded::Message(message), link.now, out)

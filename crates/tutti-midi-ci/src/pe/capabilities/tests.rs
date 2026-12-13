@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::pe::{ChunkNo, ChunkPosition, ChunkTotal, PeRequestId};
+use crate::property_exchange;
 use crate::testing::decoded;
 use crate::{CiHeader, CiMessage, Decoded, Muid, Unread, UnreadReason};
 use tutti_midi_testing::payload;
@@ -22,11 +23,11 @@ fn notify(request_id: PeRequestId, status: u16) -> PeChunk {
 }
 
 fn pe(header: CiHeader, message: PeCiMessage) -> CiMessage {
-    CiMessage::PropertyExchange {
+    CiMessage::PropertyExchange(property_exchange::Message {
         header,
         destination: Muid::new(2).unwrap(),
         message,
-    }
+    })
 }
 
 // M2-101 Table 30: Device ID 7F, sub-ID#2 0x30, the two MUIDs, the count of
@@ -98,10 +99,10 @@ fn fields_a_later_version_appends_are_ignored() {
     .encode()
     .to_vec();
     bytes.extend([5, 6]);
-    let CiMessage::PropertyExchange {
+    let CiMessage::PropertyExchange(property_exchange::Message {
         message: PeCiMessage::CapabilitiesReply(caps),
         ..
-    } = decoded(payload(&bytes))
+    }) = decoded(payload(&bytes))
     else {
         panic!("not a reply");
     };

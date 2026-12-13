@@ -131,7 +131,7 @@ impl From<ChunkPosition> for U14 {
 }
 
 /// A chunk that cannot be, or a message that cannot be split.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum PeChunkError {
     /// Header Data in a chunk other than the first (M2-101 §8.3.1).

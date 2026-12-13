@@ -1,6 +1,7 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
 use std::num::NonZeroU32;
+use tutti_midi_ci::{management, property_exchange};
 use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -330,10 +331,10 @@ fn chunks(link: &Link, to_responder: bool, kind: PeMessageKind) -> usize {
             *destination == to_responder
                 && matches!(
                     message,
-                    CiMessage::PropertyExchange {
+                    CiMessage::PropertyExchange(property_exchange::Message {
                         message: PeCiMessage::Chunk { kind: k, .. },
                         ..
-                    } if *k == kind
+                    }) if *k == kind
                 )
         })
         .count()
@@ -350,10 +351,10 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
         .wire
         .iter()
         .find_map(|(destination, message)| match message {
-            CiMessage::PropertyExchange {
+            CiMessage::PropertyExchange(property_exchange::Message {
                 message: PeCiMessage::Chunk { kind, chunk },
                 ..
-            } if !*destination
+            }) if !*destination
                 && *kind == PeMessageKind::GET_REPLY
                 && !chunk.header().is_empty() =>
             {
@@ -661,8 +662,12 @@ fn terminates(link: &Link, to_responder: bool) -> bool {
     link.wire.iter().any(|(destination, message)| {
         *destination == to_responder
             && match message {
-                CiMessage::Nak { nak, .. } => PeSignal::from_nak(nak),
-                CiMessage::Ack { ack, .. } => PeSignal::from_ack(ack),
+                CiMessage::Management(management::Message::Nak(management::Nak {
+                    nak, ..
+                })) => PeSignal::from_nak(nak),
+                CiMessage::Management(management::Message::Ack(management::Ack {
+                    ack, ..
+                })) => PeSignal::from_ack(ack),
                 _ => None,
             }
             .is_some_and(|(_, signal)| matches!(signal, PeSignal::Terminate { .. }))

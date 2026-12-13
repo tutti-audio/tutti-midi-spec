@@ -1,4 +1,5 @@
 use super::*;
+use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.3#1, m2-101/7.13#3, m2-102/2.4#9, m2-102/2.4#10, m2-102/2.4#13
 #[test]
@@ -12,18 +13,22 @@ fn a_profile_inquiry_to_us_is_answered_on_its_address_with_both_lists_empty() {
     ] {
         let (mut device, _, now) = device([OURS]);
         let inquiry = on(address, PEER, OURS, |header, destination| {
-            CiMessage::ProfileInquiry {
-                header,
-                destination,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+                profile_configuration::ProfileInquiry {
+                    header,
+                    destination,
+                },
+            ))
         });
         let actions = collected(|out| device.on_message(&inquiry, now, out));
         let [
-            CiMessage::ProfileReply {
-                header,
-                destination,
-                profiles,
-            },
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+                profile_configuration::ProfileReply {
+                    header,
+                    destination,
+                    profiles,
+                },
+            )),
         ] = sent(&actions)[..]
         else {
             panic!("one Reply, got {actions:?}");
@@ -42,9 +47,13 @@ fn a_profile_inquiry_for_another_muid_is_not_answered() {
         CiDeviceId::FunctionBlock,
         PEER,
         OTHER,
-        |header, destination| CiMessage::ProfileInquiry {
-            header,
-            destination,
+        |header, destination| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+                profile_configuration::ProfileInquiry {
+                    header,
+                    destination,
+                },
+            ))
         },
     );
     assert!(collected(|out| device.on_message(&inquiry, now, out)).is_empty());
@@ -59,33 +68,41 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         (
             0x22u8,
             on(channel, PEER, OURS, |header, destination| {
-                CiMessage::SetProfileOn {
-                    source: header.source,
-                    destination,
-                    format: ProfileFormat::current(target_at(channel, 1)),
-                    profile: piano(),
-                }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                    profile_configuration::SetProfileOn {
+                        source: header.source,
+                        destination,
+                        format: ProfileFormat::current(target_at(channel, 1)),
+                        profile: piano(),
+                    },
+                ))
             }),
         ),
         (
             0x23,
             on(channel, PEER, OURS, |header, destination| {
-                CiMessage::SetProfileOff {
-                    header,
-                    destination,
-                    profile: piano(),
-                }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                    profile_configuration::SetProfileOff {
+                        header,
+                        destination,
+                        profile: piano(),
+                    },
+                ))
             }),
         ),
         (
             0x28,
             on(channel, PEER, OURS, |header, destination| {
-                CiMessage::ProfileDetailsInquiry {
-                    header,
-                    destination,
-                    profile: piano(),
-                    target: InquiryTarget::NUMBER_OF_CHANNELS,
-                }
+                CiMessage::ProfileConfiguration(
+                    profile_configuration::Message::ProfileDetailsInquiry(
+                        profile_configuration::ProfileDetailsInquiry {
+                            header,
+                            destination,
+                            profile: piano(),
+                            target: InquiryTarget::NUMBER_OF_CHANNELS,
+                        },
+                    ),
+                )
             }),
         ),
     ];
@@ -93,11 +110,11 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         let (mut device, _, now) = device([OURS]);
         let actions = collected(|out| device.on_message(&message, now, out));
         let [
-            CiMessage::Nak {
+            CiMessage::Management(management::Message::Nak(management::Nak {
                 header,
                 destination,
                 nak,
-            },
+            })),
         ] = sent(&actions)[..]
         else {
             panic!("a NAK, got {actions:?}");
@@ -114,12 +131,14 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
 fn a_set_on_for_another_muid_is_not_nakked() {
     let (mut device, _, now) = device([OURS]);
     let set = on(CiDeviceId::Group, PEER, OTHER, |header, destination| {
-        CiMessage::SetProfileOn {
-            source: header.source,
-            destination,
-            format: ProfileFormat::current(ProfileTarget::Group),
-            profile: piano(),
-        }
+        CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+            profile_configuration::SetProfileOn {
+                source: header.source,
+                destination,
+                format: ProfileFormat::current(ProfileTarget::Group),
+                profile: piano(),
+            },
+        ))
     });
     assert!(collected(|out| device.on_message(&set, now, out)).is_empty());
 }
@@ -134,38 +153,50 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
             CiDeviceId::FunctionBlock,
             PEER,
             OURS,
-            |header, destination| CiMessage::ProfileReply {
-                header,
-                destination,
-                profiles: ProfileLists::none(),
+            |header, destination| {
+                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+                    profile_configuration::ProfileReply {
+                        header,
+                        destination,
+                        profiles: ProfileLists::none(),
+                    },
+                ))
             },
         ),
-        Decoded::Message(CiMessage::ProfileEnabled {
-            source: Muid::new(PEER).unwrap(),
-            format: ProfileFormat::current(ProfileTarget::FunctionBlock),
-            profile: piano(),
-        }),
-        Decoded::Message(CiMessage::ProfileAdded {
-            header: CiHeader::new(Muid::new(PEER).unwrap()),
-            profile: piano(),
-        }),
-        on(CiDeviceId::Group, PEER, OURS, |header, destination| {
-            CiMessage::ProfileDetailsReply {
-                header,
-                destination,
+        Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileEnabled(profile_configuration::ProfileEnabled {
+                source: Muid::new(PEER).unwrap(),
+                format: ProfileFormat::current(ProfileTarget::FunctionBlock),
                 profile: piano(),
-                target: InquiryTarget::NUMBER_OF_CHANNELS,
-                data: SevenBitData::<U14>::default(),
-            }
+            }),
+        )),
+        Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileAdded(profile_configuration::ProfileAdded {
+                header: CiHeader::new(Muid::new(PEER).unwrap()),
+                profile: piano(),
+            }),
+        )),
+        on(CiDeviceId::Group, PEER, OURS, |header, destination| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+                profile_configuration::ProfileDetailsReply {
+                    header,
+                    destination,
+                    profile: piano(),
+                    target: InquiryTarget::NUMBER_OF_CHANNELS,
+                    data: SevenBitData::<U14>::default(),
+                },
+            ))
         }),
-        Decoded::Message(CiMessage::ProfileSpecificData(
-            ProfileSpecific::new(
-                CiHeader::new(Muid::new(PEER).unwrap()),
-                Destination::Muid(Muid::new(OURS).unwrap()),
-                piano(),
-                SevenBitData::<U28>::default(),
-            )
-            .unwrap(),
+        Decoded::Message(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::ProfileSpecificData(
+                ProfileSpecificData::new(
+                    CiHeader::new(Muid::new(PEER).unwrap()),
+                    Destination::Muid(Muid::new(OURS).unwrap()),
+                    piano(),
+                    SevenBitData::<U28>::default(),
+                )
+                .unwrap(),
+            ),
         )),
     ];
     for message in messages {

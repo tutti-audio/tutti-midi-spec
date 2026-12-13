@@ -141,9 +141,8 @@ pub enum PeCiMessage {
     /// Notify, `0x3F`: the status of a transaction, by Request ID, in the
     /// fields of a chunk (M2-101 Table 39). A device should not send one
     /// (§8.13); one received is read as M2-103 §12 says
-    /// ([`PeInitiator`](crate::PeInitiator) does), with its status in the
-    /// Header Data ([`PeChunk::notify`] builds one, and
-    /// [`PeChunk::notified`] reads it).
+    /// (`tutti-midi-ci-pe`'s Initiator does), with its status in the
+    /// Header Data (M2-103 §12).
     Notify(PeChunk),
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_ci::{management, property_exchange};
 
 impl ResourceResponder {
     /// What an Initiator says about a transaction of ours: a reply under Flow Control
@@ -198,16 +199,20 @@ impl ResourceResponder {
         signal: PeSignal,
     ) -> ResponderAction {
         ResponderAction::Send(match signal.answer(kind.transaction) {
-            PeAnswer::Ack(ack) => CiMessage::Ack {
-                header: self.header(),
-                destination: peer,
-                ack,
-            },
-            PeAnswer::Nak(nak) => CiMessage::Nak {
-                header: self.header(),
-                destination: peer,
-                nak,
-            },
+            PeAnswer::Ack(ack) => {
+                CiMessage::Management(management::Message::Ack(management::Ack {
+                    header: self.header(),
+                    destination: peer,
+                    ack,
+                }))
+            }
+            PeAnswer::Nak(nak) => {
+                CiMessage::Management(management::Message::Nak(management::Nak {
+                    header: self.header(),
+                    destination: peer,
+                    nak,
+                }))
+            }
         })
     }
 
@@ -323,11 +328,13 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
-            out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
-                header: self.header(),
-                destination: peer,
-                message: PeCiMessage::Chunk { kind, chunk },
-            })]);
+            out.extend([ResponderAction::Send(CiMessage::PropertyExchange(
+                property_exchange::Message {
+                    header: self.header(),
+                    destination: peer,
+                    message: PeCiMessage::Chunk { kind, chunk },
+                },
+            ))]);
         }
     }
 }

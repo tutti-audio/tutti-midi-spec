@@ -1,4 +1,5 @@
 use super::*;
+use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.8#1
 #[test]
@@ -12,13 +13,15 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
         .map(|((), v)| v)
         .unwrap();
     let [
-        ProfileAction::Send(CiMessage::SetProfileOn {
-            source,
-            destination,
-            format: sent,
-            profile: p,
-            ..
-        }),
+        ProfileAction::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
+                source,
+                destination,
+                format: sent,
+                profile: p,
+                ..
+            }),
+        )),
     ] = &actions[..]
     else {
         panic!("a Set On, got {actions:?}");
@@ -46,7 +49,14 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
         let actions = collected(|out| i.set_on(target, profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
-        let [ProfileAction::Send(CiMessage::SetProfileOn { format: sent, .. })] = &actions[..]
+        let [
+            ProfileAction::Send(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
+                    format: sent,
+                    ..
+                }),
+            )),
+        ] = &actions[..]
         else {
             panic!("a Set On");
         };
@@ -109,7 +119,15 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
     let actions = collected(|out| i.set_on(target, asked, now, out))
         .map(|((), v)| v)
         .unwrap();
-    let [ProfileAction::Send(CiMessage::SetProfileOn { profile, .. })] = &actions[..] else {
+    let [
+        ProfileAction::Send(CiMessage::ProfileConfiguration(
+            profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
+                profile,
+                ..
+            }),
+        )),
+    ] = &actions[..]
+    else {
         panic!("one Set Profile On");
     };
     assert_eq!(profile.to_bytes(), [0x7E, 1, 0, 1, 0x7F]);
@@ -168,9 +186,13 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
             .map(|((), v)| v)
             .unwrap();
         let [
-            ProfileAction::Send(CiMessage::SetProfileOff {
-                header, profile: p, ..
-            }),
+            ProfileAction::Send(CiMessage::ProfileConfiguration(
+                profile_configuration::Message::SetProfileOff(
+                    profile_configuration::SetProfileOff {
+                        header, profile: p, ..
+                    },
+                ),
+            )),
         ] = &actions[..]
         else {
             panic!("a Set Off");
@@ -196,11 +218,13 @@ fn a_report_from_another_muid_does_not_resolve_a_request() {
     collected(|out| i.set_off(channel(0), profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let other = Decoded::Message(CiMessage::ProfileDisabled {
-        source: Muid::new(OTHER).unwrap(),
-        format: ProfileFormat::current(target_at(channel(0), 1)),
-        profile: profile(1),
-    });
+    let other = Decoded::Message(CiMessage::ProfileConfiguration(
+        profile_configuration::Message::ProfileDisabled(profile_configuration::ProfileDisabled {
+            source: Muid::new(OTHER).unwrap(),
+            format: ProfileFormat::current(target_at(channel(0), 1)),
+            profile: profile(1),
+        }),
+    ));
     assert!(collected(|out| i.on_message(&other, now, out)).is_empty());
     assert!(i.deadline().is_some());
 }
@@ -286,12 +310,14 @@ fn a_nak_from_another_muid_resolves_nothing() {
     collected(|out| i.set_on(ProfileTarget::Group, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let foreign = Decoded::Message(CiMessage::Nak {
-        header: header_from(OTHER, CiDeviceId::Group),
-        destination: Muid::new(OURS).unwrap(),
-        nak: StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
-            .details(StatusDetails::profile(profile(1))),
-    });
+    let foreign = Decoded::Message(CiMessage::Management(management::Message::Nak(
+        management::Nak {
+            header: header_from(OTHER, CiDeviceId::Group),
+            destination: Muid::new(OURS).unwrap(),
+            nak: StatusMessage::new(U7::new(0x22).unwrap(), NakStatus::ProfileNotSupported)
+                .details(StatusDetails::profile(profile(1))),
+        },
+    )));
     assert!(collected(|out| i.on_message(&foreign, now, out)).is_empty());
 }
 

@@ -45,6 +45,7 @@
 
 use crate::{AckStatus, NakStatus};
 use crate::{deadline_passed, sooner};
+use crate::{management, process_inquiry};
 use std::iter;
 use web_time::Instant;
 
@@ -170,11 +171,13 @@ impl ProcessInitiator {
         self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
         out.extend(
             [self.send(CiDeviceId::FunctionBlock, |header, destination| {
-                CiMessage::ProcessCapabilitiesInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
-                    destination,
-                }
+                CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                    process_inquiry::CapabilitiesInquiry {
+                        source: header.source,
+                        ci_version: header.ci_version,
+                        destination,
+                    },
+                ))
             })],
         );
     }
@@ -210,13 +213,15 @@ impl ProcessInitiator {
         });
         let ReportRequest { control, scope } = request;
         out.extend([self.send(scope.address(), |header, destination| {
-            CiMessage::MessageReportInquiry {
-                source: header.source,
-                ci_version: header.ci_version,
-                destination,
-                control,
-                scope,
-            }
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
+                process_inquiry::MessageReportInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                    control,
+                    scope,
+                },
+            ))
         })]);
         Ok(())
     }
@@ -305,13 +310,15 @@ impl ProcessInitiator {
         }
         let address = message.header().device_id;
         match message {
-            CiMessage::ProcessCapabilitiesReply { features, .. }
-                if self.capabilities.is_asking() =>
-            {
+            CiMessage::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+                process_inquiry::CapabilitiesReply { features, .. },
+            )) if self.capabilities.is_asking() => {
                 self.capabilities = Handshake::Answered(*features);
                 out.extend([ProcessAction::Capabilities(*features)]);
             }
-            CiMessage::MessageReportReply { scope, .. } => {
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportReply(
+                process_inquiry::MessageReportReply { scope, .. },
+            )) => {
                 if let Some(report) = self.report.as_mut()
                     && matches!(report.stage, Stage::AwaitingReply)
                     && scope.address() == report.request.scope.address()
@@ -323,7 +330,9 @@ impl ProcessInitiator {
                     }]);
                 }
             }
-            CiMessage::MessageReportEnd { .. } => {
+            CiMessage::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
+                process_inquiry::MessageReportEnd { .. },
+            )) => {
                 if self.report.is_some_and(|report| {
                     matches!(report.stage, Stage::Reporting)
                         && report.request.scope.address() == address
@@ -332,12 +341,14 @@ impl ProcessInitiator {
                     out.extend([ProcessAction::ReportEnded]);
                 }
             }
-            CiMessage::Ack { ack, .. } => {
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
                     self.on_wait(address, ack.original_sub_id2, wait);
                 }
             }
-            CiMessage::Nak { nak, .. } => self.on_nak(address, nak, out),
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. })) => {
+                self.on_nak(address, nak, out)
+            }
             _ => {}
         }
     }

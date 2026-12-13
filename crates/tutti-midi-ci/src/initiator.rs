@@ -66,6 +66,7 @@
 
 use crate::{AckStatus, NakStatus};
 use crate::{deadline_passed, sooner};
+use crate::{management, profile_configuration};
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 use web_time::Instant;
@@ -461,10 +462,12 @@ impl ProfileInitiator {
         self.inquiry.ask(now, PEER_REPLY_TIMEOUT, BTreeSet::new());
         out.extend(
             [self.send(CiDeviceId::FunctionBlock, |header, destination| {
-                CiMessage::ProfileInquiry {
-                    header,
-                    destination,
-                }
+                CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+                    profile_configuration::ProfileInquiry {
+                        header,
+                        destination,
+                    },
+                ))
             })],
         );
     }
@@ -497,14 +500,16 @@ impl ProfileInitiator {
             });
         }
         self.begin(ProfileRequest::SetOn { address, profile }, now)?;
-        out.extend([
-            self.send(address, |header, destination| CiMessage::SetProfileOn {
-                source: header.source,
-                format: ProfileFormat::current(target),
-                destination,
-                profile,
-            }),
-        ]);
+        out.extend([self.send(address, |header, destination| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                profile_configuration::SetProfileOn {
+                    source: header.source,
+                    format: ProfileFormat::current(target),
+                    destination,
+                    profile,
+                },
+            ))
+        })]);
         Ok(())
     }
 
@@ -521,13 +526,15 @@ impl ProfileInitiator {
         out: &mut impl Extend<ProfileAction>,
     ) -> Result<(), ProfileRequestError> {
         self.begin(ProfileRequest::SetOff { address, profile }, now)?;
-        out.extend([
-            self.send(address, |header, destination| CiMessage::SetProfileOff {
-                header,
-                destination,
-                profile,
-            }),
-        ]);
+        out.extend([self.send(address, |header, destination| {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
+                profile_configuration::SetProfileOff {
+                    header,
+                    destination,
+                    profile,
+                },
+            ))
+        })]);
         Ok(())
     }
 
@@ -553,12 +560,14 @@ impl ProfileInitiator {
             now,
         )?;
         out.extend([self.send(address, |header, destination| {
-            CiMessage::ProfileDetailsInquiry {
-                header,
-                destination,
-                profile,
-                target,
-            }
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsInquiry(
+                profile_configuration::ProfileDetailsInquiry {
+                    header,
+                    destination,
+                    profile,
+                    target,
+                },
+            ))
         })]);
         Ok(())
     }
@@ -752,16 +761,24 @@ impl ProfileInitiator {
         let to_us = self.link.is_to_us(message);
         let address = message.header().device_id;
         match message {
-            CiMessage::ProfileReply { profiles, .. } if from_peer && to_us => {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileReply(
+                profile_configuration::ProfileReply { profiles, .. },
+            )) if from_peer && to_us => {
                 self.on_reply(address, profiles, out);
             }
-            CiMessage::ProfileEnabled {
-                format, profile, ..
-            } if from_peer => self.on_state(*profile, ProfileState::Enabled, *format, out),
-            CiMessage::ProfileDisabled {
-                format, profile, ..
-            } if from_peer => self.on_state(*profile, ProfileState::Disabled, *format, out),
-            CiMessage::ProfileAdded { profile, .. } if from_peer => {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileEnabled(
+                profile_configuration::ProfileEnabled {
+                    format, profile, ..
+                },
+            )) if from_peer => self.on_state(*profile, ProfileState::Enabled, *format, out),
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDisabled(
+                profile_configuration::ProfileDisabled {
+                    format, profile, ..
+                },
+            )) if from_peer => self.on_state(*profile, ProfileState::Disabled, *format, out),
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileAdded(
+                profile_configuration::ProfileAdded { profile, .. },
+            )) if from_peer => {
                 let entry = ProfileEntry::new(ProfileState::Disabled, None, None);
                 // A Profile already listed keeps its state: the Report says only
                 // that it is supported.
@@ -774,7 +791,9 @@ impl ProfileInitiator {
                     }]);
                 }
             }
-            CiMessage::ProfileRemoved { profile, .. } if from_peer => {
+            CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileRemoved(
+                profile_configuration::ProfileRemoved { profile, .. },
+            )) if from_peer => {
                 if self.table.remove(address, *profile) {
                     out.extend([ProfileAction::Changed {
                         address,
@@ -783,12 +802,16 @@ impl ProfileInitiator {
                     }]);
                 }
             }
-            CiMessage::ProfileDetailsReply {
-                profile,
-                target,
-                data,
-                ..
-            } if from_peer && to_us => {
+            CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileDetailsReply(
+                    profile_configuration::ProfileDetailsReply {
+                        profile,
+                        target,
+                        data,
+                        ..
+                    },
+                ),
+            ) if from_peer && to_us => {
                 let at = self.pending.iter().position(|pending| {
                     pending.request
                         == ProfileRequest::Details {
@@ -815,21 +838,25 @@ impl ProfileInitiator {
                     }]);
                 }
             }
-            CiMessage::ProfileSpecificData(specific)
-                if from_peer && (specific.destination() == Destination::Broadcast || to_us) =>
-            {
+            CiMessage::ProfileConfiguration(
+                profile_configuration::Message::ProfileSpecificData(specific),
+            ) if from_peer && (specific.destination() == Destination::Broadcast || to_us) => {
                 out.extend([ProfileAction::SpecificData {
                     address,
                     profile: specific.profile(),
                     data: specific.data().clone(),
                 }]);
             }
-            CiMessage::Ack { ack, .. } if from_peer && to_us => {
+            CiMessage::Management(management::Message::Ack(management::Ack { ack, .. }))
+                if from_peer && to_us =>
+            {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
                     self.on_wait(address, ack, wait);
                 }
             }
-            CiMessage::Nak { nak, .. } if from_peer && to_us => {
+            CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))
+                if from_peer && to_us =>
+            {
                 self.on_nak(address, nak, out);
             }
             _ => {}

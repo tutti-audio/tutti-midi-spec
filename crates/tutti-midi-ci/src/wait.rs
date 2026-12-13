@@ -13,7 +13,7 @@ use web_time::Instant;
 /// The figure is this crate's choice. M2-101 gives no wait for Profile Configuration
 /// or Process Inquiry; the waits it does state are kept apart:
 /// [`DISCOVERY_WINDOW`](crate::DISCOVERY_WINDOW) (§5.5.5, at least 3 seconds)
-/// and [`PE_TIMEOUT`](crate::PE_TIMEOUT) (M2-103 §12.2, under 3 seconds).
+/// and `PE_TIMEOUT` of `tutti-midi-ci-pe` (M2-103 §12.2, under 3 seconds).
 pub const PEER_REPLY_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How long a Timeout Wait asks to keep a transaction open: 0 to 127 tenths of

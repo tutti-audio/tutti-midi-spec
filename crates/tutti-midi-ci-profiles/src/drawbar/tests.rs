@@ -1,3 +1,4 @@
+use tutti_midi_ci::profile_configuration;
 use tutti_midi1::controller::Rpn;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
@@ -312,13 +313,16 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
         crosstalk: true,
         ..Default::default()
     };
-    let reply = CiMessage::ProfileDetailsReply {
-        header: header_on(channel(0)),
-        destination: Muid::new(DST).unwrap(),
-        profile: OrganLevel::Extended.profile(),
-        target: OrganFeatures::INQUIRY_TARGET,
-        data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
-    };
+    let reply =
+        CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileDetailsReply(
+            profile_configuration::ProfileDetailsReply {
+                header: header_on(channel(0)),
+                destination: Muid::new(DST).unwrap(),
+                profile: OrganLevel::Extended.profile(),
+                target: OrganFeatures::INQUIRY_TARGET,
+                data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
+            },
+        ));
     let mut want = preamble(0x00, 0x29, to_dst());
     want.extend([0x7E, 0x20, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0b1_0101]);
     assert_eq!(reply.encode().to_vec(), want);

@@ -3,6 +3,7 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use tutti_midi_ci::profile_configuration;
 
 use tutti_midi_ci::{CiHeader, CiMessage, Muid};
 
@@ -44,10 +45,12 @@ fn allocations_in<T>(work: impl FnOnce() -> T) -> (T, usize) {
 /// allocates nothing.
 #[test]
 fn a_message_encoded_into_a_reserved_buffer_allocates_nothing() {
-    let message = CiMessage::ProfileInquiry {
-        header: CiHeader::new(Muid::new(0x0100_0002).unwrap()),
-        destination: Muid::new(0x0100_0001).unwrap(),
-    };
+    let message = CiMessage::ProfileConfiguration(profile_configuration::Message::ProfileInquiry(
+        profile_configuration::ProfileInquiry {
+            header: CiHeader::new(Muid::new(0x0100_0002).unwrap()),
+            destination: Muid::new(0x0100_0001).unwrap(),
+        },
+    ));
     let mut out = Vec::with_capacity(64);
     let ((), allocations) = allocations_in(|| message.encode_into(&mut out));
     assert_eq!(allocations, 0);

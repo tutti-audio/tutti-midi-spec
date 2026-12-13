@@ -5,7 +5,7 @@ use super::super::{
     SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SimultaneousRequests,
 };
 use super::super::{
-    InquiryTarget, ProfileFormat, ProfileId, ProfileLists, ProfileSpecific, ProfileTarget,
+    InquiryTarget, ProfileFormat, ProfileId, ProfileLists, ProfileSpecificData, ProfileTarget,
     SevenBitData,
 };
 use super::super::{ProfileState, StatusMessage};
@@ -13,6 +13,7 @@ use super::super::{Unread, UnreadReason};
 use super::*;
 use crate::ReplyVersion2;
 use crate::StatusCode;
+use crate::management;
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
@@ -77,36 +78,42 @@ fn body() -> DeviceBody {
 }
 
 fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
-    Decoded::Message(CiMessage::DiscoveryReply {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(from).unwrap(),
-        destination: Muid::new(destination).unwrap(),
-        data: ReplyData {
-            body: body(),
-            version_2: Some(ReplyVersion2 {
-                output_path_id: U7::new(0).unwrap(),
-                function_block: block.map(|b| function_block::Id::new(b).unwrap()),
-            }),
+    Decoded::Message(CiMessage::Management(management::Message::DiscoveryReply(
+        management::DiscoveryReply {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(from).unwrap(),
+            destination: Muid::new(destination).unwrap(),
+            data: ReplyData {
+                body: body(),
+                version_2: Some(ReplyVersion2 {
+                    output_path_id: U7::new(0).unwrap(),
+                    function_block: block.map(|b| function_block::Id::new(b).unwrap()),
+                }),
+            },
         },
-    })
+    )))
 }
 
 fn discovery(from: u32, path: u8) -> Decoded {
-    Decoded::Message(CiMessage::Discovery {
-        device_id: CiDeviceId::FunctionBlock,
-        source: Muid::new(from).unwrap(),
-        data: DiscoveryData {
-            body: body(),
-            output_path_id: Some(U7::new(path).unwrap()),
+    Decoded::Message(CiMessage::Management(management::Message::Discovery(
+        management::Discovery {
+            device_id: CiDeviceId::FunctionBlock,
+            source: Muid::new(from).unwrap(),
+            data: DiscoveryData {
+                body: body(),
+                output_path_id: Some(U7::new(path).unwrap()),
+            },
         },
-    })
+    )))
 }
 
 fn invalidate(from: u32, target: u32) -> Decoded {
-    Decoded::Message(CiMessage::InvalidateMuid {
-        header: CiHeader::new(Muid::new(from).unwrap()),
-        target: Muid::new(target).unwrap(),
-    })
+    Decoded::Message(CiMessage::Management(management::Message::InvalidateMuid(
+        management::InvalidateMuid {
+            header: CiHeader::new(Muid::new(from).unwrap()),
+            target: Muid::new(target).unwrap(),
+        },
+    )))
 }
 
 fn on(

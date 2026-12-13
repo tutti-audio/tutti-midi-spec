@@ -1,4 +1,5 @@
 use super::*;
+use crate::{management, property_exchange};
 
 fn bytes_of(sub_id2: u8, source: u32, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, 0x7F, 0x0D, sub_id2, 0x02];
@@ -19,11 +20,11 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
     )));
     let actions = collected(|out| device.on_message(&decoded, now, out));
     let [
-        CiMessage::Nak {
+        CiMessage::Management(management::Message::Nak(management::Nak {
             header,
             destination,
             nak,
-        },
+        })),
     ] = sent(&actions)[..]
     else {
         panic!("a NAK, got {actions:?}");
@@ -39,7 +40,7 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
 #[test]
 fn a_notify_to_us_is_not_nakked() {
     let (mut device, _, now) = device([OURS]);
-    let notify = CiMessage::PropertyExchange {
+    let notify = CiMessage::PropertyExchange(property_exchange::Message {
         header: CiHeader::new(Muid::new(PEER).unwrap()),
         destination: Muid::new(OURS).unwrap(),
         message: PeCiMessage::Notify(
@@ -52,7 +53,7 @@ fn a_notify_to_us_is_not_nakked() {
             )
             .unwrap(),
         ),
-    };
+    });
     let decoded = CiMessage::decode(payload(&notify.encode()));
     assert_eq!(decoded, Decoded::Message(notify));
     assert!(collected(|out| device.on_message(&decoded, now, out)).is_empty());
@@ -65,7 +66,9 @@ fn a_malformed_message_to_us_is_nakked_with_0x41() {
     let mut bytes = bytes_of(0x71, PEER, Muid::new(OURS).unwrap().to_le7());
     bytes.truncate(13 + 3);
     let actions = collected(|out| device.on_message(&CiMessage::decode(payload(&bytes)), now, out));
-    let [CiMessage::Nak { nak, .. }] = sent(&actions)[..] else {
+    let [CiMessage::Management(management::Message::Nak(management::Nak { nak, .. }))] =
+        sent(&actions)[..]
+    else {
         panic!("a NAK, got {actions:?}");
     };
     assert_eq!(nak.status, NakStatus::Malformed);
