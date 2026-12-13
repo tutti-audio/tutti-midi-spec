@@ -50,7 +50,6 @@ mod endpoint;
 mod escape;
 mod handshake;
 mod header;
-mod initiate;
 mod initiator;
 mod link;
 mod message;
@@ -78,7 +77,6 @@ pub use discovery::{
     SUB_ID2_INVALIDATE_MUID, SUB_ID2_NAK,
 };
 pub use endpoint::{EndpointInfo, EndpointStatus};
-pub use initiate::Initiator;
 pub use initiator::{
     ProfileAction, ProfileChange, ProfileEntry, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,

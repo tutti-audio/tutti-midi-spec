@@ -10,9 +10,9 @@ use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
-    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Initiator, Muid, NakStatus,
-    ProcessAction, ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator,
-    ProfileTable, ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
+    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
+    ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable,
+    ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
