@@ -182,7 +182,7 @@ fn the_other_messages_are_their_bytes() {
     };
     assert_eq!(
         bytes(Message::Midi1ChannelVoice(address(1), cc)),
-        [cc.bytes(channel).as_slice()]
+        [cc.to_bytes(channel).as_slice()]
     );
     assert_eq!(
         bytes(Message::System(

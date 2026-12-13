@@ -139,7 +139,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
 /// One event as bytes.
 fn encode(event: &SmfEvent) -> Encoded {
     match event {
-        SmfEvent::Channel { channel, message } => Encoded::Channel(message.bytes(*channel)),
+        SmfEvent::Channel { channel, message } => Encoded::Channel(message.to_bytes(*channel)),
         // `F0`, then the length of the rest: the payload and its `F7`.
         SmfEvent::SysEx(SysEx::Complete(data)) => {
             let framed: Vec<u8> = frame(data).collect();

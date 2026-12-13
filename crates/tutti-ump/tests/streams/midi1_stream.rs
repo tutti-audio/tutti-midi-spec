@@ -181,7 +181,7 @@ fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>
             U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
         ),
     };
-    let wire = voice.bytes(channel);
+    let wire = voice.to_bytes(channel);
     let wire = wire.as_slice();
     // The status stays in effect for the next message when a coin says so.
     let repeat = *previous == Some(wire[0]) && rng.below(2) == 0;
@@ -198,7 +198,7 @@ fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
     };
     push_tagged(
         out,
-        system.bytes().as_slice(),
+        system.to_bytes().as_slice(),
         Message::System(MidiGroup::MIN, system),
     );
 }

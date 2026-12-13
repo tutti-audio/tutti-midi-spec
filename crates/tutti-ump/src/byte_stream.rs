@@ -27,9 +27,9 @@ impl Bank {
     /// The two Control Changes that select the bank before a Program Change
     /// (M2-104 Appendix D): CC 0 carries the MSB, CC 32 the LSB.
     #[must_use]
-    pub fn bytes(self, channel: MidiChannel) -> [Bytes; 2] {
+    pub fn to_bytes(self, channel: MidiChannel) -> [Bytes; 2] {
         let control_change = |controller: ControllerNumber, value: U7| {
-            ChannelVoice::control_change(controller, value).bytes(channel)
+            ChannelVoice::control_change(controller, value).to_bytes(channel)
         };
         [
             control_change(ControllerNumber::BANK_SELECT, self.msb),

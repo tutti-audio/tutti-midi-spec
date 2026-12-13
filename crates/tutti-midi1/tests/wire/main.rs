@@ -93,7 +93,7 @@ fn the_wire_bytes_are_the_spec_tables() {
     ];
     for (wire, channel, voice) in voices {
         let channel = MidiChannel::new(channel).unwrap();
-        assert_eq!(voice.bytes(channel).as_slice(), wire, "{voice:?}");
+        assert_eq!(voice.to_bytes(channel).as_slice(), wire, "{voice:?}");
         let message = Message::ChannelVoice(channel, voice);
         assert_eq!(parse(wire), [message], "{wire:02X?}");
     }
@@ -118,7 +118,7 @@ fn the_wire_bytes_are_the_spec_tables() {
         (&[0xFF], System::Reset),
     ];
     for (wire, s) in systems {
-        assert_eq!(s.bytes().as_slice(), wire, "{s:?}");
+        assert_eq!(s.to_bytes().as_slice(), wire, "{s:?}");
         assert_eq!(parse(wire), [system(s)], "{wire:02X?}");
     }
 }
@@ -126,12 +126,12 @@ fn the_wire_bytes_are_the_spec_tables() {
 #[test]
 fn padded_bytes_are_zero_after_the_message() {
     let program =
-        ChannelVoice::ProgramChange(U7::new(9).unwrap()).bytes(MidiChannel::new(2).unwrap());
+        ChannelVoice::ProgramChange(U7::new(9).unwrap()).to_bytes(MidiChannel::new(2).unwrap());
     assert_eq!(
         (program.padded(), program.as_slice().len()),
         ([0xC2, 9, 0], 2)
     );
-    let clock = System::TimingClock.bytes();
+    let clock = System::TimingClock.to_bytes();
     assert_eq!((clock.padded(), clock.as_slice().len()), ([0xF8, 0, 0], 1));
 }
 
@@ -429,7 +429,7 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
             check(
                 &mut parser,
                 Message::ChannelVoice(address, v),
-                v.bytes(channel),
+                v.to_bytes(channel),
             );
             checked += 1;
         };
@@ -458,12 +458,12 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
             System::QuarterFrame(QuarterFrame::from_data(U7::new(d1).unwrap())),
             System::SongSelect(U7::new(d1).unwrap()),
         ] {
-            check(&mut parser, system(s), s.bytes());
+            check(&mut parser, system(s), s.to_bytes());
         }
     }
     for v in 0..=U14::MAX.get() {
         let s = System::SongPosition(U14::new(v).unwrap());
-        check(&mut parser, system(s), s.bytes());
+        check(&mut parser, system(s), s.to_bytes());
     }
     for s in [
         System::TuneRequest,
@@ -474,7 +474,7 @@ fn bytes_round_trip_through_the_parser_for_every_value() {
         System::ActiveSensing,
         System::Reset,
     ] {
-        check(&mut parser, system(s), s.bytes());
+        check(&mut parser, system(s), s.to_bytes());
     }
 }
 

@@ -1,7 +1,7 @@
 //! MIDI 1.0 on the wire: the bytes of one message, SysEx framing and the reader of a byte stream.
 //!
 //! Every status byte and bit position of the MIDI 1.0 wire lives here.
-//! [`ChannelVoice::bytes`] and [`System::bytes`] write it; [`frame`] puts a SysEx payload between
+//! [`ChannelVoice::to_bytes`] and [`System::to_bytes`] write it; [`frame`] puts a SysEx payload between
 //! `0xF0` and `0xF7`. [`Parser`] reads the bytes back, one at a time, into [`Message`]s.
 
 use core::iter::FusedIterator;
@@ -71,7 +71,7 @@ impl ChannelVoice {
 
     /// The message on `channel` as MIDI 1.0 bytes.
     #[must_use]
-    pub fn bytes(self, channel: MidiChannel) -> Bytes {
+    pub fn to_bytes(self, channel: MidiChannel) -> Bytes {
         let c = channel.get();
         match self {
             Self::NoteOff { note, velocity } => Bytes::three(0x80 | c, note.get(), velocity.get()),
@@ -92,7 +92,7 @@ impl ChannelVoice {
 impl System {
     /// The message as MIDI 1.0 bytes.
     #[must_use]
-    pub fn bytes(self) -> Bytes {
+    pub fn to_bytes(self) -> Bytes {
         match self {
             Self::QuarterFrame(frame) => Bytes::two(0xF1, frame.data().get()),
             Self::SongPosition(p) => Bytes::three(0xF2, p.lsb().get(), p.msb().get()),

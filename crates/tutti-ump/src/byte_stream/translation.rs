@@ -170,7 +170,7 @@ impl ExtremeValues {
         let channel = address.channel;
         let none = None;
         let one = |voice: tutti_midi1::channel_voice::ChannelVoice| {
-            [Some(voice.bytes(channel)), none, none, none]
+            [Some(voice.to_bytes(channel)), none, none, none]
         };
         Ok(match voice {
             midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
@@ -201,13 +201,13 @@ impl ExtremeValues {
                 program,
                 bank: Some(bank),
             } => {
-                let [msb, lsb] = bank.bytes(channel);
+                let [msb, lsb] = bank.to_bytes(channel);
                 [
                     Some(msb),
                     Some(lsb),
                     Some(
                         tutti_midi1::channel_voice::ChannelVoice::ProgramChange(program)
-                            .bytes(channel),
+                            .to_bytes(channel),
                     ),
                     none,
                 ]
@@ -489,9 +489,9 @@ impl Message {
         let none = None;
         let slots = match self {
             Self::Midi1ChannelVoice(address, voice) => {
-                [Some(voice.bytes(address.channel)), none, none, none]
+                [Some(voice.to_bytes(address.channel)), none, none, none]
             }
-            Self::System(_, system) => [Some(system.bytes()), none, none, none],
+            Self::System(_, system) => [Some(system.to_bytes()), none, none, none],
             Self::Midi2ChannelVoice(address, voice) => extremes.voice(address, voice)?,
             Self::Utility(_) => return Err(NoMidi1FormError::Utility),
             Self::SysEx7(..) => return Err(NoMidi1FormError::SysEx7),
@@ -515,7 +515,7 @@ fn parameter_run(
     let cc = |controller, value| {
         Some(
             tutti_midi1::channel_voice::ChannelVoice::control_change(controller, value)
-                .bytes(channel),
+                .to_bytes(channel),
         )
     };
     [

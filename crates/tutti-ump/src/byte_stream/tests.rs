@@ -21,7 +21,7 @@ fn a_bank_is_cc0_msb_then_cc32_lsb() {
         msb: U7::new(3).unwrap(),
         lsb: U7::new(4).unwrap(),
     };
-    let [msb, lsb] = bank.bytes(MidiChannel::new(2).unwrap());
+    let [msb, lsb] = bank.to_bytes(MidiChannel::new(2).unwrap());
     assert_eq!(msb.padded(), [0xB2, 0, 3]);
     assert_eq!(lsb.padded(), [0xB2, 32, 4]);
 }
