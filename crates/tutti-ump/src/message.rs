@@ -71,11 +71,26 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
-    /// The Channel and note a Channel Voice message of either protocol starts, or `None` for
-    /// any other message: a note is named by its Group, Channel and Note Number whichever
-    /// protocol carries it (M2-104 Appendix D.3 translates the two field for field). See
+    /// Returns the channel and note that this message turns on, or `None` if it is not a
+    /// Note On. A note is named by its Group, Channel and Note Number whichever protocol
+    /// carries it. A MIDI 1.0 Note On with velocity 0 is a Note Off, so it returns `None`;
+    /// a MIDI 2.0 Note On with velocity 0 is still a Note On. See
     /// [`midi1::channel_voice::ChannelVoice::starts`](tutti_midi1::channel_voice::ChannelVoice::starts)
-    /// and [`midi2::ChannelVoice::starts`] for what starts one in each.
+    /// and [`midi2::ChannelVoice::starts`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::Message;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let on = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(100).unwrap()));
+    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// assert_eq!(on.starts().map(|(_, n)| n), Some(note));
+    /// assert_eq!(silent.starts(), None);
+    /// ```
     #[must_use]
     pub const fn starts(&self) -> Option<(Address, NoteNumber)> {
         match *self {
@@ -91,10 +106,22 @@ impl Message {
         }
     }
 
-    /// The Channel and note a Channel Voice message of either protocol ends, or `None` for any
-    /// other message. A MIDI 1.0 Note On at velocity 0 ends its note and a MIDI 2.0 one starts
-    /// it (see [`starts`](Self::starts)); [`Ump::is_note_off`] reads the same fact off a
-    /// packet.
+    /// Returns the channel and note that this message turns off, or `None` if it is not a
+    /// Note Off. A MIDI 1.0 Note On with velocity 0 counts as a Note Off; a MIDI 2.0 one
+    /// does not (see [`starts`](Self::starts)). [`Ump::is_note_off`] reads the same fact
+    /// from a packet.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::Message;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// assert_eq!(silent.ends().map(|(_, n)| n), Some(note));
+    /// ```
     #[must_use]
     pub const fn ends(&self) -> Option<(Address, NoteNumber)> {
         match *self {
@@ -110,9 +137,10 @@ impl Message {
         }
     }
 
-    /// What a Channel Voice message of either protocol does to its channel's state, or `None`
-    /// when it is no channel state or is no Channel Voice message (see
-    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`]).
+    /// Returns what this message changes about its channel (a controller value, the
+    /// program, pitch bend, ...), or `None` for a message that is not a channel voice
+    /// message or changes no channel state. See
+    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`].
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -122,8 +150,22 @@ impl Message {
         }
     }
 
-    /// The message type nibble this message is carried under (M2-104 Table 4): the type of the
-    /// packet [`Ump::from`] writes for it.
+    /// Returns the message type this message is carried under (M2-104 Table 4): the
+    /// type of the packet [`Ump::from`] writes for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::{Message, MessageType};
+    ///
+    /// let note = Message::midi1(
+    ///     MidiChannel::MIN,
+    ///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()),
+    /// );
+    /// assert_eq!(note.message_type(), MessageType::Midi1ChannelVoice);
+    /// ```
     #[must_use]
     pub const fn message_type(&self) -> MessageType {
         match self {
@@ -138,7 +180,7 @@ impl Message {
         }
     }
 
-    /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
+    /// Creates a MIDI 1.0 channel voice message (message type `0x2`) at `address`;
     /// a bare [`MidiChannel`](crate::midi1::MidiChannel) addresses the first Group.
     ///
     /// ```
@@ -147,7 +189,7 @@ impl Message {
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
     /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
-    /// # let _ = note;
+    /// assert_eq!(tutti_ump::Ump::from(note).words()[0] >> 28, 2);
     /// ```
     #[inline]
     #[must_use]

@@ -6,27 +6,28 @@ use crate::reserved::Reserved;
 use crate::{Address, MidiGroup};
 use tutti_midi1::MidiChannel;
 
-/// A UMP message type, the top nibble of a packet's first word (M2-104 Table
-/// 4).
+/// The kind of a packet, given by the top four bits of its first word (M2-104
+/// Table 4).
 ///
-/// A nibble Table 4 reserves is [`Reserved`](Self::Reserved), as read.
+/// A value Table 4 reserves is [`Reserved`](Self::Reserved), kept as read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MessageType {
-    /// `0x0`: Utility messages (§7.2).
+    /// `0x0`: Utility messages (section 7.2).
     Utility,
-    /// `0x1`: System Common and System Real Time messages (§7.6).
+    /// `0x1`: System Common and System Real Time messages (section 7.6).
     System,
-    /// `0x2`: MIDI 1.0 Channel Voice messages (§7.3).
+    /// `0x2`: MIDI 1.0 Channel Voice messages (section 7.3).
     Midi1ChannelVoice,
-    /// `0x3`: System Exclusive 7 messages (§7.7).
+    /// `0x3`: System Exclusive 7 messages (section 7.7).
     SysEx7,
-    /// `0x4`: MIDI 2.0 Channel Voice messages (§7.4).
+    /// `0x4`: MIDI 2.0 Channel Voice messages (section 7.4).
     Midi2ChannelVoice,
-    /// `0x5`: System Exclusive 8 and Mixed Data Set messages (§7.8, §7.9).
+    /// `0x5`: 128-bit data messages: System Exclusive 8 and Mixed Data Set (M2-104
+    /// sections 7.8 and 7.9).
     Data128,
-    /// `0xD`: Flex Data messages (§7.5).
+    /// `0xD`: Flex Data messages (section 7.5).
     FlexData,
-    /// `0xF`: UMP Stream messages (§7.1).
+    /// `0xF`: UMP Stream messages (section 7.1).
     Stream,
     /// A nibble Table 4 reserves, as read.
     Reserved(Reserved),
@@ -107,10 +108,26 @@ pub enum WordsError {
 }
 
 impl Ump {
-    /// The meaningful words, 1 to 4 of them, by the message type (M2-104 Table
-    /// 4): types `0x0` to `0x2`, `0x6` and `0x7` are 32 bits, `0x3`, `0x4`,
-    /// `0x8` to `0xA` 64 bits, `0xB` and `0xC` 96 bits, and `0x5`, `0xD` to
-    /// `0xF` 128 bits. A reserved type has its size too, so its words travel.
+    /// Returns the part of the packet that carries data: one to four words,
+    /// according to the message type (M2-104 Table 4):
+    ///
+    /// - types `0x0` to `0x2`, `0x6` and `0x7`: 32 bits (one word);
+    /// - types `0x3`, `0x4` and `0x8` to `0xA`: 64 bits;
+    /// - types `0xB` and `0xC`: 96 bits;
+    /// - types `0x5` and `0xD` to `0xF`: 128 bits.
+    ///
+    /// A reserved type has its size too, so its words travel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::{MidiGroup, Ump};
+    ///
+    /// let p = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+    /// assert_eq!(p.words().len(), 2);
+    /// assert_eq!(p.group(), Some(MidiGroup::MIN));
+    /// assert!(!p.is_note_off());
+    /// ```
     #[inline]
     #[must_use]
     pub const fn words(&self) -> &[u32] {
@@ -150,9 +167,9 @@ impl Ump {
         Ok(Self(out))
     }
 
-    /// The packet of `words`, whose words past the message type's size are dropped (set to
-    /// zero): the constructor of a caller that builds a packet word by word and cannot
-    /// leave one set that the type has no room for.
+    /// Creates a packet from four words, setting to zero any word past the size of the
+    /// packet's message type. Use [`Ump::from_words`] to refuse input that is too short,
+    /// or `TryFrom<[u32; 4]>` to refuse a non-zero word past the size.
     ///
     /// ```
     /// use tutti_ump::Ump;
@@ -191,7 +208,7 @@ impl Ump {
         }
     }
 
-    /// The message type: the top nibble of the first word (M2-104 Table 4).
+    /// Returns the message type: the top four bits of the first word (M2-104 Table 4).
     #[inline]
     #[must_use]
     pub const fn message_type(self) -> MessageType {
@@ -207,8 +224,8 @@ impl Ump {
         ((self.0[0] >> 20) & 0xF) as u8
     }
 
-    /// Whether this is a System Real Time message (type `0x1`, status
-    /// `0xF8..=0xFF`, M2-104 §7.6): a message that may sit between the packets
+    /// Returns `true` if this is a System Real Time message (type `0x1`, status
+    /// `0xF8..=0xFF`; M2-104 section 7.6): a message that may sit between the packets
     /// of another message.
     #[inline]
     #[must_use]
@@ -216,10 +233,10 @@ impl Ump {
         matches!(self.message_type(), MessageType::System) && (self.0[0] >> 16) & 0xFF >= 0xF8
     }
 
-    /// The Group of a message type that has one: System (`0x1`), MIDI 1.0
+    /// Returns the Group of a message type that has one: System (`0x1`), MIDI 1.0
     /// and 2.0 channel voice (`0x2`, `0x4`), Data 64 and 128 (`0x3`, `0x5`)
-    /// and Flex Data (`0xD`). `None` for Utility (`0x0`) and UMP Stream
-    /// (`0xF`), which are groupless, and for a reserved type.
+    /// and Flex Data (`0xD`). Returns `None` for Utility (`0x0`) and UMP Stream
+    /// (`0xF`), which have no Group, and for a reserved type.
     #[inline]
     #[must_use]
     pub const fn group(self) -> Option<MidiGroup> {
@@ -234,8 +251,8 @@ impl Ump {
         }
     }
 
-    /// The Group and Channel of a channel voice message (MIDI 1.0, `0x2`, or
-    /// MIDI 2.0, `0x4`); `None` for any other type.
+    /// Returns the Group and Channel of a channel voice message (MIDI 1.0, `0x2`, or
+    /// MIDI 2.0, `0x4`), or `None` for any other type.
     #[inline]
     #[must_use]
     pub const fn address(self) -> Option<Address> {
@@ -248,7 +265,8 @@ impl Ump {
         }
     }
 
-    /// The Channel of a channel voice message ([`address`](Self::address)'s).
+    /// Returns the Channel of a channel voice message, or `None` for any other type
+    /// (see [`address`](Self::address)).
     #[inline]
     #[must_use]
     pub const fn channel(self) -> Option<MidiChannel> {
@@ -258,11 +276,22 @@ impl Ump {
         }
     }
 
-    /// Whether this is a note-off: a MIDI 1.0 channel-voice (type `0x2`) Note
-    /// Off, a MIDI 1.0 Note On at velocity 0 (its spelling of the same thing),
-    /// or a MIDI 2.0 channel-voice (type `0x4`) Note Off.
+    /// Returns `true` if this is a note-off: a MIDI 1.0 channel voice (type `0x2`) Note
+    /// Off, a MIDI 1.0 Note On with velocity 0 (the same thing, spelled differently),
+    /// or a MIDI 2.0 channel voice (type `0x4`) Note Off.
     ///
-    /// A MIDI 2.0 Note On at velocity 0 is a note-on (M2-104 §7.4.2).
+    /// A MIDI 2.0 Note On with velocity 0 is a Note On (M2-104 section 7.4.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Ump;
+    ///
+    /// assert!(Ump::masked([0x2080_3C40, 0, 0, 0]).is_note_off()); // MIDI 1.0 Note Off
+    /// assert!(Ump::masked([0x2090_3C00, 0, 0, 0]).is_note_off()); // MIDI 1.0 Note On, velocity 0
+    /// assert!(Ump::masked([0x4080_3C00, 0x8000_0000, 0, 0]).is_note_off()); // MIDI 2.0 Note Off
+    /// assert!(!Ump::masked([0x4090_3C00, 0, 0, 0]).is_note_off()); // MIDI 2.0 Note On, velocity 0
+    /// ```
     #[inline]
     #[must_use]
     pub const fn is_note_off(self) -> bool {
@@ -302,13 +331,13 @@ impl TryFrom<[u32; 4]> for Ump {
     }
 }
 
-/// Splits a packed word stream into its packets.
+/// Returns an iterator over the packets in a buffer of concatenated words.
 ///
 /// A native-UMP transport (CoreMIDI's event packets, a MIDI 2.0 USB transfer)
 /// delivers several messages concatenated in one buffer, with no separators:
 /// each one's length is implied by its message type (M2-104 section 2.1.3,
 /// Table 4), the one table [`Ump::words`] reads. A reserved type has its size
-/// too, so it is skipped without losing the packets after it. The packets carry
+/// too, so it is still returned and the packets after it are not lost. The packets carry
 /// no timing; a caller pairs each with one from its own transport.
 ///
 /// A run too short for its declared type is a truncated packet: it ends the
