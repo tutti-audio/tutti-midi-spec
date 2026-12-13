@@ -45,10 +45,12 @@
 //! never a packet's. [`packets`] cuts a buffer of concatenated packets (a
 //! native-UMP transport's) into [`Ump`]s.
 //!
-//! The root holds the entry points: the packet ([`Ump`]), its decoded form
-//! ([`Message`]), the addresses and the typed fields every message carries. Each
-//! family of messages is a module named for the part of M2-104 it follows, and
-//! an item never repeats its module's name:
+//! The root holds the packet ([`Ump`], [`MessageType`], [`Message`], [`Unknown`],
+//! [`packets`]) and the addressing ([`MidiGroup`], [`Address`]). Each part of M2-104 is a
+//! module named for it, and an item never repeats its module's name: [`reserved`] (2.1.3),
+//! [`unicode`] (1.8) and [`assembler`] (what the five assemblers share) hold the types the
+//! messages share, and [`sysex7::Form`], [`stream::Protocol`] and
+//! [`function_block::CiVersion`] sit with the message that defines them.
 //!
 //! - [`utility`] (section 7.2) and [`midi2`] (7.4): the message families. The MIDI 1.0 System
 //!   (7.6) and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
