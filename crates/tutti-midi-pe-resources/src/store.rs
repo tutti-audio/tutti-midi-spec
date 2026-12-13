@@ -1,10 +1,10 @@
 //! [`ResourceStore`]: the Resources a Responder serves, and their data.
 
 use crate::data::PeData;
-use crate::entry::{PeResourceList, ResourceEntry};
 use crate::kind::PeResource;
-use crate::link::LinkRole;
 use crate::request::ResourceTarget;
+use crate::resource::link::LinkRole;
+use crate::resource::resource_list::{PeResourceList, ResourceEntry};
 use tutti_midi_ci::ResourceId;
 
 /// A value the store refuses.

@@ -6,9 +6,9 @@ use crate::fields::{
     required_text, text,
 };
 use crate::kind::StandardResource;
-use crate::link::PeLink;
-use crate::list::EntryList;
-use crate::list::ListEntry;
+use crate::resource::link::PeLink;
+use crate::resource::list::EntryList;
+use crate::resource::list::ListEntry;
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A Program of a Program Collection, an entry of ProgramList (M2-107 §2.2).

@@ -12,12 +12,12 @@ use std::marker::PhantomData;
 use tutti_midi_ci::PeJson;
 
 use crate::data::PeData;
-use crate::entry::PeResourceList;
 use crate::fields::{PeDataError, PeDataValueError};
-use crate::info::{PeDeviceInfo, PeJsonSchema};
 use crate::kind::StandardResource;
-use crate::link::PeLink;
-use crate::list::{EntryList, ListEntry};
+use crate::resource::device_info::{PeDeviceInfo, PeJsonSchema};
+use crate::resource::link::PeLink;
+use crate::resource::list::{EntryList, ListEntry};
+use crate::resource::resource_list::PeResourceList;
 
 /// Property Data a standard Resource holds, as the JSON the wire carries.
 pub(crate) trait Encode {

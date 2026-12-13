@@ -11,7 +11,7 @@ use tutti_ump::{Bank, U7};
 use tutti_units::Losses;
 
 use crate::cache::PeCacheScope;
-use crate::state::StateDevice;
+use crate::resource::state::StateDevice;
 use crate::*;
 use tutti_midi_ci::Initiator;
 use tutti_midi_ci::PeJson;

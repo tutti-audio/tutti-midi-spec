@@ -7,9 +7,9 @@ use crate::fields::{
     PeMidiMode, PeText, integer, list, narrowed, required_text, text,
 };
 use crate::kind::StandardResource;
-use crate::link::PeLink;
-use crate::list::EntryList;
-use crate::list::ListEntry;
+use crate::resource::link::PeLink;
+use crate::resource::list::EntryList;
+use crate::resource::list::ListEntry;
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
@@ -164,7 +164,7 @@ impl ListEntry for PeChannelEntry {
 }
 
 /// A Channel number property: 1 to 256.
-pub(super) fn channel(
+pub(crate) fn channel(
     f: &mut Fields<'_>,
     name: &'static str,
 ) -> Result<Option<PeChannel>, PeDataError> {

@@ -1,7 +1,7 @@
 //! StateList and State (M2-111): the states of a device that an Initiator
 //! saves and restores, and the calls and records around them.
 
-use crate::list::{EntryList, ListEntry};
+use crate::resource::list::{EntryList, ListEntry};
 use std::fmt;
 use std::num::NonZeroU32;
 use tutti_midi_derive::{CheckedText, TextEnum};
@@ -16,13 +16,13 @@ use tutti_units::Unit;
 
 use crate::client::{CallError, CallId, ResourceInitiator};
 use crate::data::{OpaqueBody, PeBinary, PeData};
-use crate::entry::ResourceEntry;
 use crate::fields::{
     Fields, PeDataError, PeDataValueError, PeExtensions, PeText, Place, integer, narrowed,
     required_text, text,
 };
 use crate::kind::{PeResource, StandardResource};
 use crate::request::{RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget};
+use crate::resource::resource_list::ResourceEntry;
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::{MediaType, PeTextError, PropertyName, ResourceId};
 use tutti_midi_ci::{PeExtra, UnlistedTextError};
@@ -354,7 +354,7 @@ impl PeState {
     }
 
     /// Writes the revision and time into the header of a reply.
-    pub(super) fn write_header(&self, extra: &mut PeExtra) {
+    pub(crate) fn write_header(&self, extra: &mut PeExtra) {
         StateStamp {
             rev: self.rev.clone(),
             timestamp: self.timestamp,
@@ -368,14 +368,14 @@ impl PeState {
     ///
     /// [`PeDataError`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(super) fn read_header(mut self, extra: &PeExtra) -> Result<Self, PeDataError> {
+    pub(crate) fn read_header(mut self, extra: &PeExtra) -> Result<Self, PeDataError> {
         let stamp = StateStamp::read(extra)?;
         self.rev = stamp.rev.or(self.rev);
         self.timestamp = stamp.timestamp.or(self.timestamp);
         Ok(self)
     }
 
-    pub(super) fn stamped_with(mut self, stamp: StateStamp) -> Self {
+    pub(crate) fn stamped_with(mut self, stamp: StateStamp) -> Self {
         self.rev = stamp.rev;
         self.timestamp = stamp.timestamp;
         self
@@ -393,7 +393,7 @@ pub struct StateStamp {
 }
 
 impl StateStamp {
-    pub(super) fn write(&self, extra: &mut PeExtra) {
+    pub(crate) fn write(&self, extra: &mut PeExtra) {
         // Both names are no field of the header types and both values scalars, so an
         // insert cannot be refused.
         if let (Some(rev), Some(name)) = (&self.rev, PropertyName::new("stateRev")) {
@@ -410,7 +410,7 @@ impl StateStamp {
     ///
     /// [`PeDataError`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(super) fn read(extra: &PeExtra) -> Result<Self, PeDataError> {
+    pub(crate) fn read(extra: &PeExtra) -> Result<Self, PeDataError> {
         let rev = match extra.get("stateRev") {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
                 PeDataError::new(
@@ -491,7 +491,7 @@ impl ResourceStore {
     /// Lists the state `id` as `state` is: its revision, time and size, with the
     /// title, description and extensions of an entry already there. A state the
     /// list lacks is listed with its id as the title.
-    pub(super) fn note_state(&mut self, id: &StateId, state: &PeState) -> Result<(), StoreError> {
+    pub(crate) fn note_state(&mut self, id: &StateId, state: &PeState) -> Result<(), StoreError> {
         let target = ResourceTarget::state_list();
         let mut entries = match self.get(&target) {
             Some(PeData::StateList(list)) => list.clone().into_vec(),
@@ -700,13 +700,13 @@ mod wire {
     use tutti_ump::stream::DeviceIdentity;
 
     #[derive(serde::Serialize, serde::Deserialize)]
-    pub(super) struct Wire {
-        pub(super) device: DeviceIdentity,
-        pub(super) state_id: String,
-        pub(super) rev: Option<String>,
-        pub(super) timestamp: Option<UnixSeconds>,
-        pub(super) media_type: Option<String>,
-        pub(super) bytes: Vec<u8>,
+    pub(crate) struct Wire {
+        pub(crate) device: DeviceIdentity,
+        pub(crate) state_id: String,
+        pub(crate) rev: Option<String>,
+        pub(crate) timestamp: Option<UnixSeconds>,
+        pub(crate) media_type: Option<String>,
+        pub(crate) bytes: Vec<u8>,
     }
 
     impl From<SavedState> for Wire {

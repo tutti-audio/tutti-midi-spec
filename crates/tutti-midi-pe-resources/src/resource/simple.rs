@@ -9,7 +9,7 @@ use tutti_ump::MidiChannel;
 use crate::data::PeData;
 use crate::fields::{ModeId, PeDataError, PeDataValueError, PeMidiMode, narrowed};
 use crate::kind::StandardResource;
-use crate::spec::{Encode, Resource};
+use crate::resource::spec::{Encode, Resource};
 
 fn wrong(resource: StandardResource, expected: &'static str) -> PeDataError {
     PeDataError::new(resource.as_str(), PeDataValueError::WrongType(expected))

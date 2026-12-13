@@ -7,7 +7,7 @@ use crate::fields::{Fields, PeDataError, PeDataValueError, PeExtensions, list, t
 use crate::kind::{
     CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
 };
-use crate::link::{PeColumn, flag};
+use crate::resource::link::{PeColumn, flag};
 use tutti_midi_ci::{MediaType, ResourceName};
 use tutti_midi_ci::{PeEncoding, UnlistedTextError};
 use tutti_midi_ci::{PeJson, PeObject};
@@ -127,7 +127,7 @@ impl ResourceEntry {
     /// The entry ResourceList would have if it listed itself: Get and nothing
     /// else, in any encoding. No ResourceList holds it; an inquiry for ResourceList
     /// is judged by it (M2-103 §14).
-    pub(super) fn resource_list() -> Self {
+    pub(crate) fn resource_list() -> Self {
         Self {
             encodings: Some(vec![
                 PeEncoding::Ascii,
@@ -165,7 +165,7 @@ impl ResourceEntry {
 
     /// The entry with `canSubscribe` false: what a store of a device with no way
     /// to tell its subscribers declares.
-    pub(super) fn not_subscribable(mut self) -> Self {
+    pub(crate) fn not_subscribable(mut self) -> Self {
         self.can_subscribe = false;
         self
     }
@@ -251,7 +251,7 @@ impl ResourceEntry {
         &self.extensions
     }
 
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         let d = self.resource.defaults();
         let mut o = PeObject::new();
         o.insert("resource", self.resource.as_str().into());
@@ -299,7 +299,7 @@ impl ResourceEntry {
         PeJson::Object(o)
     }
 
-    pub(super) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "resource entry")?;
         let name = f.required("resource", "a string", text)?.to_owned();
         let resource = ResourceName::try_from(name)
@@ -354,7 +354,7 @@ impl ResourceEntry {
 pub struct ResourceEntryBuilder<R>(ResourceEntry, PhantomData<R>);
 
 impl<R> ResourceEntryBuilder<R> {
-    pub(super) fn of(entry: ResourceEntry) -> Self {
+    pub(crate) fn of(entry: ResourceEntry) -> Self {
         Self(entry, PhantomData)
     }
 
@@ -670,11 +670,11 @@ impl PeResourceList {
         self.0.iter().find(|e| e.resource == *resource)
     }
 
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         PeJson::Array(self.0.iter().map(ResourceEntry::to_json).collect())
     }
 
-    pub(super) fn from_items(items: &[PeJson]) -> Result<Self, PeDataError> {
+    pub(crate) fn from_items(items: &[PeJson]) -> Result<Self, PeDataError> {
         let mut out = Self::new();
         for item in items {
             let entry = ResourceEntry::from_json(item)?;

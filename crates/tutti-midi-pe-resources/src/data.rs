@@ -5,17 +5,18 @@ use std::iter;
 use tutti_midi_ci::{MediaType, PeJson};
 use tutti_ump::MidiChannel;
 
-use crate::entry::PeResourceList;
 use crate::fields::{InvalidValueError, ModeId, PeDataError, PeDataValueError, PeMidiMode};
-use crate::info::{PeDeviceInfo, PeJsonSchema};
 use crate::kind::{PeResource, StandardResource, UntypedResource};
-use crate::link::PeLink;
-use crate::list::EntryList;
-use crate::spec::{self, Encode, Resource};
-use crate::state::PeState;
+use crate::resource::device_info::{PeDeviceInfo, PeJsonSchema};
+use crate::resource::link::PeLink;
+use crate::resource::list::EntryList;
+use crate::resource::resource_list::PeResourceList;
+use crate::resource::simple;
+use crate::resource::spec::{self, Encode, Resource};
+use crate::resource::state::PeState;
 use crate::{
     PeAllCtrlEntry, PeChCtrlEntry, PeChannelEntry, PeCtrlMapEntry, PeModeEntry, PeProgramEntry,
-    PeStateEntry, simple,
+    PeStateEntry,
 };
 
 /// What the Property Data of a Resource without a type holds.

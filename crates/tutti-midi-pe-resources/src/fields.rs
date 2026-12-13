@@ -11,10 +11,10 @@ use tutti_ump::{Bank, ManufacturerBytesError, MidiChannel, U7};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
-use crate::controllers::{ControllerIndexError, ControllerListError};
-use crate::entry::EntryError;
 use crate::kind::PeResource;
-use crate::state::UnixSeconds;
+use crate::resource::controllers::{ControllerIndexError, ControllerListError};
+use crate::resource::resource_list::EntryError;
+use crate::resource::state::UnixSeconds;
 use tutti_midi_ci::{PeJson, PeJsonError, PeObject};
 use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
 

@@ -137,7 +137,7 @@ impl PeLink {
         }
     }
 
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         let mut object = PeObject::new();
         object.insert("resource", self.resource.as_str().into());
         if let Some(id) = &self.res_id {
@@ -176,7 +176,7 @@ impl PeLink {
         PeJson::Object(object)
     }
 
-    pub(super) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "link")?;
         let name = f.required("resource", "a string", text)?.to_owned();
         let resource = ResourceName::try_from(name)
@@ -277,7 +277,7 @@ pub struct PeColumn {
 }
 
 impl PeColumn {
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         let mut object = PeObject::new();
         match &self.source {
             ColumnSource::Property(name) => object.insert("property", name.as_str().into()),
@@ -289,7 +289,7 @@ impl PeColumn {
         PeJson::Object(object)
     }
 
-    pub(super) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "column")?;
         let property = f.optional("property", "a string", text)?.map(str::to_owned);
         let link = f.optional("link", "a string", text)?.map(str::to_owned);
@@ -313,7 +313,7 @@ impl PeColumn {
 }
 
 /// A `bool` property that has a default, written only when it differs.
-pub(super) fn flag(
+pub(crate) fn flag(
     fields: &mut Fields<'_>,
     name: &'static str,
     default: bool,

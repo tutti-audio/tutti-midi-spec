@@ -9,13 +9,13 @@ use web_time::Instant;
 use tutti_units::Losses;
 
 use crate::data::PeData;
-use crate::entry::ResourceEntry;
 use crate::fields::PeDataError;
 use crate::kind::{PeResource, StandardResource};
 use crate::request::{
     RequestRefusedError, ResourceGet, ResourceTarget, SetHeader, judging_entry, link_target,
 };
-use crate::state::{Arrival, PeState, RefusedAt, StateDevice, StateId, StateVerdict};
+use crate::resource::resource_list::ResourceEntry;
+use crate::resource::state::{Arrival, PeState, RefusedAt, StateDevice, StateId, StateVerdict};
 use crate::store::{ResourceStore, StoreError};
 use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeTerminator;

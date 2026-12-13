@@ -4,7 +4,6 @@ use tutti_ump::{
     ControlValue, ControllerNumber, Field, Nrpn, RegisteredPerNoteController, Rpn, U7,
 };
 
-use crate::channels::channel;
 use crate::data::PeData;
 use crate::fields::{
     CtrlKind, CtrlValueKind, Fields, InvalidValueError, ParamPath, PeChannel, PeDataError,
@@ -12,7 +11,8 @@ use crate::fields::{
     boolean, integer, ints, narrowed, required_text, text, u32_json, unsigned32,
 };
 use crate::kind::StandardResource;
-use crate::list::{EntryList, ListEntry};
+use crate::resource::channels::channel;
+use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_ci::ResourceId;
 use tutti_midi_ci::{PeJson, PeObject};
 

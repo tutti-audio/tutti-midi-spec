@@ -8,7 +8,7 @@ use crate::fields::{
     Fields, PeDataError, PeDataValueError, PeExtensions, PeText, ints, list, required_text, text,
     u7_array,
 };
-use crate::link::PeLink;
+use crate::resource::link::PeLink;
 use tutti_midi_ci::{PeJson, PeObject};
 
 /// The Property Data of DeviceInfo: who the device is (M2-105 Table 5).
@@ -36,7 +36,7 @@ pub struct PeDeviceInfo {
 }
 
 impl PeDeviceInfo {
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         let id = &self.identity;
         let mut o = PeObject::new();
         o.insert(
@@ -63,7 +63,7 @@ impl PeDeviceInfo {
         PeJson::Object(o)
     }
 
-    pub(super) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         let mut f = Fields::new(json, "DeviceInfo")?;
         let manufacturer_id =
             f.required("manufacturerId", "an array of 3 data bytes", u7_array::<3>)?;
@@ -119,11 +119,11 @@ impl PeJsonSchema {
         &self.0
     }
 
-    pub(super) fn to_json(&self) -> PeJson {
+    pub(crate) fn to_json(&self) -> PeJson {
         PeJson::Object(self.0.clone())
     }
 
-    pub(super) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
+    pub(crate) fn from_json(json: &PeJson) -> Result<Self, PeDataError> {
         Self::new(json.clone())
             .ok_or_else(|| PeDataError::new("JSONSchema", PeDataValueError::NotAnObject))
     }

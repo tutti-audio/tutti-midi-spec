@@ -8,13 +8,13 @@ use web_time::Instant;
 
 use crate::cache::{Cached, GetCache, PeCacheScope};
 use crate::data::PeData;
-use crate::entry::{PeResourceList, ResourceEntry};
 use crate::fields::PeDataError;
 use crate::kind::{PeResource, StandardResource};
 use crate::request::{
     RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody, judging_entry,
 };
-use crate::state::StateStamp;
+use crate::resource::resource_list::{PeResourceList, ResourceEntry};
+use crate::resource::state::StateStamp;
 use tutti_midi_ci::PartialUpdate;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeFlowControl;

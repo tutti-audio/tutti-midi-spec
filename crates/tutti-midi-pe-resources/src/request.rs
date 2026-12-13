@@ -5,10 +5,10 @@
 use std::borrow::Cow;
 
 use crate::data::PeData;
-use crate::entry::ResourceEntry;
 use crate::fields::PeDataError;
 use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
-use crate::link::{LinkRole, PeLink};
+use crate::resource::link::{LinkRole, PeLink};
+use crate::resource::resource_list::ResourceEntry;
 use tutti_midi_ci::BodyLimit;
 use tutti_midi_ci::PartialUpdate;
 use tutti_midi_ci::PeFlowControl;
