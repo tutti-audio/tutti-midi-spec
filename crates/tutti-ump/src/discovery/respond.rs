@@ -46,14 +46,11 @@ impl Outcome {
 
 /// The Endpoint's answer to one Stream message: see [`Endpoint::respond`].
 ///
-/// It iterates as the [`Replies`] it holds, so `queue.extend(endpoint.respond(stream))`
+/// It iterates as the [`Replies`] it holds, so `queue.extend(endpoint.respond(stream).into_iter().flatten())`
 /// sends them.
 #[derive(Clone, Debug)]
 #[must_use = "the replies are the answer"]
 pub enum Response<'a> {
-    /// A message an Endpoint does not answer: a notification, a Clip message, or an
-    /// Endpoint Discovery of a UMP version below 1.1 (§7.1.1).
-    Ignored,
     /// A Discovery, answered with as many packets as it asks for and the Endpoint has,
     /// possibly none.
     Answered(Replies<'a>),
@@ -74,20 +71,20 @@ impl<'a> IntoIterator for Response<'a> {
 
     fn into_iter(self) -> Replies<'a> {
         match self {
-            Self::Ignored => Replies::empty(),
             Self::Answered(replies) | Self::Configured { replies, .. } => replies,
         }
     }
 }
 
 impl Endpoint {
-    /// The answer to one received Stream message, applying a Stream Configuration Request's
+    /// The answer to one received Stream message, `None` for a message an Endpoint does not
+    /// answer, applying a Stream Configuration Request's
     /// effect to [`active`](Self::active).
     ///
     /// - **Endpoint Discovery** (§7.1.1): each Filter bit set gets its own reply, the Endpoint
     ///   Info (§7.1.2), Device Identity (§7.1.3), Endpoint Name (§7.1.4), Product Instance Id
     ///   (§7.1.5) and Stream Configuration (§7.1.6.3), the three optional ones when the
-    ///   Endpoint holds the part. The Discovery of a version below 1.1 is [`Response::Ignored`]:
+    ///   Endpoint holds the part. The Discovery of a version below 1.1 gets `None`:
     ///   UMP 1.0 defines no Stream message, so "only the fields, values, and bits defined in
     ///   the received version" are none. A higher version is answered by the 1.1 fields.
     /// - **Function Block Discovery** (§7.1.7 to §7.1.9): the Info of the block asked for, and
@@ -95,7 +92,7 @@ impl Endpoint {
     ///   have, and a reserved one, is answered with nothing: the spec has no negative reply.
     /// - **Stream Configuration Request** (§7.1.6.1): see [`Outcome`]. The Notification
     ///   is always sent.
-    /// - Anything else, a packet that is no Stream message too, is [`Response::Ignored`].
+    /// - Anything else, a packet that is no Stream message too, gets `None`.
     ///
     /// The `packet` is a [`Ump`] or a [`Stream`] (which converts to one).
     ///
@@ -119,37 +116,37 @@ impl Endpoint {
     ///         stream_configuration: false,
     ///     },
     /// };
-    /// let replies: Vec<Ump> = endpoint.respond(ask).into_iter().collect();
+    /// let replies: Vec<Ump> = endpoint.respond(ask).into_iter().flatten().collect();
     /// // UMP 1.1, no Function Blocks, MIDI 1.0 only, no JR Timestamps.
     /// assert_eq!(replies, [Ump::masked([0xF001_0101, 0x0000_0100, 0, 0])]);
     /// ```
-    pub fn respond(&mut self, packet: impl Into<Ump>) -> Response<'_> {
+    pub fn respond(&mut self, packet: impl Into<Ump>) -> Option<Response<'_>> {
         let Ok(Message::Stream(stream)) = packet.into().decode() else {
-            return Response::Ignored;
+            return None;
         };
         match stream {
-            Stream::EndpointDiscovery { version, filter } if version >= UmpVersion::V1_1 => {
-                Response::Answered(Replies::new(self, Plan::endpoint(filter)))
-            }
+            Stream::EndpointDiscovery { version, filter } if version >= UmpVersion::V1_1 => Some(
+                Response::Answered(Replies::new(self, Plan::endpoint(filter))),
+            ),
             Stream::FunctionBlockDiscovery {
                 block: Field::Value(select),
                 filter,
             } => {
                 let plan = Plan::NONE.blocks(select, filter, self.count);
-                Response::Answered(Replies::new(self, plan))
+                Some(Response::Answered(Replies::new(self, plan)))
             }
             Stream::FunctionBlockDiscovery {
                 block: Field::Reserved(_),
                 ..
-            } => Response::Answered(Replies::empty()),
+            } => Some(Response::Answered(Replies::empty())),
             Stream::StreamConfigurationRequest(asked) => {
                 let outcome = self.configure(asked);
-                Response::Configured {
+                Some(Response::Configured {
                     outcome,
                     replies: Replies::new(self, Plan::configuration()),
-                }
+                })
             }
-            _ => Response::Ignored,
+            _ => None,
         }
     }
 

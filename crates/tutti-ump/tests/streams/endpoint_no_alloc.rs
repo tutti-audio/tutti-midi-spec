@@ -36,7 +36,7 @@ fn the_largest_answer_allocates_nothing() {
     let stream = discovery();
     let mut packets = 0;
     assert_no_alloc(|| {
-        let Response::Answered(replies) = endpoint.respond(stream) else {
+        let Some(Response::Answered(replies)) = endpoint.respond(stream) else {
             unreachable!()
         };
         assert_eq!(replies.len(), Replies::MAX);
@@ -80,8 +80,8 @@ fn reading_the_largest_endpoint_allocates_nothing() {
             stream_configuration: true,
         },
     };
-    let mut packets: Vec<Ump> = endpoint.respond(all).into_iter().collect();
-    packets.extend(endpoint.respond(discovery()));
+    let mut packets: Vec<Ump> = endpoint.respond(all).into_iter().flatten().collect();
+    packets.extend(endpoint.respond(discovery()).into_iter().flatten());
     let streams: Vec<Stream> = packets
         .into_iter()
         .map(|packet| match packet.decode() {

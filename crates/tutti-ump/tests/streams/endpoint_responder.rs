@@ -20,7 +20,11 @@ use tutti_ump::{
 
 /// The packets the Endpoint answers to the message of `words`.
 fn ask(endpoint: &mut Endpoint, words: [u32; 4]) -> Vec<Ump> {
-    endpoint.respond(stream(words)).into_iter().collect()
+    endpoint
+        .respond(stream(words))
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// An Endpoint Discovery of UMP 1.1 with the Filter bitmap `bits`.
@@ -132,7 +136,7 @@ fn endpoint_info_precedes_stream_configuration() {
     );
     assert!(matches!(
         endpoint.respond(stream(discovery(0))),
-        Response::Answered(replies) if replies.len() == 0
+        Some(Response::Answered(replies)) if replies.len() == 0
     ));
 }
 
@@ -293,10 +297,7 @@ fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
     }
     for version in [0x0100, 0x0000, 0x0001] {
         let words = [0xF000_0000 | version, E | S, 0, 0];
-        assert!(
-            matches!(endpoint.respond(stream(words)), Response::Ignored),
-            "{version:#x}"
-        );
+        assert!(endpoint.respond(stream(words)).is_none(), "{version:#x}");
     }
 }
 
@@ -315,7 +316,7 @@ fn reserved_filter_bits_of_a_discovery_are_ignored() {
     let words = [0xF000_0101, 0xFFFF_FFE0, 0, 0];
     assert!(matches!(
         endpoint.respond(stream(words)),
-        Response::Answered(replies) if replies.len() == 0
+        Some(Response::Answered(replies)) if replies.len() == 0
     ));
 }
 
@@ -334,8 +335,8 @@ fn the_endpoints_own_info_says_version_1_1() {
 
 // ---- Stream Configuration (7.1.6.1 to 7.1.6.3) ----------------------------------------------
 
-fn configured(response: Response<'_>) -> (Outcome, Vec<Ump>) {
-    let Response::Configured { outcome, replies } = response else {
+fn configured(response: Option<Response<'_>>) -> (Outcome, Vec<Ump>) {
+    let Some(Response::Configured { outcome, replies }) = response else {
         panic!("not a Stream Configuration answer");
     };
     (outcome, replies.collect())
@@ -503,7 +504,8 @@ fn the_largest_answer_is_256_packets() {
         ));
     }
     let mut endpoint = builder.build().unwrap();
-    let Response::Answered(replies) = endpoint.respond(stream(block_discovery(0xFF, 3))) else {
+    let Some(Response::Answered(replies)) = endpoint.respond(stream(block_discovery(0xFF, 3)))
+    else {
         panic!("not answered");
     };
     assert_eq!(Replies::MAX, 256);
@@ -537,7 +539,8 @@ fn the_largest_answer_is_256_packets() {
 #[test]
 fn the_length_of_the_replies_is_what_remains() {
     let mut endpoint = fixture();
-    let Response::Answered(mut replies) = endpoint.respond(stream(discovery(E | D | N | I | S)))
+    let Some(Response::Answered(mut replies)) =
+        endpoint.respond(stream(discovery(E | D | N | I | S)))
     else {
         panic!("not answered");
     };
@@ -560,7 +563,7 @@ fn a_block_the_endpoint_does_not_have_is_answered_with_nothing() {
         assert!(
             matches!(
                 endpoint.respond(stream(block_discovery(number, 3))),
-                Response::Answered(replies) if replies.len() == 0
+                Some(Response::Answered(replies)) if replies.len() == 0
             ),
             "{number:#x}"
         );
@@ -1045,10 +1048,10 @@ fn an_announcement_sends_the_asked_parts_without_a_discovery() {
 fn respond_takes_a_packet_and_ignores_one_that_is_no_stream_message() {
     let mut endpoint = fixture();
     let note_on = Ump::masked([0x2090_3C64, 0, 0, 0]);
-    assert!(matches!(endpoint.respond(note_on), Response::Ignored));
+    assert!(endpoint.respond(note_on).is_none());
     let discovery = Ump::masked([0xF000_0101, 0x1F, 0, 0]);
     let from_packet: Vec<Ump> = match endpoint.respond(discovery) {
-        Response::Answered(replies) => replies.into_iter().collect(),
+        Some(Response::Answered(replies)) => replies.into_iter().collect(),
         other => panic!("{other:?}"),
     };
     assert_eq!(from_packet.len(), 5);

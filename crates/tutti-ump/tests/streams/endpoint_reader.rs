@@ -36,8 +36,8 @@ fn answers(endpoint: &mut Endpoint) -> Vec<Ump> {
         version: UmpVersion::V1_1,
         filter: DiscoveryFilter::ALL,
     };
-    let mut packets: Vec<Ump> = endpoint.respond(asked).into_iter().collect();
-    packets.extend(endpoint.respond(all));
+    let mut packets: Vec<Ump> = endpoint.respond(asked).into_iter().flatten().collect();
+    packets.extend(endpoint.respond(all).into_iter().flatten());
     packets
 }
 
