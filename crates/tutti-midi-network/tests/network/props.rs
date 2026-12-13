@@ -44,25 +44,10 @@ fn packets() -> impl Strategy<Value = Vec<Ump>> {
     })
 }
 
-/// Every NAK reason, the reserved codes as the reader keeps them.
-fn nak_reason() -> impl Strategy<Value = NakReason> {
-    prop_oneof![
-        Just(NakReason::Other),
-        Just(NakReason::NotSupported),
-        Just(NakReason::NotExpected),
-        Just(NakReason::Malformed),
-        Just(NakReason::BadPingReply),
-        (4u8..0x20).prop_map(NakReason::Reserved),
-        (0x21u8..=0xFF).prop_map(NakReason::Reserved),
-    ]
-}
-
-fn retransmit_error_reason() -> impl Strategy<Value = RetransmitErrorReason> {
-    prop_oneof![
-        Just(RetransmitErrorReason::Unknown),
-        Just(RetransmitErrorReason::BufferMiss),
-        (2u8..=0xFF).prop_map(RetransmitErrorReason::Reserved),
-    ]
+/// Any raw of a field of the enum `T`: the values its table defines and the
+/// reserved ones, as the reader keeps them.
+fn field<T: Copy + TryFrom<u8> + std::fmt::Debug>() -> impl Strategy<Value = Field<T>> {
+    any::<u8>().prop_map(Field::from_raw)
 }
 
 fn command() -> impl Strategy<Value = Command> {
@@ -72,24 +57,17 @@ fn command() -> impl Strategy<Value = Command> {
             identity,
         })
     });
-    let auth_required = (
-        prop_oneof![Just(AuthState::First), Just(AuthState::DigestWrong)],
-        nonce_strategy(),
-        identity_strategy(),
-    )
-        .prop_map(|(state, nonce, identity)| {
+    let auth_required = (field::<AuthState>(), nonce_strategy(), identity_strategy()).prop_map(
+        |(state, nonce, identity)| {
             Command::AuthRequired(Box::new(AuthChallenge {
                 state,
                 nonce,
                 identity,
             }))
-        });
+        },
+    );
     let user_auth_required = (
-        prop_oneof![
-            Just(UserAuthState::First),
-            Just(UserAuthState::DigestWrong),
-            Just(UserAuthState::UserNotFound)
-        ],
+        field::<UserAuthState>(),
         nonce_strategy(),
         identity_strategy(),
     )
@@ -106,17 +84,18 @@ fn command() -> impl Strategy<Value = Command> {
             username: Username::new(&name).unwrap(),
         }))
     });
-    let nak = (nak_reason(), any::<u32>(), "[a-z ]{0,60}").prop_map(|(reason, refused, text)| {
-        Command::Nak(Box::new(Nak {
-            reason,
-            refused: Header::from_word(refused),
-            text: NakText::new(&text).unwrap(),
-            text_cut: 0,
-        }))
-    });
-    let bye = (any::<u8>(), "[a-z ]{0,60}").prop_map(|(reason, text)| {
+    let nak =
+        (field::<NakReason>(), any::<u32>(), "[a-z ]{0,60}").prop_map(|(reason, refused, text)| {
+            Command::Nak(Box::new(Nak {
+                reason,
+                refused: Header::from_word(refused),
+                text: NakText::new(&text).unwrap(),
+                text_cut: 0,
+            }))
+        });
+    let bye = (field::<ByeReason>(), "[a-z ]{0,60}").prop_map(|(reason, text)| {
         Command::Bye(Box::new(Bye {
-            reason: ByeReason::from_code(reason),
+            reason,
             text: ByeText::new(&text).unwrap(),
             text_cut: 0,
         }))
@@ -137,7 +116,7 @@ fn command() -> impl Strategy<Value = Command> {
         (sequence(), any::<u16>()).prop_map(|(first, count)| {
             Command::RetransmitRequest(RetransmitRequest { first, count })
         }),
-        (retransmit_error_reason(), sequence()).prop_map(|(reason, first)| {
+        (field::<RetransmitErrorReason>(), sequence()).prop_map(|(reason, first)| {
             Command::RetransmitError(RetransmitRefusal { reason, first })
         }),
         Just(Command::SessionReset),

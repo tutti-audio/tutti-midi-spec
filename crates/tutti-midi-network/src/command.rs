@@ -10,7 +10,6 @@ const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
 const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
 use crate::header::data_of;
-use crate::reason::{auth_state_code, user_auth_state_code};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
 use crate::{
     AuthState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity, Header, NakReason,
@@ -69,7 +68,7 @@ pub struct Invitation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AuthChallenge {
     /// Why the Host asks.
-    pub state: AuthState,
+    pub state: Field<AuthState>,
     /// The nonce the Client hashes with the shared secret.
     pub nonce: Nonce,
     /// Who the Host is.
@@ -80,7 +79,7 @@ pub struct AuthChallenge {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UserAuthChallenge {
     /// Why the Host asks.
-    pub state: UserAuthState,
+    pub state: Field<UserAuthState>,
     /// The nonce the Client hashes with the user name and password.
     pub nonce: Nonce,
     /// Who the Host is.
@@ -136,7 +135,7 @@ pub struct RetransmitRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RetransmitRefusal {
     /// Why.
-    pub reason: RetransmitErrorReason,
+    pub reason: Field<RetransmitErrorReason>,
     /// The oldest UMP Data Command the sender still holds: every earlier
     /// number asked for is lost.
     pub first: SequenceNumber,
@@ -147,7 +146,7 @@ pub struct RetransmitRefusal {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Nak {
     /// Why.
-    pub reason: NakReason,
+    pub reason: Field<NakReason>,
     /// The header of the command that is refused.
     pub refused: Header,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
@@ -165,7 +164,7 @@ pub struct Nak {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Bye {
     /// Why.
-    pub reason: ByeReason,
+    pub reason: Field<ByeReason>,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
     /// read up to the last whole character before the bad byte, and the Bye
     /// still ends the Session.
@@ -176,12 +175,25 @@ pub struct Bye {
     pub text_cut: usize,
 }
 
+impl Nak {
+    /// A NAK of the command whose header is `refused`, with no text.
+    #[must_use]
+    pub fn new(reason: NakReason, refused: Header) -> Self {
+        Self {
+            reason: Field::Value(reason),
+            refused,
+            text: NakText::default(),
+            text_cut: 0,
+        }
+    }
+}
+
 impl Bye {
     /// A Bye with no text.
     #[must_use]
     pub fn new(reason: ByeReason) -> Self {
         Self {
-            reason,
+            reason: Field::Value(reason),
             text: ByeText::default(),
             text_cut: 0,
         }
@@ -264,10 +276,6 @@ pub enum ParseError {
     /// A received nonce is not ASCII.
     #[error("a received nonce is not ASCII")]
     Nonce,
-    /// An enumerated field holds a reserved value that has no meaning to act
-    /// on.
-    #[error("a reserved value in an enumerated field")]
-    Reserved,
     /// A UMP Data Command does not hold whole UMPs, or holds too many words.
     #[error(transparent)]
     UmpData(#[from] UmpDataError),
@@ -422,17 +430,12 @@ impl Command {
             Self::Accepted(identity) | Self::Pending(identity) => {
                 new(data_of(name_words(identity), 0))
             }
-            Self::AuthRequired(c) => {
-                new(data_of(name_words(&c.identity), auth_state_code(c.state)))
-            }
-            Self::UserAuthRequired(c) => new(data_of(
-                name_words(&c.identity),
-                user_auth_state_code(c.state),
-            )),
+            Self::AuthRequired(c) => new(data_of(name_words(&c.identity), c.state.to_raw())),
+            Self::UserAuthRequired(c) => new(data_of(name_words(&c.identity), c.state.to_raw())),
             Self::RetransmitRequest(req) => new(req.first.get()),
-            Self::RetransmitError(err) => new(data_of(err.reason.code(), 0)),
-            Self::Nak(nak) => new(data_of(nak.reason.code(), 0)),
-            Self::Bye(bye) => new(data_of(bye.reason.code(), 0)),
+            Self::RetransmitError(err) => new(data_of(err.reason.to_raw(), 0)),
+            Self::Nak(nak) => new(data_of(nak.reason.to_raw(), 0)),
+            Self::Bye(bye) => new(data_of(bye.reason.to_raw(), 0)),
             Self::UmpData(data) => new(data.sequence().get()),
             Self::InvitationWithAuth(_)
             | Self::InvitationWithUserAuth(_)
@@ -529,12 +532,8 @@ impl Command {
                 name_words, payload, bad_length,
             )?)),
             CommandCode::AuthRequired => {
-                let (nonce, raw_state, identity) = read_challenge(header, payload, bad_length)?;
-                let state = match raw_state {
-                    0 => AuthState::First,
-                    1 => AuthState::DigestWrong,
-                    _ => return Err(ParseError::Reserved),
-                };
+                let (nonce, identity) = read_challenge(header, payload, bad_length)?;
+                let state = Field::from_raw(header.data2());
                 Ok(Self::AuthRequired(Box::new(AuthChallenge {
                     state,
                     nonce,
@@ -542,13 +541,8 @@ impl Command {
                 })))
             }
             CommandCode::UserAuthRequired => {
-                let (nonce, raw_state, identity) = read_challenge(header, payload, bad_length)?;
-                let state = match raw_state {
-                    0 => UserAuthState::First,
-                    1 => UserAuthState::DigestWrong,
-                    2 => UserAuthState::UserNotFound,
-                    _ => return Err(ParseError::Reserved),
-                };
+                let (nonce, identity) = read_challenge(header, payload, bad_length)?;
+                let state = Field::from_raw(header.data2());
                 Ok(Self::UserAuthRequired(Box::new(UserAuthChallenge {
                     state,
                     nonce,
@@ -573,7 +567,7 @@ impl Command {
             CommandCode::RetransmitError => {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitError(RetransmitRefusal {
-                    reason: RetransmitErrorReason::from_code(header.data1()),
+                    reason: Field::from_raw(header.data1()),
                     first: SequenceNumber::new((word >> 16) as u16),
                 }))
             }
@@ -583,7 +577,7 @@ impl Command {
                 let (refused, text) = payload.split_first().ok_or_else(bad_length)?;
                 let (text, text_cut) = read_advisory_text(text);
                 Ok(Self::Nak(Box::new(Nak {
-                    reason: NakReason::from_code(header.data1()),
+                    reason: Field::from_raw(header.data1()),
                     refused: Header::from_word(*refused),
                     text,
                     text_cut,
@@ -592,7 +586,7 @@ impl Command {
             CommandCode::Bye => {
                 let (text, text_cut) = read_advisory_text(payload);
                 Ok(Self::Bye(Box::new(Bye {
-                    reason: ByeReason::from_code(header.data1()),
+                    reason: Field::from_raw(header.data1()),
                     text,
                     text_cut,
                 })))
@@ -610,14 +604,14 @@ impl Command {
     }
 }
 
-/// The nonce, the raw Authentication State and the identity of a challenge.
+/// The nonce and the identity of a challenge.
 fn read_challenge(
     header: Header,
     payload: &[u32],
     bad_length: impl Fn() -> ParseError,
-) -> Result<(Nonce, u8, EndpointIdentity), ParseError> {
+) -> Result<(Nonce, EndpointIdentity), ParseError> {
     let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
     let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
     let nonce = Nonce::from_wire(bytes_of(nonce)).ok_or(ParseError::Nonce)?;
-    Ok((nonce, header.data2(), identity))
+    Ok((nonce, identity))
 }

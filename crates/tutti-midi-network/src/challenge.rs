@@ -65,17 +65,17 @@ impl Challenge {
         match self {
             Self::SharedSecret(_) => Command::AuthRequired(Box::new(AuthChallenge {
                 state: match because {
-                    Because::Invited => AuthState::First,
-                    Because::DigestWrong | Because::UserNotFound => AuthState::DigestWrong,
+                    Because::Invited => AuthState::First.into(),
+                    Because::DigestWrong | Because::UserNotFound => AuthState::DigestWrong.into(),
                 },
                 nonce,
                 identity,
             })),
             Self::Users(_) => Command::UserAuthRequired(Box::new(UserAuthChallenge {
                 state: match because {
-                    Because::Invited => UserAuthState::First,
-                    Because::DigestWrong => UserAuthState::DigestWrong,
-                    Because::UserNotFound => UserAuthState::UserNotFound,
+                    Because::Invited => UserAuthState::First.into(),
+                    Because::DigestWrong => UserAuthState::DigestWrong.into(),
+                    Because::UserNotFound => UserAuthState::UserNotFound.into(),
                 },
                 nonce,
                 identity,

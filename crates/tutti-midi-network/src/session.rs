@@ -255,7 +255,7 @@ impl<R: Role> Session<R> {
             Command::Bye(bye) => core.on_bye(&bye),
             Command::ByeReply => {
                 if let Phase::Closing { reason, .. } = core.phase {
-                    core.finish(EndedBy::Local, reason);
+                    core.finish(EndedBy::Local, reason.into());
                 }
             }
             Command::Invitation(inv) => role.on_invitation(core, now, header, inv),
@@ -331,7 +331,7 @@ impl<R: Role> Session<R> {
             Phase::Closing { repeat, reason } => {
                 let reason = *reason;
                 if now >= repeat.started + cfg.command_timeout.get() {
-                    return core.finish(EndedBy::Local, reason);
+                    return core.finish(EndedBy::Local, reason.into());
                 }
                 repeat.repeat_due(now, &cfg, &mut core.out);
             }
@@ -361,12 +361,8 @@ impl<R: Role> Core<R> {
     }
 
     fn nak(&mut self, reason: NakReason, refused: Header) {
-        self.out.push(Command::Nak(Box::new(Nak {
-            reason,
-            refused,
-            text: crate::NakText::default(),
-            text_cut: 0,
-        })));
+        self.out
+            .push(Command::Nak(Box::new(Nak::new(reason, refused))));
     }
 
     fn close(&mut self, now: Instant, reason: ByeReason) {
@@ -383,7 +379,7 @@ impl<R: Role> Core<R> {
         self.phase = Phase::Closing { repeat, reason };
     }
 
-    fn finish(&mut self, ended_by: EndedBy, reason: ByeReason) {
+    fn finish(&mut self, ended_by: EndedBy, reason: Field<ByeReason>) {
         self.phase = Phase::Idle;
         self.link = Link::new();
         self.remote = None;
@@ -512,7 +508,7 @@ impl<R: Role> Core<R> {
 
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
         self.count_cut_text(nak.text_cut);
-        if nak.reason == NakReason::NotSupported
+        if nak.reason == Field::Value(NakReason::NotSupported)
             && nak.refused.code() == Field::Value(CommandCode::RetransmitRequest)
             && matches!(self.phase, Phase::Established)
         {
@@ -539,7 +535,7 @@ impl<R: Role> Core<R> {
         self.out.push(Command::ByeReply);
         match self.phase {
             Phase::Idle => {}
-            Phase::Closing { reason, .. } => self.finish(EndedBy::Local, reason),
+            Phase::Closing { reason, .. } => self.finish(EndedBy::Local, reason.into()),
             _ => self.finish(EndedBy::Remote, bye.reason),
         }
     }

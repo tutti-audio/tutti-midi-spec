@@ -188,7 +188,7 @@ impl Link {
     pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut Vec<Command>) {
         let Some(oldest) = self.history.front().map(UmpData::sequence) else {
             out.push(Command::RetransmitError(RetransmitRefusal {
-                reason: RetransmitErrorReason::BufferMiss,
+                reason: RetransmitErrorReason::BufferMiss.into(),
                 first: self.next_sequence,
             }));
             return;
@@ -199,7 +199,7 @@ impl Link {
             .filter(|&n| n < self.history.len())
         else {
             out.push(Command::RetransmitError(RetransmitRefusal {
-                reason: RetransmitErrorReason::BufferMiss,
+                reason: RetransmitErrorReason::BufferMiss.into(),
                 first: oldest,
             }));
             return;

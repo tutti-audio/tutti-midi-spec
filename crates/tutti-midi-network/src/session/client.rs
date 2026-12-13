@@ -3,6 +3,8 @@
 use std::net::SocketAddr;
 use web_time::Instant;
 
+use tutti_ump::Field;
+
 use super::{Core, Phase, Repeat, Role, Session};
 use crate::{
     AuthChallenge, AuthFailure, AuthState, ByeReason, Command, Credentials, Digest,
@@ -146,7 +148,7 @@ impl Role for ClientRole {
         let Some(digest) = digest else {
             return core.nak(NakReason::NotExpected, header);
         };
-        if challenge.state == AuthState::DigestWrong {
+        if challenge.state == Field::Value(AuthState::DigestWrong) {
             return core.authentication_failed(now, AuthFailure::DigestWrong);
         }
         core.remote = Some(challenge.identity);
@@ -173,14 +175,15 @@ impl Role for ClientRole {
         let Some(answer) = answer else {
             return core.nak(NakReason::NotExpected, header);
         };
+        // A state the table reserves still carries a challenge to answer.
         match challenge.state {
-            UserAuthState::DigestWrong => {
+            Field::Value(UserAuthState::DigestWrong) => {
                 return core.authentication_failed(now, AuthFailure::DigestWrong);
             }
-            UserAuthState::UserNotFound => {
+            Field::Value(UserAuthState::UserNotFound) => {
                 return core.authentication_failed(now, AuthFailure::UserNotFound);
             }
-            UserAuthState::First => {}
+            Field::Value(UserAuthState::First) | Field::Reserved(_) => {}
         }
         core.remote = Some(challenge.identity);
         let repeat = core.start_repeat(now, Command::InvitationWithUserAuth(answer));
