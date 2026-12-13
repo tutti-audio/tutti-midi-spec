@@ -293,8 +293,12 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
     })?;
     let names: Vec<&Ident> = rows.iter().map(|(name, _)| name).collect();
     let texts: Vec<&LitStr> = rows.iter().map(|(_, text)| &text.0).collect();
+    let count = names.len();
     Ok(quote! {
         impl #ty {
+            /// Every variant, in declaration order.
+            pub const ALL: [Self; #count] = [#(Self::#names),*];
+
             /// The text of the variant.
             #[must_use]
             pub const fn as_str(self) -> &'static str {

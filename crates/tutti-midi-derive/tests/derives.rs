@@ -93,7 +93,8 @@ enum Kind {
 /// A text reads back as its variant; any other lists every text in declaration order.
 #[test]
 fn a_text_enum_round_trips_and_lists_its_texts() {
-    for kind in [Kind::ControlChange, Kind::ChannelPressure] {
+    assert_eq!(Kind::ALL, [Kind::ControlChange, Kind::ChannelPressure]);
+    for kind in Kind::ALL {
         assert_eq!(Kind::new(kind.as_str()), Some(kind));
     }
     assert_eq!(Kind::ControlChange.as_str(), "cc");

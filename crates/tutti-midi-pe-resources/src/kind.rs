@@ -64,51 +64,67 @@ impl CustomResource {
 /// Resources of M2-103 and its companions. Its entry declares nothing of
 /// `canGet`, `canSet`, `requireResId`, `canPaginate` or `schema`: they are the
 /// defaults of the Resource (M2-103 §14.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
 #[non_exhaustive]
 pub enum StandardResource {
     /// `ResourceList`: the Resources a device has (M2-103 §14).
+    #[text("ResourceList")]
     ResourceList,
     /// `DeviceInfo`: what the device is (M2-105 §3).
+    #[text("DeviceInfo")]
     DeviceInfo,
     /// `ChannelList`: the Channels in use (M2-105 §4).
+    #[text("ChannelList")]
     ChannelList,
     /// JSONSchema: a JSON Schema a ResourceList entry refers to (M2-105 §5).
+    #[text("JSONSchema")]
     JsonSchema,
     /// `ModeList`: the Modes of the device (M2-106 §2).
+    #[text("ModeList")]
     ModeList,
     /// `CurrentMode`: the Mode in use (M2-106 §3).
+    #[text("CurrentMode")]
     CurrentMode,
     /// `ChannelMode`: the Omni and Poly/Mono mode of a one-channel device
     /// (M2-108 §2).
+    #[text("ChannelMode")]
     ChannelMode,
     /// `BasicChannelRx`: the Channel received on (M2-108 §3).
+    #[text("BasicChannelRx")]
     BasicChannelRx,
     /// `BasicChannelTx`: the Channel sent on (M2-108 §4).
+    #[text("BasicChannelTx")]
     BasicChannelTx,
     /// `ProgramList`: the Programs of a Program Collection (M2-107 §2).
+    #[text("ProgramList")]
     ProgramList,
     /// `LocalOn`: whether the local input drives the tone generator (M2-109 §2).
+    #[text("LocalOn")]
     LocalOn,
     /// `ExternalSync`: whether the clock follows external MIDI sync (M2-112 §2).
+    #[text("ExternalSync")]
     ExternalSync,
     /// `AllCtrlList`: the controllers of every Channel (M2-117 §2).
+    #[text("AllCtrlList")]
     AllCtrlList,
     /// `ChCtrlList`: the controllers of one Channel of the ChannelList (M2-117 §3).
+    #[text("ChCtrlList")]
     ChCtrlList,
     /// `CtrlMapList`: the named values of a controller (M2-117 §4).
+    #[text("CtrlMapList")]
     CtrlMapList,
     /// `StateList`: the states of the device (M2-111 §2).
+    #[text("StateList")]
     StateList,
     /// `State`: one state of the device, to save and to restore (M2-111 §3).
+    #[text("State")]
     State,
 }
 
 /// What the spec says of one standard Resource besides its data type
 /// (M2-103 §8.5, §14.3): the one row of it.
 struct Row {
-    resource: StandardResource,
-    name: &'static str,
     requires_res_id: bool,
     can_set: CanSet,
     can_paginate: bool,
@@ -117,15 +133,11 @@ struct Row {
 impl Row {
     /// A read only Resource that needs no `resId` and has no pages: the
     /// default row.
-    const fn of(resource: StandardResource, name: &'static str) -> Self {
-        Self {
-            resource,
-            name,
-            requires_res_id: false,
-            can_set: CanSet::None,
-            can_paginate: false,
-        }
-    }
+    const READ_ONLY: Self = Self {
+        requires_res_id: false,
+        can_set: CanSet::None,
+        can_paginate: false,
+    };
 
     const fn res_id(self) -> Self {
         Self {
@@ -149,56 +161,27 @@ impl Row {
     }
 }
 
-/// The rows, in the order of [`StandardResource`]'s variants.
-const ROWS: [Row; 17] = {
-    use StandardResource as R;
-    [
-        Row::of(R::ResourceList, "ResourceList"),
-        Row::of(R::DeviceInfo, "DeviceInfo"),
-        Row::of(R::ChannelList, "ChannelList"),
-        Row::of(R::JsonSchema, "JSONSchema").res_id(),
-        Row::of(R::ModeList, "ModeList"),
-        Row::of(R::CurrentMode, "CurrentMode").settable(),
-        Row::of(R::ChannelMode, "ChannelMode"),
-        Row::of(R::BasicChannelRx, "BasicChannelRx").settable(),
-        Row::of(R::BasicChannelTx, "BasicChannelTx").settable(),
-        Row::of(R::ProgramList, "ProgramList").res_id().paginated(),
-        Row::of(R::LocalOn, "LocalOn").settable(),
-        Row::of(R::ExternalSync, "ExternalSync").settable(),
-        Row::of(R::AllCtrlList, "AllCtrlList"),
-        Row::of(R::ChCtrlList, "ChCtrlList").res_id(),
-        Row::of(R::CtrlMapList, "CtrlMapList").res_id(),
-        Row::of(R::StateList, "StateList"),
-        Row::of(R::State, "State").res_id().settable(),
-    ]
-};
-
 impl StandardResource {
-    pub(super) const ALL: [Self; 17] = {
-        let mut all = [ROWS[0].resource; 17];
-        let mut i = 0;
-        while i < all.len() {
-            all[i] = ROWS[i].resource;
-            i += 1;
+    const fn row(self) -> Row {
+        use StandardResource as R;
+        let read_only = Row::READ_ONLY;
+        match self {
+            R::ResourceList
+            | R::DeviceInfo
+            | R::ChannelList
+            | R::ModeList
+            | R::ChannelMode
+            | R::AllCtrlList
+            | R::StateList => read_only,
+            R::JsonSchema | R::ChCtrlList | R::CtrlMapList => read_only.res_id(),
+            R::CurrentMode
+            | R::BasicChannelRx
+            | R::BasicChannelTx
+            | R::LocalOn
+            | R::ExternalSync => read_only.settable(),
+            R::ProgramList => read_only.res_id().paginated(),
+            R::State => read_only.res_id().settable(),
         }
-        all
-    };
-
-    const fn row(self) -> &'static Row {
-        &ROWS[self as usize]
-    }
-
-    /// The Resource a name on the wire stands for, or `None` for any other
-    /// name.
-    #[must_use]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|r| r.as_str() == name)
-    }
-
-    /// The name as the wire writes it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        self.row().name
     }
 
     /// Whether the Resource is a List Resource: a name that ends `List`
@@ -260,7 +243,7 @@ impl UnmodelledResource {
     /// Resource's, and a manufacturer-specific one's (`X-`).
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
-        if StandardResource::from_name(text).is_some() || text.starts_with("X-") {
+        if StandardResource::new(text).is_some() || text.starts_with("X-") {
             return None;
         }
         ResourceName::new(text).map(Self)
@@ -391,7 +374,7 @@ impl PeResource {
     /// The Resource a name on the wire stands for.
     #[must_use]
     pub fn from_name(name: &ResourceName) -> Self {
-        if let Some(standard) = StandardResource::from_name(name.as_str()) {
+        if let Some(standard) = StandardResource::new(name.as_str()) {
             return Self::Standard(standard);
         }
         match CustomResource::new(name.as_str()) {

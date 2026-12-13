@@ -107,12 +107,13 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Writes `as_str`, `new` and `TryFrom<&str>` for a fieldless enum whose variants each stand
+/// Writes `ALL`, `as_str`, `new` and `TryFrom<&str>` for a fieldless enum whose variants each stand
 /// for one text.
 ///
 /// The text is a variant attribute, `#[text("cc")]`, a string literal, and
 /// `#[text_enum(error = UnlistedText)]` on the enum names the error struct, which has one
-/// field `allowed: &'static [&'static str]`: every text in declaration order. `const fn
+/// field `allowed: &'static [&'static str]`: every text in declaration order. `ALL` is every
+/// variant in declaration order, `const fn
 /// as_str(self) -> &'static str` is the variant's text, `new(&str) -> Option<Self>` and
 /// `TryFrom<&str>` read a text back. The enum writes its own `derive` list (`Clone, Copy,
 /// Debug, PartialEq, Eq, Hash`). See [`WireEnum`] for why this is a derive of its own.

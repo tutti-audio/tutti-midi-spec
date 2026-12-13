@@ -90,7 +90,7 @@ fn a_number_outside_a_midi_range_names_its_type() {
     ));
     assert_eq!(
         invalid(StandardResource::ChannelMode, "5"),
-        InvalidValueError::MidiMode(PeMidiMode::try_from(5).unwrap_err())
+        InvalidValueError::MidiMode(PeMidiMode::try_from(5_i64).unwrap_err())
     );
 }
 

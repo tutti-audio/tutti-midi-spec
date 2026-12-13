@@ -34,13 +34,17 @@ use tutti_midi_ci::{PeJson, PeJsonError};
 pub const MAX_LIST_ENTRIES: usize = 1 << 16;
 
 /// Names a call of a [`ResourceInitiator`] in the events it ends with.
+///
+/// The call number counts from 0 in a `u64`, which no initiator exhausts, so two calls never
+/// share an id. It is the initiator's own and no field of the specification, which names a
+/// transaction with a 7-bit Request ID that is reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct CallId(u32);
+pub struct CallId(u64);
 
 impl CallId {
     /// The number.
     #[must_use]
-    pub const fn get(self) -> u32 {
+    pub const fn get(self) -> u64 {
         self.0
     }
 }
@@ -341,7 +345,7 @@ pub struct ResourceInitiator {
     /// answers for: opened and ended at the same events as its table of Ids.
     subs: Vec<Sub>,
     cache: GetCache,
-    next_call: u32,
+    next_call: u64,
     /// The transaction layer's actions of one call, kept to reuse its room.
     queue: VecDeque<PeAction>,
 }
@@ -423,7 +427,7 @@ impl ResourceInitiator {
 
     fn call_id(&mut self) -> CallId {
         let id = CallId(self.next_call);
-        self.next_call = self.next_call.wrapping_add(1);
+        self.next_call += 1;
         id
     }
 

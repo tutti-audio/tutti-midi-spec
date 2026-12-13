@@ -11,7 +11,7 @@ use tutti_ump::{
     Address, Bank, ControllerNumber, ManufacturerBytesError, MidiChannel, MidiGroup, U7, Voice1,
 };
 
-use tutti_midi_derive::{CheckedText, TextEnum};
+use tutti_midi_derive::{CheckedText, TextEnum, WireEnum};
 
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;
@@ -197,49 +197,37 @@ impl PeBankProgram {
 }
 
 /// A MIDI mode: Omni on or off, Poly or Mono (M2-108 §2.2). The numbers are
-/// those of the Complete MIDI 1.0 Detailed Specification's modes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// those of the Complete MIDI 1.0 Detailed Specification's modes, 1 to 4: `get` is the number
+/// the property carries and `new` the mode a number names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum PeMidiMode {
     /// 1: Omni On, Poly.
+    #[wire(1)]
     OmniOnPoly,
     /// 2: Omni On, Mono.
+    #[wire(2)]
     OmniOnMono,
     /// 3: Omni Off, Poly.
+    #[wire(3)]
     OmniOffPoly,
     /// 4: Omni Off, Mono.
+    #[wire(4)]
     OmniOffMono,
-}
-
-impl PeMidiMode {
-    /// The number the property carries, 1 to 4.
-    #[must_use]
-    pub const fn number(self) -> u8 {
-        match self {
-            Self::OmniOnPoly => 1,
-            Self::OmniOnMono => 2,
-            Self::OmniOffPoly => 3,
-            Self::OmniOffMono => 4,
-        }
-    }
-
-    /// The mode a number names, or `None` outside 1 to 4.
-    #[must_use]
-    pub const fn new(number: u8) -> Option<Self> {
-        match number {
-            1 => Some(Self::OmniOnPoly),
-            2 => Some(Self::OmniOnMono),
-            3 => Some(Self::OmniOffPoly),
-            4 => Some(Self::OmniOffMono),
-            _ => None,
-        }
-    }
 }
 
 /// A raw number that is not a MIDI mode: outside 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0} is not a MIDI mode (1 to 4)")]
 #[non_exhaustive]
-pub struct PeMidiModeError(pub i64);
+pub struct PeMidiModeError(i64);
+
+impl PeMidiModeError {
+    /// The number that is no MIDI mode.
+    #[must_use]
+    pub const fn get(self) -> i64 {
+        self.0
+    }
+}
 
 impl TryFrom<i64> for PeMidiMode {
     type Error = PeMidiModeError;
