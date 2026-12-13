@@ -44,7 +44,7 @@ mod peer;
 use peer::{declared_capabilities, midi1_fallback, peer_endpoint, settle_protocol};
 
 /// The figures M2-104 does not give for the initiator's waits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Timing {
     step: Duration,
     attempts: NonZeroU8,
@@ -98,7 +98,7 @@ pub enum Ending {
 }
 
 /// What the driver does next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Send this packet to the peer.
     Send(Ump),

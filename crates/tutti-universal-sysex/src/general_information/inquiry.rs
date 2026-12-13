@@ -29,7 +29,7 @@ use crate::universal::{NonRealTime, Universal};
 use crate::{Addressed, Recipient};
 
 /// What the driver does next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Send this packet to the device: the whole Identity Request, one SysEx7
     /// packet.

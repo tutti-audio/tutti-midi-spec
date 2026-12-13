@@ -10,7 +10,7 @@ use core::num::NonZeroU8;
 use core::time::Duration;
 
 /// A request sent up to `attempts` times, each awaited for `timeout`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Schedule {
     timeout: Duration,
     attempts: NonZeroU8,
