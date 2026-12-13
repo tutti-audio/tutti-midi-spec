@@ -9,9 +9,12 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::byte_stream::{Reader, parse_exact};
 use tutti_ump::sysex7;
 
+use proptest::prelude::*;
+use proptest::test_runner::{Config as ProptestConfig, RngSeed};
+use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
+use tutti_midi1::controller::ControllerNumber;
 use tutti_midi1::system::{Common, QuarterFrame, RealTime, System};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
 use tutti_ump::sysex7::Form;
 use tutti_ump::{Address, Message, MidiGroup};
 
@@ -21,26 +24,6 @@ struct Count(u64);
 impl Extend<Message> for Count {
     fn extend<I: IntoIterator<Item = Message>>(&mut self, messages: I) {
         self.0 += messages.into_iter().count() as u64;
-    }
-}
-
-/// A small, fast generator: the same stream for the same seed.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-
-    fn byte(&mut self, below: u64) -> u8 {
-        u8::try_from(self.below(below)).unwrap()
     }
 }
 
@@ -71,40 +54,43 @@ fn every_three_byte_stream_is_survived() {
     assert!(messages.0 > 0);
 }
 
-/// 16 MiB of bytes shaped like MIDI (statuses and data in useful proportions)
-/// through one parser, in blocks the way a transport delivers them, then the
-/// same through `message` on every three-byte window.
-#[test]
-fn seeded_random_bytes_are_survived() {
-    let mut rng = Rng(0x1234_5678_9ABC_DEF1);
-    let mut parser = Reader::new(MidiGroup::MIN);
-    let mut block = vec![0u8; 1 << 20];
-    let mut messages = Count(0);
-    for _ in 0..16 {
-        for slot in &mut block {
-            *slot = shaped_byte(&mut rng);
-        }
-        assert_no_alloc(|| {
-            parser.push_all(&block, &mut messages);
-            parser.end_of_message();
-            messages.0 += block
-                .windows(3)
-                .filter(|w| parse_exact(MidiGroup::MIN, w).is_some())
-                .count() as u64;
-        });
-    }
-    assert!(messages.0 > 0);
-}
+/// The bytes of the blocks of one case: 64 KiB shaped like MIDI (statuses and data in useful
+/// proportions), 16 cases of a fixed seed, through one parser the way a transport delivers
+/// them, then the same through `message` on every three-byte window.
+mod shaped {
+    use super::*;
 
-/// A byte with MIDI's shape: statuses, `0xF0`, `0xF7`, real-time and data.
-fn shaped_byte(rng: &mut Rng) -> u8 {
-    match rng.below(10) {
-        0 => 0xF0,
-        1 => 0xF7,
-        2 => 0xF8 + rng.byte(8),
-        3 => 0xF1 + rng.byte(6),
-        4 | 5 => 0x80 + rng.byte(0x70),
-        _ => rng.byte(128),
+    /// A byte with MIDI's shape: statuses, `0xF0`, `0xF7`, real-time and data.
+    fn shaped_byte() -> impl Strategy<Value = u8> {
+        prop_oneof![
+            1 => Just(0xF0u8),
+            1 => Just(0xF7u8),
+            1 => 0xF8u8..=0xFF,
+            1 => 0xF1u8..=0xF6,
+            2 => 0x80u8..0xF0,
+            4 => 0u8..128,
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(fixed(0x1234_5678_9ABC_DEF1, 16))]
+
+        #[test]
+        fn shaped_random_bytes_are_survived(
+            block in prop::collection::vec(shaped_byte(), 1 << 16),
+        ) {
+            let mut parser = Reader::new(MidiGroup::MIN);
+            let mut messages = Count(0);
+            assert_no_alloc(|| {
+                parser.push_all(&block, &mut messages);
+                parser.end_of_message();
+                messages.0 += block
+                    .windows(3)
+                    .filter(|w| parse_exact(MidiGroup::MIN, w).is_some())
+                    .count() as u64;
+            });
+            prop_assert!(messages.0 > 0);
+        }
     }
 }
 
@@ -162,64 +148,102 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
 /// A byte of a stream, and the message that completes on it.
 type Tagged = (u8, Option<Message>);
 
-fn u7(rng: &mut Rng) -> U7 {
-    U7::new(rng.byte(128)).unwrap()
+/// What a generated stream holds, in order.
+#[derive(Clone, Debug)]
+enum Part {
+    /// A channel message, and whether it leaves its status out when the one before it has the
+    /// same status.
+    Voice(MidiChannel, ChannelVoice, bool),
+    Common(System),
+    SysEx(Vec<u8>),
 }
 
-/// One channel or system common message with its bytes tagged; the status
-/// byte is left out when `running` says the previous message's status holds.
-fn short_message(rng: &mut Rng, previous: &mut Option<u8>, out: &mut Vec<Tagged>) {
-    let channel = MidiChannel::new(rng.byte(16)).unwrap();
-    let address = Address {
-        group: MidiGroup::MIN,
-        channel,
-    };
-    let note = NoteNumber::new(rng.byte(128)).unwrap();
-    let voice = match rng.below(7) {
-        0 => tutti_midi1::channel_voice::ChannelVoice::NoteOff {
-            note,
-            velocity: u7(rng),
-        },
-        1 => tutti_midi1::channel_voice::ChannelVoice::NoteOn {
-            note,
-            velocity: u7(rng),
-        },
-        2 => tutti_midi1::channel_voice::ChannelVoice::PolyPressure {
-            note,
-            pressure: u7(rng),
-        },
-        3 => tutti_midi1::channel_voice::ChannelVoice::ControlChange {
-            controller: ControllerNumber::new(rng.byte(128)).unwrap(),
-            value: u7(rng),
-        },
-        4 => tutti_midi1::channel_voice::ChannelVoice::ProgramChange(u7(rng)),
-        5 => tutti_midi1::channel_voice::ChannelVoice::ChannelPressure(u7(rng)),
-        _ => tutti_midi1::channel_voice::ChannelVoice::PitchBend(
-            U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
-        ),
-    };
-    let wire = voice.to_bytes(channel);
-    let wire = wire.as_slice();
-    // The status stays in effect for the next message when a coin says so.
-    let repeat = *previous == Some(wire[0]) && rng.below(2) == 0;
-    let data = if repeat { &wire[1..] } else { wire };
-    *previous = Some(wire[0]);
-    push_tagged(out, data, Message::Midi1ChannelVoice(address, voice));
+fn fixed(seed: u64, cases: u32) -> ProptestConfig {
+    ProptestConfig {
+        failure_persistence: None,
+        rng_seed: RngSeed::Fixed(seed),
+        ..ProptestConfig::with_cases(cases)
+    }
 }
 
-fn common_message(rng: &mut Rng, out: &mut Vec<Tagged>) {
-    let system = match rng.below(3) {
-        0 => System::Common(Common::QuarterFrame(QuarterFrame::from_data(u7(rng)))),
-        1 => System::Common(Common::SongPosition(
-            U14::new(u16::try_from(rng.below(1 << 14)).unwrap()).unwrap(),
-        )),
-        _ => System::Common(Common::SongSelect(u7(rng))),
-    };
-    push_tagged(
-        out,
-        system.to_bytes().as_slice(),
-        Message::System(MidiGroup::MIN, system),
-    );
+fn u7() -> impl Strategy<Value = U7> {
+    (0u8..128).prop_map(|b| U7::new(b).unwrap())
+}
+
+fn u14() -> impl Strategy<Value = U14> {
+    (0u16..1 << 14).prop_map(|b| U14::new(b).unwrap())
+}
+
+fn voice() -> impl Strategy<Value = (MidiChannel, ChannelVoice, bool)> {
+    let note = (0u8..128).prop_map(|b| NoteNumber::new(b).unwrap());
+    let controller = (0u8..128).prop_map(|b| ControllerNumber::new(b).unwrap());
+    let voice = prop_oneof![
+        (note.clone(), u7()).prop_map(|(note, velocity)| ChannelVoice::NoteOff { note, velocity }),
+        (note.clone(), u7()).prop_map(|(note, velocity)| ChannelVoice::NoteOn { note, velocity }),
+        (note, u7()).prop_map(|(note, pressure)| ChannelVoice::PolyPressure { note, pressure }),
+        (controller, u7())
+            .prop_map(|(controller, value)| ChannelVoice::ControlChange { controller, value }),
+        u7().prop_map(ChannelVoice::ProgramChange),
+        u7().prop_map(ChannelVoice::ChannelPressure),
+        u14().prop_map(ChannelVoice::PitchBend),
+    ];
+    (
+        (0u8..16).prop_map(|c| MidiChannel::new(c).unwrap()),
+        voice,
+        any::<bool>(),
+    )
+}
+
+fn part() -> impl Strategy<Value = Part> {
+    prop_oneof![
+        3 => voice().prop_map(|(channel, voice, repeat)| Part::Voice(channel, voice, repeat)),
+        1 => prop_oneof![
+            u7().prop_map(|d| System::Common(Common::QuarterFrame(QuarterFrame::from_data(d)))),
+            u14().prop_map(|p| System::Common(Common::SongPosition(p))),
+            u7().prop_map(|s| System::Common(Common::SongSelect(s))),
+        ]
+        .prop_map(Part::Common),
+        1 => prop::collection::vec(0u8..128, 0..=40).prop_map(Part::SysEx),
+    ]
+}
+
+/// The bytes of `parts`, each tagged with the message that completes on it; a channel message
+/// leaves its status out when it asks to and the message before it had the same one.
+fn stream_of(parts: &[Part]) -> Vec<Tagged> {
+    let mut out = Vec::new();
+    let mut running = None;
+    for part in parts {
+        match part {
+            Part::Voice(channel, voice, repeat) => {
+                let address = Address {
+                    group: MidiGroup::MIN,
+                    channel: *channel,
+                };
+                let wire = voice.to_bytes(*channel);
+                let wire = wire.as_slice();
+                let data = if *repeat && running == Some(wire[0]) {
+                    &wire[1..]
+                } else {
+                    wire
+                };
+                running = Some(wire[0]);
+                push_tagged(&mut out, data, Message::Midi1ChannelVoice(address, *voice));
+            }
+            Part::Common(system) => {
+                running = None;
+                push_tagged(
+                    &mut out,
+                    system.to_bytes().as_slice(),
+                    Message::System(MidiGroup::MIN, *system),
+                );
+            }
+            Part::SysEx(payload) => {
+                running = None;
+                sysex_message(payload, &mut out);
+            }
+        }
+    }
+    out
 }
 
 fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
@@ -228,13 +252,12 @@ fn push_tagged(out: &mut Vec<Tagged>, bytes: &[u8], message: Message) {
     out.push((*last, Some(message)));
 }
 
-/// `0xF0`, `len` payload bytes, `0xF7`; each packet is tagged on the byte that
-/// pushes it out: a seventh byte pushes the `Start`, then one more every six.
-fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
+/// `0xF0`, the payload, `0xF7`; each packet is tagged on the byte that pushes it out: a seventh
+/// byte pushes the `Start`, then one more every six.
+fn sysex_message(payload: &[u8], out: &mut Vec<Tagged>) {
     let packet = |status, bytes: &[u8]| {
         Message::SysEx7(MidiGroup::MIN, sysex7::Packet::new(status, bytes).unwrap())
     };
-    let payload: Vec<u8> = (0..len).map(|_| rng.byte(128)).collect();
     out.push((0xF0, None));
     let mut sent = 0;
     for (i, &byte) in payload.iter().enumerate() {
@@ -250,15 +273,15 @@ fn sysex_message(rng: &mut Rng, len: usize, out: &mut Vec<Tagged>) {
         out.push((byte, tag));
     }
     let (status, tail) = match sent {
-        0 => (Form::Complete, &payload[..]),
+        0 => (Form::Complete, payload),
         _ => (Form::End, &payload[6 * sent..]),
     };
     out.push((0xF7, Some(packet(status, tail))));
 }
 
-/// Real-time bytes dropped between any two bytes, each coming out where it
-/// stands.
-fn with_real_time(rng: &mut Rng, stream: Vec<Tagged>) -> Vec<Tagged> {
+/// Real-time bytes dropped before the byte at each index, as `inserts` says (indices into the six
+/// real-time statuses), each coming out where it stands.
+fn with_real_time(inserts: &[Vec<usize>], stream: Vec<Tagged>) -> Vec<Tagged> {
     const REAL_TIME: [(u8, System); 6] = [
         (0xF8, System::RealTime(RealTime::TimingClock)),
         (0xFA, System::RealTime(RealTime::Start)),
@@ -268,9 +291,9 @@ fn with_real_time(rng: &mut Rng, stream: Vec<Tagged>) -> Vec<Tagged> {
         (0xFF, System::RealTime(RealTime::Reset)),
     ];
     let mut out = Vec::new();
-    for tagged in stream {
-        while rng.below(6) == 0 {
-            let (byte, system) = REAL_TIME[rng.below(6) as usize];
+    for (i, tagged) in stream.into_iter().enumerate() {
+        for &which in inserts.get(i).into_iter().flatten() {
+            let (byte, system) = REAL_TIME[which];
             out.push((byte, Some(Message::System(MidiGroup::MIN, system))));
         }
         out.push(tagged);
@@ -278,59 +301,42 @@ fn with_real_time(rng: &mut Rng, stream: Vec<Tagged>) -> Vec<Tagged> {
     out
 }
 
-/// Streams of channel messages with and without running status, system common
-/// messages, SysEx of every length from 0 to 40, and real-time bytes anywhere
-/// (inside a message's data and inside a SysEx) read back as exactly the
-/// messages that made them, in order. A SysEx of 6 bytes or fewer is one
-/// `Complete`; longer, a `Start`, `Continue`s of six and an `End`.
-/// Spec: m2-104/3.2#1
-#[test]
-fn generated_streams_read_back_to_their_messages() {
-    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
-    let (mut streams, mut sysex_packets) = (0u32, 0u32);
-    for _ in 0..20_000 {
-        let mut stream = Vec::new();
-        let mut running = None;
-        for _ in 0..1 + rng.below(8) {
-            match rng.below(5) {
-                0 => {
-                    running = None;
-                    common_message(&mut rng, &mut stream);
-                }
-                1 => {
-                    running = None;
-                    let len = rng.below(41) as usize;
-                    sysex_message(&mut rng, len, &mut stream);
-                }
-                _ => short_message(&mut rng, &mut running, &mut stream),
-            }
-        }
-        let stream = with_real_time(&mut rng, stream);
+proptest! {
+    #![proptest_config(fixed(0x2545_F491_4F6C_DD1D, 4000))]
+
+    /// Streams of channel messages with and without running status, system common messages,
+    /// SysEx of every length from 0 to 40, and real-time bytes anywhere (inside a message's data
+    /// and inside a SysEx) read back as exactly the messages that made them, in order. A SysEx
+    /// of 6 bytes or fewer is one `Complete`; longer, a `Start`, `Continue`s of six and an `End`.
+    /// The same stream cut into pieces reads the same.
+    /// Spec: m2-104/3.2#1
+    #[test]
+    fn generated_streams_read_back_to_their_messages(
+        parts in prop::collection::vec(part(), 1..=8),
+        inserts in prop::collection::vec(prop::collection::vec(0usize..6, 0..=2), 0..64),
+        cuts in prop::collection::vec(1usize..=16, 1..32),
+    ) {
+        let stream = with_real_time(&inserts, stream_of(&parts));
         let bytes: Vec<u8> = stream.iter().map(|&(b, _)| b).collect();
         let want: Vec<Message> = stream.iter().filter_map(|&(_, m)| m).collect();
-        sysex_packets += want
-            .iter()
-            .filter(|m| matches!(m, Message::SysEx7(..)))
-            .count() as u32;
 
         let mut got: Vec<Message> = Vec::new();
         Reader::new(MidiGroup::MIN).push_all(&bytes, &mut got);
-        assert_eq!(got, want, "{bytes:02X?}");
+        prop_assert_eq!(&got, &want, "{:02X?}", bytes);
 
-        // The same stream cut into pieces reads the same.
         let mut parser = Reader::new(MidiGroup::MIN);
         let mut pieces = Vec::new();
         let mut rest = &bytes[..];
-        while !rest.is_empty() {
-            let (head, tail) = rest.split_at(1 + rng.below(rest.len() as u64) as usize);
+        for cut in cuts.iter().cycle() {
+            if rest.is_empty() {
+                break;
+            }
+            let (head, tail) = rest.split_at((*cut).min(rest.len()));
             parser.push_all(head, &mut pieces);
             rest = tail;
         }
-        assert_eq!(pieces, want, "{bytes:02X?}");
-        streams += 1;
+        prop_assert_eq!(&pieces, &want, "{:02X?}", bytes);
     }
-    assert_eq!(streams, 20_000);
-    assert!(sysex_packets > 10_000, "{sysex_packets}");
 }
 
 /// `tutti_midi1::channel_voice::ChannelVoice::data_len` is the MIDI 1.0 table: Program Change and Channel

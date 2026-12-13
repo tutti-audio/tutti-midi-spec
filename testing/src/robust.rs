@@ -1,43 +1,7 @@
-//! A fixed-seed generator, the MIDI-CI payload strategy and the fixed-seed configuration of the robustness tests.
+//! The MIDI-CI payload strategy and the fixed-seed configuration of the robustness tests.
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
-
-/// A generator of fixed seed: the splitmix64 sequence.
-#[derive(Debug)]
-pub struct Rng(u64);
-
-impl Rng {
-    /// The generator that starts at `seed`.
-    #[must_use]
-    pub const fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-
-    /// The next 64 bits.
-    pub fn draw(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number below `n`.
-    pub fn below(&mut self, n: u64) -> u64 {
-        self.draw() % n
-    }
-
-    /// `len` bytes, each below 128 when `seven_bit`.
-    pub fn bytes(&mut self, len: usize, seven_bit: bool) -> Vec<u8> {
-        (0..len)
-            .map(|_| {
-                let b = self.draw().to_le_bytes()[0];
-                if seven_bit { b & 0x7F } else { b }
-            })
-            .collect()
-    }
-}
 
 /// A seven-bit payload: arbitrary bytes, or a CI preamble from `peer` to `own` (or to the
 /// Broadcast MUID) on a drawn Device ID and Sub-ID#2, and seven-bit bytes behind it. Most

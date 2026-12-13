@@ -2,9 +2,9 @@
 //! a machine's output and a seeded generator. It is a dev-dependency only and never ships.
 
 mod collect;
-mod fuzz;
 mod midi;
+mod robust;
 
 pub use collect::{Collected, collected};
-pub use fuzz::{Rng, ci_payload, fixed_seed};
 pub use midi::{device_identity_one_byte_manufacturer, ms, note_off, note_on, payload};
+pub use robust::{ci_payload, fixed_seed};
