@@ -183,8 +183,8 @@ pub struct Message<'a>(&'a [u8]);
 /// The bytes between the `0xF0` and `0xF7` of a SysEx7 message, checked once:
 /// every byte is 7-bit (M2-104 section 7.7).
 ///
-/// It borrows its bytes, as [`Message`] does, so it has `try_from`, a const
-/// [`of`](Self::of) for literals and [`bytes`](Self::bytes), and no `new` or
+/// It borrows its bytes, as [`Message`] does, so it has `try_from` and
+/// [`bytes`](Self::bytes), and no `new` or
 /// `get`: a derived range-checked type cannot cover a slice. A host that holds
 /// unchecked bytes, a host's event for one, checks them here, and
 /// [`Packets::from_payload`] then cannot refuse.
