@@ -6,7 +6,7 @@ use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
 use tutti_universal_sysex::MtcLabels;
 use tutti_universal_sysex::machine_control::MmcSubframes;
-use tutti_universal_sysex::mtc_cueing::{
+use tutti_universal_sysex::mtc::cueing::{
     CueInfo, MTC_MAX_INFO_NIBBLES, MtcCueTime, MtcCueing, MtcEvent, MtcSetUp, MtcSetUpAction,
     MtcSpecial,
 };

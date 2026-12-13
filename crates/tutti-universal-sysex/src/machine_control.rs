@@ -46,6 +46,8 @@
 mod command;
 mod field;
 mod flags;
+pub mod generator;
+pub mod mtc;
 mod read;
 mod segmentation;
 mod values;
@@ -75,15 +77,14 @@ pub use command::{
     MmcProcedure, MmcReservedCommand, MmcSystemMaster, MmcUpdate,
 };
 pub use field::{
-    GeneratorAction, GeneratorSetUp, GeneratorTally, JamMode, JamReference, McpSuccess, McsSuccess,
+    McpSuccess, McsSuccess,
     MmcChaseMode, MmcCommandSuccess, MmcControlDisable, MmcErrorCode, MmcErrorCommand,
     MmcErrorFlags, MmcErrorKind, MmcErrorReport, MmcEventDirection, MmcEventFlags,
     MmcEventResponse, MmcFastMode, MmcGlobalMonitor, MmcInfoField, MmcLifterDefeat, MmcOtherField,
     MmcPlaySpeedReference, MmcProcedureResponse, MmcRecordActivity, MmcRecordMode,
     MmcRecordMonitor, MmcRecordStatus, MmcResolvedPlayMode, MmcSegment, MmcSegmentCount,
     MmcSegmentPlace, MmcSignature, MmcStopMode, MmcSupportBitmap, MmcTimeCodeName,
-    MmcTimeCodeSource, MotionControlState, MotionControlTally, MotionProcess, MtcAction, MtcFlags,
-    MtcSetUp, MtcTally, RunReference, VitcInsert,
+    MmcTimeCodeSource, MotionControlState, MotionControlTally, MotionProcess, VitcInsert,
 };
 pub use segmentation::{
     MMC_MAX_SEGMENTED, MMC_MAX_SEGMENTS, MmcReassembler, MmcSegmentError, MmcSegments, MmcString,

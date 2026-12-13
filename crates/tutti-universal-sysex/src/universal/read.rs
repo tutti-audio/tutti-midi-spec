@@ -50,7 +50,7 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use crate::show_control::ShowChecksum;
 use crate::{
     controller_destination, dls, file_dump, file_reference, global_parameter, key_based,
-    mobile_phone, mtc_cueing, mtc_user_bits, notation, sample_dump, scalable_polyphony,
+    mobile_phone, mtc::{cueing as mtc_cueing, user_bits as mtc_user_bits}, notation, sample_dump, scalable_polyphony,
     show_control, visual_control,
 };
 

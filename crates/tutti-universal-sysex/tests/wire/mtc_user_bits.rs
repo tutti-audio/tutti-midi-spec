@@ -4,7 +4,7 @@
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
 use tutti_universal_sysex::MtcLabels;
-use tutti_universal_sysex::mtc_user_bits::MtcUserBits;
+use tutti_universal_sysex::mtc::user_bits::MtcUserBits;
 use tutti_universal_sysex::{
     Addressed, MtcRate, MtcTimeCode, Recipient, Universal, UniversalRead, read,
 };
