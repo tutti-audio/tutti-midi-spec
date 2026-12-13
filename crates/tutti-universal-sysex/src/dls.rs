@@ -5,9 +5,9 @@
 //!
 //! Each is `F0 7E <device ID> 0A <sub-ID#2> F7`: the table assigns the four sub-IDs and lists no
 //! data bytes, so a message with bytes after its sub-ID#2 is
-//! [`Read::Malformed`](crate::universal::Read::Malformed). The DLS specifications that
-//! define what a device does on receipt are not reachable in a public text, so the crate keeps
-//! to what the table states.
+//! [`Read::Malformed`](crate::universal::Read::Malformed). This crate only defines the message
+//! values; what a device does on receiving them is described in the Downloadable Sounds
+//! specifications, which are not public.
 //! [`read()`](fn@crate::read) turns one into [`Dls`](crate::NonRealTime::Dls).
 
 use crate::universal;

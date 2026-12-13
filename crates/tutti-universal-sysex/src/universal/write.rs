@@ -275,9 +275,25 @@ impl core::ops::Deref for Payload {
 }
 
 impl Addressed {
-    /// The payload of the message (the bytes between `F0` and `F7`), the
-    /// inverse of [`read()`](fn@super::read). It goes out as SysEx7 through
-    /// [`sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) (`SysEx7Part::Only`).
+    /// Returns the message as bytes, without the `0xF0` and `0xF7` that frame a System Exclusive
+    /// message: the inverse of [`read()`](fn@super::read). Send it as UMP packets with
+    /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    /// use tutti_universal_sysex::{Addressed, RealTime, Recipient, Universal, device_control};
+    ///
+    /// let master_volume = Addressed {
+    ///     destination: Recipient::AllCall,
+    ///     message: Universal::RealTime(RealTime::DeviceControl(
+    ///         device_control::Message::MasterVolume(U14::new(0x3FFF).unwrap()),
+    ///     )),
+    /// };
+    /// let bytes: Vec<u8> = master_volume.payload().iter().map(|byte| byte.get()).collect();
+    /// assert_eq!(bytes, [0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F]);
+    /// ```
     pub fn payload(&self) -> Payload {
         let mut out = Payload::new();
         let device = self.destination.device_byte();

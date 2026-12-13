@@ -2,11 +2,9 @@
 //! or a device inquiry reads, as typed values.
 //!
 //! [`read()`](fn@read) turns a whole SysEx message ([`tutti_ump::sysex7::Message`], which
-//! `tutti_ump::sysex7::Assembler` hands out) into a [`Read`]. It is a pure parse of
-//! one message: no state, no allocation. [`Reader`] is the instrument's
-//! edge: it takes every UMP of one Group, reassembles the SysEx7 packets, reads
-//! the message and answers only the ones addressed to the instrument
-//! ([`DeviceId`]).
+//! `tutti_ump::sysex7::Assembler` hands out) into a [`Read`]. It keeps no state and does not
+//! allocate. [`Reader`] reads these messages from a stream of UMP packets of one group and returns
+//! the ones addressed to one device ID ([`DeviceId`]) or to all devices.
 //!
 //! # What is read
 //!
@@ -115,8 +113,8 @@ pub use write::{Payload, UNIVERSAL_MAX_PAYLOAD};
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 
-/// A Non-Real Time Universal message (`7E`): one variant per sub-ID#1 group of Table VIIa that
-/// class has, holding the group's messages.
+/// A Universal message that does not need to be handled at a particular time (first byte `0x7E`):
+/// one variant for each kind of message, such as sample dumps, tuning or the Identity Request.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
@@ -143,8 +141,8 @@ pub enum NonRealTime {
     VisualControl(VisualControl),
 }
 
-/// A Real Time Universal message (`7F`): one variant per sub-ID#1 group of Table VIIa that class
-/// has, holding the group's messages.
+/// A Universal message that should be handled as soon as it arrives (first byte `0x7F`): one
+/// variant for each kind of message.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
@@ -175,13 +173,13 @@ pub enum RealTime {
     MobilePhone(MobilePhoneControl),
 }
 
-/// A Universal message an app sends and a receiver reads, by Table VIIa (M1 p.34): Non-Real Time
-/// (`7E`) or Real Time (`7F`), then the sub-ID#1 group. Every message has a payload
-/// ([`Addressed::payload`]). Fields are the wire's values, in the type that holds them; what a
-/// value means (a curve, a displacement) is the consumer's.
+/// A Universal System Exclusive message that an application can send: either Non-Real Time (first
+/// byte `0x7E`) or Real Time (`0x7F`), then one variant for each group of sub-IDs (M1 p.34,
+/// Table VIIa). Values are stored as they appear in the message; what they mean for sound or
+/// timing is up to your application.
 ///
-/// What a receiver hears and no sender names is a [`Read`] of its own: a Machine Control Response
-/// and a truncated Machine Control command.
+/// Messages that a device only receives, such as a Machine Control Response, and a truncated
+/// Machine Control command, are not variants of this enum: see [`Read`].
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -262,7 +260,7 @@ pub enum Malformation {
     Field,
 }
 
-/// Why a [`Read`] is no [`Addressed`] message: the outcomes that carry none.
+/// The reasons a [`Read`] can fail to be an [`Addressed`] message, when converted with `TryFrom`.
 ///
 /// [`TryFrom<Read>`](Addressed) gives it for every read that is not
 /// [`Read::Universal`].
@@ -340,7 +338,8 @@ impl TryFrom<Read> for Addressed {
     }
 }
 
-/// What [`read()`](fn@read) made of one SysEx message.
+/// The result of [`read()`](fn@read) for one System Exclusive message: a Universal message, or a
+/// reason it could not be returned as one.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -394,6 +393,10 @@ pub enum Read {
 
 /// Reads one whole System Exclusive message.
 ///
+/// # Examples
+///
+/// Reading a Master Volume message sent to all devices:
+///
 /// ```
 /// use tutti_universal_sysex::universal::Read;
 /// use tutti_universal_sysex::device_control;
@@ -401,10 +404,10 @@ pub enum Read {
 ///
 /// // Master Volume, all-call, 0x3FFF (lsb first).
 /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
-/// let Read::Universal(heard) = read(tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap()) else { panic!() };
-/// assert_eq!(heard.destination, tutti_universal_sysex::Recipient::AllCall);
+/// let Read::Universal(addressed) = read(tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap()) else { panic!() };
+/// assert_eq!(addressed.destination, tutti_universal_sysex::Recipient::AllCall);
 /// assert!(matches!(
-///     heard.message,
+///     addressed.message,
 ///     Universal::RealTime(RealTime::DeviceControl(device_control::Message::MasterVolume(v)))
 ///         if v.get() == 0x3FFF
 /// ));

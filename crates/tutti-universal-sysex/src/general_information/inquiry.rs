@@ -7,13 +7,13 @@
 //! Reply: [`Message::IdentityRequest`] is written by [`Addressed::payload`] and
 //! [`Message::IdentityReply`] is read by [`read`](crate::read()).
 //!
-//! An [`Inquiry`] is the pure state machine over the reply and time, shaped as the
-//! Initiator is: every step extends the caller's `out` with [`Action`]s, and time comes in
-//! as the `now` the caller reads (an [`Instant`] on a clock it chooses). It sends
-//! nothing and reads no clock.
+//! An [`Inquiry`] asks a MIDI 1.0 device to identify itself, sending an Identity Request again
+//! if no reply comes. It does not send anything or read the time itself. Each method adds
+//! [`Action`]s to a collection you pass in, and you carry them out: send a packet, or record the
+//! device's identity. Methods that depend on time take the current [`Instant`] as an argument.
 //!
-//! M1 gives no timeout, so the two figures are the caller's: a request that gets no reply
-//! within the timeout is sent again, up to the attempts in all, and then the device is one
+//! The MIDI 1.0 specification sets no timeout or retry count, so you choose both: a request that
+//! gets no reply within the timeout is sent again, up to the number of attempts, and then the device is one
 //! that does not answer, which is an ordinary MIDI 1.0 device and not an error (a device
 //! that does not implement Device Inquiry simply never replies).
 
@@ -28,7 +28,7 @@ use super::Message;
 use crate::universal::{NonRealTime, Universal};
 use crate::{Addressed, Recipient};
 
-/// What the driver does next.
+/// Something the caller must do after calling an [`Inquiry`] method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Send this packet to the device: the whole Identity Request, one SysEx7
@@ -60,10 +60,6 @@ impl Inquiry {
     /// An inquiry on `group`, started at `now`; the request to send first is in `out`. A
     /// request that gets no reply within `timeout` is sent again, up to `attempts` sends in
     /// all, the first included.
-    ///
-    /// # Panics
-    ///
-    /// Never: the four-byte request is one SysEx7 packet.
     #[must_use]
     pub fn new(
         group: MidiGroup,
@@ -107,8 +103,8 @@ impl Inquiry {
         self.phase == Phase::Done
     }
 
-    /// The device sent an Identity Reply. Replied to once: a second reply, or one
-    /// after the inquiry gave up, adds nothing to `out`.
+    /// Tells the inquiry that the device sent an Identity Reply. Only the first reply counts: a
+    /// second reply, or one after the inquiry gave up, adds nothing to `out`.
     pub fn on_reply(&mut self, identity: DeviceIdentity, out: &mut impl Extend<Action>) {
         if matches!(self.phase, Phase::Asking(_)) {
             self.phase = Phase::Done;
@@ -116,8 +112,9 @@ impl Inquiry {
         }
     }
 
-    /// Time has passed: sends the request again once the timeout has gone by since the
-    /// last send, or gives up after the attempts; the action is in `out`. Calling it early is harmless.
+    /// Tells the inquiry that time `now` has been reached. If the timeout since the last request
+    /// has passed, adds a new request to `out`, or [`Action::GaveUp`] after the last attempt.
+    /// Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
         let Phase::Asking(mut retry) = self.phase else {
             return;

@@ -1,4 +1,4 @@
-//! [`Reader`]: an instrument's edge for Universal System Exclusive.
+//! [`Reader`]: receives the Universal System Exclusive messages for one device from a UMP stream.
 
 use alloc::boxed::Box;
 use tutti_ump::sysex7;
@@ -18,17 +18,37 @@ const MAX_MESSAGE: usize = 528;
 // The longest message the crate writes, `F0` and `F7` around it, fits the reader's room.
 const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 
-/// An instrument's edge for Universal System Exclusive: one Group's UMPs in,
-/// the messages addressed to the instrument out. It has the shape of ump's assemblers:
-/// [`push`](Self::push) takes one UMP, [`dropped`](Self::dropped) counts the messages lost,
-/// [`reset`](Self::reset) ends the open ones.
+/// Receives Universal System Exclusive messages for one device from a UMP stream. Feed it each
+/// UMP of one group with [`push`](Self::push); it reassembles the packets of a message and
+/// returns the message if it is addressed to this device or to all devices.
+/// [`dropped`](Self::dropped) counts the messages it could not return, and
+/// [`reset`](Self::reset) discards the message being reassembled.
 ///
-/// It owns its reassembly buffer, sized once, and allocates nothing after
-/// [`new`](Self::new). A message longer than it reads is dropped whole and
-/// counted ([`dropped`](Self::dropped)), as `tutti_ump::sysex7::Assembler` does.
+/// It allocates its reassembly buffer once, in [`new`](Self::new), and nothing afterwards. A
+/// message longer than the buffer is dropped whole and counted, as
+/// `tutti_ump::sysex7::Assembler` does.
 ///
-/// What [`push`](Self::push) returns is an [`Addressed`] that holds its values and borrows nothing
-/// from the buffer; its destination is the all-call or this reader's device.
+/// What [`push`](Self::push) returns is an [`Addressed`] that holds its values and does not
+/// borrow from the buffer.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::{MidiGroup, sysex7};
+/// use tutti_universal_sysex::DeviceId;
+/// use tutti_universal_sysex::universal::Reader;
+///
+/// let group = MidiGroup::new(0).unwrap();
+/// let mut reader = Reader::new(group, DeviceId::new(0x10).unwrap());
+/// // Master Volume to all devices, sent as one SysEx7 packet.
+/// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
+/// let message = sysex7::Message::try_from(&bytes[..]).unwrap();
+/// let mut received = 0;
+/// for packet in message.packets(group) {
+///     received += usize::from(reader.push(packet).is_some());
+/// }
+/// assert_eq!(received, 1);
+/// ```
 #[derive(Debug)]
 pub struct Reader {
     group: MidiGroup,
@@ -38,11 +58,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// A reader of `group`'s System Exclusive for the device `device`.
-    ///
-    /// # Panics
-    ///
-    /// Never: one lane is within the assembler's limit.
+    /// Creates a reader of the System Exclusive messages of `group` for the device `device`.
     #[must_use]
     pub fn new(group: MidiGroup, device: DeviceId) -> Self {
         Self {
@@ -111,7 +127,8 @@ impl Reader {
         }
     }
 
-    /// What the reader did not pass on, each [lost](Losses::lost) once:
+    /// Returns how many messages addressed to this device could not be returned, each counted
+    /// once. The count includes:
     ///
     /// - a message dropped whole by the reassembly (too long, cut by another message of
     ///   the Group, or open at a [`reset`](Self::reset));
@@ -122,22 +139,20 @@ impl Reader {
     ///   ([`Read::Malformed`]; one whose header is cut before its Device ID,
     ///   [`Read::HeaderTruncated`], counts too).
     ///
-    /// Not losses: a message addressed to another device, a Universal message whose sub-ID the
+    /// The count leaves out: a message addressed to another device, a Universal message whose sub-ID the
     /// reader does not read ([`Read::Unrecognized`]: a MIDI-CI message, for example;
     /// a receiver ignores a message it does not recognise), a manufacturer's System Exclusive
     /// ([`Read::Foreign`]), and a Machine Control Response
     /// ([`Read::MachineControlResponse`]). A response is a valid message a device
-    /// sends to its controller, and an instrument's reader has no type to deliver one in
-    /// ([`Universal`](super::Universal) holds only what an app sends), so it is refused by type rather than
-    /// lost.
+    /// sends to its controller, and [`Universal`](super::Universal) holds only messages an
+    /// application can send, so a reader has no type to return one in.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.assembler.dropped() + self.undelivered
     }
 
-    /// The consumer was reset, or an upstream queue dropped UMPs after the ones just pushed: the
-    /// open message is dropped, counted, so a later UMP is not spliced onto it
-    /// (`tutti_ump::sysex7::Assembler::reset`).
+    /// Discards the message being reassembled, counting it as dropped. Call it after you have
+    /// lost UMPs, so that the next packet is not joined to the earlier ones.
     pub fn reset(&mut self) {
         self.assembler.reset();
     }

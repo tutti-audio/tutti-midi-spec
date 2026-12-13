@@ -3,9 +3,9 @@
 use tutti_midi1::U7;
 use tutti_units::Unit;
 
-/// A device's own Universal System Exclusive id: `00` to `7E`. `7F` is the
-/// all-call (M1 p.40), which every device answers and none has as its own, so
-/// [`new`](Self::new) refuses it; a message's header is a [`Recipient`].
+/// The ID of one device, `0x00` to `0x7E`, that a Universal System Exclusive message can be sent
+/// to. `0x7F` is not a device ID: it means "every device" (M1 p.40), see [`Recipient::AllCall`],
+/// so [`new`](Self::new) refuses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
@@ -19,7 +19,7 @@ impl DeviceId {
     pub const DEFAULT: Self = Self::new(0).unwrap();
 }
 
-/// Who a Universal message's header names: every device (`7F`) or one.
+/// Who a message is for: all devices, or one device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Recipient {
     /// The all-call, `7F` (M1 p.40).

@@ -8,8 +8,7 @@ use tutti_units::Cents;
 use super::frequency::FRACTION_STEPS;
 use super::{KeyChanges, KeyTable, Name};
 
-/// The twelve offsets of a Scale/Octave Tuning message or dump, C to B, in the form the wire gave
-/// them (CA-021: a single octave calibrated in small fractions of an equal-tempered half-step):
+/// The twelve offsets of a Scale/Octave Tuning message or dump, C to B, as they appear in the message (CA-021: a single octave calibrated in small fractions of an equal-tempered half-step):
 /// `Offsets<U7>` is the 1-byte form and `Offsets<U14>` the 2-byte form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

@@ -3,8 +3,8 @@
 //! messages that carry them, as typed values.
 //!
 //! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::RealTime::Tuning) of each class
-//! holds. What the messages mean for a note is the instrument's, which keeps
-//! the tables; this module is the wire read once.
+//! holds. The messages carry tuning data only; applying it to notes is up
+//! to the instrument. This module defines the values and messages.
 //!
 //! # The frequency data word
 //!
