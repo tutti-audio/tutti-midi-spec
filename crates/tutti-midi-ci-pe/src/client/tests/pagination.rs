@@ -76,7 +76,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
     script.reply(id, status::Code::NotFound, None, &header::Json::Null);
     let [
         ResourceEvent::Got {
-            result: Err(ResourceError::Peer(outcome)),
+            result: Err(ResourceError::Peer(result)),
             ..
         },
     ] = script.events.as_slice()
@@ -84,7 +84,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
         panic!("{:?}", script.events);
     };
     assert!(
-        matches!(**outcome, TransactionError::Failed(ref r) if r.status() == status::Code::NotFound)
+        matches!(**result, TransactionError::Failed(ref r) if r.status() == status::Code::NotFound)
     );
 }
 

@@ -91,7 +91,7 @@ pub enum PaginationError {
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResourceError {
-    /// The transaction did not end in a reply of success; the outcome holds the
+    /// The transaction did not end in a reply of success; the result holds the
     /// status and message of a reply that failed.
     #[error("the transaction did not end in a reply of success: {0:?}")]
     Peer(Box<TransactionError>),
@@ -170,7 +170,7 @@ pub enum ResourceEvent {
     SubscribeFailed {
         /// The call.
         call: CallId,
-        /// The Resource asked for.
+        /// The Resource requested for.
         target: ResourceTarget,
         /// Why not.
         failure: ResourceError,
@@ -236,7 +236,7 @@ struct Walk {
     pages: Vec<header::Json>,
     have: usize,
     /// The page the request in flight asks for.
-    asked: header::Page,
+    requested: header::Page,
     /// The cache's drop count when that request started.
     drops: u64,
 }

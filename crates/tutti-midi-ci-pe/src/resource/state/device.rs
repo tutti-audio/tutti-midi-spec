@@ -22,7 +22,7 @@ pub enum Arrival<'a> {
 
 /// What a [`StateDevice`] makes of a state's body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum StateVerdict {
+pub enum StateCheck {
     /// Not enough to tell yet.
     Undecided,
     /// The body is the device's.
@@ -36,11 +36,11 @@ pub enum StateVerdict {
 /// body is its own, and what revision and time an accepted one gets. It is `Send`:
 /// the Responder that holds it moves with the session that drives it.
 pub trait StateDevice: std::fmt::Debug + Send {
-    /// Judges the body of the state `id` that an Initiator is setting. It is called
+    /// Checks the body of the state `id` that an Initiator is setting. It is called
     /// after each chunk with the prefix that has come, until it answers
-    /// [`Sound`](StateVerdict::Sound) or [`Refuse`](StateVerdict::Refuse), and once more
-    /// with the whole body. [`Undecided`](StateVerdict::Undecided) at the end accepts.
-    fn judge(&mut self, id: &StateId, arrival: Arrival<'_>) -> StateVerdict;
+    /// [`Sound`](StateCheck::Sound) or [`Refuse`](StateCheck::Refuse), and once more
+    /// with the whole body. [`Undecided`](StateCheck::Undecided) at the end accepts.
+    fn check(&mut self, id: &StateId, arrival: Arrival<'_>) -> StateCheck;
 
     /// The revision and time of the state `id` just accepted, which the reply
     /// carries and the StateList then lists.

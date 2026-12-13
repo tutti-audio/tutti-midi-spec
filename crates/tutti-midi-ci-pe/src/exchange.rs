@@ -476,7 +476,7 @@ impl Initiator {
         let mut initiator = Self {
             link: Link { own, peer },
             settings,
-            phase: Handshake::Unanswered,
+            phase: Handshake::Idle,
             ids: RequestIds::default(),
             pending: Vec::new(),
             reassembler: Reassembler::new(settings.reassembly),
@@ -496,7 +496,7 @@ impl Initiator {
     /// What the peer reported, once its Reply has come.
     #[must_use]
     pub fn capabilities(&self) -> Option<&Capabilities> {
-        self.phase.answer()
+        self.phase.reply()
     }
 
     /// The Subscriptions that are active, with their Resources.
@@ -513,7 +513,7 @@ impl Initiator {
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        self.phase.ask(now, TIMEOUT, ());
+        self.phase.inquire(now, TIMEOUT, ());
         out.extend([Action::Send(ci_message::Message::PropertyExchange(
             property_exchange::Message::CapabilitiesInquiry(
                 property_exchange::CapabilitiesInquiry {
@@ -543,9 +543,9 @@ impl Initiator {
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<RequestId, Error> {
         let capabilities = match self.phase {
-            Handshake::Answered(capabilities) => capabilities,
-            Handshake::Asking { .. } => return Err(Error::CapabilitiesPending),
-            Handshake::Unanswered => return Err(Error::CapabilitiesUnavailable),
+            Handshake::Reply(capabilities) => capabilities,
+            Handshake::Inquiring { .. } => return Err(Error::CapabilitiesPending),
+            Handshake::Idle => return Err(Error::CapabilitiesUnavailable),
         };
         let unsubscribed = match &call {
             Call::Unsubscribe(id) => Some(
@@ -739,7 +739,7 @@ impl Initiator {
         match message {
             ci_message::Message::PropertyExchange(message) => match message {
                 property_exchange::Message::CapabilitiesReply(reply) => {
-                    self.phase = Handshake::Answered(reply.capabilities);
+                    self.phase = Handshake::Reply(reply.capabilities);
                     out.extend([Action::Event(Event::Capabilities(Ok(reply.capabilities)))]);
                 }
                 property_exchange::Message::Notify(notify) => self.on_notify(&notify.chunk, out),
@@ -957,13 +957,13 @@ impl Initiator {
         let Some(at) = self.find(received.request_id, received.kind) else {
             return;
         };
-        let outcome = self.reply_outcome(received);
+        let result = self.reply_result(received);
         if let (
             Ok(response),
             Work::Subscribe {
                 resource, res_id, ..
             },
-        ) = (&outcome, &self.pending[at].work)
+        ) = (&result, &self.pending[at].work)
         {
             match &response.header.subscribe_id {
                 Some(subscribe_id) => self.subscriptions.push((
@@ -983,10 +983,10 @@ impl Initiator {
                 }
             }
         }
-        self.conclude(at, outcome, out);
+        self.conclude(at, result, out);
     }
 
-    fn reply_outcome(&self, received: chunk::Received) -> Result<Response, TransactionError> {
+    fn reply_result(&self, received: chunk::Received) -> Result<Response, TransactionError> {
         let header::Data::Reply(header) = received.header else {
             return Err(ReplyError::NotAReply.into());
         };

@@ -57,7 +57,7 @@ fn end(address: DeviceId) -> Decoded {
     ))
 }
 
-/// Every kind of message the address may be asked for.
+/// Every kind of message the address may be requested for.
 fn everything(address: DeviceId) -> ReportScope {
     let system = if address == DeviceId::FunctionBlock {
         SystemMessages::all()
@@ -227,11 +227,11 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
 fn a_reply_declares_only_the_kinds_that_were_asked() {
     // §9.6: a Responder sets no bit that was not requested.
     let (mut initiator, now) = known(ProcessFeatures::MIDI_MESSAGE_REPORT);
-    let asked = ReportScope::Group {
+    let requested = ReportScope::Group {
         controllers: ChannelControllers::PITCH_BEND,
         notes: NoteData::empty(),
     };
-    collected(|out| initiator.report(ReportRequest::new(DataControl::Full, asked), now, out))
+    collected(|out| initiator.report(ReportRequest::new(DataControl::Full, requested), now, out))
         .map(|((), v)| v)
         .unwrap();
     let overreach = ReportScope::Group {
@@ -241,7 +241,9 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
     assert_eq!(
         collected(|out| initiator.on_message(&begin(overreach), now, out)),
         [Action::Event(ProcessEvent::Report(Ok(
-            ReportEvent::Began { declared: asked }
+            ReportEvent::Began {
+                declared: requested
+            }
         )))]
     );
 }
@@ -476,7 +478,7 @@ fn a_second_report_is_refused_while_one_is_in_flight() {
         .unwrap();
     assert_eq!(
         collected(|out| initiator.report(function_block(), now, out)).map(|((), v)| v),
-        Err(ProcessError::AlreadyAsking)
+        Err(ProcessError::AlreadyInquiring)
     );
     collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), now, out));
     collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out));

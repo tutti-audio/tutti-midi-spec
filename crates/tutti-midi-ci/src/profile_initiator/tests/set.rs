@@ -2,7 +2,7 @@ use super::*;
 use crate::Action;
 use crate::header::DeviceId;
 use crate::profile_initiator::Event;
-use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Reply;
 use crate::profile_initiator::Request;
 use crate::profile_initiator::RequestError;
 use crate::{management, profile_configuration};
@@ -105,7 +105,7 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
     let actions = collected(|out| i.on_message(&enabled(channel(0), profile(1), 2), now, out));
     assert!(actions.contains(&Action::Event(Event::Resolved {
         request,
-        result: Ok(Outcome::Reported {
+        result: Ok(Reply::Report {
             state: profile::State::Enabled,
             channels: Some(profile::Channels::new(2).unwrap()),
         }),
@@ -124,8 +124,8 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
     let ProfileId::Standard(base) = profile(1) else {
         panic!("a Standard Defined Profile");
     };
-    let asked = ProfileId::Standard(base.at_highest_level());
-    let actions = collected(|out| i.set_on(target, asked, now, out))
+    let requested = ProfileId::Standard(base.at_highest_level());
+    let actions = collected(|out| i.set_on(target, requested, now, out))
         .map(|((), v)| v)
         .unwrap();
     let [
@@ -148,13 +148,13 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
             .iter()
             .all(|a| !matches!(a, Action::Event(Event::Resolved { .. })))
     );
-    // A Level of the asked Profile is.
+    // A Level of the requested Profile is.
     let actions =
         collected(|out| i.on_message(&enabled(channel(0), profile_at(1, 2), 2), now, out));
     assert!(actions.iter().any(|a| matches!(
         a,
         Action::Event(Event::Resolved {
-            result: Ok(Outcome::Reported {
+            result: Ok(Reply::Report {
                 state: profile::State::Enabled,
                 ..
             }),
@@ -177,7 +177,7 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
             target: profile::Target::Group,
             profile: profile(1)
         },
-        result: Ok(Outcome::Reported {
+        result: Ok(Reply::Report {
             state: profile::State::Disabled,
             channels: Some(profile::Channels::BY_ADDRESS),
         }),
@@ -216,7 +216,7 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
                 address: channel(3),
                 profile: profile(1)
             },
-            result: Ok(Outcome::Reported {
+            result: Ok(Reply::Report {
                 state,
                 channels: Some(profile::Channels::new(1).unwrap()),
             }),
@@ -363,11 +363,11 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
         .unwrap();
     assert_eq!(
         collected(|out| i.set_on(profile::Target::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(RequestError::AlreadyAsking)
+        Err(RequestError::AlreadyInquiring)
     );
     assert_eq!(
         collected(|out| i.set_off(DeviceId::Group, profile(1), now, out)).map(|((), v)| v),
-        Err(RequestError::AlreadyAsking)
+        Err(RequestError::AlreadyInquiring)
     );
     // Another Profile or address is a request of its own.
     assert!(
@@ -380,7 +380,7 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
             .map(|((), v)| v)
             .is_ok()
     );
-    // And once it ends the same one can be asked again.
+    // And once it ends the same one can be requested again.
     collected(|out| i.on_message(&enabled(DeviceId::Group, profile(1), 0), now, out));
     assert!(
         collected(|out| i.set_on(profile::Target::Group, profile(1), now, out))

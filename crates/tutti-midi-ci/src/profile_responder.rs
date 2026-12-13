@@ -29,7 +29,7 @@
 //!   address and Profile. An entry whose fields changed takes the app's value and drops a peer's
 //!   switch of it; an entry left equal keeps the switch. A new entry is Added (§7.4) and, if
 //!   enabled, Enabled at once; one gone is Disabled if it was enabled, then Removed (§7.5).
-//!   A change of an entry that changes its state or Channels is Reported as
+//!   A change of an entry that changes its state or Channels is Report as
 //!   Enabled or Disabled. An entry disabled by the app keeps the Channels it last used (at
 //!   most its maximum), as a peer's Set Profile Off does.
 //! - An offer cannot hold an invalid entry ([`Offer::try_from`]): a count above the maximum;
@@ -220,22 +220,22 @@ impl Offer {
         self.entries.get(&(address, profile))
     }
 
-    /// The Profile a Set Profile On naming `asked` enables at `address`: `asked`,
+    /// The Profile a Set Profile On naming `requested` enables at `address`: `requested`,
     /// or for the Level `0x7F` ("Highest Possible", M2-102 Table 13) the highest
-    /// Level offered of that Profile; `asked` again when nothing is offered.
-    fn resolve(&self, address: DeviceId, asked: ProfileId) -> ProfileId {
-        if self.entries.contains_key(&(address, asked)) {
-            return asked;
+    /// Level offered of that Profile; `requested` again when nothing is offered.
+    fn resolve(&self, address: DeviceId, requested: ProfileId) -> ProfileId {
+        if self.entries.contains_key(&(address, requested)) {
+            return requested;
         }
         self.entries
             .keys()
-            .filter(|(at, offered)| *at == address && asked.is_met_by(*offered))
+            .filter(|(at, offered)| *at == address && requested.is_met_by(*offered))
             .map(|&(_, offered)| offered)
             .max_by_key(|offered| match offered {
                 ProfileId::Standard(standard) => standard.level(),
                 ProfileId::Manufacturer(_) => U7::MIN,
             })
-            .unwrap_or(asked)
+            .unwrap_or(requested)
     }
 
     /// Whether nothing is offered.
@@ -359,7 +359,7 @@ impl ProfileResponder {
         &self.table
     }
 
-    /// Takes `rule` as what a Set Profile On is asked against.
+    /// Takes `rule` as what a Set Profile On is requested against.
     pub(crate) fn set_rule(&mut self, rule: Arc<dyn profile_rule::Rule>) {
         self.rule = rule;
     }
@@ -559,8 +559,8 @@ impl ProfileResponder {
         profile: ProfileId,
         out: &mut impl Extend<Action<action::Event>>,
     ) {
-        let asked = profile;
-        let profile = self.offer.resolve(address, asked);
+        let requested = profile;
+        let profile = self.offer.resolve(address, requested);
         let (Some(offered), Some(kept)) = (
             self.offer.get(address, profile).copied(),
             self.table.get(address, profile).copied(),
@@ -570,7 +570,7 @@ impl ProfileResponder {
                 peer,
                 address,
                 super::SUB_ID2_SET_PROFILE_ON,
-                asked,
+                requested,
                 out,
             );
         };

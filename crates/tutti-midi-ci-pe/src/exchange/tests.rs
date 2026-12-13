@@ -130,10 +130,9 @@ fn finished(actions: &[Action<Event>]) -> Vec<(RequestId, Result<Response, Trans
     actions
         .iter()
         .filter_map(|a| match a {
-            Action::Event(Event::Finished {
-                request_id,
-                result: outcome,
-            }) => Some((*request_id, outcome.clone())),
+            Action::Event(Event::Finished { request_id, result }) => {
+                Some((*request_id, result.clone()))
+            }
             _ => None,
         })
         .collect()
@@ -224,8 +223,8 @@ fn get(resource: &str) -> Call {
     Call::Get(Get::new(name(resource)))
 }
 
-fn success(outcome: Result<Response, TransactionError>) -> Response {
-    match outcome {
+fn success(result: Result<Response, TransactionError>) -> Response {
+    match result {
         Ok(response) => response,
         other => panic!("not a success: {other:?}"),
     }

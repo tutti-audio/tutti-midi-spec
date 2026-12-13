@@ -8,7 +8,7 @@ use crate::profile_initiator::Event;
 use crate::profile_initiator::Initiator;
 use crate::profile_initiator::RequestError;
 
-/// An Initiator that lists `profile(1)` disabled on Channel 2 and has asked for its
+/// An Initiator that lists `profile(1)` disabled on Channel 2 and has inquired for its
 /// Number of MIDI Channels; the answer, if any, is the test's.
 fn asked_for_the_maximum() -> (Initiator, Instant) {
     let (mut i, _, now) = start();
@@ -98,7 +98,7 @@ fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
     collected(|out| i.on_message(&reply(channel(1), &[], &[profile(1), profile(2)]), now, out));
     collected(|out| i.on_message(&reply(DeviceId::Group, &[], &[profile(3)]), now, out));
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
-    let asked = |actions: &[Action<Event>]| -> Vec<(DeviceId, ProfileId)> {
+    let inquired = |actions: &[Action<Event>]| -> Vec<(DeviceId, ProfileId)> {
         actions
             .iter()
             .filter_map(|action| match action {
@@ -120,12 +120,12 @@ fn the_maximum_is_asked_for_each_channel_profile_that_has_none_and_not_twice() {
             .collect()
     };
     assert_eq!(
-        asked(&collected(|out| i.inquire_details(now, out))),
+        inquired(&collected(|out| i.inquire_details(now, out))),
         [(channel(1), profile(1)), (channel(1), profile(2))],
         "the Group's Profile has no Channel count"
     );
     assert!(
-        asked(&collected(|out| i.inquire_details(now, out))).is_empty(),
+        inquired(&collected(|out| i.inquire_details(now, out))).is_empty(),
         "both inquiries are waiting"
     );
 }

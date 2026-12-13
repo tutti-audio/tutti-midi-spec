@@ -84,10 +84,10 @@ fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     );
     assert_eq!(i.subscriptions().count(), 0);
     let actions = deliver(&mut i, subscribe_reply(request, "sub1"), now);
-    let (finished_id, outcome) = one_finished(&actions);
+    let (finished_id, result) = one_finished(&actions);
     assert_eq!(finished_id, request);
     assert_eq!(
-        success(outcome).header.subscribe_id,
+        success(result).header.subscribe_id,
         SubscribeId::new("sub1")
     );
     let table: Vec<_> = i.subscriptions().collect();
@@ -107,9 +107,9 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         reply_chunks(request, ok(status::Code::Ok), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
-    let outcome = one_finished(&deliver(&mut i, no_id, now)).1;
+    let result = one_finished(&deliver(&mut i, no_id, now)).1;
     assert_eq!(
-        outcome,
+        result,
         Err(TransactionError::Unreadable(ReplyError::NoSubscribeId))
     );
     let (request, _) =
@@ -118,8 +118,8 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         reply_chunks(request, ok(status::Code::NotFound), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
-    let outcome = one_finished(&deliver(&mut i, refused, now)).1;
-    assert!(matches!(outcome, Err(TransactionError::Failed(_))));
+    let result = one_finished(&deliver(&mut i, refused, now)).1;
+    assert!(matches!(result, Err(TransactionError::Failed(_))));
     assert_eq!(i.subscriptions().count(), 0);
 }
 
@@ -278,7 +278,7 @@ fn the_initiator_ends_a_subscription() {
         reply_chunks(request, ok(status::Code::Ok), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
-    let (finished_id, outcome) = one_finished(&deliver(&mut i, reply, now));
+    let (finished_id, result) = one_finished(&deliver(&mut i, reply, now));
     assert_eq!(finished_id, request);
-    assert_eq!(success(outcome).status(), status::Code::Ok);
+    assert_eq!(success(result).status(), status::Code::Ok);
 }

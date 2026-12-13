@@ -180,10 +180,12 @@ impl ProfileId {
     #[must_use]
     pub fn is_met_by(self, other: Self) -> bool {
         match (self, other) {
-            (Self::Standard(asked), Self::Standard(level)) if asked.asks_highest_level() => {
-                asked.bank == level.bank
-                    && asked.number == level.number
-                    && asked.version == level.version
+            (Self::Standard(requested), Self::Standard(level))
+                if requested.asks_highest_level() =>
+            {
+                requested.bank == level.bank
+                    && requested.number == level.number
+                    && requested.version == level.version
             }
             _ => self == other,
         }
@@ -225,7 +227,7 @@ impl ProfileId {
     }
 }
 
-/// The number of Channels a Profile uses or is asked to use (§7.8, §7.10,
+/// The number of Channels a Profile uses or is requested to use (§7.8, §7.10,
 /// §7.11): the Manager plus Member Channels, 14 bits.
 ///
 /// Zero is a value the spec gives a meaning: when the Profile Destination is

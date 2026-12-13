@@ -5,7 +5,7 @@ use crate::header::DeviceId;
 use crate::management;
 use crate::profile_initiator::Event;
 use crate::profile_initiator::Initiator;
-use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Reply;
 use crate::testing::MAX_PEERS;
 
 // §5.10, Table 14: Timeout Wait, Status Data in multiples of 100 ms, added to
@@ -42,7 +42,7 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     assert!(matches!(
         actions.last(),
         Some(Action::Event(Event::Resolved {
-            result: Ok(Outcome::Reported { .. }),
+            result: Ok(Reply::Report { .. }),
             ..
         }))
     ));

@@ -24,7 +24,7 @@ fn walk() -> Walk {
         size,
         pages: Vec::new(),
         have: 0,
-        asked: header::Page {
+        requested: header::Page {
             offset: 0,
             limit: size,
         },

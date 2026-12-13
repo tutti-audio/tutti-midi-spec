@@ -4,7 +4,7 @@ use crate::header::DeviceId;
 use crate::profile::SpecificData;
 use crate::profile_configuration;
 use crate::profile_initiator::Event;
-use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Reply;
 use crate::profile_initiator::Request;
 use tutti_midi1::U28;
 
@@ -38,7 +38,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
         max: profile::Channels::new(6).unwrap(),
     }
     .to_data();
-    let answer = |address, p, target, destination| {
+    let reply = |address, p, target, destination| {
         Decoded::Message(message::Message::ProfileConfiguration(
             profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
                 header: from_peer(address),
@@ -49,22 +49,22 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
             }),
         ))
     };
-    // Another target, Profile, address or destination is not the answer.
+    // Another target, Profile, address or destination is not the reply.
     for wrong in [
-        answer(
+        reply(
             channel(2),
             profile(1),
             InquiryTarget::new(U7::new(0x40).unwrap()),
             OURS,
         ),
-        answer(channel(2), profile(2), target, OURS),
-        answer(channel(3), profile(1), target, OURS),
-        answer(channel(2), profile(1), target, OTHER),
+        reply(channel(2), profile(2), target, OURS),
+        reply(channel(3), profile(1), target, OURS),
+        reply(channel(2), profile(1), target, OTHER),
     ] {
         assert!(collected(|out| i.on_message(&wrong, now, out)).is_empty());
     }
     let actions =
-        collected(|out| i.on_message(&answer(channel(2), profile(1), target, OURS), now, out));
+        collected(|out| i.on_message(&reply(channel(2), profile(1), target, OURS), now, out));
     assert_eq!(
         actions,
         [Action::Event(Event::Resolved {
@@ -73,7 +73,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
                 profile: profile(1),
                 target
             },
-            result: Ok(Outcome::Details(data)),
+            result: Ok(Reply::Details(data)),
         })]
     );
     assert_eq!(i.deadline(), None);

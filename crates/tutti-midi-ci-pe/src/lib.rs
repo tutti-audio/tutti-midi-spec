@@ -109,8 +109,8 @@ pub use resource::resource_list::{EntryError, ResourceEntry, ResourceEntryBuilde
 #[cfg(feature = "serde")]
 pub use resource::state::SavedStateError;
 pub use resource::state::{
-    Arrival, CommonState, GetStateError, RefusedAt, RestoreError, SavedState, StateDevice,
-    StateDeviceError, StateId, StateRev, StateSize, StateStamp, StateVerdict, UnixSeconds,
+    Arrival, CommonState, GetStateError, RefusedAt, RestoreError, SavedState, StateCheck,
+    StateDevice, StateDeviceError, StateId, StateRev, StateSize, StateStamp, UnixSeconds,
 };
 pub use server::{
     PublishError, ResourceResponder, ResponderAction, ResponderEvent, ResponderSettings,

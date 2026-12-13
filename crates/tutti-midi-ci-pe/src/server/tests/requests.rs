@@ -217,7 +217,7 @@ fn a_responder_serves_only_the_peers_it_accepted() {
 fn a_refusal_carries_a_message() {
     let mut raw = Raw::new();
     let Err(TransactionError::Failed(response)) =
-        raw.outcome(exchange::Call::Get(pe_get("ProgramList")))
+        raw.result(exchange::Call::Get(pe_get("ProgramList")))
     else {
         panic!("not a failure");
     };

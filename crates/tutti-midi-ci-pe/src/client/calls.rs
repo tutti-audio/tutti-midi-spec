@@ -70,7 +70,7 @@ impl ResourceInitiator {
     /// The walk asks for offset 0, then for the offset after the entries it has,
     /// until it has `totalCount` of them. A reply with no `totalCount`, or an
     /// empty page before the end, fails the call. Each page is a request of
-    /// [`get`](Self::get)'s cache: a page held at `now` is not asked for again, and
+    /// [`get`](Self::get)'s cache: a page held at `now` is not requested for again, and
     /// a page that came with a `cacheTime` is held for it (§7.4.3).
     ///
     /// # Errors
@@ -108,7 +108,7 @@ impl ResourceInitiator {
             size: page_size,
             pages: Vec::new(),
             have: 0,
-            asked: page,
+            requested: page,
             drops: 0,
         };
         self.cache.prune(now);

@@ -198,9 +198,9 @@ impl ResourceInitiator {
                 data,
                 total_count: Some(*total),
             };
-            let (target, asked, drops) = (walk.target.clone(), walk.asked, walk.drops);
+            let (target, requested, drops) = (walk.target.clone(), walk.requested, walk.drops);
             self.cache
-                .keep(&target, Some(asked), cached, time, drops, now);
+                .keep(&target, Some(requested), cached, time, drops, now);
         }
         match walk.step(step) {
             Stepped::More => {
@@ -242,7 +242,7 @@ impl ResourceInitiator {
                     }
                 }
             }
-            walk.asked = page;
+            walk.requested = page;
             walk.drops = self.cache.drops();
             let get = ResourceGet::new(walk.target.clone())
                 .encoded(walk.encoding)

@@ -122,7 +122,7 @@ fn a_scope_read_from_the_wire_drops_a_reserved_bit() {
 
 #[test]
 fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
-    let asked = ReportScope::FunctionBlock {
+    let requested = ReportScope::FunctionBlock {
         system: SystemMessages::SONG_POSITION,
         controllers: ChannelControllers::PITCH_BEND | ChannelControllers::CONTROL_CHANGE,
         notes: NoteData::empty(),
@@ -133,7 +133,7 @@ fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
         notes: NoteData::NOTES,
     };
     assert_eq!(
-        reply.within(&asked),
+        reply.within(&requested),
         ReportScope::FunctionBlock {
             system: SystemMessages::SONG_POSITION,
             controllers: ChannelControllers::CONTROL_CHANGE,
@@ -275,11 +275,11 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     want[13] = 0x00;
     // System Messages requested of a Channel or a Group.
     for id in [0x03, 0x7E] {
-        let mut asked = want.clone();
-        asked[1] = id;
-        asked[14] = 0x01;
+        let mut requested = want.clone();
+        requested[1] = id;
+        requested[14] = 0x01;
         assert_eq!(
-            unread(payload(&asked)).reason,
+            unread(payload(&requested)).reason,
             UnreadReason::Malformed,
             "{id:#x}"
         );
@@ -287,12 +287,12 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     // A body too short.
     assert_eq!(unread(payload(&want[..17])).reason, UnreadReason::Malformed);
     // The reserved byte is not read, and a reserved bit is dropped.
-    let mut asked = want.clone();
-    asked[15] = 0x7F;
-    asked[16] = 0x7F;
+    let mut requested = want.clone();
+    requested[15] = 0x7F;
+    requested[16] = 0x7F;
     let message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
         process_inquiry::MessageReportInquiry { scope, .. },
-    )) = decoded(payload(&asked))
+    )) = decoded(payload(&requested))
     else {
         panic!()
     };

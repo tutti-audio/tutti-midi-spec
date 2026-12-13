@@ -177,7 +177,7 @@ impl ResourceResponder {
         let Some(prefix) = prefix else {
             return false;
         };
-        if device.judge(&id, Arrival::Prefix(&prefix)) != StateVerdict::Refuse {
+        if device.check(&id, Arrival::Prefix(&prefix)) != StateCheck::Refuse {
             return false;
         }
         self.reassembler.terminate(set_stream(peer, request_id));
@@ -230,13 +230,13 @@ impl ResourceResponder {
             reply: true,
         };
         match answer {
-            Ok(Answer::Reply(reply, body)) => {
+            Ok(Handled::Reply(reply, body)) => {
                 self.reply(peer, reply_kind, request_id, reply, &body, false, now, out);
             }
-            Ok(Answer::Streamed(reply, body)) => {
+            Ok(Handled::Streamed(reply, body)) => {
                 self.reply(peer, reply_kind, request_id, reply, &body, true, now, out);
             }
-            Ok(Answer::Defer(target, wait)) => {
+            Ok(Handled::Defer(target, wait)) => {
                 out.extend([ResponderAction::Event(ResponderEvent::Deferred {
                     peer,
                     target: target.clone(),

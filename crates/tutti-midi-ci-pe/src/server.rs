@@ -25,7 +25,7 @@ use crate::request::{
     RequestRefusedError, ResourceGet, ResourceTarget, SetHeader, judging_entry, link_target,
 };
 use crate::resource::resource_list::ResourceEntry;
-use crate::resource::state::{self, Arrival, RefusedAt, StateDevice, StateId, StateVerdict};
+use crate::resource::state::{self, Arrival, RefusedAt, StateCheck, StateDevice, StateId};
 use crate::status;
 use crate::status::{Signal, TIMEOUT};
 use crate::store::{ResourceStore, StoreError};
@@ -236,7 +236,7 @@ struct Deferred {
     renew: Option<Instant>,
 }
 
-enum Answer {
+enum Handled {
     Reply(header::Reply, Vec<u8>),
     /// A reply to send under Flow Control.
     Streamed(header::Reply, Vec<u8>),
@@ -322,7 +322,7 @@ fn refused(error: RequestRefusedError) -> Refusal {
 
 /// The Resource an inquiry names, and the entry that judges it: the store's, or
 /// ResourceList's own.
-fn judged<'s>(
+fn target_of<'s>(
     store: &'s ResourceStore,
     request: &header::Request,
 ) -> Result<(ResourceTarget, Cow<'s, ResourceEntry>), Refusal> {
@@ -337,7 +337,7 @@ fn resolve<'s>(
     store: &'s ResourceStore,
     request: &header::Request,
 ) -> Result<(ResourceGet, Cow<'s, ResourceEntry>), Refusal> {
-    let (target, entry) = judged(store, request)?;
+    let (target, entry) = target_of(store, request)?;
     let mut get =
         ResourceGet::new(target).encoded(request.mutual_encoding.unwrap_or(Mutual::Ascii));
     if let Some(page) = request.page {

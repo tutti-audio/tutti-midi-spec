@@ -67,7 +67,7 @@ fn a_new_muid_is_never_the_old_one_a_peer_or_reserved() {
 
 /// Appendix A.1.1: a Thru or merge loops this device's own Discovery back, under
 /// its MUID and with the body it sent. That is an echo, not a collision: nothing
-/// is sent, the MUID stays, and nothing is answered (it would answer itself).
+/// is sent, the MUID stays, and nothing is replies (it would answer itself).
 #[test]
 fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
     let (mut device, started, now) = device([OURS]);
@@ -90,16 +90,16 @@ fn our_own_discovery_looped_back_is_an_echo_not_a_collision() {
 #[test]
 fn our_own_reply_looped_back_is_an_echo_not_a_collision() {
     let (mut device, _, now) = device([OURS]);
-    let answered = collected(|out| device.on_message(&discovery(PEER, 3), now, out));
+    let replies = collected(|out| device.on_message(&discovery(PEER, 3), now, out));
     let [
         message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply { .. },
         )),
-    ] = sent(&answered)[..]
+    ] = sent(&replies)[..]
     else {
-        panic!("a Reply to the peer, got {answered:?}");
+        panic!("a Reply to the peer, got {replies:?}");
     };
-    let echo = Decoded::Message(sent(&answered)[0].clone());
+    let echo = Decoded::Message(sent(&replies)[0].clone());
     let actions = collected(|out| device.on_message(&echo, now + Duration::from_millis(5), out));
     assert!(actions.is_empty(), "an echo is ignored, got {actions:?}");
     assert_eq!(device.muid(), Muid::new(OURS).unwrap());

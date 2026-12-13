@@ -49,8 +49,8 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
     // The reply is the whole answer: the status of a Set (§7.4).
     let reply = reply_chunks(request, ok(status::Code::Accepted), b"");
     let actions = deliver(&mut i, with_kind(reply, MessageKind::SET_REPLY), now);
-    let (_, outcome) = one_finished(&actions);
-    assert_eq!(success(outcome).status(), status::Code::Accepted);
+    let (_, result) = one_finished(&actions);
+    assert_eq!(success(result).status(), status::Code::Accepted);
 }
 
 // M2-103 §10.2: a Partial Set says so in its header.

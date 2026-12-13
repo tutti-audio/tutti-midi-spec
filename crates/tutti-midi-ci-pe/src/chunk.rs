@@ -160,7 +160,7 @@ impl RefusedError {
     }
 
     /// A chunk refused for `error`, which the receiver answers with `signal`.
-    const fn answered(error: ReassemblyError, signal: Signal) -> Self {
+    const fn with_signal(error: ReassemblyError, signal: Signal) -> Self {
         Self {
             error,
             send: Some(signal),
@@ -170,7 +170,7 @@ impl RefusedError {
     /// A chunk of message `request_id` refused for `error`, which the receiver
     /// answers as out of sequence (M2-103 §12.2.2).
     const fn out_of_sequence(error: ReassemblyError, request_id: RequestId) -> Self {
-        Self::answered(error, Signal::OutOfSequence { request_id })
+        Self::with_signal(error, Signal::OutOfSequence { request_id })
     }
 }
 
@@ -391,8 +391,9 @@ impl Reassembler {
                 self.limits.streams,
             )));
         }
-        let header = header::Data::try_from(chunk.header())
-            .map_err(|e| RefusedError::answered(e.into(), Signal::Malformed { request_id: id }))?;
+        let header = header::Data::try_from(chunk.header()).map_err(|e| {
+            RefusedError::with_signal(e.into(), Signal::Malformed { request_id: id })
+        })?;
         let asks = match &header {
             header::Data::Request(r)
             | header::Data::Subscription(header::Subscription::Start(r)) => r.flow_control,
@@ -473,7 +474,7 @@ impl Reassembler {
             };
             return drop_with(
                 self,
-                RefusedError::answered(
+                RefusedError::with_signal(
                     ReassemblyError::Overflow(self.limits.bytes),
                     Signal::Terminate { request_id: id, by },
                 ),

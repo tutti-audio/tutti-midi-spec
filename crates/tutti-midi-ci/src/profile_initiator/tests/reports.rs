@@ -4,7 +4,7 @@ use crate::header::DeviceId;
 use crate::profile_configuration;
 use crate::profile_initiator::Change;
 use crate::profile_initiator::Event;
-use crate::profile_initiator::Outcome;
+use crate::profile_initiator::Reply;
 use crate::profile_initiator::Request;
 
 /// Spec: m2-102/2.4#5, m2-102/2.4#6, m2-102/2.4#7, m2-102/2.4#8
@@ -175,7 +175,7 @@ fn a_version_1_peers_report_has_no_channel_count() {
             target,
             profile: profile(1)
         },
-        result: Ok(Outcome::Reported {
+        result: Ok(Reply::Report {
             state: profile::State::Enabled,
             channels: None,
         }),

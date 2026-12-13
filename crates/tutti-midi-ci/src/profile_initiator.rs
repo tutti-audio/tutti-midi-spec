@@ -155,12 +155,12 @@ impl Request {
 /// [`InquiryError`] ([`NakStatus::ProfileNotSupported`] says the peer lacks the Profile).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
-pub enum Outcome {
+pub enum Reply {
     /// A Set Profile On or Off was answered by a Report: the state the peer says
     /// the Profile is in now (it is the state asked for unless the peer could not
     /// comply) and its Channel count: 0 for a Group or Function Block address,
     /// none from a Version 1 peer, whose Report has no such field.
-    Reported {
+    Report {
         /// Enabled or disabled.
         state: profile::State,
         /// The Number Channels field of the Report.
@@ -210,7 +210,7 @@ pub enum Event {
         /// Which.
         request: Request,
         /// How.
-        result: Result<Outcome, InquiryError>,
+        result: Result<Reply, InquiryError>,
     },
     /// Profile Specific Data arrived (§7.12), uninterpreted.
     SpecificData {
@@ -230,10 +230,10 @@ pub enum RequestError {
     /// The same request, or a Set On or Off of the same Profile at the same
     /// address, is still waiting for its answer.
     #[error("a request for that Profile at that address is already in flight")]
-    AlreadyAsking,
+    AlreadyInquiring,
     /// A Set Profile On asks for more Channels than the peer declared as the
     /// Profile's maximum (M2-102 §2.5.1; M2-120 §3.1, §A.3).
-    #[error("{} Channels asked for, past the declared maximum {}", .requested.get(), .max.get())]
+    #[error("{} Channels requested, past the declared maximum {}", .requested.get(), .max.get())]
     OverMaximum {
         /// The count asked.
         requested: profile::Channels,
@@ -430,7 +430,7 @@ impl Initiator {
             link: Link { own, peer },
             reply_timeout,
             table: Table::default(),
-            inquiry: Handshake::Unanswered,
+            inquiry: Handshake::Idle,
             pending: Vec::new(),
         };
         initiator.inquire(now, out);
@@ -455,13 +455,14 @@ impl Initiator {
     /// then partly the new declaration and partly the old.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        matches!(self.inquiry, Handshake::Answered(()))
+        matches!(self.inquiry, Handshake::Reply(()))
     }
 
     /// Asks again, to the Function Block: a new inquiry starts (one already waiting
     /// is replaced). The table is kept until the final Reply replaces it.
     pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        self.inquiry.ask(now, self.reply_timeout, BTreeSet::new());
+        self.inquiry
+            .inquire(now, self.reply_timeout, BTreeSet::new());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry {
@@ -477,7 +478,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyAsking`] when a Set On or Off of that Profile at
+    /// [`RequestError::AlreadyInquiring`] when a Set On or Off of that Profile at
     /// that address is waiting; [`RequestError::OverMaximum`] when `target`
     /// names more Channels than the peer declared for the Profile
     /// ([`Entry::max`]): nothing is sent, and a maximum not yet known
@@ -517,7 +518,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyAsking`] as for [`set_on`](Self::set_on).
+    /// [`RequestError::AlreadyInquiring`] as for [`set_on`](Self::set_on).
     pub fn set_off(
         &mut self,
         address: DeviceId,
@@ -542,7 +543,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyAsking`] when the same inquiry is waiting.
+    /// [`RequestError::AlreadyInquiring`] when the same inquiry is waiting.
     pub fn details(
         &mut self,
         address: DeviceId,
@@ -610,7 +611,7 @@ impl Initiator {
         if address == DeviceId::FunctionBlock {
             // The final reply, with no Profiles, shows that no further replies will follow (M2-102 §2.4).
             let replied = std::mem::take(replied);
-            self.inquiry = Handshake::Answered(());
+            self.inquiry = Handshake::Reply(());
             self.table.addresses.retain(|at, _| replied.contains(at));
             out.extend([Action::Event(Event::Inquiry(Ok(())))]);
         }
@@ -650,7 +651,7 @@ impl Initiator {
             let pending = self.pending.remove(at);
             out.extend([Action::Event(Event::Resolved {
                 request: pending.request,
-                result: Ok(Outcome::Reported { state, channels }),
+                result: Ok(Reply::Report { state, channels }),
             })]);
         }
     }
@@ -714,7 +715,7 @@ impl Initiator {
                     && pending.request.profile() == request.profile())
         });
         if clash {
-            return Err(RequestError::AlreadyAsking);
+            return Err(RequestError::AlreadyInquiring);
         }
         self.pending.push(InFlight {
             request,
@@ -844,7 +845,7 @@ impl Initiator {
                     }
                     out.extend([Action::Event(Event::Resolved {
                         request: pending.request,
-                        result: Ok(Outcome::Details(data.clone())),
+                        result: Ok(Reply::Details(data.clone())),
                     })]);
                 }
             }

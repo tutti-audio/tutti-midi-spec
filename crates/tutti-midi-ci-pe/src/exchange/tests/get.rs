@@ -63,9 +63,9 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
         assert!(actions.is_empty(), "no Flow Control was asked: {actions:?}");
     }
     let actions = deliver(&mut i, chunks[chunks.len() - 1..].to_vec(), now);
-    let (finished_id, outcome) = one_finished(&actions);
+    let (finished_id, result) = one_finished(&actions);
     assert_eq!(finished_id, request);
-    let response = success(outcome);
+    let response = success(result);
     assert_eq!(response.status(), status::Code::Ok);
     assert_eq!(response.header, reply);
     assert_eq!(response.body, body);
@@ -79,16 +79,16 @@ fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let chunks = reply_chunks(request, ok(status::Code::Ok), br#"{"a":1}"#);
-    let outcome = one_finished(&deliver(&mut i, chunks, now)).1;
-    assert_eq!(success(outcome).body, br#"{"a":1}"#);
+    let result = one_finished(&deliver(&mut i, chunks, now)).1;
+    assert_eq!(success(result).body, br#"{"a":1}"#);
 
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let body = vec![b'x'; 2000];
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
     let wire = encode_body(Mutual::ZlibMcoded7, &body).unwrap();
-    let outcome = one_finished(&deliver(&mut i, reply_chunks(request, reply, &wire), now)).1;
-    assert_eq!(success(outcome).body, body);
+    let result = one_finished(&deliver(&mut i, reply_chunks(request, reply, &wire), now)).1;
+    assert_eq!(success(result).body, body);
 }
 
 // A body that does not decode in the encoding named is a reply that cannot be used.
@@ -98,14 +98,14 @@ fn a_body_that_does_not_decode_is_unreadable() {
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
-    let outcome = one_finished(&deliver(
+    let result = one_finished(&deliver(
         &mut i,
         reply_chunks(request, reply, b"not zlib"),
         now,
     ))
     .1;
     assert!(matches!(
-        outcome,
+        result,
         Err(TransactionError::Unreadable(ReplyError::Body(_)))
     ));
 }
@@ -131,8 +131,8 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
         reply.message = header::Message::new("why");
         let actions = deliver(&mut i, reply_chunks(request, reply.clone(), b""), now);
         assert_eq!(sent(&actions).len(), 0, "{status:?} is not retried");
-        let outcome = one_finished(&actions).1;
-        let response = match (class, outcome) {
+        let result = one_finished(&actions).1;
+        let response = match (class, result) {
             ('S', Ok(r)) => r,
             ('R', Err(TransactionError::Retry(r))) | ('F', Err(TransactionError::Failed(r))) => *r,
             (class, other) => panic!("{status:?} is {class}, got {other:?}"),
@@ -149,14 +149,14 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
 fn a_notify_status_is_not_a_reply_status() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
-    let outcome = one_finished(&deliver(
+    let result = one_finished(&deliver(
         &mut i,
         reply_chunks(request, ok(status::Code::TimedOut), b""),
         now,
     ))
     .1;
     assert_eq!(
-        outcome,
+        result,
         Err(TransactionError::Unreadable(ReplyError::NotAReplyStatus(
             status::Code::TimedOut
         )))

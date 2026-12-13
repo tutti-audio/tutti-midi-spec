@@ -25,7 +25,7 @@ impl Link {
     }
 
     /// A link whose Responder has `device` judge each State it is set.
-    pub(crate) fn judged(
+    pub(crate) fn with_state_device(
         store: ResourceStore,
         max: u32,
         device: Option<Box<dyn StateDevice>>,

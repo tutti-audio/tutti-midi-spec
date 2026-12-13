@@ -24,7 +24,7 @@ impl ResourceResponder {
         &self,
         store: &ResourceStore,
         request: &header::Request,
-    ) -> Result<Answer, Refusal> {
+    ) -> Result<Handled, Refusal> {
         let (mut get, entry) = resolve(store, request)?;
         let streamed = request.flow_control == FlowControl::On;
         if streamed {
@@ -34,7 +34,7 @@ impl ResourceResponder {
         let target = get.target().clone();
         let encoding = get.encoding();
         if let Some(wait) = self.busy_wait(&target) {
-            return Ok(Answer::Defer(target, wait));
+            return Ok(Handled::Defer(target, wait));
         }
         let data = self.data_of(store, &target)?;
         let mut reply = header::Reply::new(status::Code::Ok);
@@ -60,9 +60,9 @@ impl ResourceResponder {
         let body = encode_body(encoding, &bytes)
             .map_err(|e| refusal(status::Code::UnsupportedMedia, e.to_string()))?;
         Ok(if streamed {
-            Answer::Streamed(reply, body)
+            Handled::Streamed(reply, body)
         } else {
-            Answer::Reply(reply, body)
+            Handled::Reply(reply, body)
         })
     }
 
@@ -74,8 +74,8 @@ impl ResourceResponder {
         wire: &[u8],
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
-    ) -> Result<Answer, Refusal> {
-        let (target, entry) = judged(store, request)?;
+    ) -> Result<Handled, Refusal> {
+        let (target, entry) = target_of(store, request)?;
         if request.page.is_some() {
             return Err(refusal(status::Code::BadRequest, "a Set takes no page"));
         }
@@ -104,7 +104,7 @@ impl ResourceResponder {
             ));
         }
         if let Some(wait) = self.busy_wait(&target) {
-            return Ok(Answer::Defer(target, wait));
+            return Ok(Handled::Defer(target, wait));
         }
         let bytes = decode_body(encoding, wire, self.settings.body_limit)
             .map_err(|e| refusal(status::Code::BadRequest, e.to_string()))?;
@@ -148,7 +148,7 @@ impl ResourceResponder {
             how: request.set_scope,
         })]);
         self.announce(store, &target, announce, now, out);
-        Ok(Answer::Reply(reply, Vec::new()))
+        Ok(Handled::Reply(reply, Vec::new()))
     }
 
     /// A State set whole: the device judges the body, gives it its stamp, and the
@@ -167,7 +167,7 @@ impl ResourceResponder {
             .ok_or_else(|| refusal(status::Code::BadRequest, "State needs a resId"))?;
         let mut state = state;
         if let Some(device) = self.device.as_mut() {
-            if device.judge(&id, Arrival::Whole(&state)) == StateVerdict::Refuse {
+            if device.check(&id, Arrival::Whole(&state)) == StateCheck::Refuse {
                 out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
                     peer,
                     state_id: id,

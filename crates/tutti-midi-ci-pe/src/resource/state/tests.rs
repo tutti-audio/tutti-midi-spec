@@ -403,10 +403,10 @@ fn a_reply_header_with_a_bad_timestamp_is_refused() {
 fn a_state_the_device_does_not_have_is_answered_404() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
     let call = fetch(&mut link, "samples", 1 << 20);
-    let Err(ResourceError::Peer(outcome)) = link.got(call) else {
+    let Err(ResourceError::Peer(result)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    let TransactionError::Failed(response) = *outcome else {
+    let TransactionError::Failed(response) = *result else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), status::Code::NotFound);
@@ -576,14 +576,14 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What a device was asked: each prefix length judged, and whether it was the whole.
-type Asked = Arc<Mutex<Vec<(usize, bool)>>>;
+/// What a device was checks: each prefix length judged, and whether it was the whole.
+type Checks = Arc<Mutex<Vec<(usize, bool)>>>;
 
-/// A device that logs what it is asked and answers as told.
+/// A device that logs what it is checks and answers as told.
 #[derive(Debug)]
 struct Device {
     /// Each prefix length judged, and `usize::MAX` for the whole body.
-    asked: Asked,
+    checks: Checks,
     /// The prefixes judged, kept for comparison.
     seen: Arc<Mutex<Vec<u8>>>,
     refuse_prefix_from: Option<usize>,
@@ -591,36 +591,36 @@ struct Device {
 }
 
 impl Device {
-    fn new() -> (Self, Asked, Arc<Mutex<Vec<u8>>>) {
-        let asked = Arc::new(Mutex::new(Vec::new()));
+    fn new() -> (Self, Checks, Arc<Mutex<Vec<u8>>>) {
+        let checks = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let device = Self {
-            asked: Arc::clone(&asked),
+            checks: Arc::clone(&checks),
             seen: Arc::clone(&seen),
             refuse_prefix_from: None,
             refuse_whole: false,
         };
-        (device, asked, seen)
+        (device, checks, seen)
     }
 }
 
 impl StateDevice for Device {
-    fn judge(&mut self, _: &StateId, arrival: Arrival<'_>) -> StateVerdict {
+    fn check(&mut self, _: &StateId, arrival: Arrival<'_>) -> StateCheck {
         match arrival {
             Arrival::Prefix(prefix) => {
-                locked(&self.asked).push((prefix.len(), false));
+                locked(&self.checks).push((prefix.len(), false));
                 *locked(&self.seen) = prefix.to_vec();
                 match self.refuse_prefix_from {
-                    Some(at) if prefix.len() >= at => StateVerdict::Refuse,
-                    _ => StateVerdict::Undecided,
+                    Some(at) if prefix.len() >= at => StateCheck::Refuse,
+                    _ => StateCheck::Undecided,
                 }
             }
             Arrival::Whole(state) => {
-                locked(&self.asked).push((state.to_wire().1.len(), true));
+                locked(&self.checks).push((state.to_wire().1.len(), true));
                 if self.refuse_whole {
-                    StateVerdict::Refuse
+                    StateCheck::Refuse
                 } else {
-                    StateVerdict::Sound
+                    StateCheck::Sound
                 }
             }
         }
@@ -643,7 +643,7 @@ fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
             .build()
             .unwrap(),
     );
-    Link::judged(store, 256, device)
+    Link::with_state_device(store, 256, device)
 }
 
 fn restore(link: &mut Link, state: Body) -> CallId {
@@ -755,20 +755,20 @@ fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
 /// Spec: m2-111/3.3#4
 #[test]
 fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
-    let (mut device, asked, _) = Device::new();
+    let (mut device, checks, _) = Device::new();
     device.refuse_prefix_from = Some(40);
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
     let sent = chunks(&link, true, MessageKind::SET_INQUIRY);
     let call = restore(&mut link, Body::octet_stream(bytes(3000)));
-    let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
+    let Err(ResourceError::Peer(result)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*outcome, TransactionError::Terminated(Party::Responder));
+    assert_eq!(*result, TransactionError::Terminated(Party::Responder));
     assert!(terminates(&link, false));
     let used = chunks(&link, true, MessageKind::SET_INQUIRY) - sent;
     assert!(used < 5, "{used} chunks of the body were sent");
-    assert!(locked(&asked).iter().all(|(_, whole)| !whole));
+    assert!(locked(&checks).iter().all(|(_, whole)| !whole));
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
         link.served.last(),
@@ -784,14 +784,14 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
 /// Spec: m2-111/3.3#2, m2-111/3.3#3
 #[test]
 fn the_device_is_asked_after_each_chunk_with_the_decoded_start_of_the_body() {
-    let (device, asked, seen) = Device::new();
+    let (device, checks, seen) = Device::new();
     let mut link = big_link(Some(Box::new(device)));
     let body = bytes(3000);
     let call = restore(&mut link, Body::octet_stream(body.clone()));
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
-    let asked = locked(&asked);
-    type Judged<'a> = Vec<&'a (usize, bool)>;
-    let (whole, prefixes): (Judged, Judged) = asked.iter().partition(|(_, w)| *w);
+    let checks = locked(&checks);
+    type Check<'a> = Vec<&'a (usize, bool)>;
+    let (whole, prefixes): (Check, Check) = checks.iter().partition(|(_, w)| *w);
     assert_eq!(whole, [&(3000, true)]);
     assert!(prefixes.len() > 10);
     assert!(prefixes.windows(2).all(|w| w[0].0 < w[1].0));
@@ -808,10 +808,10 @@ fn a_body_refused_at_the_end_is_answered_400() {
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
     let call = restore(&mut link, Body::octet_stream(bytes(400)));
-    let Err(ResourceError::Peer(outcome)) = link.set_result(call) else {
+    let Err(ResourceError::Peer(result)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    let TransactionError::Failed(response) = *outcome else {
+    let TransactionError::Failed(response) = *result else {
         panic!("not a failure");
     };
     assert_eq!(response.status(), status::Code::BadRequest);
@@ -839,11 +839,11 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
         chunks(&other, false, MessageKind::GET_REPLY)
     };
     let call = fetch(&mut link, "buffer", 1000);
-    let Err(ResourceError::Peer(outcome)) = link.got(call) else {
+    let Err(ResourceError::Peer(result)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(
-        *outcome,
+        *result,
         TransactionError::TooLarge(BodyLimit::new(1000).unwrap())
     );
     assert!(terminates(&link, true));

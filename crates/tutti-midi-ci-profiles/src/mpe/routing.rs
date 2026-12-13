@@ -134,7 +134,7 @@ impl Requirement {
     /// should or may answer, and does not for one it should not answer, shall not answer, or the
     /// Profile does not define.
     #[must_use]
-    pub const fn answers(self) -> bool {
+    pub const fn responds(self) -> bool {
         matches!(self, Self::Mandatory | Self::Recommended | Self::Optional)
     }
 }
@@ -257,12 +257,12 @@ impl Routing {
 
     /// The notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when
     /// the receiver does not answer it: the Channel is outside the zone, or the Profile makes the
-    /// message one a receiver should not, shall not or need not answer ([`Requirement::answers`]).
+    /// message one a receiver should not, shall not or need not answer ([`Requirement::responds`]).
     #[must_use]
     pub fn receive(&self, channel: MidiChannel, voice: midi2::ChannelVoice) -> Option<Reach> {
         let role = self.role(channel)?;
         self.requirement(role, Direction::Receive, Message::of(voice))
-            .answers()
+            .responds()
             .then_some(match role {
                 Role::Manager => Reach::AllNotes,
                 Role::Member => Reach::MemberNotes(channel),

@@ -259,8 +259,8 @@ mod tests {
         Err(TextError::TooLong { max })
     }
 
-    fn refused(cause: BoundedTextError) -> Result<(), TextError> {
-        Err(TextError::Bounded(cause))
+    fn refused(error: BoundedTextError) -> Result<(), TextError> {
+        Err(TextError::Bounded(error))
     }
 
     /// A type of 1 to `max` bytes of `a`: exactly `max` is held, one more is
@@ -427,20 +427,20 @@ mod tests {
     /// The refusal of the inline text is carried whole, whatever its cause.
     #[test]
     fn a_text_refusal_is_carried_with_its_cause() {
-        for cause in [
+        for refusal in [
             BoundedTextError::TooShort { min: 1 },
             BoundedTextError::TooLong { max: 9 },
             BoundedTextError::Nul,
             BoundedTextError::Bom,
         ] {
-            let error = TextError::from(cause);
-            assert_eq!(error, TextError::Bounded(cause));
+            let error = TextError::from(refusal);
+            assert_eq!(error, TextError::Bounded(refusal));
             assert_eq!(
                 std::error::Error::source(&error).map(ToString::to_string),
                 None,
                 "transparent: the cause is the message"
             );
-            assert_eq!(error.to_string(), cause.to_string());
+            assert_eq!(error.to_string(), refusal.to_string());
         }
     }
 

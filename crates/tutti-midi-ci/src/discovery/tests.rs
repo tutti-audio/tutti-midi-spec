@@ -150,7 +150,7 @@ fn a_version_2_reply_round_trips_its_path_id_and_function_block() {
 /// Spec: m2-101/5.6.1#1
 #[test]
 fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_0() {
-    let reply = ReplyData::answering(&sample_discovery(), sample_body());
+    let reply = ReplyData::reply_to(&sample_discovery(), sample_body());
     assert_eq!(
         reply.version_2,
         Some(ReplyVersion2 {
@@ -163,7 +163,7 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
         ..sample_discovery()
     };
     assert_eq!(
-        ReplyData::answering(&version_1, sample_body())
+        ReplyData::reply_to(&version_1, sample_body())
             .version_2
             .map(|v2| v2.output_path_id),
         Some(U7::new(0).unwrap())

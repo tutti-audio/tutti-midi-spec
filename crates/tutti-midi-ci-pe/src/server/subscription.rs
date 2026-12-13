@@ -8,7 +8,7 @@ impl ResourceResponder {
         peer: Muid,
         subscription: &header::Subscription,
         out: &mut impl Extend<ResponderAction>,
-    ) -> Result<Answer, Refusal> {
+    ) -> Result<Handled, Refusal> {
         match subscription {
             header::Subscription::Start(request) => {
                 if request.page.is_some() {
@@ -22,7 +22,7 @@ impl ResourceResponder {
                 let target = get.target().clone();
                 let encoding = get.encoding();
                 if let Some(wait) = self.busy_wait(&target) {
-                    return Ok(Answer::Defer(target, wait));
+                    return Ok(Handled::Defer(target, wait));
                 }
                 self.data_of(store, &target)?;
                 if self.subs.len() >= self.settings.max_subscriptions {
@@ -46,7 +46,7 @@ impl ResourceResponder {
                 })]);
                 let mut reply = header::Reply::new(status::Code::Ok);
                 reply.subscribe_id = Some(id);
-                Ok(Answer::Reply(reply, Vec::new()))
+                Ok(Handled::Reply(reply, Vec::new()))
             }
             header::Subscription::End { subscribe_id, .. } => {
                 let at = self
@@ -62,7 +62,7 @@ impl ResourceResponder {
                     subscribe_id: subscribe_id.clone(),
                     by: Party::Initiator,
                 })]);
-                Ok(Answer::Reply(
+                Ok(Handled::Reply(
                     header::Reply::new(status::Code::Ok),
                     Vec::new(),
                 ))

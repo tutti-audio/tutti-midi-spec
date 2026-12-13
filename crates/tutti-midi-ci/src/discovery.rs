@@ -214,15 +214,15 @@ impl ReplyData {
         }
     }
 
-    /// The Reply of the device `body` to `heard`: §5.6.1 returns its Output Path
+    /// The Reply of the device `body` to `discovery`: §5.6.1 returns its Output Path
     /// ID, which a Version 1 Discovery lacks and an initiator with a single
     /// output sets to 0 (§5.5.4). It represents no Function Block.
     #[must_use]
-    pub fn answering(heard: &DiscoveryData, body: DeviceBody) -> Self {
+    pub fn reply_to(discovery: &DiscoveryData, body: DeviceBody) -> Self {
         Self {
             body,
             version_2: Some(ReplyVersion2 {
-                output_path_id: heard.output_path_id.unwrap_or_default(),
+                output_path_id: discovery.output_path_id.unwrap_or_default(),
                 function_block: None,
             }),
         }

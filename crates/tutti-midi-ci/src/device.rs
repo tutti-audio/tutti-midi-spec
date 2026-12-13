@@ -123,7 +123,7 @@ pub const DISCOVERY_WINDOW: Duration = Duration::from_secs(3);
 pub struct Peer {
     data: ReplyData,
     instance_id: Option<ProductInstanceId>,
-    asked: bool,
+    inquired: bool,
 }
 
 impl Peer {
@@ -238,7 +238,7 @@ impl Builder {
         self
     }
 
-    /// What the device asks before it enables a Profile a peer's Set Profile On
+    /// What the device inquires before it enables a Profile a peer's Set Profile On
     /// names (the default admits every Profile).
     #[must_use]
     pub fn profile_rule(mut self, rule: impl profile_rule::Rule + 'static) -> Self {
@@ -310,7 +310,7 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     /// Makes the device offer `offer` as its Profiles (M2-101 §7, M2-102 §2.4): each
-    /// entry that differs from the one offered before is Reported (Added, then
+    /// entry that differs from the one offered before is Report (Added, then
     /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
     /// peer switched. An offer equal to the last one does nothing.
     pub fn offer_profiles(
@@ -402,7 +402,7 @@ impl<R: FnMut() -> u32> Device<R> {
                         management::Message::DiscoveryReply(management::DiscoveryReply {
                             header: self.header(),
                             destination: *source,
-                            data: ReplyData::answering(data, self.own),
+                            data: ReplyData::reply_to(data, self.own),
                         }),
                     ))]);
                 }
@@ -471,7 +471,7 @@ impl<R: FnMut() -> u32> Device<R> {
             )) => {
                 if *destination == self.muid
                     && let Some(peer) = self.peers.get_mut(&header.source)
-                    && peer.asked
+                    && peer.inquired
                 {
                     let EndpointInfo::ProductInstanceId(id) = info;
                     peer.instance_id = Some(*id);
@@ -488,7 +488,7 @@ impl<R: FnMut() -> u32> Device<R> {
                     && nak.original_sub_id2 == SUB_ID2_ENDPOINT_INQUIRY
                     && let Some(peer) = self.peers.get_mut(&header.source)
                 {
-                    peer.asked = false;
+                    peer.inquired = false;
                 }
             }
             message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
@@ -622,10 +622,10 @@ impl<R: FnMut() -> u32> Device<R> {
         if self.own.categories.contains(Categories::PROCESS_INQUIRY) {
             return None;
         }
-        let asked = inquiry.header();
+        let inquiry_header = inquiry.header();
         Some(self.nak(
-            asked.device_id,
-            asked.source,
+            inquiry_header.device_id,
+            inquiry_header.source,
             inquiry.sub_id2(),
             NakStatus::MessageNotSupported,
         ))
@@ -656,17 +656,17 @@ impl<R: FnMut() -> u32> Device<R> {
             }
             return;
         }
-        let asks = data.function_block().is_some();
+        let inquires = data.function_block().is_some();
         self.peers.insert(
             source,
             Peer {
                 data,
                 instance_id: None,
-                asked: asks,
+                inquired: inquires,
             },
         );
         out.extend([Action::Event(action::Event::Found(source))]);
-        if asks {
+        if inquires {
             out.extend([Action::Send(message::Message::Management(
                 management::Message::EndpointInquiry(management::EndpointInquiry {
                     header: self.header(),

@@ -243,7 +243,7 @@ impl Raw {
         seen
     }
 
-    pub(crate) fn outcome(
+    pub(crate) fn result(
         &mut self,
         call: exchange::Call,
     ) -> Result<exchange::Response, TransactionError> {
@@ -251,16 +251,14 @@ impl Raw {
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
-                Action::Event(exchange::Event::Finished {
-                    result: outcome, ..
-                }) => Some(outcome),
+                Action::Event(exchange::Event::Finished { result, .. }) => Some(result),
                 _ => None,
             })
             .expect("the request ended")
     }
 
     pub(crate) fn status(&mut self, call: exchange::Call) -> status::Code {
-        match self.outcome(call) {
+        match self.result(call) {
             Ok(r) => r.status(),
             Err(TransactionError::Retry(r) | TransactionError::Failed(r)) => r.status(),
             other => panic!("{other:?}"),
@@ -283,7 +281,7 @@ pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> exchan
 
 /// The ResourceList a Responder answers a Get of it with, read off the wire.
 pub(crate) fn resource_list_on_the_wire(raw: &mut Raw) -> resource_list::List {
-    let Ok(response) = raw.outcome(exchange::Call::Get(pe_get("ResourceList"))) else {
+    let Ok(response) = raw.result(exchange::Call::Get(pe_get("ResourceList"))) else {
         panic!("ResourceList was not answered");
     };
     let body = header::Json::try_from(response.body.as_slice()).unwrap();

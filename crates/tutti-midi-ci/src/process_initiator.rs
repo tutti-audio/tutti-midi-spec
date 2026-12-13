@@ -119,7 +119,7 @@ pub enum ReportEvent {
 pub enum ProcessError {
     /// A report is still waiting for its Reply or its End.
     #[error("a MIDI Message Report is already in flight")]
-    AlreadyAsking,
+    AlreadyInquiring,
     /// The peer's capabilities say it does not support MIDI Message Report.
     #[error("the peer does not support MIDI Message Report")]
     NotSupported,
@@ -165,7 +165,7 @@ impl ProcessInitiator {
         let mut initiator = Self {
             link: Link { own, peer },
             reply_timeout,
-            capabilities: Handshake::Unanswered,
+            capabilities: Handshake::Idle,
             report: None,
         };
         initiator.inquire_capabilities(now, out);
@@ -182,7 +182,7 @@ impl ProcessInitiator {
     /// inquiry keeps them until its reply, and a timeout or refusal drops them.
     #[must_use]
     pub fn features(&self) -> Option<ProcessFeatures> {
-        self.capabilities.answer().copied()
+        self.capabilities.reply().copied()
     }
 
     /// Asks for the capabilities again: a wait already running starts over.
@@ -191,7 +191,7 @@ impl ProcessInitiator {
         now: Instant,
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) {
-        self.capabilities.ask(now, self.reply_timeout, ());
+        self.capabilities.inquire(now, self.reply_timeout, ());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
@@ -207,7 +207,7 @@ impl ProcessInitiator {
     ///
     /// # Errors
     ///
-    /// [`ProcessError::AlreadyAsking`] while a report is waiting, and
+    /// [`ProcessError::AlreadyInquiring`] while a report is waiting, and
     /// [`ProcessError::NotSupported`] once the peer's capabilities lack MIDI
     /// Message Report. A request made before the capabilities are known is sent:
     /// the spec does not require the inquiry first.
@@ -218,7 +218,7 @@ impl ProcessInitiator {
         out: &mut impl Extend<Action<ProcessEvent>>,
     ) -> Result<(), ProcessError> {
         if self.report.is_some() {
-            return Err(ProcessError::AlreadyAsking);
+            return Err(ProcessError::AlreadyInquiring);
         }
         if self
             .features()
@@ -336,7 +336,7 @@ impl ProcessInitiator {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { features, .. },
             )) if self.capabilities.is_asking() => {
-                self.capabilities = Handshake::Answered(*features);
+                self.capabilities = Handshake::Reply(*features);
                 out.extend([Action::Event(ProcessEvent::Capabilities(Ok(*features)))]);
             }
             message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
