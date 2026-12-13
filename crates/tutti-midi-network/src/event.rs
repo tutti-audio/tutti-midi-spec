@@ -125,8 +125,9 @@ pub enum Event {
 pub struct Transmit {
     /// Where to send it.
     pub to: SocketAddr,
-    /// The UDP payload.
-    pub payload: Vec<u8>,
+    /// The datagram: a UDP packet that starts with the signature (M2-124
+    /// section 5).
+    pub datagram: Vec<u8>,
 }
 
 /// Why UMP cannot be sent.

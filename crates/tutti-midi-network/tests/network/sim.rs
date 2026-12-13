@@ -186,8 +186,8 @@ impl Sim {
     }
 
     fn cross(&mut self, dir: Direction, t: Transmit) {
-        self.log.push((dir, t.payload.clone()));
-        let copies = match (self.fate)(dir, &t.payload) {
+        self.log.push((dir, t.datagram.clone()));
+        let copies = match (self.fate)(dir, &t.datagram) {
             Fate::Deliver => 1,
             Fate::Drop => 0,
             Fate::Twice => 2,
@@ -195,10 +195,10 @@ impl Sim {
         for _ in 0..copies {
             match dir {
                 Direction::ClientToHost => {
-                    self.host.on_message(client_addr(), &t.payload, self.now);
+                    self.host.on_message(client_addr(), &t.datagram, self.now);
                 }
                 Direction::HostToClient => {
-                    self.client.on_message(host_addr(), &t.payload, self.now);
+                    self.client.on_message(host_addr(), &t.datagram, self.now);
                 }
             }
         }

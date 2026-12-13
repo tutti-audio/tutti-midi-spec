@@ -317,7 +317,7 @@ fn peer(index: u8) -> SocketAddr {
 /// What an endpoint sent is a datagram a peer reads whole.
 fn assert_readable(endpoint: &mut impl NetworkEndpoint) -> Result<(), TestCaseError> {
     while let Some(transmit) = endpoint.poll_transmit() {
-        let commands = Commands::new(&transmit.payload);
+        let commands = Commands::new(&transmit.datagram);
         prop_assert!(commands.is_ok(), "sent without the signature");
         for command in commands.unwrap() {
             prop_assert!(

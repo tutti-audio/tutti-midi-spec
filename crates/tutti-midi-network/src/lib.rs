@@ -1,6 +1,10 @@
 #![doc = include_str!("../README.md")]
 //! Network MIDI 2.0 over UDP (M2-124).
 //!
+//! The words follow M2-124: a *datagram* is a UDP packet (it starts with the
+//! signature, section 5), a *command* is a Command Packet (a header word and its
+//! Command Payload of words), and a *packet* is one UMP.
+//!
 //! The crate has two layers, each usable without the one above it. The socket loop and mDNS that
 //! run them are `tutti-midi-network-udp`'s.
 //!
@@ -78,10 +82,10 @@
 //! client.connect(now);
 //! // The invitation travels to the host, the acceptance back.
 //! while let Some(sent) = client.poll_transmit() {
-//!     host.on_message(client_addr, &sent.payload, now);
+//!     host.on_message(client_addr, &sent.datagram, now);
 //! }
 //! while let Some(sent) = host.poll_transmit() {
-//!     client.on_message(host_addr, &sent.payload, now);
+//!     client.on_message(host_addr, &sent.datagram, now);
 //! }
 //! assert_eq!(client.state(), SessionState::Established);
 //! assert!(matches!(client.poll_event(), Some(Event::Established { .. })));

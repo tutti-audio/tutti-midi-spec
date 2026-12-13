@@ -121,14 +121,14 @@ impl Outbox {
     /// Moves a session's output here: its commands packed into datagrams for
     /// `peer`, its events in order.
     fn drain(&mut self, peer: SocketAddr, session: &mut Session<impl Role>) {
-        let (commands, events, losses) = session.take_output();
-        self.losses += losses;
+        let output = session.take_output();
+        self.losses += output.losses;
         self.transmits.extend(
-            pack(&commands)
+            pack(&output.commands)
                 .into_iter()
-                .map(|payload| Transmit { to: peer, payload }),
+                .map(|datagram| Transmit { to: peer, datagram }),
         );
-        for event in events {
+        for event in output.events {
             self.losses += self.events.push(event);
         }
     }

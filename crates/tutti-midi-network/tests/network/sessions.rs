@@ -224,7 +224,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     sim.host.on_message(other, &inv, sim.now);
     let reply = sim.host.poll_transmit().unwrap();
     assert_eq!(reply.to, other);
-    let commands: Vec<_> = tutti_midi_network::Commands::new(&reply.payload)
+    let commands: Vec<_> = tutti_midi_network::Commands::new(&reply.datagram)
         .unwrap()
         .map(Result::unwrap)
         .collect();
@@ -394,7 +394,7 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     }
     let mut saw_bye = false;
     while let Some(t) = sim.host.poll_transmit() {
-        for c in tutti_midi_network::Commands::new(&t.payload)
+        for c in tutti_midi_network::Commands::new(&t.datagram)
             .unwrap()
             .map(Result::unwrap)
         {
@@ -423,7 +423,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         let mut commands = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             commands.extend(
-                tutti_midi_network::Commands::new(&t.payload)
+                tutti_midi_network::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );
@@ -560,7 +560,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     );
     again.connect(sim.now);
     let t = again.poll_transmit().unwrap();
-    sim.host.on_message(client_addr(), &t.payload, sim.now);
+    sim.host.on_message(client_addr(), &t.datagram, sim.now);
     sim.flush();
     let fresh = sim.commands(Direction::HostToClient);
     assert!(matches!(
@@ -772,7 +772,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
     while let Some(t) = sim.client.poll_transmit() {
         last = Some(t);
     }
-    let commands: Vec<_> = tutti_midi_network::Commands::new(&last.unwrap().payload)
+    let commands: Vec<_> = tutti_midi_network::Commands::new(&last.unwrap().datagram)
         .unwrap()
         .map(|c| match c.unwrap() {
             Command::UmpData(d) => d.sequence().get(),
@@ -1055,7 +1055,7 @@ fn commands_arriving_out_of_order_are_delivered_in_order() {
     }
     for i in [2, 0, 1] {
         sim.host
-            .on_message(client_addr(), &datagrams[i].payload, sim.now);
+            .on_message(client_addr(), &datagrams[i].datagram, sim.now);
     }
     sim.flush();
     assert_eq!(Sim::umps(&sim.host_events), notes);
@@ -1156,11 +1156,11 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
         let mut moved = false;
         while let Some(t) = client.poll_transmit() {
             moved = true;
-            host.on_message(client_addr(), &t.payload, now);
+            host.on_message(client_addr(), &t.datagram, now);
         }
         while let Some(t) = host.poll_transmit() {
             moved = true;
-            client.on_message(host_addr(), &t.payload, now);
+            client.on_message(host_addr(), &t.datagram, now);
         }
         if !moved {
             break;
@@ -1237,11 +1237,11 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
         let mut moved = false;
         while let Some(t) = client.poll_transmit() {
             moved = true;
-            host.on_message(client_addr(), &t.payload, now);
+            host.on_message(client_addr(), &t.datagram, now);
         }
         while let Some(t) = host.poll_transmit() {
             moved = true;
-            client.on_message(host_addr(), &t.payload, now);
+            client.on_message(host_addr(), &t.datagram, now);
         }
         if !moved {
             break;
@@ -1802,7 +1802,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
         while let Some(t) = sim.host.poll_transmit() {
             assert_eq!(t.to, stranger);
             out.extend(
-                tutti_midi_network::Commands::new(&t.payload)
+                tutti_midi_network::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );
@@ -1854,7 +1854,7 @@ fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     }
     for i in [0, 2] {
         sim.host
-            .on_message(client_addr(), &datagrams[i].payload, sim.now);
+            .on_message(client_addr(), &datagrams[i].datagram, sim.now);
     }
     sim.advance(ms(10));
     assert!(sim.host_events.contains(&Event::DataLost {
@@ -1978,7 +1978,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         let mut naks = Vec::new();
         while let Some(t) = sim.host.poll_transmit() {
             naks.extend(
-                tutti_midi_network::Commands::new(&t.payload)
+                tutti_midi_network::Commands::new(&t.datagram)
                     .unwrap()
                     .map(Result::unwrap),
             );

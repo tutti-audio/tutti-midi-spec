@@ -29,6 +29,14 @@ use tutti_ump::Field;
 pub(crate) use client::ClientRole;
 pub(crate) use host::{Capacity, HostRole};
 
+/// What a session produced since its output was last taken.
+#[derive(Debug)]
+pub(crate) struct Output {
+    pub(crate) commands: Vec<Command>,
+    pub(crate) events: Vec<Event>,
+    pub(crate) losses: Losses,
+}
+
 /// A command sent again until it is answered or `command_timeout` passes.
 #[derive(Clone, Debug)]
 pub(crate) struct Repeat {
@@ -208,13 +216,13 @@ impl<R: Role> Session<R> {
     }
 
     /// The commands and events the last calls produced, and what they lost.
-    pub(crate) fn take_output(&mut self) -> (Vec<Command>, Vec<Event>, Losses) {
+    pub(crate) fn take_output(&mut self) -> Output {
         let core = &mut self.core;
-        (
-            std::mem::take(&mut core.out),
-            std::mem::take(&mut core.events),
-            std::mem::take(&mut core.losses),
-        )
+        Output {
+            commands: std::mem::take(&mut core.out),
+            events: std::mem::take(&mut core.events),
+            losses: std::mem::take(&mut core.losses),
+        }
     }
 
     pub(crate) fn remote(&self) -> Option<EndpointIdentity> {

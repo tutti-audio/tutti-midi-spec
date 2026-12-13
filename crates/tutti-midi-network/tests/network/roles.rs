@@ -40,13 +40,13 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
         for p in peers.iter_mut() {
             while let Some(t) = p.client.poll_transmit() {
                 moved = true;
-                host.on_message(p.addr, &t.payload, now);
+                host.on_message(p.addr, &t.datagram, now);
             }
         }
         while let Some(t) = host.poll_transmit() {
             moved = true;
             if let Some(p) = peers.iter_mut().find(|p| p.addr == t.to) {
-                p.client.on_message(host_addr(), &t.payload, now);
+                p.client.on_message(host_addr(), &t.datagram, now);
             }
         }
         if !moved {
@@ -157,7 +157,7 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     let reply = host.poll_transmit().expect("the Ping is answered");
     assert_eq!(reply.to, stranger);
     assert_eq!(
-        commands(&reply.payload),
+        commands(&reply.datagram),
         [Command::PingReply(PingId::new(7))]
     );
     assert_eq!(host.session_count(), 1, "the Ping opens no Session");
@@ -170,13 +170,13 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     host.on_message(stranger, &datagram(&invitation), now);
     let refusal = host.poll_transmit().unwrap();
     assert_eq!(
-        commands(&refusal.payload),
+        commands(&refusal.datagram),
         [Command::Bye(Box::new(Bye::new(ByeReason::TooManySessions)))]
     );
     host.on_message(stranger, &datagram(&Command::Ping(PingId::new(8))), now);
     let again = host.poll_transmit().unwrap();
     assert_eq!(
-        commands(&again.payload),
+        commands(&again.datagram),
         [Command::PingReply(PingId::new(8))]
     );
 }
@@ -207,7 +207,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
         now,
     );
     client.connect(now);
-    let invitation = commands(&client.poll_transmit().unwrap().payload);
+    let invitation = commands(&client.poll_transmit().unwrap().datagram);
     let [Command::Invitation(inv)] = invitation.as_slice() else {
         panic!("{invitation:?}")
     };
@@ -230,7 +230,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
             identity: identity("Other", "OTHER-1"),
         });
         host.on_message(asker, &datagram(&invite), now);
-        let reply = commands(&host.poll_transmit().unwrap().payload);
+        let reply = commands(&host.poll_transmit().unwrap().datagram);
         let who = match reply.as_slice() {
             [Command::Accepted(i) | Command::Pending(i)] => *i,
             [Command::AuthRequired(c)] => c.identity,
@@ -261,7 +261,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
         host.on_message(PEER, bytes, now);
         let mut last = Vec::new();
         while let Some(t) = host.poll_transmit() {
-            last = commands(&t.payload);
+            last = commands(&t.datagram);
         }
         last
     };
