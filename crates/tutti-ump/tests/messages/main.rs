@@ -19,6 +19,7 @@ mod spec_tables;
 mod spec_words;
 
 // MIDI 1.0 and MIDI 2.0 value translation.
+mod message_type;
 mod midi1_bytes;
 mod midi2_translator;
 mod to_midi2;

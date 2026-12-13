@@ -6,7 +6,7 @@ use crate::midi2;
 use crate::mixed_data_set;
 use crate::stream::Stream;
 use crate::utility::Utility;
-use crate::{Address, MidiGroup, Ump};
+use crate::{Address, MessageType, MidiGroup, Ump};
 use crate::{sysex7, sysex8};
 use tutti_midi1::system::System;
 
@@ -67,6 +67,22 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
+    /// The message type nibble this message is carried under (M2-104 Table 4): the type of the
+    /// packet [`Ump::from`] writes for it.
+    #[must_use]
+    pub const fn message_type(&self) -> MessageType {
+        match self {
+            Self::Utility(_) => MessageType::Utility,
+            Self::System(..) => MessageType::System,
+            Self::Midi1ChannelVoice(..) => MessageType::Midi1ChannelVoice,
+            Self::SysEx7(..) => MessageType::SysEx7,
+            Self::Midi2ChannelVoice(..) => MessageType::Midi2ChannelVoice,
+            Self::SysEx8(..) | Self::MixedData(..) => MessageType::Data128,
+            Self::FlexData(..) => MessageType::FlexData,
+            Self::Stream(_) => MessageType::Stream,
+        }
+    }
+
     /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
     /// a bare [`MidiChannel`](crate::midi1::MidiChannel) addresses the first Group.
     ///
