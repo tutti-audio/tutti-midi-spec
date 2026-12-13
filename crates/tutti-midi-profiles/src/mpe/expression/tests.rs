@@ -117,3 +117,18 @@ fn a_form_is_the_one_the_receiver_supports_and_never_both() {
         assert_ne!(control.control_change(value), control.bipolar(value));
     }
 }
+
+/// Section 4.9: the upper half of the range starts at the centre and ends at the top, and the
+/// way back doubles the distance above the centre, `MIN` at or below it.
+/// Spec: m2-120/4.9#4
+#[test]
+fn the_upper_half_runs_from_the_centre_to_the_top() {
+    let word = ControlValue::new;
+    assert_eq!(in_upper_half(ControlValue::MIN), ControlValue::CENTER);
+    assert_eq!(in_upper_half(word(0x4000_0000)), word(0xA000_0000));
+    assert_eq!(in_upper_half(ControlValue::MAX), ControlValue::MAX);
+    assert_eq!(from_upper_half(word(0xA000_0000)), word(0x4000_0000));
+    assert_eq!(from_upper_half(ControlValue::CENTER), ControlValue::MIN);
+    assert_eq!(from_upper_half(word(0x1000_0000)), ControlValue::MIN);
+    assert_eq!(from_upper_half(ControlValue::MAX), word(0xFFFF_FFFE));
+}

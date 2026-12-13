@@ -4,6 +4,24 @@
 use crate::ControllerSupport;
 use tutti_ump::{ControlValue, ControllerNumber, Rpn, U7, Voice2};
 
+/// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,
+/// from the centre `0x8000_0000` up (M2-120 section 4.9: "send only the upper half of the total
+/// range"). `MIN` is the centre and `MAX` is `0xFFFF_FFFF`; the low bit is dropped.
+const fn in_upper_half(value: ControlValue) -> ControlValue {
+    ControlValue::new(ControlValue::CENTER.get() + (value.get() >> 1))
+}
+
+/// The value a bipolar controller's upper half carries: the distance above the centre, doubled,
+/// and `MIN` at or below the centre. It undoes [`in_upper_half`] up to the dropped low bit.
+const fn from_upper_half(data: ControlValue) -> ControlValue {
+    let above = data.get().saturating_sub(ControlValue::CENTER.get()) as u64 * 2;
+    ControlValue::new(if above > u32::MAX as u64 {
+        u32::MAX
+    } else {
+        above as u32
+    })
+}
+
 /// One of the two controls an MPE Profile receiver may take as a bipolar
 /// Registered Controller in place of its Control Change form (M2-120 Table 9):
 /// Channel Pressure, or the Third Dimension of Control (Control Change 74).
@@ -81,7 +99,7 @@ impl MpeExpression {
     fn bipolar(self, value: ControlValue) -> Voice2 {
         let data = match self {
             // A property that is not bipolar is sent as the upper half only.
-            Self::Pressure => value.in_upper_half().get(),
+            Self::Pressure => in_upper_half(value).get(),
             // Control Change 74 is centred at `0x8000_0000` already.
             Self::ThirdDimension => value.get(),
         };
@@ -106,7 +124,7 @@ impl MpeExpression {
                 let control = Self::of_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
-                    Self::Pressure => value.from_upper_half().get(),
+                    Self::Pressure => from_upper_half(value).get(),
                     Self::ThirdDimension => data,
                 };
                 Some((control, ControlValue::new(value)))
