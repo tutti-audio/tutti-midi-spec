@@ -19,28 +19,29 @@
 //! use tutti_network_midi::{
 //!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
 //!     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, Nonce,
-//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, Requests,
-//!     Retransmit, SessionConfig, SessionState,
+//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, ReorderWait, RetransmitRequestLimit,
+//!     RetransmitBuffer, SessionConfig, SessionState,
 //! };
 //!
-//! // M2-124 leaves most timings to the implementation, so there are no defaults: choose your own.
+//! // M2-124 leaves most timings to the implementation: choose the ones `new` asks for, and
+//! // change any other by the method of its name.
 //! let ms = Duration::from_millis;
 //! let session_config = || {
 //!     SessionConfig::new(
-//!         Some(Fec::new(NonZeroU8::new(2).unwrap())),
-//!         Some(Retransmit::new(NonZeroUsize::new(256).unwrap())),
-//!         Some(Requests::new(NonZeroU8::new(5).unwrap())),
-//!         IdleInterval::new(Duration::from_millis(10)).unwrap(),
-//!         ReorderWait::new(ms(10)).unwrap(),
 //!         PingInterval::new(ms(2_000)).unwrap(),
 //!         LivenessTimeout::new(ms(6_000)).unwrap(),
-//!         RepeatInterval::new(ms(500)).unwrap(),
 //!         CommandTimeout::new(ms(5_000)).unwrap(),
 //!         PendingTimeout::new(ms(60_000)).unwrap(),
 //!         IdleStop::new(ms(2_000)).unwrap(),
 //!         NonZeroU16::new(256).unwrap(),
 //!         NonZeroUsize::new(8).unwrap(),
 //!     )
+//!     .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
+//!     .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
+//!     .requests(Some(RetransmitRequestLimit::new(NonZeroU8::new(5).unwrap())))
+//!     .idle_interval(IdleInterval::new(ms(10)).unwrap())
+//!     .reorder_wait(ReorderWait::new(ms(10)).unwrap())
+//!     .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
 //! };
 //!
 //! // A real Host would draw random bytes from the operating system. This one always returns the same nonce.
@@ -78,14 +79,14 @@
 //! );
 //! client.connect(now);
 //! // The invitation travels to the host, the acceptance back.
-//! while let Some(sent) = client.poll_transmit() {
+//! while let Some(sent) = client.next_transmit() {
 //!     host.on_message(client_addr, &sent.datagram, now);
 //! }
-//! while let Some(sent) = host.poll_transmit() {
+//! while let Some(sent) = host.next_transmit() {
 //!     client.on_message(host_addr, &sent.datagram, now);
 //! }
 //! assert_eq!(client.state(), SessionState::Established);
-//! assert!(matches!(client.poll_event(), Some(Event::Established { .. })));
+//! assert!(matches!(client.next_event(), Some(Event::Established { .. })));
 //!
 //! // Send one UMP: a note on, channel 0, note 60.
 //! let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
@@ -95,13 +96,13 @@
 //! let mut received = None;
 //! for _ in 0..100 {
 //!     let now = clock();
-//!     while let Some(sent) = client.poll_transmit() {
+//!     while let Some(sent) = client.next_transmit() {
 //!         host.on_message(client_addr, &sent.datagram, now);
 //!     }
-//!     while let Some(sent) = host.poll_transmit() {
+//!     while let Some(sent) = host.next_transmit() {
 //!         client.on_message(host_addr, &sent.datagram, now);
 //!     }
-//!     while let Some(event) = host.poll_event() {
+//!     while let Some(event) = host.next_event() {
 //!         if let Event::Ump { packet, .. } = event {
 //!             received = Some(packet);
 //!         }
@@ -156,7 +157,8 @@ pub use auth::{Nonce, NonceError, NonceSource};
 pub use command::AuthMethods;
 pub use config::{
     AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
-    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig,
+    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, RetransmitBuffer,
+    RetransmitRequestLimit, SessionConfig,
 };
 pub use datagram::MAX_UDP_PACKET_SIZE;
 pub use discovery::{

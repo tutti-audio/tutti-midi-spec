@@ -9,26 +9,26 @@ use tutti_network_midi::tutti_ump::Instant;
 use tutti_network_midi::{
     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, EventCapacity,
     Fec, Host, HostConfig, IdleInterval, IdleStop, LivenessTimeout, Nonce, NonceError,
-    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig,
+    PendingTimeout, PingInterval, ReorderWait, RepeatInterval, RetransmitRequestLimit, RetransmitBuffer, SessionConfig,
 };
 
 fn session_config() -> SessionConfig {
     let ms = Duration::from_millis;
     SessionConfig::new(
-        Some(Fec::new(NonZeroU8::new(2).unwrap())),
-        Some(Retransmit::new(NonZeroUsize::new(256).unwrap())),
-        Some(Requests::new(NonZeroU8::new(5).unwrap())),
-        IdleInterval::new(ms(10)).unwrap(),
-        ReorderWait::new(ms(10)).unwrap(),
         PingInterval::new(ms(2_000)).unwrap(),
         LivenessTimeout::new(ms(6_000)).unwrap(),
-        RepeatInterval::new(ms(500)).unwrap(),
         CommandTimeout::new(ms(5_000)).unwrap(),
         PendingTimeout::new(ms(60_000)).unwrap(),
         IdleStop::new(ms(2_000)).unwrap(),
         NonZeroU16::new(256).unwrap(),
         NonZeroUsize::new(8).unwrap(),
     )
+    .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
+    .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
+    .requests(Some(RetransmitRequestLimit::new(NonZeroU8::new(5).unwrap())))
+    .idle_interval(IdleInterval::new(ms(10)).unwrap())
+    .reorder_wait(ReorderWait::new(ms(10)).unwrap())
+    .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
 }
 
 fn identity(name: &str, id: &str) -> EndpointIdentity {

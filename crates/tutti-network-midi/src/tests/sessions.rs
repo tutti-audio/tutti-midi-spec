@@ -13,8 +13,8 @@ use crate::{
     Admission, AuthChallenge, AuthDelay, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye,
     ByeReason, Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event,
     Host, HostConfig, IdleInterval, Invitation, LivenessTimeout, NakReason, Nonce, NonceError,
-    PingId, PingInterval, ReorderWait, Requests, Retransmit, RetransmitError,
-    RetransmitErrorReason, RetransmitRequest, SendError, SequenceNumber, SessionConfig,
+    PingId, PingInterval, ReorderWait, RetransmitBuffer, RetransmitError, RetransmitErrorReason,
+    RetransmitRequest, RetransmitRequestLimit, SendError, SequenceNumber, SessionConfig,
     SessionState, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
@@ -223,7 +223,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
         identity: identity("Other", "OTHER-1"),
     }));
     sim.host.on_message(other, &inv, sim.now);
-    let reply = sim.host.poll_transmit().unwrap();
+    let reply = sim.host.next_transmit().unwrap();
     assert_eq!(reply.to, other);
     let commands: Vec<_> = crate::Commands::new(&reply.datagram)
         .unwrap()
@@ -348,7 +348,7 @@ fn the_delay_after_each_failed_digest_doubles() {
     let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
     let drain = |sim: &mut Sim| {
         let mut n = 0;
-        while sim.host.poll_transmit().is_some() {
+        while sim.host.next_transmit().is_some() {
             n += 1;
         }
         n
@@ -391,7 +391,7 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
         sim.host.on_message(guesser, &wrong, sim.now);
     }
     let mut saw_bye = false;
-    while let Some(t) = sim.host.poll_transmit() {
+    while let Some(t) = sim.host.next_transmit() {
         for c in crate::Commands::new(&t.datagram)
             .unwrap()
             .map(Result::unwrap)
@@ -425,7 +425,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
     let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
     let sent = |sim: &mut Sim| {
         let mut commands = Vec::new();
-        while let Some(t) = sim.host.poll_transmit() {
+        while let Some(t) = sim.host.next_transmit() {
             commands.extend(
                 crate::Commands::new(&t.datagram)
                     .unwrap()
@@ -567,7 +567,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
         sim.now,
     );
     again.connect(sim.now);
-    let t = again.poll_transmit().unwrap();
+    let t = again.next_transmit().unwrap();
     sim.host.on_message(client_addr(), &t.datagram, sim.now);
     sim.flush();
     let fresh = sim.commands(Direction::HostToClient);
@@ -666,10 +666,10 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
                 username: Username::new(user).unwrap(),
             },
         )));
-        while sim.host.poll_transmit().is_some() {}
+        while sim.host.next_transmit().is_some() {}
         sim.host.on_message(guesser, &reply, start);
         let mut sent = Vec::new();
-        while let Some(t) = sim.host.poll_transmit() {
+        while let Some(t) = sim.host.next_transmit() {
             sent.extend(
                 crate::Commands::new(&t.datagram)
                     .unwrap()
@@ -824,7 +824,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
         sim.client.send(sim.now, &[note_on(n)]).unwrap();
     }
     let mut last = None;
-    while let Some(t) = sim.client.poll_transmit() {
+    while let Some(t) = sim.client.next_transmit() {
         last = Some(t);
     }
     let commands: Vec<_> = crate::Commands::new(&last.unwrap().datagram)
@@ -936,7 +936,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
     // Only the last command is kept; commands 1 and 2 are gone.
     let mut sim = lossy_sim(
         no_fec()
-            .retransmit(Some(Retransmit::new(std::num::NonZeroUsize::MIN)))
+            .retransmit(Some(RetransmitBuffer::new(std::num::NonZeroUsize::MIN)))
             .idle_interval(IdleInterval::new(ms(300)).unwrap()),
         vec![2, 3],
     );
@@ -1035,7 +1035,7 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     host = host.session(
         no_fec()
             .reorder_wait(ReorderWait::new(hour).unwrap())
-            .requests(Some(Requests::new(std::num::NonZeroU8::MAX)))
+            .requests(Some(RetransmitRequestLimit::new(std::num::NonZeroU8::MAX)))
             .ping_interval(PingInterval::new(hour).unwrap())
             .liveness_timeout(LivenessTimeout::new(hour).unwrap()),
     );
@@ -1113,7 +1113,7 @@ fn commands_arriving_out_of_order_are_delivered_in_order() {
     let mut datagrams = Vec::new();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
-        datagrams.push(sim.client.poll_transmit().unwrap());
+        datagrams.push(sim.client.next_transmit().unwrap());
     }
     for i in [2, 0, 1] {
         sim.host
@@ -1217,11 +1217,11 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     );
     let deliver = |host: &mut Host, client: &mut Client, now| loop {
         let mut moved = false;
-        while let Some(t) = client.poll_transmit() {
+        while let Some(t) = client.next_transmit() {
             moved = true;
             host.on_message(client_addr(), &t.datagram, now);
         }
-        while let Some(t) = host.poll_transmit() {
+        while let Some(t) = host.next_transmit() {
             moved = true;
             client.on_message(host_addr(), &t.datagram, now);
         }
@@ -1254,7 +1254,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     let mut first = None;
     let mut last = None;
     let mut oldest_notes = 0;
-    while let Some(event) = client.poll_event() {
+    while let Some(event) = client.next_event() {
         if event
             == (Event::Ump {
                 peer: host_addr(),
@@ -1298,11 +1298,11 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     );
     let deliver = |host: &mut Host, client: &mut Client| loop {
         let mut moved = false;
-        while let Some(t) = client.poll_transmit() {
+        while let Some(t) = client.next_transmit() {
             moved = true;
             host.on_message(client_addr(), &t.datagram, now);
         }
-        while let Some(t) = host.poll_transmit() {
+        while let Some(t) = host.next_transmit() {
             moved = true;
             client.on_message(host_addr(), &t.datagram, now);
         }
@@ -1324,7 +1324,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     deliver(&mut host, &mut client);
     assert_eq!(client.dropped(), Losses::evicted(1));
     let mut events = Vec::new();
-    while let Some(event) = client.poll_event() {
+    while let Some(event) = client.next_event() {
         events.push(event);
     }
     assert_eq!(events.len(), max_queued_events().get().get());
@@ -1865,7 +1865,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
     let replies = |sim: &mut Sim, bytes: &[u8]| {
         sim.host.on_message(stranger, bytes, sim.now);
         let mut out = Vec::new();
-        while let Some(t) = sim.host.poll_transmit() {
+        while let Some(t) = sim.host.next_transmit() {
             assert_eq!(t.to, stranger);
             out.extend(
                 crate::Commands::new(&t.datagram)
@@ -1918,7 +1918,7 @@ fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     let mut datagrams = Vec::new();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
-        datagrams.push(sim.client.poll_transmit().unwrap());
+        datagrams.push(sim.client.next_transmit().unwrap());
     }
     for i in [0, 2] {
         sim.host
@@ -2040,7 +2040,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         }));
         sim.host.on_message(peer, &invite, start);
         let mut sent = Vec::new();
-        while let Some(t) = sim.host.poll_transmit() {
+        while let Some(t) = sim.host.next_transmit() {
             sent.push(t);
         }
         assert_eq!(sent.len(), 1, "the challenge");
@@ -2048,7 +2048,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
 
         sim.host.on_message(peer, &datagram(&other), start);
         let mut naks = Vec::new();
-        while let Some(t) = sim.host.poll_transmit() {
+        while let Some(t) = sim.host.next_transmit() {
             naks.extend(
                 crate::Commands::new(&t.datagram)
                     .unwrap()
@@ -2066,9 +2066,9 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         // answered after 100 ms rather than 200 ms.
         sim.host.on_message(peer, &datagram(&same), start);
         sim.host.on_timeout(start + ms(99));
-        assert!(sim.host.poll_transmit().is_none());
+        assert!(sim.host.next_transmit().is_none());
         sim.host.on_timeout(start + ms(100));
-        assert!(sim.host.poll_transmit().is_some());
+        assert!(sim.host.next_transmit().is_some());
     }
 }
 
@@ -2216,7 +2216,7 @@ fn a_command_past_the_reorder_window_gives_the_gap_up_at_once() {
         let mut datagrams = Vec::new();
         for n in 60..65 {
             sim.client.send(sim.now, &[note_on(n)]).unwrap();
-            datagrams.push(sim.client.poll_transmit().unwrap());
+            datagrams.push(sim.client.next_transmit().unwrap());
         }
         sim.host
             .on_message(client_addr(), &datagrams[4].datagram, sim.now);

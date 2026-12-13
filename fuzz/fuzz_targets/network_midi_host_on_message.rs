@@ -14,7 +14,7 @@ fuzz_target!(|input: &[u8]| {
     let from = PEER.parse().unwrap();
     for datagram in datagrams(input) {
         host.on_message(from, datagram, now);
-        while host.poll_transmit().is_some() {}
-        while host.poll_event().is_some() {}
+        while host.next_transmit().is_some() {}
+        while host.next_event().is_some() {}
     }
 });

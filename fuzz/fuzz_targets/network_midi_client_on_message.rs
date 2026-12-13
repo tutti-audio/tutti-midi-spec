@@ -13,10 +13,10 @@ fuzz_target!(|input: &[u8]| {
     let now = Instant::from_micros(0);
     let from = PEER.parse().unwrap();
     let mut client = client(from, now);
-    while client.poll_transmit().is_some() {}
+    while client.next_transmit().is_some() {}
     for datagram in datagrams(input) {
         client.on_message(from, datagram, now);
-        while client.poll_transmit().is_some() {}
-        while client.poll_event().is_some() {}
+        while client.next_transmit().is_some() {}
+        while client.next_event().is_some() {}
     }
 });

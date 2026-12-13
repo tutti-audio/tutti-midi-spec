@@ -44,8 +44,8 @@ pub enum AuthFailure {
     UserNotFound,
 }
 
-/// Something that happened to a Session, returned by [`Client::poll_event`](crate::Client::poll_event)
-/// and [`Host::poll_event`](crate::Host::poll_event).
+/// Something that happened to a Session, returned by [`Client::next_event`](crate::Client::next_event)
+/// and [`Host::next_event`](crate::Host::next_event).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// A Session is Established with a peer.

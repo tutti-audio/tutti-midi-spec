@@ -352,8 +352,8 @@ proptest! {
             host.on_message(peer(from), &bytes, now);
             now += Duration::from_millis(advance_ms);
             host.on_timeout(now);
-            assert_readable(std::iter::from_fn(|| host.poll_transmit()))?;
-            while host.poll_event().is_some() {}
+            assert_readable(std::iter::from_fn(|| host.next_transmit()))?;
+            while host.next_event().is_some() {}
         }
     }
 
@@ -377,8 +377,8 @@ proptest! {
             client.on_message(peer(0), &bytes, now);
             now += Duration::from_millis(advance_ms);
             client.on_timeout(now);
-            assert_readable(std::iter::from_fn(|| client.poll_transmit()))?;
-            while client.poll_event().is_some() {}
+            assert_readable(std::iter::from_fn(|| client.next_transmit()))?;
+            while client.next_event().is_some() {}
         }
     }
 }

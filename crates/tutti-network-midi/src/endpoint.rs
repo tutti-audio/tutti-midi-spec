@@ -128,9 +128,9 @@ fn feed<R: Role>(session: &mut Session<R>, now: Instant, datagram: &[u8]) {
 /// A `Client` does no input or output and does not read the clock. Run it in a loop:
 ///
 /// 1. Call [`connect`](Self::connect) once to start the Invitation.
-/// 2. Send every datagram that [`poll_transmit`](Self::poll_transmit) returns to the Host's
+/// 2. Send every datagram that [`next_transmit`](Self::next_transmit) returns to the Host's
 ///    address, until it returns `None`.
-/// 3. Handle every [`Event`] that [`poll_event`](Self::poll_event) returns, until it returns `None`.
+/// 3. Handle every [`Event`] that [`next_event`](Self::next_event) returns, until it returns `None`.
 /// 4. Wait until a datagram arrives from the Host or until [`deadline`](Self::deadline),
 ///    whichever comes first. Pass a datagram to [`on_message`](Self::on_message), or call
 ///    [`on_timeout`](Self::on_timeout) when the deadline is reached, each with the current
@@ -168,7 +168,7 @@ impl Client {
         }
     }
 
-    /// Queues an Invitation for the Host, to be returned by [`poll_transmit`](Self::poll_transmit).
+    /// Queues an Invitation for the Host, to be returned by [`next_transmit`](Self::next_transmit).
     /// The Invitation is repeated until the Host answers or the [`CommandTimeout`](crate::CommandTimeout) passes.
     ///
     /// # Panics
@@ -233,7 +233,7 @@ impl Client {
 impl Client {
     /// Handles a UDP datagram that arrived from `from` at time `now`. A datagram from any
     /// address but the Host's, or one that is not Network MIDI 2.0, is ignored. Afterwards, call
-    /// [`poll_transmit`](Self::poll_transmit) and [`poll_event`](Self::poll_event).
+    /// [`next_transmit`](Self::next_transmit) and [`next_event`](Self::next_event).
     ///
     /// # Panics
     ///
@@ -267,20 +267,20 @@ impl Client {
     /// Removes and returns the next UDP datagram to send, or `None` if there is none. Call it
     /// until it returns `None` after every call to `connect`, `send`, `close`, `on_message` or
     /// `on_timeout`.
-    pub fn poll_transmit(&mut self) -> Option<Transmit> {
+    pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
     /// Removes and returns the next [`Event`], or `None` if there is none. Call it until it
     /// returns `None` after every call that can queue one.
-    pub fn poll_event(&mut self) -> Option<Event> {
+    pub fn next_event(&mut self) -> Option<Event> {
         self.outbox.events.pop()
     }
 
     /// Returns what this endpoint has dropped since it was created.
     ///
     /// A count is lost when an event for a received UMP found the queue of events full because
-    /// [`poll_event`](Self::poll_event) was not called often enough; when a Bye or NAK from the
+    /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
     /// UMP Data Command given up as lost on the network (an [`Event::DataLost`] reports the
     /// run). A count is evicted when an event was removed from a full queue to make room for a
@@ -403,8 +403,8 @@ impl HostConfig {
 /// and port, and sends and receives UMPs with each.
 ///
 /// A `Host` does no input or output and does not read the clock. Run it in the same loop as a
-/// [`Client`]: send the datagrams [`poll_transmit`](Self::poll_transmit) returns, each to
-/// the address in its [`Transmit`], handle the [`Event`]s [`poll_event`](Self::poll_event)
+/// [`Client`]: send the datagrams [`next_transmit`](Self::next_transmit) returns, each to
+/// the address in its [`Transmit`], handle the [`Event`]s [`next_event`](Self::next_event)
 /// returns, then wait for a datagram, which goes to [`on_message`](Self::on_message), or for
 /// [`deadline`](Self::deadline), when [`on_timeout`](Self::on_timeout) is called. Every call
 /// takes the current time as an [`Instant`] measured from one origin you choose.
@@ -542,8 +542,8 @@ impl Host {
 
 impl Host {
     /// Handles a UDP datagram that arrived from `from` at time `now`. A datagram that is not
-    /// Network MIDI 2.0 is ignored. Afterwards, call [`poll_transmit`](Self::poll_transmit) and
-    /// [`poll_event`](Self::poll_event).
+    /// Network MIDI 2.0 is ignored. Afterwards, call [`next_transmit`](Self::next_transmit) and
+    /// [`next_event`](Self::next_event).
     ///
     /// # Panics
     ///
@@ -607,20 +607,20 @@ impl Host {
     /// Removes and returns the next UDP datagram to send, or `None` if there is none. Call it
     /// until it returns `None` after every call to `connect`, `send`, `close`, `on_message` or
     /// `on_timeout`.
-    pub fn poll_transmit(&mut self) -> Option<Transmit> {
+    pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
     }
 
     /// Removes and returns the next [`Event`], or `None` if there is none. Call it until it
     /// returns `None` after every call that can queue one.
-    pub fn poll_event(&mut self) -> Option<Event> {
+    pub fn next_event(&mut self) -> Option<Event> {
         self.outbox.events.pop()
     }
 
     /// Returns what this endpoint has dropped since it was created.
     ///
     /// A count is lost when an event for a received UMP found the queue of events full because
-    /// [`poll_event`](Self::poll_event) was not called often enough; when a Bye or NAK from the
+    /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
     /// UMP Data Command given up as lost on the network (an [`Event::DataLost`] reports the
     /// run). A count is evicted when an event was removed from a full queue to make room for a

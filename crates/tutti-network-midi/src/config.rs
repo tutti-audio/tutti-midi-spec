@@ -131,9 +131,9 @@ impl Fec {
 /// Pass `None` for [`SessionConfig::retransmit`] to turn this off; a request from the peer is
 /// then answered with a NAK.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Retransmit(NonZeroUsize);
+pub struct RetransmitBuffer(NonZeroUsize);
 
-impl Retransmit {
+impl RetransmitBuffer {
     /// Keeps the last `buffer` sent UMP Data Commands.
     #[must_use]
     pub const fn new(buffer: NonZeroUsize) -> Self {
@@ -152,9 +152,9 @@ impl Retransmit {
 ///
 /// Pass `None` for [`SessionConfig::requests`] to never ask; a gap is then given up at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Requests(NonZeroU8);
+pub struct RetransmitRequestLimit(NonZeroU8);
 
-impl Requests {
+impl RetransmitRequestLimit {
     /// A gap is asked for up to `limit` times.
     #[must_use]
     pub const fn new(limit: NonZeroU8) -> Self {
@@ -172,15 +172,15 @@ impl Requests {
 ///
 /// M2-124 gives a value for only a few of them (the first Zero Length UMP Data Command within
 /// 300 ms, a repeat delay of 300 ms to 2 s, two forward error correction repeats, a Retransmit
-/// Request after a delay of about 10 ms), so there is no `Default`: choose the values that
-/// suit your network.
+/// Request after a delay of about 10 ms), so there is no `Default`: [`new`](Self::new) takes
+/// the settings with no such figure, and a method of each other setting's name changes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SessionConfig {
     pub(crate) fec: Option<Fec>,
-    pub(crate) retransmit: Option<Retransmit>,
+    pub(crate) retransmit: Option<RetransmitBuffer>,
     pub(crate) idle_interval: IdleInterval,
     pub(crate) reorder_wait: ReorderWait,
-    pub(crate) requests: Option<Requests>,
+    pub(crate) requests: Option<RetransmitRequestLimit>,
     pub(crate) ping_interval: PingInterval,
     pub(crate) liveness_timeout: LivenessTimeout,
     pub(crate) repeat_interval: RepeatInterval,
@@ -232,44 +232,44 @@ impl SessionConfig {
     }
 
     /// How many sent commands are kept for Retransmit Requests: 0 without
-    /// [`Retransmit`].
+    /// [`RetransmitBuffer`].
     pub(crate) fn retransmit_capacity(&self) -> usize {
         self.retransmit.map_or(0, |buffer| buffer.get().get())
     }
 
-    /// How many times a gap is asked for: 0 without [`Requests`].
+    /// How many times a gap is asked for: 0 without [`RetransmitRequestLimit`].
     pub(crate) fn request_limit(&self) -> u8 {
         self.requests.map_or(0, |requests| requests.get().get())
     }
 
-    /// Creates a configuration from every setting. Each timer is its own type
-    /// ([`ReorderWait`], [`PingInterval`] and the rest), so two cannot be swapped; each is also
-    /// set by the method of the same name.
+    /// Creates a configuration from the settings M2-124 gives no figure for, which each
+    /// application chooses for its network. Each timer is its own type ([`PingInterval`],
+    /// [`LivenessTimeout`] and the rest), so two cannot be swapped.
     ///
-    /// `repeat_interval` is the delay between the repeats of an Invitation,
-    /// Session Reset or Bye (M2-124 section 6.2 recommends 300 ms to 2 s),
-    /// `command_timeout` how long a repeated command is repeated before the
-    /// endpoint gives up and ends the Session with a Bye, and `pending_timeout`
-    /// how long a Client waits for an Invitation Reply: Accepted after the Host
-    /// said it was Pending and how long a Host holds a challenge or a
-    /// confirmation open. `idle_stop` is the interval past which the Zero
-    /// Length UMP Data Commands of an idle period stop, which each doubles
-    /// from `idle_interval` (M2-124 section 7.2.1 leaves the intervals and
-    /// the stop to the Sender). `reorder_window` is how many sequence numbers
-    /// ahead of the expected one a command may be and still wait for the
-    /// commands between; past it the gap is given up at once. `outstanding_pings`
-    /// is how many Pings may be unanswered before the oldest is forgotten, so a
-    /// late Ping Reply to a forgotten one is not matched.
+    /// `ping_interval` is how long a peer is silent before a Ping is sent and `liveness_timeout`
+    /// how long before the Session ends with a Bye. `command_timeout` is how long a repeated
+    /// command is repeated before the endpoint gives up and ends the Session with a Bye, and
+    /// `pending_timeout` how long a Client waits for an Invitation Reply: Accepted after the Host
+    /// said it was Pending and how long a Host holds a challenge or a confirmation open.
+    /// `idle_stop` is the interval past which the Zero Length UMP Data Commands of an idle
+    /// period stop, which each doubles from the idle interval (M2-124 section 7.2.1 leaves the
+    /// stop to the Sender). `reorder_window` is how many sequence numbers ahead of the expected
+    /// one a command may be and still wait for the commands between; past it the gap is given
+    /// up at once. `outstanding_pings` is how many Pings may be unanswered before the oldest is
+    /// forgotten, so a late Ping Reply to a forgotten one is not matched.
+    ///
+    /// The other settings start as M2-124 gives them, and each has a method of its name: no
+    /// forward error correction ([`fec`](Self::fec)), no retransmit buffer
+    /// ([`retransmit`](Self::retransmit)) and no Retransmit Requests
+    /// ([`requests`](Self::requests)); the first Zero Length UMP Data Command 300 ms after data,
+    /// the most the specification allows ([`idle_interval`](Self::idle_interval)); a missing
+    /// sequence number waited for 10 ms ([`reorder_wait`](Self::reorder_wait)); and 300 ms
+    /// between the repeats of an Invitation, Session Reset or Bye
+    /// ([`repeat_interval`](Self::repeat_interval)).
     #[must_use]
     pub const fn new(
-        fec: Option<Fec>,
-        retransmit: Option<Retransmit>,
-        requests: Option<Requests>,
-        idle_interval: IdleInterval,
-        reorder_wait: ReorderWait,
         ping_interval: PingInterval,
         liveness_timeout: LivenessTimeout,
-        repeat_interval: RepeatInterval,
         command_timeout: CommandTimeout,
         pending_timeout: PendingTimeout,
         idle_stop: IdleStop,
@@ -277,14 +277,14 @@ impl SessionConfig {
         outstanding_pings: NonZeroUsize,
     ) -> Self {
         Self {
-            fec,
-            retransmit,
-            idle_interval,
-            reorder_wait,
-            requests,
+            fec: None,
+            retransmit: None,
+            idle_interval: IdleInterval(IDLE_INTERVAL_MAX),
+            reorder_wait: ReorderWait(Duration::from_millis(10)),
+            requests: None,
             ping_interval,
             liveness_timeout,
-            repeat_interval,
+            repeat_interval: RepeatInterval(Duration::from_millis(300)),
             command_timeout,
             pending_timeout,
             idle_stop,
@@ -305,7 +305,7 @@ impl SessionConfig {
     /// Whether this end answers Retransmit Requests, and how many sent UMP
     /// Data Commands it keeps to do so.
     #[must_use]
-    pub const fn retransmit(mut self, retransmit: Option<Retransmit>) -> Self {
+    pub const fn retransmit(mut self, retransmit: Option<RetransmitBuffer>) -> Self {
         self.retransmit = retransmit;
         self
     }
@@ -331,7 +331,7 @@ impl SessionConfig {
     /// Requests it sends for one gap before giving it up as lost. The wait
     /// between requests doubles.
     #[must_use]
-    pub const fn requests(mut self, requests: Option<Requests>) -> Self {
+    pub const fn requests(mut self, requests: Option<RetransmitRequestLimit>) -> Self {
         self.requests = requests;
         self
     }
@@ -412,20 +412,45 @@ mod tests {
     fn config() -> SessionConfig {
         let ms = |n| MS(n);
         SessionConfig::new(
-            None,
-            None,
-            None,
-            IdleInterval::new(MS(10)).unwrap(),
-            ReorderWait::new(ms(10)).unwrap(),
             PingInterval::new(ms(2000)).unwrap(),
             LivenessTimeout::new(ms(6000)).unwrap(),
-            RepeatInterval::new(ms(500)).unwrap(),
             CommandTimeout::new(ms(5000)).unwrap(),
             PendingTimeout::new(ms(60_000)).unwrap(),
             IdleStop::new(ms(2000)).unwrap(),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         )
+        .idle_interval(IdleInterval::new(MS(10)).unwrap())
+        .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
+    }
+
+    /// M2-124 section 7.2.1: the first Zero Length UMP Data Command follows within 300 ms; section
+    /// 7.2.3 suggests about 10 ms before a Retransmit Request; section 6.2 recommends 300 ms to
+    /// 2 s between the repeats of an Invitation, Session Reset or Bye. A configuration made by
+    /// `new` starts at those figures, with every optional repair off.
+    /// Spec: m2-124/7.2.1#1
+    #[test]
+    fn a_new_configuration_starts_at_the_specification_s_figures() {
+        let config = SessionConfig::new(
+            PingInterval::new(MS(2000)).unwrap(),
+            LivenessTimeout::new(MS(6000)).unwrap(),
+            CommandTimeout::new(MS(5000)).unwrap(),
+            PendingTimeout::new(MS(60_000)).unwrap(),
+            IdleStop::new(MS(2000)).unwrap(),
+            NonZeroU16::new(256).unwrap(),
+            NonZeroUsize::new(8).unwrap(),
+        );
+        assert_eq!(config.idle_interval.get(), MS(300));
+        assert_eq!(config.reorder_wait.get(), MS(10));
+        assert_eq!(config.repeat_interval.get(), MS(300));
+        assert_eq!(
+            (
+                config.fec_repeats(),
+                config.retransmit_capacity(),
+                config.request_limit()
+            ),
+            (0, 0, 0)
+        );
     }
 
     fn timer_contract<T>(new: fn(Duration) -> Option<T>, get: fn(T) -> Duration)

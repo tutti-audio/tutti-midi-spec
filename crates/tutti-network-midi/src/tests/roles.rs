@@ -40,12 +40,12 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
     loop {
         let mut moved = false;
         for p in peers.iter_mut() {
-            while let Some(t) = p.client.poll_transmit() {
+            while let Some(t) = p.client.next_transmit() {
                 moved = true;
                 host.on_message(p.addr, &t.datagram, now);
             }
         }
-        while let Some(t) = host.poll_transmit() {
+        while let Some(t) = host.next_transmit() {
             moved = true;
             if let Some(p) = peers.iter_mut().find(|p| p.addr == t.to) {
                 p.client.on_message(host_addr(), &t.datagram, now);
@@ -101,7 +101,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     let mut received = Vec::new();
     for p in &mut peers {
         let mut umps = 0;
-        while let Some(e) = p.client.poll_event() {
+        while let Some(e) = p.client.next_event() {
             umps += usize::from(matches!(e, Event::Ump { .. }));
         }
         received.push(umps);
@@ -156,7 +156,7 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     // A Client that is not in a Session pings the full Host.
     let stranger: SocketAddr = "10.0.0.77:6000".parse().unwrap();
     host.on_message(stranger, &datagram(&Command::Ping(PingId::new(7))), now);
-    let reply = host.poll_transmit().expect("the Ping is answered");
+    let reply = host.next_transmit().expect("the Ping is answered");
     assert_eq!(reply.to, stranger);
     assert_eq!(
         commands(&reply.datagram),
@@ -170,13 +170,13 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
         identity: identity("Late", "LATE-1"),
     });
     host.on_message(stranger, &datagram(&invitation), now);
-    let refusal = host.poll_transmit().unwrap();
+    let refusal = host.next_transmit().unwrap();
     assert_eq!(
         commands(&refusal.datagram),
         [Command::Bye(Box::new(Bye::new(ByeReason::TooManySessions)))]
     );
     host.on_message(stranger, &datagram(&Command::Ping(PingId::new(8))), now);
-    let again = host.poll_transmit().unwrap();
+    let again = host.next_transmit().unwrap();
     assert_eq!(
         commands(&again.datagram),
         [Command::PingReply(PingId::new(8))]
@@ -209,7 +209,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
         now,
     );
     client.connect(now);
-    let invitation = commands(&client.poll_transmit().unwrap().datagram);
+    let invitation = commands(&client.next_transmit().unwrap().datagram);
     let [Command::Invitation(inv)] = invitation.as_slice() else {
         panic!("{invitation:?}")
     };
@@ -232,7 +232,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
             identity: identity("Other", "OTHER-1"),
         });
         host.on_message(asker, &datagram(&invite), now);
-        let reply = commands(&host.poll_transmit().unwrap().datagram);
+        let reply = commands(&host.next_transmit().unwrap().datagram);
         let who = match reply.as_slice() {
             [Command::Accepted(i) | Command::Pending(i)] => *i,
             [Command::AuthRequired(c)] => c.identity,
@@ -262,7 +262,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     let reply = |host: &mut Host, bytes: &[u8]| {
         host.on_message(PEER, bytes, now);
         let mut last = Vec::new();
-        while let Some(t) = host.poll_transmit() {
+        while let Some(t) = host.next_transmit() {
             last = commands(&t.datagram);
         }
         last
@@ -270,7 +270,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
 
     let mut open = host_of(host_config(device));
     open.on_message(PEER, &invite, now);
-    while open.poll_transmit().is_some() {}
+    while open.next_transmit().is_some() {}
     assert_eq!(reply(&mut open, &invite), [Command::Accepted(device)]);
     let auth = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
     assert_eq!(reply(&mut open, &auth), [Command::Accepted(device)]);
@@ -279,7 +279,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     config = config.admission(Admission::Confirm);
     let mut confirming = host_of(config);
     confirming.on_message(PEER, &invite, now);
-    while confirming.poll_transmit().is_some() {}
+    while confirming.next_transmit().is_some() {}
     assert_eq!(reply(&mut confirming, &invite), [Command::Pending(device)]);
 }
 

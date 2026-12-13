@@ -10,7 +10,7 @@ use crate::{
     AuthDelay, AuthThrottle, Client, Command, CommandTimeout, Commands, Credentials,
     EndpointIdentity, Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleStop,
     LivenessTimeout, Nonce, NonceError, PendingTimeout, PingInterval, ReorderWait, RepeatInterval,
-    Requests, Retransmit, SessionConfig, Transmit,
+    RetransmitBuffer, RetransmitRequestLimit, SessionConfig, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -31,20 +31,22 @@ pub(crate) fn session_config_with(
 ) -> SessionConfig {
     let ms = Duration::from_millis;
     SessionConfig::new(
-        Some(Fec::new(NonZeroU8::new(2).unwrap())),
-        Some(Retransmit::new(NonZeroUsize::new(256).unwrap())),
-        Some(Requests::new(NonZeroU8::new(5).unwrap())),
-        IdleInterval::new(Duration::from_millis(10)).unwrap(),
-        ReorderWait::new(ms(10)).unwrap(),
         PingInterval::new(ms(2_000)).unwrap(),
         LivenessTimeout::new(ms(6_000)).unwrap(),
-        RepeatInterval::new(ms(500)).unwrap(),
         CommandTimeout::new(ms(5_000)).unwrap(),
         PendingTimeout::new(ms(60_000)).unwrap(),
         IdleStop::new(ms(idle_stop_ms)).unwrap(),
         NonZeroU16::new(reorder_window).unwrap(),
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
+    .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
+    .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
+    .requests(Some(RetransmitRequestLimit::new(
+        NonZeroU8::new(5).unwrap(),
+    )))
+    .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
+    .reorder_wait(ReorderWait::new(ms(10)).unwrap())
+    .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
 }
 
 /// The events a test endpoint holds for its application.
@@ -182,11 +184,11 @@ impl Sim {
     pub(crate) fn flush(&mut self) {
         loop {
             let mut moved = false;
-            while let Some(t) = self.client.poll_transmit() {
+            while let Some(t) = self.client.next_transmit() {
                 moved = true;
                 self.cross(Direction::ClientToHost, t);
             }
-            while let Some(t) = self.host.poll_transmit() {
+            while let Some(t) = self.host.next_transmit() {
                 moved = true;
                 self.cross(Direction::HostToClient, t);
             }
@@ -194,10 +196,10 @@ impl Sim {
                 break;
             }
         }
-        while let Some(e) = self.client.poll_event() {
+        while let Some(e) = self.client.next_event() {
             self.client_events.push(e);
         }
-        while let Some(e) = self.host.poll_event() {
+        while let Some(e) = self.host.next_event() {
             self.host_events.push(e);
         }
     }
