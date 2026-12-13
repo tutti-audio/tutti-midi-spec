@@ -1,4 +1,4 @@
-//! File Reference (CA-018) and its Bank Index Offset extension (CA-028): Universal Non-Real Time
+//! File Reference (CA-018, section "File Reference Message") and its Bank Index Offset extension (CA-028, section "Extension Data"): Universal Non-Real Time
 //! System Exclusive sub-ID#1 `0B`, which tells a computer-based device to load a sound file from
 //! a URL and how to map its sounds into MIDI Program and Bank space, and to close it.
 //!
@@ -55,6 +55,8 @@ pub const MAX_INSTRUMENT_MAPS: usize =
 pub const MAX_SELECT_BYTES: usize = items_fitting(REFERENCE_HEADER, 1);
 
 /// The kind of file a reference opens (CA-018, `<type>`).
+///
+/// Specification: CA-018, section "OPEN FILE", the `<type>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     /// `"DLS "`: DLS format files, at least DLS Level 1.
@@ -67,6 +69,8 @@ pub enum Format {
 
 /// The four ASCII bytes of a file type: a [`Format`] in upper or lower case, which
 /// the specification lists as the same type ("case insensitive").
+///
+/// Specification: CA-018, section "OPEN FILE", the `<type>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileType {
     /// The file format.
@@ -106,6 +110,8 @@ impl FileType {
 }
 
 /// Why a URL is refused.
+///
+/// Specification: CA-018, section "OPEN FILE", the `<url>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum UrlError {
@@ -118,6 +124,8 @@ pub enum UrlError {
 }
 
 /// A URL-style file name: 7-bit ASCII, NUL terminated on the wire; the NUL is not part of it.
+///
+/// Specification: CA-018, section "OPEN FILE", the `<url>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Url(InlineList<u8, MAX_URL_BYTES>);
 
@@ -148,6 +156,8 @@ impl Url {
 }
 
 /// The file Open File names: its type and where it is.
+///
+/// Specification: CA-018, section "OPEN FILE".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OpenFile {
     /// `<type>`.
@@ -157,6 +167,8 @@ pub struct OpenFile {
 }
 
 /// The flags of an [`InstrumentSelectMap`].
+///
+/// Specification: CA-018, section "SELECT CONTENTS", the `<flags>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct MapFlags {
     /// Bit 0: the instrument in the file is a drum instrument (the DLS `ulBank` bit 31).
@@ -167,6 +179,8 @@ pub struct MapFlags {
 
 /// One instrument map of a DLS or SoundFont selection: where the instrument in the file is, and
 /// the bank and program that select it.
+///
+/// Specification: CA-018, section "SELECT CONTENTS", "Each instrument select map contains".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstrumentSelectMap {
     /// `<dst-bank>`: the Bank Select a MIDI Channel uses (`00 00` is the default).
@@ -184,6 +198,8 @@ pub struct InstrumentSelectMap {
 }
 
 /// The CA-028 extension that maps a whole DLS file into MIDI space at an offset.
+///
+/// Specification: CA-028, section "EXTENSION DATA" (extension 00-01, the MIDI bank index offset).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BankOffset {
     /// `<dst-bank>`: the bank every bank index of the file is incremented by.
@@ -193,6 +209,8 @@ pub struct BankOffset {
 }
 
 /// A DLS or SoundFont selection: the maps, or the whole file at a bank offset.
+///
+/// Specification: CA-018, section "SELECT CONTENTS", select data for a DLS or SoundFont file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstrumentSelection {
     maps: InlineList<InstrumentSelectMap, MAX_INSTRUMENT_MAPS>,
@@ -249,6 +267,8 @@ impl InstrumentSelection {
 }
 
 /// A WAV selection: the sound of a Wave file as one instrument.
+///
+/// Specification: CA-018, section "SELECT CONTENTS", select data for a WAV file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WavSelection {
     /// `<dst-bank>`.
@@ -269,6 +289,8 @@ pub struct WavSelection {
 }
 
 /// The select data of a file, typed by its format.
+///
+/// Specification: CA-018, section "SELECT CONTENTS".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[allow(clippy::large_enum_variant)] // Held inline so a read allocates nothing, like `Universal`.
 pub enum Selection {
@@ -280,6 +302,8 @@ pub enum Selection {
 
 /// The select data of a Select Contents message, as sent: typed once the file's format is known
 /// ([`selection`](Self::selection)).
+///
+/// Specification: CA-018, section "SELECT CONTENTS", `<select data>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SelectData(InlineList<U7, MAX_SELECT_BYTES>);
 
@@ -312,6 +336,8 @@ impl SelectData {
 }
 
 /// A File Reference message (CA-018).
+///
+/// Specification: CA-018, section "File Reference Message" (CA-018 sub-ID#2 `01` to `04`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// `01`: Open File: names a file so it can be loaded; it does not make it play.

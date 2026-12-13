@@ -10,6 +10,8 @@ use super::{KeyChanges, KeyTable, Name};
 
 /// The twelve offsets of a Scale/Octave Tuning message or dump, C to B, as they appear in the message (CA-021: a single octave calibrated in small fractions of an equal-tempered half-step):
 /// `Offsets<U7>` is the 1-byte form and `Offsets<U14>` the 2-byte form.
+///
+/// Specification: CA-021, section "SCALE/OCTAVE TUNING 1-BYTE FORM".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Offsets<T>(pub [T; 12]);
@@ -61,6 +63,8 @@ impl Offsets<U14> {
 ///
 /// let _ = NonRealTime::NoteChange;
 /// ```
+///
+/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME) (BANK)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SingleNoteTuningChangeBank {
     /// The bank.
@@ -73,6 +77,8 @@ pub struct SingleNoteTuningChangeBank {
 
 /// Scale/Octave Tuning (`08 08` and `08 09`, both classes): offsets for the channels `channels`
 /// names, in the width `T` of the row.
+///
+/// Specification: CA-021, section "SCALE/OCTAVE TUNING 1-BYTE FORM".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScaleOctave<T> {
     /// The channels it is for.

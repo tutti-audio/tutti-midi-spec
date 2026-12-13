@@ -1,4 +1,4 @@
-//! The Mobile Phone Control message (RP-046): Universal Real Time System Exclusive sub-ID#1
+//! The Mobile Phone Control message (RP-046 section 2, "Technical Definitions"): Universal Real Time System Exclusive sub-ID#1
 //! `0C`, sub-ID#2 `00`, one command to one non-musical output of a phone-oriented player: a
 //! vibrator, an LED, a display or a keypad.
 //!
@@ -62,6 +62,8 @@ pub enum DeviceClass {
 }
 
 /// The destination class of a command: a standard class or a manufacturer's.
+///
+/// Specification: RP-046 section 2.2, "DeviceClassID Definitions" (`<deviceClassID>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeviceClassId {
     /// A standard class, or a reserved code kept as read.
@@ -90,6 +92,8 @@ pub struct FollowRange {
 }
 
 /// An RGB colour, 7 bits a channel (black `00 00 00`, white `7F 7F 7F`).
+///
+/// Specification: RP-046 section 2.4, "Set Color RGB".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rgb {
     /// Red.
@@ -102,6 +106,8 @@ pub struct Rgb {
 
 /// The `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command, at most
 /// [`MAX_FOLLOW_RANGES`].
+///
+/// Specification: RP-046 section 2.4, "Follow MIDI Channels".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FollowRanges(InlineList<FollowRange, MAX_FOLLOW_RANGES>);
 
@@ -125,6 +131,8 @@ impl FollowRanges {
 }
 
 /// The bytes of a manufacturer-specific or reserved command, at most [`MAX_DATA_BYTES`].
+///
+/// Specification: RP-046 section 2.4, `<dataBytes>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DataBytes(InlineList<U7, MAX_DATA_BYTES>);
 
@@ -176,6 +184,8 @@ pub enum Command {
 }
 
 /// A Mobile Phone Control message: one command to one device or all of a class.
+///
+/// Specification: RP-046 section 2.1, "Message Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     /// `deviceClassID`: the class addressed.

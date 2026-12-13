@@ -31,6 +31,8 @@ pub const MAX_MIP_CHANNELS: usize = 16;
 pub struct MipValue(u8);
 
 /// One `cc vv` pair: a Channel and the cumulative polyphony up to and including it.
+///
+/// Specification: SP-MIDI 1.0b section 2.1, "MIP Message Syntax" (`cc vv`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChannelMip {
     /// `cc`: the Channel.

@@ -17,6 +17,8 @@ use crate::bits::Bits;
 /// seconds, and [`rate`](Self::rate) is its rate as the two-bit MTC code it
 /// travels as. An MMC [`StandardTimeCode`](crate::machine_control::StandardTimeCode) is a different thing: the five-byte field of
 /// RP-013, a label and its tail.
+///
+/// Specification: RP-004, section "Full Message", `hr mn sc fr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -29,6 +31,8 @@ pub struct TimeCode {
 }
 
 /// The four labels of a position, each by name so none is written in another's place.
+///
+/// Specification: RP-004, section "Full Message", `hr mn sc fr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Labels {
     /// Hours, `0` to `23`.

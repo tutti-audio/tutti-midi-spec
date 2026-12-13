@@ -35,6 +35,8 @@ pub const MAX_SEGMENTED: usize = MAX_SEGMENTS * SEGMENT_BYTES;
 /// }
 /// assert_eq!(ids, [0x42, 0x01, 0x00]);
 /// ```
+///
+/// Specification: RP-013 section "Segmentation" (p.5).
 #[derive(Clone, Debug)]
 pub struct Segments<'a> {
     rest: &'a [U7],
@@ -124,6 +126,8 @@ pub enum SegmentError {
 
 /// A string of `T` held as its bytes: the whole of a reassembled message,
 /// validated, longer than one message holds. [`iter`](Self::iter) cannot fail.
+///
+/// Specification: RP-013 section "Segmentation" (p.5).
 pub struct Text<'a, T> {
     bytes: &'a [U7],
     item: PhantomData<fn() -> T>,

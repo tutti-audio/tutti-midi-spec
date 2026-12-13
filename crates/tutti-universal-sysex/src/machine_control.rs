@@ -1,4 +1,4 @@
-//! MIDI Machine Control (RP-013): Universal Real Time System Exclusive
+//! MIDI Machine Control (RP-013, section "Universal System Exclusive Format", p.2): Universal Real Time System Exclusive
 //! sub-ID#1 `06`, the commands a controller sends, and `07`, the responses a
 //! device sends back.
 //!
@@ -100,6 +100,8 @@ pub(crate) use read::{commands, fields, truncated_segment};
 pub const MAX_DATA: usize = 48;
 
 /// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
+///
+/// Specification: RP-013 p.2, the length of the MMC System Exclusive data field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BytesError {
@@ -116,6 +118,8 @@ pub enum BytesError {
 }
 
 /// Up to [`MAX_DATA`] data bytes, each a [`U7`].
+///
+/// Specification: RP-013 p.2, the length of the MMC System Exclusive data field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Bytes {
     buf: [U7; MAX_DATA],
@@ -203,6 +207,8 @@ mod sealed {
 
 /// A type that a [`Sequence`] can hold. You cannot implement this trait; it is implemented for
 /// [`Command`], [`InformationField`], [`InformationFieldName`] and [`Recipient`].
+///
+/// Specification: RP-013 section "Command Message Syntax" and "Response Message Syntax".
 pub trait Item: sealed::Sealed {}
 
 impl sealed::Sealed for Command {
@@ -257,6 +263,8 @@ impl Item for Recipient {}
 /// let list = Sequence::<Command>::stop();
 /// assert_eq!(list.iter().collect::<Vec<_>>(), [Command::Stop]);
 /// ```
+///
+/// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response Message Syntax" (`<response string>`).
 pub struct Sequence<T> {
     bytes: Bytes,
     item: PhantomData<fn() -> T>,
@@ -353,6 +361,8 @@ impl<'a, T: Item> IntoIterator for &'a Sequence<T> {
 }
 
 /// The items of a [`Sequence`].
+///
+/// Specification: RP-013 section "Command Message Syntax" and "Response Message Syntax".
 pub struct Items<'a, T> {
     rest: &'a [u8],
     item: PhantomData<fn() -> T>,
@@ -452,6 +462,8 @@ impl Sequence<InformationField> {
 /// The payload of one Machine Control message: `7F`, a device ID, the
 /// sub-ID and up to [`MAX_DATA`] data bytes, held inline so that building
 /// and sending one allocates nothing.
+///
+/// Specification: RP-013 section "Universal System Exclusive Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
     buf: [u8; 3 + MAX_DATA],

@@ -1,4 +1,4 @@
-//! Downloadable Sounds control: Universal Non-Real Time System Exclusive sub-ID#1 `0A`, the four
+//! Downloadable Sounds control (no section of this repository's specifications; see the table cited below): Universal Non-Real Time System Exclusive sub-ID#1 `0A`, the four
 //! messages that switch a device's DLS engine and its DLS voice allocation (MIDI.org, MIDI 1.0
 //! Universal System Exclusive Messages, Non-Real Time table: `0A 01` Turn DLS On, `02` Turn DLS
 //! Off, `03` Turn DLS Voice Allocation Off, `04` Turn DLS Voice Allocation On).
@@ -19,6 +19,8 @@ use tutti_midi1::U7;
 use winnow::Parser;
 
 /// A DLS control message (Universal Non-Real Time `0A`).
+///
+/// Specification: MIDI.org, MIDI 1.0 Universal System Exclusive Messages, Non-Real Time sub-ID#1 `0A` (a table this specification set does not include).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Message {
     /// `0A 01`: Turn DLS On.

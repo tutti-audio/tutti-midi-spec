@@ -1,4 +1,4 @@
-//! Global Parameter Control (CA-024): Universal Real Time System Exclusive sub-ID#1 `04`
+//! Global Parameter Control (CA-024, section "Global Parameter Control"): Universal Real Time System Exclusive sub-ID#1 `04`
 //! (Device Control), sub-ID#2 `05`, the editing of a parameter of a device that belongs to no
 //! Channel, such as an effect's, found by a path through the device's objects.
 //!
@@ -41,21 +41,29 @@ const HEADER: usize = 5;
 pub const MAX_PARAMETERS: usize = items_fitting(HEADER, 2);
 
 /// The byte width of a parameter id, `pw`: `1` to `4`.
+///
+/// Specification: CA-024, section "Global Parameter Control", field `pw` "Parameter ID Width".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 4))]
 pub struct ParameterIdWidth(u8);
 
 /// The byte width of a parameter value, `vw`: `1` to `4`.
+///
+/// Specification: CA-024, section "Global Parameter Control", field `vw` "Value Width".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 4))]
 pub struct ValueWidth(u8);
 
 /// One slot path entry `sh sl`: a 14-bit slot number, its MSB first.
+///
+/// Specification: CA-024, section "Global Parameter Control", fields `sh sl` "Slot Number MSB" and "Slot Number LSB".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotNumber(pub U14);
 
 /// The slot path to the object that holds the parameters: the entries from the top of the
 /// device's hierarchy down, none for top-level parameters.
+///
+/// Specification: CA-024, section "Global Parameter Control", field `sw` "Slot Path Length" and the slot path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotPath(InlineList<SlotNumber, MAX_SLOT_PATH>);
 
@@ -96,6 +104,8 @@ impl SlotPath {
 }
 
 /// One parameter and its value.
+///
+/// Specification: CA-024, section "Global Parameter Control", fields `pp vv` "Parameter ID" and "Parameter Value".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Parameter {
     /// `pp`: the parameter id, `pw` bytes.
@@ -105,6 +115,8 @@ pub struct Parameter {
 }
 
 /// Why a pair cannot join a [`Message`].
+///
+/// Specification: CA-024, section "Global Parameter Control" (a pair that does not fit is the pair alone ignored).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -120,6 +132,8 @@ pub enum Error {
 }
 
 /// A Global Parameter Control message (CA-024).
+///
+/// Specification: CA-024, section "Global Parameter Control", sub-ID#2 `05` of Device Control (M1 Table VIIa).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     /// The slot path of the object edited.

@@ -182,6 +182,8 @@ impl TimeSignature {
 }
 
 /// A Notation Information message.
+///
+/// Specification: M1 pp.54 to 56 and Table VIIa (T-9), sub-ID#1 `03` "Notation Information".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// Bar Number (`03 01 aa aa`, M1 p.54): the next MIDI clock is the first of a bar.

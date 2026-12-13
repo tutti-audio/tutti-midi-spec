@@ -33,6 +33,8 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
 
 /// The payload of one Universal message: the bytes between `F0` and `F7`, held
 /// inline.
+///
+/// Specification: M1 p.34, the bytes between `F0` and `F7`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
     buf: [U7; MAX_PAYLOAD],

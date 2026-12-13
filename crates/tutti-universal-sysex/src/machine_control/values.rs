@@ -283,6 +283,8 @@ impl StandardTimeCode {
 
 /// A time code that carries subframes (type `{ff}`): what a locate target and
 /// a general purpose register hold.
+///
+/// Specification: RP-013 section "Standard Time Code" (p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Position {
     /// The labels.
@@ -315,6 +317,8 @@ impl Position {
 }
 
 /// A time code whose last byte is status, not subframes.
+///
+/// Specification: RP-013 section "Standard Time Code" (p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the time code carries status, not subframes")]
 pub struct PositionError(pub StandardTimeCode);
@@ -723,6 +727,8 @@ impl InformationFieldName {
 pub struct Slot(u8);
 
 /// One slot or all of them: `7F` selects every procedure, event or group.
+///
+/// Specification: RP-013 pp.34 to 38 (PROCEDURE, EVENT and GROUP names).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Selection {
     /// The one named.
@@ -734,6 +740,8 @@ pub enum Selection {
 /// Up to 46 data bytes of a message that is not parsed further: a segment of
 /// a longer message, an error's offending command (possibly cut short) or a
 /// failure's text.
+///
+/// Specification: RP-013 section "Segmentation" (p.5) and information field `43` COMMAND ERROR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Fragment(Bytes);
 
@@ -786,6 +794,8 @@ pub const SEGMENT_BYTES: usize = 45;
 /// The string bytes of one [`Segment`](super::Segment): at most
 /// [`SEGMENT_BYTES`] data bytes, each below 128, so a segment always fits
 /// one message.
+///
+/// Specification: RP-013 section "Segmentation" (p.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SegmentBytes(Bytes);
 

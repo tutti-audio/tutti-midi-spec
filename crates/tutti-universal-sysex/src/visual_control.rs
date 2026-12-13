@@ -85,6 +85,8 @@ impl Assignment {
 }
 
 /// A receive Channel setting: a Channel or off (`10`).
+///
+/// Specification: RP-050 sections 2.3.6 and 2.3.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Receive {
     /// `00` to `0F`: Channels 1 to 16.
@@ -95,6 +97,8 @@ pub enum Receive {
 
 /// An Effect Control number, `1` to `3`: Effect Control 1, 2 and 3 are CC `47`, `49` and `4A` by
 /// default.
+///
+/// Specification: RP-050 section 2.3.2.1, "Parameter Address Map".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 3))]
 pub struct EffectControlNumber(u8);
@@ -179,6 +183,8 @@ pub enum Parameter {
 }
 
 /// The address of a parameter: three data bytes, `10 xx yy`.
+///
+/// Specification: RP-050 section 2.3.2.1, "Parameter Address Map".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Address(pub [U7; 3]);
 
@@ -235,6 +241,8 @@ impl Parameter {
 }
 
 /// A MIDI Visual Control Data Set message: settings at consecutive addresses.
+///
+/// Specification: RP-050 sections 2.3.2 "MIDI Visual Control Data Set" and 2.3.3 "Set Parameter Message".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     settings: InlineList<Parameter, MAX_SETTINGS>,

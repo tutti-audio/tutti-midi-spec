@@ -1,4 +1,4 @@
-//! Controller Destination Setting (CA-022): Universal Real Time System Exclusive sub-ID#1 `09`,
+//! Controller Destination Setting (CA-022, section "Controller Destination Setting"): Universal Real Time System Exclusive sub-ID#1 `09`,
 //! which routes Channel Pressure, Polyphonic Key Pressure or a Control Change on one Channel to
 //! sound parameters, each with a range.
 //!
@@ -32,6 +32,8 @@ use winnow::Parser;
 pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 
 /// A controlled parameter (CA-022, `pp`).
+///
+/// Specification: CA-022, section "Controller Destination Setting", field `pp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ControlledParameter {
     /// `00`: Pitch Control.
@@ -55,6 +57,8 @@ pub enum ControlledParameter {
 }
 
 /// The Control Change number of a Control Change source: `01` to `1F` or `40` to `5F`.
+///
+/// Specification: CA-022, section "Controller Destination Setting", the "controller number" field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "a Controller Destination control number (01 to 1F, 40 to 5F)",
@@ -63,6 +67,8 @@ pub enum ControlledParameter {
 pub struct ControllerNumber(u8);
 
 /// What is routed (CA-022, sub-ID#2).
+///
+/// Specification: CA-022, section "Controller Destination Setting", sub-ID#2 "Control Source".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ControlSource {
     /// `01`: Channel Pressure (Aftertouch).
@@ -74,6 +80,8 @@ pub enum ControlSource {
 }
 
 /// One `pp rr` pair: a controlled parameter and the range of the response.
+///
+/// Specification: CA-022, section "Controller Destination Setting", field `pp rr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Destination {
     /// `pp`: the parameter, or the reserved value read.
@@ -83,6 +91,8 @@ pub struct Destination {
 }
 
 /// A Controller Destination Setting message (CA-022).
+///
+/// Specification: CA-022, section "Controller Destination Setting".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     /// The source routed.

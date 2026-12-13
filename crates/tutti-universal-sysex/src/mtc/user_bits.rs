@@ -1,4 +1,4 @@
-//! The MTC User Bits message (MIDI Time Code specification, "User Bits"): Universal Real Time
+//! The MTC User Bits message (RP-004, section "User Bits Message"): Universal Real Time
 //! System Exclusive `7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9`, the 32 user bits of a
 //! SMPTE time code and its two binary group flag bits.
 //!
@@ -20,6 +20,8 @@ use crate::bits::Bits;
 use crate::read::Res;
 
 /// The SMPTE user bits: the eight Binary Groups and the two Binary Group Flag Bits.
+///
+/// Specification: RP-004, section "User Bits Message".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UserBits {
     /// Binary Groups 1 to 8 (`u1` to `u8`), `aaaa` to `hhhh`, in that order.

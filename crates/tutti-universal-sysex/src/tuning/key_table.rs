@@ -8,6 +8,8 @@ use super::{FrequencyData, ListError};
 
 /// A tuning's frequency data for all 128 keys, in order from note 0 to
 /// note 127: what a Bulk Tuning Dump holds and what a tuning program stores.
+///
+/// Specification: MIDI Tuning Updated Specification, section "BULK TUNING DUMP" (the 128 frequency data words).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -94,6 +96,8 @@ impl KeyTable {
 /// A tuning's name: 16 ASCII characters. A data byte is 7-bit before it gets
 /// here, so every byte is ASCII; [`Display`](core::fmt::Display) writes them as text, padding
 /// included.
+///
+/// Specification: MIDI Tuning Updated Specification, section "BULK TUNING DUMP" (`<tuning name>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Name([U7; 16]);

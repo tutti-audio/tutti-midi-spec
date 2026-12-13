@@ -29,6 +29,8 @@ use crate::universal::{NonRealTime, Universal};
 use crate::{Addressed, Recipient};
 
 /// Something the caller must do after calling an [`Inquiry`] method.
+///
+/// Specification: M1 p.40, "Device Inquiry"; the state machine is this crate's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Send this packet to the device: the whole Identity Request, one SysEx7
@@ -49,6 +51,8 @@ enum Phase {
 }
 
 /// The initiator of one Identity Request on one MIDI 1.0 port.
+///
+/// Specification: M1 p.40, "Device Inquiry"; the state machine is this crate's.
 #[derive(Clone, Debug)]
 pub struct Inquiry {
     /// The Identity Request to every device, one SysEx7 packet on the port's Group.

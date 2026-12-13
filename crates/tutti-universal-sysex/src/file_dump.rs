@@ -59,6 +59,8 @@ pub const PACKET_MAX_BYTES: usize = 112;
 
 /// The kind of file, four 7-bit ASCII bytes (`<type>`): a general description of it, of which
 /// the specification recommends the associated constants.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), the `<type>` table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Type([U7; 4]);
 
@@ -99,6 +101,8 @@ impl Type {
 }
 
 /// Why a file name is refused.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), the `<NAME>` field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum NameError {
@@ -152,6 +156,8 @@ impl Name {
 
 /// A File Dump Header (`07 01`): the file about to be sent, from `source` to the message's
 /// destination, the receiver.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), "HEADER".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Header {
     /// The device id of the sender, `ss`.
@@ -168,6 +174,8 @@ pub struct Header {
 
 /// A File Dump Request (`07 03`): `source` asks the message's destination, which becomes the
 /// sender, for a file.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), "REQUEST".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Request {
     /// The device id of the requester, `ss`, who becomes the receiver.
@@ -179,6 +187,8 @@ pub struct Request {
 }
 
 /// Why the bytes of a file are not a data packet.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), "DATA PACKET".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataPacketError {
@@ -191,6 +201,8 @@ pub enum DataPacketError {
 }
 
 /// A File Dump Data Packet (`07 02`): a run of the file's bytes and the packet's number.
+///
+/// Specification: M1 section "FILE DUMP" (pp.40 to 43), "DATA PACKET".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DataPacket {
     number: U7,
@@ -227,6 +239,8 @@ impl DataPacket {
 }
 
 /// A File Dump message (Non-Real Time `07`).
+///
+/// Specification: M1 section "FILE DUMP", pp.40 to 43 and Table VIIa (T-8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// `01`: the file about to be sent.

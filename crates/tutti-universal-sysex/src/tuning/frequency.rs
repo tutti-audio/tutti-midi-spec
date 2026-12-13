@@ -13,6 +13,8 @@ pub(super) const FRACTION_STEPS: u32 = U14::MAX.get() as u32 + 1;
 /// `new` refuses a raw with a bit above the 21st; the raw is `semitone << 14 |
 /// fraction`. [`NO_CHANGE`](Self::NO_CHANGE) (`7F 7F 7F`, the raw `0x1F_FFFF`)
 /// is a value like any other; [`pitch`](Self::pitch) is `None` for it.
+///
+/// Specification: MIDI Tuning Updated Specification, section "Frequency Data Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(

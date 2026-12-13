@@ -12,6 +12,8 @@ pub use rate::{Rate, RateError};
 pub use time_code::{Labels, TimeCode};
 
 /// A message of MIDI Time Code's Real Time group (`7F`, sub-ID#1 `01`).
+///
+/// Specification: M1 p.53 and Table VIIa (T-9), sub-ID#1 `01`; RP-004 sections "Full Message" and "User Bits Message".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// The Full Message (`01 01`, M1 p.53 and T-9): a whole SMPTE position in one message.

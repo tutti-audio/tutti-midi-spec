@@ -1,4 +1,4 @@
-//! Key-Based Instrument Control (CA-023): Universal Real Time System Exclusive sub-ID#1 `0A`,
+//! Key-Based Instrument Control (CA-023, section "Key-Based Instrument Control"): Universal Real Time System Exclusive sub-ID#1 `0A`,
 //! sub-ID#2 `01`, the performance controllers of a Channel for one key of it, as a drum set or a
 //! sound-effects set has.
 //!
@@ -29,6 +29,8 @@ pub const MAX_CONTROLS: usize = items_fitting(4, 2);
 /// Select MSB and LSB (`00`, `20`), Data Entry MSB and LSB (`06`, `26`), RPN and NRPN (`60` to
 /// `65`) and the Mode Change messages `7A` to `7F`; `78` and `79` are redefined as Fine Tuning
 /// and Coarse Tuning.
+///
+/// Specification: CA-023, section "Key-Based Instrument Control", `[nn,vv]` "Controller Number and Value".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "a Key-Based Instrument Control controller (not 00, 06, 20, 26, 60 to 65, 7A to 7F)",
@@ -53,6 +55,8 @@ impl ControllerNumber {
 }
 
 /// One `nn vv` pair: a controller and its value.
+///
+/// Specification: CA-023, section "Key-Based Instrument Control", `[nn,vv]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Control {
     /// `nn`: the controller.
@@ -62,6 +66,8 @@ pub struct Control {
 }
 
 /// A Key-Based Instrument Control message (CA-023): the controllers of one key of one Channel.
+///
+/// Specification: CA-023, section "Key-Based Instrument Control".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     /// `0n`: the Channel.

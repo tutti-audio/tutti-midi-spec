@@ -115,6 +115,8 @@ use tutti_midi1::sysex::ManufacturerId;
 
 /// A Universal message that does not need to be handled at a particular time (first byte `0x7E`):
 /// one variant for each kind of message, such as sample dumps, tuning or the Identity Request.
+///
+/// Specification: M1 p.34 and Table VIIa (T-8).
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
@@ -143,6 +145,8 @@ pub enum NonRealTime {
 
 /// A Universal message that should be handled as soon as it arrives (first byte `0x7F`): one
 /// variant for each kind of message.
+///
+/// Specification: M1 p.34 and Table VIIa (T-9).
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
@@ -204,6 +208,8 @@ pub enum Universal {
 ///     message: Universal::MachineControlResponse(Sequence::<InformationField>::new()),
 /// };
 /// ```
+///
+/// Specification: M1 p.34 and Table VIIa, the header `F0 <ID number> <device ID>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Addressed {
     /// The recipient in the header.
@@ -213,6 +219,8 @@ pub struct Addressed {
 }
 
 /// A checksum a message carries, by the rule its kind has.
+///
+/// Specification: M1 p.37, "Checksum"; MSC 1.1.1 section 6.5; RP-050 section 2.3.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Checksum {
     /// The XOR of the bytes after `F0` up to the checksum, masked to seven bits: a tuning
@@ -227,6 +235,8 @@ pub enum Checksum {
 }
 
 /// A message that failed its checksum.
+///
+/// Specification: M1 p.37, "Checksum"; MSC 1.1.1 section 6.5; RP-050 section 2.3.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BadChecksum {
     /// The recipient in the header.
@@ -264,6 +274,8 @@ pub enum MalformedError {
 ///
 /// [`TryFrom<Read>`](Addressed) gives it for every read that is not
 /// [`Read::Universal`].
+///
+/// Specification: M1 p.34: a receiver ignores an ID it does not recognise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -330,6 +342,8 @@ impl TryFrom<Read> for Addressed {
 
 /// The result of [`read()`](fn@read) for one System Exclusive message: a Universal message, or a
 /// reason it could not be returned as one.
+///
+/// Specification: M1 p.34 and Table VIIa (T-8, T-9).
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

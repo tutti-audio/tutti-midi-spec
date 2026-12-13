@@ -738,6 +738,8 @@ pub struct Message {
 }
 
 /// Why a [`Message`] is refused.
+///
+/// Specification: MSC 1.1.1 section 2.1, note 2 (the length of a message).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

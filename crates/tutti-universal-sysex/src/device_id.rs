@@ -20,6 +20,8 @@ impl DeviceId {
 }
 
 /// Who a message is for: all devices, or one device.
+///
+/// Specification: M1 p.40, the "all call" device ID `7F`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Recipient {
     /// The all-call, `7F` (M1 p.40).

@@ -8,6 +8,8 @@ use crate::inline_list::InlineList;
 
 /// One change of a Single Note Tuning Change: a key and its new word
 /// (`kk xx yy zz`).
+///
+/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME)" (`kk xx yy zz`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct KeyChange {
@@ -22,6 +24,8 @@ pub const MAX_KEY_CHANGES: usize = 127;
 
 /// The changes of one Single Note Tuning Change, in message order (the count is the byte `ll`, at most 127). It has a
 /// fixed size, so reading one does not allocate.
+///
+/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(

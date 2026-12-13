@@ -63,6 +63,8 @@ impl From<Rate> for SmpteFrameRate {
 
 /// A [`SmpteFrameRate`] MTC has no two-bit code for: every rate but 24, 25,
 /// 29.97 drop-frame and 30 fps.
+///
+/// Specification: RP-004, section "Full Message", `yy` "Time Code Type".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("MTC has no rate code for {0:?}")]
 pub struct RateError(pub SmpteFrameRate);

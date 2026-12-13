@@ -86,12 +86,16 @@ pub struct Period(u32);
 pub struct WordNumber(u32);
 
 /// A word number or a count of words, 35 bits: up to 32 GB (CA-019, `hh hh hh hh hh`).
+///
+/// Specification: CA-019, section "EXTENDED DUMP HEADER (Sub Command 05)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "a 35-bit word count", valid = |raw| raw <= 0x7_FFFF_FFFF))]
 pub struct ExtendedWordNumber(u64);
 
 /// The audio channels of an extended dump, `1` to `127` (CA-019: `ll = 0` "should be
 /// considered an error condition").
+///
+/// Specification: CA-019, section "EXTENDED DUMP HEADER (Sub Command 05)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 127))]
 pub struct Channels(u8);
@@ -157,6 +161,8 @@ pub enum LoopType {
 
 /// The loop type of the extended messages (CA-019): playback direction, loop direction and
 /// whether a release plays on after the loop.
+///
+/// Specification: CA-019, section "EXTENDED LOOP POINT Transmission (Sub Command 06)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ExtendedLoopType {
     /// `00`: forward playback with a unidirectional loop.
@@ -280,6 +286,8 @@ impl DataPacket {
 }
 
 /// Why a word cannot be set in a [`DataPacket`].
+///
+/// Specification: M1 p.39, "Data Packet" words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum WordError {
@@ -328,6 +336,8 @@ pub struct LoopPointsRequest {
 
 /// A fixed-point sample rate (CA-019): 28 bits of hertz and 28 bits of the fraction of a hertz,
 /// as `ff ff ff ff` and `gg gg gg gg` (each LSB first).
+///
+/// Specification: CA-019, section "EXTENDED DUMP HEADER (Sub Command 05)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rate {
     /// The whole hertz.
@@ -337,6 +347,8 @@ pub struct Rate {
 }
 
 /// The Extended Dump Header (`05 05`, CA-019).
+///
+/// Specification: CA-019, section "EXTENDED DUMP HEADER (Sub Command 05)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ExtendedHeader {
     /// The sample number.
@@ -359,6 +371,8 @@ pub struct ExtendedHeader {
 
 /// The Extended Loop Point Transmission (`05 06`, CA-019): [`LoopPointTransmission`] with the
 /// extended loop type and 35-bit addresses.
+///
+/// Specification: CA-019, section "EXTENDED LOOP POINT Transmission (Sub Command 06)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ExtendedLoopPointTransmission {
     /// The sample number.
@@ -374,6 +388,8 @@ pub struct ExtendedLoopPointTransmission {
 }
 
 /// Up to [`TEXT_BYTES`] data bytes: a sample name or its language tag (CA-019).
+///
+/// Specification: CA-019, section "SAMPLE NAME TRANSMISSION (Sub Command 03)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Text(InlineList<U7, TEXT_BYTES>);
 
@@ -403,6 +419,8 @@ impl Text {
 
 /// The Sample Name Transmission (`05 03`, CA-019): `ss ss tt <TAG> nn <NAME>`. With the
 /// default language tag, empty (`tt = 00`), the name is standard ASCII.
+///
+/// Specification: CA-019, section "SAMPLE NAME TRANSMISSION (Sub Command 03)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Name {
     /// The sample number.
@@ -414,6 +432,8 @@ pub struct Name {
 }
 
 /// A Sample Dump Standard message or a Sample Dump Extension (Non-Real Time).
+///
+/// Specification: M1 section "SAMPLE DUMP STANDARD", pp.35 to 39, and CA-019 for the Sample Dump Extensions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Message {

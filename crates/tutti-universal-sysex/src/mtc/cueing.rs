@@ -47,6 +47,8 @@ pub const MAX_ADDITIONAL_INFORMATION_NIBBLES: usize = 128;
 
 /// The additional information of an event: a nibblized stream, least significant nibble
 /// first.
+///
+/// Specification: RP-004, section "MIDI Cueing Set-Up Messages", `<add. info.>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AdditionalInformation(InlineList<U4, MAX_ADDITIONAL_INFORMATION_NIBBLES>);
 
@@ -100,6 +102,8 @@ impl AdditionalInformation {
 
 /// The Set-Up types `00 sl` of the Special event (the event number `sl 00`), which affect a
 /// unit globally.
+///
+/// Specification: RP-004, section "Description Of MTC Cueing Set-Up Types", type `00` Special.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Special {
     /// `00 00`: Time Code Offset, the unit's relative offset from the master time code.
@@ -123,6 +127,8 @@ pub enum Special {
 }
 
 /// The time of a Set-Up message: `hr mn sc fr ff`.
+///
+/// Specification: RP-004, section "MIDI Cueing Set-Up Messages", `hr mn sc fr ff`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetUpTime {
     /// The labels and the frame rate.
@@ -133,6 +139,8 @@ pub struct SetUpTime {
 
 /// An event a Set-Up or a Real Time cueing message states: its type, its number and its
 /// additional information. A number is 14 bits, `sl` the low seven.
+///
+/// Specification: RP-004, section "Description Of MTC Cueing Set-Up Types".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// `01` Punch In: enables record mode; the number is the track to record.
@@ -156,6 +164,8 @@ pub enum Event {
 }
 
 /// What a Non-Real Time Set-Up message asks (sub-ID#2 `00` to `0E`).
+///
+/// Specification: RP-004, `<sub-ID 2>` "Set-Up Type" in section "MIDI Cueing Set-Up Messages".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SetUpType {
     /// `00` Special: the event number is `sl 00`, the [`Special`] code.
@@ -175,6 +185,8 @@ pub enum SetUpType {
 }
 
 /// A Non-Real Time MTC Cueing Set-Up message (`04`): an action at a time.
+///
+/// Specification: RP-004, section "MIDI Cueing Set-Up Messages" (Non-Real Time `04`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetUp {
     /// The SMPTE/MIDI Time Code time at which the event is to occur.
@@ -184,6 +196,8 @@ pub struct SetUp {
 }
 
 /// A Real Time MTC Cueing message (`05`): an event "as soon as you receive this".
+///
+/// Specification: RP-004, section "Real Time MIDI Cueing Set-Up Messages" (Real Time `05`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// `00` Special, `04 00`: System Stop.

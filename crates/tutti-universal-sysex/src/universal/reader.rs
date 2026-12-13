@@ -49,6 +49,8 @@ const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// }
 /// assert_eq!(received, 1);
 /// ```
+///
+/// Specification: M1 p.34 (Universal System Exclusive) and p.40 (device ID); the reader over UMP packets is this crate's.
 #[derive(Debug)]
 pub struct Reader {
     group: MidiGroup,

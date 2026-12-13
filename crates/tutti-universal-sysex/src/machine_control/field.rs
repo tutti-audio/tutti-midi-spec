@@ -657,6 +657,8 @@ pub struct ErrorFlags {
 
 /// The command a COMMAND ERROR names: where in it the error lay, and as much of
 /// it as fits.
+///
+/// Specification: RP-013 section "Responses and Information Fields", information field `43` COMMAND ERROR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ErrorCommand {
     /// The offset of the offending byte in the command string, `7F` if unknown.

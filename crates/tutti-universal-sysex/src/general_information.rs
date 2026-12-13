@@ -21,6 +21,8 @@ pub const IDENTITY_REQUEST: [u8; 4] = [
 ];
 
 /// A General Information message.
+///
+/// Specification: M1 p.40 and Table VIIa (T-8), sub-ID#1 `06` "General Information".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// Identity Request (`06 01`, M1 p.40).
