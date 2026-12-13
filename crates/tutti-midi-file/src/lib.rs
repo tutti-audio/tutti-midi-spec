@@ -41,7 +41,7 @@
 //!   opening metas, so a track cloned out of a file carries none. The Sequence
 //!   Number, SMPTE Offset and copyright notice are those of the [`FirstTrack`]
 //!   of a format 0 or 1 file or of a format 2 [`Pattern`] and its [`Format`]
-//!   ([`crate::smf::Smf::copyright`], [`crate::smf::Smf::sequence_number`],
+//!   ([`crate::smf::Smf::copyright_notice`], [`crate::smf::Smf::sequence_number`],
 //!   [`crate::smf::Smf::smpte_offset`]). The writer puts them first at tick 0,
 //!   so a late or misplaced one is unwritable; a whole SysEx message is
 //!   [`SysEx::Complete`], whose `F7` the writer adds. [`crate::smf::Smf::new`]
@@ -150,7 +150,7 @@
 //! assert_eq!(read, file);
 //! let sequence = read.sequences().next().expect("a file has a sequence");
 //! assert_eq!(sequence.clock().seconds_at(Tick::new(8 * 480)), Seconds::new(6.0));
-//! let notes = read.tracks()[0].notes();
+//! let notes: Vec<_> = read.tracks()[0].notes().collect();
 //! assert_eq!((notes[0].start, notes[0].end), (Tick::new(0), Tick::new(1_440)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```

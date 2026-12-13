@@ -20,7 +20,7 @@ fn a_sequence_number_is_two_bytes_most_significant_first() {
 /// Spec: smf/sequence-number#1, smf/meta-events#10
 #[test]
 fn a_sequence_number_and_a_track_name_are_written_first_at_time_0() {
-    let track = FirstTrack::new(played().named("n")).numbered(9);
+    let track = FirstTrack::new(played().named("n")).sequence_number(9);
     assert_eq!(
         body(&lead(track)),
         [
@@ -44,9 +44,9 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
             copyright: None,
             undefined: None,
             patterns: vec![
-                Pattern::new(played()).numbered(7),
+                Pattern::new(played()).sequence_number(7),
                 Pattern::new(played()),
-                Pattern::new(played()).numbered(0xFFFF),
+                Pattern::new(played()).sequence_number(0xFFFF),
             ],
         },
     )
@@ -71,7 +71,7 @@ fn a_format_1_file_has_one_sequence_number_in_its_first_track() {
     let written = Smf::new(
         DIVISION,
         Format::Format1 {
-            first: FirstTrack::new(played()).numbered(5),
+            first: FirstTrack::new(played()).sequence_number(5),
             tracks: vec![played()],
         },
     )
@@ -252,7 +252,11 @@ fn an_smpte_offset_out_of_range_is_kept_as_read() {
 fn an_smpte_offset_is_at_the_start_of_the_track() {
     let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let wire = [1 << 5 | 1, 0, 0, 0, 0];
-    let written = lead(FirstTrack::new(played()).smpte_start(at).copyright("(C)"));
+    let written = lead(
+        FirstTrack::new(played())
+            .smpte_offset(at)
+            .copyright_notice("(C)"),
+    );
     assert_eq!(
         body(&written),
         [
@@ -290,7 +294,7 @@ fn a_format_1_smpte_offset_is_the_first_tracks() {
     let written = Smf::new(
         DIVISION,
         Format::Format1 {
-            first: FirstTrack::new(played()).smpte_start(at),
+            first: FirstTrack::new(played()).smpte_offset(at),
             tracks: vec![played()],
         },
     )
@@ -393,9 +397,9 @@ fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
     let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let file = lead(
         FirstTrack::new(Track::new().named("N"))
-            .smpte_start(at)
-            .numbered(1)
-            .copyright("C"),
+            .smpte_offset(at)
+            .sequence_number(1)
+            .copyright_notice("C"),
     );
     assert_eq!(
         body(&file),
@@ -444,10 +448,10 @@ fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
 #[test]
 fn all_copyright_notices_are_one_event_first_in_the_first_track() {
     let t = FirstTrack::new(played())
-        .copyright("(C) A")
-        .copyright("(C) B");
+        .copyright_notice("(C) A")
+        .copyright_notice("(C) B");
     let file = lead(t);
-    assert_eq!(file.copyright(), Some(&b"(C) A\n(C) B"[..]));
+    assert_eq!(file.copyright_notice(), Some(&b"(C) A\n(C) B"[..]));
     assert_eq!(
         body(&file)[..14],
         [
@@ -457,7 +461,7 @@ fn all_copyright_notices_are_one_event_first_in_the_first_track() {
     assert_eq!(body(&file)[14..19], [b'B', 0x00, 0x90, 60, 100]);
     let layouts = [
         Format::Format1 {
-            first: FirstTrack::new(played()).copyright("(C)"),
+            first: FirstTrack::new(played()).copyright_notice("(C)"),
             tracks: vec![played()],
         },
         Format::Format2 {
@@ -470,7 +474,7 @@ fn all_copyright_notices_are_one_event_first_in_the_first_track() {
         let file = Smf::new(DIVISION, layout).unwrap();
         assert_eq!(body(&file)[..7], [0, 0xFF, 0x02, 0x03, b'(', b'C', b')']);
         let back = read_bytes(encoded(&file)).unwrap();
-        assert_eq!(back.copyright(), Some(&b"(C)"[..]));
+        assert_eq!(back.copyright_notice(), Some(&b"(C)"[..]));
         assert_eq!(encoded(&back), encoded(&file));
     }
 }
@@ -490,7 +494,7 @@ fn a_cloned_read_track_carries_no_opening_metas() {
         ]
     };
     let read_file = read(2, &[opening(), opening()]);
-    assert_eq!(read_file.copyright(), Some(&b"(C)"[..]));
+    assert_eq!(read_file.copyright_notice(), Some(&b"(C)"[..]));
     assert_eq!(read_file.sequence_number(1), Some(3));
     assert!(read_file.smpte_offset(1).is_some());
     let mut cloned: Vec<Track> = read_file
@@ -510,7 +514,7 @@ fn a_cloned_read_track_carries_no_opening_metas() {
     .unwrap();
     assert_eq!(
         (
-            file.copyright(),
+            file.copyright_notice(),
             file.sequence_number(0),
             file.smpte_offset(0)
         ),
@@ -539,9 +543,9 @@ fn a_format_2_pattern_writes_its_own_smpte_offset() {
             copyright: None,
             undefined: None,
             patterns: vec![
-                Pattern::new(played()).smpte_start(a),
+                Pattern::new(played()).smpte_offset(a),
                 Pattern::new(played()),
-                Pattern::new(played()).smpte_start(b),
+                Pattern::new(played()).smpte_offset(b),
             ],
         },
     )

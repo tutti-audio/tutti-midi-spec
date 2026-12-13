@@ -144,7 +144,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         // they are where SMF 1.0 puts them, so the read changed nothing.
         let first = &file.tracks()[0];
         assert_eq!(file.sequence_number(0), Some(5));
-        assert_eq!(file.copyright(), Some(&b"(c) nobody"[..]));
+        assert_eq!(file.copyright_notice(), Some(&b"(c) nobody"[..]));
         assert_eq!(first.name(), Some("Lead"));
         assert_eq!(
             file.smpte_offset(0),
@@ -785,7 +785,7 @@ fn a_chunk_past_the_declared_tracks_is_named_where_it_starts() {
 // ---- notes ---------------------------------------------------------------
 
 fn notes_of(tracks: &[Vec<RawEvent>]) -> Vec<PairedNote> {
-    read(&smf(0, tracks)).tracks()[0].notes()
+    read(&smf(0, tracks)).tracks()[0].notes().collect()
 }
 
 #[test]

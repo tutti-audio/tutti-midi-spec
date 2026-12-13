@@ -21,8 +21,8 @@ pub struct FirstTrack {
 
 impl FirstTrack {
     /// The lead of a file: `track` with its events and name, and none of the
-    /// file's opening metas until [`numbered`](Self::numbered),
-    /// [`smpte_start`](Self::smpte_start) and [`copyright`](Self::copyright)
+    /// file's opening metas until [`sequence_number`](Self::sequence_number),
+    /// [`smpte_offset`](Self::smpte_offset) and [`copyright_notice`](Self::copyright_notice)
     /// give them.
     #[must_use]
     pub fn new(track: Track) -> Self {
@@ -37,7 +37,7 @@ impl FirstTrack {
     /// written at tick 0 where SMF 1.0 section 3.3 puts it: a format 0 or 1
     /// file holds one sequence, whose number is in its first track.
     #[must_use]
-    pub fn numbered(mut self, number: u16) -> Self {
+    pub fn sequence_number(mut self, number: u16) -> Self {
         self.opening.number = Some(number);
         self
     }
@@ -46,7 +46,7 @@ impl FirstTrack {
     /// its SMPTE Offset is written at tick 0, where SMF 1.0 section 3.3 says
     /// it belongs, and in a format 1 file it is stored with the tempo map.
     #[must_use]
-    pub fn smpte_start(mut self, offset: SmpteOffset) -> Self {
+    pub fn smpte_offset(mut self, offset: SmpteOffset) -> Self {
         self.opening.smpte_start = Some(offset);
         self
     }
@@ -55,7 +55,7 @@ impl FirstTrack {
     /// 1.0 section 3.3: the first event of the first track chunk). A file
     /// holds one notice: a second is appended to it on a new line.
     #[must_use]
-    pub fn copyright(mut self, notice: &str) -> Self {
+    pub fn copyright_notice(mut self, notice: &str) -> Self {
         self.copyright = Some(append_notice(self.copyright.take(), notice));
         self
     }
@@ -73,7 +73,7 @@ pub struct Pattern {
 
 impl Pattern {
     /// The pattern `track`, numbered by its place in the file until
-    /// [`numbered`](Self::numbered).
+    /// [`sequence_number`](Self::sequence_number).
     #[must_use]
     pub fn new(track: Track) -> Self {
         Self {
@@ -85,7 +85,7 @@ impl Pattern {
     /// The pattern's Sequence Number is `number` (replacing the one it has),
     /// which a Cue message in a song refers to.
     #[must_use]
-    pub fn numbered(mut self, number: u16) -> Self {
+    pub fn sequence_number(mut self, number: u16) -> Self {
         self.opening.number = Some(number);
         self
     }
@@ -93,7 +93,7 @@ impl Pattern {
     /// The pattern starts at the SMPTE time `offset` (replacing the one it
     /// has).
     #[must_use]
-    pub fn smpte_start(mut self, offset: SmpteOffset) -> Self {
+    pub fn smpte_offset(mut self, offset: SmpteOffset) -> Self {
         self.opening.smpte_start = Some(offset);
         self
     }

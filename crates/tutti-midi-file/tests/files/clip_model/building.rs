@@ -47,7 +47,7 @@ fn a_gap_past_a_u32_round_trips() {
         clip::Sequence::new()
             .push(Tick::new(at), on(60, 1))
             .unwrap()
-            .ending_at(Tick::new(at + 7)),
+            .end_of_clip_at(Tick::new(at + 7)),
     )
     .unwrap();
     let bytes = encoded_clip(&file);
@@ -64,7 +64,7 @@ fn a_gap_too_long_to_write_is_too_large() {
         Clip::new(
             DIVISION,
             ConfigurationHeader::new(),
-            clip::Sequence::new().ending_at(Tick::new(u64::MAX))
+            clip::Sequence::new().end_of_clip_at(Tick::new(u64::MAX))
         ),
         Err(clip::BuildError::TooLarge(TooLargeError))
     );
@@ -77,6 +77,7 @@ fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::PairedNote> {
         .unwrap()
         .sequence()
         .notes()
+        .collect()
 }
 
 #[test]
@@ -143,7 +144,7 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     .unwrap();
     let a = read_bytes(encoded(&smf)).unwrap();
     let b = read_clip(encoded_clip(&clip)).unwrap();
-    assert_eq!(a.tracks()[0].notes(), b.sequence().notes());
+    assert!(a.tracks()[0].notes().eq(b.sequence().notes()));
     // The file's Set Tempo and Time Signature come first.
     let Event::Midi { channel, message } = a.tracks()[0].events()[2].1 else {
         panic!("a channel message");

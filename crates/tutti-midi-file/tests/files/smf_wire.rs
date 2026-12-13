@@ -612,7 +612,7 @@ fn every_text_meta_type_reads_and_writes_back() {
         let track = &read.tracks()[0];
         assert_eq!(unspecified(&read, 0), [], "{meta_type:#x}");
         let field = if meta_type == 0x02 {
-            read.copyright()
+            read.copyright_notice()
         } else {
             track.name_bytes()
         };

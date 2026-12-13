@@ -18,11 +18,7 @@ fn a_track_carries_16_channels() {
     }
     let file = smf(Which::Zero, vec![t]).unwrap();
     let back = read_bytes(encoded(&file)).unwrap();
-    let channels: Vec<u8> = back.tracks()[0]
-        .notes()
-        .iter()
-        .map(|n| n.channel.get())
-        .collect();
+    let channels: Vec<u8> = back.tracks()[0].notes().map(|n| n.channel.get()).collect();
     assert_eq!(channels, (0..16).collect::<Vec<u8>>());
 }
 
@@ -122,7 +118,7 @@ fn a_late_opening_meta_is_dropped_and_listed() {
     );
     let t = &file.tracks()[0];
     assert_eq!(
-        (file.sequence_number(0), t.name(), file.copyright()),
+        (file.sequence_number(0), t.name(), file.copyright_notice()),
         (None, None, None)
     );
     assert_eq!(file.smpte_offset(0), None);
@@ -166,7 +162,7 @@ fn an_opening_meta_at_time_0_after_an_event_is_moved() {
     );
     let t = &moved.tracks()[0];
     assert_eq!(
-        (t.name(), moved.copyright()),
+        (t.name(), moved.copyright_notice()),
         (Some("n"), Some(&b"(C)"[..]))
     );
     assert_eq!(unspecified(&moved, 0).len(), 1);
@@ -216,7 +212,7 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
     );
     let t = &file.tracks()[0];
     assert_eq!(
-        (file.sequence_number(0), t.name(), file.copyright()),
+        (file.sequence_number(0), t.name(), file.copyright_notice()),
         (Some(1), Some("a"), Some(&b"(C) 1"[..]))
     );
     assert_eq!(
@@ -368,7 +364,7 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
     let tracks = [vec![meta(0, 0x02, b"(C)")], vec![meta(0, 0x02, b"(C)")]];
     for format in [1, 2] {
         let file = read(format, &tracks);
-        assert_eq!(file.copyright(), Some(&b"(C)"[..]));
+        assert_eq!(file.copyright_notice(), Some(&b"(C)"[..]));
         assert_eq!(
             placed(&file),
             [changed(

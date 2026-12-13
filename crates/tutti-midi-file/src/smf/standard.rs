@@ -290,7 +290,7 @@ impl Smf {
     /// declared), if it has one: the first event of the first track (SMF 1.0
     /// section 3.3).
     #[must_use]
-    pub fn copyright(&self) -> Option<&[u8]> {
+    pub fn copyright_notice(&self) -> Option<&[u8]> {
         self.copyright.as_deref()
     }
 

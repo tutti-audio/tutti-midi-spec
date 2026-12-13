@@ -167,7 +167,7 @@ fn the_header_keeps_its_duration() {
     let header = file.header();
     assert_eq!(header.messages().len(), 1);
     assert_eq!(header.messages()[0].0, Tick::new(4));
-    assert_eq!(header.end(), Tick::new(30));
+    assert_eq!(header.start_of_clip(), Tick::new(30));
     // Written back with the same Delta Clockstamp before Start of Clip.
     let bytes = encoded_clip(&file);
     let written = packets_of(&bytes);
@@ -177,11 +177,11 @@ fn the_header_keeps_its_duration() {
     // A header with no message has its duration too.
     let empty = [dcs(0), dctpq(TPQ), dcs(12), start(), dcs(0), end()];
     let file = read_clip(clip(&empty)).unwrap();
-    assert_eq!(file.header().end(), Tick::new(12));
+    assert_eq!(file.header().start_of_clip(), Tick::new(12));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
     // None, as in `valid`, is zero.
     let file = read_clip(clip(&valid())).unwrap();
-    assert_eq!(file.header().end(), Tick::new(0));
+    assert_eq!(file.header().start_of_clip(), Tick::new(0));
 }
 
 fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
@@ -417,7 +417,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
             events
                 .into_iter()
                 .collect::<clip::Sequence>()
-                .ending_at(Tick::new(100)),
+                .end_of_clip_at(Tick::new(100)),
         )
     };
     let interrupted = |events| match build(events) {

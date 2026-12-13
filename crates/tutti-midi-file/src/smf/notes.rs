@@ -50,7 +50,9 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
 /// The notes of `packets`, a Note On paired with its Note Off, in order of
 /// onset and then `(group, channel, note)`: the pairing of [`Track::notes`]
 /// and [`crate::clip::Sequence::notes`].
-pub(crate) fn pair_notes(packets: impl Iterator<Item = (Tick, Ump)>) -> Vec<PairedNote> {
+pub(crate) fn pair_notes(
+    packets: impl Iterator<Item = (Tick, Ump)>,
+) -> impl ExactSizeIterator<Item = PairedNote> {
     use std::collections::BTreeMap;
 
     let mut held: BTreeMap<(MidiGroup, MidiChannel, NoteNumber), Vec<(Tick, NoteVelocity)>> =
@@ -90,7 +92,7 @@ pub(crate) fn pair_notes(packets: impl Iterator<Item = (Tick, Ump)>) -> Vec<Pair
     // Onset order, then key, so simultaneous notes have a stable order
     // rather than one that depends on when their Note Offs arrived.
     out.sort_by_key(|n| (n.start, n.group, n.channel, n.note));
-    out
+    out.into_iter()
 }
 
 /// A note paired from its Note On and Note Off ([`Track::notes`]).

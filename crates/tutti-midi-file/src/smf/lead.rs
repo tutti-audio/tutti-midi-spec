@@ -11,15 +11,15 @@ use crate::smf::MetaType;
 #[non_exhaustive]
 pub enum Lead {
     /// `FF 00 02 ssss`: the number of the track's sequence
-    /// ([`FirstTrack::numbered`], [`Pattern::numbered`]).
+    /// ([`FirstTrack::sequence_number`], [`Pattern::sequence_number`]).
     SequenceNumber(u16),
     /// `FF 03`: the track's name, as the file stores it ([`Track::named`]).
     TrackName(Box<[u8]>),
     /// `FF 54 05 hr mn se fr ff`: the SMPTE time the track starts at
-    /// ([`FirstTrack::smpte_start`], [`Pattern::smpte_start`]).
+    /// ([`FirstTrack::smpte_offset`], [`Pattern::smpte_offset`]).
     SmpteOffset(SmpteOffset),
     /// `FF 02`: the copyright notice, as the file stores it
-    /// ([`FirstTrack::copyright`]).
+    /// ([`FirstTrack::copyright_notice`]).
     Copyright(Box<[u8]>),
 }
 

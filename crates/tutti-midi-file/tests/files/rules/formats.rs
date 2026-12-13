@@ -117,7 +117,9 @@ fn a_format_2_file_is_written_with_tempo_and_time_signature_in_each_pattern() {
 #[test]
 fn a_given_tempo_stays_and_the_missing_time_signature_joins_it() {
     let given = Track::new().meta(Tick::new(0), Meta::tempo(Bpm::new(90.0).unwrap()).unwrap());
-    let bodies = chunk_bodies(&encoded(&lead(FirstTrack::new(given).copyright("c"))));
+    let bodies = chunk_bodies(&encoded(&lead(
+        FirstTrack::new(given).copyright_notice("c"),
+    )));
     // The copyright first, then the 90 BPM (666 667 us), then the signature.
     let mut expected = vec![
         0x00, 0xFF, 0x02, 0x01, b'c', 0x00, 0xFF, 0x51, 0x03, 0x0A, 0x2C, 0x2B,

@@ -270,10 +270,10 @@ impl Track {
     /// Off, as the MIDI 1.0 specification says; a MIDI 2.0 one is neither a
     /// start nor an end.
     ///
-    /// This walks the whole track, allocates the list and sorts it on every
-    /// call: keep the result rather than calling it again.
-    #[must_use]
-    pub fn notes(&self) -> Vec<PairedNote> {
+    /// The order is by onset, which a Note Off decides, so the iterator is over the
+    /// notes paired and sorted when it is made: each call walks the whole
+    /// track and allocates the list.
+    pub fn notes(&self) -> impl ExactSizeIterator<Item = PairedNote> {
         pair_notes(
             self.events()
                 .iter()

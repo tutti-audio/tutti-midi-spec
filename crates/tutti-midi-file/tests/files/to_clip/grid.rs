@@ -430,7 +430,7 @@ fn a_lyric_that_cannot_be_a_message_is_reported() {
             (3, text(TextKind::Lyric, &"x".repeat(383))),
             (4, text(TextKind::Lyric, "a\0b")),
         ]))
-        .copyright(&"x".repeat(385)),
+        .copyright_notice(&"x".repeat(385)),
     );
     let reasons: Vec<DropReason> = smf
         .to_clip()

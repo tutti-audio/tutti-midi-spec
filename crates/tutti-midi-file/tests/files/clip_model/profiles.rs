@@ -157,7 +157,7 @@ fn the_first_tempo_and_signature_use_the_delta_clockstamp_before_start_of_clip()
     );
     let events = &file.sequence().events();
     assert!(events.iter().all(|(tick, _)| *tick == Tick::new(0)));
-    assert_eq!(file.header().end(), Tick::new(5));
+    assert_eq!(file.header().start_of_clip(), Tick::new(5));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
 }
 
@@ -196,7 +196,7 @@ fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
     let file = read_clip(clip(&parts)).unwrap();
     let ticks: Vec<_> = file.sequence().events().iter().map(|e| e.0).collect();
     assert_eq!(ticks, [Tick::new(0), Tick::new(0)]);
-    assert_eq!(file.header().end(), Tick::new(5));
+    assert_eq!(file.header().start_of_clip(), Tick::new(5));
 }
 
 /// A packet no definition covers has no message to play: the timeline lists it

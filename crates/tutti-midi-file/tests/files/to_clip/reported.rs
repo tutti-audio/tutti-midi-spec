@@ -67,8 +67,8 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     // M2-104 lacks) are the track's fields, listed first: they are at tick 0.
     let smf = format0_lead(
         FirstTrack::new(track(events.clone()))
-            .numbered(1)
-            .smpte_start(offset),
+            .sequence_number(1)
+            .smpte_offset(offset),
     );
     let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, DropReason)> = converted
@@ -200,7 +200,7 @@ fn text_that_flex_cannot_carry_is_reported() {
             (0, latin1),
             (0, text(TextKind::Text, "remark")),
         ]))
-        .copyright("a\0b"),
+        .copyright_notice("a\0b"),
     );
     let converted = smf.to_clip().unwrap();
     let reasons: Vec<_> = converted.dropped.iter().map(|d| d.reason).collect();
@@ -228,7 +228,7 @@ fn text_that_flex_cannot_carry_is_reported() {
 fn text_is_composed_to_nfc_without_a_byte_order_mark() {
     let smf = format0_lead(
         FirstTrack::new(track(vec![(0, text(TextKind::Lyric, "cafe\u{301}"))]))
-            .copyright("\u{FEFF}me"),
+            .copyright_notice("\u{FEFF}me"),
     );
     let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
@@ -307,7 +307,7 @@ fn the_clip_round_trips_through_its_bytes() {
                     Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
                 ),
             ]))
-            .copyright("a rather long copyright notice"),
+            .copyright_notice("a rather long copyright notice"),
             tracks: vec![track(vec![
                 (
                     0,

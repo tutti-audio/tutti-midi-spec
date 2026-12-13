@@ -137,7 +137,7 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
 fn copyright_and_lyrics_are_flex_text_over_several_packets() {
     let notice = "(c) 2026 Someone Else"; // 21 bytes: 12 + 9
     let smf = format0_lead(
-        FirstTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright(notice),
+        FirstTrack::new(track(vec![(10, text(TextKind::Lyric, "la"))])).copyright_notice(notice),
     );
     let clip = smf.to_clip().unwrap().clip;
     let got = flex_texts(&clip);
@@ -309,7 +309,7 @@ fn format_1_merges_by_tick_ties_in_track_order() {
         ]
     );
     // The end is the longest track's.
-    assert_eq!(clip.end(), Tick::new(100));
+    assert_eq!(clip.end_of_clip(), Tick::new(100));
 }
 
 /// M2-116 sections 7.1.1 and 7.1.2: the first Set Tempo, then the first Set
@@ -435,6 +435,6 @@ fn the_division_and_the_end_carry_over() {
     .unwrap();
     let clip = smf.to_clip().unwrap().clip;
     assert_eq!(clip.dctpq().get(), 96);
-    assert_eq!(clip.end(), Tick::new(400));
+    assert_eq!(clip.end_of_clip(), Tick::new(400));
     assert!(clip.header().messages().is_empty());
 }

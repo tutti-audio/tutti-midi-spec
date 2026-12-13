@@ -80,7 +80,7 @@ impl ConfigurationHeader {
     /// The header ends at `end`, or where it ends already if that is later:
     /// never before its last message.
     #[must_use]
-    pub fn ending_at(mut self, end: Tick) -> Self {
+    pub fn start_of_clip_at(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -160,7 +160,7 @@ impl ConfigurationHeader {
     /// of Clip. Not before the last message; `Tick::new(0)` for a header that asks
     /// for no time.
     #[must_use]
-    pub fn end(&self) -> Tick {
+    pub fn start_of_clip(&self) -> Tick {
         self.run.end()
     }
 }
@@ -190,7 +190,7 @@ impl Sequence {
     /// let sequence = Sequence::new()
     ///     .note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap())
     ///     .note(Tick::new(96), Tick::new(192), MidiChannel::MIN, NoteNumber::new(64).unwrap(), U7::new(100).unwrap());
-    /// assert_eq!(sequence.end(), Tick::new(192));
+    /// assert_eq!(sequence.end_of_clip(), Tick::new(192));
     /// assert_eq!(sequence.events().len(), 4);
     /// ```
     #[must_use]
@@ -261,7 +261,7 @@ impl Sequence {
     /// the end is never before the last event. A Clip File's End of Clip is
     /// written there.
     #[must_use]
-    pub fn ending_at(mut self, end: Tick) -> Self {
+    pub fn end_of_clip_at(mut self, end: Tick) -> Self {
         self.run.end_at_least(end);
         self
     }
@@ -275,7 +275,7 @@ impl Sequence {
     /// Where the sequence ends: the Clip File's End of Clip. Not before the
     /// last event.
     #[must_use]
-    pub fn end(&self) -> Tick {
+    pub fn end_of_clip(&self) -> Tick {
         self.run.end()
     }
 
@@ -283,10 +283,10 @@ impl Sequence {
     /// onset and then `(group, channel, note)`; the pairing is
     /// [`Track::notes`](crate::smf::Track::notes)'s.
     ///
-    /// This walks the whole sequence, allocates the list and sorts it on every
-    /// call: keep the result rather than calling it again.
-    #[must_use]
-    pub fn notes(&self) -> Vec<PairedNote> {
+    /// The order is by onset, which a Note Off decides, so the iterator is over the
+    /// notes paired and sorted when it is made: each call walks the whole
+    /// sequence and allocates the list.
+    pub fn notes(&self) -> impl ExactSizeIterator<Item = PairedNote> {
         pair_notes(self.run.events().iter().copied())
     }
 }
@@ -331,7 +331,7 @@ impl Extend<(Tick, Ump)> for Sequence {
 ///let clip = Clip::new(TicksPerQuarterNote::new(96).unwrap(), ConfigurationHeader::new(), sequence)?;
 ///
 /// assert_eq!(Clip::from_bytes(&clip.to_bytes())?, clip);
-/// assert_eq!(clip.end(), Tick::new(96));
+/// assert_eq!(clip.end_of_clip(), Tick::new(96));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -407,7 +407,9 @@ impl Clip {
         check_part(Part::Header, header.messages())?;
         wire::check_header(header.messages())?;
         check_part(Part::Sequence, sequence.events())?;
-        if wire::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
+        if wire::restart_bytes(header.start_of_clip().max(sequence.end_of_clip()))
+            > u64::from(u32::MAX)
+        {
             return Err(BuildError::TooLarge(TooLargeError));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
@@ -527,15 +529,15 @@ impl Clip {
     /// Where the clip ends: its sequence's end, at least where the last event
     /// lands.
     #[must_use]
-    pub fn end(&self) -> Tick {
-        self.sequence.end()
+    pub fn end_of_clip(&self) -> Tick {
+        self.sequence.end_of_clip()
     }
 
     /// Seconds from the start of the clip to `tick`, over its
     /// [`tempo_map`](Self::tempo_map): each stretch between two changes at its
     /// own tempo (a file's changes are all steps).
     ///
-    /// What an offline render of the file lasts is `seconds_at(clip.end())`.
+    /// What an offline render of the file lasts is `seconds_at(clip.end_of_clip())`.
     #[must_use]
     pub fn seconds_at(&self, tick: Tick) -> Seconds {
         self.tempo_map

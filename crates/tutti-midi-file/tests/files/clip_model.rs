@@ -142,9 +142,9 @@ fn a_clip_reads_at_absolute_ticks() {
     assert_eq!(events[0].1, on(60, 0xABCD));
     assert_eq!(events[1].0.beats(file.dctpq()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
-    assert_eq!(file.end().beats(file.dctpq()), Beat::new(2.0));
+    assert_eq!(file.end_of_clip().beats(file.dctpq()), Beat::new(2.0));
     // And a clip's notes keep all 16 bits.
-    let notes: Vec<_> = file.sequence().notes();
+    let notes: Vec<_> = file.sequence().notes().collect();
     assert_eq!(notes.len(), 1);
     assert_eq!(
         (notes[0].start, notes[0].end),
@@ -163,7 +163,7 @@ fn the_clip_length_is_the_delta_before_end_of_clip() {
     let n = parts.len();
     parts[n - 2] = dcs(4 * u32::from(TPQ));
     let file = read_clip(clip(&parts)).unwrap();
-    assert_eq!(file.end(), Tick::new(5 * u64::from(TPQ)));
+    assert_eq!(file.end_of_clip(), Tick::new(5 * u64::from(TPQ)));
     let again = read_clip(encoded_clip(&file)).unwrap();
     assert_eq!(again, file);
 }
@@ -365,7 +365,7 @@ fn a_clip_of_one_note_is_these_bytes() {
     let sequence = clip::Sequence::new()
         .push(Tick::new(0), on(60, 0xC000))
         .unwrap()
-        .ending_at(Tick::new(96));
+        .end_of_clip_at(Tick::new(96));
     let file = Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap();
     let expected: Vec<u8> = b"SMF2CLIP"
         .iter()
