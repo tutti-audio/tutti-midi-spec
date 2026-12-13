@@ -6,7 +6,7 @@
 
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
-use tutti_mpe::zone::Span;
+use tutti_mpe::profile;
 use tutti_ump::midi2;
 
 use crate::{ChannelResponse, ModeMessage, mpe::Expression};
@@ -167,14 +167,14 @@ impl Reach {
 /// depends on besides the message and the Channel's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Routing {
-    span: Span,
+    span: profile::Zone,
     response: ChannelResponse,
 }
 
 impl Routing {
     /// The routing of a zone over `span` with `response`.
     #[must_use]
-    pub const fn new(span: Span, response: ChannelResponse) -> Self {
+    pub const fn new(span: profile::Zone, response: ChannelResponse) -> Self {
         Self { span, response }
     }
 
@@ -183,7 +183,7 @@ impl Routing {
     pub fn role(&self, channel: MidiChannel) -> Option<Role> {
         if !self.span.contains(channel) {
             None
-        } else if channel == self.span.manager() {
+        } else if channel == self.span.manager_channel() {
             Some(Role::Manager)
         } else {
             Some(Role::Member)

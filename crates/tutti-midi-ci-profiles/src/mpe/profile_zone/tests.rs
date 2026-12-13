@@ -3,7 +3,7 @@ use crate::ModeMessage;
 use crate::{ControllerSupport, PitchBendSupport, ZoneSet, mpe::Features};
 use tutti_midi1::U7;
 use tutti_midi1::parameter_number::PitchBendSensitivity;
-use tutti_mpe::{MemberCount, zone::Span};
+use tutti_mpe::{profile, zone::MemberCount};
 use tutti_ump::midi2::BendValue;
 use tutti_units::Semitones;
 
@@ -13,7 +13,7 @@ fn ch(n: u8) -> MidiChannel {
 
 fn pzone(manager: u8, channels: u8) -> Zone {
     Zone::new(
-        Span::new(ch(manager), MemberCount::new(channels - 1).unwrap())
+        profile::Zone::new(ch(manager), MemberCount::new(channels - 1).unwrap())
             .expect("a layout that fits"),
         Zone::DEFAULT_RANGE,
     )
@@ -57,7 +57,7 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     let z = pzone(4, 5);
     assert_eq!(z.manager(), ch(4));
-    assert_eq!(z.span().members().get(), 4);
+    assert_eq!(z.span().member_count().get(), 4);
     assert_eq!(
         z.span()
             .member_channels()
@@ -107,7 +107,7 @@ mod serde_tests {
                 .with_features(bipolar),
         )
         .with(Zone::new(
-            Span::new(ch(8), MemberCount::new(7).unwrap()).unwrap(),
+            profile::Zone::new(ch(8), MemberCount::new(7).unwrap()).unwrap(),
             PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
         ))
         .unwrap();

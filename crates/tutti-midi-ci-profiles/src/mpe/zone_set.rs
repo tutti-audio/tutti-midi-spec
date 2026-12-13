@@ -2,32 +2,32 @@
 
 use crate::mpe::Zone;
 use tutti_midi1::MidiChannel;
-use tutti_mpe::zone::Span;
+use tutti_mpe::profile;
 
 /// Two zones of a [`ZoneSet`] that share a channel (M2-120 §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the MPE zones of channels {} and {} overlap", .held.manager().get(), .added.manager().get())]
+#[error("the MPE zones of channels {} and {} overlap", .held.manager_channel().get(), .added.manager_channel().get())]
 pub struct OverlapError {
     /// The zone already in the set.
-    pub held: Span,
+    pub held: profile::Zone,
     /// The zone that was added.
-    pub added: Span,
+    pub added: profile::Zone,
 }
 
 /// A zone of the MPE Profile: it occupies [`span`](Self::span)'s channels.
 pub trait Zoned: Copy {
     /// The channels the zone occupies.
-    fn span(&self) -> Span;
+    fn span(&self) -> profile::Zone;
 }
 
-impl Zoned for Span {
-    fn span(&self) -> Span {
+impl Zoned for profile::Zone {
+    fn span(&self) -> profile::Zone {
         *self
     }
 }
 
 impl Zoned for Zone {
-    fn span(&self) -> Span {
+    fn span(&self) -> profile::Zone {
         Zone::span(self)
     }
 }
@@ -48,7 +48,7 @@ pub enum ZoneSetError {
 /// Channel, no two sharing a channel (M2-120 §3.4). Sixteen channels hold at
 /// most [`MAX`](Self::MAX) zones of two.
 ///
-/// No two zones may share a Channel: [`with`](Self::with) refuses one that does. `ZoneSet<Span>`
+/// No two zones may share a Channel: [`with`](Self::with) refuses one that does. `ZoneSet<profile::Zone>`
 /// is the Channels a Group's enabled zones occupy, and `ZoneSet<Zone>` is the same zones with
 /// the range, response and features a MIDI-CI peer set.
 ///
@@ -61,11 +61,11 @@ pub enum ZoneSetError {
 /// ```
 /// use tutti_midi_ci_profiles::ZoneSet;
 /// use tutti_midi1::MidiChannel;
-/// use tutti_mpe::MemberCount;
-/// use tutti_mpe::zone::Span;
+/// use tutti_mpe::zone::MemberCount;
+/// use tutti_mpe::profile;
 ///
 /// let span = |manager: u8, members: u8| {
-///     Span::new(MidiChannel::new(manager).unwrap(), MemberCount::new(members).unwrap()).unwrap()
+///     profile::Zone::new(MidiChannel::new(manager).unwrap(), MemberCount::new(members).unwrap()).unwrap()
 /// };
 /// let set = ZoneSet::single(span(8, 3)).with(span(0, 3)).unwrap();
 /// // The zones are in order of Manager Channel.
@@ -140,7 +140,11 @@ impl<Z: Zoned> ZoneSet<Z> {
         let mut zones = self.zones;
         let at = zones
             .iter()
-            .position(|held| held.is_none_or(|held| held.span().manager() > zone.span().manager()))
+            .position(|held| {
+                held.is_none_or(|held| {
+                    held.span().manager_channel() > zone.span().manager_channel()
+                })
+            })
             .unwrap_or(ZONES - 1);
         zones[at..].rotate_right(1);
         zones[at] = Some(zone);

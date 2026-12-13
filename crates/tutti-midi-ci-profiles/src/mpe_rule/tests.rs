@@ -1,6 +1,6 @@
 use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
-use tutti_mpe::{MemberCount, zone::Span};
+use tutti_mpe::{profile, zone::MemberCount};
 
 use tutti_midi_ci::{
     Action, Decoded, MaxSysexSize, Muid, OfferError, ProfileId, action as ci_action,
@@ -33,8 +33,8 @@ fn the_mpe_profile_id_is_table_4_of_m2_120() {
     );
 }
 
-fn zone(manager: u8, channels: u8) -> Span {
-    Span::new(
+fn zone(manager: u8, channels: u8) -> profile::Zone {
+    profile::Zone::new(
         MidiChannel::new(manager).unwrap(),
         MemberCount::new(channels - 1).unwrap(),
     )

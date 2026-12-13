@@ -1,6 +1,6 @@
 use super::*;
 use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
-use tutti_mpe::{MemberCount, zone::Span};
+use tutti_mpe::{profile, zone::MemberCount};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
@@ -12,7 +12,7 @@ fn ch(n: u8) -> MidiChannel {
 /// Channels 1 to 4 of a zone: the Manager on Channel 1 and Members on 2 to 4.
 fn routing(response: ChannelResponse) -> Routing {
     Routing::new(
-        Span::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
+        profile::Zone::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
         response,
     )
 }

@@ -2,7 +2,7 @@
 //! above it, and the zones of one Group.
 
 use tutti_midi_ci::ProfileId;
-use tutti_mpe::zone::Span;
+use tutti_mpe::profile;
 
 use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
@@ -29,10 +29,10 @@ use crate::{
 /// ```
 /// use tutti_midi_ci_profiles::mpe::Zone;
 /// use tutti_midi1::MidiChannel;
-/// use tutti_mpe::MemberCount;
-/// use tutti_mpe::zone::Span;
+/// use tutti_mpe::zone::MemberCount;
+/// use tutti_mpe::profile;
 ///
-/// let span = Span::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
+/// let span = profile::Zone::new(MidiChannel::new(0).unwrap(), MemberCount::new(7).unwrap()).unwrap();
 /// let zone = Zone::new(span, Zone::DEFAULT_RANGE);
 /// assert_eq!(zone.manager().get(), 0);
 /// assert_eq!(zone.range(), Zone::DEFAULT_RANGE);
@@ -40,7 +40,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Zone {
-    span: Span,
+    span: profile::Zone,
     range: PitchBendSensitivity,
     response: ChannelResponse,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -69,7 +69,7 @@ impl Zone {
     /// Member (the Profile starts at [`Zone::DEFAULT_RANGE`]), a polyphonic response and the
     /// default [`Features`]. Any Channel can be a Manager.
     #[must_use]
-    pub const fn new(span: Span, range: PitchBendSensitivity) -> Self {
+    pub const fn new(span: profile::Zone, range: PitchBendSensitivity) -> Self {
         Self {
             span,
             range,
@@ -81,7 +81,7 @@ impl Zone {
     /// Returns the Channels the zone occupies.
     #[inline]
     #[must_use]
-    pub const fn span(&self) -> Span {
+    pub const fn span(&self) -> profile::Zone {
         self.span
     }
 
@@ -89,7 +89,7 @@ impl Zone {
     #[inline]
     #[must_use]
     pub const fn manager(&self) -> MidiChannel {
-        self.span.manager()
+        self.span.manager_channel()
     }
 
     /// Returns the one bend range of the Manager and every Member.

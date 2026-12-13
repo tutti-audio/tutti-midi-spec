@@ -1,14 +1,15 @@
 use super::*;
 use crate::testing::*;
 use tutti_midi1::{channel_voice, control_change::ControllerNumber};
+use tutti_ump::Message as UmpMessage;
 use tutti_ump::translation::{self, Translation};
-use tutti_ump::{Address, Group, Message, Ump};
+use tutti_ump::{Address, Group, Ump};
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
 fn midi1(bytes: [u8; 3]) -> Ump {
     let [status, controller, value] = bytes;
     assert_eq!(status & 0xF0, 0xB0, "a Control Change");
-    Message::Midi1ChannelVoice(
+    UmpMessage::Midi1ChannelVoice(
         Address {
             group: Group::MIN,
             channel: MidiChannel::masked(status & 0x0F),
@@ -24,7 +25,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
 /// The MCM a run of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
 /// Registered Controller and its triple. The spec's run has no CC 38 (the LSB "has no function"),
 /// so the translator is flushed, which sends the Registered Controller at LSB 0.
-fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
+fn read_midi1(run: &[[u8; 3]]) -> Result<Message, Error> {
     let mut translator = translation::Translator::new();
     let mut translated: Vec<Ump> = run
         .iter()
@@ -32,11 +33,11 @@ fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
         .collect();
     translator.flush(&mut translated);
     assert_eq!(translated.len(), 1, "the run is one Registered Controller");
-    Mcm::try_from(triple_of(&translated[0]).expect("a Registered Controller"))
+    Message::try_from(triple_of(&translated[0]).expect("a Registered Controller"))
 }
 
 /// The MIDI 1.0 bytes of `mcm`, as the Control Changes ump writes it as.
-fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
+fn write_midi1(mcm: Message) -> Vec<[u8; 3]> {
     ump_of(mcm)
         .decode()
         .unwrap()
@@ -46,12 +47,12 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
         .collect()
 }
 
-fn configure(side: Side, members: u8) -> Mcm {
-    Mcm::Configure(layout(side, members))
+fn configure(kind: Kind, members: u8) -> Message {
+    Message::Configure(configuration(kind, members))
 }
 
-fn read_ump(ump: &Ump) -> Result<Mcm, Error> {
-    Mcm::try_from(triple_of(ump).expect("a Registered Controller"))
+fn read_ump(ump: &Ump) -> Result<Message, Error> {
+    Message::try_from(triple_of(ump).expect("a Registered Controller"))
 }
 
 /// M1-100 section 2.2.1 and Appendix B.1 to B.4: the messages the examples send, byte for byte,
@@ -72,11 +73,11 @@ fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
         ([0xBF, 0x65, 0x00], [0xBF, 0x64, 0x06], [0xBF, 0x06, 0x0F]),
     ];
     let expected = [
-        configure(Side::Lower, 15),
-        configure(Side::Lower, 7),
-        Mcm::Deactivate(Side::Upper),
-        configure(Side::Upper, 7),
-        configure(Side::Upper, 15),
+        configure(Kind::Lower, 15),
+        configure(Kind::Lower, 7),
+        Message::Deactivate(Kind::Upper),
+        configure(Kind::Upper, 7),
+        configure(Kind::Upper, 15),
     ];
     for ((msb, lsb, data), mcm) in examples.into_iter().zip(expected) {
         assert_eq!(read_midi1(&[msb, lsb, data]), Ok(mcm), "{data:02X?}");
@@ -110,16 +111,16 @@ fn a_triple_that_is_no_mcm_is_refused_by_name() {
     let data = DataEntry::new(U7::new(3).unwrap(), U7::MIN);
     // An RPN with a different address is not an MCM.
     assert_eq!(
-        Mcm::try_from((ch(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
-        Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
+        Message::try_from((ch(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
+        Err(Error::NotMpeConfigurationRpn(Rpn::PITCH_BEND_SENSITIVITY))
     );
     // The check of the address comes before the channel's.
     assert_eq!(
-        Mcm::try_from((ch(4), Rpn::PITCH_BEND_SENSITIVITY, data)),
-        Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
+        Message::try_from((ch(4), Rpn::PITCH_BEND_SENSITIVITY, data)),
+        Err(Error::NotMpeConfigurationRpn(Rpn::PITCH_BEND_SENSITIVITY))
     );
     assert_eq!(
-        Mcm::try_from((ch(4), Rpn::MPE_CONFIGURATION_MESSAGE, data)),
+        Message::try_from((ch(4), Rpn::MPE_CONFIGURATION_MESSAGE, data)),
         Err(Error::NotManagerChannel(ch(4)))
     );
 }
@@ -137,7 +138,7 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
         );
         assert_eq!(
             read_ump(&too_many),
-            Err(Error::TooManyMembers(U7::new(count).unwrap()))
+            Err(Error::TooManyMemberChannels(U7::new(count).unwrap()))
         );
     }
 }
@@ -149,9 +150,9 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
         let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 7 << 25 | below);
-        assert_eq!(read_ump(&mcm), Ok(configure(Side::Lower, 7)));
+        assert_eq!(read_ump(&mcm), Ok(configure(Kind::Lower, 7)));
         let upper = registered(ch(15), Rpn::MPE_CONFIGURATION_MESSAGE, 4 << 25 | below);
-        assert_eq!(read_ump(&upper), Ok(configure(Side::Upper, 4)));
+        assert_eq!(read_ump(&upper), Ok(configure(Kind::Upper, 4)));
     }
 }
 
@@ -159,27 +160,27 @@ fn an_mcm_ignores_the_low_25_bits_of_its_data() {
 /// RPN 0/6 with the count in the top 7 bits, and a count of 0 deactivates the zone.
 #[test]
 fn an_mcm_round_trips_and_zero_deactivates() {
-    for side in [Side::Lower, Side::Upper] {
+    for kind in [Kind::Lower, Kind::Upper] {
         for n in 1..=15 {
-            let mcm = configure(side, n);
-            assert_eq!(Mcm::try_from(<(_, _, _)>::from(mcm)), Ok(mcm));
-            assert_eq!(read_ump(&mcm_of(zone(side, n))), Ok(mcm));
+            let mcm = configure(kind, n);
+            assert_eq!(Message::try_from(<(_, _, _)>::from(mcm)), Ok(mcm));
+            assert_eq!(read_ump(&mcm_of(zone(kind, n))), Ok(mcm));
         }
     }
     assert_eq!(
-        mcm_of(zone(Side::Lower, 7)),
+        mcm_of(zone(Kind::Lower, 7)),
         Ump::masked([0x4020_0006, 7 << 25, 0, 0])
     );
     assert_eq!(
-        mcm_of(zone(Side::Upper, 4)),
+        mcm_of(zone(Kind::Upper, 4)),
         Ump::masked([0x402F_0006, 4 << 25, 0, 0])
     );
     assert_eq!(
-        ump_of(Mcm::Deactivate(Side::Upper)),
+        ump_of(Message::Deactivate(Kind::Upper)),
         Ump::masked([0x402F_0006, 0, 0, 0])
     );
     let off = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 0);
-    assert_eq!(read_ump(&off), Ok(Mcm::Deactivate(Side::Lower)));
-    assert_eq!(Mcm::Deactivate(Side::Upper).side(), Side::Upper);
-    assert_eq!(configure(Side::Lower, 3).side(), Side::Lower);
+    assert_eq!(read_ump(&off), Ok(Message::Deactivate(Kind::Lower)));
+    assert_eq!(Message::Deactivate(Kind::Upper).kind(), Kind::Upper);
+    assert_eq!(configure(Kind::Lower, 3).kind(), Kind::Lower);
 }

@@ -4,14 +4,14 @@
 use tutti_midi_ci::profile::Channels;
 use tutti_midi_ci_profiles::{ZoneSet, mpe};
 use tutti_midi1::MidiChannel;
-use tutti_mpe::{MemberCount, zone::Span};
+use tutti_mpe::{profile, zone::MemberCount};
 
 fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 /// The zone of `channels` Number of Channels from `manager`.
-fn span(manager: u8, channels: u16) -> Span {
+fn span(manager: u8, channels: u16) -> profile::Zone {
     mpe::from_number_of_channels(ch(manager), Channels::new(channels).unwrap()).unwrap()
 }
 
@@ -28,7 +28,7 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     }
     for count in [2u16, 16] {
         let zone = span(0, count);
-        assert_eq!(u16::from(zone.members().get()) + 1, count);
+        assert_eq!(u16::from(zone.member_count().get()) + 1, count);
         assert_eq!(mpe::number_of_channels(zone), Channels::new(count).unwrap());
     }
 }
@@ -36,8 +36,8 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
 #[test]
 fn a_zone_past_channel_16_is_refused() {
     let members = MemberCount::new(1).unwrap();
-    assert_eq!(Span::new(ch(15), members), None);
-    assert_eq!(Span::new(ch(14), members), Some(span(14, 2)));
+    assert_eq!(profile::Zone::new(ch(15), members), None);
+    assert_eq!(profile::Zone::new(ch(14), members), Some(span(14, 2)));
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn zones_overlap_when_they_share_a_channel_and_not_when_they_touch() {
 #[test]
 fn a_set_is_ordered_by_manager_whatever_the_order_added() {
     let set = ZoneSet::single(span(8, 8)).with(span(0, 8)).unwrap();
-    let managers: Vec<u8> = set.zones().map(|z| z.manager().get()).collect();
+    let managers: Vec<u8> = set.zones().map(|z| z.manager_channel().get()).collect();
     assert_eq!(managers, [0, 8]);
     assert_eq!(set.zone_of(ch(7)), Some(span(0, 8)));
     assert_eq!(set.zone_of(ch(8)), Some(span(8, 8)));
@@ -90,6 +90,6 @@ fn sixteen_channels_hold_eight_zones_and_no_ninth() {
     for manager in (2..16).step_by(2) {
         set = set.with(span(manager, 2)).unwrap();
     }
-    assert_eq!(set.zones().count(), ZoneSet::<Span>::MAX);
+    assert_eq!(set.zones().count(), ZoneSet::<profile::Zone>::MAX);
     assert!((0..15).all(|m| set.with(span(m, 2)).is_err()));
 }
