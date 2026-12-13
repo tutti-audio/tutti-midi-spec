@@ -17,6 +17,10 @@ use tutti_ump::{Address, Message, Ump};
 /// A Device Identity whose manufacturer is the one-byte id `0x41` (the example in the MIDI 1.0
 /// specification's Identity Reply, page 40), with family `01 02`, model `03 04` and revision
 /// `05 06 07 08`.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every byte is a constant below 128"
+)]
 pub fn device_identity_one_byte_manufacturer() -> DeviceIdentity {
     DeviceIdentity {
         manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),

@@ -60,6 +60,10 @@ pub struct Reader {
 impl Reader {
     /// Creates a reader of the System Exclusive messages of `group` for the device `device`.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "one lane is within the assembler limit"
+    )]
     pub fn new(group: MidiGroup, device: DeviceId) -> Self {
         Self {
             group,

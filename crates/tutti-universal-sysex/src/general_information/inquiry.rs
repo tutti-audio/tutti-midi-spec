@@ -61,6 +61,10 @@ impl Inquiry {
     /// request that gets no reply within `timeout` is sent again, up to `attempts` sends in
     /// all, the first included.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the four-byte request is one SysEx7 packet"
+    )]
     pub fn new(
         group: MidiGroup,
         timeout: Duration,

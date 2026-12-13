@@ -37,6 +37,10 @@ impl KeyTable {
     /// Twelve-tone equal temperament: every key at its own number (RP-020:
     /// an instrument starts in equal temperament).
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every key below 128 is a note number"
+    )]
     pub const fn equal_temperament() -> Self {
         let mut words = [Frequency::NO_CHANGE; 128];
         let mut key: u8 = 0;
