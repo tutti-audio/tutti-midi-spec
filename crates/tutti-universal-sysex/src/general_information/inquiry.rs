@@ -5,7 +5,7 @@
 //! Appendix I), so the Endpoint Discovery of a [`tutti_ump::discovery::Initiator`] has
 //! nobody to answer it. What a device of that kind can say about itself is its Identity
 //! Reply: [`Message::IdentityRequest`] is written by [`Addressed::payload`] and
-//! [`Message::IdentityReply`] is read by [`read`](crate::read).
+//! [`Message::IdentityReply`] is read by [`read`](crate::read()).
 //!
 //! An [`Inquiry`] is the pure state machine over the reply and time, shaped as the
 //! Initiator is: every step extends the caller's `out` with [`Action`]s, and time comes in
