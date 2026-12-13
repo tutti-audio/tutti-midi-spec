@@ -1,0 +1,146 @@
+//! What decoding a payload gives: a message, or an Unread the NAK can be addressed from.
+
+use crate::{
+    CI_VERSION, CiDeviceId, CiHeader, CiMessage, Destination, Muid, NakStatus, ProfileId,
+    SUB_ID2_ACK, SUB_ID2_NAK, StatusDetails, StatusMessage,
+};
+use tutti_ump::U7;
+
+/// What [`CiMessage::decode`] made of a payload.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[must_use]
+pub enum Decoded {
+    /// A message this codec models.
+    Message(CiMessage),
+    /// A MIDI-CI message that could not be read, with what its header said.
+    Unread(Unread),
+    /// Not a MIDI-CI message (not `7E <id> 0D`), or too short to hold the 13-byte
+    /// preamble.
+    NotCi,
+}
+
+/// A MIDI-CI message the codec could not read, with the fields of its preamble
+/// that were there: what a device needs to address the NAK that §5.3 and §5.11
+/// require: a reply to a message the device does not support, one of a version
+/// or format it does not support, a malformed one, or one whose Message Format
+/// Version has reserved bits set.
+///
+/// The fields are the raw bytes, because the reason may be that one of them was
+/// not valid: the Device ID may be reserved, the version may be 0, the source may
+/// be a MUID nobody can own (`None`, and then there is nobody to answer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Unread {
+    /// The Device ID byte as sent.
+    pub device_id: u8,
+    /// The sub-ID#2 byte as sent.
+    pub sub_id2: u8,
+    /// The Message Format Version byte as sent.
+    pub version: u8,
+    /// The sender's MUID, or `None` when the four bytes are not one a device can
+    /// own.
+    pub source: Option<Muid>,
+    /// The Destination MUID, or `None` when it is not a MUID or the Broadcast
+    /// MUID.
+    pub destination: Option<Destination>,
+    /// Why it was not read.
+    pub reason: UnreadReason,
+}
+
+/// Why a MIDI-CI message was not read ([`Unread::reason`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UnreadReason {
+    /// A reserved bit (7 to 5) of the Message Format Version is set (§5.3).
+    ReservedVersionBits,
+    /// Message Format Version `0x00`, which is deprecated (§5.4).
+    VersionZero,
+    /// The Device ID is in the reserved range `0x10..=0x7D` (Table 5).
+    ReservedDeviceId,
+    /// The source MUID is reserved or the Broadcast MUID: a device cannot own
+    /// either (§3.3).
+    BadSource,
+    /// The destination MUID is reserved (§3.3).
+    BadDestination,
+    /// A sub-ID#2 this codec does not model.
+    UnsupportedMessage,
+    /// An Inquiry: Endpoint or its reply with a Status that is reserved
+    /// (`0x01..=0x7F`, Table 10): the Device cannot give that information.
+    ReservedStatus,
+    /// A message of a kind it models, sent to the wrong kind of destination
+    /// (§3.3.3): Discovery, Invalidate MUID or a Profile report to one device, or a
+    /// reply, an Endpoint message, a Profile inquiry or Set, ACK or NAK to the
+    /// Broadcast MUID.
+    WrongDestination,
+    /// The body is malformed: too short, a byte with its top bit set, or a field
+    /// out of range (a Receivable Maximum SysEx Message Size under 128, a
+    /// Function Block that is not 0 to 31 or `0x7F`, a text that runs past the
+    /// message).
+    Malformed,
+}
+
+impl UnreadReason {
+    /// The NAK status Table 16 gives this: `0x02` (version not
+    /// supported) for a version the Device cannot read (§5.3 names reserved
+    /// bits; version 0 is this crate's reading), `0x01` (message not
+    /// supported), else `0x41` (message malformed).
+    #[must_use]
+    pub(crate) fn nak_status(self) -> NakStatus {
+        match self {
+            Self::ReservedVersionBits | Self::VersionZero => NakStatus::VersionNotSupported,
+            Self::UnsupportedMessage => NakStatus::MessageNotSupported,
+            // §5.8: a device that cannot provide the information for the given
+            // Status replies with a NAK: the generic one, which is not retried.
+            Self::ReservedStatus => NakStatus::Nak,
+            _ => NakStatus::Malformed,
+        }
+    }
+}
+
+impl Unread {
+    /// The NAK that answers this message from the device `own`: to the sender,
+    /// on the Device ID it used (the Function Block when that was reserved), in
+    /// this codec's [`CI_VERSION`] (the Receiver's own Message Format
+    /// Version, §5.4), with the Status Code of `UnreadReason::nak_status` and
+    /// the failed sub-ID#2 as the Original Transaction.
+    ///
+    /// `None` when there is nobody to answer (the source was not a MUID), when
+    /// the sub-ID#2 is not seven bits, and for an ACK or a NAK, which are never
+    /// answered with a NAK: a pair of devices would trade them forever (the spec
+    /// does not say; this is this crate's rule).
+    #[must_use]
+    pub fn nak(&self, own: Muid) -> Option<CiMessage> {
+        if matches!(U7::new(self.sub_id2), Some(SUB_ID2_ACK | SUB_ID2_NAK)) {
+            return None;
+        }
+        Some(CiMessage::Nak {
+            header: CiHeader {
+                device_id: CiDeviceId::new(self.device_id).unwrap_or(CiDeviceId::FunctionBlock),
+                ci_version: CI_VERSION,
+                source: own,
+            },
+            destination: self.source?,
+            nak: StatusMessage::new(U7::new(self.sub_id2)?, self.reason.nak_status()),
+        })
+    }
+}
+
+/// The one NAK builder (M2-101 §5.11): from the device of `from`, to `destination`, of the
+/// message with Sub-ID#2 `original`; `profile` fills the five detail bytes
+/// (§5.11.3) of a NAK about a Profile.
+pub(crate) fn nak_message(
+    from: CiHeader,
+    destination: Muid,
+    original: U7,
+    status: NakStatus,
+    profile: Option<ProfileId>,
+) -> CiMessage {
+    let nak = StatusMessage::new(original, status);
+    CiMessage::Nak {
+        header: from,
+        destination,
+        nak: match profile {
+            Some(profile) => nak.details(StatusDetails::profile(profile)),
+            None => nak,
+        },
+    }
+}

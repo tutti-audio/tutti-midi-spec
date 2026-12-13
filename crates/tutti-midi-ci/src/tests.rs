@@ -9,7 +9,7 @@ use tutti_units::OutOfRange;
 /// Spec: m2-101/3.3#1
 #[test]
 fn muid_refuses_the_reserved_range_and_the_broadcast_value() {
-    assert_eq!(Muid::new(0), Some(Muid(0)));
+    assert_eq!(Muid::new(0).map(Muid::get), Some(0));
     assert_eq!(Muid::new(0x0FFF_FEFF).map(Muid::get), Some(0x0FFF_FEFF));
     // The reserved range, both ends, and the broadcast value (§3.3).
     for raw in [0x0FFF_FF00, 0x0FFF_FF01, 0x0FFF_FFFE, Muid::BROADCAST_RAW] {
@@ -20,7 +20,7 @@ fn muid_refuses_the_reserved_range_and_the_broadcast_value() {
     assert_eq!(Muid::new(0x1000_0000), None);
     assert_eq!(Muid::new(u32::MAX), None);
     assert_eq!(u32::from(Muid::new(0x0123_4567).unwrap()), 0x0123_4567);
-    assert_eq!(Muid::try_from(7), Ok(Muid(7)));
+    assert_eq!(Muid::try_from(7).map(Muid::get), Ok(7));
 }
 
 #[test]

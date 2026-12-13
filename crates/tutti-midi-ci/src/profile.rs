@@ -26,11 +26,11 @@
 use std::vec::Vec;
 use tutti_units::Unit;
 
-use tutti_ump::{ManufacturerId, MidiChannel, MidiGroup, U7, U14, U28, Ump};
+use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, MidiGroup, U7, U14, U28, Ump};
 
 use super::{
-    CI_VERSION, CiDeviceId, CiHeader, CiVersion, Destination, SevenBitData, Whole, encode_preamble,
-    read, sysex7_packets,
+    CI_VERSION, CiDeviceId, CiHeader, Destination, SevenBitData, Whole, encode_preamble, read,
+    sysex7_packets,
 };
 
 /// Profile Inquiry, Sub-ID#2 `0x20` (§7.2).
