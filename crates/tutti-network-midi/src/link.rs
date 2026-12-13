@@ -11,8 +11,8 @@ use tutti_units::Losses;
 
 use crate::config::TIMER_MAX;
 use crate::{
-    Command, RetransmitCount, RetransmitErrorReason, RetransmitRefusal, RetransmitRequest,
-    SequenceNumber, SessionConfig, UmpData,
+    Command, RetransmitError, RetransmitErrorReason, RetransmitRequest, SequenceNumber,
+    SessionConfig, UmpData,
 };
 
 /// A run of UMP Data Commands that never arrived and will not.
@@ -102,9 +102,8 @@ impl Link {
     fn remember(&mut self, cfg: &SessionConfig, command: UmpData) {
         self.history.push_back(command);
         let capacity = cfg
-            .retransmit
-            .capacity()
-            .max(usize::from(cfg.fec.repeats()));
+            .retransmit_capacity()
+            .max(usize::from(cfg.fec_repeats()));
         while self.history.len() > capacity {
             self.history.pop_front();
         }
@@ -116,7 +115,7 @@ impl Link {
         let skip = self
             .history
             .len()
-            .saturating_sub(usize::from(cfg.fec.repeats()));
+            .saturating_sub(usize::from(cfg.fec_repeats()));
         out.extend(
             self.history
                 .iter()
@@ -148,7 +147,7 @@ impl Link {
         self.idle = Idle::Quiet {
             next: now + cfg.idle_interval.get(),
             interval: cfg.idle_interval.get(),
-            fec_left: cfg.fec.repeats(),
+            fec_left: cfg.fec_repeats(),
         };
     }
 
@@ -203,7 +202,7 @@ impl Link {
     /// for, or one Retransmit Error when the first is not kept.
     pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut impl Extend<Command>) {
         let Some(oldest) = self.history.front().map(UmpData::sequence) else {
-            out.extend([Command::RetransmitError(RetransmitRefusal {
+            out.extend([Command::RetransmitError(RetransmitError {
                 reason: RetransmitErrorReason::BufferMiss.into(),
                 first: self.next_sequence,
             })]);
@@ -214,15 +213,15 @@ impl Link {
             .ok()
             .filter(|&n| n < self.history.len())
         else {
-            out.extend([Command::RetransmitError(RetransmitRefusal {
+            out.extend([Command::RetransmitError(RetransmitError {
                 reason: RetransmitErrorReason::BufferMiss.into(),
                 first: oldest,
             })]);
             return;
         };
         let take = match request.count {
-            RetransmitCount::All => usize::MAX,
-            RetransmitCount::Commands(n) => usize::from(n.get()),
+            None => usize::MAX,
+            Some(n) => usize::from(n.get()),
         };
         out.extend(
             self.history
@@ -328,11 +327,11 @@ impl Link {
             self.gap = None;
             return received;
         };
-        if self.peer_retransmit == PeerRetransmit::Presumed && gap.requests < cfg.requests.limit() {
+        if self.peer_retransmit == PeerRetransmit::Presumed && gap.requests < cfg.request_limit() {
             let missing = u16::try_from(nearest.distance_from(self.expected)).unwrap_or(u16::MAX);
             out.extend([Command::RetransmitRequest(RetransmitRequest {
                 first: self.expected,
-                count: NonZeroU16::new(missing).into(),
+                count: NonZeroU16::new(missing),
             })]);
             let requests = gap.requests + 1;
             let wait = cfg
@@ -352,7 +351,7 @@ impl Link {
 
     /// The peer cannot retransmit the numbers from `expected` to
     /// `error.first`: they are lost.
-    pub(crate) fn on_retransmit_error(&mut self, error: RetransmitRefusal) -> Received {
+    pub(crate) fn on_retransmit_error(&mut self, error: RetransmitError) -> Received {
         let mut received = Received::default();
         let Some(nearest) = self.nearest_held() else {
             return received;

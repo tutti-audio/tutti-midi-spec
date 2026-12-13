@@ -34,11 +34,14 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
 fn a_message_before_the_dctpq_is_refused() {
     let mut note_first = vec![dcs(0), on(60, 1)];
     note_first.extend(with_header(&[]));
-    assert_eq!(clip_error(&note_first), (0, ClipFileError::DctpqNotFirst));
+    assert_eq!(
+        clip_error(&note_first),
+        (0, clip::ParseError::DctpqNotFirst)
+    );
     let other_sysex = sysex7(tutti_ump::sysex7::Form::Complete, &[0x7E, 0x7F, 0x06, 0x01]);
     let mut parts = vec![other_sysex];
     parts.extend(with_header(&[]));
-    assert_eq!(clip_error(&parts), (0, ClipFileError::DctpqNotFirst));
+    assert_eq!(clip_error(&parts), (0, clip::ParseError::DctpqNotFirst));
 }
 
 /// Section 6: the header may hold other messages that configure a receiver,
@@ -82,7 +85,10 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
 #[test]
 fn two_header_set_tempos_are_refused() {
     let parts = with_header(&[dcs(0), set_tempo(100.0), dcs(0), set_tempo(90.0)]);
-    assert_eq!(clip_error(&parts), (4, ClipFileError::DuplicateHeaderTempo));
+    assert_eq!(
+        clip_error(&parts),
+        (4, clip::ParseError::DuplicateHeaderTempo)
+    );
 }
 
 /// Section 6.1.1: the Set Tempo is the first message after the DCTPQ,
@@ -93,10 +99,13 @@ fn a_header_set_tempo_not_first_or_not_at_delta_zero_is_misplaced() {
     let after_other = with_header(&[dcs(0), program_change(), dcs(0), set_tempo(100.0)]);
     assert_eq!(
         clip_error(&after_other),
-        (4, ClipFileError::MisplacedHeaderTempo)
+        (4, clip::ParseError::MisplacedHeaderTempo)
     );
     let late = with_header(&[dcs(7), set_tempo(100.0)]);
-    assert_eq!(clip_error(&late), (2, ClipFileError::MisplacedHeaderTempo));
+    assert_eq!(
+        clip_error(&late),
+        (2, clip::ParseError::MisplacedHeaderTempo)
+    );
     // Sharing the DCTPQ's DCS (no DCS of its own) is first at delta 0.
     let sharing = with_header(&[set_tempo(100.0)]);
     assert!(read_clip(clip(&sharing)).is_ok());
@@ -108,7 +117,7 @@ fn two_header_time_signatures_are_refused() {
     let parts = with_header(&[dcs(0), time_signature(), dcs(0), time_signature()]);
     assert_eq!(
         clip_error(&parts),
-        (4, ClipFileError::DuplicateHeaderTimeSignature)
+        (4, clip::ParseError::DuplicateHeaderTimeSignature)
     );
 }
 
@@ -127,18 +136,18 @@ fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
     ]);
     assert_eq!(
         clip_error(&behind_other),
-        (6, ClipFileError::MisplacedHeaderTimeSignature)
+        (6, clip::ParseError::MisplacedHeaderTimeSignature)
     );
     let before_tempo = with_header(&[dcs(0), time_signature(), dcs(0), set_tempo(100.0)]);
     // The tempo is then not first.
     assert_eq!(
         clip_error(&before_tempo),
-        (4, ClipFileError::MisplacedHeaderTempo)
+        (4, clip::ParseError::MisplacedHeaderTempo)
     );
     let after_other_no_tempo = with_header(&[dcs(0), program_change(), dcs(0), time_signature()]);
     assert_eq!(
         clip_error(&after_other_no_tempo),
-        (4, ClipFileError::MisplacedHeaderTimeSignature)
+        (4, clip::ParseError::MisplacedHeaderTimeSignature)
     );
     for ok in [
         with_header(&[dcs(0), set_tempo(100.0), dcs(0), time_signature()]),
@@ -181,7 +190,7 @@ fn the_header_set_tempo_is_the_tempo_from_the_start_of_the_sequence() {
 fn a_long_gap_is_written_as_dcs_then_a_null() {
     let gap: u32 = 2 * 0x000F_FFFF + 3;
     let sequence = sequence(vec![(0, on(60, 1)), (u64::from(gap), off(60))]);
-    let bytes = encoded_clip(&ClipFile::new(DIVISION, ClipHeader::new(), sequence).unwrap());
+    let bytes = encoded_clip(&Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap());
     let words: Vec<u32> = bytes[8..]
         .chunks(4)
         .map(|c| u32::from_be_bytes(c.try_into().unwrap()))

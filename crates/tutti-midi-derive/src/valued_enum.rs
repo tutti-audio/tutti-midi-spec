@@ -4,7 +4,7 @@
 use std::fmt::Display;
 
 use proc_macro2::TokenStream as TokenStream2;
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::{DeriveInput, Ident, Lit, LitInt, LitStr, Path, Variant};
 
 use crate::fieldless_variants;
@@ -237,18 +237,13 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
 }
 
 /// `#[text_enum(error = Path)]`: the struct `Path { allowed: &'static [&'static str] }` a
-/// refused text is answered with.
-fn error_of(input: &DeriveInput) -> syn::Result<Path> {
+/// refused text is answered with, when the enum shares one; `None` when the derive writes
+/// the enum's own `<Name>Error`.
+fn error_of(input: &DeriveInput) -> syn::Result<Option<Path>> {
     let ty = &input.ident;
-    let derive = "TextEnum";
-    let attr = one_attr(&input.attrs, "text_enum", || {
-        refusal(
-            ty,
-            ty,
-            derive,
-            "it needs exactly one `#[text_enum(error = Name)]`",
-        )
-    })?;
+    let Some(attr) = input.attrs.iter().find(|a| a.path().is_ident("text_enum")) else {
+        return Ok(None);
+    };
     let mut error = None;
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("error") && error.is_none() {
@@ -258,8 +253,29 @@ fn error_of(input: &DeriveInput) -> syn::Result<Path> {
             Err(meta.error("its only argument is `error = Name`, given once"))
         }
     })
-    .map_err(|e| refusal(e.span(), ty, derive, &e))?;
-    error.ok_or_else(|| refusal(attr, ty, derive, "it needs `error = Name`"))
+    .map_err(|e| refusal(e.span(), ty, "TextEnum", &e))?;
+    error
+        .map(Some)
+        .ok_or_else(|| refusal(attr, ty, "TextEnum", "it needs `error = Name`"))
+}
+
+/// A check the written code makes first: the enum derives what it needs. A derive macro
+/// never sees the enum's other `#[derive]`s, so the check is a bound that fails on the enum's
+/// own name, under a name that says which derives are missing.
+fn needs_derives(ty: &Ident) -> TokenStream2 {
+    quote_spanned! { ty.span() =>
+        const _: () = {
+            fn the_enum_needs_derive_clone_copy_debug_partial_eq_eq_hash<
+                T: ::core::clone::Clone
+                    + ::core::marker::Copy
+                    + ::core::fmt::Debug
+                    + ::core::cmp::PartialEq
+                    + ::core::cmp::Eq
+                    + ::core::hash::Hash,
+            >() {}
+            let _ = the_enum_needs_derive_clone_copy_debug_partial_eq_eq_hash::<#ty>;
+        };
+    }
 }
 
 /// A text as the attribute wrote it.
@@ -281,7 +297,7 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
     let input: DeriveInput = syn::parse2(input)?;
     let ty = &input.ident;
     let variants = fieldless_variants(&input, "TextEnum", "value")?;
-    let error = error_of(&input)?;
+    let shared_error = error_of(&input)?;
     let rows = values(ty, &variants, "TextEnum", "text", |lit, name| match lit {
         Lit::Str(text) => Ok(Text(text)),
         other => Err(refusal(
@@ -294,7 +310,64 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
     let names: Vec<&Ident> = rows.iter().map(|(name, _)| name).collect();
     let texts: Vec<&LitStr> = rows.iter().map(|(_, text)| &text.0).collect();
     let count = names.len();
+    let needs = needs_derives(ty);
+    let (error, error_type) = match shared_error {
+        Some(path) => (quote!(#path), quote!()),
+        None => {
+            let name = Ident::new(&format!("{ty}Error"), ty.span());
+            let vis = &input.vis;
+            let doc = format!("Text that is none of the values of [`{ty}`].");
+            (
+                quote!(#name),
+                quote! {
+                    #[doc = #doc]
+                    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+                    #vis struct #name {
+                        /// The values the type has, in declaration order.
+                        pub allowed: &'static [&'static str],
+                    }
+
+                    #[automatically_derived]
+                    impl ::core::fmt::Display for #name {
+                        fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                            f.write_str("not one of ")?;
+                            for (i, text) in self.allowed.iter().enumerate() {
+                                if i > 0 {
+                                    f.write_str(", ")?;
+                                }
+                                f.write_str(text)?;
+                            }
+                            ::core::result::Result::Ok(())
+                        }
+                    }
+
+                    #[automatically_derived]
+                    impl ::core::error::Error for #name {}
+                },
+            )
+        }
+    };
     Ok(quote! {
+        #needs
+
+        #error_type
+
+        #[automatically_derived]
+        impl ::core::fmt::Display for #ty {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        #[automatically_derived]
+        impl ::core::str::FromStr for #ty {
+            type Err = #error;
+
+            fn from_str(text: &str) -> ::core::result::Result<Self, #error> {
+                <Self as ::core::convert::TryFrom<&str>>::try_from(text)
+            }
+        }
+
         impl #ty {
             /// Every variant, in declaration order.
             pub const ALL: [Self; #count] = [#(Self::#names),*];

@@ -8,14 +8,16 @@
 //! tests in `clip_model.rs`, and here it checks that the Flex and SysEx7
 //! packets the conversion makes survive them.
 
-use crate::common::{self, note, shared, track};
+use crate::common::{self, note, track};
 use crate::common::{encoded_clip, read_bytes, read_clip};
 use crate::support::{Division, RawEvent, build_smf};
 use core::num::NonZeroU8;
-use tutti_midi_file::{
-    ClipFile, DropReason, Layout, Lead, LeadTrack, LyricChange, Meta, MicrosPerQuarter,
-    OtherMetaKind, SmfDivision, SmfEvent, SmfPart, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, TextKind, Tick, Track,
+use tutti_midi_file::Tick;
+use tutti_midi_file::clip::Clip;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::{
+    DropReason, Event, FirstTrack, Format, Lead, LyricChange, Meta, MicrosPerQuarter,
+    OtherMetaKind, Smf, SmpteFractionalFrames, SmpteOffset, TextKind, Track,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::flex;
@@ -39,13 +41,13 @@ mod mapping;
 mod reported;
 
 const TPQ: u16 = 480;
-const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 
-fn meta(m: Meta) -> SmfEvent {
-    SmfEvent::Meta(m)
+fn meta(m: Meta) -> Event {
+    Event::Meta(m)
 }
 
-fn text(kind: TextKind, s: &str) -> SmfEvent {
+fn text(kind: TextKind, s: &str) -> Event {
     meta(Meta::text(kind, s))
 }
 
@@ -53,22 +55,22 @@ fn flex(f: Data) -> Ump {
     Message::FlexData(MidiGroup::MIN, f).into()
 }
 
-fn format0(events: Vec<(u64, SmfEvent)>) -> StandardMidiFile {
+fn format0(events: Vec<(u64, Event)>) -> Smf {
     crate::common::format0(SMF_DIVISION, track(events)).unwrap()
 }
 
-fn format0_track(track: Track) -> StandardMidiFile {
+fn format0_track(track: Track) -> Smf {
     crate::common::format0(SMF_DIVISION, track).unwrap()
 }
 
-fn format0_lead(lead: LeadTrack) -> StandardMidiFile {
-    StandardMidiFile::new(SMF_DIVISION, Layout::Format0(lead)).unwrap()
+fn format0_lead(first: FirstTrack) -> Smf {
+    Smf::new(SMF_DIVISION, Format::Format0(first)).unwrap()
 }
 
 /// The packet of an SMF event that is a message.
-fn packet(event: SmfEvent) -> Ump {
+fn packet(event: Event) -> Ump {
     match event {
-        SmfEvent::Channel { channel, message } => Ump::from(Message::midi1(channel, message)),
+        Event::Midi { channel, message } => Ump::from(Message::midi1(channel, message)),
         _ => unreachable!("the event is a channel message"),
     }
 }
@@ -78,7 +80,7 @@ fn message(ump: &Ump) -> Option<Message> {
     ump.decode().ok()
 }
 
-fn events_of(file: &ClipFile) -> &[(Tick, Ump)] {
+fn events_of(file: &Clip) -> &[(Tick, Ump)] {
     file.sequence().events()
 }
 
@@ -104,7 +106,7 @@ fn signature_events(n: u8, d: u8, bb: u8, cc: u8) -> [Ump; 2] {
 }
 
 /// The Flex text of each packet, with its place in the message.
-fn flex_texts(file: &ClipFile) -> Vec<(flex::Status, Form, Vec<u8>)> {
+fn flex_texts(file: &Clip) -> Vec<(flex::Status, Form, Vec<u8>)> {
     events_of(file)
         .iter()
         .filter_map(|(_, e)| match message(e) {

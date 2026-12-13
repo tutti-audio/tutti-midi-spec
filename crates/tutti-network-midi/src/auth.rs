@@ -94,37 +94,37 @@ impl NonceSource for fn() -> Result<Nonce, NonceError> {
 
 /// A SHA-256 authentication digest (M2-124 sections 6.9 and 6.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Digest([u8; 32]);
+pub(crate) struct Digest([u8; 32]);
 
 impl Digest {
     /// A digest from its 32 bytes.
     #[must_use]
-    pub const fn new(bytes: [u8; 32]) -> Self {
+    pub(crate) const fn new(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
     /// The 32 bytes.
     #[must_use]
-    pub const fn get(&self) -> [u8; 32] {
+    pub(crate) const fn get(&self) -> [u8; 32] {
         self.0
     }
 
     /// The digest of the nonce followed by a shared secret.
     #[must_use]
-    pub fn of_secret(nonce: &Nonce, secret: &str) -> Self {
+    pub(crate) fn of_secret(nonce: &Nonce, secret: &str) -> Self {
         Self::hash(&[&nonce.0, secret.as_bytes()])
     }
 
     /// The digest of the nonce, the user name and the password, in that order.
     #[must_use]
-    pub fn of_user(nonce: &Nonce, username: &Username, password: &str) -> Self {
+    pub(crate) fn of_user(nonce: &Nonce, username: &Username, password: &str) -> Self {
         Self::hash(&[&nonce.0, username.as_str().as_bytes(), password.as_bytes()])
     }
 
     /// Whether the digests are equal, comparing every byte whatever the
     /// first difference, so the time taken does not say how much matched.
     #[must_use]
-    pub fn matches(&self, other: &Self) -> bool {
+    pub(crate) fn matches(&self, other: &Self) -> bool {
         self.0
             .iter()
             .zip(&other.0)

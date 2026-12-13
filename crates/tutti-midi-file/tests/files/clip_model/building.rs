@@ -4,7 +4,13 @@ use super::*;
 
 #[test]
 fn what_a_clip_cannot_hold_is_refused() {
-    let one = |event| ClipFile::new(DIVISION, ClipHeader::new(), sequence(vec![(0, event)]));
+    let one = |event| {
+        Clip::new(
+            DIVISION,
+            ConfigurationHeader::new(),
+            sequence(vec![(0, event)]),
+        )
+    };
     // The file's own structure is not an event.
     for structure in [
         Message::Stream(Stream::StartOfClip),
@@ -15,14 +21,14 @@ fn what_a_clip_cannot_hold_is_refused() {
         )),
     ] {
         let refusal = if matches!(structure, Message::Stream(_)) {
-            ClipRefusalError::Structure
+            RefusalError::Structure
         } else {
-            ClipRefusalError::Utility
+            RefusalError::Utility
         };
         assert!(
             matches!(
                 one(structure.into()),
-                Err(ClipBuildError::Refused { part: ClipPart::Sequence, refusal: got }) if got == refusal
+                Err(clip::BuildError::Refused { part: clip::Part::Sequence, refusal: got }) if got == refusal
             ),
             "{structure:?}"
         );
@@ -35,10 +41,10 @@ fn what_a_clip_cannot_hold_is_refused() {
 #[test]
 fn a_gap_past_a_u32_round_trips() {
     let at = u64::from(u32::MAX) + 1;
-    let file = ClipFile::new(
+    let file = Clip::new(
         DIVISION,
-        ClipHeader::new(),
-        ClipSequence::new()
+        ConfigurationHeader::new(),
+        clip::Sequence::new()
             .push(Tick::new(at), on(60, 1))
             .unwrap()
             .ending_at(Tick::new(at + 7)),
@@ -55,19 +61,19 @@ fn a_gap_past_a_u32_round_trips() {
 #[test]
 fn a_gap_too_long_to_write_is_too_large() {
     assert_eq!(
-        ClipFile::new(
+        Clip::new(
             DIVISION,
-            ClipHeader::new(),
-            ClipSequence::new().ending_at(Tick::new(u64::MAX))
+            ConfigurationHeader::new(),
+            clip::Sequence::new().ending_at(Tick::new(u64::MAX))
         ),
-        Err(ClipBuildError::TooLarge(TooLargeError))
+        Err(clip::BuildError::TooLarge(TooLargeError))
     );
 }
 
 // ---- notes ----------------------------------------------------------------
 
 fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::PairedNote> {
-    ClipFile::new(DIVISION, ClipHeader::new(), sequence(events))
+    Clip::new(DIVISION, ConfigurationHeader::new(), sequence(events))
         .unwrap()
         .sequence()
         .notes()
@@ -119,7 +125,7 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
             tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, velocity }
         }
     };
-    let smf_event = |on| SmfEvent::Channel {
+    let smf_event = |on| Event::Midi {
         channel: MidiChannel::MIN,
         message: message(on),
     };
@@ -129,9 +135,9 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
         common::track(vec![(0, smf_event(true)), (96, smf_event(false))]),
     )
     .unwrap();
-    let clip = ClipFile::new(
+    let clip = Clip::new(
         DIVISION,
-        ClipHeader::new(),
+        ConfigurationHeader::new(),
         sequence(vec![(0, packet(true).into()), (96, packet(false).into())]),
     )
     .unwrap();
@@ -139,7 +145,7 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let b = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(a.tracks()[0].notes(), b.sequence().notes());
     // The file's Set Tempo and Time Signature come first.
-    let SmfEvent::Channel { channel, message } = a.tracks()[0].events()[2].1 else {
+    let Event::Midi { channel, message } = a.tracks()[0].events()[2].1 else {
         panic!("a channel message");
     };
     assert_eq!(

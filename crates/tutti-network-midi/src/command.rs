@@ -38,7 +38,7 @@ bitflags! {
 
 /// An Invitation (M2-124 section 6.4): a Client asks a Host for a Session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Invitation {
+pub(crate) struct Invitation {
     /// The authentication methods the Client can answer.
     pub methods: AuthMethods,
     /// Who the Client is.
@@ -47,7 +47,7 @@ pub struct Invitation {
 
 /// An Invitation Reply: Authentication Required (M2-124 section 6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct AuthChallenge {
+pub(crate) struct AuthChallenge {
     /// Why the Host asks.
     pub state: Field<AuthState>,
     /// The nonce the Client hashes with the shared secret.
@@ -58,7 +58,7 @@ pub struct AuthChallenge {
 
 /// An Invitation Reply: User Authentication Required (M2-124 section 6.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct UserAuthChallenge {
+pub(crate) struct UserAuthChallenge {
     /// Why the Host asks.
     pub state: Field<UserAuthState>,
     /// The nonce the Client hashes with the user name and password.
@@ -69,7 +69,7 @@ pub struct UserAuthChallenge {
 
 /// An Invitation with User Authentication (M2-124 section 6.10).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct UserAuthentication {
+pub(crate) struct UserAuthentication {
     /// The digest of the nonce, the user name and the password.
     pub digest: Digest,
     /// The user name.
@@ -79,68 +79,42 @@ pub struct UserAuthentication {
 /// A Ping's identifier (M2-124 section 6.13): the sender's own, matched
 /// against the Ping Reply and used for nothing else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PingId(u32);
+pub(crate) struct PingId(u32);
 
 impl PingId {
     /// The Ping with identifier `id`.
     #[must_use]
-    pub const fn new(id: u32) -> Self {
+    pub(crate) const fn new(id: u32) -> Self {
         Self(id)
     }
 
     /// The identifier.
     #[must_use]
-    pub const fn get(self) -> u32 {
+    pub(crate) const fn get(self) -> u32 {
         self.0
     }
 
     /// The identifier after this one, wrapping from `u32::MAX` to 0.
     #[must_use]
-    pub const fn next(self) -> Self {
+    pub(crate) const fn next(self) -> Self {
         Self(self.0.wrapping_add(1))
     }
 }
 
 /// A Retransmit Request (M2-124 section 7.2.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RetransmitRequest {
+pub(crate) struct RetransmitRequest {
     /// The first UMP Data Command asked for.
     pub first: SequenceNumber,
-    /// How many commands are asked for.
-    pub count: RetransmitCount,
-}
-
-/// How many UMP Data Commands a Retransmit Request asks for (M2-124 Table 30):
-/// the wire says `0x0000` for every one sent since the first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RetransmitCount {
-    /// Every command still held, from the first one asked for.
-    All,
-    /// This many commands, from the first one asked for.
-    Commands(NonZeroU16),
-}
-
-impl RetransmitCount {
-    /// The count the wire carries: `0` for [`All`](Self::All).
-    pub(crate) const fn wire(self) -> u16 {
-        match self {
-            Self::All => 0,
-            Self::Commands(n) => n.get(),
-        }
-    }
-}
-
-impl From<Option<NonZeroU16>> for RetransmitCount {
-    /// `None` asks for every command.
-    fn from(count: Option<NonZeroU16>) -> Self {
-        count.map_or(Self::All, Self::Commands)
-    }
+    /// How many commands are asked for: `None` for every one sent since the
+    /// first (M2-124 Table 30 says `0x0000`).
+    pub count: Option<NonZeroU16>,
 }
 
 /// A Retransmit Error (M2-124 section 7.2.4): the sender cannot resend what
 /// was asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RetransmitRefusal {
+pub(crate) struct RetransmitError {
     /// Why.
     pub reason: Field<RetransmitErrorReason>,
     /// The oldest UMP Data Command the sender still holds: every earlier
@@ -151,7 +125,7 @@ pub struct RetransmitRefusal {
 /// A NAK (M2-124 section 6.15): a report that a received command could not be
 /// acted on. It ends no Session.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Nak {
+pub(crate) struct Nak {
     /// Why.
     pub reason: Field<NakReason>,
     /// The header of the command that is refused.
@@ -165,7 +139,7 @@ pub struct Nak {
 /// A Bye (M2-124 section 6.16): the sender ends the Session, or an Invitation
 /// that is pending.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Bye {
+pub(crate) struct Bye {
     /// Why.
     pub reason: Field<ByeReason>,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
@@ -177,7 +151,7 @@ pub struct Bye {
 impl Nak {
     /// A NAK of the command whose header is `refused`, with no text.
     #[must_use]
-    pub fn new(reason: NakReason, refused: Header) -> Self {
+    pub(crate) fn new(reason: NakReason, refused: Header) -> Self {
         Self {
             reason: Field::Value(reason),
             refused,
@@ -189,7 +163,7 @@ impl Nak {
 impl Bye {
     /// A Bye with no text.
     #[must_use]
-    pub fn new(reason: ByeReason) -> Self {
+    pub(crate) fn new(reason: ByeReason) -> Self {
         Self {
             reason: Field::Value(reason),
             text: ByeText::default(),
@@ -199,7 +173,7 @@ impl Bye {
 
 /// One Command Packet.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Command {
+pub(crate) enum Command {
     /// Invitation, `0x01` (Client to Host).
     Invitation(Invitation),
     /// Invitation with Authentication, `0x02` (Client to Host).
@@ -222,7 +196,7 @@ pub enum Command {
     /// Retransmit Request, `0x80`.
     RetransmitRequest(RetransmitRequest),
     /// Retransmit Error, `0x81`.
-    RetransmitError(RetransmitRefusal),
+    RetransmitError(RetransmitError),
     /// Session Reset, `0x82`.
     SessionReset,
     /// Session Reset Reply, `0x83`.
@@ -240,7 +214,7 @@ pub enum Command {
 /// Why a Command Packet is refused.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ParseError {
+pub(crate) enum ParseError {
     /// The command runs past the end of the datagram. The datagram cannot be
     /// read further: the next command's start is not known.
     #[error("the command runs past the end of the datagram")]
@@ -371,7 +345,7 @@ fn read_advisory_text<const MAX: usize>(words: &[u32]) -> AdvisoryText<MAX> {
 impl Command {
     /// The Command Code.
     #[must_use]
-    pub const fn code(&self) -> CommandCode {
+    pub(crate) const fn code(&self) -> CommandCode {
         match self {
             Self::Invitation(_) => CommandCode::Invitation,
             Self::InvitationWithAuth(_) => CommandCode::InvitationWithAuth,
@@ -418,7 +392,7 @@ impl Command {
 
     /// The header this command is written with.
     #[must_use]
-    pub fn header(&self) -> Header {
+    pub(crate) fn header(&self) -> Header {
         let words = self.payload_words();
         let new = |data| Header::new(self.code(), words, data);
         let name_words =
@@ -448,7 +422,7 @@ impl Command {
     /// Appends the Command Packet to `out` as 32-bit words: the header and the
     /// payload, with every reserved byte zero and every string padded with zero
     /// to a word.
-    pub fn encode(&self, out: &mut impl Extend<u32>) {
+    pub(crate) fn encode(&self, out: &mut impl Extend<u32>) {
         out.extend([self.header().word()]);
         match self {
             Self::Invitation(inv) => out.extend(identity_words(&inv.identity)),
@@ -469,7 +443,9 @@ impl Command {
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
             Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
-            Self::RetransmitRequest(req) => out.extend([word_of_high_half(req.count.wire())]),
+            Self::RetransmitRequest(req) => {
+                out.extend([word_of_high_half(req.count.map_or(0, NonZeroU16::get))])
+            }
             Self::RetransmitError(err) => out.extend([word_of_high_half(err.first.get())]),
             Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}
             Self::Nak(nak) => {
@@ -491,7 +467,7 @@ impl Command {
     /// `payload` is not the header's payload length in words. Reserved bytes
     /// and bits are not read, and payload words past the defined fields are
     /// ignored (M2-124 section 5.3).
-    pub fn decode(header: Header, payload: &[u32]) -> Result<Self, ParseError> {
+    pub(crate) fn decode(header: Header, payload: &[u32]) -> Result<Self, ParseError> {
         let code = match header.code() {
             Field::Value(code) => code,
             Field::Reserved(raw) => return Err(ParseError::UnknownCode(raw)),
@@ -559,12 +535,12 @@ impl Command {
                 let word = *payload.first().ok_or_else(bad_length)?;
                 Ok(Self::RetransmitRequest(RetransmitRequest {
                     first: SequenceNumber::new(header.data()),
-                    count: NonZeroU16::new(high_half_of(word)).into(),
+                    count: NonZeroU16::new(high_half_of(word)),
                 }))
             }
             CommandCode::RetransmitError => {
                 let word = *payload.first().ok_or_else(bad_length)?;
-                Ok(Self::RetransmitError(RetransmitRefusal {
+                Ok(Self::RetransmitError(RetransmitError {
                     reason: Field::from_raw(header.data1()),
                     first: SequenceNumber::new(high_half_of(word)),
                 }))

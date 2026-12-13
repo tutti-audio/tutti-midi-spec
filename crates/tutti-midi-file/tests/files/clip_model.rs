@@ -4,17 +4,16 @@
 
 use crate::common;
 use crate::common::{encoded, encoded_clip, read_bytes, read_clip};
+use tutti_midi_file::{clip, smf};
 use tutti_ump::flex;
 use tutti_ump::sysex7;
 
 use tutti_midi_ci::{
     ProfileChannels, ProfileId, ProfileOnRequest, ProfileTarget, SetProfileOnError,
 };
-use tutti_midi_file::{
-    ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipRefusalError,
-    ClipSequence, MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError,
-    SmfReadError, StandardMidiFile, Tick, TooLargeError,
-};
+use tutti_midi_file::clip::{Clip, ConfigurationHeader, RefusalError};
+use tutti_midi_file::smf::{Division, Event, Smf};
+use tutti_midi_file::{MidiFile, MidiFileKind, ReadError, Tick, TooLargeError};
 use tutti_midi_testing::{note_off, note_on};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
@@ -35,7 +34,7 @@ mod structure;
 
 const TPQ: u16 = 96;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
-const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const SMF_DIVISION: Division = Division::per_quarter(TPQ);
 const MAGIC: &[u8; 8] = b"SMF2CLIP";
 
 fn utility(u: Utility) -> Ump {
@@ -101,9 +100,9 @@ fn valid() -> Vec<Ump> {
 
 /// What reading a clip made of `parts` refused: the index of the packet whose
 /// first word is the word the error names, and the rule broken.
-fn clip_error(parts: &[Ump]) -> (usize, ClipFileError) {
+fn clip_error(parts: &[Ump]) -> (usize, clip::ParseError) {
     match read_clip(clip(parts)) {
-        Err(ClipReadError::Parse { word, cause }) => {
+        Err(clip::ReadError::Parse { word, cause }) => {
             let mut at = 0;
             let packet = parts
                 .iter()
@@ -122,7 +121,7 @@ fn clip_error(parts: &[Ump]) -> (usize, ClipFileError) {
 }
 
 /// The sequence of `events`, each `(tick, packet)`.
-fn sequence(events: Vec<(u64, Ump)>) -> ClipSequence {
+fn sequence(events: Vec<(u64, Ump)>) -> clip::Sequence {
     events.into_iter().map(|(t, e)| (Tick::new(t), e)).collect()
 }
 
@@ -131,18 +130,18 @@ fn sequence(events: Vec<(u64, Ump)>) -> ClipSequence {
 fn a_clip_reads_at_absolute_ticks() {
     let file = read_clip(clip(&valid())).unwrap();
     assert_eq!(
-        MidiFileKind::detect(&encoded_clip(&file)[..]).unwrap(),
-        Some(MidiFileKind::ClipFile)
+        MidiFileKind::from_bytes(&encoded_clip(&file)),
+        Some(MidiFileKind::Clip)
     );
-    assert_eq!(file.ticks_per_quarter(), DIVISION);
+    assert_eq!(file.dctpq(), DIVISION);
     let events = &file.sequence().events();
     assert_eq!(events.len(), 2, "structure is not an event");
     assert_eq!(events[0].0, Tick::new(0));
     assert_eq!(events[1].0, Tick::new(96));
     assert_eq!(events[0].1, on(60, 0xABCD));
-    assert_eq!(events[1].0.beats(file.ticks_per_quarter()), Beat::new(1.0));
+    assert_eq!(events[1].0.beats(file.dctpq()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
-    assert_eq!(file.end().beats(file.ticks_per_quarter()), Beat::new(2.0));
+    assert_eq!(file.end().beats(file.dctpq()), Beat::new(2.0));
     // And a clip's notes keep all 16 bits.
     let notes: Vec<_> = file.sequence().notes();
     assert_eq!(notes.len(), 1);
@@ -362,11 +361,11 @@ fn a_flex_time_signature_denominator_of_zero_is_refused() {
 /// Spec: m2-116/5, m2-116/6, m2-116/7, m2-116/7.3
 #[test]
 fn a_clip_of_one_note_is_these_bytes() {
-    let sequence = ClipSequence::new()
+    let sequence = clip::Sequence::new()
         .push(Tick::new(0), on(60, 0xC000))
         .unwrap()
         .ending_at(Tick::new(96));
-    let file = ClipFile::new(DIVISION, ClipHeader::new(), sequence).unwrap();
+    let file = Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap();
     let expected: Vec<u8> = b"SMF2CLIP"
         .iter()
         .copied()

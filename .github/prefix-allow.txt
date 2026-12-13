@@ -167,27 +167,8 @@ tutti-midi-ci-profiles ProfileZone pending
 tutti-midi-ci-profiles RotaryControl pending
 tutti-midi-ci-profiles RotarySpeaker pending
 tutti-midi-ci-profiles RotaryValue pending
-tutti-midi-file ClipBuildError pending
-tutti-midi-file ClipFile pending
-tutti-midi-file ClipFileError pending
-tutti-midi-file ClipHeader pending
-tutti-midi-file ClipPart pending
-tutti-midi-file ClipReadError pending
-tutti-midi-file ClipRefusalError pending
-tutti-midi-file ClipSequence pending
-tutti-midi-file ClipTimeline pending
-tutti-midi-file MidiFile pending
-tutti-midi-file MidiFileKind pending
-tutti-midi-file SmfDivision pending
-tutti-midi-file SmfEvent pending
-tutti-midi-file SmfFormat pending
-tutti-midi-file SmfFrameRate pending
-tutti-midi-file SmfParseError pending
-tutti-midi-file SmfPart pending
-tutti-midi-file SmfReadError pending
-tutti-midi-file SmfTicksPerFrame pending
-tutti-midi-file SmfTicksPerQuarter pending
-tutti-midi-file SmfTimeline pending
+tutti-midi-file MidiFile SMF 1.0 title "Standard MIDI Files": the MIDI File is the container both specs name (M2-116 "MIDI Clip File")
+tutti-midi-file MidiFileKind the kind of a MidiFile: its own name with the spec word "kind" of file (M2-116 section 4)
 tutti-midi-set MidiSet pending
 tutti-midi-set MidiSetIter pending
 tutti-midi-set MidiSlot pending
@@ -196,9 +177,6 @@ tutti-mpe McmError pending
 tutti-mpe MpeLayout pending
 tutti-mpe MpeZone pending
 tutti-mpe MpeZonesError pending
-tutti-network-midi NetworkEndpoint pending
-tutti-network-midi UmpData pending
-tutti-network-midi UmpDataError pending
 tutti-ump CiVersion "MIDI-CI Version", M2-104 section 7.1.8 (Function Block Info Notification)
 tutti-ump MidiGroup "Group", M2-104 section 2.1.2 and the MIDI Group of the UMP Format
 tutti-ump MixedDataSet "Mixed Data Set", M2-104 section 7.9

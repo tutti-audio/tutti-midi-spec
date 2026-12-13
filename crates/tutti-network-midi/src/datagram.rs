@@ -3,19 +3,19 @@
 use crate::{Command, Header, ParseError};
 
 /// The word every UDP payload starts with: `MIDI` in ASCII.
-pub const SIGNATURE: u32 = 0x4D49_4449;
+pub(crate) const SIGNATURE: u32 = 0x4D49_4449;
 
 /// The most payload words a Command Packet holds: its length is one byte.
 const MAX_PAYLOAD_WORDS: usize = 255;
 
 /// The size past which a UDP payload risks fragmentation (M2-124 section
 /// 5.1.1).
-pub const MAX_DATAGRAM_BYTES: usize = 1400;
+pub(crate) const MAX_DATAGRAM_BYTES: usize = 1400;
 
 /// Why a UDP payload is not read at all.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SignatureError {
+pub(crate) enum SignatureError {
     /// The payload is shorter than the signature.
     #[error("the payload is shorter than the 4-byte signature")]
     TooShort,
@@ -29,7 +29,7 @@ pub enum SignatureError {
 
 /// A command that is refused: its header, and why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Refused {
+pub(crate) struct Refused {
     /// The header of the refused command (the words that were present, for a
     /// command cut short by the end of the datagram).
     pub header: Header,
@@ -43,7 +43,7 @@ pub struct Refused {
 /// A command that is refused ends only itself, since its length is known; a
 /// command cut short by the end of the payload ends the iteration.
 #[derive(Clone, Debug)]
-pub struct Commands<'a> {
+pub(crate) struct Commands<'a> {
     rest: &'a [u8],
 }
 
@@ -54,7 +54,7 @@ impl<'a> Commands<'a> {
     ///
     /// [`SignatureError`] when the payload does not start with the signature: the
     /// whole payload is to be ignored.
-    pub fn new(datagram: &'a [u8]) -> Result<Self, SignatureError> {
+    pub(crate) fn new(datagram: &'a [u8]) -> Result<Self, SignatureError> {
         let (word, rest) = datagram
             .split_first_chunk::<4>()
             .ok_or(SignatureError::TooShort)?;
@@ -114,7 +114,7 @@ impl Iterator for Commands<'_> {
 
 /// A UDP payload under construction: the signature, then commands.
 #[derive(Clone, Debug)]
-pub struct DatagramBuilder {
+pub(crate) struct DatagramBuilder {
     words: Vec<u32>,
 }
 
@@ -127,32 +127,33 @@ impl Default for DatagramBuilder {
 impl DatagramBuilder {
     /// A payload holding the signature alone.
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             words: vec![SIGNATURE],
         }
     }
 
     /// Appends a command.
-    pub fn push(&mut self, command: &Command) {
+    #[cfg(test)]
+    pub(crate) fn push(&mut self, command: &Command) {
         command.encode(&mut self.words);
     }
 
     /// The payload's size so far, in bytes.
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.words.len() * 4
     }
 
     /// Whether no command has been appended.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.words.len() == 1
     }
 
     /// The payload.
     #[must_use]
-    pub fn finish(self) -> Vec<u8> {
+    pub(crate) fn finish(self) -> Vec<u8> {
         self.words.iter().flat_map(|w| w.to_be_bytes()).collect()
     }
 }

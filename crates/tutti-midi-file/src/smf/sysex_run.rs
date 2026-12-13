@@ -1,0 +1,127 @@
+//! A divided System Exclusive message being open (SMF 1.0 section 3.2), once.
+//!
+//! A divided message is an `F0` event and the `F7` events after it, the last
+//! ending in `F7`, with no channel message or other `F0` event between. The
+//! writer's check, the reader's repair and the clip timeline each walk a track's
+//! events by that rule, each with its own record of a part ([`SysexRun`]'s `P`).
+
+use super::Event;
+use super::SysEx;
+use crate::smf::ESCAPE_STATUS;
+
+/// What an event is to a divided message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RunPart {
+    /// An `F0` event that is a whole message.
+    Whole,
+    /// An `F0` event that is the first packet of a divided message.
+    Start,
+    /// An `F7` event: a packet of a divided message when one is open; it `ends`
+    /// the message when its bytes end in `F7`.
+    Escape { ends: bool },
+    /// An `F0` event with an 8-bit byte, which a reader keeps as an `F7` event
+    /// of its own and which is no packet of a message.
+    Raw,
+    /// A channel message.
+    Channel,
+    /// A meta event, which touches no message.
+    Meta,
+}
+
+impl RunPart {
+    /// The part `event` is.
+    pub(crate) fn of(event: &Event) -> Self {
+        match event {
+            Event::SysEx(SysEx::Complete(_)) => Self::Whole,
+            Event::SysEx(SysEx::Start(_)) => Self::Start,
+            Event::SysEx(SysEx::Escape(data)) => Self::Escape {
+                ends: data.last() == Some(&ESCAPE_STATUS),
+            },
+            Event::Midi { .. } => Self::Channel,
+            Event::Meta(_) => Self::Meta,
+        }
+    }
+}
+
+/// What a [`SysexRun`] did with an event, beyond the parts it cut short.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Then<P> {
+    /// The event is no part of a message: a channel message, a meta event, an
+    /// `F0` event of its own (a whole or a raw one).
+    Outside,
+    /// The event is a packet of the open divided message, which goes on.
+    Continues,
+    /// The event ended the divided message: its parts, the event's last.
+    Closed(Vec<P>),
+    /// An `F7` event with no divided message open: the escape of arbitrary
+    /// bytes.
+    Bare,
+}
+
+/// An event fed to a [`SysexRun`]: the parts of an open message it interrupted,
+/// and what became of the event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Fed<P> {
+    /// The open message's parts, when this event is a channel message or an
+    /// `F0` event: that message is never ended. Empty when none was open.
+    pub(crate) interrupted: Vec<P>,
+    pub(crate) then: Then<P>,
+}
+
+/// The divided message open on a track so far, as its parts `P`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SysexRun<P> {
+    parts: Vec<P>,
+}
+
+impl<P> SysexRun<P> {
+    pub(crate) const fn new() -> Self {
+        Self { parts: Vec::new() }
+    }
+
+    /// Takes the next event of the track, `part` being its record.
+    pub(crate) fn feed(&mut self, kind: RunPart, part: P) -> Fed<P> {
+        match kind {
+            RunPart::Meta => Fed {
+                interrupted: Vec::new(),
+                then: Then::Outside,
+            },
+            RunPart::Whole | RunPart::Raw | RunPart::Channel => Fed {
+                interrupted: std::mem::take(&mut self.parts),
+                then: Then::Outside,
+            },
+            RunPart::Start => {
+                let interrupted = std::mem::replace(&mut self.parts, vec![part]);
+                Fed {
+                    interrupted,
+                    then: Then::Continues,
+                }
+            }
+            RunPart::Escape { .. } if self.parts.is_empty() => Fed {
+                interrupted: Vec::new(),
+                then: Then::Bare,
+            },
+            RunPart::Escape { ends } => {
+                self.parts.push(part);
+                let then = if ends {
+                    Then::Closed(std::mem::take(&mut self.parts))
+                } else {
+                    Then::Continues
+                };
+                Fed {
+                    interrupted: Vec::new(),
+                    then,
+                }
+            }
+        }
+    }
+
+    /// The parts of the message the track ended inside of, none when it ended
+    /// outside one.
+    pub(crate) fn finish(self) -> Vec<P> {
+        self.parts
+    }
+}
+
+#[cfg(test)]
+mod tests;

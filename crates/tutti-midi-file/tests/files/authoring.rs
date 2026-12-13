@@ -9,11 +9,11 @@ use crate::common::{self, metrical, sequences, timeline};
 use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf};
 use std::sync::Arc;
+use tutti_midi_file::smf;
+use tutti_midi_file::smf::SysEx;
 
-use tutti_midi_file::{
-    Meta, MidiFile, OutOfOrderError, ReadError, SmfDivision, SmfEvent, StandardMidiFile, TextKind,
-    Tick, Timebase, TimelineDrop, Track, TracksError,
-};
+use tutti_midi_file::smf::{Event, Format, Meta, Smf, TextKind, TimelineDrop, Track};
+use tutti_midi_file::{MidiFile, OutOfOrderError, ReadError, Tick};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::sysex7::Form;
@@ -23,12 +23,12 @@ use tutti_units::{Beat, Bpm};
 
 const TPQ: u16 = 480;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
-const SMF_DIVISION: SmfDivision = SmfDivision::per_quarter(TPQ);
+const SMF_DIVISION: smf::Division = smf::Division::per_quarter(TPQ);
 
-fn on(tick: u64, key: u8) -> (Tick, SmfEvent) {
+fn on(tick: u64, key: u8) -> (Tick, Event) {
     (
         Tick::new(tick),
-        SmfEvent::Channel {
+        Event::Midi {
             channel: MidiChannel::MIN,
             message: tutti_midi1::channel_voice::ChannelVoice::note_on(
                 NoteNumber::new(key).unwrap(),
@@ -38,7 +38,7 @@ fn on(tick: u64, key: u8) -> (Tick, SmfEvent) {
     )
 }
 
-fn file(tracks: Vec<Track>) -> StandardMidiFile {
+fn file(tracks: Vec<Track>) -> Smf {
     let [track] = tracks.as_slice() else {
         return crate::common::format1(SMF_DIVISION, tracks).unwrap();
     };
@@ -105,12 +105,12 @@ fn a_note_is_an_on_at_its_start_and_an_off_at_its_end() {
     assert_eq!((*t0, *t1), (Tick::new(100), Tick::new(150)));
     assert!(matches!(
         e0,
-        SmfEvent::Channel { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOn { note, velocity } }
             if *channel == ch && note.get() == 60 && velocity.get() == 90
     ));
     assert!(matches!(
         e1,
-        SmfEvent::Channel { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. } }
+        Event::Midi { channel, message: tutti_midi1::channel_voice::ChannelVoice::NoteOff { note, .. } }
             if *channel == ch && note.get() == 60
     ));
     assert_eq!(track.end(), Tick::new(150));
@@ -179,11 +179,11 @@ fn a_tempo_is_a_meta_event_at_its_tick() {
         [
             (
                 Tick::new(0),
-                SmfEvent::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+                Event::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
             ),
             (
                 Tick::new(960),
-                SmfEvent::Meta(Meta::text(TextKind::Marker, "B"))
+                Event::Meta(Meta::text(TextKind::Marker, "B"))
             ),
         ]
     );
@@ -197,7 +197,7 @@ fn push_refuses_an_event_before_the_last() {
     let track = Track::new()
         .push(
             Tick::new(10),
-            SmfEvent::Channel {
+            Event::Midi {
                 channel: MidiChannel::MIN,
                 message: tutti_midi1::channel_voice::ChannelVoice::note_on(
                     NoteNumber::new(60).unwrap(),
@@ -318,7 +318,7 @@ fn a_sysex_event_is_its_sysex7_packets_at_its_beat() {
         timeline.dropped,
         [(
             Beat::new(2.0),
-            SmfEvent::Escape(vec![0xF0, 0x90, 0xF7].into()),
+            Event::SysEx(SysEx::Escape(vec![0xF0, 0x90, 0xF7].into())),
             TimelineDrop::BareEscape
         ),]
     );
@@ -349,17 +349,19 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
     let track = Track::new()
         .push(
             Tick::new(0),
-            SmfEvent::SysEx(common::start(&[0x43, 0x12, 0x00])),
+            Event::SysEx(common::start(&[0x43, 0x12, 0x00])),
         )
         .unwrap()
         .push(
             Tick::new(200),
-            SmfEvent::Escape(vec![0x43, 0x12, 0x00, 0x43, 0x12, 0x00].into()),
+            Event::SysEx(SysEx::Escape(
+                vec![0x43, 0x12, 0x00, 0x43, 0x12, 0x00].into(),
+            )),
         )
         .unwrap()
         .push(
             Tick::new(300),
-            SmfEvent::Escape(vec![0x43, 0x12, 0x00, 0xF7].into()),
+            Event::SysEx(SysEx::Escape(vec![0x43, 0x12, 0x00, 0xF7].into())),
         )
         .unwrap();
     let f = file(vec![track]);
@@ -386,11 +388,14 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
 fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_intervene() {
     let part: Vec<u8> = (1..=8).collect();
     let track = Track::new()
-        .push(Tick::new(0), SmfEvent::SysEx(common::start(&part.clone())))
+        .push(Tick::new(0), Event::SysEx(common::start(&part.clone())))
         .unwrap()
         .push(Tick::new(10), Meta::text(TextKind::Marker, "m"))
         .unwrap()
-        .push(Tick::new(20), SmfEvent::Escape(vec![9, 0xF7].into()))
+        .push(
+            Tick::new(20),
+            Event::SysEx(SysEx::Escape(vec![9, 0xF7].into())),
+        )
         .unwrap();
     let timeline = timeline(&file(vec![track]));
     let beat = |ticks: f64| Beat::new(ticks / f64::from(TPQ));
@@ -411,9 +416,9 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
 /// Spec: smf/track-chunks#20, smf/track-chunks#21
 #[test]
 fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
-    let escape = SmfEvent::Escape(vec![0xF3, 0x01].into());
-    let first = SmfEvent::SysEx(common::start(&[1, 2]));
-    let second = SmfEvent::Escape(vec![3, 0xF7].into());
+    let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 0x01].into()));
+    let first = Event::SysEx(common::start(&[1, 2]));
+    let second = Event::SysEx(SysEx::Escape(vec![3, 0xF7].into()));
     let f = read_bytes(build_smf(
         1,
         Division::Metrical(TPQ),
@@ -453,8 +458,8 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
         U7::new(100).unwrap(),
     );
     let f = crate::common::format2(SMF_DIVISION, vec![a, Track::new()]).unwrap();
-    assert!(matches!(f.timebase(), Timebase::Sequences(_)));
-    let SmfDivision::Metrical(ticks) = sequences(&f)[0].division() else {
+    assert!(matches!(f.format(), Format::Format2 { .. }));
+    let smf::Division::Metrical(ticks) = sequences(&f)[0].division() else {
         panic!("a metrical file");
     };
     let beats: Vec<Beat> = f.tracks()[0]
@@ -470,8 +475,8 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
 /// listed as `NotSevenBit`.
 #[test]
 fn an_eight_bit_divided_message_is_listed() {
-    let part = SmfEvent::SysEx(common::start(&[1]));
-    let end = SmfEvent::Escape(vec![0x90, 0xF7].into());
+    let part = Event::SysEx(common::start(&[1]));
+    let end = Event::SysEx(SysEx::Escape(vec![0x90, 0xF7].into()));
     let track = Track::new()
         .push(Tick::new(0), part.clone())
         .unwrap()
@@ -517,10 +522,10 @@ fn the_tempo_map_is_one_shared_value() {
 /// tick that broke it.
 #[test]
 fn a_refused_track_list_names_the_rule_and_where() {
-    let config = |r: Result<StandardMidiFile, TracksError>| r.expect_err("the list is refused");
+    let config = |r: Result<Smf, smf::BuildError>| r.expect_err("the list is refused");
     assert_eq!(
         config(crate::common::format2(SMF_DIVISION, vec![])),
-        TracksError::NoTracks
+        smf::BuildError::NoTracks
     );
 }
 
@@ -562,17 +567,48 @@ fn two_tempos_on_one_tick_are_kept_and_the_later_governs() {
         [
             (
                 Tick::new(0),
-                SmfEvent::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
+                Event::Meta(Meta::tempo(Bpm::new(90.0).unwrap()).unwrap())
             ),
             (
                 Tick::new(0),
-                SmfEvent::Meta(Meta::tempo(Bpm::new(60.0).unwrap()).unwrap())
+                Event::Meta(Meta::tempo(Bpm::new(60.0).unwrap()).unwrap())
             ),
         ]
     );
-    let file = crate::common::format0(SmfDivision::per_quarter(480), track).unwrap();
+    let file = crate::common::format0(smf::Division::per_quarter(480), track).unwrap();
     assert_eq!(
         metrical(&file).tempo_map().tempo_at(Beat::ZERO),
         Bpm::new(60.0).unwrap()
     );
+}
+
+/// `format()` is the value `Smf::new` takes: a file rebuilt from its own
+/// division and format is the file, in each of the three formats and for a
+/// format word above 2, which stays in `Format2`'s `undefined`.
+#[test]
+fn a_files_format_rebuilds_the_file() {
+    let built = [
+        common::format0(smf::Division::per_quarter(96), Track::new()).unwrap(),
+        common::format1(
+            smf::Division::per_quarter(96),
+            vec![Track::new(), Track::new()],
+        )
+        .unwrap(),
+        common::format2(
+            smf::Division::per_quarter(96),
+            vec![Track::new(), Track::new()],
+        )
+        .unwrap(),
+        read_bytes(build_smf(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
+    ];
+    for file in built {
+        let rebuilt = Smf::new(file.division(), file.format()).unwrap();
+        assert_eq!(rebuilt, file);
+        assert_eq!(encoded(&rebuilt), encoded(&file));
+    }
+    let undefined = read_bytes(build_smf(7, Division::Metrical(96), &[vec![]])).unwrap();
+    let Format::Format2 { undefined, .. } = undefined.format() else {
+        panic!("a format word above 2 is read as format 2");
+    };
+    assert_eq!(undefined.map(|word| word.get()), Some(7));
 }

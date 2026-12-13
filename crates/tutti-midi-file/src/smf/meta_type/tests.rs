@@ -1,6 +1,6 @@
 use super::MetaType;
 use crate::smf::META_STATUS;
-use crate::{OtherMetaKind, TextKind};
+use crate::smf::{OtherMetaKind, TextKind};
 
 /// SMF 1.0 section 3.3 lists the meta event types: `00` Sequence Number, `01` to
 /// `09` the text events, `20` MIDI Channel Prefix, `2F` End of Track, `51` Set

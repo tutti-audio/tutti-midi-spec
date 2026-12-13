@@ -6,7 +6,7 @@
 
 This crate reads and writes MIDI files: Standard MIDI Files (.mid) and MIDI 2.0 Clip Files (.midi2).
 
-Each kind of file is its own type, read from an `impl Read` and written to an `impl Write`, and written back without losing data, including SysEx and meta events, but for the repairs a read makes to a misplaced opening meta or an open SysEx message (each is counted and named in `StandardMidiFile::repairs`).
+Each kind of file is its own type, read from bytes (`from_bytes`) and written as bytes (`to_bytes`), and written back without losing data, including SysEx and meta events, but for the repairs a read makes to a misplaced opening meta or an open SysEx message (each is counted and named in `Smf::repairs`).
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

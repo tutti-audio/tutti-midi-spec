@@ -4,12 +4,10 @@
 //! Extension is not a reliable discriminator: `.mid` and `.midi` are used for
 //! both formats in the wild, and M2-116 section 5 registers `.midi2` without
 //! retiring them. Both formats are self-identifying by magic, so
-//! [`MidiFileKind::detect`] reads the leading bytes and answers from the
+//! [`MidiFileKind::from_bytes`] reads the leading bytes and answers from the
 //! content.
 
-use std::io::Read;
-
-use crate::clip_file::CLIP_FILE_MAGIC;
+use crate::clip::wire::CLIP_FILE_MAGIC;
 
 /// The 4-byte Standard MIDI File header chunk id (SMF spec §2.1). A clip file's
 /// magic is `"SMF2CLIP"`, so the two never collide on their first four bytes.
@@ -20,37 +18,22 @@ const SMF_MAGIC: [u8; 4] = *b"MThd";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum MidiFileKind {
-    /// A Standard MIDI File — leading `MThd`. Read with [`StandardMidiFile::from_bytes`](crate::StandardMidiFile::from_bytes).
-    StandardMidiFile,
-    /// A MIDI 2.0 Clip File — leading `SMF2CLIP`. Read with [`ClipFile::from_bytes`](crate::ClipFile::from_bytes).
-    ClipFile,
+    /// A Standard MIDI File — leading `MThd`. Read with [`crate::smf::Smf::from_bytes`].
+    Smf,
+    /// A MIDI 2.0 Clip File — leading `SMF2CLIP`. Read with [`crate::clip::Clip::from_bytes`].
+    Clip,
 }
 
 impl MidiFileKind {
-    /// Identifies the container of `src` (any [`Read`]; no seek is needed) by
-    /// reading only its header, not the whole source. `Ok(None)` means readable, but neither format.
-    ///
-    /// # Errors
-    ///
-    /// The [`std::io::Error`] if the source cannot be read. A source
-    /// shorter than a header is not an error; it returns `Ok(None)`.
-    pub fn detect(src: impl Read) -> std::io::Result<Option<Self>> {
-        // `read_to_end` over `take(8)` reads until the eight bytes or the end
-        // of the source, retrying an interrupted read: a short read is not the
-        // end.
-        let mut header = Vec::with_capacity(8);
-        src.take(8).read_to_end(&mut header)?;
-        Ok(Self::of_header(&header))
-    }
-
     /// Identifies a byte stream by its magic: at most the leading 8 bytes,
     /// never the body. `None` if it is neither format (including a stream too
     /// short to tell).
-    pub(crate) fn of_header(bytes: &[u8]) -> Option<Self> {
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
         if bytes.len() >= 8 && bytes[..8] == CLIP_FILE_MAGIC {
-            Some(Self::ClipFile)
+            Some(Self::Clip)
         } else if bytes.len() >= 4 && bytes[..4] == SMF_MAGIC {
-            Some(Self::StandardMidiFile)
+            Some(Self::Smf)
         } else {
             None
         }

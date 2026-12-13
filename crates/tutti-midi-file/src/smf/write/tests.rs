@@ -4,11 +4,11 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::{measure, write};
-use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, TextKind, Tick, Track};
-use crate::smf::SmfDivision;
+use crate::smf::Division;
+use crate::smf::{Event, Kind, Lead, Meta, SysEx, TextKind, Tick, Track};
 
-fn note_on(key: u8) -> SmfEvent {
-    SmfEvent::Channel {
+fn note_on(key: u8) -> Event {
+    Event::Midi {
         channel: MidiChannel::new(0).unwrap(),
         message: tutti_midi1::channel_voice::ChannelVoice::note_on(
             NoteNumber::new(key).unwrap(),
@@ -21,9 +21,9 @@ fn note_on(key: u8) -> SmfEvent {
 fn lengths(track: Track, leads: Vec<Lead>) -> (u64, usize) {
     let tracks = [track];
     let leads = [leads];
-    let division = SmfDivision::per_quarter(480);
+    let division = Division::per_quarter(480);
     let measured = measure(&tracks, &leads).unwrap();
-    let written = write(SmfFormat::SingleTrack, division, &tracks, &leads, &measured).len();
+    let written = write(Kind::Format0, division, &tracks, &leads, &measured).len();
     (measured.len, written)
 }
 
@@ -51,8 +51,8 @@ fn running_status_is_measured_as_written() {
 /// 14 + 8 + 31 = 53 in all.
 #[test]
 fn running_status_resets_after_sysex_and_meta() {
-    let sysex = SmfEvent::SysEx(SysEx::complete(&[1, 2]).unwrap());
-    let text = SmfEvent::Meta(Meta::text(TextKind::Text, "hi"));
+    let sysex = Event::SysEx(SysEx::complete(&[1, 2]).unwrap());
+    let text = Event::Meta(Meta::text(TextKind::Text, "hi"));
     let track = Track::new()
         .push(Tick::new(0), note_on(60))
         .unwrap()
@@ -77,8 +77,8 @@ fn running_status_resets_after_sysex_and_meta() {
 /// (5); End of Track at delta 0 (4). 34 body bytes, 56 in all.
 #[test]
 fn escape_start_lead_and_wide_delta_are_measured_as_written() {
-    let escape = SmfEvent::Escape([1, 2, 3].into());
-    let start = SmfEvent::SysEx(SysEx::start(&[5, 6]).unwrap());
+    let escape = Event::SysEx(SysEx::Escape([1, 2, 3].into()));
+    let start = Event::SysEx(SysEx::start(&[5, 6]).unwrap());
     let track = Track::new()
         .push(Tick::new(0), note_on(60))
         .unwrap()
