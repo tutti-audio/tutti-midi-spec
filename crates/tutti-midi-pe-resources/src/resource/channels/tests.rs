@@ -142,3 +142,209 @@ fn a_property_data_number_is_written_and_read_in_decimal() {
     assert_eq!(PeJson::Integer(0x7D).encode(), b"125");
     assert_eq!(PeJson::Integer(-0x10).encode(), b"-16");
 }
+
+fn entries(text: &str) -> Vec<PeChannelEntry> {
+    let PeData::ChannelList(list) = round_trips(StandardResource::ChannelList, text) else {
+        panic!("not ChannelList");
+    };
+    list.into_vec()
+}
+
+// M2-105 §4.4 rule 1, §4.6.1 Table 14: a single Channel has no Cluster, and is a Basic
+// Channel (or a Basic and a Manager Channel).
+/// Spec: m2-105/4.4#2
+#[test]
+fn a_single_channel_entry_is_a_basic_channel() {
+    let [entry] = &entries(
+        r#"[{"title":"Single Channel","channel":4,"programTitle":"Church Organ 1",
+        "bankPC":[2,0,1],"links":[{"resource":"ProgramList","resId":"B3"}]}]"#,
+    )[..] else {
+        panic!("one entry");
+    };
+    assert_eq!(entry.placement(), ChannelPlacement::Single);
+    assert_eq!(entry.basic_channel(), PeChannel::new(4).unwrap());
+    assert_eq!(entry.check_cluster(), Ok(()));
+}
+
+// M2-105 §4.4 rule 2, §4.6.2 Tables 15 and 16: a Mode 4 Cluster of 6 Channels from
+// Channel 3 has its Basic Channel on the first Channel of the Cluster. The entry's
+// `channel` is that Channel (option A), or a Channel outside the Cluster, which may be a
+// Global or Manager Channel, before (option B) or after it (option C, Cluster 1 to 6).
+/// Spec: m2-105/4.4#1, m2-105/4.4#3, m2-105/4.4#4
+#[test]
+fn a_cluster_entry_is_placed_in_or_beside_its_cluster() {
+    let table_15 = |channel: u16| {
+        format!(
+            r#"[{{"title":"Mode 4 Device","channel":{channel},"clusterChannelStart":3,
+            "clusterLength":6,"clusterMidiMode":4,"programTitle":"Church Organ 1",
+            "bankPC":[2,0,1]}}]"#
+        )
+    };
+    let a = &entries(&table_15(3))[0];
+    let b = &entries(&table_15(2))[0];
+    assert_eq!(a.placement(), ChannelPlacement::FirstOfCluster);
+    assert_eq!(b.placement(), ChannelPlacement::OutsideCluster);
+    let table_16 = &entries(
+        r#"[{"title":"Mode 4 Device Option C","channel":16,"clusterChannelStart":1,
+        "clusterLength":6,"clusterMidiMode":4,"programTitle":"Guitar 1","bankPC":[2,0,1]}]"#,
+    )[0];
+    assert_eq!(table_16.placement(), ChannelPlacement::OutsideCluster);
+    // Each marks the start of the Cluster as its Basic Channel.
+    assert_eq!(a.basic_channel(), PeChannel::new(3).unwrap());
+    assert_eq!(b.basic_channel(), PeChannel::new(3).unwrap());
+    assert_eq!(table_16.basic_channel(), PeChannel::new(1).unwrap());
+    // Channel 5 is a member after the first, and Channel 9, past the Cluster's 3 to 8,
+    // is outside it.
+    assert_eq!(
+        entries(&table_15(5))[0].placement(),
+        ChannelPlacement::LaterInCluster
+    );
+    assert_eq!(
+        entries(&table_15(8))[0].placement(),
+        ChannelPlacement::LaterInCluster
+    );
+    assert_eq!(
+        entries(&table_15(9))[0].placement(),
+        ChannelPlacement::OutsideCluster
+    );
+    assert_eq!(a.cluster.unwrap().last(), PeChannel::new(8));
+}
+
+// M2-105 §4.6.3 Table 17, §4.6.4 Tables 18 and 19: a MultiChannel Profile device and the
+// zones of an MPE device list the Channel outside the Cluster that goes with it.
+/// Spec: m2-105/4.4#1, m2-105/4.4#4
+#[test]
+fn profile_and_mpe_entries_sit_beside_their_clusters() {
+    let multichannel_mode_4 = &entries(
+        r#"[{"title":"MultiChannel Profile Mode 4","channel":2,"clusterChannelStart":3,
+        "clusterLength":6,"clusterMidiMode":4,"clusterType":"profile",
+        "programTitle":"6 Manual Organ","bankPC":[2,0,1]}]"#,
+    )[0];
+    let multichannel_mode_3 = &entries(
+        r#"[{"title":"MultiChannel Profile Mode 3","channel":2,"clusterChannelStart":3,
+        "clusterLength":6,"clusterType":"profile","programTitle":"6 Manual Organ",
+        "bankPC":[2,0,1]}]"#,
+    )[0];
+    let lower = &entries(
+        r#"[{"title":"MPE Lower Zone Mode 3","channel":1,"clusterChannelStart":2,
+        "clusterLength":6,"clusterType":"mpe1","programTitle":"MPE Synth","bankPC":[2,0,1]}]"#,
+    )[0];
+    let upper = &entries(
+        r#"[{"title":"MPE Upper Zone Mode 4","channel":16,"clusterChannelStart":10,
+        "clusterLength":6,"clusterMidiMode":4,"clusterType":"mpe1",
+        "programTitle":"MPE Synth","bankPC":[2,0,1]}]"#,
+    )[0];
+    for entry in [multichannel_mode_4, multichannel_mode_3, lower, upper] {
+        assert_eq!(entry.placement(), ChannelPlacement::OutsideCluster);
+        assert_eq!(entry.check_cluster(), Ok(()));
+    }
+    assert_eq!(
+        multichannel_mode_4.basic_channel(),
+        PeChannel::new(3).unwrap()
+    );
+    assert_eq!(
+        multichannel_mode_3.basic_channel(),
+        PeChannel::new(3).unwrap()
+    );
+    assert_eq!(upper.basic_channel(), PeChannel::new(10).unwrap());
+}
+
+// M2-105 §4.4, §4.6.5 Table 20: a Mode 1 or 2 device declares one entry for a Group, a
+// Cluster that spans Channels 1 to 16, on the Basic Channel. Table 20 writes the mode as
+// `clusterMode`, which Table 10 does not have; `clusterMidiMode` is its property.
+/// Spec: m2-105/4.4#5, m2-105/4.4#6
+#[test]
+fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
+    let table_20 = |mode: &str, start: u16, length: u16| {
+        format!(
+            r#"[{{"title":"Mode 1 Device","channel":1,"clusterChannelStart":{start},
+            "clusterLength":{length},"clusterMidiMode":{mode},"programTitle":"Omni Mode",
+            "bankPC":[2,0,1]}}]"#
+        )
+    };
+    // The property as Table 20 prints it is no property of Table 10, and is not read.
+    let Ok(PeData::ChannelList(printed)) = decode(
+        StandardResource::ChannelList,
+        r#"[{"title":"Mode 1 Device","channel":1,"clusterChannelStart":1,
+        "clusterLength":16,"clusterMode":1,"programTitle":"Omni Mode","bankPC":[2,0,1]}]"#,
+    ) else {
+        panic!("not ChannelList");
+    };
+    assert_eq!(
+        printed.as_slice()[0].cluster.unwrap().mode,
+        PeMidiMode::OmniOffPoly
+    );
+    let [entry] = &entries(&table_20("1", 1, 16))[..] else {
+        panic!("one entry");
+    };
+    assert_eq!(entry.placement(), ChannelPlacement::FirstOfCluster);
+    assert_eq!(entry.basic_channel(), PeChannel::new(1).unwrap());
+    assert_eq!(entry.check_cluster(), Ok(()));
+    // The second Group of a block, Mode 2.
+    assert_eq!(entries(&table_20("2", 17, 16))[0].check_cluster(), Ok(()));
+    let cluster = |mode, start, length| PeCluster {
+        mode,
+        ..PeCluster::new(
+            PeChannel::new(start).unwrap(),
+            PeChannel::new(length).unwrap(),
+        )
+    };
+    // A Cluster of another length, or that starts inside a Group, is not one Group.
+    for (start, length) in [(1, 15), (1, 6), (2, 16), (9, 16)] {
+        let mut bad = channel(1, "Mode 1");
+        bad.cluster = Some(cluster(PeMidiMode::OmniOnPoly, start, length));
+        assert_eq!(
+            bad.check_cluster(),
+            Err(ClusterRuleError::NotOneGroup {
+                start: PeChannel::new(start).unwrap(),
+                length: PeChannel::new(length).unwrap()
+            }),
+            "{start} {length}"
+        );
+    }
+    // A Mode 3 Cluster is no Group's.
+    let mode_3 = &entries(
+        r#"[{"title":"Mode 3 Device","channel":1,"clusterChannelStart":3,"clusterLength":6}]"#,
+    )[0];
+    assert_eq!(mode_3.check_cluster(), Ok(()));
+    // Two entries for the one Group are refused, and two Groups are not.
+    let twice = [table_20("1", 1, 16), table_20("2", 1, 16)]
+        .map(|t| entries(&t).remove(0))
+        .to_vec();
+    let list = EntryList::from(twice);
+    assert_eq!(
+        list.check_clusters(),
+        Err(ClusterRuleError::GroupListedTwice {
+            start: PeChannel::new(1).unwrap()
+        })
+    );
+    let groups = [table_20("1", 1, 16), table_20("1", 17, 16)]
+        .map(|t| entries(&t).remove(0))
+        .to_vec();
+    assert_eq!(EntryList::from(groups).check_clusters(), Ok(()));
+}
+
+// M2-105 Table 10: a Cluster is Channels of the Function Block, 1 to 256.
+/// Spec: m2-105/4.3#2
+#[test]
+fn a_cluster_does_not_run_past_channel_256() {
+    let cluster = |start, length| {
+        PeCluster::new(
+            PeChannel::new(start).unwrap(),
+            PeChannel::new(length).unwrap(),
+        )
+    };
+    let mut entry = channel(1, "Long");
+    entry.cluster = Some(cluster(251, 7));
+    assert_eq!(
+        entry.check_cluster(),
+        Err(ClusterRuleError::PastLastChannel {
+            start: PeChannel::new(251).unwrap(),
+            length: PeChannel::new(7).unwrap()
+        })
+    );
+    entry.cluster = Some(cluster(250, 7));
+    assert_eq!(entry.check_cluster(), Ok(()));
+    assert_eq!(cluster(250, 7).last(), PeChannel::new(256));
+    assert_eq!(cluster(251, 7).last(), None);
+}

@@ -36,6 +36,153 @@ impl PeCluster {
             kind: ClusterKind::Other,
         }
     }
+
+    /// The highest Channel of the Cluster, or `None` when its length runs it past
+    /// Channel 256.
+    #[must_use]
+    pub fn last(self) -> Option<PeChannel> {
+        PeChannel::new(self.start.get() + self.length.get() - 1)
+    }
+
+    /// Whether `channel` is a member of the Cluster.
+    #[must_use]
+    pub fn contains(self, channel: PeChannel) -> bool {
+        self.start <= channel && channel.get() < self.start.get() + self.length.get()
+    }
+}
+
+/// Where the `channel` of a ChannelList entry stands against the entry's Cluster, and
+/// so what the Channel may be (M2-105 §4.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChannelPlacement {
+    /// The entry has no Cluster: the Channel is a Basic Channel, or both a Basic
+    /// Channel and a Manager Channel.
+    Single,
+    /// The Channel is the first of the Cluster: the Basic Channel of a Mode 3 or 4
+    /// Cluster is this one. A member of the Cluster is neither a Global nor a Manager
+    /// Channel.
+    FirstOfCluster,
+    /// The Channel is a member of the Cluster after the first: not the Basic Channel
+    /// of a Mode 3 or 4 Cluster and not a Global or Manager Channel. The entry of a
+    /// Mode 1 or 2 Cluster is on its Basic Channel, which may be any of its members.
+    LaterInCluster,
+    /// The Channel is no member of the Cluster: it may be a Global Channel or a Manager
+    /// Channel, which are never members of the Cluster they go with, or none of these.
+    OutsideCluster,
+}
+
+/// A ChannelList entry whose Cluster breaks a rule of M2-105 §4.4 or Table 10.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ClusterRuleError {
+    /// The Cluster runs past Channel 256 (Table 10: `clusterChannelStart` and
+    /// `clusterLength` are Channels of the Function Block, 1 to 256).
+    #[error(
+        "the Cluster of {} Channels from Channel {} runs past Channel 256",
+        .length.get(),
+        .start.get()
+    )]
+    PastLastChannel {
+        /// Its `clusterChannelStart`.
+        start: PeChannel,
+        /// Its `clusterLength`.
+        length: PeChannel,
+    },
+    /// A Mode 1 or Mode 2 device declares a Cluster that is not the 16 Channels of one
+    /// Group (§4.4).
+    #[error(
+        "a Mode 1 or 2 Cluster spans the 16 Channels of one Group, not {} from Channel {}",
+        .length.get(),
+        .start.get()
+    )]
+    NotOneGroup {
+        /// Its `clusterChannelStart`.
+        start: PeChannel,
+        /// Its `clusterLength`.
+        length: PeChannel,
+    },
+    /// A Mode 1 or Mode 2 device declares two entries for one Group (§4.4).
+    #[error("a second entry for the Mode 1 or 2 Cluster that starts at Channel {}", .start.get())]
+    GroupListedTwice {
+        /// The `clusterChannelStart` of both.
+        start: PeChannel,
+    },
+}
+
+impl PeChannelEntry {
+    /// Where the entry's `channel` stands against its Cluster (M2-105 §4.4).
+    #[must_use]
+    pub fn placement(&self) -> ChannelPlacement {
+        match &self.cluster {
+            None => ChannelPlacement::Single,
+            Some(c) if self.channel == c.start => ChannelPlacement::FirstOfCluster,
+            Some(c) if c.contains(self.channel) => ChannelPlacement::LaterInCluster,
+            Some(_) => ChannelPlacement::OutsideCluster,
+        }
+    }
+
+    /// The Channel §4.4 and the examples of §4.6 make the Basic Channel of the entry:
+    /// its `channel` when it has no Cluster, and when the Cluster is Mode 1 or 2, whose
+    /// entry shall be on the Basic Channel; the start of the Cluster of Mode 3 or 4,
+    /// whose Basic Channel is its first Channel.
+    #[must_use]
+    pub fn basic_channel(&self) -> PeChannel {
+        match &self.cluster {
+            Some(c) if matches!(c.mode, PeMidiMode::OmniOffPoly | PeMidiMode::OmniOffMono) => {
+                c.start
+            }
+            _ => self.channel,
+        }
+    }
+
+    /// Checks the Cluster of the entry against the rules that hold for it alone
+    /// (M2-105 §4.4, Table 10). Whether the `channel` is a Basic, Global or Manager
+    /// Channel is not declared, so [`placement`](Self::placement) is what the rules
+    /// leave to say.
+    ///
+    /// # Errors
+    ///
+    /// [`ClusterRuleError::PastLastChannel`] for a Cluster that runs past Channel 256,
+    /// and [`ClusterRuleError::NotOneGroup`] for a Mode 1 or 2 Cluster that is not the 16
+    /// Channels of one Group.
+    pub fn check_cluster(&self) -> Result<(), ClusterRuleError> {
+        let Some(c) = &self.cluster else {
+            return Ok(());
+        };
+        let (start, length) = (c.start, c.length);
+        if c.last().is_none() {
+            return Err(ClusterRuleError::PastLastChannel { start, length });
+        }
+        let omni_on = matches!(c.mode, PeMidiMode::OmniOnPoly | PeMidiMode::OmniOnMono);
+        if omni_on && !(length.get() == 16 && (start.get() - 1) % 16 == 0) {
+            return Err(ClusterRuleError::NotOneGroup { start, length });
+        }
+        Ok(())
+    }
+}
+
+/// The Property Data of ChannelList (M2-105 §4.3).
+impl EntryList<PeChannelEntry> {
+    /// Checks every entry's Cluster ([`PeChannelEntry::check_cluster`]) and that a Mode 1
+    /// or 2 Group has a single entry (M2-105 §4.4).
+    ///
+    /// # Errors
+    ///
+    /// The first [`ClusterRuleError`] found, in the order of the entries.
+    pub fn check_clusters(&self) -> Result<(), ClusterRuleError> {
+        let mut groups: Vec<PeChannel> = Vec::new();
+        for entry in self {
+            entry.check_cluster()?;
+            let Some(c) = &entry.cluster else { continue };
+            if matches!(c.mode, PeMidiMode::OmniOnPoly | PeMidiMode::OmniOnMono) {
+                if groups.contains(&c.start) {
+                    return Err(ClusterRuleError::GroupListedTwice { start: c.start });
+                }
+                groups.push(c.start);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One Channel, or the Channel of a Cluster, of the ChannelList (M2-105 §4.3, Table 10).
