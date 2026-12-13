@@ -7,7 +7,7 @@ use crate::smf::MetaType;
 /// each a field of its file or track and so never an event placed late: a Sequence
 /// Number, a Track Name, an SMPTE Offset and a copyright notice. A
 /// [`ReadRepair`] names the one it changed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Lead {
     /// `FF 00 02 ssss`: the number of the track's sequence
@@ -65,7 +65,7 @@ pub enum LeadRepair {
 
 /// One change a read made to the file so that it can be written
 /// ([`Smf::repairs`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadRepair {
     /// A [`Lead`] event the file had out of place, with the tick it was at.
@@ -131,7 +131,7 @@ impl ReadRepair {
 
 /// The opening metas of a track other than its name: what a [`Pattern`] or the
 /// [`FirstTrack`] holds beside its [`Track`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub(crate) struct Opening {
     /// The Sequence Number.
     pub(crate) number: Option<u16>,

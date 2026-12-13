@@ -34,7 +34,7 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// end at or after the last one, so a track a caller builds is always ordered;
 /// the fields are read through [`events`](Self::events) and
 /// [`end`](Self::end).
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Track {
     /// The Track Name's bytes.
     pub(crate) name: Option<Box<[u8]>>,

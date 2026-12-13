@@ -142,7 +142,7 @@ pub struct OtherMetaKind(u8);
 /// A lenient reader keeps it: the file's other events are read, and a write
 /// gives the event's bytes back exactly. Only a read makes one, so a
 /// `MalformedMeta` is never one that reads back as a typed event.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MalformedMeta {
     kind: u8,
     data: Box<[u8]>,

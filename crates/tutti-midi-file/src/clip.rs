@@ -46,7 +46,7 @@ const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// ([`end`](Self::end)): M2-116 section 6.1 has the Delta Clockstamps up to
 /// and including the one for Start of Clip add up to the time allocated to
 /// the header, which a receiver may need to configure itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ConfigurationHeader {
     run: Ordered<Ump>,
 }
@@ -173,7 +173,7 @@ impl ConfigurationHeader {
 /// sequence a caller builds is always ordered. The events are packets as
 /// stored: the file layer does not translate, and a MIDI 1.0 Note On at
 /// velocity 0 stays one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sequence {
     run: Ordered<Ump>,
 }

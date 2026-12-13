@@ -128,7 +128,7 @@ pub enum DropReason {
 
 /// What of an SMF track has no place in the clip: an event, or one of the meta
 /// events that open the track ([`Lead`]), which a track holds as fields.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
     /// An event of the track.

@@ -12,7 +12,7 @@ use crate::smf::{Division, SmfParts, Source};
 /// ([`Format::Format0`], [`Format::Format1`]). The writer puts them at tick 0
 /// before every event of the track, in this crate's order: copyright, Sequence
 /// Number, Track Name, SMPTE Offset.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FirstTrack {
     track: Track,
     opening: Opening,
@@ -65,7 +65,7 @@ impl FirstTrack {
 /// and SMPTE Offset (SMF 1.0 section 3.3: in a format 2 file the number
 /// identifies each pattern, and the offset says where its track chunk starts).
 /// The writer puts them at tick 0 before every event, in this crate's order.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     track: Track,
     opening: Opening,
@@ -103,7 +103,7 @@ impl Pattern {
 /// tracks it holds. Each format holds the opening metas of section 3.3 where
 /// the specification allows them, so none can be misplaced ([`Smf::new`]);
 /// [`Smf::format`] reads back the value a file was built with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Format {
     /// Format 0: one track holding everything.

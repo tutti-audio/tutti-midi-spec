@@ -12,7 +12,7 @@ use crate::Tick;
 ///
 /// The ticks do not decrease and the end is never before the last event, so a
 /// run is ordered by construction.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Ordered<E> {
     events: Vec<(Tick, E)>,
     end: Tick,
@@ -116,7 +116,7 @@ impl<E> Ordered<E> {
 /// An event pushed before the last one of a track, a header or a sequence
 /// ([`Track::push`](crate::smf::Track::push), [`crate::clip::Sequence::push`]):
 /// events do not go back in time.
-#[derive(Error, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
 pub struct OutOfOrderError {
     /// The tick of the last event of the track.

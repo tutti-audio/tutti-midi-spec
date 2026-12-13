@@ -41,7 +41,7 @@ pub enum TextKind {
 
 /// A text meta event (SMF 1.0 section 3.3 types `01` to `09`): which text and
 /// the bytes, as the file stores them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Text {
     /// Which of them.
     pub kind: TextKind,
@@ -52,7 +52,7 @@ pub struct Text {
 /// `51`: Set Tempo, microseconds per quarter note. The 24-bit wire value (a
 /// zero, no valid tempo, is kept to be written back). [`Meta::tempo`] and
 /// [`MicrosPerQuarter::bpm`] cross to a [`Bpm`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetTempo {
     /// Microseconds per quarter note.
     pub micros_per_quarter: MicrosPerQuarter,
@@ -63,7 +63,7 @@ pub struct SetTempo {
 }
 
 /// `58`: Time Signature, as the wire states it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimeSignature {
     /// The numerator.
     pub numerator: u8,
@@ -80,7 +80,7 @@ pub struct TimeSignature {
 }
 
 /// `59`: Key Signature.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeySignature {
     /// Sharps if positive, flats if negative. The byte is kept as read, so a
     /// value outside `-7..=7` (SMF 1.0 section 3.3) survives a round trip.
@@ -94,7 +94,7 @@ pub struct KeySignature {
 /// `20`: MIDI Channel Prefix, `FF 20 01 cc`: the channel of the SysEx and
 /// meta events that follow, until the next channel message or prefix
 /// ([`Track::events_with_channel`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ChannelPrefix {
     /// The channel, `0..=15`.
     pub channel: MidiChannel,
@@ -104,7 +104,7 @@ pub struct ChannelPrefix {
 
 /// `7F`: Sequencer-Specific, `FF 7F len data`: the data starts with a
 /// manufacturer id of one byte or, after a `00`, of three.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SequencerSpecific {
     /// The id the data starts with.
     pub manufacturer: ManufacturerId,
@@ -114,7 +114,7 @@ pub struct SequencerSpecific {
 
 /// Any other meta event (port `21`, an unregistered type): its type byte and
 /// its data.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Other {
     /// The type byte: never one of the typed variants', so a write and a read
     /// give the same event.
@@ -130,7 +130,7 @@ pub struct Other {
 ///
 /// Text is kept as bytes: the specification does not say which encoding it is
 /// in, and a file must write back what it read.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Meta {
     /// A text event.

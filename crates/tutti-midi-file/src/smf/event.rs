@@ -23,7 +23,7 @@ use crate::smf::BuildError;
 /// wire, so a `Start` never does. A file whose `F0` event holds an 8-bit byte
 /// is read as an [`Escape`](Self::Escape) of the bytes it transmits
 /// ([`ReadRepair::SysExEscaped`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SysEx {
     /// A whole message: the bytes between the `F0` and the `F7`, which is not
@@ -60,7 +60,7 @@ pub(crate) fn seven_bit(bytes: &[u8]) -> Option<Box<[U7]>> {
 
 /// One event of an SMF track: what a Standard MIDI File holds, so a Group or a
 /// packet is not writable.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
     /// A MIDI 1.0 channel voice message on `channel`.

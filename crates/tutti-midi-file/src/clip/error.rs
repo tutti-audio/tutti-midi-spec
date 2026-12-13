@@ -8,7 +8,7 @@ use crate::{Tick, TooLargeError};
 
 /// Why a Clip File could not be read
 /// ([`Clip::from_bytes`](crate::clip::Clip::from_bytes)).
-#[derive(Error, Debug, Clone, PartialEq, Eq)]
+#[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
     /// The bytes are not a well-formed Clip File, or are cut off.

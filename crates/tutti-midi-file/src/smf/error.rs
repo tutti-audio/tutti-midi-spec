@@ -8,7 +8,7 @@ use crate::{Tick, TooLargeError};
 
 /// Why a Standard MIDI File could not be read
 /// ([`Smf::from_bytes`](crate::smf::Smf::from_bytes)).
-#[derive(Error, Debug, Clone, PartialEq, Eq)]
+#[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
     /// The bytes are not a well-formed SMF, or are cut off.
