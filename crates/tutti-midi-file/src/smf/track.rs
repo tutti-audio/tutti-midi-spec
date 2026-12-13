@@ -229,6 +229,22 @@ impl Track {
     ///
     /// A prefix stays in effect until the next channel message or prefix. The
     /// prefix event itself is `None`: it names the events that follow it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Meta, TextKind, Track};
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// let track = Track::new()
+    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "before"))
+    ///     .meta(Tick::new(0), Meta::channel_prefix(MidiChannel::MIN))
+    ///     .meta(Tick::new(0), Meta::text(TextKind::Text, "after"));
+    /// let channels: Vec<_> = track.events_with_channel().map(|(_, _, channel)| channel).collect();
+    /// // No prefix yet, the prefix itself, then the channel it names.
+    /// assert_eq!(channels, [None, None, Some(MidiChannel::MIN)]);
+    /// ```
     pub fn events_with_channel(&self) -> impl Iterator<Item = (Tick, &Event, Option<MidiChannel>)> {
         let mut prefix = None;
         self.events().iter().map(move |(tick, event)| {
@@ -247,9 +263,32 @@ impl Track {
         })
     }
 
-    /// The track's events as the packets a clip plays, at their beats for a
-    /// file of division `ticks_per_quarter`, in the track's order. The rule is
-    /// [`Sequence::timeline`]'s.
+    /// Returns the track's playable events as UMP packets with their positions
+    /// in beats, for a file with `ticks_per_quarter` ticks per quarter note, in
+    /// the track's order. The rules are those of [`Sequence::timeline`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::Track;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::utility::TicksPerQuarterNote;
+    /// use tutti_units::Beat;
+    ///
+    /// let track = Track::new().note(
+    ///     Tick::new(480),
+    ///     Tick::new(960),
+    ///     MidiChannel::MIN,
+    ///     NoteNumber::new(60).unwrap(),
+    ///     U7::new(100).unwrap(),
+    /// );
+    /// let timeline = track.timeline(TicksPerQuarterNote::new(480).unwrap());
+    /// assert_eq!(timeline.packets.len(), 2);
+    /// assert_eq!(timeline.packets[0].0, Beat::new(1.0));
+    /// assert_eq!(timeline.packets[1].0, Beat::new(2.0));
+    /// ```
     pub fn timeline(&self, ticks_per_quarter: TicksPerQuarterNote) -> Timeline {
         self.timeline_by(|tick| tick.beats(ticks_per_quarter))
     }

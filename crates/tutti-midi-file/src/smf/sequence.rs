@@ -106,6 +106,20 @@ impl Metrical {
     }
 
     /// Returns the position of `tick` in quarter notes (beats).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::smf::{Clock, Division, FirstTrack, Format, Smf, Track};
+    /// use tutti_units::Beat;
+    ///
+    /// let file = Smf::new(Division::per_quarter(480), Format::Format0(FirstTrack::new(Track::new())))?;
+    /// let sequence = file.sequences().next().expect("a file has a sequence");
+    /// let Clock::Metrical(metrical) = sequence.clock() else { panic!("metrical time") };
+    /// assert_eq!(metrical.beat_at(Tick::new(720)), Beat::new(1.5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn beat_at(&self, tick: Tick) -> Beat {
         tick.beats(self.ticks.into())

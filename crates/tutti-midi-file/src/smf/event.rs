@@ -82,6 +82,18 @@ pub(crate) fn seven_bit(bytes: &[u8]) -> Option<Box<[U7]>> {
 #[non_exhaustive]
 pub enum Event {
     /// A MIDI 1.0 channel voice message on `channel`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::Event;
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_midi1::channel_voice::{ChannelVoice, NoteNumber};
+    ///
+    /// let message = ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// let event = Event::Midi { channel: MidiChannel::MIN, message };
+    /// assert!(matches!(event, Event::Midi { channel, .. } if channel == MidiChannel::MIN));
+    /// ```
     Midi {
         /// The channel the status byte names.
         channel: MidiChannel,
