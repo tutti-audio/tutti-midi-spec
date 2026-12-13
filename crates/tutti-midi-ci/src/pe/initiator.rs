@@ -64,7 +64,7 @@
 //! A chunk that could not be read never reaches the machine, and its request times
 //! out.
 
-use crate::{Emit, PeExpired, PeStreamKey, deadline_passed, sooner};
+use crate::{PeExpired, PeStreamKey, deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
 
@@ -525,11 +525,11 @@ impl PeInitiator {
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
         self.phase.ask(now, PE_TIMEOUT, ());
-        out.emit(PeAction::Send(CiMessage::PropertyExchange {
+        out.extend([PeAction::Send(CiMessage::PropertyExchange {
             header: self.header(),
             destination: self.link.peer,
             message: PeCiMessage::CapabilitiesInquiry(self.settings.capabilities),
-        }));
+        })]);
     }
 
     /// Makes a request. Returns its Request ID, which names it in
@@ -665,15 +665,15 @@ impl PeInitiator {
     /// harmless.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
         if self.phase.expire(now) {
-            out.emit(PeAction::CapabilitiesFailed(
+            out.extend([PeAction::CapabilitiesFailed(
                 PeCapabilitiesOutcome::TimedOut,
-            ));
+            )]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
         let mut expired = std::mem::take(&mut self.expired);
         self.reassembler.expire(now, &mut expired);
         for expired in expired.drain(..) {
-            out.emit(self.signal_action(expired.kind.transaction, expired.send));
+            out.extend([self.signal_action(expired.kind.transaction, expired.send)]);
             if expired.kind.reply
                 && let Some(at) = self.find(expired.send.request_id(), expired.kind)
             {
@@ -706,19 +706,19 @@ impl PeInitiator {
                 let chunk = chunks[*sent - 1].clone();
                 self.pending[at].wait = now.checked_add(PE_TIMEOUT);
                 let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-                out.emit(action);
+                out.extend([action]);
             } else {
                 let signal = PeSignal::Terminate {
                     request_id: id,
                     by: PeTerminator::Initiator,
                 };
-                out.emit(self.signal_action(transaction, signal));
+                out.extend([self.signal_action(transaction, signal)]);
                 self.conclude(at, PeOutcome::TimedOut, out);
             }
             return;
         }
         let signal = PeSignal::TimedOut { request_id: id };
-        out.emit(self.signal_action(transaction, signal));
+        out.extend([self.signal_action(transaction, signal)]);
         self.conclude(at, PeOutcome::TimedOut, out);
     }
 
@@ -734,7 +734,7 @@ impl PeInitiator {
             CiMessage::PropertyExchange { message, .. } => match message {
                 PeCiMessage::CapabilitiesReply(capabilities) => {
                     self.phase = Handshake::Answered(*capabilities);
-                    out.emit(PeAction::Capabilities(*capabilities));
+                    out.extend([PeAction::Capabilities(*capabilities)]);
                 }
                 PeCiMessage::Chunk { kind, chunk } => {
                     self.on_chunk(*kind, chunk.clone(), now, out);
@@ -750,9 +750,9 @@ impl PeInitiator {
             CiMessage::Nak { nak, .. } => {
                 if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
                     if self.phase.refuse() {
-                        out.emit(PeAction::CapabilitiesFailed(
+                        out.extend([PeAction::CapabilitiesFailed(
                             PeCapabilitiesOutcome::Refused(nak.clone()),
-                        ));
+                        )]);
                     }
                 } else if let Some((transaction, signal)) = PeSignal::from_nak(nak) {
                     self.on_signal(transaction, signal, now, out);
@@ -928,7 +928,7 @@ impl PeInitiator {
             by: PeTerminator::Initiator,
         };
         if whole.is_none() {
-            out.emit(self.signal_action(PeTransaction::Get, signal));
+            out.extend([self.signal_action(PeTransaction::Get, signal)]);
         }
         self.conclude(at, PeOutcome::TooLarge(limit), out);
         true
@@ -1022,12 +1022,12 @@ impl PeInitiator {
                         }
                     };
                     let resource = self.subscriptions[at].1.resource.clone();
-                    out.emit(PeAction::Notification(PeNotification::Changed {
+                    out.extend([PeAction::Notification(PeNotification::Changed {
                         subscribe_id: subscribe_id.clone(),
                         resource,
                         change,
                         media_type: media_type.clone(),
-                    }));
+                    })]);
                     None
                 }
                 None => Some("unknown subscription id"),
@@ -1036,10 +1036,10 @@ impl PeInitiator {
                 match known(self, subscribe_id) {
                     Some(at) => {
                         let (subscribe_id, sub) = self.subscriptions.remove(at);
-                        out.emit(PeAction::Notification(PeNotification::Ended {
+                        out.extend([PeAction::Notification(PeNotification::Ended {
                             subscribe_id,
                             resource: sub.resource,
-                        }));
+                        })]);
                         None
                     }
                     None => Some("unknown subscription id"),
@@ -1062,7 +1062,7 @@ impl PeInitiator {
             self.settings.peer_max_sysex,
         ) {
             for chunk in chunks {
-                out.emit(self.send_chunk(PeMessageKind::SUBSCRIPTION_REPLY, chunk));
+                out.extend([self.send_chunk(PeMessageKind::SUBSCRIPTION_REPLY, chunk)]);
             }
         }
     }
@@ -1126,7 +1126,7 @@ impl PeInitiator {
         *resends = 0;
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
         let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-        out.emit(action);
+        out.extend([action]);
     }
 
     /// The NAK that asks for the most recent chunk again (§15.4).
@@ -1146,7 +1146,7 @@ impl PeInitiator {
                 request_id: id,
                 by: PeTerminator::Initiator,
             };
-            out.emit(self.signal_action(PeTransaction::Set, signal));
+            out.extend([self.signal_action(PeTransaction::Set, signal)]);
             self.conclude(at, PeOutcome::Terminated(PeTerminator::Initiator), out);
             return;
         }
@@ -1154,7 +1154,7 @@ impl PeInitiator {
         let chunk = chunks[*sent - 1].clone();
         self.pending[at].wait = now.checked_add(PE_TIMEOUT);
         let action = self.send_chunk(PeMessageKind::SET_INQUIRY, chunk);
-        out.emit(action);
+        out.extend([action]);
     }
 
     /// Ends the request at `at`: its ID is free and its reply, if half received,
@@ -1173,10 +1173,10 @@ impl PeInitiator {
         self.ids.release(pending.id);
         let key = self.stream(pending.work.reply_kind(), pending.id);
         self.reassembler.terminate(key);
-        out.emit(PeAction::Finished {
+        out.extend([PeAction::Finished {
             request_id: pending.id,
             outcome,
-        });
+        }]);
     }
 
     fn find(&self, id: PeRequestId, reply_kind: PeMessageKind) -> Option<usize> {

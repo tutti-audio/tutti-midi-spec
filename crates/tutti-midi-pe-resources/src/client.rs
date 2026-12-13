@@ -15,7 +15,6 @@ use crate::request::{
     RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody, judging_entry,
 };
 use crate::state::StateStamp;
-use tutti_midi_ci::Emit;
 use tutti_midi_ci::PartialUpdate;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeFlowControl;
@@ -491,7 +490,7 @@ impl ResourceInitiator {
                 target: get.target().clone(),
                 result: Ok(cached.data.clone()),
             });
-            out.emit(got);
+            out.extend([got]);
             return Ok(call);
         }
         let op = Op::Get {
@@ -665,13 +664,13 @@ impl ResourceInitiator {
     ) {
         while let Some(action) = actions.pop_front() {
             match action {
-                PeAction::Send(message) => out.emit(ResourceAction::Send(message)),
+                PeAction::Send(message) => out.extend([ResourceAction::Send(message)]),
                 PeAction::Capabilities(capabilities) => {
-                    out.emit(event(ResourceEvent::Ready(capabilities)));
+                    out.extend([event(ResourceEvent::Ready(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
                 PeAction::CapabilitiesFailed(failure) => {
-                    out.emit(event(ResourceEvent::CapabilitiesFailed(failure)));
+                    out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
                 PeAction::Finished {
                     request_id,
@@ -694,7 +693,7 @@ impl ResourceInitiator {
         let get = PeGet::new(StandardResource::ResourceList.name());
         match self.pe.start(PeCall::Get(get), now, actions) {
             Ok(id) => self.ops.push((id, Op::List)),
-            Err(error) => out.emit(event(ResourceEvent::ResourceListFailed(error.into()))),
+            Err(error) => out.extend([event(ResourceEvent::ResourceListFailed(error.into()))]),
         }
     }
 
@@ -718,10 +717,10 @@ impl ResourceInitiator {
                 Ok(PeData::ResourceList(list)) => {
                     self.list = Some(list.clone());
                     self.cache.clear();
-                    out.emit(event(ResourceEvent::ResourceList(list)));
+                    out.extend([event(ResourceEvent::ResourceList(list))]);
                 }
                 Ok(_) => {}
-                Err(failure) => out.emit(event(ResourceEvent::ResourceListFailed(failure))),
+                Err(failure) => out.extend([event(ResourceEvent::ResourceListFailed(failure))]),
             },
             Op::Get {
                 call,
@@ -739,11 +738,11 @@ impl ResourceInitiator {
                     };
                     self.cache.keep(&target, page, cached, time, drops, now);
                 }
-                out.emit(event(ResourceEvent::Got {
+                out.extend([event(ResourceEvent::Got {
                     call,
                     target,
                     result,
-                }));
+                })]);
             }
             Op::Walk(walk) => self.walked(walk, reply, now, out),
             Op::Set { call, target } => {
@@ -760,12 +759,12 @@ impl ResourceInitiator {
                 if result.is_ok() {
                     self.cache.forget(&target);
                 }
-                out.emit(event(ResourceEvent::Set {
+                out.extend([event(ResourceEvent::Set {
                     call,
                     resource,
                     result,
                     stamp,
-                }));
+                })]);
             }
             Op::Subscribe { call, target } => match reply {
                 // The transaction layer ends a success with no `subscribeId` as
@@ -783,26 +782,26 @@ impl ResourceInitiator {
                         target: target.clone(),
                         data: None,
                     });
-                    out.emit(event(ResourceEvent::Subscribed {
+                    out.extend([event(ResourceEvent::Subscribed {
                         call,
                         subscribe_id: subscribe_id.clone(),
                         target,
-                    }));
+                    })]);
                     self.sync(&subscribe_id, UpdateKind::Seeded, now, out);
                 }
                 Ok(_) => {}
-                Err(failure) => out.emit(event(ResourceEvent::SubscribeFailed {
+                Err(failure) => out.extend([event(ResourceEvent::SubscribeFailed {
                     call,
                     target,
                     failure,
-                })),
+                })]),
             },
             Op::Unsubscribe { call, subscribe_id } => {
-                out.emit(event(ResourceEvent::Unsubscribed {
+                out.extend([event(ResourceEvent::Unsubscribed {
                     call,
                     subscribe_id,
                     result: reply.map(|r| r.status()),
-                }));
+                })]);
             }
             Op::Sync { subscribe_id, how } => {
                 let Some(sub) = self.subs.iter_mut().find(|s| s.id == subscribe_id) else {
@@ -811,19 +810,19 @@ impl ResourceInitiator {
                 match reply.and_then(|r| decode(sub.target.resource(), &r)) {
                     Ok(data) => {
                         sub.data = Some(data.clone());
-                        out.emit(event(ResourceEvent::Updated {
+                        out.extend([event(ResourceEvent::Updated {
                             subscribe_id,
                             target: sub.target.clone(),
                             data,
                             how,
-                        }));
+                        })]);
                     }
                     Err(failure) => {
                         sub.data = None;
-                        out.emit(event(ResourceEvent::SyncFailed {
+                        out.extend([event(ResourceEvent::SyncFailed {
                             subscribe_id,
                             failure,
-                        }));
+                        })]);
                     }
                 }
             }
@@ -863,11 +862,11 @@ impl ResourceInitiator {
             Stepped::More => {
                 let (call, target) = (walk.call, walk.target.clone());
                 if let Err(error) = self.walk_on(walk, now, out) {
-                    out.emit(event(ResourceEvent::Got {
+                    out.extend([event(ResourceEvent::Got {
                         call,
                         target,
                         result: Err(error.into()),
-                    }));
+                    })]);
                 }
             }
             Stepped::Ended(result) => self.walk_ended(&walk, result, out),
@@ -915,11 +914,11 @@ impl ResourceInitiator {
         result: Result<PeData, ResourceError>,
         out: &mut impl Extend<ResourceAction>,
     ) {
-        out.emit(event(ResourceEvent::Got {
+        out.extend([event(ResourceEvent::Got {
             call: walk.call,
             target: walk.target.clone(),
             result,
-        }));
+        })]);
     }
 
     /// Gets the data of a Subscription again.
@@ -941,10 +940,10 @@ impl ResourceInitiator {
         };
         match self.start(PeCall::Get(pe_get(&get)), op, now, out) {
             Ok(()) => {}
-            Err(error) => out.emit(event(ResourceEvent::SyncFailed {
+            Err(error) => out.extend([event(ResourceEvent::SyncFailed {
                 subscribe_id: id.clone(),
                 failure: error.into(),
-            })),
+            })]),
         }
     }
 
@@ -976,10 +975,10 @@ impl ResourceInitiator {
             } => {
                 if let Some(at) = self.subs.iter().position(|s| s.id == subscribe_id) {
                     let sub = self.subs.remove(at);
-                    out.emit(event(ResourceEvent::SubscriptionEnded {
+                    out.extend([event(ResourceEvent::SubscriptionEnded {
                         subscribe_id,
                         target: sub.target,
-                    }));
+                    })]);
                 }
             }
             PeNotification::Changed {
@@ -1007,12 +1006,12 @@ impl ResourceInitiator {
                 match applied {
                     Some((data, how)) => {
                         sub.data = Some(data.clone());
-                        out.emit(event(ResourceEvent::Updated {
+                        out.extend([event(ResourceEvent::Updated {
                             subscribe_id,
                             target: sub.target.clone(),
                             data,
                             how,
-                        }));
+                        })]);
                     }
                     None => self.sync(&subscribe_id, UpdateKind::Refreshed, now, out),
                 }

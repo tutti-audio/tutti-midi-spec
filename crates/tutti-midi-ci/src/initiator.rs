@@ -64,7 +64,7 @@
 //!
 //! An inquiry waits [`PEER_REPLY_TIMEOUT`] for its reply.
 
-use crate::{AckStatus, Emit, NakStatus};
+use crate::{AckStatus, NakStatus};
 use crate::{deadline_passed, sooner};
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
@@ -460,12 +460,14 @@ impl ProfileInitiator {
     /// is replaced). The table is kept until the final Reply replaces it.
     pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<ProfileAction>) {
         self.inquiry.ask(now, PEER_REPLY_TIMEOUT, BTreeSet::new());
-        out.emit(self.send(CiDeviceId::FunctionBlock, |header, destination| {
-            CiMessage::ProfileInquiry {
-                header,
-                destination,
-            }
-        }));
+        out.extend(
+            [self.send(CiDeviceId::FunctionBlock, |header, destination| {
+                CiMessage::ProfileInquiry {
+                    header,
+                    destination,
+                }
+            })],
+        );
     }
 
     /// Asks the peer to enable `profile` at `target`; the answer is a
@@ -496,14 +498,14 @@ impl ProfileInitiator {
             });
         }
         self.begin(ProfileRequest::SetOn { address, profile }, now)?;
-        out.emit(
+        out.extend([
             self.send(address, |header, destination| CiMessage::SetProfileOn {
                 source: header.source,
                 format: ProfileFormat::current(target),
                 destination,
                 profile,
             }),
-        );
+        ]);
         Ok(())
     }
 
@@ -520,13 +522,13 @@ impl ProfileInitiator {
         out: &mut impl Extend<ProfileAction>,
     ) -> Result<(), ProfileRequestError> {
         self.begin(ProfileRequest::SetOff { address, profile }, now)?;
-        out.emit(
+        out.extend([
             self.send(address, |header, destination| CiMessage::SetProfileOff {
                 header,
                 destination,
                 profile,
             }),
-        );
+        ]);
         Ok(())
     }
 
@@ -551,14 +553,14 @@ impl ProfileInitiator {
             },
             now,
         )?;
-        out.emit(self.send(address, |header, destination| {
+        out.extend([self.send(address, |header, destination| {
             CiMessage::ProfileDetailsInquiry {
                 header,
                 destination,
                 profile,
                 target,
             }
-        }));
+        })]);
         Ok(())
     }
 
@@ -607,7 +609,7 @@ impl ProfileInitiator {
             let replied = std::mem::take(replied);
             self.inquiry = Handshake::Answered(());
             self.table.addresses.retain(|at, _| replied.contains(at));
-            out.emit(ProfileAction::ProfilesKnown);
+            out.extend([ProfileAction::ProfilesKnown]);
         }
     }
 
@@ -626,14 +628,14 @@ impl ProfileInitiator {
             max: self.table.get(address, profile).and_then(|e| e.max),
         };
         if self.table.set(address, profile, entry) {
-            out.emit(ProfileAction::Changed {
+            out.extend([ProfileAction::Changed {
                 address,
                 profile,
                 change: match state {
                     ProfileState::Enabled => ProfileChange::Enabled,
                     ProfileState::Disabled => ProfileChange::Disabled,
                 },
-            });
+            }]);
         }
         let at = self.pending.iter().position(|p| {
             p.request.is_set()
@@ -642,13 +644,13 @@ impl ProfileInitiator {
         });
         if let Some(at) = at {
             let pending = self.pending.remove(at);
-            out.emit(ProfileAction::Resolved {
+            out.extend([ProfileAction::Resolved {
                 request: pending.request,
                 outcome: ProfileOutcome::Reported {
                     state,
                     channels: format.channels(),
                 },
-            });
+            }]);
         }
     }
 
@@ -680,7 +682,7 @@ impl ProfileInitiator {
         let original = nak.original_sub_id2;
         if original == SUB_ID2_PROFILE_INQUIRY {
             if self.inquiry.refuse() {
-                out.emit(ProfileAction::InquiryRefused(nak.clone()));
+                out.extend([ProfileAction::InquiryRefused(nak.clone())]);
             }
             return;
         }
@@ -693,10 +695,10 @@ impl ProfileInitiator {
         });
         if let Some(at) = at {
             let pending = self.pending.remove(at);
-            out.emit(ProfileAction::Resolved {
+            out.extend([ProfileAction::Resolved {
                 request: pending.request,
                 outcome: ProfileOutcome::Refused(nak.clone()),
-            });
+            }]);
         }
     }
 
@@ -764,20 +766,20 @@ impl Initiator for ProfileInitiator {
                 // that it is supported.
                 if self.table.get(address, *profile).is_none() {
                     self.table.set(address, *profile, entry);
-                    out.emit(ProfileAction::Changed {
+                    out.extend([ProfileAction::Changed {
                         address,
                         profile: *profile,
                         change: ProfileChange::Added,
-                    });
+                    }]);
                 }
             }
             CiMessage::ProfileRemoved { profile, .. } if from_peer => {
                 if self.table.remove(address, *profile) {
-                    out.emit(ProfileAction::Changed {
+                    out.extend([ProfileAction::Changed {
                         address,
                         profile: *profile,
                         change: ProfileChange::Removed,
-                    });
+                    }]);
                 }
             }
             CiMessage::ProfileDetailsReply {
@@ -800,26 +802,26 @@ impl Initiator for ProfileInitiator {
                         && let Some(detail) = data.as_channels()
                         && self.table.declare_max(address, *profile, detail.max)
                     {
-                        out.emit(ProfileAction::Changed {
+                        out.extend([ProfileAction::Changed {
                             address,
                             profile: *profile,
                             change: ProfileChange::MaxDeclared,
-                        });
+                        }]);
                     }
-                    out.emit(ProfileAction::Resolved {
+                    out.extend([ProfileAction::Resolved {
                         request: pending.request,
                         outcome: ProfileOutcome::Details(data.clone()),
-                    });
+                    }]);
                 }
             }
             CiMessage::ProfileSpecificData(specific)
                 if from_peer && (specific.destination() == Destination::Broadcast || to_us) =>
             {
-                out.emit(ProfileAction::SpecificData {
+                out.extend([ProfileAction::SpecificData {
                     address,
                     profile: specific.profile(),
                     data: specific.data().clone(),
-                });
+                }]);
             }
             CiMessage::Ack { ack, .. } if from_peer && to_us => {
                 if let AckStatus::TimeoutWait(wait) = ack.status {
@@ -835,7 +837,7 @@ impl Initiator for ProfileInitiator {
 
     fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProfileAction>) {
         if self.inquiry.expire(now) {
-            out.emit(ProfileAction::InquiryTimedOut);
+            out.extend([ProfileAction::InquiryTimedOut]);
         }
         let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()

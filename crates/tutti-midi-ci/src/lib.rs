@@ -57,7 +57,7 @@ mod status;
 mod text;
 mod wait;
 
-pub use action::{CiAction, Emit};
+pub use action::CiAction;
 pub use device::{CiDevice, CiPeer, DEFAULT_MAX_PEERS, DISCOVERY_WINDOW};
 pub use discovery::{
     CiCategories, DeviceBody, DiscoveryData, MaxSysexSize, ReplyData, ReplyVersion2, SUB_ID2_ACK,

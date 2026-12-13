@@ -43,7 +43,7 @@
 //! starts the wait again, for the End; so the time a report takes is bounded by
 //! the peer's silence, not by how much it has to say.
 
-use crate::{AckStatus, Emit, NakStatus};
+use crate::{AckStatus, NakStatus};
 use crate::{deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
@@ -169,13 +169,15 @@ impl ProcessInitiator {
     /// Asks for the capabilities again: a wait already running starts over.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
         self.capabilities.ask(now, PEER_REPLY_TIMEOUT, ());
-        out.emit(self.send(CiDeviceId::FunctionBlock, |header, destination| {
-            CiMessage::ProcessCapabilitiesInquiry {
-                source: header.source,
-                ci_version: header.ci_version,
-                destination,
-            }
-        }));
+        out.extend(
+            [self.send(CiDeviceId::FunctionBlock, |header, destination| {
+                CiMessage::ProcessCapabilitiesInquiry {
+                    source: header.source,
+                    ci_version: header.ci_version,
+                    destination,
+                }
+            })],
+        );
     }
 
     /// Asks the peer for a MIDI Message Report; its Reply, End or refusal is a
@@ -208,7 +210,7 @@ impl ProcessInitiator {
             wait: now.checked_add(PEER_REPLY_TIMEOUT),
         });
         let ReportRequest { control, scope } = request;
-        out.emit(self.send(scope.address(), |header, destination| {
+        out.extend([self.send(scope.address(), |header, destination| {
             CiMessage::MessageReportInquiry {
                 source: header.source,
                 ci_version: header.ci_version,
@@ -216,7 +218,7 @@ impl ProcessInitiator {
                 control,
                 scope,
             }
-        }));
+        })]);
         Ok(())
     }
 
@@ -256,7 +258,7 @@ impl ProcessInitiator {
             SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
                 if address == CiDeviceId::FunctionBlock && self.capabilities.refuse() =>
             {
-                out.emit(ProcessAction::CapabilitiesRefused(nak.clone()));
+                out.extend([ProcessAction::CapabilitiesRefused(nak.clone())]);
             }
             SUB_ID2_MESSAGE_REPORT_INQUIRY
                 if self
@@ -264,7 +266,7 @@ impl ProcessInitiator {
                     .is_some_and(|report| report.request.scope.address() == address) =>
             {
                 self.report = None;
-                out.emit(ProcessAction::ReportRefused(nak.clone()));
+                out.extend([ProcessAction::ReportRefused(nak.clone())]);
             }
             _ => {}
         }
@@ -306,7 +308,7 @@ impl Initiator for ProcessInitiator {
                 if self.capabilities.is_asking() =>
             {
                 self.capabilities = Handshake::Answered(*features);
-                out.emit(ProcessAction::Capabilities(*features));
+                out.extend([ProcessAction::Capabilities(*features)]);
             }
             CiMessage::MessageReportReply { scope, .. } => {
                 if let Some(report) = self.report.as_mut()
@@ -315,9 +317,9 @@ impl Initiator for ProcessInitiator {
                 {
                     report.stage = Stage::Reporting;
                     report.wait = now.checked_add(PEER_REPLY_TIMEOUT);
-                    out.emit(ProcessAction::ReportBegan {
+                    out.extend([ProcessAction::ReportBegan {
                         declared: scope.within(&report.request.scope),
-                    });
+                    }]);
                 }
             }
             CiMessage::MessageReportEnd { .. } => {
@@ -326,7 +328,7 @@ impl Initiator for ProcessInitiator {
                         && report.request.scope.address() == address
                 }) {
                     self.report = None;
-                    out.emit(ProcessAction::ReportEnded);
+                    out.extend([ProcessAction::ReportEnded]);
                 }
             }
             CiMessage::Ack { ack, .. } => {
@@ -341,14 +343,14 @@ impl Initiator for ProcessInitiator {
 
     fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProcessAction>) {
         if self.capabilities.expire(now) {
-            out.emit(ProcessAction::CapabilitiesTimedOut);
+            out.extend([ProcessAction::CapabilitiesTimedOut]);
         }
         if self
             .report
             .is_some_and(|report| deadline_passed(report.wait, now))
         {
             self.report = None;
-            out.emit(ProcessAction::ReportTimedOut);
+            out.extend([ProcessAction::ReportTimedOut]);
         }
     }
 }

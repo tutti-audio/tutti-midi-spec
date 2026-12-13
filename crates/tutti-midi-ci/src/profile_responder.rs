@@ -47,7 +47,6 @@ use super::{
     NakStatus, ProfileChannels, ProfileEntry, ProfileFormat, ProfileId, ProfileList, ProfileLists,
     ProfileRule, ProfileState, ProfileTable, ProfileTarget, nak_message,
 };
-use crate::Emit;
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -353,13 +352,13 @@ impl ProfileResponder {
             {
                 let disabled =
                     ProfileEntry::new(ProfileState::Disabled, entry.channels(), entry.max());
-                out.emit(report(own, address, profile, &disabled));
+                out.extend([report(own, address, profile, &disabled)]);
             }
             self.table.remove(address, profile);
-            out.emit(CiAction::Send(CiMessage::ProfileRemoved {
+            out.extend([CiAction::Send(CiMessage::ProfileRemoved {
                 header: header(own, address),
                 profile,
-            }));
+            })]);
         }
         for (&(address, profile), entry) in &offer.entries {
             let was = before.entries.get(&(address, profile));
@@ -370,10 +369,10 @@ impl ProfileResponder {
             let applied = entry.applied(kept.and_then(|k| k.channels()));
             self.table.set(address, profile, applied);
             if was.is_none() {
-                out.emit(CiAction::Send(CiMessage::ProfileAdded {
+                out.extend([CiAction::Send(CiMessage::ProfileAdded {
                     header: header(own, address),
                     profile,
-                }));
+                })]);
             }
             let reported = kept.is_none_or(|kept| {
                 kept.state() != applied.state()
@@ -381,7 +380,7 @@ impl ProfileResponder {
                         && kept.channels() != applied.channels())
             });
             if reported && (was.is_some() || applied.state() == ProfileState::Enabled) {
-                out.emit(report(own, address, profile, &applied));
+                out.extend([report(own, address, profile, &applied)]);
             }
         }
     }
@@ -446,7 +445,7 @@ impl ProfileResponder {
                     .chain([CiDeviceId::FunctionBlock])
                     .map(reply),
             ),
-            _ => out.emit(reply(address)),
+            _ => out.extend([reply(address)]),
         }
     }
 
@@ -475,13 +474,13 @@ impl ProfileResponder {
         profile: ProfileId,
         out: &mut impl Extend<CiAction>,
     ) {
-        out.emit(CiAction::Send(nak_message(
+        out.extend([CiAction::Send(nak_message(
             header(own, address),
             destination,
             original,
             NakStatus::ProfileNotSupported,
             Some(profile),
-        )));
+        ))]);
     }
 
     fn set_on(
@@ -521,7 +520,7 @@ impl ProfileResponder {
             || !kept.allows(count)
             || !self.rule.admit(&self.table, address, profile, count)
         {
-            out.emit(report(own, address, profile, &kept));
+            out.extend([report(own, address, profile, &kept)]);
             return;
         }
         let now = ProfileEntry::new(ProfileState::Enabled, Some(count), kept.max());
@@ -550,7 +549,7 @@ impl ProfileResponder {
             );
         };
         if offered.switching == PeerSwitching::Fixed {
-            out.emit(report(own, address, profile, &kept));
+            out.extend([report(own, address, profile, &kept)]);
             return;
         }
         let now = ProfileEntry::new(ProfileState::Disabled, kept.channels(), kept.max());
@@ -568,10 +567,10 @@ impl ProfileResponder {
         now: ProfileEntry,
         out: &mut impl Extend<CiAction>,
     ) {
-        out.emit(report(own, address, profile, &now));
+        out.extend([report(own, address, profile, &now)]);
         if kept.state() != now.state() || kept.channels() != now.channels() {
             self.table.set(address, profile, now);
-            out.emit(CiAction::ProfileSwitched {
+            out.extend([CiAction::ProfileSwitched {
                 peer,
                 profile,
                 target: ProfileTarget::at(
@@ -579,7 +578,7 @@ impl ProfileResponder {
                     now.channels().unwrap_or(ProfileChannels::BY_ADDRESS),
                 ),
                 state: now.state(),
-            });
+            }]);
         }
     }
 
@@ -603,13 +602,13 @@ impl ProfileResponder {
             );
         };
         if target != InquiryTarget::NUMBER_OF_CHANNELS {
-            out.emit(CiAction::Send(nak_message(
+            out.extend([CiAction::Send(nak_message(
                 header(own, address),
                 destination,
                 super::SUB_ID2_PROFILE_DETAILS_INQUIRY,
                 NakStatus::Nak,
                 Some(profile),
-            )));
+            ))]);
             return;
         }
         let in_use = match entry.state() {
@@ -620,13 +619,13 @@ impl ProfileResponder {
             in_use,
             max: entry.max().unwrap_or(ProfileChannels::BY_ADDRESS),
         };
-        out.emit(CiAction::Send(CiMessage::ProfileDetailsReply {
+        out.extend([CiAction::Send(CiMessage::ProfileDetailsReply {
             header: header(own, address),
             destination,
             profile,
             target,
             data: detail.to_data(),
-        }));
+        })]);
     }
 }
 

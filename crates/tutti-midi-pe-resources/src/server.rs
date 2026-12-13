@@ -22,7 +22,6 @@ use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::RequestIds;
 use tutti_midi_ci::{BodyLimit, decode_body, encode_body};
 use tutti_midi_ci::{CiHeader, CiMessage, Decoded, Destination, MaxSysexSize, Muid, TimeoutWait};
-use tutti_midi_ci::{Emit, PeExpired, PeStreamKey};
 use tutti_midi_ci::{JsonPointer, PartialError, PartialUpdate};
 use tutti_midi_ci::{PE_TIMEOUT, PeAnswer, PeMessageKind, PeSignal, PeTransaction};
 use tutti_midi_ci::{PeCapabilities, PeCiMessage, SimultaneousRequests};
@@ -31,6 +30,7 @@ use tutti_midi_ci::{
     PeEncoding, PeEndedBy, PeHeader, PeReply, PeRequest, PeSetScope, PeStatus, PeStatusClass,
     PeSubscription, PeUpdateCommand,
 };
+use tutti_midi_ci::{PeExpired, PeStreamKey};
 use tutti_midi_ci::{PeFlowControl, PeReassembler, PeReassemblyLimits, PeReceived, PeStep};
 use tutti_midi_ci::{PeMessage, SubscribeId};
 
@@ -533,7 +533,7 @@ impl ResourceResponder {
         let mut expired = std::mem::take(&mut self.expired);
         self.reassembler.expire(now, &mut expired);
         for expired in expired.drain(..) {
-            out.emit(self.signal(expired.peer, expired.kind, expired.send));
+            out.extend([self.signal(expired.peer, expired.kind, expired.send)]);
         }
         self.expired = expired;
         let (live, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outgoing)
@@ -551,7 +551,7 @@ impl ResourceResponder {
                 d.renew = now.checked_add(d.wait.duration());
                 let (peer, id, wait) = (d.received.peer, d.received.request_id, d.wait);
                 let kind = d.received.kind;
-                out.emit(self.signal(
+                out.extend([self.signal(
                     peer,
                     kind,
                     PeSignal::TimeoutWait {
@@ -559,7 +559,7 @@ impl ResourceResponder {
                         wait,
                         chunk: None,
                     },
-                ));
+                )]);
             }
         }
     }
@@ -580,7 +580,7 @@ impl ResourceResponder {
                     request_id: s.id,
                     by: PeTerminator::Responder,
                 };
-                out.emit(self.signal(s.peer, PeMessageKind::GET_INQUIRY, signal));
+                out.extend([self.signal(s.peer, PeMessageKind::GET_INQUIRY, signal)]);
             }
         }
     }
@@ -614,11 +614,11 @@ impl ResourceResponder {
                     if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
                         peer.takes = capabilities.requests;
                     }
-                    out.emit(ResponderAction::Send(CiMessage::PropertyExchange {
+                    out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
                         header: self.header(),
                         destination: source,
                         message: PeCiMessage::CapabilitiesReply(self.settings.capabilities),
-                    }));
+                    })]);
                     self.drain(store, source, now, out);
                 }
                 PeCiMessage::Chunk { kind, chunk } => {
@@ -690,7 +690,7 @@ impl ResourceResponder {
                                 request_id: id,
                                 by: PeTerminator::Responder,
                             };
-                            out.emit(self.signal(peer, PeMessageKind::GET_INQUIRY, terminate));
+                            out.extend([self.signal(peer, PeMessageKind::GET_INQUIRY, terminate)]);
                         }
                     }
                     PeSignal::Terminate { .. }
@@ -821,12 +821,12 @@ impl ResourceResponder {
             request_id,
             by: PeTerminator::Responder,
         };
-        out.emit(self.signal(peer, PeMessageKind::SET_INQUIRY, terminate));
-        out.emit(ResponderAction::Event(ResponderEvent::StateRefused {
+        out.extend([self.signal(peer, PeMessageKind::SET_INQUIRY, terminate)]);
+        out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
             peer,
             state_id: id,
             at: RefusedAt::Midway,
-        }));
+        })]);
         true
     }
 
@@ -884,16 +884,16 @@ impl ResourceResponder {
                 self.reply(peer, reply_kind, request_id, reply, &body, true, now, out);
             }
             Ok(Answer::Defer(target, wait)) => {
-                out.emit(ResponderAction::Event(ResponderEvent::Deferred {
+                out.extend([ResponderAction::Event(ResponderEvent::Deferred {
                     peer,
                     target: target.clone(),
-                }));
+                })]);
                 let signal = PeSignal::TimeoutWait {
                     request_id,
                     wait,
                     chunk: None,
                 };
-                out.emit(self.signal(peer, kind, signal));
+                out.extend([self.signal(peer, kind, signal)]);
                 self.deferred.push(Deferred {
                     received,
                     target,
@@ -957,11 +957,11 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) {
         for chunk in chunks {
-            out.emit(ResponderAction::Send(CiMessage::PropertyExchange {
+            out.extend([ResponderAction::Send(CiMessage::PropertyExchange {
                 header: self.header(),
                 destination: peer,
                 message: PeCiMessage::Chunk { kind, chunk },
-            }));
+            })]);
         }
     }
 
@@ -1093,11 +1093,11 @@ impl ResourceResponder {
         store
             .put(target.res_id().cloned(), data)
             .map_err(|e| refusal(PeStatus::InternalError, e.to_string()))?;
-        out.emit(ResponderAction::Event(ResponderEvent::Changed {
+        out.extend([ResponderAction::Event(ResponderEvent::Changed {
             peer,
             target: target.clone(),
             how: request.set_scope,
-        }));
+        })]);
         self.announce(store, &target, announce, now, out);
         Ok(Answer::Reply(reply, Vec::new()))
     }
@@ -1119,11 +1119,11 @@ impl ResourceResponder {
         let mut state = state;
         if let Some(device) = self.device.as_mut() {
             if device.judge(&id, Arrival::Whole(&state)) == StateVerdict::Refuse {
-                out.emit(ResponderAction::Event(ResponderEvent::StateRefused {
+                out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
                     peer,
                     state_id: id,
                     at: RefusedAt::End,
-                }));
+                })]);
                 return Err(refusal(
                     PeStatus::BadRequest,
                     "the device refused the state",
@@ -1195,11 +1195,11 @@ impl ResourceResponder {
                     target: target.clone(),
                     encoding,
                 });
-                out.emit(ResponderAction::Event(ResponderEvent::Subscribed {
+                out.extend([ResponderAction::Event(ResponderEvent::Subscribed {
                     peer,
                     subscribe_id: id.clone(),
                     target,
-                }));
+                })]);
                 let mut reply = PeReply::new(PeStatus::Ok);
                 reply.subscribe_id = Some(id);
                 Ok(Answer::Reply(reply, Vec::new()))
@@ -1213,11 +1213,11 @@ impl ResourceResponder {
                 self.subs.remove(at);
                 self.queue
                     .retain(|q| !(q.peer == peer && q.sub == *subscribe_id));
-                out.emit(ResponderAction::Event(ResponderEvent::Unsubscribed {
+                out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
                     by: PeEndedBy::Initiator,
-                }));
+                })]);
                 Ok(Answer::Reply(PeReply::new(PeStatus::Ok), Vec::new()))
             }
             PeSubscription::Update { .. } => Err(refusal(
@@ -1283,11 +1283,11 @@ impl ResourceResponder {
         let sub = self.subs.remove(at);
         self.enqueue(sub.peer, &sub.id, Pending::End);
         self.drain(store, sub.peer, now, out);
-        out.emit(ResponderAction::Event(ResponderEvent::Unsubscribed {
+        out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
             by: PeEndedBy::Responder,
-        }));
+        })]);
     }
 
     /// Replaces the data of a Resource and tells its subscribers, with `full`

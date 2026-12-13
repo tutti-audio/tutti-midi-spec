@@ -101,7 +101,6 @@ use super::{
     PeMessageKind, ProcessFeatures, ProfileOffer, ProfileRule, ProfileTable, ReplyData,
     ReportScope, SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
 };
-use crate::Emit;
 use crate::action::CiAction;
 use crate::deadline_passed;
 use crate::profile_responder::ProfileResponder;
@@ -304,7 +303,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<CiAction>) {
         if !self.round.closed && deadline_passed(self.round.window_end, now) {
             self.round.closed = true;
-            out.emit(CiAction::WindowClosed);
+            out.extend([CiAction::WindowClosed]);
         }
     }
 
@@ -316,7 +315,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 if unread.destination == Some(Destination::Muid(self.muid))
                     && let Some(nak) = unread.nak(self.muid)
                 {
-                    out.emit(CiAction::Send(nak));
+                    out.extend([CiAction::Send(nak)]);
                 }
             }
             Decoded::Message(message) => self.on_decoded(message, now, out),
@@ -334,12 +333,12 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                         self.collide(now, out);
                     }
                 } else {
-                    out.emit(CiAction::Send(CiMessage::DiscoveryReply {
+                    out.extend([CiAction::Send(CiMessage::DiscoveryReply {
                         device_id: CiDeviceId::FunctionBlock,
                         source: self.muid,
                         destination: *source,
                         data: ReplyData::answering(data, self.own),
-                    }));
+                    })]);
                 }
             }
             CiMessage::DiscoveryReply {
@@ -363,7 +362,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 if *target == self.muid {
                     self.renew(None, now, out);
                 } else if self.peers.remove(target).is_some() {
-                    out.emit(CiAction::Lost(*target));
+                    out.extend([CiAction::Lost(*target)]);
                 }
             }
             CiMessage::EndpointInquiry {
@@ -372,7 +371,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 status,
             } => {
                 if *destination == self.muid {
-                    out.emit(match (status, self.instance_id) {
+                    out.extend([match (status, self.instance_id) {
                         (EndpointStatus::ProductInstanceId, Some(id)) => {
                             CiAction::Send(CiMessage::EndpointReply {
                                 header: self.header(),
@@ -386,7 +385,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                             SUB_ID2_ENDPOINT_INQUIRY,
                             NakStatus::Nak,
                         ),
-                    });
+                    }]);
                 }
             }
             CiMessage::EndpointReply {
@@ -400,7 +399,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 {
                     let EndpointInfo::ProductInstanceId(id) = info;
                     peer.instance_id = Some(*id);
-                    out.emit(CiAction::Updated(header.source));
+                    out.extend([CiAction::Updated(header.source)]);
                 }
             }
             // A NAK of the Endpoint Inquiry ends it: the peer has no id to give.
@@ -428,7 +427,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 ..
             } => {
                 if *destination == self.muid {
-                    out.emit(match self.process_refusal(message) {
+                    out.extend([match self.process_refusal(message) {
                         Some(refusal) => refusal,
                         None => CiAction::Send(CiMessage::ProcessCapabilitiesReply {
                             source: self.muid,
@@ -436,7 +435,7 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                             destination: *source,
                             features: ProcessFeatures::MIDI_MESSAGE_REPORT,
                         }),
-                    });
+                    }]);
                 }
             }
             CiMessage::MessageReportInquiry {
@@ -447,14 +446,13 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 ..
             } => {
                 if *destination == self.muid {
-                    out.emit(
-                        self.process_refusal(message)
-                            .unwrap_or(CiAction::ReportAsked {
-                                peer: *source,
-                                control: *control,
-                                scope: *scope,
-                            }),
-                    );
+                    out.extend([self
+                        .process_refusal(message)
+                        .unwrap_or(CiAction::ReportAsked {
+                            peer: *source,
+                            control: *control,
+                            scope: *scope,
+                        })]);
                 }
             }
             // A Property Exchange Responder is not the Management core's: a device
@@ -473,12 +471,12 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                         .contains(CiCategories::PROPERTY_EXCHANGE)
                     && is_property_inquiry(message)
                 {
-                    out.emit(self.nak(
+                    out.extend([self.nak(
                         CiDeviceId::FunctionBlock,
                         header.source,
                         message.sub_id2(),
                         NakStatus::MessageNotSupported,
-                    ));
+                    )]);
                 }
             }
             // The Initiator's to read, not the Management core's.
@@ -522,12 +520,12 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         }
         if !self.round.replied.insert(source) {
             // §5.9.2: a second reply with the same MUID.
-            out.emit(CiAction::Send(CiMessage::InvalidateMuid {
+            out.extend([CiAction::Send(CiMessage::InvalidateMuid {
                 header: self.header(),
                 target: source,
-            }));
+            })]);
             if self.peers.remove(&source).is_some() {
-                out.emit(CiAction::Lost(source));
+                out.extend([CiAction::Lost(source)]);
             }
             return;
         }
@@ -540,13 +538,13 @@ impl<R: FnMut() -> u32> CiDevice<R> {
                 asked: asks,
             },
         );
-        out.emit(CiAction::Found(source));
+        out.extend([CiAction::Found(source)]);
         if asks {
-            out.emit(CiAction::Send(CiMessage::EndpointInquiry {
+            out.extend([CiAction::Send(CiMessage::EndpointInquiry {
                 header: self.header(),
                 destination: source,
                 status: EndpointStatus::ProductInstanceId,
-            }));
+            })]);
         }
     }
 
@@ -562,18 +560,18 @@ impl<R: FnMut() -> u32> CiDevice<R> {
         let old = self.muid;
         let peers = &self.peers;
         self.muid = draw(&mut self.entropy, |m| m == old || peers.contains_key(&m));
-        out.emit(CiAction::MuidChanged {
+        out.extend([CiAction::MuidChanged {
             old,
             new: self.muid,
-        });
+        }]);
         for (peer, _) in std::mem::take(&mut self.peers) {
-            out.emit(CiAction::Lost(peer));
+            out.extend([CiAction::Lost(peer)]);
         }
         if let Some(target) = invalidate {
-            out.emit(CiAction::Send(CiMessage::InvalidateMuid {
+            out.extend([CiAction::Send(CiMessage::InvalidateMuid {
                 header: self.header(),
                 target,
-            }));
+            })]);
         }
         self.start_round(now, out);
     }
@@ -584,11 +582,11 @@ impl<R: FnMut() -> u32> CiDevice<R> {
             closed: false,
             replied: BTreeSet::new(),
         };
-        out.emit(CiAction::Send(CiMessage::Discovery {
+        out.extend([CiAction::Send(CiMessage::Discovery {
             device_id: CiDeviceId::FunctionBlock,
             source: self.muid,
             data: self.sent_discovery(),
-        }));
+        })]);
     }
 
     /// The body of the Discovery this device sends: Output Path 0.
