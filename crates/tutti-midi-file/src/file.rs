@@ -4,12 +4,12 @@
 //! which decoder runs is decided by the leading bytes ([`MidiFileKind::detect`](crate::MidiFileKind::detect)),
 //! never by the name ([`MidiFile::read`](crate::MidiFile::read)). A Standard
 //! MIDI File is [`Track`]s of `(Tick, SmfEvent)`, the file's division, and the
-//! [`TempoMap`] its tempo events declare. Ticks are integers, so a file read
+//! [`TempoMap`](tutti_tempo::TempoMap) its tempo events declare. Ticks are integers, so a file read
 //! and written holds the same events with no rounding;
-//! [`Sequence::events`] is where they become [`Beat`]s.
+//! [`Sequence::events`] is where they become [`Beat`](tutti_units::Beat)s.
 //!
 //! The file layer does not translate. An SMF channel message is a MIDI 1.0
-//! [`Voice1`] on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
+//! [`Voice1`](tutti_ump::Voice1) on a channel, with no Group, and a MIDI 1.0 Note On at velocity 0 stays
 //! one (it is a note-off by the MIDI 1.0 rule, which [`Track::notes`] applies).
 //! Translation runs where a clip is loaded for playback. A file allocates and
 //! never reaches the audio thread.

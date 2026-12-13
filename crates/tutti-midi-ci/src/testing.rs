@@ -6,7 +6,7 @@
     reason = "a fixture panics on a value its test got wrong"
 )]
 
-use tutti_midi_test_support::{collected, payload};
+use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
@@ -78,7 +78,9 @@ pub fn channel(n: u8) -> CiDeviceId {
 
 /// The message `bytes` decode to.
 pub fn decoded(bytes: &[u8]) -> CiMessage {
-    match CiMessage::decode(payload(bytes)) {
+    match CiMessage::decode(
+        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
+    ) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }
@@ -86,7 +88,9 @@ pub fn decoded(bytes: &[u8]) -> CiMessage {
 
 /// The [`Unread`] `bytes` decode to.
 pub fn unread(bytes: &[u8]) -> Unread {
-    match CiMessage::decode(payload(bytes)) {
+    match CiMessage::decode(
+        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
+    ) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
     }
@@ -185,24 +189,22 @@ pub fn profile_table(address: CiDeviceId, profile: ProfileId, enabled: bool) -> 
     );
     let header = header_from(PEER, address);
     let target = target_at(address, 1);
-    collected(|out| {
-        peer.on_message(
-            &Decoded::Message(if enabled {
-                CiMessage::ProfileEnabled {
-                    source: header.source,
-                    format: ProfileFormat::current(target),
-                    profile,
-                }
-            } else {
-                CiMessage::ProfileDisabled {
-                    source: header.source,
-                    format: ProfileFormat::current(target),
-                    profile,
-                }
-            }),
-            web_time::Instant::now(),
-            out,
-        )
-    });
+    peer.on_message(
+        &Decoded::Message(if enabled {
+            CiMessage::ProfileEnabled {
+                source: header.source,
+                format: ProfileFormat::current(target),
+                profile,
+            }
+        } else {
+            CiMessage::ProfileDisabled {
+                source: header.source,
+                format: ProfileFormat::current(target),
+                profile,
+            }
+        }),
+        web_time::Instant::now(),
+        &mut Vec::new(),
+    );
     peer.table().clone()
 }

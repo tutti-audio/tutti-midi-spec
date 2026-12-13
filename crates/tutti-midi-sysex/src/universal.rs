@@ -55,7 +55,7 @@
 //! (M1 p.40). Any other id is for
 //! the device that has it. A device with no id of its own to say is
 //! [`SysexDeviceId::DEFAULT`]; an instrument takes the messages addressed to it or to
-//! all ([`Addressee`]). Master Volume and Balance keep the two apart, as M1
+//! all ([`Addressee`](crate::Addressee)). Master Volume and Balance keep the two apart, as M1
 //! p.57 requires (a message on its own id and one on the All Call id are distinct).
 
 /// The longest SysEx7 payload (the bytes between `0xF0` and `0xF7`) a host passes a

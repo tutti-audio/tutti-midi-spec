@@ -23,7 +23,7 @@
 //! - Replies (§5.6): a Reply to Discovery addressed to the device records its peer
 //!   ([`CiAction::Found`]). Replies for another MUID are not the device's. The table
 //!   holds at most [`CiDevice::max_peers`] peers: a Reply past it is refused and
-//!   counted ([`CiDevice::losses`]).
+//!   counted ([`CiDevice::dropped`]).
 //! - Collision among replies (§5.9.2): a second reply with the same source MUID in a
 //!   round means two Responders share a MUID; the device sends an Invalidate MUID for it
 //!   and forgets it ([`CiAction::Lost`] if it had been found). Replies are counted for

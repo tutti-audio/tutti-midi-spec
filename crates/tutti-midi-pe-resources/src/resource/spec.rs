@@ -1,7 +1,7 @@
-//! What one standard Resource is to [`PeData`](crate::PeData): its name, the type of its
+//! What one standard Resource is to [`PeData`]: its name, the type of its
 //! Property Data, and how that data reads from and writes to JSON.
 //!
-//! A standard Resource is one [`Resource`] impl. [`PeData`](crate::PeData) is the sum of the
+//! A standard Resource is one [`Resource`] impl. [`PeData`] is the sum of the
 //! data types and consults a Resource only to decode; the rules a Resource has
 //! (its name, whether an inquiry needs a `resId`, its defaults) are the rows of
 //! [`StandardResource`].
