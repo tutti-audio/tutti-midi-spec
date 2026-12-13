@@ -1,0 +1,197 @@
+use super::*;
+
+/// Spec: m2-101/4.1#1, m2-101/5.5#1, m2-101/5.5.4#3
+#[test]
+fn a_new_device_sends_a_discovery_from_its_muid_to_everyone_on_output_path_0() {
+    // §4.1, §5.5, §5.5.4.
+    let (device, actions, now) = device([OURS]);
+    assert_eq!(device.muid(), Muid::new(OURS).unwrap());
+    let [
+        CiMessage::Discovery {
+            device_id,
+            source,
+            data,
+        },
+    ] = sent(&actions)[..]
+    else {
+        panic!("one Discovery, got {actions:?}");
+    };
+    assert_eq!(*source, Muid::new(OURS).unwrap());
+    assert_eq!(*device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(data.output_path_id, Some(U7::new(0).unwrap()));
+    assert_eq!(data.body.max_sysex_size, MaxSysexSize::new(512).unwrap());
+    assert_eq!(
+        sent(&actions)[0].destination(),
+        Destination::Broadcast,
+        "§3.3.3"
+    );
+    assert_eq!(device.deadline(), Some(now + DISCOVERY_WINDOW));
+}
+
+/// Spec: m2-101/5.5.5#1
+#[test]
+fn the_discovery_window_is_three_seconds_and_closes_once() {
+    // §5.5.5: at least 3 seconds.
+    let (mut device, _, now) = device([OURS]);
+    assert_eq!(DISCOVERY_WINDOW, Duration::from_secs(3));
+    assert!(
+        collected(|out| device.on_timeout(now + DISCOVERY_WINDOW - Duration::from_millis(1), out))
+            .is_empty()
+    );
+    assert_eq!(
+        collected(|out| device.on_timeout(now + DISCOVERY_WINDOW, out)),
+        vec![CiAction::WindowClosed]
+    );
+    assert!(collected(|out| device.on_timeout(now + 2 * DISCOVERY_WINDOW, out)).is_empty());
+    assert_eq!(device.deadline(), None);
+}
+
+#[test]
+fn a_reply_to_our_discovery_finds_the_peer() {
+    let (mut device, _, now) = device([OURS]);
+    let actions = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    assert_eq!(actions, vec![CiAction::Found(Muid::new(PEER).unwrap())]);
+    let peer = device.peer(Muid::new(PEER).unwrap()).expect("found");
+    assert_eq!(peer.discovery().function_block(), None);
+    assert_eq!(peer.discovery().body.identity, identity());
+    assert_eq!(peer.product_instance_id(), None);
+}
+
+#[test]
+fn a_reply_to_another_muid_is_not_ours() {
+    let (mut device, _, now) = device([OURS]);
+    assert!(collected(|out| device.on_message(&reply(PEER, OTHER, None), now, out)).is_empty());
+    assert_eq!(device.peers().count(), 0);
+}
+
+/// Spec: m2-101/5.9.2#1
+#[test]
+fn two_replies_with_one_muid_in_a_round_are_a_collision_invalidated_and_dropped() {
+    // §5.9.2.
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    let actions = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    let [CiMessage::InvalidateMuid { header, target }] = sent(&actions)[..] else {
+        panic!("an Invalidate MUID, got {actions:?}");
+    };
+    assert_eq!(
+        (header.source, *target),
+        (Muid::new(OURS).unwrap(), Muid::new(PEER).unwrap())
+    );
+    assert!(actions.contains(&CiAction::Lost(Muid::new(PEER).unwrap())));
+    assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
+    // A third one is still a collision, not a fresh find.
+    let again = collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    assert_eq!(sent(&again).len(), 1);
+    assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
+}
+
+/// Spec: m2-101/4.1#2, m2-101/5.6#1, m2-101/5.6.1#1
+#[test]
+fn a_discovery_is_answered_to_its_sender_echoing_the_output_path_with_no_function_block() {
+    // §4.1, §5.6, §5.6.1, §5.6.2.
+    let (mut device, _, now) = device([OURS]);
+    let actions = collected(|out| device.on_message(&discovery(PEER, 9), now, out));
+    let [
+        CiMessage::DiscoveryReply {
+            source,
+            destination,
+            data,
+            ..
+        },
+    ] = sent(&actions)[..]
+    else {
+        panic!("a reply, got {actions:?}");
+    };
+    assert_eq!(*source, Muid::new(OURS).unwrap());
+    assert_eq!(*destination, Muid::new(PEER).unwrap());
+    assert_eq!(
+        data.version_2,
+        Some(ReplyVersion2 {
+            output_path_id: U7::new(9).unwrap(),
+            function_block: None
+        })
+    );
+    assert_eq!(device.muid(), Muid::new(OURS).unwrap());
+}
+
+/// Spec: m2-101/5.9.1#1, m2-101/5.9.1#4, m2-101/5.9.1#5
+#[test]
+fn a_discovery_with_our_muid_is_answered_by_option_b() {
+    // §5.9.1 Option B: Invalidate the duplicate, change our MUID, discover again.
+    let (mut device, _, now) = device([OURS, 0x0500_0005]);
+    let later = now + Duration::from_secs(1);
+    let actions = collected(|out| device.on_message(&discovery(OURS, 0), later, out));
+    assert_eq!(device.muid(), Muid::new(0x0500_0005).unwrap());
+    assert_eq!(
+        actions[0],
+        CiAction::MuidChanged {
+            old: Muid::new(OURS).unwrap(),
+            new: Muid::new(0x0500_0005).unwrap()
+        }
+    );
+    let sent = sent(&actions);
+    let [
+        CiMessage::InvalidateMuid { header, target },
+        CiMessage::Discovery { source, .. },
+    ] = sent[..]
+    else {
+        panic!("an Invalidate then a Discovery, got {actions:?}");
+    };
+    assert_eq!(*target, Muid::new(OURS).unwrap());
+    assert_eq!(header.source, Muid::new(0x0500_0005).unwrap());
+    assert_eq!(*source, Muid::new(0x0500_0005).unwrap());
+    assert!(
+        !sent
+            .iter()
+            .any(|m| matches!(m, CiMessage::DiscoveryReply { .. })),
+        "Option A's reply is not sent"
+    );
+    assert_eq!(device.deadline(), Some(later + DISCOVERY_WINDOW));
+}
+
+/// A Reply from our MUID to our MUID answers our Discovery from a device that
+/// drew our MUID (§5.9.1): this device never answers itself.
+/// Spec: m2-101/5.9.1#5
+#[test]
+fn a_reply_from_our_muid_to_us_is_a_collision_on_us() {
+    let (mut device, _, now) = device([OURS]);
+    let actions = collected(|out| device.on_message(&reply(OURS, OURS, None), now, out));
+    assert!(
+        matches!(actions[0], CiAction::MuidChanged { old, .. } if old == Muid::new(OURS).unwrap())
+    );
+    assert_ne!(device.muid(), Muid::new(OURS).unwrap());
+    assert_eq!(device.peers().count(), 0);
+}
+
+/// Spec: m2-101/5.9#1, m2-101/5.9#2, m2-101/5.9#4, m2-101/5.9.1#6, m2-101/5.9.2#2
+#[test]
+fn an_invalidate_of_our_muid_ends_everything_changes_it_and_discovers_again_without_replying() {
+    // §5.9: terminate transactions, new MUID, no reply, new Discovery.
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    let actions = collected(|out| device.on_message(&invalidate(OTHER, OURS), now, out));
+    assert!(
+        matches!(actions[0], CiAction::MuidChanged { old, new } if old == Muid::new(OURS).unwrap() && new != old)
+    );
+    assert!(actions.contains(&CiAction::Lost(Muid::new(PEER).unwrap())));
+    let sent = sent(&actions);
+    assert_eq!(sent.len(), 1, "only the new Discovery: {actions:?}");
+    assert!(matches!(sent[0], CiMessage::Discovery { source, .. } if *source == device.muid()));
+    assert_eq!(device.peers().count(), 0);
+}
+
+/// Spec: m2-101/5.9#3
+#[test]
+fn an_invalidate_of_a_peer_discards_it_and_sends_nothing() {
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    let actions = collected(|out| device.on_message(&invalidate(OTHER, PEER), now, out));
+    assert_eq!(actions, vec![CiAction::Lost(Muid::new(PEER).unwrap())]);
+    assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
+    // A MUID nobody here knows changes nothing.
+    assert!(
+        collected(|out| device.on_message(&invalidate(OTHER, 0x0600_0006), now, out)).is_empty()
+    );
+    assert_eq!(device.muid(), Muid::new(OURS).unwrap());
+}

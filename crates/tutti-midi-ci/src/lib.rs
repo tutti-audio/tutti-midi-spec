@@ -16,8 +16,9 @@
 //!   7E <device_id> 0D <sub_id2> <ci_ver> <src_muid:4> <dst_muid:4> <body...>
 //! ```
 //!
-//! [`CiMessage::encode`] returns those bytes (without `F0` and `F7`); frame them
-//! with `tutti_ump::midi1::frame` for a byte stream, or into SysEx7 packets, and hand
+//! [`CiMessage::encode`] returns those bytes (without `F0` and `F7`) as a [`CiPayload`]; frame
+//! them with `tutti_ump::midi1::frame` for a byte stream, or into SysEx7 packets
+//! ([`CiPayload::packets`]), and hand
 //! the payload a `tutti_ump::sysex::Sysex7Assembler` completes
 //! (`Sysex7Message::payload`) to [`CiMessage::decode`], which takes a `Sysex7Payload`: a byte
 //! with its top bit set cannot be written.
@@ -35,11 +36,6 @@
 //! before it enables a Profile, which a Profile's crate supplies.
 #![forbid(unsafe_code)]
 
-#[cfg(test)]
-use tutti_ump::stream::ProductInstanceId;
-#[cfg(test)]
-use tutti_ump::{CiVersion, MidiChannel, MidiGroup, U7, U28};
-
 mod action;
 mod decoded;
 mod device;
@@ -49,10 +45,10 @@ mod endpoint;
 mod escape;
 mod handshake;
 mod header;
-mod initiate;
 mod initiator;
 mod link;
 mod message;
+mod payload;
 mod pe;
 mod preamble;
 mod process;
@@ -76,7 +72,6 @@ pub use discovery::{
     SUB_ID2_INVALIDATE_MUID, SUB_ID2_NAK,
 };
 pub use endpoint::{EndpointInfo, EndpointStatus};
-pub use initiate::Initiator;
 pub use initiator::{
     ProfileAction, ProfileChange, ProfileEntry, ProfileInitiator, ProfileOutcome, ProfileRequest,
     ProfileRequestError, ProfileTable,
@@ -125,8 +120,9 @@ pub use decoded::{Decoded, Unread, UnreadReason};
 pub use device_id::{CiDeviceId, CiDeviceIdError, Whole};
 pub use header::{CiHeader, Destination, Muid};
 pub use message::CiMessage;
+pub use payload::CiPayload;
 pub use preamble::{CI_SUB_ID_1, CI_VERSION, is_property_exchange, is_set_profile_on};
-pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time, sysex7_packets};
+pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time};
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

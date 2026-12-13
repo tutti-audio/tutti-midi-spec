@@ -272,7 +272,7 @@ fn the_details_reply_travels_in_the_profile_details_message() {
         data: details(ArticulationFeatures::default()).to_data(),
     };
     let bytes = reply.encode();
-    assert_eq!(testing::decoded(&bytes), reply);
+    assert_eq!(testing::decoded(bytes.payload()), reply);
     // The Inquiry Target and the length follow the Profile Id: 130 is 0x02 0x01
     // as two 7-bit bytes, least significant first.
     let at = bytes

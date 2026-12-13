@@ -1,7 +1,7 @@
 //! The preamble every MIDI-CI message starts with (M2-101 §5.2.1): its sub-ID#1, its Message Format Version and the reading of its first bytes.
 
-use tutti_ump::sysex::{Sysex7Error, Sysex7Packets, Sysex7Payload};
-use tutti_ump::{CiVersion, ManufacturerId, MidiGroup, U7, Ump};
+use tutti_ump::sysex::Sysex7Payload;
+use tutti_ump::{CiVersion, ManufacturerId, U7};
 
 use crate::{
     CiDeviceId, Destination, SUB_ID2_PE_CAPABILITIES_INQUIRY, SUB_ID2_PE_NOTIFY,
@@ -68,21 +68,6 @@ pub fn is_set_profile_on(payload: Sysex7Payload<'_>) -> bool {
 /// Changing the version a device sends is not a free edit (§5.3): the device
 /// must invalidate its MUID and start a new Discovery Transaction.
 pub const CI_VERSION: CiVersion = CiVersion::new(0x02).unwrap();
-
-/// `payload` as SysEx7 packets on `group`, or the first byte that is not 7-bit.
-/// Every byte a CI message encodes is 7-bit (the fields are `U7`, the MUIDs
-/// and sizes are cut to 7-bit bytes and a text is ASCII), so a refusal is a
-/// codec fault, and it is returned rather than sent short.
-pub(crate) fn sysex7_packets(
-    group: MidiGroup,
-    payload: &[u8],
-) -> Result<std::vec::IntoIter<Ump>, Sysex7Error> {
-    Ok(
-        Sysex7Packets::from_payload(group, Sysex7Payload::try_from(payload)?)
-            .collect::<Vec<_>>()
-            .into_iter(),
-    )
-}
 
 /// Appends the preamble (§5.2.1): `7E device_id 0D sub_id2 version`, the Source
 /// MUID's four bytes and the Destination MUID.

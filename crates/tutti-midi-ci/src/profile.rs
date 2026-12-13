@@ -26,11 +26,11 @@
 use tutti_units::Unit;
 
 use tutti_ump::sysex::Sysex7Payload;
-use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, MidiGroup, U7, U14, U28, Ump};
+use tutti_ump::{CiVersion, ManufacturerId, MidiChannel, U7, U14, U28};
 
 use super::{
-    CI_VERSION, CiDeviceId, CiHeader, Destination, SevenBitData, Whole, encode_preamble, read,
-    sysex7_packets,
+    CI_VERSION, CiDeviceId, CiHeader, CiPayload, Destination, SevenBitData, Whole, encode_preamble,
+    read,
 };
 
 /// Profile Inquiry, Sub-ID#2 `0x20` (§7.2).
@@ -716,7 +716,7 @@ impl ProfileFormat {
 ///     },
 ///     profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap(),
 /// };
-/// assert_eq!(ProfileOnRequest::try_from(Sysex7Payload::try_from(&on.encode()[..]).unwrap()), Ok(on));
+/// assert_eq!(ProfileOnRequest::try_from(on.encode().payload()), Ok(on));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ProfileOnRequest {
@@ -779,10 +779,10 @@ impl TryFrom<Sysex7Payload<'_>> for ProfileOnRequest {
 }
 
 impl ProfileOnRequest {
-    /// The CI byte payload, as [`CiMessage::encode`](super::CiMessage::encode)
+    /// The CI payload, as [`CiMessage::encode`](super::CiMessage::encode)
     /// gives one: Message Format Version [`CI_VERSION`], both MUIDs Broadcast.
     #[must_use]
-    pub fn encode(self) -> Vec<u8> {
+    pub fn encode(self) -> CiPayload {
         let mut out = Vec::new();
         encode_preamble(
             self.target.address(),
@@ -793,15 +793,7 @@ impl ProfileOnRequest {
             &mut out,
         );
         ProfileFormat::current(self.target).encode_body(self.profile, &mut out);
-        out
-    }
-
-    /// The message as SysEx7 packets on `group` (M2-104 section 7.7).
-    pub fn packets(self, group: MidiGroup) -> std::vec::IntoIter<Ump> {
-        // Every field is a 7-bit value: the Profile Id and the count are
-        // range-checked and the MUIDs are Broadcast.
-        sysex7_packets(group, &self.encode())
-            .unwrap_or_else(|_| unreachable!("a Set Profile On has only 7-bit fields"))
+        CiPayload::new(out)
     }
 }
 

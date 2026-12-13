@@ -97,7 +97,8 @@ impl ClipHeader {
     #[must_use]
     pub fn profile_on(mut self, request: ProfileOnRequest) -> Self {
         let leading = clip_file::leading_profile_len(self.run.events());
-        for (offset, packet) in clip_file::profile_packets(request).enumerate() {
+        let payload = request.encode();
+        for (offset, packet) in payload.packets(MidiGroup::MIN).enumerate() {
             self.run.insert_at(leading + offset, Tick(0), packet);
         }
         self

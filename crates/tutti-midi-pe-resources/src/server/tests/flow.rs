@@ -5,7 +5,6 @@ use crate::*;
 use std::time::Duration;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
-use tutti_midi_ci::Initiator;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::PE_TIMEOUT;
 use tutti_midi_ci::PeCall;

@@ -10,9 +10,9 @@ use tutti_ump::sysex::Sysex7Payload;
 use tutti_ump::{MidiChannel, U7};
 
 use super::{
-    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Initiator, Muid, NakStatus,
-    ProcessAction, ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator,
-    ProfileTable, ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
+    AckStatus, CiAction, CiDeviceId, CiHeader, CiMessage, Decoded, Muid, NakStatus, ProcessAction,
+    ProfileAction, ProfileChannels, ProfileFormat, ProfileId, ProfileInitiator, ProfileTable,
+    ProfileTarget, StatusDetails, StatusMessage, TimeoutWait, Unread,
 };
 
 /// The source of the messages a test decodes.
@@ -76,21 +76,17 @@ pub fn channel(n: u8) -> CiDeviceId {
     CiDeviceId::Channel(MidiChannel::new(n).unwrap())
 }
 
-/// The message `bytes` decode to.
-pub fn decoded(bytes: &[u8]) -> CiMessage {
-    match CiMessage::decode(
-        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
-    ) {
+/// The message `payload` decodes to.
+pub fn decoded(payload: Sysex7Payload<'_>) -> CiMessage {
+    match CiMessage::decode(payload) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
     }
 }
 
-/// The [`Unread`] `bytes` decode to.
-pub fn unread(bytes: &[u8]) -> Unread {
-    match CiMessage::decode(
-        Sysex7Payload::try_from(bytes).expect("a fixture's bytes are seven-bit"),
-    ) {
+/// The [`Unread`] `payload` decodes to.
+pub fn unread(payload: Sysex7Payload<'_>) -> Unread {
+    match CiMessage::decode(payload) {
         Decoded::Unread(unread) => unread,
         other => panic!("expected an Unread, got {other:?}"),
     }

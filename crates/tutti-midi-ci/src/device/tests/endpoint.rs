@@ -1,0 +1,176 @@
+use super::*;
+
+/// Spec: m2-101/5.7#1
+#[test]
+fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
+    // §5.7: Inquiry: Endpoint, status 0x00, to a Function Block.
+    let (mut device, _, now) = device([OURS]);
+    let actions = collected(|out| device.on_message(&reply(PEER, OURS, Some(3)), now, out));
+    assert_eq!(actions[0], CiAction::Found(Muid::new(PEER).unwrap()));
+    let [
+        CiMessage::EndpointInquiry {
+            header,
+            destination,
+            status,
+        },
+    ] = sent(&actions)[..]
+    else {
+        panic!("an inquiry, got {actions:?}");
+    };
+    assert_eq!(
+        (header.source, *destination, *status),
+        (
+            Muid::new(OURS).unwrap(),
+            Muid::new(PEER).unwrap(),
+            EndpointStatus::ProductInstanceId
+        )
+    );
+    // A peer with no Function Block has no Endpoint to ask about.
+    let none = collected(|out| device.on_message(&reply(OTHER, OURS, None), now, out));
+    assert!(sent(&none).is_empty());
+}
+
+fn id_reply(from: u32, destination: u32, text: &str) -> Decoded {
+    Decoded::Message(CiMessage::EndpointReply {
+        header: CiHeader::new(Muid::new(from).unwrap()),
+        destination: Muid::new(destination).unwrap(),
+        info: EndpointInfo::ProductInstanceId(ProductInstanceId::new(text).unwrap()),
+    })
+}
+
+#[test]
+fn the_endpoint_reply_sets_the_peers_product_instance_id() {
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
+    let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "SN-0042"), now, out));
+    assert_eq!(actions, vec![CiAction::Updated(Muid::new(PEER).unwrap())]);
+    assert_eq!(
+        device
+            .peer(Muid::new(PEER).unwrap())
+            .unwrap()
+            .product_instance_id()
+            .map(ProductInstanceId::as_str),
+        Some("SN-0042")
+    );
+}
+
+#[test]
+fn an_endpoint_reply_nobody_asked_for_is_ignored() {
+    let (mut device, _, now) = device([OURS]);
+    // A peer with no Function Block was never asked.
+    collected(|out| device.on_message(&reply(PEER, OURS, None), now, out));
+    assert!(collected(|out| device.on_message(&id_reply(PEER, OURS, "x"), now, out)).is_empty());
+    // A stranger.
+    assert!(collected(|out| device.on_message(&id_reply(OTHER, OURS, "x"), now, out)).is_empty());
+    assert_eq!(
+        device
+            .peer(Muid::new(PEER).unwrap())
+            .unwrap()
+            .product_instance_id(),
+        None
+    );
+}
+
+#[test]
+fn a_nak_of_the_endpoint_inquiry_leaves_the_id_unknown() {
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
+    let nak = Decoded::Message(CiMessage::Nak {
+        header: CiHeader::new(Muid::new(PEER).unwrap()),
+        destination: Muid::new(OURS).unwrap(),
+        nak: StatusMessage::new(SUB_ID2_ENDPOINT_INQUIRY, NakStatus::Nak),
+    });
+    assert!(
+        collected(|out| device.on_message(&nak, now, out)).is_empty(),
+        "never answered"
+    );
+    // The inquiry is over: a reply after the NAK is not the answer to one.
+    assert!(collected(|out| device.on_message(&id_reply(PEER, OURS, "late"), now, out)).is_empty());
+    assert_eq!(
+        device
+            .peer(Muid::new(PEER).unwrap())
+            .unwrap()
+            .product_instance_id(),
+        None
+    );
+}
+
+#[test]
+fn a_second_endpoint_reply_replaces_the_id_and_updates() {
+    let (mut device, _, now) = device([OURS]);
+    collected(|out| device.on_message(&reply(PEER, OURS, Some(0)), now, out));
+    collected(|out| device.on_message(&id_reply(PEER, OURS, "first"), now, out));
+    let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "second"), now, out));
+    assert_eq!(actions, vec![CiAction::Updated(Muid::new(PEER).unwrap())]);
+    let id = device
+        .peer(Muid::new(PEER).unwrap())
+        .unwrap()
+        .product_instance_id();
+    assert_eq!(id.map(ProductInstanceId::as_str), Some("second"));
+}
+
+#[test]
+fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
+    // §5.8: a device that cannot provide the requested information replies with a NAK.
+    let (mut device, _, now) = device([OURS]);
+    let inquiry = |destination| {
+        Decoded::Message(CiMessage::EndpointInquiry {
+            header: CiHeader::new(Muid::new(PEER).unwrap()),
+            destination: Muid::new(destination).unwrap(),
+            status: EndpointStatus::ProductInstanceId,
+        })
+    };
+    let actions = collected(|out| device.on_message(&inquiry(OURS), now, out));
+    let [
+        CiMessage::Nak {
+            destination, nak, ..
+        },
+    ] = sent(&actions)[..]
+    else {
+        panic!("a NAK, got {actions:?}");
+    };
+    assert_eq!(*destination, Muid::new(PEER).unwrap());
+    assert_eq!(nak.original_sub_id2, U7::new(0x72).unwrap());
+    assert_eq!(nak.status, NakStatus::Nak);
+    assert!(collected(|out| device.on_message(&inquiry(OTHER), now, out)).is_empty());
+}
+
+/// Spec: m2-101/5.8#1, m2-101/5.8.3.1#1
+#[test]
+fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
+    let (device, _, now) = device([OURS]);
+    let mut device = device.product_instance_id(ProductInstanceId::new("rack-7").unwrap());
+    let inquiry = |destination| {
+        Decoded::Message(CiMessage::EndpointInquiry {
+            header: CiHeader::new(Muid::new(PEER).unwrap()),
+            destination: Muid::new(destination).unwrap(),
+            status: EndpointStatus::ProductInstanceId,
+        })
+    };
+    let actions = collected(|out| device.on_message(&inquiry(OURS), now, out));
+    let [
+        CiMessage::EndpointReply {
+            header,
+            destination,
+            info,
+        },
+    ] = sent(&actions)[..]
+    else {
+        panic!("a Reply to Endpoint, got {actions:?}");
+    };
+    assert_eq!(header.source, Muid::new(OURS).unwrap());
+    assert_eq!(header.device_id, CiDeviceId::FunctionBlock);
+    assert_eq!(*destination, Muid::new(PEER).unwrap());
+    assert_eq!(
+        *info,
+        EndpointInfo::ProductInstanceId(ProductInstanceId::new("rack-7").unwrap())
+    );
+    // Information Data is the id's ASCII bytes after a 2-byte length (Table 11).
+    let bytes = sent(&actions)[0].encode();
+    assert_eq!(bytes[3], 0x73);
+    assert_eq!(
+        &bytes[13..],
+        [0x00, 0x06, 0x00, b'r', b'a', b'c', b'k', b'-', b'7']
+    );
+    assert!(collected(|out| device.on_message(&inquiry(OTHER), now, out)).is_empty());
+}

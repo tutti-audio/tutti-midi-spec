@@ -15,7 +15,7 @@
 //! not repeat, so a read of `02` keeps the bytes as [`SelectData`], and
 //! [`SelectData::selection`] reads them for the [`ReferenceFormat`] the Open File named. Open
 //! File and Select Contents carries the type, and its [`Selection`] is typed. A DLS or SoundFont
-//! selection is a list of [`InstrumentMap`]s (at most [`MAX_INSTRUMENT_MAPS`], this crate's cap),
+//! selection is a list of [`InstrumentMap`]s (at most [`MAX_INSTRUMENT_MAPS`], the maps a message can carry),
 //! with the CA-028 extension [`BankOffset`] when the list is empty; a WAV selection is a
 //! [`WavSelection`]. Extension data of another kind, which "shall be ignored", is skipped, so
 //! it is not written back.
@@ -31,18 +31,26 @@ use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
+use crate::universal::write::{ADDRESS, UNIVERSAL_MAX_PAYLOAD, UniversalPayload, items_fitting};
 use winnow::Parser;
 
 /// The longest URL, `260` characters: CA-018 allows `261` bytes with the NUL that ends it.
 pub const MAX_URL_BYTES: usize = 260;
 
-/// The most instrument maps of a DLS or SoundFont selection: this crate's cap.
-pub const MAX_INSTRUMENT_MAPS: usize = 16;
+/// The bytes of a File Reference before its data: `0B <sub-ID#2> <ctx> <len>`.
+const REFERENCE_HEADER: usize = 6;
 
-/// The most bytes of select data a message keeps: the longest selection this crate writes (16
-/// maps, the bank offset and room for a WAV selection's extension).
-pub const MAX_SELECT_BYTES: usize = 1 + 8 * MAX_INSTRUMENT_MAPS + 7;
+/// The most instrument maps of a DLS or SoundFont selection: the specification states none, so
+/// the maps (eight bytes each, after the count) that fit
+/// [`UNIVERSAL_MAX_PAYLOAD`] in an Open File and Select Contents
+/// message with a URL of [`MAX_URL_BYTES`].
+pub const MAX_INSTRUMENT_MAPS: usize =
+    (UNIVERSAL_MAX_PAYLOAD - ADDRESS - REFERENCE_HEADER - 4 - MAX_URL_BYTES - 1 - 1) / 8;
+
+/// The most bytes of select data a message keeps: what fits
+/// [`UNIVERSAL_MAX_PAYLOAD`] after the header of a Select
+/// Contents message.
+pub const MAX_SELECT_BYTES: usize = items_fitting(REFERENCE_HEADER, 1);
 
 /// The kind of file a reference opens (CA-018, `<type>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -260,6 +268,7 @@ pub struct WavSelection {
 
 /// The select data of a file, typed by its format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(clippy::large_enum_variant)] // Held inline so a read allocates nothing, like `Universal`.
 pub enum Selection {
     /// A DLS or SoundFont file's.
     Instruments(InstrumentSelection),

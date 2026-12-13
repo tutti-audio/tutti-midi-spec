@@ -70,7 +70,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 use web_time::Instant;
 
-use super::Initiator;
 use super::TimeoutWait;
 use super::handshake::Handshake;
 use super::link::Link;
@@ -728,16 +727,18 @@ impl ProfileInitiator {
     }
 }
 
-impl Initiator for ProfileInitiator {
-    type Action = ProfileAction;
-
-    fn deadline(&self) -> Option<Instant> {
+impl ProfileInitiator {
+    /// When [`on_timeout`](Self::on_timeout) is next needed: `None` while nothing waits.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
         iter::once(self.inquiry.deadline())
             .chain(self.pending.iter().map(|pending| pending.wait))
             .fold(None, sooner)
     }
 
-    fn on_message(
+    /// A CI message of the connection's Group arrived: kept, or ignored when it is not this
+    /// peer's.
+    pub fn on_message(
         &mut self,
         decoded: &Decoded,
         _now: Instant,
@@ -834,7 +835,9 @@ impl Initiator for ProfileInitiator {
         }
     }
 
-    fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProfileAction>) {
+    /// Time has passed: every wait that has run out ends as an action of its own. Calling it
+    /// early is harmless: a wait that has not run out is kept.
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ProfileAction>) {
         if self.inquiry.expire(now) {
             out.extend([ProfileAction::InquiryTimedOut]);
         }

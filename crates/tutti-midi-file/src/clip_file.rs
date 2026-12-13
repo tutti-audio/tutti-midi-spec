@@ -58,7 +58,7 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use profile::{profile_packets, profiles};
+pub(crate) use profile::profiles;
 pub(crate) use read::{check_header, leading_profile_len, parse};
 
 /// The 8-byte file header: ASCII "SMF2CLIP" (M2-116 section 5).

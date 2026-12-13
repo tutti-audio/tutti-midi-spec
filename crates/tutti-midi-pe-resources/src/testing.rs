@@ -10,7 +10,6 @@ use tutti_midi_ci::BufferLimit;
 use tutti_midi_ci::CiHeader;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
-use tutti_midi_ci::Initiator;
 use tutti_midi_ci::JsonPointer;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::MediaType;
