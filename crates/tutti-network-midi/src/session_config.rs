@@ -34,20 +34,18 @@ pub struct SessionConfig {
 impl SessionConfig {
     /// How many earlier commands follow each new one: 0 without [`Fec`].
     pub(crate) fn fec_repeats(&self) -> u8 {
-        self.fec.map_or(0, |fec| fec.get().get())
+        self.fec.map_or(0, |fec| fec.get())
     }
 
     /// How many sent commands are kept for Retransmit Requests: 0 without
     /// [`RetransmitBuffer`].
     pub(crate) fn retransmit_capacity(&self) -> usize {
-        self.retransmit_buffer
-            .map_or(0, |buffer| buffer.get().get())
+        self.retransmit_buffer.map_or(0, |buffer| buffer.get())
     }
 
     /// How many times a gap is asked for: 0 without [`RetransmitRequestLimit`].
     pub(crate) fn request_limit(&self) -> u8 {
-        self.retransmit_request_limit
-            .map_or(0, |limit| limit.get().get())
+        self.retransmit_request_limit.map_or(0, |limit| limit.get())
     }
 
     /// Creates a configuration from the settings M2-124 gives no figure for, which each

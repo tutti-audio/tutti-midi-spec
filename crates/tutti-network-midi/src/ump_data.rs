@@ -6,7 +6,6 @@
 //! [`RetransmitRequestLimit`] of retransmission (section 7.2.3).
 
 use core::time::Duration;
-use std::num::{NonZeroU8, NonZeroUsize};
 
 use tutti_midi_derive::WireEnum;
 use tutti_ump::{Ump, packets};
@@ -38,65 +37,26 @@ impl IdleInterval {
 /// correction (M2-124 section 7.2.2). A lost UDP packet can then be rebuilt from the next one.
 ///
 /// Pass `None` for [`SessionConfig::fec`](crate::SessionConfig::fec) to turn this off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Fec(NonZeroU8);
-
-impl Fec {
-    /// Each new command follows `repeats` earlier ones.
-    #[must_use]
-    pub const fn new(repeats: NonZeroU8) -> Self {
-        Self(repeats)
-    }
-
-    /// How many earlier commands follow each new one.
-    #[must_use]
-    pub const fn get(self) -> NonZeroU8 {
-        self.0
-    }
-}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "a repeat count (at least 1)", valid = |raw| raw >= 1))]
+pub struct Fec(u8);
 
 /// How many sent UMP Data Commands are kept so they can be sent again when the peer asks for
 /// them (M2-124 section 7.2.3).
 ///
 /// Pass `None` for [`SessionConfig::retransmit_buffer`](crate::SessionConfig::retransmit_buffer) to turn this off; a request from the peer is
 /// then answered with a NAK.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RetransmitBuffer(NonZeroUsize);
-
-impl RetransmitBuffer {
-    /// Keeps the last `buffer` sent UMP Data Commands.
-    #[must_use]
-    pub const fn new(buffer: NonZeroUsize) -> Self {
-        Self(buffer)
-    }
-
-    /// How many sent commands are kept.
-    #[must_use]
-    pub const fn get(self) -> NonZeroUsize {
-        self.0
-    }
-}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "a buffer size (at least 1)", valid = |raw| raw >= 1))]
+pub struct RetransmitBuffer(usize);
 
 /// The most times a Retransmit Request (M2-124 section 7.2.3) is sent for one missing UMP Data
 /// Command before it is given up as lost.
 ///
 /// Pass `None` for [`SessionConfig::retransmit_request_limit`](crate::SessionConfig::retransmit_request_limit) to never ask; a gap is then given up at once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct RetransmitRequestLimit(NonZeroU8);
-
-impl RetransmitRequestLimit {
-    /// A gap is asked for up to `limit` times.
-    #[must_use]
-    pub const fn new(limit: NonZeroU8) -> Self {
-        Self(limit)
-    }
-
-    /// How many times a gap is asked for.
-    #[must_use]
-    pub const fn get(self) -> NonZeroU8 {
-        self.0
-    }
-}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "a request limit (at least 1)", valid = |raw| raw >= 1))]
+pub struct RetransmitRequestLimit(u8);
 
 /// The Error Reason of a Retransmit Error Command, which says why a sender cannot retransmit
 /// the UMP Data Commands that were requested (M2-124 section 7.2.4, Table 32 "List of Error
@@ -253,6 +213,29 @@ mod tests {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
     const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    /// A count of at least 1: 1 builds, 0 is refused, and `TryFrom` agrees with `new`.
+    #[test]
+    fn a_count_setting_takes_one_and_refuses_zero() {
+        check_range_contract(&RangeContract {
+            new: Fec::new,
+            get: Fec::get,
+            valid: &[1, 2, u8::MAX],
+            invalid: &[0],
+        });
+        check_range_contract(&RangeContract {
+            new: RetransmitRequestLimit::new,
+            get: RetransmitRequestLimit::get,
+            valid: &[1, 5, u8::MAX],
+            invalid: &[0],
+        });
+        check_range_contract(&RangeContract {
+            new: RetransmitBuffer::new,
+            get: RetransmitBuffer::get,
+            valid: &[1, 256, usize::MAX],
+            invalid: &[0],
+        });
+    }
 
     /// Spec: m2-124/7.2.1#2
     #[test]

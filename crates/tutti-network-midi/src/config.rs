@@ -6,7 +6,7 @@
 //! failures (section 6.7), the [`AuthThrottle`] built on the last, and the [`EventCapacity`] of
 //! an endpoint's event queue. A [`SessionConfig`](crate::SessionConfig) gathers them.
 
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::num::NonZeroU8;
 use std::time::Duration;
 use tutti_units::Unit;
 
@@ -150,22 +150,9 @@ impl AuthThrottle {
 /// and gives no queue, so this limit is this crate's.
 /// A data event that finds the queue full is dropped and counted in
 /// [`losses`](crate::Host::losses).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct EventCapacity(NonZeroUsize);
-
-impl EventCapacity {
-    /// Creates a queue limit of `events` events (see the type for what M2-124 says about them).
-    #[must_use]
-    pub const fn new(events: NonZeroUsize) -> Self {
-        Self(events)
-    }
-
-    /// Returns the number of events (see the type for what M2-124 says about them).
-    #[must_use]
-    pub const fn get(self) -> NonZeroUsize {
-        self.0
-    }
-}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[unit(range(what = "an event count (at least 1)", valid = |raw| raw >= 1))]
+pub struct EventCapacity(usize);
 
 impl RetransmitRequestDelay {
     /// 10 ms, the delay M2-124 section 7.2.3 suggests.
@@ -223,6 +210,16 @@ mod tests {
         assert_eq!(throttle.delay(2), MS(200));
         assert_eq!(throttle.delay(5), MS(1600));
         assert_eq!(throttle.delay(u8::MAX), TIMER_MAX);
+    }
+
+    #[test]
+    fn an_event_capacity_takes_one_and_refuses_zero() {
+        check_range_contract(&RangeContract {
+            new: EventCapacity::new,
+            get: EventCapacity::get,
+            valid: &[1, 4096, usize::MAX],
+            invalid: &[0],
+        });
     }
 
     #[test]

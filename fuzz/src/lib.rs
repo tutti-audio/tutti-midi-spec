@@ -25,11 +25,9 @@ fn session_config() -> SessionConfig {
         NonZeroU16::new(256).unwrap(),
         NonZeroUsize::new(8).unwrap(),
     )
-    .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
-    .retransmit_buffer(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
-    .retransmit_request_limit(Some(RetransmitRequestLimit::new(
-        NonZeroU8::new(5).unwrap(),
-    )))
+    .fec(Some(Fec::new(2).unwrap()))
+    .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
+    .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
     .idle_interval(IdleInterval::new(ms(10)).unwrap())
     .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
     .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
@@ -57,7 +55,7 @@ pub fn host() -> Host {
             identity("Studio", "HOST-1"),
             Admission::Open,
             NonZeroUsize::new(16).unwrap(),
-            EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
+            EventCapacity::new(4096).unwrap(),
             session_config(),
             AuthThrottle::new(
                 NonZeroU8::new(5).unwrap(),
@@ -75,7 +73,7 @@ pub fn client(host_address: SocketAddr, now: Instant) -> Client {
         Credentials::default(),
         session_config(),
         host_address,
-        EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
+        EventCapacity::new(4096).unwrap(),
         now,
     );
     client.connect(now);
