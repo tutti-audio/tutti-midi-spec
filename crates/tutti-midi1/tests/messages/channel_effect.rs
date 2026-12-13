@@ -6,10 +6,7 @@ use tutti_midi1::controller::{ChannelEffect, ChannelState, ControllerNumber, Mod
 use tutti_midi1::{U7, U14};
 
 fn cc(n: u8) -> Option<ChannelEffect> {
-    ChannelEffect::of(ChannelVoice::control_change(
-        ControllerNumber::new(n).unwrap(),
-        U7::new(1).unwrap(),
-    ))
+    ChannelVoice::control_change(ControllerNumber::new(n).unwrap(), U7::new(1).unwrap()).effect()
 }
 
 /// Control Change 120 to 127 (Channel Mode Messages): All Sound Off and All Notes Off end the
@@ -44,25 +41,26 @@ fn the_controllers_that_are_events_set_nothing() {
 fn notes_are_no_state_and_program_pressure_and_bend_are() {
     let note = NoteNumber::new(60).unwrap();
     let seven = U7::new(9).unwrap();
-    assert_eq!(ChannelEffect::of(ChannelVoice::note_on(note, seven)), None);
-    assert_eq!(ChannelEffect::of(ChannelVoice::note_off(note, seven)), None);
+    assert_eq!(ChannelVoice::note_on(note, seven).effect(), None);
+    assert_eq!(ChannelVoice::note_off(note, seven).effect(), None);
     assert_eq!(
-        ChannelEffect::of(ChannelVoice::PolyPressure {
+        ChannelVoice::PolyPressure {
             note,
             pressure: seven
-        }),
+        }
+        .effect(),
         None
     );
     assert_eq!(
-        ChannelEffect::of(ChannelVoice::ProgramChange(seven)),
+        ChannelVoice::ProgramChange(seven).effect(),
         Some(ChannelEffect::Sets(ChannelState::Program))
     );
     assert_eq!(
-        ChannelEffect::of(ChannelVoice::ChannelPressure(seven)),
+        ChannelVoice::ChannelPressure(seven).effect(),
         Some(ChannelEffect::Sets(ChannelState::Pressure))
     );
     assert_eq!(
-        ChannelEffect::of(ChannelVoice::PitchBend(U14::new(3).unwrap())),
+        ChannelVoice::PitchBend(U14::new(3).unwrap()).effect(),
         Some(ChannelEffect::Sets(ChannelState::Bend))
     );
 }

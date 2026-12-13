@@ -70,13 +70,16 @@ fn a_manufacturer_profile_id_is_its_sysex_id_then_two_info_bytes() {
     let ProfileId::Manufacturer(p) = vendor() else {
         panic!("a manufacturer's")
     };
-    assert_eq!(p.manufacturer(), ManufacturerId::of([0, 0x21, 0x09]));
+    assert_eq!(
+        p.manufacturer(),
+        ManufacturerId::new([0, 0x21, 0x09]).unwrap()
+    );
     assert_eq!(p.info(), [U7::new(5).unwrap(), U7::new(6).unwrap()]);
     assert_eq!(vendor().to_bytes(), [0x00, 0x21, 0x09, 0x05, 0x06]);
     let ProfileId::Manufacturer(p) = one_byte_vendor() else {
         panic!("a manufacturer's")
     };
-    assert_eq!(p.manufacturer(), ManufacturerId::of([0x41, 0, 0]));
+    assert_eq!(p.manufacturer(), ManufacturerId::new([0x41, 0, 0]).unwrap());
     assert_eq!(one_byte_vendor().to_bytes(), [0x41, 0, 0, 0x07, 0x08]);
 }
 

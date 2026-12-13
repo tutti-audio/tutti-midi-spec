@@ -98,7 +98,7 @@ impl ChannelState {
 /// of what a stream said and a clip's chase share.
 ///
 /// Notes, Polyphonic Pressure and the per-note and relative controllers are not channel state
-/// ([`of`](Self::of) answers `None`): a per-note controller ends with its note (M2-104
+/// ([`ChannelVoice::effect`] answers `None`): a per-note controller ends with its note (M2-104
 /// section 7.4) and a relative one adds to what is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelEffect {
@@ -115,44 +115,40 @@ pub enum ChannelEffect {
     ResetsControllers,
 }
 
-impl ChannelEffect {
-    /// What a MIDI 1.0 Channel Voice message does, or `None` when it is no channel state. A
+impl ChannelVoice {
+    /// What this MIDI 1.0 Channel Voice message does, or `None` when it is no channel state. A
     /// Bank Select, a parameter select and a Data Entry are controllers here: pairing them is
     /// the caller's. `tutti_ump` reads a MIDI 2.0 message as an effect.
     #[must_use]
-    pub fn of(voice: ChannelVoice) -> Option<Self> {
-        match voice {
-            ChannelVoice::ControlChange { controller, .. } => Self::of_controller(controller),
-            ChannelVoice::ProgramChange(_) => Some(Self::Sets(ChannelState::Program)),
-            ChannelVoice::ChannelPressure(_) => Some(Self::Sets(ChannelState::Pressure)),
-            ChannelVoice::PitchBend(_) => Some(Self::Sets(ChannelState::Bend)),
-            ChannelVoice::NoteOn { .. }
-            | ChannelVoice::NoteOff { .. }
-            | ChannelVoice::PolyPressure { .. } => None,
+    pub fn effect(&self) -> Option<ChannelEffect> {
+        match *self {
+            Self::ControlChange { controller, .. } => controller.effect(),
+            Self::ProgramChange(_) => Some(ChannelEffect::Sets(ChannelState::Program)),
+            Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::Pressure)),
+            Self::PitchBend(_) => Some(ChannelEffect::Sets(ChannelState::Bend)),
+            Self::NoteOn { .. } | Self::NoteOff { .. } | Self::PolyPressure { .. } => None,
         }
     }
+}
 
-    /// What a Control Change of `controller` does, in either protocol, or `None` for the
+impl ControllerNumber {
+    /// What a Control Change of this controller does, in either protocol, or `None` for the
     /// controllers that are events and not values: Portamento Control (CC 84), the Velocity
     /// Prefix (CC 88), Data Increment and Data Decrement (CC 96, 97).
     #[must_use]
-    pub fn of_controller(controller: ControllerNumber) -> Option<Self> {
-        Some(match controller {
-            ControllerNumber::ALL_SOUND_OFF | ControllerNumber::ALL_NOTES_OFF => Self::EndsNotes,
-            ControllerNumber::RESET_ALL => Self::ResetsControllers,
-            ControllerNumber::LOCAL_CONTROL => Self::Mode(Mode::LocalControl),
-            ControllerNumber::OMNI_MODE_OFF | ControllerNumber::OMNI_MODE_ON => {
-                Self::Mode(Mode::Omni)
-            }
-            ControllerNumber::MONO_MODE_ON | ControllerNumber::POLY_MODE_ON => {
-                Self::Mode(Mode::MonoPoly)
-            }
+    pub fn effect(self) -> Option<ChannelEffect> {
+        Some(match self {
+            Self::ALL_SOUND_OFF | Self::ALL_NOTES_OFF => ChannelEffect::EndsNotes,
+            Self::RESET_ALL => ChannelEffect::ResetsControllers,
+            Self::LOCAL_CONTROL => ChannelEffect::Mode(Mode::LocalControl),
+            Self::OMNI_MODE_OFF | Self::OMNI_MODE_ON => ChannelEffect::Mode(Mode::Omni),
+            Self::MONO_MODE_ON | Self::POLY_MODE_ON => ChannelEffect::Mode(Mode::MonoPoly),
             // Events, not values.
-            ControllerNumber::PORTAMENTO_CONTROL
-            | ControllerNumber::VELOCITY_PREFIX
-            | ControllerNumber::DATA_INCREMENT
-            | ControllerNumber::DATA_DECREMENT => return None,
-            _ => Self::Sets(ChannelState::Controller(controller)),
+            Self::PORTAMENTO_CONTROL
+            | Self::VELOCITY_PREFIX
+            | Self::DATA_INCREMENT
+            | Self::DATA_DECREMENT => return None,
+            _ => ChannelEffect::Sets(ChannelState::Controller(self)),
         })
     }
 }

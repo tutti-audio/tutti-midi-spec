@@ -52,7 +52,7 @@ fn muid_round_trips_through_wire_bytes() {
 fn sample_body() -> DeviceBody {
     DeviceBody::new(
         DeviceIdentity {
-            manufacturer: ManufacturerId::of([0, 0x21, 0x09]),
+            manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
             family: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
             model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
             revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),

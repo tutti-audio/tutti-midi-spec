@@ -314,12 +314,12 @@ impl ChannelVoice {
     /// (notes, Polyphonic Pressure, the per-note and relative controllers, Per-Note
     /// Management). A Control Change of a controller that has its own MIDI 2.0 message (Bank
     /// Select, Data Entry and the parameter selects, M2-104 section 7.4.2) is none: it never
-    /// travels as one. See [`ChannelEffect::of`] for MIDI 1.0.
+    /// travels as one. See [`ChannelVoice::effect`](tutti_midi1::channel_voice::ChannelVoice::effect) for MIDI 1.0.
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
             Self::ControlChange { controller, .. } if !receivers_ignore(controller) => {
-                ChannelEffect::of_controller(controller)
+                controller.effect()
             }
             Self::ProgramChange { .. } => Some(ChannelEffect::Sets(ChannelState::Program)),
             Self::ChannelPressure(_) => Some(ChannelEffect::Sets(ChannelState::Pressure)),

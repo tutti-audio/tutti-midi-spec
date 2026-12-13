@@ -110,11 +110,11 @@ impl Message {
 
     /// What a Channel Voice message of either protocol does to its channel's state, or `None`
     /// when it is no channel state or is no Channel Voice message (see
-    /// [`ChannelEffect::of`] and [`midi2::ChannelVoice::effect`]).
+    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`]).
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
-            Self::Midi1ChannelVoice(_, voice) => ChannelEffect::of(voice),
+            Self::Midi1ChannelVoice(_, voice) => voice.effect(),
             Self::Midi2ChannelVoice(_, voice) => voice.effect(),
             _ => None,
         }

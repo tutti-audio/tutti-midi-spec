@@ -341,14 +341,14 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     assert_eq!(
         events[0].1,
         ev(Meta::SequencerSpecific(smf::SequencerSpecific {
-            manufacturer: ManufacturerId::of([0x7D, 0, 0]),
+            manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
             data: Box::new([1, 2])
         }))
     );
     assert_eq!(
         events[1].1,
         ev(Meta::SequencerSpecific(smf::SequencerSpecific {
-            manufacturer: ManufacturerId::of([0, 0x00, 0x41]),
+            manufacturer: ManufacturerId::new([0, 0x00, 0x41]).unwrap(),
             data: Box::new([9, 8])
         }))
     );

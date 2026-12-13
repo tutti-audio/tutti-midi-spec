@@ -8,7 +8,7 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 fn device() -> DeviceIdentity {
     DeviceIdentity {
-        manufacturer: ManufacturerId::of([0x42, 0, 0]),
+        manufacturer: ManufacturerId::new([0x42, 0, 0]).unwrap(),
         family: [1, 0].map(|raw| U7::new(raw).unwrap()),
         model: [7, 0].map(|raw| U7::new(raw).unwrap()),
         revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),

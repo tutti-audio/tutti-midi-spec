@@ -22,7 +22,7 @@ use tutti_ump::{Address, Message, Ump};
 /// Never: every byte is a constant below 128.
 pub fn device_identity_one_byte_manufacturer() -> DeviceIdentity {
     DeviceIdentity {
-        manufacturer: ManufacturerId::of([0x41, 0, 0]),
+        manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),
         family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
         model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
         revision: SoftwareRevision::from([5, 6, 7, 8].map(|byte| U7::new(byte).unwrap())),

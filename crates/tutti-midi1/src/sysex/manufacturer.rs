@@ -100,19 +100,6 @@ impl ManufacturerId {
         }
     }
 
-    /// The id of three System Exclusive id bytes, for literals.
-    ///
-    /// # Panics
-    ///
-    /// For bytes that are no id, as [`new`](Self::new) refuses them.
-    #[must_use]
-    pub const fn of(bytes: [u8; 3]) -> Self {
-        match Self::new(bytes) {
-            Some(id) => id,
-            None => panic!("the bytes are no manufacturer id"),
-        }
-    }
-
     /// The one-byte id `byte`; `None` for `00`, which opens a three-byte id.
     #[must_use]
     pub const fn one_byte(byte: U7) -> Option<Self> {
