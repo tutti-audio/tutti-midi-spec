@@ -630,8 +630,8 @@ pub struct PeExtensions {
 #[non_exhaustive]
 pub enum ExtensionError {
     /// A name that does not start with `x-`, so is not manufacturer-specific.
-    #[error("{0:?} does not start with \"x-\"")]
-    NotVendorName(String),
+    #[error("{:?} does not start with \"x-\"", .0.as_str())]
+    NotVendorName(PropertyName),
     /// A value of a list object that is an object or holds one, or an array that
     /// holds an array (M2-103 §8.6.1).
     #[error("a list object holds plain values and arrays of them, not objects")]
@@ -658,7 +658,7 @@ impl PeExtensions {
     /// [`ExtensionError::Nested`] for a value a list object does not hold.
     pub fn insert(&mut self, name: PropertyName, value: PeJson) -> Result<(), ExtensionError> {
         if !name.as_str().starts_with("x-") {
-            return Err(ExtensionError::NotVendorName(name.into()));
+            return Err(ExtensionError::NotVendorName(name));
         }
         if !self.nested {
             ExtensionError::check(&value)?;

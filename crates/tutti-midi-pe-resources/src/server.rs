@@ -307,7 +307,6 @@ fn refused(error: RequestRefusedError) -> Refusal {
         // the Responder reads is built from its own header and data.
         RequestRefusedError::ResIdRequired(_)
         | RequestRefusedError::ResIdUnused(_)
-        | RequestRefusedError::ResIdDisagrees { .. }
         | RequestRefusedError::NotPaginable(_)
         | RequestRefusedError::NotDeclaredPaginable(_)
         | RequestRefusedError::DataOfAnotherResource { .. } => PeStatus::BadRequest,

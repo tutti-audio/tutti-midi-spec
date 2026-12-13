@@ -350,7 +350,16 @@ fn a_get_is_checked_against_its_entry() {
                 .build()
                 .unwrap()
         ),
-        Err(RequestRefusedError::ResIdDisagrees { .. })
+        Err(RequestRefusedError::ResIdRequired(_))
+    ));
+    // An entry that does not require a resId refuses an inquiry that names one.
+    assert!(matches!(
+        ResourceGet::new(ResourceTarget::entry(custom("X-A"), id("a")).unwrap()).check_get(
+            &custom_entry("X-A", r#"{"title":"A","type":"string"}"#)
+                .build()
+                .unwrap()
+        ),
+        Err(RequestRefusedError::ResIdUnused(_))
     ));
 }
 
