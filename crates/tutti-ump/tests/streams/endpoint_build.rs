@@ -51,9 +51,7 @@ fn blocks_by_count_number_each_block_by_position_up_to_the_most() {
 fn blocks_by_count_replace_the_appended_ones() {
     let endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
         .block(block(BlockDirection::Input))
-        .unwrap()
         .block(block(BlockDirection::Input))
-        .unwrap()
         .blocks(FunctionBlockCount::ONE, |_| block(BlockDirection::Output))
         .build()
         .unwrap();
@@ -62,8 +60,7 @@ fn blocks_by_count_replace_the_appended_ones() {
 
     let none = Endpoint::builder(Capabilities::new(Protocols::Midi1), Protocol::Midi1)
         .block(block(BlockDirection::Input))
-        .unwrap()
-        .blocks(FunctionBlockCount::MIN, |_| unreachable!())
+        .blocks(FunctionBlockCount::MIN, |_| block(BlockDirection::Input))
         .build()
         .unwrap();
     assert_eq!(none.block_count().get(), 0);

@@ -169,9 +169,7 @@ impl<'a> Replies<'a> {
             BLOCK_NAME if plan.block_name && in_range => endpoint
                 .blocks()
                 .get(usize::from(self.block))
-                .map_or(0, |block| {
-                    text_packets::<13>(block.block_name().as_bytes()).len()
-                }),
+                .map_or(0, |block| text_packets::<13>(block.name().as_bytes()).len()),
             _ => 0,
         }
     }
@@ -235,7 +233,7 @@ impl<'a> Replies<'a> {
             BLOCK_NAME => {
                 let id = FunctionBlockId::new(self.block)?;
                 let block = endpoint.block(id)?;
-                let (form, bytes) = text_packets::<13>(block.block_name().as_bytes()).nth(at)?;
+                let (form, bytes) = text_packets::<13>(block.name().as_bytes()).nth(at)?;
                 Some(Stream::FunctionBlockName {
                     block: Field::Value(id),
                     form,

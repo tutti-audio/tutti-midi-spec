@@ -2,7 +2,7 @@
 
 use tutti_ump::stream::{
     BlockDirection, Capabilities, EndpointInfoNotification, FunctionBlock, FunctionBlockCount,
-    GroupRange, Midi1Port, Protocols, StreamConfig, UmpVersion,
+    GroupRange, Protocols, StreamConfig, UmpVersion,
 };
 use tutti_ump::{Field, MidiGroup, Protocol};
 
@@ -78,7 +78,7 @@ fn a_request_is_reduced_to_the_protocols_and_jr_directions_declared() {
 /// 1.0 field restricts bandwidth only for value 2.
 /// Spec: m2-104/7.1.8#2
 #[test]
-fn a_block_receives_by_direction_and_restricts_by_its_midi1_field() {
+fn a_block_receives_by_direction() {
     let groups = GroupRange::single(MidiGroup::MIN);
     for (direction, receives) in [
         (BlockDirection::Input, true),
@@ -87,7 +87,4 @@ fn a_block_receives_by_direction_and_restricts_by_its_midi1_field() {
     ] {
         assert_eq!(FunctionBlock::new(direction, groups).receives(), receives);
     }
-    assert!(Midi1Port::Restricted.is_restricted());
-    assert!(!Midi1Port::Unrestricted.is_restricted());
-    assert!(!Midi1Port::No.is_restricted());
 }

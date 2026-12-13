@@ -15,7 +15,7 @@ use tutti_ump::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
 use tutti_ump::stream::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Port, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::{Sysex7Packet, Sysex8StreamCount, Sysex8StreamId};
 use tutti_ump::{
@@ -951,7 +951,7 @@ fn stream_function_blocks() {
             id: FunctionBlockId::new(3).unwrap().into(),
             direction: BlockDirection::Bidirectional.into(),
             ui_hint: UiHint::Both,
-            midi1: Midi1Port::Restricted.into(),
+            midi1: Some(Midi1Bandwidth::Restricted.into()),
             first_group: MidiGroup::new(4).unwrap().into(),
             groups_spanned: GroupSpan::new(2).unwrap().into(),
             midi_ci_version: Some(CiVersion::new(1).unwrap().into()),
@@ -965,7 +965,7 @@ fn stream_function_blocks() {
             id: FunctionBlockId::new(1).unwrap().into(),
             direction: BlockDirection::Input.into(),
             ui_hint: UiHint::Unknown,
-            midi1: Midi1Port::Unrestricted.into(),
+            midi1: Some(Midi1Bandwidth::Unrestricted.into()),
             first_group: MidiGroup::new(15).unwrap().into(),
             groups_spanned: GroupSpan::new(16).unwrap().into(),
             midi_ci_version: None,

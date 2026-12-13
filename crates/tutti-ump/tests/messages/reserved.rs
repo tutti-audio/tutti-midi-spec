@@ -18,7 +18,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::stream::{
     BlockDirection, BlockSelect, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Port, Stream, StreamConfig, UiHint,
+    Midi1Bandwidth, Stream, StreamConfig, UiHint,
 };
 use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{
@@ -472,7 +472,7 @@ fn a_later_revisions_reserved_codes_leave_the_message_readable() {
         );
         match check {
             0 => assert!(matches!(info.direction, Field::Reserved(r) if r.get() == 0)),
-            1 => assert!(matches!(info.midi1, Field::Reserved(r) if r.get() == 3)),
+            1 => assert!(matches!(info.midi1, Some(Field::Reserved(r)) if r.get() == 3)),
             2 => assert!(matches!(info.id, Field::Reserved(r) if r.get() == 0x23)),
             3 => assert!(matches!(info.first_group, Field::Reserved(r) if r.get() == 0x10)),
             4 => assert!(matches!(info.groups_spanned, Field::Reserved(r) if r.get() == 0)),
@@ -592,7 +592,7 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
     }
     pin::<Protocol>(2);
     pin::<BlockDirection>(3);
-    pin::<Midi1Port>(3);
+    pin::<Midi1Bandwidth>(2);
     pin::<UiHint>(4);
     pin::<BlockSelect>(33);
     pin::<Letter>(7);
@@ -731,9 +731,9 @@ fn a_constructed_message_encodes_no_reserved_value() {
         BlockDirection::Bidirectional,
     ] {
         for midi1 in [
-            Midi1Port::No,
-            Midi1Port::Unrestricted,
-            Midi1Port::Restricted,
+            None,
+            Some(Midi1Bandwidth::Unrestricted),
+            Some(Midi1Bandwidth::Restricted),
         ] {
             round_trip(Message::Stream(Stream::FunctionBlockInfo(
                 FunctionBlockInfo {
@@ -741,7 +741,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
                     id: FunctionBlockId::new(3).unwrap().into(),
                     direction: direction.into(),
                     ui_hint: UiHint::Both,
-                    midi1: midi1.into(),
+                    midi1: midi1.map(Into::into),
                     first_group: MidiGroup::new(0).unwrap().into(),
                     groups_spanned: GroupSpan::new(1).unwrap().into(),
                     midi_ci_version: None,
@@ -781,7 +781,7 @@ impl RawBlock {
             id: Field::from_raw(self.id),
             direction: Field::from_raw(self.direction),
             ui_hint: UiHint::Sender,
-            midi1: Field::from_raw(self.midi1),
+            midi1: (self.midi1 != 0).then(|| Field::from_raw(self.midi1)),
             first_group: Field::from_raw(self.first_group),
             groups_spanned: Field::from_raw(self.groups_spanned),
             midi_ci_version: (self.midi_ci_version != 0)
@@ -897,13 +897,16 @@ fn a_raw_from_outside_a_packet_reads_as_the_decoder_reads_the_wire() {
     ));
     assert!(matches!(
         read(|b| b.midi1 = 255).midi1,
-        Field::Reserved(r) if r.get() == 255
+        Some(Field::Reserved(r)) if r.get() == 255
     ));
     assert!(matches!(
         read(|b| b.direction = 4).direction,
         Field::Reserved(_)
     ));
-    assert!(matches!(read(|b| b.midi1 = 4).midi1, Field::Reserved(_)));
+    assert!(matches!(
+        read(|b| b.midi1 = 4).midi1,
+        Some(Field::Reserved(_))
+    ));
     assert_eq!(
         read(|b| b.midi1 = 4).direction,
         BlockDirection::Bidirectional.into()

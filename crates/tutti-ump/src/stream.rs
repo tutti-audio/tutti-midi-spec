@@ -20,8 +20,8 @@ mod types;
 
 pub use endpoint::{
     BlockError, Capabilities, ChangeError, Configuration, Endpoint, EndpointBuilder,
-    EndpointChange, EndpointError, EndpointReader, FunctionBlock, GroupRange, Heard,
-    Midi1Bandwidth, NotComplete, Protocols, Replies, Response, TooManyBlocks, UiHintError,
+    EndpointChange, EndpointError, EndpointReader, FunctionBlock, FunctionBlockBuilder, GroupRange,
+    Heard, NotComplete, Protocols, Replies, Response, UiHintError,
 };
 pub use name::{
     BLOCK_NAME_BYTES, BlockName, ENDPOINT_NAME_BYTES, EndpointName, INSTANCE_ID_BYTES,
@@ -31,5 +31,5 @@ pub use text::{StreamText, StreamTextAssembler, TextPackets, text_packets};
 pub use types::{
     BlockDirection, BlockFilter, BlockSelect, DeviceIdentity, DiscoveryFilter,
     EndpointInfoNotification, FunctionBlockCount, FunctionBlockId, FunctionBlockInfo, GroupSpan,
-    Midi1Port, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };

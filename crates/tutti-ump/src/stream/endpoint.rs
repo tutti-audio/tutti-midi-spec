@@ -19,7 +19,7 @@ mod reader;
 mod replies;
 mod respond;
 
-pub use block::{BlockError, FunctionBlock, GroupRange, Midi1Bandwidth, UiHintError};
+pub use block::{BlockError, FunctionBlock, FunctionBlockBuilder, GroupRange, UiHintError};
 pub use capabilities::{Capabilities, Protocols};
 pub use change::{ChangeError, EndpointChange};
 pub use reader::{EndpointReader, Heard, NotComplete};
@@ -39,6 +39,12 @@ const MAX_BLOCKS: usize = 32;
 /// A Function Block that fills an unused slot of an Endpoint's table. It is never read: the
 /// Endpoint's count bounds every access.
 const VACANT: FunctionBlock = FunctionBlock::new(
+    crate::stream::BlockDirection::Input,
+    GroupRange::single(MidiGroup::MIN),
+);
+
+/// What fills an unused slot of an [`EndpointBuilder`]'s table.
+const VACANT_BUILDER: FunctionBlockBuilder = FunctionBlockBuilder::new(
     crate::stream::BlockDirection::Input,
     GroupRange::single(MidiGroup::MIN),
 );
@@ -115,8 +121,9 @@ impl Endpoint {
             name: None,
             instance_id: None,
             static_blocks: false,
-            blocks: [VACANT; MAX_BLOCKS],
+            blocks: [VACANT_BUILDER; MAX_BLOCKS],
             count: 0,
+            too_many: false,
         }
     }
 
@@ -203,7 +210,6 @@ impl Endpoint {
 /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
 ///     .name(EndpointName::new("Piano").unwrap())
 ///     .block(block)
-///     .unwrap()
 ///     .build()
 ///     .unwrap();
 /// assert_eq!(endpoint.blocks(), [block]);
@@ -219,19 +225,21 @@ pub struct EndpointBuilder {
     name: Option<EndpointName>,
     instance_id: Option<ProductInstanceId>,
     static_blocks: bool,
-    blocks: [FunctionBlock; MAX_BLOCKS],
+    blocks: [FunctionBlockBuilder; MAX_BLOCKS],
     count: u8,
+    /// A block was added past the 32nd: [`build`](Self::build) refuses it.
+    too_many: bool,
 }
 
 impl EndpointBuilder {
     /// Whether the Endpoint starts receiving JR Timestamps. Off by default.
-    pub const fn receiving_jr(mut self, on: bool) -> Self {
+    pub const fn rx_jr(mut self, on: bool) -> Self {
         self.rx_jr = on;
         self
     }
 
     /// Whether the Endpoint starts sending JR Timestamps. Off by default.
-    pub const fn sending_jr(mut self, on: bool) -> Self {
+    pub const fn tx_jr(mut self, on: bool) -> Self {
         self.tx_jr = on;
         self
     }
@@ -263,33 +271,35 @@ impl EndpointBuilder {
         self
     }
 
-    /// Appends a Function Block: its number is its position, so the first is 0.
-    ///
-    /// # Errors
-    ///
-    /// [`TooManyBlocks`] for a 33rd block (M2-104 §6.1.1: "up to 32").
-    pub fn block(self, block: FunctionBlock) -> Result<Self, TooManyBlocks> {
-        let id = FunctionBlockId::new(self.count).ok_or(TooManyBlocks)?;
-        Ok(self.block_at(id, block))
+    /// Appends a Function Block: its number is its position, so the first is 0. A 33rd block
+    /// (M2-104 §6.1.1: "up to 32") is refused by [`build`](Self::build), and so is a block
+    /// whose User Interface Hint conflicts with its Direction.
+    pub fn block(mut self, block: impl Into<FunctionBlockBuilder>) -> Self {
+        match FunctionBlockId::new(self.count) {
+            Some(id) => self = self.block_at(id, block.into()),
+            None => self.too_many = true,
+        }
+        self
     }
 
     /// Declares exactly `count` Function Blocks, number `id` being `block(id)`, in place of
-    /// any appended before. A [`FunctionBlockCount`] is at most 32, so this cannot refuse.
-    pub fn blocks(
+    /// any appended before. A [`FunctionBlockCount`] is at most 32, so this cannot overflow.
+    pub fn blocks<B: Into<FunctionBlockBuilder>>(
         mut self,
         count: FunctionBlockCount,
-        mut block: impl FnMut(FunctionBlockId) -> FunctionBlock,
+        mut block: impl FnMut(FunctionBlockId) -> B,
     ) -> Self {
-        self.blocks = [VACANT; MAX_BLOCKS];
+        self.blocks = [VACANT_BUILDER; MAX_BLOCKS];
         self.count = 0;
+        self.too_many = false;
         for id in (0..count.get()).filter_map(FunctionBlockId::new) {
-            self = self.block_at(id, block(id));
+            self = self.block_at(id, block(id).into());
         }
         self
     }
 
     /// Sets block `id`, which is the next one: the blocks before it are held.
-    fn block_at(mut self, id: FunctionBlockId, block: FunctionBlock) -> Self {
+    fn block_at(mut self, id: FunctionBlockId, block: FunctionBlockBuilder) -> Self {
         self.blocks[usize::from(id.get())] = block;
         self.count = id.get() + 1;
         self
@@ -300,7 +310,8 @@ impl EndpointBuilder {
     /// # Errors
     ///
     /// An [`EndpointError`] when the starting Protocol or a JR direction is not one of the
-    /// Capabilities, or a static Endpoint holds an inactive block.
+    /// Capabilities, a 33rd block was added, a block's User Interface Hint conflicts with its
+    /// Direction, or a static Endpoint holds an inactive block.
     pub fn build(self) -> Result<Endpoint, EndpointError> {
         if !self.capabilities.protocols().contains(self.protocol) {
             return Err(EndpointError::ProtocolNotSupported(self.protocol));
@@ -310,15 +321,22 @@ impl EndpointBuilder {
         if rx || tx {
             return Err(EndpointError::JrNotSupported { rx, tx });
         }
+        if self.too_many {
+            return Err(EndpointError::TooManyBlocks);
+        }
         let count = FunctionBlockCount::new(self.count).unwrap_or(FunctionBlockCount::MAX);
-        if self.static_blocks {
-            let inactive = (0..self.count)
-                .zip(&self.blocks)
-                .find(|(_, block)| !block.is_active())
-                .and_then(|(id, _)| FunctionBlockId::new(id));
-            if let Some(id) = inactive {
-                return Err(EndpointError::InactiveInStatic(id));
+        let mut blocks = [VACANT; MAX_BLOCKS];
+        for (id, (slot, wanted)) in (0..self.count).zip(blocks.iter_mut().zip(&self.blocks)) {
+            let block = wanted.build().map_err(|source| EndpointError::UiHint {
+                block: FunctionBlockId::new(id).unwrap_or(FunctionBlockId::MAX),
+                source,
+            })?;
+            if self.static_blocks && !block.active() {
+                return Err(EndpointError::InactiveInStatic(
+                    FunctionBlockId::new(id).unwrap_or(FunctionBlockId::MAX),
+                ));
             }
+            *slot = block;
         }
         Ok(Endpoint {
             capabilities: self.capabilities,
@@ -329,17 +347,11 @@ impl EndpointBuilder {
             name: self.name,
             instance_id: self.instance_id,
             static_blocks: self.static_blocks,
-            blocks: self.blocks,
+            blocks,
             count,
         })
     }
 }
-
-/// An [`EndpointBuilder`] was given a 33rd Function Block (M2-104 §6.1.1: "A UMP Endpoint
-/// may declare up to 32 Function Blocks").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("an Endpoint has at most 32 Function Blocks")]
-pub struct TooManyBlocks;
 
 /// Why an [`EndpointBuilder`] builds no Endpoint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -358,6 +370,18 @@ pub enum EndpointError {
         rx: bool,
         /// Sending JR Timestamps starts on and is not supported.
         tx: bool,
+    },
+    /// A 33rd Function Block was added (M2-104 §6.1.1: "A UMP Endpoint may declare up to 32
+    /// Function Blocks").
+    #[error("an Endpoint has at most 32 Function Blocks")]
+    TooManyBlocks,
+    /// A block's User Interface Hint conflicts with its Direction.
+    #[error("Function Block {block:?}: {source}")]
+    UiHint {
+        /// The block.
+        block: FunctionBlockId,
+        /// What conflicts.
+        source: UiHintError,
     },
     /// A static Endpoint holds an inactive block (§7.1.8: "shall not have any inactive
     /// Function Blocks").
@@ -402,8 +426,6 @@ impl From<Endpoint> for EndpointRepr {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 enum ReprError {
     #[error(transparent)]
-    TooMany(#[from] TooManyBlocks),
-    #[error(transparent)]
     Endpoint(#[from] EndpointError),
 }
 
@@ -413,14 +435,14 @@ impl TryFrom<EndpointRepr> for Endpoint {
 
     fn try_from(repr: EndpointRepr) -> Result<Self, ReprError> {
         let mut builder = Self::builder(repr.capabilities, repr.protocol)
-            .receiving_jr(repr.rx_jr)
-            .sending_jr(repr.tx_jr);
+            .rx_jr(repr.rx_jr)
+            .tx_jr(repr.tx_jr);
         builder.identity = repr.identity;
         builder.name = repr.name;
         builder.instance_id = repr.instance_id;
         builder.static_blocks = repr.static_blocks;
         for block in repr.blocks {
-            builder = builder.block(block)?;
+            builder = builder.block(block);
         }
         Ok(builder.build()?)
     }

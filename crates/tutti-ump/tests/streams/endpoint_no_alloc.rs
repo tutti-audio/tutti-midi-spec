@@ -3,8 +3,8 @@
 
 use assert_no_alloc::assert_no_alloc;
 use tutti_ump::stream::{
-    BlockDirection, BlockName, Capabilities, Endpoint, EndpointChange, FunctionBlock, GroupRange,
-    GroupSpan, Protocols, Replies, Response, Stream,
+    BlockDirection, BlockName, Capabilities, Endpoint, EndpointChange, FunctionBlockBuilder,
+    GroupRange, GroupSpan, Protocols, Replies, Response, Stream,
 };
 use tutti_ump::{Message, MidiGroup, Protocol, Ump};
 
@@ -13,8 +13,8 @@ fn largest() -> Endpoint {
     let name = BlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi1);
     for _ in 0..32 {
-        let block = FunctionBlock::new(BlockDirection::Input, groups).name(name);
-        builder = builder.block(block).unwrap();
+        builder =
+            builder.block(FunctionBlockBuilder::new(BlockDirection::Input, groups).name(name));
     }
     builder.build().unwrap()
 }
@@ -48,8 +48,10 @@ fn the_largest_answer_allocates_nothing() {
 fn a_change_allocates_nothing() {
     let mut endpoint = largest();
     let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::MIN).unwrap();
-    let block = FunctionBlock::new(BlockDirection::Output, groups)
-        .name(BlockName::new(&"z".repeat(91)).unwrap());
+    let block = FunctionBlockBuilder::new(BlockDirection::Output, groups)
+        .name(BlockName::new(&"z".repeat(91)).unwrap())
+        .build()
+        .unwrap();
     let id = tutti_ump::stream::FunctionBlockId::new(31).unwrap();
     let mut packets = 0;
     assert_no_alloc(|| {

@@ -386,36 +386,39 @@ impl From<UiHint> for u8 {
     }
 }
 
-/// Whether a Function Block is a MIDI 1.0 port; `0x03` is reserved, a [`Field::Reserved`].
+/// How a Function Block that is a MIDI 1.0 Port restricts its bandwidth (M2-104 §7.1.8's
+/// MIDI 1.0 field: `0x01` and `0x02`; `0x00` is no port, which is `None` where a bandwidth is
+/// optional, and `0x03` is reserved).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
-pub enum Midi1Port {
-    /// Not a MIDI 1.0 port (`0`).
-    No = 0,
-    /// A MIDI 1.0 port, bandwidth unrestricted (`1`).
+pub enum Midi1Bandwidth {
+    /// "Yes - Don't restrict Bandwidth" (`0x01`).
     Unrestricted = 1,
-    /// A MIDI 1.0 port restricted to 31.25 kbps (`2`).
+    /// "Yes - Restrict Bandwidth to 31.25Kbps" (`0x02`).
     Restricted = 2,
 }
 
-impl Midi1Port {
-    /// Whether the port restricts its bandwidth to 31.25 kbps, the rate of a MIDI 1.0
-    /// cable (§7.1.8). `No` and `Unrestricted` restrict nothing.
-    #[must_use]
-    pub const fn is_restricted(self) -> bool {
-        matches!(self, Self::Restricted)
+impl Midi1Bandwidth {
+    /// The port status a Function Block Info byte reads as: `None` for `0` (no MIDI 1.0 port),
+    /// the bandwidth when it is one, else the reserved raw as read.
+    pub(crate) fn read(raw: u8) -> Option<Field<Self>> {
+        (raw != 0).then(|| Field::from_raw(raw))
+    }
+
+    /// The Function Block Info byte of `port`.
+    pub(crate) fn raw(port: Option<Field<Self>>) -> u8 {
+        port.map_or(0, Field::to_raw)
     }
 }
 
-impl TryFrom<u8> for Midi1Port {
+impl TryFrom<u8> for Midi1Bandwidth {
     type Error = Reserved;
 
-    /// The port status a value names: `0` not a port, `1` unrestricted, `2`
-    /// restricted, any other value the reserved raw.
+    /// The bandwidth a value names: `1` unrestricted, `2` restricted, any other value the
+    /// reserved raw (`0` is no port, which is no bandwidth).
     fn try_from(raw: u8) -> Result<Self, Reserved> {
         match raw {
-            0 => Ok(Self::No),
             1 => Ok(Self::Unrestricted),
             2 => Ok(Self::Restricted),
             n => Err(Reserved::wire(n)),
@@ -423,9 +426,9 @@ impl TryFrom<u8> for Midi1Port {
     }
 }
 
-impl From<Midi1Port> for u8 {
-    fn from(port: Midi1Port) -> u8 {
-        port as u8
+impl From<Midi1Bandwidth> for u8 {
+    fn from(bandwidth: Midi1Bandwidth) -> u8 {
+        bandwidth as u8
     }
 }
 
@@ -441,8 +444,8 @@ pub struct FunctionBlockInfo {
     pub direction: Field<BlockDirection>,
     /// Its UI hint.
     pub ui_hint: UiHint,
-    /// MIDI 1.0 port status.
-    pub midi1: Field<Midi1Port>,
+    /// MIDI 1.0 port status: `None` is `0`, not a MIDI 1.0 port; `0x03` is reserved, as read.
+    pub midi1: Option<Field<Midi1Bandwidth>>,
     /// The first Group it spans.
     pub first_group: Field<MidiGroup>,
     /// How many Groups it spans.

@@ -137,7 +137,7 @@ impl Endpoint {
                         return Err(ChangeError::StaticBlocks);
                     }
                     plan.block_info = held.info(id) != block.info(id);
-                    plan.block_name = held.block_name() != block.block_name();
+                    plan.block_name = held.name() != block.name();
                     plan.first = id.get();
                     plan.end = id.get() + 1;
                     self.blocks[slot] = block;

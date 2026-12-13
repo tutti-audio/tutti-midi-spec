@@ -24,7 +24,7 @@ use crate::flex::{
 use crate::mds::{MixedDataChunkSize, MixedDataHeader, MixedDataIdentity};
 use crate::stream::{
     BlockFilter, DeviceIdentity, DiscoveryFilter, EndpointInfoNotification, FunctionBlockId,
-    FunctionBlockInfo, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
+    FunctionBlockInfo, Midi1Bandwidth, SoftwareRevision, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use crate::sysex::{Sysex7Packet, Sysex8Packet, Sysex8StreamCount, Sysex8StreamId};
 use crate::{
@@ -534,7 +534,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> FunctionBlockInfo {
         id: Field::from_raw(byte(w0, 1) & 0x7f),
         direction: Field::from_raw((w0 & 0x3) as u8),
         ui_hint: UiHint::masked(w0 >> 4),
-        midi1: Field::from_raw(((w0 >> 2) & 0x3) as u8),
+        midi1: Midi1Bandwidth::read(((w0 >> 2) & 0x3) as u8),
         first_group: Field::from_raw(byte(w1, 3)),
         groups_spanned: Field::from_raw(byte(w1, 2)),
         midi_ci_version: crate::field::ci_version::read(byte(w1, 1)),

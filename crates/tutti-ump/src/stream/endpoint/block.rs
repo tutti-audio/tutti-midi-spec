@@ -1,7 +1,8 @@
 //! The Function Blocks an Endpoint declares (M2-104 sections 6.1 and 7.1.8).
 
 use crate::stream::{
-    BlockDirection, BlockName, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Port, UiHint,
+    BlockDirection, BlockName, FunctionBlockId, FunctionBlockInfo, GroupSpan, Midi1Bandwidth,
+    UiHint,
 };
 use crate::sysex::Sysex8StreamCount;
 use crate::{CiVersion, Field, MidiGroup, Reserved};
@@ -90,26 +91,6 @@ impl TryFrom<GroupRangeRepr> for GroupRange {
     }
 }
 
-/// How a Function Block that is a MIDI 1.0 Port restricts its bandwidth (M2-104 §7.1.8's
-/// MIDI 1.0 field: `0x01` and `0x02`; `0x00` is no port and `0x03` is reserved).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Midi1Bandwidth {
-    /// "Yes - Don't restrict Bandwidth" (`0x01`).
-    Unrestricted,
-    /// "Yes - Restrict Bandwidth to 31.25Kbps" (`0x02`).
-    Restricted,
-}
-
-impl From<Midi1Bandwidth> for Midi1Port {
-    fn from(bandwidth: Midi1Bandwidth) -> Self {
-        match bandwidth {
-            Midi1Bandwidth::Unrestricted => Self::Unrestricted,
-            Midi1Bandwidth::Restricted => Self::Restricted,
-        }
-    }
-}
-
 /// A User Interface Hint that conflicts with the Function Block's direction (M2-104
 /// §7.1.8: an Output block "shall not set the User Interface Hint field to declare that
 /// 'Function Block is primarily a Receiver'", and an Input block's hint is no Sender
@@ -161,20 +142,23 @@ pub enum BlockError {
 /// One Function Block of an Endpoint (M2-104 §6.1 and §7.1.8), without its number: the
 /// number of a block is its position in the [`Endpoint`](crate::stream::Endpoint).
 ///
-/// A block is built with [`new`](Self::new) over its Groups, or [`midi1_port`](Self::midi1_port)
-/// over one, and the chained options set the rest; what the spec forbids has no value:
-/// a MIDI 1.0 Port over several Groups, a reserved Direction, MIDI 1.0 field or MIDI-CI
-/// version, and Groups past Group 16 are unwritable, and a User Interface Hint that
-/// conflicts with the Direction is refused by [`ui_hint`](Self::ui_hint).
+/// A block is a [`FunctionBlockBuilder`]'s product, or [`new`](Self::new) for one with no
+/// option set. What the spec forbids has no value: a MIDI 1.0 Port over several Groups, a
+/// reserved Direction, MIDI 1.0 field or MIDI-CI version, Groups past Group 16, and a User
+/// Interface Hint that conflicts with the Direction.
 ///
 /// ```
 /// use tutti_ump::MidiGroup;
-/// use tutti_ump::stream::{BlockDirection, BlockName, FunctionBlock, GroupRange, GroupSpan};
+/// use tutti_ump::stream::{
+///     BlockDirection, BlockName, FunctionBlock, FunctionBlockBuilder, GroupRange, GroupSpan,
+/// };
 ///
 /// let groups = GroupRange::new(MidiGroup::MIN, GroupSpan::new(4).unwrap()).unwrap();
-/// let block = FunctionBlock::new(BlockDirection::Bidirectional, groups)
-///     .name(BlockName::new("Synth").unwrap());
-/// assert!(block.is_active());
+/// let block = FunctionBlockBuilder::new(BlockDirection::Bidirectional, groups)
+///     .name(BlockName::new("Synth").unwrap())
+///     .build()
+///     .unwrap();
+/// assert!(block.active());
 /// assert_eq!(block.groups(), groups);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -183,7 +167,7 @@ pub enum BlockError {
 pub struct FunctionBlock {
     direction: BlockDirection,
     groups: GroupRange,
-    midi1: Midi1Port,
+    midi1: Option<Midi1Bandwidth>,
     active: bool,
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,
@@ -191,50 +175,80 @@ pub struct FunctionBlock {
     name: BlockName,
 }
 
-impl FunctionBlock {
+/// A [`FunctionBlock`] under construction: [`new`](Self::new) over its Direction and Groups,
+/// the options chained, and the one check, that the User Interface Hint fits the Direction,
+/// made by [`build`](Self::build) (or by [`EndpointBuilder::build`](super::EndpointBuilder::build)
+/// for a block handed to an Endpoint).
+///
+/// ```
+/// use tutti_ump::MidiGroup;
+/// use tutti_ump::stream::{BlockDirection, FunctionBlockBuilder, UiHint};
+///
+/// let output = FunctionBlockBuilder::midi1_port(
+///     BlockDirection::Output,
+///     MidiGroup::MIN,
+///     tutti_ump::stream::Midi1Bandwidth::Restricted,
+/// );
+/// assert!(output.ui_hint(UiHint::Sender).build().is_ok());
+/// let refused = output.ui_hint(UiHint::Receiver).build().unwrap_err();
+/// assert_eq!((refused.direction, refused.hint), (BlockDirection::Output, UiHint::Receiver));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[must_use = "a FunctionBlockBuilder does nothing until `build`"]
+pub struct FunctionBlockBuilder(FunctionBlock);
+
+impl FunctionBlockBuilder {
     /// A block over `groups` that is no MIDI 1.0 Port: active, hint unknown, no MIDI-CI, no
     /// SysEx 8 stream and an empty name.
-    #[must_use]
     pub const fn new(direction: BlockDirection, groups: GroupRange) -> Self {
-        Self {
-            direction,
-            groups,
-            midi1: Midi1Port::No,
-            active: true,
-            ui_hint: UiHint::Unknown,
-            midi_ci: None,
-            max_sysex8_streams: Sysex8StreamCount::new(0),
-            name: BlockName::EMPTY,
-        }
+        Self(FunctionBlock::new(direction, groups))
     }
 
     /// A MIDI 1.0 Port: one Group (M2-104 §7.1.8: "If this is a MIDI 1.0 Port, then Number
     /// of Groups Spanned shall be 1"), with `bandwidth`. Otherwise as [`new`](Self::new).
-    #[must_use]
     pub const fn midi1_port(
         direction: BlockDirection,
         group: MidiGroup,
         bandwidth: Midi1Bandwidth,
     ) -> Self {
-        let midi1 = match bandwidth {
-            Midi1Bandwidth::Unrestricted => Midi1Port::Unrestricted,
-            Midi1Bandwidth::Restricted => Midi1Port::Restricted,
-        };
-        Self {
-            midi1,
-            ..Self::new(direction, GroupRange::single(group))
-        }
+        let mut block = FunctionBlock::new(direction, GroupRange::single(group));
+        block.midi1 = Some(bandwidth);
+        Self(block)
     }
 
     /// Whether the block is active (Function Block Active, §7.1.8); an Endpoint of static
     /// Function Blocks refuses an inactive one when it is built.
-    #[must_use]
     pub const fn active(mut self, active: bool) -> Self {
-        self.active = active;
+        self.0.active = active;
         self
     }
 
-    /// The User Interface Hint.
+    /// The User Interface Hint: checked against the Direction by [`build`](Self::build).
+    pub const fn ui_hint(mut self, hint: UiHint) -> Self {
+        self.0.ui_hint = hint;
+        self
+    }
+
+    /// The MIDI-CI Message Version/Format the block supports (§7.1.8: a [`CiVersion`] is
+    /// never `0x00`, which is "none or unknown" and written by a block with none).
+    pub const fn midi_ci(mut self, version: CiVersion) -> Self {
+        self.0.midi_ci = Some(version);
+        self
+    }
+
+    /// The most simultaneous SysEx 8 Stream Ids it takes (`0`: no System Exclusive 8).
+    pub const fn max_sysex8_streams(mut self, streams: Sysex8StreamCount) -> Self {
+        self.0.max_sysex8_streams = streams;
+        self
+    }
+
+    /// The Function Block Name (an empty one is still answered, §7.1.9).
+    pub const fn name(mut self, name: BlockName) -> Self {
+        self.0.name = name;
+        self
+    }
+
+    /// The block.
     ///
     /// # Errors
     ///
@@ -242,40 +256,40 @@ impl FunctionBlock {
     /// "Output" block "shall not set the User Interface Hint field to declare that
     /// 'Function Block is primarily a Receiver'", and the same for an Input block's
     /// Sender (its "nonsensical settings that conflict with the Direction field").
-    pub const fn ui_hint(mut self, hint: UiHint) -> Result<Self, UiHintError> {
-        match (self.direction, hint) {
+    pub const fn build(self) -> Result<FunctionBlock, UiHintError> {
+        match (self.0.direction, self.0.ui_hint) {
             (BlockDirection::Output, UiHint::Receiver)
             | (BlockDirection::Input, UiHint::Sender) => Err(UiHintError {
-                direction: self.direction,
-                hint,
+                direction: self.0.direction,
+                hint: self.0.ui_hint,
             }),
-            _ => {
-                self.ui_hint = hint;
-                Ok(self)
-            }
+            _ => Ok(self.0),
         }
     }
+}
 
-    /// The MIDI-CI Message Version/Format the block supports (§7.1.8: a [`CiVersion`] is
-    /// never `0x00`, which is "none or unknown" and written by a block with none).
-    #[must_use]
-    pub const fn midi_ci(mut self, version: CiVersion) -> Self {
-        self.midi_ci = Some(version);
-        self
+impl From<FunctionBlock> for FunctionBlockBuilder {
+    /// The builder of a block that is already built, to change an option of it.
+    fn from(block: FunctionBlock) -> Self {
+        Self(block)
     }
+}
 
-    /// The most simultaneous SysEx 8 Stream Ids it takes (`0`: no System Exclusive 8).
+impl FunctionBlock {
+    /// A block over `groups` that is no MIDI 1.0 Port: active, hint unknown, no MIDI-CI, no
+    /// SysEx 8 stream and an empty name. [`FunctionBlockBuilder`] sets the options.
     #[must_use]
-    pub const fn max_sysex8_streams(mut self, streams: Sysex8StreamCount) -> Self {
-        self.max_sysex8_streams = streams;
-        self
-    }
-
-    /// The Function Block Name (an empty one is still answered, §7.1.9).
-    #[must_use]
-    pub const fn name(mut self, name: BlockName) -> Self {
-        self.name = name;
-        self
+    pub const fn new(direction: BlockDirection, groups: GroupRange) -> Self {
+        Self {
+            direction,
+            groups,
+            midi1: None,
+            active: true,
+            ui_hint: UiHint::Unknown,
+            midi_ci: None,
+            max_sysex8_streams: Sysex8StreamCount::new(0),
+            name: BlockName::EMPTY,
+        }
     }
 
     /// The Direction.
@@ -290,16 +304,10 @@ impl FunctionBlock {
         self.groups
     }
 
-    /// Whether it is a MIDI 1.0 Port, and its bandwidth.
+    /// The bandwidth of the MIDI 1.0 Port it is, `None` when it is no port.
     #[must_use]
-    pub const fn midi1(&self) -> Midi1Port {
+    pub const fn midi1(&self) -> Option<Midi1Bandwidth> {
         self.midi1
-    }
-
-    /// Whether it is active.
-    #[must_use]
-    pub const fn is_active(&self) -> bool {
-        self.active
     }
 
     /// Whether the block receives: its direction is Input or Bidirectional.
@@ -308,27 +316,33 @@ impl FunctionBlock {
         self.direction.receives()
     }
 
+    /// Whether it is active.
+    #[must_use]
+    pub const fn active(&self) -> bool {
+        self.active
+    }
+
     /// The User Interface Hint.
     #[must_use]
-    pub const fn hint(&self) -> UiHint {
+    pub const fn ui_hint(&self) -> UiHint {
         self.ui_hint
     }
 
     /// The MIDI-CI version, `None` for none or unknown.
     #[must_use]
-    pub const fn ci_version(&self) -> Option<CiVersion> {
+    pub const fn midi_ci(&self) -> Option<CiVersion> {
         self.midi_ci
     }
 
     /// The most simultaneous SysEx 8 Stream Ids.
     #[must_use]
-    pub const fn sysex8_streams(&self) -> Sysex8StreamCount {
+    pub const fn max_sysex8_streams(&self) -> Sysex8StreamCount {
         self.max_sysex8_streams
     }
 
     /// The Function Block Name.
     #[must_use]
-    pub const fn block_name(&self) -> &BlockName {
+    pub const fn name(&self) -> &BlockName {
         &self.name
     }
 
@@ -340,7 +354,7 @@ impl FunctionBlock {
             id: Field::Value(id),
             direction: Field::Value(self.direction),
             ui_hint: self.ui_hint,
-            midi1: Field::Value(self.midi1),
+            midi1: self.midi1.map(Field::Value),
             first_group: Field::Value(self.groups.first),
             groups_spanned: Field::Value(self.groups.span),
             midi_ci_version: self.midi_ci.map(Field::Value),
@@ -359,7 +373,10 @@ impl FunctionBlock {
     pub fn from_info(info: &FunctionBlockInfo) -> Result<(FunctionBlockId, Self), BlockError> {
         let id = value(info.id, BlockError::ReservedId)?;
         let direction = value(info.direction, BlockError::ReservedDirection)?;
-        let midi1 = value(info.midi1, BlockError::ReservedMidi1)?;
+        let midi1 = info
+            .midi1
+            .map(|port| value(port, BlockError::ReservedMidi1))
+            .transpose()?;
         let first = value(info.first_group, BlockError::ReservedFirstGroup)?;
         let span = value(info.groups_spanned, BlockError::ReservedGroupsSpanned)?;
         let midi_ci = info
@@ -384,10 +401,12 @@ impl FunctionBlock {
     /// Whether the fields agree with each other: a MIDI 1.0 Port spans one Group and the
     /// hint fits the direction.
     fn checked(&self) -> Result<(), BlockError> {
-        if self.midi1 != Midi1Port::No && self.groups.span.get() != 1 {
+        if self.midi1.is_some() && self.groups.span.get() != 1 {
             return Err(BlockError::PortSpansGroups(self.groups.span.get()));
         }
-        Self::new(self.direction, self.groups).ui_hint(self.ui_hint)?;
+        FunctionBlockBuilder::new(self.direction, self.groups)
+            .ui_hint(self.ui_hint)
+            .build()?;
         Ok(())
     }
 }
@@ -406,7 +425,7 @@ fn value<T: Copy>(field: Field<T>, error: fn(Reserved) -> BlockError) -> Result<
 struct FunctionBlockRepr {
     direction: BlockDirection,
     groups: GroupRange,
-    midi1: Midi1Port,
+    midi1: Option<Midi1Bandwidth>,
     active: bool,
     ui_hint: UiHint,
     midi_ci: Option<CiVersion>,

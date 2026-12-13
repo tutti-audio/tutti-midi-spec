@@ -3,13 +3,14 @@
 //! expected value: the expected words are literals.
 
 use crate::common::endpoint::{
-    blocks, caps, fixture, group, id, identity, range, span, stream, u7s,
+    blocks, caps, fixture, group, id, identity, named, range, span, stream, u7s,
 };
 use tutti_ump::stream::{
     BlockDirection, BlockError, BlockFilter, BlockName, BlockSelect, Capabilities, ChangeError,
     Configuration, DeviceIdentity, DiscoveryFilter, Endpoint, EndpointChange, EndpointError,
-    EndpointName, FunctionBlock, FunctionBlockCount, FunctionBlockInfo, GroupRange, Midi1Bandwidth,
-    Midi1Port, ProductInstanceId, Protocols, Replies, Response, UiHint, UmpVersion,
+    EndpointName, FunctionBlock, FunctionBlockBuilder, FunctionBlockCount, FunctionBlockInfo,
+    GroupRange, Midi1Bandwidth, ProductInstanceId, Protocols, Replies, Response, UiHint,
+    UmpVersion,
 };
 use tutti_ump::{CiVersion, Field, Protocol, Reserved, Ump};
 
@@ -140,7 +141,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     // Static, 3 blocks, M2 and M1 and both JR directions.
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
     for block in blocks() {
-        builder = builder.block(block).unwrap();
+        builder = builder.block(block);
     }
     let mut endpoint = builder.build().unwrap();
     assert_eq!(
@@ -231,11 +232,12 @@ fn a_product_instance_id_is_complete_or_start_continue_end() {
 #[test]
 fn a_block_name_is_complete_or_start_continue_end() {
     let name = "b".repeat(91);
-    let block =
-        FunctionBlock::new(BlockDirection::Input, range(0, 1)).name(BlockName::new(&name).unwrap());
+    let block = named(
+        FunctionBlock::new(BlockDirection::Input, range(0, 1)),
+        BlockName::new(&name).unwrap(),
+    );
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
         .block(block)
-        .unwrap()
         .build()
         .unwrap();
     let packets = ask(&mut endpoint, block_discovery(0, 2));
@@ -491,8 +493,10 @@ fn the_largest_answer_is_256_packets() {
     let name = BlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
-        let block = FunctionBlock::new(BlockDirection::Input, range(0, 1)).name(name);
-        builder = builder.block(block).unwrap();
+        builder = builder.block(named(
+            FunctionBlock::new(BlockDirection::Input, range(0, 1)),
+            name,
+        ));
     }
     let mut endpoint = builder.build().unwrap();
     let Response::Answered(replies) = endpoint.respond(stream(block_discovery(0xFF, 3))) else {
@@ -578,7 +582,7 @@ fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
 fn a_static_endpoint_has_only_active_blocks() {
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
     for block in blocks() {
-        builder = builder.block(block).unwrap();
+        builder = builder.block(block);
     }
     let mut endpoint = builder.build().unwrap();
     assert_eq!(
@@ -586,13 +590,11 @@ fn a_static_endpoint_has_only_active_blocks() {
         [0xF011_8003, 0xF011_812A, 0xF011_8201]
     );
 
-    let inactive = FunctionBlock::new(BlockDirection::Input, range(0, 1)).active(false);
+    let inactive = FunctionBlockBuilder::new(BlockDirection::Input, range(0, 1)).active(false);
     let built = Endpoint::builder(caps(), Protocol::Midi1)
         .static_blocks()
         .block(blocks()[0])
-        .unwrap()
         .block(inactive)
-        .unwrap()
         .build();
     assert_eq!(built.unwrap_err(), EndpointError::InactiveInStatic(id(1)));
 }
@@ -604,9 +606,13 @@ fn a_33rd_block_is_refused() {
     let block = blocks()[0];
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
-        builder = builder.block(block).unwrap();
+        builder = builder.block(block);
     }
-    assert!(builder.block(block).is_err());
+    assert_eq!(
+        builder.clone().block(block).build().unwrap_err(),
+        EndpointError::TooManyBlocks
+    );
+    assert!(builder.build().is_ok());
 }
 
 /// "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be 1." (7.1.8) A MIDI 1.0 Port
@@ -615,13 +621,15 @@ fn a_33rd_block_is_refused() {
 /// Spec: m2-104/7.1.8#6
 #[test]
 fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
-    let port = FunctionBlock::midi1_port(
+    let port = FunctionBlockBuilder::midi1_port(
         BlockDirection::Bidirectional,
         group(15),
         Midi1Bandwidth::Unrestricted,
-    );
+    )
+    .build()
+    .unwrap();
     assert_eq!(port.groups(), range(15, 1));
-    assert_eq!(port.midi1(), Midi1Port::Unrestricted);
+    assert_eq!(port.midi1(), Some(Midi1Bandwidth::Unrestricted));
     assert!(GroupRange::new(group(15), span(2)).is_none());
     assert!(GroupRange::new(group(0), span(16)).is_some());
     assert!(GroupRange::new(group(1), span(16)).is_none());
@@ -633,16 +641,28 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
 /// Spec: m2-104/7.1.8#13
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
-    let output = FunctionBlock::new(BlockDirection::Output, range(0, 1));
-    let refused = output.ui_hint(UiHint::Receiver).unwrap_err();
+    let output = FunctionBlockBuilder::new(BlockDirection::Output, range(0, 1));
+    let refused = output.ui_hint(UiHint::Receiver).build().unwrap_err();
     assert_eq!(
         (refused.direction, refused.hint),
         (BlockDirection::Output, UiHint::Receiver)
     );
-    let input = FunctionBlock::new(BlockDirection::Input, range(0, 1));
-    assert!(input.ui_hint(UiHint::Sender).is_err());
-    assert!(input.ui_hint(UiHint::Receiver).is_ok());
-    assert!(output.ui_hint(UiHint::Both).is_ok());
+    let input = FunctionBlockBuilder::new(BlockDirection::Input, range(0, 1));
+    assert!(input.ui_hint(UiHint::Sender).build().is_err());
+    assert!(input.ui_hint(UiHint::Receiver).build().is_ok());
+    assert!(output.ui_hint(UiHint::Both).build().is_ok());
+    // An Endpoint refuses the conflicting block when it is built, naming it.
+    let built = Endpoint::builder(caps(), Protocol::Midi1)
+        .block(blocks()[0])
+        .block(output.ui_hint(UiHint::Receiver))
+        .build();
+    assert_eq!(
+        built.unwrap_err(),
+        EndpointError::UiHint {
+            block: id(1),
+            source: refused
+        }
+    );
 }
 
 /// The reserved values of Figure 22's fields are no block, each named: "0b00 - Reserved" for
@@ -652,7 +672,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
     let (_, block) = FunctionBlock::from_info(&blocks()[1].info(id(1))).unwrap();
-    assert_eq!(block, blocks()[1].name(BlockName::EMPTY));
+    assert_eq!(block, named(blocks()[1], BlockName::EMPTY));
 
     let valid = blocks()[1].info(id(1));
     let bad_id = FunctionBlockInfo {
@@ -664,7 +684,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
         ..valid
     };
     let bad_midi1 = FunctionBlockInfo {
-        midi1: Field::from_raw(3),
+        midi1: Some(Field::from_raw(3)),
         ..valid
     };
     let bad_first = FunctionBlockInfo {
@@ -682,7 +702,7 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
     let past = FunctionBlockInfo {
         first_group: Field::Value(group(15)),
         groups_spanned: Field::Value(span(2)),
-        midi1: Field::Value(Midi1Port::No),
+        midi1: None,
         ..valid
     };
     let wide_port = FunctionBlockInfo {
@@ -695,7 +715,10 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
             bad_direction,
             BlockError::ReservedDirection(res(bad_direction.direction)),
         ),
-        (bad_midi1, BlockError::ReservedMidi1(res(bad_midi1.midi1))),
+        (
+            bad_midi1,
+            BlockError::ReservedMidi1(res(bad_midi1.midi1.unwrap())),
+        ),
         (
             bad_first,
             BlockError::ReservedFirstGroup(res(bad_first.first_group)),
@@ -759,7 +782,7 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
     );
     assert_eq!(
         Endpoint::builder(midi1, Protocol::Midi1)
-            .receiving_jr(true)
+            .rx_jr(true)
             .build()
             .unwrap_err(),
         EndpointError::JrNotSupported {
@@ -769,8 +792,8 @@ fn the_builder_refuses_a_start_beyond_the_capabilities() {
     );
     assert_eq!(
         Endpoint::builder(midi1.receiving_jr(true), Protocol::Midi1)
-            .receiving_jr(true)
-            .sending_jr(true)
+            .rx_jr(true)
+            .tx_jr(true)
             .build()
             .unwrap_err(),
         EndpointError::JrNotSupported {
@@ -914,13 +937,16 @@ fn a_new_identity_name_or_instance_id_is_notified() {
 fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let mut endpoint = fixture();
     // The hint changes: Info only.
-    let both = blocks()[1].ui_hint(UiHint::Both).unwrap();
+    let both = FunctionBlockBuilder::from(blocks()[1])
+        .ui_hint(UiHint::Both)
+        .build()
+        .unwrap();
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Block(id(1), both)),
         [Ump::masked([0xF011_813A, 0x0501_0204, 0, 0])]
     );
     // The name changes: Name only.
-    let renamed = both.name(BlockName::new("In").unwrap());
+    let renamed = named(both, BlockName::new("In").unwrap());
     assert_eq!(
         changed(&mut endpoint, EndpointChange::Block(id(1), renamed)),
         [Ump::masked([0xF012_0149, 0x6E00_0000, 0, 0])]
@@ -929,7 +955,13 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     assert_eq!(
         changed(
             &mut endpoint,
-            EndpointChange::Block(id(1), renamed.active(false))
+            EndpointChange::Block(
+                id(1),
+                FunctionBlockBuilder::from(renamed)
+                    .active(false)
+                    .build()
+                    .unwrap()
+            )
         ),
         [Ump::masked([0xF011_013A, 0x0501_0204, 0, 0])]
     );
@@ -951,7 +983,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
 fn a_static_endpoint_refuses_a_block_change() {
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_blocks();
     for block in blocks() {
-        builder = builder.block(block).unwrap();
+        builder = builder.block(block);
     }
     let mut endpoint = builder.build().unwrap();
     let before = endpoint.clone();

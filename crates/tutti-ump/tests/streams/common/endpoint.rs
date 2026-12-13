@@ -2,8 +2,8 @@
 
 use tutti_ump::stream::{
     BlockDirection, BlockName, Capabilities, DeviceIdentity, Endpoint, EndpointName, FunctionBlock,
-    FunctionBlockId, GroupRange, GroupSpan, Midi1Bandwidth, ProductInstanceId, Protocols,
-    SoftwareRevision, Stream, UiHint,
+    FunctionBlockBuilder, FunctionBlockId, GroupRange, GroupSpan, Midi1Bandwidth,
+    ProductInstanceId, Protocols, SoftwareRevision, Stream, UiHint,
 };
 use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{CiVersion, ManufacturerId, Message, MidiGroup, Protocol, U7, Ump};
@@ -40,14 +40,27 @@ pub(crate) fn caps() -> Capabilities {
 pub(crate) fn blocks() -> [FunctionBlock; 3] {
     [
         FunctionBlock::new(BlockDirection::Bidirectional, range(0, 4)),
-        FunctionBlock::midi1_port(BlockDirection::Output, group(5), Midi1Bandwidth::Restricted)
-            .ui_hint(UiHint::Sender)
-            .unwrap()
-            .midi_ci(CiVersion::new(2).unwrap())
-            .max_sysex8_streams(Sysex8StreamCount::new(4))
-            .name(BlockName::new("Out").unwrap()),
+        FunctionBlockBuilder::midi1_port(
+            BlockDirection::Output,
+            group(5),
+            Midi1Bandwidth::Restricted,
+        )
+        .ui_hint(UiHint::Sender)
+        .midi_ci(CiVersion::new(2).unwrap())
+        .max_sysex8_streams(Sysex8StreamCount::new(4))
+        .name(BlockName::new("Out").unwrap())
+        .build()
+        .unwrap(),
         FunctionBlock::new(BlockDirection::Input, range(8, 2)),
     ]
+}
+
+/// `block` named `name`.
+pub(crate) fn named(block: FunctionBlock, name: BlockName) -> FunctionBlock {
+    FunctionBlockBuilder::from(block)
+        .name(name)
+        .build()
+        .unwrap()
 }
 
 pub(crate) fn identity() -> DeviceIdentity {
@@ -67,7 +80,7 @@ pub(crate) fn fixture() -> Endpoint {
         .name(EndpointName::new("Piano").unwrap())
         .instance_id(ProductInstanceId::new("AB12").unwrap());
     for block in blocks() {
-        builder = builder.block(block).unwrap();
+        builder = builder.block(block);
     }
     builder.build().unwrap()
 }

@@ -1,7 +1,7 @@
 //! The EndpointReader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
 //! Endpoint that wrote them, and counts what it refuses.
 
-use crate::common::endpoint::{blocks, caps, fixture, id, identity, stream};
+use crate::common::endpoint::{blocks, caps, fixture, id, identity, named, stream};
 use tutti_ump::stream::{
     BlockDirection, DiscoveryFilter, Endpoint, EndpointError, EndpointReader, FunctionBlock, Heard,
     NotComplete, Replies, Stream, UmpVersion,
@@ -54,16 +54,17 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
 
     // After a Request: Protocol 2 with JR, and a static Endpoint of long names.
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi2)
-        .receiving_jr(true)
-        .sending_jr(true)
+        .rx_jr(true)
+        .tx_jr(true)
         .static_blocks()
         .name(tutti_ump::stream::EndpointName::new(&"p".repeat(98)).unwrap())
         .instance_id(tutti_ump::stream::ProductInstanceId::new(&"7".repeat(42)).unwrap())
         .identity(identity())
-        .block(blocks()[0].name(tutti_ump::stream::BlockName::new(&"b".repeat(91)).unwrap()))
-        .unwrap()
+        .block(named(
+            blocks()[0],
+            tutti_ump::stream::BlockName::new(&"b".repeat(91)).unwrap(),
+        ))
         .block(blocks()[1])
-        .unwrap()
         .build()
         .unwrap();
     let mut reader = EndpointReader::new();
@@ -78,7 +79,7 @@ fn an_endpoint_of_32_named_blocks_reads_back() {
     let name = tutti_ump::stream::BlockName::new(&"k".repeat(91)).unwrap();
     let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
     for _ in 0..32 {
-        builder = builder.block(blocks()[0].name(name)).unwrap();
+        builder = builder.block(named(blocks()[0], name));
     }
     let mut endpoint = builder.build().unwrap();
     let packets = answers(&mut endpoint);
@@ -333,6 +334,9 @@ fn a_block_read_back_is_the_block_written() {
     let (number, block) = FunctionBlock::from_info(held).unwrap();
     assert_eq!(number, id(1));
     assert_eq!(block.direction(), BlockDirection::Output);
-    assert_eq!(block, blocks()[1].name(tutti_ump::stream::BlockName::EMPTY));
+    assert_eq!(
+        block,
+        named(blocks()[1], tutti_ump::stream::BlockName::EMPTY)
+    );
     assert_eq!(Replies::MAX, 256);
 }

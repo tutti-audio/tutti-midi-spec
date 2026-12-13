@@ -22,7 +22,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::stream::{
     BlockDirection, DiscoveryFilter, EndpointInfoNotification, FunctionBlockCount, FunctionBlockId,
-    FunctionBlockInfo, GroupSpan, Midi1Port, Stream, StreamConfig, UiHint, UmpVersion,
+    FunctionBlockInfo, GroupSpan, Midi1Bandwidth, Stream, StreamConfig, UiHint, UmpVersion,
 };
 use tutti_ump::sysex::Sysex8StreamCount;
 use tutti_ump::{Field, Form, Message, MidiGroup, Protocol, RegisteredPerNoteController, U4, Ump};
@@ -154,13 +154,13 @@ fn accidentals_are_tables_13_and_15() {
 // Word 1 is `0xF011_0000 | ui_hint << 4 | midi1 << 2 | direction`.
 #[test]
 fn function_block_fields() {
-    let info = |direction: BlockDirection, ui_hint, midi1: Midi1Port| {
+    let info = |direction: BlockDirection, ui_hint, midi1: Option<Midi1Bandwidth>| {
         Message::Stream(Stream::FunctionBlockInfo(FunctionBlockInfo {
             active: false,
             id: FunctionBlockId::new(0).unwrap().into(),
             direction: direction.into(),
             ui_hint,
-            midi1: midi1.into(),
+            midi1: midi1.map(Into::into),
             first_group: MidiGroup::new(0).unwrap().into(),
             groups_spanned: GroupSpan::new(1).unwrap().into(),
             midi_ci_version: None,
@@ -177,7 +177,7 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0001 | bits << 4, word2, 0, 0],
-            info(BlockDirection::Input, hint, Midi1Port::No),
+            info(BlockDirection::Input, hint, None),
         );
     }
     // BlockDirection: 0b01 input, 0b10 output, 0b11 bidirectional (0b00 reserved).
@@ -188,7 +188,7 @@ fn function_block_fields() {
     ] {
         pin(
             [0xF011_0000 | bits, word2, 0, 0],
-            info(direction, UiHint::Unknown, Midi1Port::No),
+            info(direction, UiHint::Unknown, None),
         );
     }
     // The reserved 0b00 is read, and re-encodes to the same bits.
@@ -201,9 +201,9 @@ fn function_block_fields() {
     // MIDI 1.0: 0x00 not, 0x01 yes unrestricted, 0x02 yes restricted to
     // 31.25 kbps, 0x03 reserved.
     for (bits, port) in [
-        (0x00, Midi1Port::No),
-        (0x01, Midi1Port::Unrestricted),
-        (0x02, Midi1Port::Restricted),
+        (0x00, None),
+        (0x01, Some(Midi1Bandwidth::Unrestricted)),
+        (0x02, Some(Midi1Bandwidth::Restricted)),
     ] {
         pin(
             [0xF011_0001 | bits << 2, word2, 0, 0],
@@ -215,7 +215,7 @@ fn function_block_fields() {
     else {
         panic!()
     };
-    assert!(matches!(three.midi1, Field::Reserved(r) if r.get() == 3));
+    assert!(matches!(three.midi1, Some(Field::Reserved(r)) if r.get() == 3));
 }
 
 // §7.1.8, Figure 22: the User Interface Hint is the two bits 5-4 of the first word (0 unknown,

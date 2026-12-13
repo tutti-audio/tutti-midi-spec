@@ -3,7 +3,10 @@
 
 use tutti_units::Losses;
 
-use super::{BlockError, Capabilities, Endpoint, EndpointError, FunctionBlock, Protocols};
+use super::{
+    BlockError, Capabilities, Endpoint, EndpointError, FunctionBlock, FunctionBlockBuilder,
+    Protocols,
+};
 use crate::stream::{
     BlockName, DeviceIdentity, EndpointInfoNotification, EndpointName, FunctionBlockCount,
     FunctionBlockId, FunctionBlockInfo, ProductInstanceId, Stream, StreamConfig, StreamText,
@@ -302,8 +305,8 @@ impl EndpointReader {
             .receiving_jr(info.rx_jr)
             .sending_jr(info.tx_jr);
         let mut builder = Endpoint::builder(capabilities, protocol)
-            .receiving_jr(configuration.rx_jr)
-            .sending_jr(configuration.tx_jr);
+            .rx_jr(configuration.rx_jr)
+            .tx_jr(configuration.tx_jr);
         builder.static_blocks = info.static_function_blocks;
         builder.identity = self.identity;
         builder.name = self.name;
@@ -314,7 +317,7 @@ impl EndpointReader {
             let (_, block) = FunctionBlock::from_info(&held)
                 .map_err(|source| NotComplete::InvalidBlock { id, source })?;
             let name = self.names[slot].unwrap_or(BlockName::EMPTY);
-            builder = builder.block_at(id, block.name(name));
+            builder = builder.block_at(id, FunctionBlockBuilder::from(block).name(name));
         }
         Ok(builder.build()?)
     }
