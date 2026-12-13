@@ -8,6 +8,7 @@
 //! Amount to fully closed (§8.1.1), and the Amount alone changes it afterwards
 //! (§8.1.2).
 
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{ControlValue, Field, NoteNumber, RegisteredPerNoteController, Rpn, U7, Voice2};
 
 /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123 §8.1.1):
@@ -90,57 +91,99 @@ impl Default for PlayingPosition {
     }
 }
 
+/// The subrange number of a 32-bit value of Table 19: the top five bits, each subrange 2^27 values
+/// wide. The one place the position of the field is.
+struct Subrange(u8);
+
+impl Subrange {
+    /// The shift of the subrange number in the value.
+    const SHIFT: u32 = 27;
+
+    /// The number of the subrange `value` is in.
+    const fn of(value: ControlValue) -> u8 {
+        // The top five bits of a 32-bit value are at most 31.
+        (value.get() >> Self::SHIFT) as u8
+    }
+
+    /// The first value of the subrange.
+    const fn first_value(self) -> u32 {
+        (self.0 as u32) << Self::SHIFT
+    }
+}
+
 /// An Orchestral Mute Type: the subrange of the 32-bit value of Registered
 /// Controller `0x20/0x22` (M2-123 §8.1.1, Table 19). Each subrange is 2^27
 /// values wide and every value inside it means the same. The sixteen named
 /// types are the first sixteen subranges; ten reserved subranges follow, and
 /// the last six are the manufacturer's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]
 pub enum MuteType {
     /// Subrange 0, `0x00000000..=0x07FFFFFF`: no mute, the default.
     #[default]
+    #[wire(0)]
     NoMute,
     /// Subrange 1: straight mute (brass) or standard mute (strings and others).
+    #[wire(1)]
     Straight,
     /// Subrange 2: practice mute.
+    #[wire(2)]
     Practice,
     /// Subrange 3: cup mute.
+    #[wire(3)]
     Cup,
     /// Subrange 4: wah-wah or Harmon mute, stem in.
+    #[wire(4)]
     WahStemIn,
     /// Subrange 5: wah-wah or Harmon mute, stem extended.
+    #[wire(5)]
     WahStemExtended,
     /// Subrange 6: wah-wah or Harmon mute, stem removed.
+    #[wire(6)]
     WahStemRemoved,
     /// Subrange 7: plunger mute.
+    #[wire(7)]
     Plunger,
     /// Subrange 8: bucket mute.
+    #[wire(8)]
     Bucket,
     /// Subrange 9: mica mute.
+    #[wire(9)]
     Mica,
     /// Subrange 10: solotone mute.
+    #[wire(10)]
     Solotone,
     /// Subrange 11: whispa or whisper mute.
+    #[wire(11)]
     Whispa,
     /// Subrange 12: hat.
+    #[wire(12)]
     Hat,
     /// Subrange 13: hand.
+    #[wire(13)]
     Hand,
     /// Subrange 14: stopped (transposing mute).
+    #[wire(14)]
     Stopped,
     /// Subrange 15: into the stand.
+    #[wire(15)]
     IntoTheStand,
     /// Subrange 26, `0xD0000000..=0xD7FFFFFF`: manufacturer specific mute 1.
+    #[wire(26)]
     Manufacturer1,
     /// Subrange 27: manufacturer specific mute 2.
+    #[wire(27)]
     Manufacturer2,
     /// Subrange 28: manufacturer specific mute 3.
+    #[wire(28)]
     Manufacturer3,
     /// Subrange 29: manufacturer specific mute 4.
+    #[wire(29)]
     Manufacturer4,
     /// Subrange 30: manufacturer specific mute 5.
+    #[wire(30)]
     Manufacturer5,
     /// Subrange 31, `0xF8000000..=0xFFFFFFFF`: manufacturer specific mute 6.
+    #[wire(31)]
     Manufacturer6,
 }
 
@@ -196,40 +239,11 @@ impl MuteType {
         Self::Manufacturer6,
     ];
 
-    /// The number of the subrange, 0 to 31.
-    #[must_use]
-    pub const fn subrange(self) -> u8 {
-        match self {
-            Self::NoMute => 0,
-            Self::Straight => 1,
-            Self::Practice => 2,
-            Self::Cup => 3,
-            Self::WahStemIn => 4,
-            Self::WahStemExtended => 5,
-            Self::WahStemRemoved => 6,
-            Self::Plunger => 7,
-            Self::Bucket => 8,
-            Self::Mica => 9,
-            Self::Solotone => 10,
-            Self::Whispa => 11,
-            Self::Hat => 12,
-            Self::Hand => 13,
-            Self::Stopped => 14,
-            Self::IntoTheStand => 15,
-            Self::Manufacturer1 => 26,
-            Self::Manufacturer2 => 27,
-            Self::Manufacturer3 => 28,
-            Self::Manufacturer4 => 29,
-            Self::Manufacturer5 => 30,
-            Self::Manufacturer6 => 31,
-        }
-    }
-
     /// The first value of the subrange: what a sender writes, since every value
     /// of a subrange means the same.
     #[must_use]
     pub const fn value(self) -> ControlValue {
-        ControlValue::new((self.subrange() as u32) << 27)
+        ControlValue::new(Subrange(self.get()).first_value())
     }
 }
 
@@ -242,31 +256,7 @@ impl TryFrom<ControlValue> for MuteType {
     ///
     /// [`MuteTypeError`] for a value in a reserved subrange.
     fn try_from(value: ControlValue) -> Result<Self, MuteTypeError> {
-        Ok(match value.get() >> 27 {
-            0 => Self::NoMute,
-            1 => Self::Straight,
-            2 => Self::Practice,
-            3 => Self::Cup,
-            4 => Self::WahStemIn,
-            5 => Self::WahStemExtended,
-            6 => Self::WahStemRemoved,
-            7 => Self::Plunger,
-            8 => Self::Bucket,
-            9 => Self::Mica,
-            10 => Self::Solotone,
-            11 => Self::Whispa,
-            12 => Self::Hat,
-            13 => Self::Hand,
-            14 => Self::Stopped,
-            15 => Self::IntoTheStand,
-            26 => Self::Manufacturer1,
-            27 => Self::Manufacturer2,
-            28 => Self::Manufacturer3,
-            29 => Self::Manufacturer4,
-            30 => Self::Manufacturer5,
-            31 => Self::Manufacturer6,
-            _ => return Err(MuteTypeError(value.get())),
-        })
+        Self::new(Subrange::of(value)).ok_or(MuteTypeError(value.get()))
     }
 }
 
