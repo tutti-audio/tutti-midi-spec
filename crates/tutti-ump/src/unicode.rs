@@ -127,19 +127,6 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
         })
     }
 
-    /// The text of a literal.
-    ///
-    /// # Panics
-    ///
-    /// Panics (at compile time in a `const`) when `text` is not a `BoundedText`.
-    #[must_use]
-    pub const fn of(text: &'static str) -> Self {
-        match Self::new(text) {
-            Ok(text) => text,
-            Err(_) => panic!("the literal is not a BoundedText of this size"),
-        }
-    }
-
     /// The text.
     #[must_use]
     pub const fn as_str(&self) -> &str {
@@ -315,28 +302,30 @@ mod tests {
     #[test]
     fn it_orders_hashes_and_compares_as_its_string() {
         use core::hash::BuildHasher;
-        let a = Name::of("abc");
-        let b = Name::of("abd");
+        let a = Name::new("abc").unwrap();
+        let b = Name::new("abd").unwrap();
         assert!(a < b);
         assert_eq!(a, Name::new("abc").unwrap());
         assert_ne!(a, b);
         // A shorter string sorts before a longer one it prefixes, as `str` does.
-        assert!(Name::of("ab") < Name::of("abc"));
+        assert!(Name::new("ab").unwrap() < Name::new("abc").unwrap());
         let hasher = std::collections::hash_map::RandomState::new();
         assert_eq!(hasher.hash_one(a), hasher.hash_one("abc"));
     }
 
     #[test]
     fn display_and_debug_show_the_string() {
-        assert_eq!(std::format!("{}", Name::of("ab")), "ab");
-        assert_eq!(std::format!("{:?}", Name::of("ab")), "\"ab\"");
-        assert_eq!(AsRef::<str>::as_ref(&Name::of("ab")), "ab");
+        assert_eq!(std::format!("{}", Name::new("ab").unwrap()), "ab");
+        assert_eq!(std::format!("{:?}", Name::new("ab").unwrap()), "\"ab\"");
+        assert_eq!(AsRef::<str>::as_ref(&Name::new("ab").unwrap()), "ab");
     }
 
     #[test]
-    #[should_panic(expected = "not a BoundedText")]
-    fn of_panics_for_a_literal_out_of_range() {
-        let _ = Name::of("123456789");
+    fn new_refuses_text_over_the_bound() {
+        assert_eq!(
+            Name::new("123456789"),
+            Err(BoundedTextError::TooLong { max: 8 })
+        );
     }
 
     #[test]
@@ -350,7 +339,7 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn serde_round_trips_and_refuses_an_out_of_range_decode() {
-        let name = Name::of("Rosa");
+        let name = Name::new("Rosa").unwrap();
         let json = serde_json::to_string(&name).unwrap();
         assert_eq!(json, "\"Rosa\"");
         assert_eq!(serde_json::from_str::<Name>(&json).unwrap(), name);

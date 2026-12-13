@@ -233,17 +233,13 @@ fn a_high_bit_is_refused_not_masked() {
     }
 }
 
-/// `tutti_ump::sysex7::Payload::of` keeps a 7-bit literal as it is.
+/// `tutti_ump::sysex7::Payload::try_from` keeps a 7-bit slice as it is.
 #[test]
-fn of_keeps_a_seven_bit_literal() {
-    assert_eq!(sysex7::Payload::of(&[1, 0x7F]).bytes(), [1, 0x7F]);
-}
-
-/// `tutti_ump::sysex7::Payload::of` panics on a byte of 128 or more.
-#[test]
-#[should_panic(expected = "below 128")]
-fn of_panics_on_a_high_bit() {
-    let _ = sysex7::Payload::of(&[1, 0x80]);
+fn try_from_keeps_a_seven_bit_slice() {
+    assert_eq!(
+        sysex7::Payload::try_from(&[1, 0x7F][..]).unwrap().bytes(),
+        [1, 0x7F]
+    );
 }
 
 /// Section 7.7, `# of bytes`: the bytes after the valid ones are zero, and a

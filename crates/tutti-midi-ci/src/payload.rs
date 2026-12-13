@@ -33,9 +33,13 @@ impl Payload {
     }
 
     /// The bytes as a SysEx7 payload.
+    ///
+    /// # Panics
+    ///
+    /// Never: `new` refused any byte of 128 or more.
     #[must_use]
     pub fn payload(&self) -> sysex7::Payload<'_> {
-        sysex7::Payload::of(&self.0)
+        sysex7::Payload::try_from(&self.0[..]).expect("`new` checked the bytes are seven-bit")
     }
 
     /// The payload as SysEx7 packets on `group` (M2-104 section 7.7): a `Complete`, or a `Start`,

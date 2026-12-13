@@ -82,7 +82,12 @@ impl<const N: usize> Name<N> {
     /// The empty name: a Function Block with no name is still answered with one (M2-104
     /// §7.1.9: "one Function Block Name Notification message per Function Block"), and an
     /// empty text is one `Complete` packet of zeros.
-    pub const EMPTY: Self = Self(BoundedText::of(""));
+    pub const EMPTY: Self = {
+        let Ok(text) = BoundedText::new("") else {
+            panic!("the empty text is a BoundedText with no minimum");
+        };
+        Self(text)
+    };
 
     /// The name, or why the text is not one.
     ///

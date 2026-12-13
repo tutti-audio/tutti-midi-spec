@@ -184,25 +184,23 @@ const fn media_type_valid(text: &str) -> bool {
 }
 
 impl MediaType {
-    /// The media type of a literal, checked when it is a constant.
-    ///
-    /// # Panics
-    ///
-    /// When `text` is not 1 to 75 printable ASCII characters; in a `const` that
-    /// is a compile error.
-    #[must_use]
-    pub const fn of(text: &'static str) -> Self {
+    /// The media type of a literal, checked when it is a constant: a compile error unless
+    /// `text` is 1 to 75 printable ASCII characters.
+    const fn literal(text: &'static str) -> Self {
         assert!(media_type_valid(text), "not a media type");
-        Self(BoundedText::of(text))
+        let Ok(text) = BoundedText::new(text) else {
+            panic!("a media type fits its bounds");
+        };
+        Self(text)
     }
 
     /// `application/json`, the media type of Property Data unless a Resource
     /// lists others (M2-103 §8.3).
-    pub const JSON: Self = Self::of("application/json");
+    pub const JSON: Self = Self::literal("application/json");
 
     /// `application/octet-stream`, the media type of Property Data no format
     /// names.
-    pub const OCTET_STREAM: Self = Self::of("application/octet-stream");
+    pub const OCTET_STREAM: Self = Self::literal("application/octet-stream");
 
     /// Whether this is `application/json`, however its case is spelt and whatever
     /// parameters (`; charset=utf-8`) follow.

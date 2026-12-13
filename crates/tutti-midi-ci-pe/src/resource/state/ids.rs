@@ -79,7 +79,12 @@ impl fmt::Display for StateRev {
 impl StateId {
     /// `fullState`: the state that holds the whole of a device's settings
     /// (M2-111 Appendix A).
-    pub const FULL_STATE: Self = Self(BoundedText::of("fullState"));
+    pub const FULL_STATE: Self = {
+        let Ok(text) = BoundedText::new("fullState") else {
+            panic!("fullState fits the bounds");
+        };
+        Self(text)
+    };
 
     /// The `resId` an inquiry for the State names.
     #[must_use]

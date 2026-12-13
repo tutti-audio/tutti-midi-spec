@@ -204,7 +204,10 @@ fn spec_text_forms_display_and_payloads_read_as_bytes() {
     assert_eq!(UmpVersion { major: 2, minor: 0 }.to_string(), "2.0");
 
     let bytes = |x: &dyn AsRef<[u8]>| x.as_ref().to_vec();
-    assert_eq!(bytes(&Payload::of(&[1, 2, 3])), [1, 2, 3]);
+    assert_eq!(
+        bytes(&Payload::try_from(&[1, 2, 3][..]).unwrap()),
+        [1, 2, 3]
+    );
     let message = SysEx7Message::try_from(&[0xF0, 0x7E, 0xF7][..]).unwrap();
     assert_eq!(bytes(&message), [0xF0, 0x7E, 0xF7]);
     assert_eq!(

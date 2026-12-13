@@ -137,7 +137,7 @@ impl Packet {
     /// use tutti_ump::sysex7::{Packet, Payload};
     ///
     /// let packet = Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
-    /// assert_eq!(packet.payload(), Payload::of(&[0x7E, 0x7F, 0x0D]));
+    /// assert_eq!(packet.payload(), Payload::try_from(&[0x7E, 0x7F, 0x0D][..]).unwrap());
     /// ```
     #[must_use]
     pub fn payload(&self) -> Payload<'_> {
@@ -193,7 +193,7 @@ pub struct Message<'a>(&'a [u8]);
 ///
 /// use tutti_ump::sysex7::{Error, Payload};
 ///
-/// assert_eq!(Payload::of(&[1, 2]).bytes(), [1, 2]);
+/// assert_eq!(Payload::try_from(&[1, 2][..]).unwrap().bytes(), [1, 2]);
 /// assert_eq!(
 ///     Payload::try_from(&[1, 0x80][..]),
 ///     Err(Error::NotSevenBit { index: 1 })
@@ -221,20 +221,6 @@ impl AsRef<[u8]> for Packet {
 }
 
 impl<'a> Payload<'a> {
-    /// The payload `bytes`, for a literal.
-    ///
-    /// # Panics
-    ///
-    /// When a byte is 128 or more.
-    #[must_use]
-    pub const fn of(bytes: &'a [u8]) -> Self {
-        assert!(
-            first_non_seven_bit(bytes).is_none(),
-            "a SysEx7 payload byte is below 128"
-        );
-        Self(bytes)
-    }
-
     /// The bytes of `packet`, which the packet holds as 7-bit values.
     pub(super) fn of_packet(packet: &'a Packet) -> Self {
         Self(packet.bytes())
@@ -331,7 +317,7 @@ impl<'a> Message<'a> {
 ///
 /// use tutti_ump::sysex7::{Packets, Payload};
 ///
-/// let mut packets = Packets::from_payload(MidiGroup::new(0).unwrap(), Payload::of(&[1; 7]));
+/// let mut packets = Packets::from_payload(MidiGroup::new(0).unwrap(), Payload::try_from(&[1; 7][..]).unwrap());
 /// assert_eq!(packets.len(), 2);
 /// let Ok(tutti_ump::Message::SysEx7(_, first)) = packets.next().unwrap().decode() else { unreachable!() };
 /// assert_eq!(first.form(), Form::Start);
