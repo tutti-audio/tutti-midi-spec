@@ -97,7 +97,7 @@
 //!   was found at ([`crate::clip::ReadError::Parse`]). A header Set Tempo is the tempo from
 //!   the sequence's first tick, and a header Set Time Signature the meter from
 //!   beat 0. The header's leading Set Profile On messages are read typed as
-//!   [`OnRequest`](tutti_midi_ci::profile::OnRequest)s
+//!   [`SetProfileOn`](tutti_midi_ci::profile::SetProfileOn)s
 //!   ([`crate::clip::ConfigurationHeader::profiles`]) and written with [`crate::clip::ConfigurationHeader::profile_on`]; one
 //!   that does not read is refused with [`crate::clip::ParseError::ProfileOn`].
 //! - **A clip's first bar starts at Start of Clip**, tick 0 of the sequence. A
@@ -173,10 +173,10 @@
 //! does not compile. A Clip File's configuration header is not a [`Track`]'s:
 //!
 //! ```compile_fail,E0599
-//! use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, OnRequest}};
+//! use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, SetProfileOn}};
 //! use tutti_midi_file::smf::Track;
 //!
-//! let on = OnRequest { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
+//! let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
 //! let _ = Track::new().profile_on(on);
 //! ```
 //!

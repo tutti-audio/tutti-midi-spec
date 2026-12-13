@@ -10,16 +10,15 @@ fn a_new_device_sends_a_discovery_from_its_muid_to_everyone_on_output_path_0() {
     assert_eq!(device.muid(), Muid::new(OURS).unwrap());
     let [
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            device_id,
-            source,
+            header,
             data,
         })),
     ] = sent(&actions)[..]
     else {
         panic!("one Discovery, got {actions:?}");
     };
-    assert_eq!(*source, Muid::new(OURS).unwrap());
-    assert_eq!(*device_id, DeviceId::FunctionBlock);
+    assert_eq!(header.source, Muid::new(OURS).unwrap());
+    assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(data.output_path_id, Some(U7::new(0).unwrap()));
     assert_eq!(data.body.max_sysex_size, MaxSysexSize::new(512).unwrap());
     assert_eq!(
@@ -109,17 +108,16 @@ fn a_discovery_is_answered_to_its_sender_echoing_the_output_path_with_no_functio
     let [
         message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                source,
+                header,
                 destination,
                 data,
-                ..
             },
         )),
     ] = sent(&actions)[..]
     else {
         panic!("a reply, got {actions:?}");
     };
-    assert_eq!(*source, Muid::new(OURS).unwrap());
+    assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(
         data.version_2,
@@ -152,7 +150,7 @@ fn a_discovery_with_our_muid_is_answered_by_option_b() {
             management::InvalidateMuid { header, target },
         )),
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            source,
+            header: Header { source, .. },
             ..
         })),
     ] = sent[..]
@@ -204,7 +202,7 @@ fn an_invalidate_of_our_muid_ends_everything_changes_it_and_discovers_again_with
     let sent = sent(&actions);
     assert_eq!(sent.len(), 1, "only the new Discovery: {actions:?}");
     assert!(
-        matches!(sent[0], message::Message::Management(management::Message::Discovery(management::Discovery { source, .. })) if *source == device.muid())
+        matches!(sent[0], message::Message::Management(management::Message::Discovery(management::Discovery { header, .. })) if header.source == device.muid())
     );
     assert_eq!(device.peers().count(), 0);
 }

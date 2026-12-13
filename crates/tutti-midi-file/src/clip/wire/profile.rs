@@ -1,8 +1,8 @@
 //! The Set Profile On messages at the head of a Clip Configuration Header
 //! (M2-116 section 6.2) as SysEx7 packets: the framing only, the message is
-//! [`OnRequest`]'s.
+//! [`SetProfileOn`]'s.
 
-use tutti_midi_ci::{SetProfileOnError, profile::OnRequest};
+use tutti_midi_ci::{SetProfileOnError, profile::SetProfileOn};
 use tutti_ump::sysex7;
 
 use tutti_ump::sysex7::Form;
@@ -14,7 +14,7 @@ use tutti_ump::{Message, Ump};
 /// End.
 pub(crate) fn profiles(
     packets: impl Iterator<Item = Ump>,
-) -> impl Iterator<Item = Result<OnRequest, SetProfileOnError>> {
+) -> impl Iterator<Item = Result<SetProfileOn, SetProfileOnError>> {
     packets
         .scan(Vec::new(), |payload: &mut Vec<u8>, ump| {
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
@@ -26,7 +26,7 @@ pub(crate) fn profiles(
             payload.extend_from_slice(packet.bytes());
             let done = matches!(packet.form(), Form::Complete | Form::End);
             Some(done.then(|| {
-                OnRequest::try_from(
+                SetProfileOn::try_from(
                     sysex7::Payload::try_from(payload.as_slice())
                         .expect("a SysEx7 packet holds 7-bit bytes"),
                 )

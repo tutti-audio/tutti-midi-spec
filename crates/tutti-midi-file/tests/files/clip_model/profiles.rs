@@ -24,18 +24,18 @@ fn the_headers_profile_is_read_typed() {
     assert_eq!(
         file.header().profiles(),
         vec![
-            OnRequest {
+            SetProfileOn {
                 target: ci_profile::Target::Group,
                 profile: gm2_function_block_profile()
             },
-            OnRequest {
+            SetProfileOn {
                 target: ci_profile::Target::Channel {
                     channel: MidiChannel::new(2).unwrap(),
                     channels: ci_profile::Channels::new(15).unwrap()
                 },
                 profile: mpe_profile()
             },
-            OnRequest {
+            SetProfileOn {
                 target: ci_profile::Target::FunctionBlock,
                 profile: gm2_function_block_profile()
             },
@@ -54,7 +54,7 @@ fn a_version_1_set_profile_on_loads_with_no_channels() {
     let file = read_with_leading(&profile_payload(0x03, 1, MPE, &[])).unwrap();
     assert_eq!(
         file.header().profiles(),
-        vec![OnRequest {
+        vec![SetProfileOn {
             target: ci_profile::Target::Channel {
                 channel: MidiChannel::new(3).unwrap(),
                 channels: ci_profile::Channels::new(0).unwrap()
@@ -94,7 +94,7 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
 /// Spec: m2-116/6.2#3, m2-116/6#3
 #[test]
 fn a_profile_is_written_at_the_start_of_the_header() {
-    let on = OnRequest {
+    let on = SetProfileOn {
         target: ci_profile::Target::Group,
         profile: mpe_profile(),
     };
@@ -111,7 +111,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
     assert!(bytes.starts_with(&want));
     assert_eq!(read_clip(&bytes).unwrap(), file);
     // A second Profile goes after the first and before the other messages.
-    let second = OnRequest {
+    let second = SetProfileOn {
         target: ci_profile::Target::FunctionBlock,
         profile: gm2_function_block_profile(),
     };
@@ -239,7 +239,7 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
         midi2::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::MAX),
     )
     .into();
-    let header = ConfigurationHeader::new().profile_on(OnRequest {
+    let header = ConfigurationHeader::new().profile_on(SetProfileOn {
         target: ci_profile::Target::Group,
         profile: mpe_profile(),
     });
@@ -280,7 +280,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
         program_change(),
         metronome,
     ];
-    let profile = OnRequest {
+    let profile = SetProfileOn {
         target: ci_profile::Target::Group,
         profile: mpe_profile(),
     };

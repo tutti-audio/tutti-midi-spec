@@ -334,20 +334,20 @@ fn report(
         address,
         entry.channels().unwrap_or(profile::Channels::BY_ADDRESS),
     );
-    let format = profile::Format::current(target);
+    let (header, channels) = (header(own, address), Some(target.channels()));
     Action::Send(match entry.state() {
         profile::State::Enabled => message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-                source: own,
-                format,
+                header,
                 profile,
+                channels,
             }),
         ),
         profile::State::Disabled => message::Message::ProfileConfiguration(
             profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
-                source: own,
-                format,
+                header,
                 profile,
+                channels,
             }),
         ),
     })
@@ -446,12 +446,21 @@ impl ProfileResponder {
             )) if *destination == own => self.inquiry(own, header.device_id, header.source, out),
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
-                    source,
-                    format,
+                    header,
                     destination,
                     profile,
+                    channels,
                 }),
-            ) if *destination == own => self.set_on(own, *source, *format, *profile, out),
+            ) if *destination == own => {
+                self.set_on(
+                    own,
+                    header.source,
+                    header.device_id,
+                    *channels,
+                    *profile,
+                    out,
+                );
+            }
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::SetProfileOff(
                     profile_configuration::SetProfileOff {
@@ -545,11 +554,11 @@ impl ProfileResponder {
         &mut self,
         own: Muid,
         peer: Muid,
-        format: profile::Format,
+        address: DeviceId,
+        channels: Option<profile::Channels>,
         profile: ProfileId,
         out: &mut impl Extend<Action<action::Event>>,
     ) {
-        let address = format.address();
         let asked = profile;
         let profile = self.offer.resolve(address, asked);
         let (Some(offered), Some(kept)) = (
@@ -568,8 +577,7 @@ impl ProfileResponder {
         // A count of 0, or none from a Version 1 sender, takes the Channels the Profile last used.
         let count = counted(
             address,
-            format
-                .channels()
+            channels
                 .filter(|count| !count.is_by_address())
                 .or(kept.channels())
                 .unwrap_or(offered.max),

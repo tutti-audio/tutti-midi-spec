@@ -188,8 +188,7 @@ impl ProcessInitiator {
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
+                    header,
                     destination,
                 },
             ))
@@ -229,8 +228,7 @@ impl ProcessInitiator {
         out.extend([self.send(scope.address(), |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
+                    header,
                     destination,
                     control,
                     scope,

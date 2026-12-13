@@ -275,14 +275,12 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
     );
     let messages = [
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            device_id: DeviceId::FunctionBlock,
-            source,
+            header: Header::new(source),
             data: DiscoveryData::new(body),
         })),
         message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: DeviceId::FunctionBlock,
-                source,
+                header: Header::new(source),
                 destination,
                 data: ReplyData::new(body),
             },
@@ -363,8 +361,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
 fn the_broadcast_rule_is_held_in_both_directions() {
     let mut discovery_to_one =
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
+            header: Header::new(Muid::new(SRC).unwrap()),
             data: sample(),
         }))
         .encode()
@@ -385,8 +382,7 @@ fn the_broadcast_rule_is_held_in_both_directions() {
     for msg in [
         message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: DeviceId::FunctionBlock,
-                source: Muid::new(SRC).unwrap(),
+                header: Header::new(Muid::new(SRC).unwrap()),
                 destination: Muid::new(7).unwrap(),
                 data: sample_reply(),
             },
@@ -503,8 +499,7 @@ fn the_ci_ranged_values_keep_the_range_contract() {
 fn long_message() -> message::Message {
     message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(2).unwrap(),
             data: sample_reply(),
         },

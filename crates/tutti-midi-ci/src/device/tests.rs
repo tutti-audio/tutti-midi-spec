@@ -96,8 +96,7 @@ fn body() -> DeviceBody {
 fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
     Decoded::Message(message::Message::Management(
         management::Message::DiscoveryReply(management::DiscoveryReply {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(from).unwrap(),
+            header: Header::new(Muid::new(from).unwrap()),
             destination: Muid::new(destination).unwrap(),
             data: ReplyData {
                 body: body(),
@@ -113,8 +112,7 @@ fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
 fn discovery(from: u32, path: u8) -> Decoded {
     Decoded::Message(message::Message::Management(
         management::Message::Discovery(management::Discovery {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(from).unwrap(),
+            header: Header::new(Muid::new(from).unwrap()),
             data: DiscoveryData {
                 body: body(),
                 output_path_id: Some(U7::new(path).unwrap()),

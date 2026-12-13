@@ -393,8 +393,9 @@ impl<R: FnMut() -> u32> Device<R> {
     ) {
         match message {
             message::Message::Management(management::Message::Discovery(
-                management::Discovery { source, data, .. },
+                management::Discovery { header, data },
             )) => {
+                let source = &header.source;
                 if *source == self.muid {
                     // Appendix A.1.1: our own Discovery, looped back by a Thru or a
                     // merge, is the message we sent; anything else under our MUID is
@@ -405,8 +406,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 } else {
                     out.extend([Action::Send(message::Message::Management(
                         management::Message::DiscoveryReply(management::DiscoveryReply {
-                            device_id: DeviceId::FunctionBlock,
-                            source: self.muid,
+                            header: self.header(),
                             destination: *source,
                             data: ReplyData::answering(data, self.own),
                         }),
@@ -415,12 +415,12 @@ impl<R: FnMut() -> u32> Device<R> {
             }
             message::Message::Management(management::Message::DiscoveryReply(
                 management::DiscoveryReply {
-                    source,
+                    header,
                     destination,
                     data,
-                    ..
                 },
             )) => {
+                let source = &header.source;
                 if *source == self.muid {
                     // A Reply from our MUID to our MUID answers our Discovery from a
                     // device that drew our MUID (we never answer ourselves); one to
@@ -519,19 +519,18 @@ impl<R: FnMut() -> u32> Device<R> {
             }
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
-                    source,
+                    header,
                     destination,
-                    ..
                 },
             )) => {
+                let source = &header.source;
                 if *destination == self.muid {
                     out.extend([match self.process_refusal(message) {
                         Some(refusal) => refusal,
                         None => Action::Send(message::Message::ProcessInquiry(
                             process_inquiry::Message::CapabilitiesReply(
                                 process_inquiry::CapabilitiesReply {
-                                    source: self.muid,
-                                    ci_version: CI_VERSION,
+                                    header: self.header(),
                                     destination: *source,
                                     features: ProcessFeatures::MIDI_MESSAGE_REPORT,
                                 },
@@ -542,13 +541,13 @@ impl<R: FnMut() -> u32> Device<R> {
             }
             message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry {
-                    source,
+                    header,
                     destination,
                     control,
                     scope,
-                    ..
                 },
             )) => {
+                let source = &header.source;
                 if *destination == self.muid {
                     out.extend([self.process_refusal(message).unwrap_or(Action::Event(
                         action::Event::ReportAsked {
@@ -727,8 +726,7 @@ impl<R: FnMut() -> u32> Device<R> {
         };
         out.extend([Action::Send(message::Message::Management(
             management::Message::Discovery(management::Discovery {
-                device_id: DeviceId::FunctionBlock,
-                source: self.muid,
+                header: self.header(),
                 data: self.sent_discovery(),
             }),
         ))]);

@@ -80,8 +80,8 @@ fn reply(address: DeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> De
 fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-            source: Muid::new(PEER).unwrap(),
-            format: ci_profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             profile: p,
         }),
     ))
@@ -90,8 +90,8 @@ fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
 fn disabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
-            source: Muid::new(PEER).unwrap(),
-            format: ci_profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             profile: p,
         }),
     ))
@@ -229,10 +229,11 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     let uncounted = table_with(
         &[Decoded::Message(ci_message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-                source: Muid::new(PEER).unwrap(),
-                format: ci_profile::Format::Version1 {
-                    address: channel(8),
+                header: tutti_midi_ci::header::Header {
+                    ci_version: tutti_ump::function_block::CiVersion::new(1).unwrap(),
+                    ..header_from(PEER, channel(8))
                 },
+                channels: None,
                 profile: mpe::Zone::PROFILE,
             }),
         ))],
@@ -286,8 +287,8 @@ fn device(offer: &ci_profile_responder::Offer) -> (Device<impl FnMut() -> u32>, 
 fn set_on(own: Muid, address: DeviceId, channels: u16, profile: ProfileId) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
-            source: Muid::new(PEER).unwrap(),
-            format: ci_profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             destination: own,
             profile,
         }),
@@ -304,26 +305,30 @@ fn reports(
             ci_message::Message::ProfileConfiguration(
                 profile_configuration::Message::EnabledReport(
                     profile_configuration::EnabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
             ) => Some((
                 ci_profile::State::Enabled,
-                format.address(),
+                header.device_id,
                 *profile,
-                format.channels()?,
+                (*channels)?,
             )),
             ci_message::Message::ProfileConfiguration(
                 profile_configuration::Message::DisabledReport(
                     profile_configuration::DisabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
             ) => Some((
                 ci_profile::State::Disabled,
-                format.address(),
+                header.device_id,
                 *profile,
-                format.channels()?,
+                (*channels)?,
             )),
             _ => None,
         })

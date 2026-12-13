@@ -491,10 +491,10 @@ impl Initiator {
         out.extend([self.send(address, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {
-                    source: header.source,
-                    format: profile::Format::current(target),
+                    header,
                     destination,
                     profile,
+                    channels: Some(target.channels()),
                 },
             ))
         })]);
@@ -608,14 +608,15 @@ impl Initiator {
         &mut self,
         profile: ProfileId,
         state: profile::State,
-        format: profile::Format,
+        header: Header,
+        channels: Option<profile::Channels>,
         out: &mut impl Extend<Action<Event>>,
     ) {
-        let address = format.address();
+        let address = header.device_id;
         let entry = Entry {
             state,
             // A Version 1 sender has no count to report.
-            channels: format.channels(),
+            channels,
             max: self.table.get(address, profile).and_then(|e| e.max),
         };
         if self.table.set(address, profile, entry) {
@@ -637,10 +638,7 @@ impl Initiator {
             let pending = self.pending.remove(at);
             out.extend([Action::Event(Event::Resolved {
                 request: pending.request,
-                result: Ok(Outcome::Reported {
-                    state,
-                    channels: format.channels(),
-                }),
+                result: Ok(Outcome::Reported { state, channels }),
             })]);
         }
     }
@@ -754,17 +752,25 @@ impl Initiator {
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::EnabledReport(
                     profile_configuration::EnabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
-            ) if from_peer => self.on_state(*profile, profile::State::Enabled, *format, out),
+            ) if from_peer => {
+                self.on_state(*profile, profile::State::Enabled, *header, *channels, out);
+            }
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::DisabledReport(
                     profile_configuration::DisabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
-            ) if from_peer => self.on_state(*profile, profile::State::Disabled, *format, out),
+            ) if from_peer => {
+                self.on_state(*profile, profile::State::Disabled, *header, *channels, out);
+            }
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::AddedReport(profile_configuration::AddedReport {
                     profile,

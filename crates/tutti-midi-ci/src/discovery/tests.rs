@@ -1,12 +1,13 @@
 use super::super::testing::{DST, SRC, decoded};
 use super::super::*;
 use super::*;
-use crate::header::DeviceId;
+use crate::header::Header;
 use crate::management;
 use tutti_midi_testing::payload;
 use tutti_midi1::identity::SoftwareRevision;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
+use tutti_ump::function_block::CiVersion;
 
 fn is_malformed(body: &[u8], is_reply: bool) -> bool {
     if is_reply {
@@ -49,8 +50,7 @@ fn sample_reply() -> ReplyData {
 #[test]
 fn discovery_round_trips() {
     let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
-        device_id: DeviceId::FunctionBlock,
-        source: Muid::new(SRC).unwrap(),
+        header: Header::new(Muid::new(SRC).unwrap()),
         data: sample_discovery(),
     }));
     let bytes = msg.encode();
@@ -65,8 +65,7 @@ fn discovery_round_trips() {
 #[test]
 fn discovery_carries_the_special_manufacturer_id_7c() {
     let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
-        device_id: DeviceId::FunctionBlock,
-        source: Muid::new(SRC).unwrap(),
+        header: Header::new(Muid::new(SRC).unwrap()),
         data: DiscoveryData {
             body: DeviceBody {
                 identity: DeviceIdentity {
@@ -178,8 +177,7 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
 fn a_version_1_discovery_reply_message_is_read() {
     let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
         },
@@ -218,8 +216,7 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     assert!(!is_malformed(&body[..17], false));
     let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
         },
@@ -240,8 +237,7 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 fn a_discovery_reply_round_trips() {
     let msg = message::Message::Management(management::Message::DiscoveryReply(
         management::DiscoveryReply {
-            device_id: DeviceId::FunctionBlock,
-            source: Muid::new(SRC).unwrap(),
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
         },
@@ -392,7 +388,7 @@ fn a_max_sysex_size_is_four_seven_bit_bytes_least_significant_first() {
 // a body that ends after the receive buffer size, and no other version does.
 /// Spec: m2-101/5.4#8, m2-101/5.4#9
 #[test]
-fn a_written_discovery_names_the_version_its_body_has() {
+fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_version_has() {
     let version_1 = DiscoveryData {
         output_path_id: None,
         ..sample_discovery()
@@ -400,8 +396,10 @@ fn a_written_discovery_names_the_version_its_body_has() {
     for (data, version, len) in [(sample_discovery(), 2, 17), (version_1, 1, 16)] {
         let bytes =
             message::Message::Management(management::Message::Discovery(management::Discovery {
-                device_id: DeviceId::FunctionBlock,
-                source: Muid::new(SRC).unwrap(),
+                header: Header {
+                    ci_version: CiVersion::new(version).unwrap(),
+                    ..Header::new(Muid::new(SRC).unwrap())
+                },
                 data,
             }))
             .encode();
@@ -414,8 +412,10 @@ fn a_written_discovery_names_the_version_its_body_has() {
     for (data, version, len) in [(sample_reply(), 2, 18), (version_1, 1, 16)] {
         let bytes = message::Message::Management(management::Message::DiscoveryReply(
             management::DiscoveryReply {
-                device_id: DeviceId::FunctionBlock,
-                source: Muid::new(SRC).unwrap(),
+                header: Header {
+                    ci_version: CiVersion::new(version).unwrap(),
+                    ..Header::new(Muid::new(SRC).unwrap())
+                },
                 destination: Muid::new(DST).unwrap(),
                 data,
             },

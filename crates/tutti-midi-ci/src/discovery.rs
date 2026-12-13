@@ -10,10 +10,8 @@ use tutti_midi1::U7;
 use tutti_midi1::U28;
 use tutti_midi1::identity::DeviceIdentity;
 use tutti_ump::function_block;
-use tutti_ump::function_block::CiVersion;
 use tutti_units::Unit;
 
-use super::CI_VERSION;
 use super::read::NO_FUNCTION_BLOCK_WIRE;
 
 /// Sub-ID#2: Discovery message (M2-101 §5.5).
@@ -79,16 +77,6 @@ impl MaxSysexSize {
     pub(crate) const fn to_le7(self) -> [u8; 4] {
         // The size is at most 28 bits, so it is a U28.
         U28::masked(self.get()).to_le7()
-    }
-}
-
-/// The Message Format Version of a Discovery or Reply body with (`true`) or without
-/// the fields Version 2 adds (§5.3, Tables 6 and 8).
-fn version_of(has_version_2_fields: bool) -> CiVersion {
-    if has_version_2_fields {
-        CI_VERSION
-    } else {
-        CiVersion::new(1).unwrap()
     }
 }
 
@@ -168,11 +156,6 @@ impl DiscoveryData {
         }
     }
 
-    /// The Message Format Version the body has: 1 ends before the Output Path ID.
-    pub(crate) fn ci_version(&self) -> CiVersion {
-        version_of(self.output_path_id.is_some())
-    }
-
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
         self.body.encode(out);
         if let Some(path) = self.output_path_id {
@@ -250,11 +233,6 @@ impl ReplyData {
     #[must_use]
     pub fn function_block(&self) -> Option<function_block::Id> {
         self.version_2.and_then(|v2| v2.function_block)
-    }
-
-    /// The Message Format Version the body has: 1 ends before the Version 2 fields.
-    pub(crate) fn ci_version(&self) -> CiVersion {
-        version_of(self.version_2.is_some())
     }
 
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {

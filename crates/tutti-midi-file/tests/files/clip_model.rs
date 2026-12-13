@@ -10,7 +10,7 @@ use tutti_ump::sysex7;
 
 use tutti_midi_ci::{
     ProfileId, SetProfileOnError,
-    profile::{self as ci_profile, OnRequest},
+    profile::{self as ci_profile, SetProfileOn},
 };
 use tutti_midi_file::clip::{Clip, ConfigurationHeader, RefusalError};
 use tutti_midi_file::smf::{Division, Event, Smf};

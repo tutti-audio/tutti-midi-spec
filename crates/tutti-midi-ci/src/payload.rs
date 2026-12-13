@@ -7,7 +7,7 @@ use tutti_ump::MidiGroup;
 
 /// The payload of one CI message: the bytes between `F0` and `F7`, starting at `7E`, each below
 /// 128. [`message::Message::encode`](crate::message::Message::encode) and
-/// [`OnRequest::encode`](crate::profile::OnRequest::encode) make one, from fields that are
+/// [`SetProfileOn::encode`](crate::profile::SetProfileOn::encode) make one, from fields that are
 /// seven-bit by type, so it is never short and never refused.
 ///
 /// [`payload`](Self::payload) is the `tutti_ump` type the codec's other edge takes

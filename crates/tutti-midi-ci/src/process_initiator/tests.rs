@@ -1,5 +1,6 @@
 use crate::Action;
 use crate::header::DeviceId;
+use crate::header::Header;
 use crate::process_inquiry;
 use crate::property_exchange::Party;
 use std::time::Duration;
@@ -26,8 +27,7 @@ fn start() -> (ProcessInitiator, Vec<Action<ProcessEvent>>, Instant) {
 fn features_reply(features: ProcessFeatures) -> Decoded {
     Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::CapabilitiesReply(process_inquiry::CapabilitiesReply {
-            source: Muid::new(PEER).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header::new(Muid::new(PEER).unwrap()),
             destination: Muid::new(OURS).unwrap(),
             features,
         }),
@@ -37,8 +37,10 @@ fn features_reply(features: ProcessFeatures) -> Decoded {
 fn begin(scope: ReportScope) -> Decoded {
     Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
-            source: Muid::new(PEER).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header {
+                device_id: scope.address(),
+                ..Header::new(Muid::new(PEER).unwrap())
+            },
             destination: Muid::new(OURS).unwrap(),
             scope,
         }),
@@ -494,16 +496,20 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
     let scope = everything(DeviceId::FunctionBlock);
     let from_other = Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
-            source: Muid::new(OTHER).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header {
+                device_id: scope.address(),
+                ..Header::new(Muid::new(OTHER).unwrap())
+            },
             destination: Muid::new(OURS).unwrap(),
             scope,
         }),
     ));
     let to_other = Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::MessageReportReply(process_inquiry::MessageReportReply {
-            source: Muid::new(PEER).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header {
+                device_id: scope.address(),
+                ..Header::new(Muid::new(PEER).unwrap())
+            },
             destination: Muid::new(OTHER).unwrap(),
             scope,
         }),

@@ -15,7 +15,7 @@
 //! receiver (Bank Select, Program Change, volume, System Exclusive), each
 //! behind its own DCS. It holds at most one Set Tempo and one Set Time
 //! Signature (sections 6.1 to 6.1.2), both at delta 0. A leading Set Profile On
-//! is a [`OnRequest`](tutti_midi_ci::profile::OnRequest) (section
+//! is a [`SetProfileOn`](tutti_midi_ci::profile::SetProfileOn) (section
 //! 6.2), and one that does not read is
 //! refused. The DCS before Start of Clip is the header's last gap, and with the
 //! others sets the total time allocated to the Clip Configuration Header

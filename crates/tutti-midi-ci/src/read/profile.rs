@@ -75,14 +75,18 @@ pub(crate) fn profile_with_count_body(mut body: &[u8]) -> Option<(ProfileId, pro
         .ok()
 }
 
-/// A Profile Id and the format its message has under `header`, or `None` when
-/// malformed or when a Group or Function Block address carries a count other
+/// A Profile Id and its Number of Channels as `header`'s version has it, or `None`
+/// when malformed or when a Group or Function Block address carries a count other
 /// than 0 (§7.8, §7.10, §7.11 notes). The body is checked whatever the version
 /// is; a Version 1 message keeps no count.
-pub(crate) fn format_body(header: Header, body: &[u8]) -> Option<(profile::Format, ProfileId)> {
+pub(crate) fn counted_body(
+    header: Header,
+    body: &[u8],
+) -> Option<(Option<profile::Channels>, ProfileId)> {
     let (profile, channels) = profile_with_count_body(body)?;
+    let target = profile::Target::from_wire(header.device_id, channels).ok()?;
     Some((
-        profile::Format::from_wire(header.ci_version, header.device_id, channels).ok()?,
+        profile::has_channels(header.ci_version).then(|| target.channels()),
         profile,
     ))
 }

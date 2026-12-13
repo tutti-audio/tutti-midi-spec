@@ -3,32 +3,26 @@
 
 use crate::{
     AckStatus, DiscoveryData, EndpointInfo, EndpointStatus, Muid, NakStatus, ReplyData,
-    StatusMessage,
-    header::{DeviceId, Header},
+    StatusMessage, header::Header,
 };
 
 /// Discovery, the opening handshake advertising identity and capabilities
-/// (M2-101 §5.5). Always to the Broadcast MUID. Its Message Format Version is
-/// the one its `data` has ([`DiscoveryData::output_path_id`]).
+/// (M2-101 §5.5). Always to the Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Discovery {
-    /// The Device ID.
-    pub device_id: DeviceId,
-    /// MUID of the sender.
-    pub source: Muid,
+    /// Addressing preamble: its Device ID is the Function Block's, and its Message
+    /// Format Version says whether the body has the Output Path ID.
+    pub header: Header,
     /// Advertised identity and capabilities, and the initiator's Output Path ID.
     pub data: DiscoveryData,
 }
 
 /// Reply to Discovery (M2-101 §5.6): the same device body, to the initiator.
-/// Its Message Format Version is the one its `data` has
-/// ([`ReplyData::version_2`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DiscoveryReply {
-    /// The Device ID.
-    pub device_id: DeviceId,
-    /// MUID of the sender.
-    pub source: Muid,
+    /// Addressing preamble: its Message Format Version says whether the body has
+    /// the Version 2 fields.
+    pub header: Header,
     /// The initiator, whose MUID the Discovery came from.
     pub destination: Muid,
     /// Advertised identity and capabilities, the echoed Output Path ID and
@@ -96,12 +90,9 @@ pub struct Nak {
 #[non_exhaustive]
 pub enum Message {
     /// Discovery, the opening handshake advertising identity and capabilities
-    /// (M2-101 §5.5). Always to the Broadcast MUID. Its Message Format Version is
-    /// the one its `data` has ([`DiscoveryData::output_path_id`]).
+    /// (M2-101 §5.5). Always to the Broadcast MUID.
     Discovery(Discovery),
     /// Reply to Discovery (M2-101 §5.6): the same device body, to the initiator.
-    /// Its Message Format Version is the one its `data` has
-    /// ([`ReplyData::version_2`]).
     DiscoveryReply(DiscoveryReply),
     /// Invalidate MUID: tells a device its MUID collided and it must pick a new
     /// one (M2-101 §5.9). Always to the Broadcast MUID. Carries the target MUID.

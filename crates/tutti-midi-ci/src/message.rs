@@ -15,7 +15,7 @@ use crate::{
     header::{DeviceId, Header},
     profile::SpecificData,
 };
-use crate::{management, process_inquiry, profile_configuration, property_exchange};
+use crate::{management, process_inquiry, profile, profile_configuration, property_exchange};
 use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::sysex7;
 
@@ -46,75 +46,35 @@ impl Message {
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
-            Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
-                profile_configuration::SetProfileOn { source, format, .. },
-            ))
-            | Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
-                profile_configuration::EnabledReport { source, format, .. },
-            ))
-            | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
-                profile_configuration::DisabledReport { source, format, .. },
-            )) => Header {
-                device_id: format.address(),
-                ci_version: format.ci_version(),
-                source: *source,
-            },
-            Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
-                process_inquiry::CapabilitiesInquiry {
-                    source, ci_version, ..
-                },
-            ))
-            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
-                process_inquiry::CapabilitiesReply {
-                    source, ci_version, ..
-                },
-            )) => Header {
-                device_id: DeviceId::FunctionBlock,
-                ci_version: *ci_version,
-                source: *source,
-            },
             Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry {
-                    source,
-                    ci_version,
-                    scope,
-                    ..
-                },
+                process_inquiry::MessageReportInquiry { header, .. },
             ))
             | Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply {
-                    source,
-                    ci_version,
-                    scope,
-                    ..
-                },
-            )) => Header {
-                device_id: scope.address(),
-                ci_version: *ci_version,
-                source: *source,
-            },
-            Message::Management(management::Message::Discovery(management::Discovery {
-                device_id,
-                source,
-                data,
-            })) => Header {
-                device_id: *device_id,
-                ci_version: data.ci_version(),
-                source: *source,
-            },
-            Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply {
-                    device_id,
-                    source,
-                    data,
-                    ..
-                },
-            )) => Header {
-                device_id: *device_id,
-                ci_version: data.ci_version(),
-                source: *source,
-            },
-            Message::Management(management::Message::InvalidateMuid(
+                process_inquiry::MessageReportReply { header, .. },
+            ))
+            | Message::Management(management::Message::Discovery(management::Discovery {
+                header,
+                ..
+            }))
+            | Message::Management(management::Message::DiscoveryReply(
+                management::DiscoveryReply { header, .. },
+            ))
+            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
+                process_inquiry::CapabilitiesInquiry { header, .. },
+            ))
+            | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
+                process_inquiry::CapabilitiesReply { header, .. },
+            ))
+            | Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
+                profile_configuration::SetProfileOn { header, .. },
+            ))
+            | Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
+                profile_configuration::EnabledReport { header, .. },
+            ))
+            | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
+                profile_configuration::DisabledReport { header, .. },
+            ))
+            | Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { header, .. },
             ))
             | Message::Management(management::Message::EndpointInquiry(
@@ -376,9 +336,18 @@ impl Message {
             )) => profiles.encode_body(out),
             Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {
-                    profile, format, ..
+                    header,
+                    profile,
+                    channels,
+                    ..
                 },
-            )) => format.encode_body(*profile, out),
+            )) => profile::encode_counted_body(
+                header.device_id,
+                header.ci_version,
+                *profile,
+                *channels,
+                out,
+            ),
             // Two reserved bytes (Table 25).
             Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { profile, .. },
@@ -388,14 +357,24 @@ impl Message {
             }
             Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
                 profile_configuration::EnabledReport {
-                    profile, format, ..
+                    header,
+                    profile,
+                    channels,
                 },
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
                 profile_configuration::DisabledReport {
-                    profile, format, ..
+                    header,
+                    profile,
+                    channels,
                 },
-            )) => format.encode_body(*profile, out),
+            )) => profile::encode_counted_body(
+                header.device_id,
+                header.ci_version,
+                *profile,
+                *channels,
+                out,
+            ),
             Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
                 profile_configuration::AddedReport { profile, .. },
             ))
@@ -517,8 +496,7 @@ impl Message {
         let message = match (sub_id2, unicast) {
             (SUB_ID2_DISCOVERY, None) => DiscoveryData::decode_body(body).map(|data| {
                 Message::Management(management::Message::Discovery(management::Discovery {
-                    device_id: header.device_id,
-                    source: header.source,
+                    header,
                     data,
                 }))
             }),
@@ -531,8 +509,7 @@ impl Message {
                 ReplyData::decode_body(body).map(|data| {
                     Message::Management(management::Message::DiscoveryReply(
                         management::DiscoveryReply {
-                            device_id: header.device_id,
-                            source: header.source,
+                            header,
                             destination,
                             data,
                         },
@@ -574,8 +551,7 @@ impl Message {
             (SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, Some(destination)) => Some(
                 Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                     process_inquiry::CapabilitiesInquiry {
-                        source: header.source,
-                        ci_version: header.ci_version,
+                        header,
                         destination,
                     },
                 )),
@@ -584,8 +560,7 @@ impl Message {
                 .map(|features| {
                     Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                         process_inquiry::CapabilitiesReply {
-                            source: header.source,
-                            ci_version: header.ci_version,
+                            header,
                             destination,
                             features,
                         },
@@ -595,8 +570,7 @@ impl Message {
                 read::report_inquiry_body(header.device_id, body).map(|(control, scope)| {
                     Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                         process_inquiry::MessageReportInquiry {
-                            source: header.source,
-                            ci_version: header.ci_version,
+                            header,
                             destination,
                             control,
                             scope,
@@ -608,8 +582,7 @@ impl Message {
                 read::report_reply_body(header.device_id, body).map(|scope| {
                     Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                         process_inquiry::MessageReportReply {
-                            source: header.source,
-                            ci_version: header.ci_version,
+                            header,
                             destination,
                             scope,
                         },
@@ -640,13 +613,13 @@ impl Message {
                 })
             }
             (SUB_ID2_SET_PROFILE_ON, Some(destination)) => {
-                read::format_body(header, body).map(|(format, profile)| {
+                read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn {
-                            source: header.source,
-                            format,
+                            header,
                             destination,
                             profile,
+                            channels,
                         },
                     ))
                 })
@@ -663,23 +636,23 @@ impl Message {
                 })
             }
             (SUB_ID2_PROFILE_ENABLED, None) => {
-                read::format_body(header, body).map(|(format, profile)| {
+                read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
                         profile_configuration::EnabledReport {
-                            source: header.source,
-                            format,
+                            header,
                             profile,
+                            channels,
                         },
                     ))
                 })
             }
             (SUB_ID2_PROFILE_DISABLED, None) => {
-                read::format_body(header, body).map(|(format, profile)| {
+                read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
                         profile_configuration::DisabledReport {
-                            source: header.source,
-                            format,
+                            header,
                             profile,
+                            channels,
                         },
                     ))
                 })

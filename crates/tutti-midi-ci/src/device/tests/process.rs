@@ -15,8 +15,7 @@ fn report_inquiry(scope: ReportScope, control: DataControl, destination: u32) ->
     on(scope.address(), PEER, destination, |header, destination| {
         message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
             process_inquiry::MessageReportInquiry {
-                source: header.source,
-                ci_version: header.ci_version,
+                header,
                 destination,
                 control,
                 scope,
@@ -37,8 +36,7 @@ fn a_device_declaring_process_inquiry_reports_midi_message_report_supported() {
         |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
+                    header,
                     destination,
                 },
             ))
@@ -119,8 +117,7 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
         |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry {
-                    source: header.source,
-                    ci_version: header.ci_version,
+                    header,
                     destination,
                 },
             ))
@@ -158,8 +155,7 @@ fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
         |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply {
-                    source: header.source,
-                    ci_version: header.ci_version,
+                    header,
                     destination,
                     features: ProcessFeatures::MIDI_MESSAGE_REPORT,
                 },

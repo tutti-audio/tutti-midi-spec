@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tutti_ump::flex;
 
-use tutti_midi_ci::profile::OnRequest;
+use tutti_midi_ci::profile::SetProfileOn;
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;
 
@@ -89,18 +89,18 @@ impl ConfigurationHeader {
     /// there (M2-116 section 6.2: data meant for a Profile is tagged with a
     /// Set Profile On, with that Profile Id, at the beginning of the header).
     /// The message is at tick 0 and carries no Delta Clockstamp when written
-    /// (section 6); it is a [`OnRequest`], whose MUIDs are Broadcast.
+    /// (section 6); it is a [`SetProfileOn`], whose MUIDs are Broadcast.
     ///
     /// ```
-    /// use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, OnRequest}};
+    /// use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, SetProfileOn}};
     /// use tutti_midi_file::clip::ConfigurationHeader;
     ///
-    /// let on = OnRequest { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
+    /// let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
     /// let header = ConfigurationHeader::new().profile_on(on);
     /// assert_eq!(header.profiles(), vec![on]);
     /// ```
     #[must_use]
-    pub fn profile_on(mut self, request: OnRequest) -> Self {
+    pub fn profile_on(mut self, request: SetProfileOn) -> Self {
         let leading = wire::leading_profile_len(self.run.events());
         let payload = request.encode();
         for (offset, packet) in payload.packets(MidiGroup::MIN).enumerate() {
@@ -114,7 +114,7 @@ impl ConfigurationHeader {
     /// whose do not is refused when it is read, and
     /// [`profile_on`](Self::profile_on) writes only whole ones.
     #[must_use]
-    pub fn profiles(&self) -> Vec<OnRequest> {
+    pub fn profiles(&self) -> Vec<SetProfileOn> {
         wire::profiles(self.profile_messages().iter().map(|&(_, ump)| ump))
             .inspect(|request| {
                 // A header holds only Set Profile On messages that read: a

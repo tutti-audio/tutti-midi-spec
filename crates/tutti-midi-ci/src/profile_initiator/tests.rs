@@ -76,8 +76,8 @@ fn reply(address: DeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> De
 fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
     Decoded::Message(message::Message::ProfileConfiguration(
         profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-            source: Muid::new(PEER).unwrap(),
-            format: profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             profile: p,
         }),
     ))
@@ -86,8 +86,8 @@ fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
 fn disabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
     Decoded::Message(message::Message::ProfileConfiguration(
         profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
-            source: Muid::new(PEER).unwrap(),
-            format: profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             profile: p,
         }),
     ))

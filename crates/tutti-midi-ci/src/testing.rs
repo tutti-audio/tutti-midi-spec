@@ -170,17 +170,17 @@ pub fn profile_table(
         &Decoded::Message(if enabled {
             message::Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
                 profile_configuration::EnabledReport {
-                    source: header.source,
-                    format: profile::Format::current(target),
+                    header,
                     profile,
+                    channels: Some(target.channels()),
                 },
             ))
         } else {
             message::Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
                 profile_configuration::DisabledReport {
-                    source: header.source,
-                    format: profile::Format::current(target),
+                    header,
                     profile,
+                    channels: Some(target.channels()),
                 },
             ))
         }),

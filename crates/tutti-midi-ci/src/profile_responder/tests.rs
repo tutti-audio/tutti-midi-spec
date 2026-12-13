@@ -37,8 +37,8 @@ fn inquiry(address: DeviceId) -> message::Message {
 fn set_on(address: DeviceId, channels: u16, profile: ProfileId) -> message::Message {
     message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
         profile_configuration::SetProfileOn {
-            source: Muid::new(PEER).unwrap(),
-            format: profile::Format::current(target_at(address, channels)),
+            header: header_from(PEER, (target_at(address, channels)).address()),
+            channels: Some((target_at(address, channels)).channels()),
             destination: own(),
             profile,
         },
@@ -71,26 +71,30 @@ fn reports(
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::EnabledReport(
                     profile_configuration::EnabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
             ) => Some((
                 profile::State::Enabled,
-                format.address(),
+                header.device_id,
                 *profile,
-                format.channels()?,
+                (*channels)?,
             )),
             message::Message::ProfileConfiguration(
                 profile_configuration::Message::DisabledReport(
                     profile_configuration::DisabledReport {
-                        format, profile, ..
+                        header,
+                        profile,
+                        channels,
                     },
                 ),
             ) => Some((
                 profile::State::Disabled,
-                format.address(),
+                header.device_id,
                 *profile,
-                format.channels()?,
+                (*channels)?,
             )),
             _ => None,
         })
@@ -252,13 +256,13 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
     );
     let [
         message::Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
-            profile_configuration::EnabledReport { source, .. },
+            profile_configuration::EnabledReport { header, .. },
         )),
     ] = sent(&on)[..]
     else {
         panic!("one Report");
     };
-    assert_eq!(*source, own());
+    assert_eq!(header.source, own());
     assert_eq!(sent(&on)[0].destination(), Destination::Broadcast);
     assert_eq!(
         on[1],
@@ -464,8 +468,8 @@ fn a_message_for_another_device_is_not_answered() {
     let mut responder = responder(&offer);
     let to_other = message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
-            source: Muid::new(PEER).unwrap(),
-            format: profile::Format::current(target_at(channel(0), 1)),
+            header: header_from(PEER, (target_at(channel(0), 1)).address()),
+            channels: Some((target_at(channel(0), 1)).channels()),
             destination: Muid::new(OTHER).unwrap(),
             profile: piano(),
         }),

@@ -111,8 +111,8 @@ fn a_report_from_another_source_is_not_this_peers() {
     let (mut i, _, _) = start();
     let other = Decoded::Message(message::Message::ProfileConfiguration(
         profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-            source: Muid::new(OTHER).unwrap(),
-            format: profile::Format::current(target_at(channel(0), 1)),
+            header: header_from(OTHER, (target_at(channel(0), 1)).address()),
+            channels: Some((target_at(channel(0), 1)).channels()),
             profile: profile(1),
         }),
     ));
@@ -152,10 +152,11 @@ fn a_version_1_peers_report_has_no_channel_count() {
             &Decoded::Message(message::Message::ProfileConfiguration(
                 profile_configuration::Message::EnabledReport(
                     profile_configuration::EnabledReport {
-                        source: Muid::new(PEER).unwrap(),
-                        format: profile::Format::Version1 {
-                            address: channel(0),
+                        header: Header {
+                            ci_version: tutti_ump::function_block::CiVersion::new(1).unwrap(),
+                            ..header_from(PEER, channel(0))
                         },
+                        channels: None,
                         profile: profile(1),
                     },
                 ),

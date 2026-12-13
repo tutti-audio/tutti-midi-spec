@@ -13,8 +13,8 @@
 //! message of the wrong kind decodes to an [`Unread`](super::Unread) with
 //! [`WrongDestination`](super::UnreadReason::WrongDestination). A Message Format
 //! Version 1 sender has no Number of Channels field, which §5.3's rule to read
-//! only the fields of the received version asks for: [`Format`] has no
-//! count in its Version 1 arm.
+//! only the fields of the received version asks for: a message of Version 1 has
+//! no count (`channels` is `None`).
 //!
 //! [`ProfileId::from_bytes`] refuses what [`ProfileId::to_bytes`] could not give
 //! back, a one-byte id followed by a non-zero byte (§7.3.1 fills the rest
@@ -584,109 +584,27 @@ impl Target {
     }
 }
 
-/// A Message Format Version that has the Number of Channels field of Set
-/// Profile On, Profile Enabled and Profile Disabled (§7.8, §7.10, §7.11):
-/// `0x02` to `0x1F`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
-#[unit(range(
-    what = "a Message Format Version with a Number of Channels (0x02 to 0x1F)",
-    valid = |raw| raw >= 2 && raw & 0xE0 == 0
-))]
-pub struct CountedVersion(u8);
-
-impl From<CountedVersion> for CiVersion {
-    fn from(version: CountedVersion) -> Self {
-        Self::new(version.get()).unwrap()
-    }
+/// Whether a Message Format Version has the Number of Channels field of Set Profile On,
+/// Profile Enabled and Profile Disabled (§7.8, §7.10, §7.11): `0x02` and later.
+pub(crate) const fn has_channels(ci_version: CiVersion) -> bool {
+    ci_version.get() >= 2
 }
 
-/// What a Set Profile On, Profile Enabled or Profile Disabled message names
-/// and in which Message Format Version, so that the version and the Number of
-/// Channels field cannot disagree (§5.3, §7.8, §7.10, §7.11).
-///
-/// A Version 1 message is the Profile Id alone and names only an address; a
-/// later version also carries the Number of Channels, which a
-/// [`Target`] holds with the address.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Format {
-    /// Message Format Version 1: no Number of Channels field.
-    Version1 {
-        /// The Device ID of the Profile Destination.
-        address: DeviceId,
-    },
-    /// Message Format Version 2 or later: the Number of Channels follows the
-    /// Profile Id.
-    Counted {
-        /// The version the message carries.
-        ci_version: CountedVersion,
-        /// The address and the Channels named there.
-        target: Target,
-    },
-}
-
-impl Format {
-    /// A message at this codec's [`CI_VERSION`] naming `target`.
-    #[must_use]
-    pub const fn current(target: Target) -> Self {
-        Self::Counted {
-            ci_version: const { CountedVersion::new(CI_VERSION.get()).unwrap() },
-            target,
-        }
-    }
-
-    /// The Device ID the message goes to.
-    #[must_use]
-    pub const fn address(self) -> DeviceId {
-        match self {
-            Self::Version1 { address } => address,
-            Self::Counted { target, .. } => target.address(),
-        }
-    }
-
-    /// The Message Format Version byte.
-    #[must_use]
-    pub fn ci_version(self) -> CiVersion {
-        match self {
-            Self::Version1 { .. } => const { CiVersion::new(1).unwrap() },
-            Self::Counted { ci_version, .. } => ci_version.into(),
-        }
-    }
-
-    /// The Number of Channels field, none for Version 1, which has no such field.
-    #[must_use]
-    pub const fn channels(self) -> Option<Channels> {
-        match self {
-            Self::Version1 { .. } => None,
-            Self::Counted { target, .. } => Some(target.channels()),
-        }
-    }
-
-    /// The format a header of `ci_version` at `address` carries, with the
-    /// Number of Channels as the body read it. A Version 1 header has no such
-    /// field: a count its body carries is not read (§5.3).
-    ///
-    /// # Errors
-    ///
-    /// The count, for a Group or Function Block address that carries one other
-    /// than 0.
-    pub(crate) fn from_wire(
-        ci_version: CiVersion,
-        address: DeviceId,
-        channels: Channels,
-    ) -> Result<Self, u16> {
-        let target = Target::from_wire(address, channels)?;
-        Ok(match CountedVersion::new(ci_version.get()) {
-            Some(ci_version) => Self::Counted { ci_version, target },
-            None => Self::Version1 { address },
-        })
-    }
-
-    /// Appends the body: the Profile Id, and the count when the version has one.
-    pub(super) fn encode_body(self, profile: ProfileId, out: &mut impl Extend<u8>) {
-        out.extend(profile.to_bytes());
-        if let Some(channels) = self.channels() {
-            out.extend(U14::from(channels).to_le7());
-        }
+/// Appends the body of a Set Profile On, Profile Enabled or Profile Disabled: the
+/// Profile Id, and the Number of Channels when `ci_version` has the field. A Group or
+/// Function Block address writes 0, the one count it can carry; a Channel without a
+/// count writes 0 too.
+pub(crate) fn encode_counted_body(
+    device_id: DeviceId,
+    ci_version: CiVersion,
+    profile: ProfileId,
+    channels: Option<Channels>,
+    out: &mut impl Extend<u8>,
+) {
+    out.extend(profile.to_bytes());
+    if has_channels(ci_version) {
+        let count = Target::at(device_id, channels.unwrap_or(Channels::BY_ADDRESS)).channels();
+        out.extend(U14::from(count).to_le7());
     }
 }
 
@@ -700,28 +618,28 @@ impl Format {
 /// count.
 ///
 /// ```
-/// use tutti_midi_ci::profile::{Channels, OnRequest, Target};
+/// use tutti_midi_ci::profile::{Channels, SetProfileOn, Target};
 /// use tutti_midi_ci::ProfileId;
 /// use tutti_midi1::MidiChannel;
 ///
-/// let on = OnRequest {
+/// let on = SetProfileOn {
 ///     target: Target::Channel {
 ///         channel: MidiChannel::MIN,
 ///         channels: Channels::new(15).unwrap(),
 ///     },
 ///     profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap(),
 /// };
-/// assert_eq!(OnRequest::try_from(on.encode().payload()), Ok(on));
+/// assert_eq!(SetProfileOn::try_from(on.encode().payload()), Ok(on));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct OnRequest {
+pub struct SetProfileOn {
     /// Where the Profile is enabled, and how many Channels are requested.
     pub target: Target,
     /// The Profile to enable.
     pub profile: ProfileId,
 }
 
-/// Why bytes are not a [`OnRequest`].
+/// Why bytes are not a [`SetProfileOn`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SetProfileOnError {
@@ -745,7 +663,7 @@ pub enum SetProfileOnError {
     ChannelsForBlock(u16),
 }
 
-impl TryFrom<sysex7::Payload<'_>> for OnRequest {
+impl TryFrom<sysex7::Payload<'_>> for SetProfileOn {
     type Error = SetProfileOnError;
 
     /// Reads a CI byte payload. The MUIDs are not read: whatever they are, the
@@ -773,7 +691,7 @@ impl TryFrom<sysex7::Payload<'_>> for OnRequest {
     }
 }
 
-impl OnRequest {
+impl SetProfileOn {
     /// The CI payload, as [`message::Message::encode`](crate::message::Message::encode)
     /// gives one: Message Format Version [`CI_VERSION`], both MUIDs Broadcast.
     #[must_use]
@@ -787,7 +705,13 @@ impl OnRequest {
             Destination::Broadcast,
             &mut out,
         );
-        Format::current(self.target).encode_body(self.profile, &mut out);
+        encode_counted_body(
+            self.target.address(),
+            CI_VERSION,
+            self.profile,
+            Some(self.target.channels()),
+            &mut out,
+        );
         Payload::new(out)
     }
 }

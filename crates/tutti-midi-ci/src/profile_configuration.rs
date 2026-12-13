@@ -36,15 +36,17 @@ pub struct Reply {
 /// so a Group or Function Block address with a count is not writable.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetProfileOn {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// The Message Format Version, the address and the Channels requested
-    /// there: a Version 1 sender has no count field.
-    pub format: profile::Format,
+    /// Addressing preamble: its Device ID is the address, and its Message Format
+    /// Version decides whether the count is on the wire.
+    pub header: Header,
     /// The device asked.
     pub destination: Muid,
     /// The Profile to enable.
     pub profile: ProfileId,
+    /// The Number of Channels Requested: `None` from a Version 1 sender, which has no
+    /// count field. A Group or Function Block address has no count to give, so
+    /// it writes 0.
+    pub channels: Option<profile::Channels>,
 }
 
 /// Set Profile Off (§7.9): disables a Profile at the address in the header.
@@ -62,27 +64,28 @@ pub struct SetProfileOff {
 /// Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EnabledReport {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// The Message Format Version, the address and `Number Channels
-    /// enabled` there: 0 for a Group or Function Block address, and none
-    /// for a Version 1 sender, which has no such field.
-    pub format: profile::Format,
+    /// Addressing preamble: its Device ID is the address, and its Message Format
+    /// Version decides whether the count is on the wire.
+    pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
+    /// The `Number Channels enabled`: `None` from a Version 1 sender, which has no
+    /// such field; 0 for a Group or Function Block address.
+    pub channels: Option<profile::Channels>,
 }
 
 /// Profile Disabled Report (§7.11): a Profile is now disabled. Always sent to the
 /// Broadcast MUID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DisabledReport {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// The Message Format Version, the address and `Number Channels
-    /// disabled` there: as [`EnabledReport`].
-    pub format: profile::Format,
+    /// Addressing preamble: its Device ID is the address, and its Message Format
+    /// Version decides whether the count is on the wire.
+    pub header: Header,
     /// The Profile.
     pub profile: ProfileId,
+    /// The `Number Channels disabled`: `None` from a Version 1 sender, which has no
+    /// such field; 0 for a Group or Function Block address.
+    pub channels: Option<profile::Channels>,
 }
 
 /// Profile Added Report (§7.4): a Profile is newly supported. To the

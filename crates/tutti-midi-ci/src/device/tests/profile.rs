@@ -71,9 +71,12 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn {
-                            source: header.source,
+                            header: Header {
+                                device_id: channel,
+                                ..header
+                            },
                             destination,
-                            format: crate::profile::Format::current(target_at(channel, 1)),
+                            channels: Some(target_at(channel, 1).channels()),
                             profile: piano(),
                         },
                     ),
@@ -137,9 +140,12 @@ fn a_set_on_for_another_muid_is_not_nakked() {
     let set = on(DeviceId::Group, PEER, OTHER, |header, destination| {
         message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
             profile_configuration::SetProfileOn {
-                source: header.source,
+                header: Header {
+                    device_id: DeviceId::Group,
+                    ..header
+                },
                 destination,
-                format: crate::profile::Format::current(crate::profile::Target::Group),
+                channels: Some(crate::profile::Channels::BY_ADDRESS),
                 profile: piano(),
             },
         ))
@@ -169,8 +175,8 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
         ),
         Decoded::Message(message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-                source: Muid::new(PEER).unwrap(),
-                format: crate::profile::Format::current(crate::profile::Target::FunctionBlock),
+                header: header_from(PEER, (crate::profile::Target::FunctionBlock).address()),
+                channels: Some((crate::profile::Target::FunctionBlock).channels()),
                 profile: piano(),
             }),
         )),

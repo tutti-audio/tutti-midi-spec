@@ -1,4 +1,5 @@
 use crate::header::DeviceId;
+use crate::header::Header;
 use crate::{management, process_inquiry};
 use tutti_midi_testing::payload;
 use tutti_midi1::MidiChannel;
@@ -146,8 +147,7 @@ fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
 fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
     let message = message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
         process_inquiry::CapabilitiesInquiry {
-            source: Muid::new(SRC).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
         },
     ));
@@ -167,8 +167,7 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
 fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     let message = message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
         process_inquiry::CapabilitiesReply {
-            source: Muid::new(SRC).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             features: ProcessFeatures::MIDI_MESSAGE_REPORT,
         },
@@ -199,8 +198,10 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
 fn inquiry(control: DataControl, scope: ReportScope) -> message::Message {
     message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
         process_inquiry::MessageReportInquiry {
-            source: Muid::new(SRC).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header {
+                device_id: scope.address(),
+                ..Header::new(Muid::new(SRC).unwrap())
+            },
             destination: Muid::new(DST).unwrap(),
             control,
             scope,
@@ -307,8 +308,10 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
     };
     let message = message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
         process_inquiry::MessageReportReply {
-            source: Muid::new(SRC).unwrap(),
-            ci_version: CI_VERSION,
+            header: Header {
+                device_id: scope.address(),
+                ..Header::new(Muid::new(SRC).unwrap())
+            },
             destination: Muid::new(DST).unwrap(),
             scope,
         },

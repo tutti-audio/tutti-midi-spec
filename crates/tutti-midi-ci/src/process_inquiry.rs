@@ -1,8 +1,6 @@
 //! The Process Inquiry messages (M2-101 Table 4): one struct for each row of its table, and the
 //! [`Message`] that holds them.
 
-use tutti_ump::function_block::CiVersion;
-
 use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
 
 /// Inquiry: Process Inquiry Capabilities (§9.2): asks which Process Inquiry
@@ -10,10 +8,8 @@ use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
 /// ID is `0x7F`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesInquiry {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// CI message version.
-    pub ci_version: CiVersion,
+    /// Addressing preamble: its Device ID is the Function Block's.
+    pub header: Header,
     /// The device asked.
     pub destination: Muid,
 }
@@ -21,10 +17,8 @@ pub struct CapabilitiesInquiry {
 /// Reply to Process Inquiry Capabilities (§9.3), on the Function Block.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapabilitiesReply {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// CI message version.
-    pub ci_version: CiVersion,
+    /// Addressing preamble: its Device ID is the Function Block's.
+    pub header: Header,
     /// The device that asked.
     pub destination: Muid,
     /// The features supported.
@@ -35,10 +29,8 @@ pub struct CapabilitiesReply {
 /// its parameters as MIDI messages. Its Device ID is the scope's address.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportInquiry {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// CI message version.
-    pub ci_version: CiVersion,
+    /// Addressing preamble: its Device ID is `scope`'s address.
+    pub header: Header,
     /// The device asked.
     pub destination: Muid,
     /// How much to report.
@@ -52,10 +44,8 @@ pub struct MessageReportInquiry {
 /// address, which is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportReply {
-    /// MUID of the sender.
-    pub source: Muid,
-    /// CI message version.
-    pub ci_version: CiVersion,
+    /// Addressing preamble: its Device ID is `scope`'s address.
+    pub header: Header,
     /// The device that asked.
     pub destination: Muid,
     /// What the Responder will report.

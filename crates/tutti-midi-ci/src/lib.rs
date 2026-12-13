@@ -91,11 +91,11 @@ pub use process_initiator::{
     ProcessError, ProcessEvent, ProcessInitiator, ReportEvent, ReportRequest,
 };
 pub use profile::{
-    ChannelsDetail, CountedVersion, InquiryTarget, ManufacturerProfile, ProfileId,
-    SUB_ID2_PROFILE_ADDED, SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY,
-    SUB_ID2_PROFILE_DISABLED, SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY,
-    SUB_ID2_PROFILE_REMOVED, SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA,
-    SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, SetProfileOnError, StandardProfile,
+    ChannelsDetail, InquiryTarget, ManufacturerProfile, ProfileId, SUB_ID2_PROFILE_ADDED,
+    SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY, SUB_ID2_PROFILE_DISABLED,
+    SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY, SUB_ID2_PROFILE_REMOVED,
+    SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA, SUB_ID2_SET_PROFILE_OFF,
+    SUB_ID2_SET_PROFILE_ON, SetProfileOnError, StandardProfile,
 };
 pub use profile_responder::OfferError;
 pub use profile_rule::AdmitAll;

@@ -108,6 +108,6 @@ pub(crate) use discovery::{
 };
 pub(crate) use process::{features_body, report_inquiry_body, report_reply_body};
 pub(crate) use profile::{
-    details_inquiry_body, details_reply_body, format_body, profile_body, profile_reply_body,
+    counted_body, details_inquiry_body, details_reply_body, profile_body, profile_reply_body,
     profile_with_count_body, specific_data_body,
 };

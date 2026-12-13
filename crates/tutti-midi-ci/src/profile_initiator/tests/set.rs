@@ -21,11 +21,10 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
     let [
         Action::Send(message::Message::ProfileConfiguration(
             profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
-                source,
+                header,
                 destination,
-                format: sent,
+                channels: sent,
                 profile: p,
-                ..
             }),
         )),
     ] = &actions[..]
@@ -33,14 +32,17 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
         panic!("a Set On, got {actions:?}");
     };
     assert_eq!(
-        (*source, *destination, *p),
+        (header.source, *destination, *p),
         (
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             profile(1)
         )
     );
-    assert_eq!(*sent, profile::Format::current(target));
+    assert_eq!(
+        (header.device_id, *sent),
+        (target.address(), Some(target.channels()))
+    );
 }
 
 /// Spec: m2-101/7.8#1
@@ -58,7 +60,8 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
         let [
             Action::Send(message::Message::ProfileConfiguration(
                 profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
-                    format: sent,
+                    header,
+                    channels,
                     ..
                 }),
             )),
@@ -66,11 +69,8 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
         else {
             panic!("a Set On");
         };
-        assert_eq!(sent.address(), address);
-        assert!(
-            sent.channels()
-                .is_some_and(profile::Channels::is_by_address)
-        );
+        assert_eq!(header.device_id, address);
+        assert!(channels.is_some_and(profile::Channels::is_by_address));
     }
 }
 
@@ -232,8 +232,8 @@ fn a_report_from_another_muid_does_not_resolve_a_request() {
         .unwrap();
     let other = Decoded::Message(message::Message::ProfileConfiguration(
         profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
-            source: Muid::new(OTHER).unwrap(),
-            format: profile::Format::current(target_at(channel(0), 1)),
+            header: header_from(OTHER, (target_at(channel(0), 1)).address()),
+            channels: Some((target_at(channel(0), 1)).channels()),
             profile: profile(1),
         }),
     ));

@@ -51,9 +51,12 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     let set = on(channel, PEER, OURS, |header, destination| {
         message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
             profile_configuration::SetProfileOn {
-                source: header.source,
+                header: Header {
+                    device_id: channel,
+                    ..header
+                },
                 destination,
-                format: profile::Format::current(target_at(channel, 1)),
+                channels: Some(target_at(channel, 1).channels()),
                 profile: piano(),
             },
         ))
