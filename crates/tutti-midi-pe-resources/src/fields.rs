@@ -13,7 +13,6 @@ use tutti_midi_derive::{CheckedText, TextEnum};
 
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;
-use crate::resource::state::UnixSeconds;
 use tutti_midi_ci::{PeJson, PeJsonError, PeObject};
 use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
 
@@ -415,9 +414,6 @@ pub enum InvalidValueError {
     /// A number that is no step count.
     #[error(transparent)]
     StepCount(#[from] OutOfRange<StepCount>),
-    /// A number that is no time in Unix seconds.
-    #[error(transparent)]
-    UnixSeconds(#[from] OutOfRange<UnixSeconds>),
     /// An integer outside the unsigned width of the value it is read as.
     #[error("{value} does not fit an unsigned {bits}-bit value")]
     Width {

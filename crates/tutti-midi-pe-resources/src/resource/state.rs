@@ -17,7 +17,7 @@ use tutti_units::Unit;
 use crate::client::{CallError, CallId, ResourceInitiator};
 use crate::data::{OpaqueBody, PeBinary, PeData};
 use crate::fields::{
-    Fields, PeDataError, PeDataValueError, PeExtensions, PeText, Place, integer, narrowed,
+    Fields, InvalidValueError, PeDataError, PeDataValueError, PeExtensions, PeText, Place, integer,
     required_text, text,
 };
 use crate::kind::{PeResource, StandardResource};
@@ -33,10 +33,7 @@ use tutti_midi_ci::{PeJson, PeObject};
 /// largest value is the largest JSON integer the crate reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(
-    what = "a time in Unix seconds (below 2^63)",
-    valid = |raw| raw <= 0x7FFF_FFFF_FFFF_FFFF
-))]
+#[unit(range(bits = 63))]
 pub struct UnixSeconds(u64);
 
 /// The size of a state in bytes, the `size` of a StateList entry (M2-111 §2.3).
@@ -429,10 +426,18 @@ impl StateStamp {
                         PeDataValueError::WrongType("an integer"),
                     ));
                 };
-                Some(
-                    narrowed::<u64, UnixSeconds>(*n)
-                        .map_err(|e| PeDataError::new(place, PeDataValueError::NotValid(e)))?,
-                )
+                // A non-negative i64 is below 2^63, the range of UnixSeconds.
+                let raw = u64::try_from(*n).map_err(|source| {
+                    PeDataError::new(
+                        place,
+                        PeDataValueError::NotValid(InvalidValueError::Width {
+                            value: *n,
+                            bits: 63,
+                            source,
+                        }),
+                    )
+                })?;
+                Some(UnixSeconds::masked(raw))
             }
             None => None,
         };
