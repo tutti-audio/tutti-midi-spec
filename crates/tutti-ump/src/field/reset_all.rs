@@ -29,8 +29,8 @@ pub enum ControllerReset {
 /// controllers (CC 91 to 95), the sound controllers (CC 70 to 79), the other channel mode
 /// messages (CC 120 to 127) and the values of the registered and non-registered parameters
 /// ([`controller`](Self::controller) answers per controller). The MIDI 2.0 per-note controllers
-/// (registered, assignable and Per-Note Pitch Bend) are not reset either
-/// ([`KEEPS_PER_NOTE_CONTROLLERS`](Self::KEEPS_PER_NOTE_CONTROLLERS)).
+/// (Registered Per-Note Controllers, Assignable Per-Note Controllers and Per-Note Pitch Bend) are
+/// not reset either (M2-104 Appendix B.2).
 ///
 /// ```
 /// use tutti_ump::{ControlValue, ControllerNumber, ControllerReset, ResetAllControllers};
@@ -98,11 +98,6 @@ impl ResetAllControllers {
     /// The selected Non-Registered Parameter Number after the reset: the null function (RP-015
     /// sets CC 98 and 99 to 127). The value of a non-registered parameter is kept.
     pub const SELECTED_NRPN: Nrpn = Nrpn::NULL;
-
-    /// Whether the MIDI 2.0 per-note controllers keep their values: they do (M2-104 Appendix
-    /// B.2: Registered Per-Note Controllers, Assignable Per-Note Controllers and Per-Note Pitch
-    /// Bend are NOT reset).
-    pub const KEEPS_PER_NOTE_CONTROLLERS: bool = true;
 
     /// What the reset does to `controller`.
     #[must_use]
@@ -175,7 +170,7 @@ mod tests {
     }
 
     /// Spec: RP-015 Details: channel pressure to 0, polyphonic pressure of all notes to 0, pitch
-    /// bender to center (64/0), RPN and NRPN to null (127), M2-104 B.2 per-note controllers kept.
+    /// bender to center (64/0), RPN and NRPN to null (127).
     #[test]
     fn pressure_bend_and_the_parameter_selection_are_reset() {
         assert_eq!(ResetAllControllers::CHANNEL_PRESSURE.get(), 0);
@@ -183,7 +178,6 @@ mod tests {
         assert_eq!(ResetAllControllers::PITCH_BEND.get(), 0x8000_0000);
         assert!(ResetAllControllers::SELECTED_RPN.is_null());
         assert!(ResetAllControllers::SELECTED_NRPN.is_null());
-        assert!(ResetAllControllers::KEEPS_PER_NOTE_CONTROLLERS);
     }
 
     /// Spec: RP-015 Details: a controller no line names is the device's ("set to 0, or the

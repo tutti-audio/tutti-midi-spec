@@ -121,7 +121,7 @@ pub enum ModeResponse {
 
 /// How the Drawbar Organ (M2-121 §5.1.4.2) and the Default Drum Note Map (M2-125 §5.3.2) take
 /// Reset All Controllers (CC#121), which differs from RP-015's
-/// ([`ResetAllControllers`](tutti_ump::ResetAllControllers)) in two ways: a receiver resets only
+/// ([`ResetAllControllers`]) in two ways: a receiver resets only
 /// on the default value, and it resets every Control Change but the ones the Profile names. The
 /// Channel Pressure (0) and Pitch Bend (centre) it resets to are
 /// [`ResetAllControllers::CHANNEL_PRESSURE`](tutti_ump::ResetAllControllers::CHANNEL_PRESSURE) and
