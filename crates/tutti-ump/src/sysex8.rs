@@ -164,11 +164,11 @@ impl tutti_midi_set::Slot for StreamId {
 
     const SLOTS: [u128; 2] = [u128::MAX; 2];
 
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         self.get()
     }
 
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         Some(StreamId::new(slot))
     }
 }

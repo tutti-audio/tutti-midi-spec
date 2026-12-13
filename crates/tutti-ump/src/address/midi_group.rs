@@ -31,11 +31,11 @@ impl tutti_midi_set::Slot for MidiGroup {
 
     const SLOTS: u16 = u16::MAX;
 
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         self.get()
     }
 
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         MidiGroup::new(slot)
     }
 }

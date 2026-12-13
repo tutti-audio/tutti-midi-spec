@@ -28,10 +28,10 @@ use crate::{Iter, Slot, bits::Ops};
 /// impl Slot for Pad {
 ///     type Bits = u16;
 ///     const SLOTS: u16 = 0x00FF;
-///     fn slot(self) -> u8 {
+///     fn position(self) -> u8 {
 ///         self.0
 ///     }
-///     fn from_slot(slot: u8) -> Option<Self> {
+///     fn from_position(slot: u8) -> Option<Self> {
 ///         (slot < 8).then_some(Pad(slot))
 ///     }
 /// }
@@ -72,7 +72,7 @@ impl<T: Slot> Set<T> {
     #[inline]
     pub fn insert(&mut self, item: T) -> bool {
         let was = self.contains(item);
-        self.0.set(item.slot());
+        self.0.set(item.position());
         !was
     }
 
@@ -80,7 +80,7 @@ impl<T: Slot> Set<T> {
     #[inline]
     pub fn remove(&mut self, item: T) -> bool {
         let was = self.contains(item);
-        self.0.clear(item.slot());
+        self.0.clear(item.position());
         was
     }
 
@@ -88,7 +88,7 @@ impl<T: Slot> Set<T> {
     #[inline]
     #[must_use]
     pub fn contains(self, item: T) -> bool {
-        self.0.has(item.slot())
+        self.0.has(item.position())
     }
 
     /// Whether there is no member.
@@ -115,14 +115,14 @@ impl<T: Slot> Set<T> {
     #[inline]
     #[must_use]
     pub fn first(self) -> Option<T> {
-        self.0.lowest().and_then(T::from_slot)
+        self.0.lowest().and_then(T::from_position)
     }
 
     /// The highest member.
     #[inline]
     #[must_use]
     pub fn last(self) -> Option<T> {
-        self.0.highest().and_then(T::from_slot)
+        self.0.highest().and_then(T::from_position)
     }
 
     /// Returns an iterator over the members, lowest first.
@@ -136,7 +136,7 @@ impl<T: Slot> Set<T> {
     #[inline]
     #[must_use]
     pub fn iter_from(self, from: T) -> Iter<T> {
-        Iter::new(self.0.at_or_above(from.slot()))
+        Iter::new(self.0.at_or_above(from.position()))
     }
 
     /// The members of either set.

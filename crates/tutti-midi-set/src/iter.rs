@@ -26,7 +26,7 @@ impl<T: Slot> Iterator for Iter<T> {
     fn next(&mut self) -> Option<T> {
         let slot = self.bits.lowest()?;
         self.bits.clear(slot);
-        T::from_slot(slot)
+        T::from_position(slot)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -39,7 +39,7 @@ impl<T: Slot> DoubleEndedIterator for Iter<T> {
     fn next_back(&mut self) -> Option<T> {
         let slot = self.bits.highest()?;
         self.bits.clear(slot);
-        T::from_slot(slot)
+        T::from_position(slot)
     }
 }
 

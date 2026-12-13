@@ -19,8 +19,8 @@ pub trait Slot: Copy {
     const SLOTS: Self::Bits;
 
     /// Returns the position of this member, counting from 0.
-    fn slot(self) -> u8;
+    fn position(self) -> u8;
 
-    /// The member of slot `slot`, or `None` for a slot outside [`SLOTS`](Self::SLOTS).
-    fn from_slot(slot: u8) -> Option<Self>;
+    /// The member at `position`, or `None` for a position outside [`SLOTS`](Self::SLOTS).
+    fn from_position(position: u8) -> Option<Self>;
 }

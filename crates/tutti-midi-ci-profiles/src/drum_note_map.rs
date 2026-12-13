@@ -511,12 +511,12 @@ impl Slot for Instrument {
 
     const SLOTS: u64 = (1 << TABLE.len()) - 1;
 
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         // The discriminant is at most 61.
         self as u8
     }
 
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         TABLE.get(usize::from(slot)).map(|row| row.instrument)
     }
 }

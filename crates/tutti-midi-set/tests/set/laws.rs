@@ -11,7 +11,7 @@ fn channels(bits: u64) -> Set<Slot16> {
 }
 
 fn slots<T: Slot>(set: Set<T>) -> Vec<u8> {
-    set.iter().map(T::slot).collect()
+    set.iter().map(T::position).collect()
 }
 
 proptest! {

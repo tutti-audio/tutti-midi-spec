@@ -8,7 +8,7 @@ use tutti_midi_set::{Set, Slot};
 #[test]
 fn a_set_collects_extends_and_iterates_from_either_end() {
     fn channels<const N: usize>(raw: [u8; N]) -> [Slot16; N] {
-        raw.map(|r| Slot16::from_slot(r).unwrap())
+        raw.map(|r| Slot16::from_position(r).unwrap())
     }
     let mut set: Set<Slot16> = Set::from_iter(channels([9, 1, 9, 12]));
     set.extend(channels([0]));

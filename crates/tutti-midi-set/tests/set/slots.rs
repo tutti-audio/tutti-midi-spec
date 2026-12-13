@@ -14,11 +14,11 @@ macro_rules! slot_type {
 
             const SLOTS: $bits = $slots;
 
-            fn slot(self) -> u8 {
+            fn position(self) -> u8 {
                 self.0
             }
 
-            fn from_slot(slot: u8) -> Option<Self> {
+            fn from_position(slot: u8) -> Option<Self> {
                 (u16::from(slot) < $count).then_some(Self(slot))
             }
         }

@@ -18,10 +18,10 @@ struct Pad(u8);
 impl Slot for Pad {
     type Bits = u16;
     const SLOTS: u16 = 0x00FF;
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         self.0
     }
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         (slot < 8).then_some(Pad(slot))
     }
 }

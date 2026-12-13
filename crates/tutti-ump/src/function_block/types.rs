@@ -27,11 +27,11 @@ impl tutti_midi_set::Slot for Id {
 
     const SLOTS: u32 = u32::MAX;
 
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         self.get()
     }
 
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         Id::new(slot)
     }
 }

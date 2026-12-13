@@ -10,11 +10,11 @@ impl Slot for RequestId {
 
     const SLOTS: u128 = u128::MAX;
 
-    fn slot(self) -> u8 {
+    fn position(self) -> u8 {
         self.get()
     }
 
-    fn from_slot(slot: u8) -> Option<Self> {
+    fn from_position(slot: u8) -> Option<Self> {
         Self::new(slot)
     }
 }
