@@ -1,7 +1,7 @@
 //! Tests of the request.
 
 use crate::data::Binary;
-use crate::data::Opaque;
+use crate::data::UntypedData;
 use crate::encoding::Mutual;
 use crate::header;
 use crate::header::Change;
@@ -430,7 +430,7 @@ fn a_media_type_is_matched_by_type_and_subtype() {
         .unwrap();
     let set_of = |text: &str| {
         let binary = Binary::new(MediaType::new(text).unwrap(), vec![1]).unwrap();
-        let data = data::Property::Opaque(Opaque::binary(custom_name("X-Blob"), binary));
+        let data = data::Property::Untyped(UntypedData::binary(custom_name("X-Blob"), binary));
         ResourceSet::full(crate::testing::target(custom("X-Blob")), data).unwrap()
     };
     assert_eq!(

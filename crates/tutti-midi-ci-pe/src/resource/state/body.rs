@@ -1,7 +1,7 @@
 use super::{StateRev, UnixSeconds, integer_json};
 
 use crate::ExpectedJson;
-use crate::data::{Binary, OpaqueBody};
+use crate::data::{Binary, UntypedBody};
 use crate::fields::{self, InvalidValueError, Place, text};
 use crate::header;
 use crate::header::Extra;
@@ -14,7 +14,7 @@ use crate::header::{MediaType, PropertyName};
 /// JSON.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
-    pub(super) body: OpaqueBody,
+    pub(super) body: UntypedBody,
     pub(super) rev: Option<StateRev>,
     pub(super) timestamp: Option<UnixSeconds>,
 }
@@ -25,7 +25,7 @@ impl Body {
     #[must_use]
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
-            body: OpaqueBody::Binary(Binary::octet_stream(bytes)),
+            body: UntypedBody::Binary(Binary::octet_stream(bytes)),
             rev: None,
             timestamp: None,
         }
@@ -36,7 +36,7 @@ impl Body {
     #[must_use]
     pub fn binary(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
         Binary::new(media_type, bytes).map(|binary| Self {
-            body: OpaqueBody::Binary(binary),
+            body: UntypedBody::Binary(binary),
             rev: None,
             timestamp: None,
         })
@@ -46,7 +46,7 @@ impl Body {
     #[must_use]
     pub fn json(json: header::Json) -> Self {
         Self {
-            body: OpaqueBody::Json(json),
+            body: UntypedBody::Json(json),
             rev: None,
             timestamp: None,
         }
@@ -68,7 +68,7 @@ impl Body {
 
     /// Returns the contents of the state.
     #[must_use]
-    pub fn body(&self) -> &OpaqueBody {
+    pub fn body(&self) -> &UntypedBody {
         &self.body
     }
 

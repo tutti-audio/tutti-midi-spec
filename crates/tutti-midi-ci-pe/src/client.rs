@@ -457,7 +457,7 @@ impl ResourceInitiator {
 
 fn pe_get(get: &ResourceGet) -> exchange::Get {
     exchange::Get {
-        resource: get.target().resource().name(),
+        resource: get.target().resource().to_resource_name(),
         res_id: get.target().res_id().cloned(),
         page: get.page(),
         encoding: get.encoding(),

@@ -15,7 +15,7 @@ use crate::testing::{
 use crate::{
     CanSet, EntryList, ResourceEntry, ResourceEvent, ResourceGet, ResourceSet, StandardResource,
     cache::Scope,
-    data::{self, Opaque},
+    data::{self, UntypedData},
     resource::resource_list,
 };
 use tutti_midi_ci::property_exchange::MessageKind;
@@ -385,7 +385,7 @@ fn a_set_drops_every_page_a_get_held() {
     assert!(!read(&mut script, 0) && !read(&mut script, 3), "held");
     let new = ResourceSet::full(
         target(resource.clone()),
-        data::Property::Opaque(Opaque::new(
+        data::Property::Untyped(UntypedData::new(
             custom_name("X-ScoreList"),
             header::Json::Array(Vec::new()),
         )),
@@ -587,7 +587,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     let walk_id = script.last_get_id();
     let new = ResourceSet::full(
         target(resource.clone()),
-        data::Property::Opaque(Opaque::new(
+        data::Property::Untyped(UntypedData::new(
             custom_name("X-ScoreList"),
             header::Json::Array(Vec::new()),
         )),
@@ -646,7 +646,7 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
     }
     assert_eq!(sent_gets(&script), 2);
     let sent_json = json(r#"[{"n":1,"x":[1.5]},"a",{"n":2},null]"#);
-    let want = data::Property::Opaque(Opaque::new(custom_name("X-ScoreList"), sent_json));
+    let want = data::Property::Untyped(UntypedData::new(custom_name("X-ScoreList"), sent_json));
     assert_eq!(got(&script, call), want);
     script.events.clear();
     let (call, actions) =

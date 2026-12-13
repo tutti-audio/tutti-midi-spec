@@ -199,7 +199,7 @@ impl StandardResource {
 
     /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
-    pub fn name(self) -> ResourceName {
+    pub fn to_resource_name(self) -> ResourceName {
         // Every standard name is a valid name; a test holds it.
         ResourceName::new(self.as_str())
             .unwrap_or_else(|| unreachable!("{self} is a resource name"))
@@ -228,9 +228,9 @@ fn names_a_list(name: &str) -> bool {
 /// manufacturer's own (`X-`) name. A specification this crate does not cover may define it, so
 /// its ResourceList entry states its own flags.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct UnmodelledResource(ResourceName);
+pub struct UnknownResource(ResourceName);
 
-impl UnmodelledResource {
+impl UnknownResource {
     /// The Resource `text` names, or `None` for an invalid name, a standard
     /// Resource's, and a manufacturer-specific one's (`X-`).
     #[must_use]
@@ -250,14 +250,14 @@ impl UnmodelledResource {
 
 /// A Resource this crate has no Rust type for: a manufacturer's own (`X-` and a name, M2-103
 /// section 8.4), or one that another specification defines. Its Property Data is kept as JSON or
-/// bytes ([`Opaque`](crate::data::Opaque)) and its entry states its own flags.
+/// bytes ([`UntypedData`](crate::data::UntypedData)) and its entry states its own flags.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum UntypedResource {
     /// A manufacturer-specific Resource. Its entry gives a schema (M2-103
     /// §14.4).
     Custom(CustomResource),
     /// A Resource with a name that is neither a standard Resource's nor a manufacturer's own.
-    Unmodelled(UnmodelledResource),
+    Unknown(UnknownResource),
 }
 
 impl UntypedResource {
@@ -266,16 +266,16 @@ impl UntypedResource {
     pub fn as_str(&self) -> &str {
         match self {
             Self::Custom(custom) => custom.as_str(),
-            Self::Unmodelled(name) => name.as_str(),
+            Self::Unknown(name) => name.as_str(),
         }
     }
 
     /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
-    pub fn name(&self) -> ResourceName {
+    pub fn to_resource_name(&self) -> ResourceName {
         match self {
             Self::Custom(custom) => custom.0.clone(),
-            Self::Unmodelled(name) => name.0.clone(),
+            Self::Unknown(name) => name.0.clone(),
         }
     }
 
@@ -371,9 +371,7 @@ impl Resource {
         }
         match CustomResource::new(name.as_str()) {
             Some(custom) => Self::Untyped(custom.into()),
-            None => Self::Untyped(UntypedResource::Unmodelled(UnmodelledResource(
-                name.clone(),
-            ))),
+            None => Self::Untyped(UntypedResource::Unknown(UnknownResource(name.clone()))),
         }
     }
 
@@ -388,10 +386,10 @@ impl Resource {
 
     /// Returns the name as a [`ResourceName`], as a header carries it.
     #[must_use]
-    pub fn name(&self) -> ResourceName {
+    pub fn to_resource_name(&self) -> ResourceName {
         match self {
-            Self::Untyped(untyped) => untyped.name(),
-            Self::Standard(standard) => standard.name(),
+            Self::Untyped(untyped) => untyped.to_resource_name(),
+            Self::Standard(standard) => standard.to_resource_name(),
         }
     }
 

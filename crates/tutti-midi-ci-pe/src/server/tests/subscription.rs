@@ -141,10 +141,10 @@ fn a_set_is_announced_to_the_subscribers() {
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
     assert_eq!(*how, UpdateKind::Partial);
-    let data::Property::Opaque(opaque) = data else {
+    let data::Property::Untyped(opaque) = data else {
         panic!("not opaque");
     };
-    let OpaqueBody::Json(body) = opaque.body() else {
+    let UntypedBody::Json(body) = opaque.body() else {
         panic!("not JSON");
     };
     assert_eq!(

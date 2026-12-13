@@ -154,7 +154,7 @@ impl ResourceInitiator {
             target: set.target().clone(),
         };
         let pe_set = exchange::Set {
-            resource: set.target().resource().name(),
+            resource: set.target().resource().to_resource_name(),
             res_id: set.target().res_id().cloned(),
             scope,
             encoding: set.encoding(),

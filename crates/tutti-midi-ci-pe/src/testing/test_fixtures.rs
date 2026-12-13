@@ -1,6 +1,6 @@
 use super::*;
 use crate::data::Binary;
-use crate::data::Opaque;
+use crate::data::UntypedData;
 use crate::fields::BankProgram;
 use crate::resource::channels;
 use crate::resource::device_info;
@@ -184,7 +184,7 @@ pub(crate) fn blob_bytes(len: usize) -> Vec<u8> {
 }
 
 pub(crate) fn blob_data(name: &str, bytes: &[u8]) -> data::Property {
-    data::Property::Opaque(Opaque::binary(
+    data::Property::Untyped(UntypedData::binary(
         custom_name(name),
         Binary::new(octets(), bytes.to_vec()).unwrap(),
     ))

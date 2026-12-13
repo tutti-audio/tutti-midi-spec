@@ -23,14 +23,14 @@ use crate::resource::{
 
 /// The Property Data of a Resource this crate has no Rust type for, as JSON or as bytes.
 #[derive(Clone, Debug, PartialEq)]
-pub enum OpaqueBody {
+pub enum UntypedBody {
     /// JSON.
     Json(header::Json),
     /// Data that is not JSON.
     Binary(Binary),
 }
 
-impl OpaqueBody {
+impl UntypedBody {
     /// The data as it is sent before its encoding: the media type, none for
     /// JSON, and the bytes.
     #[must_use]
@@ -85,27 +85,27 @@ impl Binary {
 /// The Property Data of a Resource this crate has no Rust type for: a manufacturer's own
 /// Resource, or one that no standard this crate covers defines.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Opaque {
+pub struct UntypedData {
     resource: UntypedResource,
-    body: OpaqueBody,
+    body: UntypedBody,
 }
 
-impl Opaque {
+impl UntypedData {
     /// The Property Data `json` of `resource`. A standard Resource has a type, so
     /// its data is a [`Property`] variant and not opaque:
     ///
     /// ```compile_fail,E0277
     /// use tutti_midi_ci_pe::StandardResource;
-    /// use tutti_midi_ci_pe::data::Opaque;
+    /// use tutti_midi_ci_pe::data::UntypedData;
     /// use tutti_midi_ci_pe::header::Json;
     ///
-    /// let _ = Opaque::new(StandardResource::LocalOn, Json::Bool(true));
+    /// let _ = UntypedData::new(StandardResource::LocalOn, Json::Bool(true));
     /// ```
     #[must_use]
     pub fn new(resource: impl Into<UntypedResource>, json: header::Json) -> Self {
         Self {
             resource: resource.into(),
-            body: OpaqueBody::Json(json),
+            body: UntypedBody::Json(json),
         }
     }
 
@@ -114,7 +114,7 @@ impl Opaque {
     pub fn binary(resource: impl Into<UntypedResource>, binary: Binary) -> Self {
         Self {
             resource: resource.into(),
-            body: OpaqueBody::Binary(binary),
+            body: UntypedBody::Binary(binary),
         }
     }
 
@@ -126,7 +126,7 @@ impl Opaque {
 
     /// The Property Data.
     #[must_use]
-    pub fn body(&self) -> &OpaqueBody {
+    pub fn body(&self) -> &UntypedBody {
         &self.body
     }
 }
@@ -173,7 +173,7 @@ pub enum Property {
     /// The data of the `State` Resource.
     State(state::Body),
     /// The data of a Resource this crate has no Rust type for.
-    Opaque(Opaque),
+    Untyped(UntypedData),
 }
 
 /// What the Property Data of a Resource is to the wire: the JSON of a typed
@@ -181,7 +181,7 @@ pub enum Property {
 /// with no type).
 enum Content<'a> {
     Typed(&'a dyn Encode),
-    Body(&'a OpaqueBody),
+    Body(&'a UntypedBody),
 }
 
 impl Property {
@@ -215,7 +215,7 @@ impl Property {
                 kind::Resource::Standard(StandardResource::State),
                 Content::Body(v.body()),
             ),
-            Self::Opaque(v) => (
+            Self::Untyped(v) => (
                 kind::Resource::Untyped(v.resource.clone()),
                 Content::Body(&v.body),
             ),
@@ -246,8 +246,8 @@ impl Property {
     pub fn to_json(&self) -> Result<header::Json, &Binary> {
         match self.parts().1 {
             Content::Typed(value) => Ok(value.to_json()),
-            Content::Body(OpaqueBody::Json(json)) => Ok(json.clone()),
-            Content::Body(OpaqueBody::Binary(binary)) => Err(binary),
+            Content::Body(UntypedBody::Json(json)) => Ok(json.clone()),
+            Content::Body(UntypedBody::Binary(binary)) => Err(binary),
         }
     }
 
@@ -256,7 +256,7 @@ impl Property {
     #[must_use]
     pub fn to_wire(&self) -> (Option<MediaType>, Vec<u8>) {
         match self.parts().1 {
-            Content::Typed(value) => OpaqueBody::Json(value.to_json()).to_wire(),
+            Content::Typed(value) => UntypedBody::Json(value.to_json()).to_wire(),
             Content::Body(body) => body.to_wire(),
         }
     }
@@ -273,7 +273,7 @@ impl Property {
         match resource.into() {
             kind::Resource::Standard(standard) => Self::decode_standard(standard, json),
             kind::Resource::Untyped(untyped) => {
-                Ok(Self::Opaque(Opaque::new(untyped, json.clone())))
+                Ok(Self::Untyped(UntypedData::new(untyped, json.clone())))
             }
         }
     }
@@ -328,7 +328,7 @@ impl Property {
             return Self::decode(resource, &json);
         };
         match resource {
-            kind::Resource::Untyped(untyped) => Ok(Self::Opaque(Opaque::binary(
+            kind::Resource::Untyped(untyped) => Ok(Self::Untyped(UntypedData::binary(
                 untyped,
                 Binary {
                     media_type: media_type.clone(),

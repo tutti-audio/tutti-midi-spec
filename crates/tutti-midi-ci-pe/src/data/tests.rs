@@ -1,8 +1,8 @@
 //! Tests of the data.
 
 use crate::data::Binary;
-use crate::data::Opaque;
 use crate::data::Property;
+use crate::data::UntypedData;
 use crate::header::MediaType;
 use crate::resource::state;
 use crate::testing::*;
@@ -49,19 +49,19 @@ fn a_resource_without_a_type_is_opaque_json() {
     let program = custom("X-ProgramEdit");
     let data = ok(program.clone(), r#"{"name":"PIANO 4","lfoSpeed":30}"#);
     assert_eq!(data.resource(), program);
-    let Property::Opaque(opaque) = &data else {
+    let Property::Untyped(opaque) = &data else {
         panic!("not opaque");
     };
-    let OpaqueBody::Json(body) = opaque.body() else {
+    let UntypedBody::Json(body) = opaque.body() else {
         panic!("not JSON");
     };
     assert!(body.as_object().is_some());
     let state = kind::Resource::from_name(&crate::header::ResourceName::new("TuningList").unwrap());
     assert!(matches!(
         state,
-        kind::Resource::Untyped(UntypedResource::Unmodelled(_))
+        kind::Resource::Untyped(UntypedResource::Unknown(_))
     ));
-    assert!(matches!(ok(state, "[]"), Property::Opaque(_)));
+    assert!(matches!(ok(state, "[]"), Property::Untyped(_)));
 }
 
 /// Property Data that is not JSON answers `to_json` with its binary data, whose media type
@@ -69,7 +69,7 @@ fn a_resource_without_a_type_is_opaque_json() {
 #[test]
 fn data_that_is_not_json_is_its_binary_in_place_of_json() {
     let binary = Binary::octet_stream(vec![1, 2, 3]);
-    let data = Property::Opaque(Opaque::binary(custom_name("X-Blob"), binary.clone()));
+    let data = Property::Untyped(UntypedData::binary(custom_name("X-Blob"), binary.clone()));
     assert_eq!(data.to_json(), Err(&binary));
     assert_eq!(
         data.to_wire(),

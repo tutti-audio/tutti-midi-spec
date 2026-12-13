@@ -141,10 +141,10 @@ fn binary_property_data_reaches_the_caller_with_its_media_type() {
         )
     });
     let call = link.call(made);
-    let Ok(data::Property::Opaque(opaque)) = link.got(call) else {
+    let Ok(data::Property::Untyped(opaque)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
-    let OpaqueBody::Binary(binary) = opaque.body() else {
+    let UntypedBody::Binary(binary) = opaque.body() else {
         panic!("not binary");
     };
     assert_eq!(*binary.media_type(), octets());

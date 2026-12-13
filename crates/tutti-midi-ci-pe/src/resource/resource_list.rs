@@ -10,7 +10,7 @@ use crate::fields::{self, Extensions, Fields, list, text};
 use crate::header;
 use crate::header::{MediaType, ResourceName};
 use crate::kind::{
-    self, CanSet, CustomResource, StandardResource, UnmodelledResource, UntypedResource,
+    self, CanSet, CustomResource, StandardResource, UnknownResource, UntypedResource,
 };
 use crate::resource::links::{self, flag};
 
@@ -114,9 +114,9 @@ impl ResourceEntry {
     /// it, so the entry says its own `canGet`, `canSet`, `requireResId` and
     /// `canPaginate`, which this crate cannot check.
     #[must_use]
-    pub fn unmodelled(name: UnmodelledResource) -> ResourceEntryBuilder<UntypedResource> {
+    pub fn untyped(name: UnknownResource) -> ResourceEntryBuilder<UntypedResource> {
         ResourceEntryBuilder::new(Self::bare(kind::Resource::Untyped(
-            UntypedResource::Unmodelled(name),
+            UntypedResource::Unknown(name),
         )))
     }
 

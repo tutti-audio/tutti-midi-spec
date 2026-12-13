@@ -107,7 +107,7 @@ pub use client::{
     CallError, CallId, MAX_LIST_ENTRIES, PaginationError, ResourceAction, ResourceError,
     ResourceEvent, ResourceInitiator, UpdateKind,
 };
-pub use data::OpaqueBody;
+pub use data::UntypedBody;
 pub use fields::{
     ClusterKind, ClusterKindError, Conflict, CtrlKind, CtrlKindError, CtrlValueKind,
     CtrlValueKindError, ExpectedJson, ExtensionError, InvalidValueError, ModeId, ParamPath,
@@ -117,7 +117,7 @@ pub use fields::{
 
 pub use kind::{
     CanSet, CanSetError, CustomResource, ResIdUse, ResourceDefaults, StandardResource,
-    UnmodelledResource, UntypedResource,
+    UnknownResource, UntypedResource,
 };
 pub use request::{
     ActionError, RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody,

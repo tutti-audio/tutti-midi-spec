@@ -8,11 +8,11 @@ use crate::*;
 // that may override flags is made for it, and a manufacturer's name is custom.
 /// Spec: m2-103/14.3#3
 #[test]
-fn a_standard_or_manufacturer_name_is_not_unmodelled() {
+fn a_standard_or_manufacturer_name_is_not_unknown() {
     for name in ["DeviceInfo", "JSONSchema", "State", "X-Anything"] {
-        assert_eq!(UnmodelledResource::new(name), None, "{name}");
+        assert_eq!(UnknownResource::new(name), None, "{name}");
     }
-    assert!(UnmodelledResource::new("TuningList").is_some());
+    assert!(UnknownResource::new("TuningList").is_some());
     let name = crate::header::ResourceName::new("DeviceInfo").unwrap();
     assert_eq!(
         Resource::from_name(&name),
@@ -67,7 +67,7 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
         (StandardResource::State, "State"),
     ] {
         assert_eq!(resource.as_str(), name);
-        assert_eq!(Resource::from_name(&resource.name()), resource);
+        assert_eq!(Resource::from_name(&resource.to_resource_name()), resource);
         assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
         assert!(name.chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
     }
@@ -89,8 +89,8 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
 fn every_standard_name_is_a_valid_resource_name() {
     for standard in StandardResource::ALL {
         let resource = Resource::from(standard);
-        assert_eq!(resource.name().as_str(), standard.as_str());
-        assert_eq!(Resource::from_name(&resource.name()), resource);
+        assert_eq!(resource.to_resource_name().as_str(), standard.as_str());
+        assert_eq!(Resource::from_name(&resource.to_resource_name()), resource);
     }
 }
 

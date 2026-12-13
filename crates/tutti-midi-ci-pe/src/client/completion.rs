@@ -37,7 +37,7 @@ impl ResourceInitiator {
         actions: &mut VecDeque<Action<exchange::Event>>,
         out: &mut impl Extend<ResourceAction>,
     ) {
-        let get = exchange::Get::new(StandardResource::ResourceList.name());
+        let get = exchange::Get::new(StandardResource::ResourceList.to_resource_name());
         match self.pe.start(exchange::Call::Get(get), now, actions) {
             Ok(id) => self.ops.push((id, Op::List)),
             Err(error) => out.extend([event(ResourceEvent::ResourceListFailed(error.into()))]),
