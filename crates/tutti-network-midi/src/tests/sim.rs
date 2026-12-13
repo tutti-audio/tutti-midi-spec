@@ -107,7 +107,7 @@ pub(crate) fn note_on(note: u8) -> Ump {
 
 /// What the network does to a datagram.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Fate {
+pub(crate) enum Delivery {
     Deliver,
     Drop,
     Twice,
@@ -120,7 +120,7 @@ pub(crate) enum Direction {
 }
 
 /// Decides what becomes of each datagram.
-type FateRule = Box<dyn FnMut(Direction, &[u8]) -> Fate>;
+type DeliveryRule = Box<dyn FnMut(Direction, &[u8]) -> Delivery>;
 
 pub(crate) struct Sim {
     pub now: Instant,
@@ -130,7 +130,7 @@ pub(crate) struct Sim {
     pub log: Vec<(Direction, Vec<u8>)>,
     pub client_events: Vec<Event>,
     pub host_events: Vec<Event>,
-    fate: FateRule,
+    delivery: DeliveryRule,
 }
 
 impl Sim {
@@ -159,7 +159,7 @@ impl Sim {
             log: Vec::new(),
             client_events: Vec::new(),
             host_events: Vec::new(),
-            fate: Box::new(|_, _| Fate::Deliver),
+            delivery: Box::new(|_, _| Delivery::Deliver),
         }
     }
 
@@ -171,8 +171,11 @@ impl Sim {
         )
     }
 
-    pub(crate) fn set_fate(&mut self, fate: impl FnMut(Direction, &[u8]) -> Fate + 'static) {
-        self.fate = Box::new(fate);
+    pub(crate) fn set_delivery(
+        &mut self,
+        delivery: impl FnMut(Direction, &[u8]) -> Delivery + 'static,
+    ) {
+        self.delivery = Box::new(delivery);
     }
 
     /// Moves datagrams both ways until none is queued, then collects events.
@@ -201,10 +204,10 @@ impl Sim {
 
     fn cross(&mut self, dir: Direction, t: Transmit) {
         self.log.push((dir, t.datagram.clone()));
-        let copies = match (self.fate)(dir, &t.datagram) {
-            Fate::Deliver => 1,
-            Fate::Drop => 0,
-            Fate::Twice => 2,
+        let copies = match (self.delivery)(dir, &t.datagram) {
+            Delivery::Deliver => 1,
+            Delivery::Drop => 0,
+            Delivery::Twice => 2,
         };
         for _ in 0..copies {
             match dir {

@@ -98,15 +98,15 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     let note = crate::tests::sim::note_on(60);
     host.send(now, peers[1].addr, &[note]).unwrap();
     pump(&mut host, &mut peers, now);
-    let mut heard = Vec::new();
+    let mut received = Vec::new();
     for p in &mut peers {
         let mut umps = 0;
         while let Some(e) = p.client.poll_event() {
             umps += usize::from(matches!(e, Event::Ump { .. }));
         }
-        heard.push(umps);
+        received.push(umps);
     }
-    assert_eq!(heard, [0, 1, 0]);
+    assert_eq!(received, [0, 1, 0]);
 }
 
 /// Spec: m2-124/8#2, m2-124/8#3
@@ -259,7 +259,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
         methods: AuthMethods::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
-    let answer = |host: &mut Host, bytes: &[u8]| {
+    let reply = |host: &mut Host, bytes: &[u8]| {
         host.on_message(PEER, bytes, now);
         let mut last = Vec::new();
         while let Some(t) = host.poll_transmit() {
@@ -271,16 +271,16 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     let mut open = host_of(host_config(device));
     open.on_message(PEER, &invite, now);
     while open.poll_transmit().is_some() {}
-    assert_eq!(answer(&mut open, &invite), [Command::Accepted(device)]);
+    assert_eq!(reply(&mut open, &invite), [Command::Accepted(device)]);
     let auth = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
-    assert_eq!(answer(&mut open, &auth), [Command::Accepted(device)]);
+    assert_eq!(reply(&mut open, &auth), [Command::Accepted(device)]);
 
     let mut config = host_config(device);
     config = config.admission(Admission::Confirm);
     let mut confirming = host_of(config);
     confirming.on_message(PEER, &invite, now);
     while confirming.poll_transmit().is_some() {}
-    assert_eq!(answer(&mut confirming, &invite), [Command::Pending(device)]);
+    assert_eq!(reply(&mut confirming, &invite), [Command::Pending(device)]);
 }
 
 const PEER: SocketAddr = SocketAddr::new(

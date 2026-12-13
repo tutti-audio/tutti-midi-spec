@@ -1,5 +1,5 @@
 //! What a Host's [`Admission`](crate::Admission) asks of a Client, and how it
-//! judges the answer.
+//! authenticates the Invitation that follows.
 
 use std::fmt;
 use std::sync::Arc;
@@ -62,15 +62,16 @@ impl State {
     }
 }
 
-/// What a Host concludes from an answer to its challenge.
+/// Whether a Host authenticates an Invitation with Authentication or with User Authentication
+/// (M2-124 sections 6.7 to 6.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Verdict {
-    /// The digest is right.
-    Right,
-    /// The answer failed, and the state the Host challenges again with says why.
-    Wrong(State),
-    /// The answer is of a method the challenge did not ask for.
-    NotAsked,
+pub(crate) enum Authentication {
+    /// The Authentication Digest is the one the Host computes.
+    Authenticated,
+    /// The Host fails to authenticate the Invitation, and challenges again with this state.
+    Failed(State),
+    /// The Invitation is of the other method: Command not Expected (section 6.15).
+    NotExpected,
 }
 
 impl Challenge {
@@ -90,48 +91,52 @@ impl Challenge {
         }
     }
 
-    /// The verdict on a Client's `answer` to this challenge.
-    pub(crate) fn judge(&self, nonce: &Nonce, answer: Answer<'_>) -> Verdict {
-        match (self, answer) {
-            (Self::SharedSecret(secret), Answer::Secret(digest)) => verdict(
+    /// Authenticates a Client's `invitation` against this challenge.
+    pub(crate) fn authenticate(
+        &self,
+        nonce: &Nonce,
+        invitation: AuthInvitation<'_>,
+    ) -> Authentication {
+        match (self, invitation) {
+            (Self::SharedSecret(secret), AuthInvitation::WithAuth(digest)) => compare(
                 &Digest::of_secret(nonce, secret),
                 digest,
                 State::SharedSecret(AuthState::DigestWrong),
             ),
-            (Self::Users(users), Answer::User(answer)) => users
+            (Self::Users(users), AuthInvitation::WithUserAuth(invitation)) => users
                 .iter()
-                .find(|(name, _)| name == &answer.username)
+                .find(|(name, _)| name == &invitation.username)
                 .map_or(
-                    Verdict::Wrong(State::User(UserAuthState::UserNotFound)),
+                    Authentication::Failed(State::User(UserAuthState::UserNotFound)),
                     |(name, password)| {
-                        verdict(
+                        compare(
                             &Digest::of_user(nonce, name, password),
-                            &answer.digest,
+                            &invitation.digest,
                             State::User(UserAuthState::DigestWrong),
                         )
                     },
                 ),
-            (Self::SharedSecret(_), Answer::User(_)) | (Self::Users(_), Answer::Secret(_)) => {
-                Verdict::NotAsked
-            }
+            (Self::SharedSecret(_), AuthInvitation::WithUserAuth(_))
+            | (Self::Users(_), AuthInvitation::WithAuth(_)) => Authentication::NotExpected,
         }
     }
 }
 
-/// What a Client answered a challenge with.
+/// The Invitation a Client sends to a challenge: with Authentication (M2-124 section 6.9) or
+/// with User Authentication (section 6.10).
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Answer<'a> {
+pub(crate) enum AuthInvitation<'a> {
     /// An Invitation with Authentication.
-    Secret(&'a Digest),
+    WithAuth(&'a Digest),
     /// An Invitation with User Authentication.
-    User(&'a UserAuthentication),
+    WithUserAuth(&'a UserAuthentication),
 }
 
-/// Right when the digest is the one the Host computes, else wrong with `wrong`.
-fn verdict(expected: &Digest, got: &Digest, wrong: State) -> Verdict {
+/// Authenticated when the digest is the one the Host computes, else failed with `failed`.
+fn compare(expected: &Digest, got: &Digest, failed: State) -> Authentication {
     if expected.matches(got) {
-        Verdict::Right
+        Authentication::Authenticated
     } else {
-        Verdict::Wrong(wrong)
+        Authentication::Failed(failed)
     }
 }
