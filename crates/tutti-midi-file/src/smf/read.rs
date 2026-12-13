@@ -56,19 +56,17 @@ use tutti_ump::{ManufacturerId, Message, MidiChannel, MidiGroup, U7, Voice1};
 
 use tutti_ump::midi1::parse_exact;
 
-use super::{SmfDivision, SmfParts};
-use crate::file::split_extra;
+use super::{
+    ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts, Source,
+};
 use crate::file::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
     SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
+use crate::file::{Part, SysexRun, split_extra};
 use crate::{SmfParseError, SmfReadError};
 
 type Res<T> = std::result::Result<T, ContextError<SmfParseError>>;
-
-/// The running status: the last channel status byte, if no sysex or meta
-/// event has cancelled it.
-type Status = Option<u8>;
 
 /// A parser that always refuses, for `what`.
 fn refuse<'a, T>(what: SmfParseError) -> impl Parser<&'a [u8], T, ContextError<SmfParseError>> {
@@ -225,18 +223,30 @@ enum Item {
 /// kind defines or has an undefined value, or whose type byte has its top bit
 /// set, is kept as [`Meta::Malformed`]: [`Meta::Other`] holds no typed kind.
 fn meta_of(kind: u8, data: &[u8]) -> Item {
-    let text = |kind| Meta::Text {
-        kind,
-        bytes: data.into(),
+    let event = |meta| Item::Event(SmfEvent::Meta(meta));
+    let malformed = || event(Meta::Malformed(MalformedMeta::new(kind, data)));
+    if let Some(text_kind) = TextKind::new(kind) {
+        return event(Meta::Text {
+            kind: text_kind,
+            bytes: data.into(),
+        });
+    }
+    let Some(typed) = MetaType::new(kind) else {
+        return OtherMetaKind::new(kind).map_or_else(malformed, |kind| {
+            event(Meta::Other {
+                kind,
+                data: data.into(),
+            })
+        });
     };
-    let meta = match (kind, data) {
-        (0x2F, []) => return Item::EndOfTrack,
-        (0x51, &[a, b, c, ref extra @ ..]) => Meta::Tempo {
+    match (typed, data) {
+        (MetaType::EndOfTrack, []) => Item::EndOfTrack,
+        (MetaType::SetTempo, &[a, b, c, ref extra @ ..]) => event(Meta::Tempo {
             micros_per_quarter: MicrosPerQuarter::from_wire([a, b, c]),
             extra: extra.into(),
-        },
+        }),
         (
-            0x58,
+            MetaType::TimeSignature,
             &[
                 numerator,
                 denominator_power,
@@ -244,73 +254,58 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
                 thirty_seconds_per_quarter,
                 ref extra @ ..,
             ],
-        ) => Meta::TimeSignature {
+        ) => event(Meta::TimeSignature {
             numerator,
             denominator_power,
             clocks_per_click,
             thirty_seconds_per_quarter,
             extra: extra.into(),
-        },
-        (0x59, &[sharps, minor @ (0 | 1), ref extra @ ..]) => Meta::KeySignature {
-            sharps: i8::from_be_bytes([sharps]),
-            minor: minor == 1,
-            extra: extra.into(),
-        },
-        (0x02, _) => return Item::Lead(Lead::Copyright(data.into()), Box::default()),
-        (0x03, _) => return Item::Lead(Lead::TrackName(data.into()), Box::default()),
-        (0x00, &[a, b, ref extra @ ..]) => {
-            return Item::Lead(
-                Lead::SequenceNumber(u16::from_be_bytes([a, b])),
-                extra.into(),
-            );
+        }),
+        (MetaType::KeySignature, &[sharps, minor @ (0 | 1), ref extra @ ..]) => {
+            event(Meta::KeySignature {
+                sharps: i8::from_be_bytes([sharps]),
+                minor: minor == 1,
+                extra: extra.into(),
+            })
         }
-        (0x54, _) => {
-            if let Some((wire, extra)) = split_extra(data)
-                && let Some(offset) = SmpteOffset::from_wire(wire)
-            {
-                return Item::Lead(Lead::SmpteOffset(offset), extra);
-            }
-            Meta::Malformed(MalformedMeta::new(kind, data))
-        }
-        _ => match (TextKind::from_meta_type(kind), OtherMetaKind::new(kind)) {
-            (Some(text_kind), _) => text(text_kind),
-            (None, Some(kind)) => Meta::Other {
-                kind,
-                data: data.into(),
-            },
-            (None, None) => fixed_or_id_meta(kind, data)
-                .unwrap_or(Meta::Malformed(MalformedMeta::new(kind, data))),
-        },
-    };
-    Item::Event(SmfEvent::Meta(meta))
+        (MetaType::Copyright, _) => Item::Lead(Lead::Copyright(data.into()), Box::default()),
+        (MetaType::TrackName, _) => Item::Lead(Lead::TrackName(data.into()), Box::default()),
+        (MetaType::SequenceNumber, &[a, b, ref extra @ ..]) => Item::Lead(
+            Lead::SequenceNumber(u16::from_be_bytes([a, b])),
+            extra.into(),
+        ),
+        (MetaType::SmpteOffset, _) => split_extra(data)
+            .and_then(|(wire, extra)| SmpteOffset::from_wire(wire).map(|offset| (offset, extra)))
+            .map_or_else(malformed, |(offset, extra)| {
+                Item::Lead(Lead::SmpteOffset(offset), extra)
+            }),
+        (MetaType::ChannelPrefix, _) => split_extra(data)
+            .and_then(|([channel], extra)| {
+                MidiChannel::new(channel).map(|channel| Meta::ChannelPrefix { channel, extra })
+            })
+            .map_or_else(malformed, event),
+        (MetaType::SequencerSpecific, _) => sequencer_specific(data).map_or_else(malformed, event),
+        _ => malformed(),
+    }
 }
 
-/// The MIDI Channel Prefix or Sequencer-Specific event of `kind` and `data`:
-/// `None` for another kind, or for data the kind does not define (a channel
-/// past 15, no manufacturer id).
-fn fixed_or_id_meta(kind: u8, data: &[u8]) -> Option<Meta> {
-    match kind {
-        0x20 => split_extra(data).and_then(|([channel], extra)| {
-            MidiChannel::new(channel).map(|channel| Meta::ChannelPrefix { channel, extra })
-        }),
-        0x7F => {
-            // One id byte, or a `00` and two.
-            let id_len = if data.first() == Some(&0) { 3 } else { 1 };
-            let (id, rest) = data.split_at_checked(id_len)?;
-            let mut bytes = [0u8; 3];
-            bytes[..id_len].copy_from_slice(id);
-            let [Some(a), Some(b), Some(c)] = bytes.map(U7::new) else {
-                return None;
-            };
-            ManufacturerId::try_from([a, b, c])
-                .ok()
-                .map(|manufacturer| Meta::SequencerSpecific {
-                    manufacturer,
-                    data: rest.into(),
-                })
-        }
-        _ => None,
-    }
+/// The Sequencer-Specific event of `data`: `None` when there is no
+/// manufacturer id.
+fn sequencer_specific(data: &[u8]) -> Option<Meta> {
+    // One id byte, or a `00` and two.
+    let id_len = if data.first() == Some(&0) { 3 } else { 1 };
+    let (id, rest) = data.split_at_checked(id_len)?;
+    let mut bytes = [0u8; 3];
+    bytes[..id_len].copy_from_slice(id);
+    let [Some(a), Some(b), Some(c)] = bytes.map(U7::new) else {
+        return None;
+    };
+    ManufacturerId::try_from([a, b, c])
+        .ok()
+        .map(|manufacturer| Meta::SequencerSpecific {
+            manufacturer,
+            data: rest.into(),
+        })
 }
 
 /// A meta event after its `FF`: type, length, data.
@@ -325,7 +320,7 @@ fn meta(input: &mut &[u8]) -> Res<Item> {
 /// the first packet of a divided message. `None` for a byte of 128 or more.
 fn sysex(data: &[u8]) -> Option<SysEx> {
     match data.split_last() {
-        Some((0xF7, whole)) => SysEx::complete(whole),
+        Some((&ESCAPE_STATUS, whole)) => SysEx::complete(whole),
         _ => SysEx::start(data),
     }
 }
@@ -334,25 +329,25 @@ fn sysex(data: &[u8]) -> Option<SysEx> {
 /// status after it. A status byte is read when the next byte has its top bit
 /// set; otherwise the running one stands in and the byte is data.
 fn event<'a>(
-    running: Status,
-) -> impl Parser<&'a [u8], (u32, Item, Status), ContextError<SmfParseError>> {
+    running: Running,
+) -> impl Parser<&'a [u8], (u32, Item, Running), ContextError<SmfParseError>> {
     let status = alt((
-        byte.verify(|b| b & 0x80 != 0),
-        peek(byte.verify(|b| b & 0x80 == 0)).verify_map(move |_| running),
+        byte.verify(|&b| Running::is_status(b)),
+        peek(byte).verify_map(move |data| running.status_of(data)),
     ))
     .context(SmfParseError::NoRunningStatus);
     (vlq, status).flat_map(|(delta, status)| {
         dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<SmfParseError>>(status);
-            0xFF => meta.map(|e| (e, None)),
-            0xF0 => counted(vlq).map(|d| {
+            META_STATUS => meta.map(|e| (e, Running::CANCELLED)),
+            SYSEX_STATUS => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),
                     |sysex| Item::Event(SmfEvent::SysEx(sysex)),
                 );
-                (item, None)
+                (item, Running::CANCELLED)
             }),
-            0xF7 => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), None)),
-            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Some(status))),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(SmfEvent::Escape(d.into())), Running::CANCELLED)),
+            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Running::after_channel(status))),
             _ => refuse(SmfParseError::SystemStatus),
         }
         .map(move |(event, status)| (delta, event, status))
@@ -366,7 +361,7 @@ struct Step<'a> {
     delta: u32,
     event: Item,
     rest: &'a [u8],
-    status: Status,
+    running: Running,
 }
 
 /// A refusal inside a track body: where the event that was refused starts, and
@@ -376,17 +371,21 @@ struct Failure {
     faults: Vec<SmfParseError>,
 }
 
-fn step<'a>(body: &'a [u8], input: &'a [u8], running: Status) -> Result<Option<Step<'a>>, Failure> {
+fn step<'a>(
+    body: &'a [u8],
+    input: &'a [u8],
+    running: Running,
+) -> Result<Option<Step<'a>>, Failure> {
     let at = body.len() - input.len();
     alt((eof.value(None), event(running).map(Some)))
         .parse_peek(input)
         .map(|(rest, parsed)| {
-            parsed.map(|(delta, event, status)| Step {
+            parsed.map(|(delta, event, running)| Step {
                 at,
                 delta,
                 event,
                 rest,
-                status,
+                running,
             })
         })
         .map_err(|e| Failure {
@@ -397,10 +396,13 @@ fn step<'a>(body: &'a [u8], input: &'a [u8], running: Status) -> Result<Option<S
 
 /// Every step of a track body, an error ending the sequence.
 fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
-    successors(Some(step(body, body, None)), |prev| match prev {
-        Ok(Some(s)) => Some(step(body, s.rest, s.status)),
-        _ => None,
-    })
+    successors(
+        Some(step(body, body, Running::default())),
+        |prev| match prev {
+            Ok(Some(s)) => Some(step(body, s.rest, s.running)),
+            _ => None,
+        },
+    )
     .map_while(std::result::Result::transpose)
 }
 
@@ -448,43 +450,33 @@ fn settle(track: &mut Leads, lead: Lead, tick: Tick, leading: bool) -> Option<(L
 /// by a channel message or another `F0` event, or never end in an `F7` packet
 /// (SMF 1.0 section 3): the first packet becomes a whole message.
 ///
-/// `raw` are the events that are an `F0` event read as an escape.
+/// `raw`, in ascending order, are the events that are an `F0` event read as an escape.
 fn close_sysex(
     track: usize,
     events: &mut [(Tick, SmfEvent)],
     raw: &[usize],
     changes: &mut Vec<ReadRepair>,
 ) {
-    let mut close = |events: &mut [(Tick, SmfEvent)], index: usize| {
-        let (at, event) = &mut events[index];
+    let mut close = |events: &mut [(Tick, SmfEvent)], parts: &[usize]| {
+        let Some(&first) = parts.first() else {
+            return;
+        };
+        let (at, event) = &mut events[first];
         if let SmfEvent::SysEx(SysEx::Start(data)) = event {
             *event = SmfEvent::SysEx(SysEx::Complete(std::mem::take(data)));
             changes.push(ReadRepair::SysExClosed { track, at: *at });
         }
     };
-    let mut open: Option<usize> = None;
+    let mut run = SysexRun::new();
     for index in 0..events.len() {
-        match &events[index].1 {
-            SmfEvent::SysEx(_) | SmfEvent::Channel { .. } => {
-                if let Some(first) = open.take() {
-                    close(events, first);
-                }
-                if matches!(events[index].1, SmfEvent::SysEx(SysEx::Start(_))) {
-                    open = Some(index);
-                }
-            }
-            SmfEvent::Escape(_) if raw.contains(&index) => {
-                if let Some(first) = open.take() {
-                    close(events, first);
-                }
-            }
-            SmfEvent::Escape(data) if data.last() == Some(&0xF7) => open = None,
-            _ => {}
-        }
+        let part = if raw.binary_search(&index).is_ok() {
+            Part::Raw
+        } else {
+            Part::of(&events[index].1)
+        };
+        close(events, &run.feed(part, index).interrupted);
     }
-    if let Some(first) = open {
-        close(events, first);
-    }
+    close(events, &run.finish());
 }
 
 /// A track body: its events at absolute ticks, its end, and what was changed
@@ -525,7 +517,9 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, Leads, Vec<ReadRepair>), F
             Item::EightBitSysEx(data) => {
                 leading = false;
                 raw.push(events.len());
-                let bytes = std::iter::once(0xF0).chain(data.iter().copied()).collect();
+                let bytes = std::iter::once(SYSEX_STATUS)
+                    .chain(data.iter().copied())
+                    .collect();
                 events.push((tick, SmfEvent::Escape(bytes)));
                 changes.push(ReadRepair::SysExEscaped {
                     track: index,
@@ -662,6 +656,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, SmfReadError> {
         tracks,
         openings,
         copyright,
-        repairs,
+        source: Source::Read(repairs),
     })
 }

@@ -15,7 +15,7 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_midi_file::{
     Meta, MicrosPerQuarter, MidiFile, MidiFileKind, OtherMetaKind, PairedNote, ReadError,
     SmfDivision, SmfEvent, SmfParseError, SmfReadError, SmpteFractionalFrames, SmpteOffset,
-    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TracksError,
+    StandardMidiFile, SysEx, TextKind, Tick, Timebase, TooLarge, TracksError,
 };
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::{MidiChannel, MidiGroup, NoteNumber, TicksPerQuarterNote, U7, U14, Voice1};
@@ -602,7 +602,12 @@ fn a_tempo_is_microseconds_per_quarter() {
             extra: Box::default(),
         }
     );
-    assert_eq!(at_120.bpm(), Some(Bpm::new(120.0).unwrap()));
+    assert_eq!(
+        MicrosPerQuarter::new(500_000).unwrap().bpm(),
+        Some(Bpm::new(120.0).unwrap())
+    );
+    // Zero microseconds a quarter is no tempo.
+    assert_eq!(MicrosPerQuarter::new(0).unwrap().bpm(), None);
     // 174 BPM is not a whole microsecond: the wire quantises it.
     let Meta::Tempo {
         micros_per_quarter, ..
@@ -612,8 +617,7 @@ fn a_tempo_is_microseconds_per_quarter() {
     };
     assert_eq!(micros_per_quarter, MicrosPerQuarter::new(344_828).unwrap());
     assert!(
-        !Meta::tempo(Bpm::new(174.0).unwrap())
-            .unwrap()
+        !micros_per_quarter
             .bpm()
             .unwrap()
             .is_apart_by_more_than(Bpm::new(174.0).unwrap(), Bpm::new(0.001).unwrap())
@@ -975,7 +979,7 @@ fn an_event_longer_than_28_bits_is_too_large() {
         )
         .map(drop)
     };
-    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge));
+    assert_eq!(sysex(1 << 28), Err(TracksError::TooLarge(TooLarge)));
     assert_eq!(sysex((1 << 28) - 1), Ok(()));
 }
 

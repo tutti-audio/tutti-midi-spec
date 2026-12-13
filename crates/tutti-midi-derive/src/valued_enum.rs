@@ -1,51 +1,57 @@
 //! `#[derive(WireEnum)]` and `#[derive(TextEnum)]`: a fieldless enum
 //! with one value per variant, written as a variant attribute.
 
+use std::fmt::Display;
+
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{DeriveInput, Ident, Lit, LitInt, LitStr, Path, spanned::Spanned};
+use syn::{DeriveInput, Ident, Lit, LitInt, LitStr, Path, Variant};
 
 use crate::fieldless_variants;
+use crate::misuse::{one_attr, refusal};
 
 /// The literal of a variant's one `#[attr(..)]`.
-fn literal_of(variant: &syn::Variant, derive: &str, ty: &Ident, attr: &str) -> syn::Result<Lit> {
+fn literal_of(variant: &Variant, derive: &str, ty: &Ident, attr: &str) -> syn::Result<Lit> {
     let name = &variant.ident;
-    let mut attrs = variant.attrs.iter().filter(|a| a.path().is_ident(attr));
-    let (Some(found), None) = (attrs.next(), attrs.next()) else {
-        return Err(syn::Error::new(
-            variant.span(),
-            format!(
-                "`{ty}` cannot derive {derive}: variant `{name}` needs exactly one `#[{attr}(..)]`"
-            ),
-        ));
-    };
-    found.parse_args::<Lit>()
+    let found = one_attr(&variant.attrs, attr, || {
+        refusal(
+            variant,
+            ty,
+            derive,
+            format!("variant `{name}` needs exactly one `#[{attr}(..)]`"),
+        )
+    })?;
+    found.parse_args::<Lit>().map_err(|e| {
+        refusal(
+            e.span(),
+            ty,
+            derive,
+            format!("variant `{name}` needs a literal in `#[{attr}(..)]`: {e}"),
+        )
+    })
 }
 
 /// Each variant's name and value, in declaration order. `read` turns the attribute's literal
-/// into the value to write and the key two variants may not share.
-fn values<T>(
-    input: &DeriveInput,
+/// into the value; two variants may not share one.
+fn values<T: PartialEq + Display>(
+    ty: &Ident,
+    variants: &[&Variant],
     derive: &str,
     attr: &str,
-    read: impl Fn(Lit, &Ident, &Ident) -> syn::Result<(T, String)>,
+    read: impl Fn(Lit, &Ident) -> syn::Result<T>,
 ) -> syn::Result<Vec<(Ident, T)>> {
-    let ty = &input.ident;
-    let mut keys: Vec<(String, &Ident)> = Vec::new();
-    let mut out = Vec::new();
-    for variant in fieldless_variants(input, derive, "value")? {
+    let mut out: Vec<(Ident, T)> = Vec::new();
+    for variant in variants {
         let name = &variant.ident;
-        let lit = literal_of(variant, derive, ty, attr)?;
-        let (value, key) = read(lit, ty, name)?;
-        if let Some((_, first)) = keys.iter().find(|(k, _)| *k == key) {
-            return Err(syn::Error::new(
-                variant.span(),
-                format!(
-                    "`{ty}` cannot derive {derive}: variants `{first}` and `{name}` both have the value {key}"
-                ),
+        let value = read(literal_of(variant, derive, ty, attr)?, name)?;
+        if let Some((first, _)) = out.iter().find(|(_, v)| *v == value) {
+            return Err(refusal(
+                variant,
+                ty,
+                derive,
+                format!("variants `{first}` and `{name}` both have the value {value}"),
             ));
         }
-        keys.push((key, name));
         out.push((name.clone(), value));
     }
     Ok(out)
@@ -81,9 +87,7 @@ impl Repr {
                 };
                 Ok(())
             })
-            .map_err(|e| {
-                syn::Error::new(e.span(), format!("`{ty}` cannot derive WireEnum: {e}"))
-            })?;
+            .map_err(|e| refusal(e.span(), ty, "WireEnum", &e))?;
         }
         Ok(repr)
     }
@@ -107,39 +111,54 @@ impl Repr {
     }
 }
 
+/// A wire value as the attribute wrote it, and what it is.
+struct Wire {
+    lit: LitInt,
+    value: u16,
+}
+
+impl PartialEq for Wire {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value
+    }
+}
+
+impl Display for Wire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.value.fmt(f)
+    }
+}
+
 /// Each variant's name and value, in declaration order.
 fn wire_rows(
-    input: &DeriveInput,
+    ty: &Ident,
+    variants: &[&Variant],
     derive: &str,
     repr: Repr,
-) -> syn::Result<Vec<(Ident, LitInt, u16)>> {
+) -> syn::Result<Vec<(Ident, Wire)>> {
     let noun = match repr {
         Repr::U8 => "byte",
         Repr::U16 => "16-bit value",
     };
-    let rows = values(input, derive, "wire", |lit, ty, name| {
+    values(ty, variants, derive, "wire", |lit, name| {
         let refused = |span: proc_macro2::Span| {
-            syn::Error::new(
+            refusal(
                 span,
-                format!(
-                    "`{ty}` cannot derive {derive}: variant `{name}` has a value that is no {noun}"
-                ),
+                ty,
+                derive,
+                format!("variant `{name}` has a value that is no {noun}"),
             )
         };
-        let Lit::Int(int) = lit else {
+        let Lit::Int(lit) = lit else {
             return Err(refused(lit.span()));
         };
         let value = match repr {
-            Repr::U8 => int.base10_parse::<u8>().map(u16::from),
-            Repr::U16 => int.base10_parse::<u16>(),
+            Repr::U8 => lit.base10_parse::<u8>().map(u16::from),
+            Repr::U16 => lit.base10_parse::<u16>(),
         }
-        .map_err(|_| refused(int.span()))?;
-        Ok(((int, value), value.to_string()))
-    })?;
-    Ok(rows
-        .into_iter()
-        .map(|(name, (lit, value))| (name, lit, value))
-        .collect())
+        .map_err(|_| refused(lit.span()))?;
+        Ok(Wire { lit, value })
+    })
 }
 
 pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
@@ -147,15 +166,17 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
     let ty = &input.ident;
     let repr = Repr::of(&input)?;
     let raw = repr.ident();
-    let rows = wire_rows(&input, "WireEnum", repr)?;
-    let names: Vec<&Ident> = rows.iter().map(|(name, ..)| name).collect();
-    let values: Vec<&LitInt> = rows.iter().map(|(_, value, _)| value).collect();
-    let mut sorted: Vec<u16> = rows.iter().map(|(.., value)| *value).collect();
+    let variants = fieldless_variants(&input, "WireEnum", "value")?;
+    let rows = wire_rows(ty, &variants, "WireEnum", repr)?;
+    let names: Vec<&Ident> = rows.iter().map(|(name, _)| name).collect();
+    let values: Vec<&LitInt> = rows.iter().map(|(_, wire)| &wire.lit).collect();
+    let mut sorted: Vec<u16> = rows.iter().map(|(_, wire)| wire.value).collect();
     sorted.sort_unstable();
     let listed: Vec<String> = sorted.into_iter().map(|v| repr.hex(v)).collect();
     let range = format!("one of {}", listed.join(", "));
     let count = names.len();
     Ok(quote! {
+        #[automatically_derived]
         impl ::tutti_units::RangeChecked for #ty {
             type Raw = #raw;
             const NAME: &'static str = ::core::stringify!(#ty);
@@ -185,6 +206,7 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::TryFrom<#raw> for #ty {
             type Error = ::tutti_units::OutOfRange<Self>;
 
@@ -193,6 +215,7 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::From<#ty> for #raw {
             fn from(value: #ty) -> #raw {
                 value.get()
@@ -205,18 +228,15 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
 /// refused text is answered with.
 fn error_of(input: &DeriveInput) -> syn::Result<Path> {
     let ty = &input.ident;
-    let mut attrs = input
-        .attrs
-        .iter()
-        .filter(|a| a.path().is_ident("text_enum"));
-    let (Some(attr), None) = (attrs.next(), attrs.next()) else {
-        return Err(syn::Error::new(
-            ty.span(),
-            format!(
-                "`{ty}` cannot derive TextEnum: it needs exactly one `#[text_enum(error = Name)]`"
-            ),
-        ));
-    };
+    let derive = "TextEnum";
+    let attr = one_attr(&input.attrs, "text_enum", || {
+        refusal(
+            ty,
+            ty,
+            derive,
+            "it needs exactly one `#[text_enum(error = Name)]`",
+        )
+    })?;
     let mut error = None;
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("error") && error.is_none() {
@@ -226,34 +246,41 @@ fn error_of(input: &DeriveInput) -> syn::Result<Path> {
             Err(meta.error("its only argument is `error = Name`, given once"))
         }
     })
-    .map_err(|e| syn::Error::new(e.span(), format!("`{ty}` cannot derive TextEnum: {e}")))?;
-    error.ok_or_else(|| {
-        syn::Error::new(
-            attr.span(),
-            format!("`{ty}` cannot derive TextEnum: it needs `error = Name`"),
-        )
-    })
+    .map_err(|e| refusal(e.span(), ty, derive, &e))?;
+    error.ok_or_else(|| refusal(attr, ty, derive, "it needs `error = Name`"))
+}
+
+/// A text as the attribute wrote it.
+struct Text(LitStr);
+
+impl PartialEq for Text {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.value() == other.0.value()
+    }
+}
+
+impl Display for Text {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.0.value())
+    }
 }
 
 pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
     let input: DeriveInput = syn::parse2(input)?;
     let ty = &input.ident;
-    fieldless_variants(&input, "TextEnum", "value")?;
+    let variants = fieldless_variants(&input, "TextEnum", "value")?;
     let error = error_of(&input)?;
-    let rows = values(&input, "TextEnum", "text", |lit, ty, name| match lit {
-        Lit::Str(text) => {
-            let key = format!("{:?}", text.value());
-            Ok((text, key))
-        }
-        other => Err(syn::Error::new(
+    let rows = values(ty, &variants, "TextEnum", "text", |lit, name| match lit {
+        Lit::Str(text) => Ok(Text(text)),
+        other => Err(refusal(
             other.span(),
-            format!(
-                "`{ty}` cannot derive TextEnum: variant `{name}` has a value that is no string"
-            ),
+            ty,
+            "TextEnum",
+            format!("variant `{name}` has a value that is no string"),
         )),
     })?;
     let names: Vec<&Ident> = rows.iter().map(|(name, _)| name).collect();
-    let texts: Vec<&LitStr> = rows.iter().map(|(_, text)| text).collect();
+    let texts: Vec<&LitStr> = rows.iter().map(|(_, text)| &text.0).collect();
     Ok(quote! {
         impl #ty {
             /// The text of the variant.
@@ -271,6 +298,7 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::TryFrom<&str> for #ty {
             type Error = #error;
 

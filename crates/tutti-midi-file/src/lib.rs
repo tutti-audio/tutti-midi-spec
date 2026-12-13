@@ -86,7 +86,7 @@
 //! ## A Clip File
 //!
 //! - **Its packets are as stored.** A [`ClipSequence`] holds `(Tick, Ump)`
-//!   pairs. A read leaves out what is no event: its Null messages (a write puts
+//!   pairs. A read leaves out what is no event: its NOOP messages (a write puts
 //!   them back where a long gap needs them), JR Clock and JR Timestamp messages,
 //!   and the Utility messages M2-104 does not define; a packet no definition
 //!   covers is kept as its words, so a read, a write and a read give the same
@@ -261,7 +261,8 @@ pub use clip::{ClipFile, ClipHeader, ClipSequence, ClipTimeline};
 pub use clip_file::ClipFileError;
 pub use config::{OutOfOrder, TracksError};
 pub use error::{
-    ClipBuildError, ClipPart, ClipReadError, ClipRefusal, ReadError, SmfReadError, WriteError,
+    ClipBuildError, ClipPart, ClipReadError, ClipRefusal, ReadError, SmfReadError, TooLarge,
+    WriteError,
 };
 pub use fault::SmfParseError;
 pub use file::{
@@ -274,4 +275,4 @@ pub use file::{
 };
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;
-pub use smf::{SmfDivision, SmfTicksPerFrame, SmfTicksPerQuarter};
+pub use smf::{SmfDivision, SmfFrameRate, SmfTicksPerFrame, SmfTicksPerQuarter};

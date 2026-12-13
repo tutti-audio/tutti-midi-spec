@@ -2,6 +2,7 @@
 //! section 7.7) and the 8-bit packet of message type `0x5` (section 7.8), with the
 //! Stream ID and Stream count of System Exclusive 8 (sections 7.8 and 7.1.8).
 
+use super::Sysex7Payload;
 use crate::{Form, U7};
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
@@ -127,6 +128,23 @@ impl Sysex7Packet {
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         bytemuck::cast_slice(self.bytes.split_at(self.len as usize).0)
+    }
+
+    /// The data bytes as a payload: of a `Complete` or `Start` packet, the head
+    /// of the message's payload, which a reader of the message's first bytes
+    /// (a Universal SysEx header, a MIDI-CI sub-ID) takes without a check, the
+    /// packet holding only 7-bit values.
+    ///
+    /// ```
+    /// use tutti_ump::Form;
+    /// use tutti_ump::sysex::{Sysex7Packet, Sysex7Payload};
+    ///
+    /// let packet = Sysex7Packet::new(Form::Complete, &[0x7E, 0x7F, 0x0D]).unwrap();
+    /// assert_eq!(packet.payload(), Sysex7Payload::of(&[0x7E, 0x7F, 0x0D]));
+    /// ```
+    #[must_use]
+    pub fn payload(&self) -> Sysex7Payload<'_> {
+        Sysex7Payload::of_packet(self)
     }
 }
 

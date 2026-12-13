@@ -14,6 +14,7 @@ use tutti_ump::flex::{
     SharpsFlats,
 };
 use tutti_ump::flex::{FLEX_TEXT_MAX_LEN, PlainTextKind, SyllableError, flex_text_packets};
+use tutti_ump::midi1::frame;
 use tutti_ump::sysex::{Sysex7Message, Sysex7Payload};
 use tutti_ump::{BoundedText, Field, Message, MidiGroup, TicksPerQuarterNote, Ump};
 
@@ -21,8 +22,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::{Lead, SysEx};
 use crate::{
-    ClipFile, ClipHeader, ClipSequence, Meta, MetricalView, MicrosPerQuarter, SmfEvent, TextKind,
-    Tick,
+    ClipBuildError, ClipFile, ClipHeader, ClipSequence, Meta, MetricalView, MicrosPerQuarter,
+    SmfEvent, TextKind, Tick,
 };
 
 use lyrics::Lyrics;
@@ -33,10 +34,10 @@ mod lyrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToClipError {
-    /// A gap in the file needs more Null restarts than the writer holds
-    /// ([`ClipBuildError::TooLarge`](crate::ClipBuildError::TooLarge)).
-    #[error("the clip is larger than the writer holds")]
-    TooLarge,
+    /// The clip the conversion made is refused: a gap in the file needs more
+    /// NOOP restarts than the writer holds ([`ClipBuildError::TooLarge`]).
+    #[error(transparent)]
+    Clip(#[from] ClipBuildError),
 }
 
 /// Why an SMF event has no place in the clip.
@@ -231,7 +232,7 @@ fn snap(tick: u64, origin: u64, step: u64, end: u64) -> u64 {
 /// Whether `event` is a Set Tempo with a tempo: not a zero, which has no Flex
 /// form.
 fn has_tempo(event: &SmfEvent) -> bool {
-    matches!(event, SmfEvent::Meta(meta @ Meta::Tempo { .. }) if meta.bpm().is_some())
+    matches!(event, SmfEvent::Meta(Meta::Tempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some())
 }
 
 /// Whether a Time Signature converts: a whole-note denominator or a numerator
@@ -386,7 +387,7 @@ fn convert(ev: &SmfEvent) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
             if is_property_exchange(payload) {
                 return Err(DropReason::PropertyExchange);
             }
-            let whole: Vec<u8> = std::iter::once(0xF0).chain(body).chain([0xF7]).collect();
+            let whole: Vec<u8> = frame(&body).collect();
             let message =
                 Sysex7Message::try_from(&whole[..]).map_err(|_| DropReason::SysexNotComplete)?;
             other(message.packets(MidiGroup::MIN).collect())
@@ -538,7 +539,7 @@ impl MetricalView<'_> {
     ///
     /// # Errors
     ///
-    /// [`ToClipError::TooLarge`] if the writer cannot hold the clip.
+    /// [`ToClipError::Clip`] if the writer cannot hold the clip.
     #[must_use = "the Converted's `dropped` lists the events the clip lacks"]
     pub fn to_clip(self) -> Result<Converted, ToClipError> {
         let Self {
@@ -632,7 +633,9 @@ impl MetricalView<'_> {
             })
         };
         let mut placed: Vec<(Tick, Rank, Ump)> = Vec::new();
-        if !live_at_start(|m| m.bpm().is_some()) {
+        if !live_at_start(
+            |m| matches!(m, Meta::Tempo { micros_per_quarter, .. } if micros_per_quarter.bpm().is_some()),
+        ) {
             placed.push((Tick(0), Rank::Tempo, flex(Flex::SetTempo(DEFAULT_TEMPO))));
         }
         if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {
@@ -739,8 +742,7 @@ impl MetricalView<'_> {
         );
         // The sequence is ordered, holds packets only and the header is empty,
         // so the one rule it can break is the writer's size.
-        let clip =
-            ClipFile::new(tpq, ClipHeader::new(), sequence).map_err(|_| ToClipError::TooLarge)?;
+        let clip = ClipFile::new(tpq, ClipHeader::new(), sequence).map_err(ToClipError::Clip)?;
         Ok(Converted {
             clip,
             dropped,

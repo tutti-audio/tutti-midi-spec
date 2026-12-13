@@ -1,0 +1,104 @@
+use tutti_ump::{
+    Address, Message, MidiChannel, MidiGroup, NoteNumber, NoteVelocity, U7, Ump, Voice1, Voice2,
+};
+
+use super::Tick;
+#[cfg(doc)]
+use super::Track;
+
+/// What a channel voice packet does to a key.
+pub(crate) enum NoteEdge {
+    /// A note starts, at its MIDI 2.0 velocity (a MIDI 1.0 Note On is translated).
+    On(NoteNumber, NoteVelocity),
+    /// A note ends.
+    Off(NoteNumber),
+}
+
+/// The key a Note On or Note Off packet names, in either protocol. A MIDI 1.0 Note On at
+/// velocity 0 is an off, a MIDI 2.0 one an on, as in [`Ump::is_note_off`].
+pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
+    match ump.decode().ok()? {
+        Message::Midi1(address, Voice1::NoteOn { note, velocity }) if velocity == U7::MIN => {
+            Some((address, NoteEdge::Off(note)))
+        }
+        Message::Midi1(address, Voice1::NoteOff { note, .. })
+        | Message::Midi2(address, Voice2::NoteOff { note, .. }) => {
+            Some((address, NoteEdge::Off(note)))
+        }
+        Message::Midi1(address, voice @ Voice1::NoteOn { .. }) => match Voice2::try_from(voice) {
+            Ok(Voice2::NoteOn { note, velocity, .. }) => {
+                Some((address, NoteEdge::On(note, velocity)))
+            }
+            _ => None,
+        },
+        Message::Midi2(address, Voice2::NoteOn { note, velocity, .. }) => {
+            Some((address, NoteEdge::On(note, velocity)))
+        }
+        _ => None,
+    }
+}
+
+/// The notes of `packets`, a Note On paired with its Note Off, in order of
+/// onset and then `(group, channel, note)`: the pairing of [`Track::notes`]
+/// and [`ClipSequence::notes`](crate::ClipSequence::notes).
+pub(crate) fn pair_notes(packets: impl Iterator<Item = (Tick, Ump)>) -> Vec<PairedNote> {
+    use std::collections::BTreeMap;
+
+    let mut held: BTreeMap<(MidiGroup, MidiChannel, NoteNumber), Vec<(Tick, NoteVelocity)>> =
+        BTreeMap::new();
+    let mut out: Vec<PairedNote> = Vec::new();
+
+    for (tick, ump) in packets {
+        let Some((address, edge)) = note_edge(ump) else {
+            continue;
+        };
+        let Address { group, channel } = address;
+        match edge {
+            NoteEdge::Off(note) => {
+                if let Some((start, velocity)) =
+                    held.get_mut(&(group, channel, note)).and_then(Vec::pop)
+                {
+                    out.push(PairedNote {
+                        group,
+                        channel,
+                        note,
+                        velocity,
+                        start,
+                        end: tick.max(start),
+                    });
+                }
+            }
+            // A MIDI 2.0 Note On at velocity 0 is neither a start nor an end.
+            NoteEdge::On(note, velocity) if velocity.get() > 0 => {
+                held.entry((group, channel, note))
+                    .or_default()
+                    .push((tick, velocity));
+            }
+            NoteEdge::On(..) => {}
+        }
+    }
+
+    // Onset order, then key, so simultaneous notes have a stable order
+    // rather than one that depends on when their Note Offs arrived.
+    out.sort_by_key(|n| (n.start, n.group, n.channel, n.note));
+    out
+}
+
+/// A note paired from its Note On and Note Off ([`Track::notes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PairedNote {
+    /// The UMP group (0 for an SMF). Part of the pairing key: groups are
+    /// independent 16-channel spaces.
+    pub group: MidiGroup,
+    /// The channel.
+    pub channel: MidiChannel,
+    /// The key.
+    pub note: NoteNumber,
+    /// The Note On velocity at MIDI 2.0 width: a MIDI 1.0 velocity is translated
+    /// by the specification's scaling, so this is lossless in both directions.
+    pub velocity: NoteVelocity,
+    /// Where the note starts.
+    pub start: Tick,
+    /// Where it ends; not before `start`.
+    pub end: Tick,
+}

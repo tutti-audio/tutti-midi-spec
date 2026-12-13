@@ -19,8 +19,8 @@ fn lengths(track: Track, leads: Vec<Lead>) -> (u64, usize) {
     let leads = [leads];
     let division = SmfDivision::per_quarter(480);
     let measured = measure(&tracks, &leads).unwrap();
-    let written = write(SmfFormat::SingleTrack, division, &tracks, &leads).len();
-    (measured, written)
+    let written = write(SmfFormat::SingleTrack, division, &tracks, &leads, &measured).len();
+    (measured.len, written)
 }
 
 /// SMF 1.0 section 3: a status byte equal to the one before it is left out.

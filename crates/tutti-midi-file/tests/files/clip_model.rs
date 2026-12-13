@@ -11,7 +11,7 @@ use tutti_midi_ci::{
 use tutti_midi_file::{
     ClipBuildError, ClipFile, ClipFileError, ClipHeader, ClipPart, ClipReadError, ClipSequence,
     MidiFile, MidiFileKind, ReadError, SmfDivision, SmfEvent, SmfParseError, SmfReadError,
-    StandardMidiFile, Tick,
+    StandardMidiFile, Tick, TooLarge,
 };
 use tutti_midi_test_support::{note_off, note_on};
 use tutti_music::{BarNumber, TimeSignature};
@@ -580,7 +580,7 @@ fn a_gap_too_long_to_write_is_too_large() {
             ClipHeader::new(),
             ClipSequence::new().ending_at(Tick(u64::MAX))
         ),
-        Err(ClipBuildError::TooLarge)
+        Err(ClipBuildError::TooLarge(TooLarge))
     );
 }
 
@@ -656,9 +656,12 @@ fn an_smf_and_a_clip_of_the_same_messages_pair_the_same_notes() {
     let b = read_clip(encoded_clip(&clip)).unwrap();
     assert_eq!(a.tracks()[0].notes(), b.sequence().notes());
     // The file's Set Tempo and Time Signature come first.
+    let SmfEvent::Channel { channel, message } = a.tracks()[0].events()[2].1 else {
+        panic!("a channel message");
+    };
     assert_eq!(
-        a.tracks()[0].events()[2].1.packet(),
-        Some(b.sequence().events()[0].1)
+        Ump::from(Message::midi1(channel, message)),
+        b.sequence().events()[0].1
     );
 }
 
@@ -1725,4 +1728,38 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
             (Tick(0), metronome)
         ]
     );
+}
+
+// ---- a clip as bytes (M2-116 sections 5 to 7.3) ----------------------------
+
+/// M2-116 sections 5 to 7.3 as literal bytes, each word big-endian: the file
+/// header `SMF2CLIP`, a Delta Clockstamp of 0 and the DCTPQ of 96 (`0x0030_0060`,
+/// M2-104 Utility status 3), the Delta Clockstamp that ends the header, Start of
+/// Clip (Stream status `0x20`), a Delta Clockstamp of 0 and a MIDI 2.0 Note On,
+/// the Delta Clockstamp of 96 that makes the clip a quarter long, and End of
+/// Clip (Stream status `0x21`).
+/// Spec: m2-116/5, m2-116/6, m2-116/7, m2-116/7.3
+#[test]
+fn a_clip_of_one_note_is_these_bytes() {
+    let sequence = ClipSequence::new()
+        .push(Tick(0), on(60, 0xC000))
+        .unwrap()
+        .ending_at(Tick(96));
+    let file = ClipFile::new(DIVISION, ClipHeader::new(), sequence).unwrap();
+    let expected: Vec<u8> = b"SMF2CLIP"
+        .iter()
+        .copied()
+        .chain([0x00, 0x40, 0x00, 0x00])
+        .chain([0x00, 0x30, 0x00, 0x60])
+        .chain([0x00, 0x40, 0x00, 0x00])
+        .chain([0xF0, 0x20, 0x00, 0x00])
+        .chain([0; 12])
+        .chain([0x00, 0x40, 0x00, 0x00])
+        .chain([0x40, 0x90, 0x3C, 0x00, 0xC0, 0x00, 0x00, 0x00])
+        .chain([0x00, 0x40, 0x00, 0x60])
+        .chain([0xF0, 0x21, 0x00, 0x00])
+        .chain([0; 12])
+        .collect();
+    assert_eq!(encoded_clip(&file), expected);
+    assert_eq!(read_clip(&expected).unwrap(), file);
 }

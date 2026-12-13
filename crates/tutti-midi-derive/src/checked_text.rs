@@ -2,15 +2,17 @@
 
 use proc_macro2::{TokenStream as TokenStream2, TokenTree};
 use quote::quote;
-use syn::{
-    Data, DeriveInput, Fields, Token, Type, Visibility, parse::ParseStream, spanned::Spanned,
-};
+use syn::{Data, DeriveInput, Fields, Token, Type, Visibility, parse::ParseStream};
 
-fn refusal(span: impl Spanned, ty: &syn::Ident, why: &str) -> syn::Error {
-    syn::Error::new(
-        span.span(),
-        format!("`{ty}` cannot derive CheckedText: {why}"),
-    )
+use crate::misuse::{one_attr, refusal, reject_generics};
+
+/// The refusal of `CheckedText` on `ty`.
+fn refused(
+    span: impl syn::spanned::Spanned,
+    ty: &syn::Ident,
+    why: impl std::fmt::Display,
+) -> syn::Error {
+    refusal(span, ty, "CheckedText", why)
 }
 
 /// The tokens up to the next comma outside a group: a closure or a fn path.
@@ -34,13 +36,7 @@ struct Attr {
 fn attr_of(input: &DeriveInput) -> syn::Result<Attr> {
     let ty = &input.ident;
     let needs = "it needs exactly one `#[checked_text(error = Err, check = ..)]`";
-    let mut attrs = input
-        .attrs
-        .iter()
-        .filter(|a| a.path().is_ident("checked_text"));
-    let (Some(attr), None) = (attrs.next(), attrs.next()) else {
-        return Err(refusal(ty, ty, needs));
-    };
+    let attr = one_attr(&input.attrs, "checked_text", || refused(ty, ty, needs))?;
     let (mut error, mut check) = (None, None);
     attr.parse_nested_meta(|meta| {
         let once = |taken: bool| {
@@ -61,10 +57,10 @@ fn attr_of(input: &DeriveInput) -> syn::Result<Attr> {
         }
         Ok(())
     })
-    .map_err(|e| refusal(e.span(), ty, &e.to_string()))?;
+    .map_err(|e| refused(e.span(), ty, &e))?;
     match (error, check) {
         (Some(error), Some(check)) => Ok(Attr { error, check }),
-        _ => Err(refusal(ty, ty, needs)),
+        _ => Err(refused(ty, ty, needs)),
     }
 }
 
@@ -72,20 +68,14 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
     let input: DeriveInput = syn::parse2(input)?;
     let ty = &input.ident;
     let Data::Struct(data) = &input.data else {
-        return Err(refusal(ty, ty, "only a struct holds checked text"));
+        return Err(refused(ty, ty, "only a struct holds checked text"));
     };
-    if !input.generics.params.is_empty() {
-        return Err(refusal(
-            input.generics.span(),
-            ty,
-            "a generic type has no one text",
-        ));
-    }
+    reject_generics(&input, "CheckedText", "type", "text")?;
     let store = match &data.fields {
         Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
             let field = &fields.unnamed[0];
             if !matches!(field.vis, Visibility::Inherited) {
-                return Err(refusal(
+                return Err(refused(
                     &field.vis,
                     ty,
                     "its field is private: a public one lets a refused text in",
@@ -94,7 +84,7 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             &field.ty
         }
         _ => {
-            return Err(refusal(
+            return Err(refused(
                 ty,
                 ty,
                 "it is a tuple struct with one field `Name(Store)`",
@@ -104,8 +94,10 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
     let Attr { error, check } = attr_of(&input)?;
     Ok(quote! {
         impl #ty {
-            /// The value, or `None` when `text` breaks the limit. [`TryFrom`]
-            /// says which.
+            /// The check, run before the store holds the text.
+            const CHECK: fn(&str) -> ::core::result::Result<(), #error> = #check;
+
+            /// The value, or `None` when `text` is refused. [`TryFrom`] says which.
             #[must_use]
             pub fn new(text: &str) -> ::core::option::Option<Self> {
                 ::core::result::Result::ok(<Self as ::core::convert::TryFrom<&str>>::try_from(text))
@@ -118,18 +110,19 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::TryFrom<&str> for #ty {
             type Error = #error;
 
             fn try_from(text: &str) -> ::core::result::Result<Self, #error> {
-                let check: fn(&str) -> ::core::result::Result<(), #error> = #check;
-                check(text)?;
+                Self::CHECK(text)?;
                 <#store as ::core::str::FromStr>::from_str(text)
                     .map(Self)
                     .map_err(<#error as ::core::convert::From<_>>::from)
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::TryFrom<::std::string::String> for #ty {
             type Error = #error;
 
@@ -138,12 +131,14 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             }
         }
 
+        #[automatically_derived]
         impl ::core::convert::From<#ty> for ::std::string::String {
             fn from(value: #ty) -> ::std::string::String {
                 ::std::borrow::ToOwned::to_owned(value.as_str())
             }
         }
 
+        #[automatically_derived]
         impl ::core::fmt::Display for #ty {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 f.write_str(self.as_str())

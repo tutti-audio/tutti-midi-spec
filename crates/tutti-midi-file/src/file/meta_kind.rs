@@ -5,7 +5,10 @@
 use tutti_midi_sysex::{MtcRate, MtcTimeCode};
 use tutti_music::SmpteTimecode;
 use tutti_ump::U7;
-use tutti_units::Unit;
+
+use crate::TextKind;
+use crate::smf::MetaType;
+use tutti_units::{Bpm, Seconds, Unit};
 
 /// Microseconds per quarter note as a Set Tempo holds it: 24 bits,
 /// `0..=0xFF_FFFF` (SMF 1.0 section 3.3, `FF 51 03 tttttt`). Zero is no
@@ -18,6 +21,14 @@ use tutti_units::Unit;
 pub struct MicrosPerQuarter(u32);
 
 impl MicrosPerQuarter {
+    /// The tempo in beats per minute, `None` for zero (no valid tempo).
+    #[must_use]
+    pub fn bpm(self) -> Option<Bpm> {
+        (self.0 != 0)
+            .then(|| Bpm::from_beat_period(Seconds::new(f64::from(self.0) / 1_000_000.0)))
+            .flatten()
+    }
+
     /// The value of a Set Tempo's three data bytes, most significant first.
     pub(crate) const fn from_wire(bytes: [u8; 3]) -> Self {
         Self(u32::from_be_bytes([0, bytes[0], bytes[1], bytes[2]]))
@@ -98,10 +109,7 @@ impl SmpteOffset {
 /// (a track's `end`), Set Tempo `51`, SMPTE Offset `54`, Time Signature `58`,
 /// Key Signature `59` and Sequencer-Specific `7F`.
 const fn is_typed(kind: u8) -> bool {
-    matches!(
-        kind,
-        0x00..=0x09 | 0x20 | 0x2F | 0x51 | 0x54 | 0x58 | 0x59 | 0x7F
-    )
+    TextKind::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
 /// The type byte of a [`Meta::Other`](crate::Meta::Other): any of `0..=127`

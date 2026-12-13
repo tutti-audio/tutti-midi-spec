@@ -38,7 +38,7 @@ pub enum ReadError {
 #[non_exhaustive]
 pub enum SmfReadError {
     /// The bytes are not a well-formed SMF, or are cut off.
-    #[error("SMF{} at byte {offset}: {cause}", track.map_or_else(String::new, |t| format!(" track {t}")))]
+    #[error("SMF{} at byte {offset}: {cause}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
     Parse {
         /// The track chunk (counted from 0, alien chunks not counted) the
         /// event is in; `None` for the header and the chunk framing.
@@ -82,6 +82,14 @@ pub enum ClipReadError {
     Build(#[from] ClipBuildError),
 }
 
+/// A count or length the writer cannot hold: past the format's fields (SMF 1.0
+/// section 1.1: an event past 2^28 bytes, a chunk past 4 GB) or past what the
+/// writer allocates (a gap whose NOOP restarts alone would be over 4 GB, which
+/// M2-116 section 3.2.2 itself does not bound).
+#[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[error("larger than the writer holds")]
+pub struct TooLarge;
+
 /// Which part of a Clip File an error is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -90,15 +98,6 @@ pub enum ClipPart {
     Header,
     /// The Sequence Data (section 7).
     Sequence,
-}
-
-impl std::fmt::Display for ClipPart {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Header => "header",
-            Self::Sequence => "sequence",
-        })
-    }
 }
 
 /// Why the header and sequence cannot make a Clip File
@@ -123,7 +122,7 @@ pub enum ClipBuildError {
     /// another message, or has no End: a message between its Start and End is
     /// only a Continue of it or a System Real Time message (M2-104 section
     /// 7.5.2).
-    #[error("{part}: a Flex Data message is interrupted or left open at tick {}", at.0)]
+    #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", at.0)]
     TextInterrupted {
         /// The part it is in.
         part: ClipPart,
@@ -132,19 +131,19 @@ pub enum ClipBuildError {
         at: Tick,
     },
     /// The Clip File cannot hold a message.
-    #[error("{part}: {refusal}")]
+    #[error("{part:?}: {refusal}")]
     Refused {
         /// The part it is in.
         part: ClipPart,
         /// Which rule it broke.
         refusal: ClipRefusal,
     },
-    /// A gap needs more Null restarts than the writer holds. The writer's
+    /// A gap needs more NOOP restarts than the writer holds. The writer's
     /// bound on what it allocates is not M2-116's: the format holds any gap
-    /// with Null restarts (section 3.2.2), and the writer refuses a gap whose
+    /// with NOOP restarts (section 3.2.2), and the writer refuses a gap whose
     /// restarts alone would be over 4 GB.
-    #[error("the clip is larger than the writer holds")]
-    TooLarge,
+    #[error(transparent)]
+    TooLarge(#[from] TooLarge),
     /// The Set Tempo messages do not make a tempo map.
     #[error("the clip's tempo messages do not make a tempo map")]
     Tempo(#[from] tutti_tempo::TempoError),
@@ -170,3 +169,6 @@ pub enum WriteError {
     #[error("could not write to the writer")]
     Writer(#[source] std::io::Error),
 }
+
+#[cfg(test)]
+mod tests;
