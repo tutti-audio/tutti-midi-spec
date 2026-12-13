@@ -4,12 +4,16 @@
 //!
 //! MPE spreads one instrument's notes across several MIDI 1.0 channels so each note gets its own
 //! pitch bend, pressure and timbre, the expression MIDI 1.0 otherwise only has per *channel*. A
-//! [`Mpe11Zone`] is one zone (a Lower or an Upper one, [`zone::Side`]) with its Manager Channel's and
-//! its Member Channels' bend ranges ([`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)), [`Mpe11Zones`] the one or two an
-//! instrument occupies, [`zone::Layout`] where a zone's channels sit, and [`Mcm`] the MPE
-//! Configuration Message (RPN 0/6) that configures or disables a zone. A zone has 1 to 15 Member
-//! Channels ([`MemberCount`]); the types admit nothing else, and a persisted zone is read back
-//! through the same check.
+//! [`Mpe11Zone`] is one zone ([`zone::Layout`]: a Lower or an Upper one, [`zone::Side`], with its
+//! Member Channels) with its Manager Channel's and its Member Channels' Pitch Bend Sensitivities
+//! ([`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)), [`Mpe11Zones`] the
+//! one or two an instrument occupies, and [`Mcm`] the MPE Configuration Message (RPN 0/6) that
+//! configures or deactivates a zone. A zone has 1 to 15 Member Channels ([`MemberCount`]); the types
+//! admit nothing else, and a persisted zone is read back through the same check.
+//!
+//! The crate depends on `tutti-midi1` only: [`Mcm`] is built from and written to the RPN triple
+//! `(MidiChannel, Rpn, RegisteredData)`, which a MIDI 1.0 stream reaches through midi1's RPN
+//! reader and a UMP stream through its Registered Controller.
 //!
 //! The MIDI-CI MPE Profile (M2-120) has its own zones, channel counts and Channel Response: they
 //! are `tutti-midi-ci-profiles`'.
@@ -17,9 +21,8 @@
 //! These are values: the state that drives a zone from incoming MIDI (which member channel holds
 //! which note) belongs to the receiver.
 //!
-//! A zone's bend ranges are `tutti_ump`'s [`PitchBendSensitivity`](tutti_midi1::channel_mode::PitchBendSensitivity)
-//! (RPN #00/00); the MPE defaults, 2 and 48 semitones, are [`Mpe11Zone::MANAGER_DEFAULT`] and
-//! [`Mpe11Zone::MEMBER_DEFAULT`].
+//! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
+//! [`Mpe11Zone::MANAGER_DEFAULT`] and [`Mpe11Zone::MEMBER_DEFAULT`].
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

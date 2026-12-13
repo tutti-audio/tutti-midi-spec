@@ -1,21 +1,52 @@
 //! Helpers the tests of the zone types share.
 
-use tutti_midi1::MidiChannel;
-use tutti_midi1::{channel_mode::PitchBendSensitivity, controller::Rpn};
+use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::{
+    channel_mode::PitchBendSensitivity,
+    controller::{RegisteredData, Rpn},
+};
 use tutti_ump::channel_voice::ControlValue;
 use tutti_ump::midi2;
 use tutti_ump::{Address, Message, MidiGroup, Ump};
 
-use crate::zone::Side;
+use crate::zone::{Layout, Side};
 use crate::{Mcm, MemberCount, Mpe11Zone};
 
-/// The MPE Configuration Message of `zone` in the first Group.
+/// The MPE Configuration Message of `zone` in the first Group, as ump carries it: a MIDI 2.0
+/// Registered Controller of the triple the message is written to.
 pub(crate) fn mcm_of(zone: Mpe11Zone) -> Ump {
-    Mcm::Configure {
-        zone: zone.side(),
-        members: zone.member_count(),
-    }
-    .to_ump(MidiGroup::MIN)
+    ump_of(Mcm::Configure(zone.layout()))
+}
+
+/// `mcm` as a MIDI 2.0 Registered Controller in the first Group, its count in the top 7 bits.
+pub(crate) fn ump_of(mcm: Mcm) -> Ump {
+    let (channel, parameter, data) = <(MidiChannel, Rpn, RegisteredData)>::from(mcm);
+    Message::Midi2ChannelVoice(
+        Address {
+            group: MidiGroup::MIN,
+            channel,
+        },
+        midi2::ChannelVoice::Registered {
+            controller: parameter,
+            value: data.into(),
+        },
+    )
+    .into()
+}
+
+/// The triple a Registered Controller of ump carries: the count is the data's MSB and the bits
+/// below it are ignored (M2-104 section 7.4.7.1).
+pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, RegisteredData)> {
+    let Message::Midi2ChannelVoice(address, midi2::ChannelVoice::Registered { controller, value }) =
+        ump.decode().ok()?
+    else {
+        return None;
+    };
+    Some((
+        address.channel,
+        controller,
+        RegisteredData::new(value.to_u7(), U7::MIN),
+    ))
 }
 
 pub(crate) const MANAGER: PitchBendSensitivity = Mpe11Zone::MANAGER_DEFAULT;
@@ -25,19 +56,31 @@ pub(crate) fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-pub(crate) fn zone(z: Side, n: u8) -> Mpe11Zone {
-    Mpe11Zone::new(z, MemberCount::new(n).unwrap())
+pub(crate) fn layout(side: Side, n: u8) -> Layout {
+    Layout::new(side, MemberCount::new(n).unwrap())
+}
+
+pub(crate) fn zone(side: Side, n: u8) -> Mpe11Zone {
+    Mpe11Zone::from(layout(side, n))
 }
 
 pub(crate) fn ranged(
-    z: Side,
+    side: Side,
     n: u8,
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
 ) -> Mpe11Zone {
-    Mpe11Zone::new(z, MemberCount::new(n).unwrap())
-        .manager_range(manager)
-        .member_range(member)
+    zone(side, n)
+        .manager_sensitivity(manager)
+        .member_sensitivity(member)
+}
+
+/// The Pitch Bend Sensitivities of the Manager Channel and of the Member Channels of `zone`.
+pub(crate) fn sensitivities(zone: Mpe11Zone) -> (PitchBendSensitivity, PitchBendSensitivity) {
+    (
+        zone.bend_sensitivity(zone.layout().manager_channel()),
+        zone.bend_sensitivity(zone.layout().first_member()),
+    )
 }
 
 pub(crate) fn registered(channel: MidiChannel, rpn: Rpn, value: u32) -> Ump {

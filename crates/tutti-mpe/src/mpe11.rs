@@ -1,4 +1,4 @@
-//! The MPE 1.1 zones of an instrument (M1-100): a zone with its bend ranges, and the zones of one
+//! The MPE 1.1 zones of an instrument (M1-100): a zone with its Pitch Bend Sensitivities, and the zones of one
 //! Group.
 
 use alloc::vec::Vec;
@@ -8,124 +8,100 @@ use tutti_midi1::{MidiChannel, U7};
 use crate::zone::{self, Layout, Side};
 use crate::{Mcm, MemberCount};
 
-/// One MPE 1.1 zone (M1-100): a side, which fixes the Manager Channel at Channel 1 or 16 and the
-/// way the Member Channels count, a member count, and a bend range for the Manager Channel and one
-/// for the Member Channels (section 2.2.5). It is what an MPE Configuration Message declares
-/// ([`Mcm`]); the channels it occupies are its
-/// [`layout`](Self::layout).
+/// One MPE 1.1 zone (M1-100): its [`Layout`], which fixes the Manager Channel at Channel 1 or 16,
+/// the way the Member Channels count and how many there are, and a Pitch Bend Sensitivity for the
+/// Manager Channel and one for the Member Channels (section 2.2.5). It is what an MPE
+/// Configuration Message declares ([`Mcm`]); `From<Layout>` gives the zone at the default
+/// sensitivities.
 ///
-/// There is no zone for a disabled one ([`Mcm::Disable`]).
+/// There is no zone for a deactivated one ([`Mcm::Deactivate`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Mpe11Zone {
-    side: Side,
-    member_count: MemberCount,
+    layout: Layout,
     manager: PitchBendSensitivity,
     member: PitchBendSensitivity,
 }
 
-impl Mpe11Zone {
-    /// The bend range an MPE 1.1 Manager Channel starts at, and an MPE Configuration Message
-    /// resets it to: 2 semitones (M1-100 section 2.2.5).
-    pub const MANAGER_DEFAULT: PitchBendSensitivity =
-        PitchBendSensitivity::from_semitones(U7::new(2).unwrap());
-
-    /// The bend range an MPE 1.1 Member Channel starts at, and an MPE Configuration Message
-    /// resets it to: the per-note default of 48 semitones (M1-100 section 2.2.5).
-    pub const MEMBER_DEFAULT: PitchBendSensitivity =
-        PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
-
-    /// A zone on `side` of `member_count` members at the default bend ranges
+impl From<Layout> for Mpe11Zone {
+    /// The zone of `layout` at the default Pitch Bend Sensitivities
     /// ([`MANAGER_DEFAULT`](Self::MANAGER_DEFAULT) and [`MEMBER_DEFAULT`](Self::MEMBER_DEFAULT)),
     /// which a receiver of an MPE Configuration Message resets them to (M1-100 section 2.2.5).
-    /// [`manager_range`](Self::manager_range) and [`member_range`](Self::member_range) set the
-    /// ranges by name, so the two cannot be swapped.
-    #[must_use]
-    pub const fn new(side: Side, member_count: MemberCount) -> Self {
+    /// [`manager_sensitivity`](Self::manager_sensitivity) and
+    /// [`member_sensitivity`](Self::member_sensitivity) set them by name, so the two cannot be
+    /// swapped.
+    fn from(layout: Layout) -> Self {
         Self {
-            side,
-            member_count,
+            layout,
             manager: Self::MANAGER_DEFAULT,
             member: Self::MEMBER_DEFAULT,
         }
     }
+}
 
-    /// The zone with its Manager Channel's bend range `range`, which applies to every note in the
-    /// zone at once.
+impl Mpe11Zone {
+    /// The Pitch Bend Sensitivity an MPE 1.1 Manager Channel starts at, and an MPE Configuration
+    /// Message resets it to: 2 semitones (M1-100 section 2.2.5).
+    pub const MANAGER_DEFAULT: PitchBendSensitivity =
+        PitchBendSensitivity::from_semitones(U7::new(2).unwrap());
+
+    /// The Pitch Bend Sensitivity an MPE 1.1 Member Channel starts at, and an MPE Configuration
+    /// Message resets it to: the per-note default of 48 semitones (M1-100 section 2.2.5).
+    pub const MEMBER_DEFAULT: PitchBendSensitivity =
+        PitchBendSensitivity::from_semitones(U7::new(48).unwrap());
+
+    /// The zone with its Manager Channel's Pitch Bend Sensitivity `sensitivity`, which applies to
+    /// every note in the zone at once.
     #[must_use]
-    pub const fn manager_range(self, range: PitchBendSensitivity) -> Self {
+    pub const fn manager_sensitivity(self, sensitivity: PitchBendSensitivity) -> Self {
         Self {
-            manager: range,
+            manager: sensitivity,
             ..self
         }
     }
 
-    /// The zone with its Member Channels' bend range `range`, which applies to a channel's single
-    /// note.
+    /// The zone with its Member Channels' Pitch Bend Sensitivity `sensitivity`, which applies to a
+    /// channel's single note.
     #[must_use]
-    pub const fn member_range(self, range: PitchBendSensitivity) -> Self {
+    pub const fn member_sensitivity(self, sensitivity: PitchBendSensitivity) -> Self {
         Self {
-            member: range,
+            member: sensitivity,
             ..self
         }
     }
 
-    /// Which of the two zones this is.
+    /// The Pitch Bend Sensitivity that applies to `channel`: the Manager Channel's on the Manager
+    /// Channel (default 2 semitones), the Member Channels' anywhere else (default 48).
     #[must_use]
-    pub const fn side(self) -> Side {
-        self.side
-    }
-
-    /// How many Member Channels the zone claims.
-    #[must_use]
-    pub const fn member_count(self) -> MemberCount {
-        self.member_count
-    }
-
-    /// The Manager Channel's bend range (default 2 semitones).
-    #[must_use]
-    pub const fn manager(self) -> PitchBendSensitivity {
-        self.manager
-    }
-
-    /// The Member Channels' bend range (default 48 semitones).
-    #[must_use]
-    pub const fn member(self) -> PitchBendSensitivity {
-        self.member
-    }
-
-    /// The bend range that applies to `channel`: the Manager Channel's on the Manager Channel, the
-    /// Member Channels' anywhere else.
-    #[must_use]
-    pub fn bend_range(self, channel: MidiChannel) -> PitchBendSensitivity {
-        if self.layout().is_manager_channel(channel) {
+    pub fn bend_sensitivity(self, channel: MidiChannel) -> PitchBendSensitivity {
+        if self.layout.is_manager_channel(channel) {
             self.manager
         } else {
             self.member
         }
     }
 
-    /// Where the zone's channels sit.
+    /// The zone's side, member count and where its channels sit.
     #[must_use]
     pub const fn layout(self) -> Layout {
-        Layout::new(self.side, self.member_count)
+        self.layout
     }
 
     /// The zone without the Member Channels `claimed` takes, or `None` when it keeps none or loses
     /// its Manager Channel: the members it keeps stay next to its Manager Channel (M1-100 section
     /// 2.2.1).
     fn without_channels_of(self, claimed: Layout) -> Option<Self> {
-        if claimed.contains(self.layout().manager_channel()) {
+        if claimed.contains(self.layout.manager_channel()) {
             return None;
         }
         let kept = self
-            .layout()
+            .layout
             .member_channels()
             .filter(|&channel| !claimed.contains(channel))
             .count();
         let member_count = u8::try_from(kept).ok().and_then(MemberCount::new)?;
         Some(Self {
-            member_count,
+            layout: Layout::new(self.layout.side(), member_count),
             ..self
         })
     }
@@ -163,8 +139,8 @@ impl TryFrom<Vec<Mpe11Zone>> for Mpe11Zones {
         let mut zones = zones.into_iter();
         let first = zones.next().ok_or(zone::Error::Empty)?;
         zones.try_fold(Self::single(first), |set, zone| {
-            if set.on(zone.side()).is_some() {
-                return Err(zone::Error::SameSide(zone.side()));
+            if set.on(zone.layout().side()).is_some() {
+                return Err(zone::Error::Overlap);
             }
             set.with(zone)
         })
@@ -175,7 +151,7 @@ impl Mpe11Zones {
     /// The set of `zone` alone.
     #[must_use]
     pub const fn single(zone: Mpe11Zone) -> Self {
-        match zone.side() {
+        match zone.layout().side() {
             Side::Lower => Self {
                 lower: Some(zone),
                 upper: None,
@@ -193,14 +169,14 @@ impl Mpe11Zones {
     ///
     /// [`zone::Error::Overlap`] when it shares a channel with the zone on the other side.
     pub fn with(self, zone: Mpe11Zone) -> Result<Self, zone::Error> {
-        let other = match zone.side() {
+        let other = match zone.layout().side() {
             Side::Lower => self.upper,
             Side::Upper => self.lower,
         };
         if other.is_some_and(|held| held.layout().overlaps(zone.layout())) {
             return Err(zone::Error::Overlap);
         }
-        Ok(match zone.side() {
+        Ok(match zone.layout().side() {
             Side::Lower => Self {
                 lower: Some(zone),
                 ..self
@@ -216,12 +192,12 @@ impl Mpe11Zones {
     /// it held (M1-100 section 2.2.1): the newer message takes precedence.
     ///
     /// [`Mcm::Configure`] sets the zone of its side to that many Member Channels, with the default
-    /// bend ranges ([`Mpe11Zone::MANAGER_DEFAULT`],
+    /// Pitch Bend Sensitivities ([`Mpe11Zone::MANAGER_DEFAULT`],
     /// [`Mpe11Zone::MEMBER_DEFAULT`], section 2.2.5), and the channels it claims come
     /// off the other zone, from the end that meets it ("the most recent message shall take
     /// precedence (those MIDI Channels are reassigned to the newer Zone)"). A zone left with no
     /// Member Channels is deactivated ("If this results in a Zone having no Member Channels, that
-    /// Zone shall be deactivated"), and one that keeps some keeps its ranges. [`Mcm::Disable`]
+    /// Zone shall be deactivated"), and one that keeps some keeps its sensitivities. [`Mcm::Deactivate`]
     /// takes its zone out. `None` when no zone is left, which deactivates MPE Mode.
     ///
     /// [`with`](Self::with) and the `TryFrom<Vec<Mpe11Zone>>` conversion refuse overlapping zones
@@ -229,13 +205,14 @@ impl Mpe11Zones {
     #[must_use]
     pub fn apply(zones: Option<Self>, mcm: Mcm) -> Option<Self> {
         match mcm {
-            Mcm::Disable { zone } => zones?.without(zone),
-            Mcm::Configure { zone, members } => {
-                let newer = Mpe11Zone::new(zone, members);
+            Mcm::Deactivate(side) => zones?.without(side),
+            Mcm::Configure(layout) => {
+                let side = layout.side();
+                let newer = Mpe11Zone::from(layout);
                 let older = zones
-                    .and_then(|zones| zones.on(zone.other()).copied())
+                    .and_then(|zones| zones.on(side.other()).copied())
                     .and_then(|other| other.without_channels_of(newer.layout()));
-                Some(match zone {
+                Some(match side {
                     Side::Lower => Self {
                         lower: Some(newer),
                         upper: older,

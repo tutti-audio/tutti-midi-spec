@@ -11,7 +11,7 @@ fn a_zone_has_one_to_fifteen_members() {
     assert_eq!(MemberCount::new(255), None);
     for z in [Side::Lower, Side::Upper] {
         for n in 1..=15 {
-            assert_eq!(zone(z, n).member_count().get(), n);
+            assert_eq!(zone(z, n).layout().member_count().get(), n);
         }
     }
 }
@@ -104,7 +104,7 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
                 .collect::<Vec<_>>(),
             (15 - n..=14).collect::<Vec<_>>()
         );
-        assert_eq!((lower.zone(), upper.zone()), (Side::Lower, Side::Upper));
+        assert_eq!((lower.side(), upper.side()), (Side::Lower, Side::Upper));
         for layout in [lower, upper] {
             assert_eq!(layout.member_count(), count);
             assert_eq!(layout.member_channels().len(), usize::from(n));

@@ -16,13 +16,12 @@ workspace = true
 
 [features]
 default = []
-# serde for the values a project saves: the MPE zones, their layout and bend ranges.
-serde = ["dep:serde", "tutti-ump/serde"]
+# serde for the values a project saves: the MPE zones, their layout and Pitch Bend Sensitivities.
+serde = ["dep:serde", "tutti-midi1/serde"]
 
 [dependencies]
 tutti-units = { workspace = true }
 tutti-midi1 = { workspace = true }
-tutti-ump = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
@@ -30,6 +29,7 @@ thiserror = { workspace = true }
 serde_json = { workspace = true }
 tutti-mpe = { path = ".", features = ["serde"] }
 tutti-test-support = { workspace = true }
+tutti-ump = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

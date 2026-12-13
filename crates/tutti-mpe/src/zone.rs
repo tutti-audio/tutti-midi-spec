@@ -7,7 +7,7 @@ use tutti_midi1::MidiChannel;
 
 use crate::MemberCount;
 
-/// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1) a configuration describes. Channels
+/// Which of the two zones of MPE 1.1 (M1-100 section 2.2.1), the Lower Zone or the Upper Zone, a configuration describes. Channels
 /// here are [`MidiChannel`]s, 0-indexed as UMP carries them: the spec's Channel 1 is `0` and its
 /// Channel 16 is `15`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -40,45 +40,47 @@ impl Side {
     }
 }
 
-/// Where the channels of an MPE 1.1 zone sit: the Manager Channel at the zone's end of the
-/// sixteen and the Member Channels beside it, `members` of them, counting up from Channel 2 for the
+/// An MPE 1.1 zone as M1-100 defines it: "Contiguous MIDI Channels comprising a Manager Channel and one
+/// or more Member Channels". Where its channels sit: the Manager Channel at the zone's end of the
+/// sixteen and the Member Channels beside it, `member_count` of them, counting up from Channel 2 for the
 /// Lower Zone and down from Channel 15 for the Upper one (M1-100 section 2.2.1).
 ///
-/// Every `(zone, members)` is a layout, so there is nothing to refuse: the zone ends by Channel 16
+/// Every `(side, member_count)` is a layout, so there is nothing to refuse: the zone ends by Channel 16
 /// because a zone has at most 15 members, and one zone's Manager Channel may be a Member Channel
 /// of the other's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Layout {
-    zone: Side,
-    members: MemberCount,
+    side: Side,
+    member_count: MemberCount,
 }
 
 impl Layout {
-    /// The layout of `zone` with `members` Member Channels.
+    /// The layout of the zone on `side` with `member_count` Member Channels.
     #[must_use]
-    pub const fn new(zone: Side, members: MemberCount) -> Self {
-        Self { zone, members }
+    pub const fn new(side: Side, member_count: MemberCount) -> Self {
+        Self { side, member_count }
     }
 
-    /// Which zone it is.
+    /// Which side it is on.
     #[inline]
     #[must_use]
-    pub const fn zone(self) -> Side {
-        self.zone
+    pub const fn side(self) -> Side {
+        self.side
     }
 
     /// How many Member Channels the zone claims.
     #[inline]
     #[must_use]
     pub const fn member_count(self) -> MemberCount {
-        self.members
+        self.member_count
     }
 
     /// The zone's Manager Channel. Zone-wide messages (bend, pressure) arrive here.
     #[inline]
     #[must_use]
     pub const fn manager_channel(self) -> MidiChannel {
-        self.zone.manager_channel()
+        self.side.manager_channel()
     }
 
     /// The lowest Member Channel: the first of [`member_channels`](Self::member_channels). A zone
@@ -124,8 +126,8 @@ impl Layout {
 
     /// The Member Channel numbers: the one place the channel arithmetic is written.
     const fn members(self) -> Range<u8> {
-        let count = self.members.get();
-        match self.zone {
+        let count = self.member_count.get();
+        match self.side {
             Side::Lower => 1..count + 1,
             Side::Upper => MidiChannel::MAX.get() - count..MidiChannel::MAX.get(),
         }
@@ -139,10 +141,7 @@ pub enum Error {
     /// The list holds no zone.
     #[error("no MPE zone")]
     Empty,
-    /// The list holds two zones of one side.
-    #[error("two MPE zones on the {0:?} side")]
-    SameSide(Side),
-    /// Two zones share a channel.
+    /// Two zones share a channel, which two zones of one side always do: their Manager Channel.
     #[error("MPE zones share a channel")]
     Overlap,
 }

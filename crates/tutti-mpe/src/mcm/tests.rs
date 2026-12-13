@@ -1,10 +1,8 @@
 use super::*;
 use crate::testing::*;
-use tutti_midi1::{channel_voice::NoteNumber, controller::ControllerNumber};
-use tutti_ump::byte_stream;
-use tutti_ump::byte_stream::ExtremeValues;
-use tutti_ump::channel_voice::NoteVelocity;
-use tutti_ump::midi2;
+use tutti_midi1::{channel_voice::ChannelVoice, controller::ControllerNumber};
+use tutti_ump::byte_stream::{self, ExtremeValues};
+use tutti_ump::{Address, Message, MidiGroup, Ump};
 
 /// The Ump of a MIDI 1.0 Control Change `[status, controller, value]` as the spec writes the bytes.
 fn midi1(bytes: [u8; 3]) -> Ump {
@@ -15,7 +13,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
             group: MidiGroup::MIN,
             channel: MidiChannel::masked(status & 0x0F),
         },
-        tutti_midi1::channel_voice::ChannelVoice::ControlChange {
+        ChannelVoice::ControlChange {
             controller: ControllerNumber::new(controller).unwrap(),
             value: U7::new(value).unwrap(),
         },
@@ -23,9 +21,9 @@ fn midi1(bytes: [u8; 3]) -> Ump {
     .into()
 }
 
-/// The MCM a run of MIDI 1.0 Control Changes ends in, through ump's Default Translation. The
-/// spec's run has no CC 38 (the LSB "has no function"), so the translator is flushed, which sends
-/// the Registered Controller at LSB 0.
+/// The MCM a run of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
+/// Registered Controller and its triple. The spec's run has no CC 38 (the LSB "has no function"),
+/// so the translator is flushed, which sends the Registered Controller at LSB 0.
 fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
     let mut translator = byte_stream::Translator::new();
     let mut translated: Vec<Ump> = run
@@ -34,12 +32,12 @@ fn read_midi1(run: &[[u8; 3]]) -> Result<Mcm, Error> {
         .collect();
     translator.flush(&mut translated);
     assert_eq!(translated.len(), 1, "the run is one Registered Controller");
-    Mcm::try_from(&translated[0])
+    Mcm::try_from(triple_of(&translated[0]).expect("a Registered Controller"))
 }
 
 /// The MIDI 1.0 bytes of `mcm`, as the Control Changes ump writes it as.
 fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
-    mcm.to_ump(MidiGroup::MIN)
+    ump_of(mcm)
         .decode()
         .unwrap()
         .to_midi1(ExtremeValues::Scaled)
@@ -48,11 +46,12 @@ fn write_midi1(mcm: Mcm) -> Vec<[u8; 3]> {
         .collect()
 }
 
-fn configure(zone: Side, members: u8) -> Mcm {
-    Mcm::Configure {
-        zone,
-        members: MemberCount::new(members).unwrap(),
-    }
+fn configure(side: Side, members: u8) -> Mcm {
+    Mcm::Configure(layout(side, members))
+}
+
+fn read_ump(ump: &Ump) -> Result<Mcm, Error> {
+    Mcm::try_from(triple_of(ump).expect("a Registered Controller"))
 }
 
 /// M1-100 section 2.2.1 and Appendix B.1 to B.4: the messages the examples send, byte for byte,
@@ -75,7 +74,7 @@ fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
     let expected = [
         configure(Side::Lower, 15),
         configure(Side::Lower, 7),
-        Mcm::Disable { zone: Side::Upper },
+        Mcm::Deactivate(Side::Upper),
         configure(Side::Upper, 7),
         configure(Side::Upper, 15),
     ];
@@ -105,41 +104,24 @@ fn a_message_on_another_channel_than_a_manager_is_refused() {
     }
 }
 
-/// Each way a packet is no MCM is its own error.
+/// Each way a triple is no MCM is its own error, the parameter's check before the channel's.
 #[test]
-fn a_packet_that_is_no_mcm_is_refused_by_name() {
-    let note: Ump = Message::Midi2ChannelVoice(
-        Address {
-            group: MidiGroup::MIN,
-            channel: ch(0),
-        },
-        midi2::ChannelVoice::NoteOn {
-            note: NoteNumber::new(60).unwrap(),
-            velocity: NoteVelocity::new(0x8000),
-            attribute: midi2::Attribute::None,
-        },
-    )
-    .into();
-    assert_eq!(Mcm::try_from(&note), Err(Error::NotRegisteredController));
-    // A MIDI 1.0 Control Change is not a Registered Controller until it is translated.
-    assert_eq!(
-        Mcm::try_from(&midi1([0xB0, 100, 6])),
-        Err(Error::NotRegisteredController)
-    );
+fn a_triple_that_is_no_mcm_is_refused_by_name() {
+    let data = RegisteredData::new(U7::new(3).unwrap(), U7::MIN);
     // An RPN with a different address is not an MCM.
-    let other = registered(ch(0), Rpn::PITCH_BEND_SENSITIVITY, 3 << 25);
     assert_eq!(
-        Mcm::try_from(&other),
+        Mcm::try_from((ch(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
         Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
     );
     // The check of the address comes before the channel's.
-    let elsewhere = registered(ch(4), Rpn::PITCH_BEND_SENSITIVITY, 3 << 25);
     assert_eq!(
-        Mcm::try_from(&elsewhere),
+        Mcm::try_from((ch(4), Rpn::PITCH_BEND_SENSITIVITY, data)),
         Err(Error::NotConfiguration(Rpn::PITCH_BEND_SENSITIVITY))
     );
-    let on = registered(ch(4), Rpn::MPE_CONFIGURATION, 3 << 25);
-    assert_eq!(Mcm::try_from(&on), Err(Error::NotManagerChannel(ch(4))));
+    assert_eq!(
+        Mcm::try_from((ch(4), Rpn::MPE_CONFIGURATION, data)),
+        Err(Error::NotManagerChannel(ch(4)))
+    );
 }
 
 /// A zone has at most 15 members: a larger count is refused, not clamped, so a bogus count leaves
@@ -150,7 +132,7 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
     for count in [16, 100, 127] {
         let too_many = registered(ch(0), Rpn::MPE_CONFIGURATION, u32::from(count) << 25);
         assert_eq!(
-            Mcm::try_from(&too_many),
+            read_ump(&too_many),
             Err(Error::TooManyMembers(U7::new(count).unwrap()))
         );
     }
@@ -163,19 +145,21 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
         let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION, 7 << 25 | below);
-        assert_eq!(Mcm::try_from(&mcm), Ok(configure(Side::Lower, 7)));
+        assert_eq!(read_ump(&mcm), Ok(configure(Side::Lower, 7)));
         let upper = registered(ch(15), Rpn::MPE_CONFIGURATION, 4 << 25 | below);
-        assert_eq!(Mcm::try_from(&upper), Ok(configure(Side::Upper, 4)));
+        assert_eq!(read_ump(&upper), Ok(configure(Side::Upper, 4)));
     }
 }
 
-/// A message round-trips through its UMP, its words are the Registered Controller of RPN 0/6 with
-/// the count in the top 7 bits, and a count of 0 disables the zone.
+/// A message round-trips through its triple and its UMP, its words are the Registered Controller of
+/// RPN 0/6 with the count in the top 7 bits, and a count of 0 deactivates the zone.
 #[test]
-fn an_mcm_round_trips_and_zero_disables() {
-    for z in [Side::Lower, Side::Upper] {
+fn an_mcm_round_trips_and_zero_deactivates() {
+    for side in [Side::Lower, Side::Upper] {
         for n in 1..=15 {
-            assert_eq!(Mcm::try_from(&mcm_of(zone(z, n))), Ok(configure(z, n)));
+            let mcm = configure(side, n);
+            assert_eq!(Mcm::try_from(<(_, _, _)>::from(mcm)), Ok(mcm));
+            assert_eq!(read_ump(&mcm_of(zone(side, n))), Ok(mcm));
         }
     }
     assert_eq!(
@@ -186,25 +170,12 @@ fn an_mcm_round_trips_and_zero_disables() {
         mcm_of(zone(Side::Upper, 4)),
         Ump::masked([0x402F_0006, 4 << 25, 0, 0])
     );
-    // The message names its Group, and a zone that goes has a count of 0.
-    let group = MidiGroup::new(5).unwrap();
     assert_eq!(
-        Mcm::Disable { zone: Side::Upper }.to_ump(group),
-        Ump::masked([0x452F_0006, 0, 0, 0])
+        ump_of(Mcm::Deactivate(Side::Upper)),
+        Ump::masked([0x402F_0006, 0, 0, 0])
     );
     let off = registered(ch(0), Rpn::MPE_CONFIGURATION, 0);
-    assert_eq!(Mcm::try_from(&off), Ok(Mcm::Disable { zone: Side::Lower }));
-    assert_eq!(Mcm::Disable { zone: Side::Upper }.zone(), Side::Upper);
-}
-
-/// A packet with no defined message keeps its cause: it is `Undefined`, not "not a Registered
-/// Controller".
-/// Spec: m2-104/7.4.7.1#1
-#[test]
-fn an_undefined_packet_names_itself() {
-    let reserved = Ump::masked([0x4070_0000, 0, 0, 0]);
-    assert_eq!(
-        Mcm::try_from(&reserved),
-        Err(Error::Undefined(reserved.decode().unwrap_err()))
-    );
+    assert_eq!(read_ump(&off), Ok(Mcm::Deactivate(Side::Lower)));
+    assert_eq!(Mcm::Deactivate(Side::Upper).side(), Side::Upper);
+    assert_eq!(configure(Side::Lower, 3).side(), Side::Lower);
 }

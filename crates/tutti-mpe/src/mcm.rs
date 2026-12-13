@@ -1,46 +1,30 @@
 //! The MPE Configuration Message that declares a zone (M1-100 section 2.2.1, RPN 6).
 
+use tutti_midi1::controller::{RegisteredData, Rpn};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_midi1::{controller::RegisteredData, controller::Rpn};
-use tutti_ump::midi2;
-use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 
 use crate::MemberCount;
-use crate::zone::Side;
+use crate::zone::{Layout, Side};
 
 /// An MPE Configuration Message (M1-100 section 2.2.1): the Registered Parameter Number 0/6 sent
-/// on a zone's Manager Channel, whose data MSB is the zone's Number of Member Channels. It is the
-/// MIDI 2.0 Registered Controller [`Rpn::MPE_CONFIGURATION`] in a UMP; a MIDI 1.0 stream of it
-/// (CC 101, CC 100, CC 6) reaches this form through `tutti_ump::byte_stream::Translator`.
+/// on a zone's Manager Channel, whose data MSB is the zone's Number of Member MIDI Channels. It is
+/// built from and written to that RPN as the triple `(MidiChannel, Rpn, RegisteredData)`: the
+/// channel it is sent on, the parameter and its data. A MIDI 1.0 stream reaches the triple through
+/// `tutti_midi1`'s RPN reader, a MIDI 2.0 one through a UMP Registered Controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mcm {
-    /// Configure `zone` with `members` Member Channels.
-    Configure {
-        /// The zone the message addresses, by its Manager Channel.
-        zone: Side,
-        /// The zone's new member count.
-        members: MemberCount,
-    },
-    /// Disable `zone`: the message carried a count of `0`.
-    Disable {
-        /// The zone the message addresses, by its Manager Channel.
-        zone: Side,
-    },
+    /// Activate the zone `layout` describes, or reconfigure it.
+    Configure(Layout),
+    /// Deactivate the zone on this side: the message carried a count of `0`.
+    Deactivate(Side),
 }
 
-/// A packet that is no MPE Configuration Message.
+/// A triple that is no MPE Configuration Message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The packet is a message, but not a MIDI 2.0 Registered Controller.
-    #[error("the packet is not a Registered Controller")]
-    NotRegisteredController,
-    /// The packet holds no defined message, so it is no Registered Controller either (a reserved
-    /// field, for one).
-    #[error("{0}")]
-    Undefined(Unknown),
-    /// The Registered Controller is another parameter than RPN 0/6.
-    #[error("the Registered Controller is {0:?}, not the MPE Configuration RPN 0/6")]
+    /// The Registered Parameter is another than RPN 0/6.
+    #[error("the Registered Parameter is {0:?}, not the MPE Configuration RPN 0/6")]
     NotConfiguration(Rpn),
     /// The message is on a channel that is neither zone's Manager Channel: "All other values are
     /// invalid and should be ignored".
@@ -52,72 +36,61 @@ pub enum Error {
     TooManyMembers(U7),
 }
 
-impl TryFrom<&Ump> for Mcm {
+impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
     type Error = Error;
 
     /// Decodes an MCM into the zone it addresses and what it asks. A count of `0` is the spec's
-    /// disable-this-zone value, an [`Mcm::Disable`]; the count is the data's MSB and the rest of the
-    /// data is ignored (M2-104 section 7.4.7.1).
+    /// deactivate-this-zone value, a [`Mcm::Deactivate`]; the count is the data's MSB and the LSB
+    /// "has no function".
     ///
     /// # Errors
     ///
-    /// [`Error`] names why `ump` is no MCM.
-    fn try_from(ump: &Ump) -> Result<Self, Error> {
-        let Message::Midi2ChannelVoice(
-            address,
-            midi2::ChannelVoice::Registered { controller, value },
-        ) = ump.decode().map_err(Error::Undefined)?
-        else {
-            return Err(Error::NotRegisteredController);
-        };
-        if controller != Rpn::MPE_CONFIGURATION {
-            return Err(Error::NotConfiguration(controller));
+    /// [`Error`] names why the triple is no MCM.
+    fn try_from(
+        (channel, parameter, data): (MidiChannel, Rpn, RegisteredData),
+    ) -> Result<Self, Error> {
+        if parameter != Rpn::MPE_CONFIGURATION {
+            return Err(Error::NotConfiguration(parameter));
         }
-        let zone = [Side::Lower, Side::Upper]
+        let side = [Side::Lower, Side::Upper]
             .into_iter()
-            .find(|zone| zone.manager_channel() == address.channel)
-            .ok_or(Error::NotManagerChannel(address.channel))?;
-        let count = value.to_u7();
+            .find(|side| side.manager_channel() == channel)
+            .ok_or(Error::NotManagerChannel(channel))?;
+        let count = data.msb();
         if count == U7::MIN {
-            return Ok(Self::Disable { zone });
+            return Ok(Self::Deactivate(side));
         }
         MemberCount::new(count.get())
-            .map(|members| Self::Configure { zone, members })
+            .map(|member_count| Self::Configure(Layout::new(side, member_count)))
             .ok_or(Error::TooManyMembers(count))
     }
 }
 
-impl Mcm {
-    /// The zone the message addresses.
-    #[must_use]
-    pub const fn zone(self) -> Side {
-        match self {
-            Self::Configure { zone, .. } | Self::Disable { zone } => zone,
-        }
-    }
-
-    /// The message as a MIDI 2.0 Registered Controller in `group`, address
-    /// [`Rpn::MPE_CONFIGURATION`], on the addressed zone's Manager Channel (which is how a receiver
-    /// knows the zone): the data is the member count, `0` for [`Disable`](Self::Disable), in the
-    /// top 7 bits of the 32-bit field (M2-104 section 7.4.7.1), so it round-trips with
-    /// [`Mcm::try_from`].
-    #[must_use]
-    pub fn to_ump(self, group: MidiGroup) -> Ump {
-        let members = match self {
-            Self::Configure { members, .. } => U7::from(members),
-            Self::Disable { .. } => U7::MIN,
+impl From<Mcm> for (MidiChannel, Rpn, RegisteredData) {
+    /// The message as the channel it goes on (the addressed zone's Manager Channel, which is how a
+    /// receiver knows the zone), [`Rpn::MPE_CONFIGURATION`] and the member count in the data MSB, `0`
+    /// for [`Mcm::Deactivate`], so it round-trips with [`Mcm::try_from`].
+    fn from(mcm: Mcm) -> Self {
+        let count = match mcm {
+            Mcm::Configure(layout) => U7::from(layout.member_count()),
+            Mcm::Deactivate(_) => U7::MIN,
         };
-        Message::Midi2ChannelVoice(
-            Address {
-                group,
-                channel: self.zone().manager_channel(),
-            },
-            midi2::ChannelVoice::Registered {
-                controller: Rpn::MPE_CONFIGURATION,
-                value: RegisteredData::new(members, U7::MIN).into(),
-            },
+        (
+            mcm.side().manager_channel(),
+            Rpn::MPE_CONFIGURATION,
+            RegisteredData::new(count, U7::MIN),
         )
-        .into()
+    }
+}
+
+impl Mcm {
+    /// The side of the zone the message addresses.
+    #[must_use]
+    pub const fn side(self) -> Side {
+        match self {
+            Self::Configure(layout) => layout.side(),
+            Self::Deactivate(side) => side,
+        }
     }
 }
 
