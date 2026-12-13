@@ -11,7 +11,6 @@ use crate::smf::meta::SmpteOffset;
 /// events, so they cannot end up later in the track. A [`Change`] names the
 /// one it changed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Opening {
     /// `FF 00 02 ssss`: the number of the track's sequence
     /// ([`FirstTrack::sequence_number`](crate::smf::header::FirstTrack::sequence_number), [`Pattern::sequence_number`](crate::smf::header::Pattern::sequence_number)).
@@ -66,6 +65,8 @@ pub enum Placement {
 }
 
 /// A correction the reader made to a file it read; see [`Smf::read_changes`].
+///
+/// SMF 1.0 section 3.3 and section 2.1 say where these events go in a track.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Change {

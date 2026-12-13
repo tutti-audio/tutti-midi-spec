@@ -16,6 +16,8 @@ use crate::smf::track::Event;
 /// A sequence's events as UMP packets with their positions in beats, ready to
 /// play, plus the events that could not be converted. Returned by
 /// [`Sequence::timeline`].
+///
+/// SMF 1.0 section 3.3 (Set Tempo, Time Signature) and section 2.1 (division).
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`dropped` lists the events with no packet"]
 #[non_exhaustive]
@@ -30,6 +32,8 @@ pub struct Timeline {
 
 /// The reason a System Exclusive event is not in [`Timeline::packets`]; see
 /// [`Timeline::dropped`].
+///
+/// SMF 1.0 section 3.2 (System Exclusive events).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Dropped {

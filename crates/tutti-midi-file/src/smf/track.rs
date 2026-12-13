@@ -26,8 +26,9 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 /// message or a meta event.
 ///
 /// An SMF event has no Group, unlike a UMP packet.
+///
+/// SMF 1.0 section 2.1: `<MTrk event>` is a MIDI, SysEx or meta event.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Event {
     /// A MIDI 1.0 channel voice message on `channel`.
     ///
@@ -80,6 +81,8 @@ pub(crate) fn channel_packet(
 /// [`Pattern`]. The writer puts the metadata ahead of every other event at tick
 /// 0, so a track read with a Set Tempo and then a Track Name at tick 0 writes
 /// back with the Track Name first.
+///
+/// SMF 1.0 section 2.1, `<track data>` of an `MTrk` chunk.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Track {
     /// The Track Name's bytes.

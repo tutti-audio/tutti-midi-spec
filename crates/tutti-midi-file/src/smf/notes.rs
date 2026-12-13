@@ -98,6 +98,8 @@ pub(crate) fn pair_notes(
 /// A note: a Note On together with the Note Off that ends it, as returned by
 /// [`Track::notes`] and
 /// [`clip::SequenceData::notes`](crate::clip::SequenceData::notes).
+///
+/// SMF 1.0 section 2.2 pairs a Note On with its Note Off in the track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Note {
     /// The UMP Group; always the first Group for an SMF. Notes on different

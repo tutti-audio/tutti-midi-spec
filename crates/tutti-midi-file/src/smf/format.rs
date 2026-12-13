@@ -139,7 +139,6 @@ impl Pattern {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Format {
     /// Format 0: one track holding everything.
     Format0(FirstTrack),

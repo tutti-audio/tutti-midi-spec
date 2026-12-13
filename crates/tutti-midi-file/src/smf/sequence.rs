@@ -234,6 +234,8 @@ impl Smpte {
 /// A format 0 or 1 file has one sequence holding all its tracks; a format 2 file
 /// has one per track ([`Smf::sequences`]). A sequence says what its ticks mean
 /// ([`clock`](Self::clock)) and gives its events in time order.
+///
+/// SMF 1.0 section 2.1: a track chunk, or the tracks of a format 1 file, played as one timeline.
 #[derive(Clone, Copy, Debug)]
 pub struct Sequence<'a> {
     pub(super) clock: &'a Clock,

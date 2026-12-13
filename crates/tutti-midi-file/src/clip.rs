@@ -329,6 +329,8 @@ impl Extend<(Tick, Ump)> for SequenceData {
 
 /// A Clip File's sequence as UMP packets with their positions in beats,
 /// returned by [`Clip::timeline`](crate::Clip::timeline).
+///
+/// Its Set Tempo and Set Time Signature messages are the Clip Configuration Header and Clip Sequence Data of M2-116 sections 6.1 and 7.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`unknown` lists the packets that are not played"]
 #[non_exhaustive]

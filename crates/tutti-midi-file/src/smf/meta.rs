@@ -64,6 +64,8 @@ pub struct TextEvent {
 /// Zero is not a usable tempo but is kept so a file writes back unchanged.
 /// Convert to and from beats per minute with [`Event::tempo`] and
 /// [`MicrosecondsPerQuarterNote::bpm`].
+///
+/// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetTempo {
     /// Microseconds per quarter note.
@@ -74,6 +76,8 @@ pub struct SetTempo {
 }
 
 /// Time Signature (type `58`) as the file states it.
+///
+/// SMF 1.0 section 3.3, `FF 58 04 nn dd cc bb` Time Signature.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimeSignature {
     /// The numerator.
@@ -93,6 +97,8 @@ pub struct TimeSignature {
 }
 
 /// Key Signature (type `59`).
+///
+/// SMF 1.0 section 3.3, `FF 59 02 sf mi` Key Signature.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeySignature {
     /// The number of sharps (positive) or flats (negative). The valid range is
@@ -108,6 +114,8 @@ pub struct KeySignature {
 /// MIDI Channel Prefix (type `20`, `FF 20 01 cc`): the channel of the System
 /// Exclusive and meta events that follow it, until the next channel message or
 /// prefix ([`Track::events_with_channel`]).
+///
+/// SMF 1.0 section 3.3, `FF 20 01 cc` MIDI Channel Prefix.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MidiChannelPrefix {
     /// The channel.
@@ -119,6 +127,8 @@ pub struct MidiChannelPrefix {
 /// Sequencer-Specific meta event (type `7F`, `FF 7F len data`): data for one
 /// manufacturer's software. The data starts with a manufacturer id of one byte
 /// or, after a `00`, of three.
+///
+/// SMF 1.0 section 3.3, `FF 7F len data` Sequencer Specific Meta-Event.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SequencerSpecific {
     /// The id the data starts with.
@@ -129,6 +139,8 @@ pub struct SequencerSpecific {
 
 /// A meta event of a type this crate has no named variant for (for example
 /// MIDI Port `21`, or an unregistered type): its type byte and its data.
+///
+/// SMF 1.0 section 3.3 has a reader skip a meta event of a type it does not know.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Unknown {
     /// The type byte. It is never one that has a named variant, so a write
@@ -146,7 +158,6 @@ pub struct Unknown {
 /// Offset) are fields of the track and file ([`Opening`]), so they are not `Event`
 /// values. Text is kept as bytes because the specification names no encoding.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Event {
     /// A text event.
     Text(TextEvent),

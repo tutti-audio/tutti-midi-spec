@@ -38,6 +38,8 @@ use lyrics::Lyrics;
 mod lyrics;
 
 /// Why a file cannot be converted to a Clip File ([`Smf::to_clip`]).
+///
+/// M2-116 section 3.3 and SMF 1.0 section 3 give the two sides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -57,6 +59,8 @@ pub enum Error {
 }
 
 /// Why an SMF event is not in the converted clip.
+///
+/// M2-116 section 3.3, Messages Replace the Former Meta Events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {
@@ -127,6 +131,8 @@ pub enum Reason {
 
 /// Something dropped from a track: an [`Event`], or one of the track's starting
 /// metadata items ([`meta::Opening`]).
+///
+/// SMF 1.0 section 3.3 (meta events) and section 3.2 (SysEx).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
@@ -138,6 +144,8 @@ pub enum Part {
 
 /// An SMF event or track field that is not in the clip: where it was (`track`,
 /// `tick`), what it was (`part`) and why it was left out (`reason`).
+///
+/// M2-116 section 3.3.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
     /// The track the part was in.
@@ -151,6 +159,8 @@ pub struct Dropped {
 }
 
 /// How a lyric's text was changed to follow karaoke conventions ([`Changed`]).
+///
+/// SMF 1.0 section 3.3 Lyric, M2-116 section 3.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LyricChange {
@@ -165,6 +175,8 @@ pub enum LyricChange {
 
 /// A lyric whose text in the clip differs from its text in the file, with where
 /// it was and what changed.
+///
+/// M2-116 section 3.3.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Changed {
@@ -203,6 +215,8 @@ pub struct Moved {
 /// position, and `altered` the lyrics whose text changed. Check them if exact
 /// conversion matters to you, for example to refuse a file that loses
 /// something you care about.
+///
+/// M2-116 section 3.3, Messages Replace the Former Meta Events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use = "`dropped` lists the events the clip lacks"]
 #[non_exhaustive]

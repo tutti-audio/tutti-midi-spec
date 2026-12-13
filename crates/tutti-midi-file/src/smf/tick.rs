@@ -10,6 +10,8 @@ use tutti_units::Beat;
 /// puts every event on the tick it was read at. Arithmetic is checked: methods
 /// return `None` instead of overflowing. [`Metrical::beat_at`] converts a
 /// tick to a [`Beat`].
+///
+/// SMF 1.0 section 2.1 and M2-116 section 3.2: the delta-time and Delta Clockstamp unit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(u64);
 

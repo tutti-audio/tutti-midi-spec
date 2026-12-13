@@ -9,6 +9,8 @@ use crate::limit::TooLarge;
 
 /// Why a Clip File could not be read
 /// ([`Clip::from_bytes`](crate::Clip::from_bytes)).
+///
+/// The rules it names are M2-116 sections 3 to 7.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
@@ -31,8 +33,9 @@ pub enum ReadError {
 }
 
 /// Whether an error concerns the configuration header or the sequence.
+///
+/// The parts are M2-116 section 6 (Clip Configuration Header) and section 7 (Clip Sequence Data).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Part {
     /// The configuration header (M2-116 section 6), which has its own
     /// timeline.
@@ -92,6 +95,8 @@ pub enum BuildError {
 /// Why a Clip File cannot hold a particular message ([`BuildError::Unsupported`]):
 /// it is one of the file's own structure messages (a Utility message, Start of
 /// Clip or End of Clip).
+///
+/// The structure messages are M2-116 sections 3.2 and 7.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Unsupported {

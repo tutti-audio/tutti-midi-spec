@@ -13,6 +13,8 @@ use tutti_units::{Bpm, Seconds, Unit};
 ///
 /// Zero is not a usable tempo but is accepted so a file writes back unchanged.
 /// [`bpm`](Self::bpm) gives beats per minute.
+///
+/// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo: the tempo in microseconds per quarter-note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "within 0..=16777215",
@@ -150,6 +152,8 @@ const fn is_typed(kind: u8) -> bool {
 ///
 /// Type bytes that have a variant are refused, so the same event never has two
 /// representations.
+///
+/// SMF 1.0 section 3.3, the `type` byte of `FF <type> <length> <bytes>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a meta type byte below 128 that has no Meta variant",

@@ -6,6 +6,8 @@ use crate::smf::read::ParseError;
 
 /// The number of ticks in a quarter note, from 1 to 32767: the resolution of a
 /// file whose division is metrical.
+///
+/// SMF 1.0 section 2.1, ticks per quarter-note in the division word of the header chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "within 1..=32767",
@@ -15,6 +17,8 @@ pub struct TicksPerQuarterNote(u16);
 
 /// The number of ticks in one SMPTE frame, from 1 to 255: the resolution of a
 /// file whose division is SMPTE.
+///
+/// SMF 1.0 section 2.1, the division word of the header chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 1..=255", valid = |raw| raw >= 1))]
 pub struct TicksPerFrame(u8);

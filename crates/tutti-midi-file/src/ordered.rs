@@ -117,6 +117,8 @@ impl<E> Ordered<E> {
 /// already in a track, header or sequence
 /// ([`Track::push`](crate::smf::track::Track::push),
 /// [`clip::SequenceData::push`](crate::clip::SequenceData::push)).
+///
+/// Events are in time order in an SMF 1.0 track (section 2.1) and in M2-116 Clip Sequence Data (section 7).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
 pub struct OutOfOrderError {

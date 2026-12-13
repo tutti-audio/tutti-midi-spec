@@ -21,7 +21,6 @@ use super::read::{BuildError, Change};
 /// 128 or more is read as an [`Escape`](Self::Escape) of the bytes it transmits
 /// ([`ReadChange::SysExEscaped`](super::read::Change::SysExEscaped)).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Event {
     /// A whole message: the bytes between the `F0` and the `F7`, which is not
     /// part of them.
