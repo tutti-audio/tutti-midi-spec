@@ -32,26 +32,26 @@ use lyrics::Lyrics;
 
 mod lyrics;
 
-/// Why a file cannot be a clip.
+/// Why a file cannot be converted to a Clip File ([`Smf::to_clip`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ToClipError {
-    /// The clip the conversion made is refused: a gap in the file needs more
-    /// NOOP restarts than the writer holds ([`crate::clip::BuildError::TooLarge`]).
+    /// The converted clip cannot be built: for example a gap between events is
+    /// so long that it would need more padding messages than the writer
+    /// supports ([`crate::clip::BuildError::TooLarge`]).
     #[error(transparent)]
     Clip(#[from] crate::clip::BuildError),
-    /// The file is in SMPTE time ([`Division::Smpte`]): its ticks are
-    /// fractions of a second, and a clip's Delta Clockstamps count ticks per
-    /// quarter note (M2-116: the DCTPQ message sets the clip's division).
+    /// The file's ticks are fractions of a second ([`Division::Smpte`]), but a
+    /// Clip File counts ticks per quarter note (the DCTPQ of M2-116).
     #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
     Smpte,
-    /// The file is of format 2 (or above): its sequences are independent, each
-    /// with a timeline of its own, and a clip has one.
+    /// The file has independent sequences (format 2 or above), but a Clip File
+    /// has one timeline.
     #[error("a file of independent sequences has no one timeline to make a clip of")]
     Format2,
 }
 
-/// Why an SMF event has no place in the clip.
+/// Why an SMF event is not in the converted clip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum DropReason {
@@ -120,8 +120,8 @@ pub enum DropReason {
     EmptyText,
 }
 
-/// What of an SMF track has no place in the clip: an event, or one of the meta
-/// events that open the track ([`Lead`]), which a track holds as fields.
+/// Something dropped from a track: an [`Event`], or one of the track's starting
+/// metadata items ([`Lead`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
@@ -131,20 +131,21 @@ pub enum Part {
     Lead(Lead),
 }
 
-/// One part of the SMF that is not in the clip.
+/// An SMF event or track field that is not in the clip: where it was (`track`,
+/// `tick`), what it was (`part`) and why it was left out (`reason`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
     /// The track the part was in.
     pub track: usize,
     /// Where it was.
     pub tick: Tick,
-    /// The part.
+    /// What was left out.
     pub part: Part,
-    /// Why it has no place.
+    /// Why it was left out.
     pub reason: DropReason,
 }
 
-/// What reading a lyric as karaoke text changed of it ([`Altered`]).
+/// How a lyric's text was changed to follow karaoke conventions ([`Altered`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LyricChange {
@@ -157,7 +158,8 @@ pub enum LyricChange {
     HyphenStripped,
 }
 
-/// A lyric whose clip text is not its SMF text: where it was and what changed.
+/// A lyric whose text in the clip differs from its text in the file, with where
+/// it was and what changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Altered {
@@ -167,13 +169,13 @@ pub struct Altered {
     pub tick: Tick,
     /// The event.
     pub event: Event,
-    /// What the clip's text changes of it.
+    /// How the clip's text differs.
     pub change: LyricChange,
 }
 
-/// A Set Tempo or Time Signature that conversion moved onto the grid the
-/// Clip File requires (M2-104 sections 7.5.3 and 7.5.4: a Set Tempo sits on a
-/// 1/24-quarter-note position and a Set Time Signature on a bar boundary).
+/// A Set Tempo or Time Signature that was shifted onto the grid a Clip File
+/// requires (M2-104 sections 7.5.3 and 7.5.4: a Set Tempo on a
+/// 1/24-quarter-note position, a Set Time Signature on a bar line).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Moved {
@@ -187,21 +189,22 @@ pub struct Moved {
     pub event: Event,
 }
 
-/// The result of [`Smf::to_clip`]: the clip and what it left out.
+/// The result of [`Smf::to_clip`]: the clip, and a report of everything that
+/// did not convert exactly.
 ///
-/// A conversion that returned the clip alone would lose events without a word
-/// and one that failed on the first would make a file with one marker
-/// unconvertible. `dropped` lists each event the clip lacks, in the order the
-/// clip's sequence would have had them (by tick, then track, then the track's
-/// own order), so a caller can show it, or refuse a file that loses
-/// something it cares about.
+/// `dropped` lists each event the clip lacks, in the order the clip's sequence
+/// would have had them (by tick, then track, then the track's own order).
+/// `moved` lists the tempo and time signature events shifted to a valid
+/// position, and `altered` the lyrics whose text changed. Check them if exact
+/// conversion matters to you, for example to refuse a file that loses
+/// something you care about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use = "`dropped` lists the events the clip lacks"]
 #[non_exhaustive]
 pub struct Converted {
     /// The Clip File.
     pub clip: Clip,
-    /// What has no UMP form.
+    /// The events with no UMP equivalent.
     pub dropped: Vec<Dropped>,
     /// The tempo and time signature events that were off their grid and sit
     /// on the nearest grid position in the clip, in the order of `from`. An

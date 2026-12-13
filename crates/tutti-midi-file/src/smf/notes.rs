@@ -95,21 +95,24 @@ pub(crate) fn pair_notes(
     out.into_iter()
 }
 
-/// A note paired from its Note On and Note Off ([`Track::notes`]).
+/// A note: a Note On together with the Note Off that ends it, as returned by
+/// [`Track::notes`] and
+/// [`clip::Sequence::notes`](crate::clip::Sequence::notes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PairedNote {
-    /// The UMP group (0 for an SMF). Part of the pairing key: groups are
-    /// independent 16-channel spaces.
+    /// The UMP Group; always the first Group for an SMF. Notes on different
+    /// Groups are different notes, because each Group has its own 16 channels.
     pub group: MidiGroup,
     /// The channel.
     pub channel: MidiChannel,
     /// The key.
     pub note: NoteNumber,
-    /// The Note On velocity at MIDI 2.0 width: a MIDI 1.0 velocity is translated
-    /// by the specification's scaling, so this is lossless in both directions.
+    /// The Note On velocity as a 16-bit MIDI 2.0 value. A MIDI 1.0 velocity is
+    /// scaled up by the rule in the MIDI 2.0 specification, and scaling it back
+    /// down gives the original.
     pub velocity: NoteVelocity,
-    /// Where the note starts.
+    /// The tick of the Note On.
     pub start: Tick,
-    /// Where it ends; not before `start`.
+    /// The tick of the Note Off; never before `start`.
     pub end: Tick,
 }

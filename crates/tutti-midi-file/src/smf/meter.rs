@@ -6,13 +6,13 @@ use tutti_units::Beat;
 use super::Metrical;
 use super::{Event, Meta};
 
-/// A Time Signature that no [`TimeSignature`] holds
-/// ([`Metrical::refused_time_signatures`],
-/// [`crate::clip::Clip::refused_time_signatures`]):
-/// a numerator of 0, a denominator power of two past 32 bits, or a Clip File's
-/// Flex Data Set Time Signature with a denominator field of 0, which M2-104
-/// section 7.5.4 reads as non-standard (an SMF's power 0 is a whole note and is
-/// held).
+/// A Time Signature event that cannot be used for the meter: its numerator is
+/// 0, its denominator is 2^32 or more, or it is a Clip File Set Time Signature
+/// whose denominator field is 0, which M2-104 section 7.5.4 calls non-standard
+/// (an SMF's power 0 is a whole note and is accepted).
+///
+/// Listed by [`Metrical::refused_time_signatures`] and
+/// [`Clip::refused_time_signatures`](crate::clip::Clip::refused_time_signatures).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct RefusedTimeSignature {
