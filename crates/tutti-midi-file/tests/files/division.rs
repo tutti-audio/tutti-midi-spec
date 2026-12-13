@@ -5,11 +5,11 @@ use crate::common::{encoded, read_bytes};
 use crate::common::{metrical, sequences};
 use crate::support::{Division, RawEvent, build_smf};
 use tutti_midi_file::{
-    Meta, MicrosPerQuarter, OtherSmfFormat, SmfDivision, SmfEvent, SmfFormat, SmfParseError,
-    SmfReadError, SmfTicksPerFrame, SmfTicksPerQuarter, SmpteView, StandardMidiFile, Tick,
-    Timebase,
+    Meta, MicrosPerQuarter, OtherSmfFormat, SmfDivision, SmfEvent, SmfFormat, SmfFrameRate,
+    SmfParseError, SmfReadError, SmfTicksPerFrame, SmfTicksPerQuarter, SmpteView, StandardMidiFile,
+    Tick, Timebase,
 };
-use tutti_midi_sysex::MtcRate;
+use tutti_music::SmpteFrameRate;
 use tutti_tempo::TempoMap;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::Seconds;
@@ -46,10 +46,10 @@ fn division_bytes(bytes: &[u8]) -> [u8; 2] {
 #[test]
 fn a_division_word_with_its_top_bit_set_is_a_frame_rate_and_ticks_per_frame() {
     for (word, fps, ticks_per_frame) in [
-        ([0xE7, 0x28], MtcRate::Fps25, 40),
-        ([0xE2, 0x50], MtcRate::Fps30, 80),
-        ([0xE8, 0x04], MtcRate::Fps24, 4),
-        ([0xE3, 0x64], MtcRate::Fps2997Df, 100),
+        ([0xE7, 0x28], SmfFrameRate::Fps25, 40),
+        ([0xE2, 0x50], SmfFrameRate::Fps30, 80),
+        ([0xE8, 0x04], SmfFrameRate::Fps24, 4),
+        ([0xE3, 0x64], SmfFrameRate::Fps2997Df, 100),
     ] {
         let bytes = one_note(Division::Smpte {
             fps: i8::from_be_bytes([word[0]]),
@@ -195,7 +195,7 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
             Seconds::new(2.5)
         ]
     );
-    assert_eq!(smpte.fps(), MtcRate::Fps25);
+    assert_eq!(smpte.fps(), SmpteFrameRate::Fps25);
     assert_eq!(smpte.ticks_per_frame(), SmfTicksPerFrame::new(40).unwrap());
     assert_eq!(smpte.seconds_at(smpte.end()), Seconds::new(2.5));
     // A quarter-note grid does not exist: no view of it, so no beat, tempo map or timeline.
@@ -233,7 +233,7 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
     let Timebase::SmpteSequences(smpte) = file.timebase() else {
         panic!("SMPTE sequences");
     };
-    assert_eq!(smpte.fps(), MtcRate::Fps25);
+    assert_eq!(smpte.fps(), SmpteFrameRate::Fps25);
     let at: Vec<Vec<Seconds>> = smpte
         .sequences()
         .map(|s| s.events().map(|(time, _)| time).collect())
@@ -390,4 +390,21 @@ fn an_other_smf_format_is_3_and_up() {
         valid: &[3, 4, 0x1234, u16::MAX],
         invalid: &[0, 1, 2],
     });
+}
+
+/// SMF 1.0 section 2.1: the four frame rates are the high bytes of -24, -25,
+/// -29 and -30 in two's complement, and no other byte names one.
+/// Spec: smf/header-chunk#14
+#[test]
+fn a_frame_rate_is_the_twos_complement_of_its_negated_rate() {
+    for (rate, negated) in [
+        (SmfFrameRate::Fps24, -24i8),
+        (SmfFrameRate::Fps25, -25),
+        (SmfFrameRate::Fps2997Df, -29),
+        (SmfFrameRate::Fps30, -30),
+    ] {
+        assert_eq!(rate.get(), negated.to_be_bytes()[0]);
+        assert_eq!(SmfFrameRate::new(rate.get()), Some(rate));
+    }
+    assert_eq!(SmfFrameRate::new(0xE4), None);
 }

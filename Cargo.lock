@@ -1077,6 +1077,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tutti-midi-ci",
+ "tutti-midi-derive",
  "tutti-midi-sysex",
  "tutti-midi-test-support",
  "tutti-music",

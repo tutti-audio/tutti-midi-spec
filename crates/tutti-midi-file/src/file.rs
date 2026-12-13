@@ -16,7 +16,6 @@
 
 use std::sync::Arc;
 
-use tutti_midi_sysex::MtcRate;
 use tutti_music::{MeterChange, MeterMap, SmpteFrameRate, TimeSignature};
 use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::flex::FlexTimeSignature;
@@ -194,12 +193,14 @@ impl SmfFormat {
 
     /// The format a header's `word` names.
     pub(crate) fn from_word(word: u16) -> Self {
-        match word {
-            0 => Self::SingleTrack,
-            1 => Self::Parallel,
-            2 => Self::Sequential,
-            other => Self::Other(OtherSmfFormat::new(other).unwrap()),
-        }
+        OtherSmfFormat::new(word).map_or_else(
+            || match word {
+                0 => Self::SingleTrack,
+                1 => Self::Parallel,
+                _ => Self::Sequential,
+            },
+            Self::Other,
+        )
     }
 
     /// Whether the tracks are simultaneous parts of one timeline (formats 0
@@ -1479,7 +1480,7 @@ impl StandardMidiFile {
                 ticks_per_frame,
             } if shared => Timebase::Smpte(SmpteView {
                 file: self,
-                fps,
+                fps: fps.into(),
                 ticks_per_frame,
             }),
             SmfDivision::Smpte {
@@ -1487,7 +1488,7 @@ impl StandardMidiFile {
                 ticks_per_frame,
             } => Timebase::SmpteSequences(SmpteSequences {
                 file: self,
-                fps,
+                fps: fps.into(),
                 ticks_per_frame,
             }),
         }
@@ -1996,14 +1997,14 @@ impl<'a> MetricalSequence<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct SmpteView<'a> {
     file: &'a StandardMidiFile,
-    fps: MtcRate,
+    fps: SmpteFrameRate,
     ticks_per_frame: SmfTicksPerFrame,
 }
 
 impl<'a> SmpteView<'a> {
     /// Frames per second.
     #[must_use]
-    pub fn fps(self) -> MtcRate {
+    pub fn fps(self) -> SmpteFrameRate {
         self.fps
     }
 
@@ -2057,14 +2058,14 @@ impl<'a> SmpteView<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct SmpteSequences<'a> {
     file: &'a StandardMidiFile,
-    fps: MtcRate,
+    fps: SmpteFrameRate,
     ticks_per_frame: SmfTicksPerFrame,
 }
 
 impl<'a> SmpteSequences<'a> {
     /// Frames per second.
     #[must_use]
-    pub fn fps(self) -> MtcRate {
+    pub fn fps(self) -> SmpteFrameRate {
         self.fps
     }
 
@@ -2097,7 +2098,7 @@ impl<'a> SmpteSequences<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct SmpteSequence<'a> {
     track: &'a Track,
-    fps: MtcRate,
+    fps: SmpteFrameRate,
     ticks_per_frame: SmfTicksPerFrame,
     number: u16,
 }
@@ -2146,10 +2147,10 @@ impl<'a> SmpteSequence<'a> {
 
 /// Seconds of `tick` in SMPTE time: the tick over the ticks in a second,
 /// `fps * ticks per frame`, with 29.97 as 30000/1001. A Set Tempo moves no tick.
-fn smpte_seconds(fps: MtcRate, ticks_per_frame: SmfTicksPerFrame, tick: Tick) -> Seconds {
+fn smpte_seconds(fps: SmpteFrameRate, ticks_per_frame: SmfTicksPerFrame, tick: Tick) -> Seconds {
     // The header's -29 is 29.97: the specification says "-29 corresponds to 30
     // drop frame", the 30 drop-frame rate being 30000/1001.
-    let (frames, per) = SmpteFrameRate::from(fps).ratio();
+    let (frames, per) = fps.ratio();
     let ticks = frames * u64::from(ticks_per_frame.get());
     Seconds::new(tick.0 as f64 * per as f64 / ticks as f64)
 }
@@ -2294,16 +2295,18 @@ impl SmfTimeline {
 /// last event. The events are in order and the end is not before the last of
 /// them, as a [`Track`] holds them.
 fn check_run(track: usize, events: &[(Tick, SmfEvent)], end: Tick) -> Result<(), TracksError> {
-    // The widest gap the wire holds: 28 bits.
-    const MAX_GAP: u64 = 0x0FFF_FFFF;
+    // The events are in order and `end` is not before the last, so a gap is
+    // `Some`; a delta is a vlq, at most `VLQ_MAX`.
+    let too_wide =
+        |from: Tick, to: Tick| to.ticks_since(from).is_some_and(|gap| gap > smf::VLQ_MAX);
     let mut at = Tick(0);
     for (tick, _) in events {
-        if tick.0 - at.0 > MAX_GAP {
+        if too_wide(at, *tick) {
             return Err(TracksError::Gap { track, at: *tick });
         }
         at = *tick;
     }
-    if end.0 - at.0 > MAX_GAP {
+    if too_wide(at, end) {
         return Err(TracksError::EndTooFar { track, end });
     }
     Ok(())
@@ -2398,10 +2401,7 @@ const DEFAULT_TEMPO: Bpm = Bpm::new(120.0).unwrap();
 
 /// The Set Tempo for [`DEFAULT_TEMPO`]: 500 000 us per quarter.
 fn default_tempo() -> Meta {
-    Meta::Tempo {
-        micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
-        extra: Box::default(),
-    }
+    Meta::tempo(DEFAULT_TEMPO).expect("120 BPM is 500 000 us, inside the 24-bit field")
 }
 
 /// The time signature SMF 1.0 section 2.2 assumes when a file gives none, 4/4,
@@ -2463,13 +2463,19 @@ pub(crate) fn tempo_map_of(
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_TEMPO, Meta, SmfFormat, TextKind, default_tempo};
+    use super::{Meta, MicrosPerQuarter, SmfFormat, TextKind, default_tempo};
 
-    /// The default Set Tempo is [`DEFAULT_TEMPO`]'s: SMF 1.0 section 2.2's
-    /// 120 BPM is 500 000 us per quarter.
+    /// SMF 1.0 section 2.2's default of 120 BPM is 500 000 us per quarter
+    /// (section 3.3: `FF 51 03 07 A1 20`).
     #[test]
-    fn the_default_set_tempo_is_the_default_tempo() {
-        assert_eq!(Meta::tempo(DEFAULT_TEMPO), Some(default_tempo()));
+    fn the_default_set_tempo_is_500_000_micros_per_quarter() {
+        assert_eq!(
+            default_tempo(),
+            Meta::Tempo {
+                micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
+                extra: Box::default(),
+            }
+        );
     }
 
     /// SMF 1.0 section 3.3: the text meta types are 01 to 09. The copyright

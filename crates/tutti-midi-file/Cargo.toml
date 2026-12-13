@@ -18,6 +18,7 @@ workspace = true
 thiserror = { workspace = true, features = ["std"] }
 
 tutti-midi-ci = { workspace = true }
+tutti-midi-derive = { workspace = true }
 tutti-midi-sysex = { workspace = true }
 
 tutti-music = { workspace = true }

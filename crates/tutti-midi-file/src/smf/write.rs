@@ -12,13 +12,10 @@
 
 use tutti_ump::midi1::Midi1Bytes;
 
-use super::SmfDivision;
+use super::{SmfDivision, VLQ_MAX};
 use crate::TracksError;
 use crate::file::with_extra;
 use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
-
-/// The widest value a variable-length quantity holds: 28 bits.
-const VLQ_MAX: u64 = 0x0FFF_FFFF;
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant
 /// first, the top bit set on all but the last. Only the low 28 bits are

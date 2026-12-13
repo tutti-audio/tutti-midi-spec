@@ -274,4 +274,4 @@ pub use file::{
 };
 pub use kind::MidiFileKind;
 pub use midi_file::MidiFile;
-pub use smf::{SmfDivision, SmfTicksPerFrame, SmfTicksPerQuarter};
+pub use smf::{SmfDivision, SmfFrameRate, SmfTicksPerFrame, SmfTicksPerQuarter};

@@ -25,10 +25,14 @@
 mod read;
 mod write;
 
+/// The widest value a variable-length quantity holds: 28 bits (SMF 1.0 section 1.1).
+pub(crate) const VLQ_MAX: u64 = 0x0FFF_FFFF;
+
 pub(crate) use read::read;
 pub(crate) use write::{measure, write};
 
-use tutti_midi_sysex::MtcRate;
+use tutti_midi_derive::WireEnum;
+use tutti_music::SmpteFrameRate;
 use tutti_ump::TicksPerQuarterNote;
 use tutti_units::Unit;
 
@@ -58,6 +62,39 @@ impl From<SmfTicksPerQuarter> for TicksPerQuarterNote {
     }
 }
 
+/// The frame rate an SMPTE division names (SMF 1.0 section 2.1): the high byte
+/// of the division word, a negative two's-complement frame count.
+///
+/// The discriminants are those bytes, [`get`](Self::get) and [`new`](Self::new):
+/// -24, -25, -29 and -30 as `0xE8`, `0xE7`, `0xE3` and `0xE2`. The
+/// specification says "-29 corresponds to 30 drop frame", the 30000/1001 rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum SmfFrameRate {
+    /// -24: 24 frames per second.
+    #[wire(0xE8)]
+    Fps24,
+    /// -25: 25 frames per second.
+    #[wire(0xE7)]
+    Fps25,
+    /// -29: 29.97 frames per second, drop-frame.
+    #[wire(0xE3)]
+    Fps2997Df,
+    /// -30: 30 frames per second, non-drop.
+    #[wire(0xE2)]
+    Fps30,
+}
+
+impl From<SmfFrameRate> for SmpteFrameRate {
+    fn from(rate: SmfFrameRate) -> Self {
+        match rate {
+            SmfFrameRate::Fps24 => Self::Fps24,
+            SmfFrameRate::Fps25 => Self::Fps25,
+            SmfFrameRate::Fps2997Df => Self::Fps2997Df,
+            SmfFrameRate::Fps30 => Self::Fps30,
+        }
+    }
+}
+
 /// The division word of an SMF header (SMF 1.0 section 2.1): what a delta
 /// time counts.
 ///
@@ -68,11 +105,10 @@ impl From<SmfTicksPerQuarter> for TicksPerQuarterNote {
 /// no beat grid.
 ///
 /// ```
-/// use tutti_midi_file::{SmfDivision, SmfTicksPerFrame};
-/// use tutti_midi_sysex::MtcRate;
+/// use tutti_midi_file::{SmfDivision, SmfFrameRate, SmfTicksPerFrame};
 ///
 /// // The specification's millisecond file: 25 frames a second, 40 ticks a frame.
-/// let ms = SmfDivision::Smpte { fps: MtcRate::Fps25, ticks_per_frame: SmfTicksPerFrame::new(40).unwrap() };
+/// let ms = SmfDivision::Smpte { fps: SmfFrameRate::Fps25, ticks_per_frame: SmfTicksPerFrame::new(40).unwrap() };
 /// assert_eq!(ms.word(), 0xE728);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -80,11 +116,10 @@ pub enum SmfDivision {
     /// Ticks per quarter note.
     Metrical(SmfTicksPerQuarter),
     /// SMPTE time: a frame rate and ticks per frame. The rate is one of the
-    /// four the header names: -24, -25, -29 and -30, where the specification
-    /// says "-29 corresponds to 30 drop frame", read as the 30000/1001 rate.
+    /// four the header names ([`SmfFrameRate`]).
     Smpte {
         /// Frames per second.
-        fps: MtcRate,
+        fps: SmfFrameRate,
         /// The resolution within a frame.
         ticks_per_frame: SmfTicksPerFrame,
     },
@@ -118,13 +153,7 @@ impl SmfDivision {
                 .map(Self::Metrical)
                 .ok_or(SmfParseError::ZeroTicksPerBeat);
         }
-        let fps = match i8::from_be_bytes([high]) {
-            -24 => MtcRate::Fps24,
-            -25 => MtcRate::Fps25,
-            -29 => MtcRate::Fps2997Df,
-            -30 => MtcRate::Fps30,
-            _ => return Err(SmfParseError::InvalidFrameRate),
-        };
+        let fps = SmfFrameRate::new(high).ok_or(SmfParseError::InvalidFrameRate)?;
         let ticks_per_frame = SmfTicksPerFrame::new(low).ok_or(SmfParseError::ZeroTicksPerFrame)?;
         Ok(Self::Smpte {
             fps,
@@ -141,15 +170,7 @@ impl SmfDivision {
             Self::Smpte {
                 fps,
                 ticks_per_frame,
-            } => {
-                let rate: i8 = match fps {
-                    MtcRate::Fps24 => -24,
-                    MtcRate::Fps25 => -25,
-                    MtcRate::Fps2997Df => -29,
-                    MtcRate::Fps30 => -30,
-                };
-                u16::from_be_bytes([rate.to_be_bytes()[0], ticks_per_frame.get()])
-            }
+            } => u16::from_be_bytes([fps.get(), ticks_per_frame.get()]),
         }
     }
 }
