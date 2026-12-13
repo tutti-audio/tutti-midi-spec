@@ -32,10 +32,10 @@ pub use client::{
 };
 pub use data::{OpaqueBody, PeBinary, PeData, PeOpaque};
 pub use fields::{
-    ClusterKind, CtrlKind, CtrlValueKind, ExtensionError, InvalidValueError, ModeId, ParamPath,
-    ParamPathError, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
-    PeMidiMode, PeMidiModeError, PeText, Place, Priority, RoleName, SignificantBits, StepCount,
-    TypeHint,
+    ClusterKind, Conflict, CtrlKind, CtrlValueKind, ExpectedJson, ExtensionError,
+    InvalidValueError, ModeId, ParamPath, ParamPathError, PeBankProgram, PeChannel, PeDataError,
+    PeDataValueError, PeExtensions, PeMidiMode, PeMidiModeError, PeText, Place, Priority, RoleName,
+    SignificantBits, StepCount, TypeHint,
 };
 pub use kind::{
     CanSet, CustomResource, PeResource, ResIdUse, ResourceDefaults, StandardResource,

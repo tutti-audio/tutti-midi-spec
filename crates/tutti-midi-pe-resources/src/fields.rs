@@ -392,6 +392,58 @@ pub struct PeDataError {
     pub fault: PeDataValueError,
 }
 
+/// The JSON type a property of Property Data must have (M2-103 §8.2, with the
+/// element form each standard property gives it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum ExpectedJson {
+    /// Any JSON value.
+    #[error("any JSON value")]
+    Any,
+    /// A boolean.
+    #[error("a boolean")]
+    Boolean,
+    /// An integer.
+    #[error("an integer")]
+    Integer,
+    /// An unsigned 32-bit integer.
+    #[error("an unsigned 32-bit integer")]
+    Unsigned32,
+    /// A string.
+    #[error("a string")]
+    String,
+    /// An object.
+    #[error("an object")]
+    Object,
+    /// An array.
+    #[error("an array")]
+    Array,
+    /// An array of integers.
+    #[error("an array of integers")]
+    IntegerArray,
+    /// An array of 2 unsigned 32-bit integers.
+    #[error("an array of 2 unsigned 32-bit integers")]
+    Unsigned32Pair,
+    /// An array of this many data bytes.
+    #[error("an array of {0} data bytes")]
+    DataBytes(u8),
+}
+
+/// The property a property of Property Data cannot be given beside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum Conflict {
+    /// A link that names a `property`.
+    #[error("property")]
+    Property,
+    /// A `stepCount` beside a range that fixes the values.
+    #[error("stepCount")]
+    StepCount,
+    /// Another entry of the same Resource.
+    #[error("another entry of the same Resource")]
+    DuplicateEntry,
+}
+
 /// What is wrong with a property of Property Data.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -402,13 +454,13 @@ pub enum PeDataValueError {
     Missing,
     /// The value is not of the type the property has.
     #[error("not {0}")]
-    WrongType(&'static str),
+    WrongType(ExpectedJson),
     /// The value is of the type and outside the range or form the spec allows.
     #[error("not valid: {0}")]
     NotValid(InvalidValueError),
     /// Two properties the spec does not allow together.
     #[error("not allowed with {0}")]
-    Conflicts(&'static str),
+    Conflicts(Conflict),
     /// The entry of a list is not an object.
     #[error("not an object")]
     NotAnObject,
@@ -690,7 +742,7 @@ impl<'a> Fields<'a> {
     pub(super) fn optional<T>(
         &mut self,
         name: &'static str,
-        expected: &'static str,
+        expected: ExpectedJson,
         read: impl FnOnce(&'a PeJson) -> Option<T>,
     ) -> Result<Option<T>, PeDataError> {
         match self.take(name) {
@@ -705,7 +757,7 @@ impl<'a> Fields<'a> {
     pub(super) fn required<T>(
         &mut self,
         name: &'static str,
-        expected: &'static str,
+        expected: ExpectedJson,
         read: impl FnOnce(&'a PeJson) -> Option<T>,
     ) -> Result<T, PeDataError> {
         self.optional(name, expected, read)?
@@ -781,7 +833,7 @@ pub(super) fn required_text(
     fields: &mut Fields<'_>,
     name: &'static str,
 ) -> Result<PeText, PeDataError> {
-    let text = fields.required(name, "a string", |j| text(j).map(str::to_owned))?;
+    let text = fields.required(name, ExpectedJson::String, |j| text(j).map(str::to_owned))?;
     PeText::new(&text).ok_or_else(|| fields.fail(name, PeDataValueError::Missing))
 }
 
@@ -791,8 +843,9 @@ pub(super) fn list<T>(
     name: &'static str,
     read: impl Fn(&PeJson) -> Result<T, PeDataValueError>,
 ) -> Result<Vec<T>, PeDataError> {
-    let Some(items) =
-        fields.optional(name, "an array", |j| j.as_array().map(<[PeJson]>::to_vec))?
+    let Some(items) = fields.optional(name, ExpectedJson::Array, |j| {
+        j.as_array().map(<[PeJson]>::to_vec)
+    })?
     else {
         return Ok(Vec::new());
     };

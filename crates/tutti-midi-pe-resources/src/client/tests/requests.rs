@@ -59,7 +59,7 @@ fn a_reply_that_is_not_the_resources_data_ends_the_get_with_a_data_fault() {
         script.events.as_slice(),
         [ResourceEvent::Got {
             result: Err(ResourceError::Data(PeDataError {
-                fault: PeDataValueError::WrongType("a boolean"),
+                fault: PeDataValueError::WrongType(ExpectedJson::Boolean),
                 ..
             })),
             ..

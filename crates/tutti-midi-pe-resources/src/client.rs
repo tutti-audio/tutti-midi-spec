@@ -85,8 +85,9 @@ pub enum PaginationError {
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResourceError {
-    /// The transaction did not end in a reply of success.
-    #[error("the transaction did not end in a reply of success")]
+    /// The transaction did not end in a reply of success; the outcome holds the
+    /// status and message of a reply that failed.
+    #[error("the transaction did not end in a reply of success: {0:?}")]
     Peer(Box<PeOutcome>),
     /// The Property Data is not JSON.
     #[error(transparent)]
