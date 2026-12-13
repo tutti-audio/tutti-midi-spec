@@ -96,22 +96,18 @@ impl<T> EntryList<T> {
     }
 }
 
-/// The lists whose entries have no rule across them: any entries are a list.
-/// A list of controllers is `TryFrom`, which refuses a controller listed twice.
-macro_rules! any_entries_are_a_list {
-    ($($entry:ty),*) => {$(
-        impl From<Vec<$entry>> for EntryList<$entry> {
-            fn from(entries: Vec<$entry>) -> Self {
-                Self::new(entries)
-            }
-        }
-    )*};
+/// An entry of a list whose entries have no rule across them: any entries are a list. A list
+/// of controllers is `TryFrom`, which refuses a controller listed twice.
+pub(crate) trait Unchecked: ListEntry {}
+
+impl<T: Unchecked> From<Vec<T>> for EntryList<T> {
+    fn from(entries: Vec<T>) -> Self {
+        Self::new(entries)
+    }
 }
 
-any_entries_are_a_list!(
-    PeChannelEntry,
-    PeModeEntry,
-    PeProgramEntry,
-    PeCtrlMapEntry,
-    PeStateEntry
-);
+impl Unchecked for PeChannelEntry {}
+impl Unchecked for PeModeEntry {}
+impl Unchecked for PeProgramEntry {}
+impl Unchecked for PeCtrlMapEntry {}
+impl Unchecked for PeStateEntry {}
