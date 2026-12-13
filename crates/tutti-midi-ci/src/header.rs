@@ -1,10 +1,14 @@
 //! The MUID, the Destination and the header of a MIDI-CI message (M2-101 §3.3, §5.2).
 
-use crate::{CI_VERSION, CiDeviceId, encode_preamble};
+use crate::{CI_VERSION, encode_preamble};
 use tutti_midi1::U7;
 use tutti_midi1::U28;
 use tutti_ump::function_block::CiVersion;
 use tutti_units::Unit;
+
+mod device_id;
+
+pub use device_id::{CiDeviceId, CiDeviceIdError};
 
 /// A 28-bit **MIDI Unique Identifier** (M2-101 §3.3): the random address a CI
 /// device gives itself. Four 7-bit bytes, least significant first, on the wire.

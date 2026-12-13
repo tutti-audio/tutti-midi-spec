@@ -38,7 +38,6 @@
 mod action;
 mod decoded;
 mod device;
-mod device_id;
 mod discovery;
 mod endpoint;
 pub mod escape;
@@ -114,8 +113,7 @@ pub(crate) use wait::{deadline_passed, sooner};
 
 pub(crate) use decoded::nak_message;
 pub use decoded::{Decoded, Unread, UnreadReason};
-pub use device_id::{CiDeviceId, CiDeviceIdError};
-pub use header::{CiHeader, Destination, Muid};
+pub use header::{CiDeviceId, CiDeviceIdError, CiHeader, Destination, Muid};
 pub use message::CiMessage;
 pub use payload::CiPayload;
 pub use preamble::{CI_SUB_ID_1, CI_VERSION, is_property_exchange, is_set_profile_on};
