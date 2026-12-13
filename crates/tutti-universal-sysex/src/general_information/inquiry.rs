@@ -63,7 +63,7 @@ impl Inquiry {
     #[must_use]
     #[expect(
         clippy::missing_panics_doc,
-        reason = "the four-byte request is one SysEx7 packet"
+        reason = "tutti_ump yields the packets of a part through an iterator; the four-byte request is one packet"
     )]
     pub fn new(
         group: MidiGroup,

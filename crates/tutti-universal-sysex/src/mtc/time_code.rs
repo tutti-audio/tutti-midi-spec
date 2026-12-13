@@ -58,8 +58,19 @@ impl From<TimeCode> for SmpteTimecode {
 }
 
 impl TimeCode {
-    /// The position `hours:minutes:seconds:frames` at `rate`, or `None` when
-    /// `frames` is not below the rate's labels per second.
+    /// Returns the position `hours:minutes:seconds:frames` at `rate`, or `None` if `frames` is
+    /// not below the rate's number of frames per second.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Labels, Rate, TimeCode};
+    ///
+    /// let labels = Labels { hours: 1, minutes: 2, seconds: 3, frames: 4 };
+    /// assert!(TimeCode::new(Rate::Fps25, labels).is_some());
+    /// // 25 frames per second has frames 0 to 24.
+    /// assert!(TimeCode::new(Rate::Fps25, Labels { frames: 25, ..labels }).is_none());
+    /// ```
     #[must_use]
     pub fn new(rate: Rate, labels: Labels) -> Option<Self> {
         let Labels {

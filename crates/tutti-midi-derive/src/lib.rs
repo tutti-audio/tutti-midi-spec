@@ -106,10 +106,13 @@ fn fieldless_variants<'a>(
 /// variants share are compile errors that name the type and the reason. [`TextEnum`] writes
 /// the values over a string: a derive of its own, since the two write different methods.
 ///
-/// Where the table reserves the rest of the range, wrap the enum in `tutti_ump::reserved::Field`
-/// (`Field::<Sign>::from_raw(byte)` keeps a reserved byte): the derive answers
-/// `OutOfRange<Self>`, and `Field` needs only `TryFrom<u8>` and `u8: From<Self>`, which
-/// this writes. An explicit discriminant (`A = 7`) is refused: the value is the attribute.
+/// An explicit discriminant (`A = 7`) is refused: the number is the attribute.
+///
+/// # Reserved values
+///
+/// Where a specification reserves the rest of the range, the `tutti-ump` crate has a wrapper,
+/// `reserved::Field`, that keeps a reserved number instead of refusing it. It needs only
+/// `TryFrom<u8>` and `u8: From<Self>`, which this derive writes.
 ///
 /// Two variants with one byte do not compile, and the error names the type and the variants:
 ///

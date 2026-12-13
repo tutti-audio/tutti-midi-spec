@@ -37,11 +37,12 @@ impl KeyTable {
     /// Twelve-tone equal temperament: every key at its own number (RP-020:
     /// an instrument starts in equal temperament).
     #[must_use]
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "every key below 128 is a note number"
-    )]
     pub const fn equal_temperament() -> Self {
+        Self::EQUAL_TEMPERAMENT
+    }
+
+    /// The table of [`equal_temperament`](Self::equal_temperament), built when the crate compiles.
+    const EQUAL_TEMPERAMENT: Self = {
         let mut words = [Frequency::NO_CHANGE; 128];
         let mut key: u8 = 0;
         while key < 128 {
@@ -49,7 +50,7 @@ impl KeyTable {
             key += 1;
         }
         Self(words)
-    }
+    };
 
     /// A table from its 128 words.
     #[must_use]
@@ -63,8 +64,20 @@ impl KeyTable {
         self.0[key.get() as usize]
     }
 
-    /// Sets the word of `key`. No change leaves what is stored (the spec
-    /// has the instrument keep its stored frequency data for that key).
+    /// Sets the word of `key`. A [`Frequency::NO_CHANGE`] word leaves what is stored (the
+    /// specification has the instrument keep its stored frequency data for that key).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_universal_sysex::tuning::{Frequency, KeyTable};
+    ///
+    /// let key = NoteNumber::new(60).unwrap();
+    /// let mut table = KeyTable::equal_temperament();
+    /// table.set(key, Frequency::NO_CHANGE);
+    /// assert_eq!(table.get(key), Frequency::equal(key));
+    /// ```
     pub fn set(&mut self, key: NoteNumber, word: Frequency) {
         if !word.is_no_change() {
             self.0[usize::from(key.get())] = word;

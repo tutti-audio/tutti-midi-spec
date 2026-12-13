@@ -12,9 +12,9 @@
 //!
 //! # Addressing
 //!
-//! A command's device ID is its destination (RP-013 p.5): `7F` is the
-//! all-call, any other ID a device or a **group**, which is an ID no device has
-//! as its own and that GROUP assigns devices to. Both are a
+//! A command's device ID says who should obey it (RP-013 p.5): `0x7F`
+//! means all devices, and any other value is one device or a group of devices (a group is set up
+//! with the GROUP command). Both are a
 //! [`Recipient`]. A response's device ID is its source and
 //! is always one device's own ([`DeviceId`]); a
 //! response from `7F` does not read.
@@ -201,8 +201,8 @@ mod sealed {
     }
 }
 
-/// An item of a [`Sequence`]: a [`Command`], an [`InfoField`], a [`Name`] or a
-/// [`Recipient`]. Sealed.
+/// A type that a [`Sequence`] can hold. You cannot implement this trait; it is implemented for
+/// [`Command`], [`InfoField`], [`Name`] and [`Recipient`].
 pub trait Item: sealed::Sealed {}
 
 impl sealed::Sealed for Command {
@@ -245,9 +245,18 @@ impl sealed::Sealed for Recipient {
 }
 impl Item for Recipient {}
 
-/// A bounded list of `T`, held as the bytes it is on the wire: at most
-/// [`MMC_MAX_DATA`] of them. What it holds is validated when it is built or read,
-/// so [`iter`](Self::iter) cannot fail.
+/// A list of Machine Control commands or information fields, stored in message form, in at most
+/// [`MMC_MAX_DATA`] bytes. What it holds is checked when the list is built or read, so
+/// [`iter`](Self::iter) cannot fail.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{Command, Sequence};
+///
+/// let list = Sequence::<Command>::stop();
+/// assert_eq!(list.iter().collect::<Vec<_>>(), [Command::Stop]);
+/// ```
 pub struct Sequence<T> {
     bytes: Bytes,
     item: PhantomData<fn() -> T>,
@@ -388,21 +397,20 @@ impl<T: Item> Iterator for Items<'_, T> {
 impl<T: Item> core::iter::FusedIterator for Items<'_, T> {}
 
 impl Sequence<Command> {
-    /// STOP alone.
+    /// Returns a list with one STOP command.
     #[must_use]
     pub fn stop() -> Self {
         Self::from_commands(&[Command::Stop])
     }
 
-    /// PLAY alone.
+    /// Returns a list with one PLAY command.
     #[must_use]
     pub fn play() -> Self {
         Self::from_commands(&[Command::Play])
     }
 
-    /// LOCATE (target) to `target`, then DEFERRED PLAY when `then_play`: the
-    /// device plays once it has got there. At most 9 bytes, far inside
-    /// [`MMC_MAX_DATA`], so it cannot fail.
+    /// Returns a list that moves the device to `target` and, if `then_play` is true, starts
+    /// playing once it arrives (LOCATE, then DEFERRED PLAY).
     #[must_use]
     pub fn locate(target: Position, then_play: bool) -> Self {
         let locate = Command::Locate(Locate::Target(target));
@@ -413,7 +421,7 @@ impl Sequence<Command> {
         }
     }
 
-    /// The list of `commands`, which the callers bound to a few bytes each.
+    // The list of `commands`, which the callers keep to a few bytes each.
     fn from_commands(commands: &[Command]) -> Self {
         let mut list = Self::new();
         for command in commands {

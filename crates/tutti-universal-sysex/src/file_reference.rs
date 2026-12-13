@@ -42,8 +42,8 @@ pub const MAX_URL_BYTES: usize = 260;
 /// The bytes of a File Reference before its data: `0B <sub-ID#2> <ctx> <len>`.
 const REFERENCE_HEADER: usize = 6;
 
-/// The most instrument maps of a DLS or SoundFont selection: the specification states none, so
-/// the maps (eight bytes each, after the count) that fit
+/// The most instrument maps this crate holds in a DLS or SoundFont selection. The specification
+/// sets no limit, so this is the number of maps (eight bytes each, after the count) that fit in
 /// [`UNIVERSAL_MAX_PAYLOAD`] in an Open File and Select Contents
 /// message with a URL of [`MAX_URL_BYTES`].
 pub const MAX_INSTRUMENT_MAPS: usize =

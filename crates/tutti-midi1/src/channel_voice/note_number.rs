@@ -3,7 +3,18 @@
 use tutti_music::Note;
 use tutti_units::Unit;
 
-/// A MIDI note number on the wire (`0..=127`), not a musical pitch.
+/// A MIDI note number on the wire, from 0 to 127, not a musical pitch.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_music::Note;
+///
+/// // Number 69 is A4.
+/// assert_eq!(NoteNumber::try_from(Note::A4).map(NoteNumber::get), Ok(69));
+/// assert_eq!(Note::from(NoteNumber::new(69).unwrap()), Note::A4);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
@@ -31,11 +42,10 @@ pub struct NoteNumberError(pub Note);
 
 /// MIDI's note-number encoding of a pitch: number 0 is C-1 and 69 is A4.
 ///
-/// A [`Note`] is an absolute pitch (a class and a scientific-pitch octave, A4 =
-/// 440 Hz), and M2-104 section 7.4.15.2 anchors note number 69 to A = 440 in a
-/// 12-tone equal-tempered scale. The conversion is that anchor and a count of
-/// semitones, so it depends on no manufacturer's octave naming (which of C3,
-/// C4 is note 60).
+/// A [`Note`] is an absolute pitch (a class and a scientific-pitch octave, A4 = 440 Hz). Number
+/// 69 is A4 (440 Hz) in twelve-tone equal temperament (UMP specification M2-104, section
+/// 7.4.15.2). The conversion counts semitones from that anchor, so it does not depend on which
+/// octave name (C3 or C4) a manufacturer gives note 60.
 impl From<NoteNumber> for Note {
     /// Every note number names a note, so this cannot fail.
     fn from(number: NoteNumber) -> Self {

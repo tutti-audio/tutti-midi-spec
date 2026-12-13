@@ -26,7 +26,8 @@ use crate::read::Res;
 use crate::universal::write::items_fitting;
 use winnow::Parser;
 
-/// The most pairs one message carries: the specification states none, so the pairs that fit
+/// The most pairs this crate holds in one message. The specification sets no limit, so this is
+/// the number of pairs that fit in
 /// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `09 <source> 0n [cc]`.
 pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 

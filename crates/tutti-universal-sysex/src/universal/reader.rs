@@ -62,7 +62,7 @@ impl Reader {
     #[must_use]
     #[expect(
         clippy::missing_panics_doc,
-        reason = "one lane is within the assembler limit"
+        reason = "tutti_ump has no assembler constructor that cannot fail; one lane is within its limit"
     )]
     pub fn new(group: MidiGroup, device: DeviceId) -> Self {
         Self {

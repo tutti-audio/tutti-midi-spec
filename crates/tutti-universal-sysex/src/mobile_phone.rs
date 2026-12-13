@@ -30,14 +30,14 @@ use winnow::Parser;
 /// a three-byte manufacturer).
 const PHONE_HEADER: usize = 12;
 
-/// The most `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command: the
-/// specification states none, so the triples that fit
+/// The most `Channel, LowNote, HighNote` triples this crate holds in a Follow MIDI Channels
+/// command. The specification sets no limit, so this is the number of triples that fit in
 /// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after the longest header.
 pub const MAX_FOLLOW_RANGES: usize = items_fitting(PHONE_HEADER, 3);
 
-/// The most data bytes a manufacturer-specific or reserved command keeps: the specification
-/// states none, so the bytes that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD)
-/// after the longest header.
+/// The most data bytes this crate keeps of a manufacturer-specific or reserved command. The
+/// specification sets no limit, so this is the number of bytes that fit in
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after the longest header.
 pub const MAX_PHONE_DATA: usize = items_fitting(PHONE_HEADER, 1);
 
 /// A standard device class (RP-046 section 2.2).

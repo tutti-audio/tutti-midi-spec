@@ -24,7 +24,7 @@
 //!
 //! Additional information is "a nibblized MIDI data stream, LS nibble first" (an event name:
 //! nibblized ASCII): one byte `0000nnnn` a nibble. [`CueInfo`] holds the nibbles, at most
-//! [`MTC_MAX_INFO_NIBBLES`], a bound this crate sets (the text states none).
+//! [`MTC_MAX_INFO_NIBBLES`]. The specification sets no limit; this crate sets it.
 
 mod read;
 mod write;

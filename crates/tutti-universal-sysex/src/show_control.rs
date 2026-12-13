@@ -754,7 +754,16 @@ impl Message {
     /// the closing `F7`.
     const FRAMING_BYTES: usize = 7;
 
-    /// The message of `command` for the equipment `format`.
+    /// Creates the message of `command` for the equipment `format`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::show_control::{Command, CommandFormat, Message};
+    ///
+    /// let go = Message::new(CommandFormat::Lighting, Command::Go(None));
+    /// assert!(go.is_ok());
+    /// ```
     ///
     /// # Errors
     ///

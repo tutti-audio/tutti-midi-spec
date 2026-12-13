@@ -20,8 +20,8 @@ pub struct KeyChange {
 /// The most changes one message holds: `ll` is a data byte.
 pub const MAX_KEY_CHANGES: usize = 127;
 
-/// The changes of one Single Note Tuning Change, in message order (the count is the byte `ll`, at most 127). Fixed
-/// size, so reading one allocates nothing.
+/// The changes of one Single Note Tuning Change, in message order (the count is the byte `ll`, at most 127). It has a
+/// fixed size, so reading one does not allocate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(

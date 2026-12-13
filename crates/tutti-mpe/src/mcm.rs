@@ -43,6 +43,23 @@ impl TryFrom<(MidiChannel, Rpn, RegisteredData)> for Mcm {
     /// deactivate-this-zone value, a [`Mcm::Deactivate`]; the count is the data's MSB and the LSB
     /// "has no function".
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::controller::{RegisteredData, Rpn};
+    /// use tutti_midi1::{MidiChannel, U7};
+    /// use tutti_mpe::Mcm;
+    /// use tutti_mpe::zone::Side;
+    ///
+    /// // Count 0 on channel 16 deactivates the Upper Zone.
+    /// let data = RegisteredData::new(U7::MIN, U7::MIN);
+    /// let channel = MidiChannel::new(15).unwrap();
+    /// assert_eq!(
+    ///     Mcm::try_from((channel, Rpn::MPE_CONFIGURATION, data)),
+    ///     Ok(Mcm::Deactivate(Side::Upper))
+    /// );
+    /// ```
+    ///
     /// # Errors
     ///
     /// [`Error`] names why the triple is no MCM.

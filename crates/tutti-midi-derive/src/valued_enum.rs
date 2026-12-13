@@ -201,11 +201,11 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
 
         impl #ty {
-            /// Every variant, in declaration order.
+            /// All the variants, in declaration order.
             pub const ALL: [Self; #count] = [#(Self::#names),*];
 
-            /// The variant a wire value names, or `None` for a value the
-            /// specification leaves undefined.
+            /// Returns the variant that has the number `raw`, or `None` if no variant has it. To
+            /// find out which numbers are accepted, use `TryFrom`.
             #[must_use]
             pub const fn new(raw: #raw) -> ::core::option::Option<Self> {
                 match raw {
@@ -214,7 +214,7 @@ pub(crate) fn expand_wire(input: TokenStream2) -> syn::Result<TokenStream2> {
                 }
             }
 
-            /// The wire value of the variant.
+            /// Returns the number this variant stands for.
             #[must_use]
             pub const fn get(self) -> #raw {
                 match self {
@@ -321,14 +321,16 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
         None => {
             let name = Ident::new(&format!("{ty}Error"), ty.span());
             let vis = &input.vis;
-            let doc = format!("Text that is none of the values of [`{ty}`].");
+            let doc = format!(
+                "The error for a text that is not one of the texts of [`{ty}`]: it lists the texts that would have been accepted."
+            );
             (
                 quote!(#name),
                 quote! {
                     #[doc = #doc]
                     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
                     #vis struct #name {
-                        /// The values the type has, in declaration order.
+                        /// The texts that would have been accepted, in declaration order.
                         pub allowed: &'static [&'static str],
                     }
 
@@ -374,10 +376,10 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
 
         impl #ty {
-            /// Every variant, in declaration order.
+            /// All the variants, in declaration order.
             pub const ALL: [Self; #count] = [#(Self::#names),*];
 
-            /// The text of the variant.
+            /// Returns the text this variant stands for.
             #[must_use]
             pub const fn as_str(self) -> &'static str {
                 match self {
@@ -385,7 +387,8 @@ pub(crate) fn expand_text(input: TokenStream2) -> syn::Result<TokenStream2> {
                 }
             }
 
-            /// The variant a text names, or `None` for other text.
+            /// Returns the variant that stands for `text`, or `None` if there is none. To get the
+            /// accepted texts, use `TryFrom`, whose error lists them.
             #[must_use]
             pub fn new(text: &str) -> ::core::option::Option<Self> {
                 ::core::result::Result::ok(<Self as ::core::convert::TryFrom<&str>>::try_from(text))

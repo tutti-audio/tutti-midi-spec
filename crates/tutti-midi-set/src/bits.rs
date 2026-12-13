@@ -4,8 +4,8 @@ use core::fmt::Debug;
 use core::hash::Hash;
 
 mod sealed {
-    /// The operations on a set's bits; closes [`Bits`](super::Bits), which the crate implements
-    /// for the widths a slot range needs.
+    /// The operations a [`Set`](crate::Set) needs from its storage. Part of the sealing of
+    /// [`Bits`](super::Bits); not for use outside this crate.
     pub trait Ops: Copy + Eq + core::hash::Hash + core::fmt::Debug {
         /// No bit set.
         const EMPTY: Self;

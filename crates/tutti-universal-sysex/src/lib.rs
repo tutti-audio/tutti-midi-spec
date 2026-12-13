@@ -1,25 +1,14 @@
 #![doc = include_str!("../README.md")]
-//! The MIDI 1.0 Universal System Exclusive family over `tutti-ump`, and nothing else.
 //!
-//! [`read()`](fn@read) parses one whole System Exclusive message as a Universal one
-//! ([`Universal`]: Identity Request and Reply, General MIDI 1 On and Off and General MIDI 2 On, Master
-//! Volume, Balance, Fine and Coarse Tuning, MIDI Machine Control commands
-//! ([`Command`](machine_control::Command)), MIDI Show Control
-//! ([`show_control`]), the Sample Dump Standard with its loop point and extended messages
-//! ([`sample_dump`]), File Dump ([`file_dump`]), MTC User Bits ([`mtc::user_bits`]), Notation Information ([`notation`]) and MIDI Time Code cueing
-//! ([`mtc::cueing`])). A Machine Control response, which only a device sends,
-//! is read as [`universal::Read::MachineControlResponse`]: its
-//! [`InfoField`](machine_control::InfoField)s and the device they are from. [`universal::Reader`] is an
-//! instrument's edge for it: a Group's UMPs in, the messages addressed to the
-//! instrument ([`DeviceId`], or the all-call) out.
+//! [`read()`](fn@read) parses one whole System Exclusive message into a [`universal::Read`]; the
+//! messages of the family are the variants of [`Universal`], with a module for each kind
+//! ([`machine_control`], [`show_control`], [`sample_dump`], [`file_dump`], [`mtc`], [`notation`],
+//! [`tuning`] and the others below). [`universal::Reader`] reads them from a stream of UMP packets
+//! for one device ID. [`Addressed::payload`] writes a message back.
 //!
-//! [`mtc::TimeCode::cycle`] gives a timecode's Quarter Frame pieces, and [`tuning::NonRealTime`] and
-//! [`tuning::RealTime`] are the MIDI Tuning Standard's wire values.
-//!
-//! The crate depends on `tutti-ump` for the wire types, `tutti-midi-set` for the MTS channel mask,
-//! `tutti-units` for the quantities it reads and writes (`Semitones`, `Cents`, `Seconds`) and
-//! `tutti-music` for the time signature. Reading a message, writing one and pushing a UMP into a [`universal::Reader`] allocate nothing; the allocations are [`universal::Reader::new`] (its reassembly buffer, once) and the `Vec` conversions of [`tuning::KeyTable`] and [`tuning::KeyChanges`] (the serde forms). Its `serde` feature (off by default) derives serde on the
-//! values a project saves, each checked as it is read back.
+//! A Machine Control response, which only a device sends, is read as
+//! [`universal::Read::MachineControlResponse`] with its
+//! [`InfoField`](machine_control::InfoField)s and the device they are from.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]

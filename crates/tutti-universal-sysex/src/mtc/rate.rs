@@ -1,8 +1,8 @@
 //! [`Rate`]: the frame rate MTC's two-bit code names.
 //!
-//! Its own module because the code is the wire's, while the rate it names is
-//! [`tutti_music::SmpteFrameRate`], which a project holds whether or not any MTC
-//! is arriving.
+//! The frame rate that a MIDI Time Code message names with two bits: 24, 25, 29.97 drop-frame or
+//! 30 frames per second. To convert to the general frame rate type, see
+//! [`tutti_music::SmpteFrameRate`].
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -32,7 +32,7 @@ pub enum Rate {
 
 impl Rate {
     /// The hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53): the rate
-    /// code over the five hour bits. This pair is the one home of the layout.
+    /// code over the five hour bits.
     #[must_use]
     pub const fn hours_byte(self, hours: u8) -> U7 {
         Bits::zero()

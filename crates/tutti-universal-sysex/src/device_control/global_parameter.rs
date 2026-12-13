@@ -36,7 +36,7 @@ pub const MAX_SLOT_PATH: usize = 127;
 /// The bytes before the path: `04 05 sw pw vw`.
 const HEADER: usize = 5;
 
-/// The most parameter and value pairs of one message, at one byte each: the pairs that fit
+/// The most parameter and value pairs this crate holds in one message, at one byte each: the pairs that fit in
 /// [`UNIVERSAL_MAX_PAYLOAD`] after the header, with no path.
 pub const MAX_GLOBAL_PARAMETERS: usize = items_fitting(HEADER, 2);
 

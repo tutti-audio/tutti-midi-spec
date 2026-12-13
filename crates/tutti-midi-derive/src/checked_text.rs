@@ -94,16 +94,17 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
     let Attr { error, check } = attr_of(&input)?;
     Ok(quote! {
         impl #ty {
-            /// The check, run before the store holds the text.
+            // The check, run before the inner value is built.
             const CHECK: fn(&str) -> ::core::result::Result<(), #error> = #check;
 
-            /// The value, or `None` when `text` is refused. [`TryFrom`] says which.
+            /// Returns the value for `text`, or `None` if `text` is not accepted. To find out why,
+            /// use `TryFrom`.
             #[must_use]
             pub fn new(text: &str) -> ::core::option::Option<Self> {
                 ::core::result::Result::ok(<Self as ::core::convert::TryFrom<&str>>::try_from(text))
             }
 
-            /// The text.
+            /// Returns the text.
             #[must_use]
             pub fn as_str(&self) -> &str {
                 ::core::convert::AsRef::as_ref(&self.0)

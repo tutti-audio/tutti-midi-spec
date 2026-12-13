@@ -20,8 +20,9 @@ use crate::read::Res;
 use crate::universal::write::items_fitting;
 use winnow::Parser;
 
-/// The most controller and value pairs one message carries: the specification states none, so
-/// the pairs that fit [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
+/// The most controller and value pairs this crate holds in one message. The specification sets no
+/// limit, so this is the number of pairs that fit in
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::universal::UNIVERSAL_MAX_PAYLOAD) after `0A 01 0n kk`.
 pub const MAX_KEY_CONTROLS: usize = items_fitting(4, 2);
 
 /// A controller number a Key-Based Instrument Control message may use (CA-023): any but Bank

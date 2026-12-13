@@ -1,4 +1,4 @@
-//! MIDI Time Code (M1 p.53, T-9): the frame rate its two-bit code names, the Quarter Frames of
+//! MIDI Time Code, as the MIDI 1.0 Detailed Specification defines it (page 53, table T-9): the frame rate its two-bit code names, the Quarter Frames of
 //! a cycle, and the position they and the Full Message state.
 
 pub mod cueing;
