@@ -1,4 +1,5 @@
-//! Where one message ends in a run of packets: the cut a sink may make.
+//! Where one message ends in a run of packets: where a batch of packets can be split
+//! without breaking a message.
 //!
 //! A System Exclusive message (7-bit or 8-bit), a Mixed Data Set chunk, and a text of the UMP
 //! Stream or of Flex Data are several packets. A batch of packets cut inside one of them leaves
@@ -13,13 +14,13 @@
 //!
 //! A packet that is not a message of several is a message on its own, as is a continuation or an
 //! end with no start before it. A message of several packets ends when every run opened inside it
-//! has closed: SysEx8 streams, and runs on different Groups, interleave (M2-104 §7.7.1: other
+//! has closed: SysEx8 streams, and runs on different Groups, interleave (M2-104 section 7.7.1: other
 //! Groups and the groupless messages may be interspersed with a System Exclusive message), so the
 //! message holds them all. A Utility packet (a JR Timestamp or Clock), a System Real Time message
-//! (§7.7.1 allows them inside a SysEx run; §7.5.2 inside Flex text) and a packet of a Group with
+//! (section 7.7.1 allows them inside a SysEx run; section 7.5.2 inside Flex text) and a packet of a Group with
 //! no run open pass through an open run and belong to the message, so a cut never falls between a
 //! packet and the timestamp that precedes the next. A packet of a Group that has a run open and
-//! is not part of it ends the message before it (§7.7.1: it "shall terminate the System
+//! is not part of it ends the message before it (section 7.7.1: it "shall terminate the System
 //! Exclusive Message").
 
 use crate::flex;
@@ -93,9 +94,10 @@ fn part(ump: Ump) -> Part {
     }
 }
 
-/// How many of the first packets of `items` the wire frames as one message: `0` for no items,
-/// else at least `1`. `ump` reads the packet an item carries. A message of several packets whose
-/// last the items never reach ends where they do.
+/// Returns how many packets at the start of `items` make up the first message: 0 if
+/// `items` is empty, otherwise at least 1. `ump` extracts the packet from each item, so the
+/// items can carry timestamps or other data. A message cut off at the end of `items` ends
+/// there.
 ///
 /// A message holds at most 8 runs open at once (interleaved SysEx8 streams, runs on other
 /// Groups); a ninth simultaneous opener ends the message before it.

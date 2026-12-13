@@ -7,9 +7,9 @@ use tutti_midi1::controller::RegisteredData;
 
 use super::ControlValue;
 
-/// The data of a Registered Controller as the 32-bit value of its message (M2-104 section
-/// 7.4.7.1, M2-115 section 4.1): the MSB in the top 7 bits, the LSB in the 7 below, and the 18
-/// bits under them zero.
+/// Converts the data bytes of a Registered Controller (RPN) to the 32-bit value of its MIDI 2.0
+/// message: the MSB in the top 7 bits, the LSB in the 7 below, and the 18 bits under them zero
+/// (M2-104 section 7.4.7.1, M2-115 section 4.1).
 ///
 /// A controller whose data is the MSB alone (Coarse Tuning, Tuning Program Change, Tuning Bank
 /// Select, the MPE member count) is `RegisteredData::new(msb, U7::MIN)`: the spec has the MSB "in

@@ -36,7 +36,7 @@ pub enum NotComplete {
     /// The Endpoint Info declares neither Protocol.
     #[error("the Endpoint Info declares neither the MIDI 1.0 nor the MIDI 2.0 Protocol")]
     NoProtocol,
-    /// The Stream Configuration Notification names a reserved Protocol (§7.1.6.2).
+    /// The Stream Configuration Notification names a reserved Protocol (section 7.1.6.2).
     #[error("the Stream Configuration Notification names a reserved Protocol ({0})")]
     ReservedProtocol(Reserved),
     /// A Function Block Info is not a valid block.
@@ -52,23 +52,24 @@ pub enum NotComplete {
     Invalid(#[from] discovery::Error),
 }
 
-/// Reads the notifications of a peer's Endpoint (M2-104 §7.1.2 to §7.1.9) into what it
-/// declared, one reading per fact: a notification that repeats a reading changes nothing.
+/// Collects what a remote Endpoint says about itself (M2-104 sections 7.1.2 to 7.1.9).
 ///
-/// It is the discoverer's half of an [`Endpoint`], beside the five assemblers: the text of
-/// the names is read by a [`crate::stream::TextAssembler`], and the rest of the Stream messages are
-/// held as received. [`push`](Self::push) answers what it changed, and
-/// [`endpoint`](Self::endpoint) builds the [`Endpoint`] once Endpoint Info, Stream
-/// Configuration and every declared Function Block were read, through
-/// [`Endpoint::builder`], so the checks of an Endpoint an app builds are the same.
+/// Feed it the Stream messages you receive ([`push`](Self::push)). It remembers the latest
+/// Endpoint Info, Device Identity, names, configuration and Function Block descriptions, and
+/// a notification that repeats what it holds changes nothing. The text of the names is
+/// joined by a [`crate::stream::TextAssembler`]. Once Endpoint Info, Stream Configuration and
+/// every declared Function Block have arrived, [`endpoint`](Self::endpoint) builds an
+/// [`Endpoint`] through [`Endpoint::builder`], or says what is missing or invalid.
 ///
-/// What a peer sends that this crate refuses is counted in [`dropped`](Self::dropped), once:
-/// a text the assembler lost, an Endpoint Info whose Function Block count is reserved
-/// (`0x21` to `0x7F`, §7.1.2), a Function Block Info or Name of a number the Endpoint Info
-/// does not declare (§7.1.2: "from 0 through NFB-1") or a reserved number, and the blocks
-/// an Endpoint Info read later leaves outside its count. A Function Block Info whose fields
-/// disagree is kept as read: [`block_info`](Self::block_info) holds it, for a caller that
-/// repairs a peer, and [`endpoint`](Self::endpoint) names it.
+/// A notification that cannot be used is discarded and counted once in
+/// [`dropped`](Self::dropped): a text the assembler lost, an Endpoint Info whose Function
+/// Block count is reserved (`0x21` to `0x7F`, section 7.1.2), a Function Block Info or Name
+/// of a number the Endpoint Info does not declare (section 7.1.2: "from 0 through NFB-1") or
+/// a reserved number, and the blocks an Endpoint Info read later leaves outside its count. A
+/// Function Block Info that breaks a rule is still kept, so you can inspect it with
+/// [`block_info`](Self::block_info); [`endpoint`](Self::endpoint) names it.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::{Message, Ump};
@@ -122,9 +123,11 @@ impl discovery::Reader {
         }
     }
 
-    /// Reads one packet, a [`Ump`] or a [`Stream`]: a repeat of a reading, a packet of a text that is not
-    /// finished, a refused notification and anything that is no notification change nothing
-    /// ([`endpoint`](Self::endpoint) reads the result).
+    /// Reads one packet, a [`Ump`] or a [`Stream`].
+    ///
+    /// A repeat of a reading, a packet of a text that is not finished, a refused
+    /// notification and anything that is not a notification change nothing. Read the result
+    /// with [`endpoint`](Self::endpoint) and the other getters.
     pub fn push(&mut self, packet: impl Into<Ump>) {
         let Ok(Message::Stream(stream)) = packet.into().decode() else {
             return;
@@ -203,8 +206,8 @@ impl discovery::Reader {
         declared
     }
 
-    /// Forgets everything read, as when the peer is another: the open texts are lost, counted
-    /// ([`dropped`](Self::dropped) is not zeroed).
+    /// Forgets everything read, as when the peer is another. The open texts are lost and
+    /// counted; [`dropped`](Self::dropped) is not reset.
     pub fn reset(&mut self) {
         self.text.reset();
         self.info = None;
@@ -216,8 +219,9 @@ impl discovery::Reader {
         self.names = [None; BLOCKS];
     }
 
-    /// Notifications lost since this reader was made, each counted once: the texts the
-    /// assembler lost, and what this reader refused (see the type's documentation).
+    /// Returns the number of notifications lost since this reader was made, each counted
+    /// once: the texts the assembler lost, and what this reader refused (see the type's
+    /// documentation). The count is never reset.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.text.dropped() + self.refused
@@ -268,11 +272,11 @@ impl discovery::Reader {
     /// The Endpoint the peer declared: its Endpoint Info, Stream Configuration, and a valid
     /// Function Block Info for each block it counts, built by [`Endpoint::builder`]. A block
     /// with no name read has an empty one, which is what the peer answered when it has none
-    /// (§7.1.9).
+    /// (section 7.1.9).
     ///
     /// # Errors
     ///
-    /// [`NotComplete`] names what is missing or invalid.
+    /// Returns [`NotComplete`], which names what is missing or invalid.
     pub fn endpoint(&self) -> Result<Endpoint, NotComplete> {
         let info = self.info.ok_or(NotComplete::MissingInfo)?;
         // A reserved count is refused when read, so a held Endpoint Info has a count.

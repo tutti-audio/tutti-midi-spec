@@ -6,9 +6,20 @@ use tutti_units::Semitones;
 
 /// An unsigned fixed-point pitch: a MIDI note number with a fraction of a
 /// semitone, stored as Q7.25 (7 integer bits, 25 fractional bits). Note On
-/// Attribute #3 carries it as Q7.9 (§7.4.15.3) and Registered Per-Note
-/// Controller #3 as Q7.25 (§7.4.15.2). Q7.9 widens by zero extension, which is
-/// exact (M2-115 §4), so one type holds both.
+/// Attribute #3 carries it as Q7.9 (section 7.4.15.3) and Registered Per-Note
+/// Controller #3 as Q7.25 (section 7.4.15.2). Q7.9 widens by zero extension, which is
+/// exact (M2-115 section 4), so one type holds both.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi1::channel_voice::NoteNumber;
+/// use tutti_ump::midi2::Pitch;
+///
+/// let pitch = Pitch::from(NoteNumber::new(60).unwrap());
+/// assert_eq!(pitch.note_number().get(), 60.0);
+/// assert_eq!(pitch.q7_9(), 60 << 9);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

@@ -15,7 +15,7 @@ use tutti_midi1::identity::DeviceIdentity;
 ///
 /// Versions are ordered by major, then minor: a device that receives an
 /// Endpoint Discovery compares the version it carries with its own to choose
-/// how much of the message it reads (§7.1.1).
+/// how much of the message it reads (section 7.1.1).
 ///
 /// ```
 /// use tutti_ump::stream::UmpVersion;
@@ -44,7 +44,7 @@ impl UmpVersion {
     pub const V1_1: Self = Self { major: 1, minor: 1 };
 }
 
-/// Which notifications an Endpoint Discovery asks for (§7.1.1).
+/// Which notifications an Endpoint Discovery asks for (section 7.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiscoveryFilter {
@@ -62,7 +62,7 @@ pub struct DiscoveryFilter {
 
 impl DiscoveryFilter {
     /// Every notification: all five bits of the Filter bitmap set, `e`, `d`, `n`, `i` and
-    /// `s` (§7.1.1: "Each bit set will result in an individual reply").
+    /// `s` (section 7.1.1: "Each bit set will result in an individual reply").
     pub const ALL: Self = Self {
         endpoint_info: true,
         device_identity: true,
@@ -72,7 +72,9 @@ impl DiscoveryFilter {
     };
 }
 
-/// An Endpoint Info Notification (§7.1.2).
+/// The description an Endpoint gives of itself: its UMP version, the number of Function
+/// Blocks, the Protocols it supports, and whether it supports JR Timestamps (Endpoint
+/// Info Notification, M2-104 section 7.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EndpointInfo {
@@ -104,7 +106,7 @@ pub struct Configuration {
 }
 
 impl stream::Configuration {
-    /// The MIDI 1.0 Protocol with no JR Timestamps either way (§7.1.6.2: Protocol `0x01`,
+    /// The MIDI 1.0 Protocol with no JR Timestamps either way (section 7.1.6.2: Protocol `0x01`,
     /// RXJR and TXJR clear).
     pub const MIDI1: Self = Self {
         protocol: Field::Value(Protocol::Midi1),
@@ -112,12 +114,12 @@ impl stream::Configuration {
         tx_jr: false,
     };
 
-    /// This request reduced to what an Endpoint that declared `capabilities` supports, as a
-    /// Sender that read its Endpoint Info asks for only the features it declared
-    /// (§7.1.6.1 steps 1 and 2): the requested Protocol when it is supported, else the one
-    /// that is (a request for MIDI 1.0 of an Endpoint that only has MIDI 2.0 is MIDI 2.0),
-    /// and a JR direction only where the Endpoint supports it. A reserved requested
-    /// Protocol is read as no preference, so MIDI 2.0 when supported.
+    /// Returns this configuration restricted to what `capabilities` supports: the requested
+    /// Protocol if it is supported, otherwise the other one, and a JR Timestamp direction
+    /// only where the Endpoint supports it. A reserved Protocol is treated as no
+    /// preference, so it becomes MIDI 2.0 when that is supported. A sender that has read
+    /// an Endpoint's Endpoint Info asks only for what it declared (M2-104 section 7.1.6.1,
+    /// steps 1 and 2).
     ///
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
@@ -147,7 +149,7 @@ impl stream::Configuration {
     }
 }
 
-/// Which Function Block a Discovery asks about (§7.1.7). A number above 31
+/// Which Function Block a Discovery asks about (section 7.1.7). A number above 31
 /// other than `0xFF` is a [`Field::Reserved`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -192,14 +194,14 @@ pub struct BlockFilter {
 }
 
 impl BlockFilter {
-    /// Both notifications: the `i` and `n` bits of the Filter bitmap set (§7.1.7).
+    /// Both notifications: the `i` and `n` bits of the Filter bitmap set (section 7.1.7).
     pub const ALL: Self = Self {
         info: true,
         name: true,
     };
 }
 
-/// An Endpoint Discovery (§7.1.1): what the sender asks an Endpoint to report.
+/// An Endpoint Discovery (section 7.1.1): what the sender asks an Endpoint to report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EndpointDiscovery {
@@ -209,7 +211,7 @@ pub struct EndpointDiscovery {
     pub filter: DiscoveryFilter,
 }
 
-/// A Function Block Discovery (§7.1.7): which block it asks about and what it asks for.
+/// A Function Block Discovery (section 7.1.7): which block it asks about and what it asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockDiscovery {
@@ -219,8 +221,10 @@ pub struct BlockDiscovery {
     pub filter: BlockFilter,
 }
 
-/// One packet of an Endpoint Name or a Product Instance Id (§7.1.5, §7.1.6): 14 bytes,
-/// zero-padded, and the packet's place in the message.
+/// One packet of a name message that is longer than a packet: an Endpoint Name or a
+/// Product Instance Id (M2-104 sections 7.1.4 and 7.1.5). It holds 14 bytes, zero-padded,
+/// and the packet's place in the message ([`text_packets`](crate::stream::text_packets)
+/// makes them, and [`TextAssembler`](crate::stream::TextAssembler) joins them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Chunk {
@@ -230,7 +234,7 @@ pub struct Chunk {
     pub bytes: [u8; 14],
 }
 
-/// One packet of a Function Block Name Notification (§7.1.9): 13 UTF-8 bytes, zero-padded.
+/// One packet of a Function Block Name Notification (section 7.1.9): 13 UTF-8 bytes, zero-padded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockNameChunk {
@@ -242,10 +246,20 @@ pub struct BlockNameChunk {
     pub bytes: [u8; 13],
 }
 
-/// UMP Stream messages (M2-104 §7.1). They address the endpoint, so they have
-/// no Group.
+/// A UMP Stream message (M2-104 section 7.1). These messages are about the Endpoint as a
+/// whole, so they carry no Group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::stream::Stream;
+/// use tutti_ump::{Message, Ump};
+///
+/// let packet = Ump::from(Stream::StartOfClip);
+/// assert_eq!(packet.decode(), Ok(Message::Stream(Stream::StartOfClip)));
+/// ```
 pub enum Stream {
     /// Endpoint Discovery.
     EndpointDiscovery(EndpointDiscovery),

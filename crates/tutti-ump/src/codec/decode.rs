@@ -1,12 +1,12 @@
 //! `decode`: UMP words to a [`Message`].
 //!
 //! The bit positions of every message are in this file and in `encode.rs`,
-//! written out per message against M2-104 Appendix F and §7. (`Ump::words` and
+//! written out per message against M2-104 Appendix F and section 7. (`Ump::words` and
 //! `Ump::is_note_off` read the message type, status and velocity bits they
 //! need, and a test ties them to this decoder.)
 //!
 //! Reserved bits (the `r` bits and fields marked reserved) are ignored, so a
-//! sender that sets them is read as if it had not (§2.1.3: a receiver does not
+//! sender that sets them is read as if it had not (section 2.1.3: a receiver does not
 //! depend on reserved bits being zero). A reserved *value* in an
 //! enumerated or bounded field (a direction of `0b00`, a protocol of `0x03`, a
 //! count past its maximum, an attribute type of 4 and up) is kept raw in the
@@ -293,7 +293,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
     match (w[0] >> 20) & 0xf {
         status @ 0x0..=0x3 => {
             let stream_id = sysex8::StreamId::new(byte(w[0], 1));
-            // §7.8.1 says an End with `# of bytes` 0xF aborts and has all data
+            // section 7.8.1 says an End with `# of bytes` 0xF aborts and has all data
             // bytes zero, and is silent on the stream id. Keeping the id (byte 3)
             // is an inference: a sender that zeroes it aborts stream 0.
             if status == 0x3 && low == 0xF {
@@ -336,7 +336,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
 
 fn attribute(kind: u8, data: u16) -> Attribute {
     match kind {
-        // Type 0 carries no data, and the receiver ignores the field (§7.4.14).
+        // Type 0 carries no data, and the receiver ignores the field (section 7.4.14).
         0x00 => Attribute::None,
         0x01 => Attribute::Manufacturer(data),
         0x02 => Attribute::Profile(data),

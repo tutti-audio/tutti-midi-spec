@@ -1,9 +1,16 @@
-//! The translation between MIDI 1.0 and MIDI 2.0 messages (M2-104 Appendix D, M2-115), over
-//! the MIDI 1.0 bytes [`crate::midi1::wire`] reads and writes.
+//! Converting between MIDI 1.0 byte streams and UMP packets, and between MIDI 1.0 and
+//! MIDI 2.0 messages.
 //!
-//! The stateless translation to and from MIDI 2.0 values is `crate::midi2::ChannelVoice::try_from` and
-//! [`Message::to_midi1`](crate::Message::to_midi1); the stateful translation to MIDI 2.0
-//! (Appendix D.3) is [`Translator`]. The bytes of a port reach a Group through [`Reader`].
+//! - [`Reader`] turns MIDI 1.0 bytes from a port into [`Message`](crate::Message)s on a Group.
+//! - [`Message::to_midi1`](crate::Message::to_midi1) turns a message into MIDI 1.0 messages.
+//! - [`Message::to_midi2`](crate::Message::to_midi2) and
+//!   `crate::midi2::ChannelVoice::try_from` convert one MIDI 1.0 channel voice message to
+//!   MIDI 2.0.
+//! - [`Translator`] converts a whole stream of MIDI 1.0 packets to MIDI 2.0, combining Control
+//!   Change sequences such as RPN/NRPN and Bank Select into single messages.
+//!
+//! These follow M2-104 Appendix D and M2-115. The MIDI 1.0 bytes themselves are read and
+//! written by [`crate::midi1::wire`].
 
 mod reader;
 mod translation;

@@ -1,4 +1,4 @@
-//! The Per-Note Management a Sender owes before a key is struck again (M2-104 §7.4.5,
+//! Working out when to send a Per-Note Management message (M2-104 section 7.4.5,
 //! Appendix C.2 and C.3).
 //!
 //! Per-Note Controllers are shared by every note of one Note Number (Appendix C). A note
@@ -7,12 +7,13 @@
 //! controllers. A Per-Note Management message sent first detaches the earlier notes and
 //! resets the controllers to their defaults, so the new note starts clean.
 //!
-//! C.2: "the Sender inserts a Per-Note Management message with Detach bit set before any new
-//! Note On message", ahead of the Per-Note Controllers that set the note up (Figure 91). C.3
-//! (Note Number Rotation) sends it "before sending every Note On message" alike. A [`Sender`]
-//! reads the Channel Voice messages a Sender is about to send, in order, and says when one is
-//! owed. It holds what it has seen per Group, Channel and Note Number, allocates nothing after
-//! construction and sends nothing.
+//! [`Sender`] watches the Channel Voice messages you are about to send, in order, and tells
+//! you when a Per-Note Management message must go first: before the first Per-Note
+//! Controller of a new note, or before its Note On if no controller came first (C.2: "the
+//! Sender inserts a Per-Note Management message with Detach bit set before any new Note On
+//! message"; C.3, Note Number Rotation, sends it "before sending every Note On message"
+//! alike). It keeps a small record for each Group, Channel and Note Number, allocates nothing
+//! after it is built and sends nothing itself.
 
 use alloc::boxed::Box;
 
@@ -34,14 +35,34 @@ struct Keys {
     managed: Set<NoteNumber>,
 }
 
-/// Decides, message by message, when a Per-Note Management message is owed: before the
-/// setup of each new note, which is its first Per-Note Controller while the key does not
+/// Decides, message by message, when a Per-Note Management message must be sent first: before
+/// the setup of each new note, which is its first Per-Note Controller while the key does not
 /// sound or, when no setup controller comes first, its Note On.
 ///
-/// A controller sent while a note sounds belongs to it and owes nothing. A management
-/// message the Sender sends itself counts as the management owed. The spec gives the
-/// position of the message and its Detach bit; which of the S (reset) flag goes with it is
-/// the caller's `management`.
+/// A controller sent while a note sounds belongs to that note and needs no management message.
+/// A management message you send yourself counts as the one needed. The specification gives
+/// the position of the message and its Detach bit; whether the S (reset) flag goes with it is
+/// the `management` you choose.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::channel_voice::NoteVelocity;
+/// use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+/// use tutti_ump::midi2::per_note_management::Sender;
+/// use tutti_ump::midi2::{ChannelVoice, PerNoteManagement};
+/// use tutti_ump::{Address, MidiGroup};
+///
+/// let address = Address { group: MidiGroup::MIN, channel: MidiChannel::MIN };
+/// let note = NoteNumber::new(60).unwrap();
+/// let mut sender = Sender::new(PerNoteManagement::Detach);
+/// let on = ChannelVoice::note_on(note, NoteVelocity::new(0x8000));
+/// // The first Note On of a key needs a management message sent before it ...
+/// assert_eq!(sender.before(address, &on), Some(PerNoteManagement::Detach.voice(note)));
+/// // ... but pressure on a note that is sounding needs none.
+/// let pressure = ChannelVoice::PolyPressure { note, value: tutti_ump::channel_voice::ControlValue::MAX };
+/// assert_eq!(sender.before(address, &pressure), None);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Sender {
     management: PerNoteManagement,
@@ -69,9 +90,9 @@ impl Sender {
         self.channels.fill(Keys::default());
     }
 
-    /// Takes the next message the Sender is about to send on `address`, and returns the
-    /// Per-Note Management message to send before it, if one is owed. A message that is not
-    /// a Per-Note message owes none.
+    /// Call this with each message before you send it on `address`. Returns the Per-Note
+    /// Management message to send first, if one is needed. A message that is not a Per-Note
+    /// message needs none.
     pub fn before(&mut self, address: Address, message: &ChannelVoice) -> Option<ChannelVoice> {
         let keys = &mut self.channels[address.group.index() * 16 + address.channel.index()];
         let management = self.management;

@@ -1,11 +1,10 @@
-//! Flex Data (M2-104 section 7.5): the setup messages ([`Data`] with its
-//! [`SetTimeSignature`], [`Metronome`], [`KeySignature`], [`SetTempo`] and chord
-//! types) and the text messages.
+//! Flex Data messages (M2-104 section 7.5): song information such as tempo, time
+//! signature, key signature, chord names, lyrics and titles.
 //!
-//! The writer of text: a [`MetadataText`], a [`Name`] or a [`PerformanceText`] holds the payload its
-//! Status takes, so a wrong message cannot be written, and writes its own
-//! [`packets`](MetadataText::packets). The reader is [`TextAssembler`], which joins the
-//! packets of a text message.
+//! [`Data`] is one setup message ([`SetTimeSignature`], [`Metronome`], [`KeySignature`],
+//! [`SetTempo`] or a chord). Text messages span several packets: write one with
+//! [`MetadataText::packets`], [`Name::packets`] or [`PerformanceText::packets`], and read
+//! them back with [`TextAssembler`], which joins the packets of a text message.
 
 use core::iter::FusedIterator;
 

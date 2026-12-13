@@ -465,7 +465,7 @@ mod tests {
     }
 
     /// Only the JR Clock (status 1) and JR Timestamp (status 2) of type 0 are
-    /// JR (M2-104 §7.2.2): not a NOOP, a Ticks Per Quarter Note or a Delta
+    /// JR (M2-104 section 7.2.2): not a NOOP, a Ticks Per Quarter Note or a Delta
     /// Clockstamp, nor the same status under another type.
     #[test]
     fn only_the_jr_utility_messages_are_jr() {
@@ -486,7 +486,7 @@ mod tests {
     }
 
     /// System Real Time is type 1 with a status byte of `0xF8` to `0xFF`
-    /// (M2-104 §7.6): `0xF7` (End of Exclusive) is a System Common status, and
+    /// (M2-104 section 7.6): `0xF7` (End of Exclusive) is a System Common status, and
     /// the same byte under another type is not Real Time.
     #[test]
     fn system_real_time_is_type_1_status_f8_and_above() {

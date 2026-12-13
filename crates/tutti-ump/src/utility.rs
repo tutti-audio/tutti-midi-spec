@@ -1,4 +1,5 @@
-//! The Utility messages (M2-104 section 7.2).
+//! Utility messages: no-op, Jitter Reduction timestamps and Delta Clockstamps (M2-104
+//! section 7.2). They carry no Group.
 
 use tutti_units::Unit;
 
@@ -7,29 +8,31 @@ mod timestamp;
 use crate::reserved::Reserved;
 pub use timestamp::Timestamp;
 
-/// Utility messages (M2-104 §7.2).
+/// A Utility message. These are about the stream rather than any Group, so they carry no
+/// Group (M2-104 section 7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Utility {
     /// No operation.
     Noop,
-    /// Jitter Reduction (§7.2.2).
+    /// Jitter Reduction (section 7.2.2).
     Jr(Jr),
-    /// Delta Clockstamp (§7.2.3).
+    /// Delta Clockstamp (section 7.2.3).
     DeltaClockstamp(DeltaClockstamp),
 }
 
-/// Jitter Reduction Utility messages (M2-104 §7.2.2).
+/// Jitter Reduction Utility messages (M2-104 section 7.2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Jr {
-    /// JR Clock: the sender's clock (wraps).
+    /// A Jitter Reduction (JR) Clock message: the sender's clock, counted in 1/31250 s ticks,
+    /// which wraps around about every 2.097 s.
     Clock(Timestamp),
-    /// JR Timestamp: the time of the following messages.
+    /// A JR Timestamp message: the send time of the messages that follow.
     Timestamp(Timestamp),
 }
 
-/// Delta Clockstamp Utility messages (M2-104 §7.2.3).
+/// Delta Clockstamp Utility messages (M2-104 section 7.2.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DeltaClockstamp {
@@ -42,7 +45,7 @@ pub enum DeltaClockstamp {
 }
 
 /// The Delta Clockstamp ticks per quarter note (`1..=65535`, M2-104
-/// §7.2.3.1); `0` is reserved. A zero read from the wire is a
+/// section 7.2.3.1); `0` is reserved. A zero read from the wire is a
 /// [`DeltaClockstamp::ReservedTicksPerQuarterNote`],
 /// not a value of this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]

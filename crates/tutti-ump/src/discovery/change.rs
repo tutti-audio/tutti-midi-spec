@@ -1,5 +1,5 @@
-//! Changes to a live Endpoint and the notifications they owe (M2-104 sections 7.1.2 to
-//! 7.1.9).
+//! Changing an Endpoint after it is built, and the notifications to send afterwards
+//! (M2-104 sections 7.1.2 to 7.1.9).
 
 use super::Capabilities;
 use super::replies::{Plan, Replies};
@@ -20,7 +20,7 @@ pub enum Change {
     /// remains: the Protocol that is still supported, and no JR direction that is not.
     Capabilities(Capabilities),
     /// The Endpoint is now in this Stream Configuration: the Protocol and the JR Timestamps
-    /// it receives and transmits (§7.1.6.3). §7.1.6 says that "Some devices, interfaces,
+    /// it receives and transmits (section 7.1.6.3). section 7.1.6 says that "Some devices, interfaces,
     /// APIs, or transports might have additional means for discovering or selecting
     /// Protocols and JR Timestamps" than a Request. A reserved Protocol is not supported.
     Active(stream::Configuration),
@@ -38,12 +38,13 @@ pub enum Change {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ChangeError {
-    /// The Function Blocks are static (§7.1.2's `S` bit: the Endpoint "shall not change any
-    /// of the properties of its Function Blocks after initial discovery").
+    /// The Endpoint's Function Blocks were declared static, so they cannot change (M2-104
+    /// section 7.1.2: the Endpoint "shall not change any of the properties of its Function
+    /// Blocks after initial discovery").
     #[error("the Endpoint's Function Blocks are static")]
     StaticBlocks,
-    /// The Endpoint has no Function Block of that number (§7.1.2: "The number of Function
-    /// Blocks on a UMP Endpoint shall not change").
+    /// The Endpoint has no Function Block with that number; the number of blocks is fixed
+    /// (section 7.1.2: "The number of Function Blocks on a UMP Endpoint shall not change").
     #[error("the Endpoint has no Function Block {0:?}")]
     NoSuchBlock(function_block::Id),
     /// The Protocol is not one the Capabilities support, or is reserved.
@@ -62,19 +63,23 @@ pub enum ChangeError {
 }
 
 impl Endpoint {
-    /// Applies `change` and returns the notifications the spec asks for or allows, in the
-    /// order of a Discovery, for the caller to send. A change that leaves the value as it
-    /// was returns none.
+    /// Applies `change` to this Endpoint and returns the notifications you should send to
+    /// peers, in the order of a Discovery. A change that leaves the value as it was returns
+    /// none.
     ///
-    /// - Capabilities: the Endpoint Info (§7.1.2: "should send ... when any property in this
-    ///   message has changed"), and the Stream Configuration when the configuration fell.
-    /// - Active: the Stream Configuration (§7.1.6.3: "shall send ... as a notification when
-    ///   any property in this message has changed").
-    /// - Identity, Name, Instance Id: the notification, which §7.1.3 to §7.1.5 let an Endpoint
-    ///   send "at any time".
-    /// - Block: the Function Block Info when its properties changed (§7.1.8, §6.1.2), and the
-    ///   Function Block Name when the name did (§7.1.9). A block may become inactive: §7.1.2
-    ///   lets an Endpoint "change the number of active Function Blocks".
+    /// - Capabilities: the Endpoint Info, and the Stream Configuration when the configuration
+    ///   fell (M2-104 section 7.1.2: "should send ... when any property in this message has
+    ///   changed").
+    /// - Active: the Stream Configuration (section 7.1.6.3: "shall send ... as a notification
+    ///   when any property in this message has changed").
+    /// - Identity, Name, Instance Id: the matching notification, which an Endpoint may send
+    ///   "at any time" (sections 7.1.3 to 7.1.5).
+    /// - Block: the Function Block Info when its properties changed (sections 7.1.8, 6.1.2),
+    ///   and the Function Block Name when the name did (section 7.1.9). A block may become
+    ///   inactive: section 7.1.2 lets an Endpoint "change the number of active Function
+    ///   Blocks".
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::stream::Protocol;
@@ -89,9 +94,9 @@ impl Endpoint {
     ///
     /// # Errors
     ///
-    /// A [`ChangeError`], with nothing changed, for a block of a static Endpoint, a block
-    /// number the Endpoint does not have, or a configuration beyond the Capabilities.
-    #[must_use = "the notifications are the spec's change notices"]
+    /// Returns a [`ChangeError`], with nothing changed, for a block of a static Endpoint, a
+    /// block number the Endpoint does not have, or a configuration beyond the Capabilities.
+    #[must_use = "the notifications are the change notices to send"]
     pub fn change(&mut self, change: discovery::Change) -> Result<Replies<'_>, ChangeError> {
         let mut plan = Plan::NONE;
         match change {

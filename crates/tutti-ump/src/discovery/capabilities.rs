@@ -4,12 +4,14 @@
 use crate::stream::EndpointInfo;
 use crate::stream::Protocol;
 
-/// The MIDI Protocols an Endpoint supports: at least one.
+/// The MIDI Protocols an Endpoint supports: MIDI 1.0, MIDI 2.0, or both.
 ///
-/// Endpoint Info's `M1` and `M2` bits (M2-104 §7.1.2) say which, and a Stream
-/// Configuration Notification can name only Protocol 1 or 2 (§7.1.6.2: "All other
-/// values are reserved"), so an Endpoint that supports neither has no
-/// Notification it can truthfully send. This type has no such value.
+/// An Endpoint must support at least one, so there is no empty value. Endpoint Info's `M1`
+/// and `M2` bits (M2-104 section 7.1.2) say which, and a Stream Configuration Notification
+/// can name only Protocol 1 or 2 (section 7.1.6.2: "All other values are reserved"), so an
+/// Endpoint that supports neither has no Notification it can truthfully send.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::stream::Protocol;
@@ -30,7 +32,7 @@ pub enum Protocols {
 }
 
 impl Protocols {
-    /// Whether `protocol` is one of them.
+    /// Returns `true` if `protocol` is one of these Protocols.
     #[must_use]
     pub const fn contains(self, protocol: Protocol) -> bool {
         matches!(
@@ -39,8 +41,8 @@ impl Protocols {
         )
     }
 
-    /// The Protocols of the `M1` and `M2` bits of an Endpoint Info Notification, or `None`
-    /// when neither is set.
+    /// Returns the Protocols of the `M1` and `M2` bits of an Endpoint Info Notification, or
+    /// `None` if neither is set.
     #[must_use]
     pub const fn from_bits(midi1: bool, midi2: bool) -> Option<Self> {
         match (midi1, midi2) {
@@ -64,11 +66,13 @@ impl Protocols {
 }
 
 /// What an Endpoint declares it supports in its Endpoint Info Notification (M2-104
-/// §7.1.2): the Protocols (`M1`, `M2`) and the JR Timestamp directions (`RXJR`,
-/// `TXJR`).
+/// section 7.1.2): the Protocols (`M1`, `M2`) and the Jitter Reduction (JR) Timestamp
+/// directions (`RXJR`, `TXJR`).
 ///
-/// The JR directions start off: `Capabilities::new(protocols)` supports neither, and
-/// [`Capabilities::builder`] adds them.
+/// [`Capabilities::new`] supports no JR Timestamps; use [`Capabilities::builder`] to enable
+/// receiving or transmitting them.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::discovery::{Capabilities, Protocols};
@@ -86,7 +90,8 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// An Endpoint that supports `protocols` and neither JR Timestamp direction.
+    /// Creates the capabilities of an Endpoint that supports `protocols` and neither JR
+    /// Timestamp direction.
     #[must_use]
     pub const fn new(protocols: Protocols) -> Self {
         Self {
@@ -96,17 +101,19 @@ impl Capabilities {
         }
     }
 
-    /// A builder of the Capabilities that support `protocols`, the JR Timestamp directions
-    /// off until the builder turns them on.
+    /// Starts building capabilities that support `protocols`, with the JR Timestamp
+    /// directions off until the builder turns them on.
     pub const fn builder(protocols: Protocols) -> Builder {
         Builder {
             capabilities: Self::new(protocols),
         }
     }
 
-    /// What `info` declares (M2-104 §7.1.2): the Protocols of its `M1` and `M2` bits and its
-    /// `RXJR` and `TXJR`. `None` when neither Protocol bit is set, which no Endpoint can
-    /// truthfully declare ([`Protocols`]): what to read such a peer as is the caller's.
+    /// Returns the capabilities an [`EndpointInfo`] message declares (M2-104 section 7.1.2):
+    /// the Protocols of its `M1` and `M2` bits and its `RXJR` and `TXJR`. Returns `None` if
+    /// it declares no Protocol, which no Endpoint can truthfully do ([`Protocols`]).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_ump::discovery::{Capabilities, Protocols};
