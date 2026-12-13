@@ -29,8 +29,8 @@ pub struct MixedDataSet<'a> {
 }
 
 impl<'a> MixedDataSet<'a> {
-    /// The set as chunks of up to `chunk` payload UMPs each: see
-    /// [`Packets`]. `None` when the set would need more than 65535
+    /// Returns an iterator over the packets of this set, cut into chunks of at most `chunk`
+    /// payload packets: see [`Packets`]. Returns `None` if that would need more than 65535
     /// chunks, the most a 16-bit chunk count names.
     #[must_use]
     pub fn packets(self, chunk: ChunkUmps) -> Option<Packets<'a>> {

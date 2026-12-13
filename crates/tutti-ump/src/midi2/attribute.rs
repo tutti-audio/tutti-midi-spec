@@ -2,8 +2,9 @@
 
 use crate::midi2::Pitch;
 
-/// A Note On or Note Off attribute (§7.4.14). An attribute type of `0x00`
-/// carries no data; types `0x04` to `0xFF` are [`OtherAttribute`]s.
+/// Extra information sent with a MIDI 2.0 Note On or Note Off, such as a pitch or a
+/// manufacturer-specific value (M2-104 section 7.4.14). An attribute type of `0x00` carries no
+/// data; types `0x04` to `0xFF` are [`OtherAttribute`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Attribute {
@@ -13,12 +14,12 @@ pub enum Attribute {
     Manufacturer(u16),
     /// Type `0x02`: specific to the active MIDI-CI Profile.
     Profile(u16),
-    /// Type `0x03`: a pitch, on the wire Q7.9 in half-tone units. Encoding
-    /// keeps the top 16 bits of the [`Pitch`] ([`Pitch::q7_9`]); a finer
-    /// fraction is dropped.
+    /// Type `0x03`: a pitch for the note, as a [`Pitch`]. On the wire it has 16 bits (7
+    /// integer and 9 fractional, in semitones); encoding keeps the top 16 bits of the
+    /// [`Pitch`] ([`Pitch::q7_9`]) and drops a finer fraction.
     Pitch(Pitch),
-    /// A type `0x04` to `0xFF`: one the decoder read that no table of this
-    /// crate defines, or one a Profile writes.
+    /// A type `0x04` to `0xFF`, which the specification does not define: one the decoder read,
+    /// or one a MIDI-CI Profile writes.
     Other(OtherAttribute),
 }
 
@@ -34,7 +35,7 @@ impl Attribute {
         }
     }
 
-    /// The pitch of an [`Attribute::Pitch`] (§7.4.15.3), or `None` for any other
+    /// The pitch of an [`Attribute::Pitch`] (section 7.4.15.3), or `None` for any other
     /// attribute.
     #[must_use]
     pub const fn pitch(self) -> Option<Pitch> {
@@ -45,10 +46,10 @@ impl Attribute {
     }
 }
 
-/// A Note On or Note Off attribute of a type M2-104 leaves to others
-/// (Table 8: `0x04` to `0xFF`), with its data: a type the decoder read, or one
-/// a Profile writes. Whether a type is reserved or a Profile's is that
-/// Profile's judgment, not the type's.
+/// An attribute whose type the specification does not define (4 to 255, M2-104 Table 8):
+/// either a type added later, or one a MIDI-CI Profile defines. Whether a type is reserved or
+/// a Profile's is that Profile's judgment, not the type's. Create one with
+/// [`OtherAttribute::new`].
 ///
 /// ```compile_fail,E0451
 /// use tutti_ump::midi2::OtherAttribute;
@@ -62,8 +63,8 @@ pub struct OtherAttribute {
     data: u16,
 }
 
-/// A `(kind, data)` pair whose attribute type is one M2-104 defines (`0x00` to
-/// `0x03`), so it is no [`OtherAttribute`].
+/// The error returned by [`OtherAttribute::new`] when the type is 0 to 3, which the
+/// specification defines; use the matching [`Attribute`] variant instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("attribute type {0:#04x} is one M2-104 defines; an other attribute is 0x04 to 0xFF")]
 pub struct OtherAttributeError(pub u8);

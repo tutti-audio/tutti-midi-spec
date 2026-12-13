@@ -145,7 +145,7 @@ impl TryFrom<&Json> for PartialUpdate {
 }
 
 impl PartialUpdate {
-    /// No change.
+    /// Creates an update with no changes.
     #[must_use]
     pub fn new() -> Self {
         Self::default()

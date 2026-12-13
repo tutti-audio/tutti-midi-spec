@@ -12,17 +12,18 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::controller::ChannelEffect;
 use tutti_midi1::system::System;
 
-/// One UMP, decoded.
+/// A decoded Universal MIDI Packet: one variant for each message type of the
+/// specification.
 ///
-/// `Midi1` and `Midi2` are different message types on the wire and stay
-/// different here. Utility and Stream messages have no group (M2-104 §2.1.2),
-/// so they carry none.
+/// A MIDI 1.0 channel voice message and a MIDI 2.0 one are different variants,
+/// because they are different message types on the wire; [`Message::channel_voice`]
+/// gives both as the MIDI 2.0 form. Utility and UMP Stream messages have no Group
+/// (M2-104 section 2.1.2), so their variants carry none.
 ///
-/// Exhaustive on purpose, as [`crate::midi1::channel_voice::ChannelVoice`] and [`crate::midi2::ChannelVoice`] are: the wire format
-/// closes the set of message types, and [`Unknown`] carries a packet no
-/// revision defined (or this crate cannot frame), so a later revision is not a
-/// new variant. A consumer that matches on it, and on the voice messages, is
-/// made to decide what a new message means when one is added here.
+/// This enum is exhaustive, as are [`crate::midi1::channel_voice::ChannelVoice`]
+/// and [`crate::midi2::ChannelVoice`]: the packet format has a fixed set of
+/// message types, and a packet this crate does not know is [`Unknown`], so a
+/// match needs no wildcard arm for future revisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Message {
@@ -46,14 +47,15 @@ pub enum Message {
     Stream(Stream),
 }
 
-/// A packet no definition covers: a reserved message type, a defined type
-/// with an undefined status, or a defined message with a reserved value in a
-/// field. The words are kept, so a later revision's message can be forwarded
-/// unchanged.
+/// A packet that [`Ump::decode`] cannot read as a message, with its words kept.
 ///
-/// It implements [`Error`](core::error::Error), as the `Err` of
-/// [`Ump::decode`], but it is not named `...Error`: it is a packet to forward,
-/// not a failure of the caller's.
+/// It is returned for a reserved message type, an undefined status or opcode,
+/// or a packet that cannot be framed (see [`Ump::decode`]). A reserved value in
+/// an enumerated field is not `Unknown`: it decodes, keeping the value. Pass an
+/// `Unknown` on unchanged rather than drop it, so a message from a later
+/// revision of the specification is forwarded intact. It implements
+/// [`Error`](core::error::Error) so that it works with `?`, but it is not a
+/// failure of your program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no defined message in the packet {}", .0)]
 pub struct Unknown(pub(crate) Ump);
@@ -69,11 +71,26 @@ impl Unknown {
 // ---- Constructors ----------------------------------------------------------
 
 impl Message {
-    /// The Channel and note a Channel Voice message of either protocol starts, or `None` for
-    /// any other message: a note is named by its Group, Channel and Note Number whichever
-    /// protocol carries it (M2-104 Appendix D.3 translates the two field for field). See
+    /// Returns the channel and note that this message turns on, or `None` if it is not a
+    /// Note On. A note is named by its Group, Channel and Note Number whichever protocol
+    /// carries it. A MIDI 1.0 Note On with velocity 0 is a Note Off, so it returns `None`;
+    /// a MIDI 2.0 Note On with velocity 0 is still a Note On. See
     /// [`midi1::channel_voice::ChannelVoice::starts`](tutti_midi1::channel_voice::ChannelVoice::starts)
-    /// and [`midi2::ChannelVoice::starts`] for what starts one in each.
+    /// and [`midi2::ChannelVoice::starts`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::Message;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let on = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(100).unwrap()));
+    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// assert_eq!(on.starts().map(|(_, n)| n), Some(note));
+    /// assert_eq!(silent.starts(), None);
+    /// ```
     #[must_use]
     pub const fn starts(&self) -> Option<(Address, NoteNumber)> {
         match *self {
@@ -89,10 +106,22 @@ impl Message {
         }
     }
 
-    /// The Channel and note a Channel Voice message of either protocol ends, or `None` for any
-    /// other message. A MIDI 1.0 Note On at velocity 0 ends its note and a MIDI 2.0 one starts
-    /// it (see [`starts`](Self::starts)); [`Ump::is_note_off`] reads the same fact off a
-    /// packet.
+    /// Returns the channel and note that this message turns off, or `None` if it is not a
+    /// Note Off. A MIDI 1.0 Note On with velocity 0 counts as a Note Off; a MIDI 2.0 one
+    /// does not (see [`starts`](Self::starts)). [`Ump::is_note_off`] reads the same fact
+    /// from a packet.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::Message;
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let silent = Message::midi1(MidiChannel::MIN, ChannelVoice::note_on(note, U7::new(0).unwrap()));
+    /// assert_eq!(silent.ends().map(|(_, n)| n), Some(note));
+    /// ```
     #[must_use]
     pub const fn ends(&self) -> Option<(Address, NoteNumber)> {
         match *self {
@@ -108,9 +137,10 @@ impl Message {
         }
     }
 
-    /// What a Channel Voice message of either protocol does to its channel's state, or `None`
-    /// when it is no channel state or is no Channel Voice message (see
-    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`]).
+    /// Returns what this message changes about its channel (a controller value, the
+    /// program, pitch bend, ...), or `None` for a message that is not a channel voice
+    /// message or changes no channel state. See
+    /// [`tutti_midi1::channel_voice::ChannelVoice::effect`] and [`midi2::ChannelVoice::effect`].
     #[must_use]
     pub fn effect(&self) -> Option<ChannelEffect> {
         match *self {
@@ -120,8 +150,22 @@ impl Message {
         }
     }
 
-    /// The message type nibble this message is carried under (M2-104 Table 4): the type of the
-    /// packet [`Ump::from`] writes for it.
+    /// Returns the message type this message is carried under (M2-104 Table 4): the
+    /// type of the packet [`Ump::from`] writes for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::{ChannelVoice, NoteNumber};
+    /// use tutti_ump::midi1::{MidiChannel, U7};
+    /// use tutti_ump::{Message, MessageType};
+    ///
+    /// let note = Message::midi1(
+    ///     MidiChannel::MIN,
+    ///     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()),
+    /// );
+    /// assert_eq!(note.message_type(), MessageType::Midi1ChannelVoice);
+    /// ```
     #[must_use]
     pub const fn message_type(&self) -> MessageType {
         match self {
@@ -136,7 +180,7 @@ impl Message {
         }
     }
 
-    /// A MIDI 1.0 channel voice message (message type `0x2`) at `address`;
+    /// Creates a MIDI 1.0 channel voice message (message type `0x2`) at `address`;
     /// a bare [`MidiChannel`](crate::midi1::MidiChannel) addresses the first Group.
     ///
     /// ```
@@ -145,7 +189,7 @@ impl Message {
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
     ///
     /// let note = Message::midi1(MidiChannel::MIN, tutti_ump::midi1::channel_voice::ChannelVoice::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap()));
-    /// # let _ = note;
+    /// assert_eq!(tutti_ump::Ump::from(note).words()[0] >> 28, 2);
     /// ```
     #[inline]
     #[must_use]

@@ -16,12 +16,13 @@ use crate::stream::{
 };
 use crate::sysex7::Form;
 
-/// The packets of `bytes`, `W` bytes each: one `Complete` when it fits, else a
-/// `Start`, any number of `Continue` and an `End`, the last padded with `0x00`.
-/// An empty text is one `Complete` of zeros: each Filter bit of an Endpoint
-/// Discovery is owed a reply (M2-104 section 7.1.1), so a text that is empty
-/// is still answered. A packet may end inside a multi-byte character: the
-/// reader joins the bytes before it decodes them. Nothing is allocated.
+/// Returns an iterator over the packets of a text message, each holding `W` bytes.
+///
+/// A text that fits in one packet is a single `Complete` packet; a longer one is a
+/// `Start`, any number of `Continue` packets and an `End`, with the last packet padded
+/// with zero bytes. An empty text is one packet of zeros. A packet may end inside a
+/// multi-byte character: the reader joins the bytes before it decodes them. Nothing is
+/// allocated.
 ///
 /// `W` is at least 1: a text cut into packets of no bytes would never end, so
 /// `text_packets::<0>` does not build.
@@ -40,7 +41,6 @@ use crate::sysex7::Form;
 /// assert_eq!(packets.next(), Some((Form::End, [b'o', 0, 0, 0])));
 /// assert_eq!(text_packets::<4>(b"").next(), Some((Form::Complete, [0; 4])));
 /// ```
-/// use tutti_ump::function_block;
 #[must_use]
 pub fn text_packets<const W: usize>(bytes: &[u8]) -> TextPackets<'_, W> {
     const { assert!(W > 0) };
@@ -115,18 +115,15 @@ pub enum Text {
     },
 }
 
-/// Reassembles the packets of the Stream texts (M2-104 sections 7.1.4, 7.1.5
-/// and 7.1.9) that [`text_packets`] writes: Endpoint Name, Product Instance Id
-/// and Function Block Name Notifications, the block of a name taken
-/// from the message.
+/// Joins the packets of an Endpoint Name, a Product Instance Id or a Function Block
+/// Name into a single [`Text`] (M2-104 sections 7.1.4, 7.1.5 and 7.1.9); the packets are
+/// the ones [`text_packets`] writes.
 ///
-/// UMP Stream messages have no Group and nothing forbids interleaving them
-/// (M2-104 section 7.1), and each Function Block Name Notification carries its
-/// block number (section 7.1.9). So each Function Block number (`0..=31`) is its
-/// own lane holding one name at a time, and the names of two blocks assemble
-/// side by side whatever their packets' order. Endpoint Name and Product
-/// Instance Id have one source each, so one lane each. A packet touches only
-/// its own lane.
+/// UMP Stream messages have no Group and may interleave (section 7.1), and each Function
+/// Block Name Notification carries its block number (section 7.1.9), so the names of
+/// different Function Blocks can arrive interleaved and are assembled side by side. The
+/// assembler holds one open message for each Function Block number (`0..=31`), one for the
+/// Endpoint Name and one for the Product Instance Id. A packet touches only its own.
 ///
 /// - A `Start` begins a message, and a `Complete` is one; one already open in
 ///   the same lane is dropped, counted once, and a `Complete` leaves its tail

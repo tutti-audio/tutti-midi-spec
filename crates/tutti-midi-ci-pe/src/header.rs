@@ -30,7 +30,7 @@ use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN};
 use write::ObjectWriter;
 
-/// The pagination of a List Resource inquiry (§8.6.2): the spec has both
+/// The pagination of a List Resource inquiry (M2-103 §8.6.2): the spec has both
 /// properties present or neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Page {
@@ -42,8 +42,8 @@ pub struct Page {
 
 /// What a message that changes Property Data replaces: a Set Property Data (§10,
 /// `setPartial`) or a Subscription update (§11.1, the `full` and `partial` commands).
-/// `B` is what the change carries: nothing in a header, the decoded Property Data in
-/// a received update.
+/// The type parameter `B` holds the update's data: `()` in a header, the decoded Property Data
+/// in a received update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Change<B = ()> {
     /// The whole Property Data.
@@ -76,7 +76,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// A request for `resource` with no other property.
+    /// Creates a request for `resource` with no other property.
     #[must_use]
     pub fn new(resource: ResourceName) -> Self {
         Self {
@@ -151,7 +151,7 @@ impl Request {
 pub struct CacheTime(u32);
 
 impl CacheTime {
-    /// `secs` seconds; 0 is no caching.
+    /// Creates a cache time of `secs` whole seconds. 0 means the data may not be cached.
     #[must_use]
     pub const fn from_secs(secs: u32) -> Self {
         Self(secs)
@@ -192,7 +192,7 @@ pub struct Reply {
 }
 
 impl Reply {
-    /// A reply with `status` and no other property.
+    /// Creates a reply with `status` and no other property.
     #[must_use]
     pub fn new(status: status::Code) -> Self {
         Self {
@@ -289,15 +289,15 @@ pub enum Subscription {
 /// request, `status` a reply and `command` a Subscription message (§7.1.1).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Data {
-    /// Inquiry: Get Property Data or Set Property Data.
+    /// The header of an Inquiry: Get Property Data or Set Property Data.
     Request(Request),
-    /// Reply to Get, Set or Subscription.
+    /// The header of a Reply to Get, Set or Subscription.
     Reply(Reply),
-    /// Subscription.
+    /// The header of a Subscription message.
     Subscription(Subscription),
 }
 
-/// Header Data that is not a header.
+/// The error returned when Header Data cannot be read as a header.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
@@ -491,6 +491,10 @@ impl Data {
     /// # Errors
     ///
     /// [`SizeError`] when it does not fit.
+    ///
+    /// # Examples
+    ///
+    /// See the [crate-level example](crate#examples).
     pub fn encode(&self, max: MaxSysexSize) -> Result<Vec<u8>, SizeError> {
         let mut out = ObjectWriter::new();
         match self {

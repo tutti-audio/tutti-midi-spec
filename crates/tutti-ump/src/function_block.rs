@@ -1,4 +1,5 @@
-//! The Function Blocks an Endpoint declares (M2-104 sections 6.1 and 7.1.8).
+//! Function Blocks: the named, directional sets of consecutive Groups that an Endpoint uses
+//! to describe what its ports do (M2-104 sections 6.1 and 7.1.8).
 
 pub(crate) mod ci_version;
 mod types;
@@ -13,7 +14,11 @@ use crate::MidiGroup;
 use crate::reserved::Field;
 use crate::reserved::Reserved;
 
-/// A Function Block Info Notification (§7.1.8).
+/// The message in which an Endpoint describes one Function Block: its number, direction,
+/// Groups, and optional MIDI-CI and SysEx 8 support (M2-104 section 7.1.8).
+///
+/// The fields are exactly as sent, so they may hold reserved values; to check them, build a
+/// [`Block`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Info {
@@ -23,9 +28,10 @@ pub struct Info {
     pub id: Field<Id>,
     /// Its direction.
     pub direction: Field<Direction>,
-    /// Its UI hint.
+    /// A hint to a user interface about whether the block mainly sends or receives.
     pub ui_hint: UiHint,
-    /// MIDI 1.0 port status: `None` is `0`, not a MIDI 1.0 port; `0x03` is reserved, as read.
+    /// `None` if the block is not a MIDI 1.0 port; otherwise the port's bandwidth limit (`0x03` is
+    /// reserved and kept as read).
     pub midi1: Option<Field<Midi1Bandwidth>>,
     /// The first Group it spans.
     pub first_group: Field<MidiGroup>,
@@ -39,12 +45,11 @@ pub struct Info {
     pub max_sysex8_streams: sysex8::MaxStreams,
 }
 
-/// The first Group and the count of Groups a Function Block spans (M2-104 §7.1.8: First
-/// Group `0x0` to `0xF`, Number of Groups Spanned 1 to 16).
+/// The consecutive Groups a Function Block uses: a first Group and a count from 1 to 16.
 ///
-/// The Groups are consecutive, which is §6.1.1's "Group numbers within a Function Block
-/// are monotonically increasing", and none is past Group 16: the range is refused when
-/// `first + span` would be.
+/// The range cannot run past the last Group (Group number 15, the sixteenth Group): [`new`](Self::new)
+/// returns `None` when `first + span` would. (M2-104 section 7.1.8; the Groups of a block
+/// increase by one, section 6.1.1.)
 ///
 /// ```
 /// use tutti_ump::MidiGroup;
@@ -113,10 +118,9 @@ impl TryFrom<GroupRangeRepr> for GroupRange {
     }
 }
 
-/// A User Interface Hint that conflicts with the Function Block's direction (M2-104
-/// §7.1.8: an Output block "shall not set the User Interface Hint field to declare that
-/// 'Function Block is primarily a Receiver'", and an Input block's hint is no Sender
-/// either).
+/// A User Interface Hint that contradicts the block's direction: an Output block cannot say
+/// it is mainly a receiver, and an Input block cannot say it is mainly a sender (M2-104
+/// section 7.1.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 #[error("a {direction:?} Function Block cannot have the User Interface Hint {hint:?}")]
@@ -127,11 +131,12 @@ pub struct UiHintError {
     pub hint: UiHint,
 }
 
-/// Why a Function Block Info Notification, or a stored block, is not a [`Block`].
+/// The error returned when an [`Info`] message, or a deserialized block, does not describe a
+/// valid [`Block`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The Function Block number is reserved (past 31, M2-104 §7.1.8).
+    /// The Function Block number is reserved (past 31, M2-104 section 7.1.8).
     #[error("the Function Block number is reserved ({0})")]
     ReservedId(Reserved),
     /// The Direction is reserved (`0b00`).
@@ -140,7 +145,7 @@ pub enum Error {
     /// The MIDI 1.0 field is reserved (`0x03`).
     #[error("the MIDI 1.0 field is reserved ({0})")]
     ReservedMidi1(Reserved),
-    /// The First Group is past Group 16.
+    /// The First Group is not 0 to 15.
     #[error("the First Group is reserved ({0})")]
     ReservedFirstGroup(Reserved),
     /// The Number of Groups Spanned is not 1 to 16.
@@ -149,10 +154,10 @@ pub enum Error {
     /// The MIDI-CI Message Version/Format is not a version.
     #[error("the MIDI-CI Message Version/Format is reserved ({0})")]
     ReservedCiVersion(Reserved),
-    /// The Groups the block spans run past Group 16.
+    /// The Groups the block spans run past the last Group (number 15).
     #[error("the Groups the Function Block spans run past Group 16")]
     PastGroup16,
-    /// A MIDI 1.0 Port spans more than one Group (M2-104 §7.1.8: "Number of Groups Spanned
+    /// A MIDI 1.0 Port spans more than one Group (M2-104 section 7.1.8: "Number of Groups Spanned
     /// shall be 1").
     #[error("a MIDI 1.0 Port spans one Group, not {0}")]
     PortSpansGroups(u8),
@@ -161,11 +166,10 @@ pub enum Error {
     UiHint(#[from] UiHintError),
 }
 
-/// One Function Block of an Endpoint (M2-104 §6.1 and §7.1.8), without its number: the
+/// One Function Block of an Endpoint (M2-104 section 6.1 and section 7.1.8), without its number: the
 /// number of a block is its position in the [`Endpoint`](crate::discovery::Endpoint).
 ///
-/// A block is a [`Builder`]'s product, or [`new`](Self::new) for one with no
-/// option set. What the spec forbids has no value: a MIDI 1.0 Port over several Groups, a
+/// Create a block with [`Block::new`], or with a [`Builder`] to set options. What the spec forbids has no value: a MIDI 1.0 Port over several Groups, a
 /// reserved Direction, MIDI 1.0 field or MIDI-CI version, Groups past Group 16, and a User
 /// Interface Hint that conflicts with the Direction.
 ///
@@ -200,8 +204,8 @@ pub struct Block {
 
 /// A [`Block`] under construction: [`new`](Self::new) over its Direction and Groups,
 /// the options chained, and the one check, that the User Interface Hint fits the Direction,
-/// made by [`build`](Self::build) (or by [`discovery::Builder::build`](crate::discovery::Builder::build)
-/// for a block handed to an Endpoint).
+/// made by [`build`](Self::build). A [`discovery::Builder`](crate::discovery::Builder) checks
+/// the builder you give it when the Endpoint is built.
 ///
 /// ```
 /// use tutti_ump::MidiGroup;
@@ -223,13 +227,13 @@ pub struct Block {
 pub struct Builder(Block);
 
 impl Builder {
-    /// A block over `groups` that is no MIDI 1.0 Port: active, hint unknown, no MIDI-CI, no
-    /// SysEx 8 stream and an empty name.
+    /// Starts a builder for a block over `groups` with every option unset (see
+    /// [`Block::new`]); chain the options, then call [`build`](Self::build).
     pub const fn new(direction: Direction, groups: GroupRange) -> Self {
         Self(Block::new(direction, groups))
     }
 
-    /// A MIDI 1.0 Port: one Group (M2-104 §7.1.8: "If this is a MIDI 1.0 Port, then Number
+    /// A MIDI 1.0 Port: one Group (M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number
     /// of Groups Spanned shall be 1"), with `bandwidth`. Otherwise as [`new`](Self::new).
     pub const fn midi1_port(
         direction: Direction,
@@ -241,7 +245,7 @@ impl Builder {
         Self(block)
     }
 
-    /// Whether the block is active (Function Block Active, §7.1.8); an Endpoint of static
+    /// Whether the block is active (Function Block Active, section 7.1.8); an Endpoint of static
     /// Function Blocks refuses an inactive one when it is built.
     pub const fn active(mut self, active: bool) -> Self {
         self.0.active = active;
@@ -254,7 +258,7 @@ impl Builder {
         self
     }
 
-    /// The MIDI-CI Message Version/Format the block supports (§7.1.8: a [`CiVersion`] is
+    /// The MIDI-CI Message Version/Format the block supports (section 7.1.8: a [`CiVersion`] is
     /// never `0x00`, which is "none or unknown" and written by a block with none).
     pub const fn midi_ci(mut self, version: CiVersion) -> Self {
         self.0.midi_ci = Some(version);
@@ -267,7 +271,7 @@ impl Builder {
         self
     }
 
-    /// The Function Block Name (an empty one is still answered, §7.1.9).
+    /// The Function Block Name (an empty one is still answered, section 7.1.9).
     pub const fn name(mut self, name: BlockName) -> Self {
         self.0.name = name;
         self
@@ -277,7 +281,7 @@ impl Builder {
     ///
     /// # Errors
     ///
-    /// A [`UiHintError`] for a hint that conflicts with the Direction: M2-104 §7.1.8's
+    /// A [`UiHintError`] for a hint that conflicts with the Direction: M2-104 section 7.1.8's
     /// "Output" block "shall not set the User Interface Hint field to declare that
     /// 'Function Block is primarily a Receiver'", and the same for an Input block's
     /// Sender (its "nonsensical settings that conflict with the Direction field").
@@ -394,7 +398,7 @@ fn value<T: Copy>(field: Field<T>, error: fn(Reserved) -> Error) -> Result<T, Er
 }
 
 impl From<(Id, &Block)> for Info {
-    /// The Function Block Info Notification of a block as number `id` (§7.1.8).
+    /// The Function Block Info Notification of a block as number `id` (section 7.1.8).
     fn from((id, block): (Id, &Block)) -> Self {
         Self {
             active: block.active,
@@ -414,7 +418,7 @@ impl TryFrom<Info> for (Id, Block) {
     type Error = Error;
 
     /// The block and number a Function Block Info Notification declares, with an empty name
-    /// (the name is its own notification, §7.1.9).
+    /// (the name is its own notification, section 7.1.9).
     ///
     /// # Errors
     ///

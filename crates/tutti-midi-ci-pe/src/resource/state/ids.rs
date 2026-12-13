@@ -23,10 +23,9 @@ pub struct UnixSeconds(u64);
 ))]
 pub struct StateSize(u64);
 
-/// The id of a state: 1 to 36 characters of letters, digits and `_`. The spec's
-/// text says `a-z`, `0-9` and `_` (M2-111 §2.3) and its own ids have capitals
-/// (`fullState`, Appendix A), so the letters are those of a Resource ID, which
-/// a State inquiry names it as (`resId`, M2-103 Table 13).
+/// The id of a state: 1 to 36 ASCII letters, digits or `_` (M2-111 section 2.3). The spec says
+/// lowercase only, but its own examples such as `fullState` use capitals, so capitals are
+/// accepted: the characters are those of a Resource ID.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -36,9 +35,8 @@ pub struct StateSize(u64);
 #[checked_text(error = header::TextError, check = |t| ResourceId::try_from(t).map(drop))]
 pub struct StateId(BoundedText<1, 36>);
 
-/// The device's own mark of the content of a state, the `stateRev` of a
-/// StateList entry and of a State reply (M2-111 §2.3, §3.1.1). Any text,
-/// unbounded, so owned.
+/// A revision the device reports for the content of a state, the `stateRev` of a
+/// StateList entry and of a State reply (M2-111 sections 2.3 and 3.1.1). It can be any text.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(from = "String", into = "String"))]

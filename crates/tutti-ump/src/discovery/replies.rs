@@ -42,7 +42,7 @@ impl Plan {
         end: 0,
     };
 
-    /// What an Endpoint Discovery's Filter bitmap asks for (§7.1.1).
+    /// What an Endpoint Discovery's Filter bitmap asks for (section 7.1.1).
     pub(super) const fn endpoint(filter: DiscoveryFilter) -> Self {
         Self {
             info: filter.endpoint_info,
@@ -54,7 +54,7 @@ impl Plan {
         }
     }
 
-    /// What a Function Block Discovery asks for (§7.1.7): the block `select` names, if the
+    /// What a Function Block Discovery asks for (section 7.1.7): the block `select` names, if the
     /// Endpoint has it, and the kinds of `filter`.
     pub(super) const fn blocks(
         mut self,
@@ -98,12 +98,12 @@ const DONE: u8 = 7;
 /// The packets of one answer of an [`Endpoint`], in order: an iterator over [`Ump`]s that
 /// borrows the Endpoint and allocates nothing.
 ///
-/// It is an [`ExactSizeIterator`], so a caller checks the room of its queue before it
-/// starts. The order is the Endpoint Info, Device Identity, Endpoint Name, Product Instance
-/// Id and Stream Configuration the Endpoint holds, then every Function Block Info in
-/// number order and then every Function Block Name in number order. M2-104 fixes only
-/// §7.1.6.1's Endpoint Info before Stream Configuration; the rest of the order is this
-/// crate's.
+/// It is an [`ExactSizeIterator`], so you can check the room of your queue before you start.
+/// The packets are in the order Endpoint Info, Device Identity, Endpoint Name, Product
+/// Instance Id and Stream Configuration (each only if the Endpoint holds it and the request
+/// asked for it), then each Function Block's Info by number, then each Function Block's Name
+/// by number. The specification requires only that Endpoint Info comes before Stream
+/// Configuration (M2-104 section 7.1.6.1).
 #[derive(Clone, Debug)]
 #[must_use = "replies are packets to send"]
 pub struct Replies<'a> {
@@ -119,7 +119,7 @@ pub struct Replies<'a> {
 impl Replies<'_> {
     /// The most packets one answer holds: a Function Block Discovery of every block with
     /// both bits, for 32 blocks of 91-byte names, is 32 Infos and 32 names of 7 packets
-    /// (§7.1.9).
+    /// (section 7.1.9).
     pub const MAX: usize = 256;
 }
 

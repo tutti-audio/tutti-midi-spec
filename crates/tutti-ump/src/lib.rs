@@ -1,74 +1,80 @@
-//! Stores and reads MIDI 2.0's Universal MIDI Packet (M2-104), the 32-bit-word format
-//! that carries both MIDI 1.0 and MIDI 2.0 messages.
+//! Types for MIDI 2.0's Universal MIDI Packet (UMP): the format, made of 32-bit words,
+//! that carries both MIDI 1.0 and MIDI 2.0 messages. It is defined by the MIDI
+//! Association's M2-104 specification.
 //!
-//! It has typed values for groups, channels and controller numbers, decodes and encodes
-//! messages, handles SysEx and translates between MIDI 1.0
-//! and MIDI 2.0 messages by M2-104 Appendix D's Default Translation. It is `no_std`, needs `alloc`
-//! and does no I/O.
+//! The crate has typed values for groups, channels and controller numbers, decodes and
+//! encodes messages, assembles System Exclusive and text messages that span several
+//! packets, and translates between MIDI 1.0 and MIDI 2.0 messages by M2-104 Appendix D's
+//! Default Translation. It is `no_std`, needs `alloc` and does no I/O.
 //!
-//! # Dependencies
+//! # Overview
 //!
-//! The MIDI 1.0 values and messages this crate carries (`U7`, `MidiChannel`, `ChannelVoice`, `System`
-//! and kin) come from [`crate::midi1`], re-exported at the root like the two below.
+//! [`Ump`] is one packet as four `u32` words. [`Ump::decode`] turns it into a
+//! [`Message`], and `Ump::from(message)` turns a message back into a packet. To look at a
+//! packet's header without decoding it, [`Ump::message_type`], [`Ump::group`],
+//! [`Ump::channel`], [`Ump::is_note_off`] and [`Ump::is_system_real_time`] read it
+//! directly. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel) and
+//! [`ControllerNumber`](crate::midi1::controller::ControllerNumber) are the addresses a
+//! packet carries, as separate types so that a swapped `(group, channel)` pair does not
+//! compile. A [`Message`] is one defined message, a `Copy` value with no lifetime.
+//! [`packets`] cuts a buffer of concatenated packets (as a native-UMP transport delivers
+//! them) into [`Ump`]s.
 //!
-//! The units and musical types in this crate's signatures (`Bpm`, `Seconds`, `Note` and
-//! kin) come from [`tutti_units`] and [`tutti_music`], which this crate re-exports
-//! at its root: name them as `tutti_ump::tutti_units` and `tutti_ump::tutti_music`, so the
-//! versions always agree. `alloc` is required by `unicode-normalization`, which a [`stream::Name`]
-//! needs to check NFC (M2-104 section 1.8): its check is allocation-free for text it can decide
-//! from a quick look, and its full check buffers combining marks in a four-character inline
-//! buffer that moves to the heap past four. The crate's own allocations are
-//! [`crate::sysex7::Assembler::boxed`] and the `String` conversions of a [`stream::Name`] and
-//! of a [`stream::ProductInstanceId`]; everything else, the codec, the parsers and the
-//! assemblers included, allocates nothing, bar the NFC check of a [`stream::Name`] just
-//! described.
+//! The root holds the packet ([`Ump`], [`MessageType`], [`Message`], [`Unknown`],
+//! [`packets`]), the addressing ([`MidiGroup`], [`Address`]) and [`Instant`], a point in
+//! time, for the types here that wait for a reply or a timeout. Each module covers one
+//! part of M2-104; [`reserved`], [`unicode`] and [`assembler`] hold types shared by
+//! several messages.
+//!
+//! - [`utility`]: Utility messages such as Jitter Reduction timestamps and Delta
+//!   Clockstamps (M2-104 section 7.2).
+//! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
+//!   and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
+//!   [`crate::midi1::channel_voice::ChannelVoice`], carried by [`Message`];
+//!   [`channel_voice`] holds the values MIDI 2.0's Channel Voice messages carry.
+//! - [`sysex7`], [`sysex8`]: System Exclusive messages (7.7, 7.8). [`mixed_data_set`]:
+//!   Mixed Data Set messages, for large binary data (7.9). Each has its packets, writers
+//!   and assembler.
+//! - [`flex`]: Flex Data messages, such as tempo, key and lyrics (7.5).
+//! - [`stream`]: UMP Stream messages (7.1). [`discovery`]: the Endpoint that answers
+//!   them, the reader of a peer's answers and the [`discovery::Initiator`] that asks
+//!   (section 5, M2-100 Table 4). [`function_block`]: Function Blocks (section 6).
+//!   [`retry`]: how long to wait for a reply, and how many times to ask again, for
+//!   requests the specification gives no timeout for.
+//! - [`byte_stream`]: converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D,
+//!   M2-115): the stateless conversions ([`Message::to_midi2`]), the stateful
+//!   [`byte_stream::Translator`] (D.3: RPN/NRPN runs, Bank Select, the High Resolution
+//!   Velocity Prefix and Reset All Controllers) and [`Message::to_midi1`] (D.2, with the
+//!   run of four Control Changes of a Registered or Assignable Controller).
+//!
+//! # Re-exported crates
+//!
+//! `tutti_ump::midi1` is the `tutti-midi1` crate: MIDI 1.0 values such as `U7` and
+//! `MidiChannel`, and messages such as `ChannelVoice` and `System`.
+//! `tutti_ump::tutti_units` and `tutti_ump::tutti_music` are the `tutti-units` and
+//! `tutti-music` crates, whose types (`Bpm`, `Seconds`, `Note`, ...) appear in this
+//! crate's signatures. Use these paths rather than adding the crates yourself, so the
+//! versions always agree.
+//!
+//! # Allocation
+//!
+//! This crate is `no_std` and needs `alloc`. Decoding, encoding and the assemblers never
+//! allocate. The exceptions are [`sysex7::Assembler::boxed`], the `String` conversions of
+//! [`stream::Name`] and [`stream::ProductInstanceId`], and checking that a
+//! [`stream::Name`] is in Unicode Normalization Form C (M2-104 section 1.8), which
+//! allocates for text with more than four combining marks.
 //!
 //! # Features
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types a stored [`Message`] can
-//!   contain, and on [`Ump`] as its four words. A range-checked field reads back
-//!   through its own check. A [`crate::discovery::Endpoint`] is stored as the arguments of its
-//!   builder (which allocates, once, to read it back) and read through the builder.
+//!   contain, and on [`Ump`] as its four words. A range-checked field is checked again
+//!   when it is deserialized. A [`crate::discovery::Endpoint`] is serialized as the
+//!   arguments of its builder; deserializing it runs the builder, which checks the
+//!   values and allocates once.
 //!
-//! # Overview
+//! # Examples
 //!
-//! [`Ump`] is one packet as four `u32` words. [`MidiGroup`], [`MidiChannel`](crate::midi1::MidiChannel)
-//! and [`ControllerNumber`](crate::midi1::controller::ControllerNumber) are the addresses a packet carries, as newtypes so that a
-//! transposed `(group, channel)` pair does not compile. [`Message`] is one
-//! defined message as a `Copy` value with no lifetime. [`Ump::decode`]
-//! and `From<Message> for Ump` hold the bit positions of every message. The
-//! packet-level readers and writers on [`Ump`] (`words`, `message_type`, `group`,
-//! `channel`, `is_note_off`, `is_system_real_time`) are the only other code that shifts
-//! a packet's words, and each
-//! agrees with `decode` and `encode` on every packet (a test holds it); the value
-//! types shift only their own raw (a fixed-point pitch, a 14-bit value, a bitset),
-//! never a packet's. [`packets`] cuts a buffer of concatenated packets (a
-//! native-UMP transport's) into [`Ump`]s.
-//!
-//! The root holds the packet ([`Ump`], [`MessageType`], [`Message`], [`Unknown`],
-//! [`packets`]), the addressing ([`MidiGroup`], [`Address`]) and [`Instant`], the point in time
-//! every machine that waits takes as its `now`. Each part of M2-104 is a
-//! module named for it, and an item never repeats its module's name: [`reserved`] (2.1.3),
-//! [`unicode`] (1.8) and [`assembler`] (what the five assemblers share) hold the types the
-//! messages share, and [`sysex7::Form`], [`stream::Protocol`] and
-//! [`function_block::CiVersion`] sit with the message that defines them.
-//!
-//! - [`utility`] (section 7.2) and [`midi2`] (7.4): the message families. The MIDI 1.0 System
-//!   (7.6) and Channel Voice (7.3) messages are [`crate::midi1::system::System`] and
-//!   [`crate::midi1::channel_voice::ChannelVoice`], carried by [`Message`]; [`channel_voice`]
-//!   holds the values MIDI 2.0's Channel Voice messages carry.
-//! - [`sysex7`] and [`sysex8`] (7.7, 7.8), [`mixed_data_set`] (7.9): the data messages, their
-//!   packets, writers and assemblers.
-//! - [`flex`]: Flex Data (7.5).
-//! - [`stream`]: the UMP Stream messages (7.1); [`discovery`]: the Endpoint that
-//!   answers them, the reader of a peer's and the [`discovery::Initiator`] that asks
-//!   (section 5, M2-100 Table 4); [`function_block`] (section 6). [`retry`] is the
-//!   resend schedule of the initiators, whose waits the spec leaves to the caller.
-//! - [`byte_stream`]: the translation between MIDI 1.0 and MIDI 2.0 (Appendix D, M2-115): the stateless
-//!   conversions ([`Message::to_midi2`]), the stateful [`byte_stream::Translator`]
-//!   (D.3: RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and
-//!   Reset All Controllers) and [`Message::to_midi1`] (D.2, with the run of four
-//!   Control Changes of a Registered or Assignable Controller).
+//! Decoding a MIDI 2.0 Note On:
 //!
 //! ```
 //! use tutti_ump::{Message, Ump};
@@ -81,47 +87,79 @@
 //! assert_eq!((address.channel.get(), note.get(), velocity.get()), (0, 60, 0x8000));
 //! ```
 //!
-//! Decoding reads no reserved bit. A reserved value in an enumerated field is
-//! kept as a [`Reserved`](reserved::Reserved) in a [`Field`](reserved::Field) of the enumeration, which only the decoder builds: a later revision's
-//! message stays readable and re-encodes exactly, and no sender can name a
-//! reserved value (M2-104 section 2.1.3). The same holds for a reserved Ticks
-//! Per Quarter Note ([`utility::DeltaClockstamp::ReservedTicksPerQuarterNote`]), a reserved
-//! Function Block count ([`Field::Reserved`](reserved::Field::Reserved)), accents of a shape
-//! Set Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type
-//! past M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write. A packet that cannot be framed comes back as
-//! [`Unknown`] with its words, and a consumer forwards it unchanged, never
-//! drops it. A packet
-//! re-encodes to itself when it is canonical: its reserved bits are zero, and a
-//! field another field makes meaningless has its canonical value (attribute
-//! data under type 0, bank bytes under a clear Bank Valid bit, and a chord bass
-//! accidental under bass note 0, which is -8). A MIDI 1.0 Note On at velocity
-//! 0 is a Note On here: decoding never translates. Reading it as a Note Off, and
-//! scaling between the two protocols, is `crate::midi2::ChannelVoice::try_from(voice1)`,
-//! [`Message::to_midi1`] and [`Message::to_midi2`].
+//! Building the same message and getting its words, then decoding them again:
+//!
+//! ```
+//! use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+//! use tutti_ump::midi2::ChannelVoice;
+//! use tutti_ump::channel_voice::NoteVelocity;
+//! use tutti_ump::{Message, Ump};
+//!
+//! let note_on = Message::midi2(
+//!     MidiChannel::MIN,
+//!     ChannelVoice::note_on(NoteNumber::new(60).unwrap(), NoteVelocity::new(0x8000)),
+//! );
+//! let packet = Ump::from(note_on);
+//! assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+//! assert_eq!(packet.decode(), Ok(note_on));
+//! ```
+//!
+//! # Unknown and reserved values
+//!
+//! - Bits the specification marks reserved are ignored when decoding and written as zero
+//!   when encoding (M2-104 section 2.1.3).
+//! - A field whose value the specification reserves does not make decoding fail. It is
+//!   kept: an enumerated field decodes to [`reserved::Field::Reserved`], which holds the
+//!   raw number. Re-encoding writes it back unchanged, so a program can forward a message
+//!   from a newer revision of the specification. You cannot construct one yourself. The
+//!   same holds for a reserved Ticks Per Quarter Note
+//!   ([`utility::DeltaClockstamp::ReservedTicksPerQuarterNote`]), accents of a shape Set
+//!   Metronome does not have ([`flex::BarAccents::Reserved`]) and an attribute type past
+//!   M2-104's four ([`midi2::Attribute::Other`]), which a Profile may read and write.
+//! - A packet that cannot be framed comes back from [`Ump::decode`] as [`Unknown`], with
+//!   its words: a reserved message type, an undefined status or opcode, a count that does
+//!   not fit its packet, a MIDI 1.0 data byte with its high bit set, or a numeric field
+//!   outside its bounds that has no reserved form (a System Exclusive byte count past
+//!   the packet's room, a Mixed Data Set chunk size or manufacturer id). Forward it
+//!   rather than drop it.
+//! - A packet re-encodes to itself when its reserved bits are zero and a field that
+//!   another field makes meaningless has its canonical value (attribute data under type 0,
+//!   bank bytes under a clear Bank Valid bit, and a chord bass accidental under bass note 0,
+//!   which is -8).
+//! - A MIDI 1.0 Note On with velocity 0 decodes as a Note On: decoding never translates.
+//!   Reading it as a Note Off, and scaling between the two protocols, is done by
+//!   `crate::midi2::ChannelVoice::try_from(voice1)`, [`Message::to_midi1`] and
+//!   [`Message::to_midi2`].
 //!
 //! # Messages are values
 //!
-//! A [`Message`] has no lifetime: it can be matched, stored or queued on any
-//! thread with no allocation. Every message M2-104 defines is one packet of at
-//! most 16 bytes, so text and SysEx chunks are small arrays in their variants;
-//! a whole string or SysEx message is reassembled above the codec, by
-//! [`flex::TextAssembler`] and [`crate::sysex7::Assembler`]. The limits on a
-//! reassembled name (Endpoint Name, Function Block Name, Product Instance Id)
-//! are not the codec's: a consumer checks them where it builds a name.
+//! A [`Message`] has no lifetime: it can be matched, stored or queued on any thread with no
+//! allocation. Every message M2-104 defines is one packet of at most 16 bytes, so text and
+//! SysEx chunks are small arrays in their variants; a whole string or SysEx message is
+//! reassembled above the codec, by [`flex::TextAssembler`] and
+//! [`crate::sysex7::Assembler`]. The length limits on a name (Endpoint Name, Function
+//! Block Name, Product Instance Id) are checked by [`stream::Name`] and
+//! [`stream::ProductInstanceId`] when you build one.
 //!
-//! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber), [`U4`](crate::midi1::U4), [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14), [`midi2::Pitch`] and
-//! the address types). A public `new` refuses an out-of-range raw (`new(raw).unwrap()`
-//! builds one from a literal or constant, in a `const` too), and `masked` is the
-//! one constructor that masks, for bits a decoder has just framed. Only the
-//! codec shifts bits: a consumer matches on [`Message`], and a host's queue
-//! calls [`Ump::is_note_off`].
+//! The fields are typed ([`NoteNumber`](crate::midi1::channel_voice::NoteNumber),
+//! [`U4`](crate::midi1::U4), [`U7`](crate::midi1::U7), [`U14`](crate::midi1::U14),
+//! [`midi2::Pitch`] and the address types). A public `new` refuses an out-of-range raw
+//! (`new(raw).unwrap()` builds one from a literal or constant, in a `const` too), and
+//! `masked` is the one constructor that masks, for bits a decoder has just framed.
 //!
 //! # Assemblers
 //!
-//! A message of several packets is read back by one of five assemblers:
+//! An assembler joins the packets of a message that spans several packets (System
+//! Exclusive, a Mixed Data Set, or text) into one value. There are five:
 //! [`crate::sysex7::Assembler`], [`crate::sysex8::Assembler`], [`mixed_data_set::Assembler`],
-//! [`flex::TextAssembler`] and [`crate::stream::TextAssembler`]. They share these rules,
-//! and each adds its own to its documentation:
+//! [`flex::TextAssembler`] and [`crate::stream::TextAssembler`]. You give one a buffer; it
+//! never allocates or grows. Feed it every packet of the stream with `push`; it answers
+//! with a [`Step`](assembler::Step): `Complete` with the finished message, `Held` while a
+//! message is still arriving, or `Unrelated` when the packet is not one of its kind. The
+//! buffer is divided into lanes, one slot for each message that can be open at once. A
+//! message that cannot be assembled (it ran too long, another packet interrupted it, its
+//! start was missed) is discarded whole and counted once in `dropped()`. The assemblers
+//! share these rules, and each adds its own to its documentation:
 //!
 //! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
 //!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
@@ -135,9 +173,9 @@
 //!   the next message, which is read as usual. A `Complete` is a whole message that needs no
 //!   run: it is delivered, ends no skipping, and an open message it finds is lost.
 //! - **A Stream text keeps one lane per Function Block number**, because UMP Stream messages
-//!   have no Group, may interleave (M2-104 §7.1) and each Function Block Name packet names its
-//!   block (§7.1.9); a packet touches only its own lane. SysEx7 forbids other messages
-//!   between a `Start` and `End` on a Group (§7.7), so it loses on interruption.
+//!   have no Group, may interleave (M2-104 section 7.1) and each Function Block Name packet names its
+//!   block (section 7.1.9); a packet touches only its own lane. SysEx7 forbids other messages
+//!   between a `Start` and `End` on a Group (section 7.7), so it loses on interruption.
 //! - **One packet counts at most two messages**: the open one it ends and the new one it
 //!   cannot take. A message the assembler has no lane to remember is counted again by
 //!   each packet that reaches it.
@@ -145,12 +183,6 @@
 //!   invalid**: [`flex::TextAssembler`] and [`crate::stream::TextAssembler`] drop it,
 //!   counted, the first in `invalid` and never also in `dropped`, the second in `dropped`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
 //!   data ends.
-//!
-//! The crate is `no_std` and needs `alloc`, with no `std` feature, and does no I/O. Its
-//! dependencies are `tutti-units` and `tutti-music` (plus the crates their derives
-//! use), `bytemuck`, `libm`, `thiserror` and `unicode-normalization`, and `serde`
-//! behind the `serde` feature. The allocations are the ones the Dependencies section
-//! lists.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

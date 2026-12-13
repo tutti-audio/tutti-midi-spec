@@ -46,13 +46,13 @@ pub struct Text<'a> {
     pub text: &'a str,
 }
 
-/// Reassembles the multi-packet Flex text messages (M2-104 section 7.5.9) that
-/// [`flex::MetadataText::packets`] and [`flex::PerformanceText::packets`] write: the reader of the Flex text format, as
-/// [`sysex7::Assembler`](crate::sysex7::Assembler) is of SysEx7. It holds no
-/// allocation after [`new`](Self::new): its room is the buffer the caller gives.
+/// Joins the packets of a Flex Data text message (M2-104 section 7.5.9) into a
+/// [`Text`], the reading counterpart of [`flex::MetadataText::packets`] and
+/// [`flex::PerformanceText::packets`], as [`sysex7::Assembler`](crate::sysex7::Assembler)
+/// is for SysEx7. It never allocates: its room is the buffer you give it.
 ///
-/// `N` is the most bytes of text a message may have, which is also the length of a
-/// lane in the buffer: the type has no other bound on a text. A Flex Data message has
+/// `N` is the longest text accepted, in bytes. The buffer holds one open message
+/// for each of `lanes` Groups, `N` bytes each. A Flex Data message has
 /// at most 32 packets of 12 bytes (section 7.5.1, [`flex::TEXT_MAX_LEN`]
 /// bytes), so a larger `N` is never reached.
 ///
@@ -71,16 +71,21 @@ pub struct Text<'a> {
 ///   is whole (a packet may end inside a character). The zero padding is the
 ///   end of the text, as [the rules every assembler follows](crate#assemblers)
 ///   say, and a message that breaks any of that is not delivered and is counted
-///   in [`invalid`](Self::invalid), once. (Section 7.5.10 also calls a zero in a
-///   Continue packet a melisma: that line contradicts 7.5.9 and the
-///   Start rule beside it, and a melisma is the all-zero Complete packet;
-///   this reads 7.5.9.)
+///   in [`invalid`](Self::invalid), once.
 /// - **Over capacity the whole message is dropped,** never cut: past
 ///   `N` bytes, or with no free lane. Its remaining packets are skipped
 ///   up to its End, and it is counted in [`dropped`](Self::dropped).
 /// - A Continue or End with no open message is a lost message, counted in
 ///   [`dropped`](Self::dropped); a message is counted there or in
 ///   [`invalid`](Self::invalid), never both.
+///
+/// # Notes
+///
+/// Section 7.5.10 also calls a zero in a Continue packet a melisma. That line
+/// contradicts section 7.5.9 and the Start rule beside it, and a melisma is the
+/// all-zero Complete packet; this type reads section 7.5.9.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_ump::flex::{MetadataText, TextAssembler};

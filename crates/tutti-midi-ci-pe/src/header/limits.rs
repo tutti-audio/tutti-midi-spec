@@ -1,5 +1,5 @@
 //! The text types of a Header Data property, each holding the limit M2-103 sets
-//! on it (§6.1, §7.1.1 to §7.5, §8.4, §8.5, §11.1).
+//! on it (M2-103 sections 6.1, 7.1.1 to 7.5, 8.4, 8.5 and 11.1).
 
 use std::convert::Infallible;
 
@@ -84,13 +84,8 @@ fn alphanumeric(body: &str) -> Result<(), TextError> {
     Ok(())
 }
 
-/// The name of a Resource: at most 36 ASCII alphanumeric characters (M2-103
-/// Table 13), or the `X-` of a manufacturer-specific Resource (§8.4) and
-/// alphanumeric characters after it. The 36 is the length of the whole `resource`
-/// value, so a custom name has 1 to 34 characters after its `X-`. The prefix is
-/// the one hyphen the name may hold: Table 13 lists alphanumerics only, and §8.4
-/// requires a custom Resource to start `X-`, so the prefix is the reading that
-/// holds both.
+/// The name of a Resource: 1 to 36 ASCII letters and digits, or `X-` and 1 to 34 letters and
+/// digits for a manufacturer's own Resource (M2-103 section 8.4, Table 13).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -100,8 +95,7 @@ fn alphanumeric(body: &str) -> Result<(), TextError> {
 #[checked_text(error = TextError, check = |t| alphanumeric(t.strip_prefix("X-").unwrap_or(t)))]
 pub struct ResourceName(BoundedText<1, 36>);
 
-/// A Resource ID (§8.5): 1 to 36 ASCII alphanumeric or `_` characters
-/// (Table 13).
+/// A Resource ID: 1 to 36 ASCII letters, digits or `_` characters (M2-103 section 8.5, Table 13).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -111,7 +105,7 @@ pub struct ResourceName(BoundedText<1, 36>);
 #[checked_text(error = TextError, check = |t| alphabet(t, |b| b.is_ascii_alphanumeric() || b == b'_', "ASCII letters, digits and `_`"))]
 pub struct ResourceId(BoundedText<1, 36>);
 
-/// A Subscription Id (§11.1, Table 39): 1 to 8 characters of `a-z`, `0-9` and `_`.
+/// A Subscription Id: 1 to 8 characters of `a-z`, `0-9` and `_` (M2-103 section 11.1, Table 39).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -135,9 +129,9 @@ fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<
     }
 }
 
-/// The name of a header property: 1 to 20 ASCII alphanumeric characters, not
-/// all digits (§6.1, §7.1.1), or the `x-` prefix of a manufacturer-specific
-/// property (§6.1.4) and alphanumerics.
+/// The name of a header property: 1 to 20 ASCII letters and digits that are not all digits, or
+/// `x-` followed by such a name for a manufacturer's own property (M2-103 sections 6.1, 6.1.4
+/// and 7.1.1).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -157,8 +151,8 @@ fn alphabet(text: &str, allowed: fn(u8) -> bool, named: &'static str) -> Result<
 )]
 pub struct PropertyName(BoundedText<1, 20>);
 
-/// A Media Type, as `mediaType` carries it (§7.5, Table 16): 1 to 75 printable
-/// ASCII characters.
+/// A Media Type, as `mediaType` carries it: 1 to 75 printable ASCII characters
+/// (M2-103 section 7.5, Table 16).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
     feature = "serde",
@@ -225,10 +219,8 @@ impl MediaType {
     }
 }
 
-/// The explanatory text of a Reply (§7.3, Table 14), held as the text it says:
-/// at most 512 bytes once escaped, which is how it travels.
-///
-/// Owned: the bound is on the escaped length, which is not the bytes held.
+/// A short message that explains a reply's status. The message may be at most 512 bytes after
+/// JSON escaping (M2-103 section 7.3, Table 14).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[checked_text(error = TextError, check = |t| if escaped_len(t) > Message::MAX_ESCAPED_LEN {
     Err(TextError::TooLong { max: Message::MAX_ESCAPED_LEN })

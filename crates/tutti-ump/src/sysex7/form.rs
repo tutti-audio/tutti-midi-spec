@@ -1,8 +1,11 @@
 //! [`Form`]: a packet's place in a multi-packet message.
 
-/// A packet's place in a multi-packet message: the status of a System
-/// Exclusive packet (Tables 18 and 19) and the Format field of a Stream or Flex
-/// Data packet (M2-104 sections 7.1 and 7.5), the same two bits in each.
+/// Where a packet sits in a message that spans several packets: `Complete` (the whole
+/// message), `Start`, `Continue` or `End`.
+///
+/// It is used by System Exclusive packets, UMP Stream text packets and Flex Data text
+/// packets, which carry the same two bits (M2-104 Tables 18 and 19, sections 7.1 and
+/// 7.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Form {

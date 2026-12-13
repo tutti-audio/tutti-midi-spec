@@ -82,9 +82,9 @@ pub fn local_hostname(hostname: &str) -> Result<String, HostnameError> {
     Ok(format!("{bare}.local."))
 }
 
-/// The identity a TXT record holds, read through `lookup`, which gives the value of a key as
-/// the bytes of the record (M2-124 section 4.4): the Endpoint Name and the Product Instance
-/// Id are both required, UTF-8 and valid ([`identity_from_txt`]).
+/// Reads the Endpoint Name and Product Instance Id out of the TXT record of a Host found by mDNS
+/// (M2-124 section 4.4). `lookup` returns the bytes stored under a key, or `None`. Both values
+/// are required, must be UTF-8, and must be valid ([`identity_from_txt`]).
 ///
 /// # Errors
 ///
@@ -114,7 +114,22 @@ pub fn read_txt<'a>(
     identity_from_txt(text(KEY_ENDPOINT_NAME)?, text(KEY_PRODUCT_INSTANCE_ID)?)
 }
 
-/// The TXT key and value pairs a Host publishes for `identity`.
+/// Returns the TXT key and value pairs a Host publishes for `identity`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
+/// use tutti_network_midi::{EndpointIdentity, KEY_ENDPOINT_NAME, txt_properties};
+///
+/// let identity = EndpointIdentity::new(
+///     EndpointName::new("Workbench").unwrap(),
+///     ProductInstanceId::new("173ACE").unwrap(),
+/// )
+/// .unwrap();
+/// let [(key, value), _] = txt_properties(&identity);
+/// assert_eq!((key, value.as_str()), (KEY_ENDPOINT_NAME, "Workbench"));
+/// ```
 #[must_use]
 pub fn txt_properties(identity: &EndpointIdentity) -> [(&'static str, String); 2] {
     [
@@ -131,8 +146,22 @@ pub fn txt_properties(identity: &EndpointIdentity) -> [(&'static str, String); 2
 /// Mark.
 pub type InstanceName = BoundedText<1, LABEL_MAX>;
 
-/// The service instance name for `identity`: its Product Instance Id, a dash
+/// Returns the DNS-SD service instance name for `identity`: its Product Instance Id, a dash
 /// and its name.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_network_midi::tutti_ump::stream::{EndpointName, ProductInstanceId};
+/// use tutti_network_midi::{EndpointIdentity, instance_name};
+///
+/// let identity = EndpointIdentity::new(
+///     EndpointName::new("Workbench").unwrap(),
+///     ProductInstanceId::new("173ACE").unwrap(),
+/// )
+/// .unwrap();
+/// assert_eq!(instance_name(&identity).unwrap().as_str(), "173ACE-Workbench");
+/// ```
 ///
 /// # Errors
 ///
@@ -142,8 +171,8 @@ pub fn instance_name(identity: &EndpointIdentity) -> Result<InstanceName, Bounde
     format!("{}-{}", identity.instance_id(), identity.name()).parse()
 }
 
-/// The identity a TXT record's Endpoint Name and Product Instance Id values
-/// name: both are valid and neither is empty (M2-124 section 4.4).
+/// Creates an [`EndpointIdentity`] from the text of the two TXT values, the Endpoint Name and the
+/// Product Instance Id. Both must be valid and neither may be empty (M2-124 section 4.4).
 ///
 /// # Errors
 ///

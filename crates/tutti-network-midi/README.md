@@ -4,9 +4,13 @@
 [![docs.rs](https://docs.rs/tutti-network-midi/badge.svg)](https://docs.rs/tutti-network-midi)
 [![license](https://img.shields.io/crates/l/tutti-network-midi.svg)](#license)
 
-This crate carries MIDI 2.0 over a local network: Universal MIDI Packets in UDP datagrams between a Client and a Host, with the Session that connects them and the discovery that finds a Host.
+Network MIDI 2.0 (M2-124): send and receive Universal MIDI Packets (UMPs) between two devices over UDP.
 
-It reads and writes the wire format and runs both ends of a Session as state machines that own no socket, no clock and no source of random bytes (a Host takes a `NonceSource`), and it names the DNS-SD service type and TXT keys a Host is published under. Running one over a UDP socket, publishing and browsing Hosts by mDNS and the operating system's random nonces are [`tutti-network-midi-udp`](https://docs.rs/tutti-network-midi-udp)'s. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own.
+A `Client` invites a `Host` to a Session; once the Host accepts, both can send UMPs to each other. The Session is kept alive with Pings, can be reset or ended with a Bye, and can repair lost datagrams with forward error correction and retransmission.
+
+Neither type does any input or output, reads the system clock or generates random numbers. You feed each one the UDP datagrams you receive (`Client::on_message`, `Host::on_message`) and the current time, then send the datagrams it queues (`Client::poll_transmit`) and handle the `Event`s it reports (`Client::poll_event`). A Host needs a `NonceSource` to make the random challenges for authentication.
+
+This crate also names the DNS-SD service type and TXT keys a Host is published under. It does not open the socket or find Hosts on the network: for that, use [`tutti-network-midi-udp`](https://docs.rs/tutti-network-midi-udp), which runs a Client or Host over a UDP socket, publishes and browses Hosts by mDNS and supplies the operating system's random nonces. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

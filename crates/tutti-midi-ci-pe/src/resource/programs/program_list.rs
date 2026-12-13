@@ -28,7 +28,7 @@ pub struct ProgramEntry {
 }
 
 impl ProgramEntry {
-    /// A Program with no category and no tag.
+    /// Creates a Program with no category and no tag.
     #[must_use]
     pub fn new(title: fields::Text, bank_program: BankProgram) -> Self {
         Self {

@@ -8,7 +8,7 @@ const TEN_NS_UNITS_PER_SECOND: f64 = 100_000_000.0;
 /// 10-nanosecond units in one microsecond.
 const TEN_NS_UNITS_PER_MICRO: u32 = 100;
 
-/// The Set Tempo field (M2-104 §7.5.3): the number of 10 ns units in one
+/// The Set Tempo field (M2-104 section 7.5.3): the number of 10 ns units in one
 /// quarter note, so a beat lasts `get() / 1e8` seconds.
 ///
 /// Every `u32` is a field the wire carries, and `0` declares no tempo, so

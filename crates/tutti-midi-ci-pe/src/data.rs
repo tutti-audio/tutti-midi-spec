@@ -21,7 +21,7 @@ use crate::resource::{
     state,
 };
 
-/// What the Property Data of a Resource without a type holds.
+/// The Property Data of a Resource this crate has no Rust type for, as JSON or as bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpaqueBody {
     /// JSON.
@@ -82,8 +82,8 @@ impl Binary {
     }
 }
 
-/// The Property Data of a Resource this crate has no type for: a
-/// manufacturer-specific Resource's, or a standard one's that is not modelled.
+/// The Property Data of a Resource this crate has no Rust type for: a manufacturer's own
+/// Resource, or one that no standard this crate covers defines.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opaque {
     resource: UntypedResource,
@@ -95,10 +95,11 @@ impl Opaque {
     /// its data is a [`Property`] variant and not opaque:
     ///
     /// ```compile_fail,E0277
-    /// use tutti_midi_ci::{Opaque, StandardResource};
+    /// use tutti_midi_ci_pe::StandardResource;
+    /// use tutti_midi_ci_pe::data::Opaque;
     /// use tutti_midi_ci_pe::header::Json;
     ///
-    /// let _ = Opaque::new(StandardResource::LocalOn, header::Json::Bool(true));
+    /// let _ = Opaque::new(StandardResource::LocalOn, Json::Bool(true));
     /// ```
     #[must_use]
     pub fn new(resource: impl Into<UntypedResource>, json: header::Json) -> Self {
@@ -137,41 +138,41 @@ impl Opaque {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Property {
-    /// ResourceList.
+    /// The data of the `ResourceList` Resource.
     ResourceList(resource_list::List),
-    /// DeviceInfo.
+    /// The data of the `DeviceInfo` Resource.
     DeviceInfo(device_info::Info),
-    /// ChannelList.
+    /// The data of the `ChannelList` Resource.
     ChannelList(EntryList<channels::Entry>),
-    /// JSONSchema.
+    /// The data of the `JSONSchema` Resource.
     JsonSchema(Schema),
-    /// ModeList.
+    /// The data of the `ModeList` Resource.
     ModeList(EntryList<ModeEntry>),
-    /// CurrentMode.
+    /// The data of the `CurrentMode` Resource.
     CurrentMode(ModeId),
-    /// ChannelMode.
+    /// The data of the `ChannelMode` Resource.
     ChannelMode(ChannelMode),
-    /// BasicChannelRx.
+    /// The data of the `BasicChannelRx` Resource: the Basic Channel the device receives on.
     BasicChannelRx(MidiChannel),
-    /// BasicChannelTx.
+    /// The data of the `BasicChannelTx` Resource: the Basic Channel the device sends on.
     BasicChannelTx(MidiChannel),
-    /// ProgramList.
+    /// The data of the `ProgramList` Resource.
     ProgramList(EntryList<ProgramEntry>),
-    /// LocalOn.
+    /// The data of the `LocalOn` Resource.
     LocalOn(bool),
-    /// ExternalSync.
+    /// The data of the `ExternalSync` Resource.
     ExternalSync(bool),
-    /// AllCtrlList.
+    /// The data of the `AllCtrlList` Resource.
     AllCtrlList(EntryList<AllCtrlEntry>),
-    /// ChCtrlList.
+    /// The data of the `ChCtrlList` Resource.
     ChCtrlList(EntryList<ChCtrlEntry>),
-    /// CtrlMapList.
+    /// The data of the `CtrlMapList` Resource.
     CtrlMapList(EntryList<CtrlMapEntry>),
-    /// StateList.
+    /// The data of the `StateList` Resource.
     StateList(EntryList<state::Entry>),
-    /// State.
+    /// The data of the `State` Resource.
     State(state::Body),
-    /// A Resource with no type here.
+    /// The data of a Resource this crate has no Rust type for.
     Opaque(Opaque),
 }
 
@@ -236,12 +237,12 @@ impl Property {
         }
     }
 
-    /// The Property Data as JSON, or the binary data of a Resource that is not JSON
-    /// (its media type is [`Binary::media_type`]).
+    /// Returns the Property Data as JSON. If the data is not JSON, returns it as [`Binary`] in
+    /// the `Err` variant; its media type is [`Binary::media_type`].
     ///
     /// # Errors
     ///
-    /// The [`Binary`] the data is, when it is not JSON.
+    /// Returns the [`Binary`] the data is, when it is not JSON.
     pub fn to_json(&self) -> Result<header::Json, &Binary> {
         match self.parts().1 {
             Content::Typed(value) => Ok(value.to_json()),

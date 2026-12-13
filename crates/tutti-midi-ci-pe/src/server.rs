@@ -49,7 +49,7 @@ const MAX_RESENDS: u8 = 3;
 /// of the data as it is.
 const MAX_QUEUED_CHANGES: usize = 64;
 
-/// What a Responder holds, fixed for the device.
+/// Settings for a [`ResourceResponder`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ResponderSettings {
     /// What this device reports in the Capabilities Reply: how many requests of
@@ -59,9 +59,8 @@ pub struct ResponderSettings {
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be.
     pub body_limit: BodyLimit,
-    /// The most Subscriptions it holds (a peer sets none of this: each Start adds one). A
-    /// Start past it is answered `343` and counted ([`dropped`](ResourceResponder::dropped)).
-    /// The spec gives no limit.
+    /// The most Subscriptions kept at once. A request to subscribe past this is refused with status
+    /// 343 and counted ([`dropped`](ResourceResponder::dropped)). The spec gives no limit.
     pub max_subscriptions: usize,
 }
 
@@ -130,7 +129,7 @@ impl ResponderEvent {
     }
 }
 
-/// What the driver does next.
+/// What to do next with the result of a call: a message to send to the peer, or an event for the application.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ResponderAction {
@@ -243,8 +242,36 @@ enum Handled {
     Defer(ResourceTarget, TimeoutWait),
 }
 
-/// The Responder of Property Exchange: it serves the Resources of its store to
-/// the Initiators it knows, and tells those that subscribed what changes.
+/// Serves the Resources of a [`ResourceStore`] to the Initiators it knows, and tells those that
+/// subscribed what changes. It sends and receives nothing itself: pass it each incoming message
+/// and the current time, and send the messages it returns.
+///
+/// A Responder knows an Initiator after [`accept`](Self::accept), with the Receivable Maximum
+/// SysEx Message Size of its Discovery.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci::{MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+/// use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+/// use tutti_midi_ci_pe::encoding::BodyLimit;
+/// use tutti_midi_ci_pe::{ResourceResponder, ResponderSettings};
+///
+/// let settings = ResponderSettings {
+///     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+///     reassembly: ReassemblyLimits {
+///         streams: Simultaneous::new(8).unwrap(),
+///         bytes: BufferLimit::new(1 << 16).unwrap(),
+///     },
+///     body_limit: BodyLimit::new(1 << 16).unwrap(),
+///     max_subscriptions: 16,
+/// };
+/// let mut responder = ResourceResponder::new(Muid::new(1).unwrap(), settings);
+/// responder.accept(Muid::new(2).unwrap(), MaxSysexSize::new(512).unwrap());
+/// assert_eq!(responder.queued(Muid::new(2).unwrap()), 0);
+/// ```
+///
+/// # Replies
 ///
 /// Get, Set (Full and Partial) and Start and End Subscription are answered
 /// with the statuses of M2-103 Table 15: 404 for a Resource or an entry the
@@ -269,9 +296,6 @@ enum Handled {
 ///   than 64 it becomes a `full` of the data as it is, or a
 ///   `notify` when that does not fit a chunk. Nothing is dropped, and the queue
 ///   holds one item for each Subscription.
-///
-/// A Responder knows an Initiator after [`accept`](Self::accept), with the
-/// Receivable Maximum SysEx Message Size of its Discovery.
 #[derive(Debug)]
 pub struct ResourceResponder {
     own: Muid,
@@ -380,8 +404,8 @@ fn set_stream(peer: Muid, request_id: RequestId) -> Key {
 }
 
 impl ResourceResponder {
-    /// A Responder with MUID `own`. It serves the [`ResourceStore`] each call is
-    /// handed, and holds none.
+    /// Creates a responder that answers as the device with MUID `own`. The [`ResourceStore`] holding
+    /// the data is passed to each method, not kept here.
     #[must_use]
     pub fn new(own: Muid, settings: ResponderSettings) -> Self {
         Self {
@@ -402,9 +426,8 @@ impl ResourceResponder {
         }
     }
 
-    /// The Subscription Starts refused because the Responder held
-    /// [`max_subscriptions`](ResponderSettings::max_subscriptions) already, each
-    /// [lost](Losses::lost) once.
+    /// Returns how many Subscription requests were refused because
+    /// [`max_subscriptions`](ResponderSettings::max_subscriptions) was reached.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.refused
@@ -425,7 +448,7 @@ impl ResourceResponder {
         self.subs.iter().map(|s| (&s.id, s.peer, &s.target))
     }
 
-    /// How many Subscription messages wait for a Request ID of `peer`.
+    /// Returns how many Subscription messages are waiting to be sent to `peer`.
     #[must_use]
     pub fn queued(&self, peer: Muid) -> usize {
         self.queue.iter().filter(|q| q.peer == peer).count()
@@ -502,7 +525,8 @@ impl ResourceResponder {
         }
     }
 
-    /// When [`on_timeout`](Self::on_timeout) is next needed.
+    /// Returns the [`Instant`] by which [`on_timeout`](Self::on_timeout) must next be called, or `None`
+    /// if nothing is waiting. Measure it from the same origin as the `now` you pass in.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.outgoing
@@ -588,7 +612,8 @@ impl ResourceResponder {
         self.send_chunks(peer, MessageKind::GET_REPLY, vec![chunk], out);
     }
 
-    /// A CI message of the connection's Group arrived.
+    /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
+    /// Actions to take are added to `out`.
     pub fn on_message(
         &mut self,
         store: &mut ResourceStore,

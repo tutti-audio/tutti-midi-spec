@@ -1,24 +1,20 @@
 #![doc = include_str!("../README.md")]
-//! Network MIDI 2.0 over UDP (M2-124).
+//! The words follow M2-124: a *datagram* is a UDP packet (it starts with the signature, section 5),
+//! a *command* is a Command Packet (a header word and its Command Payload of words), and a
+//! *packet* is one UMP.
 //!
-//! The words follow M2-124: a *datagram* is a UDP packet (it starts with the
-//! signature, section 5), a *command* is a Command Packet (a header word and its
-//! Command Payload of words), and a *packet* is one UMP.
+//! # Examples
 //!
-//! The crate is the session machines: [`Client`] and [`Host`] hold the session
-//! states of section 6, authentication, keep-alive Pings, Session Reset, forward
-//! error correction, retransmit and the idle declaration. They take datagrams and
-//! an [`Instant`](tutti_ump::Instant), and hand back [`Transmit`]s and [`Event`]s;
-//! they own no socket and read no clock. A [`Host`] takes its nonces from a
-//! [`NonceSource`], so the crate reads no random bytes. The command packets and
-//! datagrams they speak are private: a peer sees only bytes. The socket loop and
-//! mDNS that run them are `tutti-network-midi-udp`'s.
+//! A Client and a Host set up a Session, then the Client sends one UMP. The program gives the
+//! endpoints the time as an [`Instant`](tutti_ump::Instant) measured from an origin it chooses,
+//! here the moment it starts, and carries datagrams between them in memory where a real program
+//! would use a UDP socket.
 //!
 //! ```
 //! use std::net::SocketAddr;
 //! use std::num::{NonZeroU16, NonZeroU8, NonZeroUsize};
 //! use std::time::Duration;
-//! use tutti_ump::Instant;
+//! use tutti_ump::{Instant, Ump};
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_network_midi::{
 //!     AuthDelay, AuthThrottle, Client, CommandTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
@@ -27,7 +23,7 @@
 //!     Retransmit, SessionConfig, SessionState,
 //! };
 //!
-//! // An application chooses its session figures: M2-124 gives none of them but a few bounds.
+//! // M2-124 leaves most timings to the implementation, so there are no defaults: choose your own.
 //! let ms = Duration::from_millis;
 //! let session_config = || {
 //!     SessionConfig::new(
@@ -47,7 +43,7 @@
 //!     )
 //! };
 //!
-//! // An application passes a source of random bytes; this one issues a fixed nonce.
+//! // A real Host would draw random bytes from the operating system. This one always returns the same nonce.
 //! fn nonce() -> Result<Nonce, NonceError> {
 //!     Ok(Nonce::new(*b"0123456789abcdef").unwrap())
 //! }
@@ -58,7 +54,9 @@
 //! };
 //! let (host_addr, client_addr): (SocketAddr, SocketAddr) =
 //!     ("127.0.0.1:5673".parse().unwrap(), "127.0.0.1:50000".parse().unwrap());
-//! let now = Instant::from_micros(0);
+//! let origin = std::time::Instant::now();
+//! let clock = || Instant::from_micros(origin.elapsed().as_micros() as u64);
+//! let now = clock();
 //!
 //! let mut host = Host::new(
 //!     HostConfig::new(
@@ -88,12 +86,45 @@
 //! }
 //! assert_eq!(client.state(), SessionState::Established);
 //! assert!(matches!(client.poll_event(), Some(Event::Established { .. })));
+//!
+//! // Send one UMP: a note on, channel 0, note 60.
+//! let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+//! client.send(clock(), &[note_on]).unwrap();
+//!
+//! // The loop a program writes: carry datagrams, and call `on_timeout` once `deadline` has passed.
+//! let mut received = None;
+//! for _ in 0..100 {
+//!     let now = clock();
+//!     while let Some(sent) = client.poll_transmit() {
+//!         host.on_message(client_addr, &sent.datagram, now);
+//!     }
+//!     while let Some(sent) = host.poll_transmit() {
+//!         client.on_message(host_addr, &sent.datagram, now);
+//!     }
+//!     while let Some(event) = host.poll_event() {
+//!         if let Event::Ump { packet, .. } = event {
+//!             received = Some(packet);
+//!         }
+//!     }
+//!     if received.is_some() {
+//!         break;
+//!     }
+//!     // A real program waits here for a datagram or for `deadline`, whichever is first.
+//!     if client.deadline().is_some_and(|deadline| deadline <= now) {
+//!         client.on_timeout(now);
+//!     }
+//!     if host.deadline().is_some_and(|deadline| deadline <= now) {
+//!         host.on_timeout(now);
+//!     }
+//! }
+//! assert_eq!(received, Some(note_on));
 //! ```
 //!
-//! # Not here
+//! # Endpoint discovery
 //!
-//! A Session carries UMPs and nothing else; the UMP Stream conversation of Endpoint and Function Block
-//! discovery is the application's, over [`Event::Ump`] and [`Client::send`].
+//! A Session only carries UMPs. To find out what Endpoint and Function Blocks the other side has,
+//! exchange UMP Stream messages yourself: send them with [`Client::send`] and read them from
+//! [`Event::Ump`].
 
 #![forbid(unsafe_code)]
 

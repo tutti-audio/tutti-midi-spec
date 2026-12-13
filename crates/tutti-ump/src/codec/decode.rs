@@ -1,12 +1,12 @@
 //! `decode`: UMP words to a [`Message`].
 //!
 //! The bit positions of every message are in this file and in `encode.rs`,
-//! written out per message against M2-104 Appendix F and §7. (`Ump::words` and
+//! written out per message against M2-104 Appendix F and section 7. (`Ump::words` and
 //! `Ump::is_note_off` read the message type, status and velocity bits they
 //! need, and a test ties them to this decoder.)
 //!
 //! Reserved bits (the `r` bits and fields marked reserved) are ignored, so a
-//! sender that sets them is read as if it had not (§2.1.3: a receiver does not
+//! sender that sets them is read as if it had not (section 2.1.3: a receiver does not
 //! depend on reserved bits being zero). A reserved *value* in an
 //! enumerated or bounded field (a direction of `0b00`, a protocol of `0x03`, a
 //! count past its maximum, an attribute type of 4 and up) is kept raw in the
@@ -72,8 +72,39 @@ impl Ump {
     ///
     /// # Errors
     ///
-    /// [`Unknown`], holding the words, for a reserved message type, an
-    /// undefined status, or a reserved value in a defined field.
+    /// Returns [`Unknown`], which holds the packet's words, for a reserved message
+    /// type, an undefined status or opcode, a count that does not fit its packet,
+    /// a MIDI 1.0 data byte with its high bit set, or a numeric field outside its
+    /// bounds that has no reserved form (a Mixed Data Set chunk size or manufacturer
+    /// id, a System Exclusive byte count). A reserved value in an enumerated field the
+    /// specification defines does not fail: it is kept as
+    /// [`reserved::Field::Reserved`](crate::reserved::Field::Reserved), or as the
+    /// reserved variant of its enumeration, and re-encodes unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::reserved::Field;
+    /// use tutti_ump::stream::Stream;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// // Control Change 7 = 64 on group 0, channel 0.
+    /// let packet = Ump::masked([0x20B0_0740, 0, 0, 0]);
+    /// assert!(matches!(packet.decode(), Ok(Message::Midi1ChannelVoice(..))));
+    ///
+    /// // An Endpoint Info message that claims 40 Function Blocks, a count the
+    /// // specification reserves (the most is 32): it decodes, keeping the number.
+    /// let info = Ump::masked([0xF001_0101, 40 << 24, 0, 0]);
+    /// let Ok(Message::Stream(Stream::EndpointInfo(info))) = info.decode() else {
+    ///     unreachable!()
+    /// };
+    /// assert!(matches!(info.function_blocks, Field::Reserved(r) if r.get() == 40));
+    ///
+    /// // A System Exclusive 7 packet that claims 7 data bytes, one more than a packet
+    /// // holds, cannot be framed: the packet comes back in `Unknown`.
+    /// let bad = Ump::masked([0x3007_0000, 0, 0, 0]);
+    /// assert_eq!(bad.decode().unwrap_err().ump(), bad);
+    /// ```
     pub fn decode(self) -> Result<Message, Unknown> {
         let w = self.raw();
         let message = match w[0] >> 28 {
@@ -262,7 +293,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
     match (w[0] >> 20) & 0xf {
         status @ 0x0..=0x3 => {
             let stream_id = sysex8::StreamId::new(byte(w[0], 1));
-            // §7.8.1 says an End with `# of bytes` 0xF aborts and has all data
+            // section 7.8.1 says an End with `# of bytes` 0xF aborts and has all data
             // bytes zero, and is silent on the stream id. Keeping the id (byte 3)
             // is an inference: a sender that zeroes it aborts stream 0.
             if status == 0x3 && low == 0xF {
@@ -305,7 +336,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
 
 fn attribute(kind: u8, data: u16) -> Attribute {
     match kind {
-        // Type 0 carries no data, and the receiver ignores the field (§7.4.14).
+        // Type 0 carries no data, and the receiver ignores the field (section 7.4.14).
         0x00 => Attribute::None,
         0x01 => Attribute::Manufacturer(data),
         0x02 => Attribute::Profile(data),

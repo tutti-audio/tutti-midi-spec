@@ -1,5 +1,5 @@
-//! The standard Resources, one module for each family: their Property Data types, the
-//! JSON each reads and writes, and the one `Resource` row of each.
+//! The Property Data types of the standard Resources, one module for each family, and the JSON
+//! each reads and writes.
 
 pub mod channels;
 pub mod controllers;
