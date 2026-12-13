@@ -5,7 +5,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use tutti_ump::flex::TextAssembler;
-use tutti_ump::{Step, Ump};
+use tutti_ump::{Ump};
+use tutti_ump::assembler::Step;
 
 fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
     /// The most bytes of a text.

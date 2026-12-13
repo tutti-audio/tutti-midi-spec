@@ -9,7 +9,7 @@ pub use form::Form;
 
 use alloc::boxed::Box;
 
-use crate::lanes::{LaneCountError, LanePool, Slot, Step};
+use crate::assembler::{LaneCountError, LanePool, Slot, Step};
 
 use crate::{MessageType, MidiGroup, Ump};
 use tutti_midi1::U7;

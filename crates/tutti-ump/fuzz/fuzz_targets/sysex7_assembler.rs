@@ -6,7 +6,8 @@
 use tutti_ump::sysex7;
 use libfuzzer_sys::fuzz_target;
 
-use tutti_ump::{Step, Ump};
+use tutti_ump::{Ump};
+use tutti_ump::assembler::Step;
 
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let (room, max_payload, lanes, packets) = input;

@@ -5,7 +5,7 @@
 //! the Flex text format, so each property is checked for both.
 
 use core::str::FromStr;
-use tutti_ump::Step;
+use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Data, Lyric, Packet, PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody,

@@ -121,7 +121,7 @@
 //!
 //! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
 //!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
-//!   or more than sixteen (one per Group), with a [`LaneCountError`]: it never grants
+//!   or more than sixteen (one per Group), with a [`LaneCountError`](assembler::LaneCountError): it never grants
 //!   fewer lanes than asked.
 //! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
 //!   open message that another packet of its Group interrupts, that outgrows its lane, or
@@ -155,6 +155,7 @@
 extern crate alloc;
 
 mod address;
+pub mod assembler;
 pub mod byte_stream;
 pub mod channel_voice;
 mod codec;
@@ -162,7 +163,6 @@ pub mod discovery;
 mod field;
 pub mod flex;
 pub mod function_block;
-mod lanes;
 mod message;
 pub mod midi2;
 pub mod mixed_data_set;
@@ -180,7 +180,6 @@ pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
 pub use field::{BoundedText, BoundedTextError, U28};
-pub use lanes::{LaneCountError, Step};
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};
 pub use ump::{MessageType, Packets, Ump, WordsError, packets};

@@ -5,7 +5,7 @@
 
 use core::str::FromStr;
 use tutti_midi1::system::{Common, RealTime, System};
-use tutti_ump::Step;
+use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{Data, SetTempo, Setup, TextAssembler};
 use tutti_ump::sysex7::Form;

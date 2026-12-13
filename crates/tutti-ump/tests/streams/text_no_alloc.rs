@@ -3,11 +3,12 @@
 
 use assert_no_alloc::assert_no_alloc;
 use core::str::FromStr;
+use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::TextAssembler;
 use tutti_ump::stream;
 use tutti_ump::stream::{Chunk, EndpointName, Stream, text_packets};
-use tutti_ump::{BoundedText, Message, MidiGroup, Step, Ump, packets};
+use tutti_ump::{BoundedText, Message, MidiGroup, Ump, packets};
 
 const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream forms";
 

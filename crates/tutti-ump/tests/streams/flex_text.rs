@@ -4,7 +4,7 @@
 
 use core::str::FromStr;
 use tutti_midi1::MidiChannel;
-use tutti_ump::Step;
+use tutti_ump::assembler::Step;
 use tutti_ump::flex;
 use tutti_ump::flex::{
     Data, Entry, EntryError, Iso8601Date, Language, Lyric, MetadataStatus, MetadataText,

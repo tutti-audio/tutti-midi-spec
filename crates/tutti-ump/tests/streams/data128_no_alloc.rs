@@ -7,7 +7,8 @@ use tutti_ump::sysex8;
 
 use tutti_midi1::U4;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_ump::{MidiGroup, Step};
+use tutti_ump::MidiGroup;
+use tutti_ump::assembler::Step;
 
 #[test]
 fn sysex8_split_and_assemble_allocate_nothing() {

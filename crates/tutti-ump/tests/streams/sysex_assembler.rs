@@ -9,8 +9,9 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_ump::sysex7;
 use tutti_ump::sysex8;
 
+use tutti_ump::assembler::Step;
 use tutti_ump::sysex7::Form;
-use tutti_ump::{Message, MidiGroup, Step, Ump};
+use tutti_ump::{Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// The plugin layer's size: a longest message of 64 KiB of payload.
@@ -361,7 +362,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
 /// lanes than a stream has Groups, and a buffer shorter than the lanes need, in each assembler.
 #[test]
 fn a_lane_count_the_buffer_cannot_hold_is_refused() {
-    use tutti_ump::LaneCountError::{TooLittleRoom, TooMany};
+    use tutti_ump::assembler::LaneCountError::{TooLittleRoom, TooMany};
     use tutti_ump::flex::TextAssembler;
     use tutti_ump::mixed_data_set::Assembler;
 

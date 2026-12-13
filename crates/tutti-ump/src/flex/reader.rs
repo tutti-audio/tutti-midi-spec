@@ -2,9 +2,9 @@
 //! [`TextAssembler`] joins the packets of a text message. The writer is
 //! the rest of [`flex`].
 
+use crate::assembler::{LaneCountError, LanePool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
-use crate::lanes::{LaneCountError, LanePool, Slot, Step};
 use crate::sysex7::Form;
 use crate::{BoundedText, Message, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -83,7 +83,8 @@ pub struct Text<'a> {
 ///
 /// ```
 /// use tutti_ump::flex::{MetadataText, TextAssembler};
-/// use tutti_ump::{BoundedText, MidiGroup, Step};
+/// use tutti_ump::{BoundedText, MidiGroup};
+/// use tutti_ump::assembler::Step;
 ///
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();
 /// let group = MidiGroup::new(0).unwrap();

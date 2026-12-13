@@ -4,7 +4,7 @@
 
 use core::iter::FusedIterator;
 
-use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
+use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::sysex7::Form;
 use crate::{MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
@@ -370,7 +370,8 @@ impl FusedIterator for Packets<'_> {}
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Step};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::assembler::Step;
 ///
 /// use tutti_ump::sysex8::{Assembler, Packets, StreamId};
 ///

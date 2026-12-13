@@ -7,7 +7,7 @@ use core::num::NonZeroU16;
 
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{ChunkUmps, Header, Identity, Packet, Payload};
-use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
+use crate::assembler::{Entry, LaneCountError, LanePool, Slot, Step};
 use crate::{Message, MidiGroup, Ump};
 use tutti_midi1::U4;
 use tutti_units::Losses;
@@ -211,7 +211,8 @@ struct Skip {
 /// the sets lost.
 ///
 /// ```
-/// use tutti_ump::{MidiGroup, Step};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::assembler::Step;
 /// use tutti_ump::midi1::U4;
 /// use tutti_ump::midi1::sysex::ManufacturerId;
 /// use tutti_ump::mixed_data_set::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};

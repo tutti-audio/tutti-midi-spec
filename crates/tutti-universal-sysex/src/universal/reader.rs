@@ -3,7 +3,8 @@
 use alloc::boxed::Box;
 use tutti_ump::sysex7;
 
-use tutti_ump::{MidiGroup, Step, Ump};
+use tutti_ump::assembler::Step;
+use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Losses;
 
 use super::{Addressed, BadChecksum, UNIVERSAL_MAX_PAYLOAD, Universal, UniversalRead, read};

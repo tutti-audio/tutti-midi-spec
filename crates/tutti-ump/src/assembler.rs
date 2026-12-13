@@ -1,4 +1,5 @@
-//! The lane pool the stream assemblers share: [`sysex7::Assembler`](crate::sysex7::Assembler),
+//! What the stream assemblers share: the [`Step`] each push answers with, the
+//! [`LaneCountError`] of building one, and the lane pool of [`sysex7::Assembler`](crate::sysex7::Assembler),
 //! [`sysex8::Assembler`](crate::sysex8::Assembler), [`TextAssembler`](crate::flex::TextAssembler)
 //! and [`Assembler`](crate::mixed_data_set::Assembler).
 
