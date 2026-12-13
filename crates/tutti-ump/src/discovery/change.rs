@@ -97,7 +97,7 @@ impl Endpoint {
                     plan.info = true;
                     let before = self.active();
                     self.capabilities = capabilities;
-                    self.protocol = capabilities.protocols().keeping(self.protocol);
+                    self.protocol = capabilities.protocols().remaining(self.protocol);
                     self.rx_jr &= capabilities.receives_jr();
                     self.tx_jr &= capabilities.sends_jr();
                     plan.configuration = self.active() != before;

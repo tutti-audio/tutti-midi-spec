@@ -54,7 +54,7 @@ impl Protocols {
     /// The Protocol that remains when `self` no longer holds `protocol`: the one `self`
     /// holds, or `protocol` itself when it is still held.
     #[must_use]
-    pub(crate) const fn keeping(self, protocol: Protocol) -> Protocol {
+    pub(crate) const fn remaining(self, protocol: Protocol) -> Protocol {
         match self {
             Self::Midi1 => Protocol::Midi1,
             Self::Midi2 => Protocol::Midi2,

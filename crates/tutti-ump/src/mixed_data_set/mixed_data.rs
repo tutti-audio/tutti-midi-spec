@@ -197,7 +197,7 @@ struct Skip {
 /// - The identity delivered is the first chunk's: the section does not say
 ///   a later header repeats it, so a differing one is not an error.
 /// - **Over capacity the whole set is dropped,** never cut: more data than
-///   `max_data` bytes, or no free lane. Its remaining UMPs are skipped.
+///   `max_payload` bytes, or no free lane. Its remaining UMPs are skipped.
 /// - A payload UMP, or a header that is not numbered 1, with no open set is
 ///   a lost set, counted once: the UMPs after it are skipped, uncounted, until
 ///   a header numbered 1 or one that ends the set.
@@ -241,28 +241,33 @@ pub struct Assembler<B> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
-    /// An assembler over `buf` for sets of up to `max_data` data bytes, with up
-    /// to `lanes` open at once (at most sixteen). It needs `lanes * max_data`
+    /// An assembler over `buf` for sets of up to `max_payload` data bytes, with up
+    /// to `lanes` open at once (at most sixteen). It needs `lanes * max_payload`
     /// bytes.
     ///
     /// # Errors
     ///
     /// [`LaneCountError`] for more than sixteen lanes, or a buffer shorter than
-    /// `lanes * max_data`.
-    pub fn new(buf: B, max_data: usize, lanes: usize) -> Result<Self, LaneCountError> {
-        let pool = LanePool::new(buf, max_data, lanes, |e: &Entry<U4, Slot<Open, Skip>>| {
-            e.lost(|open| Skip {
-                skip: open.umps,
-                ends: open.ends,
-            })
-        })?;
+    /// `lanes * max_payload`.
+    pub fn new(buf: B, max_payload: usize, lanes: usize) -> Result<Self, LaneCountError> {
+        let pool = LanePool::new(
+            buf,
+            max_payload,
+            lanes,
+            |e: &Entry<U4, Slot<Open, Skip>>| {
+                e.lost(|open| Skip {
+                    skip: open.umps,
+                    ends: open.ends,
+                })
+            },
+        )?;
         Ok(Self { pool })
     }
 
-    /// The buffer length that holds `lanes` open sets of `max_data` bytes.
+    /// The buffer length that holds `lanes` open sets of `max_payload` bytes.
     #[must_use]
-    pub const fn room_for(max_data: usize, lanes: usize) -> usize {
-        max_data * lanes
+    pub const fn room_for(max_payload: usize, lanes: usize) -> usize {
+        max_payload * lanes
     }
 
     /// Sets lost since this assembler was made, each counted once, when it is
