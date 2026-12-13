@@ -5,7 +5,6 @@
 use core::iter::FusedIterator;
 
 use crate::lanes::{Entry, LaneCountError, LanePool, Slot, Step};
-use crate::sysex7;
 use crate::{Form, MessageType, MidiGroup, Ump};
 use tutti_units::Losses;
 
@@ -16,7 +15,7 @@ pub struct PacketTooLong;
 
 #[cfg(feature = "serde")]
 impl TryFrom<(Form, StreamId, u8, [u8; 13])> for Packet {
-    type Error = sysex7::FieldsError;
+    type Error = crate::sysex7::FieldsError;
 
     fn try_from(
         (status, stream_id, len, bytes): (Form, StreamId, u8, [u8; 13]),
@@ -25,10 +24,10 @@ impl TryFrom<(Form, StreamId, u8, [u8; 13])> for Packet {
             return Ok(Self::abort(stream_id));
         }
         if len > 13 {
-            return Err(sysex7::FieldsError::TooLong { max: 13 });
+            return Err(crate::sysex7::FieldsError::TooLong { max: 13 });
         }
         if bytes[usize::from(len)..].iter().any(|&b| b != 0) {
-            return Err(sysex7::FieldsError::NotZeroPadded);
+            return Err(crate::sysex7::FieldsError::NotZeroPadded);
         }
         Ok(Self {
             status,
