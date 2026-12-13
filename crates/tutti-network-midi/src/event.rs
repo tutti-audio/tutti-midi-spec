@@ -6,7 +6,7 @@ use tutti_ump::Ump;
 use tutti_ump::reserved::Field;
 use tutti_units::Losses;
 
-use crate::{ByeReason, EndpointIdentity, Header, NakReason, NonceError, SequenceNumber};
+use crate::{ByeReason, CommandCode, EndpointIdentity, NakReason, NonceError, SequenceNumber};
 
 /// The six states a Client or Host is in with respect to one peer (M2-124
 /// section 6.1).
@@ -116,8 +116,8 @@ pub enum Event {
         peer: SocketAddr,
         /// Why.
         reason: Field<NakReason>,
-        /// The header of the command that was refused.
-        refused: Header,
+        /// The Command Code of the command that was refused.
+        refused: Field<CommandCode>,
     },
 }
 

@@ -331,7 +331,7 @@ impl Link {
             let missing = u16::try_from(nearest.distance_from(self.expected)).unwrap_or(u16::MAX);
             out.extend([Command::RetransmitRequest(RetransmitRequest {
                 first: self.expected,
-                count: NonZeroU16::new(missing).into(),
+                count: NonZeroU16::new(missing),
             })]);
             let requests = gap.requests + 1;
             let wait = cfg

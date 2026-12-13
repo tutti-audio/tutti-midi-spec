@@ -470,7 +470,7 @@ impl<R: Role> Core<R> {
 
     fn on_retransmit_request(&mut self, now: Instant, header: Header, request: RetransmitRequest) {
         match self.phase {
-            Phase::Established | Phase::Resetting(_) if self.cfg.retransmit == None => {
+            Phase::Established | Phase::Resetting(_) if self.cfg.retransmit.is_none() => {
                 self.nak(NakReason::NotSupported, header);
             }
             Phase::Established => self.link.retransmit(request, &mut self.out),
@@ -524,7 +524,7 @@ impl<R: Role> Core<R> {
         self.events.push(Event::Nak {
             peer: self.peer,
             reason: nak.reason,
-            refused: nak.refused,
+            refused: nak.refused.code(),
         });
     }
 

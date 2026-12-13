@@ -117,7 +117,7 @@ fn command() -> impl Strategy<Value = Command> {
         (sequence(), any::<u16>()).prop_map(|(first, count)| {
             Command::RetransmitRequest(RetransmitRequest {
                 first,
-                count: NonZeroU16::new(count).into(),
+                count: NonZeroU16::new(count),
             })
         }),
         (field::<RetransmitErrorReason>(), sequence()).prop_map(|(reason, first)| {

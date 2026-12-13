@@ -5,13 +5,13 @@ use tutti_ump::{Ump, packets};
 use crate::SequenceNumber;
 
 /// The most 32-bit words a UMP Data Command carries (M2-124 Table 29).
-pub const MAX_UMP_DATA_WORDS: usize = 64;
+pub(crate) const MAX_UMP_DATA_WORDS: usize = 64;
 
 /// A UMP Data Command (M2-124 section 7.1): zero or more whole UMPs under one
 /// sequence number. No UMP is split across commands, so the words always
 /// divide into packets.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct UmpData {
+pub(crate) struct UmpData {
     sequence: SequenceNumber,
     packets: Vec<Ump>,
 }
@@ -19,7 +19,7 @@ pub struct UmpData {
 /// Why a UMP Data Command cannot be built or read.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum UmpDataError {
+pub(crate) enum UmpDataError {
     /// The packets take more than 64 words.
     #[error("the packets take {words} words, and a UMP Data Command carries at most 64")]
     TooLong {
@@ -43,7 +43,8 @@ impl UmpData {
     /// # Errors
     ///
     /// [`UmpDataError::TooLong`] when the packets take more than 64 words.
-    pub fn new(
+    #[cfg(test)]
+    pub(crate) fn new(
         sequence: SequenceNumber,
         packets: impl IntoIterator<Item = Ump>,
     ) -> Result<Self, UmpDataError> {
@@ -58,7 +59,7 @@ impl UmpData {
     /// The zero-length command that declares an idle period (M2-124 section
     /// 7.2.1).
     #[must_use]
-    pub const fn idle(sequence: SequenceNumber) -> Self {
+    pub(crate) const fn idle(sequence: SequenceNumber) -> Self {
         Self {
             sequence,
             packets: Vec::new(),
@@ -68,7 +69,10 @@ impl UmpData {
     /// `packets` cut into commands of at most 64 words, none splitting a UMP,
     /// numbered `first`, `first + 1` and on.
     #[must_use]
-    pub fn chunks(first: SequenceNumber, packets: impl IntoIterator<Item = Ump>) -> Vec<Self> {
+    pub(crate) fn chunks(
+        first: SequenceNumber,
+        packets: impl IntoIterator<Item = Ump>,
+    ) -> Vec<Self> {
         let mut out: Vec<Self> = Vec::new();
         let mut sequence = first;
         let mut current: Vec<Ump> = Vec::new();
@@ -113,24 +117,24 @@ impl UmpData {
 
     /// The sequence number.
     #[must_use]
-    pub const fn sequence(&self) -> SequenceNumber {
+    pub(crate) const fn sequence(&self) -> SequenceNumber {
         self.sequence
     }
 
     /// The packets, in the order sent.
     #[must_use]
-    pub fn packets(&self) -> &[Ump] {
+    pub(crate) fn packets(&self) -> &[Ump] {
         &self.packets
     }
 
     /// The payload words: every packet's words in order.
-    pub fn words(&self) -> impl Iterator<Item = u32> + '_ {
+    pub(crate) fn words(&self) -> impl Iterator<Item = u32> + '_ {
         self.packets.iter().flat_map(|p| p.words().iter().copied())
     }
 
     /// How many words the payload takes.
     #[must_use]
-    pub fn word_count(&self) -> usize {
+    pub(crate) fn word_count(&self) -> usize {
         word_count(&self.packets)
     }
 }

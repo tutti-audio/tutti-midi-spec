@@ -5,19 +5,14 @@
 //! signature, section 5), a *command* is a Command Packet (a header word and its
 //! Command Payload of words), and a *packet* is one UMP.
 //!
-//! The crate has two layers, each usable without the one above it. The socket loop and mDNS that
-//! run them are `tutti-network-midi-udp`'s.
-//!
-//! - The wire format: [`Command`] is one Command Packet as a value, written by
-//!   [`Command::encode`] and read by [`Command::decode`]; [`Commands::new`] reads a UDP
-//!   payload's signature and yields its commands, [`DatagramBuilder`] writes one.
-//!   Every refusal is a named [`ParseError`] or [`SignatureError`].
-//! - The session machines: [`Client`] and [`Host`] hold the session states of
-//!   section 6, authentication, keep-alive Pings, Session Reset, forward error
-//!   correction, retransmit and the idle declaration. They take datagrams and
-//!   an [`Instant`](web_time::Instant), and hand back [`Transmit`]s and
-//!   [`Event`]s ([`Client`], [`Host`]); they own no socket and read no clock.
-//!   A [`Host`] takes its nonces from a [`NonceSource`], so the crate reads no random bytes.
+//! The crate is the session machines: [`Client`] and [`Host`] hold the session
+//! states of section 6, authentication, keep-alive Pings, Session Reset, forward
+//! error correction, retransmit and the idle declaration. They take datagrams and
+//! an [`Instant`](web_time::Instant), and hand back [`Transmit`]s and [`Event`]s;
+//! they own no socket and read no clock. A [`Host`] takes its nonces from a
+//! [`NonceSource`], so the crate reads no random bytes. The command packets and
+//! datagrams they speak are private: a peer sees only bytes. The socket loop and
+//! mDNS that run them are `tutti-network-midi-udp`'s.
 //!
 //! ```
 //! use std::net::SocketAddr;
@@ -127,17 +122,11 @@ pub use tutti_ump;
 pub use tutti_units;
 pub use web_time;
 
-pub use auth::{Digest, Nonce, NonceError, NonceSource};
-pub use command::{
-    AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitError,
-    RetransmitRequest, UserAuthChallenge, UserAuthentication,
-};
+pub use auth::{Nonce, NonceError, NonceSource};
+pub use command::AuthMethods;
 pub use config::{
     AuthDelay, AuthThrottle, CommandTimeout, Fec, IdleInterval, IdleStop, LivenessTimeout,
     PendingTimeout, PingInterval, ReorderWait, RepeatInterval, Requests, Retransmit, SessionConfig,
-};
-pub use datagram::{
-    Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError,
 };
 pub use discovery::{
     DiscoveryError, HostnameError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
@@ -146,10 +135,23 @@ pub use discovery::{
 };
 pub use endpoint::{Client, EventCapacity, Host, HostConfig};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
-pub use header::{CommandCode, Header};
+pub use header::CommandCode;
 pub use identity::{EndpointIdentity, IdentityError};
 pub use policy::{Admission, Credentials};
-pub use reason::{AuthState, ByeReason, NakReason, RetransmitErrorReason, UserAuthState};
+pub use reason::{ByeReason, NakReason};
 pub use sequence::SequenceNumber;
-pub use text::{AdvisoryText, ByeText, NakText, Username};
-pub use ump_data::{MAX_UMP_DATA_WORDS, UmpData, UmpDataError};
+pub use text::Username;
+
+// The wire layer: the commands, datagrams and texts the session machines speak.
+pub(crate) use auth::Digest;
+pub(crate) use command::{
+    AuthChallenge, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitError,
+    RetransmitRequest, UserAuthChallenge, UserAuthentication,
+};
+pub(crate) use datagram::Commands;
+#[cfg(test)]
+pub(crate) use datagram::{DatagramBuilder, Refused, SIGNATURE, SignatureError};
+pub(crate) use header::Header;
+pub(crate) use reason::{AuthState, RetransmitErrorReason, UserAuthState};
+pub(crate) use text::{AdvisoryText, ByeText, NakText};
+pub(crate) use ump_data::{UmpData, UmpDataError};
