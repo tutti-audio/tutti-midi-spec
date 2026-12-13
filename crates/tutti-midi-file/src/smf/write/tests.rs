@@ -4,8 +4,8 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::{measure, write};
-use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, TextKind, Tick, Track};
 use crate::smf::SmfDivision;
+use crate::smf::{Lead, Meta, SmfEvent, SmfFormat, SysEx, TextKind, Tick, Track};
 
 fn note_on(key: u8) -> SmfEvent {
     SmfEvent::Channel {

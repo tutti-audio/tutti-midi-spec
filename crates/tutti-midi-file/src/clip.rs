@@ -21,12 +21,15 @@ use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_ump::{Address, Message, MidiGroup, Ump, Unknown};
 use tutti_units::{Beat, Bpm, Seconds};
 
-use crate::file::{Stated, meter_of, pair_notes, tempo_map_of};
 use crate::ordered::Ordered;
+use crate::smf::{Stated, meter_of, pair_notes, tempo_map_of};
 use crate::{
-    ClipBuildError, ClipFileError, ClipPart, ClipReadError, ClipRefusalError, OutOfOrderError,
-    PairedNote, RefusedTimeSignature, Tick, TooLargeError, clip_file,
+    ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, OutOfOrderError, PairedNote,
+    RefusedTimeSignature, Tick, TooLargeError,
 };
+
+pub(crate) mod wire;
+pub use wire::ClipFileError;
 
 /// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
 const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
@@ -98,7 +101,7 @@ impl ClipHeader {
     /// ```
     #[must_use]
     pub fn profile_on(mut self, request: ProfileOnRequest) -> Self {
-        let leading = clip_file::leading_profile_len(self.run.events());
+        let leading = wire::leading_profile_len(self.run.events());
         let payload = request.encode();
         for (offset, packet) in payload.packets(MidiGroup::MIN).enumerate() {
             self.run.insert_at(leading + offset, Tick::new(0), packet);
@@ -112,7 +115,7 @@ impl ClipHeader {
     /// [`profile_on`](Self::profile_on) writes only whole ones.
     #[must_use]
     pub fn profiles(&self) -> Vec<ProfileOnRequest> {
-        clip_file::profiles(self.profile_messages().iter().map(|&(_, ump)| ump))
+        wire::profiles(self.profile_messages().iter().map(|&(_, ump)| ump))
             .inspect(|request| {
                 // A header holds only Set Profile On messages that read: a
                 // read file's are checked by `check_header` when it is built,
@@ -128,7 +131,7 @@ impl ClipHeader {
     #[must_use]
     pub fn profile_messages(&self) -> &[(Tick, Ump)] {
         let packets = self.run.events();
-        &packets[..clip_file::leading_profile_len(packets)]
+        &packets[..wire::leading_profile_len(packets)]
     }
 
     /// The messages, in order, each at its tick on the header's own clock.
@@ -400,9 +403,9 @@ impl ClipFile {
         sequence: ClipSequence,
     ) -> Result<Self, ClipBuildError> {
         check_part(ClipPart::Header, header.messages())?;
-        clip_file::check_header(header.messages())?;
+        wire::check_header(header.messages())?;
         check_part(ClipPart::Sequence, sequence.events())?;
-        if clip_file::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
+        if wire::restart_bytes(header.end().max(sequence.end())) > u64::from(u32::MAX) {
             return Err(ClipBuildError::TooLarge(TooLargeError));
         }
         let tempo_map = tempo_map(ticks_per_quarter, &header, &sequence)?;
@@ -435,13 +438,13 @@ impl ClipFile {
     /// [`ClipFileError::ProfileOn`] there, and the tempo messages must make a
     /// tempo map).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ClipReadError> {
-        let Some(body) = bytes.strip_prefix(&clip_file::CLIP_FILE_MAGIC) else {
+        let Some(body) = bytes.strip_prefix(&wire::CLIP_FILE_MAGIC) else {
             return Err(ClipReadError::Parse {
                 word: 0,
                 cause: ClipFileError::BadMagic,
             });
         };
-        let parsed = clip_file::parse(body)?;
+        let parsed = wire::parse(body)?;
         Ok(Self::build(
             parsed.ticks_per_quarter,
             ClipHeader::from_read(parsed.header, parsed.header_end),
@@ -456,7 +459,7 @@ impl ClipFile {
     /// cannot fail.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        clip_file::write(self.ticks_per_quarter, &self.header.run, &self.sequence.run)
+        wire::write(self.ticks_per_quarter, &self.header.run, &self.sequence.run)
     }
 
     /// The division: ticks per quarter note (the DCTPQ).
@@ -603,7 +606,7 @@ fn check_part(part: ClipPart, messages: &[(Tick, Ump)]) -> Result<(), ClipBuildE
             Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => {
                 ClipRefusalError::Structure
             }
-            Ok(message) if clip_file::property_exchange(&message) => {
+            Ok(message) if wire::property_exchange(&message) => {
                 return Err(ClipFileError::PropertyExchange.into());
             }
             _ => continue,

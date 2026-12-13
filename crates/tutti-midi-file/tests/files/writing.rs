@@ -16,6 +16,9 @@ fn the_bytes_of_a_file_read_back_as_the_file() {
     let bytes = encoded(&f);
     assert_eq!(&bytes[..4], b"MThd");
     assert_eq!(read_bytes(bytes.clone()).unwrap(), f);
-    assert_eq!(MidiFile::from_bytes(&bytes).unwrap(), MidiFile::Standard(f.clone()));
+    assert_eq!(
+        MidiFile::from_bytes(&bytes).unwrap(),
+        MidiFile::Standard(f.clone())
+    );
     assert_eq!(MidiFile::from(f.clone()).to_bytes(), bytes);
 }

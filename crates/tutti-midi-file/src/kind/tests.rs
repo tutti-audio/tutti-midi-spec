@@ -14,7 +14,10 @@ fn empty_clip() -> ClipFile {
 #[test]
 fn detect_tells_the_two_midi_formats_apart() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::ClipFile));
+    assert_eq!(
+        MidiFileKind::from_bytes(&clip),
+        Some(MidiFileKind::ClipFile)
+    );
 
     let smf = StandardMidiFile::new(
         crate::SmfDivision::per_quarter(480),
@@ -39,10 +42,19 @@ fn detect_tells_the_two_midi_formats_apart() {
 #[test]
 fn from_bytes_reads_the_magic_not_the_extension() {
     let clip = empty_clip().to_bytes();
-    assert_eq!(MidiFileKind::from_bytes(&clip), Some(MidiFileKind::ClipFile));
-    assert_eq!(MidiFile::from_bytes(&clip).unwrap(), MidiFile::Clip(empty_clip()));
+    assert_eq!(
+        MidiFileKind::from_bytes(&clip),
+        Some(MidiFileKind::ClipFile)
+    );
+    assert_eq!(
+        MidiFile::from_bytes(&clip).unwrap(),
+        MidiFile::Clip(empty_clip())
+    );
     assert_eq!(MidiFileKind::from_bytes(b"just some bytes"), None);
-    assert_eq!(MidiFile::from_bytes(&clip).unwrap().kind(), MidiFileKind::ClipFile);
+    assert_eq!(
+        MidiFile::from_bytes(&clip).unwrap().kind(),
+        MidiFileKind::ClipFile
+    );
 }
 
 /// M2-116 section 4.1: Clip Files use the file extension `.midi2`; the

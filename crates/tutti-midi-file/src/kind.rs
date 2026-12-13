@@ -7,7 +7,7 @@
 //! [`MidiFileKind::from_bytes`] reads the leading bytes and answers from the
 //! content.
 
-use crate::clip_file::CLIP_FILE_MAGIC;
+use crate::clip::wire::CLIP_FILE_MAGIC;
 
 /// The 4-byte Standard MIDI File header chunk id (SMF spec §2.1). A clip file's
 /// magic is `"SMF2CLIP"`, so the two never collide on their first four bytes.

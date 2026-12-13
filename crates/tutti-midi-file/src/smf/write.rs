@@ -13,8 +13,8 @@
 use tutti_midi1::wire::frame;
 
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, VLQ_MAX};
-use crate::file::with_extra;
-use crate::file::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
+use crate::smf::with_extra;
+use crate::smf::{Lead, Meta, SmfEvent, SmfFormat, SysEx, Tick, Track};
 use crate::{TooLargeError, TracksError};
 
 /// The variable-length quantity of `n`: seven bits a byte, most significant

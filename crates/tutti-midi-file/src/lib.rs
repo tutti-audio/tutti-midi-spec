@@ -240,32 +240,29 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-mod clip;
-mod clip_file;
+pub mod clip;
 mod config;
 mod error;
 mod fault;
-mod file;
 mod kind;
 mod midi_file;
 mod ordered;
-mod smf;
+pub mod smf;
 
-pub use clip::{ClipFile, ClipHeader, ClipSequence, ClipTimeline};
-pub use clip_file::ClipFileError;
+pub use clip::{ClipFile, ClipFileError, ClipHeader, ClipSequence, ClipTimeline};
 pub use config::{OutOfOrderError, TracksError};
 pub use error::{
     ClipBuildError, ClipPart, ClipReadError, ClipRefusalError, ReadError, SmfReadError,
     TooLargeError,
 };
 pub use fault::SmfParseError;
-pub use file::{
+pub use kind::MidiFileKind;
+pub use midi_file::MidiFile;
+pub use smf::{
     Altered, Clock, Converted, DropReason, Dropped, Layout, Lead, LeadRepair, LeadTrack,
     LyricChange, MalformedMeta, Meta, Metrical, MicrosPerQuarter, Moved, OtherMetaKind,
     OtherSmfFormat, PairedNote, Pattern, ReadRepair, RefusedTimeSignature, Sequence, Shared,
     SmfEvent, SmfFormat, SmfPart, SmfTimeline, Smpte, SmpteFractionalFrames, SmpteOffset,
     StandardMidiFile, SysEx, TextKind, Tick, Timebase, TimelineDrop, ToClipError, Track,
 };
-pub use kind::MidiFileKind;
-pub use midi_file::MidiFile;
 pub use smf::{SmfDivision, SmfFrameRate, SmfTicksPerFrame, SmfTicksPerQuarter};

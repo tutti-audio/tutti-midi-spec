@@ -61,11 +61,11 @@ use tutti_midi1::wire::parse_exact;
 use super::{
     ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfDivision, SmfParts, Source,
 };
-use crate::file::{
+use crate::smf::{
     Lead, LeadRepair, MalformedMeta, Meta, MicrosPerQuarter, Opening, OtherMetaKind, ReadRepair,
     SmfEvent, SmfFormat, SmpteOffset, SysEx, TextKind, Tick, Track,
 };
-use crate::file::{Part, SysexRun, split_extra};
+use crate::smf::{Part, SysexRun, split_extra};
 use crate::{SmfParseError, SmfReadError};
 
 type Res<T> = std::result::Result<T, ContextError<SmfParseError>>;
