@@ -21,6 +21,16 @@ use crate::tuning::{
 /// ll` and four bytes a change), the longest message of the grammar.
 pub const UNIVERSAL_MAX_PAYLOAD: usize = 7 + 4 * MAX_KEY_CHANGES;
 
+/// The bytes every payload starts with: `7F <device ID>`.
+pub(crate) const ADDRESS: usize = 2;
+
+/// How many `item`-byte entries follow a header of `header` bytes (after [`ADDRESS`]) in the longest payload: the
+/// bound of a list the specification leaves open, which no message can pass because it would not
+/// fit the payload.
+pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
+    (UNIVERSAL_MAX_PAYLOAD - ADDRESS - header) / item
+}
+
 /// The payload of one Universal message: the bytes between `F0` and `F7`, held
 /// inline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

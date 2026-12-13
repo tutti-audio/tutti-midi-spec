@@ -21,11 +21,12 @@ use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
 use crate::read::Res;
-use crate::universal::write::UniversalPayload;
+use crate::universal::write::{UniversalPayload, items_fitting};
 use winnow::Parser;
 
-/// The most pairs one message carries: this crate's cap, as the specification states none.
-pub const MAX_DESTINATIONS: usize = 32;
+/// The most pairs one message carries: the specification states none, so the pairs that fit
+/// [`UNIVERSAL_MAX_PAYLOAD`](crate::UNIVERSAL_MAX_PAYLOAD) after `09 <source> 0n [cc]`.
+pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 
 /// A controlled parameter (CA-022, `pp`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]

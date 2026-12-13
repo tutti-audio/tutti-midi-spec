@@ -699,7 +699,7 @@ mod file_reference {
 
     /// The selection of a DLS file: a count and 8-byte maps (CA-018 Select Contents).
     ///
-    /// Spec: ca-018/select#1
+    /// Spec: ca-018/open#2
     #[test]
     fn open_and_select_carries_instrument_maps() {
         let map = InstrumentMap {
@@ -799,5 +799,158 @@ mod file_reference {
                 message: Universal::FileReference(message)
             })
         );
+    }
+}
+
+/// A list the specification leaves unbounded is bounded by what the longest payload holds: the
+/// message with every slot filled is written and read back, and a pair past it is refused.
+mod longest_payload {
+    use super::*;
+    use tutti_midi_sysex::controller_destination::MAX_DESTINATIONS;
+    use tutti_midi_sysex::file_reference::{MAX_INSTRUMENT_MAPS, MAX_URL_BYTES};
+    use tutti_midi_sysex::global_parameter::{GlobalParameterError, MAX_SLOT_PATH};
+    use tutti_midi_sysex::key_based::MAX_KEY_CONTROLS;
+    use tutti_midi_sysex::mobile_phone::{MAX_FOLLOW_RANGES, MAX_PHONE_DATA, PhoneBytes};
+    use tutti_midi_sysex::{UNIVERSAL_MAX_PAYLOAD, UniversalRead};
+
+    #[track_caller]
+    fn round_trips(message: Universal) {
+        let bytes = written(all_call(), message);
+        assert!(bytes.len() <= UNIVERSAL_MAX_PAYLOAD + 2);
+        assert_eq!(
+            parse(&bytes),
+            UniversalRead::Universal(Addressed {
+                destination: all_call(),
+                message
+            })
+        );
+    }
+
+    /// Spec: ca-023/1#4
+    #[test]
+    fn key_based_pairs_fill_the_payload() {
+        let control = KeyControl {
+            controller: KeyController::VOLUME,
+            value: u7(0x40),
+        };
+        let mut message = KeyBasedControl::new(channel(0), note(0));
+        for _ in 0..MAX_KEY_CONTROLS {
+            message = message.with_control(control).unwrap();
+        }
+        round_trips(Universal::KeyBasedControl(message));
+        assert!(message.with_control(control).is_none());
+    }
+
+    /// Spec: ca-022/3#3
+    #[test]
+    fn controller_destination_pairs_fill_the_payload() {
+        let destination = Destination {
+            parameter: Field::Value(ControlledParameter::Pitch),
+            range: u7(0x40),
+        };
+        let mut message = ControllerDestination::new(
+            ControlSource::ControlChange(DestinationController::new(0x10).unwrap()),
+            channel(0),
+        );
+        for _ in 0..MAX_DESTINATIONS {
+            message = message.with_destination(destination).unwrap();
+        }
+        round_trips(Universal::ControllerDestination(message));
+        assert!(message.with_destination(destination).is_none());
+    }
+
+    /// `sw` is a seven-bit count, so a path has up to 127 entries; the pairs after it fill what
+    /// the payload has left.
+    ///
+    /// Spec: ca-024/1#3
+    #[test]
+    fn a_global_parameter_path_and_pairs_fill_the_payload() {
+        let mut path = SlotPath::top();
+        for _ in 0..MAX_SLOT_PATH {
+            path = path.then(SlotNumber(u14(1))).unwrap();
+        }
+        assert!(path.then(SlotNumber(u14(1))).is_none());
+        let pair = GlobalParameter {
+            id: U28::new(1).unwrap(),
+            value: U28::new(2).unwrap(),
+        };
+        let mut message = GlobalParameterControl::new(
+            path,
+            ParameterWidth::new(1).unwrap(),
+            ValueWidth::new(1).unwrap(),
+        );
+        // 7F, the device ID, 5 header bytes and 2 per path entry leave 256 bytes of 2-byte pairs.
+        for _ in 0..(UNIVERSAL_MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
+            message = message.with_parameter(pair).unwrap();
+        }
+        round_trips(Universal::GlobalParameter(message));
+        assert_eq!(
+            message.with_parameter(pair),
+            Err(GlobalParameterError::Full)
+        );
+    }
+
+    /// Spec: rp-046/3.4#2
+    #[test]
+    fn mobile_phone_lists_fill_the_payload() {
+        let range = FollowRange {
+            channel: channel(1),
+            low_note: note(0),
+            high_note: note(127),
+        };
+        let ranges = FollowRanges::new(&[range; MAX_FOLLOW_RANGES]).unwrap();
+        assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
+        round_trips(Universal::MobilePhone(MobilePhoneControl {
+            class: PhoneClass::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                class: u7(3),
+            },
+            index: ALL_INSTANCES,
+            command: PhoneCommand::FollowChannels(ranges),
+        }));
+        let data = PhoneBytes::new(&[u7(5); MAX_PHONE_DATA]).unwrap();
+        assert!(PhoneBytes::new(&[u7(5); MAX_PHONE_DATA + 1]).is_none());
+        round_trips(Universal::MobilePhone(MobilePhoneControl {
+            class: PhoneClass::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                class: u7(3),
+            },
+            index: ALL_INSTANCES,
+            command: PhoneCommand::Manufacturer {
+                manufacturer: tutti_ump::ManufacturerId::try_from([u7(0), u7(1), u7(2)]).unwrap(),
+                data,
+            },
+        }));
+    }
+
+    /// An Open File and Select Contents message with the longest URL and every map.
+    ///
+    /// Spec: ca-018/open#2
+    #[test]
+    fn a_selection_with_the_longest_url_fills_the_payload() {
+        let map = InstrumentMap {
+            destination_bank: u14(1),
+            destination_program: u7(2),
+            source_bank: u14(3),
+            source_program: u7(4),
+            flags: MapFlags::default(),
+            volume: u7(0x7F),
+        };
+        let mut selection = InstrumentSelection::from_file();
+        for _ in 0..MAX_INSTRUMENT_MAPS {
+            selection = selection.with_map(map).unwrap();
+        }
+        assert!(selection.with_map(map).is_none());
+        round_trips(Universal::FileReference(FileReference::OpenAndSelect {
+            context: u14(1),
+            file: OpenFile {
+                file_type: ReferenceType {
+                    format: ReferenceFormat::Dls,
+                    lowercase: false,
+                },
+                url: ReferenceUrl::new(&"a".repeat(MAX_URL_BYTES)).unwrap(),
+            },
+            selection: Selection::Instruments(selection),
+        }));
     }
 }
