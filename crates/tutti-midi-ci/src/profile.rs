@@ -140,7 +140,8 @@ impl ManufacturerProfile {
     /// read back.
     #[must_use]
     pub fn new(manufacturer: ManufacturerId, info: [U7; 2]) -> Option<Self> {
-        (manufacturer.get() != u16::from(STANDARD_BYTE)).then_some(Self { manufacturer, info })
+        (manufacturer != ManufacturerId::UNIVERSAL_NON_REAL_TIME)
+            .then_some(Self { manufacturer, info })
     }
 
     /// The manufacturer's System Exclusive id.

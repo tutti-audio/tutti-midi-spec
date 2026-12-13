@@ -63,7 +63,7 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
     assert_eq!(
         one.message,
         Universal::IdentityReply(DeviceIdentity {
-            manufacturer: ManufacturerId::new(0x41).unwrap(),
+            manufacturer: ManufacturerId::of([0x41, 0, 0]),
             family: u7s([1, 2]),
             model: u7s([3, 4]),
             revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
@@ -76,7 +76,7 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
     let Universal::IdentityReply(id) = three.message else {
         panic!()
     };
-    assert_eq!(id.manufacturer, ManufacturerId::new(0xA109).unwrap());
+    assert_eq!(id.manufacturer, ManufacturerId::of([0, 0x21, 0x09]));
     assert_eq!(id.revision.get(), u7s([5, 6, 7, 8]));
 }
 
@@ -2606,8 +2606,8 @@ mod write {
     #[test]
     fn identity_replies_read_back_with_one_and_three_byte_manufacturers() {
         for manufacturer in [
-            ManufacturerId::new(0x41).unwrap(),
-            ManufacturerId::new(0x8021).unwrap(),
+            ManufacturerId::of([0x41, 0, 0]),
+            ManufacturerId::of([0, 0x00, 0x21]),
         ] {
             reads_back(
                 Recipient::Device(SysexDeviceId::new(9).unwrap()),

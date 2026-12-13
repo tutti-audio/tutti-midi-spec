@@ -9,15 +9,14 @@ use tutti_units::Losses;
 
 use tutti_ump::Step;
 use tutti_ump::mds::{
-    Assembler, ChunkSize, ChunkUmps, Header, Identity, MixedDataSet, Packet, Payload,
+    Assembler, ChunkSize, ChunkUmps, Header, Identity, MfrId, MixedDataSet, Packet, Payload,
 };
 
-use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::{Message, MidiGroup, U4, Ump};
 
 const G0: MidiGroup = MidiGroup::new(0).unwrap();
 const ID: Identity = Identity {
-    manufacturer: ManufacturerId::NON_COMMERCIAL,
+    manufacturer: MfrId::new(0x007D).unwrap(),
     device: 0xFFFF,
     sub_id_1: 0x0102,
     sub_id_2: 0x0304,
@@ -518,9 +517,9 @@ fn the_last_payload_ump_is_padded_with_zero() {
 #[test]
 fn the_header_carries_device_and_sub_ids_as_written() {
     let manufacturers = [
-        ManufacturerId::NON_COMMERCIAL,
-        ManufacturerId::new(0x007E).unwrap(),
-        ManufacturerId::new(0x007F).unwrap(),
+        MfrId::new(0x007D).unwrap(),
+        MfrId::new(0x007E).unwrap(),
+        MfrId::new(0x007F).unwrap(),
     ];
     for (manufacturer, (device, sub_id_1, sub_id_2)) in manufacturers.into_iter().zip([
         (0xFFFF, 0, 0xFFFF),

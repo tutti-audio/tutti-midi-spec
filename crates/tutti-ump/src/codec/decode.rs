@@ -23,7 +23,7 @@ use crate::flex::{
 };
 use crate::function_block;
 use crate::function_block::{Midi1Bandwidth, UiHint};
-use crate::mds::{ChunkSize, Header, Identity, Packet, Payload};
+use crate::mds::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use crate::midi2;
 use crate::stream;
 use crate::sysex7;
@@ -278,7 +278,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             chunks: NonZeroU16::new((w[1] >> 16) as u16),
             chunk: NonZeroU16::new(w[1] as u16),
             identity: Identity {
-                manufacturer: ManufacturerId::new((w[2] >> 16) as u16)?,
+                manufacturer: MfrId::new((w[2] >> 16) as u16)?,
                 device: w[2] as u16,
                 sub_id_1: (w[3] >> 16) as u16,
                 sub_id_2: w[3] as u16,

@@ -31,7 +31,7 @@ pub fn is_property_exchange(payload: sysex7::Payload<'_>) -> bool {
 
 /// The one-byte System Exclusive id a message's first byte is.
 pub(crate) fn class_of(byte: u8) -> Option<ManufacturerId> {
-    ManufacturerId::new(u16::from(byte))
+    U7::new(byte).and_then(ManufacturerId::one_byte)
 }
 
 /// Whether `class` is the Universal Non-Real Time id (M1 p.34), the first byte of every MIDI-CI

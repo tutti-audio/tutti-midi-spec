@@ -56,7 +56,7 @@ fn every_universal_message_is_written_and_read_back() {
     let samples = [
         Universal::IdentityRequest,
         Universal::IdentityReply(DeviceIdentity {
-            manufacturer: ManufacturerId::new(0x41).unwrap(),
+            manufacturer: ManufacturerId::of([0x41, 0, 0]),
             family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
             model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
             revision: SoftwareRevision::from([

@@ -4,8 +4,8 @@ use core::num::NonZeroU16;
 
 use tutti_units::Unit;
 
+use super::MfrId;
 use crate::U4;
-use tutti_midi1::sysex::ManufacturerId;
 
 /// The bytes of a Mixed Data Set UMP: a chunk's header is one UMP.
 const UMP_BYTES: u16 = 16;
@@ -88,7 +88,7 @@ impl ChunkSize {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Identity {
     /// The 16-bit manufacturer id (section 7.10).
-    pub manufacturer: ManufacturerId,
+    pub manufacturer: MfrId,
     /// The device id; `0xFFFF` calls every device.
     pub device: u16,
     /// Sub id 1.

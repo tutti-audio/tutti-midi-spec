@@ -17,7 +17,7 @@ fn is_malformed(body: &[u8], is_reply: bool) -> bool {
 fn sample_body() -> DeviceBody {
     DeviceBody {
         identity: DeviceIdentity {
-            manufacturer: ManufacturerId::new(0xA109).unwrap(),
+            manufacturer: ManufacturerId::of([0, 0x21, 0x09]),
             family: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
             model: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
             revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),

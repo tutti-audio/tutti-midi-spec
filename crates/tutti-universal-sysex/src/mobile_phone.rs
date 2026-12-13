@@ -190,7 +190,7 @@ fn manufacturer(c: &mut Cursor<'_>) -> Option<ManufacturerId> {
     if first.get() == 0 {
         ManufacturerId::try_from([first, c.u7()?, c.u7()?]).ok()
     } else {
-        ManufacturerId::new(u16::from(first.get()))
+        ManufacturerId::one_byte(first)
     }
 }
 

@@ -76,7 +76,7 @@ fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
     alt((
         preceded(literal(0x00_u8), (u7, u7))
             .verify_map(|(a, b)| ManufacturerId::try_from([U7::new(0).unwrap(), a, b]).ok()),
-        u7.verify_map(|m| ManufacturerId::new(u16::from(m.get()))),
+        u7.verify_map(ManufacturerId::one_byte),
     ))
     .parse_next(input)
 }

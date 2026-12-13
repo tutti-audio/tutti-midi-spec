@@ -58,13 +58,13 @@ impl<'a> MixedDataSet<'a> {
 /// ```
 /// use tutti_ump::{MidiGroup, U4};
 /// use tutti_midi1::sysex::ManufacturerId;
-/// use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
+/// use tutti_ump::mds::{ChunkUmps, Identity, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(3).unwrap(),
 ///     identity: Identity {
-///         manufacturer: ManufacturerId::NON_COMMERCIAL,
+///         manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///         device: 0xFFFF,
 ///         sub_id_1: 0,
 ///         sub_id_2: 0,
@@ -211,13 +211,13 @@ struct Skip {
 /// ```
 /// use tutti_ump::{MidiGroup, Step, U4};
 /// use tutti_midi1::sysex::ManufacturerId;
-/// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MixedDataSet};
+/// use tutti_ump::mds::{ChunkUmps, Identity, Assembler, MfrId, MixedDataSet};
 ///
 /// let set = MixedDataSet {
 ///     group: MidiGroup::new(0).unwrap(),
 ///     mds_id: U4::new(1).unwrap(),
 ///     identity: Identity {
-///         manufacturer: ManufacturerId::NON_COMMERCIAL,
+///         manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
 ///         device: 0xFFFF,
 ///         sub_id_1: 1,
 ///         sub_id_2: 2,

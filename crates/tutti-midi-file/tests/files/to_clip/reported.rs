@@ -35,7 +35,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         (
             11,
             meta(Meta::SequencerSpecific {
-                manufacturer: ManufacturerId::new(0x7D).unwrap(),
+                manufacturer: ManufacturerId::of([0x7D, 0, 0]),
                 data: vec![1, 2].into(),
             }),
         ),

@@ -87,7 +87,7 @@ pub enum Timing {
 /// The timing of the Universal id `byte` (M1 p.34): `7E` is Non-Real Time and `7F` Real Time;
 /// any other first byte is no Universal message.
 fn timing_of(byte: u8) -> Option<Timing> {
-    match ManufacturerId::new(u16::from(byte)) {
+    match U7::new(byte).and_then(ManufacturerId::one_byte) {
         Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME) => Some(Timing::NonRealTime),
         Some(ManufacturerId::UNIVERSAL_REAL_TIME) => Some(Timing::RealTime),
         _ => None,

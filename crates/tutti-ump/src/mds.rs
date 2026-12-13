@@ -3,7 +3,9 @@
 //! packets and [`Assembler`] to read one back.
 
 mod chunk;
+mod mfr_id;
 mod mixed_data;
 
 pub use chunk::{ChunkSize, ChunkUmps, Header, Identity, Packet, Payload};
+pub use mfr_id::MfrId;
 pub use mixed_data::{Assembler, MixedDataSet, Packets};

@@ -4,7 +4,6 @@
 //! raw back, `masked` keeps the low bits of a bit-width field, and serde (feature
 //! `serde`) refuses what `new` refuses.
 
-use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
     channel_mode::BendCents, channel_voice::ControllerNumber, channel_voice::NoteNumber,
@@ -13,6 +12,7 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::flex::{ChordType, SharpsFlats};
 use tutti_ump::function_block;
 use tutti_ump::function_block::GroupSpan;
+use tutti_ump::mds::MfrId;
 use tutti_ump::mds::{ChunkSize, ChunkUmps};
 use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote};
 use tutti_ump::{CiVersion, MidiGroup, U4, U28};
@@ -132,8 +132,8 @@ fn each_bounded_field_holds_its_stated_range() {
     // M2-104 section 7.10: `0x0001..=0x007F`, or the top bit set over two
     // 7-bit bytes; neither zero id.
     check_range_contract(&RangeContract {
-        new: ManufacturerId::new,
-        get: ManufacturerId::get,
+        new: MfrId::new,
+        get: MfrId::get,
         valid: &[0x0001, 0x007F, 0x8001, 0x8100, 0xA109, 0xFF7F],
         invalid: &[
             0x0000, 0x0080, 0x0100, 0x7F00, 0x7FFF, 0x8000, 0x8080, 0x80FF, 0xFFFF,
@@ -167,11 +167,9 @@ fn serde_refuses_what_new_refuses() {
     assert!(serde_json::from_str::<U4>("16").is_err());
     assert!(serde_json::from_str::<ChunkSize>("33").is_err());
     assert_eq!(serde_json::from_str::<ChunkSize>("34").unwrap().get(), 34);
-    assert!(serde_json::from_str::<ManufacturerId>("128").is_err());
+    assert!(serde_json::from_str::<MfrId>("128").is_err());
     assert_eq!(
-        serde_json::from_str::<ManufacturerId>("41225")
-            .unwrap()
-            .get(),
+        serde_json::from_str::<MfrId>("41225").unwrap().get(),
         0xA109
     );
 }

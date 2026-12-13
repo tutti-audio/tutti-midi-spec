@@ -2,7 +2,7 @@
 //! nothing once built.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_ump::mds::{Assembler, ChunkUmps, Identity, MixedDataSet};
+use tutti_ump::mds::{Assembler, ChunkUmps, Identity, MfrId, MixedDataSet};
 use tutti_ump::sysex8;
 
 use tutti_midi1::sysex::ManufacturerId;
@@ -33,7 +33,7 @@ fn mixed_data_split_and_assemble_allocate_nothing() {
             group: MidiGroup::new(0).unwrap(),
             mds_id: U4::new(1).unwrap(),
             identity: Identity {
-                manufacturer: ManufacturerId::NON_COMMERCIAL,
+                manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
                 device: 0,
                 sub_id_1: 0,
                 sub_id_2: 0,

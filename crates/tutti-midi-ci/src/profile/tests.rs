@@ -59,13 +59,13 @@ fn a_manufacturer_profile_id_is_its_sysex_id_then_two_info_bytes() {
     let ProfileId::Manufacturer(p) = vendor() else {
         panic!("a manufacturer's")
     };
-    assert_eq!(p.manufacturer(), ManufacturerId::new(0xA109).unwrap());
+    assert_eq!(p.manufacturer(), ManufacturerId::of([0, 0x21, 0x09]));
     assert_eq!(p.info(), [U7::new(5).unwrap(), U7::new(6).unwrap()]);
     assert_eq!(vendor().to_bytes(), [0x00, 0x21, 0x09, 0x05, 0x06]);
     let ProfileId::Manufacturer(p) = one_byte_vendor() else {
         panic!("a manufacturer's")
     };
-    assert_eq!(p.manufacturer(), ManufacturerId::new(0x41).unwrap());
+    assert_eq!(p.manufacturer(), ManufacturerId::of([0x41, 0, 0]));
     assert_eq!(one_byte_vendor().to_bytes(), [0x41, 0, 0, 0x07, 0x08]);
 }
 
@@ -83,7 +83,7 @@ fn a_profile_id_that_is_not_one_is_refused() {
     // A manufacturer with the id `7E` would read back as a Standard Profile.
     assert_eq!(
         ManufacturerProfile::new(
-            ManufacturerId::new(u16::from(super::STANDARD_BYTE)).unwrap(),
+            ManufacturerId::UNIVERSAL_NON_REAL_TIME,
             [U7::new(0).unwrap(); 2]
         ),
         None

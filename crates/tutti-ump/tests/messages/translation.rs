@@ -6,7 +6,7 @@
 use tutti_ump::byte_stream::{ExtremeValues, IgnoredInMidi2Error, NoMidi1FormError};
 use tutti_ump::flex;
 use tutti_ump::flex::Data;
-use tutti_ump::mds::{ChunkUmps, Identity, MixedDataSet};
+use tutti_ump::mds::{ChunkUmps, Identity, MfrId, MixedDataSet};
 use tutti_ump::midi2;
 use tutti_ump::midi2::OtherAttribute;
 use tutti_ump::stream::Stream;
@@ -374,7 +374,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
         group: g,
         mds_id: U4::new(1).unwrap(),
         identity: Identity {
-            manufacturer: ManufacturerId::NON_COMMERCIAL,
+            manufacturer: MfrId::from(ManufacturerId::NON_COMMERCIAL),
             device: 0xFFFF,
             sub_id_1: 1,
             sub_id_2: 2,

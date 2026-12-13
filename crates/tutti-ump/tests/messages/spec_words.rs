@@ -6,6 +6,7 @@
 
 use core::num::NonZeroU8;
 use core::num::NonZeroU16;
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 use tutti_ump::flex;
 use tutti_ump::flex::{
@@ -14,7 +15,7 @@ use tutti_ump::flex::{
 };
 use tutti_ump::function_block;
 use tutti_ump::function_block::{GroupSpan, Midi1Bandwidth, UiHint};
-use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
+use tutti_ump::mds::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use tutti_ump::midi2;
 use tutti_ump::stream;
 use tutti_ump::sysex7;
@@ -24,7 +25,6 @@ use tutti_ump::{
     stream::FunctionBlockInfo, stream::Stream, stream::UmpVersion,
 };
 
-use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::system::System;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
@@ -293,7 +293,7 @@ fn mixed_data_set() {
                 chunks: NonZeroU16::new(2),
                 chunk: NonZeroU16::new(1),
                 identity: Identity {
-                    manufacturer: ManufacturerId::new(0x8213).unwrap(),
+                    manufacturer: MfrId::new(0x8213).unwrap(),
                     device: 0xFFFF,
                     sub_id_1: 0x0102,
                     sub_id_2: 0x0304,
@@ -844,7 +844,8 @@ fn stream_endpoint_info() {
 #[test]
 fn a_revision_is_its_four_bytes_in_the_fourth_word() {
     let identity = |bytes: [u8; 4]| DeviceIdentity {
-        manufacturer: ManufacturerId::new(0xA06B).unwrap(),
+        manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
+            .unwrap(),
         family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
         model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
         revision: SoftwareRevision::from(bytes.map(|byte| U7::new(byte).unwrap())),
@@ -873,7 +874,8 @@ fn stream_identity_and_names() {
     pin(
         [0xF002_0000, 0x0000_206B, 0x0102_0304, 0x0506_0708],
         Message::Stream(Stream::DeviceIdentity(DeviceIdentity {
-            manufacturer: ManufacturerId::new(0xA06B).unwrap(),
+            manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
+                .unwrap(),
             family: [U7::new(1).unwrap(), U7::new(2).unwrap()],
             model: [U7::new(3).unwrap(), U7::new(4).unwrap()],
             revision: SoftwareRevision::from(b([5, 6, 7, 8])),

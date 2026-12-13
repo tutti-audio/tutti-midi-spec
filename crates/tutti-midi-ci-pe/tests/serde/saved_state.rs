@@ -8,7 +8,7 @@ use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 fn device() -> DeviceIdentity {
     DeviceIdentity {
-        manufacturer: ManufacturerId::new(0x0042).unwrap(),
+        manufacturer: ManufacturerId::of([0x42, 0, 0]),
         family: [1, 0].map(|raw| U7::new(raw).unwrap()),
         model: [7, 0].map(|raw| U7::new(raw).unwrap()),
         revision: SoftwareRevision::from([1, 2, 3, 4].map(|raw| U7::new(raw).unwrap())),
@@ -48,7 +48,7 @@ fn the_document_names_each_part() {
         .stamped(UnixSeconds::new(5).unwrap());
     assert_eq!(
         serde_json::to_string(&saved(state)).unwrap(),
-        r#"{"device":{"manufacturer":66,"family":[1,0],"model":[7,0],"revision":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
+        r#"{"device":{"manufacturer":[66,0,0],"family":[1,0],"model":[7,0],"revision":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
     );
 }
 

@@ -8,10 +8,9 @@ use tutti_ump::sysex7;
 use tutti_ump::utility;
 
 use tutti_ump::flex::Data;
-use tutti_ump::mds::{ChunkSize, Header, Identity, Packet, Payload};
+use tutti_ump::mds::{ChunkSize, Header, Identity, MfrId, Packet, Payload};
 use tutti_ump::stream::Stream;
 
-use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::{Form, Message, MidiGroup, U4, Ump, message_len, messages};
 
 const G: MidiGroup = MidiGroup::MIN;
@@ -233,7 +232,7 @@ fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
             chunks: NonZeroU16::new(1),
             chunk: NonZeroU16::new(1),
             identity: Identity {
-                manufacturer: ManufacturerId::new(0x41).unwrap(),
+                manufacturer: MfrId::new(0x41).unwrap(),
                 device: 0,
                 sub_id_1: 0,
                 sub_id_2: 0,
