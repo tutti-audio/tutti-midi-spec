@@ -2,6 +2,7 @@
 //! [`Message`] that holds them.
 
 use crate::{DataControl, Muid, ProcessFeatures, ReportScope, header::Header};
+use tutti_ump::function_block::CiVersion;
 
 /// Inquiry: Process Inquiry Capabilities (§9.2): asks which Process Inquiry
 /// features a device supports. To one device, on the Function Block: its Device
@@ -29,8 +30,10 @@ pub struct CapabilitiesReply {
 /// its parameters as MIDI messages. Its Device ID is the scope's address.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportInquiry {
-    /// Addressing preamble: its Device ID is `scope`'s address.
-    pub header: Header,
+    /// CI message version of the preamble.
+    pub ci_version: CiVersion,
+    /// MUID of the sender.
+    pub source: Muid,
     /// The device asked.
     pub destination: Muid,
     /// How much to report.
@@ -44,8 +47,10 @@ pub struct MessageReportInquiry {
 /// address, which is the Inquiry's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MessageReportReply {
-    /// Addressing preamble: its Device ID is `scope`'s address.
-    pub header: Header,
+    /// CI message version of the preamble.
+    pub ci_version: CiVersion,
+    /// MUID of the sender.
+    pub source: Muid,
     /// The device that asked.
     pub destination: Muid,
     /// What the Responder will report.
@@ -60,6 +65,30 @@ pub struct MessageReportEnd {
     pub header: Header,
     /// The device that asked.
     pub destination: Muid,
+}
+
+impl MessageReportInquiry {
+    /// The preamble: its Device ID is the `scope`'s address, the one home of that fact.
+    #[must_use]
+    pub const fn header(&self) -> Header {
+        Header {
+            device_id: self.scope.address(),
+            ci_version: self.ci_version,
+            source: self.source,
+        }
+    }
+}
+
+impl MessageReportReply {
+    /// The preamble: its Device ID is the `scope`'s address, the one home of that fact.
+    #[must_use]
+    pub const fn header(&self) -> Header {
+        Header {
+            device_id: self.scope.address(),
+            ci_version: self.ci_version,
+            source: self.source,
+        }
+    }
 }
 
 /// A message of this category: one variant for each row of its table.

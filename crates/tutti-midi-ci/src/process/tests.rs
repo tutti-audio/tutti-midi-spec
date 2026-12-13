@@ -198,10 +198,8 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
 fn inquiry(control: DataControl, scope: ReportScope) -> message::Message {
     message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
         process_inquiry::MessageReportInquiry {
-            header: Header {
-                device_id: scope.address(),
-                ..Header::new(Muid::new(SRC).unwrap())
-            },
+            ci_version: CI_VERSION,
+            source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
             control,
             scope,
@@ -308,10 +306,8 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
     };
     let message = message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
         process_inquiry::MessageReportReply {
-            header: Header {
-                device_id: scope.address(),
-                ..Header::new(Muid::new(SRC).unwrap())
-            },
+            ci_version: CI_VERSION,
+            source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
             scope,
         },

@@ -15,7 +15,8 @@ fn report_inquiry(scope: ReportScope, control: DataControl, destination: u32) ->
     on(scope.address(), PEER, destination, |header, destination| {
         message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
             process_inquiry::MessageReportInquiry {
-                header,
+                ci_version: header.ci_version,
+                source: header.source,
                 destination,
                 control,
                 scope,

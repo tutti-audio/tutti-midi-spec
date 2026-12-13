@@ -535,13 +535,13 @@ impl<R: FnMut() -> u32> Device<R> {
             }
             message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                 process_inquiry::MessageReportInquiry {
-                    header,
+                    source,
                     destination,
                     control,
                     scope,
+                    ..
                 },
             )) => {
-                let source = &header.source;
                 if *destination == self.muid {
                     out.extend([self.process_refusal(message).unwrap_or(Action::Event(
                         action::Event::ReportAsked {

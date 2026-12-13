@@ -46,13 +46,13 @@ impl Message {
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry { header, .. },
-            ))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply { header, .. },
-            ))
-            | Message::Management(management::Message::Discovery(management::Discovery {
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(message)) => {
+                message.header()
+            }
+            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(message)) => {
+                message.header()
+            }
+            Message::Management(management::Message::Discovery(management::Discovery {
                 header,
                 ..
             }))
@@ -570,7 +570,8 @@ impl Message {
                 read::report_inquiry_body(header.device_id, body).map(|(control, scope)| {
                     Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
                         process_inquiry::MessageReportInquiry {
-                            header,
+                            ci_version: header.ci_version,
+                            source: header.source,
                             destination,
                             control,
                             scope,
@@ -582,7 +583,8 @@ impl Message {
                 read::report_reply_body(header.device_id, body).map(|scope| {
                     Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
                         process_inquiry::MessageReportReply {
-                            header,
+                            ci_version: header.ci_version,
+                            source: header.source,
                             destination,
                             scope,
                         },
