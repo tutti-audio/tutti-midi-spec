@@ -5,7 +5,8 @@ use std::convert::Infallible;
 
 use tutti_midi_derive::CheckedText;
 
-use tutti_ump::{BoundedText, BoundedTextError};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::unicode::BoundedTextError;
 
 use super::write::escaped_len;
 

@@ -6,7 +6,8 @@ use crate::assembler::{LaneCountError, LanePool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::sysex7::Form;
-use crate::{BoundedText, Message, MidiGroup, Ump};
+use crate::unicode::BoundedText;
+use crate::{Message, MidiGroup, Ump};
 use tutti_units::Losses;
 
 /// A message in `lane`, `len` bytes so far, of the text `of`.
@@ -83,7 +84,8 @@ pub struct Text<'a> {
 ///
 /// ```
 /// use tutti_ump::flex::{MetadataText, TextAssembler};
-/// use tutti_ump::{BoundedText, MidiGroup};
+/// use tutti_ump::{MidiGroup};
+/// use tutti_ump::unicode::BoundedText;
 /// use tutti_ump::assembler::Step;
 ///
 /// let mut assembler = TextAssembler::<_, 64>::new([0u8; 64], 1).unwrap();

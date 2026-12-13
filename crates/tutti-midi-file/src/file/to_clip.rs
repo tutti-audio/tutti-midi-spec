@@ -19,8 +19,9 @@ use tutti_ump::flex::{
 use tutti_ump::flex::{MetadataText, SyllableError};
 
 use tutti_ump::reserved::Field;
+use tutti_ump::unicode::BoundedText;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_ump::{BoundedText, Message, MidiGroup, Ump};
+use tutti_ump::{Message, MidiGroup, Ump};
 
 use unicode_normalization::UnicodeNormalization;
 

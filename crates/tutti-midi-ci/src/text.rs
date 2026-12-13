@@ -5,7 +5,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::escape::{hex4, is_plain, push_utf16_escapes, simple_escape};
-use tutti_ump::BoundedTextError;
+use tutti_ump::unicode::BoundedTextError;
 
 /// The human-readable text of an ACK or NAK, held as the text it says and
 /// written as the pure ASCII the wire carries.

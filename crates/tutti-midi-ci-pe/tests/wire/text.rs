@@ -2,7 +2,7 @@
 
 use tutti_midi_ci::PeTextError;
 use tutti_midi_ci_pe::{ModeId, PeText, RoleName, StateId};
-use tutti_ump::BoundedTextError;
+use tutti_ump::unicode::BoundedTextError;
 
 /// M2-106 §2.2 and M2-103 Table 64: the limit counts characters, so a
 /// multibyte character is one and the bytes held can pass the count.

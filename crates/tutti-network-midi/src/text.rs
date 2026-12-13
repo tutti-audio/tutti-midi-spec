@@ -1,6 +1,6 @@
 //! The UTF-8 strings a command carries outside the endpoint names:
 //! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message, an [`AdvisoryText`])
-//! and [`Username`]. Each holds a [`tutti_ump::BoundedText`], whose bounds are in
+//! and [`Username`]. Each holds a [`tutti_ump::unicode::BoundedText`], whose bounds are in
 //! bytes.
 
 use std::num::NonZeroUsize;
@@ -8,7 +8,8 @@ use std::num::NonZeroUsize;
 use core::fmt;
 use core::str::FromStr;
 
-use tutti_ump::{BoundedText, BoundedTextError};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::unicode::BoundedTextError;
 
 /// A Bye message: up to 1020 bytes, the most a Bye's payload of 255 words
 /// holds (M2-124 Table 26). A string ends at the first NUL or at the end of

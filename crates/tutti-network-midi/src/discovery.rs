@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use tutti_ump::stream::{InstanceIdError, NameError};
-use tutti_ump::{BoundedText, BoundedTextError};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::unicode::BoundedTextError;
 
 use crate::{EndpointIdentity, IdentityError};
 

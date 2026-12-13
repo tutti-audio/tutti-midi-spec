@@ -27,7 +27,9 @@ pub use types::{
     WholeNoteDenominatorError,
 };
 
-use crate::{BoundedText, BoundedTextError, Message, MidiGroup, Ump};
+use crate::unicode::BoundedText;
+use crate::unicode::BoundedTextError;
+use crate::{Message, MidiGroup, Ump};
 use thiserror::Error;
 
 use crate::stream;
@@ -501,7 +503,8 @@ impl MetadataText {
     /// not read for them.
     ///
     /// ```
-    /// use tutti_ump::{BoundedText, Message, MidiGroup};
+    /// use tutti_ump::{Message, MidiGroup};
+    /// use tutti_ump::unicode::BoundedText;
     /// use tutti_ump::sysex7::Form;
     /// use tutti_ump::flex::{self, Data, MetadataText};
     ///

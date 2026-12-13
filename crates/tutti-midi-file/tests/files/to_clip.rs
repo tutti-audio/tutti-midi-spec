@@ -29,8 +29,9 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::reserved::Field;
 use tutti_ump::stream::Stream;
 use tutti_ump::sysex7::Form;
+use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::utility::{DeltaClockstamp, Utility};
-use tutti_ump::{BoundedTextError, Message, MidiGroup, Ump, packets};
+use tutti_ump::{Message, MidiGroup, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
 mod grid;

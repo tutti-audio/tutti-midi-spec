@@ -175,7 +175,7 @@ fn the_header_keeps_its_duration() {
 }
 
 fn text_packets(kind: flex::Status, text: &str) -> Vec<(Tick, Ump)> {
-    use tutti_ump::BoundedText;
+    use tutti_ump::unicode::BoundedText;
 
     use tutti_ump::flex::{
         Lyric, MetadataText, PerformanceText, Syllable, SyllableBody, SyllableEnd,

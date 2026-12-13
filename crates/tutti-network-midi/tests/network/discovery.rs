@@ -6,7 +6,7 @@ use tutti_network_midi::{
 };
 
 use std::time::Duration;
-use tutti_ump::BoundedTextError;
+use tutti_ump::unicode::BoundedTextError;
 
 use crate::sim::identity;
 

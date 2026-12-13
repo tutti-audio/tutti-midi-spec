@@ -6,7 +6,8 @@ use alloc::string::String;
 use core::fmt;
 use core::str::FromStr;
 
-use crate::{BoundedText, BoundedTextError};
+use crate::unicode::BoundedText;
+use crate::unicode::BoundedTextError;
 use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// Why a text is not a [`ProductInstanceId`].

@@ -1,4 +1,4 @@
-//! [`BoundedText`]: a UTF-8 string of a bounded byte length, held inline.
+//! Unicode in Message Fields (M2-104 section 1.8): [`BoundedText`], a UTF-8 string of a bounded byte length held inline.
 
 use core::fmt;
 use core::hash::{Hash, Hasher};
@@ -40,7 +40,8 @@ pub enum BoundedTextError {
 /// `MAX` fails to compile.
 ///
 /// ```
-/// use tutti_ump::{BoundedText, BoundedTextError};
+/// use tutti_ump::unicode::BoundedText;
+/// use tutti_ump::unicode::BoundedTextError;
 ///
 /// type Name = BoundedText<1, 8>;
 ///
@@ -58,11 +59,11 @@ pub enum BoundedTextError {
 /// A bound that cannot hold is a compile error:
 ///
 /// ```compile_fail
-/// let _ = tutti_ump::BoundedText::<5, 2>::new("");
+/// let _ = tutti_ump::unicode::BoundedText::<5, 2>::new("");
 /// ```
 ///
 /// ```compile_fail
-/// let _ = tutti_ump::BoundedText::<0, 70_000>::new("");
+/// let _ = tutti_ump::unicode::BoundedText::<0, 70_000>::new("");
 /// ```
 ///
 /// It is `Copy`, and equals, orders and hashes as its string. It has no `From<&str>` (a conversion

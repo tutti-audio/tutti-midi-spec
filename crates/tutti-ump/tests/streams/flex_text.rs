@@ -11,7 +11,9 @@ use tutti_ump::flex::{
     PerformanceStatus, PerformanceText, Status, Syllable, SyllableBody, SyllableEnd, TextAssembler,
 };
 use tutti_ump::sysex7::Form;
-use tutti_ump::{BoundedText, BoundedTextError, Message, MidiGroup, Ump};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::unicode::BoundedTextError;
+use tutti_ump::{Message, MidiGroup, Ump};
 
 type Text = BoundedText<0, { flex::TEXT_MAX_LEN }>;
 

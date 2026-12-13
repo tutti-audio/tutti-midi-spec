@@ -1,7 +1,7 @@
 use std::fmt;
 use tutti_midi_derive::CheckedText;
 
-use tutti_ump::BoundedText;
+use tutti_ump::unicode::BoundedText;
 use tutti_units::Unit;
 
 use crate::fields::integer;

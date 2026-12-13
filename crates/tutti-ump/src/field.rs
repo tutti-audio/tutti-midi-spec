@@ -5,10 +5,7 @@
 //! stores one. The codec builds a bit-width field from bits it has just masked,
 //! through `masked`; a bounded value out of range it reads as a `Field::Reserved`.
 
-mod bounded_text;
 pub(crate) mod scale;
-
-pub use bounded_text::{BoundedText, BoundedTextError};
 
 use tutti_midi1::Septets;
 use tutti_units::Unit;

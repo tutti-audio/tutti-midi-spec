@@ -8,7 +8,8 @@ use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError,
 
 use tutti_ump::reserved::Field;
 use tutti_ump::reserved::Reserved;
-use tutti_ump::{BoundedText, BoundedTextError};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::unicode::BoundedTextError;
 
 /// The most words an Endpoint Name takes in a command: its bytes padded to words.
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);

@@ -172,6 +172,7 @@ pub mod stream;
 pub mod sysex7;
 pub mod sysex8;
 mod ump;
+pub mod unicode;
 pub mod utility;
 
 pub use tutti_midi1 as midi1;
@@ -179,7 +180,7 @@ pub use tutti_music;
 pub use tutti_units;
 
 pub use address::{Address, MidiGroup};
-pub use field::{BoundedText, BoundedTextError, U28};
+pub use field::U28;
 pub use message::{Message, Unknown};
 pub use spans::{message_len, messages};
 pub use ump::{MessageType, Packets, Ump, WordsError, packets};

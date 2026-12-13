@@ -8,7 +8,8 @@ use tutti_ump::flex;
 use tutti_ump::flex::TextAssembler;
 use tutti_ump::stream;
 use tutti_ump::stream::{Chunk, EndpointName, Stream, text_packets};
-use tutti_ump::{BoundedText, Message, MidiGroup, Ump, packets};
+use tutti_ump::unicode::BoundedText;
+use tutti_ump::{Message, MidiGroup, Ump, packets};
 
 const TEXT: &str = "a text of more than one packet, in the Flex Data and Stream forms";
 
