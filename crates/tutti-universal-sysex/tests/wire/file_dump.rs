@@ -4,6 +4,7 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::NonRealTime;
 use tutti_universal_sysex::file_dump;
 use tutti_universal_sysex::file_dump::{FILE_NAME_MAX_BYTES, FILE_PACKET_MAX_BYTES};
 use tutti_universal_sysex::sample_dump;
@@ -38,12 +39,15 @@ fn round_trips(bytes: &[u8], destination: Recipient, expected: file_dump::Messag
         parse(bytes),
         universal::Read::Universal(Addressed {
             destination,
-            message: Universal::FileDump(expected),
+            message: Universal::NonRealTime(NonRealTime::FileDump(expected)),
         }),
         "{bytes:02X?}"
     );
     assert_eq!(
-        framed(destination, Universal::FileDump(expected)),
+        framed(
+            destination,
+            Universal::NonRealTime(NonRealTime::FileDump(expected))
+        ),
         bytes,
         "{expected:?}"
     );
@@ -309,7 +313,7 @@ fn the_longest_packet_is_137_bytes() {
     let packet = file_dump::DataPacket::new(u7(3), &data).unwrap();
     let bytes = framed(
         DEVICE,
-        Universal::FileDump(file_dump::Message::Packet(packet)),
+        Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::Packet(packet))),
     );
     assert_eq!(bytes.len(), 137);
     assert_eq!(bytes[6], 127);
@@ -318,7 +322,9 @@ fn the_longest_packet_is_137_bytes() {
         parse(&bytes),
         universal::Read::Universal(Addressed {
             destination: DEVICE,
-            message: Universal::FileDump(file_dump::Message::Packet(packet)),
+            message: Universal::NonRealTime(NonRealTime::FileDump(file_dump::Message::Packet(
+                packet
+            ))),
         })
     );
     assert_eq!(
@@ -419,10 +425,12 @@ fn a_transfer_is_answered_with_the_generic_handshake() {
             parse(&bytes),
             universal::Read::Universal(Addressed {
                 destination: DEVICE,
-                message: Universal::SampleDump(sample_dump::Message::Handshake(Handshake {
-                    kind,
-                    packet: u7(0x2A),
-                })),
+                message: Universal::NonRealTime(NonRealTime::SampleDump(
+                    sample_dump::Message::Handshake(Handshake {
+                        kind,
+                        packet: u7(0x2A),
+                    })
+                )),
             }),
             "{flag:02X}"
         );
@@ -530,7 +538,7 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let destination = Recipient::from(u7(device));
-            let bytes = framed(destination, Universal::FileDump(message));
+            let bytes = framed(destination, Universal::NonRealTime(NonRealTime::FileDump(message)));
             prop_assert!(bytes.iter().skip(1).take(bytes.len() - 2).all(|b| *b < 0x80));
             if let file_dump::Message::Packet(packet) = message {
                 let groups = packet.data().len().div_ceil(7);
@@ -539,7 +547,7 @@ mod properties {
             }
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 destination,
-                message: Universal::FileDump(message),
+                message: Universal::NonRealTime(NonRealTime::FileDump(message)),
             }));
         }
     }

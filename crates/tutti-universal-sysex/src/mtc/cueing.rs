@@ -3,8 +3,8 @@
 //! sub-ID#1 `04` ([`SetUp`], with the time of the event), and their Real Time counterparts,
 //! sub-ID#1 `05` ([`Message`], without a time: "as soon as you receive this").
 //!
-//! [`read()`](fn@crate::read) turns each into [`MtcSetUp`](crate::Universal::MtcSetUp)
-//! or [`MtcCueing`](crate::Universal::MtcCueing), and
+//! [`read()`](fn@crate::read) turns each into [`MtcSetUp`](crate::NonRealTime::MtcSetUp)
+//! or [`MtcCueing`](crate::RealTime::MtcCueing), and
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # The event

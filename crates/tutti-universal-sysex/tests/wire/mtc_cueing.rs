@@ -10,6 +10,7 @@ use tutti_universal_sysex::mtc::cueing;
 use tutti_universal_sysex::mtc::cueing::{CueInfo, MTC_MAX_INFO_NIBBLES};
 use tutti_universal_sysex::universal;
 use tutti_universal_sysex::{Addressed, Recipient, Universal, read};
+use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::U4;
 use tutti_midi1::{U7, U14};
@@ -39,14 +40,14 @@ fn universal(bytes: &[u8]) -> Universal {
 
 fn set_up(bytes: &[u8]) -> cueing::SetUp {
     match universal(bytes) {
-        Universal::MtcSetUp(set_up) => set_up,
+        Universal::NonRealTime(NonRealTime::MtcSetUp(set_up)) => set_up,
         other => panic!("{other:?}"),
     }
 }
 
 fn cueing(bytes: &[u8]) -> cueing::Message {
     match universal(bytes) {
-        Universal::MtcCueing(cueing) => cueing,
+        Universal::RealTime(RealTime::MtcCueing(cueing)) => cueing,
         other => panic!("{other:?}"),
     }
 }
@@ -151,7 +152,7 @@ fn every_set_up_type_is_read_and_written() {
         };
         assert_eq!(set_up(&bytes), expected, "{sub:02X}");
         assert_eq!(
-            framed(Universal::MtcSetUp(expected)),
+            framed(Universal::NonRealTime(NonRealTime::MtcSetUp(expected))),
             bytes.as_slice(),
             "{sub:02X}"
         );
@@ -236,7 +237,10 @@ fn the_special_set_ups_are_six_and_the_rest_reserved() {
             action: cueing::Action::Special(special),
         };
         assert_eq!(set_up(&bytes), expected);
-        assert_eq!(framed(Universal::MtcSetUp(expected)), bytes);
+        assert_eq!(
+            framed(Universal::NonRealTime(NonRealTime::MtcSetUp(expected))),
+            bytes
+        );
     }
     for reserved in [[0x06, 0x00], [0x00, 0x01], [0x7F, 0x7F]] {
         assert_eq!(
@@ -367,7 +371,11 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
         bytes.extend_from_slice(&tail);
         bytes.push(0xF7);
         assert_eq!(cueing(&bytes), expected, "{sub:02X}");
-        assert_eq!(framed(Universal::MtcCueing(expected)), bytes, "{sub:02X}");
+        assert_eq!(
+            framed(Universal::RealTime(RealTime::MtcCueing(expected))),
+            bytes,
+            "{sub:02X}"
+        );
     }
     for reserved in [0x03, 0x04, 0x09, 0x0A, 0x0D, 0x0F] {
         assert_eq!(
@@ -480,7 +488,7 @@ mod properties {
         #[test]
         fn a_written_set_up_reads_back(time in cue_time(), action in action(), device in 0u8..128) {
             let destination = Recipient::from(U7::new(device).unwrap());
-            let message = Universal::MtcSetUp(cueing::SetUp { time, action });
+            let message = Universal::NonRealTime(NonRealTime::MtcSetUp(cueing::SetUp { time, action }));
             let payload = Addressed { destination, message }.payload();
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));
@@ -494,7 +502,7 @@ mod properties {
         #[test]
         fn a_written_cueing_message_reads_back(event in event(), stop in any::<bool>(), device in 0u8..128) {
             let destination = Recipient::from(U7::new(device).unwrap());
-            let message = Universal::MtcCueing(if stop { cueing::Message::SystemStop } else { cueing::Message::Event(event) });
+            let message = Universal::RealTime(RealTime::MtcCueing(if stop { cueing::Message::SystemStop } else { cueing::Message::Event(event) }));
             let payload = Addressed { destination, message }.payload();
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));

@@ -49,12 +49,3 @@ impl From<U7> for Recipient {
         }
     }
 }
-
-/// Who a message was addressed to, as the receiver sees it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Addressee {
-    /// The all-call (`7F`).
-    AllCall,
-    /// The receiver's own id.
-    Own,
-}

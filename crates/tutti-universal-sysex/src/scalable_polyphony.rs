@@ -9,7 +9,7 @@
 //! below the one before it, and a MIP value of `0` is reserved (section 3.3); [`MipTable`]
 //! cannot hold such a message, and one read is
 //! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`ScalablePolyphony`](crate::Universal::ScalablePolyphony).
+//! turns it into [`ScalablePolyphony`](crate::RealTime::ScalablePolyphony).
 
 use crate::universal;
 use tutti_midi1::MidiChannel;

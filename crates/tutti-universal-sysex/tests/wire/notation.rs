@@ -2,6 +2,7 @@
 
 use tutti_music::TimeSignature;
 use tutti_ump::sysex7;
+use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::notation;
 use tutti_universal_sysex::notation::{
     BarNumber, CountInBar, MAX_ADDITIONAL_PAIRS, MeterPair, SongBar,
@@ -19,7 +20,7 @@ fn message(bytes: &[u8]) -> (Recipient, notation::Message) {
     match parse(bytes) {
         universal::Read::Universal(Addressed {
             destination,
-            message: Universal::Notation(message),
+            message: Universal::RealTime(RealTime::Notation(message)),
         }) => (destination, message),
         other => panic!("{other:02X?}"),
     }
@@ -28,7 +29,7 @@ fn message(bytes: &[u8]) -> (Recipient, notation::Message) {
 fn framed(destination: Recipient, message: notation::Message) -> Vec<u8> {
     let payload = Addressed {
         destination,
-        message: Universal::Notation(message),
+        message: Universal::RealTime(RealTime::Notation(message)),
     }
     .payload();
     let mut bytes = vec![0xF0];
@@ -268,7 +269,7 @@ mod properties {
             let destination = Recipient::from(u7(device));
             prop_assert_eq!(parse(&framed(destination, message)), universal::Read::Universal(Addressed {
                 destination,
-                message: Universal::Notation(message),
+                message: Universal::RealTime(RealTime::Notation(message)),
             }));
         }
     }

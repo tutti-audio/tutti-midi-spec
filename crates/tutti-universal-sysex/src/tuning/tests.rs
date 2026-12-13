@@ -77,13 +77,13 @@ fn a_raw_above_21_bits_is_refused() {
 /// Spec: ca-021#1
 #[test]
 fn octave_offsets_follow_the_stated_scales() {
-    let one = OctaveOffsets::Cents(
+    let one = Offsets::<U7>(
         [0, 0x40, 0x7F, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|byte| U7::new(byte).unwrap()),
     );
     assert_eq!(one.offset(PitchClass::C), Cents::new(-64.0));
     assert_eq!(one.offset(PitchClass::CSharp), Cents::ZERO);
     assert_eq!(one.offset(PitchClass::D), Cents::new(63.0));
-    let two = OctaveOffsets::Fine(
+    let two = Offsets::<U14>(
         [0, 0x2000, 0x3FFF, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|word| U14::new(word).unwrap()),
     );
     assert_eq!(two.offset(PitchClass::C), Cents::new(-100.0));

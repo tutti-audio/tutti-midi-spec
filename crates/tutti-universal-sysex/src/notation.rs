@@ -3,7 +3,7 @@
 //! Signature, immediate (`02`) and delayed (`42`).
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`Notation`](crate::Universal::Notation) of a [`Message`], and
+//! [`Notation`](crate::RealTime::Notation) of a [`Message`], and
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # The time signature

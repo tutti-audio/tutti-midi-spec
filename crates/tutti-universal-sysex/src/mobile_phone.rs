@@ -9,7 +9,7 @@
 //! before the device index. The index is `0` to `126` or `127` for every instance of the class
 //! (section 2.3). The command is one of [`PhoneCommand`] (section 2.4); a reserved command code
 //! keeps its data bytes as read. [`read()`](fn@crate::read) turns it into
-//! [`MobilePhone`](crate::Universal::MobilePhone).
+//! [`MobilePhone`](crate::RealTime::MobilePhone).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;

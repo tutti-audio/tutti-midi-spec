@@ -11,16 +11,16 @@
 //! # What is read
 //!
 //! - Identity Request and Identity Reply (the Device Inquiry, M1 p.40; the
-//!   reply is a [`DeviceIdentity`]).
+//!   reply is a [`DeviceIdentity`](tutti_midi1::identity::DeviceIdentity)).
 //! - General MIDI System On and Off (M1 p.52, `09 01` and `09 02`) and GM2 System On
-//!   (GM2 section 4.9.1, `09 03`): [`GeneralMidiMode`].
+//!   (GM2 section 4.9.1, `09 03`): [`gm::Mode`].
 //! - MIDI Show Control (MSC 1.1.1, Real Time `02`): every command format and command of
 //!   its index lists, the two-phase commit messages included, as [`show_control::Message`]. A two-phase
 //!   commit message whose checksum does not hold is [`Read::BadChecksum`].
 //! - File Dump (M1 pp.40 to 43, Non-Real Time `07`): the header, the data packet and the
 //!   request, as [`file_dump::Message`]. Its handshake is the Sample Dump Standard's. A data packet
 //!   whose checksum does not hold is [`Read::BadChecksum`].
-//! - The MTC User Bits (Real Time `01 02`): [`user_bits::UserBits`].
+//! - The MTC User Bits (Real Time `01 02`): [`mtc::user_bits::UserBits`].
 //! - The Sample Dump Standard (M1 pp.35 to 39, Non-Real Time `01`, `02`, `03`, `7B` to
 //!   `7F`) and the Sample Dump Extensions (`05`: the loop points of M1 p.37 and CA-019's
 //!   extended header, extended loop points and sample names), as [`sample_dump::Message`]. A data
@@ -28,17 +28,17 @@
 //! - notation::Message Information (M1 pp.54 to 56, Real Time `03`): the Bar Number and the
 //!   Time Signature, immediate and delayed, as [`notation::Message`].
 //! - MTC Cueing (the MIDI Time Code specification, MIDI Cueing): the Set-Up messages
-//!   (Non-Real Time `04`) as [`cueing::SetUp`] and the Real Time cueing messages (Real Time `05`)
-//!   as [`cueing::Message`].
+//!   (Non-Real Time `04`) as [`mtc::cueing::SetUp`] and the Real Time cueing messages (Real Time `05`)
+//!   as [`mtc::cueing::Message`].
 //! - Master Volume and Master Balance (M1 p.57, `04 01` and `04 02`).
 //! - Master Fine Tuning and Master Coarse Tuning (CA-025, `04 03` and `04 04`).
 //! - The MTC Full Message (Real Time `01 01`, M1 p.53 and T-9): a whole SMPTE
-//!   position in one message, as [`Universal::MtcFullMessage`] of an [`mtc::TimeCode`].
+//!   position in one message, as [`mtc::Message::FullMessage`] of an [`mtc::TimeCode`].
 //! - MIDI Machine Control (RP-013): Real Time `06` commands as `machine_control::Sequence<machine_control::Command>`
 //!   and `07` responses as `machine_control::Sequence<machine_control::InfoField>` ([`Read::MachineControlResponse`]),
 //!   with every command and information field of the specification typed
 //!   ([`machine_control::Command`], [`machine_control::InfoField`]).
-//! - The MIDI Tuning Standard (`08`): [`tuning::Message`], with its
+//! - The MIDI Tuning Standard (`08`): [`tuning::NonRealTime`] and [`tuning::RealTime`], with its
 //!   [frequency data](crate::tuning::Frequency). A dump whose checksum does not hold is
 //!   [`Read::BadChecksum`], not `Malformed`.
 //!
@@ -55,50 +55,33 @@
 //! (M1 p.40). Any other id is for
 //! the device that has it. A device with no id of its own to say is
 //! [`DeviceId::DEFAULT`]; an instrument takes the messages addressed to it or to
-//! all ([`Addressee`](crate::Addressee)). Master Volume and Balance keep the two apart, as M1
+//! all ([`Recipient`]). Master Volume and Balance keep the two apart, as M1
 //! p.57 requires (a message on its own id and one on the All Call id are distinct).
 
-/// The payload of an Identity Request to every device, between `F0` and `F7`
-/// (M1 p.40): Universal Non-Real Time, device id `7F` (every device should
-/// answer, whatever its own device id), General Information `06`, Identity
-/// Request `01`.
-pub const IDENTITY_REQUEST: [u8; 4] = [
-    ManufacturerId::UNIVERSAL_NON_REAL_TIME.sysex_bytes()[0].get(),
-    0x7F,
-    0x06,
-    0x01,
-];
-
 /// Which Universal id a message opens with: `7E` Non-Real Time or `7F` Real Time (M1 p.34).
-///
-/// The specification has no noun for this pair, only the two names "Universal Non-Real Time" and
-/// "Universal Real Time" of the ids; this is the name of what they differ in. For a tuning
-/// message it is also the property CA-020 names: whether sounding notes follow the change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Timing {
-    /// Universal Real Time (`7F`): sounding notes follow at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Class {
+    /// Universal Real Time (`7F`).
     RealTime,
-    /// Universal Non-Real Time (`7E`): a setup message; sounding notes are
-    /// left, the next Note On has it.
+    /// Universal Non-Real Time (`7E`).
     NonRealTime,
 }
 
-/// The timing of the Universal id `byte` (M1 p.34): `7E` is Non-Real Time and `7F` Real Time;
-/// any other first byte is no Universal message.
-fn timing_of(byte: u8) -> Option<Timing> {
+/// The class of the Universal id `byte` (M1 p.34): `7E` is Non-Real Time and `7F` Real Time; any
+/// other first byte is no Universal message.
+fn timing_of(byte: u8) -> Option<Class> {
     match U7::new(byte).and_then(ManufacturerId::one_byte) {
-        Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME) => Some(Timing::NonRealTime),
-        Some(ManufacturerId::UNIVERSAL_REAL_TIME) => Some(Timing::RealTime),
+        Some(ManufacturerId::UNIVERSAL_NON_REAL_TIME) => Some(Class::NonRealTime),
+        Some(ManufacturerId::UNIVERSAL_REAL_TIME) => Some(Class::RealTime),
         _ => None,
     }
 }
 
-/// The Universal id that opens a message of `timing`: the inverse of [`timing_of`].
-const fn class_of(timing: Timing) -> ManufacturerId {
-    match timing {
-        Timing::RealTime => ManufacturerId::UNIVERSAL_REAL_TIME,
-        Timing::NonRealTime => ManufacturerId::UNIVERSAL_NON_REAL_TIME,
+/// The Universal id that opens a message of `class`: the inverse of [`timing_of`].
+const fn class_of(class: Class) -> ManufacturerId {
+    match class {
+        Class::RealTime => ManufacturerId::UNIVERSAL_REAL_TIME,
+        Class::NonRealTime => ManufacturerId::UNIVERSAL_NON_REAL_TIME,
     }
 }
 
@@ -107,17 +90,17 @@ mod reader;
 pub(crate) mod write;
 
 use crate::controller_destination::ControllerDestination;
+use crate::device_control;
 use crate::device_id::{DeviceId, Recipient};
 use crate::dls::DlsControl;
 use crate::file_dump;
 use crate::file_reference;
-use crate::global_parameter::GlobalParameterControl;
+use crate::general_information;
+use crate::gm;
 use crate::key_based::KeyBasedControl;
-use crate::machine_control;
+use crate::machine_control::{self, Command, Sequence};
 use crate::mobile_phone::MobilePhoneControl;
 use crate::mtc;
-use crate::mtc::cueing;
-use crate::mtc::user_bits;
 use crate::notation;
 use crate::sample_dump;
 use crate::scalable_polyphony::MipTable;
@@ -126,96 +109,87 @@ use crate::tuning;
 use crate::visual_control::VisualControl;
 use tutti_ump::sysex7;
 
-pub use reader::{Heard, Reader};
+pub use reader::Reader;
 pub use write::{Payload, UNIVERSAL_MAX_PAYLOAD};
 
+use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{U7, U14};
 
-use tutti_midi1::identity::DeviceIdentity;
-
-/// General MIDI System On or Off: the Universal Non-Real Time General MIDI messages
-/// (sub-ID#1 `09`; M1 p.52 for Level 1, GM2 section 4.9 for Level 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum GeneralMidiMode {
-    /// `09 01`, GM1 System On (M1 p.52; GM2 section 4.9.2): the device goes to General
-    /// MIDI System Level 1's initial status.
-    On,
-    /// `09 02`, GM System Off (M1 p.52; GM2 section 4.9.3): a device with another
-    /// initialized mode returns to it; a device that is exclusively GM ignores it.
-    Off,
-    /// `09 03`, GM2 System On (GM2 section 4.9.1): the device goes to General MIDI System
-    /// Level 2's initial status.
-    Level2On,
-}
-
-/// A Universal message an app sends and a receiver reads: every variant has a
-/// payload ([`Addressed::payload`]). Fields are the wire's values, in the type
-/// that holds them; what a value means (a curve, a displacement) is the
-/// consumer's.
-///
-/// What a receiver hears and no sender names is a [`Read`] of its own:
-/// a Machine Control Response and a truncated Machine Control command.
+/// A Non-Real Time Universal message (`7E`): one variant per sub-ID#1 group of Table VIIa that
+/// class has, holding the group's messages.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Universal {
-    /// Identity Request (`06 01`, M1 p.40).
-    IdentityRequest,
-    /// Identity Reply (`06 02`, M1 p.40).
-    IdentityReply(DeviceIdentity),
-    /// General MIDI System On or Off (`09`, M1 p.52).
-    GeneralMidi(GeneralMidiMode),
-    /// Master Volume (`04 01`, M1 p.57): 14 bits, `0` is off.
-    MasterVolume(U14),
-    /// Master Balance (`04 02`, M1 p.57): 14 bits, `0` is hard left and
-    /// `0x3FFF` hard right.
-    MasterBalance(U14),
-    /// Master Fine Tuning (`04 03`, CA-025): 14 bits, `0x2000` is A440 and a
-    /// step is 100/8192 cents.
-    MasterFineTuning(U14),
-    /// Master Coarse Tuning (`04 04`, CA-025): the MSB, `0x40` is A440 and a
-    /// step is a semitone.
-    MasterCoarseTuning(U7),
-    /// A MIDI Tuning Standard message (`08`, CA-020 and CA-021).
-    Tuning(tuning::Message),
-    /// An MTC Full Message (Real Time `01 01`, M1 p.53 and T-9).
-    MtcFullMessage(mtc::TimeCode),
-    /// MIDI Machine Control commands (Real Time `06`, RP-013 p.2). The
-    /// header's recipient is the destination: a device, a group or all.
-    MachineControl(crate::machine_control::Sequence<machine_control::Command>),
-    /// A MIDI Show Control command (Real Time `02`, MSC 1.1.1 section 2.1).
-    ShowControl(show_control::Message),
-    /// A Sample Dump Standard message, a handshake or a Sample Dump Extension (Non-Real
-    /// Time `01`, `02`, `03`, `05` and `7B` to `7F`, M1 pp.35 to 39; CA-019).
+pub enum NonRealTime {
+    /// A Sample Dump Standard message, a handshake or a Sample Dump Extension (`01`, `02`, `03`,
+    /// `05` and `7B` to `7F`, M1 pp.35 to 39; CA-019).
     SampleDump(sample_dump::Message),
-    /// A notation::Message Information message (Real Time `03`, M1 pp.54 to 56).
-    Notation(notation::Message),
-    /// An MTC Cueing Set-Up message (Non-Real Time `04`, MTC section MIDI Cueing).
-    MtcSetUp(cueing::SetUp),
-    /// A Real Time MTC Cueing message (Real Time `05`, MTC section MIDI Cueing).
-    MtcCueing(cueing::Message),
-    /// A File Dump message: header, data packet or request (Non-Real Time `07`, M1 pp.40 to 43).
+    /// An MTC Cueing Set-Up message (`04`, MTC section MIDI Cueing).
+    MtcSetUp(mtc::cueing::SetUp),
+    /// Identity Request or Identity Reply (`06`, M1 p.40).
+    GeneralInformation(general_information::Message),
+    /// A File Dump message: header, data packet or request (`07`, M1 pp.40 to 43).
     FileDump(file_dump::Message),
-    /// The MTC User Bits message (Real Time `01 02`, MTC section User Bits).
-    MtcUserBits(user_bits::UserBits),
-    /// A Downloadable Sounds control message (Non-Real Time `0A`).
+    /// A MIDI Tuning Standard message (`08`, CA-020 and CA-021).
+    Tuning(tuning::NonRealTime),
+    /// General MIDI System On or Off (`09`, M1 p.52).
+    GeneralMidi(gm::Mode),
+    /// A Downloadable Sounds control message (`0A`).
     Dls(DlsControl),
-    /// A File Reference message (Non-Real Time `0B`, CA-018 and CA-028).
+    /// A File Reference message (`0B`, CA-018 and CA-028).
     FileReference(file_reference::Message),
-    /// A MIDI Visual Control data set (Non-Real Time `0C 01`, RP-050).
+    /// A MIDI Visual Control data set (`0C 01`, RP-050).
     VisualControl(VisualControl),
-    /// Global Parameter Control (Real Time `04 05`, CA-024).
-    GlobalParameter(GlobalParameterControl),
-    /// Controller Destination Setting (Real Time `09`, CA-022).
+}
+
+/// A Real Time Universal message (`7F`): one variant per sub-ID#1 group of Table VIIa that class
+/// has, holding the group's messages.
+// Copy, and read on the audio thread: boxing the table or the changes would allocate there.
+#[allow(clippy::large_enum_variant)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RealTime {
+    /// An MTC Full Message or User Bits message (`01`, M1 p.53 and T-9).
+    Mtc(mtc::Message),
+    /// A MIDI Show Control command (`02`, MSC 1.1.1 section 2.1).
+    ShowControl(show_control::Message),
+    /// A Notation Information message (`03`, M1 pp.54 to 56).
+    Notation(notation::Message),
+    /// A Device Control message (`04`).
+    DeviceControl(device_control::Message),
+    /// A Real Time MTC Cueing message (`05`, MTC section MIDI Cueing).
+    MtcCueing(mtc::cueing::Message),
+    /// MIDI Machine Control commands (`06`, RP-013 p.2). The header's recipient is the
+    /// destination: a device, a group or all.
+    MachineControl(Sequence<Command>),
+    /// A MIDI Tuning Standard message (`08`, CA-020 and CA-021).
+    Tuning(tuning::RealTime),
+    /// Controller Destination Setting (`09`, CA-022).
     ControllerDestination(ControllerDestination),
-    /// Key-Based Instrument Control (Real Time `0A 01`, CA-023).
+    /// Key-Based Instrument Control (`0A 01`, CA-023).
     KeyBasedControl(KeyBasedControl),
-    /// The Scalable Polyphony MIDI MIP message (Real Time `0B 01`, SP-MIDI 1.0b section 2).
+    /// The Scalable Polyphony MIDI MIP message (`0B 01`, SP-MIDI 1.0b section 2).
     ScalablePolyphony(MipTable),
-    /// A Mobile Phone Control message (Real Time `0C 00`, RP-046).
+    /// A Mobile Phone Control message (`0C 00`, RP-046).
     MobilePhone(MobilePhoneControl),
+}
+
+/// A Universal message an app sends and a receiver reads, by Table VIIa (M1 p.34): Non-Real Time
+/// (`7E`) or Real Time (`7F`), then the sub-ID#1 group. Every message has a payload
+/// ([`Addressed::payload`]). Fields are the wire's values, in the type that holds them; what a
+/// value means (a curve, a displacement) is the consumer's.
+///
+/// What a receiver hears and no sender names is a [`Read`] of its own: a Machine Control Response
+/// and a truncated Machine Control command.
+#[allow(clippy::large_enum_variant)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Universal {
+    /// Universal Non-Real Time (`7E`).
+    NonRealTime(NonRealTime),
+    /// Universal Real Time (`7F`).
+    RealTime(RealTime),
 }
 
 /// A Universal message and who its header names.
@@ -416,13 +390,18 @@ pub enum Read {
 ///
 /// ```
 /// use tutti_universal_sysex::universal::Read;
-/// use tutti_universal_sysex::{Universal, read};
+/// use tutti_universal_sysex::device_control;
+/// use tutti_universal_sysex::{RealTime, Universal, read};
 ///
 /// // Master Volume, all-call, 0x3FFF (lsb first).
 /// let bytes = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7];
 /// let Read::Universal(heard) = read(tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap()) else { panic!() };
 /// assert_eq!(heard.destination, tutti_universal_sysex::Recipient::AllCall);
-/// assert!(matches!(heard.message, Universal::MasterVolume(v) if v.get() == 0x3FFF));
+/// assert!(matches!(
+///     heard.message,
+///     Universal::RealTime(RealTime::DeviceControl(device_control::Message::MasterVolume(v)))
+///         if v.get() == 0x3FFF
+/// ));
 /// ```
 #[must_use]
 pub fn read<'a>(message: impl Into<sysex7::Payload<'a>>) -> Read {

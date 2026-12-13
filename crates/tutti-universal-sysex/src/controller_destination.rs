@@ -11,7 +11,7 @@
 //! `rr` is defined by the recommended practice that uses the message (General MIDI Level 2).
 //! Destinations set earlier for the source are cleared on receipt, Channel by Channel.
 //! [`read()`](fn@crate::read) turns it into
-//! [`ControllerDestination`](crate::Universal::ControllerDestination).
+//! [`ControllerDestination`](crate::RealTime::ControllerDestination).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;

@@ -7,17 +7,8 @@ use tutti_ump::assembler::Step;
 use tutti_ump::{MidiGroup, Ump};
 use tutti_units::Losses;
 
-use super::{Addressed, BadChecksum, Read, UNIVERSAL_MAX_PAYLOAD, Universal, read};
-use crate::device_id::{Addressee, DeviceId, Recipient};
-
-/// A Universal message a receiver heard, and who it was addressed to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Heard {
-    /// All devices, or this one.
-    pub destination: Addressee,
-    /// The message.
-    pub message: Universal,
-}
+use super::{Addressed, BadChecksum, Read, UNIVERSAL_MAX_PAYLOAD, read};
+use crate::device_id::{DeviceId, Recipient};
 
 /// The longest message the reader takes in, `F0` and `F7` included: a Single
 /// Note Tuning Change of 127 changes with a bank is 517 bytes, a Key-Based
@@ -36,8 +27,8 @@ const _: () = assert!(UNIVERSAL_MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// [`new`](Self::new). A message longer than it reads is dropped whole and
 /// counted ([`dropped`](Self::dropped)), as `tutti_ump::sysex7::Assembler` does.
 ///
-/// What [`push`](Self::push) returns is a [`Heard`] that holds its values and borrows nothing
-/// from the buffer.
+/// What [`push`](Self::push) returns is an [`Addressed`] that holds its values and borrows nothing
+/// from the buffer; its destination is the all-call or this reader's device.
 #[derive(Debug)]
 pub struct Reader {
     group: MidiGroup,
@@ -72,21 +63,18 @@ impl Reader {
     /// skipped; every UMP of its own Group is taken, because a message of the
     /// Group that is not a Continue ends an open SysEx (M2-104 section 7.7.1).
     /// Returns the Universal message that UMP completed, if it was addressed to
-    /// this device or to all: a sendable [`Universal`] message, never a Machine
+    /// this device or to all: a sendable [`Universal`](super::Universal) message, never a Machine
     /// Control Response or a truncated command. A message it cannot deliver is counted
     /// ([`dropped`](Self::dropped)).
-    pub fn push(&mut self, ump: Ump) -> Option<Heard> {
+    pub fn push(&mut self, ump: Ump) -> Option<Addressed> {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
         }
         let Step::Complete(message) = self.assembler.push(ump) else {
             return None;
         };
-        let (recipient, message) = match read(message) {
-            Read::Universal(Addressed {
-                destination,
-                message,
-            }) => (destination, message),
+        let addressed = match read(message) {
+            Read::Universal(addressed) => addressed,
             Read::BadChecksum(BadChecksum { destination, .. })
             | Read::MachineControlTruncated { destination, .. }
             | Read::Malformed { destination, .. } => {
@@ -105,26 +93,21 @@ impl Reader {
                 return None;
             }
         };
-        let destination = self.is_for_us(recipient)?;
-        Some(Heard {
-            destination,
-            message,
-        })
+        self.is_for_us(addressed.destination).then_some(addressed)
     }
 
     /// Counts one loss when `recipient` names this reader's device.
     fn lose_if_for_us(&mut self, recipient: Recipient) {
-        if self.is_for_us(recipient).is_some() {
+        if self.is_for_us(recipient) {
             self.undelivered += Losses::lost(1);
         }
     }
 
-    /// Who a header names, if it names this reader's device.
-    fn is_for_us(&self, recipient: Recipient) -> Option<Addressee> {
+    /// Whether a header names this reader's device or all.
+    fn is_for_us(&self, recipient: Recipient) -> bool {
         match recipient {
-            Recipient::AllCall => Some(Addressee::AllCall),
-            Recipient::Device(device) if device == self.device => Some(Addressee::Own),
-            Recipient::Device(_) => None,
+            Recipient::AllCall => true,
+            Recipient::Device(device) => device == self.device,
         }
     }
 
@@ -145,7 +128,7 @@ impl Reader {
     /// ([`Read::Foreign`]), and a Machine Control Response
     /// ([`Read::MachineControlResponse`]). A response is a valid message a device
     /// sends to its controller, and an instrument's reader has no type to deliver one in
-    /// ([`Universal`] holds only what an app sends), so it is refused by type rather than
+    /// ([`Universal`](super::Universal) holds only what an app sends), so it is refused by type rather than
     /// lost.
     #[must_use]
     pub fn dropped(&self) -> Losses {

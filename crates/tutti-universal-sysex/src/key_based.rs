@@ -6,7 +6,7 @@
 //! controller number and its value. The value `40` selects the factory default and the others
 //! adjust relative to the preset (absolute for Pan, Reverb Send and Chorus Send); what a unit
 //! means is for the recommended practice that uses the message (General MIDI Level 2).
-//! [`read()`](fn@crate::read) turns it into [`KeyBasedControl`](crate::Universal::KeyBasedControl).
+//! [`read()`](fn@crate::read) turns it into [`KeyBasedControl`](crate::RealTime::KeyBasedControl).
 
 use crate::universal;
 use tutti_midi1::channel_voice::NoteNumber;

@@ -5,9 +5,11 @@ use tutti_midi_set::Set;
 use tutti_music::PitchClass;
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
-use tutti_universal_sysex::tuning::{self, KeyTable, OctaveOffsets};
+use tutti_universal_sysex::tuning::{self, KeyTable, Offsets};
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::{BadChecksum, Checksum, Recipient, Timing, Universal, read};
+use tutti_universal_sysex::{
+    BadChecksum, Checksum, NonRealTime, RealTime, Recipient, Universal, read,
+};
 
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
@@ -19,10 +21,20 @@ fn parse(payload: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(&framed[..]).expect("a framed message"))
 }
 
-fn read_tuning(payload: &[u8]) -> tuning::Message {
+fn read_non_real_time(payload: &[u8]) -> tuning::NonRealTime {
     match parse(payload) {
         universal::Read::Universal(a) => match a.message {
-            Universal::Tuning(t) => t,
+            Universal::NonRealTime(NonRealTime::Tuning(t)) => t,
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+fn read_real_time(payload: &[u8]) -> tuning::RealTime {
+    match parse(payload) {
+        universal::Read::Universal(a) => match a.message {
+            Universal::RealTime(RealTime::Tuning(t)) => t,
             other => panic!("{other:?}"),
         },
         other => panic!("{other:?}"),
@@ -62,8 +74,8 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
 #[test]
 fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     let change = |kk: u8, xx: u8, yy: u8, zz: u8| {
-        let tuning::Message::RealTimeNoteChange { changes, .. } =
-            read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, kk, xx, yy, zz])
+        let tuning::RealTime::NoteChange { changes, .. } =
+            read_real_time(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, kk, xx, yy, zz])
         else {
             panic!()
         };
@@ -84,8 +96,8 @@ fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
 /// Spec: mts/tuning#3
 #[test]
 fn seven_f_seven_f_seven_f_is_the_no_change_word() {
-    let tuning::Message::RealTimeNoteChange { changes, .. } =
-        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x30, 0x7F, 0x7F, 0x7F])
+    let tuning::RealTime::NoteChange { changes, .. } =
+        read_real_time(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x30, 0x7F, 0x7F, 0x7F])
     else {
         panic!()
     };
@@ -100,16 +112,15 @@ fn seven_f_seven_f_seven_f_is_the_no_change_word() {
 #[test]
 fn a_bulk_dump_request_names_a_program_and_maybe_a_bank() {
     assert_eq!(
-        read_tuning(&[0x7E, 0x7F, 0x08, 0x00, 0x05]),
-        tuning::Message::DumpRequest {
-            bank: None,
+        read_non_real_time(&[0x7E, 0x7F, 0x08, 0x00, 0x05]),
+        tuning::NonRealTime::BulkDumpRequest {
             program: U7::new(5).unwrap()
         }
     );
     assert_eq!(
-        read_tuning(&[0x7E, 0x7F, 0x08, 0x03, 0x02, 0x7F]),
-        tuning::Message::DumpRequest {
-            bank: Some(U7::new(2).unwrap()),
+        read_non_real_time(&[0x7E, 0x7F, 0x08, 0x03, 0x02, 0x7F]),
+        tuning::NonRealTime::BulkDumpRequestBank {
+            bank: U7::new(2).unwrap(),
             program: U7::new(0x7F).unwrap()
         }
     );
@@ -128,16 +139,15 @@ fn a_bulk_tuning_dump_is_128_words_and_its_checksum_may_be_ignored() {
     payload.extend_from_slice(NAME);
     payload.extend(&data);
     payload.push(0x00); // no valid checksum
-    let tuning::Message::KeyDump {
-        bank,
+    let tuning::NonRealTime::BulkDumpReply {
         program,
         name,
         table: read_table,
-    } = read_tuning(&payload)
+    } = read_non_real_time(&payload)
     else {
         panic!()
     };
-    assert_eq!((bank, program), (None, U7::new(3).unwrap()));
+    assert_eq!(program, U7::new(3).unwrap());
     assert_eq!(read_table, table);
     assert_eq!(name.bytes().map(U7::get), *NAME);
 }
@@ -172,19 +182,16 @@ fn a_key_based_dump_names_a_bank_and_is_checked() {
     payload.extend_from_slice(NAME);
     payload.extend(&data);
     payload.push(checksum(&payload));
-    let tuning::Message::KeyDump {
+    let tuning::NonRealTime::KeyBasedTuningDump {
         bank,
         program,
         table: read_table,
         ..
-    } = read_tuning(&payload)
+    } = read_non_real_time(&payload)
     else {
         panic!()
     };
-    assert_eq!(
-        (bank, program),
-        (Some(U7::new(1).unwrap()), U7::new(2).unwrap())
-    );
+    assert_eq!((bank, program), (U7::new(1).unwrap(), U7::new(2).unwrap()));
     assert_eq!(read_table, table);
 }
 
@@ -229,20 +236,17 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
     ];
     one.extend(bytes);
     one.push(checksum(&one));
-    let tuning::Message::OctaveDump {
+    let tuning::NonRealTime::ScaleOctaveTuningDump1Byte {
         bank,
         program,
         offsets,
         ..
-    } = read_tuning(&one)
+    } = read_non_real_time(&one)
     else {
         panic!()
     };
     assert_eq!((bank.get(), program.get()), (0, 9));
-    assert_eq!(
-        offsets,
-        OctaveOffsets::Cents(bytes.map(|byte| U7::new(byte).unwrap()))
-    );
+    assert_eq!(offsets, Offsets(bytes.map(|byte| U7::new(byte).unwrap())));
 
     let mut two = vec![0x7E, 0x7F, 0x08, 0x06, 0x01, 0x00];
     two.extend_from_slice(NAME);
@@ -250,12 +254,11 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
         two.extend([0x40, i]);
     }
     two.push(checksum(&two));
-    let tuning::Message::OctaveDump { offsets, .. } = read_tuning(&two) else {
+    let tuning::NonRealTime::ScaleOctaveTuningDump2Byte { offsets, .. } = read_non_real_time(&two)
+    else {
         panic!()
     };
-    let OctaveOffsets::Fine(words) = offsets else {
-        panic!()
-    };
+    let words = offsets.0;
     assert_eq!(words[3], U14::new(0x2000 + 3).unwrap());
     // A flipped bit is a bad checksum.
     *two.last_mut().unwrap() ^= 0x10;
@@ -269,17 +272,12 @@ fn the_scale_octave_dumps_are_twelve_offsets_and_a_checksum() {
 /// Spec: mts/single-note-tuning-change#1
 #[test]
 fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
-    let tuning::Message::RealTimeNoteChange {
-        bank,
-        program,
-        changes,
-    } = read_tuning(&[
+    let tuning::RealTime::NoteChange { program, changes } = read_real_time(&[
         0x7F, 0x7F, 0x08, 0x02, 0x04, 0x02, 0x3C, 0x3D, 0x00, 0x00, 0x40, 0x41, 0x40, 0x00,
-    ])
-    else {
+    ]) else {
         panic!()
     };
-    assert_eq!((bank, program), (None, U7::new(4).unwrap()));
+    assert_eq!(program, U7::new(4).unwrap());
     let got: Vec<(u8, u32)> = changes
         .as_slice()
         .iter()
@@ -304,8 +302,8 @@ fn a_single_note_change_carries_ll_changes_and_ll_is_its_length() {
         }
     );
     // No changes at all is a message with none.
-    let tuning::Message::RealTimeNoteChange { changes, .. } =
-        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x00])
+    let tuning::RealTime::NoteChange { changes, .. } =
+        read_real_time(&[0x7F, 0x7F, 0x08, 0x02, 0x04, 0x00])
     else {
         panic!()
     };
@@ -325,18 +323,16 @@ fn the_bank_form_of_the_note_change_is_real_or_non_real_time_by_its_header() {
     let mut nrt = vec![0x7E, 0x7F];
     nrt.extend(body);
     let (
-        tuning::Message::RealTimeNoteChange { bank: ba, .. },
-        tuning::Message::NoteChange {
-            bank: bb, program, ..
-        },
-    ) = (read_tuning(&rt), read_tuning(&nrt))
+        tuning::RealTime::SingleNoteTuningChangeWithBank(real),
+        tuning::NonRealTime::SingleNoteTuningChangeWithBank(non_real),
+    ) = (read_real_time(&rt), read_non_real_time(&nrt))
     else {
         panic!()
     };
     assert_eq!(
-        (ba, bb, program),
+        (real.bank, non_real.bank, non_real.program),
         (
-            Some(U7::new(2).unwrap()),
+            U7::new(2).unwrap(),
             U7::new(2).unwrap(),
             U7::new(3).unwrap()
         )
@@ -360,9 +356,11 @@ fn the_channel_bytes_name_channels_by_bit() {
         p.extend([0x40; 12]);
         match parse(&p) {
             universal::Read::Universal(a) => match a.message {
-                Universal::Tuning(tuning::Message::OctaveTuning { channels, .. }) => {
-                    Some(channels.iter().map(MidiChannel::get).collect::<Vec<_>>())
-                }
+                Universal::RealTime(RealTime::Tuning(
+                    tuning::RealTime::ScaleOctaveTuning1Byte(tuning::ScaleOctave {
+                        channels, ..
+                    }),
+                )) => Some(channels.iter().map(MidiChannel::get).collect::<Vec<_>>()),
                 other => panic!("{other:?}"),
             },
             universal::Read::Malformed { .. } => None,
@@ -399,13 +397,11 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     one.extend([
         0x00, 0x40, 0x7F, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40, 0x40,
     ]);
-    let tuning::Message::OctaveTuning {
-        timing, offsets, ..
-    } = read_tuning(&one)
+    let tuning::RealTime::ScaleOctaveTuning1Byte(tuning::ScaleOctave { offsets, .. }) =
+        read_real_time(&one)
     else {
         panic!()
     };
-    assert_eq!(timing, Timing::RealTime);
     assert_eq!(offsets.offset(PitchClass::C).get(), -64.0);
     assert_eq!(offsets.offset(PitchClass::CSharp).get(), 0.0);
     assert_eq!(offsets.offset(PitchClass::D).get(), 63.0);
@@ -414,13 +410,11 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
     for i in 0..12u8 {
         two.extend(if i == 4 { [0x7F, 0x7F] } else { [0x40, 0x00] });
     }
-    let tuning::Message::OctaveTuning {
-        timing, offsets, ..
-    } = read_tuning(&two)
+    let tuning::NonRealTime::ScaleOctaveTuning2Byte(tuning::ScaleOctave { offsets, .. }) =
+        read_non_real_time(&two)
     else {
         panic!()
     };
-    assert_eq!(timing, Timing::NonRealTime);
     assert_eq!(offsets.offset(PitchClass::C).get(), 0.0);
     assert!((offsets.offset(PitchClass::E).get() - 100.0).abs() < 0.02);
     // Twelve offsets and no fewer.
@@ -439,8 +433,8 @@ fn scale_octave_tuning_has_two_forms_and_two_timings() {
 /// Spec: mts/single-note-tuning-change#2
 #[test]
 fn key_127_is_the_top_key() {
-    let tuning::Message::RealTimeNoteChange { changes, .. } =
-        read_tuning(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x7F, 0x7F, 0x00, 0x00])
+    let tuning::RealTime::NoteChange { changes, .. } =
+        read_real_time(&[0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x7F, 0x7F, 0x00, 0x00])
     else {
         panic!()
     };
@@ -460,7 +454,10 @@ fn a_message_of_127_changes_is_read() {
     for k in 0..127u8 {
         p.extend([k, k, 0x00, 0x00]);
     }
-    let tuning::Message::RealTimeNoteChange { changes, .. } = read_tuning(&p) else {
+    let tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::ChangeWithBank {
+        changes, ..
+    }) = read_real_time(&p)
+    else {
         panic!()
     };
     assert_eq!(changes.as_slice().len(), 127);

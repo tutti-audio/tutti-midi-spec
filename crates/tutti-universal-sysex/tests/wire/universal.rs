@@ -4,13 +4,15 @@
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::device_control;
+use tutti_universal_sysex::general_information;
+use tutti_universal_sysex::gm;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc::{self, QuarterFrameCycle};
 use tutti_universal_sysex::tuning;
 use tutti_universal_sysex::universal;
-use tutti_universal_sysex::{
-    Addressed, Addressee, DeviceId, GeneralMidiMode, Heard, Recipient, Universal, read,
-};
+use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, read};
+use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
@@ -43,7 +45,12 @@ fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 #[test]
 fn an_identity_request_is_the_inquiry_of_p40() {
     let a = heard(&[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]);
-    assert_eq!(a.message, Universal::IdentityRequest);
+    assert_eq!(
+        a.message,
+        Universal::NonRealTime(NonRealTime::GeneralInformation(
+            general_information::Message::IdentityRequest
+        ))
+    );
     assert_eq!(a.destination, Recipient::AllCall);
     let a = heard(&[0xF0, 0x7E, 0x05, 0x06, 0x01, 0xF7]);
     assert_eq!(a.destination, Recipient::Device(DeviceId::new(5).unwrap()));
@@ -61,18 +68,23 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
     ]);
     assert_eq!(
         one.message,
-        Universal::IdentityReply(DeviceIdentity {
-            manufacturer: ManufacturerId::of([0x41, 0, 0]),
-            family: u7s([1, 2]),
-            model: u7s([3, 4]),
-            revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
-        })
+        Universal::NonRealTime(NonRealTime::GeneralInformation(
+            general_information::Message::IdentityReply(DeviceIdentity {
+                manufacturer: ManufacturerId::of([0x41, 0, 0]),
+                family: u7s([1, 2]),
+                model: u7s([3, 4]),
+                revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
+            })
+        ))
     );
     let three = heard(&[
         0xF0, 0x7E, 0x00, 0x06, 0x02, 0x00, 0x21, 0x09, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
         0x08, 0xF7,
     ]);
-    let Universal::IdentityReply(id) = three.message else {
+    let Universal::NonRealTime(NonRealTime::GeneralInformation(
+        general_information::Message::IdentityReply(id),
+    )) = three.message
+    else {
         panic!()
     };
     assert_eq!(id.manufacturer, ManufacturerId::of([0, 0x21, 0x09]));
@@ -86,25 +98,29 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
 fn general_midi_on_and_off() {
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7]).message,
-        Universal::GeneralMidi(GeneralMidiMode::On)
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::On))
     );
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x02, 0xF7]).message,
-        Universal::GeneralMidi(GeneralMidiMode::Off)
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Off))
     );
     // GM2 section 4.9.1: `F0 7E <device ID> 09 03 F7` is General MIDI 2 System On.
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7]).message,
-        Universal::GeneralMidi(GeneralMidiMode::Level2On)
+        Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2On))
     );
 }
 
 fn value(message: Universal) -> u16 {
     match message {
-        Universal::MasterVolume(v)
-        | Universal::MasterBalance(v)
-        | Universal::MasterFineTuning(v) => v.get(),
-        Universal::MasterCoarseTuning(v) => u16::from(v.get()),
+        Universal::RealTime(RealTime::DeviceControl(device_control::Message::MasterVolume(v)))
+        | Universal::RealTime(RealTime::DeviceControl(device_control::Message::MasterBalance(v)))
+        | Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterFineTuning(v),
+        )) => v.get(),
+        Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterCoarseTuning(v),
+        )) => u16::from(v.get()),
         other => panic!("{other:?}"),
     }
 }
@@ -116,13 +132,23 @@ fn value(message: Universal) -> u16 {
 #[test]
 fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
     let volume = |lsb, msb| heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, lsb, msb, 0xF7]).message;
-    assert!(matches!(volume(0, 0), Universal::MasterVolume(_)));
+    assert!(matches!(
+        volume(0, 0),
+        Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterVolume(_)
+        ))
+    ));
     assert_eq!(value(volume(0x00, 0x00)), 0);
     assert_eq!(value(volume(0x7F, 0x7F)), 0x3FFF);
     // lsb 0x01, msb 0x02 is 2 * 128 + 1: the lsb comes first.
     assert_eq!(value(volume(0x01, 0x02)), 0x0101);
     let balance = heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x02, 0x00, 0x40, 0xF7]).message;
-    assert!(matches!(balance, Universal::MasterBalance(_)));
+    assert!(matches!(
+        balance,
+        Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterBalance(_)
+        ))
+    ));
     assert_eq!(value(balance), 0x2000);
 }
 
@@ -133,10 +159,20 @@ fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
 #[test]
 fn master_fine_and_coarse_tuning_follow_ca25() {
     let fine = heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x40, 0xF7]).message;
-    assert!(matches!(fine, Universal::MasterFineTuning(_)));
+    assert!(matches!(
+        fine,
+        Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterFineTuning(_)
+        ))
+    ));
     assert_eq!(value(fine), 0x2000);
     let coarse = |msb| heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x04, 0x00, msb, 0xF7]).message;
-    assert!(matches!(coarse(0), Universal::MasterCoarseTuning(_)));
+    assert!(matches!(
+        coarse(0),
+        Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::MasterCoarseTuning(_)
+        ))
+    ));
     assert_eq!(value(coarse(0x40)), 0x40);
     assert_eq!(value(coarse(0x7F)), 0x7F);
 }
@@ -158,7 +194,7 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
         assert_eq!(a.destination, Recipient::AllCall);
         assert_eq!(
             a.message,
-            Universal::MtcFullMessage(
+            Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(
                 mtc::TimeCode::new(
                     rate,
                     mtc::Labels {
@@ -169,7 +205,7 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
                     }
                 )
                 .unwrap()
-            )
+            )))
         );
     }
 }
@@ -209,7 +245,10 @@ fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
         let mut framed = vec![0xF0];
         framed.extend(full_message_payload(time));
         framed.push(0xF7);
-        assert_eq!(heard(&framed).message, Universal::MtcFullMessage(time));
+        assert_eq!(
+            heard(&framed).message,
+            Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time)))
+        );
     }
 }
 
@@ -375,7 +414,7 @@ fn an_mtc_full_message_is_a_start_and_an_end_packet() {
 fn full_message_payload(time: mtc::TimeCode) -> Vec<u8> {
     Addressed {
         destination: Recipient::AllCall,
-        message: Universal::MtcFullMessage(time),
+        message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time))),
     }
     .payload()
     .iter()
@@ -595,7 +634,15 @@ fn reader(own: u8) -> universal::Reader {
     universal::Reader::new(MidiGroup::new(0).unwrap(), DeviceId::new(own).unwrap())
 }
 
-fn feed(reader: &mut universal::Reader, umps: impl IntoIterator<Item = Ump>) -> Vec<Heard> {
+fn non_real_time_tuning(message: tuning::NonRealTime) -> Universal {
+    Universal::NonRealTime(NonRealTime::Tuning(message))
+}
+
+fn real_time_tuning(message: tuning::RealTime) -> Universal {
+    Universal::RealTime(RealTime::Tuning(message))
+}
+
+fn feed(reader: &mut universal::Reader, umps: impl IntoIterator<Item = Ump>) -> Vec<Addressed> {
     umps.into_iter().filter_map(|u| reader.push(u)).collect()
 }
 
@@ -620,12 +667,12 @@ fn the_all_call_and_the_own_id_are_heard_and_no_other() {
     let all = feed(&mut r, packets(0, &destination(0x7F)));
     assert_eq!(
         all.iter().map(|h| h.destination).collect::<Vec<_>>(),
-        [Addressee::AllCall]
+        [Recipient::AllCall]
     );
     let own = feed(&mut r, packets(0, &destination(5)));
     assert_eq!(
         own.iter().map(|h| h.destination).collect::<Vec<_>>(),
-        [Addressee::Own]
+        [Recipient::Device(DeviceId::new(5).unwrap())]
     );
     assert!(feed(&mut r, packets(0, &destination(6))).is_empty());
 }
@@ -728,7 +775,12 @@ fn a_tuning_dump_crosses_the_reader_and_a_corrupt_one_is_counted() {
     let mut r = reader(0);
     let heard = feed(&mut r, packets(0, &framed));
     assert_eq!(heard.len(), 1);
-    assert!(matches!(heard[0].message, Universal::Tuning(_)));
+    assert!(matches!(
+        heard[0].message,
+        Universal::NonRealTime(NonRealTime::Tuning(
+            tuning::NonRealTime::KeyBasedTuningDump { .. }
+        ))
+    ));
     assert_eq!(r.dropped(), Losses::ZERO);
 
     // The checksum is wrong, for all devices: counted, not passed on.
@@ -945,7 +997,7 @@ mod mmc {
         match heard(&framed(device, 0x06, data)) {
             Addressed {
                 destination,
-                message: Universal::MachineControl(commands),
+                message: Universal::RealTime(RealTime::MachineControl(commands)),
             } => (destination, commands.iter().collect()),
             other => panic!("{other:?}"),
         }
@@ -2274,7 +2326,7 @@ mod mmc {
         // not this.
         assert!(matches!(
             heard(&framed(0x7F, 0x06, &[0x53, 0x02, 0x00, 0x02])).message,
-            Universal::MachineControl(_)
+            Universal::RealTime(RealTime::MachineControl(_))
         ));
         assert!(!matches!(
             parse(&framed(0x7F, 0x06, &[0x44, 0x09, 0x01])),
@@ -2618,7 +2670,7 @@ mod write {
     use super::*;
     use tutti_midi_set::Set;
     use tutti_midi1::U14;
-    use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, OctaveOffsets};
+    use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, Offsets};
 
     fn payload(destination: Recipient, message: Universal) -> Vec<u8> {
         Addressed {
@@ -2654,32 +2706,43 @@ mod write {
         assert_eq!(
             payload(
                 Recipient::AllCall,
-                Universal::MasterVolume(U14::new(0x3FFF).unwrap())
+                Universal::RealTime(RealTime::DeviceControl(
+                    device_control::Message::MasterVolume(U14::new(0x3FFF).unwrap())
+                ))
             ),
             [0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F]
         );
         assert_eq!(
             payload(
                 Recipient::Device(DeviceId::new(2).unwrap()),
-                Universal::MasterBalance(U14::new(0x2001).unwrap())
+                Universal::RealTime(RealTime::DeviceControl(
+                    device_control::Message::MasterBalance(U14::new(0x2001).unwrap())
+                ))
             ),
             [0x7F, 0x02, 0x04, 0x02, 0x01, 0x40]
         );
         assert_eq!(
-            payload(Recipient::AllCall, Universal::IdentityRequest),
+            payload(
+                Recipient::AllCall,
+                Universal::NonRealTime(NonRealTime::GeneralInformation(
+                    general_information::Message::IdentityRequest
+                ))
+            ),
             [0x7E, 0x7F, 0x06, 0x01]
         );
         assert_eq!(
             payload(
                 Recipient::AllCall,
-                Universal::MasterCoarseTuning(U7::new(0x40).unwrap())
+                Universal::RealTime(RealTime::DeviceControl(
+                    device_control::Message::MasterCoarseTuning(U7::new(0x40).unwrap())
+                ))
             ),
             [0x7F, 0x7F, 0x04, 0x04, 0x00, 0x40]
         );
         assert_eq!(
             payload(
                 Recipient::AllCall,
-                Universal::GeneralMidi(GeneralMidiMode::Off)
+                Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Off))
             ),
             [0x7E, 0x7F, 0x09, 0x02]
         );
@@ -2694,12 +2757,14 @@ mod write {
         ] {
             reads_back(
                 Recipient::Device(DeviceId::new(9).unwrap()),
-                Universal::IdentityReply(DeviceIdentity {
-                    manufacturer,
-                    family: u7s([1, 2]),
-                    model: u7s([3, 4]),
-                    revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
-                }),
+                Universal::NonRealTime(NonRealTime::GeneralInformation(
+                    general_information::Message::IdentityReply(DeviceIdentity {
+                        manufacturer,
+                        family: u7s([1, 2]),
+                        model: u7s([3, 4]),
+                        revision: SoftwareRevision::from(u7s([5, 6, 7, 8])),
+                    }),
+                )),
             );
         }
     }
@@ -2716,8 +2781,8 @@ mod write {
     #[test]
     fn the_tuning_messages_are_the_spec_bytes() {
         let name = tuning::Name::new(u7s([0x41; 16]));
-        let dump = tuning::Message::KeyDump {
-            bank: Some(U7::new(1).unwrap()),
+        let dump = tuning::NonRealTime::KeyBasedTuningDump {
+            bank: U7::new(1).unwrap(),
             program: U7::new(3).unwrap(),
             name,
             table: KeyTable::new([tuning::Frequency::NO_CHANGE; 128]),
@@ -2728,7 +2793,7 @@ mod write {
         // 7E ^ 7F ^ 08 ^ 04 ^ 01 ^ 03 = 0F; sixteen 41 and 128 of 7F ^ 7F ^ 7F cancel.
         expected.push(0x0F);
         assert_eq!(
-            payload(Recipient::AllCall, Universal::Tuning(dump)),
+            payload(Recipient::AllCall, non_real_time_tuning(dump)),
             expected
         );
 
@@ -2742,27 +2807,26 @@ mod write {
                 ),
             })
             .unwrap();
-        let change = tuning::Message::RealTimeNoteChange {
-            bank: Some(U7::new(4).unwrap()),
+        let change = tuning::RealTime::SingleNoteTuningChangeWithBank(tuning::ChangeWithBank {
+            bank: U7::new(4).unwrap(),
             program: U7::new(2).unwrap(),
             changes,
-        };
+        });
         assert_eq!(
-            payload(Recipient::AllCall, Universal::Tuning(change)),
+            payload(Recipient::AllCall, real_time_tuning(change)),
             [
                 0x7F, 0x7F, 0x08, 0x07, 0x04, 0x02, 0x01, 0x3C, 0x3D, 0x24, 0x34
             ]
         );
 
-        let octave = tuning::Message::OctaveTuning {
-            timing: tutti_universal_sysex::Timing::RealTime,
+        let octave = tuning::RealTime::ScaleOctaveTuning1Byte(tuning::ScaleOctave {
             channels: Set::new(0b1010_0000_0000_0101).unwrap(),
-            offsets: OctaveOffsets::ZERO,
-        };
+            offsets: Offsets::<U7>::ZERO,
+        });
         let mut expected = vec![0x7F, 0x7F, 0x08, 0x08, 0x02, 0x40, 0x05];
         expected.extend([0x40; 12]);
         assert_eq!(
-            payload(Recipient::AllCall, Universal::Tuning(octave)),
+            payload(Recipient::AllCall, real_time_tuning(octave)),
             expected
         );
     }
@@ -2791,56 +2855,55 @@ mod write {
                 ),
             })
             .unwrap();
-        let fine = OctaveOffsets::Fine([U14::new(0x2000).unwrap(); 12]);
+        let fine = Offsets::<U14>::ZERO;
+        let change = tuning::ChangeWithBank {
+            bank: U7::new(4).unwrap(),
+            program: U7::new(2).unwrap(),
+            changes,
+        };
+        let scale_octave = tuning::ScaleOctave {
+            channels: Set::new(0b1010_0000_0000_0101).unwrap(),
+            offsets: Offsets::<U7>::ZERO,
+        };
         for message in [
-            tuning::Message::DumpRequest {
-                bank: None,
+            tuning::NonRealTime::BulkDumpRequest {
                 program: U7::new(3).unwrap(),
             },
-            tuning::Message::DumpRequest {
-                bank: Some(U7::new(1).unwrap()),
+            tuning::NonRealTime::BulkDumpRequestBank {
+                bank: U7::new(1).unwrap(),
                 program: U7::new(3).unwrap(),
             },
-            tuning::Message::KeyDump {
-                bank: None,
+            tuning::NonRealTime::BulkDumpReply {
                 program: U7::new(3).unwrap(),
                 name,
                 table: KeyTable::new(words),
             },
-            tuning::Message::KeyDump {
-                bank: Some(U7::new(1).unwrap()),
+            tuning::NonRealTime::KeyBasedTuningDump {
+                bank: U7::new(1).unwrap(),
                 program: U7::new(3).unwrap(),
                 name,
                 table: KeyTable::new(words),
             },
-            tuning::Message::OctaveDump {
+            tuning::NonRealTime::ScaleOctaveTuningDump2Byte {
                 bank: U7::new(1).unwrap(),
                 program: U7::new(2).unwrap(),
                 name,
                 offsets: fine,
             },
-            tuning::Message::RealTimeNoteChange {
-                bank: None,
-                program: U7::new(2).unwrap(),
-                changes,
-            },
-            tuning::Message::RealTimeNoteChange {
-                bank: Some(U7::new(4).unwrap()),
-                program: U7::new(2).unwrap(),
-                changes,
-            },
-            tuning::Message::NoteChange {
-                bank: U7::new(4).unwrap(),
-                program: U7::new(2).unwrap(),
-                changes,
-            },
-            tuning::Message::OctaveTuning {
-                timing: tutti_universal_sysex::Timing::RealTime,
-                channels: Set::new(0b1010_0000_0000_0101).unwrap(),
-                offsets: OctaveOffsets::ZERO,
-            },
+            tuning::NonRealTime::SingleNoteTuningChangeWithBank(change),
+            tuning::NonRealTime::ScaleOctaveTuning1Byte(scale_octave),
         ] {
-            reads_back(Recipient::AllCall, Universal::Tuning(message));
+            reads_back(Recipient::AllCall, non_real_time_tuning(message));
+        }
+        for message in [
+            tuning::RealTime::NoteChange {
+                program: U7::new(2).unwrap(),
+                changes,
+            },
+            tuning::RealTime::SingleNoteTuningChangeWithBank(change),
+            tuning::RealTime::ScaleOctaveTuning1Byte(scale_octave),
+        ] {
+            reads_back(Recipient::AllCall, real_time_tuning(message));
         }
     }
 
@@ -2960,7 +3023,7 @@ mod properties {
                 prop_assert!(
                     u64::from(time.timecode().frames()) < SmpteFrameRate::from(time.rate()).labels_per_second()
                 );
-                let full = Addressed { destination: Recipient::AllCall, message: Universal::MtcFullMessage(time) };
+                let full = Addressed { destination: Recipient::AllCall, message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(time))) };
                 let mut framed = vec![0xF0];
                 framed.extend(full.payload().iter().map(|b| b.get()));
                 framed.push(0xF7);

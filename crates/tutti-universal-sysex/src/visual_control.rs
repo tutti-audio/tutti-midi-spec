@@ -14,7 +14,7 @@
 //! The message with [`MvcSetting::Enabled`] (`true`, then optionally the channels and the note
 //! switch) is "MIDI Visual Control ON", and `false` alone is "MIDI Visual Control OFF" (sections
 //! 2.3.4 and 2.3.5). [`read()`](fn@crate::read) turns a message into
-//! [`VisualControl`](crate::Universal::VisualControl).
+//! [`VisualControl`](crate::NonRealTime::VisualControl).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;

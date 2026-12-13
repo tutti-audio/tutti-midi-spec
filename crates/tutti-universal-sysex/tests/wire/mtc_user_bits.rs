@@ -3,6 +3,7 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::mtc::user_bits;
 use tutti_universal_sysex::universal;
@@ -18,7 +19,7 @@ fn parse(bytes: &[u8]) -> universal::Read {
 fn framed(destination: Recipient, bits: user_bits::UserBits) -> Vec<u8> {
     let payload = Addressed {
         destination,
-        message: Universal::MtcUserBits(bits),
+        message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
     }
     .payload();
     let mut bytes = vec![0xF0];
@@ -50,7 +51,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
         parse(&bytes),
         universal::Read::Universal(Addressed {
             destination: Recipient::AllCall,
-            message: Universal::MtcUserBits(expected),
+            message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(expected))),
         })
     );
     assert_eq!(framed(Recipient::AllCall, expected), bytes);
@@ -68,7 +69,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
             parse(&bytes),
             universal::Read::Universal(Addressed {
                 destination: Recipient::AllCall,
-                message: Universal::MtcUserBits(bits),
+                message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
             })
         );
     }
@@ -160,7 +161,7 @@ fn the_full_message_is_not_the_user_bits() {
         parse(&full),
         universal::Read::Universal(Addressed {
             destination: Recipient::AllCall,
-            message: Universal::MtcFullMessage(
+            message: Universal::RealTime(RealTime::Mtc(mtc::Message::FullMessage(
                 mtc::TimeCode::new(
                     mtc::Rate::Fps30,
                     mtc::Labels {
@@ -171,7 +172,7 @@ fn the_full_message_is_not_the_user_bits() {
                     }
                 )
                 .unwrap()
-            ),
+            ))),
         })
     );
     assert_eq!(
@@ -210,7 +211,7 @@ mod properties {
             prop_assert_eq!(bytes.len(), 15);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 destination,
-                message: Universal::MtcUserBits(bits),
+                message: Universal::RealTime(RealTime::Mtc(mtc::Message::UserBits(bits))),
             }));
             prop_assert_eq!(user_bits::UserBits::from_characters(bits.characters()).groups, bits.groups);
         }

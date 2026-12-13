@@ -4,7 +4,7 @@
 //! flags).
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`SampleDump`](crate::Universal::SampleDump) of a [`Message`], and
+//! [`SampleDump`](crate::NonRealTime::SampleDump) of a [`Message`], and
 //! [`payload`](crate::Addressed::payload) writes the bytes back.
 //!
 //! # Data packets and their checksum

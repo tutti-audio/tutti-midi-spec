@@ -103,17 +103,17 @@ fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
 /// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4
 #[test]
 fn the_original_gm_messages_report_the_profile_enabled_or_disabled() {
-    use tutti_universal_sysex::GeneralMidiMode;
+    use tutti_universal_sysex::gm;
     assert_eq!(
-        Gm2FunctionBlock::state_after(GeneralMidiMode::On),
+        Gm2FunctionBlock::state_after(gm::Mode::On),
         ProfileState::Enabled
     );
     assert_eq!(
-        Gm2FunctionBlock::state_after(GeneralMidiMode::Level2On),
+        Gm2FunctionBlock::state_after(gm::Mode::Level2On),
         ProfileState::Enabled
     );
     assert_eq!(
-        Gm2FunctionBlock::state_after(GeneralMidiMode::Off),
+        Gm2FunctionBlock::state_after(gm::Mode::Off),
         ProfileState::Disabled
     );
 }

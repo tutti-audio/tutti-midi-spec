@@ -13,8 +13,8 @@
 //! instrument's edge for it: a Group's UMPs in, the messages addressed to the
 //! instrument ([`DeviceId`], or the all-call) out.
 //!
-//! [`mtc::TimeCode::cycle`] gives a timecode's Quarter Frame pieces, and [`tuning::Message`] and
-//! its types are the MIDI Tuning Standard's wire values.
+//! [`mtc::TimeCode::cycle`] gives a timecode's Quarter Frame pieces, and [`tuning::NonRealTime`] and
+//! [`tuning::RealTime`] are the MIDI Tuning Standard's wire values.
 //!
 //! The crate depends on `tutti-ump` for the wire types, `tutti-midi-set` for the MTS channel mask,
 //! `tutti-units` for the quantities it reads and writes (`Semitones`, `Cents`, `Seconds`) and
@@ -29,11 +29,13 @@ extern crate alloc;
 mod bits;
 pub mod controller_destination;
 mod cursor;
+pub mod device_control;
 mod device_id;
 pub mod dls;
 pub mod file_dump;
 pub mod file_reference;
-pub mod global_parameter;
+pub mod general_information;
+pub mod gm;
 mod grammar;
 mod inline_list;
 pub mod key_based;
@@ -49,8 +51,7 @@ pub mod tuning;
 pub mod universal;
 pub mod visual_control;
 
-pub use device_id::{Addressee, DeviceId, Recipient};
+pub use device_id::{DeviceId, Recipient};
 pub use universal::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, Heard, IDENTITY_REQUEST, Malformation,
-    Timing, Universal, read,
+    Addressed, BadChecksum, Checksum, Malformation, NonRealTime, RealTime, Universal, read,
 };

@@ -3,6 +3,7 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::NonRealTime;
 use tutti_universal_sysex::sample_dump;
 use tutti_universal_sysex::sample_dump::{
     ExtendedDumpHeader, ExtendedLoopTransmission, ExtendedLoopType, Handshake, HandshakeKind,
@@ -24,7 +25,7 @@ fn message(bytes: &[u8]) -> (Recipient, sample_dump::Message) {
     match parse(bytes) {
         universal::Read::Universal(Addressed {
             destination,
-            message: Universal::SampleDump(message),
+            message: Universal::NonRealTime(NonRealTime::SampleDump(message)),
         }) => (destination, message),
         other => panic!("{other:02X?}"),
     }
@@ -33,7 +34,7 @@ fn message(bytes: &[u8]) -> (Recipient, sample_dump::Message) {
 fn framed(destination: Recipient, message: sample_dump::Message) -> Vec<u8> {
     let payload = Addressed {
         destination,
-        message: Universal::SampleDump(message),
+        message: Universal::NonRealTime(NonRealTime::SampleDump(message)),
     }
     .payload();
     let mut bytes = vec![0xF0];
@@ -717,7 +718,7 @@ mod properties {
             let destination = Recipient::from(u7(device));
             prop_assert_eq!(parse(&framed(destination, message)), universal::Read::Universal(Addressed {
                 destination,
-                message: Universal::SampleDump(message),
+                message: Universal::NonRealTime(NonRealTime::SampleDump(message)),
             }));
         }
     }
@@ -753,7 +754,8 @@ fn a_reserved_loop_type_is_kept_as_read_and_written_back() {
     bytes.extend([0x02, 0xF7]);
     let universal::Read::Universal(Addressed {
         destination,
-        message: Universal::SampleDump(sample_dump::Message::Header(header)),
+        message:
+            Universal::NonRealTime(NonRealTime::SampleDump(sample_dump::Message::Header(header))),
     }) = parse(&bytes)
     else {
         panic!()
@@ -762,7 +764,9 @@ fn a_reserved_loop_type_is_kept_as_read_and_written_back() {
     assert_eq!(header.loop_type.to_raw(), 0x02);
     let written = Addressed {
         destination,
-        message: Universal::SampleDump(sample_dump::Message::Header(header)),
+        message: Universal::NonRealTime(NonRealTime::SampleDump(sample_dump::Message::Header(
+            header,
+        ))),
     }
     .payload();
     assert_eq!(

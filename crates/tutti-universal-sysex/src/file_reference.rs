@@ -21,7 +21,7 @@
 //! it is not written back.
 //!
 //! [`read()`](fn@crate::read) turns a message into
-//! [`FileReference`](crate::Universal::FileReference).
+//! [`FileReference`](crate::NonRealTime::FileReference).
 
 use crate::universal;
 use bytemuck::cast_slice;

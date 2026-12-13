@@ -7,14 +7,15 @@ use tutti_ump::sysex7;
 use tutti_universal_sysex::controller_destination::{
     ControlSource, ControlledParameter, ControllerDestination, Destination, DestinationController,
 };
+use tutti_universal_sysex::device_control;
+use tutti_universal_sysex::device_control::global_parameter::{
+    GlobalParameter, GlobalParameterControl, ParameterWidth, SlotNumber, SlotPath, ValueWidth,
+};
 use tutti_universal_sysex::dls::DlsControl;
 use tutti_universal_sysex::file_reference;
 use tutti_universal_sysex::file_reference::{
     BankOffset, InstrumentMap, InstrumentSelection, MapFlags, OpenFile, ReferenceFormat,
     ReferenceType, ReferenceUrl, Selection, WavSelection,
-};
-use tutti_universal_sysex::global_parameter::{
-    GlobalParameter, GlobalParameterControl, ParameterWidth, SlotNumber, SlotPath, ValueWidth,
 };
 use tutti_universal_sysex::key_based::{KeyBasedControl, KeyControl, KeyController};
 use tutti_universal_sysex::mobile_phone::{
@@ -28,6 +29,7 @@ use tutti_universal_sysex::visual_control::{
     VisualControl,
 };
 use tutti_universal_sysex::{Addressed, Malformation, Recipient, Universal, read};
+use tutti_universal_sysex::{NonRealTime, RealTime};
 
 use tutti_midi1::U28;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -100,7 +102,7 @@ mod dls {
             both_ways(
                 &[0xF0, 0x7E, 0x7F, 0x0A, sub, 0xF7],
                 all_call(),
-                Universal::Dls(message),
+                Universal::NonRealTime(NonRealTime::Dls(message)),
             );
         }
     }
@@ -148,7 +150,7 @@ mod controller_destination {
                 0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x06, 0x00, 0x42, 0x01, 0x60, 0x05, 0x20, 0xF7,
             ],
             all_call(),
-            Universal::ControllerDestination(message),
+            Universal::RealTime(RealTime::ControllerDestination(message)),
         );
         assert_eq!(
             message.destinations()[1].parameter,
@@ -168,15 +170,15 @@ mod controller_destination {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x01, 0xF7],
             all_call(),
-            Universal::ControllerDestination(message),
+            Universal::RealTime(RealTime::ControllerDestination(message)),
         );
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x02, 0x0F, 0xF7],
             all_call(),
-            Universal::ControllerDestination(ControllerDestination::new(
+            Universal::RealTime(RealTime::ControllerDestination(ControllerDestination::new(
                 ControlSource::PolyKeyPressure,
                 channel(15),
-            )),
+            ))),
         );
     }
 
@@ -195,7 +197,7 @@ mod controller_destination {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x09, 0x01, 0x01, 0x06, 0x10, 0xF7],
             all_call(),
-            Universal::ControllerDestination(message),
+            Universal::RealTime(RealTime::ControllerDestination(message)),
         );
         assert!(matches!(
             parse(&[0xF0, 0x7F, 0x7F, 0x09, 0x03, 0x00, 0x20, 0xF7]),
@@ -228,7 +230,7 @@ mod key_based {
                 0xF0, 0x7F, 0x7F, 0x0A, 0x01, 0x09, 0x24, 0x07, 0x40, 0x0A, 0x20, 0xF7,
             ],
             all_call(),
-            Universal::KeyBasedControl(message),
+            Universal::RealTime(RealTime::KeyBasedControl(message)),
         );
     }
 
@@ -294,7 +296,7 @@ mod scalable_polyphony {
         both_ways(
             &bytes,
             all_call(),
-            Universal::ScalablePolyphony(table(&TABLE).unwrap()),
+            Universal::RealTime(RealTime::ScalablePolyphony(table(&TABLE).unwrap())),
         );
     }
 
@@ -342,11 +344,11 @@ mod mobile_phone {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x7F, 0x7F, 0x02, 0xF7],
             all_call(),
-            Universal::MobilePhone(MobilePhoneControl {
+            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
                 class: standard(DeviceClass::All),
                 index: ALL_INSTANCES,
                 command: PhoneCommand::Reset,
-            }),
+            })),
         );
     }
 
@@ -359,11 +361,11 @@ mod mobile_phone {
             both_ways(
                 &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, cmd, 0xF7],
                 all_call(),
-                Universal::MobilePhone(MobilePhoneControl {
+                Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
                     class: standard(DeviceClass::Vibrator),
                     index: u7(0),
                     command,
-                }),
+                })),
             );
         }
     }
@@ -378,7 +380,7 @@ mod mobile_phone {
                 0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x03, 0x04, 0x06, 0x7F, 0x00, 0x7F, 0xF7,
             ],
             all_call(),
-            Universal::MobilePhone(MobilePhoneControl {
+            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
                 class: standard(DeviceClass::Led),
                 index: u7(4),
                 command: PhoneCommand::SetColor(Rgb {
@@ -386,7 +388,7 @@ mod mobile_phone {
                     green: u7(0),
                     blue: u7(0x7F),
                 }),
-            }),
+            })),
         );
     }
 
@@ -414,11 +416,11 @@ mod mobile_phone {
                 0xF7,
             ],
             all_call(),
-            Universal::MobilePhone(MobilePhoneControl {
+            Universal::RealTime(RealTime::MobilePhone(MobilePhoneControl {
                 class: standard(DeviceClass::Led),
                 index: u7(4),
                 command: PhoneCommand::FollowChannels(ranges),
-            }),
+            })),
         );
     }
 
@@ -429,7 +431,7 @@ mod mobile_phone {
     fn a_reserved_class_is_kept() {
         let read = parse(&[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x20, 0x00, 0x07, 0x40, 0xF7]);
         let universal::Read::Universal(Addressed {
-            message: Universal::MobilePhone(message),
+            message: Universal::RealTime(RealTime::MobilePhone(message)),
             ..
         }) = read
         else {
@@ -440,7 +442,7 @@ mod mobile_phone {
     }
 }
 
-mod global_parameter {
+mod global_parameter_tests {
     use super::*;
 
     /// CA-024's mixer example: slot path `01 47`, `02 03`, a 1-byte id `04` and a 2-byte value
@@ -470,7 +472,9 @@ mod global_parameter {
                 0x34, 0xF7,
             ],
             all_call(),
-            Universal::GlobalParameter(message),
+            Universal::RealTime(RealTime::DeviceControl(
+                device_control::Message::GlobalParameterControl(message),
+            )),
         );
     }
 
@@ -495,7 +499,9 @@ mod global_parameter {
                 0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x01, 0x02, 0x01, 0x01, 0x01, 0x02, 0x02, 0x40, 0xF7,
             ],
             all_call(),
-            Universal::GlobalParameter(message),
+            Universal::RealTime(RealTime::DeviceControl(
+                device_control::Message::GlobalParameterControl(message),
+            )),
         );
     }
 
@@ -512,7 +518,9 @@ mod global_parameter {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x04, 0x05, 0x00, 0x01, 0x01, 0xF7],
             all_call(),
-            Universal::GlobalParameter(message),
+            Universal::RealTime(RealTime::DeviceControl(
+                device_control::Message::GlobalParameterControl(message),
+            )),
         );
         assert!(
             message
@@ -550,11 +558,11 @@ mod visual_control {
             both_ways(
                 &bytes,
                 Recipient::Device(tutti_universal_sysex::DeviceId::new(0).unwrap()),
-                Universal::VisualControl(if on {
+                Universal::NonRealTime(NonRealTime::VisualControl(if on {
                     VisualControl::on()
                 } else {
                     VisualControl::off()
-                }),
+                })),
             );
         }
         // The checksum of `{[10 00 00] 01}` is 6F.
@@ -574,7 +582,7 @@ mod visual_control {
                 0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x01, 0x0E, 0x0E, 0x53, 0xF7,
             ],
             all_call(),
-            Universal::VisualControl(message),
+            Universal::NonRealTime(NonRealTime::VisualControl(message)),
         );
         assert!(
             VisualControl::on()
@@ -595,8 +603,8 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedRange(
-                Field::Value(MvcSpeedRange::ZeroToFour),
+            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
+                MvcSetting::PlaybackSpeedRange(Field::Value(MvcSpeedRange::ZeroToFour)),
             ))),
         );
         let reserved = [0x10, 0x30, 0x01, 0x0A];
@@ -606,8 +614,8 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedRange(
-                Field::from_raw(0x0A),
+            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
+                MvcSetting::PlaybackSpeedRange(Field::from_raw(0x0A)),
             ))),
         );
     }
@@ -625,8 +633,8 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::VisualControl(VisualControl::new(MvcSetting::PlaybackSpeedControl(
-                MvcAssignment::Aftertouch,
+            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
+                MvcSetting::PlaybackSpeedControl(MvcAssignment::Aftertouch),
             ))),
         );
         let body = [0x10, 0x20, 0x00, 0x04, 0x07];
@@ -636,9 +644,11 @@ mod visual_control {
         both_ways(
             &bytes,
             all_call(),
-            Universal::VisualControl(VisualControl::new(MvcSetting::EffectControl(
-                EffectControlNumber::new(1).unwrap(),
-                MvcAssignment::ControlChange(MvcController::new(0x47).unwrap()),
+            Universal::NonRealTime(NonRealTime::VisualControl(VisualControl::new(
+                MvcSetting::EffectControl(
+                    EffectControlNumber::new(1).unwrap(),
+                    MvcAssignment::ControlChange(MvcController::new(0x47).unwrap()),
+                ),
             ))),
         );
     }
@@ -684,10 +694,10 @@ mod file_reference_tests {
         both_ways(
             &bytes,
             all_call(),
-            Universal::FileReference(file_reference::Message::Open {
+            Universal::NonRealTime(NonRealTime::FileReference(file_reference::Message::Open {
                 context: u14(5),
                 file: open_file(ReferenceFormat::Dls, "a.dls"),
-            }),
+            })),
         );
     }
 
@@ -699,7 +709,9 @@ mod file_reference_tests {
         both_ways(
             &[0xF0, 0x7E, 0x7F, 0x0B, 0x04, 0x01, 0x01, 0x00, 0x00, 0xF7],
             all_call(),
-            Universal::FileReference(file_reference::Message::Close { context: u14(0x81) }),
+            Universal::NonRealTime(NonRealTime::FileReference(file_reference::Message::Close {
+                context: u14(0x81),
+            })),
         );
     }
 
@@ -728,11 +740,13 @@ mod file_reference_tests {
         both_ways(
             &bytes,
             all_call(),
-            Universal::FileReference(file_reference::Message::OpenAndSelect {
-                context: u14(0),
-                file: open_file(ReferenceFormat::Sf2, "b.sf2"),
-                selection: Selection::Instruments(selection),
-            }),
+            Universal::NonRealTime(NonRealTime::FileReference(
+                file_reference::Message::OpenAndSelect {
+                    context: u14(0),
+                    file: open_file(ReferenceFormat::Sf2, "b.sf2"),
+                    selection: Selection::Instruments(selection),
+                },
+            )),
         );
     }
 
@@ -751,14 +765,17 @@ mod file_reference_tests {
             file: open_file(ReferenceFormat::Dls, "x"),
             selection: Selection::Instruments(selection),
         };
-        let bytes = written(all_call(), Universal::FileReference(message));
+        let bytes = written(
+            all_call(),
+            Universal::NonRealTime(NonRealTime::FileReference(message)),
+        );
         let tail = &bytes[bytes.len() - 9..];
         assert_eq!(tail, [0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x02, 0x01, 0xF7]);
         assert_eq!(
             parse(&bytes),
             universal::Read::Universal(Addressed {
                 destination: all_call(),
-                message: Universal::FileReference(message)
+                message: Universal::NonRealTime(NonRealTime::FileReference(message))
             })
         );
     }
@@ -793,7 +810,10 @@ mod file_reference_tests {
             file: open_file(ReferenceFormat::Wav, "w"),
             selection: Selection::Wav(selection),
         };
-        let bytes = written(all_call(), Universal::FileReference(message));
+        let bytes = written(
+            all_call(),
+            Universal::NonRealTime(NonRealTime::FileReference(message)),
+        );
         assert_eq!(
             bytes[bytes.len() - 10..],
             [0x00, 0x00, 0x01, 0x3C, 0x00, 0x7F, 0x00, 0x40, 0x7F, 0xF7]
@@ -802,7 +822,7 @@ mod file_reference_tests {
             parse(&bytes),
             universal::Read::Universal(Addressed {
                 destination: all_call(),
-                message: Universal::FileReference(message)
+                message: Universal::NonRealTime(NonRealTime::FileReference(message))
             })
         );
     }
@@ -813,8 +833,10 @@ mod file_reference_tests {
 mod longest_payload {
     use super::*;
     use tutti_universal_sysex::controller_destination::MAX_DESTINATIONS;
+    use tutti_universal_sysex::device_control::global_parameter::{
+        GlobalParameterError, MAX_SLOT_PATH,
+    };
     use tutti_universal_sysex::file_reference::{MAX_INSTRUMENT_MAPS, MAX_URL_BYTES};
-    use tutti_universal_sysex::global_parameter::{GlobalParameterError, MAX_SLOT_PATH};
     use tutti_universal_sysex::key_based::MAX_KEY_CONTROLS;
     use tutti_universal_sysex::mobile_phone::{MAX_FOLLOW_RANGES, MAX_PHONE_DATA, PhoneBytes};
     use tutti_universal_sysex::universal::UNIVERSAL_MAX_PAYLOAD;
@@ -843,7 +865,7 @@ mod longest_payload {
         for _ in 0..MAX_KEY_CONTROLS {
             message = message.with_control(control).unwrap();
         }
-        round_trips(Universal::KeyBasedControl(message));
+        round_trips(Universal::RealTime(RealTime::KeyBasedControl(message)));
         assert!(message.with_control(control).is_none());
     }
 
@@ -861,7 +883,9 @@ mod longest_payload {
         for _ in 0..MAX_DESTINATIONS {
             message = message.with_destination(destination).unwrap();
         }
-        round_trips(Universal::ControllerDestination(message));
+        round_trips(Universal::RealTime(RealTime::ControllerDestination(
+            message,
+        )));
         assert!(message.with_destination(destination).is_none());
     }
 
@@ -889,7 +913,9 @@ mod longest_payload {
         for _ in 0..(UNIVERSAL_MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
             message = message.with_parameter(pair).unwrap();
         }
-        round_trips(Universal::GlobalParameter(message));
+        round_trips(Universal::RealTime(RealTime::DeviceControl(
+            device_control::Message::GlobalParameterControl(message),
+        )));
         assert_eq!(
             message.with_parameter(pair),
             Err(GlobalParameterError::Full)
@@ -906,30 +932,46 @@ mod longest_payload {
         };
         let ranges = FollowRanges::new(&[range; MAX_FOLLOW_RANGES]).unwrap();
         assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
-        round_trips(Universal::MobilePhone(MobilePhoneControl {
-            class: PhoneClass::Manufacturer {
-                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+        round_trips(Universal::RealTime(RealTime::MobilePhone(
+            MobilePhoneControl {
+                class: PhoneClass::Manufacturer {
+                    manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
+                        u7(0),
+                        u7(1),
+                        u7(2),
+                    ])
                     .unwrap(),
-                class: u7(3),
+                    class: u7(3),
+                },
+                index: ALL_INSTANCES,
+                command: PhoneCommand::FollowChannels(ranges),
             },
-            index: ALL_INSTANCES,
-            command: PhoneCommand::FollowChannels(ranges),
-        }));
+        )));
         let data = PhoneBytes::new(&[u7(5); MAX_PHONE_DATA]).unwrap();
         assert!(PhoneBytes::new(&[u7(5); MAX_PHONE_DATA + 1]).is_none());
-        round_trips(Universal::MobilePhone(MobilePhoneControl {
-            class: PhoneClass::Manufacturer {
-                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+        round_trips(Universal::RealTime(RealTime::MobilePhone(
+            MobilePhoneControl {
+                class: PhoneClass::Manufacturer {
+                    manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
+                        u7(0),
+                        u7(1),
+                        u7(2),
+                    ])
                     .unwrap(),
-                class: u7(3),
-            },
-            index: ALL_INSTANCES,
-            command: PhoneCommand::Manufacturer {
-                manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([u7(0), u7(1), u7(2)])
+                    class: u7(3),
+                },
+                index: ALL_INSTANCES,
+                command: PhoneCommand::Manufacturer {
+                    manufacturer: tutti_midi1::sysex::ManufacturerId::try_from([
+                        u7(0),
+                        u7(1),
+                        u7(2),
+                    ])
                     .unwrap(),
-                data,
+                    data,
+                },
             },
-        }));
+        )));
     }
 
     /// An Open File and Select Contents message with the longest URL and every map.
@@ -950,7 +992,7 @@ mod longest_payload {
             selection = selection.with_map(map).unwrap();
         }
         assert!(selection.with_map(map).is_none());
-        round_trips(Universal::FileReference(
+        round_trips(Universal::NonRealTime(NonRealTime::FileReference(
             file_reference::Message::OpenAndSelect {
                 context: u14(1),
                 file: OpenFile {
@@ -962,6 +1004,6 @@ mod longest_payload {
                 },
                 selection: Selection::Instruments(selection),
             },
-        ));
+        )));
     }
 }

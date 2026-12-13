@@ -8,7 +8,7 @@
 //! [`Read::Malformed`](crate::universal::Read::Malformed). The DLS specifications that
 //! define what a device does on receipt are not reachable in a public text, so the crate keeps
 //! to what the table states.
-//! [`read()`](fn@crate::read) turns one into [`Dls`](crate::Universal::Dls).
+//! [`read()`](fn@crate::read) turns one into [`Dls`](crate::NonRealTime::Dls).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;

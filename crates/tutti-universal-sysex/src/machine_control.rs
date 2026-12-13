@@ -3,7 +3,7 @@
 //! device sends back.
 //!
 //! [`read()`](fn@crate::read) turns a message into
-//! [`MachineControl`](crate::Universal::MachineControl) (a
+//! [`MachineControl`](crate::RealTime::MachineControl) (a
 //! `Sequence<Command>` list) or
 //! [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse)
 //! (a `Sequence<InfoField>` list). Each list holds the validated bytes of one message and

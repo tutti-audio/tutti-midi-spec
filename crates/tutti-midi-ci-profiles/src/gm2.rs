@@ -20,7 +20,7 @@ use tutti_ump::function_block::GroupSpan;
 
 use tutti_midi_ci::{CiDeviceId, ProfileChannels, ProfileId, ProfileState, ProfileTable};
 use tutti_midi1::{MidiChannel, U7, U14};
-use tutti_universal_sysex::GeneralMidiMode;
+use tutti_universal_sysex::gm;
 
 use crate::ProfileSpec;
 use crate::profile::level_one;
@@ -84,10 +84,10 @@ impl Gm2FunctionBlock {
     /// GM System Off turned it off. The device sends it as a MIDI-CI Profile Enabled or Disabled
     /// message.
     #[must_use]
-    pub const fn state_after(message: GeneralMidiMode) -> ProfileState {
+    pub const fn state_after(message: gm::Mode) -> ProfileState {
         match message {
-            GeneralMidiMode::On | GeneralMidiMode::Level2On => ProfileState::Enabled,
-            GeneralMidiMode::Off => ProfileState::Disabled,
+            gm::Mode::On | gm::Mode::Level2On => ProfileState::Enabled,
+            gm::Mode::Off => ProfileState::Disabled,
         }
     }
 

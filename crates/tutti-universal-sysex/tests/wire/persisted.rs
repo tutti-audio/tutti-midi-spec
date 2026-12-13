@@ -5,10 +5,9 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_music::SmpteFrameRate;
-use tutti_universal_sysex::Timing;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::tuning;
-use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, OctaveOffsets};
+use tutti_universal_sysex::tuning::{KeyChange, KeyChanges, KeyTable, Offsets};
 
 fn round_trip<T>(value: &T) -> T
 where
@@ -97,16 +96,13 @@ fn the_tuning_values_read_back_and_a_frequency_above_21_bits_is_refused() {
     assert!(serde_json::from_value::<tuning::Frequency>(0x1F_FFFFu32.into()).is_ok());
     assert!(serde_json::from_value::<tuning::Frequency>(0x20_0000u32.into()).is_err());
 
-    assert_eq!(round_trip(&Timing::NonRealTime), Timing::NonRealTime);
     let mask = Set::<MidiChannel>::new(0x8001).unwrap();
     assert_eq!(round_trip(&mask), mask);
     assert_eq!(serde_json::to_string(&mask).unwrap(), "32769");
     let name = tuning::Name::new([U7::new(0x41).unwrap(); 16]);
     assert_eq!(round_trip(&name), name);
-    for offsets in [
-        OctaveOffsets::ZERO,
-        OctaveOffsets::Fine([U14::new(0x2000).unwrap(); 12]),
-    ] {
-        assert_eq!(round_trip(&offsets), offsets);
-    }
+    let one = Offsets::<U7>::ZERO;
+    assert_eq!(round_trip(&one), one);
+    let two = Offsets([U14::new(0x2000).unwrap(); 12]);
+    assert_eq!(round_trip(&two), two);
 }

@@ -3,6 +3,7 @@
 
 use tutti_ump::sysex7;
 use tutti_universal_sysex::Malformation;
+use tutti_universal_sysex::RealTime;
 use tutti_universal_sysex::machine_control;
 use tutti_universal_sysex::mtc;
 use tutti_universal_sysex::show_control;
@@ -22,7 +23,7 @@ fn message(bytes: &[u8]) -> (Recipient, show_control::Message) {
     match parse(bytes) {
         universal::Read::Universal(Addressed {
             destination,
-            message: Universal::ShowControl(message),
+            message: Universal::RealTime(RealTime::ShowControl(message)),
         }) => (destination, message),
         other => panic!("{other:02X?}"),
     }
@@ -32,7 +33,7 @@ fn message(bytes: &[u8]) -> (Recipient, show_control::Message) {
 fn framed(destination: Recipient, message: show_control::Message) -> Vec<u8> {
     let payload = Addressed {
         destination,
-        message: Universal::ShowControl(message),
+        message: Universal::RealTime(RealTime::ShowControl(message)),
     }
     .payload();
     let mut bytes = vec![0xF0];
@@ -1206,7 +1207,7 @@ mod properties {
             prop_assert!(bytes.len() <= 128);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 destination,
-                message: Universal::ShowControl(message),
+                message: Universal::RealTime(RealTime::ShowControl(message)),
             }));
         }
     }

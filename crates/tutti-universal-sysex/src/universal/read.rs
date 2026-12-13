@@ -51,17 +51,18 @@ use tutti_midi1::{MidiChannel, U7, U14, U21};
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
 use crate::{
-    controller_destination, dls, file_dump, file_reference, global_parameter, key_based,
-    mobile_phone,
+    controller_destination, dls, file_dump, file_reference, key_based, mobile_phone,
     mtc::{cueing as mtc_cueing, user_bits as mtc_user_bits},
     notation, sample_dump, scalable_polyphony, show_control, visual_control,
 };
 
 use super::{
-    Addressed, BadChecksum, Checksum, GeneralMidiMode, Malformation, Read, Recipient, Timing,
+    Addressed, BadChecksum, Checksum, Class, Malformation, NonRealTime, Read, RealTime, Recipient,
     Universal, timing_of,
 };
-use crate::tuning::{KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, OctaveOffsets};
+use crate::device_control::{self, global_parameter};
+use crate::tuning::{KeyChange, KeyChanges, KeyTable, MAX_KEY_CHANGES, Offsets};
+use crate::{general_information, gm};
 
 /// The label a cut carries when bytes remain after a message's last field.
 const TRAILING: &str = "trailing bytes";
@@ -93,28 +94,30 @@ fn identity(input: &mut &[u8]) -> Res<DeviceIdentity> {
 }
 
 /// `06`, General Information (M1 p.40).
-fn general_information(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+fn general_information(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
     family(0x06, |input, sub| {
         Ok(match sub {
-            0x01 => Some(Universal::IdentityRequest),
-            0x02 => Some(Universal::IdentityReply(identity.parse_next(input)?)),
+            0x01 => Some(general_information::Message::IdentityRequest),
+            0x02 => Some(general_information::Message::IdentityReply(
+                identity.parse_next(input)?,
+            )),
             _ => None,
         }
-        .map(Parsed::unchecked))
+        .map(|message| Parsed::unchecked(NonRealTime::GeneralInformation(message))))
     })
     .parse_next(input)
 }
 
 /// `09`, General MIDI (M1 p.52).
-fn general_midi(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+fn general_midi(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
     family(0x09, |_, sub| {
         Ok(match sub {
-            0x01 => Some(GeneralMidiMode::On),
-            0x02 => Some(GeneralMidiMode::Off),
-            0x03 => Some(GeneralMidiMode::Level2On),
+            0x01 => Some(gm::Mode::On),
+            0x02 => Some(gm::Mode::Off),
+            0x03 => Some(gm::Mode::Level2On),
             _ => None,
         }
-        .map(|mode| Parsed::unchecked(Universal::GeneralMidi(mode))))
+        .map(|mode| Parsed::unchecked(NonRealTime::GeneralMidi(mode))))
     })
     .parse_next(input)
 }
@@ -122,40 +125,46 @@ fn general_midi(input: &mut &[u8]) -> Res<Parsed<Universal>> {
 /// `04`, Device Control: Master Volume and Balance (M1 p.57), Master Fine and
 /// Coarse Tuning (CA-025). Coarse Tuning's data is `00 msb`, the LSB always being
 /// 0, so only the MSB is read.
-fn device_control(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+fn device_control(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
     family(0x04, |input, sub| {
         Ok(match sub {
-            0x01 => Some(Universal::MasterVolume(u14.parse_next(input)?)),
-            0x02 => Some(Universal::MasterBalance(u14.parse_next(input)?)),
-            0x03 => Some(Universal::MasterFineTuning(u14.parse_next(input)?)),
-            0x04 => Some(Universal::MasterCoarseTuning(
+            0x01 => Some(device_control::Message::MasterVolume(
+                u14.parse_next(input)?,
+            )),
+            0x02 => Some(device_control::Message::MasterBalance(
+                u14.parse_next(input)?,
+            )),
+            0x03 => Some(device_control::Message::MasterFineTuning(
+                u14.parse_next(input)?,
+            )),
+            0x04 => Some(device_control::Message::MasterCoarseTuning(
                 preceded(u7, u7).parse_next(input)?,
             )),
             _ => None,
         }
-        .map(Parsed::unchecked))
+        .map(|message| Parsed::unchecked(RealTime::DeviceControl(message))))
     })
     .parse_next(input)
 }
 
 /// `01`, MIDI Time Code: `01 hr mn sc fr`, the Full Message (M1 p.53 and T-9), the position's
 /// four bytes with the hours byte carrying the rate code above the hours, and `02`, the User Bits.
-fn mtc(input: &mut &[u8]) -> Res<Parsed<Universal>> {
+fn mtc(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
     family(0x01, |input, sub| {
         Ok(match sub {
             0x01 => {
                 let (hr, mn, sc, fr) = (u7, u7, u7, u7).parse_next(input)?;
-                Some(Universal::MtcFullMessage(
+                Some(mtc::Message::FullMessage(
                     mtc::TimeCode::from_hours_byte(hr, mn, sc, fr)
                         .ok_or_else(|| ErrMode::Backtrack(ContextError::new()))?,
                 ))
             }
-            0x02 => Some(Universal::MtcUserBits(
+            0x02 => Some(mtc::Message::UserBits(
                 mtc_user_bits::parse.parse_next(input)?,
             )),
             _ => None,
         }
-        .map(Parsed::unchecked))
+        .map(|message| Parsed::unchecked(RealTime::Mtc(message))))
     })
     .parse_next(input)
 }
@@ -238,102 +247,74 @@ fn channel_mask(input: &mut &[u8]) -> Res<Set<MidiChannel>> {
         .parse_next(input)
 }
 
-/// The two forms of octave offsets (MTS): one byte of cents or two bytes of fine steps.
-#[derive(Clone, Copy)]
-enum OctaveForm {
-    Cents,
-    Fine,
+fn offsets_one_byte(input: &mut &[u8]) -> Res<Offsets<U7>> {
+    array::<_, 12, _>(u7).map(Offsets).parse_next(input)
 }
 
-fn octave_offsets(form: OctaveForm) -> impl FnMut(&mut &[u8]) -> Res<OctaveOffsets> {
-    move |input: &mut &[u8]| match form {
-        OctaveForm::Cents => array::<_, 12, _>(u7)
-            .map(OctaveOffsets::Cents)
-            .parse_next(input),
-        OctaveForm::Fine => array::<_, 12, _>(u14_msb_first)
-            .map(OctaveOffsets::Fine)
-            .parse_next(input),
+fn offsets_two_byte(input: &mut &[u8]) -> Res<Offsets<U14>> {
+    array::<_, 12, _>(u14_msb_first)
+        .map(Offsets)
+        .parse_next(input)
+}
+
+fn change_with_bank(input: &mut &[u8]) -> Res<tuning::ChangeWithBank> {
+    let (bank, program) = (u7, u7).parse_next(input)?;
+    let changes = key_changes.parse_next(input)?;
+    Ok(tuning::ChangeWithBank {
+        bank,
+        program,
+        changes,
+    })
+}
+
+fn scale_octave<T>(
+    offsets: impl FnMut(&mut &[u8]) -> Res<Offsets<T>>,
+) -> impl FnMut(&mut &[u8]) -> Res<tuning::ScaleOctave<T>> {
+    let mut offsets = offsets;
+    move |input: &mut &[u8]| {
+        let channels = channel_mask.parse_next(input)?;
+        let offsets = offsets.parse_next(input)?;
+        Ok(tuning::ScaleOctave { channels, offsets })
     }
 }
 
-/// `08`, the MIDI Tuning Standard, as `timing` carries it.
-fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
-    family(0x08, move |input, sub| {
-        let plain = |message| Parsed::unchecked(Universal::Tuning(message));
-        Ok(Some(match (timing, sub) {
-            (Timing::RealTime, 0x02) => {
-                let program = u7.parse_next(input)?;
-                let changes = key_changes.parse_next(input)?;
-                plain(tuning::Message::RealTimeNoteChange {
-                    bank: None,
-                    program,
-                    changes,
-                })
-            }
-            (_, 0x07) => {
-                let (bank, program) = (u7, u7).parse_next(input)?;
-                let changes = key_changes.parse_next(input)?;
-                plain(match timing {
-                    Timing::RealTime => tuning::Message::RealTimeNoteChange {
-                        bank: Some(bank),
-                        program,
-                        changes,
-                    },
-                    Timing::NonRealTime => tuning::Message::NoteChange {
-                        bank,
-                        program,
-                        changes,
-                    },
-                })
-            }
-            (_, 0x08 | 0x09) => {
-                let channels = channel_mask.parse_next(input)?;
-                let form = if sub == 0x08 {
-                    OctaveForm::Cents
-                } else {
-                    OctaveForm::Fine
-                };
-                let offsets = octave_offsets(form).parse_next(input)?;
-                plain(tuning::Message::OctaveTuning {
-                    timing,
-                    channels,
-                    offsets,
-                })
-            }
-            (Timing::NonRealTime, 0x00) => {
-                let program = u7.parse_next(input)?;
-                plain(tuning::Message::DumpRequest {
-                    bank: None,
-                    program,
-                })
-            }
-            (Timing::NonRealTime, 0x03) => {
-                let (bank, program) = (u7, u7).parse_next(input)?;
-                plain(tuning::Message::DumpRequest {
-                    bank: Some(bank),
-                    program,
-                })
-            }
+/// The name and the 128 words of a key dump, and the checksum byte that follows them.
+fn key_dump(input: &mut &[u8]) -> Res<(tuning::Name, KeyTable, U7)> {
+    let (name, table) = (name, key_table).parse_next(input)?;
+    let checksum = u7.parse_next(input)?;
+    Ok((name, table, checksum))
+}
+
+/// `08`, the MIDI Tuning Standard, Non-Real Time: the rows of CA-020's table that class has.
+fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
+    use tuning::NonRealTime as N;
+    family(0x08, |input, sub| {
+        let plain = |message| Parsed::unchecked(NonRealTime::Tuning(message));
+        Ok(Some(match sub {
+            0x00 => plain(N::BulkDumpRequest {
+                program: u7.parse_next(input)?,
+            }),
             // The spec lets receivers ignore the checksum of that message: the
             // original Bulk Tuning Dump carries none that is checked.
-            (Timing::NonRealTime, 0x01) => {
+            0x01 => {
                 let program = u7.parse_next(input)?;
-                let (name, table) = (name, key_table).parse_next(input)?;
-                u7.parse_next(input)?;
-                plain(tuning::Message::KeyDump {
-                    bank: None,
+                let (name, table, _) = key_dump.parse_next(input)?;
+                plain(N::BulkDumpReply {
                     program,
                     name,
                     table,
                 })
             }
-            (Timing::NonRealTime, 0x04) => {
+            0x03 => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
-                let (name, table) = (name, key_table).parse_next(input)?;
-                let checksum = u7.parse_next(input)?;
+                plain(N::BulkDumpRequestBank { bank, program })
+            }
+            0x04 => {
+                let (bank, program) = (u7, u7).parse_next(input)?;
+                let (name, table, checksum) = key_dump.parse_next(input)?;
                 Parsed::checked(
-                    Universal::Tuning(tuning::Message::KeyDump {
-                        bank: Some(bank),
+                    NonRealTime::Tuning(N::KeyBasedTuningDump {
+                        bank,
                         program,
                         name,
                         table,
@@ -341,18 +322,13 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                     Checksum::Xor(checksum),
                 )
             }
-            (Timing::NonRealTime, 0x05 | 0x06) => {
+            0x05 => {
                 let (bank, program) = (u7, u7).parse_next(input)?;
                 let name = name.parse_next(input)?;
-                let form = if sub == 0x05 {
-                    OctaveForm::Cents
-                } else {
-                    OctaveForm::Fine
-                };
-                let offsets = octave_offsets(form).parse_next(input)?;
+                let offsets = offsets_one_byte.parse_next(input)?;
                 let checksum = u7.parse_next(input)?;
                 Parsed::checked(
-                    Universal::Tuning(tuning::Message::OctaveDump {
+                    NonRealTime::Tuning(N::ScaleOctaveTuningDump1Byte {
                         bank,
                         program,
                         name,
@@ -361,9 +337,60 @@ fn tuning(timing: Timing) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Universal>> {
                     Checksum::Xor(checksum),
                 )
             }
+            0x06 => {
+                let (bank, program) = (u7, u7).parse_next(input)?;
+                let name = name.parse_next(input)?;
+                let offsets = offsets_two_byte.parse_next(input)?;
+                let checksum = u7.parse_next(input)?;
+                Parsed::checked(
+                    NonRealTime::Tuning(N::ScaleOctaveTuningDump2Byte {
+                        bank,
+                        program,
+                        name,
+                        offsets,
+                    }),
+                    Checksum::Xor(checksum),
+                )
+            }
+            0x07 => plain(N::SingleNoteTuningChangeWithBank(
+                change_with_bank.parse_next(input)?,
+            )),
+            0x08 => plain(N::ScaleOctaveTuning1Byte(
+                scale_octave(offsets_one_byte).parse_next(input)?,
+            )),
+            0x09 => plain(N::ScaleOctaveTuning2Byte(
+                scale_octave(offsets_two_byte).parse_next(input)?,
+            )),
             _ => return Ok(None),
         }))
     })
+    .parse_next(input)
+}
+
+/// `08`, the MIDI Tuning Standard, Real Time: the rows of CA-020's table that class has.
+fn tuning_real_time(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
+    use tuning::RealTime as R;
+    family(0x08, |input, sub| {
+        let plain = |message| Parsed::unchecked(RealTime::Tuning(message));
+        Ok(Some(match sub {
+            0x02 => {
+                let program = u7.parse_next(input)?;
+                let changes = key_changes.parse_next(input)?;
+                plain(R::NoteChange { program, changes })
+            }
+            0x07 => plain(R::SingleNoteTuningChangeWithBank(
+                change_with_bank.parse_next(input)?,
+            )),
+            0x08 => plain(R::ScaleOctaveTuning1Byte(
+                scale_octave(offsets_one_byte).parse_next(input)?,
+            )),
+            0x09 => plain(R::ScaleOctaveTuning2Byte(
+                scale_octave(offsets_two_byte).parse_next(input)?,
+            )),
+            _ => return Ok(None),
+        }))
+    })
+    .parse_next(input)
 }
 
 /// `06` and its commands, or `07` and its responses from `to`, the rest of the
@@ -381,7 +408,7 @@ fn machine_control(destination: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Pars
                 .map(|commands| {
                     Read::Universal(Addressed {
                         destination,
-                        message: Universal::MachineControl(commands),
+                        message: Universal::RealTime(RealTime::MachineControl(commands)),
                     })
                 })
                 .or_else(|| {
@@ -414,37 +441,49 @@ fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
             message,
         })
     };
+    let non_real_time = move |message| sent(Universal::NonRealTime(message));
+    let real_time = move |message| sent(Universal::RealTime(message));
     let read = match class {
-        Timing::NonRealTime => alt((
-            alt((general_information, general_midi)).map(|read| read.map(sent)),
-            tuning(Timing::NonRealTime).map(|read| read.map(sent)),
-            sample_dump::parse.map(|read| read.map(|m| sent(Universal::SampleDump(m)))),
-            file_dump::parse.map(|read| read.map(|m| sent(Universal::FileDump(m)))),
-            mtc_cueing::parse_set_up.map(|read| read.map(|m| sent(Universal::MtcSetUp(m)))),
-            dls::parse.map(|read| read.map(|m| sent(Universal::Dls(m)))),
-            file_reference::parse.map(|read| read.map(|m| sent(Universal::FileReference(m)))),
-            visual_control::parse.map(|read| read.map(|m| sent(Universal::VisualControl(m)))),
-        ))
-        .parse_next(input)?,
-        Timing::RealTime => alt((
+        Class::NonRealTime => alt((
             alt((
-                mtc.map(|read| read.map(sent)),
+                general_information,
+                general_midi,
+                tuning_non_real_time,
+                sample_dump::parse.map(|read| read.map(NonRealTime::SampleDump)),
+                file_dump::parse.map(|read| read.map(NonRealTime::FileDump)),
+                mtc_cueing::parse_set_up.map(|read| read.map(NonRealTime::MtcSetUp)),
+                dls::parse.map(|read| read.map(NonRealTime::Dls)),
+                file_reference::parse.map(|read| read.map(NonRealTime::FileReference)),
+            )),
+            visual_control::parse.map(|read| read.map(NonRealTime::VisualControl)),
+        ))
+        .map(|read| read.map(non_real_time))
+        .parse_next(input)?,
+        Class::RealTime => alt((
+            alt((
+                mtc.map(|read| read.map(real_time)),
                 machine_control(destination),
-                device_control.map(|read| read.map(sent)),
-                tuning(Timing::RealTime).map(|read| read.map(sent)),
-                show_control::parse.map(|read| read.map(|m| sent(Universal::ShowControl(m)))),
-                notation::parse.map(|read| read.map(|m| sent(Universal::Notation(m)))),
-                mtc_cueing::parse_cueing.map(|read| read.map(|m| sent(Universal::MtcCueing(m)))),
+                device_control.map(|read| read.map(real_time)),
+                tuning_real_time.map(|read| read.map(real_time)),
+                show_control::parse.map(|read| read.map(|m| real_time(RealTime::ShowControl(m)))),
+                notation::parse.map(|read| read.map(|m| real_time(RealTime::Notation(m)))),
+                mtc_cueing::parse_cueing
+                    .map(|read| read.map(|m| real_time(RealTime::MtcCueing(m)))),
             )),
             alt((
-                global_parameter::parsed
-                    .map(|read| read.map(|m| sent(Universal::GlobalParameter(m)))),
+                global_parameter::parsed.map(|read| {
+                    read.map(|m| {
+                        real_time(RealTime::DeviceControl(
+                            device_control::Message::GlobalParameterControl(m),
+                        ))
+                    })
+                }),
                 controller_destination::parse
-                    .map(|read| read.map(|m| sent(Universal::ControllerDestination(m)))),
-                key_based::parse.map(|read| read.map(|m| sent(Universal::KeyBasedControl(m)))),
+                    .map(|read| read.map(|m| real_time(RealTime::ControllerDestination(m)))),
+                key_based::parse.map(|read| read.map(|m| real_time(RealTime::KeyBasedControl(m)))),
                 scalable_polyphony::parse
-                    .map(|read| read.map(|m| sent(Universal::ScalablePolyphony(m)))),
-                mobile_phone::parse.map(|read| read.map(|m| sent(Universal::MobilePhone(m)))),
+                    .map(|read| read.map(|m| real_time(RealTime::ScalablePolyphony(m)))),
+                mobile_phone::parse.map(|read| read.map(|m| real_time(RealTime::MobilePhone(m)))),
             )),
         ))
         .parse_next(input)?,

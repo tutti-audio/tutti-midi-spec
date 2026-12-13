@@ -10,3 +10,12 @@ pub mod user_bits;
 pub use quarter_frame::QuarterFrameCycle;
 pub use rate::{Rate, RateError};
 pub use time_code::{Labels, TimeCode};
+
+/// A message of MIDI Time Code's Real Time group (`7F`, sub-ID#1 `01`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Message {
+    /// The Full Message (`01 01`, M1 p.53 and T-9): a whole SMPTE position in one message.
+    FullMessage(TimeCode),
+    /// The User Bits message (`01 02`).
+    UserBits(user_bits::UserBits),
+}

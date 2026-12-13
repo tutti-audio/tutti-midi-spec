@@ -16,7 +16,7 @@
 //! [`UNIVERSAL_MAX_PAYLOAD`] with the path
 //! ([`MAX_GLOBAL_PARAMETERS`] at most); a message past one is
 //! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`GlobalParameter`](crate::Universal::GlobalParameter).
+//! turns it into [`GlobalParameter`](crate::RealTime::DeviceControl).
 
 use crate::universal;
 use tutti_midi1::U28;

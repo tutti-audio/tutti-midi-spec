@@ -2,7 +2,7 @@
 //! CA-020, CA-021, RP-020): the frequency data word, the key table and the
 //! messages that carry them, as typed values.
 //!
-//! [`Message`] is what [`Tuning`](crate::Universal::Tuning)
+//! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::RealTime::Tuning) of each class
 //! holds. What the messages mean for a note is the instrument's, which keeps
 //! the tables; this module is the wire read once.
 //!
@@ -26,7 +26,7 @@ pub use error::ListError;
 pub use frequency::Frequency;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, Name};
-pub use message::{Message, OctaveOffsets};
+pub use message::{ChangeWithBank, NonRealTime, Offsets, RealTime, ScaleOctave};
 
 #[cfg(test)]
 mod tests;

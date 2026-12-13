@@ -2,8 +2,8 @@
 //! System Exclusive `7F <device ID> 01 02 u1 u2 u3 u4 u5 u6 u7 u8 u9`, the 32 user bits of a
 //! SMPTE time code and its two binary group flag bits.
 //!
-//! [`read()`](fn@crate::read) turns it into [`MtcUserBits`](crate::Universal::MtcUserBits)
-//! of an [`UserBits`], and [`payload`](crate::Addressed::payload) writes the bytes
+//! [`read()`](fn@crate::read) turns it into [`UserBits`](crate::mtc::Message::UserBits)
+//! of a [`UserBits`], and [`payload`](crate::Addressed::payload) writes the bytes
 //! back. The specification addresses it to `7F`, "message intended for entire system"; the
 //! header's recipient is the destination as in every Universal message. `u1` to `u8` are the
 //! SMPTE/EBU Binary Groups 1 to 8, each `0000xxxx`, and `u9` is `000000ji`: a byte with a

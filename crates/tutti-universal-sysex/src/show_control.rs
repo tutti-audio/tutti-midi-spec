@@ -3,7 +3,7 @@
 //! commit messages the pair exchange.
 //!
 //! [`read()`](fn@crate::read) turns `F0 7F <device_ID> 02 <command_format> <command> <data>
-//! F7` into [`ShowControl`](crate::Universal::ShowControl) of a [`Message`]:
+//! F7` into [`ShowControl`](crate::RealTime::ShowControl) of a [`Message`]:
 //! the [`CommandFormat`] (section 4.1) and a [`Command`] (sections 4.3 to 4.5 and
 //! 5), each with its data as typed values: a [`Cue`] for `<Q_number> 00 <Q_list> 00
 //! <Q_path>` (section 3.1), a [`Time`] for the Standard Time Specification (section

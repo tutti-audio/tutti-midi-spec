@@ -3,7 +3,7 @@
 //! of a file transmitted between two devices.
 //!
 //! [`read()`](fn@crate::read) turns each into
-//! [`FileDump`](crate::Universal::FileDump) of a [`Message`], and
+//! [`FileDump`](crate::NonRealTime::FileDump) of a [`Message`], and
 //! [`payload`](crate::Addressed::payload) writes the bytes back. The header's
 //! `<device ID>` is the message's destination ([`Addressed`](crate::Addressed)); the Header and
 //! the Request also carry the device id of the source, `ss`, which is never the all-call

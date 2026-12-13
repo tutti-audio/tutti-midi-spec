@@ -12,8 +12,9 @@ use tutti_midi1::identity::DeviceIdentity;
 
 use crate::bits::count_byte;
 
-use super::{Addressed, GeneralMidiMode, Timing, Universal, class_of};
-use crate::tuning::{KeyChanges, MAX_KEY_CHANGES, OctaveOffsets};
+use super::{Addressed, Class, NonRealTime, RealTime, Universal, class_of};
+use crate::tuning::{KeyChanges, MAX_KEY_CHANGES};
+use crate::{device_control, general_information, gm, mtc};
 
 /// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
 /// Change of [`MAX_KEY_CHANGES`] changes with a bank (`7F dev 08 07 bank prog
@@ -104,15 +105,19 @@ impl Payload {
         self.put_u7s(name.bytes().iter().copied());
     }
 
-    fn put_offsets(&mut self, offsets: &OctaveOffsets) {
-        match offsets {
-            OctaveOffsets::Cents(bytes) => self.put_u7s(bytes.iter().copied()),
-            OctaveOffsets::Fine(words) => {
-                for word in words {
-                    self.put_u14_msb_first(*word);
-                }
-            }
+    fn put_offsets_one_byte(&mut self, offsets: &tuning::Offsets<U7>) {
+        self.put_u7s(offsets.0.iter().copied());
+    }
+
+    fn put_offsets_two_byte(&mut self, offsets: &tuning::Offsets<U14>) {
+        for word in &offsets.0 {
+            self.put_u14_msb_first(*word);
         }
+    }
+
+    /// The channels of Scale/Octave Tuning as `ff gg hh`: 15 and 16, then 8 to 14, then 1 to 7.
+    fn put_channel_mask(&mut self, channels: &tutti_midi_set::Set<tutti_midi1::MidiChannel>) {
+        self.put_all(U21::masked(u32::from(channels.bits())).to_be7());
     }
 
     /// The checksum a dump ends with: the XOR of every byte before it, masked
@@ -145,104 +150,109 @@ impl Payload {
         self.put_u7s(identity.revision.get());
     }
 
-    fn put_tuning(&mut self, message: &tuning::Message) {
+    fn put_tuning_non_real_time(&mut self, message: &tuning::NonRealTime) {
+        use tuning::NonRealTime as N;
         match message {
-            tuning::Message::DumpRequest {
-                bank: None,
-                program,
-            } => {
+            N::BulkDumpRequest { program } => {
                 self.put_all([0x08, 0x00]);
                 self.put_u7(*program);
             }
-            tuning::Message::DumpRequest {
-                bank: Some(bank),
+            N::BulkDumpReply {
                 program,
+                name,
+                table,
             } => {
+                self.put_all([0x08, 0x01]);
+                self.put_u7(*program);
+                self.put_key_dump(name, table);
+            }
+            N::BulkDumpRequestBank { bank, program } => {
                 self.put_all([0x08, 0x03]);
                 self.put_u7s([*bank, *program]);
             }
-            tuning::Message::KeyDump {
+            N::KeyBasedTuningDump {
                 bank,
                 program,
                 name,
                 table,
             } => {
-                match bank {
-                    None => {
-                        self.put_all([0x08, 0x01]);
-                        self.put_u7(*program);
-                    }
-                    Some(bank) => {
-                        self.put_all([0x08, 0x04]);
-                        self.put_u7s([*bank, *program]);
-                    }
-                }
-                self.put_name(name);
-                for word in table.words() {
-                    self.put_frequency(*word);
-                }
-                self.put_checksum();
+                self.put_all([0x08, 0x04]);
+                self.put_u7s([*bank, *program]);
+                self.put_key_dump(name, table);
             }
-            tuning::Message::OctaveDump {
+            N::ScaleOctaveTuningDump1Byte {
                 bank,
                 program,
                 name,
                 offsets,
             } => {
-                let sub = if matches!(offsets, OctaveOffsets::Cents(_)) {
-                    0x05
-                } else {
-                    0x06
-                };
-                self.put_all([0x08, sub]);
+                self.put_all([0x08, 0x05]);
                 self.put_u7s([*bank, *program]);
                 self.put_name(name);
-                self.put_offsets(offsets);
+                self.put_offsets_one_byte(offsets);
                 self.put_checksum();
             }
-            tuning::Message::NoteChange {
+            N::ScaleOctaveTuningDump2Byte {
                 bank,
                 program,
-                changes,
-            } => {
-                self.put_all([0x08, 0x07]);
-                self.put_u7s([*bank, *program]);
-                self.put_key_changes(changes);
-            }
-            tuning::Message::RealTimeNoteChange {
-                bank,
-                program,
-                changes,
-            } => {
-                match bank {
-                    None => {
-                        self.put_all([0x08, 0x02]);
-                        self.put_u7(*program);
-                    }
-                    Some(bank) => {
-                        self.put_all([0x08, 0x07]);
-                        self.put_u7s([*bank, *program]);
-                    }
-                }
-                self.put_key_changes(changes);
-            }
-            tuning::Message::OctaveTuning {
-                timing: _,
-                channels,
+                name,
                 offsets,
             } => {
-                let bits = channels.bits();
-                let sub = if matches!(offsets, OctaveOffsets::Cents(_)) {
-                    0x08
-                } else {
-                    0x09
-                };
-                self.put_all([0x08, sub]);
-                // The channels as `ff gg hh`: 15 and 16, then 8 to 14, then 1 to 7.
-                self.put_all(U21::masked(u32::from(bits)).to_be7());
-                self.put_offsets(offsets);
+                self.put_all([0x08, 0x06]);
+                self.put_u7s([*bank, *program]);
+                self.put_name(name);
+                self.put_offsets_two_byte(offsets);
+                self.put_checksum();
+            }
+            N::SingleNoteTuningChangeWithBank(change) => self.put_change_with_bank(change),
+            N::ScaleOctaveTuning1Byte(tuning) => {
+                self.put_all([0x08, 0x08]);
+                self.put_channel_mask(&tuning.channels);
+                self.put_offsets_one_byte(&tuning.offsets);
+            }
+            N::ScaleOctaveTuning2Byte(tuning) => {
+                self.put_all([0x08, 0x09]);
+                self.put_channel_mask(&tuning.channels);
+                self.put_offsets_two_byte(&tuning.offsets);
             }
         }
+    }
+
+    fn put_tuning_real_time(&mut self, message: &tuning::RealTime) {
+        use tuning::RealTime as R;
+        match message {
+            R::NoteChange { program, changes } => {
+                self.put_all([0x08, 0x02]);
+                self.put_u7(*program);
+                self.put_key_changes(changes);
+            }
+            R::SingleNoteTuningChangeWithBank(change) => self.put_change_with_bank(change),
+            R::ScaleOctaveTuning1Byte(tuning) => {
+                self.put_all([0x08, 0x08]);
+                self.put_channel_mask(&tuning.channels);
+                self.put_offsets_one_byte(&tuning.offsets);
+            }
+            R::ScaleOctaveTuning2Byte(tuning) => {
+                self.put_all([0x08, 0x09]);
+                self.put_channel_mask(&tuning.channels);
+                self.put_offsets_two_byte(&tuning.offsets);
+            }
+        }
+    }
+
+    /// The name, the 128 words and the checksum of a key dump.
+    fn put_key_dump(&mut self, name: &tuning::Name, table: &tuning::KeyTable) {
+        self.put_name(name);
+        for word in table.words() {
+            self.put_frequency(*word);
+        }
+        self.put_checksum();
+    }
+
+    fn put_change_with_bank(&mut self, change: &tuning::ChangeWithBank) {
+        self.put_all([0x08, 0x07]);
+        self.put_u7s([change.bank, change.program]);
+        self.put_key_changes(&change.changes);
     }
 
     /// The count and the changes of a Single Note Tuning Change.
@@ -271,130 +281,15 @@ impl Addressed {
     pub fn payload(&self) -> Payload {
         let mut out = Payload::new();
         let device = self.destination.device_byte();
-        let header = |out: &mut Payload, timing: Timing| {
-            out.put_u7s([class_of(timing).sysex_bytes()[0], device]);
+        let header = |out: &mut Payload, class: Class| {
+            out.put_u7s([class_of(class).sysex_bytes()[0], device]);
         };
         match &self.message {
-            Universal::IdentityRequest => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_all([0x06, 0x01]);
+            Universal::NonRealTime(message) => {
+                header(&mut out, Class::NonRealTime);
+                out.put_non_real_time(message);
             }
-            Universal::IdentityReply(identity) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_all([0x06, 0x02]);
-                out.put_identity(identity);
-            }
-            Universal::GeneralMidi(mode) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_all([
-                    0x09,
-                    match mode {
-                        GeneralMidiMode::On => 0x01,
-                        GeneralMidiMode::Off => 0x02,
-                        GeneralMidiMode::Level2On => 0x03,
-                    },
-                ]);
-            }
-            Universal::MasterVolume(value) => {
-                header(&mut out, Timing::RealTime);
-                out.put_all([0x04, 0x01]);
-                out.put_u14_lsb_first(*value);
-            }
-            Universal::MasterBalance(value) => {
-                header(&mut out, Timing::RealTime);
-                out.put_all([0x04, 0x02]);
-                out.put_u14_lsb_first(*value);
-            }
-            Universal::MasterFineTuning(value) => {
-                header(&mut out, Timing::RealTime);
-                out.put_all([0x04, 0x03]);
-                out.put_u14_lsb_first(*value);
-            }
-            Universal::MasterCoarseTuning(msb) => {
-                header(&mut out, Timing::RealTime);
-                out.put_all([0x04, 0x04, 0x00, msb.get()]);
-            }
-            Universal::Tuning(message) => {
-                let timing = match message {
-                    tuning::Message::RealTimeNoteChange { .. } => Timing::RealTime,
-                    tuning::Message::OctaveTuning { timing, .. } => *timing,
-                    _ => Timing::NonRealTime,
-                };
-                header(&mut out, timing);
-                out.put_tuning(message);
-            }
-            Universal::MtcFullMessage(time) => {
-                header(&mut out, Timing::RealTime);
-                out.put_all([0x01, 0x01]);
-                let timecode = time.timecode();
-                out.put_u7s([
-                    time.hours_byte(),
-                    U7::masked(timecode.minutes()),
-                    U7::masked(timecode.seconds()),
-                    U7::masked(timecode.frames()),
-                ]);
-            }
-            Universal::ShowControl(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_show_control(message);
-            }
-            Universal::SampleDump(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_sample_dump(message);
-            }
-            Universal::Notation(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_notation(message);
-            }
-            Universal::MtcSetUp(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_mtc_set_up(message);
-            }
-            Universal::MtcCueing(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_mtc_cueing(message);
-            }
-            Universal::FileDump(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_file_dump(message);
-            }
-            Universal::MtcUserBits(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_mtc_user_bits(message);
-            }
-            Universal::Dls(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_dls(*message);
-            }
-            Universal::FileReference(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_file_reference(message);
-            }
-            Universal::VisualControl(message) => {
-                header(&mut out, Timing::NonRealTime);
-                out.put_visual_control(message);
-            }
-            Universal::GlobalParameter(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_global_parameter(message);
-            }
-            Universal::ControllerDestination(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_controller_destination(message);
-            }
-            Universal::KeyBasedControl(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_key_based(message);
-            }
-            Universal::ScalablePolyphony(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_scalable_polyphony(message);
-            }
-            Universal::MobilePhone(message) => {
-                header(&mut out, Timing::RealTime);
-                out.put_mobile_phone(message);
-            }
-            Universal::MachineControl(commands) => {
+            Universal::RealTime(RealTime::MachineControl(commands)) => {
                 out.put_u7s(
                     commands
                         .payload(self.destination)
@@ -404,8 +299,91 @@ impl Addressed {
                         .map(U7::masked),
                 );
             }
+            Universal::RealTime(message) => {
+                header(&mut out, Class::RealTime);
+                out.put_real_time(message);
+            }
         }
         out
+    }
+}
+
+impl Payload {
+    /// The sub-IDs and body of a Non-Real Time message.
+    fn put_non_real_time(&mut self, message: &NonRealTime) {
+        match message {
+            NonRealTime::GeneralInformation(general_information::Message::IdentityRequest) => {
+                self.put_all([0x06, 0x01]);
+            }
+            NonRealTime::GeneralInformation(general_information::Message::IdentityReply(
+                identity,
+            )) => {
+                self.put_all([0x06, 0x02]);
+                self.put_identity(identity);
+            }
+            NonRealTime::GeneralMidi(mode) => self.put_all([
+                0x09,
+                match mode {
+                    gm::Mode::On => 0x01,
+                    gm::Mode::Off => 0x02,
+                    gm::Mode::Level2On => 0x03,
+                },
+            ]),
+            NonRealTime::Tuning(message) => self.put_tuning_non_real_time(message),
+            NonRealTime::SampleDump(message) => self.put_sample_dump(message),
+            NonRealTime::MtcSetUp(message) => self.put_mtc_set_up(message),
+            NonRealTime::FileDump(message) => self.put_file_dump(message),
+            NonRealTime::Dls(message) => self.put_dls(*message),
+            NonRealTime::FileReference(message) => self.put_file_reference(message),
+            NonRealTime::VisualControl(message) => self.put_visual_control(message),
+        }
+    }
+
+    /// The sub-IDs and body of a Real Time message other than Machine Control.
+    fn put_real_time(&mut self, message: &RealTime) {
+        match message {
+            RealTime::Mtc(mtc::Message::FullMessage(time)) => {
+                self.put_all([0x01, 0x01]);
+                let timecode = time.timecode();
+                self.put_u7s([
+                    time.hours_byte(),
+                    U7::masked(timecode.minutes()),
+                    U7::masked(timecode.seconds()),
+                    U7::masked(timecode.frames()),
+                ]);
+            }
+            RealTime::Mtc(mtc::Message::UserBits(bits)) => self.put_mtc_user_bits(bits),
+            RealTime::DeviceControl(message) => match message {
+                device_control::Message::MasterVolume(value) => {
+                    self.put_all([0x04, 0x01]);
+                    self.put_u14_lsb_first(*value);
+                }
+                device_control::Message::MasterBalance(value) => {
+                    self.put_all([0x04, 0x02]);
+                    self.put_u14_lsb_first(*value);
+                }
+                device_control::Message::MasterFineTuning(value) => {
+                    self.put_all([0x04, 0x03]);
+                    self.put_u14_lsb_first(*value);
+                }
+                device_control::Message::MasterCoarseTuning(msb) => {
+                    self.put_all([0x04, 0x04, 0x00, msb.get()]);
+                }
+                device_control::Message::GlobalParameterControl(message) => {
+                    self.put_global_parameter(message);
+                }
+            },
+            RealTime::Tuning(message) => self.put_tuning_real_time(message),
+            RealTime::ShowControl(message) => self.put_show_control(message),
+            RealTime::Notation(message) => self.put_notation(message),
+            RealTime::MtcCueing(message) => self.put_mtc_cueing(message),
+            RealTime::ControllerDestination(message) => self.put_controller_destination(message),
+            RealTime::KeyBasedControl(message) => self.put_key_based(message),
+            RealTime::ScalablePolyphony(message) => self.put_scalable_polyphony(message),
+            RealTime::MobilePhone(message) => self.put_mobile_phone(message),
+            // Written by `Addressed::payload`, which names no class byte of its own for it.
+            RealTime::MachineControl(_) => {}
+        }
     }
 }
 

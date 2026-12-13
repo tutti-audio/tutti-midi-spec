@@ -1,4 +1,4 @@
-//! [`OctaveOffsets`] and [`Message`]: the messages of sub-ID#1 `08`.
+//! The messages of sub-ID#1 `08`: the rows of CA-020's sub-ID#2 table, by class.
 
 use tutti_midi_set::Set;
 use tutti_midi1::{MidiChannel, U7, U14};
@@ -7,61 +7,78 @@ use tutti_units::Cents;
 
 use super::frequency::FRACTION_STEPS;
 use super::{KeyChanges, KeyTable, Name};
-use crate::universal::Timing;
 
-/// The twelve offsets of a Scale/Octave Tuning message, C to B, in the form the
-/// wire gave them (CA-021: a single octave calibrated in small fractions of an
-/// equal-tempered half-step).
+/// The twelve offsets of a Scale/Octave Tuning message or dump, C to B, in the form the wire gave
+/// them (CA-021: a single octave calibrated in small fractions of an equal-tempered half-step):
+/// `Offsets<U7>` is the 1-byte form and `Offsets<U14>` the 2-byte form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum OctaveOffsets {
-    /// The 1-byte form: `00` is -64 cents, `40` is 0 and `7F` is +63, a cent a
+pub struct Offsets<T>(pub [T; 12]);
+
+impl Offsets<U7> {
+    /// No offset: equal temperament.
+    pub const ZERO: Self = Self([U7::new(0x40).unwrap(); 12]);
+
+    /// The offset of `class`, in cents: `00` is -64 cents, `40` is 0 and `7F` is +63, a cent a
     /// step.
-    Cents([U7; 12]),
-    /// The 2-byte form (the first byte the most significant): `00 00` is -100
-    /// cents, `40 00` is 0, `7F 7F` is +100 (200 cents divided by 16,384, 0.012207 cents a step).
-    Fine([U14; 12]),
-}
-
-impl OctaveOffsets {
-    /// No offset: equal temperament, in the 1-byte form.
-    pub const ZERO: Self = Self::Cents([U7::new(0x40).unwrap(); 12]);
-
-    /// The offset of `class`, in cents.
     #[must_use]
     pub fn offset(&self, class: PitchClass) -> Cents {
         // The twelve offsets run C to B, the order of `semitones_above_c`.
         let index = usize::from(class.semitones_above_c());
-        match self {
-            Self::Cents(bytes) => Cents::new(f64::from(bytes[index].get()) - 64.0),
-            Self::Fine(words) => Cents::new(
-                (f64::from(words[index].get()) - 8192.0) * 200.0 / f64::from(FRACTION_STEPS),
-            ),
-        }
+        Cents::new(f64::from(self.0[index].get()) - 64.0)
     }
 }
 
-/// A MIDI Tuning Standard message (sub-ID#1 `08`).
-///
-/// A message that has no bank byte on the wire (the original Bulk Tuning Dump,
-/// Request and Single Note Tuning Change) has `bank: None`.
+impl Offsets<U14> {
+    /// No offset: equal temperament.
+    pub const ZERO: Self = Self([U14::new(0x2000).unwrap(); 12]);
+
+    /// The offset of `class`, in cents: `00 00` is -100 cents, `40 00` is 0, `7F 7F` is +100 (200
+    /// cents divided by 16,384, 0.012207 cents a step).
+    #[must_use]
+    pub fn offset(&self, class: PitchClass) -> Cents {
+        let index = usize::from(class.semitones_above_c());
+        Cents::new((f64::from(self.0[index].get()) - 8192.0) * 200.0 / f64::from(FRACTION_STEPS))
+    }
+}
+
+/// Single Note Tuning Change with Bank Select (`08 07`, both classes): the bank and tuning program
+/// whose keys change, and the changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChangeWithBank {
+    /// The bank.
+    pub bank: U7,
+    /// The tuning program.
+    pub program: U7,
+    /// The keys and their words.
+    pub changes: KeyChanges,
+}
+
+/// Scale/Octave Tuning (`08 08` and `08 09`, both classes): offsets for the channels `channels`
+/// names, in the width `T` of the row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ScaleOctave<T> {
+    /// The channels it is for.
+    pub channels: Set<MidiChannel>,
+    /// The twelve offsets.
+    pub offsets: Offsets<T>,
+}
+
+/// A Non-Real Time MIDI Tuning Standard message (`7E`, sub-ID#1 `08`): one variant per row of
+/// CA-020's sub-ID#2 table that class has. A setup message: sounding notes keep their pitch and
+/// the next Note On has the tuning.
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Message {
-    /// Bulk Tuning Dump Request (`08 00`) or its bank form (`08 03`): the
-    /// receiving instrument answers with the bulk tuning dump.
-    DumpRequest {
-        /// The bank, if the message names one.
-        bank: Option<U7>,
+pub enum NonRealTime {
+    /// Bulk Tuning Dump Request (`08 00`): the receiving instrument answers with the Bulk Tuning
+    /// Dump Reply.
+    BulkDumpRequest {
         /// The tuning program.
         program: U7,
     },
-    /// Bulk Tuning Dump (`08 01`) or Key-Based Tuning Dump (`08 04`): all 128
-    /// keys.
-    KeyDump {
-        /// The bank, if the message names one (`08 04`).
-        bank: Option<U7>,
+    /// Bulk Tuning Dump Reply (`08 01`): all 128 keys.
+    BulkDumpReply {
         /// The tuning program.
         program: U7,
         /// The tuning's name.
@@ -69,8 +86,26 @@ pub enum Message {
         /// Its 128 words.
         table: KeyTable,
     },
-    /// Scale/Octave Tuning Dump, 1 byte (`08 05`) or 2 byte (`08 06`).
-    OctaveDump {
+    /// Bulk Tuning Dump Request (Bank) (`08 03`).
+    BulkDumpRequestBank {
+        /// The bank.
+        bank: U7,
+        /// The tuning program.
+        program: U7,
+    },
+    /// Key-Based Tuning Dump (`08 04`): all 128 keys of a bank's program.
+    KeyBasedTuningDump {
+        /// The bank.
+        bank: U7,
+        /// The tuning program.
+        program: U7,
+        /// The tuning's name.
+        name: Name,
+        /// Its 128 words.
+        table: KeyTable,
+    },
+    /// Scale/Octave Tuning Dump, 1 byte (`08 05`).
+    ScaleOctaveTuningDump1Byte {
         /// The bank.
         bank: U7,
         /// The tuning program.
@@ -78,48 +113,42 @@ pub enum Message {
         /// The tuning's name.
         name: Name,
         /// The twelve offsets.
-        offsets: OctaveOffsets,
+        offsets: Offsets<U7>,
     },
-    /// Single Note Tuning Change, non-real time (`08 07`): the tuning changes
-    /// and sounding notes keep their pitch. It names its bank; the bankless
-    /// form is real time ([`RealTimeNoteChange`](Self::RealTimeNoteChange)).
-    ///
-    /// ```compile_fail,E0308
-    /// use tutti_universal_sysex::tuning::{KeyChanges, Message};
-    /// use tutti_midi1::U7;
-    ///
-    /// let _ = Message::NoteChange {
-    ///     bank: None,
-    ///     program: U7::new(0).unwrap(),
-    ///     changes: KeyChanges::new(),
-    /// };
-    /// ```
-    NoteChange {
+    /// Scale/Octave Tuning Dump, 2 byte (`08 06`).
+    ScaleOctaveTuningDump2Byte {
         /// The bank.
         bank: U7,
         /// The tuning program.
         program: U7,
-        /// The keys and their words.
-        changes: KeyChanges,
+        /// The tuning's name.
+        name: Name,
+        /// The twelve offsets.
+        offsets: Offsets<U14>,
     },
-    /// Single Note Tuning Change, real time (`08 02`, or `08 07` with a bank):
-    /// sounding notes follow.
-    RealTimeNoteChange {
-        /// The bank, if the message names one (`08 07`).
-        bank: Option<U7>,
+    /// Single Note Tuning Change with Bank Select (`08 07`).
+    SingleNoteTuningChangeWithBank(ChangeWithBank),
+    /// Scale/Octave Tuning, 1 byte (`08 08`).
+    ScaleOctaveTuning1Byte(ScaleOctave<U7>),
+    /// Scale/Octave Tuning, 2 byte (`08 09`).
+    ScaleOctaveTuning2Byte(ScaleOctave<U14>),
+}
+
+/// A Real Time MIDI Tuning Standard message (`7F`, sub-ID#1 `08`): one variant per row of CA-020's
+/// sub-ID#2 table that class has. Sounding notes follow the change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RealTime {
+    /// Note Change (`08 02`): the Single Note Tuning Change without a bank.
+    NoteChange {
         /// The tuning program.
         program: U7,
         /// The keys and their words.
         changes: KeyChanges,
     },
-    /// Scale/Octave Tuning, 1 byte (`08 08`) or 2 byte (`08 09`), real time or
-    /// non-real time: offsets for the channels `channels` names.
-    OctaveTuning {
-        /// Whether sounding notes follow.
-        timing: Timing,
-        /// The channels it is for.
-        channels: Set<MidiChannel>,
-        /// The twelve offsets.
-        offsets: OctaveOffsets,
-    },
+    /// Single Note Tuning Change with Bank Select (`08 07`).
+    SingleNoteTuningChangeWithBank(ChangeWithBank),
+    /// Scale/Octave Tuning, 1 byte (`08 08`).
+    ScaleOctaveTuning1Byte(ScaleOctave<U7>),
+    /// Scale/Octave Tuning, 2 byte (`08 09`).
+    ScaleOctaveTuning2Byte(ScaleOctave<U14>),
 }
