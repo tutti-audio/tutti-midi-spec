@@ -6,16 +6,20 @@
 //! a chunk arrived, [`PeReassembler::expire`] the time now, and what the spec
 //! says to send comes back as a [`PeSignal`].
 
-use crate::{deadline_passed, sooner};
+use crate::deadline::{passed as deadline_passed, sooner};
+use tutti_midi_ci::{
+    ChunkNo, ChunkPosition, ChunkTotal, Muid, PeChunk, PeMessageKind, PeRequestId, PeTerminator,
+    TimeoutWait,
+};
 use tutti_units::Unit;
 use web_time::Instant;
 
-use super::chunk::{ChunkNo, ChunkPosition, ChunkTotal, PeChunk, PeRequestId};
-use super::flow::{PE_TIMEOUT, PeMessageKind, PeSignal};
-use super::header::{PeHeader, PeHeaderError, PeSubscription};
-use crate::Muid;
-use crate::PeTerminator;
-use crate::TimeoutWait;
+use crate::header::{PeHeader, PeHeaderError, PeSubscription};
+use crate::status::{PE_TIMEOUT, PeSignal};
+
+mod split;
+
+pub use split::{SplitError, split_message};
 
 /// The most messages received at once from all peers: 1 to 128, the Request IDs
 /// there are (M2-103 §5.3). A message past it is refused.

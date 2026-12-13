@@ -1,17 +1,17 @@
 //! Tests of the server pagination.
 
+use crate::PeCall;
+use crate::PeOutcome;
+use crate::header::PeHeader;
+use crate::header::PeJson;
+use crate::header::PePage;
+use crate::header::ResourceId;
+use crate::header::ResourceName;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
-use tutti_midi_ci::PeCall;
-use tutti_midi_ci::PeHeader;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeOutcome;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::ResourceId;
-use tutti_midi_ci::ResourceName;
 
 // M2-103 §8.6.2 Tables 19 to 22: a page is `limit` entries from `offset`, and the reply
 // gives the `totalCount` of the list.
@@ -103,7 +103,7 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
     }
     let mut link = Link::new(store, 256);
     for (id, name) in [(1, "X-PagedList"), (2, "X-PlainList")] {
-        let mut request = tutti_midi_ci::PeRequest::new(ResourceName::new(name).unwrap());
+        let mut request = crate::header::PeRequest::new(ResourceName::new(name).unwrap());
         request.page = Some(PePage {
             offset: 0,
             limit: NonZeroU32::new(1).unwrap(),

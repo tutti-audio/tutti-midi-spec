@@ -1,6 +1,6 @@
 //! A saved state is the value an app stores: the device it came from, the state's
 //! id, and what the device gave (M2-111 §3.1.1).
-use tutti_midi_ci::{MediaType, PeJson};
+use tutti_midi_ci_pe::header::{MediaType, PeJson};
 use tutti_midi_ci_pe::{PeState, SavedState, StateId, StateRev, UnixSeconds};
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;

@@ -1,7 +1,7 @@
 //! [`PeInitiator`]: the Initiator's side of Property Exchange with one discovered
 //! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
-//! A pure state machine in the shape of [`ProfileInitiator`](crate::ProfileInitiator):
+//! A pure state machine in the shape of [`ProfileInitiator`](tutti_midi_ci::ProfileInitiator):
 //! every step returns the [`PeAction`]s to carry out, time is an [`Instant`]
 //! argument, and nothing here reads a clock or sends a byte. The caller makes one
 //! per peer whose Discovery Reply declared Property Exchange, with the Receivable
@@ -64,30 +64,28 @@
 //! A chunk that could not be read never reaches the machine, and its request times
 //! out.
 
-use crate::{PeExpired, PeStreamKey, deadline_passed, sooner};
 use std::iter;
 use web_time::Instant;
 
-use super::body::{BodyLimit, PeBodyError, decode_body, encode_body};
-use super::capabilities::SimultaneousRequests;
-use super::capabilities::{PeCapabilities, PeCiMessage, SUB_ID2_PE_CAPABILITIES_INQUIRY};
-use super::chunk::{ChunkNo, PeChunk, PeChunkError, PeRequestId, split_message};
-use super::flow::{PE_TIMEOUT, PeAnswer, PeMessageKind, PeSignal, PeTransaction};
-use super::header::{
-    PeEncoding, PeEndedBy, PeHeader, PePage, PeReply, PeRequest, PeSetScope, PeStatus,
-    PeStatusClass, PeSubscription, PeUpdateCommand,
+use tutti_midi_ci::{
+    ChunkNo, CiHeader, CiMessage, Decoded, MaxSysexSize, Muid, NakStatus, PeCapabilities, PeChunk,
+    PeCiMessage, PeMessageKind, PeRequestId, PeTerminator, PeTransaction, RequestIds,
+    SUB_ID2_PE_CAPABILITIES_INQUIRY, SimultaneousRequests, StatusMessage, TimeoutWait,
 };
-use super::limits::{MediaType, PeMessage, ResourceId, ResourceName, SubscribeId};
-use super::reassemble::{
-    PeFlowControl, PeReassembler, PeReassemblyError, PeReassemblyLimits, PeReceived, PeStep,
+
+use crate::chunk::{
+    PeExpired, PeFlowControl, PeReassembler, PeReassemblyError, PeReassemblyLimits, PeReceived,
+    PeStep, PeStreamKey, SplitError, split_message,
 };
-use super::request_ids::RequestIds;
-use crate::PeTerminator;
+use crate::deadline::{passed as deadline_passed, sooner};
+use crate::encoding::{BodyLimit, PeBodyError, PeEncoding, decode_body, encode_body};
 use crate::handshake::Handshake;
-use crate::link::Link;
-use crate::{
-    CiHeader, CiMessage, Decoded, MaxSysexSize, Muid, NakStatus, StatusMessage, TimeoutWait,
+use crate::header::{
+    MediaType, PeEndedBy, PeHeader, PeMessage, PePage, PeReply, PeRequest, PeSetScope,
+    PeSubscription, PeUpdateCommand, ResourceId, ResourceName, SubscribeId,
 };
+use crate::link::Link;
+use crate::status::{PE_TIMEOUT, PeAnswer, PeSignal, PeStatus, PeStatusClass};
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
@@ -237,7 +235,7 @@ pub enum PeError {
     },
     /// The message cannot be split into chunks.
     #[error(transparent)]
-    Chunk(#[from] PeChunkError),
+    Split(#[from] SplitError),
     /// The Property Data cannot be encoded.
     #[error(transparent)]
     Body(#[from] PeBodyError),
@@ -381,8 +379,8 @@ pub enum PeCapabilitiesOutcome {
 
 /// What the driver does next.
 ///
-/// The actions of a machine are open as [`CiAction`](crate::CiAction) and
-/// [`ProfileAction`](crate::ProfileAction) are: a driver forwards the ones it knows.
+/// The actions of a machine are open as [`CiAction`](tutti_midi_ci::CiAction) and
+/// [`ProfileAction`](tutti_midi_ci::ProfileAction) are: a driver forwards the ones it knows.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum PeAction {
@@ -524,7 +522,7 @@ impl PeInitiator {
     /// Sends the Capabilities Inquiry again and waits for the Reply, which
     /// replaces what the peer reported before.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<PeAction>) {
-        self.phase.ask(now, PE_TIMEOUT, ());
+        self.phase.ask(now, PE_TIMEOUT);
         out.extend([PeAction::Send(CiMessage::PropertyExchange {
             header: self.header(),
             destination: self.link.peer,
@@ -768,7 +766,7 @@ impl PeInitiator {
     /// the peer is sending, and no NAK answers it.
     fn on_notify(&mut self, chunk: &PeChunk, out: &mut impl Extend<PeAction>) {
         let id = chunk.request_id();
-        let Some(status) = chunk.notified() else {
+        let Some(status) = crate::status::notified(chunk) else {
             return;
         };
         let at = self.pending.iter().position(|p| p.id == id);

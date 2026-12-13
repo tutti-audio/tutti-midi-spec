@@ -1,8 +1,8 @@
 //! Tests of the resource channels.
 
+use crate::encoding::PeEncoding;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeEncoding;
 
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
 // characters (M2-103 Table 64).
@@ -229,7 +229,7 @@ fn a_list_object_extension_holds_no_nested_object() {
             "{nested}"
         );
     }
-    let name = tutti_midi_ci::PropertyName::new("x-obj").unwrap();
+    let name = crate::header::PropertyName::new("x-obj").unwrap();
     let mut extensions = PeExtensions::default();
     assert_eq!(
         extensions.insert(name.clone(), json(r#"{"a":1}"#)),

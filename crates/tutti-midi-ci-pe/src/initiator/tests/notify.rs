@@ -37,17 +37,20 @@ fn every_message_is_addressed_to_the_function_block_from_us_to_the_peer() {
     let (_, more) =
         collected(|out| i.start(PeCall::Set(set(PeFlowControl::Off)), now, out)).unwrap();
     for message in sent(&actions).into_iter().chain(sent(&more)) {
-        assert_eq!(message.header().device_id, crate::CiDeviceId::FunctionBlock);
+        assert_eq!(
+            message.header().device_id,
+            tutti_midi_ci::CiDeviceId::FunctionBlock
+        );
         assert_eq!(message.header().source, Muid::new(OURS).unwrap());
         assert_eq!(
             message.destination(),
-            crate::Destination::Muid(Muid::new(PEER).unwrap())
+            tutti_midi_ci::Destination::Muid(Muid::new(PEER).unwrap())
         );
     }
 }
 
 fn notify(request: PeRequestId, status: PeStatus) -> Decoded {
-    from_peer(PeCiMessage::Notify(PeChunk::notify(request, status)))
+    from_peer(PeCiMessage::Notify(crate::status::notify(request, status)))
 }
 
 // M2-103 §12.1.3: a receiver terminates the request a Notify with status 144
@@ -148,7 +151,7 @@ fn a_notify_that_is_not_for_a_request_in_flight_changes_nothing() {
     for status in [PeStatus::Ok, PeStatus::InternalError] {
         assert!(collected(|out| i.on_message(&notify(request, status), now, out)).is_empty());
     }
-    let chunk = PeChunk::notify(request, PeStatus::Terminate);
+    let chunk = crate::status::notify(request, PeStatus::Terminate);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(CiMessage::PropertyExchange {
             header: CiHeader::new(Muid::new(source).unwrap()),

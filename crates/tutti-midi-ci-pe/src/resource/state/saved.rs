@@ -106,8 +106,8 @@ mod wire {
     //! The document of a saved state: plain fields that read back through the
     //! checks of their types.
 
+    use crate::header::MediaType;
     use crate::{PeState, SavedState, SavedStateError, StateId, StateRev, UnixSeconds};
-    use tutti_midi_ci::MediaType;
     use tutti_midi1::identity::DeviceIdentity;
 
     #[derive(serde::Serialize, serde::Deserialize)]

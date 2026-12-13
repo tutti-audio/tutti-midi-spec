@@ -13,8 +13,8 @@ use crate::fields::{
     PeDataValueError, PeExtensions, PeText, Priority, SignificantBits, StepCount, TypeHint,
     integer, ints, narrowed, required_text, text, u32_json, unsigned32,
 };
-use tutti_midi_ci::ResourceId;
-use tutti_midi_ci::{PeJson, PeObject};
+use crate::header::ResourceId;
+use crate::header::{PeJson, PeObject};
 
 /// Which controller message an entry describes: the kind and the index it needs
 /// (M2-117 Table 5, `ctrlType` and `ctrlIndex`).

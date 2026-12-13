@@ -15,10 +15,10 @@ use tutti_ump::{Address, MidiGroup};
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
+use crate::header::{PeJson, PeJsonError, PeObject};
+use crate::header::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
 use crate::resource::controllers::{ControllerIndexError, ControllerListError};
 use crate::resource::resource_list::EntryError;
-use tutti_midi_ci::{PeJson, PeJsonError, PeObject};
-use tutti_midi_ci::{PeTextError, PropertyName, PropertyNameError, UnlistedTextError};
 
 mod enums;
 mod errors;

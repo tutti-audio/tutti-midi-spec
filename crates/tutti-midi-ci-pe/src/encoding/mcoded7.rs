@@ -12,7 +12,7 @@
 //! thread.
 //!
 //! ```
-//! use tutti_midi_ci::mcoded7;
+//! use tutti_midi_ci_pe::encoding::mcoded7;
 //!
 //! let mut wire = [0u8; 4];
 //! assert_eq!(mcoded7::encode(&[0x80, 0x01, 0xFF], &mut wire), Ok(4));

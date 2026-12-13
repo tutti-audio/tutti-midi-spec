@@ -157,7 +157,7 @@ impl Link {
     }
 
     /// The headers of the Get inquiries the Initiator sent, in order.
-    pub(crate) fn get_requests(&self) -> Vec<tutti_midi_ci::PeRequest> {
+    pub(crate) fn get_requests(&self) -> Vec<crate::header::PeRequest> {
         self.wire
             .iter()
             .filter_map(|(to_resp, message)| match message {

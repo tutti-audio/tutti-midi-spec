@@ -3,12 +3,12 @@ use crate::data::PeData;
 use crate::fields::{
     Fields, PeBankProgram, PeDataError, PeDataValueError, PeExtensions, PeText, list, required_text,
 };
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 use crate::resource::link::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 use crate::resource::programs::ProgramCategory;
-use tutti_midi_ci::{PeJson, PeObject};
 
 /// A Program of a Program Collection, an entry of ProgramList (M2-107 §2.2).
 #[derive(Clone, Debug, PartialEq)]

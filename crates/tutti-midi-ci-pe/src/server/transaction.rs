@@ -167,7 +167,7 @@ impl ResourceResponder {
             PeEncoding::Ascii => Some(held.data.to_vec()),
             // Whole groups of 8 bytes decode; the rest waits for its chunk.
             PeEncoding::Mcoded7 => {
-                tutti_midi_ci::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
+                crate::encoding::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
             }
             PeEncoding::ZlibMcoded7 => None,
         };

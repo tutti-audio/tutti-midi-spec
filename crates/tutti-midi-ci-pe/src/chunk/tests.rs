@@ -5,8 +5,9 @@ use std::time::Duration;
 use tutti_midi_testing::collected;
 
 use super::*;
-use crate::MaxSysexSize;
-use crate::pe::{PeRequest, ResourceName, split_message};
+use crate::chunk::split_message;
+use crate::header::{PeRequest, ResourceName};
+use tutti_midi_ci::MaxSysexSize;
 use tutti_midi1::U14;
 
 const KIND: PeMessageKind = PeMessageKind::SET_INQUIRY;
@@ -581,7 +582,7 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
     let now = Instant::now();
     let mut r = reassembler();
     let kind = PeMessageKind::GET_REPLY;
-    let reply = PeHeader::Reply(crate::PeReply::new(crate::PeStatus::Ok))
+    let reply = PeHeader::Reply(crate::header::PeReply::new(crate::status::PeStatus::Ok))
         .encode(MaxSysexSize::new(512).unwrap())
         .unwrap();
     let on =

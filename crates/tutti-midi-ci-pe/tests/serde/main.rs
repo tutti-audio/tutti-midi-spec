@@ -4,3 +4,5 @@
 #![cfg(feature = "serde")]
 
 mod saved_state;
+
+mod media_type;

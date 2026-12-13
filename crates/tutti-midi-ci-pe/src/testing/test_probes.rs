@@ -339,7 +339,7 @@ pub(crate) fn subscribed_link(
 }
 
 pub(crate) fn flow_get(resource: &str) -> PeHeader {
-    let mut request = tutti_midi_ci::PeRequest::new(ResourceName::new(resource).unwrap());
+    let mut request = crate::header::PeRequest::new(ResourceName::new(resource).unwrap());
     request.flow_control = PeFlowControl::On;
     PeHeader::Request(request)
 }
@@ -389,7 +389,7 @@ pub(crate) fn reply_to_update(
 }
 
 pub(crate) fn custom_or_standard(name: &str) -> PeResource {
-    PeResource::from_name(&tutti_midi_ci::ResourceName::new(name).unwrap())
+    PeResource::from_name(&crate::header::ResourceName::new(name).unwrap())
 }
 
 pub(crate) fn selector_channels() -> &'static str {

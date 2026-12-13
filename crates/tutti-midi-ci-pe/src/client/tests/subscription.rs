@@ -1,18 +1,18 @@
 //! Tests of the client subscription.
 
+use crate::encoding::PeEncoding;
+use crate::header::PartialUpdate;
+use crate::header::PartialValue;
+use crate::header::PeEndedBy;
+use crate::header::PeHeader;
+use crate::header::PeJson;
+use crate::header::PeUpdateCommand;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::CiMessage;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PartialValue;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeEncoding;
-use tutti_midi_ci::PeEndedBy;
-use tutti_midi_ci::PeHeader;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::PeUpdateCommand;
 use tutti_midi_testing::collected;
 
 // M2-103 §11.1: a `full` update of a Simple Property Resource is the value, which is

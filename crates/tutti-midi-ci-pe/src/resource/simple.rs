@@ -3,7 +3,7 @@
 //! Data is one scalar, which `PeData` holds as its own type; each is a
 //! [`Resource`] that reads and writes the JSON of its scalar.
 
-use tutti_midi_ci::PeJson;
+use crate::header::PeJson;
 use tutti_midi1::MidiChannel;
 
 use crate::ExpectedJson;

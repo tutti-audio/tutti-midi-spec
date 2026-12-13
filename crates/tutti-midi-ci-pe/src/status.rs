@@ -1,0 +1,303 @@
+//! The ACK and NAK messages Property Exchange uses around chunks: the Timeout
+//! Wait, the Flow Control acknowledgement and the resend request, and the
+//! notices that end a transaction (M2-101 §5.10, §5.11; M2-103 §12 and §15).
+//!
+//! A [`PeSignal`] is the value of one of them. It is built by the reassembler
+//! and turned into an ACK or a NAK ([`StatusMessage`]) with [`PeSignal::answer`]; nothing
+//! here sends.
+
+use std::time::Duration;
+use tutti_midi_derive::WireEnum;
+use tutti_midi1::U7;
+
+use crate::header::PeHeader;
+
+use tutti_midi_ci::{
+    AckStatus, ChunkNo, ChunkPosition, ChunkTotal, NakStatus, PeChunk, PeRequestId, PeTerminator,
+    PeTransaction, StatusDetails, StatusMessage, TimeoutWait,
+};
+
+/// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
+/// message uses (§12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+#[wire_enum(repr = u16)]
+pub enum PeStatus {
+    /// 200: success.
+    #[wire(200)]
+    Ok,
+    /// 201: a Set Property Data is accepted, with no guarantee of the result.
+    #[wire(201)]
+    Accepted,
+    /// 341: the Resource is unavailable or an error occurred; retry.
+    #[wire(341)]
+    Unavailable,
+    /// 342: bad data or an unexpected end of the data set; retry.
+    #[wire(342)]
+    BadData,
+    /// 343: too many requests; retry.
+    #[wire(343)]
+    TooManyRequests,
+    /// 400: the request data is not correct.
+    #[wire(400)]
+    BadRequest,
+    /// 403: the reply is not available under the Authorization.
+    #[wire(403)]
+    Forbidden,
+    /// 404: the Resource is not supported or found.
+    #[wire(404)]
+    NotFound,
+    /// 405: the Resource is not applicable at this time.
+    #[wire(405)]
+    NotAllowed,
+    /// 406: Flow Control is not supported.
+    #[wire(406)]
+    FlowControlUnsupported,
+    /// 407: Flow Control is required.
+    #[wire(407)]
+    FlowControlRequired,
+    /// 413: the payload is too large.
+    #[wire(413)]
+    PayloadTooLarge,
+    /// 415: an unsupported media type or encoding.
+    #[wire(415)]
+    UnsupportedMedia,
+    /// 445: the data format is a version the receiver cannot support.
+    #[wire(445)]
+    InvalidVersion,
+    /// 500: an internal device error.
+    #[wire(500)]
+    InternalError,
+    /// 100: Notify, a timeout wait (§12.2.2).
+    #[wire(100)]
+    TimeoutWait,
+    /// 144: Notify, terminate the inquiry (§12.1.3).
+    #[wire(144)]
+    Terminate,
+    /// 408: Notify, a timeout has occurred (§12.2.4).
+    #[wire(408)]
+    TimedOut,
+}
+
+impl PeStatus {
+    /// What the spec says to do about the status (Table 15).
+    #[must_use]
+    pub const fn class(self) -> PeStatusClass {
+        match self {
+            Self::Ok | Self::Accepted => PeStatusClass::Success,
+            Self::Unavailable | Self::BadData | Self::TooManyRequests => PeStatusClass::Retry,
+            Self::InternalError => PeStatusClass::ServerError,
+            Self::TimeoutWait | Self::Terminate | Self::TimedOut => PeStatusClass::Notify,
+            Self::BadRequest
+            | Self::Forbidden
+            | Self::NotFound
+            | Self::NotAllowed
+            | Self::FlowControlUnsupported
+            | Self::FlowControlRequired
+            | Self::PayloadTooLarge
+            | Self::UnsupportedMedia
+            | Self::InvalidVersion => PeStatusClass::ClientError,
+        }
+    }
+}
+
+/// The class of a [`PeStatus`]: Table 15 groups the codes by what the sender of
+/// the inquiry does next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PeStatusClass {
+    /// 200 to 299: do not retry.
+    Success,
+    /// 300 to 399: the inquiry should be retried.
+    Retry,
+    /// 400 to 499: the inquiry failed; do not retry.
+    ClientError,
+    /// 500 to 599: a major error.
+    ServerError,
+    /// A code a Notify message uses (§12), which no Reply does (§7.4.1).
+    Notify,
+}
+
+/// The chunk of a Notify message for `request_id` (M2-101 Table 39): Header Data of
+/// the one property `status`, one chunk of one, no Property Data.
+/// [`PeCiMessage::Notify`](tutti_midi_ci::PeCiMessage::Notify) carries it.
+///
+/// # Panics
+///
+/// Never: the header is a few bytes, which a chunk holds.
+#[must_use]
+pub fn notify(request_id: PeRequestId, status: PeStatus) -> PeChunk {
+    let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
+    PeChunk::new(
+        request_id,
+        ChunkTotal::Known(ChunkNo::FIRST),
+        ChunkPosition::Number(ChunkNo::FIRST),
+        header,
+        Vec::new(),
+    )
+    .expect("a status header is a few bytes")
+}
+
+/// The status a chunk's Header Data gives, as a Notify message carries it, or
+/// `None` when the Header Data is not a header with a status the spec lists.
+#[must_use]
+pub fn notified(chunk: &PeChunk) -> Option<PeStatus> {
+    match PeHeader::try_from(chunk.header()) {
+        Ok(PeHeader::Reply(reply)) => Some(reply.status),
+        _ => None,
+    }
+}
+
+/// The time that may pass between the chunks of a message, and before a reply to
+/// an inquiry: under 3 seconds (M2-103 §12.2).
+pub const PE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// What a device says about a chunked transaction in an ACK or a NAK.
+///
+/// Every signal names the Request ID of the transaction and, in its details,
+/// a chunk number; [`answer`](Self::answer) lays them out as M2-101 §5.10.3 has
+/// the Property Exchange details (the stream id, the 14-bit chunk number, two
+/// reserved bytes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PeSignal {
+    /// ACK `0x10`: the sender cannot produce a reply or the next chunk in time,
+    /// and asks to keep the transaction open for `wait` longer (M2-103 §12.2.1).
+    TimeoutWait {
+        /// The transaction.
+        request_id: PeRequestId,
+        /// The extra time.
+        wait: TimeoutWait,
+        /// The chunk number field, or `None` for the 0 of a transaction that has
+        /// no chunk yet.
+        chunk: Option<ChunkNo>,
+    },
+    /// ACK `0x11`, Flow Control: chunk `chunk` is received and processed, send the
+    /// next (M2-103 §15.1).
+    SendNext {
+        /// The transaction.
+        request_id: PeRequestId,
+        /// The chunk acknowledged.
+        chunk: ChunkNo,
+    },
+    /// NAK `0x12`, Flow Control: send the most recent chunk again; `last_good`
+    /// is the last chunk received intact, `None` for none (M2-103 §15.4).
+    Resend {
+        /// The transaction.
+        request_id: PeRequestId,
+        /// The last successful chunk.
+        last_good: Option<ChunkNo>,
+    },
+    /// NAK `0x20`: the transaction is ended and both devices consider it
+    /// concluded (M2-103 §12.1).
+    Terminate {
+        /// The transaction.
+        request_id: PeRequestId,
+        /// The device that ends it.
+        by: PeTerminator,
+    },
+    /// NAK `0x21`: the chunks are out of sequence and cannot be recovered.
+    OutOfSequence {
+        /// The transaction.
+        request_id: PeRequestId,
+    },
+    /// NAK `0x41`: the message is malformed.
+    Malformed {
+        /// The transaction.
+        request_id: PeRequestId,
+    },
+    /// NAK `0x42`: a timeout has occurred (M2-103 §12.2.3).
+    TimedOut {
+        /// The transaction.
+        request_id: PeRequestId,
+    },
+}
+
+/// The message a [`PeSignal`] is sent as.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum PeAnswer {
+    /// An ACK.
+    Ack(StatusMessage<AckStatus>),
+    /// A NAK.
+    Nak(StatusMessage<NakStatus>),
+}
+
+impl PeSignal {
+    /// The Request ID of the transaction it is about.
+    #[must_use]
+    pub const fn request_id(self) -> PeRequestId {
+        match self {
+            Self::TimeoutWait { request_id, .. }
+            | Self::SendNext { request_id, .. }
+            | Self::Resend { request_id, .. }
+            | Self::Terminate { request_id, .. }
+            | Self::OutOfSequence { request_id }
+            | Self::Malformed { request_id }
+            | Self::TimedOut { request_id } => request_id,
+        }
+    }
+
+    /// The ACK or NAK that says it, for a message of `transaction`.
+    #[must_use]
+    pub fn answer(self, transaction: PeTransaction) -> PeAnswer {
+        let sub_id2 = U7::masked(transaction.get());
+        let detail =
+            |chunk: Option<ChunkNo>| StatusDetails::property_exchange(self.request_id(), chunk);
+        let ack = |status: AckStatus, chunk| {
+            PeAnswer::Ack(StatusMessage::new(sub_id2, status).details(detail(chunk)))
+        };
+        let nak = |status: NakStatus, chunk| {
+            PeAnswer::Nak(StatusMessage::new(sub_id2, status).details(detail(chunk)))
+        };
+        match self {
+            Self::TimeoutWait { wait, chunk, .. } => ack(AckStatus::TimeoutWait(wait), chunk),
+            Self::SendNext { chunk, .. } => ack(AckStatus::FlowControlNextChunks, Some(chunk)),
+            Self::Resend { last_good, .. } => nak(NakStatus::ResendLastChunk, last_good),
+            Self::Terminate { by, .. } => nak(NakStatus::Terminate(by), None),
+            Self::OutOfSequence { .. } => nak(NakStatus::ChunksOutOfSequence, None),
+            Self::Malformed { .. } => nak(NakStatus::Malformed, None),
+            Self::TimedOut { .. } => nak(NakStatus::Timeout, None),
+        }
+    }
+
+    /// The signal an ACK carries and the transaction it names, or `None` for an
+    /// ACK that is not one of Property Exchange's.
+    #[must_use]
+    pub fn from_ack(ack: &StatusMessage<AckStatus>) -> Option<(PeTransaction, Self)> {
+        let transaction = PeTransaction::new(ack.original_sub_id2.get())?;
+        let (request_id, chunk) = ack.details.as_property_exchange()?;
+        let signal = match ack.status {
+            AckStatus::TimeoutWait(wait) => Self::TimeoutWait {
+                request_id,
+                wait,
+                chunk,
+            },
+            AckStatus::FlowControlNextChunks => Self::SendNext {
+                request_id,
+                chunk: chunk?,
+            },
+            _ => return None,
+        };
+        Some((transaction, signal))
+    }
+
+    /// The signal a NAK carries and the transaction it names, or `None` for a
+    /// NAK that is not one of Property Exchange's.
+    #[must_use]
+    pub fn from_nak(nak: &StatusMessage<NakStatus>) -> Option<(PeTransaction, Self)> {
+        let transaction = PeTransaction::new(nak.original_sub_id2.get())?;
+        let (request_id, chunk) = nak.details.as_property_exchange()?;
+        let signal = match nak.status {
+            NakStatus::ResendLastChunk => Self::Resend {
+                request_id,
+                last_good: chunk,
+            },
+            NakStatus::Terminate(by) => Self::Terminate { request_id, by },
+            NakStatus::ChunksOutOfSequence => Self::OutOfSequence { request_id },
+            NakStatus::Malformed => Self::Malformed { request_id },
+            NakStatus::Timeout => Self::TimedOut { request_id },
+            _ => return None,
+        };
+        Some((transaction, signal))
+    }
+}
+
+#[cfg(test)]
+mod tests;

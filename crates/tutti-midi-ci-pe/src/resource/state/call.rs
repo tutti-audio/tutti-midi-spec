@@ -4,8 +4,8 @@ use web_time::Instant;
 
 use tutti_midi1::identity::DeviceIdentity;
 
-use tutti_midi_ci::BodyLimit;
-use tutti_midi_ci::PeEncoding;
+use crate::encoding::BodyLimit;
+use crate::encoding::PeEncoding;
 
 use crate::client::{CallError, CallId, ResourceInitiator};
 use crate::kind::{PeResource, StandardResource};
@@ -89,7 +89,7 @@ impl ResourceInitiator {
     /// Gets the state `entry` lists, under Flow Control when the entry of State
     /// declares it, as long as it stays within `limit`. The result is a
     /// [`ResourceEvent::Got`](crate::ResourceEvent::Got) with a
-    /// [`PeData::State`](crate::PeData::State), or a [`PeOutcome::TooLarge`](tutti_midi_ci::PeOutcome::TooLarge)
+    /// [`PeData::State`](crate::PeData::State), or a [`PeOutcome::TooLarge`](crate::PeOutcome::TooLarge)
     /// failure when the body grew past `limit` and the Responder was told to stop
     /// (M2-111 §3.2).
     ///

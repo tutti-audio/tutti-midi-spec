@@ -1,4 +1,5 @@
 use super::*;
+use crate::chunk::SplitError;
 
 impl ResourceResponder {
     pub(super) fn subscription(
@@ -342,7 +343,7 @@ impl ResourceResponder {
         &mut self,
         peer: Muid,
         id: PeRequestId,
-        split: Result<Vec<PeChunk>, PeChunkError>,
+        split: Result<Vec<PeChunk>, SplitError>,
     ) -> Option<Vec<PeChunk>> {
         let chunks = split.ok();
         debug_assert!(chunks.is_some(), "a Subscription message always splits");

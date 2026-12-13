@@ -42,10 +42,16 @@ fn a_notify_to_us_is_not_nakked() {
     let notify = CiMessage::PropertyExchange {
         header: CiHeader::new(Muid::new(PEER).unwrap()),
         destination: Muid::new(OURS).unwrap(),
-        message: PeCiMessage::Notify(PeChunk::notify(
-            PeRequestId::new(3).unwrap(),
-            PeStatus::Terminate,
-        )),
+        message: PeCiMessage::Notify(
+            PeChunk::new(
+                PeRequestId::new(3).unwrap(),
+                ChunkTotal::Known(ChunkNo::FIRST),
+                ChunkPosition::Number(ChunkNo::FIRST),
+                br#"{"status":144}"#.to_vec(),
+                vec![],
+            )
+            .unwrap(),
+        ),
     };
     let decoded = CiMessage::decode(payload(&notify.encode()));
     assert_eq!(decoded, Decoded::Message(notify));

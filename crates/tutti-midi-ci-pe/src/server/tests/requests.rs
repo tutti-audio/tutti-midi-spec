@@ -1,5 +1,16 @@
 //! Tests of the server requests.
 
+use crate::PeCall;
+use crate::PeOutcome;
+use crate::PeSet;
+use crate::chunk::PeFlowControl;
+use crate::header::PartialUpdate;
+use crate::header::PartialValue;
+use crate::header::PePage;
+use crate::header::PeSetScope;
+use crate::header::ResourceId;
+use crate::header::ResourceName;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use std::num::NonZeroU32;
@@ -7,19 +18,8 @@ use tutti_midi_ci::CiHeader;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PartialValue;
-use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeCapabilities;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeOutcome;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeSetScope;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::ResourceId;
-use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::SimultaneousRequests;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
@@ -96,7 +96,7 @@ fn the_responder_answers_400_for_data_that_is_not_the_resources() {
         br#"{"/nowhere/x":1}"#.to_vec(),
     );
     partial.res_id = ResourceId::new("abcd");
-    partial.scope = tutti_midi_ci::PeSetScope::Partial;
+    partial.scope = crate::header::PeSetScope::Partial;
     assert_eq!(raw.status(PeCall::Set(partial)), PeStatus::BadRequest);
 }
 

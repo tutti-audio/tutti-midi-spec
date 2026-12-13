@@ -5,8 +5,8 @@ use tutti_ump::unicode::BoundedText;
 use tutti_units::Unit;
 
 use crate::fields::integer;
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::{PeTextError, ResourceId};
+use crate::header::PeJson;
+use crate::header::{PeTextError, ResourceId};
 
 /// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
 /// counted, as the `timestamp` of a state is (M2-111 §2.3). The

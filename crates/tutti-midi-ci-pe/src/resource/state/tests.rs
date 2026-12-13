@@ -10,19 +10,21 @@ use tutti_midi1::sysex::ManufacturerId;
 
 use tutti_midi1::{identity::DeviceIdentity, identity::SoftwareRevision};
 
+use crate::PeOutcome;
+use crate::encoding::BodyLimit;
+use crate::encoding::PeEncoding;
+use crate::header::PeExtra;
+use crate::header::PeJson;
+use crate::header::{MediaType, PeTextError, PropertyName};
+use crate::header::{PeHeader, PeSetScope};
+use crate::status::PeSignal;
+use crate::status::PeStatus;
 use crate::testing::{Link, octets, target};
 use crate::*;
-use tutti_midi_ci::BodyLimit;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeOutcome;
-use tutti_midi_ci::PeSignal;
 use tutti_midi_ci::PeTerminator;
-use tutti_midi_ci::{MediaType, PeTextError, PropertyName};
-use tutti_midi_ci::{PeEncoding, PeHeader, PeSetScope, PeStatus};
 
 fn json(text: &str) -> PeJson {
     PeJson::try_from(text.as_bytes()).unwrap()

@@ -2,7 +2,7 @@
 //! payloads: some are arbitrary bytes, and most carry a valid preamble addressed from the
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
-use tutti_midi_ci::{BodyLimit, CiMessage, Decoded, Muid, PeEncoding, PeJson};
+use tutti_midi_ci::{CiMessage, Decoded, Muid};
 use tutti_midi_testing::{Rng, ci_payload, payload};
 
 const ROUNDS: usize = 4000;
@@ -27,25 +27,4 @@ fn decoding_any_bytes_never_panics_and_a_decoded_message_encodes_to_seven_bit_by
             assert!(message.encode().iter().all(|&b| b < 0x80));
         }
     }
-}
-
-#[test]
-fn the_property_exchange_parsers_never_panic_on_any_bytes() {
-    let mut rng = Rng::new(0x00_0E);
-    for _ in 0..ROUNDS {
-        let len = rng.below(96) as usize;
-        let seven_bit = rng.below(2) == 0;
-        let bytes = rng.bytes(len, seven_bit);
-        let _ = PeJson::try_from(bytes.as_slice());
-        for encoding in [
-            PeEncoding::Ascii,
-            PeEncoding::Mcoded7,
-            PeEncoding::ZlibMcoded7,
-        ] {
-            let _ = tutti_midi_ci::decode_body(encoding, &bytes, BodyLimit::new(1 << 12).unwrap());
-        }
-    }
-    // Deep nesting is refused, not recursed into without bound.
-    let deep = vec![b'['; 100_000];
-    assert!(PeJson::try_from(deep.as_slice()).is_err());
 }

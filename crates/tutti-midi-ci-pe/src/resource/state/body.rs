@@ -3,9 +3,9 @@ use super::{StateRev, UnixSeconds, integer_json};
 use crate::ExpectedJson;
 use crate::data::{OpaqueBody, PeBinary};
 use crate::fields::{InvalidValueError, PeDataError, PeDataValueError, Place, text};
-use tutti_midi_ci::PeExtra;
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::{MediaType, PropertyName};
+use crate::header::PeExtra;
+use crate::header::PeJson;
+use crate::header::{MediaType, PropertyName};
 
 /// The Property Data of State: what a device's state is, as the device gives it
 /// (M2-111 §3), with the revision and time its reply carries in its header.

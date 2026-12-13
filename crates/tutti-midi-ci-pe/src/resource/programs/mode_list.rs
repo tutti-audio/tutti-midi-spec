@@ -1,10 +1,10 @@
 use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{Fields, ModeId, PeDataError, PeExtensions, PeText, required_text, text};
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
-use tutti_midi_ci::{PeJson, PeObject};
 
 /// A Mode of the device, an entry of ModeList (M2-106 §2.2).
 #[derive(Clone, Debug, PartialEq)]

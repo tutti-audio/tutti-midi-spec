@@ -1,4 +1,4 @@
-use tutti_midi_ci::MediaType;
+use tutti_midi_ci_pe::header::MediaType;
 
 #[test]
 fn a_media_type_is_its_text_in_a_document() {

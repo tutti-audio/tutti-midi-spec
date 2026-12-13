@@ -4,18 +4,19 @@
 
 use std::borrow::Cow;
 
+use crate::chunk::PeFlowControl;
 use crate::data::{PeBinary, PeData};
+use crate::encoding::BodyLimit;
+use crate::encoding::PeEncoding;
 use crate::fields::PeDataError;
+use crate::header::PartialUpdate;
+use crate::header::PeObject;
+use crate::header::PePage;
+use crate::header::PeSetScope;
+use crate::header::{MediaType, ResourceId};
 use crate::kind::{CanSet, PeResource, ResIdUse, StandardResource};
 use crate::resource::link::{LinkRole, PeLink};
 use crate::resource::resource_list::ResourceEntry;
-use tutti_midi_ci::BodyLimit;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeObject;
-use tutti_midi_ci::PePage;
-use tutti_midi_ci::{MediaType, ResourceId};
-use tutti_midi_ci::{PeEncoding, PeSetScope};
 
 /// An inquiry that the rules of Property Exchange refuse.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

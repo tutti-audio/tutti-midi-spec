@@ -1,12 +1,21 @@
 //! The chunks of a Property Exchange message (M2-101 §8.3, M2-103 §5.2): the
-//! numbers that label them, the chunk itself, and the split of one message into
-//! chunks that fit a device's Receivable Maximum SysEx Message Size.
+//! numbers that label them and the chunk itself.
 
-use super::header::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN, PeHeader, PeHeaderSizeError, PeStatus};
-use crate::MaxSysexSize;
 use tutti_midi1::{U7, U14};
 use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::Unit;
+
+/// The most bytes a Header Data field holds, 16383: its length is a 14-bit value
+/// (M2-101 §8.7, Table 33).
+pub const PE_MAX_HEADER_LEN: usize = 0x3FFF;
+
+/// The bytes of a Property Exchange message besides its Header Data, when it
+/// has no Property Data: `F0`, the 13-byte preamble, the Request ID, the 2-byte
+/// header length, the three 2-byte chunk and data counts, and `F7` (M2-101
+/// Tables 33 and 34). A message with no Property Data is not chunked
+/// (M2-101 §8.3.2), so a header fits the Receivable Maximum SysEx Message Size
+/// less these.
+pub const MESSAGE_OVERHEAD: usize = 1 + 13 + 1 + 2 + 6 + 1;
 
 /// The most bytes the Property Data of one chunk holds, 16383: its length is a
 /// 14-bit value (M2-101 Tables 33 to 35).
@@ -146,18 +155,6 @@ pub enum PeChunkError {
         /// The offset of the byte in the field it is in.
         at: usize,
     },
-    /// The header does not fit the Receivable Maximum SysEx Message Size.
-    #[error(transparent)]
-    Header(#[from] PeHeaderSizeError),
-    /// The message needs more chunks than the 14-bit count holds.
-    #[error(
-        "the message needs {needed} chunks and a count holds at most {}",
-        ChunkNo::MAX
-    )]
-    TooManyChunks {
-        /// The chunks it needs.
-        needed: usize,
-    },
     /// The bytes end before a field does, or run on after the last.
     #[error("the chunk's fields do not fill its bytes")]
     Length,
@@ -256,38 +253,6 @@ impl PeChunk {
         })
     }
 
-    /// The fields of a Notify message for `request_id` (M2-101 Table 39): Header
-    /// Data of the one property `status`, one chunk of one, no Property Data.
-    /// [`PeCiMessage::Notify`](super::PeCiMessage::Notify) carries it.
-    ///
-    /// # Panics
-    ///
-    /// Never: the header is a few bytes, which the 14-bit length holds.
-    #[must_use]
-    pub fn notify(request_id: PeRequestId, status: PeStatus) -> Self {
-        let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
-        Self {
-            header_len: U14::from_len(header.len()).expect("a status header is a few bytes"),
-            request_id,
-            total: ChunkTotal::Known(ChunkNo::FIRST),
-            position: ChunkPosition::Number(ChunkNo::FIRST),
-            header,
-            data: Vec::new(),
-            data_len: U14::MIN,
-        }
-    }
-
-    /// The status this chunk's Header Data gives, as a Notify message carries it,
-    /// or `None` when the Header Data is not a header with a status the spec
-    /// lists.
-    #[must_use]
-    pub fn notified(&self) -> Option<PeStatus> {
-        match PeHeader::try_from(self.header.as_slice()) {
-            Ok(PeHeader::Reply(reply)) => Some(reply.status),
-            _ => None,
-        }
-    }
-
     /// The Request ID.
     #[must_use]
     pub const fn request_id(&self) -> PeRequestId {
@@ -363,63 +328,6 @@ impl<'a> Cursor<'a> {
         let two = self.take(2)?;
         U14::from_le7([two[0], two[1]]).ok_or(PeChunkError::NotSevenBit { at: 0 })
     }
-}
-
-/// Splits one Property Exchange message into the chunks that carry it.
-///
-/// `header` goes in chunk 1 only (M2-101 §8.3.1) and `body` is the Property
-/// Data, already in its [`PeEncoding`](super::PeEncoding). Every chunk is a SysEx
-/// message of at most `max` bytes, and holds at most [`PE_MAX_CHUNK_DATA_LEN`]
-/// bytes of data. A message with no Property Data is one chunk, numbered 1 of 1
-/// (§8.3.2); any other counts its chunks in each, so the Number of Chunks in
-/// Message is never the unknown 0 and the last chunk's number equals it.
-///
-/// # Errors
-///
-/// [`PeChunkError::Header`] when the header alone does not fit `max`,
-/// [`PeChunkError::NotSevenBit`] for a body byte with its top bit set and
-/// [`PeChunkError::TooManyChunks`] for a body past 16383 chunks.
-pub fn split_message(
-    request_id: PeRequestId,
-    header: &PeHeader,
-    body: &[u8],
-    max: MaxSysexSize,
-) -> Result<Vec<PeChunk>, PeChunkError> {
-    seven_bit(body)?;
-    let header = header.encode(max)?;
-    let room = (max.get() as usize).saturating_sub(MESSAGE_OVERHEAD);
-    let first_room = (room - header.len()).min(PE_MAX_CHUNK_DATA_LEN);
-    let next_room = room.min(PE_MAX_CHUNK_DATA_LEN);
-    let first_len = first_room.min(body.len());
-    let (first, rest) = body.split_at(first_len);
-    let needed = 1 + rest.len().div_ceil(next_room);
-    let count = u16::try_from(needed)
-        .ok()
-        .and_then(ChunkNo::new)
-        .ok_or(PeChunkError::TooManyChunks { needed })?;
-    let total = ChunkTotal::Known(count);
-    let mut chunks = Vec::with_capacity(needed);
-    chunks.push(PeChunk::new(
-        request_id,
-        total,
-        ChunkPosition::Number(ChunkNo::FIRST),
-        header,
-        first.to_vec(),
-    )?);
-    let mut number = ChunkNo::FIRST;
-    for data in rest.chunks(next_room) {
-        number = number
-            .next()
-            .ok_or(PeChunkError::TooManyChunks { needed })?;
-        chunks.push(PeChunk::new(
-            request_id,
-            total,
-            ChunkPosition::Number(number),
-            Vec::new(),
-            data.to_vec(),
-        )?);
-    }
-    Ok(chunks)
 }
 
 #[cfg(test)]

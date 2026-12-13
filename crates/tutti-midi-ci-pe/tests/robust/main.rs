@@ -6,10 +6,16 @@ use std::time::{Duration, Instant};
 use tutti_midi_testing::collected;
 
 use tutti_midi_ci::{
-    BodyLimit, BufferLimit, CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities,
-    PeInitiator, PeReassemblyLimits, PeSettings, ProfileInitiator, SimultaneousRequests,
-    StreamLimit,
+    CiCategories, CiDevice, CiMessage, MaxSysexSize, Muid, PeCapabilities, ProfileInitiator,
+    SimultaneousRequests,
 };
+
+use tutti_midi_ci_pe::encoding::{BodyLimit, PeEncoding};
+use tutti_midi_ci_pe::header::PeJson;
+
+use tutti_midi_ci_pe::chunk::{BufferLimit, PeReassemblyLimits, StreamLimit};
+
+use tutti_midi_ci_pe::{PeInitiator, PeSettings};
 use tutti_midi_ci_pe::{ResourceResponder, ResourceStore, ResponderSettings};
 use tutti_midi_testing::{Rng, ci_payload, device_identity_one_byte_manufacturer, payload};
 
@@ -79,4 +85,29 @@ fn the_state_machines_never_panic_on_any_message() {
             let _ = collected(|out| responder.on_timeout(&mut store, now, out));
         }
     }
+}
+
+#[test]
+fn the_property_exchange_parsers_never_panic_on_any_bytes() {
+    let mut rng = Rng::new(0x00_0E);
+    for _ in 0..ROUNDS {
+        let len = rng.below(96) as usize;
+        let seven_bit = rng.below(2) == 0;
+        let bytes = rng.bytes(len, seven_bit);
+        let _ = PeJson::try_from(bytes.as_slice());
+        for encoding in [
+            PeEncoding::Ascii,
+            PeEncoding::Mcoded7,
+            PeEncoding::ZlibMcoded7,
+        ] {
+            let _ = tutti_midi_ci_pe::encoding::decode_body(
+                encoding,
+                &bytes,
+                BodyLimit::new(1 << 12).unwrap(),
+            );
+        }
+    }
+    // Deep nesting is refused, not recursed into without bound.
+    let deep = vec![b'['; 100_000];
+    assert!(PeJson::try_from(deep.as_slice()).is_err());
 }

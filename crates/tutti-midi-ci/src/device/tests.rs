@@ -11,8 +11,8 @@ use super::super::{
 use super::super::{ProfileState, StatusMessage};
 use super::super::{Unread, UnreadReason};
 use super::*;
+use crate::ReplyVersion2;
 use crate::StatusCode;
-use crate::{PeStatus, ReplyVersion2};
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;

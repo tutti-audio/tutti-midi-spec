@@ -4,9 +4,9 @@ use tutti_ump::channel_voice::ControlValue;
 use crate::ExpectedJson;
 use crate::data::PeData;
 use crate::fields::{Fields, PeDataError, PeText, required_text};
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 use crate::resource::list::{EntryList, ListEntry};
-use tutti_midi_ci::{PeJson, PeObject};
 
 /// A named value of a controller, an entry of CtrlMapList (M2-117 §4, Table 19).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -8,7 +8,9 @@ mod subscription;
 
 use std::num::NonZeroU32;
 
-use tutti_midi_ci::{PeEncoding, PeJson, PePage};
+use crate::encoding::PeEncoding;
+
+use crate::header::{PeJson, PePage};
 
 use super::{CallId, MAX_LIST_ENTRIES, PaginationError, ResourceError, Stepped, Walk};
 use crate::{ResourceTarget, StandardResource};

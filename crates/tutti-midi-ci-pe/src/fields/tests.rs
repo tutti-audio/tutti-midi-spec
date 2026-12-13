@@ -1,10 +1,10 @@
 //! Tests of the field types of the Resources.
 
+use crate::header::PeJson;
+use crate::header::UnlistedTextError;
 use crate::testing::*;
 use crate::*;
 use crate::{CtrlKind, CtrlValueKind};
-use tutti_midi_ci::PeJson;
-use tutti_midi_ci::UnlistedTextError;
 
 /// **A property value reads back the variant that writes it, and other text lists every
 /// value in declaration order** (M2-117 Table 5): `chPress` is spelled with a capital P
@@ -60,7 +60,7 @@ fn a_list_object_extension_holds_no_nested_object() {
             "{nested}"
         );
     }
-    let name = tutti_midi_ci::PropertyName::new("x-obj").unwrap();
+    let name = crate::header::PropertyName::new("x-obj").unwrap();
     let mut extensions = PeExtensions::default();
     assert_eq!(
         extensions.insert(name.clone(), json(r#"{"a":1}"#)),
@@ -78,8 +78,8 @@ fn a_list_object_extension_holds_no_nested_object() {
 #[test]
 fn only_a_vendor_name_is_an_extension() {
     let mut extensions = PeExtensions::default();
-    let plain = tutti_midi_ci::PropertyName::new("title").unwrap();
+    let plain = crate::header::PropertyName::new("title").unwrap();
     assert!(extensions.insert(plain, PeJson::Null).is_err());
-    let vendor = tutti_midi_ci::PropertyName::new("x-key").unwrap();
+    let vendor = crate::header::PropertyName::new("x-key").unwrap();
     assert!(extensions.insert(vendor, PeJson::Bool(true)).is_ok());
 }

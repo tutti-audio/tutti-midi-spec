@@ -24,8 +24,6 @@ impl ResourceInitiator {
                     outcome,
                 } => self.finished(request_id, outcome, now, out),
                 PeAction::Notification(notification) => self.notified(notification, now, out),
-                // An action of a later ci has no event here.
-                _ => {}
             }
         }
     }

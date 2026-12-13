@@ -3,9 +3,9 @@
 
 use std::num::NonZeroU32;
 
-use super::mcoded7::{self, Mcoded7Error};
 use super::*;
-use crate::MaxSysexSize;
+use crate::encoding::mcoded7::{self, Mcoded7Error};
+use tutti_midi_ci::MaxSysexSize;
 
 fn parse(text: &str) -> Result<PeHeader, PeHeaderError> {
     PeHeader::try_from(text.as_bytes())

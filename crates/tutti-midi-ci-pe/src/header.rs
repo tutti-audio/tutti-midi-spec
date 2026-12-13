@@ -2,146 +2,34 @@
 //! shapes, the closed sets of its enumerated properties, and the reader and
 //! writer around them.
 
+mod json;
+mod limits;
+mod pairs;
+mod partial;
+mod tree;
+mod value;
+mod write;
+
+pub use limits::{
+    MediaType, PeMessage, PeTextError, PropertyName, PropertyNameError, ResourceId, ResourceName,
+    SubscribeId, UnlistedTextError,
+};
+pub use pairs::Pairs;
+pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, PartialValue};
+pub use tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeJsonError, PeObject};
+pub use value::{PeExtra, PeExtraError};
+
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use tutti_midi_derive::{TextEnum, WireEnum};
+use tutti_midi_derive::TextEnum;
 
-use super::PeFlowControl;
-use super::json;
-use super::limits::{
-    MediaType, PeMessage, PropertyName, ResourceId, ResourceName, SubscribeId, UnlistedTextError,
-};
-use super::tree::PeJson;
-use super::value::PeExtra;
-use super::write::Object;
-use crate::MaxSysexSize;
-
-/// The most bytes a Header Data field holds, 16383: its length is a 14-bit value
-/// (M2-101 §8.7, Table 33).
-pub const PE_MAX_HEADER_LEN: usize = 0x3FFF;
-
-/// The bytes of a Property Exchange message besides its Header Data, when it
-/// has no Property Data: `F0`, the 13-byte preamble, the Request ID, the 2-byte
-/// header length, the three 2-byte chunk and data counts, and `F7` (M2-101
-/// Tables 33 and 34). A message with no Property Data is not chunked
-/// (M2-101 §8.3.2), so a header fits the Receivable Maximum SysEx Message Size
-/// less these.
-pub(super) const MESSAGE_OVERHEAD: usize = 1 + 13 + 1 + 2 + 6 + 1;
-
-/// The encoding of Property Data (M2-103 §6.1.6, Table 12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-#[text_enum(error = UnlistedTextError)]
-pub enum PeEncoding {
-    /// Uncompressed and unencoded; 7-bit data.
-    #[text("ASCII")]
-    Ascii,
-    /// Encoded with [`mcoded7`](super::mcoded7).
-    #[text("Mcoded7")]
-    Mcoded7,
-    /// Compressed with zlib (RFC 1950), then encoded with Mcoded7.
-    #[text("zlib+Mcoded7")]
-    ZlibMcoded7,
-}
-
-/// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
-/// message uses (§12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-#[wire_enum(repr = u16)]
-pub enum PeStatus {
-    /// 200: success.
-    #[wire(200)]
-    Ok,
-    /// 201: a Set Property Data is accepted, with no guarantee of the result.
-    #[wire(201)]
-    Accepted,
-    /// 341: the Resource is unavailable or an error occurred; retry.
-    #[wire(341)]
-    Unavailable,
-    /// 342: bad data or an unexpected end of the data set; retry.
-    #[wire(342)]
-    BadData,
-    /// 343: too many requests; retry.
-    #[wire(343)]
-    TooManyRequests,
-    /// 400: the request data is not correct.
-    #[wire(400)]
-    BadRequest,
-    /// 403: the reply is not available under the Authorization.
-    #[wire(403)]
-    Forbidden,
-    /// 404: the Resource is not supported or found.
-    #[wire(404)]
-    NotFound,
-    /// 405: the Resource is not applicable at this time.
-    #[wire(405)]
-    NotAllowed,
-    /// 406: Flow Control is not supported.
-    #[wire(406)]
-    FlowControlUnsupported,
-    /// 407: Flow Control is required.
-    #[wire(407)]
-    FlowControlRequired,
-    /// 413: the payload is too large.
-    #[wire(413)]
-    PayloadTooLarge,
-    /// 415: an unsupported media type or encoding.
-    #[wire(415)]
-    UnsupportedMedia,
-    /// 445: the data format is a version the receiver cannot support.
-    #[wire(445)]
-    InvalidVersion,
-    /// 500: an internal device error.
-    #[wire(500)]
-    InternalError,
-    /// 100: Notify, a timeout wait (§12.2.2).
-    #[wire(100)]
-    TimeoutWait,
-    /// 144: Notify, terminate the inquiry (§12.1.3).
-    #[wire(144)]
-    Terminate,
-    /// 408: Notify, a timeout has occurred (§12.2.4).
-    #[wire(408)]
-    TimedOut,
-}
-
-impl PeStatus {
-    /// What the spec says to do about the status (Table 15).
-    #[must_use]
-    pub const fn class(self) -> PeStatusClass {
-        match self {
-            Self::Ok | Self::Accepted => PeStatusClass::Success,
-            Self::Unavailable | Self::BadData | Self::TooManyRequests => PeStatusClass::Retry,
-            Self::InternalError => PeStatusClass::ServerError,
-            Self::TimeoutWait | Self::Terminate | Self::TimedOut => PeStatusClass::Notify,
-            Self::BadRequest
-            | Self::Forbidden
-            | Self::NotFound
-            | Self::NotAllowed
-            | Self::FlowControlUnsupported
-            | Self::FlowControlRequired
-            | Self::PayloadTooLarge
-            | Self::UnsupportedMedia
-            | Self::InvalidVersion => PeStatusClass::ClientError,
-        }
-    }
-}
-
-/// The class of a [`PeStatus`]: Table 15 groups the codes by what the sender of
-/// the inquiry does next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PeStatusClass {
-    /// 200 to 299: do not retry.
-    Success,
-    /// 300 to 399: the inquiry should be retried.
-    Retry,
-    /// 400 to 499: the inquiry failed; do not retry.
-    ClientError,
-    /// 500 to 599: a major error.
-    ServerError,
-    /// A code a Notify message uses (§12), which no Reply does (§7.4.1).
-    Notify,
-}
+use crate::chunk::PeFlowControl;
+use crate::encoding::PeEncoding;
+use crate::status::PeStatus;
+use tutti_midi_ci::MaxSysexSize;
+use tutti_midi_ci::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN};
+use write::Object;
 
 /// The pagination of a List Resource inquiry (§8.6.2): the spec has both
 /// properties present or neither.
@@ -706,3 +594,6 @@ impl PeSubscription {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

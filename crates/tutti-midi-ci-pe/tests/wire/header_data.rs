@@ -1,6 +1,6 @@
 //! The grammar of the Header Data and Property Data scalars of Property Exchange.
 
-use tutti_midi_ci::{
+use tutti_midi_ci_pe::header::{
     PartialError, PartialValue, PeExtra, PeExtraError, PeHeader, PeJson, PeObject,
 };
 
@@ -9,7 +9,7 @@ use tutti_midi_ci::{
 #[test]
 fn a_header_property_and_a_change_are_scalars_of_the_one_json_type() {
     let mut extra = PeExtra::default();
-    let name = tutti_midi_ci::PropertyName::new("x-a").unwrap();
+    let name = tutti_midi_ci_pe::header::PropertyName::new("x-a").unwrap();
     assert_eq!(
         extra.insert(name.clone(), PeJson::Array(vec![])),
         Err(PeExtraError::NotScalar)

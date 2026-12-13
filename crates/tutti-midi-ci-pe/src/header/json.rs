@@ -29,8 +29,8 @@ use winnow::combinator::{alt, delimited, opt, repeat, separated};
 use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
-use super::super::escape::{hex4, simple_escape};
 use super::tree::{PE_JSON_MAX_DEPTH, PeDecimal, PeJson, PeJsonError, PeObject};
+use tutti_midi_ci::escape::{hex4, simple_escape};
 
 type Res<T> = winnow::ModalResult<T, ContextError>;
 

@@ -5,8 +5,8 @@ use web_time::Instant;
 
 use crate::data::PeData;
 use crate::deadline::passed;
+use crate::header::{PeCacheTime, PePage};
 use crate::request::ResourceTarget;
-use tutti_midi_ci::{PeCacheTime, PePage};
 
 /// What a reply gave: its Property Data and the `totalCount` of its header.
 #[derive(Debug)]

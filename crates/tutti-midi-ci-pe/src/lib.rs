@@ -6,7 +6,7 @@
 //! ChannelList, JSONSchema, ModeList, CurrentMode, ChannelMode, BasicChannelRx and Tx,
 //! ProgramList, LocalOn, ExternalSync, AllCtrlList, ChCtrlList, CtrlMapList, StateList,
 //! State), typed; [`ResourceInitiator`] makes checked Get, Set and Subscribe calls over
-//! [`PeInitiator`](tutti_midi_ci::PeInitiator), walks paginated lists and keeps the data of a
+//! [`PeInitiator`](crate::PeInitiator), walks paginated lists and keeps the data of a
 //! Subscription; [`ResourceResponder`] serves the [`ResourceStore`] it is handed and tells
 //! subscribers what changes. A device's states are saved with
 //! [`ResourceInitiator::get_state`] as a [`SavedState`], which
@@ -15,14 +15,21 @@
 #![forbid(unsafe_code)]
 
 mod cache;
+pub mod chunk;
 mod client;
 mod data;
 mod deadline;
+pub mod encoding;
 mod fields;
+mod handshake;
+pub mod header;
+mod initiator;
 mod kind;
+mod link;
 mod request;
 mod resource;
 mod server;
+pub mod status;
 mod store;
 
 pub use cache::PeCacheScope;
@@ -36,6 +43,10 @@ pub use fields::{
     InvalidValueError, ModeId, ParamPath, ParamPathError, PeBankProgram, PeChannel, PeDataError,
     PeDataValueError, PeExtensions, PeMidiModeError, PeText, Place, Priority, RoleName,
     SignificantBits, StepCount, TypeHint, midi_mode,
+};
+pub use initiator::{
+    PeAction, PeCall, PeCapabilitiesOutcome, PeChange, PeError, PeGet, PeInitiator, PeNotification,
+    PeOutcome, PeReplyError, PeResponse, PeSet, PeSettings, PeSubscribed,
 };
 pub use kind::{
     CanSet, CustomResource, PeResource, ResIdUse, ResourceDefaults, StandardResource,

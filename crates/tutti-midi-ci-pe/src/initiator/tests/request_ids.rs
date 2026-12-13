@@ -74,7 +74,7 @@ fn a_header_the_peer_cannot_receive_is_refused() {
     });
     assert!(matches!(
         collected(|out| i.start(PeCall::Get(call), now, out)),
-        Err(PeError::Chunk(PeChunkError::Header(_)))
+        Err(PeError::Split(SplitError::Header(_)))
     ));
     assert_eq!(i.in_flight(), 0);
 }

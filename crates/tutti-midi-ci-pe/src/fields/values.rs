@@ -85,7 +85,7 @@ fn chars_between(text: &str, max: usize) -> Result<(), PeTextError> {
 
 /// A JSON Pointer that names a parameter: at most 256 bytes (M2-117 Table 5).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ParamPath(tutti_midi_ci::JsonPointer);
+pub struct ParamPath(crate::header::JsonPointer);
 
 impl ParamPath {
     /// The most bytes a path takes, 256.
@@ -108,7 +108,7 @@ impl TryFrom<&str> for ParamPath {
         if text.len() > Self::MAX_LEN {
             return Err(ParamPathError::TooLong { len: text.len() });
         }
-        tutti_midi_ci::JsonPointer::new(text)
+        crate::header::JsonPointer::new(text)
             .map(Self)
             .ok_or(ParamPathError::NotJsonPointer)
     }

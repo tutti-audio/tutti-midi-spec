@@ -9,7 +9,7 @@
 use std::iter;
 use std::marker::PhantomData;
 
-use tutti_midi_ci::PeJson;
+use crate::header::PeJson;
 
 use crate::ExpectedJson;
 use crate::data::PeData;

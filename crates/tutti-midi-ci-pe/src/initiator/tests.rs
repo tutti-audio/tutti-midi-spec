@@ -7,14 +7,20 @@ use tutti_midi_testing::collected;
 
 use web_time::Instant;
 
-use crate::StatusCode;
-use crate::{PeTerminator, StatusDetails};
+use tutti_midi_ci::StatusCode;
+use tutti_midi_ci::{PeTerminator, StatusDetails};
 use tutti_midi1::U7;
 
-use super::super::*;
-use crate::MaxSysexSize;
-use crate::testing::{OTHER, OURS, PEER};
-use crate::{AckStatus, CiHeader, CiMessage, Decoded, Muid, NakStatus, StatusMessage, TimeoutWait};
+use super::*;
+use crate::chunk::SplitError;
+use crate::chunk::{BufferLimit, PeReassembler, StreamLimit, split_message};
+use crate::header::{PeCacheTime, PeExtra, ResourceName};
+use tutti_midi_ci::MaxSysexSize;
+use tutti_midi_ci::testing::{OTHER, OURS, PEER};
+use tutti_midi_ci::{
+    AckStatus, CiHeader, CiMessage, Decoded, Muid, NakStatus, StatusMessage, TimeoutWait,
+};
+use tutti_midi_ci::{ChunkPosition, ChunkTotal};
 
 const SECOND: Duration = Duration::from_secs(1);
 const MAX: u32 = 128;

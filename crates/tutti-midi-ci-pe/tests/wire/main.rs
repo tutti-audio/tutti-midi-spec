@@ -2,3 +2,6 @@
 
 mod ranges;
 mod text;
+
+mod header_data;
+mod media_type;

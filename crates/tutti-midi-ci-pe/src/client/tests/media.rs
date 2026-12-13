@@ -1,8 +1,8 @@
 //! Tests.
 
+use crate::encoding::PeEncoding;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::PeEncoding;
 use tutti_midi_testing::collected;
 
 // M2-103 §6.1.6: the encodings a Resource supports are found with the ResourceList

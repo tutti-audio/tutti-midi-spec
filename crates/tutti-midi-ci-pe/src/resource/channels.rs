@@ -7,11 +7,11 @@ use crate::fields::{
     ClusterKind, Fields, PeBankProgram, PeChannel, PeDataError, PeDataValueError, PeExtensions,
     PeText, integer, list, midi_mode, narrowed, required_text, text,
 };
+use crate::header::{PeJson, PeObject};
 use crate::kind::StandardResource;
 use crate::resource::link::PeLink;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
-use tutti_midi_ci::{PeJson, PeObject};
 use tutti_midi1::channel_mode::ChannelMode;
 
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).

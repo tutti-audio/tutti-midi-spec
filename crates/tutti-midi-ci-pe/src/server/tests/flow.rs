@@ -1,28 +1,28 @@
 //! Tests of the server flow.
 
+use crate::PeCall;
+use crate::PeSet;
+use crate::chunk::PeFlowControl;
+use crate::chunk::split_message;
+use crate::encoding::PeEncoding;
+use crate::header::PeHeader;
+use crate::header::ResourceName;
+use crate::status::PE_TIMEOUT;
+use crate::status::PeSignal;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::PE_TIMEOUT;
-use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeChunk;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeEncoding;
-use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeHeader;
 use tutti_midi_ci::PeMessageKind;
 use tutti_midi_ci::PeRequestId;
-use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeSignal;
-use tutti_midi_ci::PeStatus;
 use tutti_midi_ci::PeTerminator;
 use tutti_midi_ci::PeTransaction;
-use tutti_midi_ci::ResourceName;
 use tutti_midi_ci::TimeoutWait;
-use tutti_midi_ci::split_message;
 use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -377,10 +377,10 @@ fn terminate_message(transaction: PeTransaction, id: u8) -> Decoded {
 
 /// The chunks of a Set of X-Blob, of three or more chunks, from the Initiator.
 fn blob_set_chunks() -> Vec<PeChunk> {
-    let mut request = tutti_midi_ci::PeRequest::new(ResourceName::new("X-Blob").unwrap());
+    let mut request = crate::header::PeRequest::new(ResourceName::new("X-Blob").unwrap());
     request.mutual_encoding = Some(PeEncoding::Mcoded7);
     request.media_type = Some(octets());
-    let body = tutti_midi_ci::mcoded7::encode_vec(&blob_bytes(400));
+    let body = crate::encoding::mcoded7::encode_vec(&blob_bytes(400));
     let chunks = split_message(
         PeRequestId::new(5).unwrap(),
         &PeHeader::Request(request),

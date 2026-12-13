@@ -5,14 +5,15 @@ use core::marker::PhantomData;
 
 use crate::Conflict;
 use crate::ExpectedJson;
+use crate::encoding::PeEncoding;
 use crate::fields::{Fields, PeDataError, PeDataValueError, PeExtensions, list, text};
+use crate::header::UnlistedTextError;
+use crate::header::{MediaType, ResourceName};
+use crate::header::{PeJson, PeObject};
 use crate::kind::{
     CanSet, CustomResource, PeResource, StandardResource, UnmodelledResource, UntypedResource,
 };
 use crate::resource::link::{PeColumn, flag};
-use tutti_midi_ci::{MediaType, ResourceName};
-use tutti_midi_ci::{PeEncoding, UnlistedTextError};
-use tutti_midi_ci::{PeJson, PeObject};
 
 mod builder;
 mod list;

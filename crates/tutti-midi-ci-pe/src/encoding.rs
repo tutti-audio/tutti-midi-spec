@@ -5,8 +5,27 @@ use miniz_oxide::deflate::compress_to_vec_zlib;
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 use tutti_units::Unit;
 
-use super::PeEncoding;
-use super::mcoded7::{self, Mcoded7Error};
+use tutti_midi_derive::TextEnum;
+
+use crate::header::UnlistedTextError;
+use mcoded7::Mcoded7Error;
+
+pub mod mcoded7;
+
+/// The encoding of Property Data (M2-103 §6.1.6, Table 12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
+#[text_enum(error = UnlistedTextError)]
+pub enum PeEncoding {
+    /// Uncompressed and unencoded; 7-bit data.
+    #[text("ASCII")]
+    Ascii,
+    /// Encoded with Mcoded7 (`mcoded7`).
+    #[text("Mcoded7")]
+    Mcoded7,
+    /// Compressed with zlib (RFC 1950), then encoded with Mcoded7.
+    #[text("zlib+Mcoded7")]
+    ZlibMcoded7,
+}
 
 /// The zlib compression level of [`encode_body`]: 6, zlib's default.
 const ZLIB_LEVEL: u8 = 6;

@@ -1,6 +1,6 @@
 //! How a Media Type is matched (M2-103 §7.5; RFC 6838 §4.3: parameters follow the `;`).
 
-use tutti_midi_ci::MediaType;
+use tutti_midi_ci_pe::header::MediaType;
 
 fn media(text: &str) -> MediaType {
     MediaType::new(text).unwrap()

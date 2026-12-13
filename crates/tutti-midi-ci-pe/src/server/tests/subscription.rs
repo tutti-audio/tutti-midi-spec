@@ -1,5 +1,19 @@
 //! Tests of the server subscription.
 
+use crate::PeCall;
+use crate::PeSet;
+use crate::chunk::PeFlowControl;
+use crate::chunk::split_message;
+use crate::header::PartialUpdate;
+use crate::header::PartialValue;
+use crate::header::PeEndedBy;
+use crate::header::PeHeader;
+use crate::header::PeReply;
+use crate::header::PeSubscription;
+use crate::header::PeUpdateCommand;
+use crate::header::ResourceName;
+use crate::header::SubscribeId;
+use crate::status::PeStatus;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::CiHeader;
@@ -7,22 +21,8 @@ use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::Decoded;
 use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::PartialUpdate;
-use tutti_midi_ci::PartialValue;
-use tutti_midi_ci::PeCall;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeEndedBy;
-use tutti_midi_ci::PeFlowControl;
-use tutti_midi_ci::PeHeader;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeReply;
-use tutti_midi_ci::PeSet;
-use tutti_midi_ci::PeStatus;
-use tutti_midi_ci::PeSubscription;
-use tutti_midi_ci::PeUpdateCommand;
-use tutti_midi_ci::ResourceName;
-use tutti_midi_ci::SubscribeId;
-use tutti_midi_ci::split_message;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -46,7 +46,7 @@ fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
         ResourceName::new("LocalOn").unwrap(),
         br#"{"":true}"#.to_vec(),
     );
-    partial.scope = tutti_midi_ci::PeSetScope::Partial;
+    partial.scope = crate::header::PeSetScope::Partial;
     assert_eq!(raw.status(PeCall::Set(partial)), PeStatus::NotAllowed);
 }
 

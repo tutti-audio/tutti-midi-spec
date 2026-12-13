@@ -2,14 +2,14 @@
 
 mod data;
 
+use crate::header::PeHeader;
+use crate::header::PeJson;
+use crate::header::PeObject;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::CiMessage;
 use tutti_midi_ci::PeCiMessage;
-use tutti_midi_ci::PeHeader;
-use tutti_midi_ci::PeJson;
 use tutti_midi_ci::PeMessageKind;
-use tutti_midi_ci::PeObject;
 use tutti_midi_testing::collected;
 
 // M2-117 §3.4.1 Table 17: a link has a `role`, `cluster` among them, of at most 32
