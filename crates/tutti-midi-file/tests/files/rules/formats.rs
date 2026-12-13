@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf;
 
 // ---- formats ----------------------------------------------------------------
 
@@ -9,13 +10,13 @@ use super::*;
 /// Spec: smf/formats#7, smf/formats#9, smf/formats#14
 #[test]
 fn a_format_1_tempo_map_is_the_first_track() {
-    let time = ev(Meta::TimeSignature {
+    let time = ev(Meta::TimeSignature(smf::TimeSignature {
         numerator: 3,
         denominator_power: 2,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    });
+    }));
     let tracks = |event: Event| vec![played(), track(vec![(480, event)])];
     for event in [tempo(90.0), time] {
         assert_eq!(
@@ -136,13 +137,13 @@ fn a_read_file_without_tempo_and_time_signature_is_given_the_defaults() {
         let events = file.tracks()[track].events();
         events.iter().take(2).map(|(_, e)| e.clone()).collect()
     };
-    let signature = Event::Meta(Meta::TimeSignature {
+    let signature = Event::Meta(Meta::TimeSignature(smf::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    });
+    }));
     let defaults = vec![tempo(120.0), signature];
     let both = |track: usize| {
         [
@@ -201,7 +202,7 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
         !tempo_in_second.tracks()[0]
             .events()
             .iter()
-            .any(|(_, e)| matches!(e, Event::Meta(Meta::Tempo { .. })))
+            .any(|(_, e)| matches!(e, Event::Meta(Meta::SetTempo(smf::SetTempo { .. }))))
     );
     let meter_in_third = read(1, &[note(), note(), meter_here()]);
     assert_eq!(
@@ -212,7 +213,10 @@ fn a_tempo_or_time_signature_in_any_track_of_a_shared_timeline_is_the_files() {
         !meter_in_third.tracks()[0]
             .events()
             .iter()
-            .any(|(_, e)| matches!(e, Event::Meta(Meta::TimeSignature { .. })))
+            .any(|(_, e)| matches!(
+                e,
+                Event::Meta(Meta::TimeSignature(smf::TimeSignature { .. }))
+            ))
     );
     let both = read(0, &[tempo_here().into_iter().chain(meter_here()).collect()]);
     assert!(both.repairs().is_empty());

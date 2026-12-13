@@ -63,11 +63,11 @@ pub(crate) fn stated_of<'a>(
     events: impl Iterator<Item = (Beat, &'a Event)>,
 ) -> impl Iterator<Item = (Beat, Stated)> {
     events.filter_map(|(beat, event)| match event {
-        Event::Meta(Meta::TimeSignature {
+        Event::Meta(Meta::TimeSignature(crate::smf::TimeSignature {
             numerator,
             denominator_power,
             ..
-        }) => Some((beat, Stated::meta(*numerator, *denominator_power))),
+        })) => Some((beat, Stated::meta(*numerator, *denominator_power))),
         _ => None,
     })
 }

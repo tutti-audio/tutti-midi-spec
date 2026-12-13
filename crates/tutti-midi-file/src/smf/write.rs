@@ -86,21 +86,21 @@ impl Encoded {
 /// A meta event's type byte and data.
 fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
     match meta {
-        Meta::Text { kind, bytes } => (kind.get(), bytes.to_vec()),
-        Meta::Tempo {
+        Meta::Text(crate::smf::Text { kind, bytes }) => (kind.get(), bytes.to_vec()),
+        Meta::SetTempo(crate::smf::SetTempo {
             micros_per_quarter,
             extra,
-        } => (
+        }) => (
             MetaType::SetTempo.get(),
             with_extra(&micros_per_quarter.to_wire(), extra),
         ),
-        Meta::TimeSignature {
+        Meta::TimeSignature(crate::smf::TimeSignature {
             numerator,
             denominator_power,
             clocks_per_click,
             thirty_seconds_per_quarter,
             extra,
-        } => (
+        }) => (
             MetaType::TimeSignature.get(),
             with_extra(
                 &[
@@ -112,19 +112,19 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
                 extra,
             ),
         ),
-        Meta::KeySignature {
+        Meta::KeySignature(crate::smf::KeySignature {
             sharps,
             minor,
             extra,
-        } => (
+        }) => (
             MetaType::KeySignature.get(),
             with_extra(&[sharps.cast_unsigned(), u8::from(*minor)], extra),
         ),
-        Meta::ChannelPrefix { channel, extra } => (
+        Meta::ChannelPrefix(crate::smf::ChannelPrefix { channel, extra }) => (
             MetaType::ChannelPrefix.get(),
             with_extra(&[channel.get()], extra),
         ),
-        Meta::SequencerSpecific { manufacturer, data } => {
+        Meta::SequencerSpecific(crate::smf::SequencerSpecific { manufacturer, data }) => {
             let id = manufacturer.sysex_bytes().map(tutti_midi1::U7::get);
             let id_len = if manufacturer.is_extended() { 3 } else { 1 };
             (
@@ -132,7 +132,7 @@ fn meta_parts(meta: &Meta) -> (u8, Vec<u8>) {
                 with_extra(&id[..id_len], data),
             )
         }
-        Meta::Other { kind, data } => (kind.get(), data.to_vec()),
+        Meta::Other(crate::smf::Other { kind, data }) => (kind.get(), data.to_vec()),
         Meta::Malformed(malformed) => (malformed.kind(), malformed.data().to_vec()),
     }
 }

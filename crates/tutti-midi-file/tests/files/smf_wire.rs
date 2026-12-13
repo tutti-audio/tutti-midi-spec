@@ -82,10 +82,10 @@ fn a_quantity_writes_to_its_bytes() {
             SMF_DIVISION,
             track(vec![(
                 u64::from(value),
-                Event::Meta(Meta::Text {
+                Event::Meta(Meta::Text(smf::Text {
                     kind: TextKind::Text,
                     bytes: Box::default(),
-                }),
+                })),
             )]),
         )
         .unwrap();
@@ -312,22 +312,22 @@ fn a_meta_event_longer_than_defined_is_read_for_what_it_defines() {
     assert_eq!(
         metas,
         [
-            &Meta::Tempo {
+            &Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::new([0xAA, 0xBB]),
-            },
-            &Meta::TimeSignature {
+            }),
+            &Meta::TimeSignature(smf::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
                 clocks_per_click: 24,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::new([3, 4]),
-            },
-            &Meta::KeySignature {
+            }),
+            &Meta::KeySignature(smf::KeySignature {
                 sharps: -3,
                 minor: true,
                 extra: Box::new([0x99]),
-            },
+            }),
         ]
     );
 }
@@ -393,10 +393,10 @@ fn the_writer_elides_a_repeated_status() {
 /// Spec: smf/track-chunks#30, smf/track-chunks#31
 #[test]
 fn the_writer_restates_a_status_after_a_meta_event() {
-    let meta = Event::Meta(Meta::Text {
+    let meta = Event::Meta(Meta::Text(smf::Text {
         kind: TextKind::Marker,
         bytes: Box::new(*b"m"),
-    });
+    }));
     assert_eq!(
         track_body(vec![(0, note(0, 60)), (0, meta), (0, note(0, 62))]),
         [
@@ -439,10 +439,10 @@ fn a_length_of_128_or_more_is_a_multi_byte_quantity() {
         &[0x00, 0xFF, 0x2F, 0x00],
     ]
     .concat();
-    let meta = Event::Meta(Meta::Text {
+    let meta = Event::Meta(Meta::Text(smf::Text {
         kind: TextKind::Text,
         bytes: text.into_boxed_slice(),
-    });
+    }));
     assert_eq!(track_body(vec![(0, meta)]), want);
 
     // 299 bytes and the `F7` the writer adds are 300 on the wire.
@@ -466,10 +466,10 @@ fn a_written_file_reads_back_equal() {
     let events = vec![
         (
             0,
-            Event::Meta(Meta::Tempo {
+            Event::Meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (0, note(0, 60)),
         (5, note(0, 62)),
@@ -720,20 +720,20 @@ const EXAMPLE_FORMAT_1: [u8; 14 + 28 + 24 + 23 + 29] = [
 ];
 
 fn tempo_500000() -> Event {
-    Event::Meta(Meta::Tempo {
+    Event::Meta(Meta::SetTempo(smf::SetTempo {
         micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
         extra: Box::default(),
-    })
+    }))
 }
 
 fn four_four() -> Event {
-    Event::Meta(Meta::TimeSignature {
+    Event::Meta(Meta::TimeSignature(smf::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    })
+    }))
 }
 
 /// The spec's format 0 example reads as its header, time signature and tempo,
@@ -833,13 +833,13 @@ fn the_spec_time_signature_example_is_six_eight_with_36_clocks_a_click() {
     let read = read_bytes(&bytes).unwrap();
     assert_eq!(
         unspecified(&read, 0)[0].1,
-        Event::Meta(Meta::TimeSignature {
+        Event::Meta(Meta::TimeSignature(smf::TimeSignature {
             numerator: 6,
             denominator_power: 3,
             clocks_per_click: 0x24,
             thirty_seconds_per_quarter: 8,
             extra: Box::default(),
-        })
+        }))
     );
     assert_eq!(without_defaults(&encoded(&read)), bytes);
 }
@@ -867,11 +867,11 @@ fn a_key_signature_is_seven_flats_to_seven_sharps_and_a_mode() {
             let read = read_bytes(&bytes).unwrap();
             assert_eq!(
                 unspecified(&read, 0)[0].1,
-                Event::Meta(Meta::KeySignature {
+                Event::Meta(Meta::KeySignature(smf::KeySignature {
                     sharps,
                     minor,
                     extra: Box::default(),
-                }),
+                })),
                 "{sharps} {minor}"
             );
             assert_eq!(without_defaults(&encoded(&read)), bytes, "{sharps} {minor}");
@@ -911,7 +911,7 @@ fn meta_events_at_one_tick_read_in_the_order_the_file_has_them() {
         f.tracks()[0]
             .events()
             .iter()
-            .map(|(_, e)| matches!(e, Event::Meta(Meta::Tempo { .. })))
+            .map(|(_, e)| matches!(e, Event::Meta(Meta::SetTempo(smf::SetTempo { .. }))))
             .collect()
     };
     // The Time Signature the file is given joins them.
@@ -931,10 +931,10 @@ fn text_bytes_with_the_high_bit_set_read_and_write_back_unchanged() {
     let read = read_bytes(&bytes).unwrap();
     assert_eq!(
         unspecified(&read, 0)[0].1,
-        Event::Meta(Meta::Text {
+        Event::Meta(Meta::Text(smf::Text {
             kind: TextKind::Text,
             bytes: Box::new([0xE9, b'a']),
-        })
+        }))
     );
     assert_eq!(without_defaults(&encoded(&read)), bytes);
 }

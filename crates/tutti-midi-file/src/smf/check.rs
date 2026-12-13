@@ -46,7 +46,10 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
                 && track > 0
                 && matches!(
                     event,
-                    Event::Meta(Meta::Tempo { .. } | Meta::TimeSignature { .. })
+                    Event::Meta(
+                        Meta::SetTempo(crate::smf::SetTempo { .. })
+                            | Meta::TimeSignature(crate::smf::TimeSignature { .. })
+                    )
                 )
             {
                 return Err(BuildError::TempoMapNotInFirstTrack { track, at });

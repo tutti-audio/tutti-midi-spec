@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf;
 use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
@@ -9,10 +10,10 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (0, note(0, 60)),
     ]);
@@ -27,10 +28,10 @@ fn a_set_tempo_is_ten_ns_units_per_quarter() {
     // The widest the wire holds still fits the field: 0xFFFFFF us is 1_677_721_500.
     let slow = format0(vec![(
         0,
-        meta(Meta::Tempo {
+        meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0xFF_FFFF).unwrap(),
             extra: Box::default(),
-        }),
+        })),
     )]);
     let clip = slow.to_clip().unwrap().clip;
     assert_eq!(
@@ -50,20 +51,20 @@ fn a_time_signature_is_a_signature_and_a_metronome() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (
             0,
-            meta(Meta::TimeSignature {
+            meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
                 clocks_per_click: 36,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            }),
+            })),
         ),
     ]);
     let events = smf.to_clip().unwrap().clip;
@@ -100,11 +101,11 @@ fn a_key_signature_is_the_sharps_and_the_tonic() {
     ] {
         let smf = format0(vec![(
             0,
-            meta(Meta::KeySignature {
+            meta(Meta::KeySignature(smf::KeySignature {
                 sharps,
                 minor,
                 extra: Box::default(),
-            }),
+            })),
         )]);
         let clip = smf.to_clip().unwrap().clip;
         let key = events_of(&clip)
@@ -188,10 +189,10 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
     let smf = format0(vec![
         (
             0,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
         (480, note(0, 60)),
     ]);
@@ -322,20 +323,20 @@ fn the_first_tempo_and_signature_lead_the_clip() {
             track(vec![
                 (
                     0,
-                    meta(Meta::TimeSignature {
+                    meta(Meta::TimeSignature(smf::TimeSignature {
                         numerator: 3,
                         denominator_power: 2,
                         clocks_per_click: 24,
                         thirty_seconds_per_quarter: 8,
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (
                     0,
-                    meta(Meta::Tempo {
+                    meta(Meta::SetTempo(smf::SetTempo {
                         micros_per_quarter: MicrosPerQuarter::new(1_000_000).unwrap(),
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
             ]),
             track(vec![(0, note(0, 60))]),
@@ -363,10 +364,10 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
         (0, note(0, 60)),
         (
             960,
-            meta(Meta::Tempo {
+            meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(250_000).unwrap(),
                 extra: Box::default(),
-            }),
+            })),
         ),
     ]);
     let clip = smf.to_clip().unwrap().clip;
@@ -400,10 +401,10 @@ fn a_file_with_no_tempo_or_signature_gets_the_smf_defaults() {
 fn a_tempo_at_tick_zero_is_not_defaulted() {
     let smf = format0(vec![(
         0,
-        meta(Meta::Tempo {
+        meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(1_000_000).unwrap(),
             extra: Box::default(),
-        }),
+        })),
     )]);
     let clip = smf.to_clip().unwrap().clip;
     let tempos: Vec<_> = events_of(&clip)

@@ -225,25 +225,27 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
     let event = |meta| Item::Event(Event::Meta(meta));
     let malformed = || event(Meta::Malformed(MalformedMeta::new(kind, data)));
     if let Some(text_kind) = TextKind::new(kind) {
-        return event(Meta::Text {
+        return event(Meta::Text(crate::smf::Text {
             kind: text_kind,
             bytes: data.into(),
-        });
+        }));
     }
     let Some(typed) = MetaType::new(kind) else {
         return OtherMetaKind::new(kind).map_or_else(malformed, |kind| {
-            event(Meta::Other {
+            event(Meta::Other(crate::smf::Other {
                 kind,
                 data: data.into(),
-            })
+            }))
         });
     };
     match (typed, data) {
         (MetaType::EndOfTrack, []) => Item::EndOfTrack,
-        (MetaType::SetTempo, &[a, b, c, ref extra @ ..]) => event(Meta::Tempo {
-            micros_per_quarter: MicrosPerQuarter::from_wire([a, b, c]),
-            extra: extra.into(),
-        }),
+        (MetaType::SetTempo, &[a, b, c, ref extra @ ..]) => {
+            event(Meta::SetTempo(crate::smf::SetTempo {
+                micros_per_quarter: MicrosPerQuarter::from_wire([a, b, c]),
+                extra: extra.into(),
+            }))
+        }
         (
             MetaType::TimeSignature,
             &[
@@ -253,19 +255,19 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
                 thirty_seconds_per_quarter,
                 ref extra @ ..,
             ],
-        ) => event(Meta::TimeSignature {
+        ) => event(Meta::TimeSignature(crate::smf::TimeSignature {
             numerator,
             denominator_power,
             clocks_per_click,
             thirty_seconds_per_quarter,
             extra: extra.into(),
-        }),
+        })),
         (MetaType::KeySignature, &[sharps, minor @ (0 | 1), ref extra @ ..]) => {
-            event(Meta::KeySignature {
+            event(Meta::KeySignature(crate::smf::KeySignature {
                 sharps: i8::from_be_bytes([sharps]),
                 minor: minor == 1,
                 extra: extra.into(),
-            })
+            }))
         }
         (MetaType::Copyright, _) => Item::Lead(Lead::Copyright(data.into()), Box::default()),
         (MetaType::TrackName, _) => Item::Lead(Lead::TrackName(data.into()), Box::default()),
@@ -280,7 +282,9 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
             }),
         (MetaType::ChannelPrefix, _) => split_extra(data)
             .and_then(|([channel], extra)| {
-                MidiChannel::new(channel).map(|channel| Meta::ChannelPrefix { channel, extra })
+                MidiChannel::new(channel).map(|channel| {
+                    Meta::ChannelPrefix(crate::smf::ChannelPrefix { channel, extra })
+                })
             })
             .map_or_else(malformed, event),
         (MetaType::SequencerSpecific, _) => sequencer_specific(data).map_or_else(malformed, event),
@@ -301,9 +305,11 @@ fn sequencer_specific(data: &[u8]) -> Option<Meta> {
     };
     ManufacturerId::try_from([a, b, c])
         .ok()
-        .map(|manufacturer| Meta::SequencerSpecific {
-            manufacturer,
-            data: rest.into(),
+        .map(|manufacturer| {
+            Meta::SequencerSpecific(crate::smf::SequencerSpecific {
+                manufacturer,
+                data: rest.into(),
+            })
         })
 }
 

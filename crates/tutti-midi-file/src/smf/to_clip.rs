@@ -249,7 +249,7 @@ fn snap(tick: u64, origin: u64, step: u64, end: u64) -> u64 {
 /// Whether `event` is a Set Tempo with a tempo: not a zero, which has no Flex
 /// form.
 fn has_tempo(event: &Event) -> bool {
-    matches!(event, Event::Meta(Meta::Tempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some())
+    matches!(event, Event::Meta(Meta::SetTempo(crate::smf::SetTempo { micros_per_quarter, .. })) if micros_per_quarter.bpm().is_some())
 }
 
 /// Whether a Time Signature converts: a whole-note denominator or a numerator
@@ -412,18 +412,18 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
         }
         Event::SysEx(SysEx::Escape(_)) => Err(DropReason::NoSuccessor),
         Event::Meta(meta) => match meta {
-            Meta::Tempo {
+            Meta::SetTempo(crate::smf::SetTempo {
                 micros_per_quarter, ..
-            } => tempo(*micros_per_quarter)
+            }) => tempo(*micros_per_quarter)
                 .map(|ump| (Rank::Tempo, vec![ump]))
                 .ok_or(DropReason::ZeroTempo),
-            Meta::TimeSignature {
+            Meta::TimeSignature(crate::smf::TimeSignature {
                 numerator,
                 denominator_power,
                 clocks_per_click,
                 thirty_seconds_per_quarter,
                 ..
-            } => {
+            }) => {
                 if *denominator_power == 0 {
                     return Err(DropReason::WholeNoteDenominator);
                 }
@@ -439,7 +439,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                     .to_vec(),
                 ))
             }
-            Meta::KeySignature { sharps, minor, .. } => {
+            Meta::KeySignature(crate::smf::KeySignature { sharps, minor, .. }) => {
                 let key =
                     key_signature(*sharps, *minor).ok_or(DropReason::KeySignatureOutOfRange)?;
                 other(vec![flex(Setup::SetKeySignature(
@@ -447,7 +447,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                     key,
                 ))])
             }
-            Meta::Text { kind, bytes } => {
+            Meta::Text(crate::smf::Text { kind, bytes }) => {
                 let kind = match kind {
                     // Any text is what the Unknown Metadata Text message is
                     // for (M2-104 Table 16, bank 1 status 0).
@@ -459,9 +459,13 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), DropReason> {
                 other(text(kind, bytes)?)
             }
             Meta::Malformed(_) => Err(DropReason::MalformedMeta),
-            Meta::ChannelPrefix { .. } => Err(DropReason::ReplacedByAddressing),
-            Meta::SequencerSpecific { .. } => Err(DropReason::NoSuccessor),
-            Meta::Other { kind, .. } => Err(match kind.get() {
+            Meta::ChannelPrefix(crate::smf::ChannelPrefix { .. }) => {
+                Err(DropReason::ReplacedByAddressing)
+            }
+            Meta::SequencerSpecific(crate::smf::SequencerSpecific { .. }) => {
+                Err(DropReason::NoSuccessor)
+            }
+            Meta::Other(crate::smf::Other { kind, .. }) => Err(match kind.get() {
                 0x21 => DropReason::ReplacedByAddressing,
                 _ => DropReason::NoSuccessor,
             }),
@@ -616,11 +620,11 @@ impl Smf {
             // section 7.5.3): it is dropped and replaces no other.
             let is_tempo = has_tempo(event);
             let bar = match event {
-                Event::Meta(Meta::TimeSignature {
+                Event::Meta(Meta::TimeSignature(crate::smf::TimeSignature {
                     numerator,
                     denominator_power,
                     ..
-                }) if has_bar_grid(*numerator, *denominator_power) => {
+                })) if has_bar_grid(*numerator, *denominator_power) => {
                     Some(bar_step(tpq, *numerator, *denominator_power))
                 }
                 _ => None,
@@ -665,7 +669,7 @@ impl Smf {
         };
         let mut placed: Vec<(Tick, Rank, Ump)> = Vec::new();
         if !live_at_start(
-            |m| matches!(m, Meta::Tempo { micros_per_quarter, .. } if micros_per_quarter.bpm().is_some()),
+            |m| matches!(m, Meta::SetTempo(crate::smf::SetTempo { micros_per_quarter, .. }) if micros_per_quarter.bpm().is_some()),
         ) {
             placed.push((
                 Tick::new(0),
@@ -673,17 +677,17 @@ impl Smf {
                 flex(Setup::SetTempo(DEFAULT_TEMPO)),
             ));
         }
-        if !live_at_start(|m| matches!(m, Meta::TimeSignature { .. })) {
+        if !live_at_start(|m| matches!(m, Meta::TimeSignature(crate::smf::TimeSignature { .. }))) {
             for ev in signature(FOUR_BEATS, 2, 8, 24) {
                 placed.push((Tick::new(0), Rank::Signature, ev));
             }
         }
         let mut lyrics = Lyrics::default();
         for (index, landing) in landings.iter().enumerate() {
-            if let Event::Meta(Meta::Text {
+            if let Event::Meta(Meta::Text(crate::smf::Text {
                 kind: TextKind::Lyric,
                 bytes,
-            }) = landing.event
+            })) = landing.event
             {
                 match message_text(bytes) {
                     Ok(text) => lyrics.push(index, &text),

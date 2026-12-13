@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf;
 use tutti_midi_file::smf::SysEx;
 use tutti_ump::flex;
 
@@ -6,10 +7,10 @@ use tutti_ump::flex;
 #[test]
 fn what_has_no_successor_is_reported_with_its_tick() {
     let other = |kind: u8| {
-        meta(Meta::Other {
+        meta(Meta::Other(smf::Other {
             kind: OtherMetaKind::new(kind).unwrap(),
             data: vec![1, 2].into(),
-        })
+        }))
     };
     let escape = Event::SysEx(SysEx::Escape(vec![0xF3, 1].into()));
     let offset = SmpteOffset::new(
@@ -17,13 +18,13 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         SmpteFractionalFrames::new(0).unwrap(),
     )
     .unwrap();
-    let whole_note = meta(Meta::TimeSignature {
+    let whole_note = meta(Meta::TimeSignature(smf::TimeSignature {
         numerator: 4,
         denominator_power: 0,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    });
+    }));
     let events = vec![
         (0, meta(Meta::channel_prefix(MidiChannel::new(3).unwrap()))),
         (5, other(0x21)), // port prefix
@@ -35,30 +36,30 @@ fn what_has_no_successor_is_reported_with_its_tick() {
         (10, text(TextKind::Marker, "late")),
         (
             11,
-            meta(Meta::SequencerSpecific {
+            meta(Meta::SequencerSpecific(smf::SequencerSpecific {
                 manufacturer: ManufacturerId::of([0x7D, 0, 0]),
                 data: vec![1, 2].into(),
-            }),
+            })),
         ),
         (12, escape.clone()),
         (13, whole_note.clone()),
         (
             13,
-            meta(Meta::TimeSignature {
+            meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 0,
                 denominator_power: 2,
                 clocks_per_click: 24,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            }),
+            })),
         ),
         (
             14,
-            meta(Meta::KeySignature {
+            meta(Meta::KeySignature(smf::KeySignature {
                 sharps: 8,
                 minor: false,
                 extra: Box::default(),
-            }),
+            })),
         ),
         (15, other(0x30)), // unregistered
     ];
@@ -190,10 +191,10 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 /// event is Unknown Metadata Text.
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
-    let latin1 = Event::Meta(Meta::Text {
+    let latin1 = Event::Meta(Meta::Text(smf::Text {
         kind: TextKind::Lyric,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
-    });
+    }));
     let smf = format0_lead(
         FirstTrack::new(track(vec![
             (0, latin1),
@@ -294,10 +295,10 @@ fn the_clip_round_trips_through_its_bytes() {
             first: FirstTrack::new(track(vec![
                 (
                     0,
-                    meta(Meta::Tempo {
+                    meta(Meta::SetTempo(smf::SetTempo {
                         micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (0, note(0, 60)),
                 (480, note(0, 62)),
@@ -310,11 +311,11 @@ fn the_clip_round_trips_through_its_bytes() {
             tracks: vec![track(vec![
                 (
                     0,
-                    meta(Meta::KeySignature {
+                    meta(Meta::KeySignature(smf::KeySignature {
                         sharps: -3,
                         minor: true,
                         extra: Box::default(),
-                    }),
+                    })),
                 ),
                 (480, note(1, 64)),
             ])],

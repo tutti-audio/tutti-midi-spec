@@ -1,21 +1,22 @@
 use super::*;
+use tutti_midi_file::smf;
 use tutti_ump::flex;
 
 fn tempo_event(micros: u32) -> Event {
-    meta(Meta::Tempo {
+    meta(Meta::SetTempo(smf::SetTempo {
         micros_per_quarter: MicrosPerQuarter::new(micros).unwrap(),
         extra: Box::default(),
-    })
+    }))
 }
 
 fn signature_meta(numerator: u8, power: u8) -> Event {
-    meta(Meta::TimeSignature {
+    meta(Meta::TimeSignature(smf::TimeSignature {
         numerator,
         denominator_power: power,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    })
+    }))
 }
 
 fn at_ticks(clip: &Clip, wanted: fn(&Ump) -> bool) -> Vec<u64> {

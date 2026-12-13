@@ -61,7 +61,10 @@ pub use fault::ParseError;
 pub use format::{FirstTrack, Format, Pattern};
 pub use kind::UndefinedFormat;
 pub use lead::{Lead, LeadRepair, ReadRepair};
-pub use meta::{Meta, TextKind};
+pub use meta::{
+    ChannelPrefix, KeySignature, Meta, Other, SequencerSpecific, SetTempo, Text, TextKind,
+    TimeSignature,
+};
 pub use meta_kind::{
     MalformedMeta, MicrosPerQuarter, OtherMetaKind, SmpteFractionalFrames, SmpteOffset,
 };

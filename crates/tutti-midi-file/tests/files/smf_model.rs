@@ -162,28 +162,28 @@ fn every_event_kind_survives_a_read_and_a_write() {
         assert_eq!(at(3).1, Event::Meta(Meta::text(TextKind::Marker, "Verse")));
         assert_eq!(
             at(9).1,
-            Event::Meta(Meta::Tempo {
+            Event::Meta(Meta::SetTempo(smf::SetTempo {
                 micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(
             at(10).1,
-            Event::Meta(Meta::TimeSignature {
+            Event::Meta(Meta::TimeSignature(smf::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
                 clocks_per_click: 24,
                 thirty_seconds_per_quarter: 8,
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(
             at(11).1,
-            Event::Meta(Meta::KeySignature {
+            Event::Meta(Meta::KeySignature(smf::KeySignature {
                 sharps: -3,
                 minor: true,
                 extra: Box::default(),
-            })
+            }))
         );
         assert_eq!(at(14).1, on(0, 60, 100));
         // Running status read as the message it stands for.
@@ -557,10 +557,10 @@ fn a_zero_tempo_is_not_a_tempo_and_an_absurd_one_is_read_as_written() {
     ));
     assert_eq!(
         file.tracks()[0].events()[0].1,
-        Event::Meta(Meta::Tempo {
+        Event::Meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     let points = metrical(&file).tempo_map().points();
     assert_eq!(points.len(), 3);
@@ -582,19 +582,19 @@ fn a_tempo_outside_the_24_bit_field_is_refused() {
     // 0xFFFFFF is the last microsecond the field holds.
     assert_eq!(
         micros(16_777_215.0),
-        Some(Meta::Tempo {
+        Some(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(0xFF_FFFF).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     // 0x1000000 does not fit in three bytes.
     assert_eq!(micros(16_777_216.0), None);
     assert_eq!(
         micros(1.0),
-        Some(Meta::Tempo {
+        Some(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(1).unwrap(),
             extra: Box::default(),
-        })
+        }))
     );
     // A quarter that rounds to 0 us is the wire's no-valid-tempo.
     assert_eq!(micros(0.4), None);
@@ -608,10 +608,10 @@ fn a_tempo_is_microseconds_per_quarter() {
     let at_120 = Meta::tempo(Bpm::new(120.0).unwrap()).unwrap();
     assert_eq!(
         at_120,
-        Meta::Tempo {
+        Meta::SetTempo(smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
             extra: Box::default(),
-        }
+        })
     );
     assert_eq!(
         MicrosPerQuarter::new(500_000).unwrap().bpm(),
@@ -620,9 +620,9 @@ fn a_tempo_is_microseconds_per_quarter() {
     // Zero microseconds a quarter is no tempo.
     assert_eq!(MicrosPerQuarter::new(0).unwrap().bpm(), None);
     // 174 BPM is not a whole microsecond: the wire quantises it.
-    let Meta::Tempo {
+    let Meta::SetTempo(smf::SetTempo {
         micros_per_quarter, ..
-    } = Meta::tempo(Bpm::new(174.0).unwrap()).unwrap()
+    }) = Meta::tempo(Bpm::new(174.0).unwrap()).unwrap()
     else {
         panic!("a tempo");
     };
@@ -946,10 +946,10 @@ fn an_other_meta_event_of_every_allowed_kind_writes_and_reads_back_equal() {
             let data = vec![0x7F; usize::from(kind.get() % 5)];
             (
                 Tick::new(0),
-                Event::Meta(Meta::Other {
+                Event::Meta(Meta::Other(smf::Other {
                     kind,
                     data: data.into(),
-                }),
+                })),
             )
         })
         .collect();

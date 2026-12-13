@@ -1,4 +1,5 @@
 use super::*;
+use tutti_midi_file::smf;
 
 // ---- Sequence Number --------------------------------------------------------
 
@@ -167,7 +168,7 @@ fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
     let names: Vec<_> = back.tracks()[0]
         .events_with_channel()
         .filter_map(|(_, e, c)| match e {
-            Event::Meta(Meta::Text { bytes, .. }) => Some((c?.get(), bytes.to_vec())),
+            Event::Meta(Meta::Text(smf::Text { bytes, .. })) => Some((c?.get(), bytes.to_vec())),
             _ => None,
         })
         .collect();
@@ -339,17 +340,17 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(Meta::SequencerSpecific {
+        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
             manufacturer: ManufacturerId::of([0x7D, 0, 0]),
             data: Box::new([1, 2])
-        })
+        }))
     );
     assert_eq!(
         events[1].1,
-        ev(Meta::SequencerSpecific {
+        ev(Meta::SequencerSpecific(smf::SequencerSpecific {
             manufacturer: ManufacturerId::of([0, 0x00, 0x41]),
             data: Box::new([9, 8])
-        })
+        }))
     );
     let want: Vec<u8> = [
         &[0, 0xFF, 0x7F, 3][..],
@@ -374,7 +375,8 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
 /// Spec: smf/text-event#5
 #[test]
 fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
-    let Meta::Text { bytes: utf8, .. } = Meta::text(TextKind::Lyric, "caf\u{e9}!") else {
+    let Meta::Text(smf::Text { bytes: utf8, .. }) = Meta::text(TextKind::Lyric, "caf\u{e9}!")
+    else {
         unreachable!()
     };
     assert_eq!(Meta::ascii_text(&utf8), "caf!");

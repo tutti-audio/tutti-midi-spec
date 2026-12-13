@@ -32,8 +32,8 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<R
                 })
             })
         };
-        let tempo = !has(|m| matches!(m, Meta::Tempo { .. }));
-        let meter = !has(|m| matches!(m, Meta::TimeSignature { .. }));
+        let tempo = !has(|m| matches!(m, Meta::SetTempo(crate::smf::SetTempo { .. })));
+        let meter = !has(|m| matches!(m, Meta::TimeSignature(crate::smf::TimeSignature { .. })));
         // After the meta events that open the track, so a Sequence Number
         // or a track-opening text stays first.
         let track = &mut tracks[first];
@@ -72,13 +72,13 @@ fn default_tempo() -> Meta {
 /// The time signature SMF 1.0 section 2.2 assumes when a file gives none, 4/4,
 /// with the clocks and 32nd notes of section 3.3's example (`FF 58 04 04 02 18 08`).
 fn default_time_signature() -> Meta {
-    Meta::TimeSignature {
+    Meta::TimeSignature(crate::smf::TimeSignature {
         numerator: 4,
         denominator_power: 2,
         clocks_per_click: 24,
         thirty_seconds_per_quarter: 8,
         extra: Box::default(),
-    }
+    })
 }
 
 /// The tempo map of one timeline: `tracks`' Set Tempo events as steps.
@@ -90,9 +90,9 @@ pub(crate) fn tempo_map(
         .iter()
         .flat_map(Track::events)
         .filter_map(|(tick, event)| match event {
-            Event::Meta(Meta::Tempo {
+            Event::Meta(Meta::SetTempo(crate::smf::SetTempo {
                 micros_per_quarter, ..
-            }) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
+            })) => micros_per_quarter.bpm().map(|bpm| (*tick, bpm)),
             _ => None,
         })
         .collect();

@@ -226,7 +226,7 @@ impl Track {
                     prefix = None;
                     Some(*channel)
                 }
-                Event::Meta(Meta::ChannelPrefix { channel, .. }) => {
+                Event::Meta(Meta::ChannelPrefix(crate::smf::ChannelPrefix { channel, .. })) => {
                     prefix = Some(*channel);
                     None
                 }

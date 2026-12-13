@@ -7,10 +7,10 @@ use crate::smf::{Meta, MicrosPerQuarter};
 fn the_default_set_tempo_is_500_000_micros_per_quarter() {
     assert_eq!(
         default_tempo(),
-        Meta::Tempo {
+        Meta::SetTempo(crate::smf::SetTempo {
             micros_per_quarter: MicrosPerQuarter::new(500_000).unwrap(),
             extra: Box::default(),
-        }
+        })
     );
 }
 

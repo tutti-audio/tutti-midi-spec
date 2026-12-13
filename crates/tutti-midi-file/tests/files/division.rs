@@ -219,10 +219,10 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
     // The Set Tempo is still an event and is written back.
     assert!(matches!(
         file.tracks()[0].events()[0].1,
-        Event::Meta(Meta::Tempo {
+        Event::Meta(Meta::SetTempo(smf::SetTempo {
             micros_per_quarter,
             ..
-        }) if micros_per_quarter == MicrosPerQuarter::new(1_000_000).unwrap()
+        })) if micros_per_quarter == MicrosPerQuarter::new(1_000_000).unwrap()
     ));
     assert_eq!(encoded(&file), bytes);
 }

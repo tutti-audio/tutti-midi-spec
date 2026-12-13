@@ -179,8 +179,10 @@ pub(crate) fn unspecified(file: &Smf, track: usize) -> Vec<(Tick, Event)> {
         .filter(|&(at, (_, event))| {
             let drop = at < opening
                 && match event {
-                    Event::Meta(Meta::Tempo { .. }) => std::mem::take(&mut tempo),
-                    Event::Meta(Meta::TimeSignature { .. }) => std::mem::take(&mut meter),
+                    Event::Meta(Meta::SetTempo(smf::SetTempo { .. })) => std::mem::take(&mut tempo),
+                    Event::Meta(Meta::TimeSignature(smf::TimeSignature { .. })) => {
+                        std::mem::take(&mut meter)
+                    }
                     _ => false,
                 };
             !drop
