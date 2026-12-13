@@ -13,8 +13,8 @@ use tutti_units::Losses;
 use crate::datagram::pack;
 use crate::session::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::{
-    Admission, ByeReason, Commands, Credentials, EndpointIdentity, Event, NonceSource, SendError,
-    SessionConfig, SessionState, Transmit,
+    Admission, AuthThrottle, ByeReason, Commands, Credentials, EndpointIdentity, Event,
+    NonceSource, SendError, SessionConfig, SessionState, Transmit,
 };
 
 /// An endpoint whose every input is a datagram or the clock, and whose every
@@ -38,7 +38,7 @@ pub trait NetworkEndpoint {
     fn poll_event(&mut self) -> Option<Event>;
 
     /// What was dropped since the endpoint was made. Events dropped because
-    /// [`MAX_QUEUED_EVENTS`] were already waiting for
+    /// as many events as the endpoint's queue holds were already waiting for
     /// [`poll_event`](Self::poll_event): a data event that found the queue full
     /// is [lost](Losses::lost), and an event a later session-life event
     /// displaced is [evicted](Losses::evicted); an application that polls
@@ -56,9 +56,9 @@ pub trait NetworkEndpoint {
     fn close_all(&mut self, now: Instant);
 }
 
-/// The most events an endpoint holds for the application; the queue never
-/// exceeds it, so an application that never polls costs the endpoint a bounded
-/// amount of memory. Every event lost is counted
+/// The events an endpoint holds for the application, at most as many as its
+/// cap: an application that never polls costs the endpoint a bounded amount of
+/// memory. Every event lost is counted
 /// ([`losses`](NetworkEndpoint::losses)).
 ///
 /// A data event (`Ump`, `DataLost`, `Reset`, `Nak`) that finds the queue full
@@ -67,16 +67,57 @@ pub trait NetworkEndpoint {
 /// one that finds the queue full evicts the oldest data event, and when no
 /// data event is queued, the oldest session-life event. Session-life events
 /// are lost only when the queue holds nothing else.
-pub const MAX_QUEUED_EVENTS: usize = 4096;
+#[derive(Debug)]
+struct EventQueue {
+    events: VecDeque<Event>,
+    cap: NonZeroUsize,
+}
 
-#[derive(Debug, Default)]
+impl EventQueue {
+    fn new(cap: NonZeroUsize) -> Self {
+        Self {
+            events: VecDeque::new(),
+            cap,
+        }
+    }
+
+    /// Queues `event`, and returns what the queue lost to make room for it or
+    /// for want of room.
+    fn push(&mut self, event: Event) -> Losses {
+        if self.events.len() < self.cap.get() {
+            self.events.push_back(event);
+            Losses::ZERO
+        } else if is_lifecycle(&event) {
+            let oldest_data = self.events.iter().position(|e| !is_lifecycle(e));
+            self.events.remove(oldest_data.unwrap_or(0));
+            self.events.push_back(event);
+            Losses::evicted(1)
+        } else {
+            Losses::lost(1)
+        }
+    }
+
+    fn pop(&mut self) -> Option<Event> {
+        self.events.pop_front()
+    }
+}
+
+#[derive(Debug)]
 struct Outbox {
     transmits: VecDeque<Transmit>,
-    events: VecDeque<Event>,
+    events: EventQueue,
     losses: Losses,
 }
 
 impl Outbox {
+    fn new(max_queued_events: NonZeroUsize) -> Self {
+        Self {
+            transmits: VecDeque::new(),
+            events: EventQueue::new(max_queued_events),
+            losses: Losses::ZERO,
+        }
+    }
+
     /// Moves a session's output here: its commands packed into datagrams for
     /// `peer`, its events in order.
     fn drain(&mut self, peer: SocketAddr, session: &mut Session<impl Role>) {
@@ -88,16 +129,7 @@ impl Outbox {
                 .map(|payload| Transmit { to: peer, payload }),
         );
         for event in events {
-            if self.events.len() < MAX_QUEUED_EVENTS {
-                self.events.push_back(event);
-            } else if is_lifecycle(&event) {
-                let oldest_data = self.events.iter().position(|e| !is_lifecycle(e));
-                self.events.remove(oldest_data.unwrap_or(0));
-                self.events.push_back(event);
-                self.losses += Losses::evicted(1);
-            } else {
-                self.losses += Losses::lost(1);
-            }
+            self.losses += self.events.push(event);
         }
     }
 }
@@ -137,7 +169,8 @@ pub struct Client {
 }
 
 impl Client {
-    /// A Client that will invite the Host at `host`. Nothing is sent until
+    /// A Client that will invite the Host at `host` and holds at most
+    /// `max_queued_events` events for the application. Nothing is sent until
     /// [`connect`](Self::connect).
     #[must_use]
     pub fn new(
@@ -145,12 +178,13 @@ impl Client {
         credentials: Credentials,
         config: SessionConfig,
         host: SocketAddr,
+        max_queued_events: NonZeroUsize,
         now: Instant,
     ) -> Self {
         Self {
             host,
             session: Session::client(credentials, config, identity, host, now),
-            outbox: Outbox::default(),
+            outbox: Outbox::new(max_queued_events),
         }
     }
 
@@ -216,7 +250,7 @@ impl NetworkEndpoint for Client {
     }
 
     fn poll_event(&mut self) -> Option<Event> {
-        self.outbox.events.pop_front()
+        self.outbox.events.pop()
     }
 
     fn losses(&self) -> Losses {
@@ -232,8 +266,6 @@ impl NetworkEndpoint for Client {
     }
 }
 
-const DEFAULT_MAX_SESSIONS: NonZeroUsize = NonZeroUsize::new(16).unwrap();
-
 /// How a Host is set up.
 #[derive(Clone, Debug)]
 pub struct HostConfig {
@@ -243,20 +275,33 @@ pub struct HostConfig {
     pub admission: Admission,
     /// How many Clients are served at once.
     pub max_sessions: NonZeroUsize,
+    /// How many events the Host holds for the application.
+    pub max_queued_events: NonZeroUsize,
     /// How each Session sends, repeats and recovers.
     pub session: SessionConfig,
+    /// How a Client that fails authentication is slowed and ended.
+    pub auth_throttle: AuthThrottle,
 }
 
 impl HostConfig {
-    /// A Host that accepts every Invitation, serves 16 Clients and uses the
-    /// default [`SessionConfig`].
+    /// A Host that accepts every Invitation ([`Admission::Open`]) and serves at
+    /// most `max_sessions` Clients at once. Change `admission` for another way
+    /// in.
     #[must_use]
-    pub fn new(identity: EndpointIdentity) -> Self {
+    pub fn new(
+        identity: EndpointIdentity,
+        max_sessions: NonZeroUsize,
+        max_queued_events: NonZeroUsize,
+        session: SessionConfig,
+        auth_throttle: AuthThrottle,
+    ) -> Self {
         Self {
             identity,
             admission: Admission::Open,
-            max_sessions: DEFAULT_MAX_SESSIONS,
-            session: SessionConfig::default(),
+            max_sessions,
+            max_queued_events,
+            session,
+            auth_throttle,
         }
     }
 }
@@ -270,6 +315,7 @@ pub struct Host {
     admission: Arc<Admission>,
     max_sessions: NonZeroUsize,
     session_config: SessionConfig,
+    auth_throttle: AuthThrottle,
     nonce_source: Arc<dyn NonceSource>,
     sessions: HashMap<SocketAddr, Session<HostRole>>,
     outbox: Outbox,
@@ -284,16 +330,19 @@ impl Host {
             identity,
             admission,
             max_sessions,
+            max_queued_events,
             session,
+            auth_throttle,
         } = config;
         Self {
             identity,
             admission: Arc::new(admission),
             max_sessions,
             session_config: session,
+            auth_throttle,
             nonce_source: Arc::new(nonce_source),
             sessions: HashMap::new(),
-            outbox: Outbox::default(),
+            outbox: Outbox::new(max_queued_events),
         }
     }
 
@@ -394,6 +443,7 @@ impl NetworkEndpoint for Host {
             Arc::clone(&self.admission),
             Arc::clone(&self.nonce_source),
             capacity,
+            self.auth_throttle,
             self.session_config,
             self.identity,
             from,
@@ -422,7 +472,7 @@ impl NetworkEndpoint for Host {
     }
 
     fn poll_event(&mut self) -> Option<Event> {
-        self.outbox.events.pop_front()
+        self.outbox.events.pop()
     }
 
     fn losses(&self) -> Losses {

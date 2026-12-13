@@ -2,22 +2,14 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
 use web_time::Instant;
 
 use super::{Core, Phase, Role, Session};
 use crate::challenge::{Because, Challenge, Verdict};
 use crate::{
-    Admission, ByeReason, Command, Digest, EndpointIdentity, Event, Header, Invitation, NakReason,
-    Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
+    Admission, AuthThrottle, ByeReason, Command, Digest, EndpointIdentity, Event, Header,
+    Invitation, NakReason, Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
 };
-
-/// Failed authentications a Host tolerates before it ends the invitation.
-const MAX_AUTH_FAILURES: u8 = 5;
-
-/// The delay before a Host answers the first failed authentication; each
-/// further failure doubles it (M2-124 section 6.7).
-const AUTH_FAILURE_DELAY: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Challenged {
@@ -54,6 +46,7 @@ pub(crate) struct HostRole {
     admission: Arc<Admission>,
     nonce_source: Arc<dyn NonceSource>,
     capacity: Capacity,
+    throttle: AuthThrottle,
 }
 
 impl Session<HostRole> {
@@ -61,6 +54,7 @@ impl Session<HostRole> {
         admission: Arc<Admission>,
         nonce_source: Arc<dyn NonceSource>,
         capacity: Capacity,
+        throttle: AuthThrottle,
         cfg: SessionConfig,
         local: EndpointIdentity,
         peer: SocketAddr,
@@ -70,6 +64,7 @@ impl Session<HostRole> {
             admission,
             nonce_source,
             capacity,
+            throttle,
         };
         Self::new(role, cfg, local, peer, now)
     }
@@ -165,7 +160,7 @@ impl HostRole {
                     return self.admit(core, now);
                 }
                 c.failures += 1;
-                if c.failures >= MAX_AUTH_FAILURES {
+                if c.failures >= self.throttle.max_failures.get() {
                     let reason = if verdict == Verdict::UnknownUser {
                         ByeReason::UsernameNotFound
                     } else {
@@ -179,7 +174,7 @@ impl HostRole {
                     Because::DigestWrong
                 };
                 let again = c.challenge.command(c.nonce, because, local);
-                let delay = AUTH_FAILURE_DELAY * 2u32.pow(u32::from(c.failures) - 1);
+                let delay = self.throttle.delay(c.failures);
                 c.delayed = Some((now + delay, again));
             }
             Phase::Established | Phase::Resetting(_) => core.out.push(Command::Accepted(local)),

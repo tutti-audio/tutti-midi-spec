@@ -19,6 +19,7 @@ pub const KEY_PRODUCT_INSTANCE_ID: &str = "ProductInstanceId";
 const LABEL_MAX: usize = 63;
 
 /// Why the values of a TXT record are not a Host's identity.
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum DiscoveryError {
     /// The Endpoint Name in the TXT record is not a valid name.

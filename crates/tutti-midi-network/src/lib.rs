@@ -17,11 +17,31 @@
 //!
 //! ```
 //! use std::net::SocketAddr;
+//! use std::num::{NonZeroU8, NonZeroUsize};
+//! use std::time::Duration;
 //! use web_time::Instant;
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
 //! use tutti_midi_network::{
-//!     Client, Credentials, EndpointIdentity, Event, Host, HostConfig, NetworkEndpoint, Nonce,
-//!     NonceUnavailable, SessionConfig, SessionState,
+//!     AuthThrottle, Client, Credentials, EndpointIdentity, Event, Fec, Host, HostConfig,
+//!     IdleInterval, NetworkEndpoint, Nonce, NonceUnavailable, Requests, Retransmit, SessionConfig,
+//!     SessionState, Timer,
+//! };
+//!
+//! // An application chooses its session figures: M2-124 gives none of them but a few bounds.
+//! let ms = |n| Timer::new(Duration::from_millis(n)).unwrap();
+//! let session_config = || {
+//!     SessionConfig::new(
+//!         Fec::Repeats(NonZeroU8::new(2).unwrap()),
+//!         Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
+//!         Requests::UpTo(NonZeroU8::new(5).unwrap()),
+//!         IdleInterval::new(Duration::from_millis(10)).unwrap(),
+//!         ms(10),
+//!         ms(2_000),
+//!         ms(6_000),
+//!         ms(500),
+//!         ms(5_000),
+//!         ms(60_000),
+//!     )
 //! };
 //!
 //! // An application passes a source of random bytes; this one issues a fixed nonce.
@@ -38,14 +58,21 @@
 //! let now = Instant::now();
 //!
 //! let mut host = Host::new(
-//!     HostConfig::new(identity("Studio", "HOST-1")),
+//!     HostConfig::new(
+//!         identity("Studio", "HOST-1"),
+//!         NonZeroUsize::new(16).unwrap(),
+//!         NonZeroUsize::new(4096).unwrap(),
+//!         session_config(),
+//!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), ms(100)),
+//!     ),
 //!     nonce as fn() -> Result<Nonce, NonceUnavailable>,
 //! );
 //! let mut client = Client::new(
 //!     identity("Laptop", "CLIENT-1"),
 //!     Credentials::none(),
-//!     SessionConfig::default(),
+//!     session_config(),
 //!     host_addr,
+//!     NonZeroUsize::new(4096).unwrap(),
 //!     now,
 //! );
 //! client.connect(now);
@@ -90,7 +117,7 @@ pub use command::{
     AuthChallenge, AuthMethods, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitCount,
     RetransmitRefusal, RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
-pub use config::{Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
+pub use config::{AuthThrottle, Fec, IdleInterval, Requests, Retransmit, SessionConfig, Timer};
 pub use datagram::{
     Commands, DatagramBuilder, MAX_DATAGRAM_BYTES, Refused, SIGNATURE, SignatureError,
 };
@@ -98,7 +125,7 @@ pub use discovery::{
     DiscoveryError, InstanceName, InstanceNameError, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
     SERVICE_TYPE, identity_from_txt, instance_name, txt_properties,
 };
-pub use endpoint::{Client, Host, HostConfig, MAX_QUEUED_EVENTS, NetworkEndpoint};
+pub use endpoint::{Client, Host, HostConfig, NetworkEndpoint};
 pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
 pub use header::{CommandCode, Header};
 pub use identity::EndpointIdentity;

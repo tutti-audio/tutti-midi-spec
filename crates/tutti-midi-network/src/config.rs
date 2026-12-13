@@ -38,9 +38,6 @@ pub struct Timer(Duration);
 ))]
 pub struct IdleInterval(Duration);
 
-const BUFFER_DEFAULT: NonZeroUsize = NonZeroUsize::new(256).unwrap();
-const REQUESTS_DEFAULT: NonZeroU8 = NonZeroU8::new(5).unwrap();
-
 /// Forward error correction (M2-124 section 7.2.2), an optional mechanism.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fec {
@@ -97,9 +94,10 @@ impl Requests {
 
 /// How a Session sends, repeats, probes and recovers.
 ///
-/// [`Default`] is a conservative choice for a local network: two forward
-/// error correction repeats, a 256-command retransmit buffer, a Ping after
-/// two silent seconds and a Session lost after six.
+/// Every figure is the application's to choose: M2-124 states bounds for a few
+/// (the first Zero Length UMP Data Command within 300 ms, a repeat delay of 300
+/// ms to 2 s, two forward error correction repeats, a Retransmit Request after a
+/// delay of about 10 ms) and none for the rest, so this crate has no default.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SessionConfig {
     pub(crate) fec: Fec,
@@ -114,24 +112,77 @@ pub struct SessionConfig {
     pub(crate) pending_timeout: Timer,
 }
 
-impl Default for SessionConfig {
-    fn default() -> Self {
+/// What a Host does with a Client that keeps answering its challenge wrongly:
+/// each failure delays the next challenge, and the last one ends the Invitation.
+///
+/// M2-124 section 6.7 asks for a delay that starts short (it gives 100 ms) and
+/// doubles for every failure; the count that ends the Invitation is the
+/// application's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AuthThrottle {
+    pub(crate) max_failures: NonZeroU8,
+    pub(crate) first_delay: Timer,
+}
+
+impl AuthThrottle {
+    /// Ends the Invitation at the `max_failures`th failed authentication, and
+    /// answers the first failure after `first_delay`, the next after twice that
+    /// and on.
+    #[must_use]
+    pub const fn new(max_failures: NonZeroU8, first_delay: Timer) -> Self {
         Self {
-            fec: Fec::Repeats(NonZeroU8::MIN.saturating_add(1)),
-            retransmit: Retransmit::Buffer(BUFFER_DEFAULT),
-            idle_interval: IdleInterval::new(Duration::from_millis(10)).unwrap(),
-            reorder_wait: Timer::new(Duration::from_millis(10)).unwrap(),
-            requests: Requests::UpTo(REQUESTS_DEFAULT),
-            ping_interval: Timer::new(Duration::from_secs(2)).unwrap(),
-            liveness_timeout: Timer::new(Duration::from_secs(6)).unwrap(),
-            repeat_interval: Timer::new(Duration::from_millis(500)).unwrap(),
-            command_timeout: Timer::new(Duration::from_secs(5)).unwrap(),
-            pending_timeout: Timer::new(Duration::from_secs(60)).unwrap(),
+            max_failures,
+            first_delay,
         }
+    }
+
+    /// The delay before the challenge that follows the `failures`th failure.
+    pub(crate) fn delay(self, failures: u8) -> Duration {
+        let doublings = u32::from(failures.saturating_sub(1));
+        self.first_delay
+            .get()
+            .saturating_mul(2u32.saturating_pow(doublings))
+            .min(TIMER_MAX)
     }
 }
 
 impl SessionConfig {
+    /// A Session that sends, repeats, probes and recovers as these choices say.
+    ///
+    /// `repeat_interval` is the delay between the repeats of an Invitation,
+    /// Session Reset or Bye (M2-124 section 6.2 recommends 300 ms to 2 s),
+    /// `command_timeout` how long a repeated command is repeated before the
+    /// endpoint gives up and ends the Session with a Bye, and `pending_timeout`
+    /// how long a Client waits for an Invitation Reply: Accepted after the Host
+    /// said it was Pending and how long a Host holds a challenge or a
+    /// confirmation open. The rest are described by their setters.
+    #[must_use]
+    pub const fn new(
+        fec: Fec,
+        retransmit: Retransmit,
+        requests: Requests,
+        idle_interval: IdleInterval,
+        reorder_wait: Timer,
+        ping_interval: Timer,
+        liveness_timeout: Timer,
+        repeat_interval: Timer,
+        command_timeout: Timer,
+        pending_timeout: Timer,
+    ) -> Self {
+        Self {
+            fec,
+            retransmit,
+            idle_interval,
+            reorder_wait,
+            requests,
+            ping_interval,
+            liveness_timeout,
+            repeat_interval,
+            command_timeout,
+            pending_timeout,
+        }
+    }
+
     /// Whether, and how far, each new UMP Data Command carries earlier ones
     /// again (forward error correction, M2-124 section 7.2.2). Two repeats
     /// is the recommended figure.
@@ -192,7 +243,7 @@ impl SessionConfig {
 
     /// The delay between the repeats of an Invitation, Session Reset or Bye.
     /// M2-124 section 6.2 says "A delay between 300ms and 2 seconds is
-    /// recommended"; the default is 500 ms.
+    /// recommended".
     #[must_use]
     pub const fn repeat_interval(mut self, interval: Timer) -> Self {
         self.repeat_interval = interval;
@@ -224,6 +275,21 @@ mod tests {
 
     const MS: fn(u64) -> Duration = Duration::from_millis;
 
+    fn config() -> SessionConfig {
+        SessionConfig::new(
+            Fec::Off,
+            Retransmit::Unsupported,
+            Requests::Never,
+            IdleInterval::new(MS(10)).unwrap(),
+            Timer::new(MS(10)).unwrap(),
+            Timer::new(MS(2000)).unwrap(),
+            Timer::new(MS(6000)).unwrap(),
+            Timer::new(MS(500)).unwrap(),
+            Timer::new(MS(5000)).unwrap(),
+            Timer::new(MS(60_000)).unwrap(),
+        )
+    }
+
     #[test]
     fn a_timer_takes_one_millisecond_to_one_hour_and_refuses_the_rest() {
         check_range_contract(&RangeContract {
@@ -253,14 +319,14 @@ mod tests {
     #[test]
     fn a_repeat_interval_outside_the_recommended_300_ms_to_2_s_is_accepted_and_kept() {
         for value in [MS(100), Duration::from_secs(5)] {
-            let config = SessionConfig::default().repeat_interval(Timer::new(value).unwrap());
+            let config = config().repeat_interval(Timer::new(value).unwrap());
             assert_eq!(config.repeat_interval.get(), value);
         }
     }
 
     #[test]
     fn an_option_keeps_the_value_it_is_given() {
-        let config = SessionConfig::default()
+        let config = config()
             .idle_interval(IdleInterval::new(MS(300)).unwrap())
             .reorder_wait(Timer::new(MS(1)).unwrap())
             .ping_interval(Timer::new(MS(250)).unwrap())
@@ -275,6 +341,16 @@ mod tests {
         assert_eq!(config.repeat_interval.get(), MS(300));
         assert_eq!(config.command_timeout.get(), MS(7));
         assert_eq!(config.pending_timeout.get(), MS(9));
+    }
+
+    /// Spec: m2-124/6.7#13
+    #[test]
+    fn an_auth_throttle_doubles_its_first_delay_for_every_failure_and_never_overflows() {
+        let throttle = AuthThrottle::new(NonZeroU8::MAX, Timer::new(MS(100)).unwrap());
+        assert_eq!(throttle.delay(1), MS(100));
+        assert_eq!(throttle.delay(2), MS(200));
+        assert_eq!(throttle.delay(5), MS(1600));
+        assert_eq!(throttle.delay(u8::MAX), TIMER_MAX);
     }
 
     #[test]

@@ -13,6 +13,7 @@ const MAX_PAYLOAD_WORDS: usize = 255;
 pub const MAX_DATAGRAM_BYTES: usize = 1400;
 
 /// Why a UDP payload is not read at all.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum SignatureError {
     /// The payload is shorter than the signature.

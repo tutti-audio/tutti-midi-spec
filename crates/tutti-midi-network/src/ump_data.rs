@@ -17,6 +17,7 @@ pub struct UmpData {
 }
 
 /// Why a UMP Data Command cannot be built or read.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum UmpDataError {
     /// The packets take more than 64 words.

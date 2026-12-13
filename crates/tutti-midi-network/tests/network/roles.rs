@@ -7,11 +7,11 @@ use web_time::Instant;
 
 use tutti_midi_network::{
     Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
-    DatagramBuilder, Digest, Event, Host, HostConfig, Invitation, NetworkEndpoint, PingId,
-    SessionConfig, SessionState, Username, identity_from_txt, txt_properties,
+    DatagramBuilder, Digest, Event, Host, Invitation, NetworkEndpoint, PingId, SessionState,
+    Username, identity_from_txt, txt_properties,
 };
 
-use crate::sim::{host_addr, host_of, identity};
+use crate::sim::{host_addr, host_config, host_of, identity, max_queued_events, session_config};
 
 /// A Client and the address it sends from.
 struct Peer {
@@ -25,8 +25,9 @@ fn peer(port: u16, name: &str, id: &str, now: Instant) -> Peer {
         client: Client::new(
             identity(name, id),
             Credentials::none(),
-            SessionConfig::default(),
+            session_config(),
             host_addr(),
+            max_queued_events(),
             now,
         ),
     }
@@ -55,7 +56,7 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
 }
 
 fn host_taking(sessions: usize) -> Host {
-    let mut config = HostConfig::new(identity("Studio", "HOST-1"));
+    let mut config = host_config(identity("Studio", "HOST-1"));
     config.max_sessions = NonZeroUsize::new(sessions).unwrap();
     host_of(config)
 }
@@ -200,8 +201,9 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     let mut client = Client::new(
         device,
         Credentials::none(),
-        SessionConfig::default(),
+        session_config(),
         host_addr(),
+        max_queued_events(),
         now,
     );
     client.connect(now);
@@ -219,7 +221,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     ];
     let asker: SocketAddr = "10.0.0.5:5000".parse().unwrap();
     for admission in admissions {
-        let mut config = HostConfig::new(device);
+        let mut config = host_config(device);
         config.admission = admission;
         let mut host = host_of(config);
         let secret_methods = AuthMethods::SHARED_SECRET.union(AuthMethods::USER);
@@ -264,14 +266,14 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
         last
     };
 
-    let mut open = host_of(HostConfig::new(device));
+    let mut open = host_of(host_config(device));
     open.on_message(PEER, &invite, now);
     while open.poll_transmit().is_some() {}
     assert_eq!(answer(&mut open, &invite), [Command::Accepted(device)]);
     let auth = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
     assert_eq!(answer(&mut open, &auth), [Command::Accepted(device)]);
 
-    let mut config = HostConfig::new(device);
+    let mut config = host_config(device);
     config.admission = Admission::Confirm;
     let mut confirming = host_of(config);
     confirming.on_message(PEER, &invite, now);

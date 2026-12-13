@@ -11,14 +11,14 @@ use std::num::NonZeroU16;
 
 use tutti_midi_network::{
     Admission, AuthChallenge, AuthMethods, AuthState, Bye, ByeReason, ByeText, Client, Command,
-    Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, HostConfig,
-    Invitation, Nak, NakReason, NakText, NetworkEndpoint, Nonce, ParseError, PingId,
-    RetransmitErrorReason, RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber,
-    SessionConfig, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    Commands, Credentials, DatagramBuilder, Digest, EndpointIdentity, Header, Invitation, Nak,
+    NakReason, NakText, NetworkEndpoint, Nonce, ParseError, PingId, RetransmitErrorReason,
+    RetransmitRefusal, RetransmitRequest, SIGNATURE, SequenceNumber, UmpData, UserAuthChallenge,
+    UserAuthState, UserAuthentication, Username,
 };
 use tutti_ump::{Field, Ump};
 
-use crate::sim::{host_of, identity};
+use crate::sim::{host_config, host_of, identity, max_queued_events, session_config};
 
 fn identity_strategy() -> impl Strategy<Value = EndpointIdentity> {
     ("[A-Za-z0-9 ]{1,40}", "[A-Za-z0-9-]{1,40}").prop_map(|(name, id)| identity(&name, &id))
@@ -339,7 +339,7 @@ proptest! {
         admission in 0u8..4,
     ) {
         let identity = identity("Studio", "HOST-1");
-        let mut config = HostConfig::new(identity);
+        let mut config = host_config(identity);
         config.admission = match admission {
             0 => Admission::Open,
             1 => Admission::Confirm,
@@ -370,7 +370,7 @@ proptest! {
             Credentials::none()
         };
         let mut now = Instant::now();
-        let mut client = Client::new(identity, credentials, SessionConfig::default(), peer(0), now);
+        let mut client = Client::new(identity, credentials, session_config(), peer(0), max_queued_events(), now);
         client.connect(now);
         for (bytes, advance_ms) in steps {
             client.on_message(peer(0), &bytes, now);

@@ -1,7 +1,7 @@
 //! A Client and a Host over a simulated network: Session establishment and
 //! authentication, data transfer with loss, keep-alive, reset and Bye.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tutti_midi_test_support::ms;
@@ -10,16 +10,17 @@ use tutti_units::Losses;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, Bye, ByeReason, Client, Command,
-    CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host, HostConfig,
-    IdleInterval, Invitation, MAX_QUEUED_EVENTS, NakReason, NetworkEndpoint, Nonce,
-    NonceUnavailable, PingId, Requests, Retransmit, RetransmitCount, RetransmitErrorReason,
-    RetransmitRefusal, RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState,
-    Timer, UmpData, UserAuthChallenge, UserAuthState, UserAuthentication, Username,
+    Admission, AuthChallenge, AuthFailure, AuthMethods, AuthState, AuthThrottle, Bye, ByeReason,
+    Client, Command, CommandCode, Credentials, DatagramBuilder, Digest, EndedBy, Event, Fec, Host,
+    HostConfig, IdleInterval, Invitation, NakReason, NetworkEndpoint, Nonce, NonceUnavailable,
+    PingId, Requests, Retransmit, RetransmitCount, RetransmitErrorReason, RetransmitRefusal,
+    RetransmitRequest, SendError, SequenceNumber, SessionConfig, SessionState, Timer, UmpData,
+    UserAuthChallenge, UserAuthState, UserAuthentication, Username,
 };
 
 use crate::sim::{
-    Direction, Fate, Sim, client_addr, fixed_nonce, host_addr, host_of, identity, note_on,
+    Direction, Fate, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
+    max_queued_events, note_on, session_config,
 };
 
 fn datagram(command: &Command) -> Vec<u8> {
@@ -29,7 +30,7 @@ fn datagram(command: &Command) -> Vec<u8> {
 }
 
 fn host_with(admission: Admission) -> HostConfig {
-    let mut config = HostConfig::new(identity("Studio", "HOST-1"));
+    let mut config = host_config(identity("Studio", "HOST-1"));
     config.admission = admission;
     config
 }
@@ -85,7 +86,7 @@ fn a_pending_reply_waits_for_the_application_then_accepts() {
     let mut sim = Sim::new(
         host_with(Admission::Confirm),
         Credentials::none(),
-        SessionConfig::default(),
+        session_config(),
     );
     sim.connect();
     assert_eq!(sim.client.state(), SessionState::PendingInvitation);
@@ -112,7 +113,7 @@ fn a_declined_invitation_ends_with_the_user_declined_reason() {
     let mut sim = Sim::new(
         host_with(Admission::Confirm),
         Credentials::none(),
-        SessionConfig::default(),
+        session_config(),
     );
     sim.connect();
     sim.host.decline(sim.now, client_addr());
@@ -213,7 +214,7 @@ fn a_malformed_invitation_is_a_protocol_error_bye() {
 fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     let mut config = host_with(Admission::Open);
     config.max_sessions = std::num::NonZeroUsize::MIN;
-    let mut sim = Sim::new(config, Credentials::none(), SessionConfig::default());
+    let mut sim = Sim::new(config, Credentials::none(), session_config());
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
     let inv = datagram(&Command::Invitation(Invitation {
@@ -272,7 +273,7 @@ fn secret_sim(client_secret: &str) -> Sim {
     Sim::new(
         host_with(Admission::SharedSecret("5483".into())),
         Credentials::none().secret(client_secret),
-        SessionConfig::default(),
+        session_config(),
     )
 }
 
@@ -378,7 +379,7 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     let mut sim = Sim::new(
         host_with(Admission::SharedSecret("5483".into())),
         Credentials::none().secret("5483"),
-        SessionConfig::default(),
+        session_config(),
     );
     // A guesser invites, and answers every challenge with a wrong digest.
     let guesser = "10.0.0.9:7000".parse().unwrap();
@@ -403,6 +404,50 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     assert!(saw_bye);
 }
 
+/// The failures that end an Invitation and the first delay are the application's
+/// to choose, and the delay doubles from the one chosen.
+/// Spec: m2-124/6.7#13
+#[test]
+fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_the_invitation() {
+    let mut config = host_with(Admission::SharedSecret("5483".into()));
+    config.auth_throttle =
+        AuthThrottle::new(NonZeroU8::new(2).unwrap(), Timer::new(ms(30)).unwrap());
+    let mut sim = Sim::new(config, Credentials::none().secret("5483"), session_config());
+    let guesser = "10.0.0.9:7000".parse().unwrap();
+    let inv = datagram(&Command::Invitation(Invitation {
+        methods: AuthMethods::SHARED_SECRET,
+        identity: identity("Guess", "G-1"),
+    }));
+    let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
+    let sent = |sim: &mut Sim| {
+        let mut commands = Vec::new();
+        while let Some(t) = sim.host.poll_transmit() {
+            commands.extend(
+                tutti_midi_network::Commands::new(&t.payload)
+                    .unwrap()
+                    .map(Result::unwrap),
+            );
+        }
+        commands
+    };
+    let start = sim.now;
+    sim.host.on_message(guesser, &inv, start);
+    assert_eq!(sent(&mut sim).len(), 1, "the challenge");
+    sim.host.on_message(guesser, &wrong, start);
+    sim.host.on_timeout(start + ms(29));
+    assert!(sent(&mut sim).is_empty(), "the first failure waits 30 ms");
+    sim.host.on_timeout(start + ms(30));
+    assert_eq!(sent(&mut sim).len(), 1, "the challenge again");
+    sim.host.on_message(guesser, &wrong, start + ms(30));
+    assert_eq!(
+        sent(&mut sim),
+        [Command::Bye(Box::new(Bye::new(
+            ByeReason::AuthenticationFailed
+        )))],
+        "the second failure ends the Invitation"
+    );
+}
+
 /// A Host that needs a method the Invitation did not flag sends no challenge
 /// of any kind: its one reply is the Bye.
 /// Spec: m2-124/6.4#13, m2-124/6.7#2, m2-124/6.8#2
@@ -420,7 +465,7 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
         (users(), Credentials::none().secret("5483")),
     ];
     for (admission, credentials) in cases {
-        let mut sim = Sim::new(host_with(admission), credentials, SessionConfig::default());
+        let mut sim = Sim::new(host_with(admission), credentials, session_config());
         sim.connect();
         assert!(sim.client_events.contains(&Event::Closed {
             peer: host_addr(),
@@ -456,7 +501,7 @@ fn a_host_without_a_nonce_refuses_the_invitation_that_needs_one() {
     let mut sim = Sim::with_nonces(
         host_with(Admission::SharedSecret("5483".into())),
         Credentials::none().secret("5483"),
-        SessionConfig::default(),
+        session_config(),
         no_nonce,
     );
     sim.connect();
@@ -474,7 +519,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     let mut sim = Sim::with_nonces(
         host_with(Admission::SharedSecret("5483".into())),
         Credentials::none().secret("5483"),
-        SessionConfig::default(),
+        session_config(),
         counting_nonce,
     );
     // The first challenge is lost, so the client repeats its invitation.
@@ -508,8 +553,9 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     let mut again = tutti_midi_network::Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::none().secret("5483"),
-        SessionConfig::default(),
+        session_config(),
         host_addr(),
+        max_queued_events(),
         sim.now,
     );
     again.connect(sim.now);
@@ -544,7 +590,7 @@ fn users_sim(user: &str, password: &str) -> Sim {
             vec![(Username::new("Rosa").unwrap(), "RPBqBno".into())].into(),
         )),
         Credentials::none().user(Username::new(user).unwrap(), password),
-        SessionConfig::default(),
+        session_config(),
     )
 }
 
@@ -624,9 +670,9 @@ fn user_auth_required() -> Command {
 fn a_client_that_sent_no_invitation_naks_a_challenge_as_not_expected() {
     for challenge in [auth_required(), user_auth_required()] {
         let mut sim = Sim::new(
-            HostConfig::new(identity("Studio", "HOST-1")),
+            host_config(identity("Studio", "HOST-1")),
             Credentials::none().secret("1234"),
-            SessionConfig::default(),
+            session_config(),
         );
         sim.client
             .on_message(host_addr(), &datagram(&challenge), sim.now);
@@ -661,11 +707,7 @@ fn a_client_naks_a_challenge_for_a_method_its_invitation_did_not_advertise() {
     ];
     for (credentials, challenge) in cases {
         // A Host that holds the Invitation pending leaves it unanswered.
-        let mut sim = Sim::new(
-            host_with(Admission::Confirm),
-            credentials,
-            SessionConfig::default(),
-        );
+        let mut sim = Sim::new(host_with(Admission::Confirm), credentials, session_config());
         sim.client.connect(sim.now);
         sim.client
             .on_message(host_addr(), &datagram(&challenge), sim.now);
@@ -776,11 +818,11 @@ fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_reque
 }
 
 fn no_fec() -> SessionConfig {
-    SessionConfig::default().fec(Fec::Off)
+    session_config().fec(Fec::Off)
 }
 
 fn lossy_sim(client: SessionConfig, lost: Vec<usize>) -> Sim {
-    lossy_sim_with(HostConfig::new(identity("Studio", "HOST-1")), client, lost)
+    lossy_sim_with(host_config(identity("Studio", "HOST-1")), client, lost)
 }
 
 fn lossy_sim_with(host: HostConfig, client: SessionConfig, lost: Vec<usize>) -> Sim {
@@ -931,7 +973,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
 #[test]
 fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     let hour = Duration::from_secs(60 * 60);
-    let mut host = HostConfig::new(identity("Studio", "HOST-1"));
+    let mut host = host_config(identity("Studio", "HOST-1"));
     host.session = no_fec()
         .reorder_wait(Timer::new(hour).unwrap())
         .requests(Requests::UpTo(std::num::NonZeroU8::MAX))
@@ -999,7 +1041,7 @@ fn duplicated_datagrams_deliver_each_ump_once() {
 #[test]
 fn commands_arriving_out_of_order_are_delivered_in_order() {
     let mut sim = Sim::new(
-        HostConfig::new(identity("Studio", "HOST-1")),
+        host_config(identity("Studio", "HOST-1")),
         Credentials::none(),
         no_fec(),
     );
@@ -1096,17 +1138,18 @@ fn the_host_sends_to_the_client_too() {
 }
 
 /// An edge counts what it loses: an application that never polls events keeps
-/// the first [`MAX_QUEUED_EVENTS`] and the count of the rest.
+/// the first events the cap holds and the count of the rest.
 #[test]
 fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     // A Client whose events nobody polls: datagrams cross by hand.
     let now = Instant::now();
-    let mut host = host_of(HostConfig::new(identity("Studio", "HOST-1")));
+    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::none(),
-        SessionConfig::default(),
+        session_config(),
         host_addr(),
+        max_queued_events(),
         now,
     );
     let deliver = |host: &mut Host, client: &mut Client, now| loop {
@@ -1135,10 +1178,10 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
         deliver(&mut host, &mut client, now);
     }
     // One Established event, then one per UMP delivered; the queue holds the
-    // first MAX_QUEUED_EVENTS.
+    // first events the cap holds.
     let total = 1 + batches * per_batch;
-    assert!(total > MAX_QUEUED_EVENTS);
-    let lost = Losses::lost((total - MAX_QUEUED_EVENTS) as u64);
+    assert!(total > max_queued_events().get());
+    let lost = Losses::lost((total - max_queued_events().get()) as u64);
     assert_eq!(client.losses(), lost);
     // A Closed at a full queue is delivered and evicts the oldest data event.
     host.close(now, client_addr(), ByeReason::PowerDown);
@@ -1161,7 +1204,11 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
         last = Some(event);
         held += 1;
     }
-    assert_eq!(held, MAX_QUEUED_EVENTS, "the queue never exceeds the cap");
+    assert_eq!(
+        held,
+        max_queued_events().get(),
+        "the queue never exceeds the cap"
+    );
     assert_eq!(oldest_notes, per_batch - 1, "the oldest data event is gone");
     assert!(matches!(first, Some(Event::Established { .. })));
     assert!(matches!(
@@ -1177,12 +1224,13 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
 #[test]
 fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     let now = Instant::now();
-    let mut host = host_of(HostConfig::new(identity("Studio", "HOST-1")));
+    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::none(),
-        SessionConfig::default(),
+        session_config(),
         host_addr(),
+        max_queued_events(),
         now,
     );
     let deliver = |host: &mut Host, client: &mut Client| loop {
@@ -1200,7 +1248,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
         }
     };
     // Each cycle is an Established and a Closed.
-    for _ in 0..MAX_QUEUED_EVENTS / 2 {
+    for _ in 0..max_queued_events().get() / 2 {
         client.connect(now);
         deliver(&mut host, &mut client);
         host.close(now, client_addr(), ByeReason::UserTerminated);
@@ -1216,10 +1264,10 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     while let Some(event) = client.poll_event() {
         events.push(event);
     }
-    assert_eq!(events.len(), MAX_QUEUED_EVENTS);
+    assert_eq!(events.len(), max_queued_events().get());
     assert!(matches!(events[0], Event::Closed { .. }));
     assert!(matches!(
-        events[MAX_QUEUED_EVENTS - 1],
+        events[max_queued_events().get() - 1],
         Event::Established { .. }
     ));
 }
@@ -1287,9 +1335,9 @@ fn zero_length_commands_slow_down_and_then_stop() {
 #[test]
 fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interval() {
     let mut sim = Sim::new(
-        HostConfig::new(identity("Studio", "HOST-1")),
+        host_config(identity("Studio", "HOST-1")),
         Credentials::none(),
-        SessionConfig::default().idle_interval(IdleInterval::new(ms(300)).unwrap()),
+        session_config().idle_interval(IdleInterval::new(ms(300)).unwrap()),
     );
     sim.connect();
     sim.log.clear();
@@ -1793,8 +1841,8 @@ fn only_an_invitation_below_capacity_creates_a_host_entry() {
 
 #[test]
 fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
-    let mut host = HostConfig::new(identity("Studio", "HOST-1"));
-    host.session = SessionConfig::default().requests(Requests::Never);
+    let mut host = host_config(identity("Studio", "HOST-1"));
+    host.session = session_config().requests(Requests::Never);
     let mut sim = Sim::new(host, Credentials::none(), no_fec());
     sim.connect();
     sim.host_events.clear();
@@ -1911,11 +1959,7 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         ),
     ];
     for (admission, methods, other, same) in cases {
-        let mut sim = Sim::new(
-            host_with(admission),
-            Credentials::none(),
-            SessionConfig::default(),
-        );
+        let mut sim = Sim::new(host_with(admission), Credentials::none(), session_config());
         let peer = "10.0.0.9:7000".parse().unwrap();
         let start = sim.now;
         let invite = datagram(&Command::Invitation(Invitation {
@@ -2071,11 +2115,7 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
         ),
     ];
     for (credentials, challenge, answer) in cases {
-        let mut sim = Sim::new(
-            host_with(Admission::Confirm),
-            credentials,
-            SessionConfig::default(),
-        );
+        let mut sim = Sim::new(host_with(Admission::Confirm), credentials, session_config());
         sim.client.connect(sim.now);
         sim.client
             .on_message(host_addr(), &datagram(&challenge), sim.now);

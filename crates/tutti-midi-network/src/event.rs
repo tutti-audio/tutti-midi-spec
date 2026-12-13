@@ -130,6 +130,7 @@ pub struct Transmit {
 }
 
 /// Why UMP cannot be sent.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum SendError {
     /// No Session is Established with the peer.

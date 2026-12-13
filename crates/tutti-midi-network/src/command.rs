@@ -259,6 +259,7 @@ pub enum Command {
 }
 
 /// Why a Command Packet is refused.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
     /// The command runs past the end of the datagram. The datagram cannot be

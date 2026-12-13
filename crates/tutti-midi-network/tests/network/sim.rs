@@ -2,15 +2,56 @@
 //! the test lets them, and the test owns the clock.
 
 use std::net::SocketAddr;
+use std::num::{NonZeroU8, NonZeroUsize};
 use std::time::Duration;
 use web_time::Instant;
 
 use tutti_midi_network::{
-    Client, Command, Commands, Credentials, EndpointIdentity, Event, Host, HostConfig,
-    NetworkEndpoint, Nonce, NonceUnavailable, SessionConfig, Transmit,
+    AuthThrottle, Client, Command, Commands, Credentials, EndpointIdentity, Event, Fec, Host,
+    HostConfig, IdleInterval, NetworkEndpoint, Nonce, NonceUnavailable, Requests, Retransmit,
+    SessionConfig, Timer, Transmit,
 };
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
+
+/// The session figures the tests run under: two forward error correction
+/// repeats, a 256-command retransmit buffer, five Retransmit Requests per gap,
+/// a Ping after two silent seconds and a Session lost after six.
+pub(crate) fn session_config() -> SessionConfig {
+    let ms = |n| Timer::new(Duration::from_millis(n)).unwrap();
+    SessionConfig::new(
+        Fec::Repeats(NonZeroU8::new(2).unwrap()),
+        Retransmit::Buffer(NonZeroUsize::new(256).unwrap()),
+        Requests::UpTo(NonZeroU8::new(5).unwrap()),
+        IdleInterval::new(Duration::from_millis(10)).unwrap(),
+        ms(10),
+        ms(2_000),
+        ms(6_000),
+        ms(500),
+        ms(5_000),
+        ms(60_000),
+    )
+}
+
+/// The events a test endpoint holds for its application.
+pub(crate) fn max_queued_events() -> NonZeroUsize {
+    NonZeroUsize::new(4096).unwrap()
+}
+
+/// A Host that accepts every Invitation, serves 16 Clients and slows a Client
+/// that fails authentication from 100 ms, doubling, until the fifth failure.
+pub(crate) fn host_config(identity: EndpointIdentity) -> HostConfig {
+    HostConfig::new(
+        identity,
+        NonZeroUsize::new(16).unwrap(),
+        max_queued_events(),
+        session_config(),
+        AuthThrottle::new(
+            NonZeroU8::new(5).unwrap(),
+            Timer::new(Duration::from_millis(100)).unwrap(),
+        ),
+    )
+}
 
 pub(crate) fn identity(name: &str, id: &str) -> EndpointIdentity {
     EndpointIdentity::new(
@@ -98,6 +139,7 @@ impl Sim {
                 credentials,
                 client,
                 host_addr(),
+                max_queued_events(),
                 now,
             ),
             log: Vec::new(),
@@ -109,9 +151,9 @@ impl Sim {
 
     pub(crate) fn open() -> Self {
         Self::new(
-            HostConfig::new(identity("Studio", "HOST-1")),
+            host_config(identity("Studio", "HOST-1")),
             Credentials::none(),
-            SessionConfig::default(),
+            session_config(),
         )
     }
 
