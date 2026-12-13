@@ -9,37 +9,43 @@ use tutti_ump::Instant;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 
-use crate::{
-    Admission, AuthChallenge, AuthFailure, AuthFailureDelay, AuthMethods, AuthThrottle,
-    AuthenticationState, Bye, ByeReason, Client, Command, CommandCode, Credentials,
-    DatagramBuilder, Digest, EndedBy, Event, Host, HostConfig, IdleInterval, Invitation, NakReason,
-    Nonce, NonceError, PingId, PingInterval, PingTimeout, RetransmitBuffer, RetransmitError,
-    RetransmitErrorReason, RetransmitRequest, RetransmitRequestDelay, RetransmitRequestLimit,
-    SendError, SequenceNumber, SessionConfig, SessionState, UmpData, UserAuthChallenge,
-    UserAuthentication, UserAuthenticationState, Username,
+use crate::authentication::{
+    Admission, Credentials, CryptoNonce, CryptoNonceError, Digest, SecretState, UserState, Username,
 };
-
+use crate::config::{
+    AuthFailureDelay, AuthThrottle, PingInterval, PingTimeout, RetransmitRequestDelay,
+};
+use crate::invitation::Capabilities;
+use crate::session::{EndedBy, SendError};
 use crate::tests::sim::{
-    Delivery, Direction, Sim, client_addr, fixed_nonce, host_addr, host_config, host_of, identity,
-    max_queued_events, note_on, session_config, session_config_with,
+    Delivery, Direction, Sim, client_addr, fixed_nonce, host_addr, host_config,
+    host_config_admitting, host_of, identity, max_queued_events, note_on, session_config,
+    session_config_with,
+};
+use crate::udp_payload::{CommandCode, Commands, SequenceNumber, UdpPayloadBuilder};
+use crate::ump_data::{
+    IdleInterval, RetransmitBuffer, RetransmitErrorReason, RetransmitRequestLimit, UmpData,
+};
+use crate::{
+    AuthChallenge, Bye, Client, Command, Event, Host, HostConfig, Invitation, PingId,
+    RetransmitError, RetransmitRequest, SessionConfig, UserAuthChallenge, UserAuthentication,
+    authentication, bye, nak, session,
 };
 
-fn datagram(command: &Command) -> Vec<u8> {
-    let mut b = DatagramBuilder::new();
+fn udp_packet(command: &Command) -> Vec<u8> {
+    let mut b = UdpPayloadBuilder::new();
     b.push(command);
     b.finish()
 }
 
 fn host_with(admission: Admission) -> HostConfig {
-    let mut config = host_config(identity("Studio", "HOST-1"));
-    config = config.admission(admission);
-    config
+    host_config_admitting(identity("Studio", "HOST-1"), admission)
 }
 
 fn established() -> Sim {
     let mut sim = Sim::open();
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     sim.client_events.clear();
     sim.host_events.clear();
     sim.log.clear();
@@ -63,8 +69,11 @@ fn data_commands(sim: &Sim, dir: Direction) -> Vec<UmpData> {
 fn an_invitation_to_an_open_host_establishes_both_ends_and_each_learns_the_other() {
     let mut sim = Sim::open();
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::Established);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
     assert_eq!(
         sim.client_events,
         vec![Event::Established {
@@ -85,13 +94,13 @@ fn an_invitation_to_an_open_host_establishes_both_ends_and_each_learns_the_other
 #[test]
 fn a_pending_reply_waits_for_the_application_then_accepts() {
     let mut sim = Sim::new(
-        host_with(Admission::Confirm),
+        host_with(Admission::Invitation),
         Credentials::default(),
         session_config(),
     );
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::PendingInvitation);
-    assert!(matches!(sim.host_events[..], [Event::Confirm { .. }]));
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
+    assert!(matches!(sim.host_events[..], [Event::Invitation { .. }]));
     // The client stops repeating while the host is pending.
     let invitations_before = sim.commands(Direction::ClientToHost).len();
     sim.advance(ms(2000));
@@ -104,28 +113,31 @@ fn a_pending_reply_waits_for_the_application_then_accepts() {
     assert!(sim.commands(Direction::ClientToHost).len() >= invitations_before);
     sim.host.accept(sim.now, client_addr());
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Established);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
 }
 
 /// Spec: m2-124/6.4#6
 #[test]
 fn a_declined_invitation_ends_with_the_user_declined_reason() {
     let mut sim = Sim::new(
-        host_with(Admission::Confirm),
+        host_with(Admission::Invitation),
         Credentials::default(),
         session_config(),
     );
     sim.connect();
-    sim.host.decline(sim.now, client_addr());
+    sim.host.reject(sim.now, client_addr());
     sim.flush();
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserDidNotAccept)
+        reason: MaybeReserved::Value(bye::Reason::UserDidNotAccept)
     }));
-    assert_eq!(sim.client.state(), SessionState::Idle);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
+    assert_eq!(sim.host.state(client_addr()), session::State::Idle);
 }
 
 /// Spec: m2-124/6.4#3
@@ -142,9 +154,9 @@ fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
         }
     });
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::PendingInvitation);
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
     sim.advance(ms(500));
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     let invitations = sim
         .commands(Direction::ClientToHost)
         .iter()
@@ -168,14 +180,14 @@ fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
             >= 5
     );
     assert!(sent.contains(&Command::Bye(Box::new(Bye::new(
-        ByeReason::InvitationCanceled
+        bye::Reason::InvitationCanceled
     )))));
     sim.advance(Duration::from_secs(6));
-    assert_eq!(sim.client.state(), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: MaybeReserved::Value(ByeReason::InvitationCanceled)
+        reason: MaybeReserved::Value(bye::Reason::InvitationCanceled)
     }));
 }
 
@@ -183,17 +195,20 @@ fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
 #[test]
 fn a_repeated_invitation_in_an_established_session_is_accepted_again() {
     let mut sim = established();
-    let again = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+    let again = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
         identity: identity("Laptop", "CLIENT-1"),
     }));
-    sim.host.on_message(client_addr(), &again, sim.now);
+    sim.host.on_udp_packet(client_addr(), &again, sim.now);
     sim.flush();
     assert!(matches!(
         sim.commands(Direction::HostToClient)[..],
-        [Command::Accepted(_)]
+        [Command::InvitationReplyAccepted(_)]
     ));
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
 }
 
 /// Spec: m2-124/6.4#17
@@ -203,11 +218,11 @@ fn a_malformed_invitation_is_a_protocol_error_bye() {
     // Name only: no Product Instance Id.
     let mut bytes = b"MIDI".to_vec();
     bytes.extend_from_slice(&[0x01, 0x01, 0x01, 0x00, b'a', 0, 0, 0]);
-    sim.host.on_message(client_addr(), &bytes, sim.now);
+    sim.host.on_udp_packet(client_addr(), &bytes, sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::HostToClient),
-        vec![Command::Bye(Box::new(Bye::new(ByeReason::ProtocolError)))]
+        vec![Command::Bye(Box::new(Bye::new(bye::Reason::ProtocolError)))]
     );
 }
 
@@ -219,37 +234,42 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     let mut sim = Sim::new(config, Credentials::default(), session_config());
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
-    let inv = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+    let inv = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
-    sim.host.on_message(other, &inv, sim.now);
+    sim.host.on_udp_packet(other, &inv, sim.now);
     let reply = sim.host.next_transmit().unwrap();
     assert_eq!(reply.to, other);
-    let commands: Vec<_> = crate::Commands::new(&reply.datagram)
+    let commands: Vec<_> = Commands::new(&reply.udp_packet)
         .unwrap()
         .map(Result::unwrap)
         .collect();
     assert_eq!(
         commands,
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::TooManyOpenedSessions
+            bye::Reason::TooManyOpenedSessions
         )))]
     );
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
 }
 
 /// Spec: m2-124/6.5#4
 #[test]
 fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
     let mut sim = Sim::open();
-    let accepted = datagram(&Command::Accepted(identity("Studio", "HOST-1")));
-    sim.client.on_message(host_addr(), &accepted, sim.now);
+    let accepted = udp_packet(&Command::InvitationReplyAccepted(identity(
+        "Studio", "HOST-1",
+    )));
+    sim.client.on_udp_packet(host_addr(), &accepted, sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::ClientToHost),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::NoPendingSession
+            bye::Reason::NoPendingSession
         )))]
     );
 }
@@ -259,17 +279,18 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
 fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let mut sim = Sim::open();
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+        capabilities: Capabilities::empty(),
         identity: identity("X", "Y"),
     });
-    sim.client.on_message(host_addr(), &datagram(&inv), sim.now);
+    sim.client
+        .on_udp_packet(host_addr(), &udp_packet(&inv), sim.now);
     sim.flush();
     let [Command::Nak(nak)] = &sim.commands(Direction::ClientToHost)[..] else {
         panic!("expected a NAK")
     };
     assert_eq!(
         nak.reason,
-        MaybeReserved::Value(NakReason::CommandNotExpected)
+        MaybeReserved::Value(nak::Reason::CommandNotExpected)
     );
     assert_eq!(nak.refused, inv.header());
 }
@@ -289,14 +310,14 @@ fn secret_sim(client_secret: &str) -> Sim {
 fn the_right_shared_secret_establishes_the_session() {
     let mut sim = secret_sim("5483");
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     let to_client = sim.commands(Direction::HostToClient);
     assert!(matches!(
         to_client[0],
-        Command::AuthRequired(ref c) if c.state == MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest) && c.nonce == fixed_nonce()
+        Command::InvitationReplyAuthenticationRequired(ref c) if c.state == MaybeReserved::Value(SecretState::FirstAuthenticationRequest) && c.nonce == fixed_nonce()
     ));
     let to_host = sim.commands(Direction::ClientToHost);
-    assert!(to_host.contains(&Command::InvitationWithAuth(
+    assert!(to_host.contains(&Command::InvitationWithAuthentication(
         fixed_nonce().secret_digest("5483")
     )));
 }
@@ -309,7 +330,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
     let challenges = |sim: &Sim| {
         sim.commands(Direction::HostToClient)
             .into_iter()
-            .filter(|c| matches!(c, Command::AuthRequired(_)))
+            .filter(|c| matches!(c, Command::InvitationReplyAuthenticationRequired(_)))
             .count()
     };
     assert_eq!(challenges(&sim), 1);
@@ -326,20 +347,20 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::AuthRequired(c) if c.state == MaybeReserved::Value(AuthenticationState::DigestNotCorrect)
+                Command::InvitationReplyAuthenticationRequired(c) if c.state == MaybeReserved::Value(SecretState::DigestNotCorrect)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::DigestNotCorrect
+        state: authentication::State::Secret(SecretState::DigestNotCorrect)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
             .contains(&Command::Bye(Box::new(Bye::new(
-                ByeReason::InvitationCanceled
+                bye::Reason::InvitationCanceled
             ))))
     );
-    assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+    assert_eq!(sim.host.state(client_addr()), session::State::Idle);
 }
 
 /// Spec: m2-124/6.7#8
@@ -347,11 +368,11 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
 fn the_delay_after_each_failed_digest_doubles() {
     let mut sim = secret_sim("5483");
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::SHARED_SECRET,
+    let inv = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
-    let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
+    let wrong = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
     let drain = |sim: &mut Sim| {
         let mut n = 0;
         while sim.host.next_transmit().is_some() {
@@ -360,17 +381,17 @@ fn the_delay_after_each_failed_digest_doubles() {
         n
     };
     let start = sim.now;
-    sim.host.on_message(guesser, &inv, start);
+    sim.host.on_udp_packet(guesser, &inv, start);
     assert_eq!(drain(&mut sim), 1, "the challenge");
     // First failure: 100 ms.
-    sim.host.on_message(guesser, &wrong, start);
+    sim.host.on_udp_packet(guesser, &wrong, start);
     sim.host.on_timeout(start + ms(99));
     assert_eq!(drain(&mut sim), 0);
     sim.host.on_timeout(start + ms(100));
     assert_eq!(drain(&mut sim), 1);
     // Second failure: 200 ms.
     let second = start + ms(100);
-    sim.host.on_message(guesser, &wrong, second);
+    sim.host.on_udp_packet(guesser, &wrong, second);
     sim.host.on_timeout(second + ms(199));
     assert_eq!(drain(&mut sim), 0);
     sim.host.on_timeout(second + ms(200));
@@ -387,22 +408,19 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     );
     // A guesser invites, and answers every challenge with a wrong digest.
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::SHARED_SECRET,
+    let inv = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
-    let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
-    sim.host.on_message(guesser, &inv, sim.now);
+    let wrong = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
+    sim.host.on_udp_packet(guesser, &inv, sim.now);
     for _ in 0..5 {
-        sim.host.on_message(guesser, &wrong, sim.now);
+        sim.host.on_udp_packet(guesser, &wrong, sim.now);
     }
     let mut saw_bye = false;
     while let Some(t) = sim.host.next_transmit() {
-        for c in crate::Commands::new(&t.datagram)
-            .unwrap()
-            .map(Result::unwrap)
-        {
-            saw_bye |= c == Command::Bye(Box::new(Bye::new(ByeReason::AuthenticationFailed)));
+        for c in Commands::new(&t.udp_packet).unwrap().map(Result::unwrap) {
+            saw_bye |= c == Command::Bye(Box::new(Bye::new(bye::Reason::AuthenticationFailed)));
         }
     }
     assert!(saw_bye);
@@ -424,35 +442,31 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         session_config(),
     );
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::SHARED_SECRET,
+    let inv = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
-    let wrong = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
+    let wrong = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
     let sent = |sim: &mut Sim| {
         let mut commands = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
-            commands.extend(
-                crate::Commands::new(&t.datagram)
-                    .unwrap()
-                    .map(Result::unwrap),
-            );
+            commands.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
         }
         commands
     };
     let start = sim.now;
-    sim.host.on_message(guesser, &inv, start);
+    sim.host.on_udp_packet(guesser, &inv, start);
     assert_eq!(sent(&mut sim).len(), 1, "the challenge");
-    sim.host.on_message(guesser, &wrong, start);
+    sim.host.on_udp_packet(guesser, &wrong, start);
     sim.host.on_timeout(start + ms(29));
     assert!(sent(&mut sim).is_empty(), "the first failure waits 30 ms");
     sim.host.on_timeout(start + ms(30));
     assert_eq!(sent(&mut sim).len(), 1, "the challenge again");
-    sim.host.on_message(guesser, &wrong, start + ms(30));
+    sim.host.on_udp_packet(guesser, &wrong, start + ms(30));
     assert_eq!(
         sent(&mut sim),
         [Command::Bye(Box::new(Bye::new(
-            ByeReason::AuthenticationFailed
+            bye::Reason::AuthenticationFailed
         )))],
         "the second failure ends the Invitation"
     );
@@ -483,13 +497,13 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
         assert!(sim.client_events.contains(&Event::Closed {
             peer: host_addr(),
             ended_by: EndedBy::Remote,
-            reason: MaybeReserved::Value(ByeReason::NoMatchingAuthenticationMethod)
+            reason: MaybeReserved::Value(bye::Reason::NoMatchingAuthenticationMethod)
         }));
-        assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+        assert_eq!(sim.host.state(client_addr()), session::State::Idle);
         assert_eq!(
             sim.commands(Direction::HostToClient),
             vec![Command::Bye(Box::new(Bye::new(
-                ByeReason::NoMatchingAuthenticationMethod
+                bye::Reason::NoMatchingAuthenticationMethod
             )))],
             "no challenge before the Bye"
         );
@@ -498,13 +512,13 @@ fn a_client_with_no_matching_credentials_is_told_there_is_no_matching_method() {
 
 static NONCE_CALLS: AtomicU8 = AtomicU8::new(0);
 
-fn counting_nonce() -> Result<Nonce, NonceError> {
+fn counting_nonce() -> Result<CryptoNonce, CryptoNonceError> {
     let n = NONCE_CALLS.fetch_add(1, Ordering::SeqCst);
-    Ok(Nonce::new([b'a' + n; 16]).unwrap())
+    Ok(CryptoNonce::new([b'a' + n; 16]).unwrap())
 }
 
-fn no_nonce() -> Result<Nonce, NonceError> {
-    Err(NonceError)
+fn no_nonce() -> Result<CryptoNonce, CryptoNonceError> {
+    Err(CryptoNonceError)
 }
 
 // A Host that cannot get random bytes for a challenge refuses the Invitation
@@ -519,11 +533,11 @@ fn a_host_without_a_nonce_refuses_the_invitation_that_needs_one() {
         no_nonce,
     );
     sim.connect();
-    assert!(sim.host_events.contains(&Event::NonceError {
+    assert!(sim.host_events.contains(&Event::CryptoNonceError {
         peer: client_addr(),
-        error: NonceError,
+        error: CryptoNonceError,
     }));
-    assert_ne!(sim.client.state(), SessionState::Established);
+    assert_ne!(sim.client.state(), session::State::EstablishedSession);
 }
 
 /// Spec: m2-124/6.7#5, m2-124/6.7#6
@@ -548,12 +562,12 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     });
     sim.connect();
     sim.advance(ms(500));
-    assert_eq!(sim.client.state(), SessionState::Established);
-    let nonces: Vec<Nonce> = sim
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    let nonces: Vec<CryptoNonce> = sim
         .commands(Direction::HostToClient)
         .into_iter()
         .filter_map(|c| match c {
-            Command::AuthRequired(c) => Some(c.nonce),
+            Command::InvitationReplyAuthenticationRequired(c) => Some(c.nonce),
             _ => None,
         })
         .collect();
@@ -561,7 +575,8 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     assert_eq!(nonces[0], nonces[1]);
     assert_eq!(NONCE_CALLS.load(Ordering::SeqCst), 1);
     // A fresh invitation from the same peer after the session ends is new.
-    sim.client.close(sim.now, ByeReason::UserTerminatedSession);
+    sim.client
+        .close(sim.now, bye::Reason::UserTerminatedSession);
     sim.flush();
     sim.log.clear();
     let mut again = crate::Client::new(
@@ -574,12 +589,13 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
     );
     again.connect(sim.now);
     let t = again.next_transmit().unwrap();
-    sim.host.on_message(client_addr(), &t.datagram, sim.now);
+    sim.host
+        .on_udp_packet(client_addr(), &t.udp_packet, sim.now);
     sim.flush();
     let fresh = sim.commands(Direction::HostToClient);
     assert!(matches!(
         fresh[0],
-        Command::AuthRequired(ref c) if c.nonce != nonces[0]
+        Command::InvitationReplyAuthenticationRequired(ref c) if c.nonce != nonces[0]
     ));
 }
 
@@ -587,13 +603,13 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
 #[test]
 fn an_authenticated_invitation_without_an_invitation_is_rejected_for_no_prior_invitation() {
     let mut sim = secret_sim("5483");
-    let auth = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
-    sim.host.on_message(client_addr(), &auth, sim.now);
+    let auth = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
+    sim.host.on_udp_packet(client_addr(), &auth, sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::HostToClient),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::MissingPriorInvitation
+            bye::Reason::MissingPriorInvitation
         )))]
     );
 }
@@ -613,10 +629,10 @@ fn users_sim(user: &str, password: &str) -> Sim {
 fn a_known_user_with_the_right_password_establishes_the_session() {
     let mut sim = users_sim("Rosa", "RPBqBno");
     sim.connect();
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     assert!(matches!(
         sim.commands(Direction::HostToClient)[0],
-        Command::UserAuthRequired(ref c) if c.state == MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest)
+        Command::InvitationReplyUserAuthenticationRequired(ref c) if c.state == MaybeReserved::Value(UserState::FirstAuthenticationRequest)
     ));
 }
 
@@ -631,12 +647,12 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::UserAuthRequired(c) if c.state == MaybeReserved::Value(UserAuthenticationState::UsernameNotFound)
+                Command::InvitationReplyUserAuthenticationRequired(c) if c.state == MaybeReserved::Value(UserState::UsernameNotFound)
             ))
     );
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::UsernameNotFound
+        state: authentication::State::User(UserState::UsernameNotFound)
     }));
 }
 
@@ -647,8 +663,8 @@ fn an_unknown_user_is_told_the_user_was_not_found() {
 #[test]
 fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
     let cases = [
-        ("Bob", ByeReason::UsernameNotFound),
-        ("Rosa", ByeReason::AuthenticationFailed),
+        ("Bob", bye::Reason::UsernameNotFound),
+        ("Rosa", bye::Reason::AuthenticationFailed),
     ];
     for (user, reason) in cases {
         let config = host_with(Admission::Users(
@@ -661,26 +677,22 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
         let mut sim = Sim::new(config, Credentials::default(), session_config());
         let guesser = "10.0.0.9:7000".parse().unwrap();
         let start = sim.now;
-        let invitation = datagram(&Command::Invitation(Invitation {
-            methods: AuthMethods::USER,
+        let invitation = udp_packet(&Command::Invitation(Invitation {
+            capabilities: Capabilities::USER_AUTHENTICATION,
             identity: identity("Guess", "G-1"),
         }));
-        sim.host.on_message(guesser, &invitation, start);
-        let reply = datagram(&Command::InvitationWithUserAuth(Box::new(
+        sim.host.on_udp_packet(guesser, &invitation, start);
+        let reply = udp_packet(&Command::InvitationWithUserAuthentication(Box::new(
             UserAuthentication {
                 digest: Digest::new([0; 32]),
                 username: Username::new(user).unwrap(),
             },
         )));
         while sim.host.next_transmit().is_some() {}
-        sim.host.on_message(guesser, &reply, start);
+        sim.host.on_udp_packet(guesser, &reply, start);
         let mut sent = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
-            sent.extend(
-                crate::Commands::new(&t.datagram)
-                    .unwrap()
-                    .map(Result::unwrap),
-            );
+            sent.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
         }
         assert_eq!(sent, [Command::Bye(Box::new(Bye::new(reason)))], "{user}");
     }
@@ -694,13 +706,13 @@ fn a_wrong_password_is_told_the_digest_is_wrong() {
     sim.advance(ms(150));
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
-        failure: AuthFailure::DigestNotCorrect
+        state: authentication::State::User(UserState::DigestNotCorrect)
     }));
 }
 
 /// What a Client answers when a challenge reaches it: the NAKs, as a Host
 /// would see them.
-fn naks_from_client(sim: &Sim) -> Vec<(MaybeReserved<NakReason>, u32)> {
+fn naks_from_client(sim: &Sim) -> Vec<(MaybeReserved<nak::Reason>, u32)> {
     sim.commands(Direction::ClientToHost)
         .into_iter()
         .filter_map(|c| match c {
@@ -711,16 +723,16 @@ fn naks_from_client(sim: &Sim) -> Vec<(MaybeReserved<NakReason>, u32)> {
 }
 
 fn auth_required() -> Command {
-    Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
+    Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+        state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
 }
 
 fn user_auth_required() -> Command {
-    Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest),
+    Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
+        state: MaybeReserved::Value(UserState::FirstAuthenticationRequest),
         nonce: fixed_nonce(),
         identity: identity("Studio", "HOST-1"),
     }))
@@ -736,16 +748,16 @@ fn a_client_that_sent_no_invitation_naks_a_challenge_as_not_expected() {
             session_config(),
         );
         sim.client
-            .on_message(host_addr(), &datagram(&challenge), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&challenge), sim.now);
         sim.flush();
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::CommandNotExpected),
+                MaybeReserved::Value(nak::Reason::CommandNotExpected),
                 challenge.header().word()
             )]
         );
-        assert_eq!(sim.client.state(), SessionState::Idle);
+        assert_eq!(sim.client.state(), session::State::Idle);
     }
 }
 
@@ -768,19 +780,23 @@ fn a_client_naks_a_challenge_for_a_method_its_invitation_did_not_advertise() {
     ];
     for (credentials, challenge) in cases {
         // A Host that holds the Invitation pending leaves it unanswered.
-        let mut sim = Sim::new(host_with(Admission::Confirm), credentials, session_config());
+        let mut sim = Sim::new(
+            host_with(Admission::Invitation),
+            credentials,
+            session_config(),
+        );
         sim.client.connect(sim.now);
         sim.client
-            .on_message(host_addr(), &datagram(&challenge), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&challenge), sim.now);
         sim.flush();
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::CommandNotExpected),
+                MaybeReserved::Value(nak::Reason::CommandNotExpected),
                 challenge.header().word()
             )]
         );
-        assert_eq!(sim.client.state(), SessionState::PendingInvitation);
+        assert_eq!(sim.client.state(), session::State::PendingInvitation);
         assert!(
             !sim.client_events
                 .iter()
@@ -798,11 +814,11 @@ fn a_nak_quotes_the_header_as_received() {
     // A Ping Reply for a Ping never sent, with its reserved data bits set.
     let mut bytes = b"MIDI".to_vec();
     bytes.extend_from_slice(&[0x21, 0x01, 0x12, 0x34, 0, 0, 0, 9]);
-    sim.client.on_message(host_addr(), &bytes, sim.now);
+    sim.client.on_udp_packet(host_addr(), &bytes, sim.now);
     sim.flush();
     assert_eq!(
         naks_from_client(&sim),
-        vec![(MaybeReserved::Value(NakReason::BadPingReply), 0x2101_1234)]
+        vec![(MaybeReserved::Value(nak::Reason::BadPingReply), 0x2101_1234)]
     );
 }
 
@@ -824,7 +840,7 @@ fn ump_arrives_once_in_order_and_sequence_numbers_start_at_zero() {
 
 /// Spec: m2-124/7.1#4, m2-124/7.2.2#1, m2-124/7.2.2#7
 #[test]
-fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
+fn each_udp_packet_carries_the_two_previous_commands_before_the_new_one() {
     let mut sim = established();
     for n in 60..63 {
         sim.client.send(sim.now, &[note_on(n)]).unwrap();
@@ -833,7 +849,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
     while let Some(t) = sim.client.next_transmit() {
         last = Some(t);
     }
-    let commands: Vec<_> = crate::Commands::new(&last.unwrap().datagram)
+    let commands: Vec<_> = Commands::new(&last.unwrap().udp_packet)
         .unwrap()
         .map(|c| match c.unwrap() {
             Command::UmpData(d) => d.sequence().get(),
@@ -849,7 +865,7 @@ fn each_datagram_carries_the_two_previous_commands_before_the_new_one() {
 
 /// Spec: m2-124/7.2.2#1
 #[test]
-fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_request() {
+fn forward_error_correction_recovers_two_lost_udp_packets_with_no_retransmit_request() {
     let mut sim = established();
     let mut seen = 0;
     sim.set_delivery(move |dir, _| {
@@ -857,7 +873,7 @@ fn forward_error_correction_recovers_two_lost_datagrams_with_no_retransmit_reque
             return Delivery::Deliver;
         }
         seen += 1;
-        // The second and third datagrams are lost.
+        // The second and third UDP packets are lost.
         if seen == 2 || seen == 3 {
             Delivery::Drop
         } else {
@@ -932,7 +948,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
     assert!(
         !sim.host_events
             .iter()
-            .any(|e| matches!(e, Event::DataLost { .. }))
+            .any(|e| matches!(e, Event::UmpDataLost { .. }))
     );
 }
 
@@ -942,7 +958,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
     // Only the last command is kept; commands 1 and 2 are gone.
     let mut sim = lossy_sim(
         no_fec()
-            .retransmit(Some(RetransmitBuffer::new(std::num::NonZeroUsize::MIN)))
+            .retransmit_buffer(Some(RetransmitBuffer::new(std::num::NonZeroUsize::MIN)))
             .idle_interval(IdleInterval::new(ms(300)).unwrap()),
         vec![2, 3],
     );
@@ -969,7 +985,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
     let kinds: Vec<_> = sim
         .host_events
         .iter()
-        .filter(|e| matches!(e, Event::Ump { .. } | Event::DataLost { .. }))
+        .filter(|e| matches!(e, Event::Ump { .. } | Event::UmpDataLost { .. }))
         .cloned()
         .collect();
     assert_eq!(
@@ -979,7 +995,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
                 peer: client_addr(),
                 packet: notes[0]
             },
-            Event::DataLost {
+            Event::UmpDataLost {
                 peer: client_addr(),
                 first: SequenceNumber::new(1),
                 count: Losses::lost(2)
@@ -991,7 +1007,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
         ]
     );
     assert_eq!(
-        sim.host.dropped(),
+        sim.host.losses(),
         Losses::lost(2),
         "the two commands given up are counted beside their event"
     );
@@ -1000,7 +1016,7 @@ fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
 /// Spec: m2-124/7.2.3#10, m2-124/7.2.3#11
 #[test]
 fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
-    let mut sim = lossy_sim(no_fec().retransmit(None), vec![2]);
+    let mut sim = lossy_sim(no_fec().retransmit_buffer(None), vec![2]);
     let notes: Vec<_> = (60..63).map(note_on).collect();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
@@ -1012,10 +1028,10 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::CommandNotSupported) && n.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
+                Command::Nak(n) if n.reason == MaybeReserved::Value(nak::Reason::CommandNotSupported) && n.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
             ))
     );
-    assert!(sim.host_events.contains(&Event::DataLost {
+    assert!(sim.host_events.contains(&Event::UmpDataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
         count: Losses::lost(1)
@@ -1041,7 +1057,7 @@ fn the_wait_between_retransmit_requests_stops_doubling_at_the_timer_ceiling() {
     host = host.session(
         no_fec()
             .retransmit_request_delay(RetransmitRequestDelay::new(hour).unwrap())
-            .requests(Some(RetransmitRequestLimit::new(std::num::NonZeroU8::MAX)))
+            .retransmit_request_limit(Some(RetransmitRequestLimit::new(std::num::NonZeroU8::MAX)))
             .ping_interval(PingInterval::new(hour).unwrap())
             .ping_timeout(PingTimeout::new(hour).unwrap()),
     );
@@ -1078,7 +1094,7 @@ fn a_gap_that_is_never_filled_is_given_up_after_the_requests_are_spent() {
         sim.flush();
     }
     sim.advance(Duration::from_secs(2));
-    assert!(sim.host_events.contains(&Event::DataLost {
+    assert!(sim.host_events.contains(&Event::UmpDataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
         count: Losses::lost(1)
@@ -1088,7 +1104,7 @@ fn a_gap_that_is_never_filled_is_given_up_after_the_requests_are_spent() {
 
 /// Spec: m2-124/7.2.2#3
 #[test]
-fn duplicated_datagrams_deliver_each_ump_once() {
+fn duplicated_udp_packets_deliver_each_ump_once() {
     let mut sim = established();
     sim.set_delivery(|dir, _| {
         if dir == Direction::ClientToHost {
@@ -1116,14 +1132,14 @@ fn commands_arriving_out_of_order_are_delivered_in_order() {
     sim.connect();
     sim.host_events.clear();
     let notes: Vec<_> = (60..63).map(note_on).collect();
-    let mut datagrams = Vec::new();
+    let mut udp_packets = Vec::new();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
-        datagrams.push(sim.client.next_transmit().unwrap());
+        udp_packets.push(sim.client.next_transmit().unwrap());
     }
     for i in [2, 0, 1] {
         sim.host
-            .on_message(client_addr(), &datagrams[i].datagram, sim.now);
+            .on_udp_packet(client_addr(), &udp_packets[i].udp_packet, sim.now);
     }
     sim.flush();
     assert_eq!(Sim::umps(&sim.host_events), notes);
@@ -1148,7 +1164,7 @@ fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
             .all(|(i, u)| *u == note_on(u8::try_from(i % 128).unwrap()))
     );
     let (_, last) = sim.log.last().unwrap();
-    let last_seq = crate::Commands::new(last)
+    let last_seq = Commands::new(last)
         .unwrap()
         .filter_map(|c| match c.unwrap() {
             Command::UmpData(d) => Some(d.sequence()),
@@ -1161,7 +1177,7 @@ fn sequence_numbers_wrap_through_ffff_without_losing_or_repeating_a_command() {
 
 /// Spec: m2-124/5.1.1#1, m2-124/7.1#7
 #[test]
-fn a_burst_larger_than_one_command_is_split_and_no_datagram_exceeds_1400_bytes() {
+fn a_burst_larger_than_one_command_is_split_and_no_udp_packet_exceeds_1400_bytes() {
     let mut sim = established();
     let packets: Vec<_> = (0..100)
         .map(|i| tutti_ump::Ump::masked([0x5000_0000 | i, 1, 2, 3]))
@@ -1170,7 +1186,10 @@ fn a_burst_larger_than_one_command_is_split_and_no_datagram_exceeds_1400_bytes()
     sim.flush();
     assert_eq!(Sim::umps(&sim.host_events), packets);
     assert!(sim.log.iter().all(|(_, b)| b.len() <= 1400));
-    assert!(sim.log.len() >= 2, "the burst took more than one datagram");
+    assert!(
+        sim.log.len() >= 2,
+        "the burst took more than one udp_packet"
+    );
     assert!(
         data_commands(&sim, Direction::ClientToHost)
             .iter()
@@ -1183,14 +1202,14 @@ fn sending_before_a_session_is_established_fails_with_the_state() {
     let mut sim = Sim::open();
     assert_eq!(
         sim.client.send(sim.now, &[note_on(60)]),
-        Err(SendError::NotEstablished {
-            state: SessionState::Idle
+        Err(SendError::SessionNotEstablished {
+            state: session::State::Idle
         })
     );
     assert_eq!(
         sim.host.send(sim.now, client_addr(), &[note_on(60)]),
-        Err(SendError::NotEstablished {
-            state: SessionState::Idle
+        Err(SendError::SessionNotEstablished {
+            state: session::State::Idle
         })
     );
 }
@@ -1210,7 +1229,7 @@ fn the_host_sends_to_the_client_too() {
 /// the first events the cap holds and the count of the rest.
 #[test]
 fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
-    // A Client whose events nobody polls: datagrams cross by hand.
+    // A Client whose events nobody polls: UDP packets cross by hand.
     let now = Instant::from_micros(0);
     let mut host = host_of(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
@@ -1225,11 +1244,11 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
         let mut moved = false;
         while let Some(t) = client.next_transmit() {
             moved = true;
-            host.on_message(client_addr(), &t.datagram, now);
+            host.on_udp_packet(client_addr(), &t.udp_packet, now);
         }
         while let Some(t) = host.next_transmit() {
             moved = true;
-            client.on_message(host_addr(), &t.datagram, now);
+            client.on_udp_packet(host_addr(), &t.udp_packet, now);
         }
         if !moved {
             break;
@@ -1237,7 +1256,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     };
     client.connect(now);
     deliver(&mut host, &mut client, now);
-    assert_eq!(client.state(), SessionState::Established);
+    assert_eq!(client.state(), session::State::EstablishedSession);
     let batches = 300;
     let per_batch = 16;
     for batch in 0..batches {
@@ -1251,11 +1270,11 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     let total = 1 + batches * per_batch;
     assert!(total > max_queued_events().get().get());
     let lost = Losses::lost((total - max_queued_events().get().get()) as u64);
-    assert_eq!(client.dropped(), lost);
+    assert_eq!(client.losses(), lost);
     // A Closed at a full queue is delivered and evicts the oldest data event.
-    host.close(now, client_addr(), ByeReason::PowerDown);
+    host.close(now, client_addr(), bye::Reason::PowerDown);
     deliver(&mut host, &mut client, now);
-    assert_eq!(client.dropped(), lost + Losses::evicted(1));
+    assert_eq!(client.losses(), lost + Losses::evicted(1));
     let mut held = 0;
     let mut first = None;
     let mut last = None;
@@ -1283,7 +1302,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     assert!(matches!(
         last,
         Some(Event::Closed {
-            reason: MaybeReserved::Value(ByeReason::PowerDown),
+            reason: MaybeReserved::Value(bye::Reason::PowerDown),
             ..
         })
     ));
@@ -1306,11 +1325,11 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
         let mut moved = false;
         while let Some(t) = client.next_transmit() {
             moved = true;
-            host.on_message(client_addr(), &t.datagram, now);
+            host.on_udp_packet(client_addr(), &t.udp_packet, now);
         }
         while let Some(t) = host.next_transmit() {
             moved = true;
-            client.on_message(host_addr(), &t.datagram, now);
+            client.on_udp_packet(host_addr(), &t.udp_packet, now);
         }
         if !moved {
             break;
@@ -1320,15 +1339,15 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     for _ in 0..max_queued_events().get().get() / 2 {
         client.connect(now);
         deliver(&mut host, &mut client);
-        host.close(now, client_addr(), ByeReason::UserTerminatedSession);
+        host.close(now, client_addr(), bye::Reason::UserTerminatedSession);
         deliver(&mut host, &mut client);
     }
-    assert_eq!(client.state(), SessionState::Idle);
-    assert_eq!(client.dropped(), Losses::ZERO);
+    assert_eq!(client.state(), session::State::Idle);
+    assert_eq!(client.losses(), Losses::ZERO);
     // One more session-life event: the oldest (the first Established) goes.
     client.connect(now);
     deliver(&mut host, &mut client);
-    assert_eq!(client.dropped(), Losses::evicted(1));
+    assert_eq!(client.losses(), Losses::evicted(1));
     let mut events = Vec::new();
     while let Some(event) = client.next_event() {
         events.push(event);
@@ -1425,8 +1444,11 @@ fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interva
 fn quiet_peers_ping_each_other_and_keep_the_session_alive() {
     let mut sim = established();
     sim.advance(Duration::from_secs(30));
-    assert_eq!(sim.client.state(), SessionState::Established);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
     let pings: Vec<PingId> = sim
         .commands(Direction::ClientToHost)
         .into_iter()
@@ -1454,9 +1476,9 @@ fn quiet_peers_ping_each_other_and_keep_the_session_alive() {
 #[test]
 fn a_ping_gets_a_reply_with_the_same_id_in_any_state() {
     let mut sim = Sim::open();
-    sim.host.on_message(
+    sim.host.on_udp_packet(
         client_addr(),
-        &datagram(&Command::Ping(PingId::new(0xCAFE))),
+        &udp_packet(&Command::Ping(PingId::new(0xCAFE))),
         sim.now,
     );
     sim.flush();
@@ -1470,9 +1492,9 @@ fn a_ping_gets_a_reply_with_the_same_id_in_any_state() {
 #[test]
 fn a_ping_reply_nobody_asked_for_gets_a_bad_ping_reply_nak() {
     let mut sim = established();
-    sim.host.on_message(
+    sim.host.on_udp_packet(
         client_addr(),
-        &datagram(&Command::PingReply(PingId::new(77))),
+        &udp_packet(&Command::PingReply(PingId::new(77))),
         sim.now,
     );
     sim.flush();
@@ -1481,7 +1503,7 @@ fn a_ping_reply_nobody_asked_for_gets_a_bad_ping_reply_nak() {
             .iter()
             .any(|c| matches!(
                 c,
-                Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::BadPingReply)
+                Command::Nak(n) if n.reason == MaybeReserved::Value(nak::Reason::BadPingReply)
             ))
     );
 }
@@ -1501,7 +1523,7 @@ fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
     let byes = sim
         .commands(Direction::ClientToHost)
         .into_iter()
-        .filter(|c| *c == Command::Bye(Box::new(Bye::new(ByeReason::Timeout))))
+        .filter(|c| *c == Command::Bye(Box::new(Bye::new(bye::Reason::Timeout))))
         .count();
     assert!(
         byes >= 2,
@@ -1510,14 +1532,14 @@ fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::Timeout)
+        reason: MaybeReserved::Value(bye::Reason::Timeout)
     }));
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: MaybeReserved::Value(ByeReason::Timeout)
+        reason: MaybeReserved::Value(bye::Reason::Timeout)
     }));
-    assert_eq!(sim.client.state(), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
 }
 
 // ---- Bye ----
@@ -1526,19 +1548,20 @@ fn a_silent_peer_ends_the_session_with_a_timeout_bye_that_is_repeated() {
 #[test]
 fn a_bye_is_answered_once_and_both_ends_return_to_idle() {
     let mut sim = established();
-    sim.client.close(sim.now, ByeReason::UserTerminatedSession);
+    sim.client
+        .close(sim.now, bye::Reason::UserTerminatedSession);
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Idle);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
+    assert_eq!(sim.host.state(client_addr()), session::State::Idle);
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
+        reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession)
     }));
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Local,
-        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
+        reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession)
     }));
     let replies = sim
         .commands(Direction::HostToClient)
@@ -1548,8 +1571,8 @@ fn a_bye_is_answered_once_and_both_ends_return_to_idle() {
     assert_eq!(replies, 1);
     assert_eq!(
         sim.client.send(sim.now, &[note_on(1)]),
-        Err(SendError::NotEstablished {
-            state: SessionState::Idle
+        Err(SendError::SessionNotEstablished {
+            state: session::State::Idle
         })
     );
     // The Bye Reply stopped the repeats: nothing more is sent, ever.
@@ -1558,7 +1581,7 @@ fn a_bye_is_answered_once_and_both_ends_return_to_idle() {
     assert_eq!(sim.log, vec![]);
 }
 
-/// A datagram holding one Bye (reason User Terminated) whose message field is
+/// A UDP packet holding one Bye (reason User Terminated) whose message field is
 /// `text`, padded with zero to a word.
 fn raw_bye(text: &[u8]) -> Vec<u8> {
     let words = text.len().div_ceil(4);
@@ -1575,13 +1598,13 @@ fn raw_bye(text: &[u8]) -> Vec<u8> {
 fn a_bye_with_the_longest_message_the_wire_allows_ends_the_session() {
     let mut sim = established();
     sim.client
-        .on_message(host_addr(), &raw_bye(&[b'x'; 1020]), sim.now);
+        .on_udp_packet(host_addr(), &raw_bye(&[b'x'; 1020]), sim.now);
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
+        reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
@@ -1596,19 +1619,19 @@ fn a_bye_with_the_longest_message_the_wire_allows_ends_the_session() {
 fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
     let mut sim = established();
     sim.client
-        .on_message(host_addr(), &raw_bye(b"ok\xFF\xFEtail"), sim.now);
+        .on_udp_packet(host_addr(), &raw_bye(b"ok\xFF\xFEtail"), sim.now);
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession)
+        reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession)
     }));
     assert!(
         sim.commands(Direction::ClientToHost)
             .contains(&Command::ByeReply)
     );
-    assert_eq!(sim.client.dropped(), Losses::lost(1));
+    assert_eq!(sim.client.losses(), Losses::lost(1));
 
     // A NAK's message is read the same way and counted the same.
     let mut sim = established();
@@ -1618,8 +1641,8 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
         b"ok\xFF\xFE",
     ]
     .concat();
-    sim.client.on_message(host_addr(), &nak, sim.now);
-    assert_eq!(sim.client.dropped(), Losses::lost(1));
+    sim.client.on_udp_packet(host_addr(), &nak, sim.now);
+    assert_eq!(sim.client.losses(), Losses::lost(1));
 }
 
 /// A Bye whose message is whole loses nothing.
@@ -1628,18 +1651,18 @@ fn a_bye_whose_message_is_not_utf8_still_ends_the_session() {
 fn a_bye_whose_message_is_whole_is_not_counted_as_lost() {
     let mut sim = established();
     sim.client
-        .on_message(host_addr(), &raw_bye(b"all of it"), sim.now);
-    assert_eq!(sim.client.dropped(), Losses::ZERO);
+        .on_udp_packet(host_addr(), &raw_bye(b"all of it"), sim.now);
+    assert_eq!(sim.client.losses(), Losses::ZERO);
 }
 
 /// Spec: m2-124/6.16#4
 #[test]
 fn a_bye_from_a_peer_in_no_session_is_still_answered() {
     let mut sim = Sim::open();
-    sim.host.on_message(
+    sim.host.on_udp_packet(
         client_addr(),
-        &datagram(&Command::Bye(Box::new(Bye::new(
-            ByeReason::UserTerminatedSession,
+        &udp_packet(&Command::Bye(Box::new(Bye::new(
+            bye::Reason::UserTerminatedSession,
         )))),
         sim.now,
     );
@@ -1648,19 +1671,19 @@ fn a_bye_from_a_peer_in_no_session_is_still_answered() {
         sim.commands(Direction::HostToClient),
         vec![Command::ByeReply]
     );
-    assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+    assert_eq!(sim.host.state(client_addr()), session::State::Idle);
 }
 
 /// Spec: m2-124/6.16#1
 #[test]
 fn a_client_that_powers_down_ends_its_session_with_the_power_down_reason() {
     let mut sim = established();
-    sim.client.close(sim.now, ByeReason::PowerDown);
+    sim.client.close(sim.now, bye::Reason::PowerDown);
     sim.flush();
     assert!(sim.host_events.contains(&Event::Closed {
         peer: client_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::PowerDown)
+        reason: MaybeReserved::Value(bye::Reason::PowerDown)
     }));
 }
 
@@ -1668,12 +1691,13 @@ fn a_client_that_powers_down_ends_its_session_with_the_power_down_reason() {
 #[test]
 fn a_host_that_powers_down_ends_its_session_with_the_power_down_reason() {
     let mut sim = established();
-    sim.host.close(sim.now, client_addr(), ByeReason::PowerDown);
+    sim.host
+        .close(sim.now, client_addr(), bye::Reason::PowerDown);
     sim.flush();
     assert!(sim.client_events.contains(&Event::Closed {
         peer: host_addr(),
         ended_by: EndedBy::Remote,
-        reason: MaybeReserved::Value(ByeReason::PowerDown)
+        reason: MaybeReserved::Value(bye::Reason::PowerDown)
     }));
 }
 
@@ -1683,12 +1707,12 @@ fn data_outside_a_session_gets_a_bye_for_session_not_established() {
     let mut sim = Sim::open();
     let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, [note_on(60)]).unwrap());
     sim.host
-        .on_message(client_addr(), &datagram(&data), sim.now);
+        .on_udp_packet(client_addr(), &udp_packet(&data), sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::HostToClient),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::SessionNotEstablished
+            bye::Reason::SessionNotEstablished
         )))]
     );
     assert!(Sim::umps(&sim.host_events).is_empty());
@@ -1706,24 +1730,24 @@ fn a_reset_zeroes_both_sequence_numbers_and_flushes_the_buffers() {
     }
     sim.client.session_reset(sim.now);
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     assert!(
         sim.client_events
-            .contains(&Event::Reset { peer: host_addr() })
+            .contains(&Event::SessionReset { peer: host_addr() })
     );
-    assert!(sim.host_events.contains(&Event::Reset {
+    assert!(sim.host_events.contains(&Event::SessionReset {
         peer: client_addr()
     }));
     sim.log.clear();
     sim.host_events.clear();
     // The Retransmit buffers are empty: each end answers a request for the
     // commands it sent before the reset with an Error and no data.
-    let request = datagram(&Command::RetransmitRequest(RetransmitRequest {
+    let request = udp_packet(&Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::ZERO,
         count: None,
     }));
-    sim.client.on_message(host_addr(), &request, sim.now);
-    sim.host.on_message(client_addr(), &request, sim.now);
+    sim.client.on_udp_packet(host_addr(), &request, sim.now);
+    sim.host.on_udp_packet(client_addr(), &request, sim.now);
     sim.flush();
     for dir in [Direction::ClientToHost, Direction::HostToClient] {
         let sent = sim.commands(dir);
@@ -1769,11 +1793,11 @@ fn no_data_is_sent_while_a_reset_is_pending_and_the_reset_is_repeated() {
     });
     sim.client.session_reset(sim.now);
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::PendingSessionReset);
+    assert_eq!(sim.client.state(), session::State::PendingSessionReset);
     assert_eq!(
         sim.client.send(sim.now, &[note_on(1)]),
-        Err(SendError::NotEstablished {
-            state: SessionState::PendingSessionReset
+        Err(SendError::SessionNotEstablished {
+            state: session::State::PendingSessionReset
         })
     );
     sim.advance(ms(1200));
@@ -1800,7 +1824,7 @@ fn an_unanswered_reset_ends_the_session_with_a_timeout_bye() {
     sim.advance(Duration::from_secs(6));
     assert!(
         sim.commands(Direction::ClientToHost)
-            .contains(&Command::Bye(Box::new(Bye::new(ByeReason::Timeout))))
+            .contains(&Command::Bye(Box::new(Bye::new(bye::Reason::Timeout))))
     );
 }
 
@@ -1809,12 +1833,12 @@ fn an_unanswered_reset_ends_the_session_with_a_timeout_bye() {
 fn a_reset_outside_a_session_gets_a_bye_for_session_not_established() {
     let mut sim = Sim::open();
     sim.host
-        .on_message(client_addr(), &datagram(&Command::SessionReset), sim.now);
+        .on_udp_packet(client_addr(), &udp_packet(&Command::SessionReset), sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::HostToClient),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::SessionNotEstablished
+            bye::Reason::SessionNotEstablished
         )))]
     );
 }
@@ -1827,19 +1851,19 @@ fn an_unknown_command_gets_a_nak_for_command_not_supported() {
     let mut sim = established();
     let mut bytes = b"MIDI".to_vec();
     bytes.extend_from_slice(&[0x55, 0x00, 0x00, 0x00]);
-    sim.host.on_message(client_addr(), &bytes, sim.now);
+    sim.host.on_udp_packet(client_addr(), &bytes, sim.now);
     sim.flush();
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!()
     };
     assert_eq!(
         nak.reason,
-        MaybeReserved::Value(NakReason::CommandNotSupported)
+        MaybeReserved::Value(nak::Reason::CommandNotSupported)
     );
     assert_eq!(nak.refused.word(), 0x5500_0000);
     assert_eq!(
         sim.host.state(client_addr()),
-        SessionState::Established,
+        session::State::EstablishedSession,
         "a NAK ends no session"
     );
 }
@@ -1849,38 +1873,41 @@ fn a_malformed_command_gets_a_nak_for_command_malformed() {
     let mut sim = established();
     let mut bytes = b"MIDI".to_vec();
     bytes.extend_from_slice(&[0x20, 0x00, 0x00, 0x00]);
-    sim.host.on_message(client_addr(), &bytes, sim.now);
+    sim.host.on_udp_packet(client_addr(), &bytes, sim.now);
     sim.flush();
     assert!(matches!(
         &sim.commands(Direction::HostToClient)[..],
-        [Command::Nak(n)] if n.reason == MaybeReserved::Value(NakReason::CommandMalformed)
+        [Command::Nak(n)] if n.reason == MaybeReserved::Value(nak::Reason::CommandMalformed)
     ));
 }
 
 /// Spec: m2-124/5.2#3
 #[test]
-fn a_datagram_without_the_signature_changes_nothing() {
+fn a_udp_packet_without_the_signature_changes_nothing() {
     let mut sim = established();
     sim.host
-        .on_message(client_addr(), b"XXXX\xF0\x00\x01\x00", sim.now);
+        .on_udp_packet(client_addr(), b"XXXX\xF0\x00\x01\x00", sim.now);
     sim.flush();
     assert!(sim.log.is_empty());
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
 }
 
 #[test]
-fn a_client_ignores_datagrams_from_any_address_but_its_host() {
+fn a_client_ignores_udp_packets_from_any_address_but_its_host() {
     let mut sim = established();
     let stranger = "10.0.0.77:1".parse().unwrap();
-    sim.client.on_message(
+    sim.client.on_udp_packet(
         stranger,
-        &datagram(&Command::Bye(Box::new(Bye::new(
-            ByeReason::UserTerminatedSession,
+        &udp_packet(&Command::Bye(Box::new(Bye::new(
+            bye::Reason::UserTerminatedSession,
         )))),
         sim.now,
     );
     sim.flush();
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
 }
 
 /// Spec: m2-124/3.2#4
@@ -1889,39 +1916,35 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
     let mut sim = Sim::open();
     let stranger = "10.0.0.50:9000".parse().unwrap();
     let replies = |sim: &mut Sim, bytes: &[u8]| {
-        sim.host.on_message(stranger, bytes, sim.now);
+        sim.host.on_udp_packet(stranger, bytes, sim.now);
         let mut out = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
             assert_eq!(t.to, stranger);
-            out.extend(
-                crate::Commands::new(&t.datagram)
-                    .unwrap()
-                    .map(Result::unwrap),
-            );
+            out.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
         }
         out
     };
     let data = Command::UmpData(UmpData::new(SequenceNumber::ZERO, [note_on(60)]).unwrap());
     assert_eq!(
-        replies(&mut sim, &datagram(&data)),
+        replies(&mut sim, &udp_packet(&data)),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::SessionNotEstablished
+            bye::Reason::SessionNotEstablished
         )))]
     );
     assert_eq!(sim.host.session_count(), 0);
     assert_eq!(
-        replies(&mut sim, &datagram(&Command::Ping(PingId::new(5)))),
+        replies(&mut sim, &udp_packet(&Command::Ping(PingId::new(5)))),
         vec![Command::PingReply(PingId::new(5))]
     );
     assert_eq!(sim.host.session_count(), 0);
     assert_eq!(
-        replies(&mut sim, &datagram(&Command::SessionReset)),
+        replies(&mut sim, &udp_packet(&Command::SessionReset)),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::SessionNotEstablished
+            bye::Reason::SessionNotEstablished
         )))]
     );
     assert_eq!(sim.host.session_count(), 0);
-    assert_eq!(sim.host.state(stranger), SessionState::Idle);
+    assert_eq!(sim.host.state(stranger), session::State::Idle);
 }
 
 /// Spec: m2-124/8#2, m2-124/8#3
@@ -1936,22 +1959,22 @@ fn only_an_invitation_below_capacity_creates_a_host_entry() {
 #[test]
 fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
     let mut host = host_config(identity("Studio", "HOST-1"));
-    host = host.session(session_config().requests(None));
+    host = host.session(session_config().retransmit_request_limit(None));
     let mut sim = Sim::new(host, Credentials::default(), no_fec());
     sim.connect();
     sim.host_events.clear();
     let notes: Vec<_> = (60..63).map(note_on).collect();
-    let mut datagrams = Vec::new();
+    let mut udp_packets = Vec::new();
     for n in &notes {
         sim.client.send(sim.now, &[*n]).unwrap();
-        datagrams.push(sim.client.next_transmit().unwrap());
+        udp_packets.push(sim.client.next_transmit().unwrap());
     }
     for i in [0, 2] {
         sim.host
-            .on_message(client_addr(), &datagrams[i].datagram, sim.now);
+            .on_udp_packet(client_addr(), &udp_packets[i].udp_packet, sim.now);
     }
     sim.advance(ms(10));
-    assert!(sim.host_events.contains(&Event::DataLost {
+    assert!(sim.host_events.contains(&Event::UmpDataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
         count: Losses::lost(1)
@@ -1970,16 +1993,16 @@ fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
 fn a_late_accepted_or_pending_is_ignored_by_an_established_client() {
     let mut sim = established();
     for reply in [
-        Command::Accepted(identity("Impostor", "HOST-2")),
-        Command::Pending(identity("Impostor", "HOST-2")),
+        Command::InvitationReplyAccepted(identity("Impostor", "HOST-2")),
+        Command::InvitationReplyPending(identity("Impostor", "HOST-2")),
     ] {
         sim.client
-            .on_message(host_addr(), &datagram(&reply), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&reply), sim.now);
         sim.flush();
     }
     assert_eq!(sim.log, vec![], "no reply to either");
     assert!(sim.client_events.is_empty());
-    assert_eq!(sim.client.state(), SessionState::Established);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
     assert_eq!(sim.client.remote(), Some(identity("Studio", "HOST-1")));
 }
 
@@ -1987,13 +2010,15 @@ fn a_late_accepted_or_pending_is_ignored_by_an_established_client() {
 #[test]
 fn a_pending_reply_to_a_client_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
     let mut sim = Sim::open();
-    let pending = datagram(&Command::Pending(identity("Studio", "HOST-1")));
-    sim.client.on_message(host_addr(), &pending, sim.now);
+    let pending = udp_packet(&Command::InvitationReplyPending(identity(
+        "Studio", "HOST-1",
+    )));
+    sim.client.on_udp_packet(host_addr(), &pending, sim.now);
     sim.flush();
     assert_eq!(
         sim.commands(Direction::ClientToHost),
         vec![Command::Bye(Box::new(Bye::new(
-            ByeReason::NoPendingSession
+            bye::Reason::NoPendingSession
         )))]
     );
 }
@@ -2006,23 +2031,26 @@ fn a_pending_reply_to_a_client_with_no_invitation_gets_a_bye_for_no_pending_invi
 fn a_host_naks_a_pending_or_a_challenge_as_not_expected() {
     let mut sim = established();
     for command in [
-        Command::Pending(identity("Laptop", "CLIENT-1")),
+        Command::InvitationReplyPending(identity("Laptop", "CLIENT-1")),
         auth_required(),
         user_auth_required(),
     ] {
         sim.log.clear();
         sim.host
-            .on_message(client_addr(), &datagram(&command), sim.now);
+            .on_udp_packet(client_addr(), &udp_packet(&command), sim.now);
         sim.flush();
         let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
             panic!("expected one NAK for {command:?}")
         };
         assert_eq!(
             nak.reason,
-            MaybeReserved::Value(NakReason::CommandNotExpected)
+            MaybeReserved::Value(nak::Reason::CommandNotExpected)
         );
         assert_eq!(nak.refused, command.header());
-        assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+        assert_eq!(
+            sim.host.state(client_addr()),
+            session::State::EstablishedSession
+        );
     }
 }
 
@@ -2034,7 +2062,7 @@ fn a_host_naks_a_pending_or_a_challenge_as_not_expected() {
 fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
     let rosa = Username::new("Rosa").unwrap();
     let user_answer = |digest| {
-        Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+        Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
             digest,
             username: Username::new("Rosa").unwrap(),
         }))
@@ -2043,15 +2071,15 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         // A shared-secret challenge, answered as a user.
         (
             Admission::SharedSecret("5483".into()),
-            AuthMethods::SHARED_SECRET,
+            Capabilities::AUTHENTICATION,
             user_answer(Digest::new([0; 32])),
-            Command::InvitationWithAuth(Digest::new([0; 32])),
+            Command::InvitationWithAuthentication(Digest::new([0; 32])),
         ),
         // A users challenge, answered with a shared secret.
         (
             Admission::Users(vec![(rosa, "RPBqBno".into())].into()),
-            AuthMethods::USER,
-            Command::InvitationWithAuth(Digest::new([0; 32])),
+            Capabilities::USER_AUTHENTICATION,
+            Command::InvitationWithAuthentication(Digest::new([0; 32])),
             user_answer(Digest::new([0; 32])),
         ),
     ];
@@ -2063,40 +2091,36 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         );
         let peer = "10.0.0.9:7000".parse().unwrap();
         let start = sim.now;
-        let invite = datagram(&Command::Invitation(Invitation {
-            methods,
+        let invite = udp_packet(&Command::Invitation(Invitation {
+            capabilities: methods,
             identity: identity("Guess", "G-1"),
         }));
-        sim.host.on_message(peer, &invite, start);
+        sim.host.on_udp_packet(peer, &invite, start);
         let mut sent = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
             sent.push(t);
         }
         assert_eq!(sent.len(), 1, "the challenge");
-        assert_eq!(sim.host.state(peer), SessionState::AuthenticationRequired);
+        assert_eq!(sim.host.state(peer), session::State::AuthenticationRequired);
 
-        sim.host.on_message(peer, &datagram(&other), start);
+        sim.host.on_udp_packet(peer, &udp_packet(&other), start);
         let mut naks = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
-            naks.extend(
-                crate::Commands::new(&t.datagram)
-                    .unwrap()
-                    .map(Result::unwrap),
-            );
+            naks.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
         }
         let [Command::Nak(nak)] = &naks[..] else {
             panic!("expected one NAK, got {naks:?}")
         };
         assert_eq!(
             nak.reason,
-            MaybeReserved::Value(NakReason::CommandNotExpected)
+            MaybeReserved::Value(nak::Reason::CommandNotExpected)
         );
         assert_eq!(nak.refused, other.header());
-        assert_eq!(sim.host.state(peer), SessionState::AuthenticationRequired);
+        assert_eq!(sim.host.state(peer), session::State::AuthenticationRequired);
 
         // No failure was counted: the next wrong digest is the first, and is
         // answered after 100 ms rather than 200 ms.
-        sim.host.on_message(peer, &datagram(&same), start);
+        sim.host.on_udp_packet(peer, &udp_packet(&same), start);
         sim.host.on_timeout(start + ms(99));
         assert!(sim.host.next_transmit().is_none());
         sim.host.on_timeout(start + ms(100));
@@ -2111,39 +2135,42 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
 #[test]
 fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_expected() {
     let mut sim = established();
-    let accepted = Command::Accepted(identity("Laptop", "CLIENT-1"));
+    let accepted = Command::InvitationReplyAccepted(identity("Laptop", "CLIENT-1"));
     sim.host
-        .on_message(client_addr(), &datagram(&accepted), sim.now);
+        .on_udp_packet(client_addr(), &udp_packet(&accepted), sim.now);
     sim.flush();
     let [Command::Nak(nak)] = &sim.commands(Direction::HostToClient)[..] else {
         panic!("expected one NAK for the Accepted")
     };
     assert_eq!(
         nak.reason,
-        MaybeReserved::Value(NakReason::CommandNotExpected)
+        MaybeReserved::Value(nak::Reason::CommandNotExpected)
     );
     assert_eq!(nak.refused, accepted.header());
-    assert_eq!(sim.host.state(client_addr()), SessionState::Established);
+    assert_eq!(
+        sim.host.state(client_addr()),
+        session::State::EstablishedSession
+    );
 
     for command in [
-        Command::InvitationWithAuth(Digest::new([0; 32])),
-        Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+        Command::InvitationWithAuthentication(Digest::new([0; 32])),
+        Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
             digest: Digest::new([0; 32]),
             username: Username::new("Rosa").unwrap(),
         })),
     ] {
         sim.log.clear();
         sim.client
-            .on_message(host_addr(), &datagram(&command), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&command), sim.now);
         sim.flush();
         assert_eq!(
             naks_from_client(&sim),
             vec![(
-                MaybeReserved::Value(NakReason::CommandNotExpected),
+                MaybeReserved::Value(nak::Reason::CommandNotExpected),
                 command.header().word()
             )]
         );
-        assert_eq!(sim.client.state(), SessionState::Established);
+        assert_eq!(sim.client.state(), session::State::EstablishedSession);
     }
 }
 
@@ -2152,14 +2179,14 @@ fn a_host_naks_an_accepted_and_a_client_naks_an_authenticated_invitation_as_not_
 fn a_bye_reply_outside_an_established_session_is_ignored() {
     let mut sim = Sim::open();
     sim.client
-        .on_message(host_addr(), &datagram(&Command::ByeReply), sim.now);
+        .on_udp_packet(host_addr(), &udp_packet(&Command::ByeReply), sim.now);
     sim.host
-        .on_message(client_addr(), &datagram(&Command::ByeReply), sim.now);
+        .on_udp_packet(client_addr(), &udp_packet(&Command::ByeReply), sim.now);
     sim.flush();
     assert_eq!(sim.log, vec![]);
     assert!(sim.client_events.is_empty() && sim.host_events.is_empty());
-    assert_eq!(sim.client.state(), SessionState::Idle);
-    assert_eq!(sim.host.state(client_addr()), SessionState::Idle);
+    assert_eq!(sim.client.state(), session::State::Idle);
+    assert_eq!(sim.host.state(client_addr()), session::State::Idle);
 }
 
 /// Spec: m2-124/6.12#4, m2-124/7.2.3#12, m2-124/7.2.4#4
@@ -2183,13 +2210,13 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
         // has sent no Invitation.
         let mut sim = Sim::open();
         sim.host
-            .on_message(client_addr(), &datagram(&command), sim.now);
+            .on_udp_packet(client_addr(), &udp_packet(&command), sim.now);
         sim.client
-            .on_message(host_addr(), &datagram(&command), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&command), sim.now);
         sim.flush();
         // Each Bye reaches the other end, which answers it; the Byes are
         // what the commands themselves drew.
-        let bye = Command::Bye(Box::new(Bye::new(ByeReason::SessionNotEstablished)));
+        let bye = Command::Bye(Box::new(Bye::new(bye::Reason::SessionNotEstablished)));
         for dir in [Direction::HostToClient, Direction::ClientToHost] {
             let sent = sim.commands(dir);
             assert_eq!(sent.first(), Some(&bye), "{dir:?} {command:?}");
@@ -2206,28 +2233,32 @@ fn a_client_answers_a_challenge_whose_state_is_reserved() {
     let cases = [
         (
             Credentials::default().secret("1234"),
-            Command::AuthRequired(Box::new(AuthChallenge {
+            Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
                 state: MaybeReserved::from_raw(2),
                 nonce: fixed_nonce(),
                 identity: identity("Studio", "HOST-1"),
             })),
-            CommandCode::InvitationWithAuth,
+            CommandCode::InvitationWithAuthentication,
         ),
         (
             Credentials::default().user(Username::new("Rosa").unwrap(), "pw"),
-            Command::UserAuthRequired(Box::new(UserAuthChallenge {
+            Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
                 state: MaybeReserved::from_raw(3),
                 nonce: fixed_nonce(),
                 identity: identity("Studio", "HOST-1"),
             })),
-            CommandCode::InvitationWithUserAuth,
+            CommandCode::InvitationWithUserAuthentication,
         ),
     ];
     for (credentials, challenge, reply) in cases {
-        let mut sim = Sim::new(host_with(Admission::Confirm), credentials, session_config());
+        let mut sim = Sim::new(
+            host_with(Admission::Invitation),
+            credentials,
+            session_config(),
+        );
         sim.client.connect(sim.now);
         sim.client
-            .on_message(host_addr(), &datagram(&challenge), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&challenge), sim.now);
         sim.flush();
         let sent: Vec<_> = sim
             .commands(Direction::ClientToHost)
@@ -2250,18 +2281,18 @@ fn a_command_past_the_out_of_order_window_gives_the_gap_up_at_once() {
         let mut sim = Sim::new(host, Credentials::default(), no_fec());
         sim.connect();
         sim.host_events.clear();
-        let mut datagrams = Vec::new();
+        let mut udp_packets = Vec::new();
         for n in 60..65 {
             sim.client.send(sim.now, &[note_on(n)]).unwrap();
-            datagrams.push(sim.client.next_transmit().unwrap());
+            udp_packets.push(sim.client.next_transmit().unwrap());
         }
         sim.host
-            .on_message(client_addr(), &datagrams[4].datagram, sim.now);
+            .on_udp_packet(client_addr(), &udp_packets[4].udp_packet, sim.now);
         sim.flush();
         sim.host_events
     };
     assert!(
-        ahead(2).contains(&Event::DataLost {
+        ahead(2).contains(&Event::UmpDataLost {
             peer: client_addr(),
             first: SequenceNumber::new(0),
             count: Losses::lost(4)
@@ -2269,7 +2300,9 @@ fn a_command_past_the_out_of_order_window_gives_the_gap_up_at_once() {
         "four ahead is past a window of two"
     );
     assert!(
-        !ahead(4).iter().any(|e| matches!(e, Event::DataLost { .. })),
+        !ahead(4)
+            .iter()
+            .any(|e| matches!(e, Event::UmpDataLost { .. })),
         "four ahead is within a window of four"
     );
 }
@@ -2324,14 +2357,14 @@ fn a_ping_reply_to_a_ping_forgotten_past_the_outstanding_figure_is_not_expected(
     sim.log.clear();
     for id in [pings[0], pings[pings.len() - 1]] {
         sim.client
-            .on_message(host_addr(), &datagram(&Command::PingReply(id)), sim.now);
+            .on_udp_packet(host_addr(), &udp_packet(&Command::PingReply(id)), sim.now);
     }
     sim.flush();
     let naks = sim
         .commands(Direction::ClientToHost)
         .into_iter()
         .filter(
-            |c| matches!(c, Command::Nak(n) if n.reason == MaybeReserved::Value(NakReason::BadPingReply)),
+            |c| matches!(c, Command::Nak(n) if n.reason == MaybeReserved::Value(nak::Reason::BadPingReply)),
         )
         .count();
     assert_eq!(naks, 1, "only the forgotten Ping's reply is unexpected");

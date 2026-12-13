@@ -1,5 +1,5 @@
 #![doc = include_str!("../README.md")]
-//! The words follow M2-124: a *datagram* is a UDP packet (it starts with the signature, section 5),
+//! The words follow M2-124: a *UDP packet* is a UDP packet (it starts with the signature, section 5),
 //! a *command* is a Command Packet (a header word and its Command Payload of words), and a
 //! *packet* is one UMP.
 //!
@@ -7,7 +7,7 @@
 //!
 //! A Client and a Host set up a Session, then the Client sends one UMP. The program gives the
 //! endpoints the time as an [`Instant`](tutti_ump::Instant) measured from an origin it chooses,
-//! here the moment it starts, and carries datagrams between them in memory where a real program
+//! here the moment it starts, and carries UDP packets between them in memory where a real program
 //! would use a UDP socket.
 //!
 //! ```
@@ -16,12 +16,15 @@
 //! use std::time::Duration;
 //! use tutti_ump::{Instant, Ump};
 //! use tutti_ump::stream::{EndpointName, ProductInstanceId};
-//! use tutti_network_midi::{
-//!     AuthFailureDelay, AuthThrottle, Client, RepeatTimeout, Credentials, EndpointIdentity, Event, EventCapacity,
-//!     Fec, Host, HostConfig, IdleInterval, IdleIntervalLimit, PingTimeout, Nonce,
-//!     NonceError, PendingTimeout, PingInterval, RepeatInterval, RetransmitRequestDelay, RetransmitRequestLimit,
-//!     RetransmitBuffer, SessionConfig, SessionState,
+//! use tutti_network_midi::authentication::{
+//!     Admission, Credentials, CryptoNonce, CryptoNonceError,
 //! };
+//! use tutti_network_midi::config::{
+//!     AuthFailureDelay, AuthThrottle, EventCapacity, PendingTimeout, PingInterval, PingTimeout,
+//!     RepeatDelay, RepeatTimeout, RetransmitRequestDelay, IdleIntervalLimit,
+//! };
+//! use tutti_network_midi::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
+//! use tutti_network_midi::{Client, EndpointIdentity, Event, Host, HostConfig, SessionConfig, session};
 //!
 //! // M2-124 leaves most timings to the implementation: choose the ones `new` asks for, and
 //! // change any other by the method of its name.
@@ -37,16 +40,16 @@
 //!         NonZeroUsize::new(8).unwrap(),
 //!     )
 //!     .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
-//!     .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
-//!     .requests(Some(RetransmitRequestLimit::new(NonZeroU8::new(5).unwrap())))
+//!     .retransmit_buffer(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
+//!     .retransmit_request_limit(Some(RetransmitRequestLimit::new(NonZeroU8::new(5).unwrap())))
 //!     .idle_interval(IdleInterval::new(ms(10)).unwrap())
 //!     .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
-//!     .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
+//!     .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
 //! };
 //!
-//! // A real Host would draw random bytes from the operating system. This one always returns the same nonce.
-//! fn nonce() -> Result<Nonce, NonceError> {
-//!     Ok(Nonce::new(*b"0123456789abcdef").unwrap())
+//! // A real Host would draw random bytes from the operating system. This one always returns the same CryptoNonce.
+//! fn nonce() -> Result<CryptoNonce, CryptoNonceError> {
+//!     Ok(CryptoNonce::new(*b"0123456789abcdef").unwrap())
 //! }
 //!
 //! let identity = |name: &str, id: &str| {
@@ -62,12 +65,13 @@
 //! let mut host = Host::new(
 //!     HostConfig::new(
 //!         identity("Studio", "HOST-1"),
+//!         Admission::Open,
 //!         NonZeroUsize::new(16).unwrap(),
 //!         EventCapacity::new(NonZeroUsize::new(4096).unwrap()),
 //!         session_config(),
 //!         AuthThrottle::new(NonZeroU8::new(5).unwrap(), AuthFailureDelay::new(ms(100)).unwrap()),
 //!     ),
-//!     nonce as fn() -> Result<Nonce, NonceError>,
+//!     nonce as fn() -> Result<CryptoNonce, CryptoNonceError>,
 //! );
 //! let mut client = Client::new(
 //!     identity("Laptop", "CLIENT-1"),
@@ -80,27 +84,27 @@
 //! client.connect(now);
 //! // The invitation travels to the host, the acceptance back.
 //! while let Some(sent) = client.next_transmit() {
-//!     host.on_message(client_addr, &sent.datagram, now);
+//!     host.on_udp_packet(client_addr, &sent.udp_packet, now);
 //! }
 //! while let Some(sent) = host.next_transmit() {
-//!     client.on_message(host_addr, &sent.datagram, now);
+//!     client.on_udp_packet(host_addr, &sent.udp_packet, now);
 //! }
-//! assert_eq!(client.state(), SessionState::Established);
+//! assert_eq!(client.state(), session::State::EstablishedSession);
 //! assert!(matches!(client.next_event(), Some(Event::Established { .. })));
 //!
 //! // Send one UMP: a note on, channel 0, note 60.
 //! let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
 //! client.send(clock(), &[note_on]).unwrap();
 //!
-//! // The loop a program writes: carry datagrams, and call `on_timeout` once `deadline` has passed.
+//! // The loop a program writes: carry UDP packets, and call `on_timeout` once `deadline` has passed.
 //! let mut received = None;
 //! for _ in 0..100 {
 //!     let now = clock();
 //!     while let Some(sent) = client.next_transmit() {
-//!         host.on_message(client_addr, &sent.datagram, now);
+//!         host.on_udp_packet(client_addr, &sent.udp_packet, now);
 //!     }
 //!     while let Some(sent) = host.next_transmit() {
-//!         client.on_message(host_addr, &sent.datagram, now);
+//!         client.on_udp_packet(host_addr, &sent.udp_packet, now);
 //!     }
 //!     while let Some(event) = host.next_event() {
 //!         if let Event::Ump { packet, .. } = event {
@@ -110,7 +114,7 @@
 //!     if received.is_some() {
 //!         break;
 //!     }
-//!     // A real program waits here for a datagram or for `deadline`, whichever is first.
+//!     // A real program waits here for a UDP packet or for `deadline`, whichever is first.
 //!     if client.deadline().is_some_and(|deadline| deadline <= now) {
 //!         client.on_timeout(now);
 //!     }
@@ -129,62 +133,42 @@
 
 #![forbid(unsafe_code)]
 
-mod auth;
+pub mod authentication;
+pub mod bye;
+pub mod config;
+pub mod discovery;
+pub mod invitation;
+pub mod nak;
+pub mod session;
+pub mod udp_payload;
+pub mod ump_data;
+
 mod challenge;
 mod command;
-mod config;
-mod datagram;
-mod discovery;
 mod endpoint;
 mod event;
 mod header;
 mod identity;
 mod link;
-mod policy;
-mod reason;
-mod sequence;
-mod session;
+mod machine;
+mod session_config;
 #[cfg(test)]
 mod tests;
 mod text;
-mod ump_data;
 
 // The types the public signatures name, so a caller's versions always agree with this crate's.
 pub use tutti_ump;
 pub use tutti_units;
 
-pub use auth::{Nonce, NonceError, NonceSource};
-pub use command::AuthMethods;
-pub use config::{
-    AuthFailureDelay, AuthThrottle, Fec, IdleInterval, IdleIntervalLimit, PendingTimeout,
-    PingInterval, PingTimeout, RepeatInterval, RepeatTimeout, RetransmitBuffer,
-    RetransmitRequestDelay, RetransmitRequestLimit, SessionConfig,
-};
-pub use datagram::MAX_UDP_PACKET_SIZE;
-pub use discovery::{
-    DiscoveryError, HostnameError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID,
-    SERVICE_TTL, SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt,
-    txt_properties,
-};
-pub use endpoint::{Client, EventCapacity, Host, HostConfig};
-pub use event::{AuthFailure, EndedBy, Event, SendError, SessionState, Transmit};
-pub use header::CommandCode;
+pub use endpoint::{Client, Host, HostConfig};
+pub use event::{Event, Transmit};
 pub use identity::{EndpointIdentity, IdentityError};
-pub use policy::{Admission, Credentials};
-pub use reason::{ByeReason, NakReason};
-pub use sequence::SequenceNumber;
-pub use text::Username;
+pub use session_config::SessionConfig;
 
-// The wire layer: the commands, datagrams and texts the session machines speak.
-pub(crate) use auth::Digest;
+// The wire layer: the commands, UDP packets and texts the session machines speak.
 pub(crate) use command::{
     AuthChallenge, Bye, Command, Invitation, Nak, ParseError, PingId, RetransmitError,
     RetransmitRequest, UserAuthChallenge, UserAuthentication,
 };
-pub(crate) use datagram::Commands;
-#[cfg(test)]
-pub(crate) use datagram::{DatagramBuilder, Refused, SIGNATURE, SignatureError};
 pub(crate) use header::Header;
-pub(crate) use reason::{AuthenticationState, RetransmitErrorReason, UserAuthenticationState};
 pub(crate) use text::{AdvisoryText, ByeText, NakText};
-pub(crate) use ump_data::{UmpData, UmpDataError};

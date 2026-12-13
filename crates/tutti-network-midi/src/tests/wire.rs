@@ -1,12 +1,16 @@
 //! The wire format: byte layouts from the specification's tables and
 //! examples, the refusals, and sequence numbers.
 
+use crate::authentication::{CryptoNonce, Digest, SecretState, UserState, Username};
+use crate::invitation::Capabilities;
+use crate::udp_payload::{
+    CommandCode, Commands, SIGNATURE, SequenceNumber, SignatureError, UdpPayloadBuilder,
+};
+use crate::ump_data::{RetransmitErrorReason, UmpData, UmpDataError};
 use crate::{
-    AuthChallenge, AuthMethods, AuthenticationState, Bye, ByeReason, ByeText, Command, CommandCode,
-    Commands, DatagramBuilder, Digest, EndpointIdentity, Header, IdentityError, Invitation, Nak,
-    NakReason, NakText, Nonce, ParseError, PingId, RetransmitError, RetransmitErrorReason,
-    RetransmitRequest, SIGNATURE, SequenceNumber, SignatureError, UmpData, UmpDataError,
-    UserAuthChallenge, UserAuthentication, UserAuthenticationState, Username,
+    AuthChallenge, Bye, ByeText, Command, EndpointIdentity, Header, IdentityError, Invitation, Nak,
+    NakText, ParseError, PingId, RetransmitError, RetransmitRequest, UserAuthChallenge,
+    UserAuthentication, bye, nak,
 };
 use std::num::{NonZeroU16, NonZeroUsize};
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
@@ -27,15 +31,15 @@ fn reserved_code(raw: u8) -> Reserved {
     }
 }
 
-fn datagram(commands: &[Command]) -> Vec<u8> {
-    let mut b = DatagramBuilder::new();
+fn udp_packet(commands: &[Command]) -> Vec<u8> {
+    let mut b = UdpPayloadBuilder::new();
     for c in commands {
         b.push(c);
     }
     b.finish()
 }
 
-fn one(bytes: &[u8]) -> Result<Command, crate::Refused> {
+fn one(bytes: &[u8]) -> Result<Command, crate::udp_payload::Refused> {
     let mut all: Vec<u8> = SIG.to_vec();
     all.extend_from_slice(bytes);
     let mut it = Commands::new(&all).unwrap();
@@ -54,7 +58,7 @@ fn cmd_bytes(command: &Command) -> Vec<u8> {
 #[test]
 fn signature_is_midi_in_ascii() {
     assert_eq!(SIGNATURE, 0x4D49_4449);
-    assert_eq!(&datagram(&[])[..], b"MIDI");
+    assert_eq!(&udp_packet(&[])[..], b"MIDI");
 }
 
 /// Spec: m2-124/6.4#14, m2-124/6.4#17
@@ -62,7 +66,7 @@ fn signature_is_midi_in_ascii() {
 fn invitation_matches_the_specification_example_byte_for_byte() {
     // M2-124 A.1.1: capabilities 0, name "MyDev" (padded with zero), id "8shYe3h5".
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+        capabilities: Capabilities::empty(),
         identity: identity("MyDev", "8shYe3h5"),
     });
     let expected: Vec<u8> = [
@@ -72,7 +76,7 @@ fn invitation_matches_the_specification_example_byte_for_byte() {
         b"8shYe3h5",
     ]
     .concat();
-    assert_eq!(datagram(std::slice::from_ref(&inv)), expected);
+    assert_eq!(udp_packet(std::slice::from_ref(&inv)), expected);
     assert_eq!(one(&expected[4..]).unwrap(), inv);
 }
 
@@ -88,7 +92,7 @@ fn ump_data_matches_the_timing_clock_example() {
     let expected = [
         0x4D, 0x49, 0x44, 0x49, 0xFF, 0x01, 0x00, 0x10, 0x10, 0xF8, 0x00, 0x00,
     ];
-    assert_eq!(datagram(&[Command::UmpData(data)]), expected);
+    assert_eq!(udp_packet(&[Command::UmpData(data)]), expected);
 }
 
 /// Spec: m2-124/7.1#7
@@ -102,13 +106,13 @@ fn one_command_holds_two_umps_in_order() {
         0x4D, 0x49, 0x44, 0x49, 0xFF, 0x04, 0x00, 0x11, 0x45, 0x90, 0x40, 0x00, 0x12, 0x34, 0x00,
         0x00, 0x45, 0x80, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00,
     ];
-    assert_eq!(datagram(&[Command::UmpData(data.clone())]), expected);
+    assert_eq!(udp_packet(&[Command::UmpData(data.clone())]), expected);
     assert_eq!(data.packets(), [on, off]);
 }
 
 /// Spec: m2-124/7.1#10
 #[test]
-fn a_datagram_carries_several_ump_data_commands() {
+fn a_udp_packet_carries_several_ump_data_commands() {
     // M2-124 A.1.4: sequences 0x3456 and 0x3457, one UMP each.
     let on = Ump::masked([0x4590_4000, 0x1234_0000, 0, 0]);
     let off = Ump::masked([0x4580_4000, 0x0100_0000, 0, 0]);
@@ -118,7 +122,7 @@ fn a_datagram_carries_several_ump_data_commands() {
         0x4D, 0x49, 0x44, 0x49, 0xFF, 0x02, 0x34, 0x56, 0x45, 0x90, 0x40, 0x00, 0x12, 0x34, 0x00,
         0x00, 0xFF, 0x02, 0x34, 0x57, 0x45, 0x80, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00,
     ];
-    let bytes = datagram(&[a.clone(), b.clone()]);
+    let bytes = udp_packet(&[a.clone(), b.clone()]);
     assert_eq!(bytes, expected);
     let parsed: Vec<_> = Commands::new(&bytes).unwrap().map(Result::unwrap).collect();
     assert_eq!(parsed, vec![a, b]);
@@ -182,7 +186,7 @@ fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payloa
 #[test]
 fn nak_carries_the_refused_header_then_padded_text() {
     let nak = Command::Nak(Box::new(Nak {
-        reason: MaybeReserved::Value(NakReason::CommandNotSupported),
+        reason: MaybeReserved::Value(nak::Reason::CommandNotSupported),
         refused: Header::from_word(0xAB00_0000),
         text: NakText::new("hello").unwrap(),
     }));
@@ -194,7 +198,7 @@ fn nak_carries_the_refused_header_then_padded_text() {
     );
     assert_eq!(one(&cmd_bytes(&nak)).unwrap(), nak);
     let bare = Command::Nak(Box::new(Nak {
-        reason: MaybeReserved::Value(NakReason::CommandMalformed),
+        reason: MaybeReserved::Value(nak::Reason::CommandMalformed),
         refused: Header::from_word(0x2001_0000),
         text: NakText::default(),
     }));
@@ -208,10 +212,10 @@ fn nak_carries_the_refused_header_then_padded_text() {
 /// Spec: m2-124/5.3#4, m2-124/6.16#6
 #[test]
 fn bye_carries_the_reason_in_the_header_and_optional_text() {
-    let plain = Command::Bye(Box::new(Bye::new(ByeReason::Timeout)));
+    let plain = Command::Bye(Box::new(Bye::new(bye::Reason::Timeout)));
     assert_eq!(cmd_bytes(&plain), [0xF0, 0x00, 0x04, 0x00]);
     let worded = Command::Bye(Box::new(Bye {
-        reason: MaybeReserved::Value(ByeReason::UserTerminatedSession),
+        reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession),
         text: ByeText::new("bye").unwrap(),
     }));
     assert_eq!(
@@ -225,18 +229,18 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
 #[test]
 fn bye_reasons_round_trip_every_code_including_reserved() {
     for code in 0..=255u8 {
-        assert_eq!(MaybeReserved::<ByeReason>::from_raw(code).to_raw(), code);
+        assert_eq!(MaybeReserved::<bye::Reason>::from_raw(code).to_raw(), code);
     }
     assert_eq!(
-        MaybeReserved::<ByeReason>::from_raw(0x43),
-        MaybeReserved::Value(ByeReason::AuthenticationFailed)
+        MaybeReserved::<bye::Reason>::from_raw(0x43),
+        MaybeReserved::Value(bye::Reason::AuthenticationFailed)
     );
     assert_eq!(
-        MaybeReserved::<ByeReason>::from_raw(0x80),
-        MaybeReserved::Value(ByeReason::InvitationCanceled)
+        MaybeReserved::<bye::Reason>::from_raw(0x80),
+        MaybeReserved::Value(bye::Reason::InvitationCanceled)
     );
     assert!(matches!(
-        MaybeReserved::<ByeReason>::from_raw(0x20),
+        MaybeReserved::<bye::Reason>::from_raw(0x20),
         MaybeReserved::Reserved(r) if r.get() == 0x20
     ));
 }
@@ -245,16 +249,16 @@ fn bye_reasons_round_trip_every_code_including_reserved() {
 #[test]
 fn the_reason_and_state_values_are_those_of_the_tables() {
     let auth = [
-        (AuthenticationState::FirstAuthenticationRequest, 0),
-        (AuthenticationState::DigestNotCorrect, 1),
+        (SecretState::FirstAuthenticationRequest, 0),
+        (SecretState::DigestNotCorrect, 1),
     ];
     for (state, raw) in auth {
         assert_eq!(state.get(), raw);
     }
     let user = [
-        (UserAuthenticationState::FirstAuthenticationRequest, 0),
-        (UserAuthenticationState::DigestNotCorrect, 1),
-        (UserAuthenticationState::UsernameNotFound, 2),
+        (UserState::FirstAuthenticationRequest, 0),
+        (UserState::DigestNotCorrect, 1),
+        (UserState::UsernameNotFound, 2),
     ];
     for (state, raw) in user {
         assert_eq!(state.get(), raw);
@@ -270,33 +274,33 @@ fn the_reason_and_state_values_are_those_of_the_tables() {
         assert_eq!(reason.get(), raw);
     }
     let nak = [
-        (NakReason::Other, 0x00),
-        (NakReason::CommandNotSupported, 0x01),
-        (NakReason::CommandNotExpected, 0x02),
-        (NakReason::CommandMalformed, 0x03),
-        (NakReason::BadPingReply, 0x20),
+        (nak::Reason::Other, 0x00),
+        (nak::Reason::CommandNotSupported, 0x01),
+        (nak::Reason::CommandNotExpected, 0x02),
+        (nak::Reason::CommandMalformed, 0x03),
+        (nak::Reason::BadPingReply, 0x20),
     ];
     for (reason, raw) in nak {
         assert_eq!(reason.get(), raw);
     }
     let bye = [
-        (ByeReason::UnknownOrUndefined, 0x00),
-        (ByeReason::UserTerminatedSession, 0x01),
-        (ByeReason::PowerDown, 0x02),
-        (ByeReason::TooManyMissingUmpPackets, 0x03),
-        (ByeReason::Timeout, 0x04),
-        (ByeReason::SessionNotEstablished, 0x05),
-        (ByeReason::NoPendingSession, 0x06),
-        (ByeReason::ProtocolError, 0x07),
-        (ByeReason::TooManyOpenedSessions, 0x40),
-        (ByeReason::MissingPriorInvitation, 0x41),
-        (ByeReason::UserDidNotAccept, 0x42),
-        (ByeReason::AuthenticationFailed, 0x43),
-        (ByeReason::UsernameNotFound, 0x44),
-        (ByeReason::NoMatchingAuthenticationMethod, 0x45),
-        (ByeReason::InvitationCanceled, 0x80),
+        (bye::Reason::UnknownOrUndefined, 0x00),
+        (bye::Reason::UserTerminatedSession, 0x01),
+        (bye::Reason::PowerDown, 0x02),
+        (bye::Reason::TooManyMissingUmpPackets, 0x03),
+        (bye::Reason::Timeout, 0x04),
+        (bye::Reason::SessionNotEstablished, 0x05),
+        (bye::Reason::NoPendingSession, 0x06),
+        (bye::Reason::ProtocolError, 0x07),
+        (bye::Reason::TooManyOpenedSessions, 0x40),
+        (bye::Reason::MissingPriorInvitation, 0x41),
+        (bye::Reason::UserDidNotAccept, 0x42),
+        (bye::Reason::AuthenticationFailed, 0x43),
+        (bye::Reason::UsernameNotFound, 0x44),
+        (bye::Reason::NoMatchingAuthenticationMethod, 0x45),
+        (bye::Reason::InvitationCanceled, 0x80),
     ];
-    assert_eq!(bye.len(), ByeReason::ALL.len());
+    assert_eq!(bye.len(), bye::Reason::ALL.len());
     for (reason, raw) in bye {
         assert_eq!(reason.get(), raw);
     }
@@ -306,7 +310,7 @@ fn the_reason_and_state_values_are_those_of_the_tables() {
 #[test]
 fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
     let id = identity("Studio", "HOST-1");
-    let accepted = Command::Accepted(id);
+    let accepted = Command::InvitationReplyAccepted(id);
     // Name "Studio" is 2 words, id "HOST-1" 2 words.
     assert_eq!(
         cmd_bytes(&accepted),
@@ -315,16 +319,16 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
             b'T', b'-', b'1', 0, 0
         ]
     );
-    assert_eq!(cmd_bytes(&Command::Pending(id))[0], 0x11);
+    assert_eq!(cmd_bytes(&Command::InvitationReplyPending(id))[0], 0x11);
     assert_eq!(one(&cmd_bytes(&accepted)).unwrap(), accepted);
 }
 
 /// Spec: m2-124/6.7#1, m2-124/6.7#12, m2-124/6.7#14
 #[test]
 fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_name() {
-    let nonce = Nonce::new(*b"nUWrn*@#$hjfwnkL").unwrap();
-    let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthenticationState::DigestNotCorrect),
+    let nonce = CryptoNonce::new(*b"nUWrn*@#$hjfwnkL").unwrap();
+    let c = Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+        state: MaybeReserved::Value(SecretState::DigestNotCorrect),
         nonce,
         identity: identity("Studio", "HOST-1"),
     }));
@@ -340,13 +344,13 @@ fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_n
 #[test]
 fn user_authentication_required_has_three_states() {
     for (state, byte) in [
-        (UserAuthenticationState::FirstAuthenticationRequest, 0),
-        (UserAuthenticationState::DigestNotCorrect, 1),
-        (UserAuthenticationState::UsernameNotFound, 2),
+        (UserState::FirstAuthenticationRequest, 0),
+        (UserState::DigestNotCorrect, 1),
+        (UserState::UsernameNotFound, 2),
     ] {
-        let c = Command::UserAuthRequired(Box::new(UserAuthChallenge {
+        let c = Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
             state: MaybeReserved::Value(state),
-            nonce: Nonce::new(*b"XI|~=NNRVaD;XCPL").unwrap(),
+            nonce: CryptoNonce::new(*b"XI|~=NNRVaD;XCPL").unwrap(),
             identity: identity("A", "B"),
         }));
         let bytes = cmd_bytes(&c);
@@ -360,7 +364,7 @@ fn user_authentication_required_has_three_states() {
 #[test]
 fn invitation_with_authentication_is_the_digest_alone_in_eight_words() {
     let digest = Digest::new([7; 32]);
-    let bytes = cmd_bytes(&Command::InvitationWithAuth(digest));
+    let bytes = cmd_bytes(&Command::InvitationWithAuthentication(digest));
     assert_eq!(&bytes[..4], [0x02, 0x08, 0x00, 0x00]);
     assert_eq!(&bytes[4..], [7; 32]);
 }
@@ -368,7 +372,7 @@ fn invitation_with_authentication_is_the_digest_alone_in_eight_words() {
 /// Spec: m2-124/6.10#1, m2-124/6.10#10, m2-124/5.3#2
 #[test]
 fn invitation_with_user_authentication_appends_the_padded_username() {
-    let auth = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+    let auth = Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
         digest: Digest::new([1; 32]),
         username: Username::new("Rosa").unwrap(),
     }));
@@ -382,7 +386,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
 #[test]
 fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     let both = Command::Invitation(Invitation {
-        methods: AuthMethods::SHARED_SECRET | AuthMethods::USER,
+        capabilities: Capabilities::AUTHENTICATION | Capabilities::USER_AUTHENTICATION,
         identity: identity("MyDev", "8shYe3h5"),
     });
     assert_eq!(cmd_bytes(&both)[3], 0b11);
@@ -391,7 +395,7 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     let Command::Invitation(inv) = one(&bytes).unwrap() else {
         panic!()
     };
-    assert_eq!(inv.methods.bits(), 0b11);
+    assert_eq!(inv.capabilities.bits(), 0b11);
 }
 
 /// Spec: m2-124/4.4#6, m2-124/4.4#11, m2-124/6.4#14
@@ -400,7 +404,7 @@ fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
     let name = "n".repeat(98);
     let id = "i".repeat(42);
     let inv = Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+        capabilities: Capabilities::empty(),
         identity: identity(&name, &id),
     });
     let bytes = cmd_bytes(&inv);
@@ -411,30 +415,30 @@ fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
 #[test]
 fn every_command_round_trips() {
     let id = identity("Studio", "HOST-1");
-    let nonce = Nonce::new(*b"0123456789abcdef").unwrap();
+    let nonce = CryptoNonce::new(*b"0123456789abcdef").unwrap();
     let packets = [
         Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]),
         Ump::masked([0x10F8_0000, 0, 0, 0]),
     ];
     let commands = vec![
         Command::Invitation(Invitation {
-            methods: AuthMethods::USER,
+            capabilities: Capabilities::USER_AUTHENTICATION,
             identity: id,
         }),
-        Command::InvitationWithAuth(Digest::new([9; 32])),
-        Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+        Command::InvitationWithAuthentication(Digest::new([9; 32])),
+        Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
             digest: Digest::new([3; 32]),
             username: Username::new("Ünïcode").unwrap(),
         })),
-        Command::Accepted(id),
-        Command::Pending(id),
-        Command::AuthRequired(Box::new(AuthChallenge {
-            state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
+        Command::InvitationReplyAccepted(id),
+        Command::InvitationReplyPending(id),
+        Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+            state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
             nonce,
             identity: id,
         })),
-        Command::UserAuthRequired(Box::new(UserAuthChallenge {
-            state: MaybeReserved::Value(UserAuthenticationState::UsernameNotFound),
+        Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
+            state: MaybeReserved::Value(UserState::UsernameNotFound),
             nonce,
             identity: id,
         })),
@@ -463,7 +467,7 @@ fn every_command_round_trips() {
         Command::UmpData(UmpData::new(SequenceNumber::new(5), packets.iter().copied()).unwrap()),
         Command::UmpData(UmpData::idle(SequenceNumber::new(6))),
     ];
-    let bytes = datagram(&commands);
+    let bytes = udp_packet(&commands);
     let parsed: Vec<_> = Commands::new(&bytes).unwrap().map(Result::unwrap).collect();
     assert_eq!(parsed, commands);
     for c in &commands {
@@ -479,7 +483,7 @@ fn every_command_round_trips() {
 
 /// Spec: m2-124/5.2#2, m2-124/5.2#3
 #[test]
-fn a_datagram_without_the_signature_is_ignored_whole() {
+fn a_udp_packet_without_the_signature_is_ignored_whole() {
     assert_eq!(
         Commands::new(b"MIDX\xFF\x00\x00\x00").unwrap_err(),
         SignatureError::Mismatch { found: 0x4D49_4458 }
@@ -489,7 +493,7 @@ fn a_datagram_without_the_signature_is_ignored_whole() {
 }
 
 #[test]
-fn a_command_longer_than_the_datagram_ends_the_datagram() {
+fn a_command_longer_than_the_udp_packet_ends_the_udp_packet() {
     // Header claims a 2-word payload; one word is present.
     let mut all = SIG.to_vec();
     all.extend_from_slice(&[0x20, 0x02, 0, 0, 0, 0, 0, 1]);
@@ -500,7 +504,7 @@ fn a_command_longer_than_the_datagram_ends_the_datagram() {
 
 #[test]
 fn trailing_bytes_short_of_a_header_are_truncated() {
-    let mut all = datagram(&[Command::ByeReply]);
+    let mut all = udp_packet(&[Command::ByeReply]);
     all.extend_from_slice(&[0xF1, 0]);
     let results: Vec<_> = Commands::new(&all).unwrap().collect();
     assert_eq!(results.len(), 2);
@@ -565,7 +569,10 @@ fn an_invitation_with_no_product_instance_id_is_refused() {
 #[test]
 fn an_invitation_with_an_all_zero_name_is_refused_as_empty() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, 0, 0, 0, 0, b'i', 0, 0, 0]).unwrap_err();
-    assert_eq!(e.error, ParseError::Identity(IdentityError::EmptyName));
+    assert_eq!(
+        e.error,
+        ParseError::Identity(IdentityError::EmptyEndpointName)
+    );
 }
 
 /// An Invitation's Product Instance Id is never empty, and no Client builds one
@@ -576,21 +583,21 @@ fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
     let e = one(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0, 0, 0, 0]).unwrap_err();
     assert_eq!(
         e.error,
-        ParseError::Identity(IdentityError::EmptyInstanceId)
+        ParseError::Identity(IdentityError::EmptyProductInstanceId)
     );
     assert_eq!(
         EndpointIdentity::new(
             EndpointName::new("Laptop").unwrap(),
             ProductInstanceId::new("").unwrap()
         ),
-        Err(IdentityError::EmptyInstanceId)
+        Err(IdentityError::EmptyProductInstanceId)
     );
     assert_eq!(
         EndpointIdentity::new(
             EndpointName::new("").unwrap(),
             ProductInstanceId::new("CLIENT-1").unwrap()
         ),
-        Err(IdentityError::EmptyName)
+        Err(IdentityError::EmptyEndpointName)
     );
 }
 
@@ -620,7 +627,7 @@ fn an_invitation_name_over_98_bytes_in_its_25_words_is_refused_as_a_name() {
 /// Spec: m2-124/6.10#11
 #[test]
 fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
-    let auth = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+    let auth = Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
         username: Username::new("Rosa").unwrap(),
         digest: Digest::new([7; 32]),
     }));
@@ -660,30 +667,30 @@ fn an_invitation_name_over_twenty_five_words_is_refused() {
 /// Spec: m2-124/6.7#13, m2-124/6.8#12
 #[test]
 fn a_reserved_authentication_state_is_kept_as_read() {
-    let nonce = Nonce::new(*b"0123456789abcdef").unwrap();
-    let auth = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
+    let nonce = CryptoNonce::new(*b"0123456789abcdef").unwrap();
+    let auth = Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+        state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
         nonce,
         identity: identity("A", "B"),
     }));
     let mut bytes = cmd_bytes(&auth);
     bytes[3] = 2;
     let read = one(&bytes).unwrap();
-    let Command::AuthRequired(challenge) = &read else {
+    let Command::InvitationReplyAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
     assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 2));
     assert_eq!(cmd_bytes(&read), bytes);
 
-    let user = Command::UserAuthRequired(Box::new(UserAuthChallenge {
-        state: MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest),
+    let user = Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
+        state: MaybeReserved::Value(UserState::FirstAuthenticationRequest),
         nonce,
         identity: identity("A", "B"),
     }));
     let mut bytes = cmd_bytes(&user);
     bytes[3] = 3;
     let read = one(&bytes).unwrap();
-    let Command::UserAuthRequired(challenge) = &read else {
+    let Command::InvitationReplyUserAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
     assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 3));
@@ -694,9 +701,9 @@ fn a_reserved_authentication_state_is_kept_as_read() {
 /// Spec: m2-124/6.7#14
 #[test]
 fn a_non_ascii_nonce_is_refused() {
-    let c = Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
-        nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
+    let c = Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+        state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
+        nonce: CryptoNonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     }));
     let mut bytes = cmd_bytes(&c);
@@ -708,19 +715,24 @@ fn a_non_ascii_nonce_is_refused() {
 /// Spec: m2-124/6.7#14
 #[test]
 fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
-    let mut bytes = cmd_bytes(&Command::AuthRequired(Box::new(AuthChallenge {
-        state: MaybeReserved::Value(AuthenticationState::FirstAuthenticationRequest),
-        nonce: Nonce::new(*b"0123456789abcdef").unwrap(),
-        identity: identity("A", "B"),
-    })));
+    let mut bytes = cmd_bytes(&Command::InvitationReplyAuthenticationRequired(Box::new(
+        AuthChallenge {
+            state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
+            nonce: CryptoNonce::new(*b"0123456789abcdef").unwrap(),
+            identity: identity("A", "B"),
+        },
+    )));
     bytes[4] = 0x01;
-    let Ok(Command::AuthRequired(challenge)) = one(&bytes) else {
+    let Ok(Command::InvitationReplyAuthenticationRequired(challenge)) = one(&bytes) else {
         panic!("a nonce holding 0x01 is read")
     };
     assert_eq!(challenge.nonce.get()[0], 0x01);
     let mut raw = *b"0123456789abcdef";
     raw[0] = 0x01;
-    assert!(Nonce::new(raw).is_none(), "this crate issues only 32..=126");
+    assert!(
+        CryptoNonce::new(raw).is_none(),
+        "this crate issues only 32..=126"
+    );
 }
 
 #[test]
@@ -809,7 +821,7 @@ fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
     };
     assert_eq!(
         bye.reason,
-        MaybeReserved::Value(ByeReason::UserTerminatedSession)
+        MaybeReserved::Value(bye::Reason::UserTerminatedSession)
     );
     assert_eq!(
         (bye.text.as_str(), bye.text.cut()),
@@ -848,7 +860,7 @@ fn distance_reads_a_number_just_past_the_wrap_as_ahead() {
 }
 
 mod props {
-    use crate::SequenceNumber;
+    use crate::udp_payload::SequenceNumber;
     use proptest::prelude::*;
 
     proptest! {
@@ -861,7 +873,7 @@ mod props {
     }
 }
 
-/// A `Command` is built, queued and copied per datagram on the UMP data path,
+/// A `Command` is built, queued and copied per UDP packet on the UMP data path,
 /// so it stays at or below 160 bytes, its size before the texts were inline
 /// (the largest variant then was a User Authentication Required at 159 bytes
 /// plus the tag). A variant that holds a text, a user name or a challenge is boxed to stay
@@ -914,12 +926,12 @@ fn the_command_codes_are_the_values_of_table_8() {
     let table: [(CommandCode, u8); 17] = [
         (CommandCode::UmpData, 0xFF),
         (CommandCode::Invitation, 0x01),
-        (CommandCode::InvitationWithAuth, 0x02),
-        (CommandCode::InvitationWithUserAuth, 0x03),
-        (CommandCode::Accepted, 0x10),
-        (CommandCode::Pending, 0x11),
-        (CommandCode::AuthRequired, 0x12),
-        (CommandCode::UserAuthRequired, 0x13),
+        (CommandCode::InvitationWithAuthentication, 0x02),
+        (CommandCode::InvitationWithUserAuthentication, 0x03),
+        (CommandCode::InvitationReplyAccepted, 0x10),
+        (CommandCode::InvitationReplyPending, 0x11),
+        (CommandCode::InvitationReplyAuthenticationRequired, 0x12),
+        (CommandCode::InvitationReplyUserAuthenticationRequired, 0x13),
         (CommandCode::Ping, 0x20),
         (CommandCode::PingReply, 0x21),
         (CommandCode::RetransmitRequest, 0x80),
@@ -953,7 +965,7 @@ fn a_header_is_the_code_the_payload_length_and_the_16_bit_data() {
 #[test]
 fn the_invitation_example_is_these_words() {
     let invitation = Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+        capabilities: Capabilities::empty(),
         identity: identity("MyDev", "8shYe3h5"),
     });
     assert_eq!(
@@ -996,15 +1008,15 @@ fn the_ump_data_examples_are_these_words() {
 #[test]
 fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
     let nak = Command::Nak(Box::new(Nak {
-        reason: MaybeReserved::Value(NakReason::Other),
+        reason: MaybeReserved::Value(nak::Reason::Other),
         refused: Header::from_word(0),
         text: NakText::new(&"n".repeat(1016)).unwrap(),
     }));
     let bye = Command::Bye(Box::new(Bye {
-        reason: MaybeReserved::Value(ByeReason::UnknownOrUndefined),
+        reason: MaybeReserved::Value(bye::Reason::UnknownOrUndefined),
         text: ByeText::new(&"b".repeat(1020)).unwrap(),
     }));
-    let user = Command::InvitationWithUserAuth(Box::new(UserAuthentication {
+    let user = Command::InvitationWithUserAuthentication(Box::new(UserAuthentication {
         digest: Digest::new([7; 32]),
         username: Username::new(&"u".repeat(988)).unwrap(),
     }));
@@ -1021,7 +1033,7 @@ fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
 
 #[test]
 fn a_command_cut_inside_its_header_keeps_the_bytes_it_has_as_the_high_ones() {
-    let mut all = datagram(&[]);
+    let mut all = udp_packet(&[]);
     all.extend_from_slice(&[0xF1, 0x00]);
     let refused = Commands::new(&all).unwrap().next().unwrap().unwrap_err();
     assert_eq!(refused.header, Header::from_word(0xF100_0000));

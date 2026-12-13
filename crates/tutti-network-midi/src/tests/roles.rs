@@ -5,15 +5,15 @@ use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use tutti_ump::Instant;
 
-use crate::{
-    Admission, AuthMethods, Bye, ByeReason, Client, Command, Commands, Credentials,
-    DatagramBuilder, Digest, Event, Host, Invitation, PingId, SessionState, Username,
-    identity_from_txt, txt_properties,
-};
-
+use crate::authentication::{Admission, Credentials, Digest, Username};
+use crate::discovery::{identity_from_txt, txt_properties};
+use crate::invitation::Capabilities;
 use crate::tests::sim::{
-    host_addr, host_config, host_of, identity, max_queued_events, session_config,
+    host_addr, host_config, host_config_admitting, host_of, identity, max_queued_events,
+    session_config,
 };
+use crate::udp_payload::{Commands, UdpPayloadBuilder};
+use crate::{Bye, Client, Command, Event, Host, Invitation, PingId, bye, session};
 
 /// A Client and the address it sends from.
 struct Peer {
@@ -35,20 +35,20 @@ fn peer(port: u16, name: &str, id: &str, now: Instant) -> Peer {
     }
 }
 
-/// Moves datagrams between the Host and its Clients until none is queued.
+/// Moves UDP packets between the Host and its Clients until none is queued.
 fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
     loop {
         let mut moved = false;
         for p in peers.iter_mut() {
             while let Some(t) = p.client.next_transmit() {
                 moved = true;
-                host.on_message(p.addr, &t.datagram, now);
+                host.on_udp_packet(p.addr, &t.udp_packet, now);
             }
         }
         while let Some(t) = host.next_transmit() {
             moved = true;
             if let Some(p) = peers.iter_mut().find(|p| p.addr == t.to) {
-                p.client.on_message(host_addr(), &t.datagram, now);
+                p.client.on_udp_packet(host_addr(), &t.udp_packet, now);
             }
         }
         if !moved {
@@ -63,8 +63,8 @@ fn host_taking(sessions: usize) -> Host {
     host_of(config)
 }
 
-fn datagram(command: &Command) -> Vec<u8> {
-    let mut b = DatagramBuilder::new();
+fn udp_packet(command: &Command) -> Vec<u8> {
+    let mut b = UdpPayloadBuilder::new();
     b.push(command);
     b.finish()
 }
@@ -91,7 +91,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     assert!(
         peers
             .iter()
-            .all(|p| p.client.state() == SessionState::Established)
+            .all(|p| p.client.state() == session::State::EstablishedSession)
     );
     assert_eq!(host.session_count(), 3);
     // Data to one Client reaches that Client alone.
@@ -113,8 +113,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
 #[test]
 fn a_host_lists_the_peers_of_its_pending_and_established_sessions_and_drops_a_closed_one() {
     let now = Instant::from_micros(0);
-    let mut config = host_config(identity("Studio", "HOST-1"));
-    config = config.admission(Admission::Confirm);
+    let config = host_config_admitting(identity("Studio", "HOST-1"), Admission::Invitation);
     let mut host = host_of(config);
     let mut peers = vec![peer(50_000, "A", "A-1", now), peer(50_001, "B", "B-1", now)];
     for p in &mut peers {
@@ -131,11 +130,11 @@ fn a_host_lists_the_peers_of_its_pending_and_established_sessions_and_drops_a_cl
 
     host.accept(now, peers[0].addr);
     pump(&mut host, &mut peers, now);
-    assert_eq!(peers[0].client.state(), SessionState::Established);
-    assert_eq!(peers[1].client.state(), SessionState::PendingInvitation);
+    assert_eq!(peers[0].client.state(), session::State::EstablishedSession);
+    assert_eq!(peers[1].client.state(), session::State::PendingInvitation);
     assert_eq!(host.sessions().count(), 2, "one established, one pending");
 
-    host.close(now, peers[0].addr, ByeReason::PowerDown);
+    host.close(now, peers[0].addr, bye::Reason::PowerDown);
     pump(&mut host, &mut peers, now);
     assert_eq!(host.sessions().collect::<Vec<_>>(), [peers[1].addr]);
 }
@@ -158,19 +157,21 @@ fn a_host_with_a_session_limit_refuses_the_client_past_it_until_a_session_ends()
     assert_eq!(
         states,
         [
-            SessionState::Established,
-            SessionState::Established,
-            SessionState::Idle
+            session::State::EstablishedSession,
+            session::State::EstablishedSession,
+            session::State::Idle
         ]
     );
     assert_eq!(host.session_count(), 2);
     // The limit is on concurrent Sessions: one that ends makes room.
-    peers[0].client.close(now, ByeReason::UserTerminatedSession);
+    peers[0]
+        .client
+        .close(now, bye::Reason::UserTerminatedSession);
     pump(&mut host, &mut peers, now);
     assert_eq!(host.session_count(), 1);
     peers[2].client.connect(now);
     pump(&mut host, &mut peers, now);
-    assert_eq!(peers[2].client.state(), SessionState::Established);
+    assert_eq!(peers[2].client.state(), session::State::EstablishedSession);
     assert_eq!(host.session_count(), 2);
 }
 
@@ -186,32 +187,32 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
 
     // A Client that is not in a Session pings the full Host.
     let stranger: SocketAddr = "10.0.0.77:6000".parse().unwrap();
-    host.on_message(stranger, &datagram(&Command::Ping(PingId::new(7))), now);
+    host.on_udp_packet(stranger, &udp_packet(&Command::Ping(PingId::new(7))), now);
     let reply = host.next_transmit().expect("the Ping is answered");
     assert_eq!(reply.to, stranger);
     assert_eq!(
-        commands(&reply.datagram),
+        commands(&reply.udp_packet),
         [Command::PingReply(PingId::new(7))]
     );
     assert_eq!(host.session_count(), 1, "the Ping opens no Session");
 
     // The same Client's Invitation is refused: the Ping got no Session.
     let invitation = Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+        capabilities: Capabilities::empty(),
         identity: identity("Late", "LATE-1"),
     });
-    host.on_message(stranger, &datagram(&invitation), now);
+    host.on_udp_packet(stranger, &udp_packet(&invitation), now);
     let refusal = host.next_transmit().unwrap();
     assert_eq!(
-        commands(&refusal.datagram),
+        commands(&refusal.udp_packet),
         [Command::Bye(Box::new(Bye::new(
-            ByeReason::TooManyOpenedSessions
+            bye::Reason::TooManyOpenedSessions
         )))]
     );
-    host.on_message(stranger, &datagram(&Command::Ping(PingId::new(8))), now);
+    host.on_udp_packet(stranger, &udp_packet(&Command::Ping(PingId::new(8))), now);
     let again = host.next_transmit().unwrap();
     assert_eq!(
-        commands(&again.datagram),
+        commands(&again.udp_packet),
         [Command::PingReply(PingId::new(8))]
     );
 }
@@ -242,7 +243,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
         now,
     );
     client.connect(now);
-    let invitation = commands(&client.next_transmit().unwrap().datagram);
+    let invitation = commands(&client.next_transmit().unwrap().udp_packet);
     let [Command::Invitation(inv)] = invitation.as_slice() else {
         panic!("{invitation:?}")
     };
@@ -250,26 +251,25 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
 
     let admissions = [
         Admission::Open,
-        Admission::Confirm,
+        Admission::Invitation,
         Admission::SharedSecret("pw".into()),
         Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".to_owned())].into()),
     ];
     let asker: SocketAddr = "10.0.0.5:5000".parse().unwrap();
     for admission in admissions {
-        let mut config = host_config(device);
-        config = config.admission(admission);
+        let config = host_config_admitting(device, admission);
         let mut host = host_of(config);
-        let secret_methods = AuthMethods::SHARED_SECRET | AuthMethods::USER;
+        let secret_methods = Capabilities::AUTHENTICATION | Capabilities::USER_AUTHENTICATION;
         let invite = Command::Invitation(Invitation {
-            methods: secret_methods,
+            capabilities: secret_methods,
             identity: identity("Other", "OTHER-1"),
         });
-        host.on_message(asker, &datagram(&invite), now);
-        let reply = commands(&host.next_transmit().unwrap().datagram);
+        host.on_udp_packet(asker, &udp_packet(&invite), now);
+        let reply = commands(&host.next_transmit().unwrap().udp_packet);
         let who = match reply.as_slice() {
-            [Command::Accepted(i) | Command::Pending(i)] => *i,
-            [Command::AuthRequired(c)] => c.identity,
-            [Command::UserAuthRequired(c)] => c.identity,
+            [Command::InvitationReplyAccepted(i) | Command::InvitationReplyPending(i)] => *i,
+            [Command::InvitationReplyAuthenticationRequired(c)] => c.identity,
+            [Command::InvitationReplyUserAuthenticationRequired(c)] => c.identity,
             other => panic!("{other:?}"),
         };
         seen.push(("Reply", who));
@@ -288,32 +288,40 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
 fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     let now = Instant::from_micros(0);
     let device = identity("Workbench", "DEV-1");
-    let invite = datagram(&Command::Invitation(Invitation {
-        methods: AuthMethods::empty(),
+    let invite = udp_packet(&Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
     let reply = |host: &mut Host, bytes: &[u8]| {
-        host.on_message(PEER, bytes, now);
+        host.on_udp_packet(PEER, bytes, now);
         let mut last = Vec::new();
         while let Some(t) = host.next_transmit() {
-            last = commands(&t.datagram);
+            last = commands(&t.udp_packet);
         }
         last
     };
 
     let mut open = host_of(host_config(device));
-    open.on_message(PEER, &invite, now);
+    open.on_udp_packet(PEER, &invite, now);
     while open.next_transmit().is_some() {}
-    assert_eq!(reply(&mut open, &invite), [Command::Accepted(device)]);
-    let auth = datagram(&Command::InvitationWithAuth(Digest::new([0; 32])));
-    assert_eq!(reply(&mut open, &auth), [Command::Accepted(device)]);
+    assert_eq!(
+        reply(&mut open, &invite),
+        [Command::InvitationReplyAccepted(device)]
+    );
+    let auth = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
+    assert_eq!(
+        reply(&mut open, &auth),
+        [Command::InvitationReplyAccepted(device)]
+    );
 
-    let mut config = host_config(device);
-    config = config.admission(Admission::Confirm);
+    let config = host_config_admitting(device, Admission::Invitation);
     let mut confirming = host_of(config);
-    confirming.on_message(PEER, &invite, now);
+    confirming.on_udp_packet(PEER, &invite, now);
     while confirming.next_transmit().is_some() {}
-    assert_eq!(reply(&mut confirming, &invite), [Command::Pending(device)]);
+    assert_eq!(
+        reply(&mut confirming, &invite),
+        [Command::InvitationReplyPending(device)]
+    );
 }
 
 const PEER: SocketAddr = SocketAddr::new(

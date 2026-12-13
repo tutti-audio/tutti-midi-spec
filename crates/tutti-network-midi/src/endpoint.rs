@@ -1,5 +1,5 @@
-//! [`Client`] and [`Host`]: the two roles over any number of datagrams. Each
-//! takes a datagram or the clock and gives a datagram, an event or the next
+//! [`Client`] and [`Host`]: the two roles over any number of UDP packets. Each
+//! takes a UDP packet or the clock and gives a UDP packet, an event or the next
 //! time it wants the clock; neither blocks, reads a clock or touches the
 //! network.
 
@@ -12,21 +12,21 @@ use tutti_ump::Instant;
 use tutti_ump::Ump;
 use tutti_units::Losses;
 
-use crate::datagram::pack;
-use crate::session::{Capacity, ClientRole, HostRole, Role, Session};
-use crate::{
-    Admission, AuthThrottle, ByeReason, Commands, Credentials, EndpointIdentity, Event,
-    NonceSource, SendError, SessionConfig, SessionState, Transmit,
-};
+use crate::authentication::{Admission, Credentials, CryptoNonceSource};
+use crate::config::{AuthThrottle, EventCapacity};
+use crate::machine::{Capacity, ClientRole, HostRole, Role, Session};
+use crate::session::SendError;
+use crate::udp_payload::{Commands, pack};
+use crate::{EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 
 /// The events an endpoint holds for the application, at most as many as its
 /// cap: an application that never polls costs the endpoint a bounded amount of
 /// memory. Every event lost is counted
-/// ([`dropped`](Host::dropped)).
+/// ([`losses`](Host::losses)).
 ///
-/// A data event (`Ump`, `DataLost`, `Reset`, `Nak`) that finds the queue full
-/// is dropped. The events of a session's life (`Established`, `Confirm`,
-/// `Closed`, `AuthenticationFailed` and `NonceError`) take priority:
+/// A data event (`Ump`, `UmpDataLost`, `SessionReset`, `Nak`) that finds the queue full
+/// is dropped. The events of a session's life (`Established`, `Invitation`,
+/// `Closed`, `AuthenticationFailed` and `CryptoNonceError`) take priority:
 /// one that finds the queue full evicts the oldest data event, and when no
 /// data event is queued, the oldest session-life event. Session-life events
 /// are lost only when the queue holds nothing else.
@@ -81,7 +81,7 @@ impl Outbox {
         }
     }
 
-    /// Moves a session's output here: its commands packed into datagrams for
+    /// Moves a session's output here: its commands packed into UDP packets for
     /// `peer`, its events in order.
     fn drain(&mut self, peer: SocketAddr, session: &mut Session<impl Role>) {
         let output = session.take_output();
@@ -89,7 +89,10 @@ impl Outbox {
         self.transmits.extend(
             pack(&output.commands)
                 .into_iter()
-                .map(|datagram| Transmit { to: peer, datagram }),
+                .map(|udp_packet| Transmit {
+                    to: peer,
+                    udp_packet,
+                }),
         );
         for event in output.events {
             self.losses += self.events.push(event);
@@ -102,37 +105,38 @@ const fn is_lifecycle(event: &Event) -> bool {
     matches!(
         event,
         Event::Established { .. }
-            | Event::Confirm { .. }
+            | Event::Invitation { .. }
             | Event::Closed { .. }
             | Event::AuthenticationFailed { .. }
-            | Event::NonceError { .. }
+            | Event::CryptoNonceError { .. }
     )
 }
 
-/// Feeds the commands of a datagram to a session. A datagram that does not
+/// Feeds the commands of a UDP packet to a session. A UDP packet that does not
 /// carry the signature is ignored whole.
-fn feed<R: Role>(session: &mut Session<R>, now: Instant, datagram: &[u8]) {
-    let Ok(mut commands) = Commands::new(datagram) else {
+fn feed<R: Role>(session: &mut Session<R>, now: Instant, udp_packet: &[u8]) {
+    let Ok(mut commands) = Commands::new(udp_packet) else {
         return;
     };
     while let Some(received) = commands.next_received() {
         match received {
-            Ok((header, command)) => session.on_message(header, command, now),
+            Ok((header, command)) => session.on_command(header, command, now),
             Err(refused) => session.refuse_command(now, refused.header, refused.error),
         }
     }
 }
 
-/// One end of a Session: invites a [`Host`], then sends and receives UMPs with it.
+/// One end of a Session: invites a [`Host`] (M2-124 section 2.2, "UDP Client", and section 6.4,
+/// "Invitation"), then sends and receives UMPs with it.
 ///
 /// A `Client` does no input or output and does not read the clock. Run it in a loop:
 ///
 /// 1. Call [`connect`](Self::connect) once to start the Invitation.
-/// 2. Send every datagram that [`next_transmit`](Self::next_transmit) returns to the Host's
+/// 2. Send every UDP packet that [`next_transmit`](Self::next_transmit) returns to the Host's
 ///    address, until it returns `None`.
 /// 3. Handle every [`Event`] that [`next_event`](Self::next_event) returns, until it returns `None`.
-/// 4. Wait until a datagram arrives from the Host or until [`deadline`](Self::deadline),
-///    whichever comes first. Pass a datagram to [`on_message`](Self::on_message), or call
+/// 4. Wait until a UDP packet arrives from the Host or until [`deadline`](Self::deadline),
+///    whichever comes first. Pass a UDP packet to [`on_udp_packet`](Self::on_udp_packet), or call
 ///    [`on_timeout`](Self::on_timeout) when the deadline is reached, each with the current
 ///    time as an [`Instant`]. Then go back to step 2.
 ///
@@ -151,7 +155,7 @@ pub struct Client {
 impl Client {
     /// Creates a Client that will invite the Host at address `host`. Nothing is sent until
     /// [`connect`](Self::connect) is called. At most `events` events are kept for you to
-    /// poll; see [`dropped`](Self::dropped) for what happens past that.
+    /// poll; see [`losses`](Self::losses) for what happens past that.
     #[must_use]
     pub fn new(
         identity: EndpointIdentity,
@@ -168,8 +172,8 @@ impl Client {
         }
     }
 
-    /// Queues an Invitation for the Host, to be returned by [`next_transmit`](Self::next_transmit).
-    /// The Invitation is repeated until the Host answers or the [`RepeatTimeout`](crate::RepeatTimeout) passes.
+    /// Queues an Invitation for the Host (M2-124 section 6.4), to be returned by [`next_transmit`](Self::next_transmit).
+    /// The Invitation is repeated until the Host answers or the [`RepeatTimeout`](crate::config::RepeatTimeout) passes.
     ///
     /// # Panics
     ///
@@ -181,37 +185,38 @@ impl Client {
         self.outbox.drain(self.host, &mut self.session);
     }
 
-    /// The state with respect to the Host.
+    /// The Session State with respect to the Host (M2-124 section 6.1).
     #[must_use]
-    pub fn state(&self) -> SessionState {
+    pub fn state(&self) -> session::State {
         self.session.state()
     }
 
-    /// Who the Host says it is, once it has answered.
+    /// Who the Host says it is, once it has answered (M2-124 section 6.5, Invitation Reply:
+    /// Accepted).
     #[must_use]
     pub fn remote(&self) -> Option<EndpointIdentity> {
         self.session.remote()
     }
 
-    /// Sends UMP to the Host.
+    /// Sends UMP to the Host in UMP Data Commands (M2-124 section 7.1).
     ///
     /// # Errors
     ///
-    /// [`SendError::NotEstablished`] when no Session is Established.
+    /// [`SendError::SessionNotEstablished`] when no Session is Established.
     pub fn send(&mut self, now: Instant, packets: &[Ump]) -> Result<(), SendError> {
         self.session.send_ump(now, packets)?;
         self.outbox.drain(self.host, &mut self.session);
         Ok(())
     }
 
-    /// Ends the Session with a Bye.
+    /// Ends the Session with a Bye (M2-124 section 6.16).
     ///
     /// # Panics
     ///
     /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
-    pub fn close(&mut self, now: Instant, reason: ByeReason) {
+    pub fn close(&mut self, now: Instant, reason: bye::Reason) {
         self.session.close(now, reason);
         self.outbox.drain(self.host, &mut self.session);
     }
@@ -231,7 +236,7 @@ impl Client {
 }
 
 impl Client {
-    /// Handles a UDP datagram that arrived from `from` at time `now`. A datagram from any
+    /// Handles a UDP packet that arrived from `from` at time `now`. A UDP packet from any
     /// address but the Host's, or one that is not Network MIDI 2.0, is ignored. Afterwards, call
     /// [`next_transmit`](Self::next_transmit) and [`next_event`](Self::next_event).
     ///
@@ -240,12 +245,12 @@ impl Client {
     /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
-    pub fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
+    pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
         // A Client talks to its Host's address alone.
         if from != self.host {
             return;
         }
-        feed(&mut self.session, now, datagram);
+        feed(&mut self.session, now, udp_packet);
         self.outbox.drain(self.host, &mut self.session);
     }
 
@@ -264,8 +269,8 @@ impl Client {
         self.outbox.drain(self.host, &mut self.session);
     }
 
-    /// Removes and returns the next UDP datagram to send, or `None` if there is none. Call it
-    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_message` or
+    /// Removes and returns the next UDP packet to send, or `None` if there is none. Call it
+    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_udp_packet` or
     /// `on_timeout`.
     pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
@@ -277,16 +282,16 @@ impl Client {
         self.outbox.events.pop()
     }
 
-    /// Returns what this endpoint has dropped since it was created.
+    /// Returns what this endpoint has lost since it was created.
     ///
     /// A count is lost when an event for a received UMP found the queue of events full because
     /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
-    /// UMP Data Command given up as lost on the network (an [`Event::DataLost`] reports the
+    /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
     /// run). A count is evicted when an event was removed from a full queue to make room for a
     /// later event that changes or ends the Session.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         self.outbox.losses
     }
 
@@ -299,26 +304,9 @@ impl Client {
     }
 }
 
-/// The most events a [`Client`] or a [`Host`] keeps for you to poll. A data event that finds the
-/// queue full is dropped and counted in [`dropped`](Host::dropped).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct EventCapacity(NonZeroUsize);
-
-impl EventCapacity {
-    /// Creates a queue limit of `events` events.
-    #[must_use]
-    pub const fn new(events: NonZeroUsize) -> Self {
-        Self(events)
-    }
-
-    /// Returns the number of events.
-    #[must_use]
-    pub const fn get(self) -> NonZeroUsize {
-        self.0
-    }
-}
-
-/// Settings for a [`Host`].
+/// Settings for a [`Host`]: its identity (M2-124 section 4.4), how it admits Clients (sections
+/// 6.4 to 6.10), how many Sessions it serves (section 6.16, Table 27: "too many opened
+/// sessions") and the timers of each Session.
 #[derive(Clone, Debug)]
 pub struct HostConfig {
     identity: EndpointIdentity,
@@ -330,11 +318,11 @@ pub struct HostConfig {
 }
 
 impl HostConfig {
-    /// Creates settings for a Host that presents `identity`, accepts every Invitation
-    /// ([`Admission::Open`]), serves at most `max_sessions` Clients at once, keeps `events` events
-    /// for you to poll, uses `session` for the timers and limits of each Session, and delays and
-    /// refuses a Client that fails authentication as `auth_throttle` says.
-    /// [`admission`](Self::admission) chooses another way in.
+    /// Creates settings for a Host that presents `identity`, admits Clients as `admission` says
+    /// (M2-124 section 6.4 leaves it to the Host whether to accept an Invitation unasked, ask the
+    /// user or require authentication), serves at most `max_sessions` Clients at once, keeps
+    /// `events` events for you to poll, uses `session` for the timers and limits of each Session,
+    /// and delays and refuses a Client that fails authentication as `auth_throttle` says.
     ///
     /// # Examples
     ///
@@ -342,6 +330,7 @@ impl HostConfig {
     #[must_use]
     pub const fn new(
         identity: EndpointIdentity,
+        admission: Admission,
         max_sessions: NonZeroUsize,
         events: EventCapacity,
         session: SessionConfig,
@@ -349,20 +338,12 @@ impl HostConfig {
     ) -> Self {
         Self {
             identity,
-            admission: Admission::Open,
+            admission,
             max_sessions,
             events,
             session,
             auth_throttle,
         }
-    }
-
-    /// Sets whether Invitations are accepted automatically, confirmed by you, or checked against a
-    /// password.
-    #[must_use]
-    pub fn admission(mut self, admission: Admission) -> Self {
-        self.admission = admission;
-        self
     }
 
     /// Sets the most Clients that can have a Session with the Host at once.
@@ -387,13 +368,14 @@ impl HostConfig {
     }
 }
 
-/// One end of a Session that answers the [`Client`]s that invite it, each known by its address
-/// and port, and sends and receives UMPs with each.
+/// One end of a Session that answers the [`Client`]s that invite it (M2-124 section 2.1, "UDP
+/// Host", and sections 6.5 to 6.8, the Invitation Replies), each known by its address and port,
+/// and sends and receives UMPs with each.
 ///
 /// A `Host` does no input or output and does not read the clock. Run it in the same loop as a
-/// [`Client`]: send the datagrams [`next_transmit`](Self::next_transmit) returns, each to
+/// [`Client`]: send the UDP packets [`next_transmit`](Self::next_transmit) returns, each to
 /// the address in its [`Transmit`], handle the [`Event`]s [`next_event`](Self::next_event)
-/// returns, then wait for a datagram, which goes to [`on_message`](Self::on_message), or for
+/// returns, then wait for a UDP packet, which goes to [`on_udp_packet`](Self::on_udp_packet), or for
 /// [`deadline`](Self::deadline), when [`on_timeout`](Self::on_timeout) is called. Every call
 /// takes the current time as an [`Instant`] measured from one origin you choose.
 ///
@@ -403,22 +385,22 @@ impl HostConfig {
 #[derive(Debug)]
 pub struct Host {
     identity: EndpointIdentity,
-    /// Shared with each session that answers an Invitation, so no datagram
+    /// Shared with each session that answers an Invitation, so no UDP packet
     /// copies it.
     admission: Arc<Admission>,
     max_sessions: NonZeroUsize,
     session_config: SessionConfig,
     auth_throttle: AuthThrottle,
-    nonce_source: Arc<dyn NonceSource>,
+    nonce_source: Arc<dyn CryptoNonceSource>,
     sessions: HashMap<SocketAddr, Session<HostRole>>,
     outbox: Outbox,
 }
 
 impl Host {
     /// Creates a Host that accepts Invitations as `config` says. `nonce_source` supplies the
-    /// random challenges used for authentication; use random bytes in a real application.
+    /// random CryptoNonces used for authentication; use random bytes in a real application.
     #[must_use]
-    pub fn new(config: HostConfig, nonce_source: impl NonceSource + 'static) -> Self {
+    pub fn new(config: HostConfig, nonce_source: impl CryptoNonceSource + 'static) -> Self {
         let HostConfig {
             identity,
             admission,
@@ -439,19 +421,19 @@ impl Host {
         }
     }
 
-    /// The state with respect to a Client.
+    /// The Session State with respect to a Client (M2-124 section 6.1).
     #[must_use]
-    pub fn state(&self, peer: SocketAddr) -> SessionState {
+    pub fn state(&self, peer: SocketAddr) -> session::State {
         self.sessions
             .get(&peer)
-            .map_or(SessionState::Idle, Session::state)
+            .map_or(session::State::Idle, Session::state)
     }
 
-    /// Sends UMP to a Client.
+    /// Sends UMP to a Client in UMP Data Commands (M2-124 section 7.1).
     ///
     /// # Errors
     ///
-    /// [`SendError::NotEstablished`] when no Session is Established with it.
+    /// [`SendError::SessionNotEstablished`] when no Session is Established with it.
     pub fn send(
         &mut self,
         now: Instant,
@@ -459,8 +441,8 @@ impl Host {
         packets: &[Ump],
     ) -> Result<(), SendError> {
         let Some(session) = self.sessions.get_mut(&peer) else {
-            return Err(SendError::NotEstablished {
-                state: SessionState::Idle,
+            return Err(SendError::SessionNotEstablished {
+                state: session::State::Idle,
             });
         };
         session.send_ump(now, packets)?;
@@ -468,25 +450,27 @@ impl Host {
         Ok(())
     }
 
-    /// Accepts an Invitation that was reported as an
-    /// [`Event::Confirm`].
+    /// Accepts an Invitation that was reported as an [`Event::Invitation`], with an Invitation
+    /// Reply: Accepted (M2-124 section 6.4, "Invitation", and section 6.5).
     pub fn accept(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(peer, |session| session.accept(now));
     }
 
-    /// Declines an Invitation that was reported as an [`Event::Confirm`].
-    pub fn decline(&mut self, now: Instant, peer: SocketAddr) {
-        self.with_session(peer, |session| session.decline(now));
+    /// Rejects an Invitation that was reported as an [`Event::Invitation`], and ends the pending
+    /// Session with a Bye (M2-124 section 6.4: the Host may "reject the invitation"; Bye Reason
+    /// 0x42, "Invitation Rejected: user did not accept session").
+    pub fn reject(&mut self, now: Instant, peer: SocketAddr) {
+        self.with_session(peer, |session| session.reject(now));
     }
 
-    /// Ends the Session with a Client with a Bye.
+    /// Ends the Session with a Client with a Bye (M2-124 section 6.16).
     ///
     /// # Panics
     ///
     /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
-    pub fn close(&mut self, now: Instant, peer: SocketAddr, reason: ByeReason) {
+    pub fn close(&mut self, now: Instant, peer: SocketAddr, reason: bye::Reason) {
         self.with_session(peer, |session| session.close(now, reason));
     }
 
@@ -514,14 +498,14 @@ impl Host {
         if self
             .sessions
             .get(&peer)
-            .is_some_and(|s| s.state() == SessionState::Idle)
+            .is_some_and(|s| s.state() == session::State::Idle)
         {
             self.sessions.remove(&peer);
         }
     }
 
     /// How many peers the Host holds a Session, an open Invitation or a
-    /// challenge with. A peer that only sent a stray command is not counted.
+    /// pending authentication with. A peer that only sent a stray command is not counted.
     #[must_use]
     pub fn session_count(&self) -> usize {
         self.sessions.len()
@@ -539,7 +523,7 @@ impl Host {
 }
 
 impl Host {
-    /// Handles a UDP datagram that arrived from `from` at time `now`. A datagram that is not
+    /// Handles a UDP packet that arrived from `from` at time `now`. A UDP packet that is not
     /// Network MIDI 2.0 is ignored. Afterwards, call [`next_transmit`](Self::next_transmit) and
     /// [`next_event`](Self::next_event).
     ///
@@ -548,15 +532,15 @@ impl Host {
     /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
-    pub fn on_message(&mut self, from: SocketAddr, datagram: &[u8], now: Instant) {
+    pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
         if let Some(session) = self.sessions.get_mut(&from) {
-            feed(session, now, datagram);
+            feed(session, now, udp_packet);
             self.outbox.drain(from, session);
             self.forget_if_idle(from);
             return;
         }
         // No Session with this peer: answer it from a session that lives for
-        // this datagram. Only an Invitation that opens something is kept, so a
+        // this UDP packet. Only an Invitation that opens something is kept, so a
         // stranger costs the Host no state; over the limit the Invitation is
         // refused the same way.
         let capacity = if self.session_count() >= self.max_sessions.get() {
@@ -574,7 +558,7 @@ impl Host {
             from,
             now,
         );
-        feed(&mut session, now, datagram);
+        feed(&mut session, now, udp_packet);
         self.outbox.drain(from, &mut session);
         if session.holds_session() {
             self.sessions.insert(from, session);
@@ -602,8 +586,8 @@ impl Host {
         }
     }
 
-    /// Removes and returns the next UDP datagram to send, or `None` if there is none. Call it
-    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_message` or
+    /// Removes and returns the next UDP packet to send, or `None` if there is none. Call it
+    /// until it returns `None` after every call to `connect`, `send`, `close`, `on_udp_packet` or
     /// `on_timeout`.
     pub fn next_transmit(&mut self) -> Option<Transmit> {
         self.outbox.transmits.pop_front()
@@ -615,16 +599,16 @@ impl Host {
         self.outbox.events.pop()
     }
 
-    /// Returns what this endpoint has dropped since it was created.
+    /// Returns what this endpoint has lost since it was created.
     ///
     /// A count is lost when an event for a received UMP found the queue of events full because
     /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
-    /// UMP Data Command given up as lost on the network (an [`Event::DataLost`] reports the
+    /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
     /// run). A count is evicted when an event was removed from a full queue to make room for a
     /// later event that changes or ends the Session.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         self.outbox.losses
     }
 

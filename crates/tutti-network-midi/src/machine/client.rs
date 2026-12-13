@@ -6,10 +6,10 @@ use tutti_ump::Instant;
 use tutti_ump::reserved::MaybeReserved;
 
 use super::{Core, Phase, Repeat, Role, Session};
+use crate::authentication::{self, Credentials, SecretState, UserState};
 use crate::{
-    AuthChallenge, AuthFailure, AuthenticationState, ByeReason, Command, Credentials,
-    EndpointIdentity, Header, Invitation, NakReason, SessionConfig, SessionState,
-    UserAuthChallenge, UserAuthentication, UserAuthenticationState,
+    AuthChallenge, Command, EndpointIdentity, Header, Invitation, SessionConfig, UserAuthChallenge,
+    UserAuthentication, bye, nak, session,
 };
 
 /// The states of a Client before the Session is established.
@@ -45,7 +45,7 @@ impl Session<ClientRole> {
             return;
         }
         let invitation = Command::Invitation(Invitation {
-            methods: role.credentials.methods(),
+            capabilities: role.credentials.capabilities(),
             identity: core.local,
         });
         core.last_heard = now;
@@ -67,8 +67,8 @@ impl ClientRole {
 impl Role for ClientRole {
     type Opening = ClientOpening;
 
-    fn opening_state(_: &ClientOpening) -> SessionState {
-        SessionState::PendingInvitation
+    fn opening_state(_: &ClientOpening) -> session::State {
+        session::State::PendingInvitation
     }
 
     fn opening_deadline(opening: &ClientOpening, cfg: &SessionConfig) -> Instant {
@@ -83,12 +83,12 @@ impl Role for ClientRole {
         match &mut core.phase {
             Phase::Opening(ClientOpening::Inviting(r)) => {
                 if now >= r.started + cfg.repeat_timeout.get() {
-                    return core.close(now, ByeReason::InvitationCanceled);
+                    return core.close(now, bye::Reason::InvitationCanceled);
                 }
                 r.repeat_due(now, &cfg, &mut core.out);
             }
             Phase::Opening(ClientOpening::AwaitingAcceptance { until }) if now >= *until => {
-                core.close(now, ByeReason::InvitationCanceled);
+                core.close(now, bye::Reason::InvitationCanceled);
             }
             _ => {}
         }
@@ -108,7 +108,7 @@ impl Role for ClientRole {
             }
             Phase::Established | Phase::Resetting(_) => {}
             Phase::Idle | Phase::Closing { .. } => {
-                core.refuse(now, ByeReason::NoPendingSession);
+                core.refuse(now, bye::Reason::NoPendingSession);
             }
         }
     }
@@ -129,7 +129,7 @@ impl Role for ClientRole {
             }
             Phase::Established | Phase::Resetting(_) => {}
             Phase::Idle | Phase::Closing { .. } => {
-                core.refuse(now, ByeReason::NoPendingSession);
+                core.refuse(now, bye::Reason::NoPendingSession);
             }
         }
     }
@@ -146,13 +146,16 @@ impl Role for ClientRole {
             .and_then(|credentials| credentials.secret.as_deref())
             .map(|secret| challenge.nonce.secret_digest(secret));
         let Some(digest) = digest else {
-            return core.nak(NakReason::CommandNotExpected, header);
+            return core.nak(nak::Reason::CommandNotExpected, header);
         };
-        if challenge.state == MaybeReserved::Value(AuthenticationState::DigestNotCorrect) {
-            return core.authentication_failed(now, AuthFailure::DigestNotCorrect);
+        if challenge.state == MaybeReserved::Value(SecretState::DigestNotCorrect) {
+            return core.authentication_failed(
+                now,
+                authentication::State::Secret(SecretState::DigestNotCorrect),
+            );
         }
         core.remote = Some(challenge.identity);
-        let repeat = core.start_repeat(now, Command::InvitationWithAuth(digest));
+        let repeat = core.start_repeat(now, Command::InvitationWithAuthentication(digest));
         core.phase = Phase::Opening(ClientOpening::Inviting(repeat));
     }
 
@@ -173,21 +176,20 @@ impl Role for ClientRole {
                 })
             });
         let Some(invitation) = invitation else {
-            return core.nak(NakReason::CommandNotExpected, header);
+            return core.nak(nak::Reason::CommandNotExpected, header);
         };
         // A state the table reserves still carries a challenge to invitation.
         match challenge.state {
-            MaybeReserved::Value(UserAuthenticationState::DigestNotCorrect) => {
-                return core.authentication_failed(now, AuthFailure::DigestNotCorrect);
+            MaybeReserved::Value(
+                state @ (UserState::DigestNotCorrect | UserState::UsernameNotFound),
+            ) => {
+                return core.authentication_failed(now, authentication::State::User(state));
             }
-            MaybeReserved::Value(UserAuthenticationState::UsernameNotFound) => {
-                return core.authentication_failed(now, AuthFailure::UsernameNotFound);
-            }
-            MaybeReserved::Value(UserAuthenticationState::FirstAuthenticationRequest)
+            MaybeReserved::Value(UserState::FirstAuthenticationRequest)
             | MaybeReserved::Reserved(_) => {}
         }
         core.remote = Some(challenge.identity);
-        let repeat = core.start_repeat(now, Command::InvitationWithUserAuth(invitation));
+        let repeat = core.start_repeat(now, Command::InvitationWithUserAuthentication(invitation));
         core.phase = Phase::Opening(ClientOpening::Inviting(repeat));
     }
 }

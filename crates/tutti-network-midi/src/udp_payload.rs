@@ -1,4 +1,10 @@
-//! The UDP payload (M2-124 section 5): a signature and Command Packets.
+//! The UDP payload (M2-124 section 5, "UDP Payload Format"): a signature and Command Packets.
+//!
+//! This module holds what a program names of the wire format: the [`CommandCode`] of a Command
+//! Packet (section 5.5), the [`SequenceNumber`] of a UMP Data Command (section 5.6) and the
+//! [`MAX_PACKET_SIZE`] of a UDP packet (section 5.1.1).
+
+use tutti_midi_derive::WireEnum;
 
 use crate::{Command, Header, ParseError};
 
@@ -10,8 +16,105 @@ const MAX_PAYLOAD_WORDS: usize = 255;
 
 /// The Maximum UDP Packet Size, in bytes (M2-124 section 5.1.1): "In order to avoid packet
 /// fragmentation on the underlying transports, UDP packets should not exceed 1400 bytes."
-/// Every datagram this crate builds is at most this long.
-pub const MAX_UDP_PACKET_SIZE: usize = 1400;
+/// Every UDP packet this crate builds is at most this long.
+pub const MAX_PACKET_SIZE: usize = 1400;
+
+/// A Command Code (M2-124 Table 8): which Command Packet follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum CommandCode {
+    /// Invitation (Client to Host, section 6.4).
+    #[wire(0x01)]
+    Invitation,
+    /// Invitation with Authentication (Client to Host, section 6.9).
+    #[wire(0x02)]
+    InvitationWithAuthentication,
+    /// Invitation with User Authentication (Client to Host, section 6.10).
+    #[wire(0x03)]
+    InvitationWithUserAuthentication,
+    /// Invitation Reply: Accepted (Host to Client, section 6.5).
+    #[wire(0x10)]
+    InvitationReplyAccepted,
+    /// Invitation Reply: Pending (Host to Client, section 6.6).
+    #[wire(0x11)]
+    InvitationReplyPending,
+    /// Invitation Reply: Authentication Required (Host to Client, section 6.7).
+    #[wire(0x12)]
+    InvitationReplyAuthenticationRequired,
+    /// Invitation Reply: User Authentication Required (Host to Client, section
+    /// 6.8).
+    #[wire(0x13)]
+    InvitationReplyUserAuthenticationRequired,
+    /// Ping, sent to check that the peer is still there (section 6.13).
+    #[wire(0x20)]
+    Ping,
+    /// Ping Reply, the answer to a Ping (section 6.14).
+    #[wire(0x21)]
+    PingReply,
+    /// Retransmit Request, which asks the sender to send missing UMP Data Commands again (section 7.2.3).
+    #[wire(0x80)]
+    RetransmitRequest,
+    /// Retransmit Error, which says a requested UMP Data Command cannot be sent again (section 7.2.4).
+    #[wire(0x81)]
+    RetransmitError,
+    /// Session Reset, which restarts the numbering of UMP Data Commands (section 6.11).
+    #[wire(0x82)]
+    SessionReset,
+    /// Session Reset Reply, the answer to a Session Reset (section 6.12).
+    #[wire(0x83)]
+    SessionResetReply,
+    /// NAK, the refusal of a command (section 6.15).
+    #[wire(0x8F)]
+    Nak,
+    /// Bye, which ends the Session (section 6.16).
+    #[wire(0xF0)]
+    Bye,
+    /// Bye Reply, the answer to a Bye (section 6.17).
+    #[wire(0xF1)]
+    ByeReply,
+    /// UMP Data, the command that carries UMPs (section 7.1).
+    #[wire(0xFF)]
+    UmpData,
+}
+
+/// A UMP Data Command's sequence number (M2-124 section 5.6): 16 bits that
+/// count up from `0x0000` and wrap to `0x0000` after `0xFFFF`.
+///
+/// Every value is a valid number. [`distance_from`](Self::distance_from) compares two numbers by
+/// the shorter way round the 16-bit cycle (RFC 1982 serial number arithmetic), so `0x0000` is
+/// one ahead of `0xFFFF`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SequenceNumber(u16);
+
+impl SequenceNumber {
+    /// The number a session's first UMP Data Command carries.
+    pub const ZERO: Self = Self(0);
+
+    /// Creates the sequence number with the value `raw`.
+    #[must_use]
+    pub const fn new(raw: u16) -> Self {
+        Self(raw)
+    }
+
+    /// Returns the value of the number.
+    #[must_use]
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+
+    /// The following number, `0x0000` after `0xFFFF`.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+
+    /// How far `self` is ahead of `earlier`: positive when it is newer, zero
+    /// when equal, negative when older. Defined over half the number space
+    /// each way; a gap of exactly `0x8000` reads as behind.
+    #[must_use]
+    pub const fn distance_from(self, earlier: Self) -> i16 {
+        self.0.wrapping_sub(earlier.0) as i16
+    }
+}
 
 /// Why a UDP payload is not read at all.
 #[non_exhaustive]
@@ -32,7 +135,7 @@ pub(crate) enum SignatureError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Refused {
     /// The header of the refused command (the words that were present, for a
-    /// command cut short by the end of the datagram).
+    /// command cut short by the end of the UDP packet).
     pub header: Header,
     /// What is wrong with it.
     pub error: ParseError,
@@ -55,8 +158,8 @@ impl<'a> Commands<'a> {
     ///
     /// [`SignatureError`] when the payload does not start with the signature: the
     /// whole payload is to be ignored.
-    pub(crate) fn new(datagram: &'a [u8]) -> Result<Self, SignatureError> {
-        let (word, rest) = datagram
+    pub(crate) fn new(udp_packet: &'a [u8]) -> Result<Self, SignatureError> {
+        let (word, rest) = udp_packet
             .split_first_chunk::<4>()
             .ok_or(SignatureError::TooShort)?;
         let found = u32::from_be_bytes(*word);
@@ -115,17 +218,17 @@ impl Iterator for Commands<'_> {
 
 /// A UDP payload under construction: the signature, then commands.
 #[derive(Clone, Debug)]
-pub(crate) struct DatagramBuilder {
+pub(crate) struct UdpPayloadBuilder {
     words: Vec<u32>,
 }
 
-impl Default for DatagramBuilder {
+impl Default for UdpPayloadBuilder {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl DatagramBuilder {
+impl UdpPayloadBuilder {
     /// A payload holding the signature alone.
     #[must_use]
     pub(crate) fn new() -> Self {
@@ -159,17 +262,17 @@ impl DatagramBuilder {
     }
 }
 
-/// Packs `commands` into UDP payloads of at most [`MAX_UDP_PACKET_SIZE`], in
+/// Packs `commands` into UDP payloads of at most [`MAX_PACKET_SIZE`], in
 /// order: a command goes in the payload being filled, or in a new one when it
 /// does not fit. A command larger than the limit has a payload to itself.
 pub(crate) fn pack(commands: &[Command]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
-    let mut current = DatagramBuilder::new();
+    let mut current = UdpPayloadBuilder::new();
     let mut scratch: Vec<u32> = Vec::new();
     for command in commands {
         scratch.clear();
         command.encode(&mut scratch);
-        if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_UDP_PACKET_SIZE {
+        if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_PACKET_SIZE {
             out.push(std::mem::take(&mut current).finish());
         }
         current.words.extend_from_slice(&scratch);

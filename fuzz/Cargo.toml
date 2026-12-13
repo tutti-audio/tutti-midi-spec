@@ -137,15 +137,15 @@ doc = false
 bench = false
 
 [[bin]]
-name = "network_midi_host_on_message"
-path = "fuzz_targets/network_midi_host_on_message.rs"
+name = "network_midi_host_on_udp_packet"
+path = "fuzz_targets/network_midi_host_on_udp_packet.rs"
 test = false
 doc = false
 bench = false
 
 [[bin]]
-name = "network_midi_client_on_message"
-path = "fuzz_targets/network_midi_client_on_message.rs"
+name = "network_midi_client_on_udp_packet"
+path = "fuzz_targets/network_midi_client_on_udp_packet.rs"
 test = false
 doc = false
 bench = false

@@ -1,8 +1,116 @@
-//! [`UmpData`]: the UMP Data Command (M2-124 section 7.1).
+//! UMP Data transfer (M2-124 section 7, "UMP Data Transfer"): the UMP Data Command of section 7.1
+//! and the mechanisms that protect the data stream (section 7.2).
+//!
+//! The settings of those mechanisms are the [`IdleInterval`] of the idle period (section 7.2.1),
+//! the [`Fec`] repeats (section 7.2.2) and the [`RetransmitBuffer`] and
+//! [`RetransmitRequestLimit`] of retransmission (section 7.2.3).
 
+use core::time::Duration;
+use std::num::{NonZeroU8, NonZeroUsize};
+
+use tutti_midi_derive::WireEnum;
 use tutti_ump::{Ump, packets};
+use tutti_units::Unit;
 
-use crate::SequenceNumber;
+use crate::config::TIMER_MIN;
+use crate::udp_payload::SequenceNumber;
+
+/// The longest the first Zero Length UMP Data Command may follow the last
+/// UMP Data Command that carried data (M2-124 section 7.2.1).
+const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
+
+/// The interval of the Zero Length UMP Data Commands that declare an idle
+/// period, from 1 ms to the 300 ms M2-124 section 7.2.1 requires of the
+/// first.
+#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[unit(range(
+    what = "within 1 ms..=300 ms",
+    valid = |raw| raw.as_nanos() >= TIMER_MIN.as_nanos() && raw.as_nanos() <= IDLE_INTERVAL_MAX.as_nanos()
+))]
+pub struct IdleInterval(Duration);
+
+impl IdleInterval {
+    /// The most the specification allows: 300 ms (section 7.2.1).
+    pub(crate) const DEFAULT: Self = Self(IDLE_INTERVAL_MAX);
+}
+
+/// The number of earlier UMP Data Commands that each new one repeats, for forward error
+/// correction (M2-124 section 7.2.2). A lost UDP packet can then be rebuilt from the next one.
+///
+/// Pass `None` for [`SessionConfig::fec`](crate::SessionConfig::fec) to turn this off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Fec(NonZeroU8);
+
+impl Fec {
+    /// Each new command follows `repeats` earlier ones.
+    #[must_use]
+    pub const fn new(repeats: NonZeroU8) -> Self {
+        Self(repeats)
+    }
+
+    /// How many earlier commands follow each new one.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU8 {
+        self.0
+    }
+}
+
+/// How many sent UMP Data Commands are kept so they can be sent again when the peer asks for
+/// them (M2-124 section 7.2.3).
+///
+/// Pass `None` for [`SessionConfig::retransmit_buffer`](crate::SessionConfig::retransmit_buffer) to turn this off; a request from the peer is
+/// then answered with a NAK.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RetransmitBuffer(NonZeroUsize);
+
+impl RetransmitBuffer {
+    /// Keeps the last `buffer` sent UMP Data Commands.
+    #[must_use]
+    pub const fn new(buffer: NonZeroUsize) -> Self {
+        Self(buffer)
+    }
+
+    /// How many sent commands are kept.
+    #[must_use]
+    pub const fn get(self) -> NonZeroUsize {
+        self.0
+    }
+}
+
+/// The most times a Retransmit Request (M2-124 section 7.2.3) is sent for one missing UMP Data
+/// Command before it is given up as lost.
+///
+/// Pass `None` for [`SessionConfig::retransmit_request_limit`](crate::SessionConfig::retransmit_request_limit) to never ask; a gap is then given up at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RetransmitRequestLimit(NonZeroU8);
+
+impl RetransmitRequestLimit {
+    /// A gap is asked for up to `limit` times.
+    #[must_use]
+    pub const fn new(limit: NonZeroU8) -> Self {
+        Self(limit)
+    }
+
+    /// How many times a gap is asked for.
+    #[must_use]
+    pub const fn get(self) -> NonZeroU8 {
+        self.0
+    }
+}
+
+/// The Error Reason of a Retransmit Error Command, which says why a sender cannot retransmit
+/// the UMP Data Commands that were requested (M2-124 section 7.2.4, Table 32 "List of Error
+/// Reasons").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
+pub enum RetransmitErrorReason {
+    /// 0x00, "Unknown".
+    #[wire(0x00)]
+    Unknown,
+    /// 0x01, "Transmit buffer does not contain the UMP Data Command for the requested Sequence
+    /// Number".
+    #[wire(0x01)]
+    TransmitBufferDoesNotContainCommand,
+}
 
 /// The most 32-bit words a UMP Data Command carries (M2-124 Table 29).
 pub(crate) const MAX_UMP_DATA_WORDS: usize = 64;
@@ -136,5 +244,24 @@ impl UmpData {
     #[must_use]
     pub(crate) fn word_count(&self) -> usize {
         word_count(&self.packets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tutti_test_support::range_contract::{RangeContract, check_range_contract};
+
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    /// Spec: m2-124/7.2.1#2
+    #[test]
+    fn an_idle_interval_takes_up_to_the_300_ms_the_first_zero_length_command_must_meet() {
+        check_range_contract(&RangeContract {
+            new: IdleInterval::new,
+            get: IdleInterval::get,
+            valid: &[MS(1), MS(10), MS(300)],
+            invalid: &[Duration::ZERO, MS(301), Duration::from_secs(5)],
+        });
     }
 }

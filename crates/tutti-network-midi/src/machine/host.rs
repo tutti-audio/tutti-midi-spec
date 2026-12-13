@@ -5,17 +5,19 @@ use std::sync::Arc;
 use tutti_ump::Instant;
 
 use super::{Core, Phase, Role, Session};
+use crate::authentication::{Admission, CryptoNonce, CryptoNonceSource, Digest};
 use crate::challenge::{AuthInvitation, Authentication, Challenge};
+use crate::config::AuthThrottle;
 use crate::{
-    Admission, AuthThrottle, ByeReason, Command, Digest, EndpointIdentity, Event, Header,
-    Invitation, NakReason, Nonce, NonceSource, SessionConfig, SessionState, UserAuthentication,
+    Command, EndpointIdentity, Event, Header, Invitation, SessionConfig, UserAuthentication, bye,
+    nak, session,
 };
 
 #[derive(Clone, Debug)]
 pub(crate) struct Challenged {
     /// What the Client was challenged with.
     challenge: Challenge,
-    nonce: Nonce,
+    nonce: CryptoNonce,
     since: Instant,
     failures: u8,
     /// A reply held back so a guessing peer is slowed.
@@ -25,7 +27,7 @@ pub(crate) struct Challenged {
 /// The states of a Host before the Session is established.
 #[derive(Clone, Debug)]
 pub(crate) enum HostOpening {
-    /// The Host waits for its application to accept or decline.
+    /// The Host waits for its application to accept or reject.
     Confirming { since: Instant },
     /// The Host waits for the answer to its challenge. Boxed: `Challenged` is
     /// 232 bytes against 16 for the other state (clippy `large_enum_variant`).
@@ -44,7 +46,7 @@ pub(crate) enum Capacity {
 #[derive(Debug)]
 pub(crate) struct HostRole {
     admission: Arc<Admission>,
-    nonce_source: Arc<dyn NonceSource>,
+    nonce_source: Arc<dyn CryptoNonceSource>,
     capacity: Capacity,
     throttle: AuthThrottle,
 }
@@ -52,7 +54,7 @@ pub(crate) struct HostRole {
 impl Session<HostRole> {
     pub(crate) fn host(
         admission: Arc<Admission>,
-        nonce_source: Arc<dyn NonceSource>,
+        nonce_source: Arc<dyn CryptoNonceSource>,
         capacity: Capacity,
         throttle: AuthThrottle,
         cfg: SessionConfig,
@@ -74,9 +76,9 @@ impl Session<HostRole> {
     pub(crate) fn holds_session(&self) -> bool {
         matches!(
             self.state(),
-            SessionState::PendingInvitation
-                | SessionState::AuthenticationRequired
-                | SessionState::Established
+            session::State::PendingInvitation
+                | session::State::AuthenticationRequired
+                | session::State::EstablishedSession
         )
     }
 
@@ -91,12 +93,12 @@ impl Session<HostRole> {
         }
     }
 
-    pub(crate) fn decline(&mut self, now: Instant) {
+    pub(crate) fn reject(&mut self, now: Instant) {
         if matches!(
             self.core.phase,
             Phase::Opening(HostOpening::Confirming { .. })
         ) {
-            self.core.refuse(now, ByeReason::UserDidNotAccept);
+            self.core.refuse(now, bye::Reason::UserDidNotAccept);
         }
     }
 }
@@ -104,7 +106,7 @@ impl Session<HostRole> {
 impl HostRole {
     /// Tells the Client it is accepted and begins the Session.
     fn admit(&self, core: &mut Core<Self>, now: Instant) {
-        core.out.push(Command::Accepted(core.local));
+        core.out.push(Command::InvitationReplyAccepted(core.local));
         core.establish(now);
     }
 
@@ -117,17 +119,17 @@ impl HostRole {
         challenge: Challenge,
     ) {
         let local = core.local;
-        if !invitation.methods.contains(challenge.required()) {
-            return core.refuse(now, ByeReason::NoMatchingAuthenticationMethod);
+        if !invitation.capabilities.contains(challenge.required()) {
+            return core.refuse(now, bye::Reason::NoMatchingAuthenticationMethod);
         }
         let nonce = match self.nonce_source.nonce() {
             Ok(nonce) => nonce,
             Err(error) => {
-                core.events.push(Event::NonceError {
+                core.events.push(Event::CryptoNonceError {
                     peer: core.peer,
                     error,
                 });
-                return core.refuse(now, ByeReason::UnknownOrUndefined);
+                return core.refuse(now, bye::Reason::UnknownOrUndefined);
             }
         };
         core.out.push(challenge.first().command(nonce, local));
@@ -153,7 +155,7 @@ impl HostRole {
             Phase::Opening(HostOpening::Challenged(c)) => {
                 let state = match c.challenge.authenticate(&c.nonce, invitation) {
                     Authentication::NotExpected => {
-                        return core.nak(NakReason::CommandNotExpected, header);
+                        return core.nak(nak::Reason::CommandNotExpected, header);
                     }
                     Authentication::Authenticated => return self.admit(core, now),
                     Authentication::Failed(state) => state,
@@ -166,9 +168,11 @@ impl HostRole {
                 let delay = self.throttle.delay(c.failures);
                 c.delayed = Some((now + delay, again));
             }
-            Phase::Established | Phase::Resetting(_) => core.out.push(Command::Accepted(local)),
+            Phase::Established | Phase::Resetting(_) => {
+                core.out.push(Command::InvitationReplyAccepted(local))
+            }
             Phase::Closing { .. } | Phase::Opening(HostOpening::Confirming { .. }) => {}
-            Phase::Idle => core.refuse(now, ByeReason::MissingPriorInvitation),
+            Phase::Idle => core.refuse(now, bye::Reason::MissingPriorInvitation),
         }
     }
 }
@@ -176,10 +180,10 @@ impl HostRole {
 impl Role for HostRole {
     type Opening = HostOpening;
 
-    fn opening_state(opening: &HostOpening) -> SessionState {
+    fn opening_state(opening: &HostOpening) -> session::State {
         match opening {
-            HostOpening::Confirming { .. } => SessionState::PendingInvitation,
-            HostOpening::Challenged(_) => SessionState::AuthenticationRequired,
+            HostOpening::Confirming { .. } => session::State::PendingInvitation,
+            HostOpening::Challenged(_) => session::State::AuthenticationRequired,
         }
     }
 
@@ -200,7 +204,7 @@ impl Role for HostRole {
         match &mut core.phase {
             Phase::Opening(HostOpening::Confirming { since }) => {
                 if now >= *since + cfg.pending_timeout.get() {
-                    core.refuse(now, ByeReason::UserDidNotAccept);
+                    core.refuse(now, bye::Reason::UserDidNotAccept);
                 }
             }
             Phase::Opening(HostOpening::Challenged(c)) => {
@@ -230,10 +234,10 @@ impl Role for HostRole {
         match &core.phase {
             // A peer the Host already admitted asks again: it missed the reply.
             Phase::Established | Phase::Resetting(_) => {
-                return core.out.push(Command::Accepted(local));
+                return core.out.push(Command::InvitationReplyAccepted(local));
             }
             Phase::Opening(HostOpening::Confirming { .. }) => {
-                return core.out.push(Command::Pending(local));
+                return core.out.push(Command::InvitationReplyPending(local));
             }
             Phase::Opening(HostOpening::Challenged(c)) => {
                 let again = c.challenge.first().command(c.nonce, local);
@@ -243,15 +247,15 @@ impl Role for HostRole {
             Phase::Idle => {}
         }
         if self.capacity == Capacity::Full {
-            return core.refuse(now, ByeReason::TooManyOpenedSessions);
+            return core.refuse(now, bye::Reason::TooManyOpenedSessions);
         }
         core.remote = Some(invitation.identity);
         match &*self.admission {
             Admission::Open => self.admit(core, now),
-            Admission::Confirm => {
-                core.out.push(Command::Pending(local));
+            Admission::Invitation => {
+                core.out.push(Command::InvitationReplyPending(local));
                 core.phase = Phase::Opening(HostOpening::Confirming { since: now });
-                core.events.push(Event::Confirm {
+                core.events.push(Event::Invitation {
                     peer: core.peer,
                     remote: invitation.identity,
                 });

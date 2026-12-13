@@ -1,7 +1,6 @@
-//! The UTF-8 strings a command carries outside the endpoint names:
-//! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message, an [`AdvisoryText`])
-//! and [`Username`]. Each holds a [`tutti_ump::unicode::BoundedText`], whose bounds are in
-//! bytes.
+//! The UTF-8 strings a command carries outside the endpoint names and the username:
+//! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message, an [`AdvisoryText`]). Each holds a
+//! [`tutti_ump::unicode::BoundedText`], whose bounds are in bytes.
 
 use std::num::NonZeroUsize;
 
@@ -19,13 +18,6 @@ pub(crate) type ByeText = AdvisoryText<1020>;
 /// A NAK message: up to 1016 bytes, the most 255 payload words hold beside the
 /// refused command's header word (M2-124 Table 24).
 pub(crate) type NakText = AdvisoryText<1016>;
-
-/// A user name for an Invitation with User Authentication: 1 to 988 bytes, the
-/// payload that is left beside the 32-byte digest.
-///
-/// The name is not changed in any way (it is not Unicode-normalised), because the digest is
-/// calculated over the exact bytes.
-pub type Username = BoundedText<1, 988>;
 
 /// The message of a Bye or a NAK (M2-124 Tables 24 and 26): up to `MAX` bytes of
 /// UTF-8 for the user, and how many bytes of the text a peer sent were not read.

@@ -1,7 +1,6 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
-use bitflags::bitflags;
 use std::num::NonZeroU16;
 
 use tutti_ump::stream::{ENDPOINT_NAME_BYTES, INSTANCE_ID_BYTES, InstanceIdError, NameError};
@@ -15,32 +14,19 @@ use tutti_ump::unicode::BoundedTextError;
 const NAME_WORDS_MAX: usize = ENDPOINT_NAME_BYTES.div_ceil(4);
 /// The most words a Product Instance Id takes in a command: its bytes padded to words.
 const ID_WORDS_MAX: usize = INSTANCE_ID_BYTES.div_ceil(4);
+use crate::authentication::{CryptoNonce, Digest, SecretState, UserState, Username};
 use crate::header::{data_of, high_half_of, word_of_high_half};
+use crate::invitation::Capabilities;
+use crate::udp_payload::{CommandCode, SequenceNumber};
 use crate::ump_data::MAX_UMP_DATA_WORDS;
-use crate::{
-    AdvisoryText, AuthenticationState, ByeReason, ByeText, CommandCode, Digest, EndpointIdentity,
-    Header, IdentityError, NakReason, NakText, Nonce, RetransmitErrorReason, SequenceNumber,
-    UmpData, UmpDataError, UserAuthenticationState, Username,
-};
-
-bitflags! {
-    /// The authentication methods a Client can answer (M2-124 Table 11): the
-    /// Capabilities byte of an Invitation. The reserved bits are zero when
-    /// written and dropped when read.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-    pub struct AuthMethods: u8 {
-        /// An Invitation with Authentication: a shared secret.
-        const SHARED_SECRET = 0b01;
-        /// An Invitation with User Authentication: a user name and password.
-        const USER = 0b10;
-    }
-}
+use crate::ump_data::{RetransmitErrorReason, UmpData, UmpDataError};
+use crate::{AdvisoryText, ByeText, EndpointIdentity, Header, IdentityError, NakText, bye, nak};
 
 /// An Invitation (M2-124 section 6.4): a Client asks a Host for a Session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Invitation {
-    /// The authentication methods the Client can answer.
-    pub methods: AuthMethods,
+    /// The authenticated Invitations the Client can send.
+    pub capabilities: Capabilities,
     /// Who the Client is.
     pub identity: EndpointIdentity,
 }
@@ -49,9 +35,9 @@ pub(crate) struct Invitation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AuthChallenge {
     /// Why the Host asks.
-    pub state: MaybeReserved<AuthenticationState>,
+    pub state: MaybeReserved<SecretState>,
     /// The nonce the Client hashes with the shared secret.
-    pub nonce: Nonce,
+    pub nonce: CryptoNonce,
     /// Who the Host is.
     pub identity: EndpointIdentity,
 }
@@ -60,9 +46,9 @@ pub(crate) struct AuthChallenge {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct UserAuthChallenge {
     /// Why the Host asks.
-    pub state: MaybeReserved<UserAuthenticationState>,
+    pub state: MaybeReserved<UserState>,
     /// The nonce the Client hashes with the user name and password.
-    pub nonce: Nonce,
+    pub nonce: CryptoNonce,
     /// Who the Host is.
     pub identity: EndpointIdentity,
 }
@@ -127,7 +113,7 @@ pub(crate) struct RetransmitError {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Nak {
     /// Why.
-    pub reason: MaybeReserved<NakReason>,
+    pub reason: MaybeReserved<nak::Reason>,
     /// The header of the command that is refused.
     pub refused: Header,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
@@ -141,7 +127,7 @@ pub(crate) struct Nak {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Bye {
     /// Why.
-    pub reason: MaybeReserved<ByeReason>,
+    pub reason: MaybeReserved<bye::Reason>,
     /// Words for the user; may be empty. Text a peer sent that is not UTF-8 is
     /// read up to the last whole character before the bad byte, and the Bye
     /// still ends the Session.
@@ -151,7 +137,7 @@ pub(crate) struct Bye {
 impl Nak {
     /// A NAK of the command whose header is `refused`, with no text.
     #[must_use]
-    pub(crate) fn new(reason: NakReason, refused: Header) -> Self {
+    pub(crate) fn new(reason: nak::Reason, refused: Header) -> Self {
         Self {
             reason: MaybeReserved::Value(reason),
             refused,
@@ -163,7 +149,7 @@ impl Nak {
 impl Bye {
     /// A Bye with no text.
     #[must_use]
-    pub(crate) fn new(reason: ByeReason) -> Self {
+    pub(crate) fn new(reason: bye::Reason) -> Self {
         Self {
             reason: MaybeReserved::Value(reason),
             text: ByeText::default(),
@@ -177,18 +163,18 @@ pub(crate) enum Command {
     /// Invitation, `0x01` (Client to Host).
     Invitation(Invitation),
     /// Invitation with Authentication, `0x02` (Client to Host).
-    InvitationWithAuth(Digest),
+    InvitationWithAuthentication(Digest),
     /// Invitation with User Authentication, `0x03` (Client to Host).
-    InvitationWithUserAuth(Box<UserAuthentication>),
+    InvitationWithUserAuthentication(Box<UserAuthentication>),
     /// Invitation Reply: Accepted, `0x10` (Host to Client).
-    Accepted(EndpointIdentity),
+    InvitationReplyAccepted(EndpointIdentity),
     /// Invitation Reply: Pending, `0x11` (Host to Client).
-    Pending(EndpointIdentity),
+    InvitationReplyPending(EndpointIdentity),
     /// Invitation Reply: Authentication Required, `0x12` (Host to Client).
-    AuthRequired(Box<AuthChallenge>),
+    InvitationReplyAuthenticationRequired(Box<AuthChallenge>),
     /// Invitation Reply: User Authentication Required, `0x13` (Host to
     /// Client).
-    UserAuthRequired(Box<UserAuthChallenge>),
+    InvitationReplyUserAuthenticationRequired(Box<UserAuthChallenge>),
     /// Ping, `0x20`.
     Ping(PingId),
     /// Ping Reply, `0x21`.
@@ -215,9 +201,9 @@ pub(crate) enum Command {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ParseError {
-    /// The command runs past the end of the datagram. The datagram cannot be
+    /// The command runs past the end of the UDP packet. The UDP packet cannot be
     /// read further: the next command's start is not known.
-    #[error("the command runs past the end of the datagram")]
+    #[error("the command runs past the end of the UDP packet")]
     Truncated,
     /// The Command Code is not one this crate knows.
     #[error("unknown command code {}", .0.get())]
@@ -270,13 +256,17 @@ const fn words_of(len: usize) -> usize {
 /// The words of an identity: the name, then the Product Instance Id, each
 /// padded.
 fn identity_words(identity: &EndpointIdentity) -> impl Iterator<Item = u32> + '_ {
-    padded(identity.name().as_bytes()).chain(padded(identity.instance_id().as_str().as_bytes()))
+    padded(identity.endpoint_name().as_bytes())
+        .chain(padded(identity.product_instance_id().as_str().as_bytes()))
 }
 
 /// How many words the identity takes, and how many of them are the name.
 fn identity_len(identity: &EndpointIdentity) -> (usize, usize) {
-    let name = words_of(identity.name().as_bytes().len());
-    (name, name + words_of(identity.instance_id().as_str().len()))
+    let name = words_of(identity.endpoint_name().as_bytes().len());
+    (
+        name,
+        name + words_of(identity.product_instance_id().as_str().len()),
+    )
 }
 
 /// The bytes of `words` up to the first NUL: the text of a field.
@@ -348,12 +338,18 @@ impl Command {
     pub(crate) const fn code(&self) -> CommandCode {
         match self {
             Self::Invitation(_) => CommandCode::Invitation,
-            Self::InvitationWithAuth(_) => CommandCode::InvitationWithAuth,
-            Self::InvitationWithUserAuth(_) => CommandCode::InvitationWithUserAuth,
-            Self::Accepted(_) => CommandCode::Accepted,
-            Self::Pending(_) => CommandCode::Pending,
-            Self::AuthRequired(_) => CommandCode::AuthRequired,
-            Self::UserAuthRequired(_) => CommandCode::UserAuthRequired,
+            Self::InvitationWithAuthentication(_) => CommandCode::InvitationWithAuthentication,
+            Self::InvitationWithUserAuthentication(_) => {
+                CommandCode::InvitationWithUserAuthentication
+            }
+            Self::InvitationReplyAccepted(_) => CommandCode::InvitationReplyAccepted,
+            Self::InvitationReplyPending(_) => CommandCode::InvitationReplyPending,
+            Self::InvitationReplyAuthenticationRequired(_) => {
+                CommandCode::InvitationReplyAuthenticationRequired
+            }
+            Self::InvitationReplyUserAuthenticationRequired(_) => {
+                CommandCode::InvitationReplyUserAuthenticationRequired
+            }
             Self::Ping(_) => CommandCode::Ping,
             Self::PingReply(_) => CommandCode::PingReply,
             Self::RetransmitRequest(_) => CommandCode::RetransmitRequest,
@@ -373,11 +369,15 @@ impl Command {
     fn payload_words(&self) -> u8 {
         let words = match self {
             Self::Invitation(inv) => identity_len(&inv.identity).1,
-            Self::Accepted(identity) | Self::Pending(identity) => identity_len(identity).1,
-            Self::AuthRequired(c) => 4 + identity_len(&c.identity).1,
-            Self::UserAuthRequired(c) => 4 + identity_len(&c.identity).1,
-            Self::InvitationWithAuth(_) => 8,
-            Self::InvitationWithUserAuth(auth) => 8 + words_of(auth.username.as_str().len()),
+            Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
+                identity_len(identity).1
+            }
+            Self::InvitationReplyAuthenticationRequired(c) => 4 + identity_len(&c.identity).1,
+            Self::InvitationReplyUserAuthenticationRequired(c) => 4 + identity_len(&c.identity).1,
+            Self::InvitationWithAuthentication(_) => 8,
+            Self::InvitationWithUserAuthentication(auth) => {
+                8 + words_of(auth.username.as_str().len())
+            }
             Self::Ping(_)
             | Self::PingReply(_)
             | Self::RetransmitRequest(_)
@@ -398,19 +398,25 @@ impl Command {
         let name_words =
             |identity: &EndpointIdentity| u8::try_from(identity_len(identity).0).unwrap_or(u8::MAX);
         match self {
-            Self::Invitation(inv) => new(data_of(name_words(&inv.identity), inv.methods.bits())),
-            Self::Accepted(identity) | Self::Pending(identity) => {
+            Self::Invitation(inv) => {
+                new(data_of(name_words(&inv.identity), inv.capabilities.bits()))
+            }
+            Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
                 new(data_of(name_words(identity), 0))
             }
-            Self::AuthRequired(c) => new(data_of(name_words(&c.identity), c.state.to_raw())),
-            Self::UserAuthRequired(c) => new(data_of(name_words(&c.identity), c.state.to_raw())),
+            Self::InvitationReplyAuthenticationRequired(c) => {
+                new(data_of(name_words(&c.identity), c.state.to_raw()))
+            }
+            Self::InvitationReplyUserAuthenticationRequired(c) => {
+                new(data_of(name_words(&c.identity), c.state.to_raw()))
+            }
             Self::RetransmitRequest(req) => new(req.first.get()),
             Self::RetransmitError(err) => new(data_of(err.reason.to_raw(), 0)),
             Self::Nak(nak) => new(data_of(nak.reason.to_raw(), 0)),
             Self::Bye(bye) => new(data_of(bye.reason.to_raw(), 0)),
             Self::UmpData(data) => new(data.sequence().get()),
-            Self::InvitationWithAuth(_)
-            | Self::InvitationWithUserAuth(_)
+            Self::InvitationWithAuthentication(_)
+            | Self::InvitationWithUserAuthentication(_)
             | Self::Ping(_)
             | Self::PingReply(_)
             | Self::SessionReset
@@ -426,19 +432,19 @@ impl Command {
         out.extend([self.header().word()]);
         match self {
             Self::Invitation(inv) => out.extend(identity_words(&inv.identity)),
-            Self::Accepted(identity) | Self::Pending(identity) => {
+            Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
                 out.extend(identity_words(identity));
             }
-            Self::AuthRequired(c) => {
+            Self::InvitationReplyAuthenticationRequired(c) => {
                 out.extend(padded(&c.nonce.get()));
                 out.extend(identity_words(&c.identity));
             }
-            Self::UserAuthRequired(c) => {
+            Self::InvitationReplyUserAuthenticationRequired(c) => {
                 out.extend(padded(&c.nonce.get()));
                 out.extend(identity_words(&c.identity));
             }
-            Self::InvitationWithAuth(digest) => out.extend(padded(&digest.get())),
-            Self::InvitationWithUserAuth(auth) => {
+            Self::InvitationWithAuthentication(digest) => out.extend(padded(&digest.get())),
+            Self::InvitationWithUserAuthentication(auth) => {
                 out.extend(padded(&auth.digest.get()));
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
@@ -482,46 +488,54 @@ impl Command {
         let name_words = usize::from(header.data1());
         match code {
             CommandCode::Invitation => Ok(Self::Invitation(Invitation {
-                methods: AuthMethods::from_bits_truncate(header.data2()),
+                capabilities: Capabilities::from_bits_truncate(header.data2()),
                 identity: read_identity(name_words, payload, bad_length)?,
             })),
-            CommandCode::InvitationWithAuth => {
+            CommandCode::InvitationWithAuthentication => {
                 let (digest, _) = payload.split_first_chunk::<8>().ok_or_else(bad_length)?;
-                Ok(Self::InvitationWithAuth(Digest::new(bytes_of(digest))))
+                Ok(Self::InvitationWithAuthentication(Digest::new(bytes_of(
+                    digest,
+                ))))
             }
-            CommandCode::InvitationWithUserAuth => {
+            CommandCode::InvitationWithUserAuthentication => {
                 let (digest, name) = payload.split_first_chunk::<8>().ok_or_else(bad_length)?;
                 let name = text_bytes(name);
                 let name = std::str::from_utf8(&name).map_err(ParseError::Utf8)?;
                 let username = name.parse::<Username>().map_err(ParseError::Text)?;
-                Ok(Self::InvitationWithUserAuth(Box::new(UserAuthentication {
-                    digest: Digest::new(bytes_of(digest)),
-                    username,
-                })))
+                Ok(Self::InvitationWithUserAuthentication(Box::new(
+                    UserAuthentication {
+                        digest: Digest::new(bytes_of(digest)),
+                        username,
+                    },
+                )))
             }
-            CommandCode::Accepted => Ok(Self::Accepted(read_identity(
+            CommandCode::InvitationReplyAccepted => Ok(Self::InvitationReplyAccepted(
+                read_identity(name_words, payload, bad_length)?,
+            )),
+            CommandCode::InvitationReplyPending => Ok(Self::InvitationReplyPending(read_identity(
                 name_words, payload, bad_length,
             )?)),
-            CommandCode::Pending => Ok(Self::Pending(read_identity(
-                name_words, payload, bad_length,
-            )?)),
-            CommandCode::AuthRequired => {
+            CommandCode::InvitationReplyAuthenticationRequired => {
                 let (nonce, identity) = read_challenge(header, payload, bad_length)?;
                 let state = MaybeReserved::from_raw(header.data2());
-                Ok(Self::AuthRequired(Box::new(AuthChallenge {
-                    state,
-                    nonce,
-                    identity,
-                })))
+                Ok(Self::InvitationReplyAuthenticationRequired(Box::new(
+                    AuthChallenge {
+                        state,
+                        nonce,
+                        identity,
+                    },
+                )))
             }
-            CommandCode::UserAuthRequired => {
+            CommandCode::InvitationReplyUserAuthenticationRequired => {
                 let (nonce, identity) = read_challenge(header, payload, bad_length)?;
                 let state = MaybeReserved::from_raw(header.data2());
-                Ok(Self::UserAuthRequired(Box::new(UserAuthChallenge {
-                    state,
-                    nonce,
-                    identity,
-                })))
+                Ok(Self::InvitationReplyUserAuthenticationRequired(Box::new(
+                    UserAuthChallenge {
+                        state,
+                        nonce,
+                        identity,
+                    },
+                )))
             }
             CommandCode::Ping | CommandCode::PingReply => {
                 let id = PingId::new(*payload.first().ok_or_else(bad_length)?);
@@ -581,9 +595,9 @@ fn read_challenge(
     header: Header,
     payload: &[u32],
     bad_length: impl Fn() -> ParseError,
-) -> Result<(Nonce, EndpointIdentity), ParseError> {
+) -> Result<(CryptoNonce, EndpointIdentity), ParseError> {
     let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
     let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
-    let nonce = Nonce::received(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
+    let nonce = CryptoNonce::received(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
     Ok((nonce, identity))
 }

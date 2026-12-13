@@ -40,8 +40,8 @@ jobs:
           - pe_mcoded7_decode
           - pe_property_data_decode
           - pe_chunk_reassembly
-          - network_midi_host_on_message
-          - network_midi_client_on_message
+          - network_midi_host_on_udp_packet
+          - network_midi_client_on_udp_packet
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install nightly --profile minimal

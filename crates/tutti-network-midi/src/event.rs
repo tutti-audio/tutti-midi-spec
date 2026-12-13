@@ -1,4 +1,5 @@
-//! What a session machine reports to its application.
+//! What a session machine reports to its application: the [`Event`]s it queues and the
+//! [`Transmit`]s it asks the program to send.
 
 use std::net::SocketAddr;
 
@@ -6,74 +7,43 @@ use tutti_ump::Ump;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
 
-use crate::{ByeReason, CommandCode, EndpointIdentity, NakReason, NonceError, SequenceNumber};
-
-/// The six states a Client or Host is in with respect to one peer (M2-124
-/// section 6.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SessionState {
-    /// Neither has invited the other.
-    Idle,
-    /// An Invitation is out and unanswered, or answered Pending.
-    PendingInvitation,
-    /// A Host has asked for authentication and holds the nonce.
-    AuthenticationRequired,
-    /// UMP Data Commands flow.
-    Established,
-    /// A Session Reset is out and unanswered.
-    PendingSessionReset,
-    /// A Bye is out and unanswered.
-    PendingBye,
-}
-
-/// Which end ended a Session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum EndedBy {
-    /// This endpoint sent the Bye, or gave up.
-    Local,
-    /// The peer sent the Bye.
-    Remote,
-}
-
-/// Why a Host did not admit a Client that answered its challenge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum AuthFailure {
-    /// The Host did not accept the digest (Table 15 and Table 17, "Previously provided Authentication Digest is not correct").
-    DigestNotCorrect,
-    /// The Host does not know the user name (Table 17, "Previously provided username is not found").
-    UsernameNotFound,
-}
+use crate::authentication::{self, CryptoNonceError};
+use crate::session::EndedBy;
+use crate::udp_payload::{CommandCode, SequenceNumber};
+use crate::{EndpointIdentity, bye, nak};
 
 /// Something that happened to a Session, returned by [`Client::next_event`](crate::Client::next_event)
-/// and [`Host::next_event`](crate::Host::next_event).
+/// and [`Host::next_event`](crate::Host::next_event). Each variant is one of the changes of the
+/// Session's life that M2-124 section 6 ("Session Commands") describes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// A Session is Established with a peer.
+    /// A Session is Established with a peer (M2-124 section 6.1, "Session States").
     Established {
         /// The peer's address.
         peer: SocketAddr,
         /// Who the peer says it is.
         remote: EndpointIdentity,
     },
-    /// An Invitation waits for the application: accept it with
-    /// [`Host::accept`](crate::Host::accept) or refuse it with
-    /// [`Host::decline`](crate::Host::decline).
-    Confirm {
+    /// An Invitation waits for the application (M2-124 section 6.4, "Invitation", which has the
+    /// Host fall back to asking the user): accept it with [`Host::accept`](crate::Host::accept)
+    /// or reject it with [`Host::reject`](crate::Host::reject).
+    Invitation {
         /// The peer's address.
         peer: SocketAddr,
         /// Who the peer says it is.
         remote: EndpointIdentity,
     },
-    /// A UMP arrived, in the order it was sent.
+    /// A UMP arrived, in the order it was sent (M2-124 section 7.1, "UMP Data Command").
     Ump {
         /// The peer's address.
         peer: SocketAddr,
         /// The packet.
         packet: Ump,
     },
-    /// UMP Data Commands never arrived and cannot be recovered: the
+    /// UMP Data Commands never arrived and cannot be recovered (M2-124 section 7.2, "Mechanisms
+    /// for Protecting Data Stream Integrity", and section 7.2.4, "Retransmit Error"): the
     /// application may release notes that were left sounding.
-    DataLost {
+    UmpDataLost {
         /// The peer's address.
         peer: SocketAddr,
         /// The first sequence number that was lost.
@@ -81,65 +51,52 @@ pub enum Event {
         /// How many UMP Data Commands in a row were lost, starting at `first`.
         count: Losses,
     },
-    /// Both ends reset the sequence numbers and flushed their buffers; the
-    /// application may release notes that were left sounding.
-    Reset {
+    /// Both ends reset the sequence numbers and flushed their buffers (M2-124 section 6.11,
+    /// "Session Reset"); the application may release notes that were left sounding.
+    SessionReset {
         /// The peer's address.
         peer: SocketAddr,
     },
-    /// The Session or the pending Invitation ended.
+    /// The Session or the pending Invitation ended (M2-124 section 6.16, "Bye").
     Closed {
         /// The peer's address.
         peer: SocketAddr,
         /// Which end ended it.
         ended_by: EndedBy,
-        /// Why the Session ended, as the peer or this endpoint stated it.
-        reason: MaybeReserved<ByeReason>,
+        /// Why the Session ended, as the peer or this endpoint stated it (Table 27).
+        reason: MaybeReserved<bye::Reason>,
     },
-    /// The Host could not issue a nonce to an Invitation that needs one, and
-    /// refused the Invitation.
-    NonceError {
+    /// The Host could not issue a CryptoNonce to an Invitation that needs one (M2-124 section
+    /// 6.7, "Invitation Reply: Authentication Required"), and rejected the Invitation.
+    CryptoNonceError {
         /// The peer's address.
         peer: SocketAddr,
-        /// Why: the nonce source had no random bytes to give.
-        error: NonceError,
+        /// Why: the CryptoNonce source had no random bytes to give.
+        error: CryptoNonceError,
     },
-    /// A Client's authentication did not succeed.
+    /// A Host did not accept a Client's authentication (M2-124 sections 6.7 to 6.10).
     AuthenticationFailed {
         /// The peer's address.
         peer: SocketAddr,
-        /// Why the Host did not accept the Client's answer.
-        failure: AuthFailure,
+        /// The Authentication State of the Invitation Reply that said so (Tables 15 and 17).
+        state: authentication::State,
     },
-    /// The peer refused a command with a NAK.
+    /// The peer refused a command with a NAK (M2-124 section 6.15, "NAK").
     Nak {
         /// The peer's address.
         peer: SocketAddr,
-        /// The reason the peer gave for refusing the command.
-        reason: MaybeReserved<NakReason>,
-        /// The Command Code of the command that was refused.
-        refused: MaybeReserved<CommandCode>,
+        /// The reason the peer gave for refusing the command (Table 25).
+        reason: MaybeReserved<nak::Reason>,
+        /// The Command Code of the NAK'ed Command Header (Table 24).
+        command_code: MaybeReserved<CommandCode>,
     },
 }
 
-/// A datagram to send.
+/// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transmit {
     /// Where to send it.
     pub to: SocketAddr,
-    /// The datagram: a UDP packet that starts with the signature (M2-124
-    /// section 5).
-    pub datagram: Vec<u8>,
-}
-
-/// Why UMP cannot be sent.
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SendError {
-    /// No Session is Established with the peer.
-    #[error("no Session is established with the peer (state {state:?})")]
-    NotEstablished {
-        /// The state the peer is in.
-        state: SessionState,
-    },
+    /// The UDP packet: it starts with the signature (section 5.2).
+    pub udp_packet: Vec<u8>,
 }

@@ -1,4 +1,4 @@
-//! A simulated network between a Client and a Host: datagrams cross only when
+//! A simulated network between a Client and a Host: UDP packets cross only when
 //! the test lets them, and the test owns the clock.
 
 use std::net::SocketAddr;
@@ -6,12 +6,14 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroUsize};
 use std::time::Duration;
 use tutti_ump::Instant;
 
-use crate::{
-    AuthFailureDelay, AuthThrottle, Client, Command, Commands, Credentials, EndpointIdentity,
-    Event, EventCapacity, Fec, Host, HostConfig, IdleInterval, IdleIntervalLimit, Nonce,
-    NonceError, PendingTimeout, PingInterval, PingTimeout, RepeatInterval, RepeatTimeout,
-    RetransmitBuffer, RetransmitRequestDelay, RetransmitRequestLimit, SessionConfig, Transmit,
+use crate::authentication::{Admission, Credentials, CryptoNonce, CryptoNonceError};
+use crate::config::{
+    AuthFailureDelay, AuthThrottle, EventCapacity, IdleIntervalLimit, PendingTimeout, PingInterval,
+    PingTimeout, RepeatDelay, RepeatTimeout, RetransmitRequestDelay,
 };
+use crate::udp_payload::Commands;
+use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimit};
+use crate::{Client, Command, EndpointIdentity, Event, Host, HostConfig, SessionConfig, Transmit};
 use tutti_ump::Ump;
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
@@ -40,13 +42,13 @@ pub(crate) fn session_config_with(
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
     .fec(Some(Fec::new(NonZeroU8::new(2).unwrap())))
-    .retransmit(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
-    .requests(Some(RetransmitRequestLimit::new(
+    .retransmit_buffer(Some(RetransmitBuffer::new(NonZeroUsize::new(256).unwrap())))
+    .retransmit_request_limit(Some(RetransmitRequestLimit::new(
         NonZeroU8::new(5).unwrap(),
     )))
     .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
     .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
-    .repeat_interval(RepeatInterval::new(ms(500)).unwrap())
+    .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
 }
 
 /// The events a test endpoint holds for its application.
@@ -57,8 +59,17 @@ pub(crate) fn max_queued_events() -> EventCapacity {
 /// A Host that accepts every Invitation, serves 16 Clients and slows a Client
 /// that fails authentication from 100 ms, doubling, until the fifth failure.
 pub(crate) fn host_config(identity: EndpointIdentity) -> HostConfig {
+    host_config_admitting(identity, Admission::Open)
+}
+
+/// [`host_config`] with the Host admitting Clients as `admission` says.
+pub(crate) fn host_config_admitting(
+    identity: EndpointIdentity,
+    admission: Admission,
+) -> HostConfig {
     HostConfig::new(
         identity,
+        admission,
         NonZeroUsize::new(16).unwrap(),
         max_queued_events(),
         session_config(),
@@ -86,17 +97,17 @@ pub(crate) fn client_addr() -> SocketAddr {
 }
 
 /// A nonce the tests know: the same every time.
-pub(crate) fn fixed_nonce() -> Nonce {
-    Nonce::new(*b"0123456789abcdef").unwrap()
+pub(crate) fn fixed_nonce() -> CryptoNonce {
+    CryptoNonce::new(*b"0123456789abcdef").unwrap()
 }
 
 /// The nonce source of a Host that issues [`fixed_nonce`] every time.
-pub(crate) fn fixed_nonce_source() -> Result<Nonce, NonceError> {
+pub(crate) fn fixed_nonce_source() -> Result<CryptoNonce, CryptoNonceError> {
     Ok(fixed_nonce())
 }
 
 /// The type of a Host's nonce source in these tests.
-pub(crate) type NonceFn = fn() -> Result<Nonce, NonceError>;
+pub(crate) type NonceFn = fn() -> Result<CryptoNonce, CryptoNonceError>;
 
 /// A Host that issues [`fixed_nonce`] every time.
 pub(crate) fn host_of(config: HostConfig) -> Host {
@@ -107,7 +118,7 @@ pub(crate) fn note_on(note: u8) -> Ump {
     Ump::masked([0x4090_0000 | (u32::from(note) << 8), 0x8000_0000, 0, 0])
 }
 
-/// What the network does to a datagram.
+/// What the network does to a UDP packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Delivery {
     Deliver,
@@ -121,14 +132,14 @@ pub(crate) enum Direction {
     HostToClient,
 }
 
-/// Decides what becomes of each datagram.
+/// Decides what becomes of each UDP packet.
 type DeliveryRule = Box<dyn FnMut(Direction, &[u8]) -> Delivery>;
 
 pub(crate) struct Sim {
     pub now: Instant,
     pub host: Host,
     pub client: Client,
-    /// Every datagram that was sent, in order, whatever became of it.
+    /// Every UDP packet that was sent, in order, whatever became of it.
     pub log: Vec<(Direction, Vec<u8>)>,
     pub client_events: Vec<Event>,
     pub host_events: Vec<Event>,
@@ -180,7 +191,7 @@ impl Sim {
         self.delivery = Box::new(delivery);
     }
 
-    /// Moves datagrams both ways until none is queued, then collects events.
+    /// Moves UDP packets both ways until none is queued, then collects events.
     pub(crate) fn flush(&mut self) {
         loop {
             let mut moved = false;
@@ -205,8 +216,8 @@ impl Sim {
     }
 
     fn cross(&mut self, dir: Direction, t: Transmit) {
-        self.log.push((dir, t.datagram.clone()));
-        let copies = match (self.delivery)(dir, &t.datagram) {
+        self.log.push((dir, t.udp_packet.clone()));
+        let copies = match (self.delivery)(dir, &t.udp_packet) {
             Delivery::Deliver => 1,
             Delivery::Drop => 0,
             Delivery::Twice => 2,
@@ -214,10 +225,12 @@ impl Sim {
         for _ in 0..copies {
             match dir {
                 Direction::ClientToHost => {
-                    self.host.on_message(client_addr(), &t.datagram, self.now);
+                    self.host
+                        .on_udp_packet(client_addr(), &t.udp_packet, self.now);
                 }
                 Direction::HostToClient => {
-                    self.client.on_message(host_addr(), &t.datagram, self.now);
+                    self.client
+                        .on_udp_packet(host_addr(), &t.udp_packet, self.now);
                 }
             }
         }
@@ -248,7 +261,7 @@ impl Sim {
         self.flush();
     }
 
-    /// The commands of every logged datagram in one direction.
+    /// The commands of every logged UDP packet in one direction.
     pub(crate) fn commands(&self, dir: Direction) -> Vec<Command> {
         self.log
             .iter()

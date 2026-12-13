@@ -1,8 +1,9 @@
 //! Discovery: the TXT keys and the service instance name.
 
-use crate::{
-    DiscoveryError, InstanceName, KEY_ENDPOINT_NAME, KEY_PRODUCT_INSTANCE_ID, SERVICE_TTL,
-    SERVICE_TYPE, identity_from_txt, instance_name, local_hostname, read_txt, txt_properties,
+use crate::discovery;
+use crate::discovery::{
+    SERVICE_TYPE, ServiceInstanceName, TTL, TXT_KEY_PRODUCT_INSTANCE_ID, TXT_KEY_UMP_ENDPOINT_NAME,
+    identity_from_txt, local_hostname, read_txt, service_instance_name, txt_properties,
 };
 
 use std::time::Duration;
@@ -13,8 +14,8 @@ use crate::tests::sim::identity;
 #[test]
 fn the_service_type_and_txt_keys_are_the_registered_ones() {
     assert_eq!(SERVICE_TYPE, "_midi2._udp.local.");
-    assert_eq!(KEY_ENDPOINT_NAME, "UMPEndpointName");
-    assert_eq!(KEY_PRODUCT_INSTANCE_ID, "ProductInstanceId");
+    assert_eq!(TXT_KEY_UMP_ENDPOINT_NAME, "UMPEndpointName");
+    assert_eq!(TXT_KEY_PRODUCT_INSTANCE_ID, "ProductInstanceId");
 }
 
 #[test]
@@ -33,7 +34,7 @@ fn the_txt_record_holds_the_name_and_the_instance_id_of_the_invitation_replies()
 #[test]
 fn the_instance_name_is_the_id_a_dash_and_the_name() {
     assert_eq!(
-        instance_name(&identity("MIDIWorkbench", "173ACE"))
+        service_instance_name(&identity("MIDIWorkbench", "173ACE"))
             .unwrap()
             .as_str(),
         "173ACE-MIDIWorkbench"
@@ -45,25 +46,25 @@ fn the_instance_name_is_the_id_a_dash_and_the_name() {
 /// Spec: rfc6763/4.1.1
 #[test]
 fn an_instance_name_holds_63_octets_not_64() {
-    assert!(InstanceName::new(&"i".repeat(63)).is_ok());
+    assert!(ServiceInstanceName::new(&"i".repeat(63)).is_ok());
     assert_eq!(
-        "i".repeat(64).parse::<InstanceName>(),
+        "i".repeat(64).parse::<ServiceInstanceName>(),
         Err(BoundedTextError::TooLong { max: 63 })
     );
     // RFC 1035 section 2.3.4: a label is not empty.
     assert_eq!(
-        "".parse::<InstanceName>(),
+        "".parse::<ServiceInstanceName>(),
         Err(BoundedTextError::TooShort { min: 1 })
     );
     // Octets, not characters: 31 two-octet characters and a one-octet one
     // are 63; one more two-octet character is 65.
     let at_edge = format!("{}x", "é".repeat(31));
     assert_eq!(at_edge.len(), 63);
-    assert!(InstanceName::new(&at_edge).is_ok());
+    assert!(ServiceInstanceName::new(&at_edge).is_ok());
     let past = format!("{}x", "é".repeat(32));
     assert_eq!(past.len(), 65);
     assert_eq!(
-        past.parse::<InstanceName>(),
+        past.parse::<ServiceInstanceName>(),
         Err(BoundedTextError::TooLong { max: 63 })
     );
 }
@@ -74,11 +75,11 @@ fn an_identity_whose_instance_name_passes_63_octets_has_none() {
     // octets is one past the label, and 20 name octets make 63.
     let id = "i".repeat(42);
     assert_eq!(
-        instance_name(&identity(&"n".repeat(21), &id)),
+        service_instance_name(&identity(&"n".repeat(21), &id)),
         Err(BoundedTextError::TooLong { max: 63 })
     );
     assert_eq!(
-        instance_name(&identity(&"n".repeat(20), &id))
+        service_instance_name(&identity(&"n".repeat(20), &id))
             .unwrap()
             .as_str()
             .len(),
@@ -95,19 +96,19 @@ fn a_txt_record_with_an_empty_name_or_instance_id_is_not_a_host() {
     );
     assert!(matches!(
         identity_from_txt("", "173ACE"),
-        Err(DiscoveryError::Empty(KEY_ENDPOINT_NAME))
+        Err(discovery::Error::Empty(TXT_KEY_UMP_ENDPOINT_NAME))
     ));
     assert!(matches!(
         identity_from_txt(&"n".repeat(99), "173ACE"),
-        Err(DiscoveryError::EndpointName(_))
+        Err(discovery::Error::EndpointName(_))
     ));
     assert!(matches!(
         identity_from_txt("MIDI Workbench", "\u{7}"),
-        Err(DiscoveryError::InstanceId(_))
+        Err(discovery::Error::ProductInstanceId(_))
     ));
     assert!(matches!(
         identity_from_txt("MIDI Workbench", ""),
-        Err(DiscoveryError::Empty(KEY_PRODUCT_INSTANCE_ID))
+        Err(discovery::Error::Empty(TXT_KEY_PRODUCT_INSTANCE_ID))
     ));
 }
 
@@ -130,7 +131,7 @@ fn a_hostname_is_ascii_and_ends_in_the_local_domain() {
 /// Spec: m2-124/4.6#1
 #[test]
 fn the_service_ttl_is_at_most_one_minute() {
-    assert_eq!(SERVICE_TTL, Duration::from_secs(60));
+    assert_eq!(TTL, Duration::from_secs(60));
 }
 
 /// M2-124 section 4.4: both keys are required, and a value is UTF-8.
@@ -139,8 +140,8 @@ fn the_service_ttl_is_at_most_one_minute() {
 fn a_txt_record_must_hold_both_keys_as_utf8() {
     let record = |name: &'static [u8], id: &'static [u8]| {
         move |key: &str| match key {
-            KEY_ENDPOINT_NAME => Some(name),
-            KEY_PRODUCT_INSTANCE_ID => Some(id),
+            TXT_KEY_UMP_ENDPOINT_NAME => Some(name),
+            TXT_KEY_PRODUCT_INSTANCE_ID => Some(id),
             _ => None,
         }
     };
@@ -149,17 +150,17 @@ fn a_txt_record_must_hold_both_keys_as_utf8() {
         identity("MIDI Workbench", "173ACE")
     );
     assert!(matches!(
-        read_txt(|key| (key == KEY_ENDPOINT_NAME).then_some(&b"x"[..])),
-        Err(DiscoveryError::MissingKey(KEY_PRODUCT_INSTANCE_ID))
+        read_txt(|key| (key == TXT_KEY_UMP_ENDPOINT_NAME).then_some(&b"x"[..])),
+        Err(discovery::Error::MissingKey(TXT_KEY_PRODUCT_INSTANCE_ID))
     ));
     assert!(matches!(
         read_txt(|_| None),
-        Err(DiscoveryError::MissingKey(KEY_ENDPOINT_NAME))
+        Err(discovery::Error::MissingKey(TXT_KEY_UMP_ENDPOINT_NAME))
     ));
     assert!(matches!(
         read_txt(record(b"\xff", b"173ACE")),
-        Err(DiscoveryError::NotUtf8 {
-            key: KEY_ENDPOINT_NAME,
+        Err(discovery::Error::NotUtf8 {
+            key: TXT_KEY_UMP_ENDPOINT_NAME,
             ..
         })
     ));

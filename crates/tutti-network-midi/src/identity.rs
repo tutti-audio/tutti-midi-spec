@@ -1,33 +1,35 @@
-//! [`EndpointIdentity`]: the name and Product Instance Id an endpoint presents.
+//! [`EndpointIdentity`]: the UMP Endpoint Name and Product Instance Id an endpoint presents (M2-124
+//! sections 4.4 and 6.4).
 
 use tutti_ump::stream::{EndpointName, ProductInstanceId};
 
-/// Which half of an [`EndpointIdentity`] is empty (M2-124 section 4.4).
+/// Which half of an [`EndpointIdentity`] is empty (M2-124 section 4.4, "DNS Text (TXT) Record":
+/// the Endpoint Name and the Product Instance Id are both required).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum IdentityError {
     /// The UMP Endpoint Name is empty.
     #[error("the Endpoint Name is empty")]
-    EmptyName,
+    EmptyEndpointName,
     /// The Product Instance Id is empty.
     #[error("the Product Instance Id is empty")]
-    EmptyInstanceId,
+    EmptyProductInstanceId,
 }
 
-/// The name and Product Instance Id an endpoint presents to its peer in an
+/// The UMP Endpoint Name and Product Instance Id an endpoint presents to its peer in an
 /// Invitation and in every reply to one, and a Host publishes in its TXT
 /// record (M2-124 sections 4.4, 6.4 to 6.8 and 9): neither is empty. A device that is
 /// both a Host and a Client, or a Host for each of its Endpoints, builds one
 /// per UMP Endpoint and hands it to every role that represents it (section 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EndpointIdentity {
-    name: EndpointName,
-    instance_id: ProductInstanceId,
+    endpoint_name: EndpointName,
+    product_instance_id: ProductInstanceId,
 }
 
 impl EndpointIdentity {
-    /// Creates the identity of an Endpoint called `name` whose Product Instance Id is
-    /// `instance_id`.
+    /// Creates the identity of an Endpoint called `endpoint_name` whose Product Instance Id is
+    /// `product_instance_id`.
     ///
     /// # Errors
     ///
@@ -44,27 +46,33 @@ impl EndpointIdentity {
     ///     ProductInstanceId::new("CLIENT-1").unwrap(),
     /// )
     /// .unwrap();
-    /// assert_eq!(identity.name().as_str(), "Laptop");
+    /// assert_eq!(identity.endpoint_name().as_str(), "Laptop");
     /// ```
-    pub fn new(name: EndpointName, instance_id: ProductInstanceId) -> Result<Self, IdentityError> {
-        if name.is_empty() {
-            return Err(IdentityError::EmptyName);
+    pub fn new(
+        endpoint_name: EndpointName,
+        product_instance_id: ProductInstanceId,
+    ) -> Result<Self, IdentityError> {
+        if endpoint_name.is_empty() {
+            return Err(IdentityError::EmptyEndpointName);
         }
-        if instance_id.as_str().is_empty() {
-            return Err(IdentityError::EmptyInstanceId);
+        if product_instance_id.as_str().is_empty() {
+            return Err(IdentityError::EmptyProductInstanceId);
         }
-        Ok(Self { name, instance_id })
+        Ok(Self {
+            endpoint_name,
+            product_instance_id,
+        })
     }
 
     /// The UMP Endpoint Name.
     #[must_use]
-    pub const fn name(&self) -> &EndpointName {
-        &self.name
+    pub const fn endpoint_name(&self) -> &EndpointName {
+        &self.endpoint_name
     }
 
     /// The Product Instance Id.
     #[must_use]
-    pub const fn instance_id(&self) -> &ProductInstanceId {
-        &self.instance_id
+    pub const fn product_instance_id(&self) -> &ProductInstanceId {
+        &self.product_instance_id
     }
 }

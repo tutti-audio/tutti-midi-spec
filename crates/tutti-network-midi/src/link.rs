@@ -10,10 +10,9 @@ use tutti_ump::Ump;
 use tutti_units::Losses;
 
 use crate::config::TIMER_MAX;
-use crate::{
-    Command, RetransmitError, RetransmitErrorReason, RetransmitRequest, SequenceNumber,
-    SessionConfig, UmpData,
-};
+use crate::udp_payload::SequenceNumber;
+use crate::ump_data::{RetransmitErrorReason, UmpData};
+use crate::{Command, RetransmitError, RetransmitRequest, SessionConfig};
 
 /// A run of UMP Data Commands that never arrived and will not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

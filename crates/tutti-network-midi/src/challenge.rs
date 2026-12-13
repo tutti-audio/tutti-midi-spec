@@ -1,15 +1,14 @@
-//! What a Host's [`Admission`](crate::Admission) asks of a Client, and how it
+//! What a Host's [`Admission`](crate::authentication::Admission) asks of a Client, and how it
 //! authenticates the Invitation that follows.
 
 use std::fmt;
 use std::sync::Arc;
 
-use crate::{
-    AuthChallenge, AuthMethods, AuthenticationState, ByeReason, Command, Digest, EndpointIdentity,
-    Nonce, UserAuthChallenge, UserAuthentication, UserAuthenticationState, Username,
-};
+use crate::authentication::{CryptoNonce, Digest, SecretState, State, UserState, Username};
+use crate::invitation::Capabilities;
+use crate::{AuthChallenge, Command, EndpointIdentity, UserAuthChallenge, UserAuthentication, bye};
 
-/// The secrets an [`Admission`](crate::Admission) that challenges holds: a
+/// The secrets an [`Admission`](crate::authentication::Admission) that challenges holds: a
 /// shared handle, cloned once when a Host enters the challenged state.
 #[derive(Clone)]
 pub(crate) enum Challenge {
@@ -26,38 +25,33 @@ impl fmt::Debug for Challenge {
     }
 }
 
-/// The Authentication State a challenge carries, from the table of its method: Table 15 for
-/// the shared secret, Table 17 for user authentication (M2-124 sections 6.7 and 6.8). Only
-/// Table 17 has User Not Found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum State {
-    SharedSecret(AuthenticationState),
-    User(UserAuthenticationState),
-}
-
 impl State {
     /// The Invitation Reply that carries this state.
-    pub(crate) fn command(self, nonce: Nonce, identity: EndpointIdentity) -> Command {
+    pub(crate) fn command(self, nonce: CryptoNonce, identity: EndpointIdentity) -> Command {
         match self {
-            Self::SharedSecret(state) => Command::AuthRequired(Box::new(AuthChallenge {
-                state: state.into(),
-                nonce,
-                identity,
-            })),
-            Self::User(state) => Command::UserAuthRequired(Box::new(UserAuthChallenge {
-                state: state.into(),
-                nonce,
-                identity,
-            })),
+            Self::Secret(state) => {
+                Command::InvitationReplyAuthenticationRequired(Box::new(AuthChallenge {
+                    state: state.into(),
+                    nonce,
+                    identity,
+                }))
+            }
+            Self::User(state) => {
+                Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
+                    state: state.into(),
+                    nonce,
+                    identity,
+                }))
+            }
         }
     }
 
     /// The Bye Reason that ends the session when a failure with this state is the last one
     /// allowed (M2-124 Table 30).
-    pub(crate) fn bye_reason(self) -> ByeReason {
+    pub(crate) fn bye_reason(self) -> bye::Reason {
         match self {
-            Self::User(UserAuthenticationState::UsernameNotFound) => ByeReason::UsernameNotFound,
-            Self::SharedSecret(_) | Self::User(_) => ByeReason::AuthenticationFailed,
+            Self::User(UserState::UsernameNotFound) => bye::Reason::UsernameNotFound,
+            Self::Secret(_) | Self::User(_) => bye::Reason::AuthenticationFailed,
         }
     }
 }
@@ -76,45 +70,43 @@ pub(crate) enum Authentication {
 
 impl Challenge {
     /// The method a Client must advertise to be challenged.
-    pub(crate) fn required(&self) -> AuthMethods {
+    pub(crate) fn required(&self) -> Capabilities {
         match self {
-            Self::SharedSecret(_) => AuthMethods::SHARED_SECRET,
-            Self::Users(_) => AuthMethods::USER,
+            Self::SharedSecret(_) => Capabilities::AUTHENTICATION,
+            Self::Users(_) => Capabilities::USER_AUTHENTICATION,
         }
     }
 
     /// The state of the first challenge, in answer to an Invitation.
     pub(crate) fn first(&self) -> State {
         match self {
-            Self::SharedSecret(_) => {
-                State::SharedSecret(AuthenticationState::FirstAuthenticationRequest)
-            }
-            Self::Users(_) => State::User(UserAuthenticationState::FirstAuthenticationRequest),
+            Self::SharedSecret(_) => State::Secret(SecretState::FirstAuthenticationRequest),
+            Self::Users(_) => State::User(UserState::FirstAuthenticationRequest),
         }
     }
 
     /// Authenticates a Client's `invitation` against this challenge.
     pub(crate) fn authenticate(
         &self,
-        nonce: &Nonce,
+        nonce: &CryptoNonce,
         invitation: AuthInvitation<'_>,
     ) -> Authentication {
         match (self, invitation) {
             (Self::SharedSecret(secret), AuthInvitation::WithAuth(digest)) => compare(
                 &nonce.secret_digest(secret),
                 digest,
-                State::SharedSecret(AuthenticationState::DigestNotCorrect),
+                State::Secret(SecretState::DigestNotCorrect),
             ),
             (Self::Users(users), AuthInvitation::WithUserAuth(invitation)) => users
                 .iter()
                 .find(|(name, _)| name == &invitation.username)
                 .map_or(
-                    Authentication::Failed(State::User(UserAuthenticationState::UsernameNotFound)),
+                    Authentication::Failed(State::User(UserState::UsernameNotFound)),
                     |(name, password)| {
                         compare(
                             &nonce.user_digest(name, password),
                             &invitation.digest,
-                            State::User(UserAuthenticationState::DigestNotCorrect),
+                            State::User(UserState::DigestNotCorrect),
                         )
                     },
                 ),
