@@ -22,8 +22,8 @@ use crate::{
 /// [`Features`], which a receiver that did not answer is taken to have the
 /// default of). A MIDI-CI peer sets it through the Profile; it has no MPE
 /// Configuration Message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize, Hash))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Zone {
     span: ZoneSpan,
     range: PitchBendSensitivity,

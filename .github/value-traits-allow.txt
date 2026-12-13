@@ -24,4 +24,3 @@ StoreError pending the API round of its crate
 Transmit pending the API round of its crate
 DataError holds std TryFromIntError, which has no Hash
 ValueError holds InvalidValueError, whose std TryFromIntError has no Hash
-Zone holds f64 pitch bend figures
