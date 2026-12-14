@@ -4,7 +4,7 @@
 //! set the speaker (§3.2, Table 5 and Table 6); [`Control`] is the
 //! table: the controller, how its value is read and its default. This crate only describes the
 //! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Profile::is_enabled_on`] says
+//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
@@ -12,13 +12,12 @@ use tutti_midi1::U7;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::ControlValue;
 
-use super::SwitchMeaning;
-use crate::common::Spec;
 use crate::common::level_one;
+use crate::two_state::SwitchMeaning;
 use tutti_midi_ci::profile_configuration::id;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
-/// [`id::Id`], [`Profile::PROFILE`].
+/// [`id::Id`], [`Profile::PROFILE_ID`](crate::common::Profile::PROFILE_ID).
 ///
 /// The Rotary Speaker Profile has no values of this type; it only carries the Profile Id
 /// and the `is_enabled_on` check.
@@ -30,17 +29,17 @@ const PROFILE_BANK: U7 = U7::new(0x22).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl Spec for Profile {
+impl crate::common::Profile for Profile {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
     /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
-    const PROFILE: id::Id = level_one(PROFILE_BANK, PROFILE_NUMBER);
+    const PROFILE_ID: id::Id = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
 /// How the value of a Rotary Speaker controller is read (M2-122 Table 5, Table 6, the Value Range
 /// column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
-    /// A two-state switch: [`TwoState`](super::TwoState) of this meaning.
+    /// A two-state switch: [`TwoState`](crate::two_state::TwoState) of this meaning.
     Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, slowest to fastest.
     Speed,

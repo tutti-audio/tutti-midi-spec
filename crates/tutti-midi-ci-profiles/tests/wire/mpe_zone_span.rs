@@ -2,7 +2,7 @@
 //! share none.
 
 use tutti_midi_ci::profile_configuration::NumberOfChannels;
-use tutti_midi_ci_profiles::{ZoneSet, mpe};
+use tutti_midi_ci_profiles::mpe::{self, ZoneSet};
 use tutti_midi1::MidiChannel;
 use tutti_mpe::{profile, zone::MemberCount};
 

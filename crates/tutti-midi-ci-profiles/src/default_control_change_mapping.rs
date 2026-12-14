@@ -46,13 +46,13 @@ use tutti_midi_ci::profile_configuration::id;
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
 /// # }
-/// use tutti_midi_ci_profiles::DefaultCcLevel;
+/// use tutti_midi_ci_profiles::default_control_change_mapping::DefaultCcLevel;
 /// use tutti_midi_ci_profiles::common::Levels;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
 /// let level = DefaultCcLevel::Partial;
-/// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
+/// let table = profile_table(DeviceId::Channel(channel), level.profile_id(), true);
 /// assert_eq!(DefaultCcLevel::enabled_level_on(&table, channel), Some(level));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -69,7 +69,7 @@ impl Levels for DefaultCcLevel {
     /// The Profile Id of the Profile at this level (M2-113 §2.2): Bank `0x21`,
     /// Number `0x00`, Version `0x01`. The Profile works per channel (M2-113 §2.2.1), so only a
     /// channel address counts.
-    fn profile(self) -> id::Id {
+    fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
@@ -252,7 +252,7 @@ pub enum CcReset {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::{CcFunction, SuggestedCc};
+/// use tutti_midi_ci_profiles::default_control_change_mapping::{CcFunction, SuggestedCc};
 /// use tutti_midi1::control_change::ControllerNumber;
 ///
 /// let volume = SuggestedCc::from(ControllerNumber::CHANNEL_VOLUME);

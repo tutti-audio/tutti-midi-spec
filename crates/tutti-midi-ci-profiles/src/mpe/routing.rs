@@ -9,7 +9,8 @@ use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_mpe::profile;
 use tutti_ump::midi2;
 
-use crate::{ChannelResponse, ModeMessage, mpe::Expression};
+use crate::channel_mode;
+use crate::mpe::{ChannelResponse, Expression};
 
 /// What a Channel of an MPE Profile zone is (M2-120 §2.1): the Manager Channel, or a Member
 /// Channel.
@@ -42,7 +43,7 @@ pub enum Message {
     /// it (§4.4, §4.5, §4.8).
     Expression(Expression),
     /// A Channel Mode message (§4.7).
-    Mode(ModeMessage),
+    Mode(channel_mode::Message),
     /// Program Change (§4.6), with or without a bank.
     ProgramChange,
     /// Bank Select, Control Change 0 or 32 (§4.6).
@@ -104,7 +105,7 @@ impl From<Rpn> for Message {
 impl From<ControllerNumber> for Message {
     /// The row of the Table the Control Change `controller` is.
     fn from(controller: ControllerNumber) -> Self {
-        if let Some(mode) = ModeMessage::from_controller(controller) {
+        if let Some(mode) = channel_mode::Message::from_controller(controller) {
             return Self::Mode(mode);
         }
         match controller {
@@ -211,20 +212,26 @@ impl Routing {
             (Message::PitchBendSensitivity, Member, _) => Prohibited,
             (Message::PitchBend | Message::Expression(_), _, Send) => Optional,
             (Message::PitchBend | Message::Expression(_), _, Receive) => Mandatory,
-            (Message::Mode(ModeMessage::AllSoundOff), _, Send) => Optional,
-            (Message::Mode(ModeMessage::AllSoundOff), _, Receive) => Recommended,
+            (Message::Mode(channel_mode::Message::AllSoundOff), _, Send) => Optional,
+            (Message::Mode(channel_mode::Message::AllSoundOff), _, Receive) => Recommended,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Manager,
                 Send,
             ) => Optional,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Manager,
                 Receive,
             ) => Mandatory,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Member,
                 _,
             ) => Prohibited,

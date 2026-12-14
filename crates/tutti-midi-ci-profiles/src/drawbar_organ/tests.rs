@@ -1,4 +1,3 @@
-use crate::common::Levels as _;
 use crate::drawbar_organ::Features;
 use crate::drawbar_organ::Level;
 use crate::drawbar_organ::Optional;
@@ -12,7 +11,7 @@ use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::midi2::ControlValue;
 
-use super::super::*;
+use super::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::profile_configuration::id as ci_id;
 use tutti_midi_ci::seven_bit::SevenBitData;
@@ -31,7 +30,10 @@ fn the_profile_id_is_7e_20_01_01_and_the_level() {
         (Level::MeetsMinimum, 0x01),
         (Level::Extended, 0x02),
     ] {
-        assert_eq!(level.profile().to_bytes(), [0x7E, 0x20, 0x01, 0x01, byte]);
+        assert_eq!(
+            level.profile_id().to_bytes(),
+            [0x7E, 0x20, 0x01, 0x01, byte]
+        );
     }
 }
 
@@ -289,16 +291,16 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-121 §4: the Profile works on a Channel.
     let ch = MidiChannel::new(0).unwrap();
     for level in [Level::Partial, Level::MeetsMinimum, Level::Extended] {
-        let on = profile_table(channel(0), level.profile(), true);
+        let on = profile_table(channel(0), level.profile_id(), true);
         assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
         assert_eq!(
             Level::enabled_level_on(&on, MidiChannel::new(1).unwrap()),
             None
         );
-        let off = profile_table(channel(0), level.profile(), false);
+        let off = profile_table(channel(0), level.profile_id(), false);
         assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
-    let group = profile_table(DeviceId::Group, Level::Extended.profile(), true);
+    let group = profile_table(DeviceId::Group, Level::Extended.profile_id(), true);
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
@@ -317,7 +319,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(0)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::Extended.profile(),
+            profile: Level::Extended.profile_id(),
             target: Features::INQUIRY_TARGET,
             data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
         }),
@@ -362,30 +364,46 @@ fn volume_and_expression_gains_add_in_db() {
 /// m2-121/5.1.4.6#1, m2-121/5.1.4.6#2, m2-121/5.1.4.7#1
 #[test]
 fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
-    use crate::{ModeEffect, ModeMessage, ModeResponse};
-    use tutti_midi1::channel_mode;
-    assert_eq!(Level::MODE, channel_mode::Mode::OmniOffPoly);
+    use crate::channel_mode;
+    assert_eq!(Level::MODE, tutti_midi1::channel_mode::Mode::OmniOffPoly);
     assert_eq!(Level::MODE.number(), 3);
     let expected = [
-        (ModeMessage::AllSoundOff, ModeEffect::MuteNotes),
         (
-            ModeMessage::ResetAllControllers,
-            ModeEffect::ResetControllers,
+            channel_mode::Message::AllSoundOff,
+            channel_mode::Effect::AllSoundOff,
         ),
-        (ModeMessage::AllNotesOff, ModeEffect::TurnOffNotes),
-        (ModeMessage::OmniModeOff, ModeEffect::TurnOffNotes),
-        (ModeMessage::OmniModeOn, ModeEffect::TurnOffNotes),
-        (ModeMessage::MonoModeOn, ModeEffect::TurnOffNotes),
         (
-            ModeMessage::PolyModeOn,
-            ModeEffect::TurnOffNotesAndSetMode(channel_mode::Mode::OmniOffPoly),
+            channel_mode::Message::ResetAllControllers,
+            channel_mode::Effect::ResetAllControllers,
+        ),
+        (
+            channel_mode::Message::AllNotesOff,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::OmniModeOff,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::OmniModeOn,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::MonoModeOn,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::PolyModeOn,
+            channel_mode::Effect::TurnOffNotesAndSetMode(
+                tutti_midi1::channel_mode::Mode::OmniOffPoly,
+            ),
         ),
     ];
-    assert_eq!(expected.map(|e| e.0), ModeMessage::ALL);
+    assert_eq!(expected.map(|e| e.0), channel_mode::Message::ALL);
     for (message, effect) in expected {
         assert_eq!(
             Level::mode_response(message),
-            ModeResponse::Defined(effect),
+            channel_mode::Response::Effect(effect),
             "{message:?}"
         );
     }
@@ -409,13 +427,13 @@ fn the_level_byte_7f_is_the_extended_level() {
     // M2-121 §4.1: 0x7F, highest level of Profile support, is the same as 0x02 in this Profile.
     let ch = MidiChannel::new(0).unwrap();
     let highest = |level: Level| {
-        let ci_id::Id::Standard(id) = level.profile() else {
+        let ci_id::Id::Standard(id) = level.profile_id() else {
             panic!("a Standard Defined Profile");
         };
         ci_id::Id::Standard(id.with_highest_possible_level())
     };
     let top = highest(Level::Extended);
-    assert_eq!(Level::from_profile(top), Some(Level::Extended));
+    assert_eq!(Level::from_profile_id(top), Some(Level::Extended));
     let on = profile_table(channel(0), top, true);
     assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::Extended));
     let off = profile_table(channel(0), top, false);

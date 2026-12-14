@@ -1,7 +1,7 @@
 //! The two expression controls MPE can carry as a bipolar Registered
 //! Controller: [`Expression`] (M2-120 sections 4.8 and 4.9, Table 9).
 
-use crate::ControllerSupport;
+use crate::mpe::ControllerSupport;
 use tutti_midi1::U7;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::midi2;

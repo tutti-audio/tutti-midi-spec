@@ -23,7 +23,7 @@ use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_universal_sysex::gm;
 
-use crate::common::Spec;
+use crate::common::Profile;
 use crate::common::level_one;
 
 /// What a Channel is in the General MIDI 2 Profile when General MIDI 2 turns on (General MIDI 2,
@@ -42,10 +42,10 @@ pub enum Role {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FunctionBlock {}
 
-impl Spec for FunctionBlock {
+impl Profile for FunctionBlock {
     /// The Profile Id (M2-118 §3.4, Table 4): bank `0x00`, number `0x00`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: id::Id = level_one(U7::MIN, U7::MIN);
+    const PROFILE_ID: id::Id = level_one(U7::MIN, U7::MIN);
 }
 
 impl FunctionBlock {
@@ -123,10 +123,10 @@ const SINGLE_CHANNEL_BANK: U7 = U7::new(0x20).unwrap();
 /// Its Profile Number.
 const SINGLE_CHANNEL_NUMBER: U7 = U7::new(0x02).unwrap();
 
-impl Spec for SingleChannel {
+impl Profile for SingleChannel {
     /// The Profile Id (M2-119 §3.2, Table 4): bank `0x20`, number `0x02`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: id::Id = level_one(SINGLE_CHANNEL_BANK, SINGLE_CHANNEL_NUMBER);
+    const PROFILE_ID: id::Id = level_one(SINGLE_CHANNEL_BANK, SINGLE_CHANNEL_NUMBER);
 }
 
 impl SingleChannel {

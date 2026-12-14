@@ -1,6 +1,6 @@
 use super::*;
-use crate::ModeMessage;
-use crate::{ControllerSupport, PitchBendSupport, ZoneSet, mpe::Features};
+use crate::channel_mode;
+use crate::mpe::{ControllerSupport, Features, PitchBendSupport, ZoneSet};
 use tutti_midi1::U7;
 use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_mpe::{profile, zone::MemberCount};
@@ -212,18 +212,19 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 /// Spec: m2-120/3.3#1
 #[test]
 fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
-    let reset: Vec<(u8, ModeMessage)> = crate::mpe::reset_on_enter_or_leave(pzone(2, 3).span())
-        .map(|(channel, effect)| (channel.get(), effect))
-        .collect();
+    let reset: Vec<(u8, channel_mode::Message)> =
+        crate::mpe::reset_on_enter_or_leave(pzone(2, 3).span())
+            .map(|(channel, effect)| (channel.get(), effect))
+            .collect();
     assert_eq!(
         reset,
         [
-            (2, ModeMessage::AllSoundOff),
-            (2, ModeMessage::ResetAllControllers),
-            (3, ModeMessage::AllSoundOff),
-            (3, ModeMessage::ResetAllControllers),
-            (4, ModeMessage::AllSoundOff),
-            (4, ModeMessage::ResetAllControllers),
+            (2, channel_mode::Message::AllSoundOff),
+            (2, channel_mode::Message::ResetAllControllers),
+            (3, channel_mode::Message::AllSoundOff),
+            (3, channel_mode::Message::ResetAllControllers),
+            (4, channel_mode::Message::AllSoundOff),
+            (4, channel_mode::Message::ResetAllControllers),
         ]
     );
 }

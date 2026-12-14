@@ -5,7 +5,7 @@
 //! Number of NumberOfChannels counts the Manager Channel too, so a Member count is the Number of NumberOfChannels
 //! less one and the conversion is made here, at the wire edge.
 
-use crate::ModeMessage;
+use crate::channel_mode;
 use tutti_midi_ci::profile_configuration::NumberOfChannels;
 use tutti_midi1::{MidiChannel, U14};
 use tutti_mpe::{profile, zone::MemberCount};
@@ -46,11 +46,14 @@ pub fn assign_member(span: profile::Zone, active: impl Fn(MidiChannel) -> usize)
 /// effects; a receiver applies them itself and no message is sent.
 pub fn reset_on_enter_or_leave(
     span: profile::Zone,
-) -> impl Iterator<Item = (MidiChannel, ModeMessage)> {
+) -> impl Iterator<Item = (MidiChannel, channel_mode::Message)> {
     core::iter::once(span.manager_channel())
         .chain(span.member_channels())
         .flat_map(|channel| {
-            [ModeMessage::AllSoundOff, ModeMessage::ResetAllControllers]
-                .map(|effect| (channel, effect))
+            [
+                channel_mode::Message::AllSoundOff,
+                channel_mode::Message::ResetAllControllers,
+            ]
+            .map(|effect| (channel, effect))
         })
 }

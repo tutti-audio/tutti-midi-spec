@@ -8,26 +8,26 @@
 //!
 //! | Profile | Specification | Type | Details and Specific Data | Rule |
 //! | --- | --- | --- | --- | --- |
-//! | Default Control Change Mapping | M2-113 | [`DefaultCcLevel`], [`SuggestedCc`] | none | none |
+//! | Default Control Change Mapping | M2-113 | [`default_control_change_mapping::DefaultCcLevel`], [`default_control_change_mapping::SuggestedCc`] | none | none |
 //! | General MIDI 2 Function Block | M2-118 | [`gm2::FunctionBlock`] | none | none |
 //! | General MIDI 2 Single Channel | M2-119 | [`gm2::SingleChannel`] | none | none |
-//! | MPE | M2-120 | [`mpe::Zone`], [`ZoneSet`] | [`mpe::Features`], [`ChannelResponse`] | [`mpe_rule::Rule`] |
-//! | Drawbar Organ | M2-121 | [`drawbar_organ::Level`], [`Drawbar`] | [`drawbar_organ::Features`] | none |
+//! | MPE | M2-120 | [`mpe::Zone`], [`mpe::ZoneSet`] | [`mpe::Features`], [`mpe::ChannelResponse`] | [`mpe::OverlappingChannels`] |
+//! | Drawbar Organ | M2-121 | [`drawbar_organ::Level`], [`drawbar_organ::Drawbar`] | [`drawbar_organ::Features`] | none |
 //! | Rotary Speaker | M2-122 | [`rotary_speaker::Profile`], [`rotary_speaker::Control`] | none | none |
-//! | Note On Orchestral Articulation | M2-123 | [`NoteArticulation`], [`Articulation`] | [`orchestral_articulation::Details`], [`CustomSounds`] | none |
+//! | Note On Orchestral Articulation | M2-123 | [`note_on_orchestral_articulation::NoteArticulation`], [`note_on_orchestral_articulation::Articulation`] | [`note_on_orchestral_articulation::Details`], [`note_on_orchestral_articulation::CustomSounds`] | none |
 //! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Instrument`] | [`drum_note_map::Features`] | none |
 //!
 //! Each Profile type gives its Profile Id, and `is_enabled_on` tells whether a peer has it enabled
-//! (see [`common::Spec`] and [`common::Levels`]). [`ProfileDetails::decode`] reads a Profile
+//! (see [`common::Profile`] and [`common::Levels`]). [`profile_details::Reply::decode`] reads a Profile
 //! Details Reply of any of them, from its Profile Id and Inquiry Target.
 //!
-//! For MPE, [`mpe_rule::Rule`] is a [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable
-//! zones that share a Channel (M2-120 §3.4), and [`mpe_zones`] reads the zones a peer has
-//! enabled. [`mpe::Routing`] says what the Profile requires of each kind of message on each
+//! For MPE, [`mpe::OverlappingChannels`] is a [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses
+//! to enable zones that share a Channel (M2-120 §3.4), and [`mpe::enabled_zones`] reads the zones
+//! a peer has enabled. [`mpe::Routing`] says what the Profile requires of each kind of message on each
 //! Channel (M2-120 §4, Table 15), [`mpe::ControlTracker`] keeps the expression values a new note
 //! starts from, and [`mpe::Zone`] holds the Pitch Bend equations of Appendix C.
 //!
-//! [`ModeMessage`] and [`ModeResponse`] are the Channel Mode messages and the response a
+//! [`channel_mode::Message`] and [`channel_mode::Response`] are the Channel Mode messages and the response a
 //! Profile states for each (M2-121 §5.1.4, M2-125 §5.3).
 //!
 //! The Profile Configuration messages and the state machines that send them are in
@@ -52,7 +52,7 @@
 //! use tutti_midi_ci::profile_configuration::responder::SupportedProfile;
 //! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 //! use tutti_midi_ci::discovery::Categories;
-//! use tutti_midi_ci_profiles::common::Spec;
+//! use tutti_midi_ci_profiles::common::Profile as _;
 //! use tutti_midi_ci_profiles::rotary_speaker;
 //! use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 //! use tutti_midi1::sysex::ManufacturerId;
@@ -84,7 +84,7 @@
 //! let one = NumberOfChannels::new(1).unwrap();
 //! let offer = SupportedProfiles::try_from(vec![(
 //!     DeviceId::Channel(channel),
-//!     rotary_speaker::Profile::PROFILE,
+//!     rotary_speaker::Profile::PROFILE_ID,
 //!     SupportedProfile::new(one).enabled(one),
 //! )])
 //! .unwrap();
@@ -120,7 +120,7 @@
 //! The Default Control Change Mapping table is data you can look up directly:
 //!
 //! ```
-//! use tutti_midi_ci_profiles::{CcFunction, SuggestedCc};
+//! use tutti_midi_ci_profiles::default_control_change_mapping::{CcFunction, SuggestedCc};
 //! use tutti_midi1::control_change::ControllerNumber;
 //!
 //! let pan = SuggestedCc::from(ControllerNumber::PAN);
@@ -129,44 +129,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod channel_mode;
 pub mod common;
 mod curve;
 mod data;
-mod default_cc;
+pub mod default_control_change_mapping;
 pub mod drawbar_organ;
 pub mod drum_note_map;
 pub mod gm2;
-pub mod mode;
 pub mod mpe;
-pub mod mpe_rule;
-pub mod orchestral_articulation;
+pub mod note_on_orchestral_articulation;
 pub mod profile_details;
 pub mod rotary_speaker;
-mod two_state;
-
-pub use curve::{send_level, volume_gain};
-pub use data::DataError;
-pub use default_cc::{CcFunction, CcPart, CcReset, CcValue, DefaultCcLevel, SuggestedCc};
-pub use drawbar_organ::{
-    Drawbar, ORGAN_HIGHEST_NOTE, ORGAN_LOWEST_NOTE, ORGAN_REFERENCE_NOTE, VibratoChorus,
-};
-pub use drum_note_map::MutuallyExclusiveSet;
-pub use orchestral_articulation::{
-    Articulation, Classification, ColorSound, CoreSound, CustomClassification, CustomSounds,
-    DeclaredEnding, EffectSound, GestureSound, IntervallicTrill, MuteAmount, MuteError,
-    MuteMessage, MuteState, MuteType, MuteTypeError, NoteArticulation, NoteEnding,
-    NoteOffArticulation, ORCHESTRAL_MUTE_AMOUNT, ORCHESTRAL_MUTE_TYPE, PlayingPosition, RunSound,
-    SameNoteSound, ShortSound, Sound, SoundSet, StringAssignment, Stroke, SubclassCounts,
-    VariationCount,
-};
-
-pub use mode::{ModeEffect, ModeMessage, ModeResponse};
-pub use mpe::{
-    ChannelResponse, ControllerSupport, NoteStart, PitchBendSupport, Requirement, ZoneSet,
-    ZoneSetError, Zoned,
-};
-pub use mpe_rule::{EnabledMpeZones, mpe_zones, strict_mpe_zones};
-
-pub use profile_details::ProfileDetails;
-
-pub use two_state::{SwitchMeaning, TwoState};
+pub mod two_state;

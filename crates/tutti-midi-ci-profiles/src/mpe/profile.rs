@@ -2,14 +2,14 @@
 //! declares: its [`Features`], with the support values they hold.
 //!
 //! The zone the Profile enables is a [`Zone`](crate::mpe::Zone), and a
-//! Group's zones together [`ZoneSet`](crate::ZoneSet).
+//! Group's zones together [`ZoneSet`](crate::mpe::ZoneSet).
 
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
-use crate::DataError;
 use crate::data::Bitmap;
+use crate::profile_details::DataError;
 
 /// What a receiver supports of one of the two controls MPE can send at higher
 /// resolution (M2-120 Table 8): Channel Pressure or the Third Dimension of
@@ -57,7 +57,7 @@ pub enum PitchBendSupport {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Features {
     /// Whether the receiver responds to the Channel Response Type
-    /// Notification ([`ChannelResponse`](crate::ChannelResponse)).
+    /// Notification ([`ChannelResponse`](crate::mpe::ChannelResponse)).
     pub channel_response_notification: bool,
     /// Whether the receiver supports Pitch Bend.
     pub pitch_bend: PitchBendSupport,

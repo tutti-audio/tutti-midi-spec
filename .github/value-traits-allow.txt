@@ -7,7 +7,7 @@ ClusterRuleError pending the API round of its crate
 Output pending the API round of its crate
 Credentials pending the API round of its crate
 Dropped pending the API round of its crate
-EnabledMpeZones pending the API round of its crate
+EnabledZones pending the API round of its crate
 Event pending the API round of its crate
 GetStateError pending the API round of its crate
 InvalidValueError pending the API round of its crate

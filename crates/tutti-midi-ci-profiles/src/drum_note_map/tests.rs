@@ -1,4 +1,3 @@
-use crate::common::Levels as _;
 use crate::drum_note_map::Control;
 use crate::drum_note_map::Features;
 use crate::drum_note_map::Instrument;
@@ -13,7 +12,7 @@ use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::Pan;
 
-use super::super::*;
+use super::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::profile_configuration::id as ci_id;
 use tutti_midi_ci::seven_bit::SevenBitData;
@@ -92,11 +91,11 @@ const TABLE_5: [(u8, &str, u8, i8, u8, u8); 62] = [
 fn the_profile_id_is_7e_20_03_01_and_the_level() {
     // M2-125 Table 4.
     assert_eq!(
-        Level::MeetsMinimum.profile().to_bytes(),
+        Level::MeetsMinimum.profile_id().to_bytes(),
         [0x7E, 0x20, 0x03, 0x01, 0x01]
     );
     assert_eq!(
-        Level::Partial.profile().to_bytes(),
+        Level::Partial.profile_id().to_bytes(),
         [0x7E, 0x20, 0x03, 0x01, 0x00]
     );
 }
@@ -308,16 +307,16 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-125 §3: the Profile works on a Channel.
     let ch = MidiChannel::new(9).unwrap();
     for level in [Level::Partial, Level::MeetsMinimum] {
-        let on = profile_table(channel(9), level.profile(), true);
+        let on = profile_table(channel(9), level.profile_id(), true);
         assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
         assert_eq!(
             Level::enabled_level_on(&on, MidiChannel::new(8).unwrap()),
             None
         );
-        let off = profile_table(channel(9), level.profile(), false);
+        let off = profile_table(channel(9), level.profile_id(), false);
         assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
-    let group = profile_table(DeviceId::Group, Level::MeetsMinimum.profile(), true);
+    let group = profile_table(DeviceId::Group, Level::MeetsMinimum.profile_id(), true);
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
@@ -330,7 +329,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
         profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
             header: header_on(channel(1)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::MeetsMinimum.profile(),
+            profile: Level::MeetsMinimum.profile_id(),
             target: Features::INQUIRY_TARGET,
         }),
     );
@@ -350,7 +349,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(1)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::MeetsMinimum.profile(),
+            profile: Level::MeetsMinimum.profile_id(),
             target: Features::INQUIRY_TARGET,
             data,
         }),
@@ -392,29 +391,29 @@ fn a_key_based_controller_number_names_one_of_the_eight_controls() {
 /// Spec: m2-125/5.3.1#1, m2-125/5.3.2#1, m2-125/5.3.3#1
 #[test]
 fn the_drum_map_answers_all_sound_off_reset_and_all_notes_off_and_leaves_the_rest_to_the_device() {
-    use crate::{ModeEffect, ModeMessage, ModeResponse};
+    use crate::channel_mode;
     let respond = Level::mode_response;
     assert_eq!(
-        respond(ModeMessage::AllSoundOff),
-        ModeResponse::Defined(ModeEffect::MuteNotes)
+        respond(channel_mode::Message::AllSoundOff),
+        channel_mode::Response::Effect(channel_mode::Effect::AllSoundOff)
     );
     assert_eq!(
-        respond(ModeMessage::ResetAllControllers),
-        ModeResponse::Defined(ModeEffect::ResetControllers)
+        respond(channel_mode::Message::ResetAllControllers),
+        channel_mode::Response::Effect(channel_mode::Effect::ResetAllControllers)
     );
     assert_eq!(
-        respond(ModeMessage::AllNotesOff),
-        ModeResponse::Defined(ModeEffect::TurnOffNotes)
+        respond(channel_mode::Message::AllNotesOff),
+        channel_mode::Response::Effect(channel_mode::Effect::TurnOffNotes)
     );
     for optional in [
-        ModeMessage::OmniModeOff,
-        ModeMessage::OmniModeOn,
-        ModeMessage::MonoModeOn,
-        ModeMessage::PolyModeOn,
+        channel_mode::Message::OmniModeOff,
+        channel_mode::Message::OmniModeOn,
+        channel_mode::Message::MonoModeOn,
+        channel_mode::Message::PolyModeOn,
     ] {
         assert_eq!(
             respond(optional),
-            ModeResponse::DeviceSpecific,
+            channel_mode::Response::DeviceSpecific,
             "{optional:?}"
         );
     }
@@ -426,15 +425,27 @@ fn the_level_byte_7f_is_the_minimum_level() {
     // M2-125 §3.1: 0x7F, highest level of Profile support, is the same as 0x01 in this Profile.
     let ch = MidiChannel::new(9).unwrap();
     let highest = |level: Level| {
-        let ci_id::Id::Standard(id) = level.profile() else {
+        let ci_id::Id::Standard(id) = level.profile_id() else {
             panic!("a Standard Defined Profile");
         };
         ci_id::Id::Standard(id.with_highest_possible_level())
     };
     let top = highest(Level::MeetsMinimum);
-    assert_eq!(Level::from_profile(top), Some(Level::MeetsMinimum));
+    assert_eq!(Level::from_profile_id(top), Some(Level::MeetsMinimum));
     let on = profile_table(channel(9), top, true);
     assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::MeetsMinimum));
     let off = profile_table(channel(9), top, false);
     assert_eq!(Level::enabled_level_on(&off, ch), None);
+}
+
+/// Spec: m2-125/5.2#1, m2-125/6.1.8#1
+#[test]
+fn a_send_level_is_linear_in_amplitude_and_100_percent_at_full_scale() {
+    // M2-125 §5.2: linear with respect to amplitude, 100% at 0xFFFFFFFF.
+    let level = |raw| reverb_send_level(ControlValue::new(raw)).get();
+    assert_eq!(level(0xFFFF_FFFF), 1.0);
+    assert_eq!(level(0), 0.0);
+    let full = f64::from(u32::MAX);
+    assert_eq!(level(0x4000_0000), f64::from(0x4000_0000_u32) / full);
+    assert_eq!(level(0x8000_0000), f64::from(0x8000_0000_u32) / full);
 }

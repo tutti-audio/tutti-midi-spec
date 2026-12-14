@@ -6,6 +6,7 @@
 //! `tutti-mpe`'s.
 
 mod expression;
+mod overlapping_channels;
 mod profile;
 mod profile_zone;
 mod response;
@@ -15,6 +16,9 @@ mod tracker;
 mod zone_set;
 
 pub use expression::Expression;
+pub use overlapping_channels::{
+    EnabledZones, OverlappingChannels, TableError, enabled_zones, strict_enabled_zones,
+};
 pub use profile::{ControllerSupport, Features, PitchBendSupport};
 pub use profile_zone::Zone;
 pub use response::{ChannelResponse, NoteStart};

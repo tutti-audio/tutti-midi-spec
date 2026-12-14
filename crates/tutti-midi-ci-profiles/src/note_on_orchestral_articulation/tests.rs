@@ -1,8 +1,8 @@
-use crate::common::Spec as _;
-use crate::orchestral_articulation::Details;
-use crate::orchestral_articulation::DetailsError;
-use crate::orchestral_articulation::Features;
-use crate::{
+use crate::mpe;
+use crate::note_on_orchestral_articulation::Details;
+use crate::note_on_orchestral_articulation::DetailsError;
+use crate::note_on_orchestral_articulation::Features;
+use crate::note_on_orchestral_articulation::{
     Articulation, Classification, CoreSound, CustomClassification, DeclaredEnding, GestureSound,
     NoteArticulation, ShortSound,
 };
@@ -16,7 +16,7 @@ use tutti_midi1::{MidiChannel, U14};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Velocity;
 
-use super::super::*;
+use super::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::seven_bit::SevenBitData;
 use tutti_midi_ci::testing;
@@ -32,7 +32,7 @@ fn counts(raw: [u8; 16]) -> SubclassCounts {
 }
 
 fn table(address: DeviceId, enabled: bool) -> ci_profile_initiator::Table {
-    testing::profile_table(address, NoteArticulation::PROFILE, enabled)
+    testing::profile_table(address, NoteArticulation::PROFILE_ID, enabled)
 }
 
 /// Spec: m2-123/3.2#1
@@ -40,7 +40,7 @@ fn table(address: DeviceId, enabled: bool) -> ci_profile_initiator::Table {
 fn the_profile_id_is_7e_21_01_01_01() {
     // M2-123 §3.2, Table 4.
     assert_eq!(
-        NoteArticulation::PROFILE.to_bytes(),
+        NoteArticulation::PROFILE_ID.to_bytes(),
         [0x7E, 0x21, 0x01, 0x01, 0x01]
     );
 }
@@ -67,7 +67,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
         ch
     ));
     // Another Profile enabled on the channel is not this one.
-    let other = testing::profile_table(channel(5), mpe::Zone::PROFILE, true);
+    let other = testing::profile_table(channel(5), mpe::Zone::PROFILE_ID, true);
     assert!(!NoteArticulation::is_enabled_on(&other, ch));
 }
 
@@ -92,7 +92,7 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     assert_eq!(
         NoteArticulation::read(&table(channel(5), true), ch, &plain),
         Some(Err(
-            crate::orchestral_articulation::Error::NotAnArticulation(0x00)
+            crate::note_on_orchestral_articulation::Error::NotAnArticulation(0x00)
         ))
     );
 }
@@ -313,7 +313,7 @@ fn the_details_reply_travels_in_the_profile_details_message() {
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(2)),
             destination: Muid::new(testing::PEER).unwrap(),
-            profile: NoteArticulation::PROFILE,
+            profile: NoteArticulation::PROFILE_ID,
             target: Details::INQUIRY_TARGET,
             data: SevenBitData::<U14>::try_from(details(Features::default()).to_data().to_vec())
                 .unwrap(),

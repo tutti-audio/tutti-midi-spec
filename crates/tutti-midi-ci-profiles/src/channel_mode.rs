@@ -1,12 +1,12 @@
-//! The Channel Mode messages and what a Profile's receiver does with each. [`ModeMessage`] is
-//! Control Change 120 to 127 (except 122), [`ModeResponse`] is a Profile's answer to one, and
-//! [`Reset`] describes how these Profiles handle Reset All Controllers.
+//! The Channel Mode messages (M2-102 §3.7) and what a Profile's receiver does with each.
+//! [`Message`] is Control Change 120 to 127 (except 122), [`Response`] is a Profile's answer to
+//! one, and [`ResetAllControllers`] describes how these Profiles handle Reset All Controllers.
 //!
 //! Each of the Drawbar Organ, Default Drum Note Map and MPE Profiles states its response to
 //! each message, and the Profile's type returns it as `mode_response` (M2-121 §5.1.4,
 //! M2-125 §5.3, M2-120 §4.7).
 
-use tutti_midi1::channel_mode;
+use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
@@ -14,7 +14,7 @@ use tutti_ump::midi2::ControlValue;
 /// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
 /// here defines a response to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ModeMessage {
+pub enum Message {
     /// All Sound Off, Control Change 120.
     AllSoundOff,
     /// Reset All Controllers, Control Change 121.
@@ -31,7 +31,7 @@ pub enum ModeMessage {
     PolyModeOn,
 }
 
-impl ModeMessage {
+impl Message {
     /// Every Mode message, in order of controller number.
     pub const ALL: [Self; 7] = [
         Self::AllSoundOff,
@@ -63,14 +63,14 @@ impl ModeMessage {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::ModeMessage;
+    /// use tutti_midi_ci_profiles::channel_mode::Message;
     /// use tutti_midi1::control_change::ControllerNumber;
     ///
     /// assert_eq!(
-    ///     ModeMessage::from_controller(ControllerNumber::ALL_NOTES_OFF),
-    ///     Some(ModeMessage::AllNotesOff)
+    ///     Message::from_controller(ControllerNumber::ALL_NOTES_OFF),
+    ///     Some(Message::AllNotesOff)
     /// );
-    /// assert_eq!(ModeMessage::from_controller(ControllerNumber::CHANNEL_VOLUME), None);
+    /// assert_eq!(Message::from_controller(ControllerNumber::CHANNEL_VOLUME), None);
     /// ```
     #[must_use]
     pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
@@ -80,22 +80,24 @@ impl ModeMessage {
 
 /// What a Profile's receiver does on a Mode message it answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ModeEffect {
-    /// Silence every sounding note immediately, without a click (All Sound Off).
-    MuteNotes,
-    /// The Channel's controllers are reset as [`Reset`] says.
-    ResetControllers,
+pub enum Effect {
+    /// All Sound Off: every sounding note is released at once and muted as quickly as possible
+    /// without a click (M2-121 §5.1.4.1).
+    AllSoundOff,
+    /// Reset All Controllers: the Channel's controllers are reset as [`ResetAllControllers`]
+    /// says (M2-121 §5.1.4.2).
+    ResetAllControllers,
     /// Every sounding note is turned off, and the mode is not changed.
     TurnOffNotes,
     /// Every sounding note is turned off and the Channel is switched to the mode.
-    TurnOffNotesAndSetMode(channel_mode::Mode),
+    TurnOffNotesAndSetMode(Mode),
 }
 
 /// A Profile's response to one Mode message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ModeResponse {
+pub enum Response {
     /// The Profile states what a receiver does.
-    Defined(ModeEffect),
+    Effect(Effect),
     /// The Profile leaves the response to the device.
     DeviceSpecific,
 }
@@ -108,9 +110,9 @@ pub enum ModeResponse {
 /// [`CHANNEL_PRESSURE`](tutti_midi1::reset_all_controllers::CHANNEL_PRESSURE) and
 /// [`PITCH_BEND`](tutti_midi1::reset_all_controllers::PITCH_BEND).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Reset;
+pub struct ResetAllControllers;
 
-impl Reset {
+impl ResetAllControllers {
     /// The value the message carries by default, and the only one it resets on: `0x00000000`.
     pub const DEFAULT_VALUE: ControlValue = ControlValue::MIN;
 
@@ -141,15 +143,13 @@ impl Reset {
     }
 }
 
-/// The response the Drawbar Organ and the Default Drum Note Map share for All Sound Off, Reset
+/// The response the Drawbar Organ and the Default Drum Note Map share for All Sound Off, ResetAllControllers
 /// All Controllers and All Notes Off (M2-121 §5.1.4.1 to §5.1.4.3, M2-125 §5.3.1 to §5.3.3).
-pub(crate) const fn common_response(message: ModeMessage) -> Option<ModeResponse> {
+pub(crate) const fn common_response(message: Message) -> Option<Response> {
     match message {
-        ModeMessage::AllSoundOff => Some(ModeResponse::Defined(ModeEffect::MuteNotes)),
-        ModeMessage::ResetAllControllers => {
-            Some(ModeResponse::Defined(ModeEffect::ResetControllers))
-        }
-        ModeMessage::AllNotesOff => Some(ModeResponse::Defined(ModeEffect::TurnOffNotes)),
+        Message::AllSoundOff => Some(Response::Effect(Effect::AllSoundOff)),
+        Message::ResetAllControllers => Some(Response::Effect(Effect::ResetAllControllers)),
+        Message::AllNotesOff => Some(Response::Effect(Effect::TurnOffNotes)),
         _ => None,
     }
 }

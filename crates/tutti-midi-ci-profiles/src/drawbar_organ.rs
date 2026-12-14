@@ -16,17 +16,37 @@ use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
-use tutti_midi1::channel_mode;
+use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::midi2::ControlValue;
 
-use super::SwitchMeaning;
+use crate::channel_mode::{self, common_response};
+use crate::common::Levels;
 use crate::common::standard;
 use crate::data::Bitmap;
-use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
-use crate::{DataError, TwoState, common::Levels, volume_gain};
+use crate::profile_details::DataError;
+use crate::two_state::{SwitchMeaning, TwoState};
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_ci::profile_configuration::id;
+
+/// Returns the gain that a volume controller value sets, `40 * log10(value / 0xFFFFFFFF)` dB
+/// (M2-121 §5.1.3, Table 8 and Table 9): 0 dB at the maximum value and silence (`-inf` dB) at
+/// 0. It applies to Control Change 7 and 11. The Default Drum Note Map has the same curve in
+/// [`drum_note_map::volume_gain`](crate::drum_note_map::volume_gain).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drawbar_organ::volume_gain;
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::Db;
+///
+/// assert_eq!(volume_gain(ControlValue::MAX), Db::new(0.0));
+/// ```
+#[must_use]
+pub fn volume_gain(value: ControlValue) -> Db {
+    crate::curve::volume_gain(value)
+}
 
 /// How completely a device implements the Drawbar Organ Profile (M2-121 §4.1, Table 4, the
 /// Profile Level byte).
@@ -63,7 +83,7 @@ use tutti_midi_ci::profile_configuration::id;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile(), true);
+/// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile_id(), true);
 /// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::Extended));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,12 +98,12 @@ pub enum Level {
 
 impl Levels for Level {
     const LEVELS: &'static [Self] = &[Self::Extended, Self::MeetsMinimum, Self::Partial];
-    const HIGHEST: Option<Self> = Some(Self::Extended);
+    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::Extended);
 
     /// The Profile Id of the Profile at this level (M2-121 Table 4): Bank
     /// `0x20`, Number `0x01`, Version `0x01`. The Profile works on a Channel (M2-121 §4), so
     /// only a channel address counts.
-    fn profile(self) -> id::Id {
+    fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
@@ -95,7 +115,7 @@ impl Levels for Level {
 
 impl Level {
     /// The mode every Channel of the Profile runs in: Mode 3, Omni Off, Poly (M2-121 §5.1.4).
-    pub const MODE: channel_mode::Mode = channel_mode::Mode::OmniOffPoly;
+    pub const MODE: Mode = Mode::OmniOffPoly;
 
     /// Whether the organ responds to the velocity of a Note On and a Note Off, given the user's
     /// setting if there is one: it does not by default, and a user setting overrides that
@@ -132,18 +152,18 @@ impl Level {
 
     /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
     /// at once, Reset All Controllers resets as
-    /// [`mode::Reset`](crate::mode::Reset) says, All Notes Off, Omni Mode Off,
+    /// [`channel_mode::ResetAllControllers`] says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
     #[must_use]
-    pub const fn mode_response(message: ModeMessage) -> ModeResponse {
+    pub const fn mode_response(message: channel_mode::Message) -> channel_mode::Response {
         match common_response(message) {
             Some(response) => response,
             None => match message {
-                ModeMessage::PolyModeOn => {
-                    ModeResponse::Defined(ModeEffect::TurnOffNotesAndSetMode(Self::MODE))
-                }
-                _ => ModeResponse::Defined(ModeEffect::TurnOffNotes),
+                channel_mode::Message::PolyModeOn => channel_mode::Response::Effect(
+                    channel_mode::Effect::TurnOffNotesAndSetMode(Self::MODE),
+                ),
+                _ => channel_mode::Response::Effect(channel_mode::Effect::TurnOffNotes),
             },
         }
     }
@@ -205,7 +225,7 @@ impl Drawbar {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::Drawbar;
+    /// use tutti_midi_ci_profiles::drawbar_organ::Drawbar;
     ///
     /// let controller = Drawbar::Feet8.controller();
     /// assert_eq!(Drawbar::from_controller(controller), Some(Drawbar::Feet8));

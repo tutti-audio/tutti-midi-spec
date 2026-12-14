@@ -1,8 +1,8 @@
-//! Reads the MPE zones a peer has enabled from its Profile table, and refuses an MPE zone that
-//! shares a Channel with another (M2-120 §3.4).
+//! How to handle overlapping Channels (M2-120 §3.4): reads the MPE zones a peer has enabled
+//! from its Profile table, and refuses an MPE zone that shares a Channel with another.
 //!
-//! [`Rule`] implements [`tutti_midi_ci::profile_configuration::rule::Rule`]: a device asks it before enabling an
-//! MPE Profile. [`mpe_zones`] skips an entry that is not a valid zone; [`strict_mpe_zones`]
+//! [`OverlappingChannels`] implements [`tutti_midi_ci::profile_configuration::rule::Rule`]: a device asks it before enabling an
+//! MPE Profile. [`enabled_zones`] skips an entry that is not a valid zone; [`strict_enabled_zones`]
 //! returns an error for it. Use the first for live input, and the second when you must refuse a
 //! peer you cannot interpret.
 
@@ -14,11 +14,12 @@ use tutti_midi_ci::profile_configuration::rule as ci_profile_rule;
 use tutti_midi1::MidiChannel;
 use tutti_mpe::profile;
 
-use crate::{ZoneSet, common::Spec, mpe};
+use crate::common::Profile;
+use crate::mpe::{self, ZoneSet};
 
 /// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has enabled, and the ones left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct EnabledMpeZones {
+pub struct EnabledZones {
     /// The zones held together, or `None` with no zone.
     pub zones: Option<ZoneSet<profile::Zone>>,
     /// Each zone left out, as the overlap with the zone held that refused it.
@@ -32,9 +33,9 @@ fn zone(manager: MidiChannel, count: ci_profile::NumberOfChannels) -> Option<pro
 }
 
 /// The zones of `zones`, in order, held together; one that shares a Channel with the zones held
-/// is left out and listed in [`refused`](EnabledMpeZones::refused).
-fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledMpeZones {
-    let mut found = EnabledMpeZones::default();
+/// is left out and listed in [`refused`](EnabledZones::refused).
+fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledZones {
+    let mut found = EnabledZones::default();
     for zone in zones {
         found.zones = match found.zones {
             None => Some(ZoneSet::single(zone)),
@@ -52,14 +53,14 @@ fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledMpeZo
 
 /// The zone the MPE Profile has enabled on each Channel address of `table` that has one, lowest
 /// Manager first.
-fn enabled_zones(
+fn zones_by_manager(
     table: &ci_profile_initiator::Table,
 ) -> impl Iterator<Item = (MidiChannel, profile::Zone)> + '_ {
     table.addresses().filter_map(|address| {
         let DeviceId::Channel(manager) = address else {
             return None;
         };
-        let entry = table.get(address, mpe::Zone::PROFILE)?;
+        let entry = table.get(address, mpe::Zone::PROFILE_ID)?;
         let count = (entry.state() == ci_profile::State::Enabled)
             .then(|| entry.channels())
             .flatten()?;
@@ -71,11 +72,11 @@ fn enabled_zones(
 /// Channel the Profile is enabled on, with the Number of Channels its Enabled Report gave. A
 /// Profile enabled without a count (a Version 1 peer sends none), or with one that makes no zone
 /// (fewer than two Channels, or past Channel 16), is not a zone, and a zone sharing a Channel with
-/// a lower one is left out (section 3.4) and listed in [`refused`](EnabledMpeZones::refused).
+/// a lower one is left out (section 3.4) and listed in [`refused`](EnabledZones::refused).
 ///
 /// This is the lenient reading, for a program that follows the zones a peer enabled and skips the
 /// rest, as live input does. A program that must refuse a peer whose Profiles make no zone
-/// wants [`strict_mpe_zones`].
+/// wants [`strict_enabled_zones`].
 ///
 /// # Examples
 ///
@@ -104,19 +105,19 @@ fn enabled_zones(
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
 /// # }
-/// use tutti_midi_ci_profiles::common::Spec;
-/// use tutti_midi_ci_profiles::{mpe, mpe_zones};
+/// use tutti_midi_ci_profiles::common::Profile as _;
+/// use tutti_midi_ci_profiles::mpe::{self, enabled_zones};
 /// use tutti_midi1::MidiChannel;
 ///
 /// // A peer that reports the Profile enabled for one Channel makes no zone (a zone has two
 /// // Channels at least), so the lenient reading leaves it out.
 /// let address = DeviceId::Channel(MidiChannel::new(0).unwrap());
-/// let table = profile_table(address, mpe::Zone::PROFILE, true);
-/// assert_eq!(mpe_zones(&table).zones, None);
+/// let table = profile_table(address, mpe::Zone::PROFILE_ID, true);
+/// assert_eq!(enabled_zones(&table).zones, None);
 /// ```
 #[must_use]
-pub fn mpe_zones(table: &ci_profile_initiator::Table) -> EnabledMpeZones {
-    held_together(enabled_zones(table).map(|(_, zone)| zone))
+pub fn enabled_zones(table: &ci_profile_initiator::Table) -> EnabledZones {
+    held_together(zones_by_manager(table).map(|(_, zone)| zone))
 }
 
 /// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_configuration::initiator::Table`] are not a set of zones.
@@ -148,7 +149,7 @@ pub enum TableError {
 /// Returns the zones of the MPE Profile (M2-120) enabled in `table`, strictly: an enabled Profile
 /// that makes no zone, or shares a Channel with another, is an error rather than skipped. The
 /// result is `None` when the Profile is enabled nowhere. A program that must know the peer is
-/// understood wants this reading; [`mpe_zones`] is the lenient one.
+/// understood wants this reading; [`enabled_zones`] is the lenient one.
 ///
 /// # Errors
 ///
@@ -181,25 +182,24 @@ pub enum TableError {
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
 /// # }
-/// use tutti_midi_ci_profiles::common::Spec;
-/// use tutti_midi_ci_profiles::mpe;
-/// use tutti_midi_ci_profiles::mpe_rule::{TableError, strict_mpe_zones};
+/// use tutti_midi_ci_profiles::common::Profile as _;
+/// use tutti_midi_ci_profiles::mpe::{self, TableError, strict_enabled_zones};
 /// use tutti_midi1::MidiChannel;
 ///
 /// let manager = MidiChannel::new(0).unwrap();
-/// let table = profile_table(DeviceId::Channel(manager), mpe::Zone::PROFILE, true);
+/// let table = profile_table(DeviceId::Channel(manager), mpe::Zone::PROFILE_ID, true);
 /// // One Channel is no zone, which the strict reading reports.
 /// assert!(matches!(
-///     strict_mpe_zones(&table),
+///     strict_enabled_zones(&table),
 ///     Err(TableError::NotAZone { manager: m, .. }) if m == manager
 /// ));
 /// ```
-pub fn strict_mpe_zones(
+pub fn strict_enabled_zones(
     table: &ci_profile_initiator::Table,
 ) -> Result<Option<ZoneSet<profile::Zone>>, TableError> {
     let mut zones: Option<ZoneSet<profile::Zone>> = None;
     for address in table.addresses() {
-        let Some(entry) = table.get(address, mpe::Zone::PROFILE) else {
+        let Some(entry) = table.get(address, mpe::Zone::PROFILE_ID) else {
             continue;
         };
         if entry.state() != ci_profile::State::Enabled {
@@ -223,11 +223,11 @@ pub fn strict_mpe_zones(
 /// A [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable an MPE zone that overlaps
 /// another enabled zone, or that is not a zone (M2-120 §3.4). It admits every other Profile.
 ///
-/// This type has no fields; pass `Rule` to a device's `profile_rule`.
+/// This type has no fields; pass `OverlappingChannels` to a device's `profile_rule`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Rule;
+pub struct OverlappingChannels;
 
-impl ci_profile_rule::Rule for Rule {
+impl ci_profile_rule::Rule for OverlappingChannels {
     fn admit(
         &self,
         enabled: &ci_profile_initiator::Table,
@@ -235,13 +235,13 @@ impl ci_profile_rule::Rule for Rule {
         profile: id::Id,
         channels: ci_profile::NumberOfChannels,
     ) -> bool {
-        let (mpe::Zone::PROFILE, DeviceId::Channel(manager)) = (profile, address) else {
+        let (mpe::Zone::PROFILE_ID, DeviceId::Channel(manager)) = (profile, address) else {
             return true;
         };
         let Some(candidate) = zone(manager, channels) else {
             return false;
         };
-        let mut zones: Vec<_> = enabled_zones(enabled)
+        let mut zones: Vec<_> = zones_by_manager(enabled)
             .filter(|(other, _)| *other != manager)
             .collect();
         zones.push((manager, candidate));

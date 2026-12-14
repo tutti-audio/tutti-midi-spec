@@ -2,7 +2,7 @@
 //! against Tables 19 and 20 and against words derived by hand.
 
 use MuteType::*;
-use tutti_midi_ci_profiles::{
+use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
     MuteAmount, MuteError, MuteMessage, MuteState, MuteType, ORCHESTRAL_MUTE_AMOUNT,
     ORCHESTRAL_MUTE_TYPE, PlayingPosition,
 };

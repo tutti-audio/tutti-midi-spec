@@ -71,7 +71,7 @@ impl PlayingPosition {
     ///
     /// ```
     /// use tutti_midi1::channel_voice::NoteNumber;
-    /// use tutti_midi_ci_profiles::PlayingPosition;
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::PlayingPosition;
     ///
     /// let note = NoteNumber::new(60).unwrap();
     /// let message = PlayingPosition::BRIDGE.to_voice(note);
@@ -299,7 +299,7 @@ impl MuteMessage {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::{MuteMessage, MuteType};
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{MuteMessage, MuteType};
     ///
     /// let message = MuteMessage::Type(MuteType::NoMute);
     /// assert_eq!(MuteMessage::try_from(&message.to_voice()), Ok(message));

@@ -12,10 +12,10 @@
 //! this module's.
 //!
 //! The Profile's controllers (M2-123 §8) are the orchestral module's:
-//! [`MuteType`](crate::MuteType) and [`MuteAmount`](crate::MuteAmount), two
-//! Registered Controllers read through [`MuteMessage`](crate::MuteMessage),
-//! [`MuteState`](crate::MuteState) a receiver's state of them, and
-//! [`PlayingPosition`](crate::PlayingPosition), a Registered Per-Note Controller.
+//! [`MuteType`](crate::note_on_orchestral_articulation::MuteType) and [`MuteAmount`](crate::note_on_orchestral_articulation::MuteAmount), two
+//! Registered Controllers read through [`MuteMessage`](crate::note_on_orchestral_articulation::MuteMessage),
+//! [`MuteState`](crate::note_on_orchestral_articulation::MuteState) a receiver's state of them, and
+//! [`PlayingPosition`](crate::note_on_orchestral_articulation::PlayingPosition), a Registered Per-Note Controller.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -424,7 +424,7 @@ impl AttributeData {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
+/// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, NoteArticulation, ShortSound};
 ///
 /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
 /// let attribute = articulation.to_attribute();
@@ -485,7 +485,7 @@ impl NoteArticulation {
     /// ```
     /// use tutti_ump::midi2::Velocity;
     /// use tutti_midi1::channel_voice::NoteNumber;
-    /// use tutti_midi_ci_profiles::{Articulation, NoteArticulation, ShortSound};
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{Articulation, NoteArticulation, ShortSound};
     ///
     /// let articulation = NoteArticulation::new(Articulation::Short(ShortSound::Pizzicato));
     /// let note_on = articulation.note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000));

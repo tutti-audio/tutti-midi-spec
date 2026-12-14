@@ -59,7 +59,7 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
     let mut t = tracker();
     let bipolar = Expression::ThirdDimension
         .form(
-            crate::ControllerSupport::Bipolar,
+            crate::mpe::ControllerSupport::Bipolar,
             ControlValue::new(0x1234_5678),
         )
         .unwrap();

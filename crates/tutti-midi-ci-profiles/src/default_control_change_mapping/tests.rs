@@ -1,10 +1,9 @@
-use crate::common::Levels as _;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 
-use super::super::*;
+use super::*;
 use CcFunction as F;
 use tutti_midi_ci::testing::channel;
 use tutti_midi_ci::testing::profile_table;
@@ -18,11 +17,11 @@ fn cc(n: u8) -> SuggestedCc {
 fn the_profile_id_is_7e_21_00_01_and_the_level() {
     // M2-113 §2.2.
     assert_eq!(
-        DefaultCcLevel::MeetsMinimum.profile().to_bytes(),
+        DefaultCcLevel::MeetsMinimum.profile_id().to_bytes(),
         [0x7E, 0x21, 0x00, 0x01, 0x01]
     );
     assert_eq!(
-        DefaultCcLevel::Partial.profile().to_bytes(),
+        DefaultCcLevel::Partial.profile_id().to_bytes(),
         [0x7E, 0x21, 0x00, 0x01, 0x00]
     );
 }
@@ -32,7 +31,7 @@ fn table_with(
     level: DefaultCcLevel,
     enabled: bool,
 ) -> ci_profile_initiator::Table {
-    profile_table(address, level.profile(), enabled)
+    profile_table(address, level.profile_id(), enabled)
 }
 
 /// Spec: m2-113/2.2.1#1

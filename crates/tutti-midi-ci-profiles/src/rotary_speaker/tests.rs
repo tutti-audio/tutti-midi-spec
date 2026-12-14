@@ -1,4 +1,4 @@
-use crate::common::Spec as _;
+use crate::common::Profile as _;
 use crate::rotary_speaker::Control;
 use crate::rotary_speaker::Profile;
 use crate::rotary_speaker::Value;
@@ -6,14 +6,17 @@ use tutti_midi_ci::header::DeviceId;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
-use super::super::*;
+use super::*;
 use tutti_midi_ci::testing::channel;
 use tutti_midi_ci::testing::profile_table;
 
 #[test]
 fn the_profile_id_is_7e_22_00_01_01() {
     // M2-122 Table 4.
-    assert_eq!(Profile::PROFILE.to_bytes(), [0x7E, 0x22, 0x00, 0x01, 0x01]);
+    assert_eq!(
+        Profile::PROFILE_ID.to_bytes(),
+        [0x7E, 0x22, 0x00, 0x01, 0x01]
+    );
 }
 
 /// M2-122 Table 5 and Table 6, one row per Registered Controller: the index
@@ -83,12 +86,12 @@ fn only_speed_is_required_and_the_value_kinds_follow_the_tables() {
 
 #[test]
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
-    let on = profile_table(channel(2), Profile::PROFILE, true);
+    let on = profile_table(channel(2), Profile::PROFILE_ID, true);
     assert!(Profile::is_enabled_on(&on, MidiChannel::new(2).unwrap()));
     assert!(!Profile::is_enabled_on(&on, MidiChannel::new(3).unwrap()));
-    let off = profile_table(channel(2), Profile::PROFILE, false);
+    let off = profile_table(channel(2), Profile::PROFILE_ID, false);
     assert!(!Profile::is_enabled_on(&off, MidiChannel::new(2).unwrap()));
-    let group = profile_table(DeviceId::Group, Profile::PROFILE, true);
+    let group = profile_table(DeviceId::Group, Profile::PROFILE_ID, true);
     assert!(!Profile::is_enabled_on(
         &group,
         MidiChannel::new(2).unwrap()

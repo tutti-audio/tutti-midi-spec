@@ -1,7 +1,7 @@
 //! The Note On Orchestral Articulation Profile (M2-123) in MIDI-CI.
 //!
 //! The Profile is a Single Channel Profile (M2-123 §3.1) with one Level
-//! (§3.2.2), [`NoteArticulation::PROFILE`]; [`NoteArticulation::is_enabled_on`] says
+//! (§3.2.2), [`NoteArticulation::PROFILE_ID`]; [`NoteArticulation::is_enabled_on`] says
 //! whether a peer has it enabled on a channel. While it is enabled a Note On's
 //! attribute is an articulation, which [`NoteArticulation`] types;
 //! [`NoteArticulation::read`] reads it only then, because the Profile defines
@@ -42,20 +42,21 @@ use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_ci::profile_configuration::id;
 use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 
+use crate::common::Profile;
 use crate::common::level_one;
 use crate::data::Bitmap;
-use crate::{DataError, common::Spec};
+use crate::profile_details::DataError;
 
 /// The Profile Number Bank (M2-123 Table 4).
 const BANK: U7 = U7::new(0x21).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x01).unwrap();
 
-impl Spec for NoteArticulation {
+impl Profile for NoteArticulation {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
     /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
     /// (§3.1), so only a channel address counts.
-    const PROFILE: id::Id = level_one(BANK, NUMBER);
+    const PROFILE_ID: id::Id = level_one(BANK, NUMBER);
 }
 
 impl NoteArticulation {
@@ -258,7 +259,7 @@ impl Details {
     /// The Target Data of the reply (§9.1.2, Tables 21 and 22).
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::orchestral_articulation::Details;
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Details;
     ///
     /// // The bitmap and 16 counts for each of eight Classifications.
     /// let data = Details::default().to_data();
@@ -387,9 +388,9 @@ impl SoundSet {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::orchestral_articulation::{Details, Features};
-    /// use tutti_midi_ci_profiles::{
-    ///     Articulation, CustomSounds, Sound, SoundSet, SubclassCounts, VariationCount,
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
+    ///     Articulation, CustomSounds, Details, Features, Sound, SoundSet, SubclassCounts,
+    ///     VariationCount,
     /// };
     /// use tutti_midi1::data_types::U4;
     ///

@@ -1,6 +1,7 @@
 use tutti_ump::midi2::ControlValue;
 
-use super::super::*;
+use super::*;
+use crate::{drawbar_organ, rotary_speaker};
 
 /// Spec: m2-121/6.1.1#1
 #[test]

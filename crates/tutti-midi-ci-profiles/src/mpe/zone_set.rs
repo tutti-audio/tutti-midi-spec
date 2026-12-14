@@ -59,7 +59,7 @@ pub enum ZoneSetError {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_profiles::ZoneSet;
+/// use tutti_midi_ci_profiles::mpe::ZoneSet;
 /// use tutti_midi1::MidiChannel;
 /// use tutti_mpe::zone::MemberCount;
 /// use tutti_mpe::profile;

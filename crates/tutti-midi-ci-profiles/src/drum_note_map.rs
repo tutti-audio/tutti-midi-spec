@@ -17,14 +17,65 @@ use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;
-use tutti_units::{Pan, Unit};
+use tutti_units::{Amplitude, Db, Pan, Unit};
 
+use crate::channel_mode::{self, common_response};
+use crate::common::Levels;
 use crate::common::standard;
 use crate::data::Bitmap;
-use crate::mode::{ModeMessage, ModeResponse, common_response};
-use crate::{DataError, common::Levels};
+use crate::profile_details::DataError;
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_ci::profile_configuration::id;
+
+/// Returns the gain that a volume controller value sets: 0 dB at the maximum value and
+/// silence (`-inf` dB) at 0.
+///
+/// The curve is `40 * log10(value / 0xFFFFFFFF)` dB, so the amplitude goes as the square of
+/// the value. It applies to Control Change 7 and Registered Per-Note Controller 7 in the
+/// Default Drum Note Map (M2-125 §5.1 and §6.1.1, Table 6 and Table 7). The Drawbar Organ
+/// has the same curve (M2-121 §5.1.3, Table 8 and Table 9) in
+/// [`drawbar_organ::volume_gain`](crate::drawbar_organ::volume_gain).
+///
+/// # Notes
+///
+/// Each row of those tables lists a seven-bit value and the 32-bit value M2-115
+/// scales it to; its dB column is the seven-bit figure, `40 * log10(n / 127)`
+/// for `n` of 96, 64, 32 and 16 (`-4.86`, `-11.90`, `-23.95`, `-35.99`). The
+/// 32-bit values (`0xC1041041`, `0x80000000`, `0x40000000`, `0x20000000`) give
+/// `-4.91`, `-12.04`, `-24.08` and `-36.12` here, because M2-115's scaling is
+/// not linear.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::volume_gain;
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::Db;
+///
+/// assert_eq!(volume_gain(ControlValue::MAX), Db::new(0.0));
+/// ```
+#[must_use]
+pub fn volume_gain(value: ControlValue) -> Db {
+    crate::curve::volume_gain(value)
+}
+
+/// Returns the Reverb Send Level that a value sets, from 0 to 1 (100%) at the maximum value.
+/// It is linear in amplitude (Control Change 91 in M2-125 §5.2, Registered Per-Note
+/// Controller 91 in §6.1.8).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drum_note_map::reverb_send_level;
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::Amplitude;
+///
+/// assert_eq!(reverb_send_level(ControlValue::MAX), Amplitude::new(1.0).unwrap());
+/// ```
+#[must_use]
+pub fn reverb_send_level(value: ControlValue) -> Amplitude {
+    Amplitude::clamped(value.normalized().get())
+}
 
 /// How completely a device implements the Default Drum Note Map Profile (M2-125 §3.1, Table 4,
 /// the Profile Level byte).
@@ -61,7 +112,7 @@ use tutti_midi_ci::profile_configuration::id;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(9).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimum.profile(), true);
+/// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimum.profile_id(), true);
 /// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::MeetsMinimum));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,12 +125,12 @@ pub enum Level {
 
 impl Levels for Level {
     const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
-    const HIGHEST: Option<Self> = Some(Self::MeetsMinimum);
+    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::MeetsMinimum);
 
     /// The Profile Id of the Profile at this level (M2-125 Table 4): Bank
     /// `0x20`, Number `0x03`, Version `0x01`. The Profile works on a Channel (M2-125 §3), so
     /// only a channel address counts.
-    fn profile(self) -> id::Id {
+    fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,
@@ -94,10 +145,10 @@ impl Level {
     /// device chooses its response to Omni Mode Off, Omni Mode On, Mono Mode On and Poly Mode On
     /// (§5.3.4).
     #[must_use]
-    pub const fn mode_response(message: ModeMessage) -> ModeResponse {
+    pub const fn mode_response(message: channel_mode::Message) -> channel_mode::Response {
         match common_response(message) {
             Some(response) => response,
-            None => ModeResponse::DeviceSpecific,
+            None => channel_mode::Response::DeviceSpecific,
         }
     }
 }
@@ -410,7 +461,7 @@ impl Instrument {
 /// and §6.1, Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Control {
-    /// Volume: Control Change 7 and Registered Per-Note Controller 7. Its curve is [`volume_gain`](super::volume_gain).
+    /// Volume: Control Change 7 and Registered Per-Note Controller 7. Its curve is [`volume_gain`].
     Volume,
     /// Pan: Registered Per-Note Controller 10 (and Key-Based Instrument Controller 10).
     Pan,
@@ -426,7 +477,7 @@ pub enum Control {
     DecayTime,
     /// Reverb Send Level (Effects 1 Depth): Control Change 91 and Registered Per-Note
     /// Controller 91. Its curve is
-    /// [`send_level`](super::send_level).
+    /// [`reverb_send_level`].
     ReverbSend,
 }
 
