@@ -2,11 +2,15 @@
 //! §12 and §15). Each test names the property of the spec it holds.
 
 use super::*;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::ack;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::management;
+use tutti_midi_ci::management::StatusCode;
+use tutti_midi_ci::management::StatusMessage;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::nak;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
-use tutti_midi_ci::{
-    AckStatus, Muid, NakStatus, StatusCode, StatusMessage, header::Header, management,
-    message as ci_message,
-};
 
 fn id() -> RequestId {
     RequestId::new(0x2A).unwrap()
@@ -17,14 +21,17 @@ fn message(signal: Signal, transaction: ci_property_exchange::Transaction) -> ci
     signal.message(transaction, header, Muid::new(2).unwrap())
 }
 
-fn ack(signal: Signal) -> StatusMessage<AckStatus> {
+fn ack(signal: Signal) -> StatusMessage<ack::Status> {
     match message(signal, ci_property_exchange::Transaction::Get) {
         ci_message::Message::Management(management::Message::Ack(ack)) => ack.ack,
         other => panic!("not an ACK: {other:?}"),
     }
 }
 
-fn nak(signal: Signal, transaction: ci_property_exchange::Transaction) -> StatusMessage<NakStatus> {
+fn nak(
+    signal: Signal,
+    transaction: ci_property_exchange::Transaction,
+) -> StatusMessage<nak::Status> {
     match message(signal, transaction) {
         ci_message::Message::Management(management::Message::Nak(nak)) => nak.nak,
         other => panic!("not a NAK: {other:?}"),
@@ -43,26 +50,26 @@ fn raw(details: &StatusDetails) -> [u8; 5] {
 fn a_timeout_wait_ack_lays_out_table_61() {
     let wait = ack(Signal::TimeoutWait {
         request_id: id(),
-        wait: TimeoutWait::new(0x1E).unwrap(),
-        chunk: Some(ChunkNo::new(0x81).unwrap()),
+        wait: timeout::Wait::new(0x1E).unwrap(),
+        chunk: Some(ChunkNumber::new(0x81).unwrap()),
     });
     assert_eq!(wait.original_sub_id2.get(), 0x34);
     assert_eq!(wait.status.code().get(), 0x10);
     assert_eq!(wait.status.data().get(), 0x1E);
     assert_eq!(raw(&wait.details), [0x2A, 0x01, 0x01, 0, 0]);
     assert_eq!(
-        TimeoutWait::new(0x1E).unwrap().duration(),
+        timeout::Wait::new(0x1E).unwrap().duration(),
         Duration::from_secs(3)
     );
     assert_eq!(
-        TimeoutWait::new(0x3C).unwrap().duration(),
+        timeout::Wait::new(0x3C).unwrap().duration(),
         Duration::from_secs(6)
     );
     assert_eq!(
-        TimeoutWait::new(0x7F).unwrap().duration(),
+        timeout::Wait::new(0x7F).unwrap().duration(),
         Duration::from_millis(12_700)
     );
-    assert_eq!(TimeoutWait::new(0x80), None);
+    assert_eq!(timeout::Wait::new(0x80), None);
 }
 
 // M2-103 §12.2.1, Table 61: a Timeout Wait for a reply not begun has chunk 0.
@@ -70,7 +77,7 @@ fn a_timeout_wait_ack_lays_out_table_61() {
 fn a_timeout_wait_without_a_chunk_writes_zero() {
     let wait = ack(Signal::TimeoutWait {
         request_id: id(),
-        wait: TimeoutWait::new(1).unwrap(),
+        wait: timeout::Wait::new(1).unwrap(),
         chunk: None,
     });
     assert_eq!(raw(&wait.details), [0x2A, 0, 0, 0, 0]);
@@ -82,7 +89,7 @@ fn a_timeout_wait_without_a_chunk_writes_zero() {
 fn a_flow_control_ack_lays_out_table_94() {
     let next = ack(Signal::SendNext {
         request_id: id(),
-        chunk: ChunkNo::new(300).unwrap(),
+        chunk: ChunkNumber::new(300).unwrap(),
     });
     assert_eq!(next.status.code().get(), 0x11);
     assert_eq!(next.status.data().get(), 0);
@@ -97,7 +104,7 @@ fn a_resend_nak_lays_out_table_97() {
     let resend = nak(
         Signal::Resend {
             request_id: id(),
-            last_good: Some(ChunkNo::new(7).unwrap()),
+            last_good: Some(ChunkNumber::new(7).unwrap()),
         },
         ci_property_exchange::Transaction::Set,
     );
@@ -120,9 +127,9 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
             ci_property_exchange::Transaction::Get,
         )
     };
-    assert_eq!(by(Party::Responder).status.code().get(), 0x20);
-    assert_eq!(by(Party::Responder).status.data().get(), 0);
-    assert_eq!(by(Party::Initiator).status.data().get(), 1);
+    assert_eq!(by(Role::Responder).status.code().get(), 0x20);
+    assert_eq!(by(Role::Responder).status.data().get(), 0);
+    assert_eq!(by(Role::Initiator).status.data().get(), 1);
 }
 
 // M2-101 Table 16 and M2-103 §12.2.3: 0x21 out of sequence, 0x41 malformed and
@@ -154,12 +161,12 @@ fn every_signal_reads_back_from_its_message() {
         for signal in [
             Signal::TimeoutWait {
                 request_id: id(),
-                wait: TimeoutWait::new(60).unwrap(),
-                chunk: Some(ChunkNo::new(2).unwrap()),
+                wait: timeout::Wait::new(60).unwrap(),
+                chunk: Some(ChunkNumber::new(2).unwrap()),
             },
             Signal::SendNext {
                 request_id: id(),
-                chunk: ChunkNo::new(16383).unwrap(),
+                chunk: ChunkNumber::new(16383).unwrap(),
             },
             Signal::Resend {
                 request_id: id(),
@@ -167,7 +174,7 @@ fn every_signal_reads_back_from_its_message() {
             },
             Signal::Terminate {
                 request_id: id(),
-                by: Party::Initiator,
+                by: Role::Initiator,
             },
             Signal::OutOfSequence { request_id: id() },
             Signal::Malformed { request_id: id() },
@@ -191,16 +198,16 @@ fn every_signal_reads_back_from_its_message() {
 // another branch, are not read as a signal.
 #[test]
 fn other_acks_and_naks_are_not_signals() {
-    let plain = StatusMessage::new(U7::new(0x34).unwrap(), AckStatus::Ack);
+    let plain = StatusMessage::new(U7::new(0x34).unwrap(), ack::Status::Ack);
     assert_eq!(Signal::from_ack(&plain), None);
     let profile = StatusMessage::new(
         U7::new(0x20).unwrap(),
-        AckStatus::TimeoutWait(TimeoutWait::new(5).unwrap()),
+        ack::Status::TimeoutWait(timeout::Wait::new(5).unwrap()),
     );
     assert_eq!(Signal::from_ack(&profile), None);
     let busy = StatusMessage::new(
         U7::new(0x34).unwrap(),
-        NakStatus::Busy(TimeoutWait::new(5).unwrap()),
+        nak::Status::Busy(timeout::Wait::new(5).unwrap()),
     );
     assert_eq!(Signal::from_nak(&busy), None);
 }
@@ -217,8 +224,8 @@ fn a_notify_status_is_read_back_from_its_header_data() {
     }
     let junk = Chunk::new(
         RequestId::new(0).unwrap(),
-        Some(ChunkNo::FIRST),
-        ChunkPosition::Number(ChunkNo::FIRST),
+        Some(ChunkNumber::FIRST),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
         br#"{"status":777}"#.to_vec(),
         vec![],
     )

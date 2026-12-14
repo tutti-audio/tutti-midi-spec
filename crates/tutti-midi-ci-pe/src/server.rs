@@ -2,10 +2,11 @@
 //! Resources of a [`ResourceStore`] (M2-103 §5 to §12, §14, §15).
 
 use std::borrow::Cow;
-use tutti_midi_ci::property_exchange::Party;
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::management;
+use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::Role;
 
-use tutti_midi_ci::wait::has_passed;
+use tutti_midi_ci::timeout::has_passed;
 use tutti_ump::Instant;
 
 use tutti_units::Losses;
@@ -29,13 +30,19 @@ use crate::resource::state::{self, Arrival, RefusedAt, StateCheck, StateDevice, 
 use crate::status;
 use crate::status::{Signal, TIMEOUT};
 use crate::store::{ResourceStore, StoreError};
-use tutti_midi_ci::RequestIds;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::header::Destination;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci::property_exchange::{Chunk, RequestId};
-use tutti_midi_ci::{
-    Decoded, Destination, MaxSysexSize, Muid, TimeoutWait, header::Header, message as ci_message,
-};
-use tutti_midi_ci::{SimultaneousRequests, property_exchange::Capabilities};
+use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::property_exchange::RequestIds;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
+use tutti_midi_ci::timeout;
 
 mod inquiry;
 mod subscription;
@@ -94,7 +101,7 @@ pub enum ResponderEvent {
         /// The Subscription.
         subscribe_id: SubscribeId,
         /// Which device ended it.
-        by: Party,
+        by: Role,
     },
     /// The device refused the body of a state an Initiator was setting.
     StateRefused {
@@ -168,7 +175,7 @@ pub enum PublishError {
 #[derive(Debug)]
 struct Peer {
     muid: Muid,
-    max_sysex: MaxSysexSize,
+    max_sysex: ReceivableMaximumSysExMessageSize,
     /// How many Subscription messages the peer takes at once.
     takes: SimultaneousRequests,
     /// The Request IDs of the Subscription messages sent and not yet replied to.
@@ -229,7 +236,7 @@ struct Stream {
 struct Deferred {
     received: chunk::Received,
     target: ResourceTarget,
-    wait: TimeoutWait,
+    wait: timeout::Wait,
     /// When to ask the Initiator for more time if the Resource is still busy;
     /// `None` when that time is one the clock cannot represent: never.
     renew: Option<Instant>,
@@ -239,7 +246,7 @@ enum Handled {
     Reply(header::Reply, Vec<u8>),
     /// A reply to send under Flow Control.
     Streamed(header::Reply, Vec<u8>),
-    Defer(ResourceTarget, TimeoutWait),
+    Defer(ResourceTarget, timeout::Wait),
 }
 
 /// Serves the Resources of a [`ResourceStore`] to the Initiators it knows, and tells those that
@@ -252,7 +259,10 @@ enum Handled {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::{MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci::Muid;
+/// use tutti_midi_ci::property_exchange::SimultaneousRequests;
+/// use tutti_midi_ci::property_exchange::Capabilities;
 /// use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
 /// use tutti_midi_ci_pe::encoding::BodyLimit;
 /// use tutti_midi_ci_pe::{ResourceResponder, ResponderSettings};
@@ -267,7 +277,7 @@ enum Handled {
 ///     max_subscriptions: 16,
 /// };
 /// let mut responder = ResourceResponder::new(Muid::new(1).unwrap(), settings);
-/// responder.accept(Muid::new(2).unwrap(), MaxSysexSize::new(512).unwrap());
+/// responder.accept(Muid::new(2).unwrap(), ReceivableMaximumSysExMessageSize::new(512).unwrap());
 /// assert_eq!(responder.queued(Muid::new(2).unwrap()), 0);
 /// ```
 ///
@@ -309,7 +319,7 @@ pub struct ResourceResponder {
     outgoing: Vec<Outgoing>,
     queue: Vec<Queued>,
     streams: Vec<Stream>,
-    busy: Vec<(ResourceTarget, TimeoutWait)>,
+    busy: Vec<(ResourceTarget, timeout::Wait)>,
     deferred: Vec<Deferred>,
     next_sub: u32,
     refused: Losses,
@@ -459,7 +469,7 @@ impl ResourceResponder {
     /// only its Receivable Maximum SysEx Message Size, and only an Invalidate
     /// MUID ends a Subscription without a message ([`forget`](Self::forget),
     /// M2-103 §11.5).
-    pub fn accept(&mut self, peer: Muid, max_sysex: MaxSysexSize) {
+    pub fn accept(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
         if let Some(served) = self.peers.iter_mut().find(|p| p.muid == peer) {
             served.max_sysex = max_sysex;
             return;
@@ -500,7 +510,7 @@ impl ResourceResponder {
     /// Says that `target` cannot be answered yet. An inquiry for it is held and the
     /// Initiator is asked to wait `wait` more (M2-103 §12.2.1), as often as it takes,
     /// until [`ready`](Self::ready).
-    pub fn mark_busy(&mut self, target: ResourceTarget, wait: TimeoutWait) {
+    pub fn mark_busy(&mut self, target: ResourceTarget, wait: timeout::Wait) {
         match self.busy.iter_mut().find(|(t, _)| *t == target) {
             Some((_, old)) => *old = wait,
             None => self.busy.push((target, wait)),
@@ -597,7 +607,7 @@ impl ResourceResponder {
                 let s = self.streams.remove(at);
                 let signal = Signal::Terminate {
                     request_id: s.id,
-                    by: Party::Responder,
+                    by: Role::Responder,
                 };
                 out.extend([self.signal(s.peer, MessageKind::GET_INQUIRY, signal)]);
             }
@@ -649,8 +659,10 @@ impl ResourceResponder {
                 }
                 property_exchange::Message::CapabilitiesReply(_)
                 | property_exchange::Message::Notify(_) => {}
-                property_exchange::Message::Chunked(row) => {
-                    self.on_chunk(store, source, row.kind(), row.chunk().clone(), now, out);
+                row => {
+                    if let Some((kind, chunk)) = row.kind().zip(row.chunk()) {
+                        self.on_chunk(store, source, kind, chunk.clone(), now, out);
+                    }
                 }
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {

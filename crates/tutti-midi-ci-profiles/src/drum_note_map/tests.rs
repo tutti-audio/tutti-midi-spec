@@ -14,8 +14,11 @@ use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_units::Pan;
 
 use super::super::*;
-use tutti_midi_ci::testing::{channel, profile_table};
-use tutti_midi_ci::*;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::profile_configuration::id as ci_id;
+use tutti_midi_ci::seven_bit::SevenBitData;
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::profile_table;
 
 /// M2-125 Table 5, one row per Note Number: the note, the name, the Mutually
 /// Exclusive Set (0 for none), the recommended pan in percent (negative is
@@ -423,10 +426,10 @@ fn the_level_byte_7f_is_the_minimum_level() {
     // M2-125 §3.1: 0x7F, highest level of Profile support, is the same as 0x01 in this Profile.
     let ch = MidiChannel::new(9).unwrap();
     let highest = |level: Level| {
-        let ProfileId::Standard(id) = level.profile() else {
+        let ci_id::Id::Standard(id) = level.profile() else {
             panic!("a Standard Defined Profile");
         };
-        ProfileId::Standard(id.with_highest_possible_level())
+        ci_id::Id::Standard(id.with_highest_possible_level())
     };
     let top = highest(Level::MeetsMinimum);
     assert_eq!(Level::from_profile(top), Some(Level::MeetsMinimum));

@@ -1,10 +1,20 @@
 //! The Management messages (M2-101 Table 4): one struct for each row of its table, and the
 //! [`Message`] that holds them.
 
-use crate::{
-    AckStatus, DiscoveryData, EndpointInfo, EndpointStatus, Muid, NakStatus, ReplyData,
-    StatusMessage, header::Header,
-};
+use crate::discovery::{DiscoveryData, ReplyData};
+use crate::header::{Header, Muid};
+use crate::{ack, nak};
+use tutti_midi1::U7;
+
+pub mod endpoint;
+mod inquiry;
+mod status;
+mod text;
+
+pub use inquiry::InquiryError;
+pub(crate) use status::sealed;
+pub use status::{StatusCode, StatusDetails, StatusMessage};
+pub use text::MessageText;
 
 /// Discovery, the opening handshake advertising identity and capabilities
 /// (M2-101 §5.5). Always to the Broadcast MUID.
@@ -17,9 +27,14 @@ pub struct Discovery {
     pub data: DiscoveryData,
 }
 
+impl Discovery {
+    /// The Sub-ID#2 of the Discovery message, `0x70` (M2-101 §5.5).
+    pub const SUB_ID_2: U7 = U7::new(0x70).unwrap();
+}
+
 /// Reply to Discovery (M2-101 §5.6): the same device body, to the initiator.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct DiscoveryReply {
+pub struct ReplyToDiscovery {
     /// The sender, Device ID and Message Format Version of the message.
     /// The Message Format Version says whether the body has the Version 2 fields.
     pub header: Header,
@@ -28,6 +43,11 @@ pub struct DiscoveryReply {
     /// Advertised identity and capabilities, the echoed Output Path ID and
     /// the Function Block.
     pub data: ReplyData,
+}
+
+impl ReplyToDiscovery {
+    /// The Sub-ID#2 of the Reply to Discovery message, `0x71` (M2-101 §5.6).
+    pub const SUB_ID_2: U7 = U7::new(0x71).unwrap();
 }
 
 /// Invalidate MUID: tells a device its MUID collided and it must pick a new
@@ -40,6 +60,11 @@ pub struct InvalidateMuid {
     pub target: Muid,
 }
 
+impl InvalidateMuid {
+    /// The Sub-ID#2 of the Invalidate MUID message, `0x7E` (M2-101 §5.9).
+    pub const SUB_ID_2: U7 = U7::new(0x7E).unwrap();
+}
+
 /// Inquiry: Endpoint (M2-101 §5.7): asks the UMP Endpoint behind a Function
 /// Block for one piece of information. To one device, never broadcast.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -49,18 +74,28 @@ pub struct EndpointInquiry {
     /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// What is asked.
-    pub status: EndpointStatus,
+    pub status: endpoint::Status,
+}
+
+impl EndpointInquiry {
+    /// The Sub-ID#2 of the Inquiry: Endpoint message, `0x72` (M2-101 §5.7).
+    pub const SUB_ID_2: U7 = U7::new(0x72).unwrap();
 }
 
 /// Reply to Endpoint (M2-101 §5.8): the Status and the data it names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct EndpointReply {
+pub struct ReplyToEndpointInformation {
     /// The sender, Device ID and Message Format Version of the message.
     pub header: Header,
     /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The answer.
-    pub info: EndpointInfo,
+    pub info: endpoint::Information,
+}
+
+impl ReplyToEndpointInformation {
+    /// The Sub-ID#2 of the Reply to Endpoint Information message, `0x73` (M2-101 §5.8).
+    pub const SUB_ID_2: U7 = U7::new(0x73).unwrap();
 }
 
 /// ACK: a positive answer or a notice of activity under way (M2-101 §5.10).
@@ -71,7 +106,12 @@ pub struct Ack {
     /// The MUID of the receiving device, the one being answered.
     pub destination: Muid,
     /// What it says.
-    pub ack: StatusMessage<AckStatus>,
+    pub ack: StatusMessage<ack::Status>,
+}
+
+impl Ack {
+    /// The Sub-ID#2 of the MIDI-CI ACK message, `0x7D` (M2-101 §5.10).
+    pub const SUB_ID_2: U7 = U7::new(0x7D).unwrap();
 }
 
 /// NAK: a device rejects a CI message it cannot handle (M2-101 §5.11).
@@ -82,7 +122,12 @@ pub struct Nak {
     /// The MUID of the receiving device, the one being answered.
     pub destination: Muid,
     /// Which message was rejected, and why.
-    pub nak: StatusMessage<NakStatus>,
+    pub nak: StatusMessage<nak::Status>,
+}
+
+impl Nak {
+    /// The Sub-ID#2 of the MIDI-CI NAK message, `0x7F` (M2-101 §5.11).
+    pub const SUB_ID_2: U7 = U7::new(0x7F).unwrap();
 }
 
 /// A message of this category: one variant for each row of its table.
@@ -93,7 +138,7 @@ pub enum Message {
     /// (M2-101 §5.5). Always to the Broadcast MUID.
     Discovery(Discovery),
     /// Reply to Discovery (M2-101 §5.6): the same device body, to the initiator.
-    DiscoveryReply(DiscoveryReply),
+    ReplyToDiscovery(ReplyToDiscovery),
     /// Invalidate MUID: tells a device its MUID collided and it must pick a new
     /// one (M2-101 §5.9). Always to the Broadcast MUID. Carries the target MUID.
     InvalidateMuid(InvalidateMuid),
@@ -101,7 +146,7 @@ pub enum Message {
     /// Block for one piece of information. To one device, never broadcast.
     EndpointInquiry(EndpointInquiry),
     /// Reply to Endpoint (M2-101 §5.8): the Status and the data it names.
-    EndpointReply(EndpointReply),
+    ReplyToEndpointInformation(ReplyToEndpointInformation),
     /// ACK: a positive answer or a notice of activity under way (M2-101 §5.10).
     Ack(Ack),
     /// NAK: a device rejects a CI message it cannot handle (M2-101 §5.11).
@@ -114,9 +159,9 @@ impl From<Discovery> for Message {
     }
 }
 
-impl From<DiscoveryReply> for Message {
-    fn from(message: DiscoveryReply) -> Self {
-        Self::DiscoveryReply(message)
+impl From<ReplyToDiscovery> for Message {
+    fn from(message: ReplyToDiscovery) -> Self {
+        Self::ReplyToDiscovery(message)
     }
 }
 
@@ -132,9 +177,9 @@ impl From<EndpointInquiry> for Message {
     }
 }
 
-impl From<EndpointReply> for Message {
-    fn from(message: EndpointReply) -> Self {
-        Self::EndpointReply(message)
+impl From<ReplyToEndpointInformation> for Message {
+    fn from(message: ReplyToEndpointInformation) -> Self {
+        Self::ReplyToEndpointInformation(message)
     }
 }
 

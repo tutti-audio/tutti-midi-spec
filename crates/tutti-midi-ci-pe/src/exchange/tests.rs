@@ -6,28 +6,35 @@ use crate::testing::chunk_of;
 
 use std::time::Duration;
 use tutti_midi_ci::Action;
+use tutti_midi_ci::management;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::property_exchange;
 use tutti_midi_testing::collected;
 
 use tutti_ump::Instant;
 
-use tutti_midi_ci::StatusCode;
-use tutti_midi_ci::StatusDetails;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::management::StatusCode;
+use tutti_midi_ci::management::StatusDetails;
+use tutti_midi_ci::property_exchange::Role;
 use tutti_midi1::U7;
 
 use super::*;
 use crate::chunk::SplitError;
 use crate::chunk::{BufferLimit, Reassembler, Simultaneous, split_message};
 use crate::header::{CacheTime, Extra, ResourceName};
-use tutti_midi_ci::ChunkPosition;
-use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::testing::{OTHER, OURS, PEER};
-use tutti_midi_ci::{
-    AckStatus, Decoded, Muid, NakStatus, StatusMessage, TimeoutWait, header::Header,
-    message as ci_message,
-};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::ack;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::management::StatusMessage;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
+use tutti_midi_ci::nak;
+use tutti_midi_ci::property_exchange::NumberOfThisChunk;
+use tutti_midi_ci::testing::OTHER;
+use tutti_midi_ci::testing::OURS;
+use tutti_midi_ci::testing::PEER;
+use tutti_midi_ci::timeout;
 
 const SECOND: Duration = Duration::from_secs(1);
 const MAX: u32 = 128;
@@ -43,7 +50,7 @@ fn name(text: &str) -> ResourceName {
 fn settings() -> Settings {
     Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-        peer_max_sysex: MaxSysexSize::new(MAX).unwrap(),
+        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
         reassembly: ReassemblyLimits {
             streams: Simultaneous::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),
@@ -77,7 +84,7 @@ fn caps_reply_from_peer(capabilities: Capabilities) -> Decoded {
 
 fn chunk_from_peer(kind: MessageKind, chunk: Chunk) -> Decoded {
     from_peer(|header, destination| {
-        property_exchange::Chunked::new(kind, header, destination, chunk).into()
+        property_exchange::Message::from_kind(kind, header, destination, chunk)
     })
 }
 
@@ -144,7 +151,7 @@ fn one_finished(actions: &[Action<Event>]) -> (RequestId, Result<Response, Trans
     all.remove(0)
 }
 
-fn naks(actions: &[Action<Event>]) -> Vec<&StatusMessage<NakStatus>> {
+fn naks(actions: &[Action<Event>]) -> Vec<&StatusMessage<nak::Status>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
@@ -157,7 +164,7 @@ fn naks(actions: &[Action<Event>]) -> Vec<&StatusMessage<NakStatus>> {
         .collect()
 }
 
-fn acks(actions: &[Action<Event>]) -> Vec<&StatusMessage<AckStatus>> {
+fn acks(actions: &[Action<Event>]) -> Vec<&StatusMessage<ack::Status>> {
     sent(actions)
         .into_iter()
         .filter_map(|m| match m {
@@ -190,7 +197,7 @@ fn reply_chunks(
         request,
         &header::Data::Reply(reply),
         wire_body,
-        MaxSysexSize::new(MAX).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
     )
     .unwrap()
     .into_iter()

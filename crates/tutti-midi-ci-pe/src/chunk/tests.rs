@@ -7,7 +7,7 @@ use tutti_midi_testing::collected;
 use super::*;
 use crate::chunk::split_message;
 use crate::header::{self, ResourceName};
-use tutti_midi_ci::MaxSysexSize;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi1::U14;
 
 const KIND: MessageKind = MessageKind::SET_INQUIRY;
@@ -42,7 +42,9 @@ fn request() -> header::Data {
 }
 
 fn request_bytes() -> Vec<u8> {
-    request().encode(MaxSysexSize::new(512).unwrap()).unwrap()
+    request()
+        .encode(ReceivableMaximumSysExMessageSize::new(512).unwrap())
+        .unwrap()
 }
 
 fn chunk(request_id: u8, total: u16, position: u16, data: &[u8]) -> Chunk {
@@ -53,8 +55,8 @@ fn chunk(request_id: u8, total: u16, position: u16, data: &[u8]) -> Chunk {
     };
     Chunk::new(
         id(request_id),
-        ChunkNo::total_from_wire(U14::new(total).unwrap()),
-        ChunkPosition::from(U14::new(position).unwrap()),
+        ChunkNumber::total_from_wire(U14::new(total).unwrap()),
+        NumberOfThisChunk::from(U14::new(position).unwrap()),
         header,
         data.to_vec(),
     )
@@ -100,7 +102,13 @@ fn refused(step: Result<Step, RefusedError>) -> RefusedError {
 fn the_chunks_of_a_message_reassemble_in_order() {
     let now = Instant::from_micros(0);
     let data = body(1000);
-    let chunks = split_message(id(3), &request(), &data, MaxSysexSize::new(128).unwrap()).unwrap();
+    let chunks = split_message(
+        id(3),
+        &request(),
+        &data,
+        ReceivableMaximumSysExMessageSize::new(128).unwrap(),
+    )
+    .unwrap();
     let mut r = reassembler();
     let last = chunks.len() - 1;
     for (i, c) in chunks.into_iter().enumerate() {
@@ -226,8 +234,8 @@ fn a_skipped_chunk_ends_the_message() {
     assert_eq!(
         e.error,
         ReassemblyError::OutOfSequence {
-            expected: ChunkNo::new(2).unwrap(),
-            got: ChunkNo::new(3).unwrap()
+            expected: ChunkNumber::new(2).unwrap(),
+            got: ChunkNumber::new(3).unwrap()
         }
     );
     assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
@@ -275,7 +283,7 @@ fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
         again,
         Some(Signal::SendNext {
             request_id: id(1),
-            chunk: ChunkNo::FIRST
+            chunk: ChunkNumber::FIRST
         })
     );
     let got = complete({
@@ -423,10 +431,10 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
     let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert!(r.extend_timeout(key(1), TimeoutWait::new(0x3C).unwrap()));
+    assert!(r.extend_timeout(key(1), timeout::Wait::new(0x3C).unwrap()));
     assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_micros(1), out)).is_empty());
     assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
-    assert!(!r.extend_timeout(key(1), TimeoutWait::new(1).unwrap()));
+    assert!(!r.extend_timeout(key(1), timeout::Wait::new(1).unwrap()));
 }
 
 // M2-103 §12.1: a Terminate NAK concludes the transaction at once.
@@ -491,7 +499,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: Party::Responder
+            by: Role::Responder
         })
     );
     assert_eq!(r.buffered(), Buffered::default());
@@ -503,7 +511,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: Party::Initiator
+            by: Role::Initiator
         })
     );
     // Exactly at the cap, a message completes.
@@ -527,15 +535,15 @@ fn flow_request(flow: FlowControl) -> Vec<u8> {
     let mut request = header::Request::new(ResourceName::new("State").unwrap());
     request.flow_control = flow;
     header::Data::Request(request)
-        .encode(MaxSysexSize::new(512).unwrap())
+        .encode(ReceivableMaximumSysExMessageSize::new(512).unwrap())
         .unwrap()
 }
 
 fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk {
     Chunk::new(
         id(1),
-        ChunkNo::total_from_wire(U14::new(total).unwrap()),
-        ChunkPosition::from(U14::new(position).unwrap()),
+        ChunkNumber::total_from_wire(U14::new(total).unwrap()),
+        NumberOfThisChunk::from(U14::new(position).unwrap()),
         if position == 1 { header } else { vec![] },
         data.to_vec(),
     )
@@ -545,7 +553,7 @@ fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk
 fn next(chunk: u16) -> Option<Signal> {
     Some(Signal::SendNext {
         request_id: id(1),
-        chunk: ChunkNo::new(chunk).unwrap(),
+        chunk: ChunkNumber::new(chunk).unwrap(),
     })
 }
 
@@ -582,7 +590,7 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
     let mut r = reassembler();
     let kind = MessageKind::GET_REPLY;
     let reply = header::Data::Reply(crate::header::Reply::new(crate::status::Code::Ok))
-        .encode(MaxSysexSize::new(512).unwrap())
+        .encode(ReceivableMaximumSysExMessageSize::new(512).unwrap())
         .unwrap();
     let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), kind, c, FlowControl::On, now);
     assert_eq!(
@@ -626,7 +634,7 @@ fn a_resend_request_names_the_last_good_chunk() {
         r.resend_request(key(1)),
         Some(Signal::Resend {
             request_id: id(1),
-            last_good: Some(ChunkNo::new(2).unwrap())
+            last_good: Some(ChunkNumber::new(2).unwrap())
         })
     );
 }
@@ -638,8 +646,8 @@ fn a_first_chunk_with_a_bad_header_is_malformed() {
     let mut r = reassembler();
     let bad = Chunk::new(
         id(1),
-        Some(ChunkNo::new(2).unwrap()),
-        ChunkPosition::Number(ChunkNo::FIRST),
+        Some(ChunkNumber::new(2).unwrap()),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
         b"{oops".to_vec(),
         b"ab".to_vec(),
     )

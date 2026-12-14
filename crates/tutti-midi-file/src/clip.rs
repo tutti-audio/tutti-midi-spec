@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tutti_ump::flex;
 
-use tutti_midi_ci::profile::SetProfileOn;
+use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 use tutti_tempo::TempoMap;
 
 use tutti_midi1::U7;
@@ -94,10 +94,12 @@ impl ConfigurationHeader {
     /// every device (its MUIDs are Broadcast).
     ///
     /// ```
-    /// use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, SetProfileOn}};
+    /// use tutti_midi_ci::profile_configuration::id;
+    /// use tutti_midi_ci::profile_configuration::self as ci_profile;
+    /// use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
     /// use tutti_midi_file::clip::ConfigurationHeader;
     ///
-    /// let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
+    /// let on = SetProfileOn { destination: ci_profile::Destination::Group, profile: id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
     /// let header = ConfigurationHeader::new().set_profile_on(on);
     /// assert_eq!(header.profiles(), vec![on]);
     /// ```

@@ -25,18 +25,18 @@ fn the_headers_profile_is_read_typed() {
         file.configuration_header().profiles(),
         vec![
             SetProfileOn {
-                target: ci_profile::Target::Group,
+                destination: ci_profile::Destination::Group,
                 profile: gm2_function_block_profile()
             },
             SetProfileOn {
-                target: ci_profile::Target::Channel {
+                destination: ci_profile::Destination::Channel {
                     channel: MidiChannel::new(2).unwrap(),
-                    channels: ci_profile::Channels::new(15).unwrap()
+                    channels: ci_profile::NumberOfChannels::new(15).unwrap()
                 },
                 profile: mpe_profile()
             },
             SetProfileOn {
-                target: ci_profile::Target::FunctionBlock,
+                destination: ci_profile::Destination::FunctionBlock,
                 profile: gm2_function_block_profile()
             },
         ]
@@ -58,9 +58,9 @@ fn a_version_1_set_profile_on_loads_with_no_channels() {
     assert_eq!(
         file.configuration_header().profiles(),
         vec![SetProfileOn {
-            target: ci_profile::Target::Channel {
+            destination: ci_profile::Destination::Channel {
                 channel: MidiChannel::new(3).unwrap(),
-                channels: ci_profile::Channels::new(0).unwrap()
+                channels: ci_profile::NumberOfChannels::new(0).unwrap()
             },
             profile: mpe_profile()
         }]
@@ -84,7 +84,7 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
     assert!(matches!(
         read_with_leading(&bad),
         Err(clip::ReadError::Build(clip::BuildError::Parse(
-            clip::ParseError::SetProfileOn(SetProfileOnError::ChannelsForBlock(3))
+            clip::ParseError::SetProfileOn(clip_file::Error::ChannelsForBlock(3))
         )))
     ));
 }
@@ -98,7 +98,7 @@ fn a_malformed_set_profile_on_is_refused_by_its_fault() {
 #[test]
 fn a_profile_is_written_at_the_start_of_the_header() {
     let on = SetProfileOn {
-        target: ci_profile::Target::Group,
+        destination: ci_profile::Destination::Group,
         profile: mpe_profile(),
     };
     let with_program = read_clip(clip(&with_header(&[dcs(0), program_change()]))).unwrap();
@@ -118,7 +118,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
     assert_eq!(read_clip(&bytes).unwrap(), file);
     // A second Profile goes after the first and before the other messages.
     let second = SetProfileOn {
-        target: ci_profile::Target::FunctionBlock,
+        destination: ci_profile::Destination::FunctionBlock,
         profile: gm2_function_block_profile(),
     };
     let both = file.configuration_header().clone().set_profile_on(second);
@@ -246,7 +246,7 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
     )
     .into();
     let header = ConfigurationHeader::new().set_profile_on(SetProfileOn {
-        target: ci_profile::Target::Group,
+        destination: ci_profile::Destination::Group,
         profile: mpe_profile(),
     });
     assert!(!header.messages().is_empty());
@@ -284,7 +284,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
         metronome,
     ];
     let profile = SetProfileOn {
-        target: ci_profile::Target::Group,
+        destination: ci_profile::Destination::Group,
         profile: mpe_profile(),
     };
     let header = messages.into_iter().fold(

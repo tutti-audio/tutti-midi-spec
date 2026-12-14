@@ -1,6 +1,6 @@
 //! The Request IDs one device has in use toward one peer (M2-103 §5.3).
 
-use tutti_midi_ci::{RequestIds, SimultaneousRequests, property_exchange::RequestId};
+use tutti_midi_ci::property_exchange::{RequestId, RequestIds, SimultaneousRequests};
 
 // M2-103 §5.3: there are 128 Request IDs, 0 to 127, each given to one request at
 // a time; a peer takes at most 127 at once (M2-101 §8.5), so at the largest count

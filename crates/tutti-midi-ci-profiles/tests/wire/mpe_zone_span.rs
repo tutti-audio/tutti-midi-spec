@@ -1,7 +1,7 @@
 //! M2-120 §2.1, §3.1 and §3.4: the channels of a Profile zone, and zones that
 //! share none.
 
-use tutti_midi_ci::profile::Channels;
+use tutti_midi_ci::profile_configuration::NumberOfChannels;
 use tutti_midi_ci_profiles::{ZoneSet, mpe};
 use tutti_midi1::MidiChannel;
 use tutti_mpe::{profile, zone::MemberCount};
@@ -10,18 +10,18 @@ fn ch(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-/// The zone of `channels` Number of Channels from `manager`.
+/// The zone of `channels` Number of NumberOfChannels from `manager`.
 fn span(manager: u8, channels: u16) -> profile::Zone {
-    mpe::from_number_of_channels(ch(manager), Channels::new(channels).unwrap()).unwrap()
+    mpe::from_number_of_channels(ch(manager), NumberOfChannels::new(channels).unwrap()).unwrap()
 }
 
 /// Spec: m2-120/2.1#1
 #[test]
 fn a_zone_has_a_manager_and_one_to_fifteen_members() {
-    // §2.1: a Manager Channel and one or more Member Channels; the Number of Channels counts both.
+    // §2.1: a Manager Channel and one or more Member NumberOfChannels; the Number of NumberOfChannels counts both.
     for count in [0, 1, 17] {
         assert_eq!(
-            mpe::from_number_of_channels(ch(0), Channels::new(count).unwrap()),
+            mpe::from_number_of_channels(ch(0), NumberOfChannels::new(count).unwrap()),
             None,
             "{count}"
         );
@@ -29,7 +29,10 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     for count in [2u16, 16] {
         let zone = span(0, count);
         assert_eq!(u16::from(zone.member_count().get()) + 1, count);
-        assert_eq!(mpe::number_of_channels(zone), Channels::new(count).unwrap());
+        assert_eq!(
+            mpe::number_of_channels(zone),
+            NumberOfChannels::new(count).unwrap()
+        );
     }
 }
 
@@ -43,7 +46,7 @@ fn a_zone_past_channel_16_is_refused() {
 #[test]
 fn a_zone_ends_by_channel_16() {
     for (manager, count, fits) in [(0, 16, true), (14, 2, true), (15, 2, false), (4, 13, false)] {
-        let zone = mpe::from_number_of_channels(ch(manager), Channels::new(count).unwrap());
+        let zone = mpe::from_number_of_channels(ch(manager), NumberOfChannels::new(count).unwrap());
         assert_eq!(zone.is_some(), fits, "{count} channels from {manager}");
     }
 }

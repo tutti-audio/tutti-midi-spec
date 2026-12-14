@@ -1,12 +1,7 @@
 //! [`Link`]: the MUIDs of the two ends of an initiator's conversation.
 
-use {
-    super::{Destination, Muid},
-    crate::{
-        header::{DeviceId, Header},
-        message,
-    },
-};
+use crate::header::{Destination, DeviceId, Header, Muid};
+use crate::message;
 
 /// The MUIDs of this device and of the peer it talks to.
 #[derive(Clone, Copy, Debug)]

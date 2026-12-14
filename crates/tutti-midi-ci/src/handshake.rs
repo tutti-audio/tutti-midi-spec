@@ -2,8 +2,7 @@
 
 use std::time::Duration;
 
-use crate::TimeoutWait;
-use crate::wait::has_passed;
+use crate::timeout::{self, has_passed};
 use tutti_ump::Instant;
 
 /// The state of the first inquiry sent to a peer (a Profile Inquiry, a Process Inquiry
@@ -63,7 +62,7 @@ impl<K, A> Handshake<K, A> {
     }
 
     /// Adds `wait` to the deadline of the wait, while there is one.
-    pub fn extend_wait(&mut self, wait: TimeoutWait) {
+    pub fn extend(&mut self, wait: timeout::Wait) {
         if let Self::Inquiring { wait: deadline, .. } = self {
             *deadline = wait.extended(*deadline);
         }
@@ -78,13 +77,13 @@ impl<K, A> Handshake<K, A> {
     }
 
     /// Returns `true` while the inquiry waits for its answer.
-    pub fn is_asking(&self) -> bool {
+    pub fn is_pending(&self) -> bool {
         matches!(self, Self::Inquiring { .. })
     }
 
     /// Ends the wait without an answer if `now` has reached its deadline. Returns
     /// `true` if it did.
-    pub fn expire(&mut self, now: Instant) -> bool {
+    pub fn time_out(&mut self, now: Instant) -> bool {
         if matches!(self, Self::Inquiring { wait, .. } if has_passed(*wait, now)) {
             *self = Self::Idle;
             true
@@ -94,8 +93,8 @@ impl<K, A> Handshake<K, A> {
     }
 
     /// Ends the wait because the peer refused. Returns `true` if a wait was running.
-    pub fn refuse(&mut self) -> bool {
-        let was = self.is_asking();
+    pub fn nak(&mut self) -> bool {
+        let was = self.is_pending();
         if was {
             *self = Self::Idle;
         }

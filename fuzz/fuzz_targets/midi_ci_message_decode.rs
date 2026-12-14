@@ -3,7 +3,7 @@
 //! encodes to a payload that decodes to the same message.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_midi_ci::Decoded;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::message::Message;
 use tutti_ump::sysex7;
 

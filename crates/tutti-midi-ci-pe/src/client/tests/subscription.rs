@@ -9,7 +9,7 @@ use crate::status;
 use crate::testing::*;
 use crate::*;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_testing::collected;
 
 // M2-103 §11.1: a `full` update of a Simple Property Resource is the value, which is
@@ -189,7 +189,7 @@ fn the_initiator_ends_a_subscription() {
     assert!(matches!(
         link.served.last(),
         Some(ResponderEvent::Unsubscribed {
-            by: Party::Initiator,
+            by: Role::Initiator,
             ..
         })
     ));

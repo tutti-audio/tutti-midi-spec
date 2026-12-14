@@ -1,21 +1,22 @@
 //! Reads the MPE zones a peer has enabled from its Profile table, and refuses an MPE zone that
 //! shares a Channel with another (M2-120 §3.4).
 //!
-//! [`Rule`] implements [`tutti_midi_ci::profile_rule::Rule`]: a device asks it before enabling an
+//! [`Rule`] implements [`tutti_midi_ci::profile_configuration::rule::Rule`]: a device asks it before enabling an
 //! MPE Profile. [`mpe_zones`] skips an entry that is not a valid zone; [`strict_mpe_zones`]
 //! returns an error for it. Use the first for live input, and the second when you must refuse a
 //! peer you cannot interpret.
 
-use tutti_midi_ci::{
-    ProfileId, header::DeviceId, profile as ci_profile, profile_initiator as ci_profile_initiator,
-    profile_rule as ci_profile_rule,
-};
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
+use tutti_midi_ci::profile_configuration::rule as ci_profile_rule;
 use tutti_midi1::MidiChannel;
 use tutti_mpe::profile;
 
 use crate::{ZoneSet, common::Spec, mpe};
 
-/// The MPE Profile zones that a [`tutti_midi_ci::profile_initiator::Table`] has enabled, and the ones left out.
+/// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has enabled, and the ones left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnabledMpeZones {
     /// The zones held together, or `None` with no zone.
@@ -26,7 +27,7 @@ pub struct EnabledMpeZones {
 
 /// The zone of the MPE Profile enabled on `manager` for `count` Channels, if it is one: two
 /// Channels at least, and the zone ends by Channel 16.
-fn zone(manager: MidiChannel, count: ci_profile::Channels) -> Option<profile::Zone> {
+fn zone(manager: MidiChannel, count: ci_profile::NumberOfChannels) -> Option<profile::Zone> {
     mpe::from_number_of_channels(manager, count)
 }
 
@@ -81,20 +82,24 @@ fn enabled_zones(
 /// ```
 /// use tutti_midi_ci::header::DeviceId;
 /// # use tutti_midi_ci::header::Header;
-/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
-/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::profile_configuration::initiator::Initiator;
+/// # use tutti_midi_ci::profile_configuration::initiator::Table;
+/// # use tutti_midi_ci::message::Decoded;
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::profile_configuration::id::Id;
 /// # use tutti_midi_ci::message::Message;
-/// # use tutti_midi_ci::profile::Channels;
-/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_midi_ci::profile_configuration::NumberOfChannels;
+/// # use tutti_midi_ci::profile_configuration::EnabledReport;
+/// # use tutti_midi_ci::profile_configuration::Message as ConfigurationMessage;
 /// # use tutti_ump::Instant;
 /// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
-/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: Id, _enabled: bool) -> Table {
 /// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
 /// #     let now = Instant::from_micros(0);
 /// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
 /// #     let mut header = Header::new(peer);
 /// #     header.device_id = address;
-/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let report = EnabledReport { header, profile, channels: Some(NumberOfChannels::new(1).unwrap()) };
 /// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
@@ -114,7 +119,7 @@ pub fn mpe_zones(table: &ci_profile_initiator::Table) -> EnabledMpeZones {
     held_together(enabled_zones(table).map(|(_, zone)| zone))
 }
 
-/// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_initiator::Table`] are not a set of zones.
+/// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_configuration::initiator::Table`] are not a set of zones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum TableError {
@@ -133,7 +138,7 @@ pub enum TableError {
         /// The Manager Channel the Profile is enabled on.
         manager: MidiChannel,
         /// The count the Enabled Report gave.
-        channels: ci_profile::Channels,
+        channels: ci_profile::NumberOfChannels,
     },
     /// Two enabled zones share a Channel (M2-120 section 3.4).
     #[error(transparent)]
@@ -154,20 +159,24 @@ pub enum TableError {
 /// ```
 /// use tutti_midi_ci::header::DeviceId;
 /// # use tutti_midi_ci::header::Header;
-/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
-/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::profile_configuration::initiator::Initiator;
+/// # use tutti_midi_ci::profile_configuration::initiator::Table;
+/// # use tutti_midi_ci::message::Decoded;
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::profile_configuration::id::Id;
 /// # use tutti_midi_ci::message::Message;
-/// # use tutti_midi_ci::profile::Channels;
-/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_midi_ci::profile_configuration::NumberOfChannels;
+/// # use tutti_midi_ci::profile_configuration::EnabledReport;
+/// # use tutti_midi_ci::profile_configuration::Message as ConfigurationMessage;
 /// # use tutti_ump::Instant;
 /// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
-/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: Id, _enabled: bool) -> Table {
 /// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
 /// #     let now = Instant::from_micros(0);
 /// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
 /// #     let mut header = Header::new(peer);
 /// #     header.device_id = address;
-/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let report = EnabledReport { header, profile, channels: Some(NumberOfChannels::new(1).unwrap()) };
 /// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
@@ -211,7 +220,7 @@ pub fn strict_mpe_zones(
     Ok(zones)
 }
 
-/// A [`tutti_midi_ci::profile_rule::Rule`] that refuses to enable an MPE zone that overlaps
+/// A [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable an MPE zone that overlaps
 /// another enabled zone, or that is not a zone (M2-120 §3.4). It admits every other Profile.
 ///
 /// This type has no fields; pass `Rule` to a device's `profile_rule`.
@@ -223,8 +232,8 @@ impl ci_profile_rule::Rule for Rule {
         &self,
         enabled: &ci_profile_initiator::Table,
         address: DeviceId,
-        profile: ProfileId,
-        channels: ci_profile::Channels,
+        profile: id::Id,
+        channels: ci_profile::NumberOfChannels,
     ) -> bool {
         let (mpe::Zone::PROFILE, DeviceId::Channel(manager)) = (profile, address) else {
             return true;

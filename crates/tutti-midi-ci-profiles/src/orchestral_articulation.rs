@@ -38,7 +38,9 @@ pub use sounds::{
     ShortSound,
 };
 
-use tutti_midi_ci::{InquiryTarget, ProfileId, profile_initiator as ci_profile_initiator};
+use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 
 use crate::common::level_one;
 use crate::data::Bitmap;
@@ -53,7 +55,7 @@ impl Spec for NoteArticulation {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
     /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
     /// (§3.1), so only a channel address counts.
-    const PROFILE: ProfileId = level_one(BANK, NUMBER);
+    const PROFILE: id::Id = level_one(BANK, NUMBER);
 }
 
 impl NoteArticulation {

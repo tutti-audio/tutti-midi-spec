@@ -11,7 +11,7 @@
 //! The device is not associated with a Function Block (§5.6.2): it speaks with Device ID
 //! `0x7F` and answers Discovery with Function Block `0x7F`. A device with Function Blocks
 //! must send a Function Block Info Notification (M2-104 §7.1.8) whenever its MUID changes
-//! (§3.3.1). This one has none to notify, and [`action::Event::MuidChanged`] is how you
+//! (§3.3.1). This one has none to notify, and [`Event::MuidChanged`] is how you
 //! learn of the change.
 //!
 //! Every new MUID is drawn from the `entropy` closure you gave, and drawn again while the
@@ -24,15 +24,15 @@
 //!
 //! - **Starting.** [`Builder::start`], and every new MUID, begin a Discovery round: the
 //!   device sends a Discovery from its MUID to the Broadcast MUID with Output Path ID 0,
-//!   because it has one MIDI Out (§4.1, §5.5, §5.5.4). The round lasts [`DISCOVERY_WINDOW`]
-//!   (§5.5.5), and [`action::Event::WindowClosed`] is reported once when it ends.
+//!   because it has one MIDI Out (§4.1, §5.5, §5.5.4). The round lasts [`discovery::TIMEOUT`]
+//!   (§5.5.5), and [`Event::DiscoveryTimeout`] is reported once when it ends.
 //! - **A Reply to its Discovery arrives.** A Reply addressed to the device records the
-//!   peer and reports [`action::Event::Found`] (§5.6). Replies for another MUID are
+//!   peer and reports [`Event::Discovered`] (§5.6). Replies for another MUID are
 //!   ignored. The device holds at most the `max_peers` of [`Device::builder`]: a Reply past
 //!   that is refused and counted in [`Device::dropped`].
 //! - **Two Replies share a source MUID.** Two responders in one round have the same MUID
 //!   (§5.9.2). The device sends an Invalidate MUID for it and forgets it, reporting
-//!   [`action::Event::Lost`] if it had been found. Replies are counted for the whole
+//!   [`Event::Invalidated`] if it had been found. Replies are counted for the whole
 //!   round, not only inside the window.
 //! - **Another device sends Discovery.** The device answers it, echoing its Output Path ID
 //!   (§5.6.1), with Function Block `0x7F` (§4.1, §5.6).
@@ -52,7 +52,7 @@
 //!   as a collision would change the MUID on every round, for ever.
 //! - **An Invalidate MUID arrives** (§5.9). If it targets the device's MUID, every
 //!   transaction ends and the device starts over under a new MUID. If it targets a peer's
-//!   MUID, the peer is discarded and [`action::Event::Lost`] is reported. It is never
+//!   MUID, the peer is discarded and [`Event::Invalidated`] is reported. It is never
 //!   answered.
 //! - **A message the device cannot handle is addressed to it** (§5.3, §5.11, Appendix E).
 //!   This is a message the codec could not read, or a Property Exchange inquiry when the
@@ -68,23 +68,23 @@
 //!   the address it used with both lists empty (§7.13), and NAKs the rest with Status
 //!   `0x04`, whose details are the Profile Id (M2-101 §5.11.3). Declaring the category is up
 //!   to you. A Reply, Report, Details Reply or Profile Specific Data is for the initiator to
-//!   read ([`profile_initiator::Initiator`]) and is ignored here. Profile Specific Data sent
+//!   read ([`profile_configuration::initiator::Initiator`]) and is ignored here. Profile Specific Data sent
 //!   to a device with no Profiles is not answered, because nothing requires it and a NAK of
 //!   data would invite one back.
 //! - **A peer asks about Process Inquiry** (§9). A device that declares
 //!   [`Categories::PROCESS_INQUIRY`] answers an Inquiry: Process Inquiry Capabilities with
 //!   MIDI Message Report supported (§9.3, Table 42). It does not answer an Inquiry: MIDI
-//!   Message Report, because it holds no MIDI state: [`action::Event::ReportAsked`] hands you
+//!   Message Report, because it holds no MIDI state: [`Event::MidiMessageReportInquiry`] hands you
 //!   the asker, the Message Data Control and the scope, and you send the report. The device
 //!   also does not know which Channels are in use on its Function Block, so whether a
 //!   Channel Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is for
 //!   you to say, and [`Device::refuse_report`] is that NAK, with Status `0x03`. A device that
 //!   does not declare the category NAKs both inquiries with Status `0x01`, message not
 //!   supported. A Reply or an End is for the initiator to read
-//!   ([`ProcessInitiator`](super::ProcessInitiator)) and is ignored here.
+//!   ([`process_inquiry::Initiator`]) and is ignored here.
 //! - **The device asks a found peer about its Endpoint** (§5.7). It does this once for each
 //!   found peer that declared a Function Block, with status `0x00`. The reply sets the
-//!   peer's Product Instance Id and reports [`action::Event::Updated`]; a NAK leaves it
+//!   peer's Product Instance Id and reports [`Event::EndpointInformation`]; a NAK leaves it
 //!   `None`. There is no retry and no timeout, because §5.7 and §5.8 give none, the id is a
 //!   convenience (Appendix A.1.1), and a peer that never answers is just one with no id.
 //! - **A peer asks about the device's Endpoint** (§5.8). A device given the Product Instance
@@ -92,37 +92,70 @@
 //!   given none replies with a NAK of status `0x00`, as §5.8 has a device that cannot provide
 //!   the requested information do.
 
-use crate::{management, process_inquiry, profile_configuration, property_exchange};
+use crate::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData};
+use crate::header::{Destination, DeviceId, Header, Muid};
+use crate::management::{self, endpoint};
+use crate::message::{self, Decoded, MESSAGE_FORMAT_VERSION, nak_message};
+use crate::process_inquiry::{self, MessageDataControl, ReportScope, SupportedFeatures};
+use crate::profile_configuration::responder::ProfileResponder;
+use crate::profile_configuration::{self, id};
+use crate::timeout::has_passed;
+use crate::{Action, discovery, nak, property_exchange};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
-use tutti_ump::Instant;
-
 use tutti_midi1::U7;
 use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_ump::Instant;
+use tutti_ump::stream::ProductInstanceId;
 use tutti_units::Losses;
 
-use crate::action::{self, Action};
-use crate::profile_responder::ProfileResponder;
-use crate::wait::has_passed;
-use {
-    super::{
-        CI_VERSION, Decoded, Destination, DeviceBody, DiscoveryData, EndpointInfo, EndpointStatus,
-        MaxSysexSize, Muid, NakStatus, ProcessFeatures, ReplyData, ReportScope,
-        SUB_ID2_ENDPOINT_INQUIRY, SUB_ID2_MESSAGE_REPORT_INQUIRY, nak_message,
+/// Something that happened to a [`Device`], such as a peer being
+/// found or lost.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Event {
+    /// A peer answered the Discovery: [`Device::peer`] has it.
+    Discovered(Muid),
+    /// What a peer's entry holds changed (its Product Instance Id arrived).
+    EndpointInformation(Muid),
+    /// A peer is no longer usable: it invalidated its MUID, it collided with another
+    /// device, or the device changed its own MUID. Discard anything you stored for it.
+    Invalidated(Muid),
+    /// The device changed its MUID after a collision (M2-101 §5.9, §3.3.1). Pending
+    /// requests under the old MUID are cancelled and a new Discovery round has started.
+    MuidChanged {
+        /// The MUID that is no longer the device's.
+        old: Muid,
+        /// The device's MUID now.
+        new: Muid,
     },
-    crate::{
-        discovery::Categories,
-        header::{DeviceId, Header},
-        message, profile_initiator, profile_responder, profile_rule,
+    /// The Discovery round's window ([`discovery::TIMEOUT`]) has ended.
+    DiscoveryTimeout,
+    /// A peer's Set Profile On or Off changed a Profile the device offers
+    /// ([`Device::offer_profiles`]); the Report was sent with it.
+    SetProfile {
+        /// The peer that asked.
+        peer: Muid,
+        /// The Profile.
+        profile: id::Id,
+        /// Where, and the Channels it uses there.
+        destination: profile_configuration::Destination,
+        /// What the Profile is now.
+        state: profile_configuration::State,
     },
-};
-
-use tutti_ump::stream::ProductInstanceId;
-
-/// How long a Discovery waits for its replies: M2-101 §5.5.5, Timeout for Discovery, has the
-/// Initiator wait at least 3 seconds for all Replies to Discovery.
-pub const DISCOVERY_WINDOW: Duration = Duration::from_secs(3);
+    /// A peer asked for a MIDI Message Report of a device that declares Process Inquiry
+    /// (M2-101 §9.5). This crate holds no MIDI state to report, so you must send the
+    /// Reply to MIDI Message Report, the messages and the End of MIDI Message Report
+    /// yourself, in that order, on the scope's Device ID (§9.6 to §9.8).
+    MidiMessageReportInquiry {
+        /// The peer that asked, the one the report goes to.
+        peer: Muid,
+        /// How much to report.
+        message_data_control: MessageDataControl,
+        /// Where, and which kinds of message.
+        scope: ReportScope,
+    },
+}
 
 /// What Discovery told about a peer, and what was learned since.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -167,10 +200,10 @@ struct Round {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::action::{Action, Event};
-/// use tutti_midi_ci::device::Device;
+/// use tutti_midi_ci::Action;
+/// use tutti_midi_ci::device::{Device, Event};
 /// use tutti_midi_ci::message::Message;
-/// use tutti_midi_ci::MaxSysexSize;
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 /// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 /// use tutti_midi1::sysex::ManufacturerId;
 /// use tutti_midi1::U7;
@@ -185,7 +218,7 @@ struct Round {
 ///     family_member_code: [u7(3), u7(4)],
 ///     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
 /// };
-/// let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8);
+/// let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8);
 ///
 /// // Each device draws its MUID from the numbers its closure returns.
 /// let random = |mut seed: u32| {
@@ -208,12 +241,12 @@ struct Round {
 /// let reply = replies.iter().find_map(Action::message).unwrap();
 /// let mut events = Vec::new();
 /// first.on_message(&Message::decode(reply.encode().payload()), now, &mut events);
-/// assert_eq!(events, [Action::Event(Event::Found(second.muid()))]);
+/// assert_eq!(events, [Action::Event(Event::Discovered(second.muid()))]);
 /// assert!(first.peer(second.muid()).is_some());
 /// ```
 pub struct Device<R> {
     muid: Muid,
-    own: DeviceBody,
+    own: DiscoveryData,
     entropy: R,
     peers: BTreeMap<Muid, Peer>,
     max_peers: usize,
@@ -239,10 +272,10 @@ impl<R> std::fmt::Debug for Device<R> {
 pub struct Builder {
     identity: IdentityReply,
     categories: Categories,
-    max_sysex_size: MaxSysexSize,
+    receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
     max_peers: usize,
     instance_id: Option<ProductInstanceId>,
-    rule: Option<Arc<dyn profile_rule::Rule>>,
+    rule: Option<Arc<dyn profile_configuration::rule::Rule>>,
 }
 
 impl std::fmt::Debug for Builder {
@@ -250,7 +283,10 @@ impl std::fmt::Debug for Builder {
         f.debug_struct("Builder")
             .field("identity", &self.identity)
             .field("categories", &self.categories)
-            .field("max_sysex_size", &self.max_sysex_size)
+            .field(
+                "receivable_maximum_sysex_message_size",
+                &self.receivable_maximum_sysex_message_size,
+            )
             .field("max_peers", &self.max_peers)
             .finish_non_exhaustive()
     }
@@ -258,20 +294,20 @@ impl std::fmt::Debug for Builder {
 
 impl Device<()> {
     /// The builder of a device that answers as `identity`, receives SysEx messages of up
-    /// to `max_sysex_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
+    /// to `receivable_maximum_sysex_message_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
     /// no default) and holds at most `max_peers` peers, taking at most that many Replies a
     /// round: a Reply past it is refused and counted ([`dropped`](Device::dropped)). The spec
     /// gives no limit.
     #[must_use]
     pub fn builder(
         identity: IdentityReply,
-        max_sysex_size: MaxSysexSize,
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
         max_peers: usize,
     ) -> Builder {
         Builder {
             identity,
             categories: Categories::empty(),
-            max_sysex_size,
+            receivable_maximum_sysex_message_size,
             max_peers,
             instance_id: None,
             rule: None,
@@ -300,7 +336,7 @@ impl Builder {
     /// What the device inquires before it enables a Profile a peer's Set Profile On
     /// names (the default admits every Profile).
     #[must_use]
-    pub fn profile_rule(mut self, rule: impl profile_rule::Rule + 'static) -> Self {
+    pub fn profile_rule(mut self, rule: impl profile_configuration::rule::Rule + 'static) -> Self {
         self.rule = Some(Arc::new(rule));
         self
     }
@@ -322,7 +358,7 @@ impl Builder {
         self,
         mut entropy: R,
         now: Instant,
-        out: &mut impl Extend<Action<action::Event>>,
+        out: &mut impl Extend<Action<Event>>,
     ) -> Device<R> {
         let muid = draw(&mut entropy, |_| false);
         let mut profiles = ProfileResponder::default();
@@ -331,7 +367,11 @@ impl Builder {
         }
         let mut device = Device {
             muid,
-            own: DeviceBody::new(self.identity, self.categories, self.max_sysex_size),
+            own: DiscoveryData::new(
+                self.identity,
+                self.categories,
+                self.receivable_maximum_sysex_message_size,
+            ),
             entropy,
             peers: BTreeMap::new(),
             max_peers: self.max_peers,
@@ -357,7 +397,7 @@ impl<R: FnMut() -> u32> Device<R> {
         self.refused
     }
 
-    /// The NAK that answers a [`action::Event::ReportAsked`] for a Channel the caller
+    /// The NAK that answers a [`Event::MidiMessageReportInquiry`] for a Channel the caller
     /// does not use on the device's Function Block (M2-101 §9.5: Status `0x03`,
     /// Table 16), on the Device ID of `scope`, from `peer`'s Inquiry: MIDI Message
     /// Report.
@@ -366,8 +406,8 @@ impl<R: FnMut() -> u32> Device<R> {
         nak_message(
             self.header_on(scope.address()),
             peer,
-            SUB_ID2_MESSAGE_REPORT_INQUIRY,
-            NakStatus::NotInUse,
+            process_inquiry::MidiMessageReportInquiry::SUB_ID_2,
+            nak::Status::NotInUse,
             None,
         )
     }
@@ -384,8 +424,8 @@ impl<R: FnMut() -> u32> Device<R> {
     /// peer switched. An offer equal to the last one does nothing.
     pub fn offer_profiles(
         &mut self,
-        offer: &profile_responder::Offer,
-        out: &mut impl Extend<Action<action::Event>>,
+        offer: &profile_configuration::responder::SupportedProfiles,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         self.profiles.offer(self.muid, offer, out);
     }
@@ -393,7 +433,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// The Profiles enabled and offered on the device, whether the app or a peer's Set Profile On
     /// enabled them.
     #[must_use]
-    pub const fn profiles(&self) -> &profile_initiator::Table {
+    pub const fn profiles(&self) -> &profile_configuration::initiator::Table {
         self.profiles.table()
     }
 
@@ -420,12 +460,12 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     /// Call this when the time returned by [`deadline`](Self::deadline) is reached. It
-    /// ends the Discovery round, and reports [`action::Event::WindowClosed`], once
-    /// [`DISCOVERY_WINDOW`] has passed. Calling it earlier does nothing.
-    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<action::Event>>) {
+    /// ends the Discovery round, and reports [`Event::DiscoveryTimeout`], once
+    /// [`discovery::TIMEOUT`] has passed. Calling it earlier does nothing.
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if !self.round.closed && has_passed(self.round.window_end, now) {
             self.round.closed = true;
-            out.extend([Action::Event(action::Event::WindowClosed)]);
+            out.extend([Action::Event(Event::DiscoveryTimeout)]);
         }
     }
 
@@ -438,11 +478,11 @@ impl<R: FnMut() -> u32> Device<R> {
         &mut self,
         decoded: &Decoded,
         now: Instant,
-        out: &mut impl Extend<Action<action::Event>>,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         match decoded {
             Decoded::NotCi => {}
-            Decoded::Unread(unread) => {
+            Decoded::NotUnderstood(unread) => {
                 if unread.destination == Some(Destination::Muid(self.muid))
                     && let Some(nak) = unread.nak(self.muid)
                 {
@@ -457,7 +497,7 @@ impl<R: FnMut() -> u32> Device<R> {
         &mut self,
         message: &message::Message,
         now: Instant,
-        out: &mut impl Extend<Action<action::Event>>,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         match message {
             message::Message::Management(management::Message::Discovery(
@@ -473,16 +513,16 @@ impl<R: FnMut() -> u32> Device<R> {
                     }
                 } else {
                     out.extend([Action::Send(message::Message::Management(
-                        management::Message::DiscoveryReply(management::DiscoveryReply {
+                        management::Message::ReplyToDiscovery(management::ReplyToDiscovery {
                             header: self.header(),
                             destination: *source,
-                            data: ReplyData::reply_to(data, self.own),
+                            data: ReplyData::reply_to(data, &self.own),
                         }),
                     ))]);
                 }
             }
-            message::Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply {
+            message::Message::Management(management::Message::ReplyToDiscovery(
+                management::ReplyToDiscovery {
                     header,
                     destination,
                     data,
@@ -506,7 +546,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 if *target == self.muid {
                     self.renew(None, now, out);
                 } else if self.peers.remove(target).is_some() {
-                    out.extend([Action::Event(action::Event::Lost(*target))]);
+                    out.extend([Action::Event(Event::Invalidated(*target))]);
                 }
             }
             message::Message::Management(management::Message::EndpointInquiry(
@@ -518,26 +558,28 @@ impl<R: FnMut() -> u32> Device<R> {
             )) => {
                 if *destination == self.muid {
                     out.extend([match (status, self.instance_id) {
-                        (EndpointStatus::ProductInstanceId, Some(id)) => {
+                        (endpoint::Status::ProductInstanceId, Some(id)) => {
                             Action::Send(message::Message::Management(
-                                management::Message::EndpointReply(management::EndpointReply {
-                                    header: self.header(),
-                                    destination: header.source,
-                                    info: EndpointInfo::ProductInstanceId(id),
-                                }),
+                                management::Message::ReplyToEndpointInformation(
+                                    management::ReplyToEndpointInformation {
+                                        header: self.header(),
+                                        destination: header.source,
+                                        info: endpoint::Information::ProductInstanceId(id),
+                                    },
+                                ),
                             ))
                         }
                         _ => self.nak(
                             DeviceId::FunctionBlock,
                             header.source,
-                            SUB_ID2_ENDPOINT_INQUIRY,
-                            NakStatus::Nak,
+                            management::EndpointInquiry::SUB_ID_2,
+                            nak::Status::Nak,
                         ),
                     }]);
                 }
             }
-            message::Message::Management(management::Message::EndpointReply(
-                management::EndpointReply {
+            message::Message::Management(management::Message::ReplyToEndpointInformation(
+                management::ReplyToEndpointInformation {
                     header,
                     destination,
                     info,
@@ -547,9 +589,9 @@ impl<R: FnMut() -> u32> Device<R> {
                     && let Some(peer) = self.peers.get_mut(&header.source)
                     && peer.inquired
                 {
-                    let EndpointInfo::ProductInstanceId(id) = info;
+                    let endpoint::Information::ProductInstanceId(id) = info;
                     peer.instance_id = Some(*id);
-                    out.extend([Action::Event(action::Event::Updated(header.source))]);
+                    out.extend([Action::Event(Event::EndpointInformation(header.source))]);
                 }
             }
             // A NAK of the Endpoint Inquiry ends it: the peer has no id to give.
@@ -559,7 +601,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 nak,
             })) => {
                 if *destination == self.muid
-                    && nak.original_sub_id2 == SUB_ID2_ENDPOINT_INQUIRY
+                    && nak.original_sub_id2 == management::EndpointInquiry::SUB_ID_2
                     && let Some(peer) = self.peers.get_mut(&header.source)
                 {
                     peer.inquired = false;
@@ -600,27 +642,29 @@ impl<R: FnMut() -> u32> Device<R> {
                                 process_inquiry::CapabilitiesReply {
                                     header: self.header(),
                                     destination: *source,
-                                    features: ProcessFeatures::MIDI_MESSAGE_REPORT,
+                                    features: SupportedFeatures::MIDI_MESSAGE_REPORT,
                                 },
                             ),
                         )),
                     }]);
                 }
             }
-            message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry {
-                    source,
-                    destination,
-                    control,
-                    scope,
-                    ..
-                },
-            )) => {
+            message::Message::ProcessInquiry(
+                process_inquiry::Message::MidiMessageReportInquiry(
+                    process_inquiry::MidiMessageReportInquiry {
+                        source,
+                        destination,
+                        control,
+                        scope,
+                        ..
+                    },
+                ),
+            ) => {
                 if *destination == self.muid {
                     out.extend([self.process_refusal(message).unwrap_or(Action::Event(
-                        action::Event::ReportAsked {
+                        Event::MidiMessageReportInquiry {
                             peer: *source,
-                            control: *control,
+                            message_data_control: *control,
                             scope: *scope,
                         },
                     ))]);
@@ -639,7 +683,7 @@ impl<R: FnMut() -> u32> Device<R> {
                         DeviceId::FunctionBlock,
                         message.header().source,
                         message.sub_id2(),
-                        NakStatus::MessageNotSupported,
+                        nak::Status::MessageNotSupported,
                     )]);
                 }
             }
@@ -647,11 +691,11 @@ impl<R: FnMut() -> u32> Device<R> {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { .. },
             ))
-            | message::Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply { .. },
+            | message::Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(
+                process_inquiry::MidiMessageReportReply { .. },
             ))
-            | message::Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-                process_inquiry::MessageReportEnd { .. },
+            | message::Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                process_inquiry::EndOfMidiMessageReport { .. },
             ))
             | message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
                 profile_configuration::Reply { .. },
@@ -692,7 +736,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// The NAK a Process Inquiry Capabilities or MIDI Message Report inquiry
     /// addressed to this device is refused with, on the address it used, when
     /// the device does not declare Process Inquiry (§9), or `None`.
-    fn process_refusal(&self, inquiry: &message::Message) -> Option<Action<action::Event>> {
+    fn process_refusal(&self, inquiry: &message::Message) -> Option<Action<Event>> {
         if self.own.categories.contains(Categories::PROCESS_INQUIRY) {
             return None;
         }
@@ -701,16 +745,11 @@ impl<R: FnMut() -> u32> Device<R> {
             inquiry_header.device_id,
             inquiry_header.source,
             inquiry.sub_id2(),
-            NakStatus::MessageNotSupported,
+            nak::Status::MessageNotSupported,
         ))
     }
 
-    fn on_reply(
-        &mut self,
-        source: Muid,
-        data: ReplyData,
-        out: &mut impl Extend<Action<action::Event>>,
-    ) {
+    fn on_reply(&mut self, source: Muid, data: ReplyData, out: &mut impl Extend<Action<Event>>) {
         // `replied` holds every source of the round, found or in collision, so
         // bounding it bounds the peers too.
         if self.round.replied.len() >= self.max_peers && !self.round.replied.contains(&source) {
@@ -726,7 +765,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 }),
             ))]);
             if self.peers.remove(&source).is_some() {
-                out.extend([Action::Event(action::Event::Lost(source))]);
+                out.extend([Action::Event(Event::Invalidated(source))]);
             }
             return;
         }
@@ -739,20 +778,20 @@ impl<R: FnMut() -> u32> Device<R> {
                 inquired: inquires,
             },
         );
-        out.extend([Action::Event(action::Event::Found(source))]);
+        out.extend([Action::Event(Event::Discovered(source))]);
         if inquires {
             out.extend([Action::Send(message::Message::Management(
                 management::Message::EndpointInquiry(management::EndpointInquiry {
                     header: self.header(),
                     destination: source,
-                    status: EndpointStatus::ProductInstanceId,
+                    status: endpoint::Status::ProductInstanceId,
                 }),
             ))]);
         }
     }
 
     /// §5.9.1 Option B: a Discovery or Reply carried our own MUID.
-    fn collide(&mut self, now: Instant, out: &mut impl Extend<Action<action::Event>>) {
+    fn collide(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         let duplicated = self.muid;
         self.renew(Some(duplicated), now, out);
     }
@@ -763,17 +802,17 @@ impl<R: FnMut() -> u32> Device<R> {
         &mut self,
         invalidate: Option<Muid>,
         now: Instant,
-        out: &mut impl Extend<Action<action::Event>>,
+        out: &mut impl Extend<Action<Event>>,
     ) {
         let old = self.muid;
         let peers = &self.peers;
         self.muid = draw(&mut self.entropy, |m| m == old || peers.contains_key(&m));
-        out.extend([Action::Event(action::Event::MuidChanged {
+        out.extend([Action::Event(Event::MuidChanged {
             old,
             new: self.muid,
         })]);
         for (peer, _) in std::mem::take(&mut self.peers) {
-            out.extend([Action::Event(action::Event::Lost(peer))]);
+            out.extend([Action::Event(Event::Invalidated(peer))]);
         }
         if let Some(target) = invalidate {
             out.extend([Action::Send(message::Message::Management(
@@ -786,9 +825,9 @@ impl<R: FnMut() -> u32> Device<R> {
         self.start_round(now, out);
     }
 
-    fn start_round(&mut self, now: Instant, out: &mut impl Extend<Action<action::Event>>) {
+    fn start_round(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.round = Round {
-            window_end: now.checked_add(DISCOVERY_WINDOW),
+            window_end: now.checked_add(discovery::TIMEOUT),
             closed: false,
             replied: BTreeSet::new(),
         };
@@ -802,13 +841,13 @@ impl<R: FnMut() -> u32> Device<R> {
 
     /// The body of the Discovery this device sends: Output Path 0.
     fn sent_discovery(&self) -> DiscoveryData {
-        DiscoveryData::new(self.own)
+        self.own
     }
 
     fn header(&self) -> Header {
         Header {
             device_id: DeviceId::FunctionBlock,
-            ci_version: CI_VERSION,
+            message_format_version: MESSAGE_FORMAT_VERSION,
             source: self.muid,
         }
     }
@@ -831,17 +870,14 @@ impl<R: FnMut() -> u32> Device<R> {
         let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {
             return None;
         };
-        let subscription = matches!(
-            message,
-            property_exchange::Message::Chunked(property_exchange::Chunked::SubscriptionInquiry(_))
-        );
+        let subscription = matches!(message, property_exchange::Message::Subscription(_));
         (message.destination() == self.muid && (is_property_inquiry(message) || subscription)).then(
             || {
                 nak_message(
                     self.header(),
                     message.header().source,
                     message.sub_id2(),
-                    NakStatus::MessageNotSupported,
+                    nak::Status::MessageNotSupported,
                     None,
                 )
             },
@@ -854,8 +890,8 @@ impl<R: FnMut() -> u32> Device<R> {
         address: DeviceId,
         destination: Muid,
         original: U7,
-        status: NakStatus,
-    ) -> Action<action::Event> {
+        status: nak::Status,
+    ) -> Action<Event> {
         Action::Send(nak_message(
             self.header_on(address),
             destination,
@@ -871,10 +907,8 @@ fn is_property_inquiry(message: &property_exchange::Message) -> bool {
     matches!(
         message,
         property_exchange::Message::CapabilitiesInquiry(_)
-            | property_exchange::Message::Chunked(
-                property_exchange::Chunked::GetInquiry(_)
-                    | property_exchange::Chunked::SetInquiry(_)
-            )
+            | property_exchange::Message::GetPropertyDataInquiry(_)
+            | property_exchange::Message::SetPropertyDataInquiry(_)
     )
 }
 

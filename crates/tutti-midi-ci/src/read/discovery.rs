@@ -13,10 +13,11 @@ use super::field::{Res, u7, u14};
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use super::{u7_or_default, u7_or_none, wire4};
-use crate::{
-    DeviceBody, DiscoveryData, MaxSysexSize, MessageText, Muid, ReplyData, ReplyVersion2,
-    discovery::Categories,
+use crate::discovery::{
+    Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData, ReplyVersion2,
 };
+use crate::header::Muid;
+use crate::management::MessageText;
 
 /// The wire value of no Function Block, `0x7F` (M2-101 §5.6.2: used when the
 /// device is not associated with a Function Block, for example on a MIDI 1.0
@@ -43,11 +44,13 @@ fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
 
 /// The Receivable Maximum SysEx Message Size: four 7-bit bytes, least
 /// significant first (§5.5.3).
-fn max_sysex_size(input: &mut &[u8]) -> Res<MaxSysexSize> {
+fn receivable_maximum_sysex_message_size(
+    input: &mut &[u8],
+) -> Res<ReceivableMaximumSysExMessageSize> {
     (u7, u7, u7, u7)
         .verify_map(|(a, b, c, d)| {
             let size = U28::from_le_bytes([a, b, c, d].map(U7::get))?;
-            MaxSysexSize::new(size.get())
+            ReceivableMaximumSysExMessageSize::new(size.get())
         })
         .parse_next(input)
 }
@@ -61,18 +64,11 @@ fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Number>> {
     .parse_next(input)
 }
 
-fn device_body(input: &mut &[u8]) -> Res<DeviceBody> {
-    seq!(DeviceBody {
-        identity: identity,
-        categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
-        max_sysex_size: max_sysex_size,
-    })
-    .parse_next(input)
-}
-
 fn discovery(input: &mut &[u8]) -> Res<DiscoveryData> {
     seq!(DiscoveryData {
-        body: device_body,
+        identity: identity,
+        categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
+        receivable_maximum_sysex_message_size: receivable_maximum_sysex_message_size,
         output_path_id: u7_or_none,
     })
     .parse_next(input)
@@ -93,7 +89,9 @@ fn reply_v2(input: &mut &[u8]) -> Res<Option<ReplyVersion2>> {
 
 fn reply(input: &mut &[u8]) -> Res<ReplyData> {
     seq!(ReplyData {
-        body: device_body,
+        identity: identity,
+        categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
+        receivable_maximum_sysex_message_size: receivable_maximum_sysex_message_size,
         version_2: reply_v2,
     })
     .parse_next(input)

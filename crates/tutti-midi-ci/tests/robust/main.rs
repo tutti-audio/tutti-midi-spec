@@ -3,7 +3,8 @@
 //! so the bytes reach the body decoders.
 
 use proptest::prelude::*;
-use tutti_midi_ci::{Decoded, Muid, message};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::message::{self, Decoded};
 use tutti_midi_testing::{ci_payload, fixed_seed, payload};
 
 const OWN: u32 = 0x0100_0001;

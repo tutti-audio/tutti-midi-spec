@@ -6,11 +6,14 @@ use std::time::Duration;
 use tutti_midi_testing::collected;
 use tutti_ump::Instant;
 
-use tutti_midi_ci::{
-    MaxSysexSize, Muid, SimultaneousRequests, device::Device, discovery::Categories,
-    message as ci_message, profile_initiator as ci_profile_initiator,
-    property_exchange::Capabilities,
-};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::device::Device;
+use tutti_midi_ci::discovery::Categories;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
 
 use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual};
 use tutti_midi_ci_pe::header;
@@ -42,7 +45,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let t0 = Instant::from_micros(0);
     let mut device = Device::builder(
         device_identity_one_byte_manufacturer(),
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         tutti_midi_ci::testing::MAX_PEERS,
     )
     .categories(Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE)
@@ -58,7 +61,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     );
     let settings = exchange::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
-        peer_max_sysex: MaxSysexSize::new(512).unwrap(),
+        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
     };

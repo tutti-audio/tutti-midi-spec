@@ -14,7 +14,7 @@ use tutti_midi1::control_change::ControllerNumber;
 
 use crate::common::Levels;
 use crate::common::standard;
-use tutti_midi_ci::ProfileId;
+use tutti_midi_ci::profile_configuration::id;
 
 /// How completely a device implements the Default Control Change Mapping Profile (M2-113 §2.2,
 /// the Profile Level byte).
@@ -24,20 +24,24 @@ use tutti_midi_ci::ProfileId;
 /// ```
 /// use tutti_midi_ci::header::DeviceId;
 /// # use tutti_midi_ci::header::Header;
-/// # use tutti_midi_ci::profile_initiator::{Initiator, Table};
-/// # use tutti_midi_ci::{Decoded, Muid, ProfileId};
+/// # use tutti_midi_ci::profile_configuration::initiator::Initiator;
+/// # use tutti_midi_ci::profile_configuration::initiator::Table;
+/// # use tutti_midi_ci::message::Decoded;
+/// # use tutti_midi_ci::Muid;
+/// # use tutti_midi_ci::profile_configuration::id::Id;
 /// # use tutti_midi_ci::message::Message;
-/// # use tutti_midi_ci::profile::Channels;
-/// # use tutti_midi_ci::profile_configuration::{EnabledReport, Message as ConfigurationMessage};
+/// # use tutti_midi_ci::profile_configuration::NumberOfChannels;
+/// # use tutti_midi_ci::profile_configuration::EnabledReport;
+/// # use tutti_midi_ci::profile_configuration::Message as ConfigurationMessage;
 /// # use tutti_ump::Instant;
 /// # // The table an Initiator keeps after the peer reports `profile` enabled at `address`.
-/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: ProfileId, _enabled: bool) -> Table {
+/// # fn profile_table(address: tutti_midi_ci::header::DeviceId, profile: Id, _enabled: bool) -> Table {
 /// #     let (own, peer) = (Muid::new(1).unwrap(), Muid::new(2).unwrap());
 /// #     let now = Instant::from_micros(0);
 /// #     let mut initiator = Initiator::new(own, peer, std::time::Duration::from_secs(1), now, &mut Vec::new());
 /// #     let mut header = Header::new(peer);
 /// #     header.device_id = address;
-/// #     let report = EnabledReport { header, profile, channels: Some(Channels::new(1).unwrap()) };
+/// #     let report = EnabledReport { header, profile, channels: Some(NumberOfChannels::new(1).unwrap()) };
 /// #     let message = Message::ProfileConfiguration(ConfigurationMessage::EnabledReport(report));
 /// #     initiator.on_message(&Decoded::Message(message), now, &mut Vec::new());
 /// #     initiator.table().clone()
@@ -65,7 +69,7 @@ impl Levels for DefaultCcLevel {
     /// The Profile Id of the Profile at this level (M2-113 §2.2): Bank `0x21`,
     /// Number `0x00`, Version `0x01`. The Profile works per channel (M2-113 §2.2.1), so only a
     /// channel address counts.
-    fn profile(self) -> ProfileId {
+    fn profile(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
             Self::MeetsMinimum => 0x01,

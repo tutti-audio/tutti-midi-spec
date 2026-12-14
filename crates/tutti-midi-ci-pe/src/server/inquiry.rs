@@ -1,7 +1,7 @@
 use super::*;
 
 impl ResourceResponder {
-    pub(super) fn busy_wait(&self, target: &ResourceTarget) -> Option<TimeoutWait> {
+    pub(super) fn busy_wait(&self, target: &ResourceTarget) -> Option<timeout::Wait> {
         self.busy.iter().find(|(t, _)| t == target).map(|(_, w)| *w)
     }
 

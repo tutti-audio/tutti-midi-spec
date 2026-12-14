@@ -4,7 +4,7 @@
 //! The zone the Profile enables is a [`Zone`](crate::mpe::Zone), and a
 //! Group's zones together [`ZoneSet`](crate::ZoneSet).
 
-use tutti_midi_ci::InquiryTarget;
+use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 

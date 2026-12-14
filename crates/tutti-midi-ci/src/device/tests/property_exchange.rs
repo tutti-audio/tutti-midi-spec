@@ -1,24 +1,35 @@
 use super::*;
-use crate::property_exchange::MessageKind;
+use crate::device::Device;
+use crate::discovery::Categories;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
+use crate::header::DeviceId;
+use crate::header::Muid;
+use crate::message;
+use crate::message::Decoded;
+use crate::nak;
+use crate::property_exchange::ChunkNumber;
+use crate::property_exchange::NumberOfThisChunk;
+use crate::property_exchange::SimultaneousRequests;
+use crate::property_exchange::{Capabilities, Chunk, MessageKind, RequestId};
 use crate::{management, property_exchange};
+use tutti_ump::Instant;
 
 fn pe_message(kind: MessageKind) -> Decoded {
     let chunk = Chunk::new(
         RequestId::new(1).unwrap(),
-        Some(ChunkNo::FIRST),
-        ChunkPosition::Number(ChunkNo::FIRST),
+        Some(ChunkNumber::FIRST),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
         vec![],
         vec![],
     )
     .unwrap();
     Decoded::Message(message::Message::PropertyExchange(
-        property_exchange::Chunked::new(
+        property_exchange::Message::from_kind(
             kind,
             header_from(PEER, DeviceId::FunctionBlock),
             Muid::new(OURS).unwrap(),
             chunk,
-        )
-        .into(),
+        ),
     ))
 }
 
@@ -53,7 +64,7 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
         };
         assert_eq!(*destination, Muid::new(PEER).unwrap());
         assert_eq!(nak.original_sub_id2.get(), sub_id2);
-        assert_eq!(nak.status, NakStatus::MessageNotSupported);
+        assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
     for kind in [
         MessageKind::GET_REPLY,
@@ -73,19 +84,23 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
 #[test]
 fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
     let now = Instant::from_micros(0);
-    let mut device = Device::builder(identity(), MaxSysexSize::new(512).unwrap(), MAX_PEERS)
-        .categories(Categories::PROPERTY_EXCHANGE)
-        .start(
-            {
-                let mut n = 0x0400_0000u32;
-                move || {
-                    n += 1;
-                    n
-                }
-            },
-            now,
-            &mut Vec::new(),
-        );
+    let mut device = Device::builder(
+        identity(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+        MAX_PEERS,
+    )
+    .categories(Categories::PROPERTY_EXCHANGE)
+    .start(
+        {
+            let mut n = 0x0400_0000u32;
+            move || {
+                n += 1;
+                n
+            }
+        },
+        now,
+        &mut Vec::new(),
+    );
     for kind in [MessageKind::GET_INQUIRY, MessageKind::SET_INQUIRY] {
         assert!(collected(|out| device.on_message(&pe_message(kind), now, out)).is_empty());
     }
@@ -112,7 +127,7 @@ fn an_inquiry_a_responder_did_not_accept_is_refused_with_a_nak() {
         };
         assert_eq!(destination, Muid::new(PEER).unwrap());
         assert_eq!(nak.original_sub_id2.get(), sub_id2);
-        assert_eq!(nak.status, NakStatus::MessageNotSupported);
+        assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
     assert!(
         device

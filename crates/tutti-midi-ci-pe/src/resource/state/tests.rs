@@ -27,7 +27,7 @@ use crate::testing::{Link, octets, target};
 use crate::*;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::Role;
 
 fn json(text: &str) -> header::Json {
     header::Json::try_from(text.as_bytes()).unwrap()
@@ -768,7 +768,7 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let Err(ResourceError::Peer(result)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
-    assert_eq!(*result, TransactionError::Terminated(Party::Responder));
+    assert_eq!(*result, TransactionError::Terminated(Role::Responder));
     assert!(terminates(&link, false));
     let used = chunks(&link, true, MessageKind::SET_INQUIRY) - sent;
     assert!(used < 5, "{used} chunks of the body were sent");

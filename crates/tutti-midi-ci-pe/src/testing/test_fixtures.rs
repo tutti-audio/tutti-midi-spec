@@ -201,7 +201,7 @@ pub(crate) fn initiator_settings(max: u32) -> exchange::Settings {
 pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Settings {
     exchange::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(requests).unwrap()),
-        peer_max_sysex: MaxSysexSize::new(max).unwrap(),
+        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         reassembly: ReassemblyLimits {
             streams: Simultaneous::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),

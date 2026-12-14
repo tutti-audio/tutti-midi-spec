@@ -14,13 +14,12 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     let (kind, chunk) = reply_chunks(request, ok(status::Code::Ok), b"").remove(0);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(ci_message::Message::PropertyExchange(
-            property_exchange::Chunked::new(
+            property_exchange::Message::from_kind(
                 kind,
                 Header::new(Muid::new(source).unwrap()),
                 Muid::new(destination).unwrap(),
                 chunk.clone(),
-            )
-            .into(),
+            ),
         ));
         assert!(collected(|out| i.on_message(&message, now, out)).is_empty());
     }
@@ -47,7 +46,7 @@ fn every_message_is_addressed_to_the_function_block_from_us_to_the_peer() {
         assert_eq!(message.header().source, Muid::new(OURS).unwrap());
         assert_eq!(
             message.destination(),
-            tutti_midi_ci::Destination::Muid(Muid::new(PEER).unwrap())
+            tutti_midi_ci::header::Destination::Muid(Muid::new(PEER).unwrap())
         );
     }
 }
@@ -67,13 +66,13 @@ fn a_notify_terminate_ends_a_get_and_a_set_by_request_id() {
     let actions = collected(|out| i.on_message(&notify(set_id, status::Code::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (set_id, Err(TransactionError::Terminated(Party::Responder)))
+        (set_id, Err(TransactionError::Terminated(Role::Responder)))
     );
     assert!(sent(&actions).is_empty());
     let actions = collected(|out| i.on_message(&notify(get_id, status::Code::Terminate), now, out));
     assert_eq!(
         one_finished(&actions),
-        (get_id, Err(TransactionError::Terminated(Party::Responder)))
+        (get_id, Err(TransactionError::Terminated(Role::Responder)))
     );
     assert_eq!(i.in_flight(), 0);
     // Both IDs are free again.
@@ -209,7 +208,7 @@ fn a_notify_terminate_drops_a_subscription_message_the_peer_was_sending() {
     assert!(
         naks(&told)
             .iter()
-            .all(|nak| nak.status == NakStatus::ChunksOutOfSequence),
+            .all(|nak| nak.status == nak::Status::ChunksOutOfSequence),
         "{told:?}"
     );
 }

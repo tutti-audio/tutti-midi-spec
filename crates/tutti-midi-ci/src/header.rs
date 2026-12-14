@@ -1,6 +1,6 @@
 //! The MUID, the Destination and the header of a MIDI-CI message (M2-101 §3.3, §5.2).
 
-use crate::{CI_VERSION, encode_preamble};
+use crate::message::{MESSAGE_FORMAT_VERSION, encode_preamble};
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U28;
 use tutti_ump::function_block::MidiCiVersion;
@@ -109,31 +109,32 @@ impl Destination {
 pub struct Header {
     /// The Device ID: a Channel, the Group, or the Function Block.
     pub device_id: DeviceId,
-    /// CI message version (normally [`CI_VERSION`]).
-    pub ci_version: MidiCiVersion,
+    /// CI message version (normally [`MESSAGE_FORMAT_VERSION`]).
+    pub message_format_version: MidiCiVersion,
     /// MUID of the sender.
     pub source: Muid,
 }
 
 impl Header {
-    /// Creates a header from `source` to the whole Function Block, at [`CI_VERSION`]:
+    /// Creates a header from `source` to the whole Function Block, at [`MESSAGE_FORMAT_VERSION`]:
     /// the default of an inquiry and its reply (M2-101 §5.2.1).
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_ci::header::{DeviceId, Header};
-    /// use tutti_midi_ci::{CI_VERSION, Muid};
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::message::MESSAGE_FORMAT_VERSION;
     ///
     /// let header = Header::new(Muid::new(0x1234).unwrap());
     /// assert_eq!(header.device_id, DeviceId::FunctionBlock);
-    /// assert_eq!(header.ci_version, CI_VERSION);
+    /// assert_eq!(header.message_format_version, MESSAGE_FORMAT_VERSION);
     /// ```
     #[must_use]
     pub const fn new(source: Muid) -> Self {
         Self {
             device_id: DeviceId::FunctionBlock,
-            ci_version: CI_VERSION,
+            message_format_version: MESSAGE_FORMAT_VERSION,
             source,
         }
     }
@@ -144,7 +145,7 @@ impl Header {
         encode_preamble(
             self.device_id,
             sub_id2,
-            self.ci_version,
+            self.message_format_version,
             self.source.to_le_bytes(),
             destination,
             out,

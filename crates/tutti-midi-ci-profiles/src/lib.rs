@@ -21,7 +21,7 @@
 //! (see [`common::Spec`] and [`common::Levels`]). [`ProfileDetails::decode`] reads a Profile
 //! Details Reply of any of them, from its Profile Id and Inquiry Target.
 //!
-//! For MPE, [`mpe_rule::Rule`] is a [`tutti_midi_ci::profile_rule::Rule`] that refuses to enable
+//! For MPE, [`mpe_rule::Rule`] is a [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses to enable
 //! zones that share a Channel (M2-120 §3.4), and [`mpe_zones`] reads the zones a peer has
 //! enabled. [`mpe::Routing`] says what the Profile requires of each kind of message on each
 //! Channel (M2-120 §4, Table 15), [`mpe::ControlTracker`] keeps the expression values a new note
@@ -41,14 +41,16 @@
 //!
 //! ```
 //! use std::time::Duration;
-//! use tutti_midi_ci::action::Action;
+//! use tutti_midi_ci::Action;
 //! use tutti_midi_ci::device::Device;
 //! use tutti_midi_ci::header::DeviceId;
 //! use tutti_midi_ci::message::Message;
-//! use tutti_midi_ci::profile::Channels;
-//! use tutti_midi_ci::profile_initiator::{self, Initiator};
-//! use tutti_midi_ci::profile_responder::{Offer, OfferEntry};
-//! use tutti_midi_ci::MaxSysexSize;
+//! use tutti_midi_ci::profile_configuration::NumberOfChannels;
+//! use tutti_midi_ci::profile_configuration::initiator;
+//! use tutti_midi_ci::profile_configuration::initiator::Initiator;
+//! use tutti_midi_ci::profile_configuration::responder::SupportedProfiles;
+//! use tutti_midi_ci::profile_configuration::responder::SupportedProfile;
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 //! use tutti_midi_ci::discovery::Categories;
 //! use tutti_midi_ci_profiles::common::Spec;
 //! use tutti_midi_ci_profiles::rotary_speaker;
@@ -66,7 +68,7 @@
 //!     family_member_code: [u7(3), u7(4)],
 //!     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
 //! };
-//! let builder = Device::builder(identity, MaxSysexSize::new(512).unwrap(), 8)
+//! let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8)
 //!     .categories(Categories::PROFILE_CONFIGURATION);
 //! let random = |mut seed: u32| {
 //!     move || {
@@ -79,11 +81,11 @@
 //!
 //! // The responding device offers the Profile, enabled, on Channel 1.
 //! let channel = MidiChannel::new(0).unwrap();
-//! let one = Channels::new(1).unwrap();
-//! let offer = Offer::try_from(vec![(
+//! let one = NumberOfChannels::new(1).unwrap();
+//! let offer = SupportedProfiles::try_from(vec![(
 //!     DeviceId::Channel(channel),
 //!     rotary_speaker::Profile::PROFILE,
-//!     OfferEntry::new(one).enabled(one),
+//!     SupportedProfile::new(one).enabled(one),
 //! )])
 //! .unwrap();
 //! let mut sink = Vec::new();
@@ -102,7 +104,7 @@
 //! let mut answers = Vec::new();
 //! responder.on_message(&across(out[0].message().unwrap()), now, &mut answers);
 //! for answer in answers.iter().filter_map(Action::message) {
-//!     let mut events: Vec<Action<profile_initiator::Event>> = Vec::new();
+//!     let mut events: Vec<Action<initiator::Event>> = Vec::new();
 //!     initiator.on_message(&across(answer), now, &mut events);
 //! }
 //!

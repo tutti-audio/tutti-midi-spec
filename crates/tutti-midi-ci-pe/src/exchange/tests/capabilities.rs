@@ -99,7 +99,7 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
         now,
         &mut Vec::new(),
     );
-    let nak = StatusMessage::new(U7::new(0x30).unwrap(), NakStatus::MessageNotSupported);
+    let nak = StatusMessage::new(U7::new(0x30).unwrap(), nak::Status::MessageNotSupported);
     let refusal = Decoded::Message(ci_message::Message::Management(management::Message::Nak(
         management::Nak {
             header: Header::new(Muid::new(PEER).unwrap()),

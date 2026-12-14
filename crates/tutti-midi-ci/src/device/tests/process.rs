@@ -1,21 +1,38 @@
 use super::*;
 use crate::Action;
+use crate::device;
+use crate::device::Device;
+use crate::discovery::Categories;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
+use crate::header::DeviceId;
+use crate::header::Muid;
+use crate::message;
+use crate::message::Decoded;
+use crate::nak;
+use crate::process_inquiry::MessageDataControl;
+use crate::process_inquiry::ReportScope;
+use crate::process_inquiry::SupportedFeatures;
 use crate::{management, process_inquiry};
+use tutti_ump::Instant;
 
 /// A device that declares Process Inquiry.
 fn process_device() -> (Device<impl FnMut() -> u32>, Instant) {
     let now = Instant::from_micros(0);
-    let device = Device::builder(identity(), MaxSysexSize::new(512).unwrap(), MAX_PEERS)
-        .categories(Categories::PROCESS_INQUIRY)
-        .start(|| OURS, now, &mut Vec::new());
+    let device = Device::builder(
+        identity(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+        MAX_PEERS,
+    )
+    .categories(Categories::PROCESS_INQUIRY)
+    .start(|| OURS, now, &mut Vec::new());
     (device, now)
 }
 
-fn report_inquiry(scope: ReportScope, control: DataControl, destination: u32) -> Decoded {
+fn report_inquiry(scope: ReportScope, control: MessageDataControl, destination: u32) -> Decoded {
     on(scope.address(), PEER, destination, |header, destination| {
-        message::Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-            process_inquiry::MessageReportInquiry {
-                ci_version: header.ci_version,
+        message::Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+            process_inquiry::MidiMessageReportInquiry {
+                message_format_version: header.message_format_version,
                 source: header.source,
                 destination,
                 control,
@@ -60,7 +77,7 @@ fn a_device_declaring_process_inquiry_reports_midi_message_report_supported() {
     assert_eq!(header.device_id, DeviceId::FunctionBlock);
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
-    assert_eq!(*features, ProcessFeatures::MIDI_MESSAGE_REPORT);
+    assert_eq!(*features, SupportedFeatures::MIDI_MESSAGE_REPORT);
 }
 
 #[test]
@@ -69,9 +86,9 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
     // a Channel is never refused, as an inquiry reaches the device on the first
     // Group of its Function Block.
     for control in [
-        DataControl::NoData,
-        DataControl::NonDefault,
-        DataControl::Full,
+        MessageDataControl::NoData,
+        MessageDataControl::NonDefault,
+        MessageDataControl::Full,
     ] {
         for address in [
             DeviceId::FunctionBlock,
@@ -84,9 +101,9 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
                 collected(|out| device.on_message(&report_inquiry(scope, control, OURS), now, out));
             assert_eq!(
                 actions,
-                [Action::Event(action::Event::ReportAsked {
+                [Action::Event(device::Event::MidiMessageReportInquiry {
                     peer: Muid::new(PEER).unwrap(),
-                    control,
+                    message_data_control: control,
                     scope
                 })]
             );
@@ -100,7 +117,7 @@ fn a_process_inquiry_for_another_muid_is_not_answered() {
     let scope = ReportScope::none(DeviceId::FunctionBlock);
     assert!(
         collected(|out| device.on_message(
-            &report_inquiry(scope, DataControl::Full, OTHER),
+            &report_inquiry(scope, MessageDataControl::Full, OTHER),
             now,
             out
         ))
@@ -124,10 +141,14 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
             ))
         },
     );
-    let report = report_inquiry(ReportScope::none(DeviceId::Group), DataControl::Full, OURS);
+    let report = report_inquiry(
+        ReportScope::none(DeviceId::Group),
+        MessageDataControl::Full,
+        OURS,
+    );
     for (inquiry, original) in [
-        (capabilities, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY),
-        (report, SUB_ID2_MESSAGE_REPORT_INQUIRY),
+        (capabilities, process_inquiry::CapabilitiesInquiry::SUB_ID_2),
+        (report, process_inquiry::MidiMessageReportInquiry::SUB_ID_2),
     ] {
         let actions = collected(|out| device.on_message(&inquiry, now, out));
         let [
@@ -142,7 +163,7 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
         };
         assert_eq!(*destination, Muid::new(PEER).unwrap());
         assert_eq!(nak.original_sub_id2, original);
-        assert_eq!(nak.status, NakStatus::MessageNotSupported);
+        assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
 }
 
@@ -158,14 +179,14 @@ fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
                 process_inquiry::CapabilitiesReply {
                     header,
                     destination,
-                    features: ProcessFeatures::MIDI_MESSAGE_REPORT,
+                    features: SupportedFeatures::MIDI_MESSAGE_REPORT,
                 },
             ))
         },
     );
     let end = on(DeviceId::Group, PEER, OURS, |header, destination| {
-        message::Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-            process_inquiry::MessageReportEnd {
+        message::Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+            process_inquiry::EndOfMidiMessageReport {
                 header,
                 destination,
             },

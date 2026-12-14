@@ -26,7 +26,7 @@ pub(super) fn update_chunks(
         id(request),
         &header::Data::Subscription(header),
         wire,
-        MaxSysexSize::new(MAX).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
     )
     .unwrap()
     .into_iter()
@@ -230,7 +230,7 @@ fn the_responder_ends_a_subscription() {
     subscribed(&mut i, now, "State", "sub2");
     let end = header::Subscription::End {
         subscribe_id: SubscribeId::new("sub1").unwrap(),
-        ended_by: Some(Party::Responder),
+        ended_by: Some(Role::Responder),
         extra: Extra::default(),
     };
     let actions = deliver(&mut i, update_chunks(3, end, b""), now);

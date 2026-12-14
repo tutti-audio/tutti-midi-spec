@@ -8,10 +8,10 @@ use tutti_midi_file::{clip, smf};
 use tutti_ump::flex;
 use tutti_ump::sysex7;
 
-use tutti_midi_ci::{
-    ProfileId, SetProfileOnError,
-    profile::{self as ci_profile, SetProfileOn},
-};
+use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::clip_file;
+use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
+use tutti_midi_ci::profile_configuration::id;
 use tutti_midi_file::Clip;
 use tutti_midi_file::Smf;
 use tutti_midi_file::clip::{ConfigurationHeader, Unsupported};
@@ -422,13 +422,13 @@ const GM2: [u8; 5] = [0x7E, 0x00, 0x00, 0x01, 0x01];
 /// The MPE Profile (M2-120 section 3.2).
 const MPE: [u8; 5] = [0x7E, 0x31, 0x00, 0x01, 0x01];
 
-fn mpe_profile() -> ProfileId {
-    ProfileId::from_bytes(MPE).unwrap()
+fn mpe_profile() -> id::Id {
+    id::Id::from_bytes(MPE).unwrap()
 }
 
 /// The General MIDI 2 Function Block Profile (M2-118 Table 4).
-fn gm2_function_block_profile() -> ProfileId {
-    ProfileId::from_bytes([0x7E, 0x00, 0x00, 0x01, 0x01]).unwrap()
+fn gm2_function_block_profile() -> id::Id {
+    id::Id::from_bytes([0x7E, 0x00, 0x00, 0x01, 0x01]).unwrap()
 }
 
 fn set_profile_on() -> Vec<Ump> {

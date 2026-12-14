@@ -13,14 +13,14 @@ use crate::resource::channels;
 use crate::status;
 use crate::testing::*;
 use crate::*;
-use tutti_midi_ci::Decoded;
-use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::header::Header;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -71,7 +71,8 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
     let _ = link.call(made);
     let peer = Muid::new(OURS).unwrap();
     assert_eq!(link.resp.subscriptions().count(), 1);
-    link.resp.accept(peer, MaxSysexSize::new(512).unwrap());
+    link.resp
+        .accept(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
     assert_eq!(link.resp.subscriptions().count(), 1);
     assert!(link.resp.serves(peer));
     link.resp.forget(peer);
@@ -91,8 +92,10 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
             ..responder_settings()
         },
     );
-    link.resp
-        .accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(256).unwrap());
+    link.resp.accept(
+        Muid::new(OURS).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(256).unwrap(),
+    );
     let first = collected(|out| {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
@@ -228,7 +231,7 @@ fn the_responder_ends_a_subscription() {
         },
         _ => None,
     });
-    assert_eq!(end, Some(Some(Party::Responder)));
+    assert_eq!(end, Some(Some(Role::Responder)));
 }
 
 // M2-103 §14.2: a Subscription to a Resource that is not `canSubscribe` is refused.
@@ -301,20 +304,17 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
         request_id,
         &header::Data::Reply(reply),
         &[],
-        MaxSysexSize::new(256).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     )
     .unwrap();
     let mut out = Vec::new();
     for chunk in chunks {
-        let message = ci_message::Message::PropertyExchange(
-            property_exchange::Chunked::new(
-                MessageKind::SUBSCRIPTION_REPLY,
-                Header::new(Muid::new(OURS).unwrap()),
-                Muid::new(PEER).unwrap(),
-                chunk,
-            )
-            .into(),
-        );
+        let message = ci_message::Message::PropertyExchange(property_exchange::Message::from_kind(
+            MessageKind::SUBSCRIPTION_REPLY,
+            Header::new(Muid::new(OURS).unwrap()),
+            Muid::new(PEER).unwrap(),
+            chunk,
+        ));
         out.extend(collected(|out| {
             link.resp
                 .on_message(&mut link.store, &Decoded::Message(message), link.now, out)
@@ -324,7 +324,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     assert!(out.iter().any(|a| matches!(
         a,
         ResponderAction::Event(ResponderEvent::Unsubscribed {
-            by: Party::Responder,
+            by: Role::Responder,
             ..
         })
     )));

@@ -21,15 +21,15 @@ use crate::status;
 use crate::status::Signal;
 use crate::*;
 use std::collections::VecDeque;
-use tutti_midi_ci::Decoded;
-use tutti_midi_ci::MaxSysexSize;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::SimultaneousRequests;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::header::Header;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::property_exchange::Capabilities;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
 use tutti_midi_ci::testing::OURS;
 use tutti_midi_ci::testing::PEER;
 use tutti_midi_testing::collected;
@@ -50,9 +50,7 @@ pub(crate) use test_script::*;
 /// The kind and the chunk of a message that is one of the six chunked Property Exchange rows.
 pub(crate) fn chunk_of(message: &tutti_midi_ci::message::Message) -> Option<(MessageKind, &Chunk)> {
     match message {
-        tutti_midi_ci::message::Message::PropertyExchange(
-            tutti_midi_ci::property_exchange::Message::Chunked(row),
-        ) => Some((row.kind(), row.chunk())),
+        tutti_midi_ci::message::Message::PropertyExchange(row) => row.kind().zip(row.chunk()),
         _ => None,
     }
 }

@@ -1,4 +1,15 @@
 use super::*;
+use crate::header::Destination;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::header::Muid;
+use crate::message;
+use crate::message::Decoded;
+use crate::nak;
+use crate::profile_configuration::Lists;
+use crate::profile_configuration::SpecificData;
+use crate::profile_configuration::details::InquiryTarget;
+use crate::seven_bit::SevenBitData;
 use crate::{management, profile_configuration};
 
 /// Spec: m2-101/7.3#1, m2-101/7.13#3, m2-102/2.4#9, m2-102/2.4#10, m2-102/2.4#13
@@ -129,7 +140,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         assert_eq!(header.device_id, channel, "{sub:#x}");
         assert_eq!(*destination, Muid::new(PEER).unwrap());
         assert_eq!(nak.original_sub_id2, U7::new(sub).unwrap());
-        assert_eq!(nak.status, NakStatus::ProfileNotSupported);
+        assert_eq!(nak.status, nak::Status::ProfileNotSupported);
         assert_eq!(nak.details.get().map(U7::get), [0x7E, 1, 2, 3, 4]);
     }
 }
@@ -145,7 +156,7 @@ fn a_set_on_for_another_muid_is_not_nakked() {
                     ..header
                 },
                 destination,
-                channels: Some(crate::profile::Channels::BY_ADDRESS),
+                channels: Some(crate::profile_configuration::NumberOfChannels::BY_ADDRESS),
                 profile: piano(),
             },
         ))
@@ -175,8 +186,13 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
         ),
         Decoded::Message(message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
-                header: header_from(PEER, (crate::profile::Target::FunctionBlock).address()),
-                channels: Some((crate::profile::Target::FunctionBlock).channels()),
+                header: header_from(
+                    PEER,
+                    (crate::profile_configuration::Destination::FunctionBlock).address(),
+                ),
+                channels: Some(
+                    (crate::profile_configuration::Destination::FunctionBlock).channels(),
+                ),
                 profile: piano(),
             }),
         )),

@@ -1,6 +1,15 @@
 use super::*;
 use crate::Action;
+use crate::device;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::header::Muid;
 use crate::management;
+use crate::management::StatusMessage;
+use crate::management::endpoint;
+use crate::message;
+use crate::message::Decoded;
+use crate::nak;
 
 /// Spec: m2-101/5.7#1
 #[test]
@@ -10,7 +19,7 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
     let actions = collected(|out| device.on_message(&reply(PEER, OURS, Some(3)), now, out));
     assert_eq!(
         actions[0],
-        Action::Event(action::Event::Found(Muid::new(PEER).unwrap()))
+        Action::Event(device::Event::Discovered(Muid::new(PEER).unwrap()))
     );
     let [
         message::Message::Management(management::Message::EndpointInquiry(
@@ -29,7 +38,7 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
         (
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
-            EndpointStatus::ProductInstanceId
+            endpoint::Status::ProductInstanceId
         )
     );
     // A peer with no Function Block has no Endpoint to ask about.
@@ -39,10 +48,10 @@ fn a_peer_with_a_function_block_is_asked_once_for_its_product_instance_id() {
 
 fn id_reply(from: u32, destination: u32, text: &str) -> Decoded {
     Decoded::Message(message::Message::Management(
-        management::Message::EndpointReply(management::EndpointReply {
+        management::Message::ReplyToEndpointInformation(management::ReplyToEndpointInformation {
             header: Header::new(Muid::new(from).unwrap()),
             destination: Muid::new(destination).unwrap(),
-            info: EndpointInfo::ProductInstanceId(ProductInstanceId::new(text).unwrap()),
+            info: endpoint::Information::ProductInstanceId(ProductInstanceId::new(text).unwrap()),
         }),
     ))
 }
@@ -54,7 +63,7 @@ fn the_endpoint_reply_sets_the_peers_product_instance_id() {
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "SN-0042"), now, out));
     assert_eq!(
         actions,
-        vec![Action::Event(action::Event::Updated(
+        vec![Action::Event(device::Event::EndpointInformation(
             Muid::new(PEER).unwrap()
         ))]
     );
@@ -93,7 +102,7 @@ fn a_nak_of_the_endpoint_inquiry_leaves_the_id_unknown() {
         management::Nak {
             header: Header::new(Muid::new(PEER).unwrap()),
             destination: Muid::new(OURS).unwrap(),
-            nak: StatusMessage::new(SUB_ID2_ENDPOINT_INQUIRY, NakStatus::Nak),
+            nak: StatusMessage::new(management::EndpointInquiry::SUB_ID_2, nak::Status::Nak),
         },
     )));
     assert!(
@@ -119,7 +128,7 @@ fn a_second_endpoint_reply_replaces_the_id_and_updates() {
     let actions = collected(|out| device.on_message(&id_reply(PEER, OURS, "second"), now, out));
     assert_eq!(
         actions,
-        vec![Action::Event(action::Event::Updated(
+        vec![Action::Event(device::Event::EndpointInformation(
             Muid::new(PEER).unwrap()
         ))]
     );
@@ -139,7 +148,7 @@ fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
             management::Message::EndpointInquiry(management::EndpointInquiry {
                 header: Header::new(Muid::new(PEER).unwrap()),
                 destination: Muid::new(destination).unwrap(),
-                status: EndpointStatus::ProductInstanceId,
+                status: endpoint::Status::ProductInstanceId,
             }),
         ))
     };
@@ -156,7 +165,7 @@ fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
     };
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(nak.original_sub_id2, U7::new(0x72).unwrap());
-    assert_eq!(nak.status, NakStatus::Nak);
+    assert_eq!(nak.status, nak::Status::Nak);
     assert!(collected(|out| device.on_message(&inquiry(OTHER), now, out)).is_empty());
 }
 
@@ -171,14 +180,14 @@ fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
             management::Message::EndpointInquiry(management::EndpointInquiry {
                 header: Header::new(Muid::new(PEER).unwrap()),
                 destination: Muid::new(destination).unwrap(),
-                status: EndpointStatus::ProductInstanceId,
+                status: endpoint::Status::ProductInstanceId,
             }),
         ))
     };
     let actions = collected(|out| device.on_message(&inquiry(OURS), now, out));
     let [
-        message::Message::Management(management::Message::EndpointReply(
-            management::EndpointReply {
+        message::Message::Management(management::Message::ReplyToEndpointInformation(
+            management::ReplyToEndpointInformation {
                 header,
                 destination,
                 info,
@@ -193,7 +202,7 @@ fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(
         *info,
-        EndpointInfo::ProductInstanceId(ProductInstanceId::new("rack-7").unwrap())
+        endpoint::Information::ProductInstanceId(ProductInstanceId::new("rack-7").unwrap())
     );
     // Information Data is the id's ASCII bytes after a 2-byte length (Table 11).
     let bytes = sent(&actions)[0].encode();

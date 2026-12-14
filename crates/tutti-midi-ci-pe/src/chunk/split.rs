@@ -1,10 +1,14 @@
 //! Splitting one Property Exchange message into the chunks that carry it (M2-101
 //! §8.3, M2-103 §5.2).
 
-use tutti_midi_ci::{
-    ChunkNo, ChunkPosition, MESSAGE_OVERHEAD, MaxSysexSize, PE_MAX_CHUNK_DATA_LEN,
-    property_exchange::{Chunk, ChunkError, RequestId},
-};
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::ChunkError;
+use tutti_midi_ci::property_exchange::ChunkNumber;
+use tutti_midi_ci::property_exchange::MAX_PROPERTY_DATA_LEN;
+use tutti_midi_ci::property_exchange::MESSAGE_OVERHEAD;
+use tutti_midi_ci::property_exchange::NumberOfThisChunk;
+use tutti_midi_ci::property_exchange::RequestId;
 
 use crate::header;
 
@@ -21,7 +25,7 @@ pub enum SplitError {
     /// The message needs more chunks than the 14-bit count holds.
     #[error(
         "the message needs {needed} chunks and a count holds at most {}",
-        ChunkNo::MAX
+        ChunkNumber::MAX
     )]
     TooManyChunks {
         /// The chunks it needs.
@@ -33,7 +37,7 @@ pub enum SplitError {
 ///
 /// `header` goes in chunk 1 only (M2-101 §8.3.1) and `body` is the Property
 /// Data, already in its [`Mutual`](crate::encoding::Mutual). Every chunk is a SysEx
-/// message of at most `max` bytes, and holds at most [`PE_MAX_CHUNK_DATA_LEN`]
+/// message of at most `max` bytes, and holds at most [`MAX_PROPERTY_DATA_LEN`]
 /// bytes of data. A message with no Property Data is one chunk, numbered 1 of 1
 /// (§8.3.2); any other counts its chunks in each, so the Number of Chunks in
 /// Message is never the unknown 0 and the last chunk's number equals it.
@@ -47,52 +51,53 @@ pub enum SplitError {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci::{MaxSysexSize, property_exchange::RequestId};
+/// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+/// use tutti_midi_ci::property_exchange::RequestId;
 /// use tutti_midi_ci_pe::chunk::split_message;
 /// use tutti_midi_ci_pe::header::{self, ResourceName};
 ///
 /// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
 /// let body = vec![0x20; 400];
 /// let chunks =
-///     split_message(RequestId::new(1).unwrap(), &header, &body, MaxSysexSize::new(128).unwrap()).unwrap();
+///     split_message(RequestId::new(1).unwrap(), &header, &body, ReceivableMaximumSysExMessageSize::new(128).unwrap()).unwrap();
 /// assert!(chunks.len() > 1);
 /// ```
 pub fn split_message(
     request_id: RequestId,
     header: &header::Data,
     body: &[u8],
-    max: MaxSysexSize,
+    max: ReceivableMaximumSysExMessageSize,
 ) -> Result<Vec<Chunk>, SplitError> {
     if let Some(at) = tutti_ump::sysex7::first_non_seven_bit(body) {
         return Err(ChunkError::NotSevenBit { at }.into());
     }
     let header = header.encode(max)?;
     let room = (max.get() as usize).saturating_sub(MESSAGE_OVERHEAD);
-    let first_room = (room - header.len()).min(PE_MAX_CHUNK_DATA_LEN);
-    let next_room = room.min(PE_MAX_CHUNK_DATA_LEN);
+    let first_room = (room - header.len()).min(MAX_PROPERTY_DATA_LEN);
+    let next_room = room.min(MAX_PROPERTY_DATA_LEN);
     let first_len = first_room.min(body.len());
     let (first, rest) = body.split_at(first_len);
     let needed = 1 + rest.len().div_ceil(next_room);
     let count = u16::try_from(needed)
         .ok()
-        .and_then(ChunkNo::new)
+        .and_then(ChunkNumber::new)
         .ok_or(SplitError::TooManyChunks { needed })?;
     let total = Some(count);
     let mut chunks = Vec::with_capacity(needed);
     chunks.push(Chunk::new(
         request_id,
         total,
-        ChunkPosition::Number(ChunkNo::FIRST),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
         header,
         first.to_vec(),
     )?);
-    let mut number = ChunkNo::FIRST;
+    let mut number = ChunkNumber::FIRST;
     for data in rest.chunks(next_room) {
         number = number.next().ok_or(SplitError::TooManyChunks { needed })?;
         chunks.push(Chunk::new(
             request_id,
             total,
-            ChunkPosition::Number(number),
+            NumberOfThisChunk::Number(number),
             Vec::new(),
             data.to_vec(),
         )?);

@@ -7,7 +7,8 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;
-use tutti_midi_ci::testing::{channel, profile_table};
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::profile_table;
 
 #[test]
 fn the_profile_id_is_7e_22_00_01_01() {

@@ -1,27 +1,27 @@
-use super::super::StatusMessage;
-use super::super::testing::{MAX_PEERS, OTHER, OURS, PEER, header_from, sent, target_at};
-use super::super::{Unread, UnreadReason};
+use crate::device;
+use crate::device::Device;
+use crate::discovery::Categories;
+use crate::discovery::DiscoveryData;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
+use crate::discovery::ReplyData;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::header::Muid;
+use crate::message::Decoded;
+use crate::profile_configuration::id;
+use tutti_ump::Instant;
+
 use super::*;
 use crate::Action;
-use crate::ReplyVersion2;
-use crate::StatusCode;
+use crate::discovery::ReplyVersion2;
 use crate::management;
+use crate::management::StatusCode;
+use crate::testing::{MAX_PEERS, OTHER, OURS, PEER, header_from, sent, target_at};
 use tutti_midi_testing::collected;
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
-use {
-    super::super::{
-        ChunkNo, ChunkPosition, DataControl, ProcessFeatures, ReportScope,
-        SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SimultaneousRequests,
-    },
-    crate::property_exchange::{Capabilities, Chunk, RequestId},
-};
-use {
-    super::super::{InquiryTarget, ProfileId, SevenBitData},
-    crate::profile::{Lists, SpecificData},
-};
 
 use tutti_midi1::U14;
 use tutti_midi1::data_types::U28;
@@ -52,7 +52,7 @@ fn device(
     draws: impl IntoIterator<Item = u32>,
 ) -> (
     Device<impl FnMut() -> u32>,
-    Vec<Action<action::Event>>,
+    Vec<Action<device::Event>>,
     Instant,
 ) {
     device_with(draws, MAX_PEERS, |builder| builder)
@@ -65,7 +65,7 @@ fn device_with(
     tweak: impl FnOnce(Builder) -> Builder,
 ) -> (
     Device<impl FnMut() -> u32>,
-    Vec<Action<action::Event>>,
+    Vec<Action<device::Event>>,
     Instant,
 ) {
     let now = Instant::from_micros(0);
@@ -80,32 +80,36 @@ fn device_with(
     let mut actions = Vec::new();
     let device = tweak(Device::builder(
         identity(),
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         max_peers,
     ))
     .start(entropy, now, &mut actions);
     (device, actions, now)
 }
 
-fn body() -> DeviceBody {
-    DeviceBody::new(
+fn body() -> DiscoveryData {
+    DiscoveryData::new(
         identity(),
         Categories::empty(),
-        MaxSysexSize::new(128).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(128).unwrap(),
     )
 }
 
 fn reply(from: u32, destination: u32, block: Option<u8>) -> Decoded {
     Decoded::Message(message::Message::Management(
-        management::Message::DiscoveryReply(management::DiscoveryReply {
+        management::Message::ReplyToDiscovery(management::ReplyToDiscovery {
             header: Header::new(Muid::new(from).unwrap()),
             destination: Muid::new(destination).unwrap(),
             data: ReplyData {
-                body: body(),
                 version_2: Some(ReplyVersion2 {
                     output_path_id: U7::new(0).unwrap(),
                     function_block: block.map(|b| function_block::Number::new(b).unwrap()),
                 }),
+                ..ReplyData::new(
+                    body().identity,
+                    body().categories,
+                    body().receivable_maximum_sysex_message_size,
+                )
             },
         }),
     ))
@@ -116,8 +120,8 @@ fn discovery(from: u32, path: u8) -> Decoded {
         management::Message::Discovery(management::Discovery {
             header: Header::new(Muid::new(from).unwrap()),
             data: DiscoveryData {
-                body: body(),
                 output_path_id: Some(U7::new(path).unwrap()),
+                ..body()
             },
         }),
     ))
@@ -143,8 +147,8 @@ fn on(
     Decoded::Message(message(header, Muid::new(destination).unwrap()))
 }
 
-fn piano() -> ProfileId {
-    ProfileId::from_bytes([0x7E, 1, 2, 3, 4]).unwrap()
+fn piano() -> id::Id {
+    id::Id::from_bytes([0x7E, 1, 2, 3, 4]).unwrap()
 }
 
 mod discovery;

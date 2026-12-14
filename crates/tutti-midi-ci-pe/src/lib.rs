@@ -8,7 +8,10 @@
 //! to send to the peer.
 //!
 //! ```
-//! use tutti_midi_ci::{MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::Muid;
+//! use tutti_midi_ci::property_exchange::SimultaneousRequests;
+//! use tutti_midi_ci::property_exchange::Capabilities;
 //! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::exchange::Settings;
@@ -17,7 +20,7 @@
 //!
 //! let settings = Settings {
 //!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-//!     peer_max_sysex: MaxSysexSize::new(512).unwrap(),
+//!     peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
 //!     reassembly: ReassemblyLimits {
 //!         streams: Simultaneous::new(8).unwrap(),
 //!         bytes: BufferLimit::new(1 << 16).unwrap(),
@@ -43,11 +46,11 @@
 //! A Property Exchange header, as the JSON the spec lays out:
 //!
 //! ```
-//! use tutti_midi_ci::MaxSysexSize;
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 //! use tutti_midi_ci_pe::header::{self, ResourceName};
 //!
 //! let request = header::Request::new(ResourceName::new("ChannelList").unwrap());
-//! let bytes = header::Data::Request(request.clone()).encode(MaxSysexSize::new(512).unwrap()).unwrap();
+//! let bytes = header::Data::Request(request.clone()).encode(ReceivableMaximumSysExMessageSize::new(512).unwrap()).unwrap();
 //! assert_eq!(bytes, br#"{"resource":"ChannelList"}"#);
 //! assert_eq!(header::Data::try_from(bytes.as_slice()), Ok(header::Data::Request(request)));
 //! ```
@@ -56,7 +59,10 @@
 //!
 //! ```
 //! use tutti_ump::Instant;
-//! use tutti_midi_ci::{MaxSysexSize, Muid, property_exchange::{MessageKind, RequestId}};
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::Muid;
+//! use tutti_midi_ci::property_exchange::MessageKind;
+//! use tutti_midi_ci::property_exchange::RequestId;
 //! use tutti_midi_ci_pe::chunk::{self, BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, split_message};
 //! use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
 //! use tutti_midi_ci_pe::header::{self, ResourceName};
@@ -65,7 +71,7 @@
 //! let body: Vec<u8> = (0..=255).cycle().take(400).collect();
 //! let wire = encode_body(Mutual::Mcoded7, &body).unwrap();
 //! let chunks =
-//!     split_message(RequestId::new(1).unwrap(), &header, &wire, MaxSysexSize::new(128).unwrap()).unwrap();
+//!     split_message(RequestId::new(1).unwrap(), &header, &wire, ReceivableMaximumSysExMessageSize::new(128).unwrap()).unwrap();
 //! assert!(chunks.len() > 1);
 //!
 //! let mut inbox = Reassembler::new(ReassemblyLimits {

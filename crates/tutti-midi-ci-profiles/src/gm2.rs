@@ -4,7 +4,7 @@
 //! [`FunctionBlock`] has its Profile Id, the Function Block address every message of it
 //! uses (M2-118 §3.3), the Channel count a Function Block gives it and the role each Channel
 //! starts in. The Channel of [`SingleChannel`] is a Melody Channel. Read from a
-//! [`tutti_midi_ci::profile_initiator::Table`] whether a peer has either enabled.
+//! [`tutti_midi_ci::profile_configuration::initiator::Table`] whether a peer has either enabled.
 //!
 //! The sound set, the controllers and the Mode messages are the General MIDI 2
 //! specification's, which both Profiles adopt unchanged (M2-118 §3.1, M2-119
@@ -16,9 +16,10 @@
 
 use tutti_ump::function_block::GroupsSpanned;
 
-use tutti_midi_ci::{
-    ProfileId, header::DeviceId, profile as ci_profile, profile_initiator as ci_profile_initiator,
-};
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_universal_sysex::gm;
 
@@ -44,7 +45,7 @@ pub enum FunctionBlock {}
 impl Spec for FunctionBlock {
     /// The Profile Id (M2-118 §3.4, Table 4): bank `0x00`, number `0x00`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: ProfileId = level_one(U7::MIN, U7::MIN);
+    const PROFILE: id::Id = level_one(U7::MIN, U7::MIN);
 }
 
 impl FunctionBlock {
@@ -53,14 +54,15 @@ impl FunctionBlock {
     pub const ADDRESS: DeviceId = DeviceId::FunctionBlock;
 
     /// The Channels of one Group: 16 (M2-118 §3.3).
-    pub const CHANNELS_PER_GROUP: ci_profile::Channels = ci_profile::Channels::new(16).unwrap();
+    pub const CHANNELS_PER_GROUP: ci_profile::NumberOfChannels =
+        ci_profile::NumberOfChannels::new(16).unwrap();
 
     /// How many Channels a Function Block that spans `span` Groups gives the Profile:
     /// 16 for each Group, a multiple of 16 from 16 to 256 (M2-118 §3.3).
     #[must_use]
-    pub fn channels(span: GroupsSpanned) -> ci_profile::Channels {
+    pub fn channels(span: GroupsSpanned) -> ci_profile::NumberOfChannels {
         // At most 16 Groups of 16 Channels: within the 14 bits of the field.
-        ci_profile::Channels::from(U14::masked(
+        ci_profile::NumberOfChannels::from(U14::masked(
             u16::from(span.get()) * Self::CHANNELS_PER_GROUP.get(),
         ))
     }
@@ -88,7 +90,7 @@ impl FunctionBlock {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci::profile::State;
+    /// use tutti_midi_ci::profile_configuration::State;
     /// use tutti_midi_ci_profiles::gm2::FunctionBlock;
     /// use tutti_universal_sysex::gm::Mode;
     ///
@@ -124,7 +126,7 @@ const SINGLE_CHANNEL_NUMBER: U7 = U7::new(0x02).unwrap();
 impl Spec for SingleChannel {
     /// The Profile Id (M2-119 §3.2, Table 4): bank `0x20`, number `0x02`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: ProfileId = level_one(SINGLE_CHANNEL_BANK, SINGLE_CHANNEL_NUMBER);
+    const PROFILE: id::Id = level_one(SINGLE_CHANNEL_BANK, SINGLE_CHANNEL_NUMBER);
 }
 
 impl SingleChannel {

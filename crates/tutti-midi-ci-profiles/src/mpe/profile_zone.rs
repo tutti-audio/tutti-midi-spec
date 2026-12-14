@@ -1,7 +1,7 @@
 //! The zone of the MIDI-CI MPE Profile (M2-120): a Manager Channel enabled anywhere, the channels
 //! above it, and the zones of one Group.
 
-use tutti_midi_ci::ProfileId;
+use tutti_midi_ci::profile_configuration::id;
 use tutti_mpe::profile;
 
 use tutti_midi1::parameter_number::PitchBendSensitivity;
@@ -55,7 +55,7 @@ const NUMBER: U7 = U7::new(0x00).unwrap();
 impl Spec for Zone {
     /// The Profile Id (M2-120 §3.2, Table 4): bank `0x31`, number `0x00`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: ProfileId = level_one(BANK, NUMBER);
+    const PROFILE: id::Id = level_one(BANK, NUMBER);
 }
 
 impl Zone {

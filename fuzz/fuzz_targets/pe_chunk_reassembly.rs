@@ -7,7 +7,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::property_exchange::{Chunk, MessageKind};
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_ci_pe::chunk::{
     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous,
 };

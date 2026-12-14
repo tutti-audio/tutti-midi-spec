@@ -15,10 +15,10 @@ use tutti_ump::midi2::ControlValue;
 use super::SwitchMeaning;
 use crate::common::Spec;
 use crate::common::level_one;
-use tutti_midi_ci::ProfileId;
+use tutti_midi_ci::profile_configuration::id;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
-/// [`ProfileId`], [`Profile::PROFILE`].
+/// [`id::Id`], [`Profile::PROFILE`].
 ///
 /// The Rotary Speaker Profile has no values of this type; it only carries the Profile Id
 /// and the `is_enabled_on` check.
@@ -33,7 +33,7 @@ const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 impl Spec for Profile {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
     /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
-    const PROFILE: ProfileId = level_one(PROFILE_BANK, PROFILE_NUMBER);
+    const PROFILE: id::Id = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
 /// How the value of a Rotary Speaker controller is read (M2-122 Table 5, Table 6, the Value Range

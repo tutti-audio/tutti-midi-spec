@@ -5,7 +5,8 @@ use super::*;
 use crate::header::{self, ResourceName};
 
 /// The smallest Receivable Maximum SysEx Message Size.
-const SMALLEST: MaxSysexSize = MaxSysexSize::new(128).unwrap();
+const SMALLEST: ReceivableMaximumSysExMessageSize =
+    ReceivableMaximumSysExMessageSize::new(128).unwrap();
 
 fn header() -> header::Data {
     header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()))
@@ -39,8 +40,11 @@ fn a_body_that_fits_exactly_is_one_chunk() {
     let chunks = split_message(id(), &header(), &body(FIRST_ROOM), SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].sysex_len(), 128);
-    assert_eq!(chunks[0].total(), Some(ChunkNo::new(1).unwrap()));
-    assert_eq!(chunks[0].position(), ChunkPosition::Number(ChunkNo::FIRST));
+    assert_eq!(chunks[0].total(), Some(ChunkNumber::new(1).unwrap()));
+    assert_eq!(
+        chunks[0].position(),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST)
+    );
 }
 
 // M2-101 §8.3: a message past the maximum is broken into chunks, each labelled
@@ -52,10 +56,10 @@ fn a_body_one_byte_over_is_two_chunks() {
     let chunks = split_message(id(), &header(), &body, SMALLEST).unwrap();
     assert_eq!(chunks.len(), 2);
     for (i, chunk) in chunks.iter().enumerate() {
-        assert_eq!(chunk.total(), Some(ChunkNo::new(2).unwrap()));
+        assert_eq!(chunk.total(), Some(ChunkNumber::new(2).unwrap()));
         assert_eq!(
             chunk.position(),
-            ChunkPosition::Number(ChunkNo::new(i as u16 + 1).unwrap())
+            NumberOfThisChunk::Number(ChunkNumber::new(i as u16 + 1).unwrap())
         );
         assert_eq!(chunk.request_id(), id());
     }
@@ -85,10 +89,10 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
     assert_eq!(chunks.len(), 10);
     for (i, chunk) in chunks.iter().enumerate() {
         assert!(chunk.sysex_len() <= 128);
-        assert_eq!(chunk.total(), Some(ChunkNo::new(10).unwrap()));
+        assert_eq!(chunk.total(), Some(ChunkNumber::new(10).unwrap()));
         assert_eq!(
             chunk.position(),
-            ChunkPosition::Number(ChunkNo::new(i as u16 + 1).unwrap())
+            NumberOfThisChunk::Number(ChunkNumber::new(i as u16 + 1).unwrap())
         );
     }
     assert_eq!(joined(&chunks), body);
@@ -100,8 +104,11 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
 fn a_message_without_data_is_not_chunked() {
     let chunks = split_message(id(), &header(), &[], SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].total(), Some(ChunkNo::FIRST));
-    assert_eq!(chunks[0].position(), ChunkPosition::Number(ChunkNo::FIRST));
+    assert_eq!(chunks[0].total(), Some(ChunkNumber::FIRST));
+    assert_eq!(
+        chunks[0].position(),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST)
+    );
     assert!(chunks[0].data().is_empty());
 }
 
@@ -152,7 +159,7 @@ fn a_message_may_take_16383_chunks_and_no_more() {
     assert_eq!(chunks.len(), 16383);
     assert_eq!(
         chunks.last().unwrap().position(),
-        ChunkPosition::Number(ChunkNo::new(16383).unwrap())
+        NumberOfThisChunk::Number(ChunkNumber::new(16383).unwrap())
     );
     assert_eq!(
         split_message(id(), &header(), &body(most + 1), SMALLEST),
@@ -164,13 +171,20 @@ fn a_message_may_take_16383_chunks_and_no_more() {
 // peer's maximum.
 #[test]
 fn a_chunk_holds_at_most_16383_data_bytes() {
-    let huge = MaxSysexSize::new(MaxSysexSize::MAX).unwrap();
+    let huge =
+        ReceivableMaximumSysExMessageSize::new(ReceivableMaximumSysExMessageSize::MAX).unwrap();
     let chunks = split_message(id(), &header(), &body(16383), huge).unwrap();
     assert_eq!(chunks.len(), 1);
     let chunks = split_message(id(), &header(), &body(16384), huge).unwrap();
     assert_eq!(chunks.len(), 2);
     assert_eq!(chunks[1].data().len(), 1);
-    let wire = Chunk::new(id(), None, ChunkPosition::Abandoned, vec![], vec![0; 16384]);
+    let wire = Chunk::new(
+        id(),
+        None,
+        NumberOfThisChunk::Unknown,
+        vec![],
+        vec![0; 16384],
+    );
     assert_eq!(wire, Err(ChunkError::DataTooLong { len: 16384 }));
 }
 

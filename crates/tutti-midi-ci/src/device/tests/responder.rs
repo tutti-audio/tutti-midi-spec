@@ -1,19 +1,20 @@
 use super::*;
 use crate::Action;
+use crate::device;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::message;
 use crate::profile_configuration;
 
 #[test]
 fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
-    use crate::{
-        profile,
-        profile_responder::{self, OfferEntry},
-    };
+    use crate::profile_configuration::responder::SupportedProfile;
     let channel = DeviceId::Channel(tutti_midi1::MidiChannel::new(2).unwrap());
     let (mut device, _, now) = device([OURS]);
-    let offer = profile_responder::Offer::try_from(vec![(
+    let offer = profile_configuration::responder::SupportedProfiles::try_from(vec![(
         channel,
         piano(),
-        OfferEntry::new(profile::Channels::new(1).unwrap()),
+        SupportedProfile::new(profile_configuration::NumberOfChannels::new(1).unwrap()),
     )])
     .unwrap();
     let added = collected(|out| device.offer_profiles(&offer, out));
@@ -70,8 +71,8 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
                     profile_configuration::EnabledReport { .. }
                 )
             )),
-            Action::Event(action::Event::ProfileSwitched {
-                state: profile::State::Enabled,
+            Action::Event(device::Event::SetProfile {
+                state: profile_configuration::State::Enabled,
                 ..
             })
         ]

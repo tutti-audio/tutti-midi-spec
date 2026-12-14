@@ -2,22 +2,33 @@ use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
 use tutti_mpe::{profile, zone::MemberCount};
 
-use tutti_midi_ci::{
-    Action, Decoded, MaxSysexSize, Muid, OfferError, ProfileId, action as ci_action,
-    device::Device,
-    header::DeviceId,
-    message as ci_message,
-    profile::{self as ci_profile, Lists},
-    profile_initiator as ci_profile_initiator,
-    profile_responder::{self as ci_profile_responder, OfferEntry},
-};
+use tutti_midi_ci::Action;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::device as ci_device;
+use tutti_midi_ci::device::Device;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
+use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::Lists;
+use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
+use tutti_midi_ci::profile_configuration::responder as ci_profile_responder;
+use tutti_midi_ci::profile_configuration::responder::SupportedProfile;
+use tutti_midi_ci::profile_configuration::responder::SupportedProfilesError;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::Instant;
 
 use super::*;
-use tutti_midi_ci::testing::{OURS, PEER, channel, header_from, sent, target_at};
+use tutti_midi_ci::testing::OURS;
+use tutti_midi_ci::testing::PEER;
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::header_from;
+use tutti_midi_ci::testing::sent;
+use tutti_midi_ci::testing::target_at;
 
 /// M2-120 Table 4: the MPE Profile's five bytes.
 /// Spec: m2-120/table-4#1
@@ -28,7 +39,7 @@ fn the_mpe_profile_id_is_table_4_of_m2_120() {
         [0x7E, 0x31, 0x00, 0x01, 0x01]
     );
     assert_eq!(
-        ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]),
+        id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]),
         Some(mpe::Zone::PROFILE)
     );
 }
@@ -66,7 +77,7 @@ fn known() -> ci_profile_initiator::Initiator {
     i
 }
 
-fn reply(address: DeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> Decoded {
+fn reply(address: DeviceId, enabled: &[id::Id], disabled: &[id::Id]) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::Reply(profile_configuration::Reply {
             header: header_from(PEER, address),
@@ -79,7 +90,7 @@ fn reply(address: DeviceId, enabled: &[ProfileId], disabled: &[ProfileId]) -> De
     ))
 }
 
-fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
+fn enabled(address: DeviceId, p: id::Id, channels: u16) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
             header: header_from(PEER, (target_at(address, channels)).address()),
@@ -89,7 +100,7 @@ fn enabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
     ))
 }
 
-fn disabled(address: DeviceId, p: ProfileId, channels: u16) -> Decoded {
+fn disabled(address: DeviceId, p: id::Id, channels: u16) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::DisabledReport(profile_configuration::DisabledReport {
             header: header_from(PEER, (target_at(address, channels)).address()),
@@ -220,7 +231,7 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         strict_mpe_zones(one.table()),
         Err(TableError::NotAZone {
             manager: MidiChannel::new(0).unwrap(),
-            channels: ci_profile::Channels::new(1).unwrap(),
+            channels: ci_profile::NumberOfChannels::new(1).unwrap(),
         })
     );
     let group = table_with(&[enabled(DeviceId::Group, mpe::Zone::PROFILE, 4)]);
@@ -232,7 +243,8 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         &[Decoded::Message(ci_message::Message::ProfileConfiguration(
             profile_configuration::Message::EnabledReport(profile_configuration::EnabledReport {
                 header: tutti_midi_ci::header::Header {
-                    ci_version: tutti_ump::function_block::MidiCiVersion::new(1).unwrap(),
+                    message_format_version: tutti_ump::function_block::MidiCiVersion::new(1)
+                        .unwrap(),
                     ..header_from(PEER, channel(8))
                 },
                 channels: None,
@@ -277,10 +289,10 @@ fn identity() -> IdentityReply {
 }
 
 /// A device that asks the MPE rule and offers `offer`.
-fn device(offer: &ci_profile_responder::Offer) -> (Device<impl FnMut() -> u32>, Muid) {
+fn device(offer: &ci_profile_responder::SupportedProfiles) -> (Device<impl FnMut() -> u32>, Muid) {
     let mut device = Device::builder(
         identity(),
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         tutti_midi_ci::testing::MAX_PEERS,
     )
     .profile_rule(Rule)
@@ -290,7 +302,7 @@ fn device(offer: &ci_profile_responder::Offer) -> (Device<impl FnMut() -> u32>, 
     (device, own)
 }
 
-fn set_on(own: Muid, address: DeviceId, channels: u16, profile: ProfileId) -> Decoded {
+fn set_on(own: Muid, address: DeviceId, channels: u16, profile: id::Id) -> Decoded {
     Decoded::Message(ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
             header: header_from(PEER, (target_at(address, channels)).address()),
@@ -303,8 +315,13 @@ fn set_on(own: Muid, address: DeviceId, channels: u16, profile: ProfileId) -> De
 
 /// What a Report says: its state, address, Profile and count.
 fn reports(
-    actions: &[Action<ci_action::Event>],
-) -> Vec<(ci_profile::State, DeviceId, ProfileId, ci_profile::Channels)> {
+    actions: &[Action<ci_device::Event>],
+) -> Vec<(
+    ci_profile::State,
+    DeviceId,
+    id::Id,
+    ci_profile::NumberOfChannels,
+)> {
     sent(actions)
         .into_iter()
         .filter_map(|message| match message {
@@ -341,14 +358,14 @@ fn reports(
         .collect()
 }
 
-fn mpe() -> OfferEntry {
-    OfferEntry::new(ci_profile::Channels::new(15).unwrap())
+fn mpe() -> SupportedProfile {
+    SupportedProfile::new(ci_profile::NumberOfChannels::new(15).unwrap())
 }
 
 /// Spec: m2-120/3.4#2
 #[test]
 fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
-    let offer = ci_profile_responder::Offer::try_from(vec![
+    let offer = ci_profile_responder::SupportedProfiles::try_from(vec![
         (channel(0), mpe::Zone::PROFILE, mpe()),
         (channel(7), mpe::Zone::PROFILE, mpe()),
         (channel(8), mpe::Zone::PROFILE, mpe()),
@@ -370,7 +387,7 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
             ci_profile::State::Disabled,
             channel(7),
             mpe::Zone::PROFILE,
-            ci_profile::Channels::new(15).unwrap()
+            ci_profile::NumberOfChannels::new(15).unwrap()
         )]
     );
     assert_eq!(second.len(), 1);
@@ -390,9 +407,12 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
 
 #[test]
 fn an_mpe_count_that_is_no_zone_is_refused() {
-    let offer =
-        ci_profile_responder::Offer::try_from(vec![(channel(0), mpe::Zone::PROFILE, mpe())])
-            .unwrap();
+    let offer = ci_profile_responder::SupportedProfiles::try_from(vec![(
+        channel(0),
+        mpe::Zone::PROFILE,
+        mpe(),
+    )])
+    .unwrap();
     let (mut device, own) = device(&offer);
     let actions = collected(|out| {
         device.on_message(
@@ -407,9 +427,9 @@ fn an_mpe_count_that_is_no_zone_is_refused() {
 /// Spec: m2-120/3.4#1
 #[test]
 fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
-    let mpe = |n| mpe().enabled(ci_profile::Channels::new(n).unwrap());
+    let mpe = |n| mpe().enabled(ci_profile::NumberOfChannels::new(n).unwrap());
     let mpe_at = |zones: &[(u8, u16)]| {
-        ci_profile_responder::Offer::try_from(
+        ci_profile_responder::SupportedProfiles::try_from(
             zones
                 .iter()
                 .map(|&(at, n)| (channel(at), mpe::Zone::PROFILE, mpe(n)))
@@ -417,7 +437,7 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
         )
         .and_then(|offer| offer.admitted(&Rule))
     };
-    let refused = |at: u8| OfferError::NotAdmitted {
+    let refused = |at: u8| SupportedProfilesError::NotAdmitted {
         address: channel(at),
         profile: mpe::Zone::PROFILE,
     };
@@ -430,12 +450,12 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
     assert!(mpe_at(&[(0, 8), (8, 8)]).is_ok());
     assert!(mpe_at(&[(0, 8), (0, 4)]).is_ok());
     assert!(
-        ci_profile_responder::Offer::try_from(vec![
+        ci_profile_responder::SupportedProfiles::try_from(vec![
             (channel(0), mpe::Zone::PROFILE, mpe(8)),
             (
                 channel(7),
                 mpe::Zone::PROFILE,
-                OfferEntry::new(ci_profile::Channels::new(15).unwrap())
+                SupportedProfile::new(ci_profile::NumberOfChannels::new(15).unwrap())
             ),
         ])
         .and_then(|offer| offer.admitted(&Rule))
@@ -446,8 +466,8 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
 #[test]
 fn a_refusal_the_table_already_holds_never_blocks_a_zone_that_is_clear() {
     // Two enabled zones that share Channels, which an admitted offer cannot make.
-    let mpe_enabled = |count| mpe().enabled(ci_profile::Channels::new(count).unwrap());
-    let offer = ci_profile_responder::Offer::try_from(vec![
+    let mpe_enabled = |count| mpe().enabled(ci_profile::NumberOfChannels::new(count).unwrap());
+    let offer = ci_profile_responder::SupportedProfiles::try_from(vec![
         (channel(0), mpe::Zone::PROFILE, mpe_enabled(8)),
         (channel(4), mpe::Zone::PROFILE, mpe_enabled(4)),
         (channel(12), mpe::Zone::PROFILE, mpe()),

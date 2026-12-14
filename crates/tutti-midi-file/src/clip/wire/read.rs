@@ -50,7 +50,7 @@ use tutti_ump::stream::Stream;
 use super::{ParseError, ParsedClip, property_exchange};
 use crate::Tick;
 use crate::clip::ReadError;
-use tutti_midi_ci::is_set_profile_on;
+use tutti_midi_ci::message::is_set_profile_on;
 
 /// Why a rule refused, carried as winnow context and mapped to
 /// [`ParseError`] once, in [`error_of`].

@@ -60,7 +60,7 @@ impl ResourceResponder {
                 out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
-                    by: Party::Initiator,
+                    by: Role::Initiator,
                 })]);
                 Ok(Handled::Reply(
                     header::Reply::new(status::Code::Ok),
@@ -132,7 +132,7 @@ impl ResourceResponder {
         out.extend([ResponderAction::Event(ResponderEvent::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
-            by: Party::Responder,
+            by: Role::Responder,
         })]);
     }
 
@@ -293,7 +293,7 @@ impl ResourceResponder {
         if pending == Pending::End {
             let header = header::Data::Subscription(header::Subscription::End {
                 subscribe_id: sub.clone(),
-                ended_by: Some(Party::Responder),
+                ended_by: Some(Role::Responder),
                 extra: Default::default(),
             });
             if let Some(chunks) = self.sendable(peer, id, split(&header, &[])) {

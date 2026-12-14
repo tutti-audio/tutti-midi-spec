@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 
 use super::*;
 use crate::encoding::mcoded7::{self, Mcoded7Error};
-use tutti_midi_ci::MaxSysexSize;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 
 fn parse(text: &str) -> Result<Data, Error> {
     Data::try_from(text.as_bytes())
@@ -25,8 +25,8 @@ fn reply(text: &str) -> Reply {
     }
 }
 
-fn big() -> MaxSysexSize {
-    MaxSysexSize::new(MaxSysexSize::MAX).unwrap()
+fn big() -> ReceivableMaximumSysExMessageSize {
+    ReceivableMaximumSysExMessageSize::new(ReceivableMaximumSysExMessageSize::MAX).unwrap()
 }
 
 fn name(text: &str) -> PropertyName {
@@ -432,8 +432,8 @@ fn subscription_messages_read() {
     };
     assert_eq!(subscribe_id.as_str(), "sub12");
     for (text, want) in [
-        ("initiator", Some(Party::Initiator)),
-        ("responder", Some(Party::Responder)),
+        ("initiator", Some(Role::Initiator)),
+        ("responder", Some(Role::Responder)),
     ] {
         let got = parse(&format!(
             r#"{{"command":"end","subscribeId":"s1","endedBy":"{text}"}}"#
@@ -530,7 +530,7 @@ fn everything() -> Vec<Data> {
         }),
         Data::Subscription(Subscription::End {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
-            ended_by: Some(Party::Responder),
+            ended_by: Some(Role::Responder),
             extra: Extra::default(),
         }),
     ]
@@ -560,7 +560,7 @@ fn a_header_is_held_to_the_receivable_sysex_size() {
         Data::Request(request)
     };
     let base = with(0).encode(big()).unwrap().len();
-    let small = MaxSysexSize::new(128).unwrap();
+    let small = ReceivableMaximumSysExMessageSize::new(128).unwrap();
     let fits = with(128 - 24 - base).encode(small).unwrap();
     assert_eq!(fits.len(), 104);
     assert_eq!(
@@ -571,13 +571,13 @@ fn a_header_is_held_to_the_receivable_sysex_size() {
         })
     );
     // The 14-bit length is the other bound.
-    let top = with(PE_MAX_HEADER_LEN - base).encode(big()).unwrap();
-    assert_eq!(top.len(), PE_MAX_HEADER_LEN);
+    let top = with(MAX_HEADER_DATA_LEN - base).encode(big()).unwrap();
+    assert_eq!(top.len(), MAX_HEADER_DATA_LEN);
     assert_eq!(
-        with(PE_MAX_HEADER_LEN - base + 1).encode(big()),
+        with(MAX_HEADER_DATA_LEN - base + 1).encode(big()),
         Err(SizeError {
-            len: PE_MAX_HEADER_LEN + 1,
-            limit: PE_MAX_HEADER_LEN
+            len: MAX_HEADER_DATA_LEN + 1,
+            limit: MAX_HEADER_DATA_LEN
         })
     );
     assert!(Data::try_from(top.as_slice()).is_ok());
@@ -586,7 +586,7 @@ fn a_header_is_held_to_the_receivable_sysex_size() {
     assert_eq!(
         Data::try_from(over.as_slice()),
         Err(Error::TooLong {
-            len: PE_MAX_HEADER_LEN + 1
+            len: MAX_HEADER_DATA_LEN + 1
         })
     );
 }

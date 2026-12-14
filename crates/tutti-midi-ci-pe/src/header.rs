@@ -25,9 +25,10 @@ use std::time::Duration;
 use crate::chunk::FlowControl;
 use crate::encoding::Mutual;
 use crate::status;
-use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::property_exchange::Party;
-use tutti_midi_ci::{MESSAGE_OVERHEAD, PE_MAX_HEADER_LEN};
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::property_exchange::MAX_HEADER_DATA_LEN;
+use tutti_midi_ci::property_exchange::MESSAGE_OVERHEAD;
+use tutti_midi_ci::property_exchange::Role;
 use write::ObjectWriter;
 
 /// The pagination of a List Resource inquiry (M2-103 §8.6.2): the spec has both
@@ -277,7 +278,7 @@ pub enum Subscription {
         /// The Subscription that ends.
         subscribe_id: SubscribeId,
         /// Which device ends it.
-        ended_by: Option<Party>,
+        ended_by: Option<Role>,
         /// The properties this type does not name.
         extra: Extra,
     },
@@ -302,7 +303,7 @@ pub enum Data {
 #[non_exhaustive]
 pub enum Error {
     /// The Header Data is longer than its 14-bit length holds.
-    #[error("the header is {len} bytes and a header holds at most {PE_MAX_HEADER_LEN}")]
+    #[error("the header is {len} bytes and a header holds at most {MAX_HEADER_DATA_LEN}")]
     TooLong {
         /// Its length.
         len: usize,
@@ -453,7 +454,7 @@ impl TryFrom<&[u8]> for Data {
     ///
     /// A [`Error`] naming what broke.
     fn try_from(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.len() > PE_MAX_HEADER_LEN {
+        if bytes.len() > MAX_HEADER_DATA_LEN {
             return Err(Error::TooLong { len: bytes.len() });
         }
         if let Some(at) = bytes.iter().position(|b| !b.is_ascii()) {
@@ -486,7 +487,7 @@ impl Data {
     /// message goes to. A header has no Property Data to chunk (M2-101 §8.3.2),
     /// so it fits when the whole message does: the header and the 24 bytes of the
     /// message around it, `F0` and `F7` counted, are at most `max`. A header
-    /// is also at most [`PE_MAX_HEADER_LEN`].
+    /// is also at most [`MAX_HEADER_DATA_LEN`].
     ///
     /// # Errors
     ///
@@ -495,7 +496,7 @@ impl Data {
     /// # Examples
     ///
     /// See the [crate-level example](crate#examples).
-    pub fn encode(&self, max: MaxSysexSize) -> Result<Vec<u8>, SizeError> {
+    pub fn encode(&self, max: ReceivableMaximumSysExMessageSize) -> Result<Vec<u8>, SizeError> {
         let mut out = ObjectWriter::new();
         match self {
             Self::Request(request) => request.write(&mut out),
@@ -545,7 +546,7 @@ impl Data {
             }
         }
         let bytes = out.finish();
-        let limit = PE_MAX_HEADER_LEN.min((max.get() as usize).saturating_sub(MESSAGE_OVERHEAD));
+        let limit = MAX_HEADER_DATA_LEN.min((max.get() as usize).saturating_sub(MESSAGE_OVERHEAD));
         if bytes.len() > limit {
             return Err(SizeError {
                 len: bytes.len(),
@@ -589,7 +590,7 @@ impl Subscription {
             }),
             "end" => Ok(Self::End {
                 subscribe_id: subscribe_id(&mut props)?,
-                ended_by: props.string("endedBy", Party::new)?,
+                ended_by: props.string("endedBy", Role::new)?,
                 extra: props.extra()?,
             }),
             _ => Err(Error::InvalidValue("command")),

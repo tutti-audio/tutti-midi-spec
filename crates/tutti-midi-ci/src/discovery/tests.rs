@@ -1,8 +1,16 @@
-use super::super::testing::{DST, SRC, decoded};
-use super::super::*;
 use super::*;
+use crate::discovery::Categories;
+use crate::discovery::DiscoveryData;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
+use crate::discovery::ReplyData;
+use crate::discovery::ReplyVersion2;
 use crate::header::Header;
+use crate::header::Muid;
 use crate::management;
+use crate::message;
+use crate::message::Decoded;
+use crate::message::NotUnderstood;
+use crate::testing::{DST, SRC, decoded};
 use tutti_midi_testing::payload;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
@@ -17,8 +25,8 @@ fn is_malformed(body: &[u8], is_reply: bool) -> bool {
     }
 }
 
-fn sample_body() -> DeviceBody {
-    DeviceBody {
+fn sample_body() -> DiscoveryData {
+    DiscoveryData {
         identity: IdentityReply {
             manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
             family_code: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
@@ -28,20 +36,24 @@ fn sample_body() -> DeviceBody {
             ),
         },
         categories: Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE,
-        max_sysex_size: MaxSysexSize::new(512).unwrap(),
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+        output_path_id: None,
     }
 }
 
 fn sample_discovery() -> DiscoveryData {
     DiscoveryData {
-        body: sample_body(),
         output_path_id: Some(U7::new(0x05).unwrap()),
+        ..sample_body()
     }
 }
 
 fn sample_reply() -> ReplyData {
+    let body = sample_body();
     ReplyData {
-        body: sample_body(),
+        identity: body.identity,
+        categories: body.categories,
+        receivable_maximum_sysex_message_size: body.receivable_maximum_sysex_message_size,
         version_2: Some(ReplyVersion2 {
             output_path_id: U7::new(0x05).unwrap(),
             function_block: function_block::Number::new(3),
@@ -56,7 +68,7 @@ fn discovery_round_trips() {
         data: sample_discovery(),
     }));
     let bytes = msg.encode();
-    assert_eq!(bytes[3], SUB_ID2_DISCOVERY.get());
+    assert_eq!(bytes[3], management::Discovery::SUB_ID_2.get());
     assert_eq!(bytes.len(), 13 + 17);
     assert_eq!(decoded(payload(&bytes)), msg);
 }
@@ -69,12 +81,9 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
     let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
         header: Header::new(Muid::new(SRC).unwrap()),
         data: DiscoveryData {
-            body: DeviceBody {
-                identity: IdentityReply {
-                    manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
-                    ..sample_body().identity
-                },
-                ..sample_body()
+            identity: IdentityReply {
+                manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
+                ..sample_body().identity
             },
             ..sample_discovery()
         },
@@ -128,11 +137,17 @@ fn a_version_1_body_has_no_output_path_and_no_function_block() {
     .encode_body(&mut body);
     assert_eq!(body.len(), 16);
     let reply = ReplyData::decode_body(&body).expect("v1 reply decodes");
-    assert_eq!(reply.body, sample_body());
+    assert_eq!(reply.identity, sample_body().identity);
+    assert_eq!(reply.categories, sample_body().categories);
+    assert_eq!(
+        reply.receivable_maximum_sysex_message_size,
+        sample_body().receivable_maximum_sysex_message_size
+    );
     assert_eq!(reply.version_2, None);
     assert_eq!(reply.function_block(), None);
     let discovery = DiscoveryData::decode_body(&body).expect("v1 discovery decodes");
-    assert_eq!(discovery.body, sample_body());
+    assert_eq!(discovery.identity, sample_body().identity);
+    assert_eq!(discovery.categories, sample_body().categories);
     assert_eq!(discovery.output_path_id, None);
     let mut again = Vec::new();
     discovery.encode_body(&mut again);
@@ -152,7 +167,7 @@ fn a_version_2_reply_round_trips_its_path_id_and_function_block() {
 /// Spec: m2-101/5.6.1#1
 #[test]
 fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_0() {
-    let reply = ReplyData::reply_to(&sample_discovery(), sample_body());
+    let reply = ReplyData::reply_to(&sample_discovery(), &sample_body());
     assert_eq!(
         reply.version_2,
         Some(ReplyVersion2 {
@@ -165,7 +180,7 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
         ..sample_discovery()
     };
     assert_eq!(
-        ReplyData::reply_to(&version_1, sample_body())
+        ReplyData::reply_to(&version_1, &sample_body())
             .version_2
             .map(|v2| v2.output_path_id),
         Some(U7::new(0).unwrap())
@@ -177,8 +192,8 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
 /// Spec: m2-101/5.3#6, m2-101/5.4#7
 #[test]
 fn a_version_1_discovery_reply_message_is_read() {
-    let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
-        management::DiscoveryReply {
+    let mut bytes = message::Message::Management(management::Message::ReplyToDiscovery(
+        management::ReplyToDiscovery {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
@@ -189,14 +204,15 @@ fn a_version_1_discovery_reply_message_is_read() {
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
     match decoded(payload(&bytes)) {
-        message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply {
+        message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery {
                 destination, data, ..
             },
         )) => {
             assert_eq!(destination, Muid::new(DST).unwrap());
             assert_eq!(data.version_2, None);
-            assert_eq!(data.body, sample_body());
+            assert_eq!(data.identity, sample_body().identity);
+            assert_eq!(data.categories, sample_body().categories);
         }
         other => panic!("expected a Discovery Reply, got {other:?}"),
     }
@@ -216,8 +232,8 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     // The Version 2 trailer of a Reply is its path id and Function Block, both.
     assert!(is_malformed(&body[..17], true));
     assert!(!is_malformed(&body[..17], false));
-    let mut bytes = message::Message::Management(management::Message::DiscoveryReply(
-        management::DiscoveryReply {
+    let mut bytes = message::Message::Management(management::Message::ReplyToDiscovery(
+        management::ReplyToDiscovery {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
@@ -228,8 +244,8 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     bytes.truncate(13 + 15);
     assert!(matches!(
         message::Message::decode(payload(&bytes)),
-        Decoded::Unread(Unread {
-            reason: UnreadReason::Malformed,
+        Decoded::NotUnderstood(NotUnderstood {
+            reason: message::Reason::Malformed,
             ..
         })
     ));
@@ -237,18 +253,18 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 
 #[test]
 fn a_discovery_reply_round_trips() {
-    let msg = message::Message::Management(management::Message::DiscoveryReply(
-        management::DiscoveryReply {
+    let msg = message::Message::Management(management::Message::ReplyToDiscovery(
+        management::ReplyToDiscovery {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
         },
     ));
     let bytes = msg.encode();
-    assert_eq!(bytes[3], SUB_ID2_DISCOVERY_REPLY.get());
+    assert_eq!(bytes[3], management::ReplyToDiscovery::SUB_ID_2.get());
     match decoded(payload(&bytes)) {
-        message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply {
+        message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery {
                 destination, data, ..
             },
         )) => {
@@ -263,7 +279,7 @@ fn a_discovery_reply_round_trips() {
 fn categories_survive_round_trip() {
     let mut body = Vec::new();
     sample_reply().encode_body(&mut body);
-    let back = ReplyData::decode_body(&body).expect("decodes").body;
+    let back = ReplyData::decode_body(&body).expect("decodes");
     assert!(back.categories.contains(Categories::PROFILE_CONFIGURATION));
     assert!(back.categories.contains(Categories::PROPERTY_EXCHANGE));
     assert!(!back.categories.contains(Categories::PROCESS_INQUIRY));
@@ -279,7 +295,7 @@ fn the_category_bits_are_table_7s_and_a_peers_deprecated_d1_is_dropped() {
     let mut body = Vec::new();
     sample_reply().encode_body(&mut body);
     body[11] = 0x02 | 0x04;
-    let back = ReplyData::decode_body(&body).expect("decodes").body;
+    let back = ReplyData::decode_body(&body).expect("decodes");
     assert_eq!(back.categories, Categories::PROFILE_CONFIGURATION);
 }
 
@@ -346,8 +362,8 @@ fn a_byte_with_its_top_bit_set_is_malformed() {
 fn the_receivable_size_is_a_range_checked_value() {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
     let c = RangeContract {
-        new: MaxSysexSize::new,
-        get: MaxSysexSize::get,
+        new: ReceivableMaximumSysExMessageSize::new,
+        get: ReceivableMaximumSysExMessageSize::get,
         valid: &[128, 512, 0x0FFF_FFFF],
         invalid: &[0, 127, 0x1000_0000, u32::MAX],
     };
@@ -372,15 +388,21 @@ fn the_identity_is_written_in_the_tables_order() {
 #[test]
 fn a_max_sysex_size_is_four_seven_bit_bytes_least_significant_first() {
     assert_eq!(
-        MaxSysexSize::new(128).unwrap().to_le_bytes(),
+        ReceivableMaximumSysExMessageSize::new(128)
+            .unwrap()
+            .to_le_bytes(),
         [0x00, 0x01, 0x00, 0x00]
     );
     assert_eq!(
-        MaxSysexSize::new(0x0123_4567).unwrap().to_le_bytes(),
+        ReceivableMaximumSysExMessageSize::new(0x0123_4567)
+            .unwrap()
+            .to_le_bytes(),
         [0x67, 0x0A, 0x0D, 0x09]
     );
     assert_eq!(
-        MaxSysexSize::new(MaxSysexSize::MAX).unwrap().to_le_bytes(),
+        ReceivableMaximumSysExMessageSize::new(ReceivableMaximumSysExMessageSize::MAX)
+            .unwrap()
+            .to_le_bytes(),
         [0x7F; 4]
     );
 }
@@ -399,7 +421,7 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
         let bytes =
             message::Message::Management(management::Message::Discovery(management::Discovery {
                 header: Header {
-                    ci_version: MidiCiVersion::new(version).unwrap(),
+                    message_format_version: MidiCiVersion::new(version).unwrap(),
                     ..Header::new(Muid::new(SRC).unwrap())
                 },
                 data,
@@ -412,10 +434,10 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
         ..sample_reply()
     };
     for (data, version, len) in [(sample_reply(), 2, 18), (version_1, 1, 16)] {
-        let bytes = message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply {
+        let bytes = message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery {
                 header: Header {
-                    ci_version: MidiCiVersion::new(version).unwrap(),
+                    message_format_version: MidiCiVersion::new(version).unwrap(),
                     ..Header::new(Muid::new(SRC).unwrap())
                 },
                 destination: Muid::new(DST).unwrap(),

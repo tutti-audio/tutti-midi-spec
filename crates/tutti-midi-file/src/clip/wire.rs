@@ -15,7 +15,7 @@
 //! receiver (Bank Select, Program Change, volume, System Exclusive), each
 //! behind its own DCS. It holds at most one Set Tempo and one Set Time
 //! Signature (sections 6.1 to 6.1.2), both at delta 0. A leading Set Profile On
-//! is a [`SetProfileOn`](tutti_midi_ci::profile::SetProfileOn) (section
+//! is a [`SetProfileOn`](tutti_midi_ci::profile_configuration::clip_file::SetProfileOn) (section
 //! 6.2), and one that does not read is
 //! refused. The DCS before Start of Clip is the header's last gap, and with the
 //! others sets the total time allocated to the Clip Configuration Header
@@ -49,7 +49,8 @@ use tutti_ump::flex;
 use crate::Tick;
 use crate::ordered::Ordered;
 
-use tutti_midi_ci::{SetProfileOnError, is_property_exchange};
+use tutti_midi_ci::message::is_property_exchange;
+use tutti_midi_ci::profile_configuration::clip_file;
 use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
@@ -144,7 +145,7 @@ pub enum ParseError {
     /// A Set Profile On message of the header that is not one: the MIDI-CI
     /// message of M2-101 section 7.8 is what section 6.2 puts there.
     #[error("the clip header's Set Profile On is malformed")]
-    SetProfileOn(#[source] SetProfileOnError),
+    SetProfileOn(#[source] clip_file::Error),
     /// A MIDI-CI Property Exchange message (Universal System Exclusive `7E`,
     /// sub-ID#1 `0D`, sub-ID#2 `30` to `3F`). Section 6.4: Property Data for PE
     /// Resources is not included in a Clip File; section 7.2: the

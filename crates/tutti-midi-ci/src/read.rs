@@ -47,10 +47,11 @@ use tutti_midi1::U7;
 
 use field::{Res, u7};
 
-use super::{CI_SUB_ID_1, Destination, Muid, class_of, is_universal_non_real_time};
+use crate::header::{Destination, Muid};
+use crate::message::{SUB_ID_1, class_of, is_universal_non_real_time};
 
 /// The fixed fields of a message as the wire gives them, before any is checked:
-/// what an [`Unread`](super::Unread) keeps.
+/// what an [`NotUnderstood`](crate::message::NotUnderstood) keeps.
 pub(super) struct Preamble {
     pub(super) device_id: u8,
     pub(super) sub_id2: U7,
@@ -87,7 +88,7 @@ fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
     seq!(Preamble {
         _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
         device_id: any,
-        _: literal(CI_SUB_ID_1.get()),
+        _: literal(SUB_ID_1.get()),
         sub_id2: u7,
         version: any,
         source: wire4.map(Muid::from_le_bytes),

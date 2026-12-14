@@ -101,7 +101,7 @@ pub(crate) fn inquire(
         RequestId::new(id).unwrap(),
         &header,
         body,
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
     )
     .unwrap();
     let mut out = Vec::new();
@@ -110,7 +110,7 @@ pub(crate) fn inquire(
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Chunked::new(kind, header, destination, chunk).into()
+                    property_exchange::Message::from_kind(kind, header, destination, chunk)
                 }),
                 link.now,
                 out,
@@ -202,7 +202,10 @@ impl Raw {
             &mut actions,
         );
         let mut resp = ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings());
-        resp.accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(256).unwrap());
+        resp.accept(
+            Muid::new(OURS).unwrap(),
+            ReceivableMaximumSysExMessageSize::new(256).unwrap(),
+        );
         let mut raw = Self {
             init,
             resp,
@@ -380,7 +383,7 @@ pub(crate) fn reply_to_update(
         id,
         &header::Data::Reply(header::Reply::new(status)),
         &[],
-        MaxSysexSize::new(256).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     )
     .unwrap();
     let mut out = Vec::new();
@@ -389,13 +392,12 @@ pub(crate) fn reply_to_update(
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Chunked::new(
+                    property_exchange::Message::from_kind(
                         MessageKind::SUBSCRIPTION_REPLY,
                         header,
                         destination,
                         chunk,
                     )
-                    .into()
                 }),
                 link.now,
                 out,

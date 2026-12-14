@@ -6,7 +6,7 @@ use tutti_ump::Instant;
 use crate::data;
 use crate::header::{self, CacheTime};
 use crate::request::ResourceTarget;
-use tutti_midi_ci::wait::has_passed;
+use tutti_midi_ci::timeout::has_passed;
 
 /// What a reply gave: its Property Data and the `totalCount` of its header.
 #[derive(Debug)]

@@ -2,7 +2,7 @@
 //! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
 //! Sends Property Exchange requests to one device and tracks the replies, like
-//! [`profile_initiator::Initiator`](tutti_midi_ci::profile_initiator::Initiator) does for profiles.
+//! [`profile_initiator::Initiator`](tutti_midi_ci::profile_configuration::initiator::Initiator) does for profiles.
 //! It does not send messages or read a clock: you pass in what arrives and the current time as an
 //! [`Instant`], and each method adds the [`Action`]s to carry out to `out`. You make one
 //! per peer whose Discovery Reply declared Property Exchange, with the Receivable
@@ -15,7 +15,11 @@
 //! # Examples
 //!
 //! ```
-//! use tutti_midi_ci::{Action, MaxSysexSize, Muid, SimultaneousRequests, property_exchange::Capabilities};
+//! use tutti_midi_ci::Action;
+//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+//! use tutti_midi_ci::Muid;
+//! use tutti_midi_ci::property_exchange::SimultaneousRequests;
+//! use tutti_midi_ci::property_exchange::Capabilities;
 //! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::exchange::{Event, Initiator, Settings};
@@ -23,7 +27,7 @@
 //!
 //! let settings = Settings {
 //!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-//!     peer_max_sysex: MaxSysexSize::new(512).unwrap(),
+//!     peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
 //!     reassembly: ReassemblyLimits {
 //!         streams: Simultaneous::new(8).unwrap(),
 //!         bytes: BufferLimit::new(1 << 16).unwrap(),
@@ -97,20 +101,28 @@
 //! out.
 
 use std::iter;
-use tutti_midi_ci::property_exchange::Party;
-use tutti_midi_ci::{Action, InquiryError};
-use tutti_midi_ci::{management, property_exchange};
+use tutti_midi_ci::Action;
+use tutti_midi_ci::management;
+use tutti_midi_ci::management::InquiryError;
+use tutti_midi_ci::property_exchange;
+use tutti_midi_ci::property_exchange::Role;
 use tutti_ump::Instant;
 
-use tutti_midi_ci::{
-    ChunkNo, Decoded, MaxSysexSize, Muid, RequestIds, SUB_ID2_PE_CAPABILITIES_INQUIRY,
-    SimultaneousRequests, TimeoutWait,
-    header::Header,
-    message as ci_message,
-    property_exchange::{
-        self as ci_property_exchange, Capabilities, Chunk, MessageKind, RequestId,
-    },
-};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci::property_exchange::CapabilitiesInquiry;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::ChunkNumber;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::property_exchange::RequestIds;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
+use tutti_midi_ci::timeout;
 
 use crate::chunk::{
     self, FlowControl, Key, Reassembler, ReassemblyError, ReassemblyLimits, SplitError,
@@ -121,7 +133,8 @@ use crate::header::{self, Change, MediaType, ResourceId, ResourceName, Subscribe
 use crate::status::{self, Signal, TIMEOUT};
 use tutti_midi_ci::handshake::Handshake;
 use tutti_midi_ci::link::Link;
-use tutti_midi_ci::wait::{earlier, has_passed};
+use tutti_midi_ci::timeout::earlier;
+use tutti_midi_ci::timeout::has_passed;
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
@@ -130,7 +143,7 @@ const MAX_RESENDS: u8 = 3;
 /// The extra time a Notify with the Timeout Wait status adds: the message names
 /// no period, and one more [`TIMEOUT`] keeps the transaction open as long as
 /// a request that was waiting for the first (3 seconds, 30 tenths).
-const NOTIFY_WAIT: TimeoutWait = TimeoutWait::new(30).unwrap();
+const NOTIFY_WAIT: timeout::Wait = timeout::Wait::new(30).unwrap();
 
 /// Settings for an [`Initiator`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -140,7 +153,7 @@ pub struct Settings {
     pub capabilities: Capabilities,
     /// The peer's Receivable Maximum SysEx Message Size, from its Discovery
     /// Reply: every chunk sent fits it (M2-101 §8.3).
-    pub peer_max_sysex: MaxSysexSize,
+    pub peer_max_sysex: ReceivableMaximumSysExMessageSize,
     /// What the replies and Subscription messages being received may buffer.
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be: a few bytes of zlib inflate to a great
@@ -338,7 +351,7 @@ pub enum TransactionError {
     /// The peer ended the request with a NAK that terminates it (§12.1), or this
     /// Initiator did after a chunk it could not get acknowledged.
     #[error("the transaction was terminated by the {0:?}")]
-    Terminated(Party),
+    Terminated(Role),
     /// The reply's Property Data grew past the limit the request set, and this
     /// Initiator told the Responder to stop (§10.2).
     #[error("the reply is over the body limit")]
@@ -665,7 +678,7 @@ impl Initiator {
             Call::Unsubscribe(subscribe_id) => {
                 let end = header::Subscription::End {
                     subscribe_id,
-                    ended_by: Some(Party::Initiator),
+                    ended_by: Some(Role::Initiator),
                     extra: Default::default(),
                 };
                 (
@@ -692,7 +705,7 @@ impl Initiator {
     /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        if self.phase.expire(now) {
+        if self.phase.time_out(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
                 InquiryError::TimedOut,
             )))]);
@@ -739,7 +752,7 @@ impl Initiator {
             } else {
                 let signal = Signal::Terminate {
                     request_id: id,
-                    by: Party::Initiator,
+                    by: Role::Initiator,
                 };
                 out.extend([self.signal_action(transaction, signal)]);
                 self.conclude(at, Err(TransactionError::TimedOut), out);
@@ -773,8 +786,10 @@ impl Initiator {
                 }
                 property_exchange::Message::Notify(notify) => self.on_notify(&notify.chunk, out),
                 property_exchange::Message::CapabilitiesInquiry(_) => {}
-                property_exchange::Message::Chunked(row) => {
-                    self.on_chunk(row.kind(), row.chunk().clone(), now, out);
+                row => {
+                    if let Some((kind, chunk)) = row.kind().zip(row.chunk()) {
+                        self.on_chunk(kind, chunk.clone(), now, out);
+                    }
                 }
             },
             ci_message::Message::Management(management::Message::Ack(management::Ack {
@@ -789,8 +804,8 @@ impl Initiator {
                 nak,
                 ..
             })) => {
-                if nak.original_sub_id2 == SUB_ID2_PE_CAPABILITIES_INQUIRY {
-                    if self.phase.refuse() {
+                if nak.original_sub_id2 == CapabilitiesInquiry::SUB_ID_2 {
+                    if self.phase.nak() {
                         out.extend([Action::Event(Event::Capabilities(Err(
                             InquiryError::Refused(nak.clone()),
                         )))]);
@@ -827,7 +842,7 @@ impl Initiator {
                 let key = self.stream(MessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
-                    self.conclude(at, Err(TransactionError::Terminated(Party::Responder)), out);
+                    self.conclude(at, Err(TransactionError::Terminated(Role::Responder)), out);
                 }
             }
             // As a NAK that says a timeout occurred.
@@ -972,7 +987,7 @@ impl Initiator {
         }
         let signal = Signal::Terminate {
             request_id: id,
-            by: Party::Initiator,
+            by: Role::Initiator,
         };
         if whole.is_none() {
             out.extend([self.signal_action(ci_property_exchange::Transaction::Get, signal)]);
@@ -1166,7 +1181,7 @@ impl Initiator {
     fn on_send_next(
         &mut self,
         at: usize,
-        acked: ChunkNo,
+        acked: ChunkNumber,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) {
@@ -1206,10 +1221,10 @@ impl Initiator {
         if *resends >= MAX_RESENDS {
             let signal = Signal::Terminate {
                 request_id: id,
-                by: Party::Initiator,
+                by: Role::Initiator,
             };
             out.extend([self.signal_action(ci_property_exchange::Transaction::Set, signal)]);
-            self.conclude(at, Err(TransactionError::Terminated(Party::Initiator)), out);
+            self.conclude(at, Err(TransactionError::Terminated(Role::Initiator)), out);
             return;
         }
         *resends += 1;
@@ -1258,7 +1273,7 @@ impl Initiator {
 
     fn send_chunk(&self, kind: MessageKind, chunk: Chunk) -> Action<Event> {
         Action::Send(ci_message::Message::PropertyExchange(
-            property_exchange::Chunked::new(kind, self.header(), self.link.peer, chunk).into(),
+            property_exchange::Message::from_kind(kind, self.header(), self.link.peer, chunk),
         ))
     }
 

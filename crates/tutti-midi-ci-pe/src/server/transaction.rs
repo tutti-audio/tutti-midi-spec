@@ -52,7 +52,7 @@ impl ResourceResponder {
                             self.streams.remove(at);
                             let terminate = Signal::Terminate {
                                 request_id: id,
-                                by: Party::Responder,
+                                by: Role::Responder,
                             };
                             out.extend([self.signal(peer, MessageKind::GET_INQUIRY, terminate)]);
                         }
@@ -183,7 +183,7 @@ impl ResourceResponder {
         self.reassembler.terminate(set_stream(peer, request_id));
         let terminate = Signal::Terminate {
             request_id,
-            by: Party::Responder,
+            by: Role::Responder,
         };
         out.extend([self.signal(peer, MessageKind::SET_INQUIRY, terminate)]);
         out.extend([ResponderAction::Event(ResponderEvent::StateRefused {
@@ -311,9 +311,12 @@ impl ResourceResponder {
     ) {
         for chunk in chunks {
             out.extend([ResponderAction::Send(
-                ci_message::Message::PropertyExchange(
-                    property_exchange::Chunked::new(kind, self.header(), peer, chunk).into(),
-                ),
+                ci_message::Message::PropertyExchange(property_exchange::Message::from_kind(
+                    kind,
+                    self.header(),
+                    peer,
+                    chunk,
+                )),
             )]);
         }
     }

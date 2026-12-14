@@ -23,10 +23,13 @@ use crate::request::{
 use crate::resource::resource_list::{self, ResourceEntry};
 use crate::resource::state::StateStamp;
 use crate::status;
+use tutti_midi_ci::Action;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::management::InquiryError;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::property_exchange::Capabilities;
 use tutti_midi_ci::property_exchange::RequestId;
-use tutti_midi_ci::{Action, InquiryError};
-use tutti_midi_ci::{Decoded, Muid, message as ci_message};
 
 mod calls;
 mod completion;

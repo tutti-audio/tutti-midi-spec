@@ -1,6 +1,12 @@
 use super::*;
 use crate::Action;
+use crate::device;
+use crate::header::Muid;
 use crate::management;
+use crate::message;
+use crate::message::Decoded;
+use crate::process_inquiry::ReportScope;
+use std::time::Duration;
 
 /// Spec: m2-101/9.5#1 (the Responder shall NAK a Channel not in use, Status 0x03)
 #[test]
@@ -30,7 +36,7 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
         let actions = collected(|out| device.on_message(&reply(from, OURS, None), now, out));
         assert_eq!(
             actions,
-            [Action::Event(action::Event::Found(
+            [Action::Event(device::Event::Discovered(
                 Muid::new(from).unwrap()
             ))]
         );
@@ -43,7 +49,7 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     assert_eq!(device.dropped(), Losses::lost(2));
     // A second Reply of a peer already held is still a collision (§5.9.2).
     let actions = collected(|out| device.on_message(&reply(0x100, OURS, None), now, out));
-    assert!(actions.contains(&Action::Event(action::Event::Lost(
+    assert!(actions.contains(&Action::Event(device::Event::Invalidated(
         Muid::new(0x100).unwrap()
     ))));
 }
@@ -92,8 +98,8 @@ fn our_own_reply_looped_back_is_an_echo_not_a_collision() {
     let (mut device, _, now) = device([OURS]);
     let replies = collected(|out| device.on_message(&discovery(PEER, 3), now, out));
     let [
-        message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply { .. },
+        message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery { .. },
         )),
     ] = sent(&replies)[..]
     else {

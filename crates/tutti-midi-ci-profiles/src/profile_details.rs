@@ -11,7 +11,10 @@ use crate::{
     mpe,
 };
 
-use tutti_midi_ci::{ChannelsDetail, InquiryTarget, ProfileId, SevenBitData};
+use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+use tutti_midi_ci::profile_configuration::details::NumberOfMidiChannels;
+use tutti_midi_ci::profile_configuration::id;
+use tutti_midi_ci::seven_bit::SevenBitData;
 use tutti_midi1::U14;
 use {
     super::{CustomSounds, DataError},
@@ -28,7 +31,7 @@ use {
 pub enum ProfileDetails {
     /// `Number of MIDI Channels` (M2-102 §2.5.1), the Registered Target of any
     /// Profile.
-    Channels(ChannelsDetail),
+    Channels(NumberOfMidiChannels),
     /// The Drawbar Organ Profile's optional features (M2-121 §4.2).
     Organ(drawbar_organ::Features),
     /// The Default Drum Note Map Profile's optional features and sounds
@@ -51,7 +54,7 @@ pub enum Error {
     #[error("Inquiry Target {target:?} of Profile {profile:?} has no typed data")]
     Untyped {
         /// The Profile Id of the reply.
-        profile: ProfileId,
+        profile: id::Id,
         /// The Inquiry Target of the reply.
         target: InquiryTarget,
     },
@@ -79,11 +82,11 @@ impl ProfileDetails {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci::SevenBitData;
+    /// use tutti_midi_ci::seven_bit::SevenBitData;
     /// use tutti_midi_ci_profiles::common::Levels;
     /// use tutti_midi_ci_profiles::drawbar_organ::{Features, Level};
     /// use tutti_midi_ci_profiles::profile_details::{Error, ProfileDetails};
-    /// use tutti_midi_ci::InquiryTarget;
+    /// use tutti_midi_ci::profile_configuration::details::InquiryTarget;
     /// use tutti_midi1::U14;
     ///
     /// // The data of an Optional Features reply with only the Soft Pedal bit set.
@@ -102,17 +105,20 @@ impl ProfileDetails {
     /// ```
     pub fn decode(
         data: &SevenBitData<U14>,
-        profile: ProfileId,
+        profile: id::Id,
         target: InquiryTarget,
     ) -> Result<Self, Error> {
         if target == InquiryTarget::NUMBER_OF_CHANNELS {
-            return data.as_channels().map(Self::Channels).ok_or_else(|| {
-                DataError::Length {
-                    expected: 4,
-                    got: data.as_bytes().len(),
-                }
-                .into()
-            });
+            return data
+                .as_number_of_midi_channels()
+                .map(Self::Channels)
+                .ok_or_else(|| {
+                    DataError::Length {
+                        expected: 4,
+                        got: data.as_bytes().len(),
+                    }
+                    .into()
+                });
         }
         let bytes = data.as_bytes();
         if drawbar_organ::Level::from_profile(profile).is_some()

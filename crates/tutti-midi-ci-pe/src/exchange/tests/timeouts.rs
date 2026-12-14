@@ -36,7 +36,7 @@ fn timeout_wait(request: RequestId, tenths: u8) -> Decoded {
         ci_property_exchange::Transaction::Get,
         Signal::TimeoutWait {
             request_id: request,
-            wait: TimeoutWait::new(tenths).unwrap(),
+            wait: timeout::Wait::new(tenths).unwrap(),
             chunk: None,
         },
     )
@@ -79,7 +79,7 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
         ci_property_exchange::Transaction::Set,
         Signal::TimeoutWait {
             request_id: request,
-            wait: TimeoutWait::new(0x7F).unwrap(),
+            wait: timeout::Wait::new(0x7F).unwrap(),
             chunk: None,
         },
     );
@@ -132,13 +132,13 @@ fn a_terminate_nak_ends_the_request() {
         ci_property_exchange::Transaction::Get,
         Signal::Terminate {
             request_id: request,
-            by: Party::Responder,
+            by: Role::Responder,
         },
     );
     let actions = collected(|out| i.on_message(&terminate, now, out));
     assert_eq!(
         one_finished(&actions),
-        (request, Err(TransactionError::Terminated(Party::Responder)))
+        (request, Err(TransactionError::Terminated(Role::Responder)))
     );
     assert!(sent(&actions).is_empty());
     assert_eq!(i.in_flight(), 0);

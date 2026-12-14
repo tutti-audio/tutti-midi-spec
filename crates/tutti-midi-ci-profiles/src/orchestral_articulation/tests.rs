@@ -9,7 +9,7 @@ use crate::{
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
-use tutti_midi_ci::profile_initiator as ci_profile_initiator;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::data_types::U4;
 use tutti_midi1::{MidiChannel, U14};
@@ -17,8 +17,11 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::Velocity;
 
 use super::super::*;
-use tutti_midi_ci::testing::{self, channel, header_on};
-use tutti_midi_ci::*;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::seven_bit::SevenBitData;
+use tutti_midi_ci::testing;
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::header_on;
 
 fn u4(raw: u8) -> U4 {
     U4::new(raw).unwrap()

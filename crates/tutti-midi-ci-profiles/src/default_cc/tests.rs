@@ -1,12 +1,13 @@
 use crate::common::Levels as _;
 use tutti_midi_ci::header::DeviceId;
-use tutti_midi_ci::profile_initiator as ci_profile_initiator;
+use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7};
 
 use super::super::*;
 use CcFunction as F;
-use tutti_midi_ci::testing::{channel, profile_table};
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::profile_table;
 
 fn cc(n: u8) -> SuggestedCc {
     SuggestedCc::from(ControllerNumber::new(n).unwrap())

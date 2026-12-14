@@ -12,7 +12,7 @@ Event pending the API round of its crate
 GetStateError pending the API round of its crate
 InvalidValueError pending the API round of its crate
 Moved pending the API round of its crate
-OfferError pending the API round of its crate
+SupportedProfilesError pending the API round of its crate
 PaginationError pending the API round of its crate
 Note pending the API round of its crate
 PartialError pending the API round of its crate

@@ -74,7 +74,7 @@ fn ack_next(request: RequestId, chunk: u16) -> Decoded {
         ci_property_exchange::Transaction::Set,
         Signal::SendNext {
             request_id: request,
-            chunk: ChunkNo::new(chunk).unwrap(),
+            chunk: ChunkNumber::new(chunk).unwrap(),
         },
     )
 }
@@ -84,7 +84,7 @@ fn resend_nak(request: RequestId, last_good: Option<u16>) -> Decoded {
         ci_property_exchange::Transaction::Set,
         Signal::Resend {
             request_id: request,
-            last_good: last_good.map(|raw| ChunkNo::new(raw).unwrap()),
+            last_good: last_good.map(|raw| ChunkNumber::new(raw).unwrap()),
         },
     )
 }
@@ -116,7 +116,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
         assert_eq!(next.len(), 1, "after the ACK of chunk {n}");
         assert_eq!(
             next[0].1.position(),
-            ChunkPosition::Number(ChunkNo::new(n + 1).unwrap())
+            NumberOfThisChunk::Number(ChunkNumber::new(n + 1).unwrap())
         );
         all.extend(next);
         assert!(collected(|out| i.on_message(&ack_next(request, n), now, out)).is_empty());
@@ -149,7 +149,7 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let second = chunks(&actions);
     assert_eq!(
         second[0].1.position(),
-        ChunkPosition::Number(ChunkNo::new(2).unwrap())
+        NumberOfThisChunk::Number(ChunkNumber::new(2).unwrap())
     );
     for _ in 0..3 {
         let actions = collected(|out| i.on_message(&resend_nak(request, Some(1)), now, out));
@@ -159,11 +159,11 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, NakStatus::Terminate(Party::Initiator));
+    assert_eq!(nak.status, nak::Status::Terminate(Role::Initiator));
     assert_eq!(nak.original_sub_id2.get(), 0x36);
     assert_eq!(
         one_finished(&actions).1,
-        Err(TransactionError::Terminated(Party::Initiator))
+        Err(TransactionError::Terminated(Role::Initiator))
     );
     assert_eq!(i.in_flight(), 0);
 }
@@ -209,7 +209,7 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, NakStatus::Terminate(Party::Initiator));
+    assert_eq!(nak.status, nak::Status::Terminate(Role::Initiator));
     assert_eq!(
         one_finished(&actions),
         (request, Err(TransactionError::TimedOut))
@@ -228,8 +228,8 @@ fn a_timeout_wait_holds_a_chunk_that_waits_for_its_ack() {
                 ci_property_exchange::Transaction::Set,
                 Signal::TimeoutWait {
                     request_id: request,
-                    wait: TimeoutWait::new(0x1E).unwrap(),
-                    chunk: Some(ChunkNo::FIRST),
+                    wait: timeout::Wait::new(0x1E).unwrap(),
+                    chunk: Some(ChunkNumber::FIRST),
                 },
             ),
             now,

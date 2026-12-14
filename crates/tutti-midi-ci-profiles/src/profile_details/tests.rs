@@ -1,20 +1,23 @@
 use crate::common::Spec as _;
 use crate::orchestral_articulation::DetailsError;
 use crate::profile_details::Error;
-use tutti_midi_ci::profile as ci_profile;
+use tutti_midi_ci::profile_configuration as ci_profile;
 use tutti_midi1::U7;
 use tutti_midi1::U14;
 
 use super::super::*;
-use tutti_midi_ci::*;
+use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+use tutti_midi_ci::profile_configuration::details::NumberOfMidiChannels;
+use tutti_midi_ci::profile_configuration::id as ci_id;
+use tutti_midi_ci::seven_bit::SevenBitData;
 
 /// The method form of [`ProfileDetails::decode`].
 trait Decode {
-    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error>;
+    fn decode(&self, profile: ci_id::Id, target: InquiryTarget) -> Result<ProfileDetails, Error>;
 }
 
 impl Decode for SevenBitData<U14> {
-    fn decode(&self, profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error> {
+    fn decode(&self, profile: ci_id::Id, target: InquiryTarget) -> Result<ProfileDetails, Error> {
         ProfileDetails::decode(self, profile, target)
     }
 }
@@ -24,8 +27,8 @@ fn data(bytes: &[u8]) -> SevenBitData<U14> {
 }
 
 /// M2-121 Table 4 / M2-125 Table 4 / M2-123 Table 4 / M2-120 Table 4, typed out.
-fn id(bank: u8, number: u8, version: u8, level: u8) -> ProfileId {
-    ProfileId::Standard(StandardProfile::new(
+fn id(bank: u8, number: u8, version: u8, level: u8) -> ci_id::Id {
+    ci_id::Id::Standard(ci_id::StandardDefined::new(
         U7::new(bank).unwrap(),
         U7::new(number).unwrap(),
         U7::new(version).unwrap(),
@@ -33,7 +36,7 @@ fn id(bank: u8, number: u8, version: u8, level: u8) -> ProfileId {
     ))
 }
 
-const ORGAN: ProfileId = ProfileId::Standard(StandardProfile::new(
+const ORGAN: ci_id::Id = ci_id::Id::Standard(ci_id::StandardDefined::new(
     U7::new(0x20).unwrap(),
     U7::new(0x01).unwrap(),
     U7::new(0x01).unwrap(),
@@ -47,9 +50,9 @@ const FEATURES: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
 fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     // M2-102 §2.5.1 Table 8: in use then maximum, each 14 bits LSB first.
     let reply = data(&[0x01, 0x00, 0x04, 0x00]);
-    let want = Ok(ProfileDetails::Channels(ChannelsDetail {
-        in_use: ci_profile::Channels::new(1).unwrap(),
-        max: ci_profile::Channels::new(4).unwrap(),
+    let want = Ok(ProfileDetails::Channels(NumberOfMidiChannels {
+        in_use: ci_profile::NumberOfChannels::new(1).unwrap(),
+        maximum: ci_profile::NumberOfChannels::new(4).unwrap(),
     }));
     assert_eq!(
         reply.decode(
@@ -143,7 +146,7 @@ fn articulation_length(expected: usize, got: usize) -> Error {
 
 const CUSTOM: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
 
-fn untyped(profile: ProfileId, target: InquiryTarget) -> Result<ProfileDetails, Error> {
+fn untyped(profile: ci_id::Id, target: InquiryTarget) -> Result<ProfileDetails, Error> {
     Err(Error::Untyped { profile, target })
 }
 

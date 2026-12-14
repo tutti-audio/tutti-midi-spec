@@ -1,4 +1,14 @@
 use super::*;
+use crate::header::Destination;
+use crate::header::Header;
+use crate::header::Muid;
+use crate::message;
+use crate::message::Decoded;
+use crate::message::NotUnderstood;
+use crate::nak;
+use crate::property_exchange::ChunkNumber;
+use crate::property_exchange::NumberOfThisChunk;
+use crate::property_exchange::{Chunk, RequestId};
 use crate::{management, property_exchange};
 
 fn bytes_of(sub_id2: u8, source: u32, destination: [u8; 4]) -> Vec<u8> {
@@ -32,7 +42,7 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(nak.original_sub_id2, U7::new(0x3E).unwrap());
-    assert_eq!(nak.status, NakStatus::MessageNotSupported);
+    assert_eq!(nak.status, nak::Status::MessageNotSupported);
 }
 
 // M2-101 §8.13: a Notify is still honoured on receipt, so it is neither refused as
@@ -46,8 +56,8 @@ fn a_notify_to_us_is_not_nakked() {
             destination: Muid::new(OURS).unwrap(),
             chunk: Chunk::new(
                 RequestId::new(3).unwrap(),
-                Some(ChunkNo::FIRST),
-                ChunkPosition::Number(ChunkNo::FIRST),
+                Some(ChunkNumber::FIRST),
+                NumberOfThisChunk::Number(ChunkNumber::FIRST),
                 br#"{"status":144}"#.to_vec(),
                 vec![],
             )
@@ -72,7 +82,7 @@ fn a_malformed_message_to_us_is_nakked_with_0x41() {
     else {
         panic!("a NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, NakStatus::Malformed);
+    assert_eq!(nak.status, nak::Status::Malformed);
 }
 
 #[test]
@@ -105,13 +115,13 @@ fn an_ack_or_a_nak_is_never_nakked() {
             "{sub:#x}"
         );
     }
-    let unread = Decoded::Unread(Unread {
+    let unread = Decoded::NotUnderstood(NotUnderstood {
         device_id: 0x7F,
         sub_id2: U7::new(0x7D).unwrap(),
-        version: 2,
+        message_format_version: 2,
         source: Some(Muid::new(PEER).unwrap()),
         destination: Some(Destination::Muid(Muid::new(OURS).unwrap())),
-        reason: UnreadReason::Malformed,
+        reason: message::Reason::Malformed,
     });
     assert!(collected(|out| device.on_message(&unread, now, out)).is_empty());
 }

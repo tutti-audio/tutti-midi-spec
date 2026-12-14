@@ -1,9 +1,12 @@
-//! MIDI-CI Discovery and its reply: the body, the sub-IDs of every message the
-//! codec models, and the two range-checked fields (M2-101 §5.5 and §5.6).
+//! The fields of Discovery and the Reply to Discovery (M2-101 §5.5 and §5.6): the CI
+//! categories, the Receivable Maximum SysEx Message Size, the Version 2 fields and the
+//! Timeout for Discovery (§5.5.5).
 //!
-//! Discovery is the opening handshake: an initiator broadcasts its identity and
-//! the CI categories it supports, and each responder replies in kind. The reply
-//! shares the Discovery *body* format, so [`DeviceBody`] serves both.
+//! Discovery is the opening transaction: an Initiator broadcasts its identity and the CI
+//! categories it supports, and each Responder replies in kind. The messages are
+//! [`crate::management::Discovery`] and [`crate::management::ReplyToDiscovery`].
+
+use std::time::Duration;
 
 use bitflags::bitflags;
 use tutti_midi1::U7;
@@ -12,23 +15,11 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::function_block;
 use tutti_units::Unit;
 
-use super::read::NO_FUNCTION_BLOCK_WIRE;
+use crate::read::NO_FUNCTION_BLOCK_WIRE;
 
-/// The sub-ID#2 byte of a Discovery message, `0x70` (M2-101 §5.5). It identifies the
-/// message type inside a MIDI-CI payload.
-pub const SUB_ID2_DISCOVERY: U7 = U7::new(0x70).unwrap();
-/// The sub-ID#2 byte of a Reply to Discovery message, `0x71` (M2-101 §5.6).
-pub const SUB_ID2_DISCOVERY_REPLY: U7 = U7::new(0x71).unwrap();
-/// The sub-ID#2 byte of an Invalidate MUID message, `0x7E` (M2-101 §5.9).
-pub const SUB_ID2_INVALIDATE_MUID: U7 = U7::new(0x7E).unwrap();
-/// The sub-ID#2 byte of an Inquiry: Endpoint message, `0x72` (M2-101 §5.7).
-pub const SUB_ID2_ENDPOINT_INQUIRY: U7 = U7::new(0x72).unwrap();
-/// The sub-ID#2 byte of a Reply to Endpoint message, `0x73` (M2-101 §5.8).
-pub const SUB_ID2_ENDPOINT_REPLY: U7 = U7::new(0x73).unwrap();
-/// The sub-ID#2 byte of an ACK message, `0x7D` (M2-101 §5.10).
-pub const SUB_ID2_ACK: U7 = U7::new(0x7D).unwrap();
-/// The sub-ID#2 byte of a NAK message, `0x7F` (M2-101 §5.11).
-pub const SUB_ID2_NAK: U7 = U7::new(0x7F).unwrap();
+/// How long a Discovery round waits for replies before it times out: 3 seconds (M2-101
+/// §5.5.5, "Timeout for Discovery").
+pub const TIMEOUT: Duration = Duration::from_secs(3);
 
 bitflags! {
     /// The CI capability categories a device advertises in Discovery
@@ -61,9 +52,9 @@ bitflags! {
     what = "a receivable SysEx size (128 to 2^28 - 1)",
     valid = |raw| raw >= 128 && raw <= U28::MAX.get()
 ))]
-pub struct MaxSysexSize(u32);
+pub struct ReceivableMaximumSysExMessageSize(u32);
 
-impl MaxSysexSize {
+impl ReceivableMaximumSysExMessageSize {
     /// The smallest size, 128 bytes (§5.5.3).
     pub const MIN: u32 = 128;
     /// The smallest size of a device that initiates Profile Configuration or
@@ -81,63 +72,19 @@ impl MaxSysexSize {
     }
 }
 
-/// The fields a Discovery (M2-101 Table 6) and a Reply to Discovery (Table 8)
-/// share, in wire order: the sending device's SysEx identity, the CI categories
-/// it supports and its receive buffer size.
-///
-/// What follows them is Message Format Version 2's and differs by direction:
-/// [`DiscoveryData`] appends the Initiator's Output Path ID, [`ReplyData`] the
-/// Output Path Instance ID it echoes and the Function Block.
+/// The fields of a Discovery message (M2-101 Table 6): the sending device's identity, the CI
+/// categories it supports, its Receivable Maximum SysEx Message Size and, in Message Format
+/// Version 2, the Initiator's Output Path ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DeviceBody {
+pub struct DiscoveryData {
     /// The device's SysEx identity: the 3-byte manufacturer id, the family and
     /// model (each a little-endian pair of 7-bit bytes) and the 4-byte software
     /// revision, the same ones a Device Inquiry reply carries (M2-101 §5.5.1).
     pub identity: IdentityReply,
-    /// The CI categories this device supports.
+    /// The CI categories this device supports (§5.5.2).
     pub categories: Categories,
     /// Maximum SysEx message size the device can receive (§5.5.3).
-    pub max_sysex_size: MaxSysexSize,
-}
-
-impl DeviceBody {
-    /// Creates the body of a device with `identity`, supporting `categories`, that can
-    /// receive SysEx messages of up to `max_sysex_size` bytes.
-    #[must_use]
-    pub fn new(
-        identity: IdentityReply,
-        categories: Categories,
-        max_sysex_size: MaxSysexSize,
-    ) -> Self {
-        Self {
-            identity,
-            categories,
-            max_sysex_size,
-        }
-    }
-
-    pub(crate) fn encode(&self, out: &mut impl Extend<u8>) {
-        let id = &self.identity;
-        out.extend(
-            id.manufacturer
-                .to_bytes()
-                .iter()
-                .chain(&id.family_code)
-                .chain(&id.family_member_code)
-                .chain(&id.software_revision_level.get())
-                .map(|b| b.get()),
-        );
-        out.extend(self.categories.bits().to_le_bytes());
-        out.extend(self.max_sysex_size.to_le_bytes());
-    }
-}
-
-/// The body of a Discovery message (M2-101 Table 6): the [`DeviceBody`] and, in
-/// Message Format Version 2, the initiator's Output Path ID.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DiscoveryData {
-    /// The device's identity, categories and receive buffer size.
-    pub body: DeviceBody,
+    pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
     /// **Initiator's Output Path ID** (Message Format Version 2): §5.5.4 has an initiator with
     /// several MIDI Out connections use a unique Output Path ID for each.
     ///
@@ -147,18 +94,31 @@ pub struct DiscoveryData {
 }
 
 impl DiscoveryData {
-    /// Creates a Message Format Version 2 body for an initiator with a single output,
+    /// Creates the fields of a Message Format Version 2 Discovery of a device with `identity`,
+    /// supporting `categories`, that can receive SysEx messages of up to
+    /// `receivable_maximum_sysex_message_size` bytes, for an initiator with a single output,
     /// which uses Output Path ID 0 (§5.5.4).
     #[must_use]
-    pub fn new(body: DeviceBody) -> Self {
+    pub fn new(
+        identity: IdentityReply,
+        categories: Categories,
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
+    ) -> Self {
         Self {
-            body,
+            identity,
+            categories,
+            receivable_maximum_sysex_message_size,
             output_path_id: Some(U7::MIN),
         }
     }
 
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
-        self.body.encode(out);
+        encode_device(
+            &self.identity,
+            self.categories,
+            self.receivable_maximum_sysex_message_size,
+            out,
+        );
         if let Some(path) = self.output_path_id {
             out.extend([path.get()]);
         }
@@ -177,12 +137,17 @@ impl DiscoveryData {
     }
 }
 
-/// The body of a Reply to Discovery message (M2-101 Table 8): the
-/// [`DeviceBody`] and, in Message Format Version 2, [`ReplyVersion2`].
+/// The fields of a Reply to Discovery message (M2-101 Table 8): the replying device's
+/// identity, categories and Receivable Maximum SysEx Message Size and, in Message Format
+/// Version 2, [`ReplyVersion2`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReplyData {
-    /// The device's identity, categories and receive buffer size.
-    pub body: DeviceBody,
+    /// The device's SysEx identity (§5.5.1).
+    pub identity: IdentityReply,
+    /// The CI categories this device supports (§5.5.2).
+    pub categories: Categories,
+    /// Maximum SysEx message size the device can receive (§5.5.3).
+    pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
     /// The Version 2 fields, or `None` for a Message Format Version 1 body,
     /// which ends before them.
     pub version_2: Option<ReplyVersion2>,
@@ -202,12 +167,20 @@ pub struct ReplyVersion2 {
 }
 
 impl ReplyData {
-    /// A Version 2 Reply to the Discovery of an initiator with a single output
-    /// (Output Path ID 0, §5.5.4), representing no Function Block.
+    /// A Version 2 Reply of a device with `identity`, supporting `categories`, that can
+    /// receive SysEx messages of up to `receivable_maximum_sysex_message_size` bytes, to the
+    /// Discovery of an initiator with a single output (Output Path ID 0, §5.5.4),
+    /// representing no Function Block.
     #[must_use]
-    pub fn new(body: DeviceBody) -> Self {
+    pub fn new(
+        identity: IdentityReply,
+        categories: Categories,
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
+    ) -> Self {
         Self {
-            body,
+            identity,
+            categories,
+            receivable_maximum_sysex_message_size,
             version_2: Some(ReplyVersion2 {
                 output_path_id: U7::MIN,
                 function_block: None,
@@ -215,13 +188,15 @@ impl ReplyData {
         }
     }
 
-    /// The Reply of the device `body` to `discovery`: §5.6.1 returns its Output Path
-    /// ID, which a Version 1 Discovery lacks and an initiator with a single
-    /// output sets to 0 (§5.5.4). It represents no Function Block.
+    /// The Reply to `discovery` of the device whose fields are `own` (`own`'s Version 2 field
+    /// is ignored): §5.6.1 returns its Output Path ID, which a Version 1 Discovery lacks and an
+    /// initiator with a single output sets to 0 (§5.5.4). It represents no Function Block.
     #[must_use]
-    pub fn reply_to(discovery: &DiscoveryData, body: DeviceBody) -> Self {
+    pub fn reply_to(discovery: &DiscoveryData, own: &DiscoveryData) -> Self {
         Self {
-            body,
+            identity: own.identity,
+            categories: own.categories,
+            receivable_maximum_sysex_message_size: own.receivable_maximum_sysex_message_size,
             version_2: Some(ReplyVersion2 {
                 output_path_id: discovery.output_path_id.unwrap_or(U7::MIN),
                 function_block: None,
@@ -237,7 +212,12 @@ impl ReplyData {
     }
 
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
-        self.body.encode(out);
+        encode_device(
+            &self.identity,
+            self.categories,
+            self.receivable_maximum_sysex_message_size,
+            out,
+        );
         if let Some(v2) = self.version_2 {
             out.extend([
                 v2.output_path_id.get(),
@@ -256,6 +236,27 @@ impl ReplyData {
     pub(crate) fn decode_body(b: &[u8]) -> Option<Self> {
         super::read::reply_body(b)
     }
+}
+
+/// Appends the fields a Discovery and its Reply share, in wire order: the identity, the
+/// Category Supported bitmap and the Receivable Maximum SysEx Message Size.
+fn encode_device(
+    id: &IdentityReply,
+    categories: Categories,
+    receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
+    out: &mut impl Extend<u8>,
+) {
+    out.extend(
+        id.manufacturer
+            .to_bytes()
+            .iter()
+            .chain(&id.family_code)
+            .chain(&id.family_member_code)
+            .chain(&id.software_revision_level.get())
+            .map(|b| b.get()),
+    );
+    out.extend(categories.bits().to_le_bytes());
+    out.extend(receivable_maximum_sysex_message_size.to_le_bytes());
 }
 
 #[cfg(test)]

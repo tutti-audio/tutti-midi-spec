@@ -7,18 +7,26 @@
 //! here sends.
 
 use std::time::Duration;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
 
 use crate::header;
 
-use tutti_midi_ci::{
-    AckStatus, ChunkNo, ChunkPosition, Muid, NakStatus, StatusDetails, StatusMessage, TimeoutWait,
-    header::Header,
-    management, message as ci_message,
-    property_exchange::{self as ci_property_exchange, Chunk, RequestId},
-};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::ack;
+use tutti_midi_ci::header::Header;
+use tutti_midi_ci::management;
+use tutti_midi_ci::management::StatusDetails;
+use tutti_midi_ci::management::StatusMessage;
+use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::nak;
+use tutti_midi_ci::property_exchange as ci_property_exchange;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::ChunkNumber;
+use tutti_midi_ci::property_exchange::NumberOfThisChunk;
+use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::timeout;
 
 /// The `status` of a Reply (§7.4.1, Table 15), and the three codes a Notify
 /// message uses (§12).
@@ -132,8 +140,8 @@ pub fn notify(request_id: RequestId, status: Code) -> Chunk {
     let header = format!("{{\"status\":{}}}", status.get()).into_bytes();
     Chunk::new(
         request_id,
-        Some(ChunkNo::FIRST),
-        ChunkPosition::Number(ChunkNo::FIRST),
+        Some(ChunkNumber::FIRST),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
         header,
         Vec::new(),
     )
@@ -168,10 +176,10 @@ pub enum Signal {
         /// The transaction.
         request_id: RequestId,
         /// The extra time.
-        wait: TimeoutWait,
+        wait: timeout::Wait,
         /// The chunk number field, or `None` for the 0 of a transaction that has
         /// no chunk yet.
-        chunk: Option<ChunkNo>,
+        chunk: Option<ChunkNumber>,
     },
     /// ACK `0x11`, Flow Control: chunk `chunk` is received and processed, send the
     /// next (M2-103 §15.1).
@@ -179,7 +187,7 @@ pub enum Signal {
         /// The transaction.
         request_id: RequestId,
         /// The chunk acknowledged.
-        chunk: ChunkNo,
+        chunk: ChunkNumber,
     },
     /// NAK `0x12`, Flow Control: send the most recent chunk again; `last_good`
     /// is the last chunk received intact, `None` for none (M2-103 §15.4).
@@ -187,7 +195,7 @@ pub enum Signal {
         /// The transaction.
         request_id: RequestId,
         /// The last successful chunk.
-        last_good: Option<ChunkNo>,
+        last_good: Option<ChunkNumber>,
     },
     /// NAK `0x20`: the transaction is ended and both devices consider it
     /// concluded (M2-103 §12.1).
@@ -195,7 +203,7 @@ pub enum Signal {
         /// The transaction.
         request_id: RequestId,
         /// The device that ends it.
-        by: Party,
+        by: Role,
     },
     /// NAK `0x21`: the chunks are out of sequence and cannot be recovered.
     OutOfSequence {
@@ -240,15 +248,15 @@ impl Signal {
     ) -> ci_message::Message {
         let sub_id2 = U7::masked(transaction.get());
         let detail =
-            |chunk: Option<ChunkNo>| StatusDetails::property_exchange(self.request_id(), chunk);
-        let ack = |status: AckStatus, chunk| {
+            |chunk: Option<ChunkNumber>| StatusDetails::property_exchange(self.request_id(), chunk);
+        let ack = |status: ack::Status, chunk| {
             ci_message::Message::Management(management::Message::Ack(management::Ack {
                 header,
                 destination,
                 ack: StatusMessage::new(sub_id2, status).details(detail(chunk)),
             }))
         };
-        let nak = |status: NakStatus, chunk| {
+        let nak = |status: nak::Status, chunk| {
             ci_message::Message::Management(management::Message::Nak(management::Nak {
                 header,
                 destination,
@@ -256,13 +264,13 @@ impl Signal {
             }))
         };
         match self {
-            Self::TimeoutWait { wait, chunk, .. } => ack(AckStatus::TimeoutWait(wait), chunk),
-            Self::SendNext { chunk, .. } => ack(AckStatus::FlowControlNextChunks, Some(chunk)),
-            Self::Resend { last_good, .. } => nak(NakStatus::ResendLastChunk, last_good),
-            Self::Terminate { by, .. } => nak(NakStatus::Terminate(by), None),
-            Self::OutOfSequence { .. } => nak(NakStatus::ChunksOutOfSequence, None),
-            Self::Malformed { .. } => nak(NakStatus::Malformed, None),
-            Self::TimedOut { .. } => nak(NakStatus::Timeout, None),
+            Self::TimeoutWait { wait, chunk, .. } => ack(ack::Status::TimeoutWait(wait), chunk),
+            Self::SendNext { chunk, .. } => ack(ack::Status::FlowControlNextChunks, Some(chunk)),
+            Self::Resend { last_good, .. } => nak(nak::Status::ResendLastChunk, last_good),
+            Self::Terminate { by, .. } => nak(nak::Status::Terminate(by), None),
+            Self::OutOfSequence { .. } => nak(nak::Status::ChunksOutOfSequence, None),
+            Self::Malformed { .. } => nak(nak::Status::Malformed, None),
+            Self::TimedOut { .. } => nak(nak::Status::Timeout, None),
         }
     }
 
@@ -270,17 +278,17 @@ impl Signal {
     /// ACK that is not one of Property Exchange's.
     #[must_use]
     pub fn from_ack(
-        ack: &StatusMessage<AckStatus>,
+        ack: &StatusMessage<ack::Status>,
     ) -> Option<(ci_property_exchange::Transaction, Self)> {
         let transaction = ci_property_exchange::Transaction::new(ack.original_sub_id2.get())?;
         let (request_id, chunk) = ack.details.as_property_exchange()?;
         let signal = match ack.status {
-            AckStatus::TimeoutWait(wait) => Self::TimeoutWait {
+            ack::Status::TimeoutWait(wait) => Self::TimeoutWait {
                 request_id,
                 wait,
                 chunk,
             },
-            AckStatus::FlowControlNextChunks => Self::SendNext {
+            ack::Status::FlowControlNextChunks => Self::SendNext {
                 request_id,
                 chunk: chunk?,
             },
@@ -293,19 +301,19 @@ impl Signal {
     /// NAK that is not one of Property Exchange's.
     #[must_use]
     pub fn from_nak(
-        nak: &StatusMessage<NakStatus>,
+        nak: &StatusMessage<nak::Status>,
     ) -> Option<(ci_property_exchange::Transaction, Self)> {
         let transaction = ci_property_exchange::Transaction::new(nak.original_sub_id2.get())?;
         let (request_id, chunk) = nak.details.as_property_exchange()?;
         let signal = match nak.status {
-            NakStatus::ResendLastChunk => Self::Resend {
+            nak::Status::ResendLastChunk => Self::Resend {
                 request_id,
                 last_good: chunk,
             },
-            NakStatus::Terminate(by) => Self::Terminate { request_id, by },
-            NakStatus::ChunksOutOfSequence => Self::OutOfSequence { request_id },
-            NakStatus::Malformed => Self::Malformed { request_id },
-            NakStatus::Timeout => Self::TimedOut { request_id },
+            nak::Status::Terminate(by) => Self::Terminate { request_id, by },
+            nak::Status::ChunksOutOfSequence => Self::OutOfSequence { request_id },
+            nak::Status::Malformed => Self::Malformed { request_id },
+            nak::Status::Timeout => Self::TimedOut { request_id },
             _ => return None,
         };
         Some((transaction, signal))

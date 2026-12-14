@@ -1,31 +1,29 @@
 //! The MIDI-CI message and its codec (M2-101 §5).
 
-use crate::payload::Payload;
-use crate::read;
-use crate::{
-    AckStatus, Decoded, Destination, DiscoveryData, EndpointInfo, EndpointStatus, NakStatus,
-    ReplyData, SUB_ID2_ACK, SUB_ID2_DISCOVERY, SUB_ID2_DISCOVERY_REPLY, SUB_ID2_ENDPOINT_INQUIRY,
-    SUB_ID2_ENDPOINT_REPLY, SUB_ID2_INVALIDATE_MUID, SUB_ID2_MESSAGE_REPORT_END,
-    SUB_ID2_MESSAGE_REPORT_INQUIRY, SUB_ID2_MESSAGE_REPORT_REPLY, SUB_ID2_NAK,
-    SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, SUB_ID2_PROCESS_CAPABILITIES_REPLY,
-    SUB_ID2_PROFILE_ADDED, SUB_ID2_PROFILE_DETAILS_INQUIRY, SUB_ID2_PROFILE_DETAILS_REPLY,
-    SUB_ID2_PROFILE_DISABLED, SUB_ID2_PROFILE_ENABLED, SUB_ID2_PROFILE_INQUIRY,
-    SUB_ID2_PROFILE_REMOVED, SUB_ID2_PROFILE_REPLY, SUB_ID2_PROFILE_SPECIFIC_DATA,
-    SUB_ID2_SET_PROFILE_OFF, SUB_ID2_SET_PROFILE_ON, StatusMessage, Unread, UnreadReason,
-    header::{DeviceId, Header},
-    profile::SpecificData,
-};
-use crate::{management, process_inquiry, profile, profile_configuration, property_exchange};
+use crate::discovery::{DiscoveryData, ReplyData};
+use crate::header::{Destination, DeviceId, Header};
+use crate::management::{self, StatusMessage, endpoint};
+use crate::profile_configuration::{self, SpecificData};
+use crate::{ack, nak, process_inquiry, property_exchange, read};
+use tutti_midi1::U7;
+use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_ump::sysex7;
 
-use tutti_midi1::U7;
-use tutti_ump::function_block::MidiCiVersion;
+mod decoded;
+mod payload;
+mod preamble;
+
+pub(crate) use decoded::nak_message;
+pub use decoded::{Decoded, NotUnderstood, Reason};
+pub use payload::Payload;
+pub use preamble::{MESSAGE_FORMAT_VERSION, SUB_ID_1, is_property_exchange, is_set_profile_on};
+pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time};
 
 /// A decoded MIDI-CI message: one of the four categories of M2-101 Table 4, each
 /// holding a struct for every row of its table. Non-exhaustive: a message kind this
-/// codec does not model decodes to an [`Unread`] with
-/// [`UnreadReason::UnsupportedMessage`], and one may be added.
+/// codec does not model decodes to an [`NotUnderstood`] with
+/// [`Reason::UnsupportedMessage`], and one may be added.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Message {
@@ -46,18 +44,18 @@ impl Message {
     #[must_use]
     pub fn header(&self) -> Header {
         match self {
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(message)) => {
-                message.header()
-            }
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(message)) => {
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                message,
+            )) => message.header(),
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(message)) => {
                 message.header()
             }
             Message::Management(management::Message::Discovery(management::Discovery {
                 header,
                 ..
             }))
-            | Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply { header, .. },
+            | Message::Management(management::Message::ReplyToDiscovery(
+                management::ReplyToDiscovery { header, .. },
             ))
             | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { header, .. },
@@ -80,13 +78,13 @@ impl Message {
             | Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { header, .. },
             ))
-            | Message::Management(management::Message::EndpointReply(
-                management::EndpointReply { header, .. },
+            | Message::Management(management::Message::ReplyToEndpointInformation(
+                management::ReplyToEndpointInformation { header, .. },
             ))
             | Message::Management(management::Message::Ack(management::Ack { header, .. }))
             | Message::Management(management::Message::Nak(management::Nak { header, .. }))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-                process_inquiry::MessageReportEnd { header, .. },
+            | Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                process_inquiry::EndOfMidiMessageReport { header, .. },
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry { header, .. },
@@ -143,14 +141,14 @@ impl Message {
             Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
                 specific,
             )) => specific.destination(),
-            Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply { destination, .. },
+            Message::Management(management::Message::ReplyToDiscovery(
+                management::ReplyToDiscovery { destination, .. },
             ))
             | Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { destination, .. },
             ))
-            | Message::Management(management::Message::EndpointReply(
-                management::EndpointReply { destination, .. },
+            | Message::Management(management::Message::ReplyToEndpointInformation(
+                management::ReplyToEndpointInformation { destination, .. },
             ))
             | Message::Management(management::Message::Ack(management::Ack {
                 destination, ..
@@ -164,14 +162,14 @@ impl Message {
             | Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { destination, .. },
             ))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry { destination, .. },
+            | Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                process_inquiry::MidiMessageReportInquiry { destination, .. },
             ))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply { destination, .. },
+            | Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(
+                process_inquiry::MidiMessageReportReply { destination, .. },
             ))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-                process_inquiry::MessageReportEnd { destination, .. },
+            | Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                process_inquiry::EndOfMidiMessageReport { destination, .. },
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry { destination, .. },
@@ -201,69 +199,73 @@ impl Message {
         match self {
             Message::Management(management::Message::Discovery(management::Discovery {
                 ..
-            })) => SUB_ID2_DISCOVERY,
-            Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply { .. },
-            )) => SUB_ID2_DISCOVERY_REPLY,
+            })) => management::Discovery::SUB_ID_2,
+            Message::Management(management::Message::ReplyToDiscovery(
+                management::ReplyToDiscovery { .. },
+            )) => management::ReplyToDiscovery::SUB_ID_2,
             Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { .. },
-            )) => SUB_ID2_INVALIDATE_MUID,
+            )) => management::InvalidateMuid::SUB_ID_2,
             Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { .. },
-            )) => SUB_ID2_ENDPOINT_INQUIRY,
-            Message::Management(management::Message::EndpointReply(
-                management::EndpointReply { .. },
-            )) => SUB_ID2_ENDPOINT_REPLY,
-            Message::Management(management::Message::Ack(management::Ack { .. })) => SUB_ID2_ACK,
-            Message::Management(management::Message::Nak(management::Nak { .. })) => SUB_ID2_NAK,
+            )) => management::EndpointInquiry::SUB_ID_2,
+            Message::Management(management::Message::ReplyToEndpointInformation(
+                management::ReplyToEndpointInformation { .. },
+            )) => management::ReplyToEndpointInformation::SUB_ID_2,
+            Message::Management(management::Message::Ack(management::Ack { .. })) => {
+                management::Ack::SUB_ID_2
+            }
+            Message::Management(management::Message::Nak(management::Nak { .. })) => {
+                management::Nak::SUB_ID_2
+            }
             Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { .. },
-            )) => SUB_ID2_PROCESS_CAPABILITIES_INQUIRY,
+            )) => process_inquiry::CapabilitiesInquiry::SUB_ID_2,
             Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { .. },
-            )) => SUB_ID2_PROCESS_CAPABILITIES_REPLY,
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry { .. },
-            )) => SUB_ID2_MESSAGE_REPORT_INQUIRY,
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply { .. },
-            )) => SUB_ID2_MESSAGE_REPORT_REPLY,
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-                process_inquiry::MessageReportEnd { .. },
-            )) => SUB_ID2_MESSAGE_REPORT_END,
+            )) => process_inquiry::CapabilitiesReply::SUB_ID_2,
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                process_inquiry::MidiMessageReportInquiry { .. },
+            )) => process_inquiry::MidiMessageReportInquiry::SUB_ID_2,
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(
+                process_inquiry::MidiMessageReportReply { .. },
+            )) => process_inquiry::MidiMessageReportReply::SUB_ID_2,
+            Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                process_inquiry::EndOfMidiMessageReport { .. },
+            )) => process_inquiry::EndOfMidiMessageReport::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry { .. },
-            )) => SUB_ID2_PROFILE_INQUIRY,
+            )) => profile_configuration::Inquiry::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::Reply(
                 profile_configuration::Reply { .. },
-            )) => SUB_ID2_PROFILE_REPLY,
+            )) => profile_configuration::Reply::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn { .. },
-            )) => SUB_ID2_SET_PROFILE_ON,
+            )) => profile_configuration::SetProfileOn::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff { .. },
-            )) => SUB_ID2_SET_PROFILE_OFF,
+            )) => profile_configuration::SetProfileOff::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
                 profile_configuration::EnabledReport { .. },
-            )) => SUB_ID2_PROFILE_ENABLED,
+            )) => profile_configuration::EnabledReport::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
                 profile_configuration::DisabledReport { .. },
-            )) => SUB_ID2_PROFILE_DISABLED,
+            )) => profile_configuration::DisabledReport::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
                 profile_configuration::AddedReport { .. },
-            )) => SUB_ID2_PROFILE_ADDED,
+            )) => profile_configuration::AddedReport::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
                 profile_configuration::RemovedReport { .. },
-            )) => SUB_ID2_PROFILE_REMOVED,
+            )) => profile_configuration::RemovedReport::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
                 profile_configuration::DetailsInquiry { .. },
-            )) => SUB_ID2_PROFILE_DETAILS_INQUIRY,
+            )) => profile_configuration::DetailsInquiry::SUB_ID_2,
             Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                 profile_configuration::DetailsReply { .. },
-            )) => SUB_ID2_PROFILE_DETAILS_REPLY,
+            )) => profile_configuration::DetailsReply::SUB_ID_2,
             Message::PropertyExchange(message) => message.sub_id2(),
             Message::ProfileConfiguration(profile_configuration::Message::SpecificData(_)) => {
-                SUB_ID2_PROFILE_SPECIFIC_DATA
+                profile_configuration::SpecificData::SUB_ID_2
             }
         }
     }
@@ -281,13 +283,16 @@ impl Message {
     /// use tutti_midi_ci::header::Header;
     /// use tutti_midi_ci::management::{Message as Management, Nak};
     /// use tutti_midi_ci::message::Message;
-    /// use tutti_midi_ci::{Decoded, MessageText, Muid, NakStatus, StatusMessage};
+    /// use tutti_midi_ci::management::{MessageText, StatusMessage};
+    /// use tutti_midi_ci::message::Decoded;
+    /// use tutti_midi_ci::nak;
+    /// use tutti_midi_ci::Muid;
     /// use tutti_midi1::U7;
     ///
     /// let message = Message::Management(Management::Nak(Nak {
     ///     header: Header::new(Muid::new(0x0100_0001).unwrap()),
     ///     destination: Muid::new(0x0200_0002).unwrap(),
-    ///     nak: StatusMessage::new(U7::new(0x34).unwrap(), NakStatus::MessageNotSupported),
+    ///     nak: StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::MessageNotSupported),
     /// }));
     ///
     /// let bytes = message.encode();
@@ -315,8 +320,8 @@ impl Message {
                 data,
                 ..
             })) => data.encode_body(out),
-            Message::Management(management::Message::DiscoveryReply(
-                management::DiscoveryReply { data, .. },
+            Message::Management(management::Message::ReplyToDiscovery(
+                management::ReplyToDiscovery { data, .. },
             )) => data.encode_body(out),
             Message::Management(management::Message::InvalidateMuid(
                 management::InvalidateMuid { target, .. },
@@ -324,8 +329,8 @@ impl Message {
             Message::Management(management::Message::EndpointInquiry(
                 management::EndpointInquiry { status, .. },
             )) => out.extend([status.get()]),
-            Message::Management(management::Message::EndpointReply(
-                management::EndpointReply { info, .. },
+            Message::Management(management::Message::ReplyToEndpointInformation(
+                management::ReplyToEndpointInformation { info, .. },
             )) => info.encode_body(out),
             Message::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 ack.encode_body(out)
@@ -336,8 +341,8 @@ impl Message {
             Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                 process_inquiry::CapabilitiesInquiry { .. },
             ))
-            | Message::ProcessInquiry(process_inquiry::Message::MessageReportEnd(
-                process_inquiry::MessageReportEnd { .. },
+            | Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                process_inquiry::EndOfMidiMessageReport { .. },
             ))
             | Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry { .. },
@@ -345,14 +350,14 @@ impl Message {
             Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                 process_inquiry::CapabilitiesReply { features, .. },
             )) => out.extend([features.bits()]),
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                process_inquiry::MessageReportInquiry { control, scope, .. },
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                process_inquiry::MidiMessageReportInquiry { control, scope, .. },
             )) => {
                 out.extend([control.get()]);
                 out.extend(scope.bitmap_bytes());
             }
-            Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                process_inquiry::MessageReportReply { scope, .. },
+            Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(
+                process_inquiry::MidiMessageReportReply { scope, .. },
             )) => out.extend(scope.bitmap_bytes()),
             Message::ProfileConfiguration(profile_configuration::Message::Reply(
                 profile_configuration::Reply { profiles, .. },
@@ -364,9 +369,9 @@ impl Message {
                     channels,
                     ..
                 },
-            )) => profile::encode_counted_body(
+            )) => profile_configuration::encode_counted_body(
                 header.device_id,
-                header.ci_version,
+                header.message_format_version,
                 *profile,
                 *channels,
                 out,
@@ -391,9 +396,9 @@ impl Message {
                     profile,
                     channels,
                 },
-            )) => profile::encode_counted_body(
+            )) => profile_configuration::encode_counted_body(
                 header.device_id,
-                header.ci_version,
+                header.message_format_version,
                 *profile,
                 *channels,
                 out,
@@ -445,14 +450,14 @@ impl Message {
     ///
     /// `payload` is what [`encode`](Self::encode) produces, or what a
     /// `tutti_ump::sysex7::Assembler` completed. Returns [`Decoded::NotCi`] if the
-    /// payload is not a MIDI-CI message, and [`Decoded::Unread`] if it is one this crate
-    /// cannot read; the [`Unread`] keeps the sender and the reason, so you can
-    /// reply with a NAK ([`Unread::nak`](crate::Unread::nak)). It never panics.
+    /// payload is not a MIDI-CI message, and [`Decoded::NotUnderstood`] if it is one this crate
+    /// cannot read; the [`NotUnderstood`] keeps the sender and the reason, so you can
+    /// reply with a NAK ([`NotUnderstood::nak`](NotUnderstood::nak)). It never panics.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci::Decoded;
+    /// use tutti_midi_ci::message::Decoded;
     /// use tutti_midi_ci::message::Message;
     /// use tutti_ump::sysex7::Payload;
     ///
@@ -474,10 +479,10 @@ impl Message {
             destination,
         } = preamble;
         let unread = |reason| {
-            Decoded::Unread(Unread {
+            Decoded::NotUnderstood(NotUnderstood {
                 device_id,
                 sub_id2,
-                version,
+                message_format_version: version,
                 source,
                 destination,
                 reason,
@@ -486,25 +491,25 @@ impl Message {
 
         // The header first, in the order a reply would have to take it: §5.3's
         // reserved version bits, §5.4's version 0, Table 5's reserved Device IDs.
-        let Some(ci_version) = MidiCiVersion::new(version) else {
+        let Some(message_format_version) = MidiCiVersion::new(version) else {
             return unread(if version == 0 {
-                UnreadReason::VersionZero
+                Reason::VersionZero
             } else {
-                UnreadReason::ReservedVersionBits
+                Reason::ReservedVersionBits
             });
         };
         let Some(device_id) = DeviceId::new(device_id) else {
-            return unread(UnreadReason::ReservedDeviceId);
+            return unread(Reason::ReservedDeviceId);
         };
         let Some(source) = source else {
-            return unread(UnreadReason::BadSource);
+            return unread(Reason::BadSource);
         };
         let Some(destination) = destination else {
-            return unread(UnreadReason::BadDestination);
+            return unread(Reason::BadDestination);
         };
         let header = Header {
             device_id,
-            ci_version,
+            message_format_version,
             source,
         };
 
@@ -519,35 +524,39 @@ impl Message {
         // Process Inquiry Capabilities pair does: another one is malformed.
         let fixed_to_function_block = matches!(
             (sub_id2, unicast),
-            (SUB_ID2_DISCOVERY | SUB_ID2_INVALIDATE_MUID, None)
-                | (
-                    SUB_ID2_DISCOVERY_REPLY
-                        | SUB_ID2_ENDPOINT_INQUIRY
-                        | SUB_ID2_ENDPOINT_REPLY
-                        | SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
-                        | SUB_ID2_PROCESS_CAPABILITIES_REPLY,
-                    Some(_)
-                )
+            (
+                management::Discovery::SUB_ID_2 | management::InvalidateMuid::SUB_ID_2,
+                None
+            ) | (
+                management::ReplyToDiscovery::SUB_ID_2
+                    | management::EndpointInquiry::SUB_ID_2
+                    | management::ReplyToEndpointInformation::SUB_ID_2
+                    | process_inquiry::CapabilitiesInquiry::SUB_ID_2
+                    | process_inquiry::CapabilitiesReply::SUB_ID_2,
+                Some(_)
+            )
         );
         if fixed_to_function_block && header.device_id != DeviceId::FunctionBlock {
-            return unread(UnreadReason::Malformed);
+            return unread(Reason::Malformed);
         }
         let message = match (sub_id2, unicast) {
-            (SUB_ID2_DISCOVERY, None) => DiscoveryData::decode_body(body).map(|data| {
-                Message::Management(management::Message::Discovery(management::Discovery {
-                    header,
-                    data,
-                }))
-            }),
-            (SUB_ID2_INVALIDATE_MUID, None) => read::target_body(body).map(|target| {
+            (management::Discovery::SUB_ID_2, None) => {
+                DiscoveryData::decode_body(body).map(|data| {
+                    Message::Management(management::Message::Discovery(management::Discovery {
+                        header,
+                        data,
+                    }))
+                })
+            }
+            (management::InvalidateMuid::SUB_ID_2, None) => read::target_body(body).map(|target| {
                 Message::Management(management::Message::InvalidateMuid(
                     management::InvalidateMuid { header, target },
                 ))
             }),
-            (SUB_ID2_DISCOVERY_REPLY, Some(destination)) => {
+            (management::ReplyToDiscovery::SUB_ID_2, Some(destination)) => {
                 ReplyData::decode_body(body).map(|data| {
-                    Message::Management(management::Message::DiscoveryReply(
-                        management::DiscoveryReply {
+                    Message::Management(management::Message::ReplyToDiscovery(
+                        management::ReplyToDiscovery {
                             header,
                             destination,
                             data,
@@ -555,10 +564,10 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_ENDPOINT_INQUIRY, Some(destination)) => {
+            (management::EndpointInquiry::SUB_ID_2, Some(destination)) => {
                 match read::endpoint_inquiry_body(body) {
                     None => None,
-                    Some(raw) => match EndpointStatus::new(raw) {
+                    Some(raw) => match endpoint::Status::new(raw) {
                         Some(status) => Some(Message::Management(
                             management::Message::EndpointInquiry(management::EndpointInquiry {
                                 header,
@@ -566,28 +575,32 @@ impl Message {
                                 status,
                             }),
                         )),
-                        None => return unread(UnreadReason::ReservedStatus),
+                        None => return unread(Reason::ReservedStatus),
                     },
                 }
             }
-            (SUB_ID2_ENDPOINT_REPLY, Some(destination)) => match read::endpoint_reply_body(body) {
-                None => None,
-                Some((raw, data)) => match EndpointStatus::new(raw) {
-                    Some(EndpointStatus::ProductInstanceId) => {
-                        ProductInstanceId::from_bytes(data).ok().map(|id| {
-                            Message::Management(management::Message::EndpointReply(
-                                management::EndpointReply {
-                                    header,
-                                    destination,
-                                    info: EndpointInfo::ProductInstanceId(id),
-                                },
-                            ))
-                        })
-                    }
-                    None => return unread(UnreadReason::ReservedStatus),
-                },
-            },
-            (SUB_ID2_PROCESS_CAPABILITIES_INQUIRY, Some(destination)) => Some(
+            (management::ReplyToEndpointInformation::SUB_ID_2, Some(destination)) => {
+                match read::endpoint_reply_body(body) {
+                    None => None,
+                    Some((raw, data)) => match endpoint::Status::new(raw) {
+                        Some(endpoint::Status::ProductInstanceId) => {
+                            ProductInstanceId::from_bytes(data).ok().map(|id| {
+                                Message::Management(
+                                    management::Message::ReplyToEndpointInformation(
+                                        management::ReplyToEndpointInformation {
+                                            header,
+                                            destination,
+                                            info: endpoint::Information::ProductInstanceId(id),
+                                        },
+                                    ),
+                                )
+                            })
+                        }
+                        None => return unread(Reason::ReservedStatus),
+                    },
+                }
+            }
+            (process_inquiry::CapabilitiesInquiry::SUB_ID_2, Some(destination)) => Some(
                 Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
                     process_inquiry::CapabilitiesInquiry {
                         header,
@@ -595,8 +608,8 @@ impl Message {
                     },
                 )),
             ),
-            (SUB_ID2_PROCESS_CAPABILITIES_REPLY, Some(destination)) => read::features_body(body)
-                .map(|features| {
+            (process_inquiry::CapabilitiesReply::SUB_ID_2, Some(destination)) => {
+                read::features_body(body).map(|features| {
                     Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
                         process_inquiry::CapabilitiesReply {
                             header,
@@ -604,12 +617,13 @@ impl Message {
                             features,
                         },
                     ))
-                }),
-            (SUB_ID2_MESSAGE_REPORT_INQUIRY, Some(destination)) => {
+                })
+            }
+            (process_inquiry::MidiMessageReportInquiry::SUB_ID_2, Some(destination)) => {
                 read::report_inquiry_body(header.device_id, body).map(|(control, scope)| {
-                    Message::ProcessInquiry(process_inquiry::Message::MessageReportInquiry(
-                        process_inquiry::MessageReportInquiry {
-                            ci_version: header.ci_version,
+                    Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                        process_inquiry::MidiMessageReportInquiry {
+                            message_format_version: header.message_format_version,
                             source: header.source,
                             destination,
                             control,
@@ -618,11 +632,11 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_MESSAGE_REPORT_REPLY, Some(destination)) => {
+            (process_inquiry::MidiMessageReportReply::SUB_ID_2, Some(destination)) => {
                 read::report_reply_body(header.device_id, body).map(|scope| {
-                    Message::ProcessInquiry(process_inquiry::Message::MessageReportReply(
-                        process_inquiry::MessageReportReply {
-                            ci_version: header.ci_version,
+                    Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportReply(
+                        process_inquiry::MidiMessageReportReply {
+                            message_format_version: header.message_format_version,
                             source: header.source,
                             destination,
                             scope,
@@ -630,19 +644,23 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_MESSAGE_REPORT_END, Some(destination)) => Some(Message::ProcessInquiry(
-                process_inquiry::Message::MessageReportEnd(process_inquiry::MessageReportEnd {
-                    header,
-                    destination,
-                }),
-            )),
-            (SUB_ID2_PROFILE_INQUIRY, Some(destination)) => Some(Message::ProfileConfiguration(
-                profile_configuration::Message::Inquiry(profile_configuration::Inquiry {
-                    header,
-                    destination,
-                }),
-            )),
-            (SUB_ID2_PROFILE_REPLY, Some(destination)) => {
+            (process_inquiry::EndOfMidiMessageReport::SUB_ID_2, Some(destination)) => Some(
+                Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
+                    process_inquiry::EndOfMidiMessageReport {
+                        header,
+                        destination,
+                    },
+                )),
+            ),
+            (profile_configuration::Inquiry::SUB_ID_2, Some(destination)) => {
+                Some(Message::ProfileConfiguration(
+                    profile_configuration::Message::Inquiry(profile_configuration::Inquiry {
+                        header,
+                        destination,
+                    }),
+                ))
+            }
+            (profile_configuration::Reply::SUB_ID_2, Some(destination)) => {
                 read::profile_reply_body(body).map(|profiles| {
                     Message::ProfileConfiguration(profile_configuration::Message::Reply(
                         profile_configuration::Reply {
@@ -653,7 +671,7 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_SET_PROFILE_ON, Some(destination)) => {
+            (profile_configuration::SetProfileOn::SUB_ID_2, Some(destination)) => {
                 read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn {
@@ -665,7 +683,7 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_SET_PROFILE_OFF, Some(destination)) => {
+            (profile_configuration::SetProfileOff::SUB_ID_2, Some(destination)) => {
                 read::profile_body(body).map(|profile| {
                     Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                         profile_configuration::SetProfileOff {
@@ -676,7 +694,7 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_PROFILE_ENABLED, None) => {
+            (profile_configuration::EnabledReport::SUB_ID_2, None) => {
                 read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::EnabledReport(
                         profile_configuration::EnabledReport {
@@ -687,7 +705,7 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_PROFILE_DISABLED, None) => {
+            (profile_configuration::DisabledReport::SUB_ID_2, None) => {
                 read::counted_body(header, body).map(|(channels, profile)| {
                     Message::ProfileConfiguration(profile_configuration::Message::DisabledReport(
                         profile_configuration::DisabledReport {
@@ -698,17 +716,21 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_PROFILE_ADDED, None) => read::profile_body(body).map(|profile| {
-                Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
-                    profile_configuration::AddedReport { header, profile },
-                ))
-            }),
-            (SUB_ID2_PROFILE_REMOVED, None) => read::profile_body(body).map(|profile| {
-                Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
-                    profile_configuration::RemovedReport { header, profile },
-                ))
-            }),
-            (SUB_ID2_PROFILE_DETAILS_INQUIRY, Some(destination)) => {
+            (profile_configuration::AddedReport::SUB_ID_2, None) => {
+                read::profile_body(body).map(|profile| {
+                    Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
+                        profile_configuration::AddedReport { header, profile },
+                    ))
+                })
+            }
+            (profile_configuration::RemovedReport::SUB_ID_2, None) => {
+                read::profile_body(body).map(|profile| {
+                    Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
+                        profile_configuration::RemovedReport { header, profile },
+                    ))
+                })
+            }
+            (profile_configuration::DetailsInquiry::SUB_ID_2, Some(destination)) => {
                 read::details_inquiry_body(body).map(|(profile, target)| {
                     Message::ProfileConfiguration(profile_configuration::Message::DetailsInquiry(
                         profile_configuration::DetailsInquiry {
@@ -720,8 +742,8 @@ impl Message {
                     ))
                 })
             }
-            (SUB_ID2_PROFILE_DETAILS_REPLY, Some(destination)) => read::details_reply_body(body)
-                .map(|(profile, target, data)| {
+            (profile_configuration::DetailsReply::SUB_ID_2, Some(destination)) => {
+                read::details_reply_body(body).map(|(profile, target, data)| {
                     Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                         profile_configuration::DetailsReply {
                             header,
@@ -731,20 +753,20 @@ impl Message {
                             data,
                         },
                     ))
-                }),
-            (SUB_ID2_PROFILE_SPECIFIC_DATA, _) => {
-                read::specific_data_body(body).map(|(profile, data)| {
+                })
+            }
+            (profile_configuration::SpecificData::SUB_ID_2, _) => read::specific_data_body(body)
+                .map(|(profile, data)| {
                     Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
                         SpecificData::read(header, destination, profile, data),
                     ))
-                })
-            }
+                }),
             (id, Some(destination)) if property_exchange::Message::is_sub_id2(id) => {
                 property_exchange::Message::decode(header, destination, sub_id2, body)
                     .map(Message::PropertyExchange)
             }
-            (SUB_ID2_ACK, Some(destination)) => {
-                StatusMessage::<AckStatus>::decode_body(body).map(|ack| {
+            (management::Ack::SUB_ID_2, Some(destination)) => {
+                StatusMessage::<ack::Status>::decode_body(body).map(|ack| {
                     Message::Management(management::Message::Ack(management::Ack {
                         header,
                         destination,
@@ -752,8 +774,8 @@ impl Message {
                     }))
                 })
             }
-            (SUB_ID2_NAK, Some(destination)) => {
-                StatusMessage::<NakStatus>::decode_body(body).map(|nak| {
+            (management::Nak::SUB_ID_2, Some(destination)) => {
+                StatusMessage::<nak::Status>::decode_body(body).map(|nak| {
                     Message::Management(management::Message::Nak(management::Nak {
                         header,
                         destination,
@@ -765,38 +787,38 @@ impl Message {
             // with: Broadcast where it must not be, a device where it must be
             // Broadcast.
             (
-                SUB_ID2_DISCOVERY
-                | SUB_ID2_INVALIDATE_MUID
-                | SUB_ID2_DISCOVERY_REPLY
-                | SUB_ID2_ENDPOINT_INQUIRY
-                | SUB_ID2_ENDPOINT_REPLY
-                | SUB_ID2_ACK
-                | SUB_ID2_NAK
-                | SUB_ID2_PROCESS_CAPABILITIES_INQUIRY
-                | SUB_ID2_PROCESS_CAPABILITIES_REPLY
-                | SUB_ID2_MESSAGE_REPORT_INQUIRY
-                | SUB_ID2_MESSAGE_REPORT_REPLY
-                | SUB_ID2_MESSAGE_REPORT_END
-                | SUB_ID2_PROFILE_INQUIRY
-                | SUB_ID2_PROFILE_REPLY
-                | SUB_ID2_SET_PROFILE_ON
-                | SUB_ID2_SET_PROFILE_OFF
-                | SUB_ID2_PROFILE_ENABLED
-                | SUB_ID2_PROFILE_DISABLED
-                | SUB_ID2_PROFILE_ADDED
-                | SUB_ID2_PROFILE_REMOVED
-                | SUB_ID2_PROFILE_DETAILS_INQUIRY
-                | SUB_ID2_PROFILE_DETAILS_REPLY,
+                management::Discovery::SUB_ID_2
+                | management::InvalidateMuid::SUB_ID_2
+                | management::ReplyToDiscovery::SUB_ID_2
+                | management::EndpointInquiry::SUB_ID_2
+                | management::ReplyToEndpointInformation::SUB_ID_2
+                | management::Ack::SUB_ID_2
+                | management::Nak::SUB_ID_2
+                | process_inquiry::CapabilitiesInquiry::SUB_ID_2
+                | process_inquiry::CapabilitiesReply::SUB_ID_2
+                | process_inquiry::MidiMessageReportInquiry::SUB_ID_2
+                | process_inquiry::MidiMessageReportReply::SUB_ID_2
+                | process_inquiry::EndOfMidiMessageReport::SUB_ID_2
+                | profile_configuration::Inquiry::SUB_ID_2
+                | profile_configuration::Reply::SUB_ID_2
+                | profile_configuration::SetProfileOn::SUB_ID_2
+                | profile_configuration::SetProfileOff::SUB_ID_2
+                | profile_configuration::EnabledReport::SUB_ID_2
+                | profile_configuration::DisabledReport::SUB_ID_2
+                | profile_configuration::AddedReport::SUB_ID_2
+                | profile_configuration::RemovedReport::SUB_ID_2
+                | profile_configuration::DetailsInquiry::SUB_ID_2
+                | profile_configuration::DetailsReply::SUB_ID_2,
                 _,
-            ) => return unread(UnreadReason::WrongDestination),
+            ) => return unread(Reason::WrongDestination),
             (id, _) if property_exchange::Message::is_sub_id2(id) => {
-                return unread(UnreadReason::WrongDestination);
+                return unread(Reason::WrongDestination);
             }
-            _ => return unread(UnreadReason::UnsupportedMessage),
+            _ => return unread(Reason::UnsupportedMessage),
         };
         match message {
             Some(message) => Decoded::Message(message),
-            None => unread(UnreadReason::Malformed),
+            None => unread(Reason::Malformed),
         }
     }
 }

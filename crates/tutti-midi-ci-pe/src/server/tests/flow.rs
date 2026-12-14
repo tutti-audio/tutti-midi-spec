@@ -15,16 +15,16 @@ use crate::status::TIMEOUT;
 use crate::testing::*;
 use crate::*;
 use std::time::Duration;
-use tutti_midi_ci::Decoded;
-use tutti_midi_ci::MaxSysexSize;
-use tutti_midi_ci::TimeoutWait;
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::management;
 use tutti_midi_ci::message as ci_message;
+use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci::property_exchange::Party;
 use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::property_exchange::Role;
+use tutti_midi_ci::timeout;
 use tutti_midi_testing::collected;
 
 // M2-103 Table 15, §15.2: 406 is Flow Control that is not supported.
@@ -153,7 +153,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: Party::Responder,
+            by: Role::Responder,
             ..
         }]
     ));
@@ -179,7 +179,7 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: Party::Responder,
+            by: Role::Responder,
             ..
         }]
     ));
@@ -196,7 +196,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
             ci_property_exchange::Transaction::Get,
             Signal::SendNext {
                 request_id: RequestId::new(9).unwrap(),
-                chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
+                chunk: tutti_midi_ci::property_exchange::ChunkNumber::new(n).unwrap(),
             },
         )
     };
@@ -208,7 +208,9 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
     assert_eq!(chunks.len(), 1);
     assert_eq!(
         chunks[0].1.position(),
-        tutti_midi_ci::ChunkPosition::Number(tutti_midi_ci::ChunkNo::new(2).unwrap())
+        tutti_midi_ci::property_exchange::NumberOfThisChunk::Number(
+            tutti_midi_ci::property_exchange::ChunkNumber::new(2).unwrap()
+        )
     );
     assert!(
         chunks_of(&collected(|out| link.resp.on_message(
@@ -295,7 +297,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(StandardResource::DeviceInfo);
     link.resp
-        .mark_busy(device.clone(), TimeoutWait::new(20).unwrap());
+        .mark_busy(device.clone(), timeout::Wait::new(20).unwrap());
     let start = link.now;
     let made = collected(|out| {
         link.init
@@ -333,7 +335,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
 fn a_responder_asks_again_while_the_resource_stays_busy() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(StandardResource::DeviceInfo);
-    link.resp.mark_busy(device, TimeoutWait::new(20).unwrap());
+    link.resp.mark_busy(device, timeout::Wait::new(20).unwrap());
     let made = collected(|out| {
         link.init
             .get(&get(StandardResource::DeviceInfo), link.now, out)
@@ -362,7 +364,7 @@ fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
     let mut link = Link::new(store(), 256);
     let local_on = crate::testing::target(StandardResource::LocalOn);
     link.resp
-        .mark_busy(local_on.clone(), TimeoutWait::new(10).unwrap());
+        .mark_busy(local_on.clone(), timeout::Wait::new(10).unwrap());
     let set = ResourceSet::full(local_on.clone(), data::Property::LocalOn(true)).unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.call(made);
@@ -384,7 +386,7 @@ fn terminate_message(transaction: ci_property_exchange::Transaction, id: u8) -> 
         transaction,
         Signal::Terminate {
             request_id: RequestId::new(id).unwrap(),
-            by: Party::Initiator,
+            by: Role::Initiator,
         },
     )
 }
@@ -399,7 +401,7 @@ fn blob_set_chunks() -> Vec<Chunk> {
         RequestId::new(5).unwrap(),
         &header::Data::Request(request),
         &body,
-        MaxSysexSize::new(192).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(192).unwrap(),
     )
     .unwrap();
     assert!(chunks.len() >= 3);
@@ -413,13 +415,12 @@ fn send_set_chunks(link: &mut Link, chunks: &[Chunk]) -> Vec<ResponderAction> {
             link.resp.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
-                    property_exchange::Chunked::new(
+                    property_exchange::Message::from_kind(
                         MessageKind::SET_INQUIRY,
                         header,
                         destination,
                         chunk.clone(),
                     )
-                    .into()
                 }),
                 link.now,
                 out,
@@ -473,7 +474,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
             ci_property_exchange::Transaction::Get,
             Signal::SendNext {
                 request_id: RequestId::new(9).unwrap(),
-                chunk: tutti_midi_ci::ChunkNo::new(n).unwrap(),
+                chunk: tutti_midi_ci::property_exchange::ChunkNumber::new(n).unwrap(),
             },
         )
     };
@@ -492,7 +493,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     for signal in [
         Signal::Terminate {
             request_id: RequestId::new(9).unwrap(),
-            by: Party::Initiator,
+            by: Role::Initiator,
         },
         Signal::TimedOut {
             request_id: RequestId::new(9).unwrap(),

@@ -169,7 +169,7 @@
 //! sequence's. A header Set Tempo is the tempo from the sequence's first tick
 //! and a header Set Time Signature is the meter from beat 0. The header's
 //! leading Set Profile On messages are read as typed
-//! [`SetProfileOn`](tutti_midi_ci::profile::SetProfileOn) values
+//! [`SetProfileOn`](tutti_midi_ci::profile_configuration::clip_file::SetProfileOn) values
 //! ([`ConfigurationHeader::profiles`]) and written with
 //! [`ConfigurationHeader::set_profile_on`]. One that cannot be read is refused
 //! with [`clip::ParseError::SetProfileOn`].
@@ -211,10 +211,12 @@
 //! A [`Track`] has no `set_profile_on`: that is a Clip File header setting.
 //!
 //! ```compile_fail,E0599
-//! use tutti_midi_ci::{ProfileId, profile::{self as ci_profile, SetProfileOn}};
+//! use tutti_midi_ci::profile_configuration::id;
+//! use tutti_midi_ci::profile_configuration::self as ci_profile;
+//! use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 //! use tutti_midi_file::smf::track::Track;
 //!
-//! let on = SetProfileOn { target: ci_profile::Target::Group, profile: ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
+//! let on = SetProfileOn { destination: ci_profile::Destination::Group, profile: id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
 //! let _ = Track::new().set_profile_on(on);
 //! ```
 //!

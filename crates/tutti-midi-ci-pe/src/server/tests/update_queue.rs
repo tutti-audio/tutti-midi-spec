@@ -12,11 +12,11 @@ use crate::testing::*;
 use crate::*;
 use std::time::Duration;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::SimultaneousRequests;
-use tutti_midi_ci::TimeoutWait;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
-use tutti_midi_ci::property_exchange::Party;
+use tutti_midi_ci::property_exchange::Role;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
 use tutti_midi_ci::testing::OURS;
+use tutti_midi_ci::timeout;
 use tutti_midi_testing::collected;
 
 // M2-103 §12.2: a Subscription message nobody replied to is given up after the
@@ -241,7 +241,7 @@ fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
         updates.as_slice(),
         [(
             header::Subscription::End {
-                ended_by: Some(Party::Responder),
+                ended_by: Some(Role::Responder),
                 ..
             },
             _
@@ -263,7 +263,7 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
     let before = link.resp.deadline().unwrap();
     let signal = Signal::TimeoutWait {
         request_id: request_id(&sent),
-        wait: TimeoutWait::new(30).unwrap(),
+        wait: timeout::Wait::new(30).unwrap(),
         chunk: None,
     };
     collected(|out| {
@@ -298,7 +298,7 @@ fn a_terminate_of_an_update_frees_its_request_id() {
     .unwrap();
     let signal = Signal::Terminate {
         request_id: request_id(&sent),
-        by: Party::Initiator,
+        by: Role::Initiator,
     };
     let after = collected(|out| {
         link.resp.on_message(

@@ -4,7 +4,7 @@ use core::num::NonZeroU8;
 use tutti_ump::flex;
 use tutti_ump::sysex7;
 
-use tutti_midi_ci::is_property_exchange;
+use tutti_midi_ci::message::is_property_exchange;
 use tutti_midi1::data_format::system_exclusive;
 use tutti_ump::flex::{
     BarAccents, Data, KeySharpsFlats, Note, SetKeySignature, SetMetronome, SetTempo,

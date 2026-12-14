@@ -3,11 +3,12 @@ use crate::gm2::FunctionBlock;
 use crate::gm2::Role;
 use crate::gm2::SingleChannel;
 use tutti_midi_ci::header::DeviceId;
-use tutti_midi_ci::profile as ci_profile;
+use tutti_midi_ci::profile_configuration as ci_profile;
 use tutti_midi1::MidiChannel;
 use tutti_ump::function_block::GroupsSpanned;
 
-use tutti_midi_ci::testing::{channel, profile_table};
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::profile_table;
 
 #[test]
 fn the_function_block_profile_id_is_7e_00_00_01_01() {
@@ -57,7 +58,7 @@ fn a_function_block_gives_16_channels_for_each_group_it_spans() {
     for (groups, channels) in [(1, 16), (3, 48), (7, 112), (16, 256)] {
         assert_eq!(
             FunctionBlock::channels(GroupsSpanned::new(groups).unwrap()),
-            ci_profile::Channels::new(channels).unwrap(),
+            ci_profile::NumberOfChannels::new(channels).unwrap(),
             "{groups} Groups"
         );
     }

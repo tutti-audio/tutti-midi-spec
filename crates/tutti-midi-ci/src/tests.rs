@@ -1,10 +1,27 @@
 use super::testing::{SRC, decoded, header, unread};
-use super::*;
+use crate::ack;
 use crate::discovery::Categories;
+use crate::discovery::DiscoveryData;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
+use crate::discovery::ReplyData;
+use crate::header::Destination;
 use crate::header::DeviceId;
 use crate::header::Header;
+use crate::header::Muid;
 use crate::management;
+use crate::management::StatusMessage;
+use crate::management::endpoint;
+use crate::message;
+use crate::message::Decoded;
+use crate::message::MESSAGE_FORMAT_VERSION;
+use crate::message::NotUnderstood;
+use crate::message::is_property_exchange;
+use crate::message::is_set_profile_on;
+use crate::nak;
+use crate::profile_configuration;
+use crate::property_exchange::ChunkNumber;
 use crate::property_exchange::RequestId;
+use crate::timeout;
 use tutti_midi_testing::payload;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
@@ -49,8 +66,8 @@ fn muid_round_trips_through_wire_bytes() {
     assert_eq!(Muid::from_le_bytes([0x00, 0x7E, 0x7F, 0x7F]), None);
 }
 
-fn sample_body() -> DeviceBody {
-    DeviceBody::new(
+fn sample_body() -> DiscoveryData {
+    DiscoveryData::new(
         IdentityReply {
             manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
             family_code: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
@@ -60,16 +77,21 @@ fn sample_body() -> DeviceBody {
             ),
         },
         Categories::PROFILE_CONFIGURATION,
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
     )
 }
 
 fn sample() -> DiscoveryData {
-    DiscoveryData::new(sample_body())
+    sample_body()
 }
 
 fn sample_reply() -> ReplyData {
-    ReplyData::new(sample_body())
+    let body = sample_body();
+    ReplyData::new(
+        body.identity,
+        body.categories,
+        body.receivable_maximum_sysex_message_size,
+    )
 }
 
 /// A broadcast Invalidate MUID with the target `5`, as bytes.
@@ -95,7 +117,7 @@ fn invalidate_muid_round_trips() {
     let bytes = msg.encode();
     assert_eq!(
         &bytes[..5],
-        [0x7E, 0x7F, 0x0D, 0x7E, CI_VERSION.get()],
+        [0x7E, 0x7F, 0x0D, 0x7E, MESSAGE_FORMAT_VERSION.get()],
         "§5.2.1 Table 5"
     );
     assert_eq!(&bytes[9..13], [0x7F; 4], "broadcast destination");
@@ -107,7 +129,7 @@ fn a_reply_keeps_the_device_it_goes_to() {
     let msg = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(0x0042_4242).unwrap(),
-        nak: StatusMessage::new(U7::new(0x20).unwrap(), NakStatus::MessageNotSupported),
+        nak: StatusMessage::new(U7::new(0x20).unwrap(), nak::Status::MessageNotSupported),
     }));
     let bytes = msg.encode();
     assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le_bytes());
@@ -137,7 +159,7 @@ fn non_ci_sysex_is_not_ci() {
 
 // §5.3 and §5.11: a device owes a NAK to a message it does not understand, so a
 // message that is not read keeps the header it was addressed by. This is the
-// Unread of a sub-ID#2 no message uses (0x3E), a kind this codec does not model.
+// NotUnderstood of a sub-ID#2 no message uses (0x3E), a kind this codec does not model.
 #[test]
 fn a_message_that_is_not_read_keeps_its_header() {
     let mut bytes = invalidate();
@@ -147,13 +169,13 @@ fn a_message_that_is_not_read_keeps_its_header() {
     let got = unread(payload(&bytes));
     assert_eq!(
         got,
-        Unread {
+        NotUnderstood {
             device_id: 0x03,
             sub_id2: U7::new(0x3E).unwrap(),
-            version: 0x01,
+            message_format_version: 0x01,
             source: Some(Muid::new(SRC).unwrap()),
             destination: Some(Destination::Broadcast),
-            reason: UnreadReason::UnsupportedMessage,
+            reason: message::Reason::UnsupportedMessage,
         }
     );
     // The NAK is addressed to the sender, from `own`, on the same Device ID,
@@ -166,11 +188,11 @@ fn a_message_that_is_not_read_keeps_its_header() {
         message::Message::Management(management::Message::Nak(management::Nak {
             header: Header {
                 device_id: DeviceId::Channel(MidiChannel::new(3).unwrap()),
-                ci_version: CI_VERSION,
+                message_format_version: MESSAGE_FORMAT_VERSION,
                 source: Muid::new(0x77).unwrap(),
             },
             destination: Muid::new(SRC).unwrap(),
-            nak: StatusMessage::new(U7::new(0x3E).unwrap(), NakStatus::MessageNotSupported),
+            nak: StatusMessage::new(U7::new(0x3E).unwrap(), nak::Status::MessageNotSupported),
         }))
     );
     assert_eq!(decoded(payload(&reply.encode())), reply);
@@ -188,10 +210,13 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
         let got = unread(payload(&bytes));
         assert_eq!(
             got.reason,
-            UnreadReason::ReservedVersionBits,
+            message::Reason::ReservedVersionBits,
             "{version:#x}"
         );
-        assert_eq!(got.version, version, "the version as sent is kept");
+        assert_eq!(
+            got.message_format_version, version,
+            "the version as sent is kept"
+        );
         let message::Message::Management(management::Message::Nak(management::Nak {
             header,
             nak,
@@ -200,8 +225,8 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
         else {
             panic!("a NAK")
         };
-        assert_eq!(nak.status, NakStatus::VersionNotSupported);
-        assert_eq!(header.ci_version, CI_VERSION);
+        assert_eq!(nak.status, nak::Status::VersionNotSupported);
+        assert_eq!(header.message_format_version, MESSAGE_FORMAT_VERSION);
     }
 }
 
@@ -211,7 +236,7 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
 fn version_zero_is_refused() {
     let mut bytes = invalidate();
     bytes[4] = 0x00;
-    assert_eq!(unread(payload(&bytes)).reason, UnreadReason::VersionZero);
+    assert_eq!(unread(payload(&bytes)).reason, message::Reason::VersionZero);
 }
 
 // §5.3: a device that receives a version higher than its own processes only the
@@ -229,7 +254,10 @@ fn a_higher_version_is_read_and_its_appended_fields_ignored() {
     else {
         panic!("Invalidate MUID")
     };
-    assert_eq!(header.ci_version, MidiCiVersion::new(5).unwrap());
+    assert_eq!(
+        header.message_format_version,
+        MidiCiVersion::new(5).unwrap()
+    );
     assert_eq!(target, Muid::new(5).unwrap());
 }
 
@@ -240,7 +268,7 @@ fn a_reserved_device_id_is_refused() {
         let mut bytes = invalidate();
         bytes[1] = id;
         let got = unread(payload(&bytes));
-        assert_eq!(got.reason, UnreadReason::ReservedDeviceId, "{id:#x}");
+        assert_eq!(got.reason, message::Reason::ReservedDeviceId, "{id:#x}");
         // The NAK still goes out, on the Function Block.
         let message::Message::Management(management::Message::Nak(management::Nak {
             header,
@@ -251,7 +279,7 @@ fn a_reserved_device_id_is_refused() {
             panic!("a NAK")
         };
         assert_eq!(header.device_id, DeviceId::FunctionBlock);
-        assert_eq!(nak.status, NakStatus::Malformed);
+        assert_eq!(nak.status, nak::Status::Malformed);
     }
     let mut bytes = invalidate();
     bytes[1] = 0x7F;
@@ -270,21 +298,25 @@ fn a_reserved_device_id_is_refused() {
 #[test]
 fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_only_7f() {
     let (source, destination) = (Muid::new(SRC).unwrap(), Muid::new(9).unwrap());
-    let body = DeviceBody::new(
+    let body = DiscoveryData::new(
         tutti_midi_testing::device_identity_one_byte_manufacturer(),
         Categories::PROFILE_CONFIGURATION,
-        MaxSysexSize::new(512).unwrap(),
+        ReceivableMaximumSysExMessageSize::new(512).unwrap(),
     );
     let messages = [
         message::Message::Management(management::Message::Discovery(management::Discovery {
             header: Header::new(source),
-            data: DiscoveryData::new(body),
+            data: body,
         })),
-        message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply {
+        message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery {
                 header: Header::new(source),
                 destination,
-                data: ReplyData::new(body),
+                data: ReplyData::new(
+                    body.identity,
+                    body.categories,
+                    body.receivable_maximum_sysex_message_size,
+                ),
             },
         )),
         message::Message::Management(management::Message::InvalidateMuid(
@@ -297,14 +329,16 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
             management::EndpointInquiry {
                 header: header(),
                 destination,
-                status: EndpointStatus::ProductInstanceId,
+                status: endpoint::Status::ProductInstanceId,
             },
         )),
-        message::Message::Management(management::Message::EndpointReply(
-            management::EndpointReply {
+        message::Message::Management(management::Message::ReplyToEndpointInformation(
+            management::ReplyToEndpointInformation {
                 header: header(),
                 destination,
-                info: EndpointInfo::ProductInstanceId(ProductInstanceId::new("a").unwrap()),
+                info: endpoint::Information::ProductInstanceId(
+                    ProductInstanceId::new("a").unwrap(),
+                ),
             },
         )),
     ];
@@ -317,7 +351,7 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
             let got = unread(payload(&moved));
             assert_eq!(
                 got.reason,
-                UnreadReason::Malformed,
+                message::Reason::Malformed,
                 "{message:?} at {id:#x}"
             );
             let message::Message::Management(management::Message::Nak(management::Nak {
@@ -326,7 +360,7 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
             else {
                 panic!("a NAK")
             };
-            assert_eq!(nak.status, NakStatus::Malformed);
+            assert_eq!(nak.status, nak::Status::Malformed);
         }
     }
 }
@@ -338,7 +372,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     let mut bytes = invalidate();
     bytes[5..9].copy_from_slice(&[0x7F; 4]);
     let got = unread(payload(&bytes));
-    assert_eq!(got.reason, UnreadReason::BadSource);
+    assert_eq!(got.reason, message::Reason::BadSource);
     assert_eq!(got.source, None);
     assert_eq!(got.nak(Muid::new(9).unwrap()), None);
     // A reserved value as the invalidated target is malformed too, but the
@@ -346,12 +380,15 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     let mut bytes = invalidate();
     bytes[13..17].copy_from_slice(&[0x00, 0x7E, 0x7F, 0x7F]);
     let got = unread(payload(&bytes));
-    assert_eq!(got.reason, UnreadReason::Malformed);
+    assert_eq!(got.reason, message::Reason::Malformed);
     assert!(got.nak(Muid::new(9).unwrap()).is_some());
     // A reserved destination.
     let mut bytes = invalidate();
     bytes[9..13].copy_from_slice(&[0x00, 0x7E, 0x7F, 0x7F]);
-    assert_eq!(unread(payload(&bytes)).reason, UnreadReason::BadDestination);
+    assert_eq!(
+        unread(payload(&bytes)).reason,
+        message::Reason::BadDestination
+    );
 }
 
 // §3.3.3: the Broadcast MUID is used only for a short list of messages,
@@ -371,19 +408,19 @@ fn the_broadcast_rule_is_held_in_both_directions() {
     discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
         unread(payload(&discovery_to_one)).reason,
-        UnreadReason::WrongDestination
+        message::Reason::WrongDestination
     );
 
     let mut invalidate_to_one = invalidate();
     invalidate_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
         unread(payload(&invalidate_to_one)).reason,
-        UnreadReason::WrongDestination
+        message::Reason::WrongDestination
     );
 
     for msg in [
-        message::Message::Management(management::Message::DiscoveryReply(
-            management::DiscoveryReply {
+        message::Message::Management(management::Message::ReplyToDiscovery(
+            management::ReplyToDiscovery {
                 header: Header::new(Muid::new(SRC).unwrap()),
                 destination: Muid::new(7).unwrap(),
                 data: sample_reply(),
@@ -392,12 +429,12 @@ fn the_broadcast_rule_is_held_in_both_directions() {
         message::Message::Management(management::Message::Ack(management::Ack {
             header: header(),
             destination: Muid::new(7).unwrap(),
-            ack: StatusMessage::new(U7::new(0x34).unwrap(), AckStatus::Ack),
+            ack: StatusMessage::new(U7::new(0x34).unwrap(), ack::Status::Ack),
         })),
         message::Message::Management(management::Message::Nak(management::Nak {
             header: header(),
             destination: Muid::new(7).unwrap(),
-            nak: StatusMessage::new(U7::new(0x34).unwrap(), NakStatus::Nak),
+            nak: StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::Nak),
         })),
     ] {
         let mut bytes = msg.encode().to_vec();
@@ -405,7 +442,7 @@ fn the_broadcast_rule_is_held_in_both_directions() {
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         assert_eq!(
             unread(payload(&bytes)).reason,
-            UnreadReason::WrongDestination,
+            message::Reason::WrongDestination,
             "{msg:?}"
         );
     }
@@ -414,14 +451,14 @@ fn the_broadcast_rule_is_held_in_both_directions() {
 // An ACK or a NAK is never answered with a NAK.
 #[test]
 fn an_unreadable_ack_or_nak_is_not_nakked() {
-    for kind in [SUB_ID2_ACK, SUB_ID2_NAK] {
+    for kind in [management::Ack::SUB_ID_2, management::Nak::SUB_ID_2] {
         let mut bytes = invalidate();
         bytes[3] = kind.get();
         bytes.truncate(13); // a unicast body is missing: malformed
         bytes[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
         bytes.extend_from_slice(&[0x01, 0x00, 0x00, 0, 0, 0, 0, 0, 0x05, 0x00]); // ml 5, no text
         let got = unread(payload(&bytes));
-        assert_eq!(got.reason, UnreadReason::Malformed);
+        assert_eq!(got.reason, message::Reason::Malformed);
         assert_eq!(got.nak(Muid::new(9).unwrap()), None);
     }
 }
@@ -431,11 +468,15 @@ fn an_unreadable_ack_or_nak_is_not_nakked() {
 #[test]
 fn a_group_and_a_function_block_are_the_device_id_and_profile_target_of_their_byte() {
     for (id, byte, target) in [
-        (DeviceId::Group, 0x7E, profile::Target::Group),
+        (
+            DeviceId::Group,
+            0x7E,
+            profile_configuration::Destination::Group,
+        ),
         (
             DeviceId::FunctionBlock,
             0x7F,
-            profile::Target::FunctionBlock,
+            profile_configuration::Destination::FunctionBlock,
         ),
     ] {
         assert_eq!(id.get(), byte);
@@ -467,14 +508,14 @@ fn the_ci_ranged_values_keep_the_range_contract() {
         invalid: &[0x0FFF_FF00, 0x0FFF_FFFF, 0x1000_0000, u32::MAX],
     });
     check_range_contract(&RangeContract {
-        new: MaxSysexSize::new,
-        get: MaxSysexSize::get,
+        new: ReceivableMaximumSysExMessageSize::new,
+        get: ReceivableMaximumSysExMessageSize::get,
         valid: &[128, 512, 0x0FFF_FFFF],
         invalid: &[0, 127, 0x1000_0000],
     });
     check_range_contract(&RangeContract {
-        new: TimeoutWait::new,
-        get: TimeoutWait::get,
+        new: timeout::Wait::new,
+        get: timeout::Wait::get,
         valid: &[0, 1, 127],
         invalid: &[128, 255],
     });
@@ -485,22 +526,22 @@ fn the_ci_ranged_values_keep_the_range_contract() {
         invalid: &[128, 255],
     });
     check_range_contract(&RangeContract {
-        new: ChunkNo::new,
-        get: ChunkNo::get,
+        new: ChunkNumber::new,
+        get: ChunkNumber::get,
         valid: &[1, 0x3FFF],
         invalid: &[0, 0x4000],
     });
     check_range_contract(&RangeContract {
-        new: profile::Channels::new,
-        get: profile::Channels::get,
+        new: profile_configuration::NumberOfChannels::new,
+        get: profile_configuration::NumberOfChannels::get,
         valid: &[0, 1, 0x3FFF],
         invalid: &[0x4000, u16::MAX],
     });
 }
 
 fn long_message() -> message::Message {
-    message::Message::Management(management::Message::DiscoveryReply(
-        management::DiscoveryReply {
+    message::Message::Management(management::Message::ReplyToDiscovery(
+        management::ReplyToDiscovery {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(2).unwrap(),
             data: sample_reply(),
@@ -589,12 +630,12 @@ fn the_preamble_tells_property_exchange_and_set_profile_on() {
 #[test]
 #[should_panic(expected = "seven-bit")]
 fn a_payload_that_is_not_seven_bit_is_never_built() {
-    let _ = crate::payload::Payload::new(vec![0x01, 0x80, 0x02]);
+    let _ = crate::message::Payload::new(vec![0x01, 0x80, 0x02]);
 }
 
 /// A payload of seven-bit bytes is one `Complete` packet up to six bytes.
 #[test]
 fn a_short_payload_is_one_complete_packet() {
-    let payload = crate::payload::Payload::new(vec![0x01, 0x7F]);
+    let payload = crate::message::Payload::new(vec![0x01, 0x7F]);
     assert_eq!(payload.packets(Group::new(3).unwrap()).count(), 1);
 }

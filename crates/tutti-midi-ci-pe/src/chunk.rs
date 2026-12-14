@@ -5,12 +5,16 @@
 //! [`Reassembler::push`], and the current time to [`Reassembler::expire`]. What the spec says
 //! to send in reply comes back as a [`Signal`].
 
-use tutti_midi_ci::property_exchange::Party;
-use tutti_midi_ci::wait::{earlier, has_passed};
-use tutti_midi_ci::{
-    ChunkNo, ChunkPosition, Muid, TimeoutWait,
-    property_exchange::{Chunk, MessageKind, RequestId},
-};
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::property_exchange::Chunk;
+use tutti_midi_ci::property_exchange::ChunkNumber;
+use tutti_midi_ci::property_exchange::MessageKind;
+use tutti_midi_ci::property_exchange::NumberOfThisChunk;
+use tutti_midi_ci::property_exchange::RequestId;
+use tutti_midi_ci::property_exchange::Role;
+use tutti_midi_ci::timeout;
+use tutti_midi_ci::timeout::earlier;
+use tutti_midi_ci::timeout::has_passed;
 use tutti_ump::Instant;
 use tutti_units::Unit;
 
@@ -121,9 +125,9 @@ pub enum ReassemblyError {
     #[error("chunk {} arrived where {} was due", .got.get(), .expected.get())]
     OutOfSequence {
         /// The number due.
-        expected: ChunkNo,
+        expected: ChunkNumber,
         /// The number that came.
-        got: ChunkNo,
+        got: ChunkNumber,
     },
     /// A Number of Chunks in Message that disagrees with the one before it, or is
     /// smaller than the chunk's own number.
@@ -217,9 +221,9 @@ struct Stream {
     data: Vec<u8>,
     header_len: usize,
     /// The total the first chunk declared.
-    declared: Option<ChunkNo>,
+    declared: Option<ChunkNumber>,
     /// The number of the last chunk taken.
-    last: ChunkNo,
+    last: ChunkNumber,
     wait: Option<Instant>,
     flow: FlowControl,
 }
@@ -310,7 +314,10 @@ impl Reassembler {
     /// A message that is one chunk is complete at once:
     ///
     /// ```
-    /// use tutti_midi_ci::{MaxSysexSize, Muid, property_exchange::{MessageKind, RequestId}};
+    /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// use tutti_midi_ci::Muid;
+    /// use tutti_midi_ci::property_exchange::MessageKind;
+    /// use tutti_midi_ci::property_exchange::RequestId;
     /// use tutti_midi_ci_pe::chunk::{
     ///     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, Step, split_message,
     /// };
@@ -319,7 +326,7 @@ impl Reassembler {
     ///
     /// let header = header::Data::Request(header::Request::new(ResourceName::new("State").unwrap()));
     /// let mut chunks =
-    ///     split_message(RequestId::new(1).unwrap(), &header, &[], MaxSysexSize::new(512).unwrap()).unwrap();
+    ///     split_message(RequestId::new(1).unwrap(), &header, &[], ReceivableMaximumSysExMessageSize::new(512).unwrap()).unwrap();
     /// let mut inbox = Reassembler::new(ReassemblyLimits {
     ///     streams: Simultaneous::new(4).unwrap(),
     ///     bytes: BufferLimit::new(1 << 16).unwrap(),
@@ -347,7 +354,7 @@ impl Reassembler {
             .retain(|s| !(s.key == key && has_passed(s.wait, now)));
         let at = self.streams.iter().position(|s| s.key == key);
         let number = match chunk.position() {
-            ChunkPosition::Abandoned => {
+            NumberOfThisChunk::Unknown => {
                 return match at {
                     Some(at) => {
                         self.streams.remove(at);
@@ -359,14 +366,14 @@ impl Reassembler {
                     )),
                 };
             }
-            ChunkPosition::Number(n) => n,
+            NumberOfThisChunk::Number(n) => n,
         };
-        let at = match (at, number == ChunkNo::FIRST) {
+        let at = match (at, number == ChunkNumber::FIRST) {
             (None, true) => self.open(peer, kind, &chunk, reply_flow, now)?,
             (Some(at), true) => {
                 let stream = &self.streams[at];
                 // A repeat of the first chunk, before a second came.
-                return if stream.last == ChunkNo::FIRST {
+                return if stream.last == ChunkNumber::FIRST {
                     Ok(Self::repeat(stream))
                 } else {
                     Err(RefusedError::silent(ReassemblyError::RequestIdInUse(id)))
@@ -434,7 +441,7 @@ impl Reassembler {
             data: Vec::new(),
             header_len: 0,
             declared: chunk.total(),
-            last: ChunkNo::FIRST,
+            last: ChunkNumber::FIRST,
             wait: now.checked_add(TIMEOUT),
             flow: if reply_flow == FlowControl::On {
                 FlowControl::On
@@ -459,7 +466,7 @@ impl Reassembler {
     fn take(
         &mut self,
         at: usize,
-        number: ChunkNo,
+        number: ChunkNumber,
         chunk: &Chunk,
         now: Instant,
     ) -> Result<Step, RefusedError> {
@@ -493,9 +500,9 @@ impl Reassembler {
         let new_len = stream.bytes() + chunk.header().len() + chunk.data().len();
         if others + new_len > self.limits.bytes.get() {
             let by = if stream.key.kind.reply {
-                Party::Initiator
+                Role::Initiator
             } else {
-                Party::Responder
+                Role::Responder
             };
             return drop_with(
                 self,
@@ -557,7 +564,7 @@ impl Reassembler {
     /// Extends the timeout of a message by the wait its sender asked for in a
     /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
     /// whether the message is held.
-    pub fn extend_timeout(&mut self, key: Key, wait: TimeoutWait) -> bool {
+    pub fn extend_timeout(&mut self, key: Key, wait: timeout::Wait) -> bool {
         match self.find(key) {
             Some(stream) => {
                 stream.wait = wait.extended(stream.wait);

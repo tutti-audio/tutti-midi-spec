@@ -9,20 +9,23 @@
     reason = "a fixture panics on a value its test got wrong"
 )]
 
-use crate::{management, profile_configuration};
+use crate::Action;
+use crate::ack;
+use crate::header::DeviceId;
+use crate::header::Header;
+use crate::header::Muid;
+use crate::management;
+use crate::management::StatusDetails;
+use crate::management::StatusMessage;
+use crate::message;
+use crate::message::Decoded;
+use crate::message::NotUnderstood;
+use crate::nak;
+use crate::profile_configuration;
+use crate::profile_configuration::id;
+use crate::timeout;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::{Instant, sysex7};
-
-use {
-    super::{
-        AckStatus, Action, Decoded, Muid, NakStatus, ProfileId, StatusDetails, StatusMessage,
-        TimeoutWait, Unread,
-    },
-    crate::{
-        header::{DeviceId, Header},
-        message, profile, profile_initiator,
-    },
-};
 
 /// The reply timeout the helpers here give an initiator: 3 seconds. M2-101 gives no value, so
 /// this one is the tests' choice.
@@ -45,14 +48,14 @@ pub const OTHER: u32 = 0x0300_0003;
 
 /// Returns the Profile target at `address` that uses `channels` Channels. A Group or a
 /// Function Block has no Channel count, so `channels` is ignored there (M2-101 §7.8 note).
-pub fn target_at(address: DeviceId, channels: u16) -> profile::Target {
+pub fn target_at(address: DeviceId, channels: u16) -> profile_configuration::Destination {
     match address {
-        DeviceId::Channel(channel) => profile::Target::Channel {
+        DeviceId::Channel(channel) => profile_configuration::Destination::Channel {
             channel,
-            channels: profile::Channels::new(channels).unwrap(),
+            channels: profile_configuration::NumberOfChannels::new(channels).unwrap(),
         },
-        DeviceId::Group => profile::Target::Group,
-        DeviceId::FunctionBlock => profile::Target::FunctionBlock,
+        DeviceId::Group => profile_configuration::Destination::Group,
+        DeviceId::FunctionBlock => profile_configuration::Destination::FunctionBlock,
     }
 }
 
@@ -101,17 +104,17 @@ pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
     }
 }
 
-/// Decodes `payload` and returns the [`Unread`], panicking if it is anything else.
-pub fn unread(payload: sysex7::Payload<'_>) -> Unread {
+/// Decodes `payload` and returns the [`NotUnderstood`], panicking if it is anything else.
+pub fn unread(payload: sysex7::Payload<'_>) -> NotUnderstood {
     match message::Message::decode(payload) {
-        Decoded::Unread(unread) => unread,
-        other => panic!("expected an Unread, got {other:?}"),
+        Decoded::NotUnderstood(unread) => unread,
+        other => panic!("expected an NotUnderstood, got {other:?}"),
     }
 }
 
 /// Returns a NAK from [`PEER`] to [`OURS`], on the Device ID `address`, for a message with
 /// sub-ID#2 `original`, with `status` and the five `details` bytes.
-pub fn nak_with(address: DeviceId, original: U7, status: NakStatus, details: [u8; 5]) -> Decoded {
+pub fn nak_with(address: DeviceId, original: U7, status: nak::Status, details: [u8; 5]) -> Decoded {
     Decoded::Message(message::Message::Management(management::Message::Nak(
         management::Nak {
             header: header_from(PEER, address),
@@ -125,7 +128,7 @@ pub fn nak_with(address: DeviceId, original: U7, status: NakStatus, details: [u8
 
 /// Returns a NAK from [`PEER`] to [`OURS`], on the Device ID `address`, for a message with
 /// sub-ID#2 `original`, with `status` and zero details.
-pub fn nak(address: DeviceId, original: U7, status: NakStatus) -> Decoded {
+pub fn nak(address: DeviceId, original: U7, status: nak::Status) -> Decoded {
     nak_with(address, original, status, [0; 5])
 }
 
@@ -139,7 +142,7 @@ pub fn wait_with(address: DeviceId, original: U7, tenths: u8, details: [u8; 5]) 
             destination: Muid::new(OURS).unwrap(),
             ack: StatusMessage::new(
                 original,
-                AckStatus::TimeoutWait(TimeoutWait::new(tenths).unwrap()),
+                ack::Status::TimeoutWait(timeout::Wait::new(tenths).unwrap()),
             )
             .details(StatusDetails::from(
                 details.map(|raw| U7::new(raw).unwrap()),
@@ -161,18 +164,18 @@ pub fn sent<E>(actions: &[Action<E>]) -> Vec<&message::Message> {
 }
 
 /// Returns a Standard Defined Profile Id: bank `0x31`, number `0x00`, version `0x01`, level `0x01`.
-pub fn standard_profile() -> ProfileId {
-    ProfileId::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap()
+pub fn standard_profile() -> id::Id {
+    id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap()
 }
 
 /// Returns the table of a new initiator after the peer reports `profile` enabled (or
 /// disabled, if `enabled` is `false`) at `address` on one Channel.
 pub fn profile_table(
     address: DeviceId,
-    profile: ProfileId,
+    profile: id::Id,
     enabled: bool,
-) -> profile_initiator::Table {
-    let mut peer = profile_initiator::Initiator::new(
+) -> profile_configuration::initiator::Table {
+    let mut peer = profile_configuration::initiator::Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
         REPLY_TIMEOUT,

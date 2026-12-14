@@ -1,8 +1,8 @@
 # Files outside tutti-ump and tutti-midi1 allowed MIDI bit work: `path count reason`.
 # The count only goes down (check-bitwork.sh); a file that reaches 0 loses its row.
 crates/tutti-midi-ci/src/discovery.rs 3 bitflags positions of the MIDI-CI Discovery category bits (MIDI-CI table)
-crates/tutti-midi-ci/src/pe/flow.rs 1 a bool-as-u8 transaction id step
-crates/tutti-midi-ci/src/process.rs 15 bitflags positions of the Process Inquiry feature and report bits (MIDI-CI tables)
+crates/tutti-midi-ci/src/property_exchange/flow.rs 1 a bool-as-u8 transaction id step
+crates/tutti-midi-ci/src/process_inquiry/values.rs 15 bitflags positions of the Process Inquiry feature and report bits (MIDI-CI tables)
 crates/tutti-midi-file/src/smf/meta.rs 1 a tempo in microseconds narrowed to the SMF meta field width
 crates/tutti-midi-file/src/smf/to_clip.rs 1 the time-signature denominator exponent of an SMF meta event
 crates/tutti-midi-file/src/smf/division.rs 1 the 0x8000 division bit of the SMF header (SMF 1.0 spec)

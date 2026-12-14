@@ -30,7 +30,8 @@ use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
 use super::tree::{Decimal, Json, JsonError, Object, PE_JSON_MAX_DEPTH};
-use tutti_midi_ci::escape::{hex4, simple_escape};
+use tutti_midi_ci::escape::hex4;
+use tutti_midi_ci::escape::simple_escape;
 
 type Res<T> = winnow::ModalResult<T, ContextError>;
 

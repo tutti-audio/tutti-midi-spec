@@ -13,8 +13,11 @@ use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::midi2::ControlValue;
 
 use super::super::*;
-use tutti_midi_ci::testing::{channel, profile_table};
-use tutti_midi_ci::*;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::profile_configuration::id as ci_id;
+use tutti_midi_ci::seven_bit::SevenBitData;
+use tutti_midi_ci::testing::channel;
+use tutti_midi_ci::testing::profile_table;
 
 fn rc(index: u8) -> Rpn {
     Rpn::new(U7::new(0x40).unwrap(), U7::new(index).unwrap())
@@ -406,10 +409,10 @@ fn the_level_byte_7f_is_the_extended_level() {
     // M2-121 §4.1: 0x7F, highest level of Profile support, is the same as 0x02 in this Profile.
     let ch = MidiChannel::new(0).unwrap();
     let highest = |level: Level| {
-        let ProfileId::Standard(id) = level.profile() else {
+        let ci_id::Id::Standard(id) = level.profile() else {
             panic!("a Standard Defined Profile");
         };
-        ProfileId::Standard(id.with_highest_possible_level())
+        ci_id::Id::Standard(id.with_highest_possible_level())
     };
     let top = highest(Level::Extended);
     assert_eq!(Level::from_profile(top), Some(Level::Extended));

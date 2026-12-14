@@ -134,12 +134,12 @@ impl Script {
             id,
             &header::Data::Reply(header),
             &body,
-            MaxSysexSize::new(512).unwrap(),
+            ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         )
         .unwrap();
         for chunk in chunks {
             self.peer_sends(|header, destination| {
-                property_exchange::Chunked::new(kind, header, destination, chunk).into()
+                property_exchange::Message::from_kind(kind, header, destination, chunk)
             });
         }
     }
@@ -150,18 +150,17 @@ impl Script {
             RequestId::new(id).unwrap(),
             &header::Data::Subscription(header),
             body,
-            MaxSysexSize::new(512).unwrap(),
+            ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         )
         .unwrap();
         for chunk in chunks {
             self.peer_sends(|header, destination| {
-                property_exchange::Chunked::new(
+                property_exchange::Message::from_kind(
                     MessageKind::SUBSCRIPTION_INQUIRY,
                     header,
                     destination,
                     chunk,
                 )
-                .into()
             });
         }
     }

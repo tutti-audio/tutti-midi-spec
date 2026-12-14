@@ -4,12 +4,13 @@ use winnow::Parser;
 
 use super::field::{Res, u7};
 
-use crate::{DataControl, ProcessFeatures, ReportScope, header::DeviceId};
+use crate::header::DeviceId;
+use crate::process_inquiry::{MessageDataControl, ReportScope, SupportedFeatures};
 
 /// The Supported Features bitmap of a Reply to Process Inquiry Capabilities
 /// (Table 42), a reserved bit dropped.
-pub(crate) fn features_body(mut body: &[u8]) -> Option<ProcessFeatures> {
-    u7.map(|bits| ProcessFeatures::from_bits_truncate(bits.get()))
+pub(crate) fn features_body(mut body: &[u8]) -> Option<SupportedFeatures> {
+    u7.map(|bits| SupportedFeatures::from_bits_truncate(bits.get()))
         .parse_next(&mut body)
         .ok()
 }
@@ -30,9 +31,9 @@ fn scope(address: DeviceId, input: &mut &[u8]) -> Res<ReportScope> {
 pub(crate) fn report_inquiry_body(
     address: DeviceId,
     mut body: &[u8],
-) -> Option<(DataControl, ReportScope)> {
+) -> Option<(MessageDataControl, ReportScope)> {
     (
-        u7.verify_map(|raw| DataControl::new(raw.get())),
+        u7.verify_map(|raw| MessageDataControl::new(raw.get())),
         |i: &mut &[u8]| scope(address, i),
     )
         .parse_next(&mut body)

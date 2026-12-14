@@ -4,7 +4,8 @@
 use std::fmt::Write as _;
 
 use super::tree::Json;
-use tutti_midi_ci::escape::{is_plain, push_utf16_escapes};
+use tutti_midi_ci::escape::is_plain;
+use tutti_midi_ci::escape::push_utf16_escapes;
 
 /// Appends `text` to `out` as a JSON string, quotes included: `"`, `\` and
 /// every control character are escaped as JSON requires of a string, which

@@ -52,7 +52,10 @@ impl Link {
         if let Some(device) = device {
             resp = resp.state_device(device);
         }
-        resp.accept(Muid::new(OURS).unwrap(), MaxSysexSize::new(max).unwrap());
+        resp.accept(
+            Muid::new(OURS).unwrap(),
+            ReceivableMaximumSysExMessageSize::new(max).unwrap(),
+        );
         let mut link = Self {
             init,
             resp,
