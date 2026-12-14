@@ -27,8 +27,8 @@ fn the_profile_id_is_7e_20_01_01_and_the_level() {
     // M2-121 Table 4.
     for (level, byte) in [
         (Level::Partial, 0x00),
-        (Level::MeetsMinimum, 0x01),
-        (Level::Extended, 0x02),
+        (Level::MeetsMinimumRequirements, 0x01),
+        (Level::ExtendedFeatureSet, 0x02),
     ] {
         assert_eq!(
             level.profile_id().to_bytes(),
@@ -290,7 +290,11 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-121 §4: the Profile works on a Channel.
     let ch = MidiChannel::new(0).unwrap();
-    for level in [Level::Partial, Level::MeetsMinimum, Level::Extended] {
+    for level in [
+        Level::Partial,
+        Level::MeetsMinimumRequirements,
+        Level::ExtendedFeatureSet,
+    ] {
         let on = profile_table(channel(0), level.profile_id(), true);
         assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
         assert_eq!(
@@ -300,7 +304,11 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
         let off = profile_table(channel(0), level.profile_id(), false);
         assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
-    let group = profile_table(DeviceId::Group, Level::Extended.profile_id(), true);
+    let group = profile_table(
+        DeviceId::Group,
+        Level::ExtendedFeatureSet.profile_id(),
+        true,
+    );
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
@@ -319,7 +327,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(0)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::Extended.profile_id(),
+            profile: Level::ExtendedFeatureSet.profile_id(),
             target: Features::INQUIRY_TARGET,
             data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
         }),
@@ -432,10 +440,13 @@ fn the_level_byte_7f_is_the_extended_level() {
         };
         ci_id::Id::Standard(id.with_highest_possible_level())
     };
-    let top = highest(Level::Extended);
-    assert_eq!(Level::from_profile_id(top), Some(Level::Extended));
+    let top = highest(Level::ExtendedFeatureSet);
+    assert_eq!(Level::from_profile_id(top), Some(Level::ExtendedFeatureSet));
     let on = profile_table(channel(0), top, true);
-    assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::Extended));
+    assert_eq!(
+        Level::enabled_level_on(&on, ch),
+        Some(Level::ExtendedFeatureSet)
+    );
     let off = profile_table(channel(0), top, false);
     assert_eq!(Level::enabled_level_on(&off, ch), None);
 }

@@ -99,7 +99,7 @@ pub trait Profile {
 /// A Profile with several Levels, each with its own Profile Id (the Level is the last byte
 /// of the Id).
 ///
-/// It is implemented by the Level enums such as [`DefaultCcLevel`](crate::default_control_change_mapping::DefaultCcLevel).
+/// It is implemented by the Level enums such as [`default_control_change_mapping::Level`](crate::default_control_change_mapping::Level).
 ///
 /// # Examples
 ///
@@ -128,14 +128,14 @@ pub trait Profile {
 /// #     initiator.table().clone()
 /// # }
 /// use tutti_midi_ci::header::DeviceId;
-/// use tutti_midi_ci_profiles::default_control_change_mapping::DefaultCcLevel;
 /// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi_ci_profiles::default_control_change_mapping::Level;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
-/// let level = DefaultCcLevel::MeetsMinimum;
+/// let level = Level::MeetsMinimumRequirements;
 /// let table = profile_table(DeviceId::Channel(channel), level.profile_id(), true);
-/// assert_eq!(DefaultCcLevel::enabled_level_on(&table, channel), Some(level));
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(level));
 /// ```
 pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.

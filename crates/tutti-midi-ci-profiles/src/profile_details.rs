@@ -85,7 +85,7 @@ impl Reply {
     ///
     /// // The data of an Optional Features reply with only the Soft Pedal bit set.
     /// let data = SevenBitData::<U14>::try_from(vec![0b1]).unwrap();
-    /// let profile = Level::Extended.profile_id();
+    /// let profile = Level::ExtendedFeatureSet.profile_id();
     /// let decoded = Reply::decode(&data, profile, Features::INQUIRY_TARGET);
     /// let expected = Features { soft_pedal: true, ..Features::default() };
     /// assert_eq!(decoded, Ok(Reply::DrawbarOrgan(expected)));

@@ -8,7 +8,7 @@
 //!
 //! | Profile | Specification | Type | Details and Specific Data | Rule |
 //! | --- | --- | --- | --- | --- |
-//! | Default Control Change Mapping | M2-113 | [`default_control_change_mapping::DefaultCcLevel`], [`default_control_change_mapping::SuggestedCc`] | none | none |
+//! | Default Control Change Mapping | M2-113 | [`default_control_change_mapping::Level`], [`default_control_change_mapping::Destination`] | none | none |
 //! | General MIDI 2 Function Block | M2-118 | [`gm2::FunctionBlock`] | none | none |
 //! | General MIDI 2 Single Channel | M2-119 | [`gm2::SingleChannel`] | none | none |
 //! | MPE | M2-120 | [`mpe::Zone`], [`mpe::ZoneSet`] | [`mpe::Features`], [`mpe::ChannelResponse`] | [`mpe::OverlappingChannels`] |
@@ -120,11 +120,11 @@
 //! The Default Control Change Mapping table is data you can look up directly:
 //!
 //! ```
-//! use tutti_midi_ci_profiles::default_control_change_mapping::{CcFunction, SuggestedCc};
+//! use tutti_midi_ci_profiles::default_control_change_mapping::{Destination, Function};
 //! use tutti_midi1::control_change::ControllerNumber;
 //!
-//! let pan = SuggestedCc::from(ControllerNumber::PAN);
-//! assert_eq!(pan.function(), CcFunction::Pan);
+//! let pan = Destination::from(ControllerNumber::PAN);
+//! assert_eq!(pan.function(), Function::Pan);
 //! ```
 
 #![forbid(unsafe_code)]

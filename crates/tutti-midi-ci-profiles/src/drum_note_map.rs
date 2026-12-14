@@ -112,20 +112,20 @@ pub fn reverb_send_level(value: ControlValue) -> Amplitude {
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(9).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimum.profile_id(), true);
-/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::MeetsMinimum));
+/// let table = profile_table(DeviceId::Channel(channel), Level::MeetsMinimumRequirements.profile_id(), true);
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::MeetsMinimumRequirements));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
-    MeetsMinimum,
+    MeetsMinimumRequirements,
 }
 
 impl Levels for Level {
-    const LEVELS: &'static [Self] = &[Self::MeetsMinimum, Self::Partial];
-    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::MeetsMinimum);
+    const LEVELS: &'static [Self] = &[Self::MeetsMinimumRequirements, Self::Partial];
+    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::MeetsMinimumRequirements);
 
     /// The Profile Id of the Profile at this level (M2-125 Table 4): Bank
     /// `0x20`, Number `0x03`, Version `0x01`. The Profile works on a Channel (M2-125 §3), so
@@ -133,7 +133,7 @@ impl Levels for Level {
     fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
-            Self::MeetsMinimum => 0x01,
+            Self::MeetsMinimumRequirements => 0x01,
         };
         standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
     }

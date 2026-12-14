@@ -83,22 +83,26 @@ pub fn volume_gain(value: ControlValue) -> Db {
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile_id(), true);
-/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::Extended));
+/// let table = profile_table(DeviceId::Channel(channel), Level::ExtendedFeatureSet.profile_id(), true);
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::ExtendedFeatureSet));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
-    MeetsMinimum,
+    MeetsMinimumRequirements,
     /// Level `0x02`: implements some extended or optional features.
-    Extended,
+    ExtendedFeatureSet,
 }
 
 impl Levels for Level {
-    const LEVELS: &'static [Self] = &[Self::Extended, Self::MeetsMinimum, Self::Partial];
-    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::Extended);
+    const LEVELS: &'static [Self] = &[
+        Self::ExtendedFeatureSet,
+        Self::MeetsMinimumRequirements,
+        Self::Partial,
+    ];
+    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::ExtendedFeatureSet);
 
     /// The Profile Id of the Profile at this level (M2-121 Table 4): Bank
     /// `0x20`, Number `0x01`, Version `0x01`. The Profile works on a Channel (M2-121 §4), so
@@ -106,8 +110,8 @@ impl Levels for Level {
     fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
-            Self::MeetsMinimum => 0x01,
-            Self::Extended => 0x02,
+            Self::MeetsMinimumRequirements => 0x01,
+            Self::ExtendedFeatureSet => 0x02,
         };
         standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
     }

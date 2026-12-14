@@ -91,7 +91,7 @@ const TABLE_5: [(u8, &str, u8, i8, u8, u8); 62] = [
 fn the_profile_id_is_7e_20_03_01_and_the_level() {
     // M2-125 Table 4.
     assert_eq!(
-        Level::MeetsMinimum.profile_id().to_bytes(),
+        Level::MeetsMinimumRequirements.profile_id().to_bytes(),
         [0x7E, 0x20, 0x03, 0x01, 0x01]
     );
     assert_eq!(
@@ -306,7 +306,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-125 §3: the Profile works on a Channel.
     let ch = MidiChannel::new(9).unwrap();
-    for level in [Level::Partial, Level::MeetsMinimum] {
+    for level in [Level::Partial, Level::MeetsMinimumRequirements] {
         let on = profile_table(channel(9), level.profile_id(), true);
         assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
         assert_eq!(
@@ -316,7 +316,11 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
         let off = profile_table(channel(9), level.profile_id(), false);
         assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
-    let group = profile_table(DeviceId::Group, Level::MeetsMinimum.profile_id(), true);
+    let group = profile_table(
+        DeviceId::Group,
+        Level::MeetsMinimumRequirements.profile_id(),
+        true,
+    );
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
@@ -329,7 +333,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
         profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
             header: header_on(channel(1)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::MeetsMinimum.profile_id(),
+            profile: Level::MeetsMinimumRequirements.profile_id(),
             target: Features::INQUIRY_TARGET,
         }),
     );
@@ -349,7 +353,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(1)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::MeetsMinimum.profile_id(),
+            profile: Level::MeetsMinimumRequirements.profile_id(),
             target: Features::INQUIRY_TARGET,
             data,
         }),
@@ -430,10 +434,16 @@ fn the_level_byte_7f_is_the_minimum_level() {
         };
         ci_id::Id::Standard(id.with_highest_possible_level())
     };
-    let top = highest(Level::MeetsMinimum);
-    assert_eq!(Level::from_profile_id(top), Some(Level::MeetsMinimum));
+    let top = highest(Level::MeetsMinimumRequirements);
+    assert_eq!(
+        Level::from_profile_id(top),
+        Some(Level::MeetsMinimumRequirements)
+    );
     let on = profile_table(channel(9), top, true);
-    assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::MeetsMinimum));
+    assert_eq!(
+        Level::enabled_level_on(&on, ch),
+        Some(Level::MeetsMinimumRequirements)
+    );
     let off = profile_table(channel(9), top, false);
     assert_eq!(Level::enabled_level_on(&off, ch), None);
 }
