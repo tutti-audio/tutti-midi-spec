@@ -27,7 +27,7 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
                 out,
             )
         });
-        let call = link.call(made);
+        let call = link.inquiry(made);
         let Ok(data::Property::ChannelList(list)) = link.got(call) else {
             panic!("{encoding:?}: {:?}", link.events);
         };
@@ -41,10 +41,10 @@ fn get_returns_the_data_in_each_encoding_the_entry_lists() {
 fn the_responder_answers_415_for_an_encoding_the_entry_does_not_list() {
     let mut raw = Raw::new();
     let mut get = pe_get("DeviceInfo");
-    get.encoding = Mutual::Mcoded7;
+    get.mutual_encoding = Mutual::Mcoded7;
     assert_eq!(
-        raw.status(exchange::Call::Get(get)),
-        status::Code::UnsupportedMedia
+        raw.status(exchange::Inquiry::Get(get)),
+        status::Code::UnsupportedMediaType
     );
 }
 
@@ -73,7 +73,7 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
                 out,
             )
         });
-        let call = link.call(made);
+        let call = link.inquiry(made);
         assert!(link.got(call).is_ok(), "{encoding:?}");
         // What the Responder put on the wire: the header's reply and the data of its
         // chunks, as sent.
@@ -140,7 +140,7 @@ fn binary_property_data_reaches_the_caller_with_its_media_type() {
             out,
         )
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     let Ok(data::Property::Untyped(opaque)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
@@ -163,7 +163,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
         .unwrap()
         .with_mutual_encoding(Mutual::Mcoded7);
     let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert_eq!(link.store.get(&blob), Some(&blob_data("X-Blob", &new)));
     let sets: Vec<_> = link
@@ -199,7 +199,7 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
         .with_mutual_encoding(Mutual::Mcoded7);
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
-        Err(CallError::Refused(
+        Err(InquiryError::Refused(
             RequestRefusedError::MediaTypeNotDeclared { .. }
         ))
     ));
@@ -207,16 +207,16 @@ fn a_media_type_the_entry_does_not_list_is_refused() {
     let mut raw = Raw::new();
     let mut plain = exchange::Set::new(ResourceName::new("X-Blob").unwrap(), b"hello".to_vec());
     plain.media_type = MediaType::new("text/plain");
-    plain.encoding = Mutual::Mcoded7;
+    plain.mutual_encoding = Mutual::Mcoded7;
     assert_eq!(
-        raw.status(exchange::Call::Set(plain)),
-        status::Code::UnsupportedMedia
+        raw.status(exchange::Inquiry::Set(plain)),
+        status::Code::UnsupportedMediaType
     );
     let mut jsonish = exchange::Set::new(ResourceName::new("X-Blob").unwrap(), b"{}".to_vec());
-    jsonish.encoding = Mutual::Mcoded7;
+    jsonish.mutual_encoding = Mutual::Mcoded7;
     assert_eq!(
-        raw.status(exchange::Call::Set(jsonish)),
-        status::Code::UnsupportedMedia
+        raw.status(exchange::Inquiry::Set(jsonish)),
+        status::Code::UnsupportedMediaType
     );
 }
 
@@ -229,7 +229,7 @@ fn a_partial_change_does_not_apply_to_binary_data() {
     assert!(matches!(
         collected(|out| link
             .resp
-            .change(&mut link.store, &blob, update, link.now, out))
+            .partial(&mut link.store, &blob, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::Data(_))
     ));
@@ -242,7 +242,7 @@ fn a_full_update_of_binary_data_carries_its_media_type() {
     let (mut link, target) = subscribed_link(4, custom("X-Blob"), None);
     let new = blob_bytes(40);
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target,
             blob_data("X-Blob", &new),

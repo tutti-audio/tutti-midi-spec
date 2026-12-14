@@ -2,7 +2,7 @@ use super::{StateRev, UnixSeconds, integer_json};
 
 use crate::ExpectedJson;
 use crate::data::{Binary, UntypedBody};
-use crate::fields::{self, InvalidValueError, Place, text};
+use crate::fields::{self, InvalidValueError, Path, text};
 use crate::header;
 use crate::header::Extra;
 use crate::header::{MediaType, PropertyName};
@@ -15,7 +15,7 @@ use crate::header::{MediaType, PropertyName};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub(super) body: UntypedBody,
-    pub(super) rev: Option<StateRev>,
+    pub(super) state_rev: Option<StateRev>,
     pub(super) timestamp: Option<UnixSeconds>,
 }
 
@@ -26,7 +26,7 @@ impl Body {
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
             body: UntypedBody::Binary(Binary::octet_stream(bytes)),
-            rev: None,
+            state_rev: None,
             timestamp: None,
         }
     }
@@ -37,7 +37,7 @@ impl Body {
     pub fn binary(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
         Binary::new(media_type, bytes).map(|binary| Self {
             body: UntypedBody::Binary(binary),
-            rev: None,
+            state_rev: None,
             timestamp: None,
         })
     }
@@ -47,15 +47,15 @@ impl Body {
     pub fn json(json: header::Json) -> Self {
         Self {
             body: UntypedBody::Json(json),
-            rev: None,
+            state_rev: None,
             timestamp: None,
         }
     }
 
     /// Sets the revision the device gave.
     #[must_use]
-    pub fn with_state_rev(mut self, rev: StateRev) -> Self {
-        self.rev = Some(rev);
+    pub fn with_state_rev(mut self, state_rev: StateRev) -> Self {
+        self.state_rev = Some(state_rev);
         self
     }
 
@@ -74,8 +74,8 @@ impl Body {
 
     /// The revision the device gave.
     #[must_use]
-    pub fn rev(&self) -> Option<&StateRev> {
-        self.rev.as_ref()
+    pub fn state_rev(&self) -> Option<&StateRev> {
+        self.state_rev.as_ref()
     }
 
     /// The time the device gave.
@@ -116,7 +116,7 @@ impl Body {
     /// Writes the revision and time into the header of a reply.
     pub(crate) fn write_header(&self, extra: &mut Extra) {
         StateStamp {
-            rev: self.rev.clone(),
+            state_rev: self.state_rev.clone(),
             timestamp: self.timestamp,
         }
         .write(extra);
@@ -130,13 +130,13 @@ impl Body {
     /// no time.
     pub(crate) fn read_header(mut self, extra: &Extra) -> Result<Self, fields::DataError> {
         let stamp = StateStamp::read(extra)?;
-        self.rev = stamp.rev.or(self.rev);
+        self.state_rev = stamp.state_rev.or(self.state_rev);
         self.timestamp = stamp.timestamp.or(self.timestamp);
         Ok(self)
     }
 
     pub(crate) fn stamped_with(mut self, stamp: StateStamp) -> Self {
-        self.rev = stamp.rev;
+        self.state_rev = stamp.state_rev;
         self.timestamp = stamp.timestamp;
         self
     }
@@ -147,7 +147,7 @@ impl Body {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct StateStamp {
     /// The device's mark of the state's content.
-    pub rev: Option<StateRev>,
+    pub state_rev: Option<StateRev>,
     /// When the device last changed the state.
     pub timestamp: Option<UnixSeconds>,
 }
@@ -156,8 +156,8 @@ impl StateStamp {
     pub(crate) fn write(&self, extra: &mut Extra) {
         // Both names are no field of the header types and both values scalars, so an
         // insert cannot be refused.
-        if let (Some(rev), Some(name)) = (&self.rev, PropertyName::new("stateRev")) {
-            let _ = extra.insert(name, rev.as_str().into());
+        if let (Some(state_rev), Some(name)) = (&self.state_rev, PropertyName::new("stateRev")) {
+            let _ = extra.insert(name, state_rev.as_str().into());
         }
         if let (Some(t), Some(name)) = (self.timestamp, PropertyName::new("timestamp")) {
             let _ = extra.insert(name, integer_json(t.get()));
@@ -171,10 +171,10 @@ impl StateStamp {
     /// [`fields::DataError`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
     pub(crate) fn read(extra: &Extra) -> Result<Self, fields::DataError> {
-        let rev = match extra.get("stateRev") {
+        let state_rev = match extra.get("stateRev") {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
                 fields::DataError::new(
-                    Place::new("State").property("stateRev"),
+                    Path::new("State").property("stateRev"),
                     fields::ValueError::WrongType(ExpectedJson::String),
                 )
             })?),
@@ -182,7 +182,7 @@ impl StateStamp {
         };
         let timestamp = match extra.get("timestamp") {
             Some(json) => {
-                let place = Place::new("State").property("timestamp");
+                let place = Path::new("State").property("timestamp");
                 let header::Json::Integer(n) = json else {
                     return Err(fields::DataError::new(
                         place,
@@ -204,6 +204,9 @@ impl StateStamp {
             }
             None => None,
         };
-        Ok(Self { rev, timestamp })
+        Ok(Self {
+            state_rev,
+            timestamp,
+        })
     }
 }

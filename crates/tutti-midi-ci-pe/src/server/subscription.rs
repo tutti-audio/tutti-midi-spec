@@ -53,7 +53,9 @@ impl ResourceResponder {
                     .subs
                     .iter()
                     .position(|s| s.id == *subscribe_id && s.peer == peer)
-                    .ok_or_else(|| refusal(status::Code::NotFound, "no such subscription"))?;
+                    .ok_or_else(|| {
+                        refusal(status::Code::ResourceNotFound, "no such subscription")
+                    })?;
                 self.subs.remove(at);
                 self.queue
                     .retain(|q| !(q.peer == peer && q.sub == *subscribe_id));
@@ -146,7 +148,7 @@ impl ResourceResponder {
     ///
     /// [`PublishError`] when the store refuses the data or it is not the
     /// target's Resource.
-    pub fn publish(
+    pub fn full(
         &mut self,
         store: &mut ResourceStore,
         target: &ResourceTarget,
@@ -172,7 +174,7 @@ impl ResourceResponder {
     ///
     /// [`PublishError`] when there is no data, the change cannot be made or the
     /// changed data is not the Resource's.
-    pub fn change(
+    pub fn partial(
         &mut self,
         store: &mut ResourceStore,
         target: &ResourceTarget,

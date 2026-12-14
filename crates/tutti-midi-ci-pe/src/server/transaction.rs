@@ -29,7 +29,7 @@ impl ResourceResponder {
                     Signal::TimeoutWait { wait, .. } => {
                         self.streams[at].wait = wait.extended(self.streams[at].wait);
                     }
-                    Signal::SendNext { chunk, .. } => {
+                    Signal::SendNextChunks { chunk, .. } => {
                         let s = &mut self.streams[at];
                         // An ACK of an earlier chunk is a repeat.
                         if usize::from(chunk.get()) != s.sent {
@@ -45,7 +45,7 @@ impl ResourceResponder {
                         s.wait = now.checked_add(TIMEOUT);
                         self.send_chunks(peer, MessageKind::GET_REPLY, vec![next], out);
                     }
-                    Signal::Resend { .. } => {
+                    Signal::ResendMostRecentChunk { .. } => {
                         if self.streams[at].resends < MAX_RESENDS {
                             self.resend(at, now, out);
                         } else {
@@ -60,7 +60,7 @@ impl ResourceResponder {
                     Signal::Terminate { .. }
                     | Signal::OutOfSequence { .. }
                     | Signal::Malformed { .. }
-                    | Signal::TimedOut { .. } => {
+                    | Signal::TimeoutHasOccurred { .. } => {
                         self.streams.remove(at);
                     }
                 }
@@ -77,11 +77,11 @@ impl ResourceResponder {
                     Signal::TimeoutWait { wait, .. } => {
                         self.outgoing[at].wait = wait.extended(self.outgoing[at].wait);
                     }
-                    Signal::SendNext { .. } | Signal::Resend { .. } => {}
+                    Signal::SendNextChunks { .. } | Signal::ResendMostRecentChunk { .. } => {}
                     Signal::Terminate { .. }
                     | Signal::OutOfSequence { .. }
                     | Signal::Malformed { .. }
-                    | Signal::TimedOut { .. } => {
+                    | Signal::TimeoutHasOccurred { .. } => {
                         let gone = self.outgoing.remove(at);
                         self.release(peer, gone.id);
                         self.drain(store, peer, now, out);
@@ -201,7 +201,7 @@ impl ResourceResponder {
     pub(super) fn complete(
         &mut self,
         store: &mut ResourceStore,
-        received: chunk::Received,
+        received: chunk::DataSet,
         now: Instant,
         out: &mut impl Extend<ResponderAction>,
     ) {
@@ -237,7 +237,7 @@ impl ResourceResponder {
                 self.reply(peer, reply_kind, request_id, reply, &body, true, now, out);
             }
             Ok(Handled::Defer(target, wait)) => {
-                out.extend([ResponderAction::Event(ResponderEvent::Deferred {
+                out.extend([ResponderAction::Event(ResponderEvent::TimeoutWait {
                     peer,
                     target: target.clone(),
                 })]);

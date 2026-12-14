@@ -63,8 +63,8 @@ impl From<String> for StateRev {
 }
 
 impl From<StateRev> for String {
-    fn from(rev: StateRev) -> String {
-        rev.0
+    fn from(state_rev: StateRev) -> String {
+        state_rev.0
     }
 }
 

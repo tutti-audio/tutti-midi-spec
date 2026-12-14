@@ -199,7 +199,7 @@ fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
     assert!(decode(StandardResource::AllCtrlList, twice).is_err());
     // The fault is the list's, and the repeat names its controller and Channel.
     let error = fails(StandardResource::AllCtrlList, twice);
-    assert_eq!(error.place, Place::new("AllCtrlList"));
+    assert_eq!(error.place, Path::new("AllCtrlList"));
     assert_eq!(error.place.at_property(), None);
     let data::Property::AllCtrlList(pair_list) = round_trips(StandardResource::AllCtrlList, pair)
     else {
@@ -363,14 +363,14 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
         fault(r#""ctrlType":"rpn","ctrlIndex":[0]"#),
         fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Shape {
-                kind: CtrlKind::Rpn,
+                kind: CtrlType::Rpn,
                 integers: 1
             }
         ))
     );
     assert_eq!(
         ControllerIndexError::Shape {
-            kind: CtrlKind::Rpn,
+            kind: CtrlType::Rpn,
             integers: 1
         }
         .to_string(),
@@ -380,13 +380,13 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
         fault(r#""ctrlType":"cc""#),
         fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Missing {
-                kind: CtrlKind::ControlChange
+                kind: CtrlType::ControlChange
             }
         ))
     );
     assert_eq!(
         ControllerIndexError::Missing {
-            kind: CtrlKind::ControlChange
+            kind: CtrlType::ControlChange
         }
         .to_string(),
         "a `cc` controller needs a ctrlIndex"

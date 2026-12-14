@@ -128,7 +128,7 @@ mod wire {
             Self {
                 device: saved.device,
                 state_id: saved.state_id.as_str().to_owned(),
-                rev: saved.state.rev.map(|r| r.as_str().to_owned()),
+                rev: saved.state.state_rev.map(|r| r.as_str().to_owned()),
                 timestamp: saved.state.timestamp,
                 media_type: media_type.map(|m| m.as_str().to_owned()),
                 bytes,
@@ -149,7 +149,7 @@ mod wire {
                 .transpose()?;
             let mut state = Body::from_wire(media_type.as_ref(), &wire.bytes)
                 .map_err(SavedStateError::State)?;
-            state.rev = wire.rev.as_deref().map(StateRev::from);
+            state.state_rev = wire.rev.as_deref().map(StateRev::from);
             state.timestamp = wire.timestamp;
             Ok(Self::new(wire.device, state_id, state))
         }

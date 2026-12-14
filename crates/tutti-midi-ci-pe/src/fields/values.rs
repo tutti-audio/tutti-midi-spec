@@ -34,7 +34,7 @@ pub struct Priority(u8);
     what = "a count of significant bits (1 to 32)",
     valid = |raw| raw >= 1 && raw <= 32
 ))]
-pub struct SignificantBits(u8);
+pub struct NumSigBits(u8);
 
 /// The number of steps of a stepped controller (M2-117 Table 5): at least 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
@@ -138,14 +138,14 @@ impl fmt::Display for ParamPath {
 /// A Bank Select and Program Change, as the `bankPC` property carries them: the
 /// three 7-bit values, 0-based (M2-105 Table 10, M2-107 §2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct BankProgram {
+pub struct BankPc {
     /// The Bank MSB and LSB.
     pub bank: Bank,
     /// The Program Change number.
     pub program: U7,
 }
 
-impl BankProgram {
+impl BankPc {
     /// The messages that recall the Program on a Channel, in the order to send them:
     /// Bank Select MSB (Control Change 0), Bank Select LSB (Control Change 32), then
     /// Program Change (M2-107 §2.3). The Channel is the one of the ChannelList entry

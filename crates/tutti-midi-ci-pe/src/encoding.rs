@@ -7,8 +7,6 @@ use tutti_units::Unit;
 
 use tutti_midi_derive::TextEnum;
 
-use mcoded7::Mcoded7Error;
-
 pub mod mcoded7;
 
 /// The encoding of Property Data (M2-103 §6.1.6, Table 12).
@@ -46,7 +44,7 @@ pub enum BodyError {
     },
     /// The Mcoded7 layer is malformed.
     #[error("Mcoded7 data is not valid")]
-    Mcoded7(#[from] Mcoded7Error),
+    Mcoded7(#[from] mcoded7::Error),
     /// The decoded body is longer than the [`BodyLimit`].
     #[error("the decoded body is longer than {} bytes", .0.get())]
     TooLarge(BodyLimit),

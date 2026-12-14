@@ -12,13 +12,13 @@ use crate::encoding::Mutual;
 
 use crate::header;
 
-use super::{CallId, MAX_LIST_ENTRIES, PaginationError, ResourceError, Stepped, Walk};
+use super::{InquiryId, MAX_LIST_ENTRIES, PaginationError, ResourceError, Stepped, Walk};
 use crate::{ResourceTarget, StandardResource};
 
 fn walk() -> Walk {
     let size = NonZeroU32::new(8).unwrap();
     Walk {
-        call: CallId(0),
+        inquiry: InquiryId(0),
         target: ResourceTarget::try_from(StandardResource::ChannelList).unwrap(),
         encoding: Mutual::Ascii,
         size,

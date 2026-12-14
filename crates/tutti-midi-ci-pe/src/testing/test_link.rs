@@ -52,7 +52,7 @@ impl Link {
         if let Some(device) = device {
             resp = resp.state_device(device);
         }
-        resp.accept(
+        resp.discovered(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         );
@@ -122,42 +122,42 @@ impl Link {
         }
     }
 
-    pub(crate) fn call(
+    pub(crate) fn inquiry(
         &mut self,
-        made: Result<(CallId, Vec<ResourceAction>), CallError>,
-    ) -> CallId {
-        let (call, actions) = made.unwrap();
+        made: Result<(InquiryId, Vec<ResourceAction>), InquiryError>,
+    ) -> InquiryId {
+        let (inquiry, actions) = made.unwrap();
         self.run(actions, Vec::new());
-        call
+        inquiry
     }
 
     pub(crate) fn publish(&mut self, actions: Vec<ResponderAction>) {
         self.run(Vec::new(), actions);
     }
 
-    /// The result of the Get that call `call` made.
-    pub(crate) fn got(&self, call: CallId) -> Result<data::Property, ResourceError> {
+    /// The result of the Get that inquiry `inquiry` made.
+    pub(crate) fn got(&self, inquiry: InquiryId) -> Result<data::Property, ResourceError> {
         self.events
             .iter()
             .find_map(|e| match e {
-                ResourceEvent::Got {
-                    call: c, result, ..
-                } if *c == call => Some(result.clone()),
+                ResourceEvent::Get {
+                    inquiry: c, result, ..
+                } if *c == inquiry => Some(result.clone()),
                 _ => None,
             })
-            .unwrap_or_else(|| panic!("no Got for {call:?}: {:?}", self.events))
+            .unwrap_or_else(|| panic!("no Get for {inquiry:?}: {:?}", self.events))
     }
 
-    pub(crate) fn set_result(&self, call: CallId) -> Result<status::Code, ResourceError> {
+    pub(crate) fn set_result(&self, inquiry: InquiryId) -> Result<status::Code, ResourceError> {
         self.events
             .iter()
             .find_map(|e| match e {
                 ResourceEvent::Set {
-                    call: c, result, ..
-                } if *c == call => Some(result.clone()),
+                    inquiry: c, result, ..
+                } if *c == inquiry => Some(result.clone()),
                 _ => None,
             })
-            .unwrap_or_else(|| panic!("no Set for {call:?}: {:?}", self.events))
+            .unwrap_or_else(|| panic!("no Set for {inquiry:?}: {:?}", self.events))
     }
 
     /// The headers of the Get inquiries the Initiator sent, in order.

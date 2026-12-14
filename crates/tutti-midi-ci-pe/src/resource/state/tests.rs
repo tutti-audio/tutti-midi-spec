@@ -96,7 +96,7 @@ fn store_with(states: &[(&str, Body)]) -> ResourceStore {
 }
 
 /// Gets the state `id` the way an Initiator with no size in hand does.
-fn fetch(link: &mut Link, id: &str, limit: usize) -> CallId {
+fn fetch(link: &mut Link, id: &str, limit: usize) -> InquiryId {
     let entry = Entry::new(state_id(id), text(id));
     let (call, actions) = collected(|out| {
         link.init
@@ -125,7 +125,7 @@ fn a_state_list_entry_has_the_properties_of_table_3() {
     let entry = &list.as_slice()[0];
     assert_eq!(entry.title.as_str(), "User Programs");
     assert_eq!(entry.state_id.as_str(), "userPrograms");
-    assert_eq!(entry.rev.as_ref().unwrap().as_str(), "ahd822nkdla");
+    assert_eq!(entry.state_rev.as_ref().unwrap().as_str(), "ahd822nkdla");
     assert_eq!(entry.timestamp.unwrap().get(), 1_583_330_400);
     assert_eq!(entry.size.unwrap().get(), 300);
     assert_eq!(data::Property::StateList(list).to_json(), Ok(json(&lower)));
@@ -199,22 +199,22 @@ fn a_state_list_entry_refuses_a_negative_time_and_size() {
 #[test]
 fn the_suggested_state_ids_are_state_ids() {
     for state in [
-        CommonState::Full,
-        CommonState::AllNonSystem,
-        CommonState::Buffer,
-        CommonState::System,
-        CommonState::Programs,
-        CommonState::Sequences,
-        CommonState::Arpeggios,
-        CommonState::Samples,
-        CommonState::Effects,
+        CommonStateId::FullState,
+        CommonStateId::AllNonSystem,
+        CommonStateId::Buffer,
+        CommonStateId::System,
+        CommonStateId::Programs,
+        CommonStateId::Sequences,
+        CommonStateId::Arpeggios,
+        CommonStateId::Samples,
+        CommonStateId::Effects,
     ] {
         assert!(StateId::new(state.as_str()).is_some());
-        let named = CommonState::new(state.as_str());
+        let named = CommonStateId::new(state.as_str());
         assert_eq!(named, Some(state));
     }
-    assert_eq!(CommonState::Buffer.as_str(), "buffer");
-    assert_eq!(CommonState::new("elsewhere"), None);
+    assert_eq!(CommonStateId::Buffer.as_str(), "buffer");
+    assert_eq!(CommonStateId::new("elsewhere"), None);
 }
 
 // M2-111 §2.4, §3.4: StateList is a List Resource that is read only, does not
@@ -267,14 +267,14 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let mut link = Link::new(store, 256);
 
     let made = collected(|out| link.init.list_states(page(), link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     let Ok(data::Property::StateList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 2);
     let buffer = list.entry(&state_id("buffer")).unwrap();
     assert_eq!(buffer.size.unwrap().get(), 3000);
-    assert_eq!(buffer.rev.as_ref().unwrap().as_str(), "buui890adj");
+    assert_eq!(buffer.state_rev.as_ref().unwrap().as_str(), "buui890adj");
 
     let call = fetch(&mut link, "buffer", 1 << 20);
     let Ok(data::Property::State(got)) = link.got(call) else {
@@ -288,7 +288,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let saved = SavedState::new(device(), state_id("buffer"), got);
     let changed = Body::octet_stream(bytes(50));
     collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id())
                 .unwrap(),
@@ -319,7 +319,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert_eq!(held.to_wire(), original.to_wire());
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::Changed {
+        Some(ResponderEvent::Set {
             how: Change::Full(()),
             ..
         })
@@ -409,7 +409,7 @@ fn a_state_the_device_does_not_have_is_answered_404() {
     let TransactionError::Failed(response) = *result else {
         panic!("not a failure");
     };
-    assert_eq!(response.status(), status::Code::NotFound);
+    assert_eq!(response.status(), status::Code::ResourceNotFound);
 }
 
 // M2-111 §3.4: State lists `application/octet-stream`, so a state of another media
@@ -426,7 +426,7 @@ fn a_state_of_an_unlisted_media_type_is_refused_before_it_is_sent() {
     assert!(
         matches!(
             error,
-            RestoreError::Call(CallError::Refused(
+            RestoreError::Inquiry(InquiryError::Refused(
                 RequestRefusedError::MediaTypeNotDeclared { .. }
             ))
         ),
@@ -447,7 +447,7 @@ fn a_set_of_the_state_list_is_refused() {
     let error = collected(|out| link.init.set(&set, link.now, out)).unwrap_err();
     assert!(matches!(
         error,
-        CallError::Refused(RequestRefusedError::CannotSet { .. })
+        InquiryError::Refused(RequestRefusedError::CannotSet { .. })
     ));
 }
 
@@ -461,7 +461,7 @@ fn a_restore_to_a_device_without_state_is_refused_as_not_listed() {
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap_err();
     assert!(matches!(
         error,
-        RestoreError::Call(CallError::Refused(RequestRefusedError::NotListed(_)))
+        RestoreError::Inquiry(InquiryError::Refused(RequestRefusedError::NotListed(_)))
     ));
 }
 
@@ -632,7 +632,7 @@ impl StateDevice for Device {
 
     fn stamp(&mut self, _: &StateId, _: &Body) -> StateStamp {
         StateStamp {
-            rev: Some(StateRev::from("fejwiofij2w")),
+            state_rev: Some(StateRev::from("fejwiofij2w")),
             timestamp: Some(UnixSeconds::new(1_586_786_400).unwrap()),
         }
     }
@@ -650,7 +650,7 @@ fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
     Link::with_state_device(store, 256, device)
 }
 
-fn restore(link: &mut Link, state: Body) -> CallId {
+fn restore(link: &mut Link, state: Body) -> InquiryId {
     let saved = SavedState::new(device(), state_id("buffer"), state);
     let (call, actions) =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();
@@ -712,14 +712,14 @@ fn the_set_reply_carries_the_state_rev_and_timestamp_the_device_gave() {
         })
         .unwrap();
     let expected = StateStamp {
-        rev: Some(StateRev::from("fejwiofij2w")),
+        state_rev: Some(StateRev::from("fejwiofij2w")),
         timestamp: Some(UnixSeconds::new(1_586_786_400).unwrap()),
     };
     assert_eq!(stamp, Some(expected.clone()));
     let held = stored_state(&link, "buffer");
     assert_eq!(
-        (held.rev().cloned(), held.timestamp()),
-        (expected.rev, expected.timestamp)
+        (held.state_rev().cloned(), held.timestamp()),
+        (expected.state_rev, expected.timestamp)
     );
 }
 
@@ -733,7 +733,7 @@ fn an_accepted_set_refreshes_the_state_list_entry() {
     restore(&mut link, Body::octet_stream(bytes(500)));
     let entry = listed(&link, "buffer");
     assert_eq!(entry.size.unwrap().get(), 500);
-    assert_eq!(entry.rev.unwrap().as_str(), "fejwiofij2w");
+    assert_eq!(entry.state_rev.unwrap().as_str(), "fejwiofij2w");
     assert_eq!(entry.timestamp.unwrap().get(), 1_586_786_400);
     assert_eq!(entry.title.as_str(), "buffer");
 }
@@ -745,7 +745,7 @@ fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
     let mut link = big_link(None);
     restore(&mut link, Body::octet_stream(bytes(70)));
     let entry = listed(&link, "buffer");
-    assert_eq!((entry.size.unwrap().get(), entry.rev), (70, None));
+    assert_eq!((entry.size.unwrap().get(), entry.state_rev), (70, None));
     let saved = SavedState::new(device(), state_id("fresh"), Body::octet_stream(bytes(9)));
     let (_, actions) =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap();

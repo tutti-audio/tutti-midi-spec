@@ -14,7 +14,7 @@
 //! array    := '[' [ value (',' value)* ] ']'
 //!           -- Header Data has no whitespace anywhere; Property Data has it between
 //!           -- tokens, and each name once in an object, to a nesting of
-//!           -- `PE_JSON_MAX_DEPTH`
+//!           -- `MAX_JSON_DEPTH`
 //! string   := '"' (run | '\' escape)* '"'
 //! run      := bytes 0x20..=0x7F except '"' and '\'
 //! escape   := '"' | '\' | '/' | b | f | n | r | t | 'u' hex{4}
@@ -29,7 +29,7 @@ use winnow::combinator::{alt, delimited, opt, repeat, separated};
 use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
-use super::tree::{Decimal, Json, JsonError, Object, PE_JSON_MAX_DEPTH};
+use super::tree::{Decimal, Json, JsonError, MAX_JSON_DEPTH, Object};
 use tutti_midi_ci::escape::hex_digits;
 use tutti_midi_ci::escape::simple_escape;
 
@@ -120,7 +120,7 @@ fn white(input: &mut &[u8], grammar: Grammar) -> Res<()> {
 
 /// A value at nesting `depth`, with the whitespace around it.
 fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<Json> {
-    if depth > PE_JSON_MAX_DEPTH {
+    if depth > MAX_JSON_DEPTH {
         return Err(ErrMode::Cut(ContextError::new()));
     }
     white(input, grammar)?;
@@ -205,7 +205,7 @@ impl TryFrom<&[u8]> for Json {
 
     /// Reads the JSON text `bytes`: any whitespace between tokens, strings
     /// of 7-bit ASCII with `\u` escapes (§6.1.1), each name once in an object
-    /// and a nesting of at most [`PE_JSON_MAX_DEPTH`].
+    /// and a nesting of at most [`MAX_JSON_DEPTH`].
     ///
     /// # Errors
     ///

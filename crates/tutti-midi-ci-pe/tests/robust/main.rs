@@ -18,7 +18,7 @@ use tutti_midi_ci::property_exchange::SimultaneousRequests;
 use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual};
 use tutti_midi_ci_pe::header;
 
-use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
 
 use proptest::prelude::*;
 use tutti_midi_ci_pe::exchange;
@@ -36,7 +36,7 @@ fn muid(raw: u32) -> [u8; 4] {
 
 fn reassembly() -> ReassemblyLimits {
     ReassemblyLimits {
-        streams: Simultaneous::new(4).unwrap(),
+        streams: MessageLimit::new(4).unwrap(),
         bytes: BufferLimit::new(1 << 16).unwrap(),
     }
 }
@@ -61,7 +61,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     );
     let settings = exchange::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
-        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
     };

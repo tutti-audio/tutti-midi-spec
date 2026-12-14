@@ -11,9 +11,9 @@ use tutti_ump::reserved::MaybeReserved;
 use crate::Conflict;
 use crate::ExpectedJson;
 use crate::fields::{
-    self, CtrlKind, CtrlValueKind, Extensions, Fields, InvalidValueError, ParamPath, Priority,
-    SignificantBits, StepCount, TypeHint, integer, ints, narrowed, required_text, text, u32_json,
-    unsigned32,
+    self, CtrlType, CtrlValueKind, Fields, InvalidValueError, ManufacturerSpecific, NumSigBits,
+    ParamPath, Priority, StepCount, TypeHint, integer, ints, narrowed, required_text, text,
+    u32_json, unsigned32,
 };
 use crate::header;
 use crate::header::ResourceId;
@@ -60,17 +60,17 @@ pub enum CcIndex {
 impl Controller {
     /// The `ctrlType` of the message.
     #[must_use]
-    pub const fn kind(self) -> CtrlKind {
+    pub const fn ctrl_type(self) -> CtrlType {
         match self {
-            Self::ControlChange(_) => CtrlKind::ControlChange,
-            Self::ChannelPressure => CtrlKind::ChannelPressure,
-            Self::PolyPressure => CtrlKind::PolyPressure,
-            Self::Rpn(_) => CtrlKind::Rpn,
-            Self::Nrpn(_) => CtrlKind::Nrpn,
-            Self::PitchBend => CtrlKind::PitchBend,
-            Self::PerNoteRegistered(_) => CtrlKind::PerNoteRegistered,
-            Self::PerNoteAssignable(_) => CtrlKind::PerNoteAssignable,
-            Self::PerNotePitchBend => CtrlKind::PerNotePitchBend,
+            Self::ControlChange(_) => CtrlType::ControlChange,
+            Self::ChannelPressure => CtrlType::ChannelPressure,
+            Self::PolyPressure => CtrlType::PolyPressure,
+            Self::Rpn(_) => CtrlType::Rpn,
+            Self::Nrpn(_) => CtrlType::Nrpn,
+            Self::PitchBend => CtrlType::PitchBend,
+            Self::PerNoteRegistered(_) => CtrlType::PerNoteRegistered,
+            Self::PerNoteAssignable(_) => CtrlType::PerNoteAssignable,
+            Self::PerNotePitchBend => CtrlType::PerNotePitchBend,
         }
     }
 
@@ -154,7 +154,7 @@ impl Controller {
     }
 
     /// The controller of `kind` the `ctrlIndex` names.
-    fn from_parts(kind: CtrlKind, index: Option<&[i64]>) -> Result<Self, ControllerIndexError> {
+    fn from_parts(kind: CtrlType, index: Option<&[i64]>) -> Result<Self, ControllerIndexError> {
         let byte = |n: i64| u8::try_from(n).map_err(|_| ControllerIndexError::NotAByte(n));
         let seven = |n: i64| {
             byte(n)
@@ -169,27 +169,27 @@ impl Controller {
                 .ok_or(ControllerIndexError::NotSevenBit(n))
         };
         Ok(match (kind, index) {
-            (CtrlKind::ChannelPressure, _) => Self::ChannelPressure,
-            (CtrlKind::PolyPressure, _) => Self::PolyPressure,
-            (CtrlKind::PitchBend, _) => Self::PitchBend,
-            (CtrlKind::PerNotePitchBend, _) => Self::PerNotePitchBend,
-            (CtrlKind::ControlChange, Some(&[n])) => {
+            (CtrlType::ChannelPressure, _) => Self::ChannelPressure,
+            (CtrlType::PolyPressure, _) => Self::PolyPressure,
+            (CtrlType::PitchBend, _) => Self::PitchBend,
+            (CtrlType::PerNotePitchBend, _) => Self::PerNotePitchBend,
+            (CtrlType::ControlChange, Some(&[n])) => {
                 Self::ControlChange(CcIndex::Single(number(n)?))
             }
-            (CtrlKind::ControlChange, Some(&[msb, lsb])) => Self::ControlChange(CcIndex::Pair {
+            (CtrlType::ControlChange, Some(&[msb, lsb])) => Self::ControlChange(CcIndex::Pair {
                 msb: number(msb)?,
                 lsb: number(lsb)?,
             }),
-            (CtrlKind::Rpn, Some(&[bank, index])) => {
+            (CtrlType::Rpn, Some(&[bank, index])) => {
                 Self::Rpn(Rpn::new(seven(bank)?, seven(index)?))
             }
-            (CtrlKind::Nrpn, Some(&[bank, index])) => {
+            (CtrlType::Nrpn, Some(&[bank, index])) => {
                 Self::Nrpn(Nrpn::new(seven(bank)?, seven(index)?))
             }
-            (CtrlKind::PerNoteRegistered, Some(&[n])) => {
+            (CtrlType::PerNoteRegistered, Some(&[n])) => {
                 Self::PerNoteRegistered(MaybeReserved::from_raw(byte(n)?))
             }
-            (CtrlKind::PerNoteAssignable, Some(&[n])) => Self::PerNoteAssignable(byte(n)?),
+            (CtrlType::PerNoteAssignable, Some(&[n])) => Self::PerNoteAssignable(byte(n)?),
             (kind, None) => return Err(ControllerIndexError::Missing { kind }),
             (kind, Some(index)) => {
                 return Err(ControllerIndexError::Shape {
@@ -209,13 +209,13 @@ pub enum ControllerIndexError {
     #[error("a `{}` controller needs a ctrlIndex", .kind.as_str())]
     Missing {
         /// The `ctrlType`.
-        kind: CtrlKind,
+        kind: CtrlType,
     },
     /// The index has the wrong number of integers for the type.
     #[error("a `{}` controller takes no ctrlIndex of length {integers}", .kind.as_str())]
     Shape {
         /// The `ctrlType`.
-        kind: CtrlKind,
+        kind: CtrlType,
         /// How many integers the index had.
         integers: usize,
     },
@@ -257,7 +257,7 @@ pub(super) fn control_value_json(value: ControlValue) -> header::Json {
 /// A controller message of a device, as AllCtrlList and ChCtrlList describe it
 /// (M2-117 Tables 5 and 11).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Ctrl {
+pub struct ActiveControllerMessage {
     /// The name of the message.
     pub title: fields::Text,
     /// What it does, in CommonMark.
@@ -274,7 +274,7 @@ pub struct Ctrl {
     /// The values it recognizes.
     pub recognize: CtrlValueKind,
     /// The significant bits of its 32-bit values, when not all 32.
-    pub significant_bits: Option<SignificantBits>,
+    pub num_sig_bits: Option<NumSigBits>,
     /// Where it sits in a tree of parameters.
     pub param_path: Option<ParamPath>,
     /// The `typeHint`: the control that suits the controller (M2-117 §2.1.1.2).
@@ -285,10 +285,10 @@ pub struct Ctrl {
     /// The values it recognizes.
     pub range: CtrlRange,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
-impl Ctrl {
+impl ActiveControllerMessage {
     /// Creates a controller with only the properties the spec requires: absolute values
     /// both ways, any control, the whole range.
     #[must_use]
@@ -301,12 +301,12 @@ impl Ctrl {
             default: None,
             transmit: CtrlValueKind::Absolute,
             recognize: CtrlValueKind::Absolute,
-            significant_bits: None,
+            num_sig_bits: None,
             param_path: None,
             type_hint: None,
             ctrl_map_id: None,
             range: CtrlRange::Full,
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         }
     }
 
@@ -315,7 +315,7 @@ impl Ctrl {
         if let Some(d) = &self.description {
             o.insert("description", d.as_str().into());
         }
-        o.insert("ctrlType", self.controller.kind().as_str().into());
+        o.insert("ctrlType", self.controller.ctrl_type().as_str().into());
         if let Some(index) = self.controller.index_json() {
             o.insert("ctrlIndex", index);
         }
@@ -331,7 +331,7 @@ impl Ctrl {
         if self.recognize != CtrlValueKind::Absolute {
             o.insert("recognize", self.recognize.as_str().into());
         }
-        if let Some(bits) = self.significant_bits {
+        if let Some(bits) = self.num_sig_bits {
             o.insert("numSigBits", i64::from(bits.get()).into());
         }
         if let Some(path) = &self.param_path {
@@ -353,7 +353,7 @@ impl Ctrl {
                 );
             }
         }
-        self.extensions.write(o);
+        self.manufacturer_specific.write(o);
     }
 
     pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, fields::DataError> {
@@ -364,7 +364,7 @@ impl Ctrl {
         let kind_text = f
             .required("ctrlType", ExpectedJson::String, text)?
             .to_owned();
-        let kind = CtrlKind::try_from(kind_text.as_str()).map_err(|e| f.invalid("ctrlType", e))?;
+        let kind = CtrlType::try_from(kind_text.as_str()).map_err(|e| f.invalid("ctrlType", e))?;
         let index = f.optional("ctrlIndex", ExpectedJson::IntegerArray, |j| {
             j.as_array()?
                 .iter()
@@ -380,9 +380,9 @@ impl Ctrl {
         let default = f.optional("default", ExpectedJson::Unsigned32, control_value)?;
         let transmit = value_kind(f, "transmit")?;
         let recognize = value_kind(f, "recognize")?;
-        let significant_bits = f
+        let num_sig_bits = f
             .optional("numSigBits", ExpectedJson::Integer, integer)?
-            .map(|n| narrowed::<u8, SignificantBits>(n).map_err(|e| f.invalid("numSigBits", e)))
+            .map(|n| narrowed::<u8, NumSigBits>(n).map_err(|e| f.invalid("numSigBits", e)))
             .transpose()?;
         let param_path = f
             .optional("paramPath", ExpectedJson::String, text)?
@@ -426,12 +426,12 @@ impl Ctrl {
             default,
             transmit,
             recognize,
-            significant_bits,
+            num_sig_bits,
             param_path,
             type_hint,
             ctrl_map_id,
             range,
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         })
     }
 }
@@ -466,13 +466,19 @@ pub(super) fn channel_text(channel: &Option<fields::Channel>) -> String {
 }
 
 /// Whether `a` and `b` are the one controller seen as sent and as recognized.
-pub(super) fn complementary(a: &Ctrl, b: &Ctrl) -> bool {
+pub(super) fn complementary(a: &ActiveControllerMessage, b: &ActiveControllerMessage) -> bool {
     (a.transmit == CtrlValueKind::None && b.recognize == CtrlValueKind::None)
         || (b.transmit == CtrlValueKind::None && a.recognize == CtrlValueKind::None)
 }
 
 pub(super) fn check_unique<'a>(
-    items: impl Iterator<Item = (Controller, Option<fields::Channel>, &'a Ctrl)>,
+    items: impl Iterator<
+        Item = (
+            Controller,
+            Option<fields::Channel>,
+            &'a ActiveControllerMessage,
+        ),
+    >,
 ) -> Result<(), ControllerListError> {
     let seen: Vec<_> = items.collect();
     for (at, &(controller, channel, ctrl)) in seen.iter().enumerate() {

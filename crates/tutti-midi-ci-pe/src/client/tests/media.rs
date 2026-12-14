@@ -45,7 +45,7 @@ fn the_encodings_of_a_resource_are_those_the_resource_list_gave() {
         assert_eq!(
             !matches!(
                 made,
-                Err(CallError::Refused(
+                Err(InquiryError::Refused(
                     RequestRefusedError::EncodingNotDeclared { .. }
                 ))
             ),
@@ -68,7 +68,7 @@ fn an_unlisted_encoding_is_refused_by_the_initiator() {
     });
     assert!(matches!(
         made,
-        Err(CallError::Refused(
+        Err(InquiryError::Refused(
             RequestRefusedError::EncodingNotDeclared { .. }
         ))
     ));

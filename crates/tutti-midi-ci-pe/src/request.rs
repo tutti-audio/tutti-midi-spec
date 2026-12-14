@@ -352,7 +352,7 @@ impl TryFrom<&links::Link> for ResourceSet {
     /// [`ActionError`] for a Link that is no `simpleAction` and for `propData`
     /// that is not the Resource's.
     fn try_from(link: &links::Link) -> Result<Self, ActionError> {
-        let Some(LinkRole::Simple(action)) = &link.role else {
+        let Some(LinkRole::SimpleAction(action)) = &link.role else {
             return Err(ActionError::NotThatAction("simpleAction"));
         };
         let data = data::Property::decode(&link.resource, &action.prop_data)?;
@@ -453,7 +453,7 @@ impl ResourceSet {
         link: &links::Link,
         chosen: &header::Object,
     ) -> Result<Self, ActionError> {
-        let Some(LinkRole::Selector(action)) = &link.role else {
+        let Some(LinkRole::SelectorAction(action)) = &link.role else {
             return Err(ActionError::NotThatAction("selectorAction"));
         };
         let value = action.selection(chosen).ok_or_else(|| {

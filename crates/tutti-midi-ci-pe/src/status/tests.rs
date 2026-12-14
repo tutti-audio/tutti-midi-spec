@@ -87,7 +87,7 @@ fn a_timeout_wait_without_a_chunk_writes_zero() {
 // of the chunk received.
 #[test]
 fn a_flow_control_ack_lays_out_table_94() {
-    let next = ack(Signal::SendNext {
+    let next = ack(Signal::SendNextChunks {
         request_id: id(),
         chunk: ChunkNumber::new(300).unwrap(),
     });
@@ -102,7 +102,7 @@ fn a_flow_control_ack_lays_out_table_94() {
 #[test]
 fn a_resend_nak_lays_out_table_97() {
     let resend = nak(
-        Signal::Resend {
+        Signal::ResendMostRecentChunk {
             request_id: id(),
             last_good: Some(ChunkNumber::new(7).unwrap()),
         },
@@ -140,7 +140,7 @@ fn the_failure_naks_carry_their_codes() {
     for (signal, code) in [
         (Signal::OutOfSequence { request_id: id() }, 0x21),
         (Signal::Malformed { request_id: id() }, 0x41),
-        (Signal::TimedOut { request_id: id() }, 0x42),
+        (Signal::TimeoutHasOccurred { request_id: id() }, 0x42),
     ] {
         let n = nak(signal, ci_property_exchange::Transaction::Subscription);
         assert_eq!(n.original_transaction_sub_id2.get(), 0x38);
@@ -164,11 +164,11 @@ fn every_signal_reads_back_from_its_message() {
                 wait: timeout::Wait::new(60).unwrap(),
                 chunk: Some(ChunkNumber::new(2).unwrap()),
             },
-            Signal::SendNext {
+            Signal::SendNextChunks {
                 request_id: id(),
                 chunk: ChunkNumber::new(16383).unwrap(),
             },
-            Signal::Resend {
+            Signal::ResendMostRecentChunk {
                 request_id: id(),
                 last_good: None,
             },
@@ -178,7 +178,7 @@ fn every_signal_reads_back_from_its_message() {
             },
             Signal::OutOfSequence { request_id: id() },
             Signal::Malformed { request_id: id() },
-            Signal::TimedOut { request_id: id() },
+            Signal::TimeoutHasOccurred { request_id: id() },
         ] {
             let read = match message(signal, transaction) {
                 ci_message::Message::Management(management::Message::Ack(a)) => {
@@ -216,7 +216,11 @@ fn other_acks_and_naks_are_not_signals() {
 // Header Data that is not a header with a status is not one.
 #[test]
 fn a_notify_status_is_read_back_from_its_header_data() {
-    for status in [Code::TimeoutWait, Code::Terminate, Code::TimedOut] {
+    for status in [
+        Code::TimeoutWait,
+        Code::TerminateInquiry,
+        Code::TimeoutHasOccurred,
+    ] {
         assert_eq!(
             notified(&notify(RequestId::new(0).unwrap(), status)),
             Some(status)

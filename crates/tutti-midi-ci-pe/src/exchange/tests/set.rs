@@ -7,7 +7,7 @@ fn set_body() -> Vec<u8> {
 
 pub(super) fn set(flow: FlowControl) -> Set {
     let mut set = Set::new(name("State"), set_body());
-    set.encoding = Mutual::Mcoded7;
+    set.mutual_encoding = Mutual::Mcoded7;
     set.flow_control = flow;
     set
 }
@@ -20,7 +20,7 @@ pub(super) fn set(flow: FlowControl) -> Set {
 fn a_set_sends_every_chunk_at_once_without_flow_control() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(Call::Set(set(FlowControl::Off)), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::Off)), now, out)).unwrap();
     let sent_chunks = chunks(&actions);
     assert!(sent_chunks.len() > 2);
     for (n, (kind, chunk)) in sent_chunks.iter().enumerate() {
@@ -60,7 +60,7 @@ fn a_partial_set_says_so() {
     let (mut i, now) = ready(1);
     let mut call = Set::new(name("State"), br#"{"a":1}"#.to_vec());
     call.scope = Change::Partial(());
-    let (_, actions) = collected(|out| i.start(Call::Set(call), now, out)).unwrap();
+    let (_, actions) = collected(|out| i.send(Inquiry::Set(call), now, out)).unwrap();
     let message = received(chunks(&actions));
     let header::Data::Request(header) = message.header else {
         panic!("not a request");
@@ -72,7 +72,7 @@ fn a_partial_set_says_so() {
 fn ack_next(request: RequestId, chunk: u16) -> Decoded {
     signal_message(
         ci_property_exchange::Transaction::Set,
-        Signal::SendNext {
+        Signal::SendNextChunks {
             request_id: request,
             chunk: ChunkNumber::new(chunk).unwrap(),
         },
@@ -82,7 +82,7 @@ fn ack_next(request: RequestId, chunk: u16) -> Decoded {
 fn resend_nak(request: RequestId, last_good: Option<u16>) -> Decoded {
     signal_message(
         ci_property_exchange::Transaction::Set,
-        Signal::Resend {
+        Signal::ResendMostRecentChunk {
             request_id: request,
             last_good: last_good.map(|raw| ChunkNumber::new(raw).unwrap()),
         },
@@ -97,7 +97,7 @@ fn resend_nak(request: RequestId, last_good: Option<u16>) -> Decoded {
 fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
     let first = chunks(&actions);
     assert_eq!(first.len(), 1, "only chunk 1 until it is acknowledged");
     let total = match first[0].1.number_of_chunks() {
@@ -144,7 +144,8 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
 #[test]
 fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let (mut i, now) = ready(1);
-    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
+    let (request, _) =
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
     let actions = collected(|out| i.on_message(&ack_next(request, 1), now, out));
     let second = chunks(&actions);
     assert_eq!(
@@ -175,7 +176,8 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
 #[test]
 fn an_ack_resets_the_count_of_resends() {
     let (mut i, now) = ready(1);
-    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
+    let (request, _) =
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
     for n in 1..=2 {
         collected(|out| i.on_message(&ack_next(request, n), now, out));
         for _ in 0..3 {
@@ -193,7 +195,7 @@ fn an_ack_resets_the_count_of_resends() {
 fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_three_resends() {
     let (mut i, now) = ready(1);
     let (request, actions) =
-        collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
     let first = chunks(&actions);
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
@@ -227,7 +229,8 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
 #[test]
 fn a_timeout_wait_holds_a_chunk_that_waits_for_its_ack() {
     let (mut i, now) = ready(1);
-    let (request, _) = collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
+    let (request, _) =
+        collected(|out| i.send(Inquiry::Set(set(FlowControl::On)), now, out)).unwrap();
     collected(|out| {
         i.on_message(
             &signal_message(

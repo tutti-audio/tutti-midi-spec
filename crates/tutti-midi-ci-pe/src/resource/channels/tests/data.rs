@@ -1,7 +1,7 @@
 //! Tests of the resource channels.
 
 use crate::encoding::Mutual;
-use crate::fields::Extensions;
+use crate::fields::ManufacturerSpecific;
 use crate::testing::*;
 use crate::*;
 
@@ -224,7 +224,7 @@ fn a_list_object_extension_holds_no_nested_object() {
                 decode(nested),
                 Err(fields::DataError {
                     fault: fields::ValueError::NotValid(InvalidValueError::Extension(
-                        ExtensionError::Nested
+                        ManufacturerSpecificError::Nested
                     )),
                     ..
                 })
@@ -233,16 +233,16 @@ fn a_list_object_extension_holds_no_nested_object() {
         );
     }
     let name = crate::header::PropertyName::new("x-obj").unwrap();
-    let mut extensions = Extensions::default();
+    let mut manufacturer_specific = ManufacturerSpecific::default();
     assert_eq!(
-        extensions.insert(name.clone(), json(r#"{"a":1}"#)),
-        Err(ExtensionError::Nested)
+        manufacturer_specific.insert(name.clone(), json(r#"{"a":1}"#)),
+        Err(ManufacturerSpecificError::Nested)
     );
     assert_eq!(
-        extensions.insert(name, json(r#"[{"a":1}]"#)),
-        Err(ExtensionError::Nested)
+        manufacturer_specific.insert(name, json(r#"[{"a":1}]"#)),
+        Err(ManufacturerSpecificError::Nested)
     );
-    assert!(extensions.is_empty());
+    assert!(manufacturer_specific.is_empty());
 }
 
 // M2-103 §13.1.2: the options of a selector Link are a List Resource.

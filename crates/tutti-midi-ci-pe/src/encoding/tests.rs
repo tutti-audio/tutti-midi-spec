@@ -128,7 +128,7 @@ fn a_bad_zlib_header_is_refused() {
 fn a_zlib_body_that_is_not_seven_bit_is_refused() {
     assert_eq!(
         decode_body(Mutual::ZlibMcoded7, &[0x7F, 0x80], big()),
-        Err(BodyError::Mcoded7(Mcoded7Error::NotSevenBit { at: 1 }))
+        Err(BodyError::Mcoded7(mcoded7::Error::NotSevenBit { at: 1 }))
     );
 }
 

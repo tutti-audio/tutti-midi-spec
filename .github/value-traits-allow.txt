@@ -2,7 +2,7 @@
 # Row: Type reason
 Admission pending the API round of its crate
 Changed pending the API round of its crate
-CallError pending the API round of its crate
+InquiryError pending the API round of its crate
 ClusterRuleError pending the API round of its crate
 Output pending the API round of its crate
 Credentials pending the API round of its crate

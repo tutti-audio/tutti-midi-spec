@@ -58,17 +58,17 @@ fn a_simple_action_link_reads_table_69() {
         panic!("not ProgramList");
     };
     let links = &list.as_slice()[0].links;
-    let Some(LinkRole::Simple(copy)) = &links[0].role else {
+    let Some(LinkRole::SimpleAction(copy)) = &links[0].role else {
         panic!("not simple");
     };
     assert_eq!(copy.prop_data, header::Json::String("0_1_1".to_owned()));
     assert!(copy.confirmation.is_none());
-    let Some(LinkRole::Simple(paste)) = &links[1].role else {
+    let Some(LinkRole::SimpleAction(paste)) = &links[1].role else {
         panic!("not simple");
     };
     let confirmation = paste.confirmation.as_ref().unwrap();
-    assert_eq!(confirmation.kind, Some(ConfirmType::YesNo));
-    assert_eq!(confirmation.icon, Some(ConfirmIcon::Warning));
+    assert_eq!(confirmation.confirm_type, Some(ConfirmType::YesNo));
+    assert_eq!(confirmation.confirm_icon, Some(ConfirmIcon::Warning));
     assert_eq!(data.to_json(), Ok(json(text)));
 }
 
@@ -106,7 +106,7 @@ fn a_selector_action_link_reads_table_73() {
         panic!("not ChannelList");
     };
     let link = &list.as_slice()[0].links[0];
-    let Some(LinkRole::Selector(action)) = &link.role else {
+    let Some(LinkRole::SelectorAction(action)) = &link.role else {
         panic!("not a selector");
     };
     assert_eq!(link.resource, custom("X-AudioOutList"));
@@ -196,7 +196,7 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     let set = ResourceSet::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
     let mut link = Link::new(store(), 256);
     let made = collected(|out| link.init.set(&set, link.now, out));
-    link.call(made);
+    link.inquiry(made);
     let sent: Vec<_> = link
         .wire
         .iter()

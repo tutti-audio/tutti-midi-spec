@@ -20,16 +20,16 @@
 //! use tutti_midi_ci::Muid;
 //! use tutti_midi_ci::property_exchange::SimultaneousRequests;
 //! use tutti_midi_ci::property_exchange::Capabilities;
-//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::exchange::{Event, Initiator, Settings};
 //! use tutti_ump::Instant;
 //!
 //! let settings = Settings {
 //!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-//!     peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+//!     receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
 //!     reassembly: ReassemblyLimits {
-//!         streams: Simultaneous::new(8).unwrap(),
+//!         streams: MessageLimit::new(8).unwrap(),
 //!         bytes: BufferLimit::new(1 << 16).unwrap(),
 //!     },
 //!     body_limit: BodyLimit::new(1 << 16).unwrap(),
@@ -57,7 +57,7 @@
 //!   answer within [`TIMEOUT`], or that refuses with a NAK, is reported by an
 //!   [`Event::Capabilities`] that says the exchange failed; call
 //!   [`inquire_capabilities`](Initiator::inquire_capabilities) to ask again.
-//! - Request IDs (M2-103 §5.3): [`start`](Initiator::start) gives each request one of
+//! - Request IDs (M2-103 §5.3): [`send`](Initiator::send) gives each request one of
 //!   the 128 IDs, none in use for another request of this peer, and never more
 //!   requests at once than the peer's count ([`Error::TooManyRequests`]). The ID comes
 //!   free when the request ends, by a reply, a NAK or a timeout; the next ID is the
@@ -75,7 +75,7 @@
 //! - Subscribe (§11): Start is a Get-shaped inquiry; the reply names the Subscription
 //!   Id, and the table ([`subscriptions`](Initiator::subscriptions)) maps it to the
 //!   Resource. The Responder's Subscription messages are reassembled, answered with
-//!   a Reply to Subscription (§11.2) and given out as a [`Notification`]; End by
+//!   a Reply to Subscription (§11.2) and given out as a [`Subscription`]; End by
 //!   either device removes the entry.
 //! - Time (§12.2): a reply, or the chunk after one, comes within [`TIMEOUT`]
 //!   (3 seconds); an ACK with Timeout Wait adds its wait to the time that is left
@@ -153,7 +153,7 @@ pub struct Settings {
     pub capabilities: Capabilities,
     /// The peer's Receivable Maximum SysEx Message Size, from its Discovery
     /// Reply: every chunk sent fits it (M2-101 §8.3).
-    pub peer_max_sysex: ReceivableMaximumSysExMessageSize,
+    pub receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
     /// What the replies and Subscription messages being received may buffer.
     pub reassembly: ReassemblyLimits,
     /// The most a decoded body may be: a few bytes of zlib inflate to a great
@@ -173,13 +173,13 @@ pub struct Get {
     pub page: Option<header::Page>,
     /// The encoding wanted of the reply's Property Data. ASCII, which the header
     /// leaves out, is the default (§6.1.6).
-    pub encoding: Mutual,
+    pub mutual_encoding: Mutual,
     /// Whether the reply is sent under Flow Control (§15.2).
     pub flow_control: FlowControl,
     /// The most the reply's Property Data may be: a reply that grows past it ends
     /// the request with [`TransactionError::TooLarge`], and the Responder is told to stop
     /// (§10.2). `None` for no limit of this request's own.
-    pub reply_limit: Option<BodyLimit>,
+    pub body_limit: Option<BodyLimit>,
 }
 
 impl Get {
@@ -190,9 +190,9 @@ impl Get {
             resource,
             res_id: None,
             page: None,
-            encoding: Mutual::Ascii,
+            mutual_encoding: Mutual::Ascii,
             flow_control: FlowControl::Off,
-            reply_limit: None,
+            body_limit: None,
         }
     }
 
@@ -200,7 +200,8 @@ impl Get {
         let mut request = header::Request::new(self.resource.clone());
         request.res_id = self.res_id.clone();
         request.page = self.page;
-        request.mutual_encoding = (self.encoding != Mutual::Ascii).then_some(self.encoding);
+        request.mutual_encoding =
+            (self.mutual_encoding != Mutual::Ascii).then_some(self.mutual_encoding);
         request.flow_control = self.flow_control;
         request
     }
@@ -216,7 +217,7 @@ pub struct Set {
     /// Whether it replaces the whole Property Data or is a Partial Set (§10.2).
     pub scope: Change,
     /// The encoding the Property Data is sent in.
-    pub encoding: Mutual,
+    pub mutual_encoding: Mutual,
     /// Whether the chunks are sent under Flow Control (§15.3).
     pub flow_control: FlowControl,
     /// The media type of Property Data that is not JSON (§7.5).
@@ -233,7 +234,7 @@ impl Set {
             resource,
             res_id: None,
             scope: Change::Full(()),
-            encoding: Mutual::Ascii,
+            mutual_encoding: Mutual::Ascii,
             flow_control: FlowControl::Off,
             media_type: None,
             body,
@@ -243,7 +244,8 @@ impl Set {
     fn request(&self) -> header::Request {
         let mut request = header::Request::new(self.resource.clone());
         request.res_id = self.res_id.clone();
-        request.mutual_encoding = (self.encoding != Mutual::Ascii).then_some(self.encoding);
+        request.mutual_encoding =
+            (self.mutual_encoding != Mutual::Ascii).then_some(self.mutual_encoding);
         request.flow_control = self.flow_control;
         request.set_scope = self.scope;
         request.media_type = self.media_type.clone();
@@ -253,7 +255,7 @@ impl Set {
 
 /// A request the application makes of the peer.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Call {
+pub enum Inquiry {
     /// Inquiry: Get Property Data.
     Get(Get),
     /// Inquiry: Set Property Data.
@@ -295,14 +297,14 @@ pub enum Error {
 /// The Property Exchange reply to a request: its status, its header and its
 /// Property Data decoded.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Response {
+pub struct Reply {
     /// The Reply's Header Data.
     pub header: header::Reply,
     /// The Property Data, decoded; empty for a reply that has none.
     pub body: Vec<u8>,
 }
 
-impl Response {
+impl Reply {
     /// The status (§7.4.1).
     #[must_use]
     pub fn status(&self) -> status::Code {
@@ -336,7 +338,7 @@ pub enum ReplyError {
     NoSubscribeId,
 }
 
-/// Why a request did not end in a usable reply: it ends in `Ok(`[`Response`]`)` when the reply has a
+/// Why a request did not end in a usable reply: it ends in `Ok(`[`Reply`]`)` when the reply has a
 /// success status, 200 or 201 (§7.4.1).
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
@@ -344,10 +346,10 @@ pub enum TransactionError {
     /// The reply has a status the spec says to retry, 341 to 343: the machine does
     /// not, and the caller decides.
     #[error("the Responder asks for a retry")]
-    Retry(Box<Response>),
+    Retry(Box<Reply>),
     /// The reply has a status of a failure, 400 to 500.
     #[error("the Responder failed the request")]
-    Failed(Box<Response>),
+    Failed(Box<Reply>),
     /// The peer ended the request with a NAK that terminates it (§12.1), or this
     /// Initiator did after a chunk it could not get acknowledged.
     #[error("the transaction was terminated by the {0:?}")]
@@ -377,35 +379,45 @@ pub struct Subscribed {
     pub res_id: Option<ResourceId>,
 }
 
-/// A message the Responder sent about a Subscription.
+/// A Subscription message the Responder sent (M2-103 §11.1, Table 39).
 ///
-/// The set is closed by M2-103 §11.1 and §11.2: a Responder updates a Subscription
-/// (`full`, `partial`), asks for a Get (`notify`) or ends it (`end`), and sends nothing
-/// else about one.
+/// The set is closed by Table 39 and §11.2: a Responder updates a Subscription with `partial` or
+/// `full`, asks for a Get with `notify` or ends it with `end`, and sends nothing else about one.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Notification {
-    /// An update (§11.1).
-    Changed {
+pub enum Subscription {
+    /// `partial`: the Property Data changed in part; the data follows the format of a Partial
+    /// Set.
+    Partial {
         /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
         /// The Resource the Subscription is to.
         resource: ResourceName,
-        /// What changed, with the Property Data decoded, or why it did not
-        /// decode. The reply was still a success, and the Initiator Gets the
-        /// Resource to stay in step (§11.2).
-        change: Result<Change<Vec<u8>>, BodyError>,
+        /// The Property Data decoded, or why it did not decode. The reply was still a success,
+        /// and the Initiator Gets the Resource to stay in step (§11.2).
+        data: Result<Vec<u8>, BodyError>,
+        /// The media type of Property Data that is not JSON (§7.5).
+        media_type: Option<MediaType>,
+    },
+    /// `full`: the whole Property Data follows.
+    Full {
+        /// The Subscription this message belongs to.
+        subscribe_id: SubscribeId,
+        /// The Resource the Subscription is to.
+        resource: ResourceName,
+        /// The Property Data decoded, or why it did not decode (§11.2).
+        data: Result<Vec<u8>, BodyError>,
         /// The media type of Property Data that is not JSON (§7.5).
         media_type: Option<MediaType>,
     },
     /// `notify`: the Responder asks for a Get of the Resource (§11.1).
-    Notified {
+    Notify {
         /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
         /// The Resource the Subscription is to.
         resource: ResourceName,
     },
-    /// The Responder ended the Subscription, which is no longer in the table.
-    Ended {
+    /// `end`: the Responder ended the Subscription, which is no longer in the table.
+    End {
         /// The Subscription this message belongs to.
         subscribe_id: SubscribeId,
         /// The Resource the Subscription is to.
@@ -424,16 +436,16 @@ pub enum Event {
     /// The Capabilities exchange ended: the peer's Capabilities arrived and requests may be
     /// made, the peer NAKed the Inquiry, or no Reply came within [`TIMEOUT`].
     Capabilities(Result<Capabilities, InquiryError>),
-    /// A request ended.
-    Finished {
-        /// Its Request ID, which [`start`](Initiator::start) returned and which
+    /// The Reply to a request, or the end of it without one.
+    Reply {
+        /// Its Request ID, which [`send`](Initiator::send) returned and which
         /// may be given to another request now.
         request_id: RequestId,
         /// How it ended.
-        result: Result<Response, TransactionError>,
+        result: Result<Reply, TransactionError>,
     },
     /// The Responder sent a Subscription message.
-    Notification(Notification),
+    Subscription(Subscription),
 }
 
 #[derive(Clone, Debug)]
@@ -571,7 +583,7 @@ impl Initiator {
     }
 
     /// Makes a request. Returns its Request ID, which names it in
-    /// [`Event::Finished`]; the actions that send it go to `out`.
+    /// [`Event::Reply`]; the actions that send it go to `out`.
     ///
     /// # Errors
     ///
@@ -581,9 +593,9 @@ impl Initiator {
     /// [`Error::UnknownSubscription`] for an End of a Subscription not in the
     /// table, and [`Error::Split`] and [`Error::Body`] for a message that
     /// cannot be sent to this peer. A refused request uses no Request ID.
-    pub fn start(
+    pub fn send(
         &mut self,
-        call: Call,
+        call: Inquiry,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<RequestId, Error> {
@@ -593,7 +605,7 @@ impl Initiator {
             Handshake::Idle => return Err(Error::CapabilitiesUnavailable),
         };
         let unsubscribed = match &call {
-            Call::Unsubscribe(id) => Some(
+            Inquiry::Unsubscribe(id) => Some(
                 self.subscriptions
                     .iter()
                     .position(|(held, _)| held == id)
@@ -636,20 +648,25 @@ impl Initiator {
 
     /// The work of a call and the chunks of its inquiry to send now: all of them,
     /// or the first of a Set under Flow Control, whose work holds the rest.
-    fn build(&self, id: RequestId, call: Call) -> Result<(Work, Vec<Chunk>), Error> {
+    fn build(&self, id: RequestId, call: Inquiry) -> Result<(Work, Vec<Chunk>), Error> {
         let split = |header: header::Data, body: &[u8]| {
-            split_message(id, &header, body, self.settings.peer_max_sysex)
+            split_message(
+                id,
+                &header,
+                body,
+                self.settings.receivable_maximum_sysex_message_size,
+            )
         };
         Ok(match call {
-            Call::Get(get) => (
+            Inquiry::Get(get) => (
                 Work::Get {
                     flow: get.flow_control,
-                    limit: get.reply_limit,
+                    limit: get.body_limit,
                 },
                 split(header::Data::Request(get.request()), &[])?,
             ),
-            Call::Set(set) => {
-                let body = encode_body(set.encoding, &set.body)?;
+            Inquiry::Set(set) => {
+                let body = encode_body(set.mutual_encoding, &set.body)?;
                 let chunks = split(header::Data::Request(set.request()), &body)?;
                 let sent = match set.flow_control {
                     FlowControl::On => 1,
@@ -664,7 +681,7 @@ impl Initiator {
                 };
                 (work, first)
             }
-            Call::Subscribe(get) => (
+            Inquiry::Subscribe(get) => (
                 Work::Subscribe {
                     resource: get.resource.clone(),
                     res_id: get.res_id.clone(),
@@ -675,7 +692,7 @@ impl Initiator {
                     &[],
                 )?,
             ),
-            Call::Unsubscribe(subscribe_id) => {
+            Inquiry::Unsubscribe(subscribe_id) => {
                 let end = header::Subscription::End {
                     subscribe_id,
                     ended_by: Some(Role::Initiator),
@@ -702,7 +719,7 @@ impl Initiator {
             .min()
     }
 
-    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
+    /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.phase.time_out(now) {
@@ -759,7 +776,7 @@ impl Initiator {
             }
             return;
         }
-        let signal = Signal::TimedOut { request_id: id };
+        let signal = Signal::TimeoutHasOccurred { request_id: id };
         out.extend([self.signal_action(transaction, signal)]);
         self.conclude(at, Err(TransactionError::TimedOut), out);
     }
@@ -838,7 +855,7 @@ impl Initiator {
                 self.reassembler.extend_timeout(key, NOTIFY_WAIT);
             }
             // As a NAK that terminates; the peer is the Responder.
-            status::Code::Terminate => {
+            status::Code::TerminateInquiry => {
                 let key = self.stream(MessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
@@ -846,30 +863,30 @@ impl Initiator {
                 }
             }
             // As a NAK that says a timeout occurred.
-            status::Code::TimedOut => {
+            status::Code::TimeoutHasOccurred => {
                 let key = self.stream(MessageKind::SUBSCRIPTION_INQUIRY, id);
                 self.reassembler.terminate(key);
                 if let Some(at) = at {
-                    let signal = Signal::TimedOut { request_id: id };
+                    let signal = Signal::TimeoutHasOccurred { request_id: id };
                     self.conclude(at, Err(TransactionError::Refused(signal)), out);
                 }
             }
             // No other status is one a Notify carries (§12).
             status::Code::Ok
             | status::Code::Accepted
-            | status::Code::Unavailable
+            | status::Code::ResourceCurrentlyUnavailable
             | status::Code::BadData
             | status::Code::TooManyRequests
             | status::Code::BadRequest
             | status::Code::Forbidden
-            | status::Code::NotFound
-            | status::Code::NotAllowed
-            | status::Code::FlowControlUnsupported
+            | status::Code::ResourceNotFound
+            | status::Code::ResourceNotAllowed
+            | status::Code::FlowControlNotSupported
             | status::Code::FlowControlRequired
             | status::Code::PayloadTooLarge
-            | status::Code::UnsupportedMedia
-            | status::Code::InvalidVersion
-            | status::Code::InternalError => {}
+            | status::Code::UnsupportedMediaType
+            | status::Code::InvalidVersionOfData
+            | status::Code::InternalDeviceError => {}
         }
     }
 
@@ -954,7 +971,7 @@ impl Initiator {
         &mut self,
         id: RequestId,
         kind: MessageKind,
-        whole: Option<&chunk::Received>,
+        whole: Option<&chunk::DataSet>,
         out: &mut impl Extend<Action<Event>>,
     ) -> bool {
         let Some(at) = self.find(id, kind) else {
@@ -997,7 +1014,7 @@ impl Initiator {
     }
 
     /// A reply whole: the request it answers ends.
-    fn on_reply(&mut self, received: chunk::Received, out: &mut impl Extend<Action<Event>>) {
+    fn on_reply(&mut self, received: chunk::DataSet, out: &mut impl Extend<Action<Event>>) {
         let Some(at) = self.find(received.request_id, received.kind) else {
             return;
         };
@@ -1030,7 +1047,7 @@ impl Initiator {
         self.conclude(at, result, out);
     }
 
-    fn reply_result(&self, received: chunk::Received) -> Result<Response, TransactionError> {
+    fn reply_result(&self, received: chunk::DataSet) -> Result<Reply, TransactionError> {
         let header::Data::Reply(header) = received.header else {
             return Err(ReplyError::NotAReply.into());
         };
@@ -1042,10 +1059,10 @@ impl Initiator {
         let body = self
             .decode(header.mutual_encoding, &received.body)
             .map_err(ReplyError::from)?;
-        let response = Response { header, body };
+        let response = Reply { header, body };
         match class {
             status::Class::Success => Ok(response),
-            status::Class::Retry => Err(TransactionError::Retry(Box::new(response))),
+            status::Class::Redirection => Err(TransactionError::Retry(Box::new(response))),
             status::Class::ClientError | status::Class::ServerError => {
                 Err(TransactionError::Failed(Box::new(response)))
             }
@@ -1066,7 +1083,7 @@ impl Initiator {
 
     /// A Subscription message of the Responder, whole: it is answered and given
     /// out (§11.2).
-    fn on_subscription(&mut self, received: chunk::Received, out: &mut impl Extend<Action<Event>>) {
+    fn on_subscription(&mut self, received: chunk::DataSet, out: &mut impl Extend<Action<Event>>) {
         let known = |this: &Self, id: &SubscribeId| {
             this.subscriptions.iter().position(|(held, _)| held == id)
         };
@@ -1079,21 +1096,24 @@ impl Initiator {
                         &received.header,
                         header::Data::Subscription(header::Subscription::Full(_))
                     );
-                    let change = self
-                        .decode(update.mutual_encoding, &received.body)
-                        .map(|body| {
-                            if full {
-                                Change::Full(body)
-                            } else {
-                                Change::Partial(body)
-                            }
-                        });
+                    let data = self.decode(update.mutual_encoding, &received.body);
                     let resource = self.subscriptions[at].1.resource.clone();
-                    out.extend([Action::Event(Event::Notification(Notification::Changed {
-                        subscribe_id: update.subscribe_id.clone(),
-                        resource,
-                        change,
-                        media_type: update.media_type.clone(),
+                    let (subscribe_id, media_type) =
+                        (update.subscribe_id.clone(), update.media_type.clone());
+                    out.extend([Action::Event(Event::Subscription(if full {
+                        Subscription::Full {
+                            subscribe_id,
+                            resource,
+                            data,
+                            media_type,
+                        }
+                    } else {
+                        Subscription::Partial {
+                            subscribe_id,
+                            resource,
+                            data,
+                            media_type,
+                        }
                     }))]);
                     None
                 }
@@ -1103,7 +1123,7 @@ impl Initiator {
                 match known(self, subscribe_id) {
                     Some(at) => {
                         let resource = self.subscriptions[at].1.resource.clone();
-                        out.extend([Action::Event(Event::Notification(Notification::Notified {
+                        out.extend([Action::Event(Event::Subscription(Subscription::Notify {
                             subscribe_id: subscribe_id.clone(),
                             resource,
                         }))]);
@@ -1116,7 +1136,7 @@ impl Initiator {
                 match known(self, subscribe_id) {
                     Some(at) => {
                         let (subscribe_id, sub) = self.subscriptions.remove(at);
-                        out.extend([Action::Event(Event::Notification(Notification::Ended {
+                        out.extend([Action::Event(Event::Subscription(Subscription::End {
                             subscribe_id,
                             resource: sub.resource,
                         }))]);
@@ -1139,7 +1159,7 @@ impl Initiator {
             received.request_id,
             &header::Data::Reply(reply),
             &[],
-            self.settings.peer_max_sysex,
+            self.settings.receivable_maximum_sysex_message_size,
         ) {
             for chunk in chunks {
                 out.extend([self.send_chunk(MessageKind::SUBSCRIPTION_REPLY, chunk)]);
@@ -1169,12 +1189,14 @@ impl Initiator {
                 let key = self.stream(kind, id);
                 self.reassembler.extend_timeout(key, wait);
             }
-            Signal::SendNext { chunk, .. } => self.on_send_next(at, chunk, now, out),
-            Signal::Resend { .. } => self.on_resend(at, now, out),
+            Signal::SendNextChunks { chunk, .. } => self.on_send_next(at, chunk, now, out),
+            Signal::ResendMostRecentChunk { .. } => self.on_resend(at, now, out),
             Signal::Terminate { by, .. } => {
                 self.conclude(at, Err(TransactionError::Terminated(by)), out);
             }
-            Signal::OutOfSequence { .. } | Signal::Malformed { .. } | Signal::TimedOut { .. } => {
+            Signal::OutOfSequence { .. }
+            | Signal::Malformed { .. }
+            | Signal::TimeoutHasOccurred { .. } => {
                 self.conclude(at, Err(TransactionError::Refused(signal)), out)
             }
         }
@@ -1251,14 +1273,14 @@ impl Initiator {
     fn conclude(
         &mut self,
         at: usize,
-        result: Result<Response, TransactionError>,
+        result: Result<Reply, TransactionError>,
         out: &mut impl Extend<Action<Event>>,
     ) {
         let pending = self.pending.remove(at);
         self.ids.release(pending.id);
         let key = self.stream(pending.work.reply_kind(), pending.id);
         self.reassembler.terminate(key);
-        out.extend([Action::Event(Event::Finished {
+        out.extend([Action::Event(Event::Reply {
             request_id: pending.id,
             result,
         })]);

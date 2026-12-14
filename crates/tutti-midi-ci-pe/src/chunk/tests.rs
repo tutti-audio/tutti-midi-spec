@@ -28,7 +28,7 @@ fn id(n: u8) -> RequestId {
 
 fn limits(streams: u8, bytes: usize) -> ReassemblyLimits {
     ReassemblyLimits {
-        streams: Simultaneous::new(streams).unwrap(),
+        streams: MessageLimit::new(streams).unwrap(),
         bytes: BufferLimit::new(bytes).unwrap(),
     }
 }
@@ -77,7 +77,7 @@ fn push(
     r.push(Muid::new(1).unwrap(), kind, c, FlowControl::Off, now)
 }
 
-fn complete(step: Result<Step, RefusedError>) -> Received {
+fn complete(step: Result<Step, RefusedError>) -> DataSet {
     match step {
         Ok(Step::Complete { message, .. }) => *message,
         other => panic!("not complete: {other:?}"),
@@ -281,7 +281,7 @@ fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
     let again = pending(on(&mut r, chunk(1, 3, 1, b"ab")));
     assert_eq!(
         again,
-        Some(Signal::SendNext {
+        Some(Signal::SendNextChunks {
             request_id: id(1),
             chunk: ChunkNumber::FIRST
         })
@@ -391,7 +391,7 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
         vec![Expired {
             peer: Muid::new(1).unwrap(),
             kind: KIND,
-            send: Signal::TimedOut { request_id: id(1) },
+            send: Signal::TimeoutHasOccurred { request_id: id(1) },
         }]
     );
     assert_eq!(r.buffered(), Buffered::default());
@@ -448,7 +448,7 @@ fn a_terminate_drops_the_message() {
     assert_eq!(r.buffered(), Buffered::default());
 }
 
-// M2-101 §8.3 (and §5.5.3's `Number of Simultaneous` of M2-103 §5.3): the messages
+// M2-101 §8.3 (and §5.5.3's `Number of Simultaneous Property Exchange Requests Supported` of M2-103 §5.3): the messages
 // held at once are capped, and the one past the cap is refused with the others kept.
 #[test]
 fn a_message_past_the_stream_limit_is_refused() {
@@ -459,7 +459,7 @@ fn a_message_past_the_stream_limit_is_refused() {
     let e = refused(push(&mut r, KIND, chunk(3, 2, 1, b"cc"), now));
     assert_eq!(
         e.error,
-        ReassemblyError::TooManyStreams(Simultaneous::new(2).unwrap())
+        ReassemblyError::TooManyStreams(MessageLimit::new(2).unwrap())
     );
     assert_eq!(r.buffered().streams, 2);
     complete(push(&mut r, KIND, chunk(1, 2, 2, b"AA"), now));
@@ -468,9 +468,9 @@ fn a_message_past_the_stream_limit_is_refused() {
 
 #[test]
 fn the_limits_are_ranges() {
-    assert_eq!(Simultaneous::new(0), None);
-    assert_eq!(Simultaneous::new(128).map(Simultaneous::get), Some(128));
-    assert_eq!(Simultaneous::new(129), None);
+    assert_eq!(MessageLimit::new(0), None);
+    assert_eq!(MessageLimit::new(128).map(MessageLimit::get), Some(128));
+    assert_eq!(MessageLimit::new(129), None);
     assert_eq!(BufferLimit::new(0), None);
 }
 
@@ -551,7 +551,7 @@ fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk
 }
 
 fn next(chunk: u16) -> Option<Signal> {
-    Some(Signal::SendNext {
+    Some(Signal::SendNextChunks {
         request_id: id(1),
         chunk: ChunkNumber::new(chunk).unwrap(),
     })
@@ -632,7 +632,7 @@ fn a_resend_request_names_the_last_good_chunk() {
     pending(push(&mut r, KIND, chunk(1, 4, 2, b"cd"), now));
     assert_eq!(
         r.resend_request(key(1)),
-        Some(Signal::Resend {
+        Some(Signal::ResendMostRecentChunk {
             request_id: id(1),
             last_good: Some(ChunkNumber::new(2).unwrap())
         })
@@ -662,8 +662,8 @@ fn a_first_chunk_with_a_bad_header_is_malformed() {
 fn the_stream_and_buffer_limits_are_range_checked_values() {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
     check_range_contract(&RangeContract {
-        new: Simultaneous::new,
-        get: Simultaneous::get,
+        new: MessageLimit::new,
+        get: MessageLimit::get,
         valid: &[1, 128],
         invalid: &[0, 129, 255],
     });

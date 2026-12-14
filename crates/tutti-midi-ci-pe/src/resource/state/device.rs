@@ -59,7 +59,7 @@ pub enum RefusedAt {
 
 impl ResourceStore {
     /// Lists the state `id` as `state` is: its revision, time and size, with the
-    /// title, description and extensions of an entry already there. A state the
+    /// title, description and manufacturer_specific of an entry already there. A state the
     /// list lacks is listed with its id as the title.
     pub(crate) fn note_state(&mut self, id: &StateId, state: &Body) -> Result<(), StoreError> {
         let target = ResourceTarget::state_list();
@@ -71,7 +71,7 @@ impl ResourceStore {
         let size = StateSize::new(bytes.len() as u64);
         match entries.iter_mut().find(|e| e.state_id == *id) {
             Some(entry) => {
-                entry.rev = state.rev.clone();
+                entry.state_rev = state.state_rev.clone();
                 entry.timestamp = state.timestamp;
                 entry.size = size;
             }
@@ -79,7 +79,7 @@ impl ResourceStore {
                 let title = fields::Text::new(id.as_str())
                     .unwrap_or_else(|| unreachable!("a state id is not empty"));
                 let mut entry = Entry::new(id.clone(), title);
-                entry.rev = state.rev.clone();
+                entry.state_rev = state.state_rev.clone();
                 entry.timestamp = state.timestamp;
                 entry.size = size;
                 entries.push(entry);
@@ -113,7 +113,7 @@ impl ResourceStore {
             Some(data::Property::StateList(list)) => list.clone().into_vec(),
             _ => Vec::new(),
         };
-        entry.rev = entry.rev.or_else(|| state.rev.clone());
+        entry.state_rev = entry.state_rev.or_else(|| state.state_rev.clone());
         entry.timestamp = entry.timestamp.or(state.timestamp);
         if entry.size.is_none() {
             let (_, bytes) = state.to_wire();

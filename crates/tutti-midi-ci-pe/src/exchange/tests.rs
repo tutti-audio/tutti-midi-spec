@@ -20,7 +20,7 @@ use tutti_midi1::U7;
 
 use super::*;
 use crate::chunk::SplitError;
-use crate::chunk::{BufferLimit, Reassembler, Simultaneous, split_message};
+use crate::chunk::{BufferLimit, MessageLimit, Reassembler, split_message};
 use crate::header::{CacheTime, Extra, ResourceName};
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::ack;
@@ -50,9 +50,9 @@ fn name(text: &str) -> ResourceName {
 fn settings() -> Settings {
     Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
         reassembly: ReassemblyLimits {
-            streams: Simultaneous::new(8).unwrap(),
+            streams: MessageLimit::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),
         },
         body_limit: BodyLimit::new(1 << 16).unwrap(),
@@ -133,11 +133,11 @@ fn chunks(actions: &[Action<Event>]) -> Vec<(MessageKind, Chunk)> {
         .collect()
 }
 
-fn finished(actions: &[Action<Event>]) -> Vec<(RequestId, Result<Response, TransactionError>)> {
+fn finished(actions: &[Action<Event>]) -> Vec<(RequestId, Result<Reply, TransactionError>)> {
     actions
         .iter()
         .filter_map(|a| match a {
-            Action::Event(Event::Finished { request_id, result }) => {
+            Action::Event(Event::Reply { request_id, result }) => {
                 Some((*request_id, result.clone()))
             }
             _ => None,
@@ -145,7 +145,7 @@ fn finished(actions: &[Action<Event>]) -> Vec<(RequestId, Result<Response, Trans
         .collect()
 }
 
-fn one_finished(actions: &[Action<Event>]) -> (RequestId, Result<Response, TransactionError>) {
+fn one_finished(actions: &[Action<Event>]) -> (RequestId, Result<Reply, TransactionError>) {
     let mut all = finished(actions);
     assert_eq!(all.len(), 1, "{actions:?}");
     all.remove(0)
@@ -226,11 +226,11 @@ fn deliver(
     last
 }
 
-fn get(resource: &str) -> Call {
-    Call::Get(Get::new(name(resource)))
+fn get(resource: &str) -> Inquiry {
+    Inquiry::Get(Get::new(name(resource)))
 }
 
-fn success(result: Result<Response, TransactionError>) -> Response {
+fn success(result: Result<Reply, TransactionError>) -> Reply {
     match result {
         Ok(response) => response,
         other => panic!("not a success: {other:?}"),
@@ -238,7 +238,7 @@ fn success(result: Result<Response, TransactionError>) -> Response {
 }
 
 /// The peer's side of a message the Initiator sent: its chunks reassembled.
-fn received(sent_chunks: Vec<(MessageKind, Chunk)>) -> chunk::Received {
+fn received(sent_chunks: Vec<(MessageKind, Chunk)>) -> chunk::DataSet {
     let mut inbox = Reassembler::new(settings().reassembly);
     let now = Instant::from_micros(0);
     let mut done = None;

@@ -34,7 +34,7 @@ fn get_returns_the_data_of_the_resource() {
         link.init
             .get(&get(StandardResource::DeviceInfo), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(
         link.got(call),
         Ok(data::Property::DeviceInfo(device_info()))
@@ -47,14 +47,14 @@ fn get_returns_the_data_of_the_resource() {
 fn the_responder_answers_404_for_what_it_does_not_have() {
     let mut raw = Raw::new();
     assert_eq!(
-        raw.status(exchange::Call::Get(pe_get("ModeList"))),
-        status::Code::NotFound
+        raw.status(exchange::Inquiry::Get(pe_get("ModeList"))),
+        status::Code::ResourceNotFound
     );
     let mut other_entry = pe_get("ProgramList");
     other_entry.res_id = ResourceId::new("nothere");
     assert_eq!(
-        raw.status(exchange::Call::Get(other_entry)),
-        status::Code::NotFound
+        raw.status(exchange::Inquiry::Get(other_entry)),
+        status::Code::ResourceNotFound
     );
 }
 
@@ -65,14 +65,14 @@ fn the_responder_answers_400_for_a_request_that_breaks_a_rule() {
     let mut raw = Raw::new();
     // ProgramList needs a resId.
     assert_eq!(
-        raw.status(exchange::Call::Get(pe_get("ProgramList"))),
+        raw.status(exchange::Inquiry::Get(pe_get("ProgramList"))),
         status::Code::BadRequest
     );
     // DeviceInfo has none.
     let mut with_id = pe_get("DeviceInfo");
     with_id.res_id = ResourceId::new("x");
     assert_eq!(
-        raw.status(exchange::Call::Get(with_id)),
+        raw.status(exchange::Inquiry::Get(with_id)),
         status::Code::BadRequest
     );
     // DeviceInfo does not paginate.
@@ -82,7 +82,7 @@ fn the_responder_answers_400_for_a_request_that_breaks_a_rule() {
         limit: NonZeroU32::new(1).unwrap(),
     });
     assert_eq!(
-        raw.status(exchange::Call::Get(paged)),
+        raw.status(exchange::Inquiry::Get(paged)),
         status::Code::BadRequest
     );
 }
@@ -97,7 +97,7 @@ fn the_responder_answers_400_for_data_that_is_not_the_resources() {
             body.as_bytes().to_vec(),
         );
         assert_eq!(
-            raw.status(exchange::Call::Set(set)),
+            raw.status(exchange::Inquiry::Set(set)),
             status::Code::BadRequest,
             "{body:?}"
         );
@@ -109,7 +109,7 @@ fn the_responder_answers_400_for_data_that_is_not_the_resources() {
     partial.res_id = ResourceId::new("abcd");
     partial.scope = crate::header::Change::Partial(());
     assert_eq!(
-        raw.status(exchange::Call::Set(partial)),
+        raw.status(exchange::Inquiry::Set(partial)),
         status::Code::BadRequest
     );
 }
@@ -123,7 +123,7 @@ fn a_get_is_answered_from_the_store_the_responder_is_handed() {
         link.init
             .get(&get(StandardResource::LocalOn), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.got(call), Ok(data::Property::LocalOn(false)));
 
     let mut other = store();
@@ -135,7 +135,7 @@ fn a_get_is_answered_from_the_store_the_responder_is_handed() {
         link.init
             .get(&get(StandardResource::LocalOn), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.got(call), Ok(data::Property::LocalOn(true)));
 }
 
@@ -159,17 +159,17 @@ fn a_partial_set_changes_what_a_later_get_returns() {
             out,
         )
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::Changed {
+        Some(ResponderEvent::Set {
             how: Change::Partial(()),
             ..
         })
     ));
     let made = collected(|out| link.init.get(&ResourceGet::new(program), link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     let expected = data::Property::decode(
         custom("X-ProgramEdit"),
         &json(
@@ -206,9 +206,9 @@ fn a_responder_serves_only_the_peers_it_accepted() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     assert_eq!(link.resp.subscriptions().count(), 1);
-    link.resp.forget(Muid::new(OURS).unwrap());
+    link.resp.invalidate_muid(Muid::new(OURS).unwrap());
     assert_eq!(link.resp.subscriptions().count(), 0);
 }
 
@@ -217,7 +217,7 @@ fn a_responder_serves_only_the_peers_it_accepted() {
 fn a_refusal_carries_a_message() {
     let mut raw = Raw::new();
     let Err(TransactionError::Failed(response)) =
-        raw.result(exchange::Call::Get(pe_get("ProgramList")))
+        raw.result(exchange::Inquiry::Get(pe_get("ProgramList")))
     else {
         panic!("not a failure");
     };
@@ -253,7 +253,7 @@ fn the_resource_list_reply_has_every_declared_resource() {
     for entry in list.as_slice() {
         let id = entry_id_of(entry.resource());
         assert_eq!(
-            raw.status(exchange::Call::Get(pe_get_of(entry, id))),
+            raw.status(exchange::Inquiry::Get(pe_get_of(entry, id))),
             status::Code::Ok,
             "{}",
             entry.resource()
@@ -271,8 +271,8 @@ fn an_inquiry_without_the_res_id_the_entry_requires_is_refused() {
     let mut required = Vec::new();
     for entry in list.as_slice() {
         let name = entry.resource().as_str();
-        let bare = raw.status(exchange::Call::Get(pe_get_of(entry, None)));
-        let with = raw.status(exchange::Call::Get(pe_get_of(entry, Some("abcd"))));
+        let bare = raw.status(exchange::Inquiry::Get(pe_get_of(entry, None)));
+        let with = raw.status(exchange::Inquiry::Get(pe_get_of(entry, Some("abcd"))));
         if entry.require_res_id() {
             required.push(name);
             assert_eq!(bare, status::Code::BadRequest, "{name} without resId");
@@ -295,13 +295,13 @@ fn a_publish_that_cannot_be_made_names_the_resource() {
     assert_eq!(
         collected(|out| link
             .resp
-            .change(&mut link.store, &empty, update, link.now, out))
+            .partial(&mut link.store, &empty, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::NoData(StandardResource::ProgramList.into()))
     );
     let local_on = crate::testing::target(StandardResource::LocalOn);
     assert_eq!(
-        collected(|out| link.resp.publish(
+        collected(|out| link.resp.full(
             &mut link.store,
             &local_on,
             data::Property::ExternalSync(true),
@@ -328,18 +328,18 @@ fn the_responder_refuses_resource_list_what_it_does_not_declare() {
         limit: NonZeroU32::new(1).unwrap(),
     });
     assert_eq!(
-        raw.status(exchange::Call::Get(paged)),
+        raw.status(exchange::Inquiry::Get(paged)),
         status::Code::BadRequest
     );
     let mut flow = pe_get("ResourceList");
     flow.flow_control = FlowControl::On;
     assert_eq!(
-        raw.status(exchange::Call::Get(flow)),
-        status::Code::FlowControlUnsupported
+        raw.status(exchange::Inquiry::Get(flow)),
+        status::Code::FlowControlNotSupported
     );
     assert_eq!(
-        raw.status(exchange::Call::Subscribe(pe_get("ResourceList"))),
-        status::Code::NotAllowed
+        raw.status(exchange::Inquiry::Subscribe(pe_get("ResourceList"))),
+        status::Code::ResourceNotAllowed
     );
 }
 
@@ -350,7 +350,7 @@ fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause
     let mut link = Link::new(store(), 256);
     let undeclared = crate::testing::target(StandardResource::ExternalSync);
     assert!(matches!(
-        collected(|out| link.resp.publish(
+        collected(|out| link.resp.full(
             &mut link.store,
             &undeclared,
             data::Property::ExternalSync(true),
@@ -365,7 +365,7 @@ fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause
     assert!(matches!(
         collected(|out| link
             .resp
-            .change(&mut link.store, &device, update, link.now, out))
+            .partial(&mut link.store, &device, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::Change(_))
     ));
@@ -382,11 +382,11 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     )
     .unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::Changed {
+        Some(ResponderEvent::Set {
             how: Change::Full(()),
             ..
         })
@@ -395,7 +395,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
         link.init
             .get(&get(StandardResource::LocalOn), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.got(call), Ok(data::Property::LocalOn(true)));
 }
 
@@ -438,7 +438,7 @@ fn get_answers_the_simple_resources_as_the_specs_examples_do() {
     let mut link = Link::new(simple_resources_store(), 256);
     let wire = |link: &mut Link, resource| {
         let made = collected(|out| link.init.get(&get(resource), link.now, out));
-        let call = link.call(made);
+        let call = link.inquiry(made);
         link.got(call).unwrap().to_json().unwrap().encode()
     };
     for (resource, body) in [
@@ -476,7 +476,7 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
     ] {
         let set = ResourceSet::full(target(resource), data.clone()).unwrap();
         let made = collected(|out| link.init.set(&set, link.now, out));
-        let call = link.call(made);
+        let call = link.inquiry(made);
         assert_eq!(link.set_result(call), Ok(status::Code::Ok), "{resource}");
         assert_eq!(link.store.get(&target(resource)), Some(&data));
     }
@@ -486,10 +486,10 @@ fn set_changes_the_settable_simple_resources_and_not_channel_mode() {
         data::Property::ChannelMode(channel_mode::Mode::OmniOnPoly),
     )
     .unwrap();
-    // The Initiator refuses at the call: the entry's `canSet` is `none`.
+    // The Initiator refuses at the inquiry: the entry's `canSet` is `none`.
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+        Err(InquiryError::Refused(RequestRefusedError::CannotSet { .. }))
     ));
     assert_eq!(
         link.store.get(&mode),
@@ -509,7 +509,7 @@ fn the_resource_list_reply_declares_external_sync() {
         link.init
             .get(&get(StandardResource::ResourceList), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     let Ok(data::Property::ResourceList(list)) = link.got(call) else {
         panic!("no ResourceList");
     };

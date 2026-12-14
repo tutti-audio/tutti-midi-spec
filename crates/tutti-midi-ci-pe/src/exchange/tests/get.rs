@@ -8,9 +8,9 @@ fn a_get_is_one_header_only_chunk() {
     let (mut i, now) = ready(2);
     let mut get = Get::new(name("State"));
     get.res_id = Some(ResourceId::new("buffer").unwrap());
-    get.encoding = Mutual::Mcoded7;
+    get.mutual_encoding = Mutual::Mcoded7;
     get.flow_control = FlowControl::On;
-    let (request, actions) = collected(|out| i.start(Call::Get(get), now, out)).unwrap();
+    let (request, actions) = collected(|out| i.send(Inquiry::Get(get), now, out)).unwrap();
     let [message] = sent(&actions)[..] else {
         panic!("one message");
     };
@@ -47,8 +47,8 @@ fn a_get_is_one_header_only_chunk() {
 fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
     let (mut i, now) = ready(2);
     let mut call = Get::new(name("State"));
-    call.encoding = Mutual::Mcoded7;
-    let (request, _) = collected(|out| i.start(Call::Get(call), now, out)).unwrap();
+    call.mutual_encoding = Mutual::Mcoded7;
+    let (request, _) = collected(|out| i.send(Inquiry::Get(call), now, out)).unwrap();
     let body: Vec<u8> = (0..=255).cycle().take(300).collect();
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
@@ -77,12 +77,12 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
 #[test]
 fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
     let (mut i, now) = ready(2);
-    let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let chunks = reply_chunks(request, ok(status::Code::Ok), br#"{"a":1}"#);
     let result = one_finished(&deliver(&mut i, chunks, now)).1;
     assert_eq!(success(result).body, br#"{"a":1}"#);
 
-    let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let body = vec![b'x'; 2000];
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
@@ -95,7 +95,7 @@ fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
 #[test]
 fn a_body_that_does_not_decode_is_unreadable() {
     let (mut i, now) = ready(2);
-    let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
     let result = one_finished(&deliver(
@@ -117,16 +117,16 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
     for (status, class) in [
         (status::Code::Ok, 'S'),
         (status::Code::Accepted, 'S'),
-        (status::Code::Unavailable, 'R'),
+        (status::Code::ResourceCurrentlyUnavailable, 'R'),
         (status::Code::BadData, 'R'),
         (status::Code::TooManyRequests, 'R'),
         (status::Code::BadRequest, 'F'),
-        (status::Code::NotFound, 'F'),
+        (status::Code::ResourceNotFound, 'F'),
         (status::Code::PayloadTooLarge, 'F'),
-        (status::Code::InternalError, 'F'),
+        (status::Code::InternalDeviceError, 'F'),
     ] {
         let (mut i, now) = ready(2);
-        let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+        let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
         let mut reply = ok(status);
         reply.message = header::Message::new("why");
         let actions = deliver(&mut i, reply_chunks(request, reply.clone(), b""), now);
@@ -148,17 +148,17 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
 #[test]
 fn a_notify_status_is_not_a_reply_status() {
     let (mut i, now) = ready(2);
-    let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let result = one_finished(&deliver(
         &mut i,
-        reply_chunks(request, ok(status::Code::TimedOut), b""),
+        reply_chunks(request, ok(status::Code::TimeoutHasOccurred), b""),
         now,
     ))
     .1;
     assert_eq!(
         result,
         Err(TransactionError::Unreadable(ReplyError::NotAReplyStatus(
-            status::Code::TimedOut
+            status::Code::TimeoutHasOccurred
         )))
     );
 }
@@ -170,9 +170,9 @@ fn a_notify_status_is_not_a_reply_status() {
 fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
     let (mut i, now) = ready(2);
     let mut call = Get::new(name("State"));
-    call.encoding = Mutual::Mcoded7;
+    call.mutual_encoding = Mutual::Mcoded7;
     call.flow_control = FlowControl::On;
-    let (request, _) = collected(|out| i.start(Call::Get(call), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(Inquiry::Get(call), now, out)).unwrap();
     let mut reply = ok(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     let wire = encode_body(Mutual::Mcoded7, &[7u8; 200]).unwrap();
@@ -198,7 +198,7 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
 #[test]
 fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let (mut i, now) = ready(1);
-    let (request, _) = collected(|out| i.start(get("State"), now, out)).unwrap();
+    let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     assert_eq!(i.deadline(), Some(now + 3 * SECOND));
     assert!(
         collected(|out| i.on_timeout(now + 3 * SECOND - Duration::from_micros(1), out)).is_empty()
@@ -221,7 +221,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let late = reply_chunks(request, ok(status::Code::Ok), b"{}");
     assert!(deliver(&mut i, late, now + 3 * SECOND).is_empty());
     // The one request the peer takes can be made again.
-    assert!(collected(|out| i.start(get("State"), now + 3 * SECOND, out)).is_ok());
+    assert!(collected(|out| i.send(get("State"), now + 3 * SECOND, out)).is_ok());
 }
 
 // M2-103 §12.1.2: an Initiator that terminates a Get sends the Terminate NAK and
@@ -232,8 +232,8 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
 fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let (mut i, now) = ready(1);
     let mut get = Get::new(name("State"));
-    get.reply_limit = Some(BodyLimit::new(20).unwrap());
-    let (request, _) = collected(|out| i.start(Call::Get(get), now, out)).unwrap();
+    get.body_limit = Some(BodyLimit::new(20).unwrap());
+    let (request, _) = collected(|out| i.send(Inquiry::Get(get), now, out)).unwrap();
     let chunks = reply_chunks(request, ok(status::Code::Ok), &[b'1'; 300]);
     assert!(chunks.len() >= 3, "{} chunks", chunks.len());
     let mut at = 0;

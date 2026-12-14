@@ -33,18 +33,18 @@ fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
     let mut raw = Raw::new();
     let set = exchange::Set::new(ResourceName::new("DeviceInfo").unwrap(), b"{}".to_vec());
     assert_eq!(
-        raw.status(exchange::Call::Set(set)),
-        status::Code::NotAllowed
+        raw.status(exchange::Inquiry::Set(set)),
+        status::Code::ResourceNotAllowed
     );
     let resource_list =
         exchange::Set::new(ResourceName::new("ResourceList").unwrap(), b"[]".to_vec());
     assert_eq!(
-        raw.status(exchange::Call::Set(resource_list)),
-        status::Code::NotAllowed
+        raw.status(exchange::Inquiry::Set(resource_list)),
+        status::Code::ResourceNotAllowed
     );
     assert_eq!(
-        raw.status(exchange::Call::Subscribe(pe_get("DeviceInfo"))),
-        status::Code::NotAllowed
+        raw.status(exchange::Inquiry::Subscribe(pe_get("DeviceInfo"))),
+        status::Code::ResourceNotAllowed
     );
     // A Partial Set to a Resource whose `canSet` is `full`.
     let mut partial = exchange::Set::new(
@@ -53,8 +53,8 @@ fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
     );
     partial.scope = crate::header::Change::Partial(());
     assert_eq!(
-        raw.status(exchange::Call::Set(partial)),
-        status::Code::NotAllowed
+        raw.status(exchange::Inquiry::Set(partial)),
+        status::Code::ResourceNotAllowed
     );
 }
 
@@ -68,16 +68,16 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    let _ = link.call(made);
+    let _ = link.inquiry(made);
     let peer = Muid::new(OURS).unwrap();
     assert_eq!(link.resp.subscriptions().count(), 1);
     link.resp
-        .accept(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
+        .discovered(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
     assert_eq!(link.resp.subscriptions().count(), 1);
-    assert!(link.resp.serves(peer));
-    link.resp.forget(peer);
+    assert!(link.resp.is_discovered(peer));
+    link.resp.invalidate_muid(peer);
     assert_eq!(link.resp.subscriptions().count(), 0);
-    assert!(!link.resp.serves(peer));
+    assert!(!link.resp.is_discovered(peer));
 }
 
 // A peer can start Subscriptions without end: the Responder holds a fixed number, answers
@@ -92,7 +92,7 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
             ..responder_settings()
         },
     );
-    link.resp.accept(
+    link.resp.discovered(
         Muid::new(OURS).unwrap(),
         ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     );
@@ -100,20 +100,20 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    let _ = link.call(first);
+    let _ = link.inquiry(first);
     assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.dropped(), Losses::ZERO);
+    assert_eq!(link.resp.losses(), Losses::ZERO);
     let second = collected(|out| {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    let call = link.call(second);
+    let call = link.inquiry(second);
     assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.dropped(), Losses::lost(1));
+    assert_eq!(link.resp.losses(), Losses::lost(1));
     assert!(
         link.events.iter().any(|e| matches!(
             e,
-            ResourceEvent::SubscribeFailed { call: c, .. } if *c == call
+            ResourceEvent::SubscribeFailed { inquiry: c, .. } if *c == call
         )),
         "{:?}",
         link.events
@@ -131,7 +131,7 @@ fn a_set_is_announced_to_the_subscribers() {
         link.init
             .subscribe(&ResourceGet::new(program.clone()), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let update = PartialUpdate::new().with(
         pointer("/pitchEnvelope/levels/3"),
         PartialValue::Integer(99),
@@ -140,7 +140,7 @@ fn a_set_is_announced_to_the_subscribers() {
         link.init
             .set(&ResourceSet::partial(program, update), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let updates = link.updates();
     let (_, data, how) = updates.last().unwrap();
     assert_eq!(*how, UpdateKind::Partial);
@@ -166,13 +166,13 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let big: Vec<channels::Entry> = (1..=12)
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
     let data = data::Property::ChannelList(EntryList::new(big));
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target(StandardResource::ChannelList),
             data.clone(),
@@ -209,7 +209,7 @@ fn the_responder_ends_a_subscription() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let subscribe_id = link.init.subscriptions().next().unwrap().0.clone();
     let actions = collected(|out| {
         link.resp
@@ -242,7 +242,9 @@ fn a_subscription_the_entry_does_not_allow_is_refused() {
         collected(|out| link
             .init
             .subscribe(&get(StandardResource::DeviceInfo), link.now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
+        Err(InquiryError::Refused(RequestRefusedError::CannotSubscribe(
+            _
+        )))
     ));
 }
 
@@ -278,10 +280,10 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let data = data::Property::ChannelList(EntryList::new(vec![channel(2, "Next")]));
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target(StandardResource::ChannelList),
             data,
@@ -351,11 +353,11 @@ fn the_resource_list_reply_marks_exactly_the_subscribable_resources() {
     for entry in list.as_slice() {
         let mut start = pe_get_of(entry, entry_id_of(entry.resource()));
         start.flow_control = FlowControl::Off;
-        let status = raw.status(exchange::Call::Subscribe(start));
+        let status = raw.status(exchange::Inquiry::Subscribe(start));
         let want = if entry.can_subscribe() {
             status::Code::Ok
         } else {
-            status::Code::NotAllowed
+            status::Code::ResourceNotAllowed
         };
         assert_eq!(status, want, "{}", entry.resource());
     }

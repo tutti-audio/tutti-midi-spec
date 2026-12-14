@@ -30,7 +30,7 @@ pub fn midi_mode(number: i64) -> Result<channel_mode::Mode, ModeError> {
 
 /// The kind of a Cluster of Channels (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-pub enum ClusterKind {
+pub enum ClusterType {
     /// `other`: any Cluster.
     #[text("other")]
     Other,
@@ -44,7 +44,7 @@ pub enum ClusterKind {
 
 /// The kind of a controller message (M2-117 Table 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-pub enum CtrlKind {
+pub enum CtrlType {
     /// `cc`: Control Change.
     #[text("cc")]
     ControlChange,

@@ -4,8 +4,8 @@
 use crate::cache;
 use crate::chunk::BufferLimit;
 use crate::chunk::FlowControl;
+use crate::chunk::MessageLimit;
 use crate::chunk::ReassemblyLimits;
-use crate::chunk::Simultaneous;
 use crate::chunk::split_message;
 use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;

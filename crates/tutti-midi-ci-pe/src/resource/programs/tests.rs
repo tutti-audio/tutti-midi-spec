@@ -4,7 +4,7 @@ use crate::testing::*;
 use crate::*;
 
 // M2-107 §2.2: ProgramList entries have a title, the Bank Select and Program Change
-// that recall the Program, its categories and its tags.
+// that recall the Program, its category and its tags.
 /// Spec: m2-103/8.6.1#1
 #[test]
 fn program_list_reads_its_entries() {
@@ -13,8 +13,8 @@ fn program_list_reads_its_entries() {
     let data::Property::ProgramList(list) = round_trips(StandardResource::ProgramList, text) else {
         panic!("not ProgramList");
     };
-    assert_eq!(list.as_slice()[0].categories, ["Piano", "Keys"]);
-    assert_eq!(list.as_slice()[1].bank_program.program.get(), 49);
+    assert_eq!(list.as_slice()[0].category, ["Piano", "Keys"]);
+    assert_eq!(list.as_slice()[1].bank_pc.program.get(), 49);
 }
 
 // M2-107 §2.2: `bankPC` is required, three integers 0 to 127.
@@ -68,7 +68,7 @@ fn current_mode_is_a_mode_id_string() {
     assert!(decode(StandardResource::CurrentMode, r#""""#).is_err());
 }
 
-// M2-107 Appendix A: the suggested categories, in the table's order, each with its
+// M2-107 Appendix A: the suggested category, in the table's order, each with its
 // note; `Other` has none.
 /// Spec: m2-107/2.2#3
 #[test]
@@ -126,7 +126,7 @@ fn a_device_defines_its_own_categories_beside_the_suggested() {
         panic!("not ProgramList");
     };
     let entry = &list.as_slice()[0];
-    assert_eq!(entry.categories, ["Piano", "Keys", "Vintage"]);
+    assert_eq!(entry.category, ["Piano", "Keys", "Vintage"]);
     assert_eq!(
         entry.suggested_categories().collect::<Vec<_>>(),
         [ProgramCategory::Piano, ProgramCategory::Keys]
@@ -149,7 +149,7 @@ fn a_program_is_recalled_by_bank_select_and_program_change() {
         value: u7(value),
     };
     assert_eq!(
-        list.as_slice()[0].bank_program.recall(),
+        list.as_slice()[0].bank_pc.recall(),
         [
             cc(0, 121),
             cc(32, 2),

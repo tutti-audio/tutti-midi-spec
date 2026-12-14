@@ -16,7 +16,7 @@ pub use limits::{
 };
 pub use pairs::Pairs;
 pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, PartialValue};
-pub use tree::{Decimal, Json, JsonError, Object, PE_JSON_MAX_DEPTH};
+pub use tree::{Decimal, Json, JsonError, MAX_JSON_DEPTH, Object};
 pub use value::{Extra, ExtraError};
 
 use std::num::NonZeroU32;

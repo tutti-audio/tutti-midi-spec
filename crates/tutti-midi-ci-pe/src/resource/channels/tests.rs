@@ -22,12 +22,12 @@ fn channel_list_reads_table_11() {
     };
     let first = &list.as_slice()[0];
     assert_eq!(first.channel.get(), 1);
-    let bank_program = first.bank_program.unwrap();
+    let bank_pc = first.bank_pc.unwrap();
     assert_eq!(
         [
-            bank_program.bank.msb.get(),
-            bank_program.bank.lsb.get(),
-            bank_program.program.get()
+            bank_pc.bank.msb.get(),
+            bank_pc.bank.lsb.get(),
+            bank_pc.program.get()
         ],
         [1, 0, 76]
     );
@@ -59,10 +59,10 @@ fn a_cluster_reads_its_start_length_and_mode() {
         panic!("not ChannelList");
     };
     let cluster = list.as_slice()[0].cluster.unwrap();
-    assert_eq!(cluster.start.get(), 3);
-    assert_eq!(cluster.length.get(), 6);
-    assert_eq!(cluster.mode, channel_mode::Mode::OmniOffMono);
-    assert_eq!(cluster.kind, ClusterKind::Other);
+    assert_eq!(cluster.cluster_channel_start.get(), 3);
+    assert_eq!(cluster.cluster_length.get(), 6);
+    assert_eq!(cluster.cluster_midi_mode, channel_mode::Mode::OmniOffMono);
+    assert_eq!(cluster.cluster_type, ClusterType::Other);
 }
 
 // M2-105 §4.6.4 Table 18: an MPE zone is a Cluster of kind `mpe1`, in the default
@@ -76,8 +76,8 @@ fn a_cluster_has_the_defaults_of_table_10() {
         panic!("not ChannelList");
     };
     let cluster = list.as_slice()[0].cluster.unwrap();
-    assert_eq!(cluster.kind, ClusterKind::Mpe1);
-    assert_eq!(cluster.mode, channel_mode::Mode::OmniOffPoly);
+    assert_eq!(cluster.cluster_type, ClusterType::Mpe1);
+    assert_eq!(cluster.cluster_midi_mode, channel_mode::Mode::OmniOffPoly);
 }
 
 // M2-105 Table 10: a Cluster has a start and a length, and a mode or a type needs a
@@ -281,7 +281,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
         panic!("not ChannelList");
     };
     assert_eq!(
-        printed.as_slice()[0].cluster.unwrap().mode,
+        printed.as_slice()[0].cluster.unwrap().cluster_midi_mode,
         channel_mode::Mode::OmniOffPoly
     );
     let [entry] = &entries(&table_20("1", 1, 16))[..] else {
@@ -293,7 +293,7 @@ fn a_mode_1_or_2_device_has_one_entry_for_a_group() {
     // The second Group of a block, Mode 2.
     assert_eq!(entries(&table_20("2", 17, 16))[0].check_cluster(), Ok(()));
     let cluster = |mode, start, length| Cluster {
-        mode,
+        cluster_midi_mode: mode,
         ..Cluster::new(
             fields::Channel::new(start).unwrap(),
             fields::Channel::new(length).unwrap(),

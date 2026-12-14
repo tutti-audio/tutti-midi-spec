@@ -30,7 +30,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
         ]
     );
     assert_eq!(
-        collected(|out| i.start(get("State"), now, out)),
+        collected(|out| i.send(get("State"), now, out)),
         Err(Error::CapabilitiesPending)
     );
     assert_eq!(i.capabilities(), None);
@@ -41,7 +41,7 @@ fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the
             SimultaneousRequests::new(3).unwrap()
         ))))]
     );
-    assert!(collected(|out| i.start(get("State"), now, out)).is_ok());
+    assert!(collected(|out| i.send(get("State"), now, out)).is_ok());
 }
 
 // M2-101 §8.5 (Table 32 and the Version 1 form): the reply of a Message Format
@@ -87,7 +87,7 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
         )))]
     );
     assert_eq!(
-        collected(|out| i.start(get("State"), now, out)),
+        collected(|out| i.send(get("State"), now, out)),
         Err(Error::CapabilitiesUnavailable)
     );
     assert_eq!(i.deadline(), None);

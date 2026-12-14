@@ -12,7 +12,7 @@ fn subscribe_reply(request: RequestId, id_text: &str) -> Vec<(MessageKind, Chunk
 
 pub(super) fn subscribed(i: &mut Initiator, now: Instant, resource: &str, sub: &str) {
     let (request, _) =
-        collected(|out| i.start(Call::Subscribe(Get::new(name(resource))), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Subscribe(Get::new(name(resource))), now, out)).unwrap();
     deliver(i, subscribe_reply(request, sub), now);
 }
 
@@ -76,7 +76,8 @@ fn reply_status(actions: &[Action<Event>]) -> (RequestId, header::Reply) {
 fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     let (mut i, now) = ready(2);
     let (request, actions) =
-        collected(|out| i.start(Call::Subscribe(Get::new(name("ChannelList"))), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Subscribe(Get::new(name("ChannelList"))), now, out))
+            .unwrap();
     let [(kind, chunk)] = &chunks(&actions)[..] else {
         panic!("one chunk");
     };
@@ -105,7 +106,7 @@ fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
 fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
     let (mut i, now) = ready(2);
     let (request, _) =
-        collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let no_id = with_kind(
         reply_chunks(request, ok(status::Code::Ok), b""),
         MessageKind::SUBSCRIPTION_REPLY,
@@ -116,9 +117,9 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
         Err(TransactionError::Unreadable(ReplyError::NoSubscribeId))
     );
     let (request, _) =
-        collected(|out| i.start(Call::Subscribe(Get::new(name("X"))), now, out)).unwrap();
+        collected(|out| i.send(Inquiry::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let refused = with_kind(
-        reply_chunks(request, ok(status::Code::NotFound), b""),
+        reply_chunks(request, ok(status::Code::ResourceNotFound), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
     let result = one_finished(&deliver(&mut i, refused, now)).1;
@@ -148,24 +149,30 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
         let notes: Vec<_> = actions
             .iter()
             .filter_map(|a| match a {
-                Action::Event(Event::Notification(n)) => Some(n.clone()),
+                Action::Event(Event::Subscription(n)) => Some(n.clone()),
                 _ => None,
             })
             .collect();
         let body = br#"[{"title":"x"}]"#.to_vec();
-        let change = match command {
-            Change::Full(()) => Change::Full(body),
-            Change::Partial(()) => Change::Partial(body),
+        let subscribe_id = SubscribeId::new("sub1").unwrap();
+        let resource = name("ChannelList");
+        let data = Ok(body);
+        let media_type = None;
+        let want = match command {
+            Change::Full(()) => Subscription::Full {
+                subscribe_id,
+                resource,
+                data,
+                media_type,
+            },
+            Change::Partial(()) => Subscription::Partial {
+                subscribe_id,
+                resource,
+                data,
+                media_type,
+            },
         };
-        assert_eq!(
-            notes,
-            [Notification::Changed {
-                subscribe_id: SubscribeId::new("sub1").unwrap(),
-                resource: name("ChannelList"),
-                change: Ok(change),
-                media_type: None,
-            }]
-        );
+        assert_eq!(notes, [want]);
     }
 }
 
@@ -177,12 +184,12 @@ fn a_notify_update_has_no_body() {
     let chunks = update_chunks(5, notify("sub1"), b"");
     let actions = deliver(&mut i, chunks, now);
     assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
-    assert!(actions.contains(&Action::Event(Event::Notification(
-        Notification::Notified {
+    assert!(
+        actions.contains(&Action::Event(Event::Subscription(Subscription::Notify {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
-        }
-    ))));
+        })))
+    );
 }
 
 // §11.2: an update the Initiator cannot read is still answered with success, and the
@@ -200,10 +207,7 @@ fn an_unreadable_update_is_answered_with_success_and_flagged() {
     assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
     assert!(actions.iter().any(|a| matches!(
         a,
-        Action::Event(Event::Notification(Notification::Changed {
-            change: Err(_),
-            ..
-        }))
+        Action::Event(Event::Subscription(Subscription::Full { data: Err(_), .. }))
     )));
 }
 
@@ -220,7 +224,7 @@ fn an_update_for_an_unknown_subscription_is_refused() {
     assert!(
         !actions
             .iter()
-            .any(|a| matches!(a, Action::Event(Event::Notification(_))))
+            .any(|a| matches!(a, Action::Event(Event::Subscription(_))))
     );
 }
 
@@ -239,7 +243,7 @@ fn the_responder_ends_a_subscription() {
     let actions = deliver(&mut i, update_chunks(3, end, b""), now);
     assert_eq!(reply_status(&actions).1.status, status::Code::Ok);
     assert!(
-        actions.contains(&Action::Event(Event::Notification(Notification::Ended {
+        actions.contains(&Action::Event(Event::Subscription(Subscription::End {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             resource: name("ChannelList"),
         })))
@@ -261,8 +265,8 @@ fn the_initiator_ends_a_subscription() {
     let (mut i, now) = ready(2);
     subscribed(&mut i, now, "ChannelList", "sub1");
     let (request, actions) = collected(|out| {
-        i.start(
-            Call::Unsubscribe(SubscribeId::new("sub1").unwrap()),
+        i.send(
+            Inquiry::Unsubscribe(SubscribeId::new("sub1").unwrap()),
             now,
             out,
         )

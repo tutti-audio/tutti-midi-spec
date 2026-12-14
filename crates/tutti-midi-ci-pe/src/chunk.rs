@@ -29,12 +29,12 @@ pub use split::{SplitError, split_message};
 /// there are (M2-103 §5.3). A message past it is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
-    what = "a stream limit (1 to 128)",
+    what = "a message limit (1 to 128)",
     valid = |raw| raw >= 1 && raw <= 128
 ))]
-pub struct Simultaneous(u8);
+pub struct MessageLimit(u8);
 
-impl Simultaneous {
+impl MessageLimit {
     /// The most there can be, 128.
     pub const MAX: u8 = 128;
 }
@@ -49,7 +49,7 @@ pub struct BufferLimit(usize);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReassemblyLimits {
     /// The most messages that may be received at the same time.
-    pub streams: Simultaneous,
+    pub streams: MessageLimit,
     /// The most bytes that may be held for all incomplete messages.
     pub bytes: BufferLimit,
 }
@@ -75,7 +75,7 @@ pub enum FlowControl {
 
 /// A message received whole.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Received {
+pub struct DataSet {
     /// The device that sent it.
     pub peer: Muid,
     /// Which message it is.
@@ -100,7 +100,7 @@ pub enum Step {
     /// The chunk was the last and the message is whole.
     Complete {
         /// The message.
-        message: Box<Received>,
+        message: Box<DataSet>,
         /// The ACK to send back to the sender when Flow Control is on, or `None`.
         send: Option<Signal>,
     },
@@ -133,9 +133,9 @@ pub enum ReassemblyError {
     /// smaller than the chunk's own number.
     #[error("the chunk count disagrees with the message's")]
     CountMismatch,
-    /// The message would be the one past the [`Simultaneous`].
+    /// The message would be the one past the [`MessageLimit`].
     #[error("{} messages are already being received", .0.get())]
-    TooManyStreams(Simultaneous),
+    TooManyStreams(MessageLimit),
     /// The chunk would take the buffer past its [`BufferLimit`].
     #[error("the message would take more than {} buffered bytes", .0.get())]
     Overflow(BufferLimit),
@@ -184,7 +184,7 @@ pub struct Expired {
     pub peer: Muid,
     /// Which message it is.
     pub kind: MessageKind,
-    /// What to send: [`Signal::TimedOut`], NAK `0x42` (§12.2.3). The message
+    /// What to send: [`Signal::TimeoutHasOccurred`], NAK `0x42` (§12.2.3). The message
     /// is dropped, the transaction concluded.
     pub send: Signal,
 }
@@ -295,7 +295,7 @@ impl Reassembler {
     /// `reply_flow` says whether the transaction uses Flow Control, for the first
     /// chunk of a reply, whose header does not say; an inquiry's header says,
     /// with `flowControl`, and either one turns it on (M2-103 §15). Under Flow
-    /// Control each chunk is acknowledged with [`Signal::SendNext`], and the
+    /// Control each chunk is acknowledged with [`Signal::SendNextChunks`], and the
     /// last too when it is a Get reply, which no other message acknowledges
     /// (§15.2, §15.3).
     ///
@@ -307,7 +307,7 @@ impl Reassembler {
     /// A [`RefusedError`]: the message the chunk belongs to is dropped when the
     /// chunk is out of sequence, has a count that disagrees, passes the buffer
     /// limit or has a bad header, and is kept when the chunk is a first chunk for
-    /// an ID in use or comes past the [`Simultaneous`].
+    /// an ID in use or comes past the [`MessageLimit`].
     ///
     /// # Examples
     ///
@@ -319,7 +319,7 @@ impl Reassembler {
     /// use tutti_midi_ci::property_exchange::MessageKind;
     /// use tutti_midi_ci::property_exchange::RequestId;
     /// use tutti_midi_ci_pe::chunk::{
-    ///     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, Step, split_message,
+    ///     BufferLimit, FlowControl, Reassembler, ReassemblyLimits, MessageLimit, Step, split_message,
     /// };
     /// use tutti_midi_ci_pe::header::{self, ResourceName};
     /// use tutti_ump::Instant;
@@ -328,7 +328,7 @@ impl Reassembler {
     /// let mut chunks =
     ///     split_message(RequestId::new(1).unwrap(), &header, &[], ReceivableMaximumSysExMessageSize::new(512).unwrap()).unwrap();
     /// let mut inbox = Reassembler::new(ReassemblyLimits {
-    ///     streams: Simultaneous::new(4).unwrap(),
+    ///     streams: MessageLimit::new(4).unwrap(),
     ///     bytes: BufferLimit::new(1 << 16).unwrap(),
     /// });
     /// let step = inbox
@@ -455,7 +455,7 @@ impl Reassembler {
     /// The step for a chunk the message already has.
     fn repeat(stream: &Stream) -> Step {
         Step::Pending {
-            send: (stream.flow == FlowControl::On).then_some(Signal::SendNext {
+            send: (stream.flow == FlowControl::On).then_some(Signal::SendNextChunks {
                 request_id: stream.key.request_id,
                 chunk: stream.last,
             }),
@@ -519,7 +519,7 @@ impl Reassembler {
         stream.wait = now.checked_add(TIMEOUT);
         let acknowledge =
             stream.flow == FlowControl::On && (!last || stream.key.kind == MessageKind::GET_REPLY);
-        let send = acknowledge.then_some(Signal::SendNext {
+        let send = acknowledge.then_some(Signal::SendNextChunks {
             request_id: id,
             chunk: number,
         });
@@ -528,7 +528,7 @@ impl Reassembler {
         }
         let stream = self.streams.remove(at);
         Ok(Step::Complete {
-            message: Box::new(Received {
+            message: Box::new(DataSet {
                 peer: stream.key.peer,
                 kind: stream.key.kind,
                 request_id: stream.key.request_id,
@@ -552,7 +552,7 @@ impl Reassembler {
                 out.extend([Expired {
                     peer: s.key.peer,
                     kind: s.key.kind,
-                    send: Signal::TimedOut {
+                    send: Signal::TimeoutHasOccurred {
                         request_id: s.key.request_id,
                     },
                 }]);
@@ -598,7 +598,7 @@ impl Reassembler {
     #[must_use]
     pub fn resend_request(&self, key: Key) -> Option<Signal> {
         let stream = self.streams.iter().find(|s| s.key == key)?;
-        Some(Signal::Resend {
+        Some(Signal::ResendMostRecentChunk {
             request_id: key.request_id,
             last_good: Some(stream.last),
         })

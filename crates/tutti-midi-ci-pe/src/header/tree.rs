@@ -5,7 +5,7 @@ use super::pairs::Pairs;
 
 /// The deepest nesting of arrays and objects the reader accepts. Property Data
 /// arrives from a peer, so the depth the reader recurses to is bounded.
-pub const PE_JSON_MAX_DEPTH: usize = 32;
+pub const MAX_JSON_DEPTH: usize = 32;
 
 /// A finite non-integer number, as JSON writes one: no NaN, no infinity.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,7 +140,7 @@ pub enum Json {
 )]
 pub struct JsonError {
     /// The offset of the byte where the text stopped being the grammar. A
-    /// nesting deeper than [`PE_JSON_MAX_DEPTH`] and a name written twice in an
+    /// nesting deeper than [`MAX_JSON_DEPTH`] and a name written twice in an
     /// object stop it at the end of the text.
     pub offset: usize,
 }

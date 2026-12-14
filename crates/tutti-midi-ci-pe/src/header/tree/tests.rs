@@ -76,8 +76,8 @@ fn an_object_with_a_name_twice_is_refused() {
 #[test]
 fn nesting_past_the_limit_is_refused() {
     let deep = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
-    assert!(parse(&deep(PE_JSON_MAX_DEPTH)).is_ok());
-    assert!(parse(&deep(PE_JSON_MAX_DEPTH + 2)).is_err());
+    assert!(parse(&deep(MAX_JSON_DEPTH)).is_ok());
+    assert!(parse(&deep(MAX_JSON_DEPTH + 2)).is_err());
 }
 
 #[test]

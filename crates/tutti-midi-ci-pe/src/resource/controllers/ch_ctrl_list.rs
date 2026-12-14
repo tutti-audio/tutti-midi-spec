@@ -1,8 +1,8 @@
-use super::{CcIndex, Controller, ControllerListError, Ctrl, check_unique};
+use super::{ActiveControllerMessage, CcIndex, Controller, ControllerListError, check_unique};
 
 use crate::ExpectedJson;
 use crate::data;
-use crate::fields::{self, Fields, InvalidValueError, Place, boolean};
+use crate::fields::{self, Fields, InvalidValueError, Path, boolean};
 use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::list::{EntryList, ListEntry};
@@ -12,14 +12,14 @@ use tutti_ump::Message;
 /// (M2-117 Table 11).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChCtrlEntry {
-    ctrl: Ctrl,
+    ctrl: ActiveControllerMessage,
     default_cc_map: bool,
 }
 
 impl ChCtrlEntry {
     /// An entry with `defaultCCMap` false.
     #[must_use]
-    pub fn new(ctrl: Ctrl) -> Self {
+    pub fn new(ctrl: ActiveControllerMessage) -> Self {
         Self {
             ctrl,
             default_cc_map: false,
@@ -30,7 +30,7 @@ impl ChCtrlEntry {
     /// Profile, Level 1 (`defaultCCMap`): `ctrl` with its controller set to the
     /// Control Change `index`.
     #[must_use]
-    pub fn with_default_cc_map(mut ctrl: Ctrl, index: CcIndex) -> Self {
+    pub fn with_default_cc_map(mut ctrl: ActiveControllerMessage, index: CcIndex) -> Self {
         ctrl.controller = Controller::ControlChange(index);
         Self {
             ctrl,
@@ -40,7 +40,7 @@ impl ChCtrlEntry {
 
     /// The controller.
     #[must_use]
-    pub fn ctrl(&self) -> &Ctrl {
+    pub fn ctrl(&self) -> &ActiveControllerMessage {
         &self.ctrl
     }
 
@@ -105,18 +105,18 @@ impl ListEntry for ChCtrlEntry {
 
     fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
         let mut f = Fields::new(json, "ChCtrlList entry")?;
-        let mut ctrl = Ctrl::read(&mut f)?;
+        let mut ctrl = ActiveControllerMessage::read(&mut f)?;
         let map = f
             .optional("defaultCCMap", ExpectedJson::Boolean, boolean)?
             .unwrap_or(false);
-        ctrl.extensions = f.finish()?;
+        ctrl.manufacturer_specific = f.finish()?;
         if !map {
             return Ok(Self::new(ctrl));
         }
         match ctrl.controller {
             Controller::ControlChange(index) => Ok(Self::with_default_cc_map(ctrl, index)),
             _ => Err(fields::DataError::new(
-                Place::new("ChCtrlList entry").property("defaultCCMap"),
+                Path::new("ChCtrlList entry").property("defaultCCMap"),
                 fields::ValueError::NotValid(InvalidValueError::NotControlChange),
             )),
         }

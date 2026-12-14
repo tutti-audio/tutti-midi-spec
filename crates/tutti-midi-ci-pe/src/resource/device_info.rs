@@ -7,7 +7,9 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 use crate::ExpectedJson;
-use crate::fields::{self, Extensions, Fields, ints, list, required_text, text, u7_array};
+use crate::fields::{
+    self, Fields, ManufacturerSpecific, ints, list, required_text, text, u7_array,
+};
 use crate::header;
 use crate::resource::links;
 
@@ -32,7 +34,7 @@ pub struct Info {
     /// Links to the Resources that affect the whole device (§3.3).
     pub links: Vec<links::Link>,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Info {
@@ -62,7 +64,7 @@ impl Info {
                 header::Json::Array(self.links.iter().map(links::Link::to_json).collect()),
             );
         }
-        self.extensions.write(&mut o);
+        self.manufacturer_specific.write(&mut o);
         header::Json::Object(o)
     }
 
@@ -98,7 +100,7 @@ impl Info {
             version,
             serial_number,
             links,
-            extensions: f.finish_unrestricted()?,
+            manufacturer_specific: f.finish_unrestricted()?,
         })
     }
 }

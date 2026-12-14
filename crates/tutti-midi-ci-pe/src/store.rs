@@ -115,8 +115,8 @@ impl ResourceStore {
         }
         for link in data.links() {
             let acted = match &link.role {
-                Some(LinkRole::Simple(_)) => &link.resource,
-                Some(LinkRole::Selector(action)) => {
+                Some(LinkRole::SimpleAction(_)) => &link.resource,
+                Some(LinkRole::SelectorAction(action)) => {
                     if !link.resource.is_list() {
                         return Err(StoreError::OptionsNotAList(link.resource.clone()));
                     }

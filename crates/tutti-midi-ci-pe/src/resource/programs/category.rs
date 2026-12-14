@@ -55,10 +55,10 @@ pub enum ProgramCategory {
     SynPad,
     /// `MFX`: musical effects, pitched/harmonic.
     #[text("MFX")]
-    MusicalEffects,
+    Mfx,
     /// `SFX`: sound effects, non-pitched/anharmonic.
     #[text("SFX")]
-    SoundEffects,
+    Sfx,
     /// `Other`: the table gives it no note.
     #[text("Other")]
     Other,
@@ -88,8 +88,8 @@ impl ProgramCategory {
             Self::SynLead => "melodic synthesizer",
             Self::SynComp => "typically has a fast attack",
             Self::SynPad => "typically has a slow attack",
-            Self::MusicalEffects => "musical effects, pitched/harmonic",
-            Self::SoundEffects => "sound effects, non-pitched/anharmonic",
+            Self::Mfx => "musical effects, pitched/harmonic",
+            Self::Sfx => "sound effects, non-pitched/anharmonic",
             Self::Other => return None,
         })
     }

@@ -35,8 +35,8 @@ fn the_responder_answers_406_for_flow_control_it_does_not_do() {
     let mut get = pe_get("DeviceInfo");
     get.flow_control = FlowControl::On;
     assert_eq!(
-        raw.status(exchange::Call::Get(get)),
-        status::Code::FlowControlUnsupported
+        raw.status(exchange::Inquiry::Get(get)),
+        status::Code::FlowControlNotSupported
     );
 }
 
@@ -62,7 +62,7 @@ fn long_channel_link() -> Link {
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
     collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &crate::testing::target(StandardResource::ChannelList),
             data::Property::ChannelList(EntryList::new(many)),
@@ -89,7 +89,7 @@ fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
             out,
         )
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     let Ok(data::Property::ChannelList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
@@ -130,7 +130,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     let resend = || {
         signal_message(
             ci_property_exchange::Transaction::Get,
-            Signal::Resend {
+            Signal::ResendMostRecentChunk {
                 request_id: RequestId::new(9).unwrap(),
                 last_good: None,
             },
@@ -194,7 +194,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
     let ack = |n: u16| {
         signal_message(
             ci_property_exchange::Transaction::Get,
-            Signal::SendNext {
+            Signal::SendNextChunks {
                 request_id: RequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::property_exchange::ChunkNumber::new(n).unwrap(),
             },
@@ -235,7 +235,7 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
         .with_mutual_encoding(Mutual::Mcoded7);
     let mark = link.wire.len();
     let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert_eq!(
         link.store.get(&target),
@@ -267,9 +267,9 @@ fn a_set_answers_407_without_flow_control_and_406_with_it_unasked() {
     let set = |name: &str, flow: FlowControl| {
         let mut set = exchange::Set::new(ResourceName::new(name).unwrap(), body.clone());
         set.media_type = Some(octets());
-        set.encoding = Mutual::Mcoded7;
+        set.mutual_encoding = Mutual::Mcoded7;
         set.flow_control = flow;
-        exchange::Call::Set(set)
+        exchange::Inquiry::Set(set)
     };
     assert_eq!(
         raw.status(set("X-BigBlob", FlowControl::Off)),
@@ -277,7 +277,7 @@ fn a_set_answers_407_without_flow_control_and_406_with_it_unasked() {
     );
     assert_eq!(
         raw.status(set("X-Blob", FlowControl::On)),
-        status::Code::FlowControlUnsupported
+        status::Code::FlowControlNotSupported
     );
     assert_eq!(
         raw.status(set("X-Blob", FlowControl::Off)),
@@ -297,31 +297,34 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(StandardResource::DeviceInfo);
     link.resp
-        .mark_busy(device.clone(), timeout::Wait::new(20).unwrap());
+        .timeout_wait(device.clone(), timeout::Wait::new(20).unwrap());
     let start = link.now;
     let made = collected(|out| {
         link.init
             .get(&get(StandardResource::DeviceInfo), link.now, out)
     });
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert!(
         !link
             .events
             .iter()
-            .any(|e| matches!(e, ResourceEvent::Got { call: c, .. } if *c == call)),
+            .any(|e| matches!(e, ResourceEvent::Get { inquiry: c, .. } if *c == call)),
         "no reply yet"
     );
     assert!(
         link.served
             .iter()
-            .any(|e| matches!(e, ResponderEvent::Deferred { .. }))
+            .any(|e| matches!(e, ResponderEvent::TimeoutWait { .. }))
     );
     // The Initiator's wait is the 3 seconds and the 2 the ACK asked for.
     assert_eq!(
         link.init.deadline(),
         Some(start + TIMEOUT + Duration::from_secs(2))
     );
-    let sent = collected(|out| link.resp.ready(&mut link.store, &device, link.now, out));
+    let sent = collected(|out| {
+        link.resp
+            .end_timeout_wait(&mut link.store, &device, link.now, out)
+    });
     link.publish(sent);
     assert_eq!(
         link.got(call),
@@ -335,12 +338,13 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
 fn a_responder_asks_again_while_the_resource_stays_busy() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(StandardResource::DeviceInfo);
-    link.resp.mark_busy(device, timeout::Wait::new(20).unwrap());
+    link.resp
+        .timeout_wait(device, timeout::Wait::new(20).unwrap());
     let made = collected(|out| {
         link.init
             .get(&get(StandardResource::DeviceInfo), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let again = collected(|out| {
         link.resp
             .on_timeout(&mut link.store, link.now + Duration::from_secs(2), out)
@@ -354,7 +358,7 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
         link.init
             .get(&get(StandardResource::LocalOn), link.now, out)
     });
-    let call = link.call(other);
+    let call = link.inquiry(other);
     assert!(link.got(call).is_ok());
 }
 
@@ -364,15 +368,18 @@ fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
     let mut link = Link::new(store(), 256);
     let local_on = crate::testing::target(StandardResource::LocalOn);
     link.resp
-        .mark_busy(local_on.clone(), timeout::Wait::new(10).unwrap());
+        .timeout_wait(local_on.clone(), timeout::Wait::new(10).unwrap());
     let set = ResourceSet::full(local_on.clone(), data::Property::LocalOn(true)).unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
-    let call = link.call(made);
+    let call = link.inquiry(made);
     assert_eq!(
         link.store.get(&local_on),
         Some(&data::Property::LocalOn(false))
     );
-    let sent = collected(|out| link.resp.ready(&mut link.store, &local_on, link.now, out));
+    let sent = collected(|out| {
+        link.resp
+            .end_timeout_wait(&mut link.store, &local_on, link.now, out)
+    });
     link.publish(sent);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert_eq!(
@@ -472,7 +479,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     let next = |n: u16| {
         signal_message(
             ci_property_exchange::Transaction::Get,
-            Signal::SendNext {
+            Signal::SendNextChunks {
                 request_id: RequestId::new(9).unwrap(),
                 chunk: tutti_midi_ci::property_exchange::ChunkNumber::new(n).unwrap(),
             },
@@ -495,7 +502,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
             request_id: RequestId::new(9).unwrap(),
             by: Role::Initiator,
         },
-        Signal::TimedOut {
+        Signal::TimeoutHasOccurred {
             request_id: RequestId::new(9).unwrap(),
         },
     ] {

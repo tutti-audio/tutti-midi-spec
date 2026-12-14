@@ -127,7 +127,7 @@ fn a_manufacturer_property_is_kept_and_written_back() {
         panic!("not DeviceInfo");
     };
     assert_eq!(
-        info.extensions.get("x-uniqueKey"),
+        info.manufacturer_specific.get("x-uniqueKey"),
         Some(&header::Json::String("myuniquevalue".to_owned()))
     );
     let later = text.replace(r#""x-uniqueKey":"myuniquevalue""#, r#""futureProp":1"#);

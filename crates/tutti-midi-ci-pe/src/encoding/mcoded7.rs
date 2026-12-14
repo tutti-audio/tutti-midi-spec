@@ -28,7 +28,7 @@ const GROUP: usize = 7;
 /// Why a buffer could not be encoded or decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
-pub enum Mcoded7Error {
+pub enum Error {
     /// The output slice is shorter than the result.
     #[error("the output holds {have} bytes and the result takes {need}")]
     OutputTooShort {
@@ -71,12 +71,12 @@ pub const fn decoded_len(encoded_len: usize) -> Option<usize> {
 ///
 /// # Errors
 ///
-/// [`Mcoded7Error::OutputTooShort`] when `out` is shorter than
+/// [`Error::OutputTooShort`] when `out` is shorter than
 /// [`encoded_len`]`(data.len())`.
-pub fn encode(data: &[u8], out: &mut [u8]) -> Result<usize, Mcoded7Error> {
+pub fn encode(data: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     let need = encoded_len(data.len());
     if out.len() < need {
-        return Err(Mcoded7Error::OutputTooShort {
+        return Err(Error::OutputTooShort {
             need,
             have: out.len(),
         });
@@ -105,17 +105,17 @@ fn write_groups(data: &[u8], out: &mut [u8]) {
 ///
 /// # Errors
 ///
-/// [`Mcoded7Error::NotSevenBit`] for a byte with its top bit set,
-/// [`Mcoded7Error::Truncated`] for an input that ends after a sign byte, and
-/// [`Mcoded7Error::OutputTooShort`] when `out` is shorter than
+/// [`Error::NotSevenBit`] for a byte with its top bit set,
+/// [`Error::Truncated`] for an input that ends after a sign byte, and
+/// [`Error::OutputTooShort`] when `out` is shorter than
 /// [`decoded_len`]`(wire.len())`.
-pub fn decode(wire: &[u8], out: &mut [u8]) -> Result<usize, Mcoded7Error> {
+pub fn decode(wire: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     if let Some(at) = first_non_seven_bit(wire) {
-        return Err(Mcoded7Error::NotSevenBit { at });
+        return Err(Error::NotSevenBit { at });
     }
-    let need = decoded_len(wire.len()).ok_or(Mcoded7Error::Truncated)?;
+    let need = decoded_len(wire.len()).ok_or(Error::Truncated)?;
     if out.len() < need {
-        return Err(Mcoded7Error::OutputTooShort {
+        return Err(Error::OutputTooShort {
             need,
             have: out.len(),
         });
@@ -142,9 +142,9 @@ pub fn encode_vec(data: &[u8]) -> Vec<u8> {
 ///
 /// # Errors
 ///
-/// [`Mcoded7Error::NotSevenBit`] or [`Mcoded7Error::Truncated`], as [`decode`].
-pub fn decode_vec(wire: &[u8]) -> Result<Vec<u8>, Mcoded7Error> {
-    let mut out = vec![0; decoded_len(wire.len()).ok_or(Mcoded7Error::Truncated)?];
+/// [`Error::NotSevenBit`] or [`Error::Truncated`], as [`decode`].
+pub fn decode_vec(wire: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut out = vec![0; decoded_len(wire.len()).ok_or(Error::Truncated)?];
     decode(wire, &mut out)?;
     Ok(out)
 }

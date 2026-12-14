@@ -5,9 +5,9 @@ use tutti_midi_ci_pe::header::{self, MediaType, PropertyName};
 
 use tutti_midi_ci_pe::encoding::Mutual;
 use tutti_midi_ci_pe::{
-    CanSet, Conflict, EntryError, ExpectedJson, ExtensionError, InvalidValueError,
+    CanSet, Conflict, EntryError, ExpectedJson, InvalidValueError, ManufacturerSpecificError,
     RequestRefusedError, ResourceEntry, ResourceGet, ResourceTarget, StandardResource, data,
-    fields::{self, Extensions},
+    fields::{self, ManufacturerSpecific},
     kind, midi_mode,
 };
 
@@ -105,7 +105,7 @@ fn a_controller_number_outside_its_range_names_its_type() {
     };
     assert!(matches!(
         invalid(StandardResource::AllCtrlList, &entry(r#""numSigBits":33"#)),
-        InvalidValueError::SignificantBits(_)
+        InvalidValueError::NumSigBits(_)
     ));
     assert!(matches!(
         invalid(StandardResource::AllCtrlList, &entry(r#""stepCount":0"#)),
@@ -159,11 +159,11 @@ fn bytes_that_are_no_json_are_a_json_fault_and_a_typed_resource_takes_no_binary(
 // M2-103 §6.1.4: an extension is a property named `x-`.
 #[test]
 fn a_property_that_is_no_extension_name_is_refused() {
-    let mut extensions = Extensions::default();
+    let mut manufacturer_specific = ManufacturerSpecific::default();
     let name = PropertyName::new("vendor").unwrap();
     assert!(matches!(
-        extensions.insert(name, header::Json::Null),
-        Err(ExtensionError::NotVendorName(_))
+        manufacturer_specific.insert(name, header::Json::Null),
+        Err(ManufacturerSpecificError::NotVendorName(_))
     ));
 }
 

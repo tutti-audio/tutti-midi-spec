@@ -6,7 +6,7 @@ use core::marker::PhantomData;
 use crate::Conflict;
 use crate::ExpectedJson;
 use crate::encoding::Mutual;
-use crate::fields::{self, Extensions, Fields, list, text};
+use crate::fields::{self, Fields, ManufacturerSpecific, list, text};
 use crate::header;
 use crate::header::{MediaType, ResourceName};
 use crate::kind::{
@@ -78,7 +78,7 @@ pub struct ResourceEntry {
     encodings: Option<Vec<Mutual>>,
     schema: Option<header::Json>,
     columns: Vec<links::Column>,
-    extensions: Extensions,
+    manufacturer_specific: ManufacturerSpecific,
 }
 
 impl ResourceEntry {
@@ -167,7 +167,7 @@ impl ResourceEntry {
             encodings: None,
             schema: None,
             columns: Vec::new(),
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
             resource,
         }
     }
@@ -256,8 +256,8 @@ impl ResourceEntry {
 
     /// The manufacturer-specific properties.
     #[must_use]
-    pub fn extensions(&self) -> &Extensions {
-        &self.extensions
+    pub fn manufacturer_specific(&self) -> &ManufacturerSpecific {
+        &self.manufacturer_specific
     }
 
     pub(crate) fn to_json(&self) -> header::Json {
@@ -304,7 +304,7 @@ impl ResourceEntry {
                 header::Json::Array(self.columns.iter().map(links::Column::to_json).collect()),
             );
         }
-        self.extensions.write(&mut o);
+        self.manufacturer_specific.write(&mut o);
         header::Json::Object(o)
     }
 
@@ -357,7 +357,7 @@ impl ResourceEntry {
         })?;
         entry.columns = columns;
         entry.received().map_err(|(e, field)| f.invalid(field, e))?;
-        entry.extensions = f.finish()?;
+        entry.manufacturer_specific = f.finish()?;
         Ok(entry)
     }
 }

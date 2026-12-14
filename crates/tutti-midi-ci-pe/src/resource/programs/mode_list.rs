@@ -1,6 +1,6 @@
 use crate::ExpectedJson;
 use crate::data;
-use crate::fields::{self, Extensions, Fields, ModeId, required_text, text};
+use crate::fields::{self, Fields, ManufacturerSpecific, ModeId, required_text, text};
 use crate::header;
 use crate::kind::StandardResource;
 use crate::resource::list::EntryList;
@@ -16,7 +16,7 @@ pub struct ModeEntry {
     /// A description, in CommonMark (M2-103 §6.1.3).
     pub description: Option<String>,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl ModeEntry {
@@ -27,7 +27,7 @@ impl ModeEntry {
             mode_id,
             title,
             description: None,
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         }
     }
 }
@@ -46,7 +46,7 @@ impl ListEntry for ModeEntry {
         if let Some(d) = &self.description {
             o.insert("description", d.as_str().into());
         }
-        self.extensions.write(&mut o);
+        self.manufacturer_specific.write(&mut o);
         header::Json::Object(o)
     }
 
@@ -62,7 +62,7 @@ impl ListEntry for ModeEntry {
             mode_id,
             title,
             description,
-            extensions: f.finish()?,
+            manufacturer_specific: f.finish()?,
         })
     }
 }

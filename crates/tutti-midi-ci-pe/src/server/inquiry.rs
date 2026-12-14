@@ -17,7 +17,7 @@ impl ResourceResponder {
         store
             .get(target)
             .cloned()
-            .ok_or_else(|| refusal(status::Code::NotFound, "no data for this resId"))
+            .ok_or_else(|| refusal(status::Code::ResourceNotFound, "no data for this resId"))
     }
 
     pub(super) fn get(
@@ -58,7 +58,7 @@ impl ResourceResponder {
         }
         reply.mutual_encoding = (encoding != Mutual::Ascii).then_some(encoding);
         let body = encode_body(encoding, &bytes)
-            .map_err(|e| refusal(status::Code::UnsupportedMedia, e.to_string()))?;
+            .map_err(|e| refusal(status::Code::UnsupportedMediaType, e.to_string()))?;
         Ok(if streamed {
             Handled::Streamed(reply, body)
         } else {
@@ -93,7 +93,7 @@ impl ResourceResponder {
         let flow = request.flow_control == FlowControl::On;
         if flow && !entry.fc_on_set() {
             return Err(refusal(
-                status::Code::FlowControlUnsupported,
+                status::Code::FlowControlNotSupported,
                 "the Resource has no Flow Control on Set",
             ));
         }
@@ -124,7 +124,9 @@ impl ResourceResponder {
                 let update = PartialUpdate::try_from(&json)
                     .map_err(|e| refusal(status::Code::BadRequest, e.to_string()))?;
                 let data = self.changed(store, &target, &update).map_err(|e| match e {
-                    PublishError::NoData(_) => refusal(status::Code::NotFound, e.to_string()),
+                    PublishError::NoData(_) => {
+                        refusal(status::Code::ResourceNotFound, e.to_string())
+                    }
                     other => refusal(status::Code::BadRequest, other.to_string()),
                 })?;
                 (data, Pending::Partial(update))
@@ -141,8 +143,8 @@ impl ResourceResponder {
         };
         store
             .put(target.res_id().cloned(), data)
-            .map_err(|e| refusal(status::Code::InternalError, e.to_string()))?;
-        out.extend([ResponderAction::Event(ResponderEvent::Changed {
+            .map_err(|e| refusal(status::Code::InternalDeviceError, e.to_string()))?;
+        out.extend([ResponderAction::Event(ResponderEvent::Set {
             peer,
             target: target.clone(),
             how: request.set_scope,
@@ -183,7 +185,7 @@ impl ResourceResponder {
         }
         store
             .note_state(&id, &state)
-            .map_err(|e| refusal(status::Code::InternalError, e.to_string()))?;
+            .map_err(|e| refusal(status::Code::InternalDeviceError, e.to_string()))?;
         Ok(state)
     }
 

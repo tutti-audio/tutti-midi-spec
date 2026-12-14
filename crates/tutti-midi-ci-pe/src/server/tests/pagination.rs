@@ -22,7 +22,7 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
         offset: 5,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let Ok(response) = raw.result(exchange::Call::Get(get)) else {
+    let Ok(response) = raw.result(exchange::Inquiry::Get(get)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));
@@ -35,7 +35,7 @@ fn a_page_is_a_slice_of_the_list_with_its_total_count() {
         offset: 50,
         limit: NonZeroU32::new(5).unwrap(),
     });
-    let Ok(response) = raw.result(exchange::Call::Get(past)) else {
+    let Ok(response) = raw.result(exchange::Inquiry::Get(past)) else {
         panic!("not a success");
     };
     assert_eq!(response.header.total_count, Some(7));
@@ -66,7 +66,7 @@ fn a_page_is_answered_exactly_where_the_resource_list_says_canpaginate() {
             status::Code::BadRequest
         };
         assert_eq!(
-            raw.status(exchange::Call::Get(paged)),
+            raw.status(exchange::Inquiry::Get(paged)),
             want,
             "{}",
             entry.resource()

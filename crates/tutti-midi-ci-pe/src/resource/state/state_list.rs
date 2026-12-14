@@ -4,17 +4,17 @@ use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_derive::TextEnum;
 
 use crate::data;
-use crate::fields::{self, Extensions, Fields, integer, required_text, text};
+use crate::fields::{self, Fields, ManufacturerSpecific, integer, required_text, text};
 use crate::header;
 use crate::kind::StandardResource;
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
 /// limited to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
-pub enum CommonState {
+pub enum CommonStateId {
     /// `fullState`: everything, including every other state.
     #[text("fullState")]
-    Full,
+    FullState,
     /// `allNonSystem`: everything but the system settings.
     #[text("allNonSystem")]
     AllNonSystem,
@@ -49,7 +49,7 @@ pub struct Entry {
     /// The name of the state.
     pub title: fields::Text,
     /// The device's mark of its content.
-    pub rev: Option<StateRev>,
+    pub state_rev: Option<StateRev>,
     /// When the device last changed it.
     pub timestamp: Option<UnixSeconds>,
     /// A description, in CommonMark (M2-103 §6.1.3).
@@ -57,7 +57,7 @@ pub struct Entry {
     /// The size of the state in bytes.
     pub size: Option<StateSize>,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
@@ -67,11 +67,11 @@ impl Entry {
         Self {
             state_id,
             title,
-            rev: None,
+            state_rev: None,
             timestamp: None,
             description: None,
             size: None,
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         }
     }
 }
@@ -87,8 +87,8 @@ impl ListEntry for Entry {
         let mut o = header::Object::new();
         o.insert("title", self.title.as_str().into());
         o.insert("stateId", self.state_id.as_str().into());
-        if let Some(rev) = &self.rev {
-            o.insert("stateRev", rev.as_str().into());
+        if let Some(state_rev) = &self.state_rev {
+            o.insert("stateRev", state_rev.as_str().into());
         }
         if let Some(t) = self.timestamp {
             o.insert("timestamp", integer_json(t.get()));
@@ -99,7 +99,7 @@ impl ListEntry for Entry {
         if let Some(s) = self.size {
             o.insert("size", integer_json(s.get()));
         }
-        self.extensions.write(&mut o);
+        self.manufacturer_specific.write(&mut o);
         header::Json::Object(o)
     }
 
@@ -110,7 +110,7 @@ impl ListEntry for Entry {
             .required("stateId", ExpectedJson::String, text)?
             .to_owned();
         let state_id = StateId::try_from(id).map_err(|e| f.invalid("stateId", e))?;
-        let rev = f.optional("stateRev", ExpectedJson::String, |j| {
+        let state_rev = f.optional("stateRev", ExpectedJson::String, |j| {
             text(j).map(StateRev::from)
         })?;
         let timestamp = f.optional("timestamp", ExpectedJson::Integer, unix_seconds)?;
@@ -123,11 +123,11 @@ impl ListEntry for Entry {
         Ok(Self {
             state_id,
             title,
-            rev,
+            state_rev,
             timestamp,
             description,
             size,
-            extensions: f.finish()?,
+            manufacturer_specific: f.finish()?,
         })
     }
 }

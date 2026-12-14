@@ -12,7 +12,7 @@
 //! use tutti_midi_ci::Muid;
 //! use tutti_midi_ci::property_exchange::SimultaneousRequests;
 //! use tutti_midi_ci::property_exchange::Capabilities;
-//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+//! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
 //! use tutti_midi_ci_pe::exchange::Settings;
 //! use tutti_midi_ci_pe::{ResourceAction, ResourceInitiator};
@@ -20,9 +20,9 @@
 //!
 //! let settings = Settings {
 //!     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
-//!     peer_max_sysex: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+//!     receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
 //!     reassembly: ReassemblyLimits {
-//!         streams: Simultaneous::new(8).unwrap(),
+//!         streams: MessageLimit::new(8).unwrap(),
 //!         bytes: BufferLimit::new(1 << 16).unwrap(),
 //!     },
 //!     body_limit: BodyLimit::new(1 << 16).unwrap(),
@@ -63,7 +63,7 @@
 //! use tutti_midi_ci::Muid;
 //! use tutti_midi_ci::property_exchange::MessageKind;
 //! use tutti_midi_ci::property_exchange::RequestId;
-//! use tutti_midi_ci_pe::chunk::{self, BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous, split_message};
+//! use tutti_midi_ci_pe::chunk::{self, BufferLimit, FlowControl, Reassembler, ReassemblyLimits, MessageLimit, split_message};
 //! use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
 //! use tutti_midi_ci_pe::header::{self, ResourceName};
 //!
@@ -75,7 +75,7 @@
 //! assert!(chunks.len() > 1);
 //!
 //! let mut inbox = Reassembler::new(ReassemblyLimits {
-//!     streams: Simultaneous::new(4).unwrap(),
+//!     streams: MessageLimit::new(4).unwrap(),
 //!     bytes: BufferLimit::new(1 << 16).unwrap(),
 //! });
 //! let (peer, now) = (Muid::new(7).unwrap(), Instant::from_micros(0));
@@ -110,15 +110,15 @@ pub mod status;
 mod store;
 
 pub use client::{
-    CallError, CallId, MAX_LIST_ENTRIES, PaginationError, ResourceAction, ResourceError,
+    InquiryError, InquiryId, MAX_LIST_ENTRIES, PaginationError, ResourceAction, ResourceError,
     ResourceEvent, ResourceInitiator, UpdateKind,
 };
 pub use data::UntypedBody;
 pub use fields::{
-    ClusterKind, ClusterKindError, Conflict, CtrlKind, CtrlKindError, CtrlValueKind,
-    CtrlValueKindError, ExpectedJson, ExtensionError, InvalidValueError, ModeId, ParamPath,
-    ParamPathError, Place, Priority, RoleName, SignificantBits, StepCount, TypeHint, TypeHintError,
-    midi_mode,
+    ClusterType, ClusterTypeError, Conflict, CtrlType, CtrlTypeError, CtrlValueKind,
+    CtrlValueKindError, ExpectedJson, InvalidValueError, ManufacturerSpecificError, ModeId,
+    NumSigBits, ParamPath, ParamPathError, Path, Priority, RoleName, StepCount, TypeHint,
+    TypeHintError, midi_mode,
 };
 
 pub use kind::{
@@ -141,7 +141,7 @@ pub use resource::resource_list::{EntryError, ResourceEntry, ResourceEntryBuilde
 #[cfg(feature = "serde")]
 pub use resource::state::SavedStateError;
 pub use resource::state::{
-    Arrival, CommonState, GetStateError, RefusedAt, RestoreError, SavedState, StateCheck,
+    Arrival, CommonStateId, GetStateError, RefusedAt, RestoreError, SavedState, StateCheck,
     StateDevice, StateDeviceError, StateId, StateRev, StateSize, StateStamp, UnixSeconds,
 };
 pub use server::{

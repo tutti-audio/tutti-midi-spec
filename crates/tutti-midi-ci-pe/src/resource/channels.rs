@@ -4,7 +4,7 @@
 use crate::ExpectedJson;
 use crate::data;
 use crate::fields::{
-    self, BankProgram, ClusterKind, Extensions, Fields, integer, list, midi_mode, narrowed,
+    self, BankPc, ClusterType, Fields, ManufacturerSpecific, integer, list, midi_mode, narrowed,
     required_text, text,
 };
 use crate::header;
@@ -18,13 +18,13 @@ use tutti_midi1::channel_mode;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cluster {
     /// The lowest Channel of the Cluster (`clusterChannelStart`).
-    pub start: fields::Channel,
+    pub cluster_channel_start: fields::Channel,
     /// How many Channels there are in it, the first included (`clusterLength`).
-    pub length: fields::Channel,
+    pub cluster_length: fields::Channel,
     /// Its MIDI mode (`clusterMidiMode`).
-    pub mode: channel_mode::Mode,
+    pub cluster_midi_mode: channel_mode::Mode,
     /// Its kind (`clusterType`).
-    pub kind: ClusterKind,
+    pub cluster_type: ClusterType,
 }
 
 impl Cluster {
@@ -33,10 +33,10 @@ impl Cluster {
     #[must_use]
     pub fn new(start: fields::Channel, length: fields::Channel) -> Self {
         Self {
-            start,
-            length,
-            mode: channel_mode::Mode::OmniOffPoly,
-            kind: ClusterKind::Other,
+            cluster_channel_start: start,
+            cluster_length: length,
+            cluster_midi_mode: channel_mode::Mode::OmniOffPoly,
+            cluster_type: ClusterType::Other,
         }
     }
 
@@ -44,13 +44,14 @@ impl Cluster {
     /// Channel 256.
     #[must_use]
     pub fn last(self) -> Option<fields::Channel> {
-        fields::Channel::new(self.start.get() + self.length.get() - 1)
+        fields::Channel::new(self.cluster_channel_start.get() + self.cluster_length.get() - 1)
     }
 
     /// Whether `channel` is a member of the Cluster.
     #[must_use]
     pub fn contains(self, channel: fields::Channel) -> bool {
-        self.start <= channel && channel.get() < self.start.get() + self.length.get()
+        self.cluster_channel_start <= channel
+            && channel.get() < self.cluster_channel_start.get() + self.cluster_length.get()
     }
 }
 
@@ -118,7 +119,7 @@ impl Entry {
     pub fn placement(&self) -> ChannelPlacement {
         match &self.cluster {
             None => ChannelPlacement::Single,
-            Some(c) if self.channel == c.start => ChannelPlacement::FirstOfCluster,
+            Some(c) if self.channel == c.cluster_channel_start => ChannelPlacement::FirstOfCluster,
             Some(c) if c.contains(self.channel) => ChannelPlacement::LaterInCluster,
             Some(_) => ChannelPlacement::OutsideCluster,
         }
@@ -131,11 +132,11 @@ impl Entry {
         match &self.cluster {
             Some(c)
                 if matches!(
-                    c.mode,
+                    c.cluster_midi_mode,
                     channel_mode::Mode::OmniOffPoly | channel_mode::Mode::OmniOffMono
                 ) =>
             {
-                c.start
+                c.cluster_channel_start
             }
             _ => self.channel,
         }
@@ -155,12 +156,12 @@ impl Entry {
         let Some(c) = &self.cluster else {
             return Ok(());
         };
-        let (start, length) = (c.start, c.length);
+        let (start, length) = (c.cluster_channel_start, c.cluster_length);
         if c.last().is_none() {
             return Err(ClusterRuleError::PastLastChannel { start, length });
         }
         let omni_on = matches!(
-            c.mode,
+            c.cluster_midi_mode,
             channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
         );
         if omni_on && !(length.get() == 16 && (start.get() - 1) % 16 == 0) {
@@ -184,13 +185,15 @@ impl EntryList<Entry> {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
             if matches!(
-                c.mode,
+                c.cluster_midi_mode,
                 channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
             ) {
-                if groups.contains(&c.start) {
-                    return Err(ClusterRuleError::GroupListedTwice { start: c.start });
+                if groups.contains(&c.cluster_channel_start) {
+                    return Err(ClusterRuleError::GroupListedTwice {
+                        start: c.cluster_channel_start,
+                    });
                 }
-                groups.push(c.start);
+                groups.push(c.cluster_channel_start);
             }
         }
         Ok(())
@@ -207,14 +210,14 @@ pub struct Entry {
     /// The name of the Program active on it.
     pub program_title: Option<String>,
     /// The Program active on it, as Bank Select and Program Change.
-    pub bank_program: Option<BankProgram>,
+    pub bank_pc: Option<BankPc>,
     /// The Cluster it belongs to.
     pub cluster: Option<Cluster>,
     /// Links to the Resources of the Channel, ProgramList and ChCtrlList
     /// among them (§4.5).
     pub links: Vec<links::Link>,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Entry {
@@ -225,10 +228,10 @@ impl Entry {
             title,
             channel,
             program_title: None,
-            bank_program: None,
+            bank_pc: None,
             cluster: None,
             links: Vec::new(),
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         }
     }
 }
@@ -251,17 +254,23 @@ impl ListEntry for Entry {
         if let Some(t) = &self.program_title {
             o.insert("programTitle", t.as_str().into());
         }
-        if let Some(bank_pc) = self.bank_program {
+        if let Some(bank_pc) = self.bank_pc {
             o.insert("bankPC", bank_pc.to_json());
         }
         if let Some(c) = &self.cluster {
-            o.insert("clusterChannelStart", i64::from(c.start.get()).into());
-            o.insert("clusterLength", i64::from(c.length.get()).into());
-            if c.mode != channel_mode::Mode::OmniOffPoly {
-                o.insert("clusterMidiMode", i64::from(c.mode.number()).into());
+            o.insert(
+                "clusterChannelStart",
+                i64::from(c.cluster_channel_start.get()).into(),
+            );
+            o.insert("clusterLength", i64::from(c.cluster_length.get()).into());
+            if c.cluster_midi_mode != channel_mode::Mode::OmniOffPoly {
+                o.insert(
+                    "clusterMidiMode",
+                    i64::from(c.cluster_midi_mode.number()).into(),
+                );
             }
-            if c.kind != ClusterKind::Other {
-                o.insert("clusterType", c.kind.as_str().into());
+            if c.cluster_type != ClusterType::Other {
+                o.insert("clusterType", c.cluster_type.as_str().into());
             }
         }
         if !self.links.is_empty() {
@@ -270,7 +279,7 @@ impl ListEntry for Entry {
                 header::Json::Array(self.links.iter().map(links::Link::to_json).collect()),
             );
         }
-        self.extensions.write(&mut o);
+        self.manufacturer_specific.write(&mut o);
         header::Json::Object(o)
     }
 
@@ -282,8 +291,7 @@ impl ListEntry for Entry {
         let program_title = f.optional("programTitle", ExpectedJson::String, |j| {
             text(j).map(str::to_owned)
         })?;
-        let bank_program =
-            f.optional("bankPC", ExpectedJson::DataBytes(3), BankProgram::from_json)?;
+        let bank_pc = f.optional("bankPC", ExpectedJson::DataBytes(3), BankPc::from_json)?;
         let start = self::channel(&mut f, "clusterChannelStart")?;
         let length = self::channel(&mut f, "clusterLength")?;
         let mode = f
@@ -292,14 +300,14 @@ impl ListEntry for Entry {
             .transpose()?;
         let kind = f
             .optional("clusterType", ExpectedJson::String, text)?
-            .map(|t| ClusterKind::try_from(t).map_err(|e| f.invalid("clusterType", e)))
+            .map(|t| ClusterType::try_from(t).map_err(|e| f.invalid("clusterType", e)))
             .transpose()?;
         let cluster = match (start, length) {
             (Some(start), Some(length)) => Some(Cluster {
-                start,
-                length,
-                mode: mode.unwrap_or(channel_mode::Mode::OmniOffPoly),
-                kind: kind.unwrap_or(ClusterKind::Other),
+                cluster_channel_start: start,
+                cluster_length: length,
+                cluster_midi_mode: mode.unwrap_or(channel_mode::Mode::OmniOffPoly),
+                cluster_type: kind.unwrap_or(ClusterType::Other),
             }),
             (None, None) if mode.is_none() && kind.is_none() => None,
             (None, _) => return Err(f.fail("clusterChannelStart", fields::ValueError::Missing)),
@@ -312,10 +320,10 @@ impl ListEntry for Entry {
             title,
             channel,
             program_title,
-            bank_program,
+            bank_pc,
             cluster,
             links,
-            extensions: f.finish()?,
+            manufacturer_specific: f.finish()?,
         })
     }
 }

@@ -2,7 +2,9 @@
 
 use crate::Conflict;
 use crate::ExpectedJson;
-use crate::fields::{self, Extensions, Fields, InvalidValueError, RoleName, boolean, text};
+use crate::fields::{
+    self, Fields, InvalidValueError, ManufacturerSpecific, RoleName, boolean, text,
+};
 use crate::header;
 use crate::header::{PropertyName, ResourceId, ResourceName};
 use crate::kind;
@@ -15,10 +17,10 @@ pub enum LinkRole {
     /// Basic Channel (M2-117 §3.4.1).
     Cluster,
     /// `simpleAction`: a button that Sets a Resource with fixed data (§13.1.1).
-    Simple(SimpleAction),
+    SimpleAction(SimpleAction),
     /// `selectorAction`: a choice from a List Resource that Sets a Resource
     /// (§13.1.2).
-    Selector(SelectorAction),
+    SelectorAction(SelectorAction),
     /// Any other role: one a later version defines, or the manufacturer's own
     /// `x-` role (§13).
     Other(RoleName),
@@ -56,11 +58,11 @@ pub enum ConfirmIcon {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Confirmation {
     /// The message of the box (`confirmMsg`).
-    pub message: String,
+    pub confirm_msg: String,
     /// Its buttons (`confirmType`).
-    pub kind: Option<ConfirmType>,
+    pub confirm_type: Option<ConfirmType>,
     /// Its icon (`confirmIcon`).
-    pub icon: Option<ConfirmIcon>,
+    pub confirm_icon: Option<ConfirmIcon>,
 }
 
 /// A `simpleAction` Link: the user triggers it, and the Initiator Sets the
@@ -110,7 +112,7 @@ pub struct Link {
     /// How the Link is used.
     pub role: Option<LinkRole>,
     /// The manufacturer-specific properties.
-    pub extensions: Extensions,
+    pub manufacturer_specific: ManufacturerSpecific,
 }
 
 impl Link {
@@ -122,7 +124,7 @@ impl Link {
             res_id: None,
             title: None,
             role: None,
-            extensions: Extensions::default(),
+            manufacturer_specific: ManufacturerSpecific::default(),
         }
     }
 
@@ -148,20 +150,20 @@ impl Link {
             None => {}
             Some(LinkRole::Cluster) => object.insert("role", "cluster".into()),
             Some(LinkRole::Other(name)) => object.insert("role", name.as_str().into()),
-            Some(LinkRole::Simple(action)) => {
+            Some(LinkRole::SimpleAction(action)) => {
                 object.insert("role", "simpleAction".into());
                 object.insert("propData", action.prop_data.clone());
                 if let Some(c) = &action.confirmation {
-                    object.insert("confirmMsg", c.message.as_str().into());
-                    if let Some(kind) = c.kind {
+                    object.insert("confirmMsg", c.confirm_msg.as_str().into());
+                    if let Some(kind) = c.confirm_type {
                         object.insert("confirmType", kind.as_str().into());
                     }
-                    if let Some(icon) = c.icon {
+                    if let Some(icon) = c.confirm_icon {
                         object.insert("confirmIcon", icon.as_str().into());
                     }
                 }
             }
-            Some(LinkRole::Selector(action)) => {
+            Some(LinkRole::SelectorAction(action)) => {
                 object.insert("role", "selectorAction".into());
                 object.insert("actionResource", action.action_resource.as_str().into());
                 if let Some(id) = &action.action_res_id {
@@ -170,7 +172,7 @@ impl Link {
                 object.insert("selectedProperty", action.selected_property.as_str().into());
             }
         }
-        self.extensions.write(&mut object);
+        self.manufacturer_specific.write(&mut object);
         header::Json::Object(object)
     }
 
@@ -193,13 +195,13 @@ impl Link {
         let role = match role_text.as_deref() {
             None => None,
             Some("cluster") => Some(LinkRole::Cluster),
-            Some("simpleAction") => Some(LinkRole::Simple(read_simple(&mut f)?)),
+            Some("simpleAction") => Some(LinkRole::SimpleAction(read_simple(&mut f)?)),
             Some("selectorAction") => {
                 // The options of a selector are a List Resource (§13.1.2).
                 if !resource.is_list() {
                     return Err(f.invalid("resource", InvalidValueError::NotAListResource));
                 }
-                Some(LinkRole::Selector(read_selector(&mut f)?))
+                Some(LinkRole::SelectorAction(read_selector(&mut f)?))
             }
             Some(other) => Some(LinkRole::Other(
                 RoleName::try_from(other).map_err(|e| f.invalid("role", e))?,
@@ -210,7 +212,7 @@ impl Link {
             res_id,
             title,
             role,
-            extensions: f.finish()?,
+            manufacturer_specific: f.finish()?,
         })
     }
 }
@@ -230,9 +232,9 @@ fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, fields::DataError> {
         .transpose()?;
     let confirmation = match (message, kind, icon) {
         (Some(message), kind, icon) => Some(Confirmation {
-            message,
-            kind,
-            icon,
+            confirm_msg: message,
+            confirm_type: kind,
+            confirm_icon: icon,
         }),
         (None, None, None) => None,
         (None, _, _) => return Err(f.fail("confirmMsg", fields::ValueError::Missing)),

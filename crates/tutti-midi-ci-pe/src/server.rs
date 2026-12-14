@@ -67,7 +67,7 @@ pub struct ResponderSettings {
     /// The most a decoded body may be.
     pub body_limit: BodyLimit,
     /// The most Subscriptions kept at once. A request to subscribe past this is refused with status
-    /// 343 and counted ([`dropped`](ResourceResponder::dropped)). The spec gives no limit.
+    /// 343 and counted ([`losses`](ResourceResponder::losses)). The spec gives no limit.
     pub max_subscriptions: usize,
 }
 
@@ -76,7 +76,7 @@ pub struct ResponderSettings {
 #[non_exhaustive]
 pub enum ResponderEvent {
     /// An Initiator's Set changed the data, which the store holds now.
-    Changed {
+    Set {
         /// The Initiator.
         peer: Muid,
         /// The Resource.
@@ -114,7 +114,7 @@ pub enum ResponderEvent {
     },
     /// An inquiry for a Resource marked busy is held, and the Initiator was asked to
     /// wait (M2-103 §12.2.1). It is answered when the Resource is ready.
-    Deferred {
+    TimeoutWait {
         /// The Initiator.
         peer: Muid,
         /// The Resource.
@@ -127,16 +127,16 @@ impl ResponderEvent {
     #[must_use]
     pub const fn peer(&self) -> Muid {
         match self {
-            Self::Changed { peer, .. }
+            Self::Set { peer, .. }
             | Self::Subscribed { peer, .. }
             | Self::Unsubscribed { peer, .. }
             | Self::StateRefused { peer, .. }
-            | Self::Deferred { peer, .. } => *peer,
+            | Self::TimeoutWait { peer, .. } => *peer,
         }
     }
 }
 
-/// What to do next with the result of a call: a message to send to the peer, or an event for the application.
+/// What to do next with the result of an inquiry: a message to send to the peer, or an event for the application.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ResponderAction {
@@ -234,7 +234,7 @@ struct Stream {
 /// An inquiry held while its Resource is busy.
 #[derive(Debug)]
 struct Deferred {
-    received: chunk::Received,
+    received: chunk::DataSet,
     target: ResourceTarget,
     wait: timeout::Wait,
     /// When to ask the Initiator for more time if the Resource is still busy;
@@ -253,7 +253,7 @@ enum Handled {
 /// subscribed what changes. It sends and receives nothing itself: pass it each incoming message
 /// and the current time, and send the messages it returns.
 ///
-/// A Responder knows an Initiator after [`accept`](Self::accept), with the Receivable Maximum
+/// A Responder knows an Initiator after [`discovered`](Self::discovered), with the Receivable Maximum
 /// SysEx Message Size of its Discovery.
 ///
 /// # Examples
@@ -263,21 +263,21 @@ enum Handled {
 /// use tutti_midi_ci::Muid;
 /// use tutti_midi_ci::property_exchange::SimultaneousRequests;
 /// use tutti_midi_ci::property_exchange::Capabilities;
-/// use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, Simultaneous};
+/// use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
 /// use tutti_midi_ci_pe::encoding::BodyLimit;
 /// use tutti_midi_ci_pe::{ResourceResponder, ResponderSettings};
 ///
 /// let settings = ResponderSettings {
 ///     capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
 ///     reassembly: ReassemblyLimits {
-///         streams: Simultaneous::new(8).unwrap(),
+///         streams: MessageLimit::new(8).unwrap(),
 ///         bytes: BufferLimit::new(1 << 16).unwrap(),
 ///     },
 ///     body_limit: BodyLimit::new(1 << 16).unwrap(),
 ///     max_subscriptions: 16,
 /// };
 /// let mut responder = ResourceResponder::new(Muid::new(1).unwrap(), settings);
-/// responder.accept(Muid::new(2).unwrap(), ReceivableMaximumSysExMessageSize::new(512).unwrap());
+/// responder.discovered(Muid::new(2).unwrap(), ReceivableMaximumSysExMessageSize::new(512).unwrap());
 /// assert_eq!(responder.queued(Muid::new(2).unwrap()), 0);
 /// ```
 ///
@@ -295,9 +295,9 @@ enum Handled {
 ///   at a time, each waiting for its ACK, with a NAK asking for a resend honoured
 ///   and a chunk with no ACK in 3 seconds sent again up to three times before a
 ///   Terminate NAK. A Set with `flowControl` is ACKed a chunk at a time.
-/// - **Timeout Wait** (§12.2.1): [`mark_busy`](Self::mark_busy) says a Resource
+/// - **Timeout Wait** (§12.2.1): [`timeout_wait`](Self::timeout_wait) says a Resource
 ///   cannot be answered yet; an inquiry for it is held, the Initiator is sent an
-///   ACK that asks it to wait, and [`ready`](Self::ready) answers what was held. A
+///   ACK that asks it to wait, and [`end_timeout_wait`](Self::end_timeout_wait) answers what was held. A
 ///   Timeout Wait ACK from an Initiator extends the time a Subscription message or
 ///   a Flow Control chunk waits.
 /// - **Subscription messages** wait for the Initiator's count of simultaneous
@@ -336,13 +336,13 @@ fn refusal(status: status::Code, why: impl Into<String>) -> Refusal {
 /// M2-103 Table 15 for the rule it breaks.
 fn refused(error: RequestRefusedError) -> Refusal {
     let status = match &error {
-        RequestRefusedError::NotListed(_) => status::Code::NotFound,
+        RequestRefusedError::NotListed(_) => status::Code::ResourceNotFound,
         RequestRefusedError::CannotGet(_)
         | RequestRefusedError::CannotSet { .. }
-        | RequestRefusedError::CannotSubscribe(_) => status::Code::NotAllowed,
-        RequestRefusedError::FlowControlNotDeclared(_) => status::Code::FlowControlUnsupported,
+        | RequestRefusedError::CannotSubscribe(_) => status::Code::ResourceNotAllowed,
+        RequestRefusedError::FlowControlNotDeclared(_) => status::Code::FlowControlNotSupported,
         RequestRefusedError::EncodingNotDeclared { .. }
-        | RequestRefusedError::MediaTypeNotDeclared { .. } => status::Code::UnsupportedMedia,
+        | RequestRefusedError::MediaTypeNotDeclared { .. } => status::Code::UnsupportedMediaType,
         // The Initiator's `ResourceSet::full` raises WrongResource; a Set
         // the Responder reads is built from its own header and data.
         RequestRefusedError::ResIdRequired(_)
@@ -439,7 +439,7 @@ impl ResourceResponder {
     /// Returns how many Subscription requests were refused because
     /// [`max_subscriptions`](ResponderSettings::max_subscriptions) was reached.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         self.refused
     }
 
@@ -467,9 +467,9 @@ impl ResourceResponder {
     /// Serves `peer`, whose Discovery gave `max_sysex`. A peer already served keeps
     /// its Subscriptions and what waits for it: a repeated Discovery changes
     /// only its Receivable Maximum SysEx Message Size, and only an Invalidate
-    /// MUID ends a Subscription without a message ([`forget`](Self::forget),
+    /// MUID ends a Subscription without a message ([`invalidate_muid`](Self::invalidate_muid),
     /// M2-103 §11.5).
-    pub fn accept(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
+    pub fn discovered(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
         if let Some(served) = self.peers.iter_mut().find(|p| p.muid == peer) {
             served.max_sysex = max_sysex;
             return;
@@ -484,13 +484,13 @@ impl ResourceResponder {
 
     /// Whether `peer` is served.
     #[must_use]
-    pub fn serves(&self, peer: Muid) -> bool {
+    pub fn is_discovered(&self, peer: Muid) -> bool {
         self.peer(peer).is_some()
     }
 
     /// Stops serving `peer` and drops its Subscriptions without a message: an
     /// Invalidate MUID ends them (M2-103 §11.5).
-    pub fn forget(&mut self, peer: Muid) {
+    pub fn invalidate_muid(&mut self, peer: Muid) {
         self.peers.retain(|p| p.muid != peer);
         self.subs.retain(|s| s.peer != peer);
         self.outgoing.retain(|o| o.peer != peer);
@@ -509,8 +509,8 @@ impl ResourceResponder {
 
     /// Says that `target` cannot be answered yet. An inquiry for it is held and the
     /// Initiator is asked to wait `wait` more (M2-103 §12.2.1), as often as it takes,
-    /// until [`ready`](Self::ready).
-    pub fn mark_busy(&mut self, target: ResourceTarget, wait: timeout::Wait) {
+    /// until [`end_timeout_wait`](Self::end_timeout_wait).
+    pub fn timeout_wait(&mut self, target: ResourceTarget, wait: timeout::Wait) {
         match self.busy.iter_mut().find(|(t, _)| *t == target) {
             Some((_, old)) => *old = wait,
             None => self.busy.push((target, wait)),
@@ -518,7 +518,7 @@ impl ResourceResponder {
     }
 
     /// Says that `target` can be answered, and answers the inquiries held for it.
-    pub fn ready(
+    pub fn end_timeout_wait(
         &mut self,
         store: &mut ResourceStore,
         target: &ResourceTarget,

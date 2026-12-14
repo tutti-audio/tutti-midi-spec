@@ -83,11 +83,11 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    let call = link.call(made);
+    let inquiry = link.inquiry(made);
     let Some(ResourceEvent::Subscribed { subscribe_id, .. }) = link
         .events
         .iter()
-        .find(|e| matches!(e, ResourceEvent::Subscribed { call: c, .. } if *c == call))
+        .find(|e| matches!(e, ResourceEvent::Subscribed { inquiry: c, .. } if *c == inquiry))
     else {
         panic!("{:?}", link.events);
     };
@@ -95,12 +95,12 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
     assert!(subscribe_id.as_str().len() <= 8);
     let updates = link.updates();
     assert_eq!(updates.len(), 1);
-    assert_eq!(updates[0].2, UpdateKind::Seeded);
+    assert_eq!(updates[0].2, UpdateKind::Initial);
     assert_eq!(link.resp.subscriptions().count(), 1);
 
     let channels = data::Property::ChannelList(EntryList::new(vec![channel(3, "Strings")]));
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target(StandardResource::ChannelList),
             channels.clone(),
@@ -137,11 +137,11 @@ fn a_partial_update_changes_the_data_the_initiator_holds() {
         link.init
             .subscribe(&ResourceGet::new(program.clone()), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let update = PartialUpdate::new().with(pointer("/lfoSpeed"), PartialValue::Integer(10));
     let actions = collected(|out| {
         link.resp
-            .change(&mut link.store, &program, update, link.now, out)
+            .partial(&mut link.store, &program, update, link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
@@ -171,7 +171,7 @@ fn the_initiator_ends_a_subscription() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let (subscribe_id, _, _) = link
         .init
         .subscriptions()
@@ -179,10 +179,10 @@ fn the_initiator_ends_a_subscription() {
         .map(|(i, t, d)| (i.clone(), t.clone(), d.cloned()))
         .unwrap();
     let made = collected(|out| link.init.unsubscribe(&subscribe_id, link.now, out));
-    let call = link.call(made);
+    let inquiry = link.inquiry(made);
     assert!(link.events.iter().any(|e| matches!(
         e,
-        ResourceEvent::Unsubscribed { call: c, result: Ok(status::Code::Ok), .. } if *c == call
+        ResourceEvent::Unsubscribed { inquiry: c, result: Ok(status::Code::Ok), .. } if *c == inquiry
     )));
     assert_eq!(link.resp.subscriptions().count(), 0);
     assert_eq!(link.init.subscriptions().count(), 0);
@@ -196,7 +196,7 @@ fn the_initiator_ends_a_subscription() {
     // Nothing is sent to an Initiator that no longer subscribes.
     let before = link.wire.len();
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target(StandardResource::ChannelList),
             data::Property::ChannelList(EntryList::default()),
@@ -210,7 +210,7 @@ fn the_initiator_ends_a_subscription() {
     assert_eq!(link.wire.len(), before);
     assert!(matches!(
         collected(|out| link.init.unsubscribe(&subscribe_id, link.now, out)),
-        Err(CallError::NoSubscription(_))
+        Err(InquiryError::NoSubscription(_))
     ));
 }
 
@@ -224,7 +224,7 @@ fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     assert_eq!(link.init.subscriptions().count(), 1);
     assert_one_table(&link);
     // The peer ends it while a Get is in flight.
@@ -248,16 +248,16 @@ fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let id = link.init.subscriptions().next().unwrap().0.clone();
     let made = collected(|out| link.init.unsubscribe(&id, link.now, out));
-    link.call(made);
+    link.inquiry(made);
     assert_one_table(&link);
     let made = collected(|out| {
         link.init
             .subscribe(&get(StandardResource::ChannelList), link.now, out)
     });
-    link.call(made);
+    link.inquiry(made);
     let actions = collected(|out| link.init.inquire_capabilities(link.now, out));
     link.run(actions, Vec::new());
     assert_eq!(link.init.subscriptions().count(), 1);
@@ -278,10 +278,10 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
             out,
         )
     });
-    link.call(made);
+    link.inquiry(made);
     // The new data does not fit one chunk, so the Responder sends `notify`.
     let actions = collected(|out| {
-        link.resp.publish(
+        link.resp.full(
             &mut link.store,
             &target(blob.clone()),
             blob_data("X-Blob", &blob_bytes(200)),

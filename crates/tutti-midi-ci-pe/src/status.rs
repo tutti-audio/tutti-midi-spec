@@ -41,7 +41,7 @@ pub enum Code {
     Accepted,
     /// 341: the Resource is unavailable or an error occurred; retry.
     #[wire(341)]
-    Unavailable,
+    ResourceCurrentlyUnavailable,
     /// 342: bad data or an unexpected end of the data set; retry.
     #[wire(342)]
     BadData,
@@ -56,13 +56,13 @@ pub enum Code {
     Forbidden,
     /// 404: the Resource is not supported or found.
     #[wire(404)]
-    NotFound,
+    ResourceNotFound,
     /// 405: the Resource is not applicable at this time.
     #[wire(405)]
-    NotAllowed,
+    ResourceNotAllowed,
     /// 406: Flow Control is not supported.
     #[wire(406)]
-    FlowControlUnsupported,
+    FlowControlNotSupported,
     /// 407: Flow Control is required.
     #[wire(407)]
     FlowControlRequired,
@@ -71,22 +71,22 @@ pub enum Code {
     PayloadTooLarge,
     /// 415: an unsupported media type or encoding.
     #[wire(415)]
-    UnsupportedMedia,
+    UnsupportedMediaType,
     /// 445: the data format is a version the receiver cannot support.
     #[wire(445)]
-    InvalidVersion,
+    InvalidVersionOfData,
     /// 500: an internal device error.
     #[wire(500)]
-    InternalError,
+    InternalDeviceError,
     /// 100: Notify, a timeout wait (§12.2.2).
     #[wire(100)]
     TimeoutWait,
     /// 144: Notify, terminate the inquiry (§12.1.3).
     #[wire(144)]
-    Terminate,
+    TerminateInquiry,
     /// 408: Notify, a timeout has occurred (§12.2.4).
     #[wire(408)]
-    TimedOut,
+    TimeoutHasOccurred,
 }
 
 impl Code {
@@ -96,18 +96,20 @@ impl Code {
     pub const fn class(self) -> Class {
         match self {
             Self::Ok | Self::Accepted => Class::Success,
-            Self::Unavailable | Self::BadData | Self::TooManyRequests => Class::Retry,
-            Self::InternalError => Class::ServerError,
-            Self::TimeoutWait | Self::Terminate | Self::TimedOut => Class::Notify,
+            Self::ResourceCurrentlyUnavailable | Self::BadData | Self::TooManyRequests => {
+                Class::Redirection
+            }
+            Self::InternalDeviceError => Class::ServerError,
+            Self::TimeoutWait | Self::TerminateInquiry | Self::TimeoutHasOccurred => Class::Notify,
             Self::BadRequest
             | Self::Forbidden
-            | Self::NotFound
-            | Self::NotAllowed
-            | Self::FlowControlUnsupported
+            | Self::ResourceNotFound
+            | Self::ResourceNotAllowed
+            | Self::FlowControlNotSupported
             | Self::FlowControlRequired
             | Self::PayloadTooLarge
-            | Self::UnsupportedMedia
-            | Self::InvalidVersion => Class::ClientError,
+            | Self::UnsupportedMediaType
+            | Self::InvalidVersionOfData => Class::ClientError,
         }
     }
 }
@@ -119,7 +121,7 @@ pub enum Class {
     /// 200 to 299: do not retry.
     Success,
     /// 300 to 399: the inquiry should be retried.
-    Retry,
+    Redirection,
     /// 400 to 499: the inquiry failed; do not retry.
     ClientError,
     /// 500 to 599: a major error.
@@ -183,7 +185,7 @@ pub enum Signal {
     },
     /// ACK `0x11`, Flow Control: chunk `chunk` is received and processed, send the
     /// next (M2-103 §15.1).
-    SendNext {
+    SendNextChunks {
         /// The transaction.
         request_id: RequestId,
         /// The chunk acknowledged.
@@ -191,7 +193,7 @@ pub enum Signal {
     },
     /// NAK `0x12`, Flow Control: send the most recent chunk again; `last_good`
     /// is the last chunk received intact, `None` for none (M2-103 §15.4).
-    Resend {
+    ResendMostRecentChunk {
         /// The transaction.
         request_id: RequestId,
         /// The last successful chunk.
@@ -216,7 +218,7 @@ pub enum Signal {
         request_id: RequestId,
     },
     /// NAK `0x42`: a timeout has occurred (M2-103 §12.2.3).
-    TimedOut {
+    TimeoutHasOccurred {
         /// The transaction.
         request_id: RequestId,
     },
@@ -228,12 +230,12 @@ impl Signal {
     pub const fn request_id(self) -> RequestId {
         match self {
             Self::TimeoutWait { request_id, .. }
-            | Self::SendNext { request_id, .. }
-            | Self::Resend { request_id, .. }
+            | Self::SendNextChunks { request_id, .. }
+            | Self::ResendMostRecentChunk { request_id, .. }
             | Self::Terminate { request_id, .. }
             | Self::OutOfSequence { request_id }
             | Self::Malformed { request_id }
-            | Self::TimedOut { request_id } => request_id,
+            | Self::TimeoutHasOccurred { request_id } => request_id,
         }
     }
 
@@ -265,16 +267,16 @@ impl Signal {
         };
         match self {
             Self::TimeoutWait { wait, chunk, .. } => ack(ack::Status::TimeoutWait(wait), chunk),
-            Self::SendNext { chunk, .. } => {
+            Self::SendNextChunks { chunk, .. } => {
                 ack(ack::Status::FlowControlSendNextChunks, Some(chunk))
             }
-            Self::Resend { last_good, .. } => {
+            Self::ResendMostRecentChunk { last_good, .. } => {
                 nak(nak::Status::FlowControlResendMostRecentChunk, last_good)
             }
             Self::Terminate { by, .. } => nak(nak::Status::TerminatesTransaction(by), None),
             Self::OutOfSequence { .. } => nak(nak::Status::ChunksOutOfSequence, None),
             Self::Malformed { .. } => nak(nak::Status::Malformed, None),
-            Self::TimedOut { .. } => nak(nak::Status::Timeout, None),
+            Self::TimeoutHasOccurred { .. } => nak(nak::Status::Timeout, None),
         }
     }
 
@@ -293,7 +295,7 @@ impl Signal {
                 wait,
                 chunk,
             },
-            ack::Status::FlowControlSendNextChunks => Self::SendNext {
+            ack::Status::FlowControlSendNextChunks => Self::SendNextChunks {
                 request_id,
                 chunk: chunk?,
             },
@@ -312,14 +314,14 @@ impl Signal {
             ci_property_exchange::Transaction::new(nak.original_transaction_sub_id2.get())?;
         let (request_id, chunk) = nak.details.as_property_exchange()?;
         let signal = match nak.status {
-            nak::Status::FlowControlResendMostRecentChunk => Self::Resend {
+            nak::Status::FlowControlResendMostRecentChunk => Self::ResendMostRecentChunk {
                 request_id,
                 last_good: chunk,
             },
             nak::Status::TerminatesTransaction(by) => Self::Terminate { request_id, by },
             nak::Status::ChunksOutOfSequence => Self::OutOfSequence { request_id },
             nak::Status::Malformed => Self::Malformed { request_id },
-            nak::Status::Timeout => Self::TimedOut { request_id },
+            nak::Status::Timeout => Self::TimeoutHasOccurred { request_id },
             _ => return None,
         };
         Some((transaction, signal))

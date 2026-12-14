@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use super::*;
-use crate::encoding::mcoded7::{self, Mcoded7Error};
+use crate::encoding::mcoded7::{self, Error as Mcoded7Error};
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 
 fn parse(text: &str) -> Result<Data, Error> {
@@ -75,7 +75,7 @@ fn pagination_limits_are_those_of_table_19() {
 fn reply_examples_read() {
     assert_eq!(reply(r#"{"status":200}"#), Reply::new(status::Code::Ok));
     let got = reply(r#"{"status":404,"message":"No such resource here."}"#);
-    assert_eq!(got.status, status::Code::NotFound);
+    assert_eq!(got.status, status::Code::ResourceNotFound);
     assert_eq!(got.message.unwrap().as_str(), "No such resource here.");
 }
 
@@ -503,7 +503,7 @@ fn everything() -> Vec<Data> {
         .unwrap();
     full.extra.insert(name("x-bool"), Json::Bool(true)).unwrap();
 
-    let mut answer = Reply::new(status::Code::Terminate);
+    let mut answer = Reply::new(status::Code::TerminateInquiry);
     answer.message = Message::new("hint: \u{266a}");
     answer.mutual_encoding = Some(Mutual::Mcoded7);
     answer.cache_time = Some(CacheTime::from_secs(u32::MAX));

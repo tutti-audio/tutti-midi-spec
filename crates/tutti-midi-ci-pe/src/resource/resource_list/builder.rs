@@ -57,8 +57,8 @@ impl<R> ResourceEntryBuilder<R> {
 
     /// Takes the manufacturer-specific properties.
     #[must_use]
-    pub fn extensions(mut self, extensions: Extensions) -> Self {
-        self.0.extensions = extensions;
+    pub fn manufacturer_specific(mut self, manufacturer_specific: ManufacturerSpecific) -> Self {
+        self.0.manufacturer_specific = manufacturer_specific;
         self
     }
 }

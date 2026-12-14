@@ -7,7 +7,7 @@ use super::*;
 /// values (null, a boolean, a number or a string), never an object or a nested array
 /// (§8.6.1); `Default` is that form. DeviceInfo's has any JSON value.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Extensions {
+pub struct ManufacturerSpecific {
     items: Vec<(PropertyName, header::Json)>,
     nested: bool,
 }
@@ -15,7 +15,7 @@ pub struct Extensions {
 /// A property of a list object that cannot be an extension.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
-pub enum ExtensionError {
+pub enum ManufacturerSpecificError {
     /// A name that does not start with `x-`, so is not manufacturer-specific.
     #[error("{:?} does not start with \"x-\"", .0.as_str())]
     NotVendorName(PropertyName),
@@ -25,7 +25,7 @@ pub enum ExtensionError {
     Nested,
 }
 
-impl ExtensionError {
+impl ManufacturerSpecificError {
     fn check(value: &header::Json) -> Result<(), Self> {
         let plain = |j: &header::Json| j.is_scalar() || matches!(j, header::Json::Null);
         let flat = plain(value)
@@ -36,23 +36,23 @@ impl ExtensionError {
     }
 }
 
-impl Extensions {
+impl ManufacturerSpecific {
     /// Adds a property, replacing the value of one with the same name.
     ///
     /// # Errors
     ///
-    /// [`ExtensionError::NotVendorName`] unless the name starts `x-`, and
-    /// [`ExtensionError::Nested`] for a value a list object does not hold.
+    /// [`ManufacturerSpecificError::NotVendorName`] unless the name starts `x-`, and
+    /// [`ManufacturerSpecificError::Nested`] for a value a list object does not hold.
     pub fn insert(
         &mut self,
         name: PropertyName,
         value: header::Json,
-    ) -> Result<(), ExtensionError> {
+    ) -> Result<(), ManufacturerSpecificError> {
         if !name.as_str().starts_with("x-") {
-            return Err(ExtensionError::NotVendorName(name));
+            return Err(ManufacturerSpecificError::NotVendorName(name));
         }
         if !self.nested {
-            ExtensionError::check(&value)?;
+            ManufacturerSpecificError::check(&value)?;
         }
         match self.items.iter_mut().find(|(n, _)| *n == name) {
             Some((_, old)) => *old = value,
@@ -112,7 +112,7 @@ impl<'a> Fields<'a> {
     }
 
     pub(crate) fn fail(&self, name: &str, fault: ValueError) -> DataError {
-        DataError::new(Place::new(self.what).property(name), fault)
+        DataError::new(Path::new(self.what).property(name), fault)
     }
 
     /// The fault of the property `name` whose value is invalid for `why`.
@@ -162,34 +162,39 @@ impl<'a> Fields<'a> {
     /// # Errors
     ///
     /// [`ValueError::NotValid`] for a name that is no property name.
-    pub(crate) fn finish(self) -> Result<Extensions, DataError> {
-        self.finish_as(Extensions::default())
+    pub(crate) fn finish(self) -> Result<ManufacturerSpecific, DataError> {
+        self.finish_as(ManufacturerSpecific::default())
     }
 
     /// [`finish`](Self::finish) for an object that is no list object: its
-    /// extensions hold any JSON value.
-    pub(crate) fn finish_unrestricted(self) -> Result<Extensions, DataError> {
-        self.finish_as(Extensions {
+    /// manufacturer_specific hold any JSON value.
+    pub(crate) fn finish_unrestricted(self) -> Result<ManufacturerSpecific, DataError> {
+        self.finish_as(ManufacturerSpecific {
             items: Vec::new(),
             nested: true,
         })
     }
 
-    fn finish_as(self, mut extensions: Extensions) -> Result<Extensions, DataError> {
+    fn finish_as(
+        self,
+        mut manufacturer_specific: ManufacturerSpecific,
+    ) -> Result<ManufacturerSpecific, DataError> {
         for (name, value) in self.left {
             let valid = PropertyName::try_from(name).map_err(|e| {
                 DataError::new(
-                    Place::new(self.what).property(name),
+                    Path::new(self.what).property(name),
                     ValueError::NotValid(e.into()),
                 )
             })?;
             if valid.as_str().starts_with("x-") {
-                let place = Place::new(self.what).property(name);
-                extensions.insert(valid, value.clone()).map_err(|e| {
-                    DataError::new(place, ValueError::NotValid(InvalidValueError::Extension(e)))
-                })?;
+                let place = Path::new(self.what).property(name);
+                manufacturer_specific
+                    .insert(valid, value.clone())
+                    .map_err(|e| {
+                        DataError::new(place, ValueError::NotValid(InvalidValueError::Extension(e)))
+                    })?;
             }
         }
-        Ok(extensions)
+        Ok(manufacturer_specific)
     }
 }

@@ -7,7 +7,7 @@ use super::*;
 #[non_exhaustive]
 pub struct DataError {
     /// Where the fault is.
-    pub place: Place,
+    pub place: Path,
     /// What is wrong with it.
     #[source]
     pub fault: ValueError,
@@ -100,10 +100,10 @@ pub enum InvalidValueError {
     PropertyName(#[from] PropertyNameError),
     /// The text is not a valid `clusterType`.
     #[error(transparent)]
-    ClusterKind(#[from] ClusterKindError),
+    ClusterType(#[from] ClusterTypeError),
     /// The text is not a valid `ctrlType`.
     #[error(transparent)]
-    CtrlKind(#[from] CtrlKindError),
+    CtrlType(#[from] CtrlTypeError),
     /// The text is not a valid `typeHint`.
     #[error(transparent)]
     TypeHint(#[from] TypeHintError),
@@ -136,7 +136,7 @@ pub enum InvalidValueError {
     Priority(#[from] OutOfRange<Priority>),
     /// A number that is no count of significant bits.
     #[error(transparent)]
-    SignificantBits(#[from] OutOfRange<SignificantBits>),
+    NumSigBits(#[from] OutOfRange<NumSigBits>),
     /// A number that is no step count.
     #[error(transparent)]
     StepCount(#[from] OutOfRange<StepCount>),
@@ -182,7 +182,7 @@ pub enum InvalidValueError {
     NotAListResource,
     /// An `x-` property a list object cannot hold.
     #[error(transparent)]
-    Extension(#[from] ExtensionError),
+    Extension(#[from] ManufacturerSpecificError),
     /// A Resource that has JSON Property Data was given data that is not JSON.
     #[error("the data has no JSON form")]
     NoJsonForm,
@@ -196,12 +196,12 @@ pub enum InvalidValueError {
 /// one), and the property of it when one is at fault, so the whole Property
 /// Data is the fault when there is none.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Place {
+pub struct Path {
     what: String,
     property: Option<String>,
 }
 
-impl Place {
+impl Path {
     /// Creates a place that is the whole of a Resource or of one of its entries. Use
     /// [`property`](Self::property) to point at a property inside it.
     #[must_use]
@@ -232,7 +232,7 @@ impl Place {
     }
 }
 
-impl fmt::Display for Place {
+impl fmt::Display for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.property {
             Some(property) => write!(f, "{}.{property}", self.what),
@@ -241,14 +241,14 @@ impl fmt::Display for Place {
     }
 }
 
-impl From<&str> for Place {
+impl From<&str> for Path {
     fn from(what: &str) -> Self {
         Self::new(what)
     }
 }
 
 impl DataError {
-    pub(crate) fn new(place: impl Into<Place>, fault: ValueError) -> Self {
+    pub(crate) fn new(place: impl Into<Path>, fault: ValueError) -> Self {
         Self {
             place: place.into(),
             fault,

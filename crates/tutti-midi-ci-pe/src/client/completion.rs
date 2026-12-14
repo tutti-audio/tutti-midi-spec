@@ -14,17 +14,17 @@ impl ResourceInitiator {
             match action {
                 Action::Send(message) => out.extend([ResourceAction::Send(message)]),
                 Action::Event(exchange::Event::Capabilities(Ok(capabilities))) => {
-                    out.extend([event(ResourceEvent::Ready(capabilities))]);
+                    out.extend([event(ResourceEvent::Capabilities(capabilities))]);
                     self.fetch_list(now, actions, out);
                 }
                 Action::Event(exchange::Event::Capabilities(Err(failure))) => {
                     out.extend([event(ResourceEvent::CapabilitiesFailed(failure))]);
                 }
-                Action::Event(exchange::Event::Finished { request_id, result }) => {
+                Action::Event(exchange::Event::Reply { request_id, result }) => {
                     self.finished(request_id, result, now, out);
                 }
-                Action::Event(exchange::Event::Notification(notification)) => {
-                    self.notified(notification, now, out)
+                Action::Event(exchange::Event::Subscription(subscription)) => {
+                    self.subscription(subscription, now, out)
                 }
             }
         }
@@ -38,7 +38,7 @@ impl ResourceInitiator {
         out: &mut impl Extend<ResourceAction>,
     ) {
         let get = exchange::Get::new(StandardResource::ResourceList.to_resource_name());
-        match self.pe.start(exchange::Call::Get(get), now, actions) {
+        match self.pe.send(exchange::Inquiry::Get(get), now, actions) {
             Ok(id) => self.ops.push((id, Op::List)),
             Err(error) => out.extend([event(ResourceEvent::ResourceListFailed(error.into()))]),
         }
@@ -47,7 +47,7 @@ impl ResourceInitiator {
     pub(super) fn finished(
         &mut self,
         id: RequestId,
-        result: Result<exchange::Response, TransactionError>,
+        result: Result<exchange::Reply, TransactionError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -67,7 +67,7 @@ impl ResourceInitiator {
                 Err(failure) => out.extend([event(ResourceEvent::ResourceListFailed(failure))]),
             },
             Op::Get {
-                call,
+                inquiry,
                 target,
                 page,
                 drops,
@@ -82,14 +82,14 @@ impl ResourceInitiator {
                     };
                     self.cache.keep(&target, page, cached, time, drops, now);
                 }
-                out.extend([event(ResourceEvent::Got {
-                    call,
+                out.extend([event(ResourceEvent::Get {
+                    inquiry,
                     target,
                     result,
                 })]);
             }
             Op::Walk(walk) => self.walked(walk, reply, now, out),
-            Op::Set { call, target } => {
+            Op::Set { inquiry, target } => {
                 let resource = target.resource().clone();
                 let (result, stamp) = match reply {
                     Ok(r) if resource == StandardResource::State => {
@@ -104,16 +104,16 @@ impl ResourceInitiator {
                     self.cache.forget(&target);
                 }
                 out.extend([event(ResourceEvent::Set {
-                    call,
+                    inquiry,
                     resource,
                     result,
                     stamp,
                 })]);
             }
-            Op::Subscribe { call, target } => match reply {
+            Op::Subscribe { inquiry, target } => match reply {
                 // The transaction layer ends a success with no `subscribeId` as
                 // unreadable, so a success here has one.
-                Ok(exchange::Response {
+                Ok(exchange::Reply {
                     header:
                         header::Reply {
                             subscribe_id: Some(subscribe_id),
@@ -127,22 +127,25 @@ impl ResourceInitiator {
                         data: None,
                     });
                     out.extend([event(ResourceEvent::Subscribed {
-                        call,
+                        inquiry,
                         subscribe_id: subscribe_id.clone(),
                         target,
                     })]);
-                    self.sync(&subscribe_id, UpdateKind::Seeded, now, out);
+                    self.sync(&subscribe_id, UpdateKind::Initial, now, out);
                 }
                 Ok(_) => {}
                 Err(failure) => out.extend([event(ResourceEvent::SubscribeFailed {
-                    call,
+                    inquiry,
                     target,
                     failure,
                 })]),
             },
-            Op::Unsubscribe { call, subscribe_id } => {
+            Op::Unsubscribe {
+                inquiry,
+                subscribe_id,
+            } => {
                 out.extend([event(ResourceEvent::Unsubscribed {
-                    call,
+                    inquiry,
                     subscribe_id,
                     result: reply.map(|r| r.status()),
                 })]);
@@ -178,7 +181,7 @@ impl ResourceInitiator {
     pub(super) fn walked(
         &mut self,
         mut walk: Walk,
-        reply: Result<exchange::Response, ResourceError>,
+        reply: Result<exchange::Reply, ResourceError>,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
@@ -204,10 +207,10 @@ impl ResourceInitiator {
         }
         match walk.step(step) {
             Stepped::More => {
-                let (call, target) = (walk.call, walk.target.clone());
+                let (inquiry, target) = (walk.inquiry, walk.target.clone());
                 if let Err(error) = self.walk_on(walk, now, out) {
-                    out.extend([event(ResourceEvent::Got {
-                        call,
+                    out.extend([event(ResourceEvent::Get {
+                        inquiry,
                         target,
                         result: Err(error.into()),
                     })]);
@@ -247,7 +250,12 @@ impl ResourceInitiator {
             let get = ResourceGet::new(walk.target.clone())
                 .with_mutual_encoding(walk.encoding)
                 .with_page(page);
-            self.start(exchange::Call::Get(pe_get(&get)), Op::Walk(walk), now, out)?;
+            self.start(
+                exchange::Inquiry::Get(pe_get(&get)),
+                Op::Walk(walk),
+                now,
+                out,
+            )?;
             return Ok(());
         }
     }
@@ -258,8 +266,8 @@ impl ResourceInitiator {
         result: Result<data::Property, ResourceError>,
         out: &mut impl Extend<ResourceAction>,
     ) {
-        out.extend([event(ResourceEvent::Got {
-            call: walk.call,
+        out.extend([event(ResourceEvent::Get {
+            inquiry: walk.inquiry,
             target: walk.target.clone(),
             result,
         })]);
@@ -282,7 +290,7 @@ impl ResourceInitiator {
             subscribe_id: id.clone(),
             how,
         };
-        match self.start(exchange::Call::Get(pe_get(&get)), op, now, out) {
+        match self.start(exchange::Inquiry::Get(pe_get(&get)), op, now, out) {
             Ok(()) => {}
             Err(error) => out.extend([event(ResourceEvent::SyncFailed {
                 subscribe_id: id.clone(),
@@ -306,14 +314,14 @@ impl ResourceInitiator {
         }
     }
 
-    pub(super) fn notified(
+    pub(super) fn subscription(
         &mut self,
-        notification: exchange::Notification,
+        subscription: exchange::Subscription,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
     ) {
-        match notification {
-            exchange::Notification::Ended {
+        match subscription {
+            exchange::Subscription::End {
                 subscribe_id,
                 resource: _,
             } => {
@@ -325,7 +333,7 @@ impl ResourceInitiator {
                     })]);
                 }
             }
-            exchange::Notification::Notified {
+            exchange::Subscription::Notify {
                 subscribe_id,
                 resource: _,
             } => {
@@ -335,9 +343,27 @@ impl ResourceInitiator {
                 self.cache.forget(&sub.target);
                 self.sync(&subscribe_id, UpdateKind::Refreshed, now, out);
             }
-            exchange::Notification::Changed {
+            exchange::Subscription::Partial {
                 subscribe_id,
-                change,
+                data,
+                resource: _,
+                media_type: _,
+            } => {
+                let Some(sub) = self.subs.iter_mut().find(|s| s.id == subscribe_id) else {
+                    return;
+                };
+                self.cache.forget(&sub.target);
+                let applied = data.ok().and_then(|bytes| {
+                    sub.data
+                        .as_ref()
+                        .and_then(|held| apply_partial(held, &bytes))
+                        .map(|d| (d, UpdateKind::Partial))
+                });
+                self.updated(subscribe_id, applied, now, out);
+            }
+            exchange::Subscription::Full {
+                subscribe_id,
+                data,
                 resource: _,
                 media_type,
             } => {
@@ -345,31 +371,36 @@ impl ResourceInitiator {
                     return;
                 };
                 self.cache.forget(&sub.target);
-                let applied = match &change {
-                    Ok(header::Change::Full(bytes)) => {
-                        read_full(sub.target.resource(), media_type.as_ref(), bytes)
-                            .map(|d| (d, UpdateKind::Full))
-                    }
-                    Ok(header::Change::Partial(bytes)) => sub
-                        .data
-                        .as_ref()
-                        .and_then(|held| apply_partial(held, bytes))
-                        .map(|d| (d, UpdateKind::Partial)),
-                    Err(_) => None,
-                };
-                match applied {
-                    Some((data, how)) => {
-                        sub.data = Some(data.clone());
-                        out.extend([event(ResourceEvent::Updated {
-                            subscribe_id,
-                            target: sub.target.clone(),
-                            data,
-                            how,
-                        })]);
-                    }
-                    None => self.sync(&subscribe_id, UpdateKind::Refreshed, now, out),
-                }
+                let applied = data.ok().and_then(|bytes| {
+                    read_full(sub.target.resource(), media_type.as_ref(), &bytes)
+                        .map(|d| (d, UpdateKind::Full))
+                });
+                self.updated(subscribe_id, applied, now, out);
             }
+        }
+    }
+
+    fn updated(
+        &mut self,
+        subscribe_id: SubscribeId,
+        applied: Option<(data::Property, UpdateKind)>,
+        now: Instant,
+        out: &mut impl Extend<ResourceAction>,
+    ) {
+        let Some(sub) = self.subs.iter_mut().find(|s| s.id == subscribe_id) else {
+            return;
+        };
+        match applied {
+            Some((data, how)) => {
+                sub.data = Some(data.clone());
+                out.extend([event(ResourceEvent::Updated {
+                    subscribe_id,
+                    target: sub.target.clone(),
+                    data,
+                    how,
+                })]);
+            }
+            None => self.sync(&subscribe_id, UpdateKind::Refreshed, now, out),
         }
     }
 }

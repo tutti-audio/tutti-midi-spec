@@ -55,7 +55,7 @@ fn get_at(
         assert!(
             matches!(
                 script.events.last(),
-                Some(ResourceEvent::Got { result: Ok(_), .. })
+                Some(ResourceEvent::Get { result: Ok(_), .. })
             ),
             "{:?}",
             script.events
@@ -80,7 +80,7 @@ fn a_get_within_the_cache_time_is_answered_from_the_cache() {
     assert!(!get_at(&mut script, &page(0), before, Some(30)));
     let want = data::Property::ProgramList(EntryList::new((0..3).map(program).collect()));
     assert!(
-        matches!(script.events.as_slice(), [ResourceEvent::Got { result: Ok(data), .. }] if *data == want),
+        matches!(script.events.as_slice(), [ResourceEvent::Get { result: Ok(data), .. }] if *data == want),
         "{:?}",
         script.events
     );
@@ -243,7 +243,7 @@ fn walk_at(script: &mut Script, at: Duration, asked: &[(u8, Option<u32>)]) -> bo
     }
     assert_eq!(sent_gets(script) - sent, asked.len(), "{:?}", script.events);
     let want = data::Property::ProgramList(EntryList::new((0..6).map(program).collect()));
-    matches!(script.events.as_slice(), [ResourceEvent::Got { result: Ok(data), .. }] if *data == want)
+    matches!(script.events.as_slice(), [ResourceEvent::Get { result: Ok(data), .. }] if *data == want)
 }
 
 // M2-103 §7.4.3: each request has its own cacheTime, so each page of a walk is
@@ -538,7 +538,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
         panic!("a ProgramList")
     };
     assert_eq!(
-        list.as_slice()[0].extensions.get("x-tag"),
+        list.as_slice()[0].manufacturer_specific.get("x-tag"),
         Some(&header::Json::Integer(7))
     );
 }
@@ -658,16 +658,16 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
 }
 
 /// The data the call ended with.
-fn got(script: &Script, call: crate::CallId) -> data::Property {
+fn got(script: &Script, inquiry: crate::InquiryId) -> data::Property {
     script
         .events
         .iter()
         .find_map(|e| match e {
-            ResourceEvent::Got {
-                call: c,
+            ResourceEvent::Get {
+                inquiry: c,
                 result: Ok(data),
                 ..
-            } if *c == call => Some(data.clone()),
+            } if *c == inquiry => Some(data.clone()),
             _ => None,
         })
         .unwrap()

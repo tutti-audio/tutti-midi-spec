@@ -14,7 +14,7 @@ use tutti_midi_testing::collected;
 fn a_page_without_a_total_count_fails_the_walk() {
     let mut script = Script::new(&paginating_list());
     let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
-    let (call, actions) = collected(|out| {
+    let (inquiry, actions) = collected(|out| {
         script
             .init
             .get_list(&get, NonZeroU32::new(3).unwrap(), script.now, out)
@@ -25,8 +25,8 @@ fn a_page_without_a_total_count_fails_the_walk() {
     script.reply(id, status::Code::Ok, None, &program_page(0, 3));
     assert!(matches!(
         script.events.as_slice(),
-        [ResourceEvent::Got { call: c, result: Err(ResourceError::Pagination(PaginationError::NoTotalCount)), .. }]
-            if *c == call
+        [ResourceEvent::Get { inquiry: c, result: Err(ResourceError::Pagination(PaginationError::NoTotalCount)), .. }]
+            if *c == inquiry
     ));
 }
 
@@ -50,7 +50,7 @@ fn an_empty_page_before_the_end_fails_the_walk() {
     script.reply(next, status::Code::Ok, Some(9), &program_page(0, 0));
     assert!(matches!(
         script.events.as_slice(),
-        [ResourceEvent::Got {
+        [ResourceEvent::Get {
             result: Err(ResourceError::Pagination(PaginationError::EmptyPage {
                 have: 3,
                 total: 9
@@ -73,9 +73,14 @@ fn a_failed_page_fails_the_walk_with_its_status() {
     .unwrap();
     script.take(actions);
     let id = script.last_request_id();
-    script.reply(id, status::Code::NotFound, None, &header::Json::Null);
+    script.reply(
+        id,
+        status::Code::ResourceNotFound,
+        None,
+        &header::Json::Null,
+    );
     let [
-        ResourceEvent::Got {
+        ResourceEvent::Get {
             result: Err(ResourceError::Peer(result)),
             ..
         },
@@ -84,7 +89,7 @@ fn a_failed_page_fails_the_walk_with_its_status() {
         panic!("{:?}", script.events);
     };
     assert!(
-        matches!(**result, TransactionError::Failed(ref r) if r.status() == status::Code::NotFound)
+        matches!(**result, TransactionError::Failed(ref r) if r.status() == status::Code::ResourceNotFound)
     );
 }
 
@@ -99,8 +104,8 @@ fn the_walk_gathers_the_pages_of_a_list() {
         link.init
             .get_list(&get, NonZeroU32::new(3).unwrap(), link.now, out)
     });
-    let call = link.call(made);
-    let Ok(data::Property::ProgramList(list)) = link.got(call) else {
+    let inquiry = link.inquiry(made);
+    let Ok(data::Property::ProgramList(list)) = link.got(inquiry) else {
         panic!("{:?}", link.events);
     };
     let titles: Vec<&str> = list.as_slice().iter().map(|p| p.title.as_str()).collect();
@@ -142,8 +147,8 @@ fn a_list_that_does_not_paginate_is_got_whole() {
             out,
         )
     });
-    let call = link.call(made);
-    let Ok(data::Property::ChannelList(list)) = link.got(call) else {
+    let inquiry = link.inquiry(made);
+    let Ok(data::Property::ChannelList(list)) = link.got(inquiry) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 2);
@@ -162,6 +167,6 @@ fn a_list_that_does_not_paginate_is_got_whole() {
             link.now,
             out
         )),
-        Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
+        Err(InquiryError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
 }

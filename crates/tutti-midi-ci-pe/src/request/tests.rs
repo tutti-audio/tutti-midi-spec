@@ -24,7 +24,7 @@ use tutti_ump::Instant;
 #[test]
 fn a_simple_action_is_a_set_of_its_prop_data() {
     let link = links::Link {
-        role: Some(LinkRole::Simple(SimpleAction {
+        role: Some(LinkRole::SimpleAction(SimpleAction {
             prop_data: header::Json::String("0_1_1".to_owned()),
             confirmation: None,
         })),
@@ -78,7 +78,7 @@ fn a_selection_is_a_set_of_the_selected_property() {
 #[test]
 fn an_action_is_made_only_of_the_role_the_link_declares() {
     let simple = links::Link {
-        role: Some(LinkRole::Simple(SimpleAction {
+        role: Some(LinkRole::SimpleAction(SimpleAction {
             prop_data: header::Json::Bool(true),
             confirmation: None,
         })),
@@ -130,7 +130,7 @@ fn an_action_is_made_only_of_the_role_the_link_declares() {
 fn an_action_sets_the_entry_its_link_names() {
     let action = |res_id: Option<&str>| links::Link {
         res_id: res_id.map(id),
-        role: Some(LinkRole::Simple(SimpleAction {
+        role: Some(LinkRole::SimpleAction(SimpleAction {
             prop_data: json("[]"),
             confirmation: None,
         })),
@@ -147,7 +147,7 @@ fn an_action_sets_the_entry_its_link_names() {
     );
     // The selector's action Resource is filled the same way.
     let selector = |action_res_id: Option<&str>| links::Link {
-        role: Some(LinkRole::Selector(SelectorAction {
+        role: Some(LinkRole::SelectorAction(SelectorAction {
             action_resource: StandardResource::ProgramList.into(),
             action_res_id: action_res_id.map(id),
             selected_property: crate::header::PropertyName::new("output").unwrap(),
@@ -258,11 +258,11 @@ fn a_page_of_a_non_list_resource_is_refused_before_the_resource_list_is_known() 
         });
     assert!(matches!(
         collected(|out| init.get(&paged, now, out)),
-        Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
+        Err(InquiryError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
     assert!(matches!(
         collected(|out| init.subscribe(&paged, now, out)),
-        Err(CallError::Refused(RequestRefusedError::NotPaginable(_)))
+        Err(InquiryError::Refused(RequestRefusedError::NotPaginable(_)))
     ));
 }
 

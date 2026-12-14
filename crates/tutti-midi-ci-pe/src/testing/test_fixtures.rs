@@ -1,7 +1,7 @@
 use super::*;
 use crate::data::Binary;
 use crate::data::UntypedData;
-use crate::fields::BankProgram;
+use crate::fields::BankPc;
 use crate::resource::channels;
 use crate::resource::device_info;
 use crate::resource::programs::ProgramEntry;
@@ -51,7 +51,7 @@ pub(crate) fn pointer(text: &str) -> JsonPointer {
 pub(crate) fn program(n: u8) -> ProgramEntry {
     ProgramEntry::new(
         text(&format!("Program {n}")),
-        BankProgram {
+        BankPc {
             bank: Bank {
                 msb: U7::new(0).unwrap(),
                 lsb: U7::new(0).unwrap(),
@@ -201,9 +201,9 @@ pub(crate) fn initiator_settings(max: u32) -> exchange::Settings {
 pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Settings {
     exchange::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(requests).unwrap()),
-        peer_max_sysex: ReceivableMaximumSysExMessageSize::new(max).unwrap(),
+        receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         reassembly: ReassemblyLimits {
-            streams: Simultaneous::new(8).unwrap(),
+            streams: MessageLimit::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),
         },
         body_limit: BodyLimit::new(1 << 16).unwrap(),
@@ -214,7 +214,7 @@ pub(crate) fn responder_settings() -> ResponderSettings {
     ResponderSettings {
         capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
         reassembly: ReassemblyLimits {
-            streams: Simultaneous::new(8).unwrap(),
+            streams: MessageLimit::new(8).unwrap(),
             bytes: BufferLimit::new(1 << 20).unwrap(),
         },
         body_limit: BodyLimit::new(1 << 16).unwrap(),

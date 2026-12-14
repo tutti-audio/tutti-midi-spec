@@ -44,7 +44,7 @@ fn a_reply_body_that_is_no_json_ends_the_get_with_a_json_fault() {
     );
     assert!(matches!(
         script.events.as_slice(),
-        [ResourceEvent::Got {
+        [ResourceEvent::Get {
             result: Err(ResourceError::Json(_)),
             ..
         }]
@@ -60,7 +60,7 @@ fn a_reply_that_is_not_the_resources_data_ends_the_get_with_a_data_fault() {
     script.reply(id, status::Code::Ok, None, &json("7"));
     assert!(matches!(
         script.events.as_slice(),
-        [ResourceEvent::Got {
+        [ResourceEvent::Get {
             result: Err(ResourceError::Data(fields::DataError {
                 fault: fields::ValueError::WrongType(ExpectedJson::Boolean),
                 ..
@@ -85,7 +85,7 @@ fn a_get_past_the_requests_the_peer_takes_is_a_transaction_fault() {
         })
         .find_map(Result::err);
     assert!(
-        matches!(refused, Some(CallError::Exchange(_))),
+        matches!(refused, Some(InquiryError::Exchange(_))),
         "{refused:?}"
     );
 }
@@ -108,7 +108,7 @@ fn a_state_without_a_resource_list_entry_is_refused_as_a_call() {
     });
     assert!(matches!(
         refused,
-        Err(GetStateError::Call(CallError::Refused(_)))
+        Err(GetStateError::Inquiry(InquiryError::Refused(_)))
     ));
 }
 
@@ -132,7 +132,9 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
     };
     assert!(matches!(
         collected(|out| init.get(&ResourceGet::new(target()).with_page(page), now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotPaginate(_)))
+        Err(InquiryError::Refused(RequestRefusedError::CannotPaginate(
+            _
+        )))
     ));
     assert!(matches!(
         collected(|out| init.get(
@@ -140,13 +142,15 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
             now,
             out
         )),
-        Err(CallError::Refused(
+        Err(InquiryError::Refused(
             RequestRefusedError::FlowControlNotDeclared(_)
         ))
     ));
     assert!(matches!(
         collected(|out| init.subscribe(&ResourceGet::new(target()), now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSubscribe(_)))
+        Err(InquiryError::Refused(RequestRefusedError::CannotSubscribe(
+            _
+        )))
     ));
     let set = ResourceSet::full(
         target(),
@@ -155,7 +159,7 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
     .unwrap();
     assert!(matches!(
         collected(|out| init.set(&set, now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+        Err(InquiryError::Refused(RequestRefusedError::CannotSet { .. }))
     ));
 }
 
@@ -165,7 +169,7 @@ fn the_initiator_refuses_resource_list_what_it_does_not_declare() {
 #[test]
 fn the_resource_list_is_got_after_the_capabilities() {
     let link = Link::new(store(), 256);
-    assert!(matches!(link.events[0], ResourceEvent::Ready(_)));
+    assert!(matches!(link.events[0], ResourceEvent::Capabilities(_)));
     let ResourceEvent::ResourceList(list) = &link.events[1] else {
         panic!("{:?}", link.events);
     };
@@ -190,7 +194,7 @@ fn a_resource_not_in_the_list_is_refused_by_the_initiator() {
     });
     assert!(matches!(
         made,
-        Err(CallError::Refused(RequestRefusedError::NotListed(_)))
+        Err(InquiryError::Refused(RequestRefusedError::NotListed(_)))
     ));
 }
 
@@ -207,7 +211,7 @@ fn a_set_the_entry_does_not_allow_is_refused_before_it_is_sent() {
     .unwrap();
     assert!(matches!(
         collected(|out| link.init.set(&set, link.now, out)),
-        Err(CallError::Refused(RequestRefusedError::CannotSet { .. }))
+        Err(InquiryError::Refused(RequestRefusedError::CannotSet { .. }))
     ));
     assert_eq!(link.wire.len(), sent);
 }

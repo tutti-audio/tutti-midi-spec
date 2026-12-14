@@ -1,4 +1,4 @@
-use super::{ControllerListError, Ctrl, check_unique};
+use super::{ActiveControllerMessage, ControllerListError, check_unique};
 
 use crate::data;
 use crate::fields::{self, Fields};
@@ -14,7 +14,7 @@ pub struct AllCtrlEntry {
     /// The Channel of the Function Block it is on.
     pub channel: fields::Channel,
     /// The controller.
-    pub ctrl: Ctrl,
+    pub ctrl: ActiveControllerMessage,
 }
 
 impl AllCtrlEntry {
@@ -86,8 +86,8 @@ impl ListEntry for AllCtrlEntry {
         let mut f = Fields::new(json, "AllCtrlList entry")?;
         let channel = channel(&mut f, "channel")?
             .ok_or_else(|| f.fail("channel", fields::ValueError::Missing))?;
-        let mut ctrl = Ctrl::read(&mut f)?;
-        ctrl.extensions = f.finish()?;
+        let mut ctrl = ActiveControllerMessage::read(&mut f)?;
+        ctrl.manufacturer_specific = f.finish()?;
         Ok(Self { channel, ctrl })
     }
 

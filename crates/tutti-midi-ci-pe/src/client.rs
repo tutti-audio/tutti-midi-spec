@@ -25,7 +25,7 @@ use crate::resource::state::StateStamp;
 use crate::status;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::Muid;
-use tutti_midi_ci::management::InquiryError;
+use tutti_midi_ci::management;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::message::Decoded;
 use tutti_midi_ci::property_exchange::Capabilities;
@@ -38,12 +38,12 @@ mod completion;
 /// ends its list cannot make the walk grow without bound.
 pub const MAX_LIST_ENTRIES: usize = 1 << 16;
 
-/// Identifies one call to a [`ResourceInitiator`]; it appears in the events that finish the call.
+/// Identifies one inquiry to a [`ResourceInitiator`]; it appears in the events that finish the inquiry.
 /// It is not the Request ID of the spec, which is reused after a request ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct CallId(u64);
+pub struct InquiryId(u64);
 
-impl CallId {
+impl InquiryId {
     /// The number.
     #[must_use]
     pub const fn get(self) -> u64 {
@@ -51,10 +51,10 @@ impl CallId {
     }
 }
 
-/// A call that cannot be made.
+/// An inquiry that cannot be made.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-pub enum CallError {
+pub enum InquiryError {
     /// The inquiry breaks a rule of the Resource or of its ResourceList entry.
     #[error(transparent)]
     Refused(#[from] RequestRefusedError),
@@ -87,7 +87,7 @@ pub enum PaginationError {
     TooLong,
 }
 
-/// Why a call did not end in the data wanted.
+/// Why an inquiry did not end in the data wanted.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResourceError {
@@ -104,7 +104,7 @@ pub enum ResourceError {
     /// The pages of a list do not make one.
     #[error(transparent)]
     Pagination(#[from] PaginationError),
-    /// A request the call needed next could not be started.
+    /// A request the inquiry needed next could not be started.
     #[error(transparent)]
     Exchange(#[from] exchange::Error),
 }
@@ -113,7 +113,7 @@ pub enum ResourceError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UpdateKind {
     /// The first Get after the Subscription started.
-    Seeded,
+    Initial,
     /// A `full` update replaced the data.
     Full,
     /// A `partial` update was applied to the data.
@@ -128,17 +128,17 @@ pub enum UpdateKind {
 #[non_exhaustive]
 pub enum ResourceEvent {
     /// The peer's Capabilities arrived and the ResourceList is being got.
-    Ready(Capabilities),
+    Capabilities(Capabilities),
     /// The Capabilities exchange failed.
-    CapabilitiesFailed(InquiryError),
+    CapabilitiesFailed(management::InquiryError),
     /// The ResourceList arrived. Calls are checked against it from now on.
     ResourceList(resource_list::List),
     /// The ResourceList could not be got.
     ResourceListFailed(ResourceError),
     /// A Get, or a walk of a List Resource, ended.
-    Got {
-        /// The call that was made.
-        call: CallId,
+    Get {
+        /// The inquiry that was made.
+        inquiry: InquiryId,
         /// What was got.
         target: ResourceTarget,
         /// The data, or why not.
@@ -146,8 +146,8 @@ pub enum ResourceEvent {
     },
     /// A Set ended.
     Set {
-        /// The call that was made.
-        call: CallId,
+        /// The inquiry that was made.
+        inquiry: InquiryId,
         /// The Resource that was set.
         resource: kind::Resource,
         /// The status of the reply, 200 or 201, or why not.
@@ -159,8 +159,8 @@ pub enum ResourceEvent {
     },
     /// A Subscription started and the Resource is being got.
     Subscribed {
-        /// The call that was made.
-        call: CallId,
+        /// The inquiry that was made.
+        inquiry: InquiryId,
         /// The Subscription this event is about.
         subscribe_id: SubscribeId,
         /// The Resource the Subscription is to.
@@ -168,17 +168,17 @@ pub enum ResourceEvent {
     },
     /// A Subscription did not start.
     SubscribeFailed {
-        /// The call that was made.
-        call: CallId,
-        /// The Resource the call asked to subscribe to.
+        /// The inquiry that was made.
+        inquiry: InquiryId,
+        /// The Resource the inquiry asked to subscribe to.
         target: ResourceTarget,
-        /// Why the call failed.
+        /// Why the inquiry failed.
         failure: ResourceError,
     },
     /// The Initiator ended a Subscription.
     Unsubscribed {
-        /// The call that was made.
-        call: CallId,
+        /// The inquiry that was made.
+        inquiry: InquiryId,
         /// The Subscription this event is about.
         subscribe_id: SubscribeId,
         /// The reply of the Responder, or why it did not come. The Subscription is
@@ -213,7 +213,7 @@ pub enum ResourceEvent {
     },
 }
 
-/// What to do next with the result of a call: a message to send to the peer, or an event for the application.
+/// What to do next with the result of an inquiry: a message to send to the peer, or an event for the application.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ResourceAction {
@@ -229,7 +229,7 @@ fn event(event: ResourceEvent) -> ResourceAction {
 
 #[derive(Debug)]
 struct Walk {
-    call: CallId,
+    inquiry: InquiryId,
     target: ResourceTarget,
     encoding: Mutual,
     size: NonZeroU32,
@@ -291,7 +291,7 @@ impl Walk {
 enum Op {
     List,
     Get {
-        call: CallId,
+        inquiry: InquiryId,
         target: ResourceTarget,
         page: Option<header::Page>,
         /// The cache's drop count when the Get started.
@@ -299,15 +299,15 @@ enum Op {
     },
     Walk(Walk),
     Set {
-        call: CallId,
+        inquiry: InquiryId,
         target: ResourceTarget,
     },
     Subscribe {
-        call: CallId,
+        inquiry: InquiryId,
         target: ResourceTarget,
     },
     Unsubscribe {
-        call: CallId,
+        inquiry: InquiryId,
         subscribe_id: SubscribeId,
     },
     Sync {
@@ -329,7 +329,7 @@ struct Sub {
 /// It runs [`exchange::Initiator`]'s transactions and gives the Property Data typed:
 ///
 /// - After the Capabilities Reply it gets the ResourceList on its own
-///   (M2-103 §3.2), and checks every call against the entry the peer gave the
+///   (M2-103 §3.2), and checks every inquiry against the entry the peer gave the
 ///   Resource: Get, Set, Partial Set, Subscribe, `resId`, pagination, encoding
 ///   and Flow Control. Before the list arrives only the rules of the Resource
 ///   itself apply.
@@ -349,7 +349,7 @@ pub struct ResourceInitiator {
     subs: Vec<Sub>,
     cache: GetCache,
     next_call: u64,
-    /// The transaction layer's actions of one call, kept to reuse its room.
+    /// The transaction layer's actions of one inquiry, kept to reuse its room.
     queue: VecDeque<Action<exchange::Event>>,
 }
 
@@ -418,27 +418,27 @@ impl ResourceInitiator {
         self.through(now, out, exchange::Initiator::inquire_capabilities);
     }
 
-    /// Runs `call` on the transaction layer and maps what it made, through the queue kept to
+    /// Runs `inquiry` on the transaction layer and maps what it made, through the queue kept to
     /// reuse its room.
     fn through<R>(
         &mut self,
         now: Instant,
         out: &mut impl Extend<ResourceAction>,
-        call: impl FnOnce(
+        inquiry: impl FnOnce(
             &mut exchange::Initiator,
             Instant,
             &mut VecDeque<Action<exchange::Event>>,
         ) -> R,
     ) -> R {
         let mut queue = std::mem::take(&mut self.queue);
-        let result = call(&mut self.pe, now, &mut queue);
+        let result = inquiry(&mut self.pe, now, &mut queue);
         self.map(&mut queue, now, out);
         self.queue = queue;
         result
     }
 
-    fn call_id(&mut self) -> CallId {
-        let id = CallId(self.next_call);
+    fn inquiry_id(&mut self) -> InquiryId {
+        let id = InquiryId(self.next_call);
         self.next_call += 1;
         id
     }
@@ -463,20 +463,20 @@ fn pe_get(get: &ResourceGet) -> exchange::Get {
         resource: get.target().resource().to_resource_name(),
         res_id: get.target().res_id().cloned(),
         page: get.page(),
-        encoding: get.encoding(),
+        mutual_encoding: get.encoding(),
         flow_control: get.flow(),
-        reply_limit: get.limit(),
+        body_limit: get.limit(),
     }
 }
 
-fn parse(response: &exchange::Response) -> Result<header::Json, ResourceError> {
+fn parse(response: &exchange::Reply) -> Result<header::Json, ResourceError> {
     Ok(header::Json::try_from(response.body.as_slice())?)
 }
 
 /// The data of a reply: JSON, or the bytes of its media type.
 fn decode(
     resource: impl Into<kind::Resource>,
-    response: &exchange::Response,
+    response: &exchange::Reply,
 ) -> Result<data::Property, ResourceError> {
     let data = match response.header.media_type.as_ref() {
         Some(media_type) => {
@@ -528,7 +528,7 @@ impl ResourceInitiator {
         });
     }
 
-    /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
+    /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<ResourceAction>) {
         self.through(now, out, exchange::Initiator::on_timeout);

@@ -205,7 +205,7 @@ impl Raw {
             &mut actions,
         );
         let mut resp = ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings());
-        resp.accept(
+        resp.discovered(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(256).unwrap(),
         );
@@ -251,20 +251,20 @@ impl Raw {
 
     pub(crate) fn result(
         &mut self,
-        call: exchange::Call,
-    ) -> Result<exchange::Response, TransactionError> {
-        let (_, actions) = collected(|out| self.init.start(call, self.now, out)).unwrap();
+        inquiry: exchange::Inquiry,
+    ) -> Result<exchange::Reply, TransactionError> {
+        let (_, actions) = collected(|out| self.init.send(inquiry, self.now, out)).unwrap();
         let seen = self.pump(actions);
         seen.into_iter()
             .find_map(|a| match a {
-                Action::Event(exchange::Event::Finished { result, .. }) => Some(result),
+                Action::Event(exchange::Event::Reply { result, .. }) => Some(result),
                 _ => None,
             })
             .expect("the request ended")
     }
 
-    pub(crate) fn status(&mut self, call: exchange::Call) -> status::Code {
-        match self.result(call) {
+    pub(crate) fn status(&mut self, inquiry: exchange::Inquiry) -> status::Code {
+        match self.result(inquiry) {
             Ok(r) => r.status(),
             Err(TransactionError::Retry(r) | TransactionError::Failed(r)) => r.status(),
             other => panic!("{other:?}"),
@@ -281,13 +281,13 @@ pub(crate) fn pe_get(name: &str) -> exchange::Get {
 pub(crate) fn pe_get_of(entry: &ResourceEntry, entry_id: Option<&str>) -> exchange::Get {
     let mut get = pe_get(entry.resource().as_str());
     get.res_id = entry_id.and_then(ResourceId::new);
-    get.encoding = entry.encodings()[0];
+    get.mutual_encoding = entry.encodings()[0];
     get
 }
 
 /// The ResourceList a Responder answers a Get of it with, read off the wire.
 pub(crate) fn resource_list_on_the_wire(raw: &mut Raw) -> resource_list::List {
-    let Ok(response) = raw.result(exchange::Call::Get(pe_get("ResourceList"))) else {
+    let Ok(response) = raw.result(exchange::Inquiry::Get(pe_get("ResourceList"))) else {
         panic!("ResourceList was not answered");
     };
     let body = header::Json::try_from(response.body.as_slice()).unwrap();
@@ -351,7 +351,7 @@ pub(crate) fn subscribed_link(
             out,
         )
     });
-    link.call(made);
+    link.inquiry(made);
     assert_eq!(link.resp.subscriptions().count(), 1);
     (link, target)
 }
