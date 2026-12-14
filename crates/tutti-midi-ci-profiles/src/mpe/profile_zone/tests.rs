@@ -25,11 +25,14 @@ fn pzone(manager: u8, channels: u8) -> Zone {
 #[test]
 fn a_zone_starts_with_the_default_features_and_takes_others() {
     let default = pzone(0, 4).features();
-    assert_eq!(default.pitch_bend, PitchBendSupport::Supported);
-    assert_eq!(default.channel_pressure, ControllerSupport::ControlChange);
-    assert_eq!(default.third_dimension, ControllerSupport::ControlChange);
+    assert_eq!(default.pitch_bend, PitchBendSupport::PitchBendSupported);
+    assert_eq!(default.channel_pressure, ControllerSupport::CcOnlySupported);
+    assert_eq!(
+        default.third_dimension_of_control,
+        ControllerSupport::CcOnlySupported
+    );
     let declared = Features {
-        channel_pressure: ControllerSupport::Bipolar,
+        channel_pressure: ControllerSupport::BipolarControllerSupported,
         ..default
     };
     assert_eq!(pzone(0, 4).with_features(declared).features(), declared);
@@ -97,8 +100,8 @@ mod serde_tests {
     #[test]
     fn a_persisted_profile_zone_is_read_back_through_its_check() {
         let bipolar = Features {
-            channel_pressure: ControllerSupport::Bipolar,
-            third_dimension: ControllerSupport::Unsupported,
+            channel_pressure: ControllerSupport::BipolarControllerSupported,
+            third_dimension_of_control: ControllerSupport::NoSupport,
             ..Features::default()
         };
         let set = ZoneSet::single(

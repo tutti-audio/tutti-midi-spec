@@ -10,19 +10,19 @@ fn the_features_read_as_table_8_lays_them_out() {
     assert_eq!(
         Features::from_data(&[0x01, 0x01, 0x02, 0x01]),
         Ok(Features {
-            channel_response_notification: true,
-            pitch_bend: PitchBendSupport::Supported,
-            channel_pressure: ControllerSupport::Bipolar,
-            third_dimension: ControllerSupport::ControlChange,
+            channel_response_type_notification: true,
+            pitch_bend: PitchBendSupport::PitchBendSupported,
+            channel_pressure: ControllerSupport::BipolarControllerSupported,
+            third_dimension_of_control: ControllerSupport::CcOnlySupported,
         })
     );
     assert_eq!(
         Features::from_data(&[0x00, 0x00, 0x00, 0x00]),
         Ok(Features {
-            channel_response_notification: false,
-            pitch_bend: PitchBendSupport::Unsupported,
-            channel_pressure: ControllerSupport::Unsupported,
-            third_dimension: ControllerSupport::Unsupported,
+            channel_response_type_notification: false,
+            pitch_bend: PitchBendSupport::NoSupport,
+            channel_pressure: ControllerSupport::NoSupport,
+            third_dimension_of_control: ControllerSupport::NoSupport,
         })
     );
     assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());

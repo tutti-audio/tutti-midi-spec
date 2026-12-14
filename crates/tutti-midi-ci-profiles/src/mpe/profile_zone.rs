@@ -11,7 +11,7 @@ use tutti_units::Semitones;
 
 use crate::common::Profile;
 use crate::common::level_one;
-use crate::mpe::{ChannelResponse, Features, Routing};
+use crate::mpe::{ChannelResponse, Features, MessagesUsed};
 
 /// A zone of MPE Channels: a Manager Channel and the Member Channels above it, with one pitch
 /// bend range, a [`ChannelResponse`] and the receiver's [`Features`] (M2-120 sections 3.5 to
@@ -111,11 +111,11 @@ impl Zone {
         self
     }
 
-    /// The zone's [`Routing`]: which Channels are Manager and Member, and what the Profile asks
+    /// The zone's [`MessagesUsed`]: which Channels are Manager and Member, and what the Profile asks
     /// for each message on each (M2-120 §4, Appendix E).
     #[must_use]
-    pub const fn routing(&self) -> Routing {
-        Routing::new(self.span, self.response)
+    pub const fn routing(&self) -> MessagesUsed {
+        MessagesUsed::new(self.span, self.response)
     }
 
     /// Converts a Pitch Bend value to semitones using the zone's bend range. It is the same for

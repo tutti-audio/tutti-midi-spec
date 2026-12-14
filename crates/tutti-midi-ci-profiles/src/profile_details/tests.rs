@@ -272,7 +272,7 @@ fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     let Ok(Reply::Mpe(features)) = reply.decode(mpe::Zone::PROFILE_ID, FEATURES) else {
         panic!("the features of the MPE Profile are typed")
     };
-    assert!(features.channel_response_notification);
+    assert!(features.channel_response_type_notification);
     // Another Profile on the same target is not the MPE Profile's reply.
     let other = id(0x31, 0x01, 0x01, 0x01);
     assert_eq!(reply.decode(other, FEATURES), untyped(other, FEATURES));

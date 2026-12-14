@@ -19,13 +19,13 @@ use crate::profile_details::DataError;
 pub enum ControllerSupport {
     /// The control is not used.
     #[wire(0x00)]
-    Unsupported,
+    NoSupport,
     /// The Control Change form only: Channel Pressure, or Control Change 74.
     #[wire(0x01)]
-    ControlChange,
+    CcOnlySupported,
     /// The bipolar Registered Controller form (M2-120 section 4.8).
     #[wire(0x02)]
-    Bipolar,
+    BipolarControllerSupported,
 }
 
 /// What a receiver supports of Pitch Bend (M2-120 Table 8).
@@ -34,10 +34,10 @@ pub enum ControllerSupport {
 pub enum PitchBendSupport {
     /// Pitch Bend is not used.
     #[wire(0x00)]
-    Unsupported,
+    NoSupport,
     /// Pitch Bend is used.
     #[wire(0x01)]
-    Supported,
+    PitchBendSupported,
 }
 
 /// The optional features of the MPE Profile that a receiver reports: whether it supports Pitch
@@ -58,13 +58,13 @@ pub enum PitchBendSupport {
 pub struct Features {
     /// Whether the receiver responds to the Channel Response Type
     /// Notification ([`ChannelResponse`](crate::mpe::ChannelResponse)).
-    pub channel_response_notification: bool,
+    pub channel_response_type_notification: bool,
     /// Whether the receiver supports Pitch Bend.
     pub pitch_bend: PitchBendSupport,
     /// What the receiver supports of Channel Pressure.
     pub channel_pressure: ControllerSupport,
     /// What the receiver supports of the Third Dimension of Control.
-    pub third_dimension: ControllerSupport,
+    pub third_dimension_of_control: ControllerSupport,
 }
 
 impl Default for Features {
@@ -80,10 +80,10 @@ impl Default for Features {
 impl Features {
     /// [`Default::default`], for a `const` context.
     pub(crate) const DEFAULT: Self = Self {
-        channel_response_notification: false,
-        pitch_bend: PitchBendSupport::Supported,
-        channel_pressure: ControllerSupport::ControlChange,
-        third_dimension: ControllerSupport::ControlChange,
+        channel_response_type_notification: false,
+        pitch_bend: PitchBendSupport::PitchBendSupported,
+        channel_pressure: ControllerSupport::CcOnlySupported,
+        third_dimension_of_control: ControllerSupport::CcOnlySupported,
     };
 
     /// The Inquiry Target of the Optional Features Details message (M2-120 Table 8).
@@ -111,10 +111,10 @@ impl Features {
         let flags = Bitmap::read::<1>(&[flags], Self::FLAG_BITS)?;
         let undefined = |index, value| DataError::Undefined { index, value };
         Ok(Self {
-            channel_response_notification: flags.flag(0),
+            channel_response_type_notification: flags.flag(0),
             pitch_bend: PitchBendSupport::new(pitch_bend).ok_or(undefined(1, pitch_bend))?,
             channel_pressure: ControllerSupport::new(pressure).ok_or(undefined(2, pressure))?,
-            third_dimension: ControllerSupport::new(third).ok_or(undefined(3, third))?,
+            third_dimension_of_control: ControllerSupport::new(third).ok_or(undefined(3, third))?,
         })
     }
 }
@@ -123,12 +123,12 @@ impl Features {
     /// Returns the Inquiry Target Data. The reserved bits of the bitmap are zero.
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
-        let [flags] = Bitmap::from([self.channel_response_notification]).to_bytes();
+        let [flags] = Bitmap::from([self.channel_response_type_notification]).to_bytes();
         [
             flags,
             self.pitch_bend.get(),
             self.channel_pressure.get(),
-            self.third_dimension.get(),
+            self.third_dimension_of_control.get(),
         ]
     }
 }

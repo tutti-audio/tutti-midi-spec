@@ -23,7 +23,7 @@
 //!
 //! For MPE, [`mpe::OverlappingChannels`] is a [`tutti_midi_ci::profile_configuration::rule::Rule`] that refuses
 //! to enable zones that share a Channel (M2-120 §3.4), and [`mpe::enabled_zones`] reads the zones
-//! a peer has enabled. [`mpe::Routing`] says what the Profile requires of each kind of message on each
+//! a peer has enabled. [`mpe::MessagesUsed`] says what the Profile requires of each kind of message on each
 //! Channel (M2-120 §4, Table 15), [`mpe::ControlTracker`] keeps the expression values a new note
 //! starts from, and [`mpe::Zone`] holds the Pitch Bend equations of Appendix C.
 //!
