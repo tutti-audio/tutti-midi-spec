@@ -17,8 +17,8 @@
 //! profile_id := b{5}                                              -- Table 19; checked after
 //! profile_inquiry := (empty)                                      -- Table 17
 //! profile_reply := count profile_id{count} count profile_id{count} -- Table 18; counts are u14
-//! set_on, enabled, disabled := profile_id [ u14 ]                 -- Tables 24, 26, 27; Version 2 adds the u14
-//! set_off := profile_id [ u14 ]                                   -- Table 25; the u14 is reserved
+//! set_profile_on, enabled, disabled := profile_id [ u14 ]                 -- Tables 24, 26, 27; Version 2 adds the u14
+//! set_profile_off := profile_id [ u14 ]                                   -- Table 25; the u14 is reserved
 //! added, removed := profile_id                                    -- Tables 20 and 21
 //! details_inquiry := profile_id u7                                -- Table 22
 //! details_reply := profile_id u7 u14 data{len}                    -- Table 23

@@ -29,8 +29,8 @@
 //!   Added (§7.4, disabled), Removed (§7.5), Enabled (§7.10) and Disabled (§7.11), each a
 //!   [`Event::Changed`] when it changed something. An Enabled or Disabled Report for a
 //!   Profile the table lacks adds it: the peer supports it, since it says so.
-//! - Set On and Set Off ([`set_on`](Initiator::set_on),
-//!   [`set_off`](Initiator::set_off)): the Enabled Report acknowledges a Set
+//! - Set On and Set Off ([`set_profile_on`](Initiator::set_profile_on),
+//!   [`set_profile_off`](Initiator::set_profile_off)): the Enabled Report acknowledges a Set
 //!   Profile On (§7.10), so the request resolves on the Enabled or Disabled Report of
 //!   that Profile at that address, whichever state it reports (M2-102 §2.6 and §2.7: a peer that
 //!   cannot comply reports the state it kept), on a NAK of that message for that Profile
@@ -38,7 +38,7 @@
 //!   or any other; the NAK's five detail bytes are the Profile Id, §5.11.3), or on
 //!   the reply timeout. A Report of another Profile (M2-102 §2.8: a Profile Disabled
 //!   Report for the Profile it replaced) is a change and resolves nothing.
-//! - Details ([`details`](Initiator::details)): the Reply that echoes the Profile
+//! - Details ([`profile_details_inquiry`](Initiator::profile_details_inquiry)): the Reply that echoes the Profile
 //!   and Inquiry Target at that address resolves it; so does a NAK or the timeout.
 //! - Profile Specific Data from the peer, to this device or to the Broadcast MUID, is
 //!   handed out as it is ([`Event::SpecificData`]).
@@ -557,7 +557,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`RequestError::AlreadyPending`] as for [`set_on`](Self::set_on).
+    /// [`RequestError::AlreadyPending`] as for [`set_profile_on`](Self::set_profile_on).
     pub fn set_profile_off(
         &mut self,
         address: DeviceId,
@@ -622,7 +622,7 @@ impl Initiator {
 
     /// Asks for the Registered Target Data `Number of MIDI Channels` (M2-102 §2.5.1)
     /// of every Profile the peer lists on a Channel without a declared maximum, so
-    /// that [`set_on`](Self::set_on) can refuse a request over it. An inquiry already
+    /// that [`set_profile_on`](Self::set_profile_on) can refuse a request over it. An inquiry already
     /// waiting for the same answer is not asked again. Nothing is sent, and `out` is left
     /// unchanged, when every Profile on a Channel already has a declared maximum.
     pub fn inquire_number_of_channels(
