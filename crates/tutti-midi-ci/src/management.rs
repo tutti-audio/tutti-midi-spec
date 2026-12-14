@@ -131,8 +131,9 @@ impl Nak {
 }
 
 /// A message of this category: one variant for each row of its table.
+///
+/// See M2-101 §5 (Discovery, Endpoint Information, Invalidate MUID, ACK and NAK).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Message {
     /// Discovery, the opening handshake advertising identity and capabilities
     /// (M2-101 §5.5). Always to the Broadcast MUID.

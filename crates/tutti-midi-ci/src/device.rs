@@ -111,6 +111,8 @@ use tutti_units::Losses;
 
 /// Something that happened to a [`Device`], such as a peer being
 /// found or lost.
+///
+/// See M2-101 §5.5.5 (Timeout for Discovery), §5.9 (Invalidate MUID) and §9.5 (Inquiry: MIDI Message Report).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
@@ -158,6 +160,8 @@ pub enum Event {
 }
 
 /// What Discovery told about a peer, and what was learned since.
+///
+/// See M2-101 §5.6 (Reply to Discovery) and §5.8 (Reply to Endpoint Information).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Peer {
     data: ReplyData,
@@ -244,6 +248,8 @@ struct Round {
 /// assert_eq!(events, [Action::Event(Event::Discovered(second.muid()))]);
 /// assert!(first.peer(second.muid()).is_some());
 /// ```
+///
+/// See M2-101 §4.1 (Discovery) and §5.5 to §5.9.
 pub struct Device<R> {
     muid: Muid,
     own: DiscoveryData,
@@ -268,6 +274,8 @@ impl<R> std::fmt::Debug for Device<R> {
 
 /// The options of a [`Device`]. Create one with [`Device::builder`], set the options you
 /// want, then call [`start`](Self::start) to create the device.
+///
+/// See M2-101 §5.5 (Discovery), whose fields it holds.
 #[derive(Clone)]
 pub struct Builder {
     identity: IdentityReply,

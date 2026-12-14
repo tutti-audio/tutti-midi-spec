@@ -45,6 +45,8 @@ impl DeviceId {
 }
 
 /// A raw value that is not a Device ID.
+///
+/// See M2-101 §3.2 (Device ID).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("{0} ({0:#04x}) is not a MIDI-CI Device ID (reserved)")]
 pub struct DeviceIdError(pub u8);

@@ -41,6 +41,8 @@ pub struct SetProfileOn {
 }
 
 /// Why bytes are not a [`SetProfileOn`].
+///
+/// See M2-101 §7.8 (Set Profile On) and M2-116 §6.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

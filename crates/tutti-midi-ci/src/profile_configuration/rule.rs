@@ -45,6 +45,8 @@ use crate::profile_configuration;
 /// let id = id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
 /// assert!(OnePerAddress.admit(&Table::default(), DeviceId::FunctionBlock, id, NumberOfChannels::new(1).unwrap()));
 /// ```
+///
+/// See M2-101 §7.8 (Set Profile On).
 pub trait Rule: fmt::Debug + Send + Sync {
     /// Returns `true` if `profile` may be enabled at `address` for `channels` NumberOfChannels.
     ///
@@ -60,6 +62,8 @@ pub trait Rule: fmt::Debug + Send + Sync {
 }
 
 /// A [`Rule`] that allows every Profile. A device uses it until it is given another rule.
+///
+/// See M2-101 §7.8 (Set Profile On).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct AdmitAll;
 

@@ -35,6 +35,8 @@ bitflags! {
     ///
     /// Bits D3 to D7 are reserved, and so is the byte after the bitmap, which
     /// is always 0.
+    ///
+    /// See M2-101 §9.5, Table 43 (Bitmap of requested System Messages).
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct SystemMessages: u8 {
         /// MTC Quarter Frame.
@@ -51,6 +53,8 @@ bitflags! {
     /// bitmap).
     ///
     /// Bits D6 and D7 are reserved.
+    ///
+    /// See M2-101 §9.5, Table 43 (Bitmap of requested Channel Controller Messages).
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct ChannelControllerMessages: u8 {
         /// Pitch Bend.

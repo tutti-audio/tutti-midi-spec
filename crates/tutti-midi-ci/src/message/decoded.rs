@@ -8,6 +8,8 @@ use crate::profile_configuration::id;
 use tutti_midi1::U7;
 
 /// What [`Message::decode`] made of a payload.
+///
+/// See M2-101 §5.3 (Message Format) and §5.11 (NAK).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use]
 pub enum Decoded {
@@ -49,6 +51,8 @@ pub struct NotUnderstood {
 }
 
 /// Why a MIDI-CI message was not read ([`NotUnderstood::reason`]).
+///
+/// See M2-101 §5.3, §5.4 (Message Format Version) and Table 16 (NAK Status Codes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {

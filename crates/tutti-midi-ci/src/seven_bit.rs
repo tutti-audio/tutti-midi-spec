@@ -7,6 +7,8 @@ use tutti_midi1::{U7, U14};
 use tutti_ump::sysex7::first_non_seven_bit;
 
 /// Why bytes are not Profile data.
+///
+/// See M2-101 §7.7.3 and §7.12 (Profile Specific Data).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataError {
@@ -27,6 +29,8 @@ mod sealed {
 /// The wire field that counts the bytes of a [`SevenBitData`]: [`U14`] or [`U28`].
 ///
 /// This trait is sealed: only those two types implement it.
+///
+/// See M2-101 §7.6 and §7.12 (Inquiry Target Data Length, Length of Following Profile Specific Data).
 pub trait LengthField: sealed::Sealed + Copy {
     /// The most bytes the field holds.
     const MAX_LEN: usize;

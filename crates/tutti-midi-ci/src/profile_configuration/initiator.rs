@@ -81,6 +81,8 @@ use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
 
 /// A request in flight: what [`Event::Resolved`] names.
+///
+/// See M2-101 §7.8, §7.9 and §7.6 (Set Profile On, Set Profile Off, Profile Details Inquiry).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Request {
     /// A Set Profile On.
@@ -140,6 +142,8 @@ impl Request {
 
 /// How a [`Request`] ended with an answer; one that got none ended with an
 /// [`InquiryError`] ([`nak::Status::ProfileNotSupported`] says the peer lacks the Profile).
+///
+/// See M2-101 §7.10, §7.11 and §7.7 (Profile Enabled and Disabled Report, Reply to Profile Details Inquiry).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reply {
@@ -158,6 +162,8 @@ pub enum Reply {
 }
 
 /// What a Report changed ([`Event::Changed`]).
+///
+/// See M2-101 §7.4, §7.5, §7.10, §7.11 and M2-102 §2.5.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Change {
@@ -176,6 +182,8 @@ pub enum Change {
 
 /// Something that happened to an [`Initiator`]: an inquiry ended, a peer's Report changed
 /// its table, a request was answered, or Profile Specific Data arrived.
+///
+/// See M2-101 §7.3 to §7.12.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
@@ -212,6 +220,8 @@ pub enum Event {
 }
 
 /// A request that cannot be made.
+///
+/// See M2-101 §7.8 and M2-102 §2.5.1 (Maximum Number of Channels).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum RequestError {
@@ -232,6 +242,8 @@ pub enum RequestError {
 
 /// What the table holds about one Profile of a peer at one address: whether it is enabled,
 /// with how many Channels, and the most Channels it can use.
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry) and §7.10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     state: profile_configuration::State,
@@ -283,6 +295,8 @@ impl Entry {
 
 /// The Profiles a peer supports, by address (a Channel, the Group or the Function Block) and
 /// Profile Id.
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Table {
     addresses: BTreeMap<DeviceId, BTreeMap<id::Id, Entry>>,
@@ -415,8 +429,10 @@ struct InFlight {
 /// assert_eq!(out.len(), 1);
 /// assert!(out[0].message().is_some());
 /// // Nothing is known until the peer's final Reply arrives.
-/// assert!(!initiator.is_known());
+/// assert!(!initiator.has_reply_to_profile_inquiry());
 /// ```
+///
+/// See M2-101 §7.2 to §7.12.
 #[derive(Clone, Debug)]
 pub struct Initiator {
     link: Link,

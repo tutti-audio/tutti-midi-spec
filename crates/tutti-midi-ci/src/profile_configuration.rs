@@ -207,8 +207,9 @@ impl DetailsReply {
 }
 
 /// A message of this category: one variant for each row of its table.
+///
+/// See M2-101 §7 (Profile Configuration).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Message {
     /// A Profile Inquiry.
     Inquiry(Inquiry),

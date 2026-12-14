@@ -88,6 +88,8 @@ pub struct ListError {
 
 /// A list of Profile Ids of at most `MAX_LEN` Ids, the largest count a Reply to
 /// Profile Inquiry carries.
+///
+/// See M2-101 §7.3, Table 18 (the lists of Profile IDs).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct List(Vec<id::Id>);
 

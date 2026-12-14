@@ -11,7 +11,6 @@ use crate::timeout;
 /// [`Other`](Self::Other), which holds it as it came, so every status read
 /// writes back as it was.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Status {
     /// `0x00`: success, do not retry.
     #[default]

@@ -25,7 +25,6 @@ pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time}
 /// codec does not model decodes to an [`NotUnderstood`] with
 /// [`Reason::MessageNotSupported`], and one may be added.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Message {
     /// Management Messages, `0x70` to `0x7F`: Discovery, Invalidate MUID, Endpoint, ACK
     /// and NAK.

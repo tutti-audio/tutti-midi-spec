@@ -74,6 +74,8 @@ impl ReportRequest {
 
 /// Something that happened to a [`Initiator`]: the capabilities inquiry ended, or a
 /// MIDI Message Report began or ended.
+///
+/// See M2-101 §9.3 (Reply to Process Inquiry Capabilities).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Event {
@@ -88,6 +90,8 @@ pub enum Event {
 }
 
 /// How a MIDI Message Report moves on.
+///
+/// See M2-101 §9.6 and §9.8 (Reply to MIDI Message Report, End of MIDI Message Report).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReportEvent {
@@ -103,6 +107,8 @@ pub enum ReportEvent {
 }
 
 /// A report that cannot be asked for.
+///
+/// See M2-101 §9.2 and §9.5 (the inquiries refused).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -160,12 +166,14 @@ struct Report {
 /// };
 /// out.clear();
 /// initiator
-///     .report(ReportRequest::new(MessageDataControl::Full, scope), now, &mut out)
+///     .midi_message_report(ReportRequest::new(MessageDataControl::Full, scope), now, &mut out)
 ///     .unwrap();
 /// assert_eq!(out.len(), 1);
 /// // Only one report may be pending at a time.
-/// assert!(initiator.is_reporting());
+/// assert!(initiator.is_pending());
 /// ```
+///
+/// See M2-101 §9.2 to §9.8.
 #[derive(Clone, Debug)]
 pub struct Initiator {
     link: Link,

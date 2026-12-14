@@ -4,6 +4,8 @@ use crate::header::{Destination, DeviceId, Header, Muid};
 use crate::message;
 
 /// The MUIDs of this device and of the peer it talks to.
+///
+/// See M2-101 §3.3 (the MUIDs of the two devices of a Transaction).
 #[derive(Clone, Copy, Debug)]
 pub struct Link {
     /// This device's MUID.

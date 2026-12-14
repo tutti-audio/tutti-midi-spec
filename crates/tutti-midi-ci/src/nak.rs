@@ -12,7 +12,6 @@ use crate::timeout;
 /// reserved codes `0x60` to `0x7F`) is [`Other`](Self::Other), which holds it
 /// as it came, so every status read writes back as it was.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Status {
     /// `0x00`: generic failure, do not retry.
     #[default]

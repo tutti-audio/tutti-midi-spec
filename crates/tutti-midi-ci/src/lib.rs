@@ -96,7 +96,7 @@
 //!     let mut events: Vec<Action<profile_configuration::initiator::Event>> = Vec::new();
 //!     initiator.on_message(&across(action.message().unwrap()), now, &mut events);
 //! }
-//! assert!(initiator.is_known());
+//! assert!(initiator.has_reply_to_profile_inquiry());
 //! assert!(initiator.table().is_empty());
 //! ```
 #![forbid(unsafe_code)]

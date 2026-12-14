@@ -130,8 +130,9 @@ impl MidiMessageReportReply {
 }
 
 /// A message of this category: one variant for each row of its table.
+///
+/// See M2-101 §9 (Process Inquiry).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Message {
     /// An Inquiry: Process Inquiry Capabilities message.
     CapabilitiesInquiry(CapabilitiesInquiry),

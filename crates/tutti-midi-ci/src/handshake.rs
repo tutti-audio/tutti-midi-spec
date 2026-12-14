@@ -12,6 +12,8 @@ use tutti_ump::Instant;
 /// `K` is the type of the answer. `A` is data collected while waiting, such as the
 /// replies received so far. Asking again keeps the earlier answer until the new one
 /// arrives; a refusal or a timeout of the new inquiry discards it.
+///
+/// See M2-101 §7.2, §9.2 and M2-103 §8.5, the first inquiries of each Transaction.
 #[derive(Clone, Copy, Debug)]
 pub enum Handshake<K, A = ()> {
     /// Not asked, or the wait ended with a refusal or a timeout.

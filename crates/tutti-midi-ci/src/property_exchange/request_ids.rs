@@ -20,6 +20,8 @@ impl Slot for RequestId {
 }
 
 /// Tracks which of the 128 Property Exchange Request IDs are in use with one peer.
+///
+/// See M2-103 §5.3 (Request ID).
 #[derive(Clone, Debug, Default)]
 pub struct RequestIds {
     used: Set<RequestId>,

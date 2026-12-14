@@ -71,6 +71,8 @@ pub(crate) enum PeerSwitching {
 /// // The entry differs from the same Profile left disabled.
 /// assert_ne!(entry, SupportedProfile::new(NumberOfChannels::new(4).unwrap()));
 /// ```
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SupportedProfile {
     enabled: Option<profile_configuration::NumberOfChannels>,
@@ -160,6 +162,8 @@ const fn counted(
 }
 
 /// Why an entry cannot be part of a [`SupportedProfiles`].
+///
+/// See M2-101 §7.3 and M2-102 §2.5.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SupportedProfilesError {
@@ -225,6 +229,8 @@ pub enum SupportedProfilesError {
 /// .unwrap();
 /// assert!(!offer.is_empty());
 /// ```
+///
+/// See M2-101 §7.3 (Reply to Profile Inquiry).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SupportedProfiles {
     entries: BTreeMap<(DeviceId, id::Id), SupportedProfile>,

@@ -14,7 +14,6 @@ use tutti_ump::stream::ProductInstanceId;
 
 /// What an Inquiry: Endpoint asks for (§5.7.1, Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-#[non_exhaustive]
 pub enum Status {
     /// `0x00`: the Product Instance ID of the UMP Endpoint the Responder
     /// belongs to.
@@ -25,7 +24,6 @@ pub enum Status {
 /// The Status and Information Data of a Reply to Endpoint (§5.8): the data is
 /// the kind the status names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Information {
     /// Status `0x00` with the Endpoint Product Instance Id (§5.8.3.1): ASCII
     /// text of at most 42 bytes, the length of the UMP Stream's.

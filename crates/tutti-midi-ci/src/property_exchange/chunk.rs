@@ -53,6 +53,8 @@ impl From<ChunkNumber> for U14 {
 }
 
 /// A wire value of zero is no chunk number: chunks count from 1.
+///
+/// See M2-101 §8.3 (Number of This Chunk).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a chunk number is at least 1")]
 pub struct ChunkNumberError;
@@ -119,6 +121,8 @@ impl From<NumberOfThisChunk> for U14 {
 }
 
 /// A chunk that cannot be, or a message that cannot be split.
+///
+/// See M2-101 §8.3 and §8.3.1 (Header Data in First Chunk Only).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ChunkError {
