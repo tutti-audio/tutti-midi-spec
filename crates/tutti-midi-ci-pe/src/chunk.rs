@@ -5,6 +5,8 @@
 //! [`Reassembler::push`], and the current time to [`Reassembler::expire`]. What the spec says
 //! to send in reply comes back as a [`Signal`].
 
+use crate::deadline::earlier;
+use crate::deadline::has_passed;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::ChunkNumber;
@@ -13,8 +15,6 @@ use tutti_midi_ci::property_exchange::NumberOfThisChunk;
 use tutti_midi_ci::property_exchange::RequestId;
 use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_ci::timeout;
-use tutti_midi_ci::timeout::earlier;
-use tutti_midi_ci::timeout::has_passed;
 use tutti_ump::Instant;
 use tutti_units::Unit;
 

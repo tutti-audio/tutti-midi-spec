@@ -1,5 +1,5 @@
-//! The Timeout Wait ACK (M2-101 §5.10, Table 14): how long it asks to wait, and helpers
-//! that compare and extend deadlines.
+//! The Timeout Wait ACK (M2-101 §5.10, Table 14): how long it asks to wait and how it
+//! extends a deadline.
 
 use std::time::Duration;
 use tutti_ump::Instant;
@@ -34,12 +34,12 @@ impl Wait {
 
 /// Returns whether `deadline` has been reached at `now`: at the deadline itself and
 /// after. A deadline of `None` (never) is never reached.
-pub fn has_passed(deadline: Option<Instant>, now: Instant) -> bool {
+pub(crate) fn has_passed(deadline: Option<Instant>, now: Instant) -> bool {
     deadline.is_some_and(|at| now >= at)
 }
 
 /// Returns the earlier of two deadlines, treating `None` as never.
-pub fn earlier(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
+pub(crate) fn earlier(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),

@@ -128,13 +128,13 @@ use crate::chunk::{
     self, FlowControl, Key, Reassembler, ReassemblyError, ReassemblyLimits, SplitError,
     split_message,
 };
+use crate::deadline::earlier;
+use crate::deadline::has_passed;
 use crate::encoding::{BodyError, BodyLimit, Mutual, decode_body, encode_body};
 use crate::header::{self, Change, MediaType, ResourceId, ResourceName, SubscribeId};
 use crate::status::{self, Signal, TIMEOUT};
 use tutti_midi_ci::handshake::Handshake;
 use tutti_midi_ci::link::Link;
-use tutti_midi_ci::timeout::earlier;
-use tutti_midi_ci::timeout::has_passed;
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
