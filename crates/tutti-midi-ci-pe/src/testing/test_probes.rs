@@ -46,12 +46,15 @@ pub(crate) fn subscribed_script() -> (Script, SubscribeId) {
 }
 
 pub(crate) fn update(change: header::Change, id: &SubscribeId) -> header::Subscription {
-    header::Subscription::Update {
-        change,
+    let update = header::Update {
         subscribe_id: id.clone(),
         mutual_encoding: None,
         media_type: None,
         extra: Default::default(),
+    };
+    match change {
+        header::Change::Full(()) => header::Subscription::Full(update),
+        header::Change::Partial(()) => header::Subscription::Partial(update),
     }
 }
 

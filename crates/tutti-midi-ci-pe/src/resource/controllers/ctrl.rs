@@ -227,25 +227,6 @@ pub enum ControllerIndexError {
     NotAByte(i64),
 }
 
-/// How a controller is meant to be shown and driven (`typeHint`, `ctrlMapId`;
-/// M2-117 §2.1.1.2).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum CtrlControl {
-    /// Any control; the hint and the value map are each optional.
-    Free {
-        /// The `typeHint`, other than `valueSelect`.
-        hint: Option<TypeHint>,
-        /// The `ctrlMapId`: the `resId` of the CtrlMapList that names its values.
-        map: Option<ResourceId>,
-    },
-    /// `valueSelect`: the control sends only the values of a CtrlMapList, whose
-    /// `resId` is the `ctrlMapId` the entry shall have.
-    ValueSelect {
-        /// The `ctrlMapId`.
-        map: ResourceId,
-    },
-}
-
 /// What a controller recognizes: every value, a number of steps, or a range of
 /// values. `stepCount` and `minMax` shall not both be present (M2-117 §2.1.1.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -296,8 +277,11 @@ pub struct Ctrl {
     pub significant_bits: Option<SignificantBits>,
     /// Where it sits in a tree of parameters.
     pub param_path: Option<ParamPath>,
-    /// The control it suits.
-    pub control: CtrlControl,
+    /// The `typeHint`: the control that suits the controller (M2-117 §2.1.1.2).
+    pub type_hint: Option<TypeHint>,
+    /// The `ctrlMapId`: the `resId` of the CtrlMapList that names the controller's values. A
+    /// [`TypeHint::ValueSelect`] entry shall have it (M2-117 §2.1.1.2).
+    pub ctrl_map_id: Option<ResourceId>,
     /// The values it recognizes.
     pub range: CtrlRange,
     /// The manufacturer-specific properties.
@@ -319,10 +303,8 @@ impl Ctrl {
             recognize: CtrlValueKind::Absolute,
             significant_bits: None,
             param_path: None,
-            control: CtrlControl::Free {
-                hint: None,
-                map: None,
-            },
+            type_hint: None,
+            ctrl_map_id: None,
             range: CtrlRange::Full,
             extensions: Extensions::default(),
         }
@@ -355,19 +337,11 @@ impl Ctrl {
         if let Some(path) = &self.param_path {
             o.insert("paramPath", path.as_str().into());
         }
-        match &self.control {
-            CtrlControl::Free { hint, map } => {
-                if let Some(hint) = hint {
-                    o.insert("typeHint", hint.as_str().into());
-                }
-                if let Some(map) = map {
-                    o.insert("ctrlMapId", map.as_str().into());
-                }
-            }
-            CtrlControl::ValueSelect { map } => {
-                o.insert("typeHint", "valueSelect".into());
-                o.insert("ctrlMapId", map.as_str().into());
-            }
+        if let Some(hint) = self.type_hint {
+            o.insert("typeHint", hint.as_str().into());
+        }
+        if let Some(map) = &self.ctrl_map_id {
+            o.insert("ctrlMapId", map.as_str().into());
         }
         match self.range {
             CtrlRange::Full => {}
@@ -414,23 +388,17 @@ impl Ctrl {
             .optional("paramPath", ExpectedJson::String, text)?
             .map(|t| ParamPath::try_from(t).map_err(|e| f.invalid("paramPath", e)))
             .transpose()?;
-        let hint_text = f.optional("typeHint", ExpectedJson::String, |j| {
-            text(j).map(str::to_owned)
-        })?;
-        let map = f
+        let type_hint = f
+            .optional("typeHint", ExpectedJson::String, text)?
+            .map(|t| TypeHint::try_from(t).map_err(|e| f.invalid("typeHint", e)))
+            .transpose()?;
+        let ctrl_map_id = f
             .optional("ctrlMapId", ExpectedJson::String, text)?
             .map(|t| ResourceId::try_from(t).map_err(|e| f.invalid("ctrlMapId", e)))
             .transpose()?;
-        let control = match hint_text.as_deref() {
-            Some("valueSelect") => CtrlControl::ValueSelect {
-                map: map.ok_or_else(|| f.fail("ctrlMapId", fields::ValueError::Missing))?,
-            },
-            Some(other) => CtrlControl::Free {
-                hint: Some(TypeHint::try_from(other).map_err(|e| f.invalid("typeHint", e))?),
-                map,
-            },
-            None => CtrlControl::Free { hint: None, map },
-        };
+        if type_hint == Some(TypeHint::ValueSelect) && ctrl_map_id.is_none() {
+            return Err(f.fail("ctrlMapId", fields::ValueError::Missing));
+        }
         let steps = f
             .optional("stepCount", ExpectedJson::Integer, unsigned32)?
             .map(|n| StepCount::try_from(n).map_err(|e| f.invalid("stepCount", e)))
@@ -460,7 +428,8 @@ impl Ctrl {
             recognize,
             significant_bits,
             param_path,
-            control,
+            type_hint,
+            ctrl_map_id,
             range,
             extensions: Extensions::default(),
         })

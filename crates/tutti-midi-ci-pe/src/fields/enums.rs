@@ -91,9 +91,8 @@ pub enum CtrlValueKind {
     None,
 }
 
-/// The control that suits a controller, except `valueSelect`, which names a
-/// map and so is a [`CtrlControl`](crate::CtrlControl) of its own (M2-117
-/// §2.1.1.2).
+/// The control that suits a controller (M2-117 Table 5 `typeHint`, §2.1.1.2): the five values
+/// of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, TextEnum)]
 pub enum TypeHint {
     /// `continuous`: a contiguous set of values.
@@ -108,4 +107,8 @@ pub enum TypeHint {
     /// `relative`: relative values.
     #[text("relative")]
     Relative,
+    /// `valueSelect`: the control sends only the values of a CtrlMapList, so the entry shall set
+    /// `ctrlMapId` (M2-117 §2.1.1.2).
+    #[text("valueSelect")]
+    ValueSelect,
 }

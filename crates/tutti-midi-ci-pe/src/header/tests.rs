@@ -409,22 +409,22 @@ fn subscription_messages_read() {
             .as_str(),
         "sub12"
     );
-    for (text, want) in [("partial", Change::Partial(())), ("full", Change::Full(()))] {
+    for text in ["partial", "full"] {
         let got = parse(&format!(
             r#"{{"command":"{text}","subscribeId":"sub12","mutualEncoding":"Mcoded7"}}"#
         ));
-        let Ok(Data::Subscription(Subscription::Update {
-            change,
-            subscribe_id,
-            mutual_encoding,
-            ..
-        })) = got
+        let (Ok(Data::Subscription(Subscription::Partial(update)))
+        | Ok(Data::Subscription(Subscription::Full(update)))) = &got
         else {
             panic!("not an update: {got:?}")
         };
-        assert_eq!(change, want);
-        assert_eq!(subscribe_id.as_str(), "sub12");
-        assert_eq!(mutual_encoding, Some(Mutual::Mcoded7));
+        // Table 39: "partial" and "full" are two commands.
+        assert_eq!(
+            matches!(got, Ok(Data::Subscription(Subscription::Full(_)))),
+            text == "full"
+        );
+        assert_eq!(update.subscribe_id.as_str(), "sub12");
+        assert_eq!(update.mutual_encoding, Some(Mutual::Mcoded7));
     }
     let got = parse(r#"{"command":"notify","subscribeId":"sub12"}"#);
     let Ok(Data::Subscription(Subscription::Notify { subscribe_id, .. })) = got else {
@@ -521,13 +521,18 @@ fn everything() -> Vec<Data> {
         Data::Reply(Reply::new(status::Code::Ok)),
         Data::Reply(answer),
         Data::Subscription(Subscription::Start(full)),
-        Data::Subscription(Subscription::Update {
-            change: Change::Full(()),
+        Data::Subscription(Subscription::Full(Update {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             mutual_encoding: Some(Mutual::Ascii),
             media_type: MediaType::new("x/y"),
             extra: Extra::default(),
-        }),
+        })),
+        Data::Subscription(Subscription::Partial(Update {
+            subscribe_id: SubscribeId::new("sub1").unwrap(),
+            mutual_encoding: None,
+            media_type: None,
+            extra: Extra::default(),
+        })),
         Data::Subscription(Subscription::End {
             subscribe_id: SubscribeId::new("sub1").unwrap(),
             ended_by: Some(Role::Responder),
@@ -834,4 +839,49 @@ fn header_data_is_property_data_under_the_extra_header_rules() {
         assert!(Json::try_from(bytes.as_slice()).is_ok());
         assert!(Data::try_from(bytes.as_slice()).is_ok());
     }
+}
+
+// M2-103 Table 39 `command`: five values, "start", "partial", "full", "notify", "end"; a Subscription
+// header writes the command its variant names.
+/// Spec: m2-103/11.1#2
+#[test]
+fn a_subscription_header_writes_one_of_the_five_commands_of_table_39() {
+    let id = || SubscribeId::new("sub1").unwrap();
+    let update = || Update {
+        subscribe_id: id(),
+        mutual_encoding: None,
+        media_type: None,
+        extra: Extra::default(),
+    };
+    let max = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    let command = |subscription: Subscription| {
+        let bytes = Data::Subscription(subscription).encode(max).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        text.split("\"command\":\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let start = Request::new(ResourceName::new("ChannelList").unwrap());
+    assert_eq!(command(Subscription::Start(start)), "start");
+    assert_eq!(command(Subscription::Partial(update())), "partial");
+    assert_eq!(command(Subscription::Full(update())), "full");
+    assert_eq!(
+        command(Subscription::Notify {
+            subscribe_id: id(),
+            extra: Extra::default()
+        }),
+        "notify"
+    );
+    assert_eq!(
+        command(Subscription::End {
+            subscribe_id: id(),
+            ended_by: None,
+            extra: Extra::default()
+        }),
+        "end"
+    );
 }

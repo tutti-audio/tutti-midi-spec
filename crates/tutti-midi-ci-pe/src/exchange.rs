@@ -1071,26 +1071,29 @@ impl Initiator {
             this.subscriptions.iter().position(|(held, _)| held == id)
         };
         let refusal = match &received.header {
-            header::Data::Subscription(header::Subscription::Update {
-                change,
-                subscribe_id,
-                mutual_encoding,
-                media_type,
-                ..
-            }) => match known(self, subscribe_id) {
+            header::Data::Subscription(
+                header::Subscription::Partial(update) | header::Subscription::Full(update),
+            ) => match known(self, &update.subscribe_id) {
                 Some(at) => {
-                    let change =
-                        self.decode(*mutual_encoding, &received.body)
-                            .map(|body| match change {
-                                Change::Full(()) => Change::Full(body),
-                                Change::Partial(()) => Change::Partial(body),
-                            });
+                    let full = matches!(
+                        &received.header,
+                        header::Data::Subscription(header::Subscription::Full(_))
+                    );
+                    let change = self
+                        .decode(update.mutual_encoding, &received.body)
+                        .map(|body| {
+                            if full {
+                                Change::Full(body)
+                            } else {
+                                Change::Partial(body)
+                            }
+                        });
                     let resource = self.subscriptions[at].1.resource.clone();
                     out.extend([Action::Event(Event::Notification(Notification::Changed {
-                        subscribe_id: subscribe_id.clone(),
+                        subscribe_id: update.subscribe_id.clone(),
                         resource,
                         change,
-                        media_type: media_type.clone(),
+                        media_type: update.media_type.clone(),
                     }))]);
                     None
                 }

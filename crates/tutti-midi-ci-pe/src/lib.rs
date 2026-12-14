@@ -129,9 +129,7 @@ pub use request::{
     ActionError, RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody,
 };
 pub use resource::channels::{ChannelPlacement, ClusterRuleError};
-pub use resource::controllers::{
-    CcIndex, ControllerIndexError, ControllerListError, CtrlControl, CtrlRange,
-};
+pub use resource::controllers::{CcIndex, ControllerIndexError, ControllerListError, CtrlRange};
 
 pub use resource::links::{
     ColumnSource, ConfirmIcon, ConfirmIconError, ConfirmType, ConfirmTypeError, Confirmation,

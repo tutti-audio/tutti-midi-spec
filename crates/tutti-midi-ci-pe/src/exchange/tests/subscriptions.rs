@@ -42,12 +42,15 @@ pub(super) fn notify(sub: &str) -> header::Subscription {
 }
 
 pub(super) fn update(change: Change, sub: &str, encoding: Option<Mutual>) -> header::Subscription {
-    header::Subscription::Update {
-        change,
+    let update = header::Update {
         subscribe_id: SubscribeId::new(sub).unwrap(),
         mutual_encoding: encoding,
         media_type: None,
         extra: Extra::default(),
+    };
+    match change {
+        Change::Full(()) => header::Subscription::Full(update),
+        Change::Partial(()) => header::Subscription::Partial(update),
     }
 }
 

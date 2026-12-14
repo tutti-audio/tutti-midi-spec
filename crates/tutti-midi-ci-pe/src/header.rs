@@ -245,26 +245,34 @@ impl Reply {
     }
 }
 
+/// The properties of a Subscription update, which `partial` and `full` share (M2-103 §11.1,
+/// Table 39).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Update {
+    /// The Subscription the update belongs to.
+    pub subscribe_id: SubscribeId,
+    /// The encoding of the Property Data.
+    pub mutual_encoding: Option<Mutual>,
+    /// The media type of Property Data that is not JSON (§7.5).
+    pub media_type: Option<MediaType>,
+    /// The properties this type does not name.
+    pub extra: Extra,
+}
+
 /// A Subscription message header (§11.1, Table 39): the `command` property comes
-/// first, and it decides which others the message has.
+/// first, and it decides which others the message has. The five variants are the table's five
+/// commands.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Subscription {
     /// `start`, from the Initiator: the header is that of a Get, which the
     /// [`Request`] holds, and the Responder assigns the Subscription Id.
     Start(Request),
-    /// `partial` or `full`, from the Responder.
-    Update {
-        /// Which update.
-        change: Change,
-        /// The Subscription the update belongs to.
-        subscribe_id: SubscribeId,
-        /// The encoding of the Property Data.
-        mutual_encoding: Option<Mutual>,
-        /// The media type of Property Data that is not JSON (§7.5).
-        media_type: Option<MediaType>,
-        /// The properties this type does not name.
-        extra: Extra,
-    },
+    /// `partial` (Partial Property Data Update), from the Responder: the Property Data that
+    /// follows has the format of a Partial Set Property Data.
+    Partial(Update),
+    /// `full` (Full Property Data Update), from the Responder: the Property Data that follows is
+    /// the whole data, in the format of a Reply to Get Property Data.
+    Full(Update),
     /// `notify`, from the Responder: a request that the Initiator get the Property
     /// Data again; no Property Data follows (§11.1, Table 39).
     Notify {
@@ -505,24 +513,13 @@ impl Data {
                 out.text("command", "start");
                 request.write(&mut out);
             }
-            Self::Subscription(Subscription::Update {
-                change,
-                subscribe_id,
-                mutual_encoding,
-                media_type,
-                extra,
-            }) => {
-                out.text(
-                    "command",
-                    match change {
-                        Change::Full(()) => "full",
-                        Change::Partial(()) => "partial",
-                    },
-                );
-                out.text("subscribeId", subscribe_id.as_str());
-                write_encoding(&mut out, *mutual_encoding);
-                write_media_type(&mut out, media_type.as_ref());
-                write_extra(&mut out, extra);
+            Self::Subscription(Subscription::Partial(update)) => {
+                out.text("command", "partial");
+                update.write(&mut out);
+            }
+            Self::Subscription(Subscription::Full(update)) => {
+                out.text("command", "full");
+                update.write(&mut out);
             }
             Self::Subscription(Subscription::Notify {
                 subscribe_id,
@@ -557,6 +554,26 @@ impl Data {
     }
 }
 
+impl Update {
+    fn write(&self, out: &mut ObjectWriter) {
+        out.text("subscribeId", self.subscribe_id.as_str());
+        write_encoding(out, self.mutual_encoding);
+        write_media_type(out, self.media_type.as_ref());
+        write_extra(out, &self.extra);
+    }
+
+    fn read(mut props: Props) -> Result<Self, Error> {
+        Ok(Self {
+            subscribe_id: props
+                .string("subscribeId", SubscribeId::new)?
+                .ok_or(Error::Missing("subscribeId"))?,
+            mutual_encoding: props.string("mutualEncoding", Mutual::new)?,
+            media_type: props.string("mediaType", MediaType::new)?,
+            extra: props.extra()?,
+        })
+    }
+}
+
 impl Subscription {
     fn read(mut props: Props) -> Result<Self, Error> {
         let command = props
@@ -573,17 +590,8 @@ impl Subscription {
                 request.extra = props.extra()?;
                 Ok(Self::Start(request))
             }
-            "partial" | "full" => Ok(Self::Update {
-                change: if command == "full" {
-                    Change::Full(())
-                } else {
-                    Change::Partial(())
-                },
-                subscribe_id: subscribe_id(&mut props)?,
-                mutual_encoding: props.string("mutualEncoding", Mutual::new)?,
-                media_type: props.string("mediaType", MediaType::new)?,
-                extra: props.extra()?,
-            }),
+            "partial" => Update::read(props).map(Self::Partial),
+            "full" => Update::read(props).map(Self::Full),
             "notify" => Ok(Self::Notify {
                 subscribe_id: subscribe_id(&mut props)?,
                 extra: props.extra()?,

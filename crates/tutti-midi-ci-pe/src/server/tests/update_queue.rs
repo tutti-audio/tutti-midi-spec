@@ -2,7 +2,6 @@
 
 use crate::encoding::Mutual;
 use crate::header;
-use crate::header::Change;
 use crate::header::PartialUpdate;
 use crate::header::PartialValue;
 use crate::status;
@@ -74,10 +73,9 @@ fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
     let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     assert_eq!(updates.len(), 1);
-    let (header::Subscription::Update { change, .. }, body) = &updates[0] else {
-        panic!("not an update");
+    let (header::Subscription::Full(_), body) = &updates[0] else {
+        panic!("not a full update");
     };
-    assert_eq!(*change, Change::Full(()));
     assert_eq!(
         header::Json::try_from(body.as_slice()).unwrap(),
         channels(3).to_json().unwrap(),
@@ -155,10 +153,9 @@ fn queued_partial_updates_fold_into_one() {
     assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
-    let (header::Subscription::Update { change, .. }, body) = &updates[0] else {
-        panic!("not an update");
+    let (header::Subscription::Partial(_), body) = &updates[0] else {
+        panic!("not a partial update");
     };
-    assert_eq!(*change, Change::Partial(()));
     assert_eq!(
         header::Json::try_from(body.as_slice()).unwrap(),
         header::Json::try_from(
@@ -201,13 +198,12 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
     let updates = updates_of(&sent);
     // The data as it is: a `full` when it fits one chunk, a `notify` when not.
     match &updates[0] {
-        (header::Subscription::Update { change, .. }, body) => {
-            assert_eq!(*change, Change::Full(()));
+        (header::Subscription::Full(_), body) => {
             let held = link.store.get(&target).unwrap().to_json().unwrap();
             assert_eq!(header::Json::try_from(body.as_slice()).unwrap(), held);
         }
         (header::Subscription::Notify { .. }, _) => {}
-        (other, _) => panic!("not an update: {other:?}"),
+        (other, _) => panic!("not a full update or a notify: {other:?}"),
     }
 }
 

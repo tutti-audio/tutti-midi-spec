@@ -44,19 +44,10 @@ fn all_ctrl_list_reads_table_6() {
     );
     assert_eq!(cutoff.ctrl.recognize, CtrlValueKind::Both);
     assert_eq!(cutoff.ctrl.transmit, CtrlValueKind::Absolute);
-    assert_eq!(
-        hold.ctrl.control,
-        CtrlControl::Free {
-            hint: Some(TypeHint::Momentary),
-            map: None
-        }
-    );
-    assert_eq!(
-        wave.ctrl.control,
-        CtrlControl::ValueSelect {
-            map: id("lfoWaveType")
-        }
-    );
+    assert_eq!(hold.ctrl.type_hint, Some(TypeHint::Momentary));
+    assert_eq!(hold.ctrl.ctrl_map_id, None);
+    assert_eq!(wave.ctrl.type_hint, Some(TypeHint::ValueSelect));
+    assert_eq!(wave.ctrl.ctrl_map_id, Some(id("lfoWaveType")));
     assert_eq!(
         wave.ctrl.param_path.as_ref().unwrap().as_str(),
         "/lfo/waveType"
@@ -607,4 +598,22 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         )))
         .is_empty()
     );
+}
+
+// M2-117 Table 5 `typeHint`: the enum has five values, "continuous", "momentary", "toggle",
+// "relative", "valueSelect".
+/// Spec: m2-117/2.1.1.2#1
+#[test]
+fn type_hint_has_the_five_values_of_the_table() {
+    let table = [
+        ("continuous", TypeHint::Continuous),
+        ("momentary", TypeHint::Momentary),
+        ("toggle", TypeHint::Toggle),
+        ("relative", TypeHint::Relative),
+        ("valueSelect", TypeHint::ValueSelect),
+    ];
+    for (text, hint) in table {
+        assert_eq!(TypeHint::try_from(text), Ok(hint));
+        assert_eq!(hint.as_str(), text);
+    }
 }

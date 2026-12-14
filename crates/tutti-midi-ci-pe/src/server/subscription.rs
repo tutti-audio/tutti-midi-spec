@@ -67,9 +67,12 @@ impl ResourceResponder {
                     Vec::new(),
                 ))
             }
-            header::Subscription::Update { .. } | header::Subscription::Notify { .. } => Err(
-                refusal(status::Code::BadRequest, "only a Responder sends an update"),
-            ),
+            header::Subscription::Partial(_)
+            | header::Subscription::Full(_)
+            | header::Subscription::Notify { .. } => Err(refusal(
+                status::Code::BadRequest,
+                "only a Responder sends an update",
+            )),
         }
     }
 
@@ -272,12 +275,15 @@ impl ResourceResponder {
         out: &mut impl Extend<ResponderAction>,
     ) {
         let update = |change, encoding: Mutual, media_type| {
-            header::Data::Subscription(header::Subscription::Update {
-                change,
+            let update = header::Update {
                 subscribe_id: sub.clone(),
                 mutual_encoding: (encoding != Mutual::Ascii).then_some(encoding),
                 media_type,
                 extra: Default::default(),
+            };
+            header::Data::Subscription(match change {
+                Change::Full(()) => header::Subscription::Full(update),
+                Change::Partial(()) => header::Subscription::Partial(update),
             })
         };
         let notify = || {

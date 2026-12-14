@@ -253,7 +253,8 @@ fn a_full_update_of_binary_data_carries_its_media_type() {
     .map(|((), v)| v)
     .unwrap();
     let updates = updates_of(&actions);
-    let [(header::Subscription::Update { media_type, .. }, _)] = updates.as_slice() else {
+    let [(header::Subscription::Full(header::Update { media_type, .. }), _)] = updates.as_slice()
+    else {
         panic!("{updates:?}");
     };
     assert_eq!(*media_type, Some(octets()));
