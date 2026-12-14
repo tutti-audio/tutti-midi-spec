@@ -1,15 +1,15 @@
 use super::*;
 
-/// The properties of a [`ResourceEntry`] as a device declares them: each option
+/// The properties of a [`Entry`] as a device declares them: each option
 /// takes what the entry says, and `build` checks them against each other
-/// (M2-103 §14). `R` is [`StandardResource`] for the entry of a standard
-/// Resource, which declares only what the spec lets it, and [`UntypedResource`]
+/// (M2-103 §14). `R` is [`Defined`] for the entry of a standard
+/// Resource, which declares only what the spec lets it, and [`Other`]
 /// for any other, which also declares its own flags.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ResourceEntryBuilder<R>(ResourceEntry, PhantomData<R>);
+pub struct EntryBuilder<R>(Entry, PhantomData<R>);
 
-impl<R> ResourceEntryBuilder<R> {
-    pub(crate) fn new(entry: ResourceEntry) -> Self {
+impl<R> EntryBuilder<R> {
+    pub(crate) fn new(entry: Entry) -> Self {
         Self(entry, PhantomData)
     }
 
@@ -63,7 +63,7 @@ impl<R> ResourceEntryBuilder<R> {
     }
 }
 
-impl ResourceEntryBuilder<StandardResource> {
+impl EntryBuilder<Defined> {
     /// Builds the entry, or returns the first rule it breaks.
     ///
     /// # Errors
@@ -74,9 +74,9 @@ impl ResourceEntryBuilder<StandardResource> {
     /// Resource; [`EntryError::FlowControlWithoutTransaction`] for Flow Control
     /// on a transaction the Resource does not take; [`EntryError::Empty`] for no
     /// encoding or no media type, and [`EntryError::Duplicate`] for one twice.
-    pub fn build(self) -> Result<ResourceEntry, EntryError> {
+    pub fn build(self) -> Result<Entry, EntryError> {
         let entry = self.0;
-        if entry.resource == StandardResource::ResourceList {
+        if entry.resource == Defined::ResourceList {
             return Err(EntryError::ListsItself);
         }
         entry.checked().map_err(|(error, _)| error)?;
@@ -84,7 +84,7 @@ impl ResourceEntryBuilder<StandardResource> {
     }
 }
 
-impl ResourceEntryBuilder<UntypedResource> {
+impl EntryBuilder<Other> {
     /// Sets whether the Resource can be read with Get (`canGet`).
     #[must_use]
     pub fn can_get(mut self, can_get: bool) -> Self {
@@ -137,7 +137,7 @@ impl ResourceEntryBuilder<UntypedResource> {
     /// Control on a transaction the Resource does not take;
     /// [`EntryError::Empty`] for no encoding or no media type, and
     /// [`EntryError::Duplicate`] for one twice.
-    pub fn build(self) -> Result<ResourceEntry, EntryError> {
+    pub fn build(self) -> Result<Entry, EntryError> {
         let entry = self.0;
         entry.checked().map_err(|(error, _)| error)?;
         entry.schema_authored()?;

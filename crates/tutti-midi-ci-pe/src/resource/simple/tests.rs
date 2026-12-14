@@ -1,6 +1,9 @@
 //! Tests of the resource simple.
 
 use crate::header;
+use crate::resource::Defined;
+use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::MidiChannel;
@@ -16,35 +19,29 @@ fn channel_mode_is_the_number_of_the_mode() {
         (3, channel_mode::Mode::OmniOffPoly),
         (4, channel_mode::Mode::OmniOffMono),
     ] {
-        let data::Property::ChannelMode(got) =
-            round_trips(StandardResource::ChannelMode, &n.to_string())
+        let property::Data::ChannelMode(got) = round_trips(Defined::ChannelMode, &n.to_string())
         else {
             panic!("not channel_mode::Mode");
         };
         assert_eq!(got, mode);
     }
-    assert!(decode(StandardResource::ChannelMode, "0").is_err());
-    assert!(decode(StandardResource::ChannelMode, "5").is_err());
+    assert!(decode(Defined::ChannelMode, "0").is_err());
+    assert!(decode(Defined::ChannelMode, "5").is_err());
 }
 
 // M2-108 §3.2 and §4.2: the Basic Channels are written 1 to 16, which the 0-based
 // MidiChannel holds.
 #[test]
 fn a_basic_channel_is_written_1_to_16() {
-    let data::Property::BasicChannelRx(rx) = round_trips(StandardResource::BasicChannelRx, "1")
-    else {
+    let property::Data::BasicChannelRx(rx) = round_trips(Defined::BasicChannelRx, "1") else {
         panic!("not BasicChannelRx");
     };
     assert_eq!(rx, MidiChannel::new(0).unwrap());
-    let data::Property::BasicChannelTx(tx) = round_trips(StandardResource::BasicChannelTx, "16")
-    else {
+    let property::Data::BasicChannelTx(tx) = round_trips(Defined::BasicChannelTx, "16") else {
         panic!("not BasicChannelTx");
     };
     assert_eq!(tx, MidiChannel::new(15).unwrap());
-    for resource in [
-        StandardResource::BasicChannelRx,
-        StandardResource::BasicChannelTx,
-    ] {
+    for resource in [Defined::BasicChannelRx, Defined::BasicChannelTx] {
         for bad in ["0", "17", "-1", "1.5", "true"] {
             assert!(decode(resource, bad).is_err(), "{bad}");
         }
@@ -55,19 +52,19 @@ fn a_basic_channel_is_written_1_to_16() {
 #[test]
 fn local_on_and_external_sync_are_booleans() {
     assert_eq!(
-        round_trips(StandardResource::LocalOn, "false"),
-        data::Property::LocalOn(false)
+        round_trips(Defined::LocalOn, "false"),
+        property::Data::LocalOn(false)
     );
     assert_eq!(
-        round_trips(StandardResource::ExternalSync, "true"),
-        data::Property::ExternalSync(true)
+        round_trips(Defined::ExternalSync, "true"),
+        property::Data::ExternalSync(true)
     );
-    assert!(decode(StandardResource::LocalOn, "1").is_err());
-    assert!(decode(StandardResource::ExternalSync, r#""true""#).is_err());
+    assert!(decode(Defined::LocalOn, "1").is_err());
+    assert!(decode(Defined::ExternalSync, r#""true""#).is_err());
 }
 
-fn entries(text: &str) -> Vec<ResourceEntry> {
-    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+fn entries(text: &str) -> Vec<resource_list::Entry> {
+    let property::Data::ResourceList(list) = ok(Defined::ResourceList, text) else {
         panic!("not ResourceList");
     };
     list.as_slice().to_vec()
@@ -75,11 +72,11 @@ fn entries(text: &str) -> Vec<ResourceEntry> {
 
 /// The entry the spec's example `text` of a standard Resource reads as, whose every
 /// property but the `schema` is the Resource's default (M2-103 §14.3).
-fn full_default_entry(resource: StandardResource, text: &str) -> ResourceEntry {
+fn full_default_entry(resource: Defined, text: &str) -> resource_list::Entry {
     let [entry] = &entries(text)[..] else {
         panic!("one entry");
     };
-    let bare = ResourceEntry::standard(resource).build().unwrap();
+    let bare = resource_list::Entry::standard(resource).build().unwrap();
     assert_eq!(
         (entry.can_get(), entry.can_set(), entry.can_subscribe()),
         (bare.can_get(), bare.can_set(), bare.can_subscribe())
@@ -95,16 +92,16 @@ fn full_default_entry(resource: StandardResource, text: &str) -> ResourceEntry {
 #[test]
 fn a_minimal_entry_reads_as_the_defaults_of_the_simple_resource() {
     for resource in [
-        StandardResource::ChannelMode,
-        StandardResource::BasicChannelRx,
-        StandardResource::BasicChannelTx,
-        StandardResource::LocalOn,
-        StandardResource::ExternalSync,
+        Defined::ChannelMode,
+        Defined::BasicChannelRx,
+        Defined::BasicChannelTx,
+        Defined::LocalOn,
+        Defined::ExternalSync,
     ] {
         let text = format!(r#"[{{"resource": "{resource}"}}]"#);
         assert_eq!(
             entries(&text),
-            [ResourceEntry::standard(resource).build().unwrap()]
+            [resource_list::Entry::standard(resource).build().unwrap()]
         );
     }
 }
@@ -128,7 +125,7 @@ fn the_full_channel_mode_entry_is_read_only_with_a_1_to_4_schema() {
             "description": "This is the Channel Mode value. It is one of the following values:\n1 = Mode 1 Omni On Poly\n2 = Mode 2 Omni On Mono\n3 = Mode 3 Omni Off Poly\n4 = Mode 4 Omni Off Mono"
         }
     }]"#;
-    let entry = full_default_entry(StandardResource::ChannelMode, example);
+    let entry = full_default_entry(Defined::ChannelMode, example);
     assert_eq!(entry.can_set(), CanSet::None);
     let schema = entry.schema().unwrap();
     assert_eq!(
@@ -141,7 +138,7 @@ fn the_full_channel_mode_entry_is_read_only_with_a_1_to_4_schema() {
     );
     // The word the table prints is no `canSet` value.
     let printed = example.replace(r#""canSet": "none""#, r#""canSet": "no""#);
-    assert!(decode(StandardResource::ResourceList, &printed).is_err());
+    assert!(decode(Defined::ResourceList, &printed).is_err());
 }
 
 // M2-108 §3.4 and §4.4, the full examples with default settings: Get and a Full Set, a
@@ -149,8 +146,8 @@ fn the_full_channel_mode_entry_is_read_only_with_a_1_to_4_schema() {
 #[test]
 fn the_full_basic_channel_entries_are_settable_with_a_1_to_16_schema() {
     for (resource, title) in [
-        (StandardResource::BasicChannelRx, "Basic Channel Receive"),
-        (StandardResource::BasicChannelTx, "Basic Channel Receive"),
+        (Defined::BasicChannelRx, "Basic Channel Receive"),
+        (Defined::BasicChannelTx, "Basic Channel Receive"),
     ] {
         let example = format!(
             r#"[{{
@@ -208,8 +205,8 @@ fn the_full_local_on_and_external_sync_entries_are_settable_booleans() {
         }
     }]"#;
     for (resource, example) in [
-        (StandardResource::LocalOn, local_on),
-        (StandardResource::ExternalSync, external_sync),
+        (Defined::LocalOn, local_on),
+        (Defined::ExternalSync, external_sync),
     ] {
         let entry = full_default_entry(resource, example);
         assert_eq!(entry.can_set(), CanSet::Full);
@@ -243,7 +240,7 @@ fn the_full_program_list_entry_paginates_and_requires_a_res_id() {
             {"property": "tags", "title": "Tags"}
         ]
     }]"#;
-    let entry = full_default_entry(StandardResource::ProgramList, example);
+    let entry = full_default_entry(Defined::ProgramList, example);
     assert!(entry.can_paginate());
     assert!(entry.require_res_id());
     let columns: Vec<_> = entry.columns().iter().map(|c| c.title.as_deref()).collect();

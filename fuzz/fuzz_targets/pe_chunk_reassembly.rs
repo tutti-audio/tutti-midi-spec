@@ -9,9 +9,11 @@ use libfuzzer_sys::fuzz_target;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::MessageKind;
-use tutti_midi_ci_pe::chunk::{
-    BufferLimit, FlowControl, Reassembler, ReassemblyLimits, Simultaneous,
-};
+use tutti_midi_ci_pe::chunk::BufferLimit;
+use tutti_midi_ci_pe::chunk::FlowControl;
+use tutti_midi_ci_pe::chunk::Reassembler;
+use tutti_midi_ci_pe::chunk::ReassemblyLimits;
+use tutti_midi_ci_pe::chunk::Simultaneous;
 use tutti_network_midi::tutti_ump::Instant;
 
 const KINDS: [MessageKind; 6] = [

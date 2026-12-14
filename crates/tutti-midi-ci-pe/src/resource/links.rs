@@ -1,14 +1,29 @@
 //! The Links and the Columns of a Resource's Property Data (M2-103 §13, §14.5).
 
-use crate::Conflict;
-use crate::ExpectedJson;
-use crate::fields::{
-    self, Fields, InvalidValueError, ManufacturerSpecific, RoleName, boolean, text,
-};
 use crate::header;
 use crate::header::{PropertyName, ResourceId, ResourceName};
-use crate::kind;
-use tutti_midi_derive::TextEnum;
+use crate::property;
+use crate::property::Conflict;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::InvalidValueError;
+use crate::property::ManufacturerSpecific;
+use crate::property::boolean;
+use crate::property::text;
+use crate::resource;
+
+use tutti_midi_derive::{CheckedText, TextEnum};
+
+/// The name of a Link role this crate has no type for: 1 to 32 characters
+/// (M2-103 Table 64).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "String", into = "String")
+)]
+#[checked_text(error = header::TextError, check = |t| crate::property::chars_between(t, 32))]
+pub struct RoleName(String);
 
 /// How a Link is used (`role`, M2-103 §13.1, M2-117 §3.4.1).
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +97,7 @@ pub struct SimpleAction {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectorAction {
     /// The Resource to Set (`actionResource`, required).
-    pub action_resource: kind::Resource,
+    pub action_resource: resource::Resource,
     /// The entry of it (`actionResId`).
     pub action_res_id: Option<ResourceId>,
     /// The property of the chosen entry that is the Property Data to Set
@@ -104,7 +119,7 @@ impl SelectorAction {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
     /// The Resource linked to.
-    pub resource: kind::Resource,
+    pub resource: resource::Resource,
     /// The entry of the Resource (`resId`).
     pub res_id: Option<ResourceId>,
     /// The text to show for the Link.
@@ -118,7 +133,7 @@ pub struct Link {
 impl Link {
     /// Creates a Link to `resource` with no other property.
     #[must_use]
-    pub fn new(resource: impl Into<kind::Resource>) -> Self {
+    pub fn new(resource: impl Into<resource::Resource>) -> Self {
         Self {
             resource: resource.into(),
             res_id: None,
@@ -130,7 +145,7 @@ impl Link {
 
     /// The Link to the entry `res_id` of `resource`.
     #[must_use]
-    pub fn entry(resource: impl Into<kind::Resource>, res_id: ResourceId) -> Self {
+    pub fn entry(resource: impl Into<resource::Resource>, res_id: ResourceId) -> Self {
         Self {
             res_id: Some(res_id),
             ..Self::new(resource)
@@ -176,13 +191,13 @@ impl Link {
         header::Json::Object(object)
     }
 
-    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    pub(crate) fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "link")?;
         let name = f
             .required("resource", ExpectedJson::String, text)?
             .to_owned();
         let resource = ResourceName::try_from(name)
-            .map(|n| kind::Resource::from_name(&n))
+            .map(|n| resource::Resource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
         let res_id = f
             .optional("resId", ExpectedJson::String, text)?
@@ -217,7 +232,7 @@ impl Link {
     }
 }
 
-fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, fields::DataError> {
+fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, property::Error> {
     let prop_data = f.required("propData", ExpectedJson::Any, |j| Some(j.clone()))?;
     let message = f.optional("confirmMsg", ExpectedJson::String, |j| {
         text(j).map(str::to_owned)
@@ -237,7 +252,7 @@ fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, fields::DataError> {
             confirm_icon: icon,
         }),
         (None, None, None) => None,
-        (None, _, _) => return Err(f.fail("confirmMsg", fields::ValueError::Missing)),
+        (None, _, _) => return Err(f.fail("confirmMsg", property::ValueError::Missing)),
     };
     Ok(SimpleAction {
         prop_data,
@@ -245,12 +260,12 @@ fn read_simple(f: &mut Fields<'_>) -> Result<SimpleAction, fields::DataError> {
     })
 }
 
-fn read_selector(f: &mut Fields<'_>) -> Result<SelectorAction, fields::DataError> {
+fn read_selector(f: &mut Fields<'_>) -> Result<SelectorAction, property::Error> {
     let action = f
         .required("actionResource", ExpectedJson::String, text)?
         .to_owned();
     let action_resource = ResourceName::try_from(action)
-        .map(|n| kind::Resource::from_name(&n))
+        .map(|n| resource::Resource::from_name(&n))
         .map_err(|e| f.invalid("actionResource", e))?;
     let action_res_id = f
         .optional("actionResId", ExpectedJson::String, text)?
@@ -274,7 +289,7 @@ pub enum ColumnSource {
     /// `property`: a property of each object of the List Resource.
     Property(PropertyName),
     /// `link`: the Link to this Resource of each object.
-    Link(kind::Resource),
+    Link(resource::Resource),
 }
 
 /// A Column of the table a List Resource describes (`columns`, M2-103 Table 80).
@@ -299,7 +314,7 @@ impl Column {
         header::Json::Object(object)
     }
 
-    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    pub(crate) fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "column")?;
         let property = f
             .optional("property", ExpectedJson::String, text)?
@@ -315,11 +330,11 @@ impl Column {
                 .map(ColumnSource::Property)
                 .map_err(|e| f.invalid("property", e))?,
             (None, Some(l)) => ResourceName::try_from(l)
-                .map(|n| ColumnSource::Link(kind::Resource::from_name(&n)))
+                .map(|n| ColumnSource::Link(resource::Resource::from_name(&n)))
                 .map_err(|e| f.invalid("link", e))?,
-            (None, None) => return Err(f.fail("property", fields::ValueError::Missing)),
+            (None, None) => return Err(f.fail("property", property::ValueError::Missing)),
             (Some(_), Some(_)) => {
-                return Err(f.fail("link", fields::ValueError::Conflicts(Conflict::Property)));
+                return Err(f.fail("link", property::ValueError::Conflicts(Conflict::Property)));
             }
         };
         // The properties a later version adds are dropped.
@@ -333,7 +348,7 @@ pub(crate) fn flag(
     fields: &mut Fields<'_>,
     name: &'static str,
     default: bool,
-) -> Result<bool, fields::DataError> {
+) -> Result<bool, property::Error> {
     Ok(fields
         .optional(name, ExpectedJson::Boolean, boolean)?
         .unwrap_or(default))

@@ -1,8 +1,9 @@
 //! Tests of the resource link.
 
 use crate::resource::links::Column;
+use crate::resource::links::ColumnSource;
+use crate::resource::resource_list::EntryError;
 use crate::testing::*;
-use crate::*;
 
 // M2-103 §14.2.1: `canPaginate` and `columns` are List Resource properties.
 /// Spec: m2-103/14.2.1#1

@@ -306,7 +306,7 @@ pub enum Data {
     Subscription(Subscription),
 }
 
-/// The error returned when Header Data cannot be read as a header.
+/// The error returned when Header Data cannot be read as a header (M2-103 §7).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
@@ -352,7 +352,7 @@ pub enum Error {
     Misplaced(String),
 }
 
-/// A header that does not fit the message that carries it.
+/// A header that does not fit the message that carries it (M2-103 §7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("the header is {len} bytes and at most {limit} fit")]
 pub struct SizeError {

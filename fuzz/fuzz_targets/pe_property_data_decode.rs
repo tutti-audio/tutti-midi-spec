@@ -3,7 +3,10 @@
 //! return a body past the limit, and a body it returns encodes to a wire that decodes to it.
 
 use libfuzzer_sys::fuzz_target;
-use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual, decode_body, encode_body};
+use tutti_midi_ci_pe::encoding::BodyLimit;
+use tutti_midi_ci_pe::encoding::Mutual;
+use tutti_midi_ci_pe::encoding::decode_body;
+use tutti_midi_ci_pe::encoding::encode_body;
 
 const LIMIT: usize = 1 << 16;
 

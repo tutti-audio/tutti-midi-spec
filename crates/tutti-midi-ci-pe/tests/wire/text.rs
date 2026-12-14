@@ -1,7 +1,10 @@
 //! The limits of the text types of the standard Resources, in characters or bytes.
 
 use tutti_midi_ci_pe::header;
-use tutti_midi_ci_pe::{ModeId, RoleName, StateId, fields};
+use tutti_midi_ci_pe::property;
+use tutti_midi_ci_pe::resource::links::RoleName;
+use tutti_midi_ci_pe::resource::mode_list::ModeId;
+use tutti_midi_ci_pe::resource::state::StateId;
 use tutti_ump::unicode::BoundedTextError;
 
 /// M2-106 §2.2 and M2-103 Table 64: the limit counts characters, so a
@@ -27,11 +30,11 @@ fn a_character_bounded_text_counts_characters() {
 #[test]
 fn a_required_text_is_refused_only_when_empty() {
     assert_eq!(
-        fields::Text::try_from("").map(drop),
+        property::Text::try_from("").map(drop),
         Err(header::TextError::Empty)
     );
     assert_eq!(
-        fields::Text::new(&"é".repeat(10_000))
+        property::Text::new(&"é".repeat(10_000))
             .unwrap()
             .as_str()
             .len(),
@@ -84,5 +87,5 @@ fn the_resource_text_types_round_trip_as_text_and_refuse_a_bad_decode() {
     round_trip::<StateId>("fullState", "full state");
     round_trip::<ModeId>("mode é", "");
     round_trip::<RoleName>("role", "");
-    round_trip::<fields::Text>("title", "");
+    round_trip::<property::Text>("title", "");
 }

@@ -6,11 +6,12 @@ use std::marker::PhantomData;
 
 use crate::header;
 
-use crate::ExpectedJson;
-use crate::data;
-use crate::fields;
-use crate::kind::StandardResource;
-use crate::resource::device_info::{self, Schema};
+use crate::property;
+use crate::property::ExpectedJson;
+
+use crate::resource::Defined;
+use crate::resource::device_info;
+use crate::resource::json_schema::Schema;
 use crate::resource::links;
 use crate::resource::list::{EntryList, ListEntry};
 use crate::resource::resource_list;
@@ -29,19 +30,19 @@ pub(crate) trait Encode {
 /// One standard Resource whose Property Data is JSON: the one row of it.
 pub(crate) trait Resource {
     /// The Resource.
-    const NAME: StandardResource;
+    const NAME: Defined;
 
     /// The type of its Property Data.
     type Value: Encode;
 
     /// Reads the Property Data.
-    fn from_json(json: &header::Json) -> Result<Self::Value, fields::DataError>;
+    fn from_json(json: &header::Json) -> Result<Self::Value, property::Error>;
 
-    /// The data as a [`data::Property`].
-    fn wrap(value: Self::Value) -> data::Property;
+    /// The data as a [`property::Data`].
+    fn wrap(value: Self::Value) -> property::Data;
 
-    /// Reads the Property Data `json` of the Resource as a [`data::Property`].
-    fn decode(json: &header::Json) -> Result<data::Property, fields::DataError> {
+    /// Reads the Property Data `json` of the Resource as a [`property::Data`].
+    fn decode(json: &header::Json) -> Result<property::Data, property::Error> {
         Self::from_json(json).map(Self::wrap)
     }
 }
@@ -51,9 +52,12 @@ pub(crate) trait Resource {
 pub(crate) fn items<'a>(
     resource: &str,
     json: &'a header::Json,
-) -> Result<&'a [header::Json], fields::DataError> {
+) -> Result<&'a [header::Json], property::Error> {
     json.as_array().ok_or_else(|| {
-        fields::DataError::new(resource, fields::ValueError::WrongType(ExpectedJson::Array))
+        property::Error::new(
+            resource,
+            property::ValueError::WrongType(ExpectedJson::Array),
+        )
     })
 }
 
@@ -61,14 +65,14 @@ pub(crate) fn items<'a>(
 pub(crate) struct List<T>(PhantomData<T>);
 
 impl<T: ListEntry> Resource for List<T> {
-    const NAME: StandardResource = T::RESOURCE;
+    const NAME: Defined = T::RESOURCE;
     type Value = EntryList<T>;
 
-    fn from_json(json: &header::Json) -> Result<EntryList<T>, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<EntryList<T>, property::Error> {
         EntryList::from_items(items(T::RESOURCE.as_str(), json)?)
     }
 
-    fn wrap(list: EntryList<T>) -> data::Property {
+    fn wrap(list: EntryList<T>) -> property::Data {
         T::wrap(list)
     }
 }
@@ -87,15 +91,15 @@ impl<T: ListEntry> Encode for EntryList<T> {
 pub(crate) struct ResourceList;
 
 impl Resource for ResourceList {
-    const NAME: StandardResource = StandardResource::ResourceList;
+    const NAME: Defined = Defined::ResourceList;
     type Value = resource_list::List;
 
-    fn from_json(json: &header::Json) -> Result<resource_list::List, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<resource_list::List, property::Error> {
         resource_list::List::from_items(items(Self::NAME.as_str(), json)?)
     }
 
-    fn wrap(list: resource_list::List) -> data::Property {
-        data::Property::ResourceList(list)
+    fn wrap(list: resource_list::List) -> property::Data {
+        property::Data::ResourceList(list)
     }
 }
 
@@ -109,15 +113,15 @@ impl Encode for resource_list::List {
 pub(crate) struct DeviceInfo;
 
 impl Resource for DeviceInfo {
-    const NAME: StandardResource = StandardResource::DeviceInfo;
+    const NAME: Defined = Defined::DeviceInfo;
     type Value = device_info::Info;
 
-    fn from_json(json: &header::Json) -> Result<device_info::Info, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<device_info::Info, property::Error> {
         device_info::Info::from_json(json)
     }
 
-    fn wrap(info: device_info::Info) -> data::Property {
-        data::Property::DeviceInfo(info)
+    fn wrap(info: device_info::Info) -> property::Data {
+        property::Data::DeviceInfo(info)
     }
 }
 
@@ -135,15 +139,15 @@ impl Encode for device_info::Info {
 pub(crate) struct JsonSchema;
 
 impl Resource for JsonSchema {
-    const NAME: StandardResource = StandardResource::JsonSchema;
+    const NAME: Defined = Defined::JsonSchema;
     type Value = Schema;
 
-    fn from_json(json: &header::Json) -> Result<Schema, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Schema, property::Error> {
         Schema::from_json(json)
     }
 
-    fn wrap(schema: Schema) -> data::Property {
-        data::Property::JsonSchema(schema)
+    fn wrap(schema: Schema) -> property::Data {
+        property::Data::JsonSchema(schema)
     }
 }
 

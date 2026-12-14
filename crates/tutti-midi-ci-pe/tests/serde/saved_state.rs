@@ -1,7 +1,12 @@
 //! A saved state is the value an app stores: the device it came from, the state's
 //! id, and what the device gave (M2-111 §3.1.1).
-use tutti_midi_ci_pe::header::{self, MediaType};
-use tutti_midi_ci_pe::{SavedState, StateId, StateRev, UnixSeconds, resource::state};
+use tutti_midi_ci_pe::header;
+use tutti_midi_ci_pe::header::MediaType;
+use tutti_midi_ci_pe::resource::state;
+use tutti_midi_ci_pe::resource::state::SavedState;
+use tutti_midi_ci_pe::resource::state::StateId;
+use tutti_midi_ci_pe::resource::state::StateRev;
+use tutti_midi_ci_pe::resource::state::UnixSeconds;
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};

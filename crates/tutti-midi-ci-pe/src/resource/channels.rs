@@ -1,26 +1,34 @@
 //! The Property Data of the ChannelList Resource, which lists the Channels in use across a device
 //! or a Function Block (M2-105 section 4).
 
-use crate::ExpectedJson;
-use crate::data;
-use crate::fields::{
-    self, BankPc, ClusterType, Fields, ManufacturerSpecific, integer, list, midi_mode, narrowed,
-    required_text, text,
-};
 use crate::header;
-use crate::kind::StandardResource;
+use crate::property;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::ManufacturerSpecific;
+use crate::property::integer;
+use crate::property::list;
+use crate::property::narrowed;
+use crate::property::required_text;
+use crate::property::text;
+use crate::resource::Defined;
+use crate::resource::channels;
 use crate::resource::links;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
 use tutti_midi1::channel_mode;
 
+mod values;
+
+pub use values::*;
+
 /// A Cluster of Channels, described by the Channel it starts on (M2-105 Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cluster {
     /// The lowest Channel of the Cluster (`clusterChannelStart`).
-    pub cluster_channel_start: fields::Channel,
+    pub cluster_channel_start: channels::Channel,
     /// How many Channels there are in it, the first included (`clusterLength`).
-    pub cluster_length: fields::Channel,
+    pub cluster_length: channels::Channel,
     /// Its MIDI mode (`clusterMidiMode`).
     pub cluster_midi_mode: channel_mode::Mode,
     /// Its kind (`clusterType`).
@@ -31,7 +39,7 @@ impl Cluster {
     /// Creates a Cluster starting at `start` with `length` Channels, in MIDI mode 3 and of kind
     /// `other` (the defaults of M2-105 Table 10).
     #[must_use]
-    pub fn new(start: fields::Channel, length: fields::Channel) -> Self {
+    pub fn new(start: channels::Channel, length: channels::Channel) -> Self {
         Self {
             cluster_channel_start: start,
             cluster_length: length,
@@ -43,13 +51,13 @@ impl Cluster {
     /// The highest Channel of the Cluster, or `None` when its length runs it past
     /// Channel 256.
     #[must_use]
-    pub fn last(self) -> Option<fields::Channel> {
-        fields::Channel::new(self.cluster_channel_start.get() + self.cluster_length.get() - 1)
+    pub fn last(self) -> Option<channels::Channel> {
+        channels::Channel::new(self.cluster_channel_start.get() + self.cluster_length.get() - 1)
     }
 
     /// Whether `channel` is a member of the Cluster.
     #[must_use]
-    pub fn contains(self, channel: fields::Channel) -> bool {
+    pub fn contains(self, channel: channels::Channel) -> bool {
         self.cluster_channel_start <= channel
             && channel.get() < self.cluster_channel_start.get() + self.cluster_length.get()
     }
@@ -88,9 +96,9 @@ pub enum ClusterRuleError {
     )]
     PastLastChannel {
         /// Its `clusterChannelStart`.
-        start: fields::Channel,
+        start: channels::Channel,
         /// Its `clusterLength`.
-        length: fields::Channel,
+        length: channels::Channel,
     },
     /// A Mode 1 or Mode 2 device declares a Cluster that is not the 16 Channels of one
     /// Group (§4.4).
@@ -101,15 +109,15 @@ pub enum ClusterRuleError {
     )]
     NotOneGroup {
         /// Its `clusterChannelStart`.
-        start: fields::Channel,
+        start: channels::Channel,
         /// Its `clusterLength`.
-        length: fields::Channel,
+        length: channels::Channel,
     },
     /// A Mode 1 or Mode 2 device declares two entries for one Group (§4.4).
     #[error("a second entry for the Mode 1 or 2 Cluster that starts at Channel {}", .start.get())]
     GroupListedTwice {
         /// The `clusterChannelStart` of both.
-        start: fields::Channel,
+        start: channels::Channel,
     },
 }
 
@@ -128,7 +136,7 @@ impl Entry {
     /// Returns the entry's Basic Channel (M2-105 section 4.4): `channel` itself when the entry has no
     /// Cluster or a Mode 1 or 2 Cluster, and the first Channel of the Cluster for a Mode 3 or 4 Cluster.
     #[must_use]
-    pub fn basic_channel(&self) -> fields::Channel {
+    pub fn basic_channel(&self) -> channels::Channel {
         match &self.cluster {
             Some(c)
                 if matches!(
@@ -180,7 +188,7 @@ impl EntryList<Entry> {
     ///
     /// The first [`ClusterRuleError`] found, in the order of the entries.
     pub fn check_clusters(&self) -> Result<(), ClusterRuleError> {
-        let mut groups: Vec<fields::Channel> = Vec::new();
+        let mut groups: Vec<channels::Channel> = Vec::new();
         for entry in self {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
@@ -204,9 +212,9 @@ impl EntryList<Entry> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     /// The name of the Channel.
-    pub title: fields::Text,
+    pub title: property::Text,
     /// The Channel described.
-    pub channel: fields::Channel,
+    pub channel: channels::Channel,
     /// The name of the Program active on it.
     pub program_title: Option<String>,
     /// The Program active on it, as Bank Select and Program Change.
@@ -223,7 +231,7 @@ pub struct Entry {
 impl Entry {
     /// Creates an entry for `channel` with a title and nothing else.
     #[must_use]
-    pub fn new(title: fields::Text, channel: fields::Channel) -> Self {
+    pub fn new(title: property::Text, channel: channels::Channel) -> Self {
         Self {
             title,
             channel,
@@ -237,10 +245,10 @@ impl Entry {
 }
 
 impl ListEntry for Entry {
-    const RESOURCE: StandardResource = StandardResource::ChannelList;
+    const RESOURCE: Defined = Defined::ChannelList;
 
-    fn wrap(list: EntryList<Self>) -> data::Property {
-        data::Property::ChannelList(list)
+    fn wrap(list: EntryList<Self>) -> property::Data {
+        property::Data::ChannelList(list)
     }
 
     fn links(&self) -> &[links::Link] {
@@ -283,11 +291,11 @@ impl ListEntry for Entry {
         header::Json::Object(o)
     }
 
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "ChannelList entry")?;
         let title = required_text(&mut f, "title")?;
         let channel = channel(&mut f, "channel")?
-            .ok_or_else(|| f.fail("channel", fields::ValueError::Missing))?;
+            .ok_or_else(|| f.fail("channel", property::ValueError::Missing))?;
         let program_title = f.optional("programTitle", ExpectedJson::String, |j| {
             text(j).map(str::to_owned)
         })?;
@@ -310,8 +318,8 @@ impl ListEntry for Entry {
                 cluster_type: kind.unwrap_or(ClusterType::Other),
             }),
             (None, None) if mode.is_none() && kind.is_none() => None,
-            (None, _) => return Err(f.fail("clusterChannelStart", fields::ValueError::Missing)),
-            (Some(_), None) => return Err(f.fail("clusterLength", fields::ValueError::Missing)),
+            (None, _) => return Err(f.fail("clusterChannelStart", property::ValueError::Missing)),
+            (Some(_), None) => return Err(f.fail("clusterLength", property::ValueError::Missing)),
         };
         let links = list(&mut f, "links", |j| {
             links::Link::from_json(j).map_err(|e| e.fault)
@@ -332,9 +340,9 @@ impl ListEntry for Entry {
 pub(crate) fn channel(
     f: &mut Fields<'_>,
     name: &'static str,
-) -> Result<Option<fields::Channel>, fields::DataError> {
+) -> Result<Option<channels::Channel>, property::Error> {
     f.optional(name, ExpectedJson::Integer, integer)?
-        .map(|n| narrowed::<u16, fields::Channel>(n).map_err(|e| f.invalid(name, e)))
+        .map(|n| narrowed::<u16, channels::Channel>(n).map_err(|e| f.invalid(name, e)))
         .transpose()
 }
 

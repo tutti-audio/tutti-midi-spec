@@ -40,12 +40,12 @@ impl MessageLimit {
 }
 
 /// The most bytes buffered across all the messages being received, Header Data
-/// and Property Data together.
+/// and Property Data together (M2-103 §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(what = "a buffer limit (at least 1)", valid = |raw| raw >= 1))]
 pub struct BufferLimit(usize);
 
-/// What a [`Reassembler`] holds at most.
+/// What a [`Reassembler`] holds at most (M2-103 §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReassemblyLimits {
     /// The most messages that may be received at the same time.
@@ -54,7 +54,7 @@ pub struct ReassemblyLimits {
     pub bytes: BufferLimit,
 }
 
-/// What a [`Reassembler`] holds now.
+/// What a [`Reassembler`] holds now (M2-103 §5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Buffered {
     /// The number of messages being received.
@@ -73,7 +73,7 @@ pub enum FlowControl {
     On,
 }
 
-/// A message received whole.
+/// A message received whole (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DataSet {
     /// The device that sent it.
@@ -88,7 +88,7 @@ pub struct DataSet {
     pub body: Vec<u8>,
 }
 
-/// What a chunk did to the message it belongs to.
+/// What a chunk did to the message it belongs to (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     /// The chunk is taken, or is a repeat of the last one and ignored; more is
@@ -109,7 +109,7 @@ pub enum Step {
     Abandoned,
 }
 
-/// Why a chunk is refused.
+/// Why a chunk is refused (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ReassemblyError {
@@ -145,7 +145,7 @@ pub enum ReassemblyError {
 }
 
 /// A refused chunk, and the signal the spec has the receiver send for it, if
-/// any.
+/// any (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("a chunk was refused")]
 pub struct RefusedError {
@@ -189,7 +189,7 @@ pub struct Expired {
     pub send: Signal,
 }
 
-/// A message partly received: what [`Reassembler::held`] shows of it.
+/// A message partly received: what [`Reassembler::held`] shows of it (M2-103 §5.2).
 #[derive(Clone, Copy, Debug)]
 pub struct Held<'a> {
     /// The Header Data, read from the first chunk.

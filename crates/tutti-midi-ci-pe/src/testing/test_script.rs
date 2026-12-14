@@ -5,10 +5,10 @@ use tutti_midi_ci::property_exchange;
 
 /// An Initiator whose peer is the test: it answers what the test says.
 pub(crate) struct Script {
-    pub(crate) init: ResourceInitiator,
+    pub(crate) init: initiator::Initiator,
     start: Instant,
     pub(crate) now: Instant,
-    pub(crate) events: Vec<ResourceEvent>,
+    pub(crate) events: Vec<initiator::Event>,
     pub(crate) sent: Vec<ci_message::Message>,
 }
 
@@ -17,7 +17,7 @@ impl Script {
     pub(crate) fn new(list: &resource_list::List) -> Self {
         let now = Instant::from_micros(0);
         let mut actions = Vec::new();
-        let init = ResourceInitiator::new(
+        let init = initiator::Initiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings(512),
@@ -44,7 +44,7 @@ impl Script {
             request,
             status::Code::Ok,
             None,
-            &data::Property::ResourceList(list.clone())
+            &property::Data::ResourceList(list.clone())
                 .to_json()
                 .unwrap(),
         );
@@ -66,11 +66,11 @@ impl Script {
         self.start
     }
 
-    pub(crate) fn take(&mut self, actions: Vec<ResourceAction>) {
+    pub(crate) fn take(&mut self, actions: Vec<initiator::Action>) {
         for action in actions {
             match action {
-                ResourceAction::Send(m) => self.sent.push(m),
-                ResourceAction::Event(e) => self.events.push(*e),
+                initiator::Action::Send(m) => self.sent.push(m),
+                initiator::Action::Event(e) => self.events.push(*e),
             }
         }
     }

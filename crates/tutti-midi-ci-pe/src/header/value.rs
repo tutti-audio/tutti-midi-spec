@@ -24,7 +24,7 @@ const RESERVED: &[&str] = &[
     "endedBy",
 ];
 
-/// A property that cannot be an extra property of a header.
+/// A property that cannot be an extra property of a header (M2-103 §7.5).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ExtraError {

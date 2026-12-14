@@ -16,11 +16,11 @@ SupportedProfilesError pending the API round of its crate
 PaginationError pending the API round of its crate
 Note pending the API round of its crate
 PartialError pending the API round of its crate
-RequestRefusedError pending the API round of its crate
+RefusedError pending the API round of its crate
 RestoreError pending the API round of its crate
 SavedStateError pending the API round of its crate
 StateDeviceError pending the API round of its crate
-StoreError pending the API round of its crate
+Error pending the API round of its crate
 Transmit pending the API round of its crate
-DataError holds std TryFromIntError, which has no Hash
+Error holds std TryFromIntError, which has no Hash
 ValueError holds InvalidValueError, whose std TryFromIntError has no Hash

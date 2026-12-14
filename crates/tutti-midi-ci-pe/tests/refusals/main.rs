@@ -1,30 +1,39 @@
 //! Each way Property Data and an entry are refused names its own fault: the variant of
 //! the error a caller matches, not only that the data failed.
 
-use tutti_midi_ci_pe::header::{self, MediaType, PropertyName};
+use tutti_midi_ci_pe::header;
+use tutti_midi_ci_pe::header::MediaType;
+use tutti_midi_ci_pe::header::PropertyName;
+use tutti_midi_ci_pe::inquiry;
+use tutti_midi_ci_pe::resource;
+use tutti_midi_ci_pe::resource::resource_list;
 
 use tutti_midi_ci_pe::encoding::Mutual;
-use tutti_midi_ci_pe::{
-    CanSet, Conflict, EntryError, ExpectedJson, InvalidValueError, ManufacturerSpecificError,
-    RequestRefusedError, ResourceEntry, ResourceGet, ResourceTarget, StandardResource, data,
-    fields::{self, ManufacturerSpecific},
-    kind, midi_mode,
-};
+use tutti_midi_ci_pe::property;
+use tutti_midi_ci_pe::property::Conflict;
+use tutti_midi_ci_pe::property::ExpectedJson;
+use tutti_midi_ci_pe::property::InvalidValueError;
+use tutti_midi_ci_pe::property::ManufacturerSpecific;
+use tutti_midi_ci_pe::property::ManufacturerSpecificError;
+use tutti_midi_ci_pe::resource::Defined;
+use tutti_midi_ci_pe::resource::channels::midi_mode;
+use tutti_midi_ci_pe::resource::resource_list::CanSet;
+use tutti_midi_ci_pe::resource::resource_list::EntryError;
 
 fn json(text: &str) -> header::Json {
     header::Json::try_from(text.as_bytes()).unwrap()
 }
 
-fn fault(resource: StandardResource, text: &str) -> fields::ValueError {
-    match data::Property::decode(resource, &json(text)) {
-        Err(fields::DataError { fault, .. }) => fault,
+fn fault(resource: Defined, text: &str) -> property::ValueError {
+    match property::Data::decode(resource, &json(text)) {
+        Err(property::Error { fault, .. }) => fault,
         Ok(data) => panic!("{text} was read as {data:?}"),
     }
 }
 
-fn invalid(resource: StandardResource, text: &str) -> InvalidValueError {
+fn invalid(resource: Defined, text: &str) -> InvalidValueError {
     match fault(resource, text) {
-        fields::ValueError::NotValid(invalid) => invalid,
+        property::ValueError::NotValid(invalid) => invalid,
         other => panic!("{text}: {other:?}"),
     }
 }
@@ -33,24 +42,24 @@ fn invalid(resource: StandardResource, text: &str) -> InvalidValueError {
 #[test]
 fn a_scalar_of_another_type_is_wrong_type() {
     assert_eq!(
-        fault(StandardResource::LocalOn, "1"),
-        fields::ValueError::WrongType(ExpectedJson::Boolean)
+        fault(Defined::LocalOn, "1"),
+        property::ValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
-        fault(StandardResource::ExternalSync, r#""on""#),
-        fields::ValueError::WrongType(ExpectedJson::Boolean)
+        fault(Defined::ExternalSync, r#""on""#),
+        property::ValueError::WrongType(ExpectedJson::Boolean)
     );
     assert_eq!(
-        fault(StandardResource::ChannelMode, "true"),
-        fields::ValueError::WrongType(ExpectedJson::Integer)
+        fault(Defined::ChannelMode, "true"),
+        property::ValueError::WrongType(ExpectedJson::Integer)
     );
     assert_eq!(
-        fault(StandardResource::CurrentMode, "3"),
-        fields::ValueError::WrongType(ExpectedJson::String)
+        fault(Defined::CurrentMode, "3"),
+        property::ValueError::WrongType(ExpectedJson::String)
     );
     assert_eq!(
-        fault(StandardResource::ChannelList, "{}"),
-        fields::ValueError::WrongType(ExpectedJson::Array)
+        fault(Defined::ChannelList, "{}"),
+        property::ValueError::WrongType(ExpectedJson::Array)
     );
 }
 
@@ -58,8 +67,8 @@ fn a_scalar_of_another_type_is_wrong_type() {
 #[test]
 fn a_json_schema_that_is_no_object_is_refused() {
     assert_eq!(
-        fault(StandardResource::JsonSchema, "[]"),
-        fields::ValueError::NotAnObject
+        fault(Defined::JsonSchema, "[]"),
+        property::ValueError::NotAnObject
     );
 }
 
@@ -68,10 +77,10 @@ fn a_json_schema_that_is_no_object_is_refused() {
 fn a_resource_list_entry_twice_conflicts() {
     assert_eq!(
         fault(
-            StandardResource::ResourceList,
+            Defined::ResourceList,
             r#"[{"resource":"LocalOn"},{"resource":"LocalOn"}]"#
         ),
-        fields::ValueError::Conflicts(Conflict::DuplicateEntry)
+        property::ValueError::Conflicts(Conflict::DuplicateEntry)
     );
 }
 
@@ -79,20 +88,20 @@ fn a_resource_list_entry_twice_conflicts() {
 #[test]
 fn a_number_outside_a_midi_range_names_its_type() {
     assert!(matches!(
-        invalid(StandardResource::BasicChannelRx, "17"),
+        invalid(Defined::BasicChannelRx, "17"),
         InvalidValueError::MidiChannel(_)
     ));
     assert!(matches!(
-        invalid(StandardResource::BasicChannelTx, "17"),
+        invalid(Defined::BasicChannelTx, "17"),
         InvalidValueError::MidiChannel(_)
     ));
     // Written 1 to 16, so 0 is below the unsigned number the Channel is read from.
     assert!(matches!(
-        invalid(StandardResource::BasicChannelRx, "0"),
+        invalid(Defined::BasicChannelRx, "0"),
         InvalidValueError::Width { value: -1, .. }
     ));
     assert_eq!(
-        invalid(StandardResource::ChannelMode, "5"),
+        invalid(Defined::ChannelMode, "5"),
         InvalidValueError::MidiMode(midi_mode(5_i64).unwrap_err())
     );
 }
@@ -104,11 +113,11 @@ fn a_controller_number_outside_its_range_names_its_type() {
         format!(r#"[{{"title":"T","ctrlType":"cc","channel":1,"ctrlIndex":[1],{extra}}}]"#)
     };
     assert!(matches!(
-        invalid(StandardResource::AllCtrlList, &entry(r#""numSigBits":33"#)),
+        invalid(Defined::AllCtrlList, &entry(r#""numSigBits":33"#)),
         InvalidValueError::NumSigBits(_)
     ));
     assert!(matches!(
-        invalid(StandardResource::AllCtrlList, &entry(r#""stepCount":0"#)),
+        invalid(Defined::AllCtrlList, &entry(r#""stepCount":0"#)),
         InvalidValueError::StepCount(_)
     ));
 }
@@ -118,7 +127,7 @@ fn a_controller_number_outside_its_range_names_its_type() {
 fn default_cc_map_of_another_type_is_not_a_control_change() {
     assert_eq!(
         invalid(
-            StandardResource::ChCtrlList,
+            Defined::ChCtrlList,
             r#"[{"title":"A","ctrlType":"chPress","defaultCCMap":true}]"#
         ),
         InvalidValueError::NotControlChange
@@ -130,7 +139,7 @@ fn default_cc_map_of_another_type_is_not_a_control_change() {
 fn a_controller_listed_twice_is_a_list_fault() {
     let one = r#"{"title":"A","ctrlType":"cc","channel":1,"ctrlIndex":[1]}"#;
     assert!(matches!(
-        invalid(StandardResource::AllCtrlList, &format!("[{one},{one}]")),
+        invalid(Defined::AllCtrlList, &format!("[{one},{one}]")),
         InvalidValueError::ControllerList(_)
     ));
 }
@@ -138,21 +147,21 @@ fn a_controller_listed_twice_is_a_list_fault() {
 // M2-103 §6.1: Property Data is JSON unless a media type says otherwise.
 #[test]
 fn bytes_that_are_no_json_are_a_json_fault_and_a_typed_resource_takes_no_binary() {
-    let fault = |media: Option<&MediaType>, bytes: &[u8]| match data::Property::decode_bytes(
-        StandardResource::LocalOn,
+    let fault = |media: Option<&MediaType>, bytes: &[u8]| match property::Data::decode_bytes(
+        Defined::LocalOn,
         media,
         bytes,
     ) {
-        Err(fields::DataError { fault, .. }) => fault,
+        Err(property::Error { fault, .. }) => fault,
         Ok(data) => panic!("{data:?}"),
     };
     assert!(matches!(
         fault(None, b"{"),
-        fields::ValueError::NotValid(InvalidValueError::Json(_))
+        property::ValueError::NotValid(InvalidValueError::Json(_))
     ));
     assert_eq!(
         fault(Some(&MediaType::OCTET_STREAM), &[1]),
-        fields::ValueError::NotValid(InvalidValueError::ResourceIsTyped)
+        property::ValueError::NotValid(InvalidValueError::ResourceIsTyped)
     );
 }
 
@@ -169,11 +178,13 @@ fn a_property_that_is_no_extension_name_is_refused() {
 
 fn custom(
     can: impl FnOnce(
-        tutti_midi_ci_pe::ResourceEntryBuilder<tutti_midi_ci_pe::UntypedResource>,
-    ) -> tutti_midi_ci_pe::ResourceEntryBuilder<tutti_midi_ci_pe::UntypedResource>,
-) -> Result<ResourceEntry, EntryError> {
-    let name = tutti_midi_ci_pe::CustomResource::new("X-A").unwrap();
-    can(ResourceEntry::custom(
+        tutti_midi_ci_pe::resource::resource_list::EntryBuilder<tutti_midi_ci_pe::resource::Other>,
+    ) -> tutti_midi_ci_pe::resource::resource_list::EntryBuilder<
+        tutti_midi_ci_pe::resource::Other,
+    >,
+) -> Result<resource_list::Entry, EntryError> {
+    let name = tutti_midi_ci_pe::resource::Custom::new("X-A").unwrap();
+    can(resource_list::Entry::custom(
         name,
         json(r#"{"title":"A","type":"string"}"#),
     ))
@@ -210,12 +221,12 @@ fn an_entry_that_breaks_a_rule_of_its_properties_names_it() {
 #[test]
 fn a_get_of_a_resource_that_cannot_be_got_is_refused() {
     let entry = custom(|e| e.can_get(false).can_set(CanSet::Full)).unwrap();
-    let target = ResourceTarget::try_from(kind::Resource::from(
-        tutti_midi_ci_pe::CustomResource::new("X-A").unwrap(),
+    let target = inquiry::Target::try_from(resource::Resource::from(
+        tutti_midi_ci_pe::resource::Custom::new("X-A").unwrap(),
     ))
     .unwrap();
     assert!(matches!(
-        ResourceGet::new(target).check_get(&entry),
-        Err(RequestRefusedError::CannotGet(_))
+        inquiry::Get::new(target).check_get(&entry),
+        Err(inquiry::RefusedError::CannotGet(_))
     ));
 }

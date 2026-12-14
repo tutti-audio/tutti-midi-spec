@@ -1,15 +1,14 @@
 use super::{Body, Entry, StateId, StateSize, StateStamp};
+use crate::inquiry;
 use crate::resource::list::EntryList;
+use crate::resource::resource_list;
+use crate::store;
 
 use tutti_midi1::device_inquiry::IdentityReply;
 
-use crate::data;
-use crate::fields;
-use crate::request::ResourceTarget;
-use crate::resource::resource_list::ResourceEntry;
-use crate::store::{ResourceStore, StoreError};
+use crate::property;
 
-/// How much of a state's body a [`StateDevice`] is judging.
+/// How much of a state's body a [`StateDevice`] is judging (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Arrival<'a> {
     /// The start of the body, decoded, while chunks are still coming. It is the
@@ -20,7 +19,7 @@ pub enum Arrival<'a> {
     Whole(&'a Body),
 }
 
-/// What a [`StateDevice`] makes of a state's body.
+/// What a [`StateDevice`] makes of a state's body (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StateCheck {
     /// Not enough to tell yet.
@@ -34,7 +33,7 @@ pub enum StateCheck {
 
 /// Implement this to check the states an Initiator sends to your device before they are
 /// accepted, and to give each accepted state a revision and a timestamp (M2-111 section 3.3).
-/// A [`ResourceResponder`](crate::ResourceResponder) calls it as the state arrives. A device is
+/// A [`responder::Responder`](crate::responder::Responder) calls it as the state arrives. A device is
 /// [`Send`] so that the responder that holds it can move between threads.
 pub trait StateDevice: std::fmt::Debug + Send {
     /// Checks the body of the state `id` that an Initiator is setting. It is called
@@ -48,7 +47,7 @@ pub trait StateDevice: std::fmt::Debug + Send {
     fn stamp(&mut self, id: &StateId, state: &Body) -> StateStamp;
 }
 
-/// Where a state was refused.
+/// Where a state was refused (M2-111 §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RefusedAt {
     /// Before the body was all in: the Responder ended the transfer.
@@ -57,14 +56,14 @@ pub enum RefusedAt {
     End,
 }
 
-impl ResourceStore {
+impl store::Store {
     /// Lists the state `id` as `state` is: its revision, time and size, with the
     /// title, description and manufacturer_specific of an entry already there. A state the
     /// list lacks is listed with its id as the title.
-    pub(crate) fn note_state(&mut self, id: &StateId, state: &Body) -> Result<(), StoreError> {
-        let target = ResourceTarget::state_list();
+    pub(crate) fn note_state(&mut self, id: &StateId, state: &Body) -> Result<(), store::Error> {
+        let target = inquiry::Target::state_list();
         let mut entries = match self.get(&target) {
-            Some(data::Property::StateList(list)) => list.clone().into_vec(),
+            Some(property::Data::StateList(list)) => list.clone().into_vec(),
             _ => Vec::new(),
         };
         let (_, bytes) = state.to_wire();
@@ -76,7 +75,7 @@ impl ResourceStore {
                 entry.size = size;
             }
             None => {
-                let title = fields::Text::new(id.as_str())
+                let title = property::Text::new(id.as_str())
                     .unwrap_or_else(|| unreachable!("a state id is not empty"));
                 let mut entry = Entry::new(id.clone(), title);
                 entry.state_rev = state.state_rev.clone();
@@ -85,17 +84,17 @@ impl ResourceStore {
                 entries.push(entry);
             }
         }
-        self.put(None, data::Property::StateList(EntryList::new(entries)))
+        self.put(None, property::Data::StateList(EntryList::new(entries)))
     }
 }
 
-impl ResourceStore {
+impl store::Store {
     /// Declares StateList and State, so that the store serves states.
     pub fn declare_states(&mut self) {
-        self.declare(ResourceEntry::state_list());
-        self.declare(ResourceEntry::device_state());
+        self.declare(resource_list::Entry::state_list());
+        self.declare(resource_list::Entry::device_state());
         // An empty list answers a Get before any state is put.
-        let _ = self.put(None, data::Property::StateList(EntryList::default()));
+        let _ = self.put(None, property::Data::StateList(EntryList::default()));
     }
 
     /// Puts a state and lists it: the State under `entry.state_id` and `entry` in
@@ -105,12 +104,12 @@ impl ResourceStore {
     ///
     /// # Errors
     ///
-    /// [`StoreError::NotDeclared`] when [`declare_states`](Self::declare_states)
+    /// [`store::Error::NotDeclared`] when [`declare_states`](Self::declare_states)
     /// has not been called.
-    pub fn put_state(&mut self, mut entry: Entry, state: Body) -> Result<(), StoreError> {
-        let list_target = ResourceTarget::state_list();
+    pub fn put_state(&mut self, mut entry: Entry, state: Body) -> Result<(), store::Error> {
+        let list_target = inquiry::Target::state_list();
         let mut entries = match self.get(&list_target) {
-            Some(data::Property::StateList(list)) => list.clone().into_vec(),
+            Some(property::Data::StateList(list)) => list.clone().into_vec(),
             _ => Vec::new(),
         };
         entry.state_rev = entry.state_rev.or_else(|| state.state_rev.clone());
@@ -124,13 +123,13 @@ impl ResourceStore {
             Some(old) => *old = entry,
             None => entries.push(entry),
         }
-        self.put(Some(id), data::Property::State(state))?;
-        self.put(None, data::Property::StateList(EntryList::new(entries)))
+        self.put(Some(id), property::Data::State(state))?;
+        self.put(None, property::Data::StateList(EntryList::new(entries)))
     }
 }
 
 /// The error returned when a saved state is restored to a different device from the one it was
-/// saved from.
+/// saved from (M2-111 §3.1.1).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the state was saved from another device than the one it is restored to")]
 #[non_exhaustive]

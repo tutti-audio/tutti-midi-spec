@@ -1,5 +1,9 @@
 //! Tests of the store.
 
+use crate::resource::Defined;
+use crate::resource::list::EntryList;
+use crate::resource::resource_list;
+use crate::store::Error;
 use crate::testing::*;
 use crate::*;
 
@@ -13,19 +17,19 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
             r#"[{{"title":"Piano","channel":1,"links":[
             {{"resource":"{resource}","propData":1,"role":"simpleAction"}}]}}]"#
         );
-        data::Property::decode(StandardResource::ChannelList, &json(&text)).unwrap()
+        property::Data::decode(Defined::ChannelList, &json(&text)).unwrap()
     };
-    let selector = data::Property::decode(
-        StandardResource::ChannelList,
+    let selector = property::Data::decode(
+        Defined::ChannelList,
         &json(
             r#"[{"title":"Piano","channel":1,"links":[{"resource":"X-OptionList",
             "role":"selectorAction","actionResource":"X-Nowhere","selectedProperty":"v"}]}]"#,
         ),
     )
     .unwrap();
-    let mut store = ResourceStore::new();
+    let mut store = Store::new();
     store.declare(
-        ResourceEntry::standard(StandardResource::ChannelList)
+        resource_list::Entry::standard(Defined::ChannelList)
             .build()
             .unwrap(),
     );
@@ -37,21 +41,21 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
     assert_eq!(store.put(None, simple("X-Copy")), Ok(()));
     assert_eq!(
         store.put(None, simple("X-Paste")),
-        Err(StoreError::ActionNotDeclared(custom("X-Paste")))
+        Err(Error::ActionNotDeclared(custom("X-Paste")))
     );
     // The options of a selector are a List Resource on write too (§13.1.2).
-    let data::Property::ChannelList(list) = selector.clone() else {
+    let property::Data::ChannelList(list) = selector.clone() else {
         panic!("not ChannelList");
     };
     let mut entries = list.into_vec();
     entries[0].links[0].resource = custom("X-Options");
     assert_eq!(
-        store.put(None, data::Property::ChannelList(EntryList::new(entries))),
-        Err(StoreError::OptionsNotAList(custom("X-Options")))
+        store.put(None, property::Data::ChannelList(EntryList::new(entries))),
+        Err(Error::OptionsNotAList(custom("X-Options")))
     );
     assert_eq!(
         store.put(None, selector),
-        Err(StoreError::ActionNotDeclared(custom("X-Nowhere")))
+        Err(Error::ActionNotDeclared(custom("X-Nowhere")))
     );
 }
 
@@ -60,43 +64,43 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
 /// Spec: m2-103/8.5#5
 #[test]
 fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
-    let mut store = ResourceStore::new();
-    store.declare(entry_of(StandardResource::ProgramList));
+    let mut store = Store::new();
+    store.declare(entry_of(Defined::ProgramList));
     let edit = custom_entry("X-Edit", r#"{"title":"Edit","type":"object"}"#)
         .require_res_id(true)
         .build()
         .unwrap();
     store.declare(edit);
-    store.declare(entry_of(StandardResource::LocalOn));
-    let edit_data = || data::Property::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
+    store.declare(entry_of(Defined::LocalOn));
+    let edit_data = || property::Data::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
     assert!(store.put(Some(id("a")), programs(1)).is_ok());
     assert!(store.put(Some(id("a")), edit_data()).is_ok());
     assert_eq!(
         store.put(None, programs(1)),
-        Err(StoreError::ResIdDisagrees {
-            resource: StandardResource::ProgramList.into(),
+        Err(Error::ResIdDisagrees {
+            resource: Defined::ProgramList.into(),
             required: true
         })
     );
     assert_eq!(
         store.put(None, edit_data()),
-        Err(StoreError::ResIdDisagrees {
+        Err(Error::ResIdDisagrees {
             resource: custom("X-Edit"),
             required: true
         })
     );
     assert_eq!(
-        store.put(Some(id("a")), data::Property::LocalOn(true)),
-        Err(StoreError::ResIdDisagrees {
-            resource: StandardResource::LocalOn.into(),
+        store.put(Some(id("a")), property::Data::LocalOn(true)),
+        Err(Error::ResIdDisagrees {
+            resource: Defined::LocalOn.into(),
             required: false
         })
     );
     let list = store.resource_list();
-    let requires = |resource: kind::Resource| list.entry(&resource).unwrap().require_res_id();
-    assert!(requires(StandardResource::ProgramList.into()));
+    let requires = |resource: resource::Resource| list.entry(&resource).unwrap().require_res_id();
+    assert!(requires(Defined::ProgramList.into()));
     assert!(requires(custom("X-Edit")));
-    assert!(!requires(StandardResource::LocalOn.into()));
+    assert!(!requires(Defined::LocalOn.into()));
     // On the wire a manufacturer's entry says so.
     let written = list.entry(&custom("X-Edit")).unwrap().to_json().encode();
     assert!(
@@ -111,10 +115,9 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
 /// Spec: m2-103/8.5#3
 #[test]
 fn a_store_keeps_one_entry_for_each_res_id() {
-    let mut store = ResourceStore::new();
-    store.declare(entry_of(StandardResource::ProgramList));
-    let target =
-        |name: &str| ResourceTarget::entry(StandardResource::ProgramList, id(name)).unwrap();
+    let mut store = Store::new();
+    store.declare(entry_of(Defined::ProgramList));
+    let target = |name: &str| inquiry::Target::entry(Defined::ProgramList, id(name)).unwrap();
     store.put(Some(id("a")), programs(1)).unwrap();
     store.put(Some(id("b")), programs(2)).unwrap();
     store.put(Some(id("a")), programs(3)).unwrap();

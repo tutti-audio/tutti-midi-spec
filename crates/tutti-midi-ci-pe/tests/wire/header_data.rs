@@ -1,6 +1,10 @@
 //! The grammar of the Header Data and Property Data scalars of Property Exchange.
 
-use tutti_midi_ci_pe::header::{self, Extra, ExtraError, PartialError, PartialValue};
+use tutti_midi_ci_pe::header;
+use tutti_midi_ci_pe::header::Extra;
+use tutti_midi_ci_pe::header::ExtraError;
+use tutti_midi_ci_pe::header::PartialError;
+use tutti_midi_ci_pe::header::PartialValue;
 
 // M2-103 §7.1.1, §10: one JSON value type reads and writes both: a header property
 // and a change of a Partial Set are scalars, Property Data is anything.

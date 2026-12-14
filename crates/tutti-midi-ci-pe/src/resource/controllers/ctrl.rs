@@ -1,3 +1,5 @@
+use crate::property;
+use crate::resource::channels;
 use tutti_midi1::U7;
 use tutti_midi1::{
     control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
@@ -8,15 +10,27 @@ use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::reserved::MaybeReserved;
 
-use crate::Conflict;
-use crate::ExpectedJson;
-use crate::fields::{
-    self, CtrlType, CtrlValueKind, Fields, InvalidValueError, ManufacturerSpecific, NumSigBits,
-    ParamPath, Priority, StepCount, TypeHint, integer, ints, narrowed, required_text, text,
-    u32_json, unsigned32,
-};
 use crate::header;
 use crate::header::ResourceId;
+use crate::property::Conflict;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::InvalidValueError;
+use crate::property::ManufacturerSpecific;
+use crate::property::integer;
+use crate::property::ints;
+use crate::property::narrowed;
+use crate::property::required_text;
+use crate::property::text;
+use crate::property::u32_json;
+use crate::property::unsigned32;
+use crate::resource::controllers::CtrlType;
+use crate::resource::controllers::CtrlValueKind;
+use crate::resource::controllers::NumSigBits;
+use crate::resource::controllers::ParamPath;
+use crate::resource::controllers::Priority;
+use crate::resource::controllers::StepCount;
+use crate::resource::controllers::TypeHint;
 
 /// Which controller message an entry describes: the kind and the index it needs
 /// (M2-117 Table 5, `ctrlType` and `ctrlIndex`).
@@ -259,7 +273,7 @@ pub(super) fn control_value_json(value: ControlValue) -> header::Json {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActiveControllerMessage {
     /// The name of the message.
-    pub title: fields::Text,
+    pub title: property::Text,
     /// What it does, in CommonMark.
     pub description: Option<String>,
     /// The controller message.
@@ -292,7 +306,7 @@ impl ActiveControllerMessage {
     /// Creates a controller with only the properties the spec requires: absolute values
     /// both ways, any control, the whole range.
     #[must_use]
-    pub fn new(title: fields::Text, controller: Controller) -> Self {
+    pub fn new(title: property::Text, controller: Controller) -> Self {
         Self {
             title,
             description: None,
@@ -356,7 +370,7 @@ impl ActiveControllerMessage {
         self.manufacturer_specific.write(o);
     }
 
-    pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, fields::DataError> {
+    pub(super) fn read(f: &mut Fields<'_>) -> Result<Self, property::Error> {
         let title = required_text(f, "title")?;
         let description = f.optional("description", ExpectedJson::String, |j| {
             text(j).map(str::to_owned)
@@ -397,7 +411,7 @@ impl ActiveControllerMessage {
             .map(|t| ResourceId::try_from(t).map_err(|e| f.invalid("ctrlMapId", e)))
             .transpose()?;
         if type_hint == Some(TypeHint::ValueSelect) && ctrl_map_id.is_none() {
-            return Err(f.fail("ctrlMapId", fields::ValueError::Missing));
+            return Err(f.fail("ctrlMapId", property::ValueError::Missing));
         }
         let steps = f
             .optional("stepCount", ExpectedJson::Integer, unsigned32)?
@@ -415,7 +429,10 @@ impl ActiveControllerMessage {
             (None, Some((min, max))) if min <= max => CtrlRange::MinMax { min, max },
             (None, Some(_)) => return Err(f.invalid("minMax", InvalidValueError::MinAboveMax)),
             (Some(_), Some(_)) => {
-                return Err(f.fail("minMax", fields::ValueError::Conflicts(Conflict::StepCount)));
+                return Err(f.fail(
+                    "minMax",
+                    property::ValueError::Conflicts(Conflict::StepCount),
+                ));
             }
         };
         Ok(Self {
@@ -439,7 +456,7 @@ impl ActiveControllerMessage {
 pub(super) fn value_kind(
     f: &mut Fields<'_>,
     name: &'static str,
-) -> Result<CtrlValueKind, fields::DataError> {
+) -> Result<CtrlValueKind, property::Error> {
     Ok(f.optional(name, ExpectedJson::String, text)?
         .map(|t| CtrlValueKind::try_from(t).map_err(|e| f.invalid(name, e)))
         .transpose()?
@@ -458,10 +475,10 @@ pub struct ControllerListError {
     pub controller: Controller,
     /// The Channel of the entries in an AllCtrlList; `None` in a ChCtrlList,
     /// which is of one Channel.
-    pub channel: Option<fields::Channel>,
+    pub channel: Option<channels::Channel>,
 }
 
-pub(super) fn channel_text(channel: &Option<fields::Channel>) -> String {
+pub(super) fn channel_text(channel: &Option<channels::Channel>) -> String {
     channel.map_or_else(String::new, |c| format!(" of Channel {}", c.get()))
 }
 
@@ -475,7 +492,7 @@ pub(super) fn check_unique<'a>(
     items: impl Iterator<
         Item = (
             Controller,
-            Option<fields::Channel>,
+            Option<channels::Channel>,
             &'a ActiveControllerMessage,
         ),
     >,

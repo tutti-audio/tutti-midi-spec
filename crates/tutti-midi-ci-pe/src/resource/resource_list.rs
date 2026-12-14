@@ -1,28 +1,36 @@
 //! ResourceList (M2-103 §14): the entries that say how each Resource of a device
 //! can be used.
 
+use crate::property;
+use crate::resource;
 use core::marker::PhantomData;
 
-use crate::Conflict;
-use crate::ExpectedJson;
 use crate::encoding::Mutual;
-use crate::fields::{self, Fields, ManufacturerSpecific, list, text};
 use crate::header;
 use crate::header::{MediaType, ResourceName};
-use crate::kind::{
-    self, CanSet, CustomResource, StandardResource, UnknownResource, UntypedResource,
-};
+use crate::property::Conflict;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::ManufacturerSpecific;
+use crate::property::list;
+use crate::property::text;
+use crate::resource::Custom;
+use crate::resource::Defined;
+use crate::resource::Other;
+use crate::resource::Unrecognized;
 use crate::resource::links::{self, flag};
 
 mod builder;
+mod defaults;
 mod list;
 mod peer;
 
 pub use builder::*;
+pub use defaults::*;
 pub use list::*;
 use peer::encoding_of;
 
-/// A ResourceList entry that the rules of Property Exchange refuse.
+/// A ResourceList entry that the rules of Property Exchange refuse (M2-103 §14).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum EntryError {
@@ -65,8 +73,8 @@ pub enum EntryError {
 /// property not given has the default of the Resource (§14.3), and only a
 /// property that differs is written.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ResourceEntry {
-    resource: kind::Resource,
+pub struct Entry {
+    resource: resource::Resource,
     can_get: bool,
     fc_on_get: bool,
     can_set: CanSet,
@@ -81,32 +89,29 @@ pub struct ResourceEntry {
     manufacturer_specific: ManufacturerSpecific,
 }
 
-impl ResourceEntry {
+impl Entry {
     /// A builder of the entry for the standard Resource `resource`, every
     /// property its default. A standard Resource's entry declares none of
     /// `canGet`, `canSet`, `requireResId`, `canPaginate` and `schema`
     /// (M2-103 §14.3), so the builder has no setter for them:
     ///
     /// ```compile_fail,E0599
-    /// use tutti_midi_ci_pe::{CanSet, ResourceEntry, StandardResource};
+    /// use tutti_midi_ci_pe::{CanSet, Entry, Defined};
     ///
-    /// let _ = ResourceEntry::standard(StandardResource::DeviceInfo).can_set(CanSet::Full);
+    /// let _ = Entry::standard(Defined::DeviceInfo).can_set(CanSet::Full);
     /// ```
     #[must_use]
-    pub fn standard(resource: StandardResource) -> ResourceEntryBuilder<StandardResource> {
-        ResourceEntryBuilder::new(Self::bare(resource.into()))
+    pub fn standard(resource: Defined) -> EntryBuilder<Defined> {
+        EntryBuilder::new(Self::bare(resource.into()))
     }
 
     /// A builder of the entry for the manufacturer-specific Resource `name`,
     /// with its `schema` (M2-103 §14.4).
     #[must_use]
-    pub fn custom(
-        name: CustomResource,
-        schema: header::Json,
-    ) -> ResourceEntryBuilder<UntypedResource> {
-        let mut entry = Self::bare(kind::Resource::Untyped(name.into()));
+    pub fn custom(name: Custom, schema: header::Json) -> EntryBuilder<Other> {
+        let mut entry = Self::bare(resource::Resource::Other(name.into()));
         entry.schema = Some(schema);
-        ResourceEntryBuilder::new(entry)
+        EntryBuilder::new(entry)
     }
 
     /// A builder of the entry for the Resource `name`, which no standard
@@ -114,10 +119,10 @@ impl ResourceEntry {
     /// it, so the entry says its own `canGet`, `canSet`, `requireResId` and
     /// `canPaginate`, which this crate cannot check.
     #[must_use]
-    pub fn untyped(name: UnknownResource) -> ResourceEntryBuilder<UntypedResource> {
-        ResourceEntryBuilder::new(Self::bare(kind::Resource::Untyped(
-            UntypedResource::Unknown(name),
-        )))
+    pub fn untyped(name: Unrecognized) -> EntryBuilder<Other> {
+        EntryBuilder::new(Self::bare(resource::Resource::Other(Other::Unrecognized(
+            name,
+        ))))
     }
 
     /// The entry of State with the defaults M2-111 §3.4 gives: Get and a Full Set,
@@ -127,14 +132,14 @@ impl ResourceEntry {
         Self {
             encodings: Some(vec![Mutual::Mcoded7]),
             media_types: Some(vec![MediaType::OCTET_STREAM]),
-            ..Self::bare(StandardResource::State.into())
+            ..Self::bare(Defined::State.into())
         }
     }
 
     /// The builder of the entry of State, with those defaults.
     #[must_use]
-    pub fn device_state_builder() -> ResourceEntryBuilder<StandardResource> {
-        ResourceEntryBuilder::new(Self::device_state())
+    pub fn device_state_builder() -> EntryBuilder<Defined> {
+        EntryBuilder::new(Self::device_state())
     }
 
     /// The entry ResourceList would have if it listed itself: Get and nothing
@@ -143,17 +148,17 @@ impl ResourceEntry {
     pub(crate) fn resource_list() -> Self {
         Self {
             encodings: Some(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7]),
-            ..Self::bare(StandardResource::ResourceList.into())
+            ..Self::bare(Defined::ResourceList.into())
         }
     }
 
     /// The entry of StateList.
     #[must_use]
     pub fn state_list() -> Self {
-        Self::bare(StandardResource::StateList.into())
+        Self::bare(Defined::StateList.into())
     }
 
-    fn bare(resource: kind::Resource) -> Self {
+    fn bare(resource: resource::Resource) -> Self {
         let d = resource.defaults();
         Self {
             can_get: d.can_get,
@@ -181,7 +186,7 @@ impl ResourceEntry {
 
     /// Returns the Resource the entry is for.
     #[must_use]
-    pub fn resource(&self) -> &kind::Resource {
+    pub fn resource(&self) -> &resource::Resource {
         &self.resource
     }
 
@@ -308,13 +313,13 @@ impl ResourceEntry {
         header::Json::Object(o)
     }
 
-    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    pub(crate) fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "resource entry")?;
         let name = f
             .required("resource", ExpectedJson::String, text)?
             .to_owned();
         let resource = ResourceName::try_from(name)
-            .map(|n| kind::Resource::from_name(&n))
+            .map(|n| resource::Resource::from_name(&n))
             .map_err(|e| f.invalid("resource", e))?;
         let defaults = Self::bare(resource);
         let mut entry = Self {
@@ -334,8 +339,8 @@ impl ResourceEntry {
         let types = list(&mut f, "mediaTypes", |j| {
             let text = j
                 .as_str()
-                .ok_or(fields::ValueError::WrongType(ExpectedJson::String))?;
-            MediaType::try_from(text).map_err(|e| fields::ValueError::NotValid(e.into()))
+                .ok_or(property::ValueError::WrongType(ExpectedJson::String))?;
+            MediaType::try_from(text).map_err(|e| property::ValueError::NotValid(e.into()))
         })?;
         if !types.is_empty() {
             entry.media_types = Some(types);
@@ -343,8 +348,8 @@ impl ResourceEntry {
         let encodings = list(&mut f, "encodings", |j| {
             let text = j
                 .as_str()
-                .ok_or(fields::ValueError::WrongType(ExpectedJson::String))?;
-            encoding_of(text).map_err(|e| fields::ValueError::NotValid(e.into()))
+                .ok_or(property::ValueError::WrongType(ExpectedJson::String))?;
+            encoding_of(text).map_err(|e| property::ValueError::NotValid(e.into()))
         })?;
         if !encodings.is_empty() {
             entry.encodings = Some(encodings);

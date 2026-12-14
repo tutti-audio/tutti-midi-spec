@@ -1,9 +1,10 @@
 use super::{ActiveControllerMessage, ControllerListError, check_unique};
+use crate::resource::channels;
 
-use crate::data;
-use crate::fields::{self, Fields};
 use crate::header;
-use crate::kind::StandardResource;
+use crate::property;
+use crate::property::Fields;
+use crate::resource::Defined;
 use crate::resource::channels::channel;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_ump::{Group, Message};
@@ -12,7 +13,7 @@ use tutti_ump::{Group, Message};
 #[derive(Clone, Debug, PartialEq)]
 pub struct AllCtrlEntry {
     /// The Channel of the Function Block it is on.
-    pub channel: fields::Channel,
+    pub channel: channels::Channel,
     /// The controller.
     pub ctrl: ActiveControllerMessage,
 }
@@ -58,7 +59,7 @@ impl EntryList<AllCtrlEntry> {
     ) -> impl Iterator<Item = &'a AllCtrlEntry> + 'a {
         let channel = match message {
             Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _) => {
-                fields::Channel::from_address(first_group, *address)
+                channels::Channel::from_address(first_group, *address)
             }
             _ => None,
         };
@@ -69,10 +70,10 @@ impl EntryList<AllCtrlEntry> {
 }
 
 impl ListEntry for AllCtrlEntry {
-    const RESOURCE: StandardResource = StandardResource::AllCtrlList;
+    const RESOURCE: Defined = Defined::AllCtrlList;
 
-    fn wrap(list: EntryList<Self>) -> data::Property {
-        data::Property::AllCtrlList(list)
+    fn wrap(list: EntryList<Self>) -> property::Data {
+        property::Data::AllCtrlList(list)
     }
 
     fn to_json(&self) -> header::Json {
@@ -82,18 +83,18 @@ impl ListEntry for AllCtrlEntry {
         header::Json::Object(o)
     }
 
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "AllCtrlList entry")?;
         let channel = channel(&mut f, "channel")?
-            .ok_or_else(|| f.fail("channel", fields::ValueError::Missing))?;
+            .ok_or_else(|| f.fail("channel", property::ValueError::Missing))?;
         let mut ctrl = ActiveControllerMessage::read(&mut f)?;
         ctrl.manufacturer_specific = f.finish()?;
         Ok(Self { channel, ctrl })
     }
 
-    fn check_list(entries: &[Self]) -> Result<(), fields::DataError> {
+    fn check_list(entries: &[Self]) -> Result<(), property::Error> {
         Self::check_unique(entries).map_err(|e| {
-            fields::DataError::new("AllCtrlList", fields::ValueError::NotValid(e.into()))
+            property::Error::new("AllCtrlList", property::ValueError::NotValid(e.into()))
         })
     }
 }

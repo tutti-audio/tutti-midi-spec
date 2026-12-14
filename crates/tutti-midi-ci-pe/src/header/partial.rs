@@ -16,7 +16,7 @@ use super::tree::{Decimal, Json, Object};
 #[checked_text(error = JsonPointerError, check = |t| JsonPointer::check(t))]
 pub struct JsonPointer(String);
 
-/// Text that is no [`JsonPointer`].
+/// Text that is no [`JsonPointer`] (M2-103 §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum JsonPointerError {
@@ -58,7 +58,7 @@ impl JsonPointer {
     }
 }
 
-/// A change that cannot be made to the Property Data.
+/// A change that cannot be made to the Property Data (M2-103 §10).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum PartialError {

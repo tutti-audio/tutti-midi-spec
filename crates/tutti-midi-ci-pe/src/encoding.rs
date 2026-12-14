@@ -27,12 +27,12 @@ pub enum Mutual {
 const ZLIB_LEVEL: u8 = 6;
 
 /// The most bytes a decoded body may have: the caller's bound on what a peer
-/// can make it allocate, since a few bytes of zlib inflate to a great many.
+/// can make it allocate, since a few bytes of zlib inflate to a great many (M2-103 §6.1.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(what = "a body limit (at least 1)", valid = |raw| raw >= 1))]
 pub struct BodyLimit(usize);
 
-/// A body that cannot be encoded or decoded.
+/// A body that cannot be encoded or decoded (M2-103 §6.1.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum BodyError {

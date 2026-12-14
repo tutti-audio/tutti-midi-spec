@@ -4,7 +4,12 @@ use crate::encoding::Mutual;
 use crate::encoding::MutualError;
 use crate::header;
 use crate::header::MediaType;
+use crate::property::InvalidValueError;
+use crate::resource::Defined;
 use crate::resource::links;
+use crate::resource::links::ColumnSource;
+use crate::resource::resource_list::CanSet;
+use crate::resource::resource_list::{Entry, EntryError};
 use crate::testing::*;
 use crate::*;
 
@@ -22,7 +27,7 @@ fn a_custom_entry_needs_a_schema_with_a_title() {
     ] {
         assert!(
             matches!(
-                ResourceEntry::custom(wifi(), json(incomplete)).build(),
+                Entry::custom(wifi(), json(incomplete)).build(),
                 Err(EntryError::SchemaIncomplete(_))
             ),
             "{incomplete}"
@@ -30,7 +35,7 @@ fn a_custom_entry_needs_a_schema_with_a_title() {
     }
     let schema =
         json(r#"{"title":"WIFI Enabled","description":"Turn WIFI on or Off","type":"boolean"}"#);
-    let entry = ResourceEntry::custom(wifi(), schema.clone())
+    let entry = Entry::custom(wifi(), schema.clone())
         .can_set(CanSet::Full)
         .build()
         .unwrap();
@@ -41,7 +46,7 @@ fn a_custom_entry_needs_a_schema_with_a_title() {
             r#"{"resource":"X-WIFIOn","canSet":"full","schema":{"title":"WIFI Enabled","description":"Turn WIFI on or Off","type":"boolean"}}"#
         )
     );
-    assert_eq!(ResourceEntry::from_json(&text), Ok(entry));
+    assert_eq!(Entry::from_json(&text), Ok(entry));
 }
 
 // A fault of a value names the type's own error, not only that the value failed.
@@ -49,13 +54,15 @@ fn a_custom_entry_needs_a_schema_with_a_title() {
 #[test]
 fn a_resource_name_fault_carries_the_text_error() {
     let error = fails(
-        StandardResource::ResourceList,
+        Defined::ResourceList,
         r#"[{"resource":"has space","canGet":true}]"#,
     );
     assert_eq!(error.place.to_string(), "resource entry.resource");
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
+        property::ValueError::NotValid(InvalidValueError::Text(
+            header::TextError::Character { .. }
+        ))
     ));
 }
 
@@ -64,21 +71,23 @@ fn a_resource_name_fault_carries_the_text_error() {
 fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
     let entry = |extra: &str| format!(r#"[{{"resource":"X-Buffer",{extra}}}]"#);
     let error = fails(
-        StandardResource::ResourceList,
+        Defined::ResourceList,
         &entry(r#""mediaTypes":["text/plain","bell\u0007"]"#),
     );
     assert_eq!(error.place.to_string(), "resource entry.mediaTypes");
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
+        property::ValueError::NotValid(InvalidValueError::Text(
+            header::TextError::Character { .. }
+        ))
     ));
     let error = fails(
-        StandardResource::ResourceList,
+        Defined::ResourceList,
         &entry(r#""encodings":["ASCII","gzip"]"#),
     );
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Mutual(MutualError { allowed }))
+        property::ValueError::NotValid(InvalidValueError::Mutual(MutualError { allowed }))
             if allowed.contains(&"Mcoded7")
     ));
 }
@@ -89,7 +98,7 @@ fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
 #[test]
 fn a_non_json_entry_leaves_the_schema_type_empty() {
     let sample = |schema: &str| {
-        ResourceEntry::custom(custom_name("X-Sample"), json(schema))
+        Entry::custom(custom_name("X-Sample"), json(schema))
             .can_set(CanSet::Full)
             .media_types(vec![MediaType::new("audio/wav").unwrap()])
             .encodings(vec![Mutual::Mcoded7])
@@ -112,35 +121,31 @@ fn a_non_json_entry_leaves_the_schema_type_empty() {
 /// Spec: m2-103/14.3#2
 #[test]
 fn a_default_entry_is_minimal() {
-    let minimal = |resource: StandardResource| {
-        ResourceEntry::standard(resource)
+    let minimal = |resource: Defined| {
+        Entry::standard(resource)
             .build()
             .unwrap()
             .to_json()
             .encode()
     };
     assert_eq!(
-        minimal(StandardResource::ChannelList),
+        minimal(Defined::ChannelList),
         br#"{"resource":"ChannelList"}"#
     );
     // ProgramList paginates and needs a resId by default; CurrentMode can be set.
     assert_eq!(
-        minimal(StandardResource::ProgramList),
+        minimal(Defined::ProgramList),
         br#"{"resource":"ProgramList"}"#
     );
     assert_eq!(
-        minimal(StandardResource::CurrentMode),
+        minimal(Defined::CurrentMode),
         br#"{"resource":"CurrentMode"}"#
     );
-    let programs = ResourceEntry::standard(StandardResource::ProgramList)
-        .build()
-        .unwrap();
+    let programs = Entry::standard(Defined::ProgramList).build().unwrap();
     assert!(programs.can_paginate() && programs.require_res_id());
-    let mode = ResourceEntry::standard(StandardResource::CurrentMode)
-        .build()
-        .unwrap();
+    let mode = Entry::standard(Defined::CurrentMode).build().unwrap();
     assert_eq!(mode.can_set(), CanSet::Full);
-    let subscribable = ResourceEntry::standard(StandardResource::ChannelList)
+    let subscribable = Entry::standard(Defined::ChannelList)
         .can_subscribe(true)
         .build()
         .unwrap();
@@ -156,8 +161,8 @@ fn a_default_entry_is_minimal() {
 /// Spec: m2-103/14.3#3, m2-103/14.4#1
 #[test]
 fn a_standard_resource_keeps_its_defaults() {
-    let entry = ResourceEntry::standard;
-    let received = |text: &str| ResourceEntry::from_json(&json(text));
+    let entry = Entry::standard;
+    let received = |text: &str| Entry::from_json(&json(text));
     for text in [
         r#"{"resource":"ChannelList","canSet":"full"}"#,
         r#"{"resource":"LocalOn","canSet":"none"}"#,
@@ -170,8 +175,8 @@ fn a_standard_resource_keeps_its_defaults() {
         assert!(
             matches!(
                 &refused,
-                Err(fields::DataError {
-                    fault: fields::ValueError::NotValid(InvalidValueError::Entry(
+                Err(property::Error {
+                    fault: property::ValueError::NotValid(InvalidValueError::Entry(
                         EntryError::NotOverridable { .. }
                     )),
                     ..
@@ -184,7 +189,7 @@ fn a_standard_resource_keeps_its_defaults() {
     assert!(received(r#"{"resource":"LocalOn","canSet":"full"}"#).is_ok());
     // Every standard Resource: each of the four flags stated as other than its
     // default is refused naming the property, and stated as its default is taken.
-    for resource in StandardResource::ALL {
+    for resource in Defined::ALL {
         let d = resource.defaults();
         let can_set = |c: CanSet| format!(r#""canSet":"{}""#, c.as_str());
         let other_set = if d.can_set == CanSet::None {
@@ -212,18 +217,19 @@ fn a_standard_resource_keeps_its_defaults() {
         ];
         for (property, restated, flipped) in flags {
             let entry = |flag: &str| {
-                ResourceEntry::from_json(&json(&format!(
+                Entry::from_json(&json(&format!(
                     r#"{{"resource":"{}",{flag}}}"#,
                     resource.as_str()
                 )))
             };
             let refused = entry(&flipped);
-            let Err(fields::DataError {
+            let Err(property::Error {
                 fault:
-                    fields::ValueError::NotValid(InvalidValueError::Entry(EntryError::NotOverridable {
-                        property: named,
-                        ..
-                    })),
+                    property::ValueError::NotValid(InvalidValueError::Entry(
+                        EntryError::NotOverridable {
+                            property: named, ..
+                        },
+                    )),
                 ..
             }) = &refused
             else {
@@ -235,14 +241,9 @@ fn a_standard_resource_keeps_its_defaults() {
         }
     }
     // What the spec lets an entry declare is open.
+    assert!(entry(Defined::ChannelList).fc_on_get(true).build().is_ok());
     assert!(
-        entry(StandardResource::ChannelList)
-            .fc_on_get(true)
-            .build()
-            .is_ok()
-    );
-    assert!(
-        entry(StandardResource::ChannelList)
+        entry(Defined::ChannelList)
             .encodings(vec![Mutual::Ascii, Mutual::ZlibMcoded7])
             .build()
             .is_ok()
@@ -250,7 +251,7 @@ fn a_standard_resource_keeps_its_defaults() {
     // In a ResourceList the same rule holds.
     assert!(
         decode(
-            StandardResource::ResourceList,
+            Defined::ResourceList,
             r#"[{"resource":"ChannelList","canSet":"full"}]"#
         )
         .is_err()
@@ -263,15 +264,14 @@ fn columns_name_a_property_or_a_link() {
     let text = r#"[{"resource":"ChannelList","canSubscribe":true,"columns":[
         {"property":"channel","title":"MIDI Channel"},{"property":"programTitle","title":"Program Name"},
         {"link":"ProgramList","title":"Program List"}]}]"#;
-    let data::Property::ResourceList(list) = round_trips(StandardResource::ResourceList, text)
-    else {
+    let property::Data::ResourceList(list) = round_trips(Defined::ResourceList, text) else {
         panic!("not ResourceList");
     };
     let columns = list.as_slice()[0].columns();
     assert_eq!(columns.len(), 3);
     assert_eq!(
         columns[2].source,
-        ColumnSource::Link(StandardResource::ProgramList.into())
+        ColumnSource::Link(Defined::ProgramList.into())
     );
     for bad in [
         r#"{"title":"x"}"#,
@@ -279,10 +279,7 @@ fn columns_name_a_property_or_a_link() {
         r#"{"property":"not a name"}"#,
     ] {
         let text = format!(r#"[{{"resource":"ChannelList","columns":[{bad}]}}]"#);
-        assert!(
-            decode(StandardResource::ResourceList, &text).is_err(),
-            "{text}"
-        );
+        assert!(decode(Defined::ResourceList, &text).is_err(), "{text}");
     }
 }
 
@@ -290,7 +287,7 @@ fn columns_name_a_property_or_a_link() {
 // is refused.
 #[test]
 fn a_received_entry_is_taken_where_a_built_one_is_refused() {
-    let from_json = |text: &str| ResourceEntry::from_json(&json(text));
+    let from_json = |text: &str| Entry::from_json(&json(text));
     assert!(from_json(r#"{"resource":"X-NoSchema"}"#).is_ok());
     // A schema is the sender's to complete, and a standard Resource's entry in
     // M2-107's example carries one.
@@ -305,17 +302,11 @@ fn a_received_entry_is_taken_where_a_built_one_is_refused() {
     ));
     assert!(from_json(r#"{"resource":"ResourceList"}"#).is_ok());
     assert_eq!(
-        ResourceEntry::standard(StandardResource::ResourceList).build(),
+        Entry::standard(Defined::ResourceList).build(),
         Err(EntryError::ListsItself)
     );
     // The list that holds it refuses it.
-    assert!(
-        decode(
-            StandardResource::ResourceList,
-            r#"[{"resource":"ResourceList"}]"#
-        )
-        .is_err()
-    );
+    assert!(decode(Defined::ResourceList, r#"[{"resource":"ResourceList"}]"#).is_err());
 }
 
 // M2-103 §14.1 Table 82: ResourceList entries, the `encodings` of one spelled
@@ -326,19 +317,15 @@ fn resource_list_reads_table_82() {
         {"resource":"ProgramList"},
         {"resource":"X-Buffer","canSet":"full","mediaTypes":["application/octet-stream"],
          "encodings":["MCoded7"],"schema":{"title":"Buffer"}}]"#;
-    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+    let property::Data::ResourceList(list) = ok(Defined::ResourceList, text) else {
         panic!("not ResourceList");
     };
-    let device = list.entry(&StandardResource::DeviceInfo).unwrap();
+    let device = list.entry(&Defined::DeviceInfo).unwrap();
     assert!(device.can_get());
     assert_eq!(device.can_set(), CanSet::None);
     assert!(!device.can_subscribe());
     assert_eq!(device.encodings(), [Mutual::Ascii]);
-    assert!(
-        list.entry(&StandardResource::ChannelList)
-            .unwrap()
-            .can_subscribe()
-    );
+    assert!(list.entry(&Defined::ChannelList).unwrap().can_subscribe());
     let buffer = list.entry(&custom("X-Buffer")).unwrap();
     assert_eq!(buffer.can_set(), CanSet::Full);
     assert_eq!(buffer.encodings(), [Mutual::Mcoded7]);
@@ -353,18 +340,12 @@ fn resource_list_reads_table_82() {
 #[test]
 fn resource_list_does_not_list_itself_or_repeat() {
     assert_eq!(
-        ResourceEntry::standard(StandardResource::ResourceList).build(),
+        Entry::standard(Defined::ResourceList).build(),
         Err(EntryError::ListsItself)
     );
-    assert!(
-        decode(
-            StandardResource::ResourceList,
-            r#"[{"resource":"ResourceList"}]"#
-        )
-        .is_err()
-    );
+    assert!(decode(Defined::ResourceList, r#"[{"resource":"ResourceList"}]"#).is_err());
     let twice = r#"[{"resource":"DeviceInfo"},{"resource":"DeviceInfo"}]"#;
-    assert!(decode(StandardResource::ResourceList, twice).is_err());
+    assert!(decode(Defined::ResourceList, twice).is_err());
 }
 
 // M2-103 §14.2.1: `canPaginate` and `columns` are List Resource properties.

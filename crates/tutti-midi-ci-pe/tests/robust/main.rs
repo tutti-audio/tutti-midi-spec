@@ -3,6 +3,8 @@
 //! peer to the machine, so the bytes reach the body decoders and the transitions behind them.
 
 use std::time::Duration;
+use tutti_midi_ci_pe::responder;
+use tutti_midi_ci_pe::store;
 use tutti_midi_testing::collected;
 use tutti_ump::Instant;
 
@@ -15,14 +17,16 @@ use tutti_midi_ci::profile_configuration::initiator as ci_profile_initiator;
 use tutti_midi_ci::property_exchange::Capabilities;
 use tutti_midi_ci::property_exchange::SimultaneousRequests;
 
-use tutti_midi_ci_pe::encoding::{BodyLimit, Mutual};
+use tutti_midi_ci_pe::encoding::BodyLimit;
+use tutti_midi_ci_pe::encoding::Mutual;
 use tutti_midi_ci_pe::header;
 
-use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
+use tutti_midi_ci_pe::chunk::BufferLimit;
+use tutti_midi_ci_pe::chunk::MessageLimit;
+use tutti_midi_ci_pe::chunk::ReassemblyLimits;
 
 use proptest::prelude::*;
-use tutti_midi_ci_pe::exchange;
-use tutti_midi_ci_pe::{ResourceResponder, ResourceStore, ResponderSettings};
+use tutti_midi_ci_pe::transaction;
 use tutti_midi_testing::{ci_payload, device_identity_one_byte_manufacturer, fixed_seed, payload};
 
 const CASES: u32 = 40;
@@ -59,23 +63,23 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
         t0,
         &mut Vec::new(),
     );
-    let settings = exchange::Settings {
+    let settings = transaction::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
         receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         reassembly: reassembly(),
         body_limit: BodyLimit::new(1 << 12).unwrap(),
     };
-    let mut exchange = exchange::Initiator::new(own, peer, settings, t0, &mut Vec::new());
-    let mut responder = ResourceResponder::new(
+    let mut exchange = transaction::Initiator::new(own, peer, settings, t0, &mut Vec::new());
+    let mut responder = responder::Responder::new(
         own,
-        ResponderSettings {
+        responder::Settings {
             capabilities: Capabilities::new(SimultaneousRequests::new(2).unwrap()),
             reassembly: reassembly(),
             body_limit: BodyLimit::new(1 << 12).unwrap(),
             max_subscriptions: 256,
         },
     );
-    let mut store = ResourceStore::new();
+    let mut store = store::Store::new();
     let mut now = t0;
     for (advance, bytes, timeout) in steps {
         now += Duration::from_millis(*advance);

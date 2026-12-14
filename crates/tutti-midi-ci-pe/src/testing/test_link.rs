@@ -1,32 +1,35 @@
 use super::*;
+use crate::initiator::InquiryError;
+use crate::initiator::InquiryId;
+use crate::initiator::UpdateKind;
 use tutti_midi_ci::message as ci_message;
 
 /// An Initiator and a Responder joined by a wire that delivers every message.
 pub(crate) struct Link {
-    pub(crate) init: ResourceInitiator,
-    pub(crate) resp: ResourceResponder,
+    pub(crate) init: initiator::Initiator,
+    pub(crate) resp: responder::Responder,
     /// What the Responder serves, handed to each of its calls.
-    pub(crate) store: ResourceStore,
+    pub(crate) store: store::Store,
     pub(crate) now: Instant,
-    pub(crate) events: Vec<ResourceEvent>,
-    pub(crate) served: Vec<ResponderEvent>,
+    pub(crate) events: Vec<initiator::Event>,
+    pub(crate) served: Vec<responder::Event>,
     /// Every message, with `true` when it went to the Responder.
     pub(crate) wire: Vec<(bool, ci_message::Message)>,
 }
 
 impl Link {
-    pub(crate) fn new(store: ResourceStore, max: u32) -> Self {
+    pub(crate) fn new(store: store::Store, max: u32) -> Self {
         Self::taking(store, max, 4)
     }
 
     /// A link whose Initiator takes `requests` Subscription messages at once.
-    pub(crate) fn taking(store: ResourceStore, max: u32, requests: u8) -> Self {
+    pub(crate) fn taking(store: store::Store, max: u32, requests: u8) -> Self {
         Self::assembled(store, max, requests, None)
     }
 
     /// A link whose Responder has `device` judge each State it is set.
     pub(crate) fn with_state_device(
-        store: ResourceStore,
+        store: store::Store,
         max: u32,
         device: Option<Box<dyn StateDevice>>,
     ) -> Self {
@@ -34,21 +37,21 @@ impl Link {
     }
 
     pub(crate) fn assembled(
-        store: ResourceStore,
+        store: store::Store,
         max: u32,
         requests: u8,
         device: Option<Box<dyn StateDevice>>,
     ) -> Self {
         let now = Instant::from_micros(0);
         let mut actions = Vec::new();
-        let init = ResourceInitiator::new(
+        let init = initiator::Initiator::new(
             Muid::new(OURS).unwrap(),
             Muid::new(PEER).unwrap(),
             initiator_settings_taking(max, requests),
             now,
             &mut actions,
         );
-        let mut resp = ResourceResponder::new(Muid::new(PEER).unwrap(), responder_settings());
+        let mut resp = responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
         if let Some(device) = device {
             resp = resp.state_device(device);
         }
@@ -70,7 +73,11 @@ impl Link {
     }
 
     /// Delivers what each side sent, and what that provoked, until the wire is quiet.
-    pub(crate) fn run(&mut self, from_init: Vec<ResourceAction>, from_resp: Vec<ResponderAction>) {
+    pub(crate) fn run(
+        &mut self,
+        from_init: Vec<initiator::Action>,
+        from_resp: Vec<responder::Action>,
+    ) {
         let mut to_resp: VecDeque<ci_message::Message> = VecDeque::new();
         let mut to_init: VecDeque<ci_message::Message> = VecDeque::new();
         self.absorb_init(from_init, &mut to_resp);
@@ -98,49 +105,49 @@ impl Link {
 
     pub(crate) fn absorb_init(
         &mut self,
-        actions: Vec<ResourceAction>,
+        actions: Vec<initiator::Action>,
         to_resp: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
-                ResourceAction::Send(message) => to_resp.push_back(message),
-                ResourceAction::Event(event) => self.events.push(*event),
+                initiator::Action::Send(message) => to_resp.push_back(message),
+                initiator::Action::Event(event) => self.events.push(*event),
             }
         }
     }
 
     pub(crate) fn absorb_resp(
         &mut self,
-        actions: Vec<ResponderAction>,
+        actions: Vec<responder::Action>,
         to_init: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
-                ResponderAction::Send(message) => to_init.push_back(message),
-                ResponderAction::Event(event) => self.served.push(event),
+                responder::Action::Send(message) => to_init.push_back(message),
+                responder::Action::Event(event) => self.served.push(event),
             }
         }
     }
 
     pub(crate) fn inquiry(
         &mut self,
-        made: Result<(InquiryId, Vec<ResourceAction>), InquiryError>,
+        made: Result<(InquiryId, Vec<initiator::Action>), InquiryError>,
     ) -> InquiryId {
         let (inquiry, actions) = made.unwrap();
         self.run(actions, Vec::new());
         inquiry
     }
 
-    pub(crate) fn publish(&mut self, actions: Vec<ResponderAction>) {
+    pub(crate) fn publish(&mut self, actions: Vec<responder::Action>) {
         self.run(Vec::new(), actions);
     }
 
     /// The result of the Get that inquiry `inquiry` made.
-    pub(crate) fn got(&self, inquiry: InquiryId) -> Result<data::Property, ResourceError> {
+    pub(crate) fn got(&self, inquiry: InquiryId) -> Result<property::Data, initiator::Error> {
         self.events
             .iter()
             .find_map(|e| match e {
-                ResourceEvent::Get {
+                initiator::Event::Get {
                     inquiry: c, result, ..
                 } if *c == inquiry => Some(result.clone()),
                 _ => None,
@@ -148,11 +155,11 @@ impl Link {
             .unwrap_or_else(|| panic!("no Get for {inquiry:?}: {:?}", self.events))
     }
 
-    pub(crate) fn set_result(&self, inquiry: InquiryId) -> Result<status::Code, ResourceError> {
+    pub(crate) fn set_result(&self, inquiry: InquiryId) -> Result<status::Code, initiator::Error> {
         self.events
             .iter()
             .find_map(|e| match e {
-                ResourceEvent::Set {
+                initiator::Event::Set {
                     inquiry: c, result, ..
                 } if *c == inquiry => Some(result.clone()),
                 _ => None,
@@ -180,11 +187,11 @@ impl Link {
             .collect()
     }
 
-    pub(crate) fn updates(&self) -> Vec<(SubscribeId, data::Property, UpdateKind)> {
+    pub(crate) fn updates(&self) -> Vec<(SubscribeId, property::Data, UpdateKind)> {
         self.events
             .iter()
             .filter_map(|e| match e {
-                ResourceEvent::Updated {
+                initiator::Event::Updated {
                     subscribe_id,
                     data,
                     how,

@@ -1,11 +1,12 @@
 use super::{control_value, control_value_json};
 use tutti_ump::midi2::ControlValue;
 
-use crate::ExpectedJson;
-use crate::data;
-use crate::fields::{self, Fields, required_text};
 use crate::header;
-use crate::kind::StandardResource;
+use crate::property;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::required_text;
+use crate::resource::Defined;
 use crate::resource::list::{EntryList, ListEntry};
 
 /// A named value of a controller, an entry of CtrlMapList (M2-117 §4, Table 19).
@@ -14,14 +15,14 @@ pub struct CtrlMapEntry {
     /// The unsigned 32-bit value.
     pub value: ControlValue,
     /// The name of the value.
-    pub title: fields::Text,
+    pub title: property::Text,
 }
 
 impl ListEntry for CtrlMapEntry {
-    const RESOURCE: StandardResource = StandardResource::CtrlMapList;
+    const RESOURCE: Defined = Defined::CtrlMapList;
 
-    fn wrap(list: EntryList<Self>) -> data::Property {
-        data::Property::CtrlMapList(list)
+    fn wrap(list: EntryList<Self>) -> property::Data {
+        property::Data::CtrlMapList(list)
     }
 
     fn to_json(&self) -> header::Json {
@@ -31,7 +32,7 @@ impl ListEntry for CtrlMapEntry {
         header::Json::Object(o)
     }
 
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "CtrlMapList entry")?;
         let value = f.required("value", ExpectedJson::Unsigned32, control_value)?;
         let title = required_text(&mut f, "title")?;

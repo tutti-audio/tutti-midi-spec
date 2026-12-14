@@ -2,27 +2,31 @@
 //! a reply is reused for its `cacheTime` (M2-103 §7.4.3), request by request, or
 //! Resource by Resource.
 
+use crate::initiator;
+use crate::initiator::InquiryId;
+use crate::inquiry;
+use crate::property;
 use std::num::NonZeroU32;
 use std::time::Duration;
 use tutti_midi_testing::collected;
 
+use crate::cache::Scope;
 use crate::header::{self, CacheTime, Change};
+use crate::property::OtherData;
+use crate::resource::Defined;
+use crate::resource::list::EntryList;
+use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
 use crate::status;
 use crate::testing::{
     Script, custom, custom_entry, custom_name, entry_target, get, json, paginating_list, program,
     program_page, sent_gets, subscribed_script, target, update,
 };
-use crate::{
-    CanSet, EntryList, ResourceEntry, ResourceEvent, ResourceGet, ResourceSet, StandardResource,
-    cache::Scope,
-    data::{self, UntypedData},
-    resource::resource_list,
-};
 use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_ci::property_exchange::RequestId;
 
-fn page(offset: u32) -> ResourceGet {
-    ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).with_page(header::Page {
+fn page(offset: u32) -> inquiry::Get {
+    inquiry::Get::new(entry_target(Defined::ProgramList, "g")).with_page(header::Page {
         offset,
         limit: NonZeroU32::new(3).unwrap(),
     })
@@ -39,7 +43,7 @@ fn answer(script: &mut Script, id: RequestId, cache_time: Option<u32>, body: &he
 /// `cache_time` when it was sent. Returns whether it was sent.
 fn get_at(
     script: &mut Script,
-    request: &ResourceGet,
+    request: &inquiry::Get,
     at: Duration,
     cache_time: Option<u32>,
 ) -> bool {
@@ -55,7 +59,7 @@ fn get_at(
         assert!(
             matches!(
                 script.events.last(),
-                Some(ResourceEvent::Get { result: Ok(_), .. })
+                Some(initiator::Event::Get { result: Ok(_), .. })
             ),
             "{:?}",
             script.events
@@ -78,9 +82,9 @@ fn a_get_within_the_cache_time_is_answered_from_the_cache() {
     script.events.clear();
     let before = Duration::from_millis(29_999);
     assert!(!get_at(&mut script, &page(0), before, Some(30)));
-    let want = data::Property::ProgramList(EntryList::new((0..3).map(program).collect()));
+    let want = property::Data::ProgramList(EntryList::new((0..3).map(program).collect()));
     assert!(
-        matches!(script.events.as_slice(), [ResourceEvent::Get { result: Ok(data), .. }] if *data == want),
+        matches!(script.events.as_slice(), [initiator::Event::Get { result: Ok(data), .. }] if *data == want),
         "{:?}",
         script.events
     );
@@ -122,7 +126,7 @@ fn pages_expire_each_on_its_own_cache_time() {
 #[test]
 fn a_subscription_update_overrides_the_cache_time() {
     let (mut script, id) = subscribed_script();
-    let read = get(StandardResource::LocalOn);
+    let read = get(Defined::LocalOn);
     let sent = sent_gets(&script);
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
@@ -146,12 +150,12 @@ fn a_subscription_update_overrides_the_cache_time() {
 #[test]
 fn a_set_drops_what_a_get_held() {
     let list = resource_list::List::new().with(
-        ResourceEntry::standard(StandardResource::LocalOn)
+        resource_list::Entry::standard(Defined::LocalOn)
             .build()
             .unwrap(),
     );
     let mut script = Script::new(&list);
-    let read = get(StandardResource::LocalOn);
+    let read = get(Defined::LocalOn);
     let ask = |script: &mut Script| {
         let sent = sent_gets(script);
         let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
@@ -166,11 +170,8 @@ fn a_set_drops_what_a_get_held() {
         went
     };
     let set = |script: &mut Script, status: status::Code| {
-        let new = ResourceSet::full(
-            target(StandardResource::LocalOn),
-            data::Property::LocalOn(true),
-        )
-        .unwrap();
+        let new =
+            inquiry::Set::full(target(Defined::LocalOn), property::Data::LocalOn(true)).unwrap();
         let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
         script.take(actions);
         let id = script.last_request_id();
@@ -194,7 +195,7 @@ fn a_set_drops_what_a_get_held() {
 #[test]
 fn a_reply_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_script();
-    let read = get(StandardResource::LocalOn);
+    let read = get(Defined::LocalOn);
     let sent = sent_gets(&script);
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
@@ -226,7 +227,7 @@ fn walk_at(script: &mut Script, at: Duration, asked: &[(u8, Option<u32>)]) -> bo
     let sent = sent_gets(script);
     script.events.clear();
     script.now = script.start() + at;
-    let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
+    let get = inquiry::Get::new(entry_target(Defined::ProgramList, "g"));
     let (_, actions) = collected(|out| {
         script
             .init
@@ -242,8 +243,8 @@ fn walk_at(script: &mut Script, at: Duration, asked: &[(u8, Option<u32>)]) -> bo
         answer_page(script, *offset, *time);
     }
     assert_eq!(sent_gets(script) - sent, asked.len(), "{:?}", script.events);
-    let want = data::Property::ProgramList(EntryList::new((0..6).map(program).collect()));
-    matches!(script.events.as_slice(), [ResourceEvent::Get { result: Ok(data), .. }] if *data == want)
+    let want = property::Data::ProgramList(EntryList::new((0..6).map(program).collect()));
+    matches!(script.events.as_slice(), [initiator::Event::Get { result: Ok(data), .. }] if *data == want)
 }
 
 // M2-103 §7.4.3: each request has its own cacheTime, so each page of a walk is
@@ -290,12 +291,11 @@ fn a_page_a_walk_held_answers_a_get_of_the_same_page() {
     ));
     assert!(!get_at(&mut script, &page(3), secs(10), Some(30)));
     // Another limit is another request.
-    let other = ResourceGet::new(entry_target(StandardResource::ProgramList, "g")).with_page(
-        header::Page {
+    let other =
+        inquiry::Get::new(entry_target(Defined::ProgramList, "g")).with_page(header::Page {
             offset: 3,
             limit: NonZeroU32::new(2).unwrap(),
-        },
-    );
+        });
     assert!(get_at(&mut script, &other, secs(10), Some(30)));
 }
 
@@ -303,17 +303,17 @@ fn a_page_a_walk_held_answers_a_get_of_the_same_page() {
 /// subscription's id.
 fn subscribed_list() -> (Script, crate::header::SubscribeId) {
     let list = resource_list::List::new().with(
-        ResourceEntry::standard(StandardResource::ProgramList)
+        resource_list::Entry::standard(Defined::ProgramList)
             .can_subscribe(true)
             .build()
             .unwrap(),
     );
     let mut script = Script::new(&list);
-    let target = entry_target(StandardResource::ProgramList, "g");
+    let target = entry_target(Defined::ProgramList, "g");
     let (_, actions) = collected(|out| {
         script
             .init
-            .subscribe(&ResourceGet::new(target), script.now, out)
+            .subscribe(&inquiry::Get::new(target), script.now, out)
     })
     .unwrap();
     script.take(actions);
@@ -366,7 +366,7 @@ fn a_set_drops_every_page_a_get_held() {
     let mut script = Script::new(&list);
     let read = |script: &mut Script, offset: u32| {
         let sent = sent_gets(script);
-        let get = ResourceGet::new(target(resource.clone())).with_page(header::Page {
+        let get = inquiry::Get::new(target(resource.clone())).with_page(header::Page {
             offset,
             limit: NonZeroU32::new(3).unwrap(),
         });
@@ -384,9 +384,9 @@ fn a_set_drops_every_page_a_get_held() {
     assert!(read(&mut script, 0));
     assert!(read(&mut script, 3));
     assert!(!read(&mut script, 0) && !read(&mut script, 3), "held");
-    let new = ResourceSet::full(
+    let new = inquiry::Set::full(
         target(resource.clone()),
-        data::Property::Untyped(UntypedData::new(
+        property::Data::Other(OtherData::new(
             custom_name("X-ScoreList"),
             header::Json::Array(Vec::new()),
         )),
@@ -520,7 +520,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
         }
         script.reply_with(id, MessageKind::GET_REPLY, header, page.encode());
     };
-    let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
+    let get = inquiry::Get::new(entry_target(Defined::ProgramList, "g"));
     let size = NonZeroU32::new(3).unwrap();
     let (call, actions) =
         collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
@@ -534,7 +534,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
     script.take(actions);
     assert_eq!(sent_gets(&script), 2, "the second walk asked for nothing");
     assert_eq!(got(&script, call), fresh);
-    let data::Property::ProgramList(list) = fresh else {
+    let property::Data::ProgramList(list) = fresh else {
         panic!("a ProgramList")
     };
     assert_eq!(
@@ -548,7 +548,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
 #[test]
 fn a_walk_page_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_list();
-    let get = ResourceGet::new(entry_target(StandardResource::ProgramList, "g"));
+    let get = inquiry::Get::new(entry_target(Defined::ProgramList, "g"));
     let (_, actions) = collected(|out| {
         script
             .init
@@ -581,14 +581,14 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
             .unwrap(),
     );
     let mut script = Script::new(&list);
-    let get = ResourceGet::new(target(resource.clone()));
+    let get = inquiry::Get::new(target(resource.clone()));
     let size = NonZeroU32::new(3).unwrap();
     let (_, actions) = collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     let walk_id = script.last_get_id();
-    let new = ResourceSet::full(
+    let new = inquiry::Set::full(
         target(resource.clone()),
-        data::Property::Untyped(UntypedData::new(
+        property::Data::Other(OtherData::new(
             custom_name("X-ScoreList"),
             header::Json::Array(Vec::new()),
         )),
@@ -632,7 +632,7 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
             .unwrap(),
     );
     let mut script = Script::new(&list);
-    let get = ResourceGet::new(target(resource.clone()));
+    let get = inquiry::Get::new(target(resource.clone()));
     let size = NonZeroU32::new(2).unwrap();
     let pages = [r#"[{"n":1,"x":[1.5]},"a"]"#, r#"[{"n":2},null]"#];
     let (call, actions) =
@@ -647,7 +647,7 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
     }
     assert_eq!(sent_gets(&script), 2);
     let sent_json = json(r#"[{"n":1,"x":[1.5]},"a",{"n":2},null]"#);
-    let want = data::Property::Untyped(UntypedData::new(custom_name("X-ScoreList"), sent_json));
+    let want = property::Data::Other(OtherData::new(custom_name("X-ScoreList"), sent_json));
     assert_eq!(got(&script, call), want);
     script.events.clear();
     let (call, actions) =
@@ -658,12 +658,12 @@ fn a_walk_of_a_custom_list_is_served_from_the_cache() {
 }
 
 /// The data the call ended with.
-fn got(script: &Script, inquiry: crate::InquiryId) -> data::Property {
+fn got(script: &Script, inquiry: InquiryId) -> property::Data {
     script
         .events
         .iter()
         .find_map(|e| match e {
-            ResourceEvent::Get {
+            initiator::Event::Get {
                 inquiry: c,
                 result: Ok(data),
                 ..

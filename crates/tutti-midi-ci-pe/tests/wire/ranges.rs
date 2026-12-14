@@ -1,14 +1,19 @@
 //! The ranged values of the standard Resources keep the range-checked contract at each edge of
 //! their spec range.
 
-use tutti_midi_ci_pe::{NumSigBits, Priority, StateSize, StepCount, UnixSeconds, fields};
+use tutti_midi_ci_pe::resource::channels;
+use tutti_midi_ci_pe::resource::controllers::NumSigBits;
+use tutti_midi_ci_pe::resource::controllers::Priority;
+use tutti_midi_ci_pe::resource::controllers::StepCount;
+use tutti_midi_ci_pe::resource::state::StateSize;
+use tutti_midi_ci_pe::resource::state::UnixSeconds;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
 #[test]
 fn the_resource_ranged_values_keep_the_range_contract() {
     check_range_contract(&RangeContract {
-        new: fields::Channel::new,
-        get: fields::Channel::get,
+        new: channels::Channel::new,
+        get: channels::Channel::get,
         valid: &[1, 256],
         invalid: &[0, 257, u16::MAX],
     });

@@ -1,5 +1,10 @@
 //! Tests of the resource link.
 
+use crate::property::InvalidValueError;
+use crate::resource::Defined;
+use crate::resource::links::ConfirmIcon;
+use crate::resource::links::ConfirmType;
+use crate::resource::links::LinkRole;
 mod data;
 
 use crate::header;
@@ -17,9 +22,9 @@ fn a_link_role_is_at_most_32_characters() {
             r#"[{{"title":"T","channel":1,"links":[{{"resource":"ChCtrlList","resId":"m","role":"{role}"}}]}}]"#
         )
     };
-    assert!(decode(StandardResource::ChannelList, &link("cluster")).is_ok());
-    assert!(decode(StandardResource::ChannelList, &link(&"r".repeat(32))).is_ok());
-    assert!(decode(StandardResource::ChannelList, &link(&"r".repeat(33))).is_err());
+    assert!(decode(Defined::ChannelList, &link("cluster")).is_ok());
+    assert!(decode(Defined::ChannelList, &link(&"r".repeat(32))).is_ok());
+    assert!(decode(Defined::ChannelList, &link(&"r".repeat(33))).is_err());
 }
 
 // M2-103 §13.1.2: the options of a selector Link are a List Resource.
@@ -33,13 +38,13 @@ fn a_selector_link_needs_a_list_resource_for_its_options() {
         )
     };
     let decode = |resource: &str| {
-        crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(resource)))
+        crate::property::Data::decode(Defined::ChannelList, &json(&entry(resource)))
     };
     assert!(decode("X-OptionList").is_ok());
     assert!(matches!(
         decode("X-Options"),
-        Err(fields::DataError {
-            fault: fields::ValueError::NotValid(InvalidValueError::NotAListResource),
+        Err(property::Error {
+            fault: property::ValueError::NotValid(InvalidValueError::NotAListResource),
             ..
         })
     ));
@@ -53,8 +58,8 @@ fn a_simple_action_link_reads_table_69() {
         {"resource":"X-Copy","propData":"0_1_1","role":"simpleAction","title":"copy"},
         {"resource":"X-Paste","propData":"0_1_1","role":"simpleAction","title":"paste",
          "confirmMsg":"Paste over Piano?","confirmType":"yesno","confirmIcon":"warning"}]}]"#;
-    let data = crate::data::Property::decode(StandardResource::ProgramList, &json(text)).unwrap();
-    let crate::data::Property::ProgramList(list) = &data else {
+    let data = crate::property::Data::decode(Defined::ProgramList, &json(text)).unwrap();
+    let crate::property::Data::ProgramList(list) = &data else {
         panic!("not ProgramList");
     };
     let links = &list.as_slice()[0].links;
@@ -78,9 +83,7 @@ fn a_simple_action_link_reads_table_69() {
 fn a_simple_action_requires_its_properties() {
     let entry = |link: &str| format!(r#"[{{"title":"T","channel":1,"links":[{link}]}}]"#);
     let good = r#"{"resource":"X-A","role":"simpleAction","propData":1}"#;
-    assert!(
-        crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(good))).is_ok()
-    );
+    assert!(crate::property::Data::decode(Defined::ChannelList, &json(&entry(good))).is_ok());
     for bad in [
         r#"{"resource":"X-A","role":"simpleAction"}"#,
         r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmType":"yesno"}"#,
@@ -88,8 +91,7 @@ fn a_simple_action_requires_its_properties() {
         r#"{"resource":"X-A","role":"simpleAction","propData":1,"confirmMsg":"?","confirmIcon":"star"}"#,
     ] {
         assert!(
-            crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(bad)))
-                .is_err(),
+            crate::property::Data::decode(Defined::ChannelList, &json(&entry(bad))).is_err(),
             "{bad}"
         );
     }
@@ -100,9 +102,8 @@ fn a_simple_action_requires_its_properties() {
 #[test]
 fn a_selector_action_link_reads_table_73() {
     let data =
-        crate::data::Property::decode(StandardResource::ChannelList, &json(selector_channels()))
-            .unwrap();
-    let crate::data::Property::ChannelList(list) = &data else {
+        crate::property::Data::decode(Defined::ChannelList, &json(selector_channels())).unwrap();
+    let crate::property::Data::ChannelList(list) = &data else {
         panic!("not ChannelList");
     };
     let link = &list.as_slice()[0].links[0];
@@ -127,8 +128,7 @@ fn a_selector_action_requires_its_properties() {
         r#"{"resource":"X-L","role":"selectorAction","actionResource":"X-O","selectedProperty":"not a name"}"#,
     ] {
         assert!(
-            crate::data::Property::decode(StandardResource::ChannelList, &json(&entry(bad)))
-                .is_err(),
+            crate::property::Data::decode(Defined::ChannelList, &json(&entry(bad))).is_err(),
             "{bad}"
         );
     }
@@ -143,8 +143,8 @@ fn another_role_is_kept_by_name() {
         format!(r#"[{{"title":"T","channel":1,"links":[{{"resource":"X-A","role":"{role}"}}]}}]"#)
     };
     let text = entry("x-vendorRole");
-    let crate::data::Property::ChannelList(list) =
-        crate::data::Property::decode(StandardResource::ChannelList, &json(&text)).unwrap()
+    let crate::property::Data::ChannelList(list) =
+        crate::property::Data::decode(Defined::ChannelList, &json(&text)).unwrap()
     else {
         panic!("not ChannelList");
     };
@@ -152,11 +152,8 @@ fn another_role_is_kept_by_name() {
         matches!(&list.as_slice()[0].links[0].role, Some(LinkRole::Other(n)) if n.as_str() == "x-vendorRole")
     );
     assert!(
-        crate::data::Property::decode(
-            StandardResource::ChannelList,
-            &json(&entry(&"r".repeat(33)))
-        )
-        .is_err()
+        crate::property::Data::decode(Defined::ChannelList, &json(&entry(&"r".repeat(33))))
+            .is_err()
     );
 }
 
@@ -172,9 +169,8 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
             "selectedProperty":"p"}}]}}]"#
         )
     };
-    let reads = |text: String| {
-        crate::data::Property::decode(StandardResource::ChannelList, &json(&text)).is_ok()
-    };
+    let reads =
+        |text: String| crate::property::Data::decode(Defined::ChannelList, &json(&text)).is_ok();
     assert!(reads(entry("a_1", "b_2")));
     let too_long = "a".repeat(37);
     for bad in ["", "a b", "a-b", "a/b", "a.b", too_long.as_str()] {
@@ -186,14 +182,14 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     let text = r#"[{"title":"T","channel":1,"links":[{"resource":"X-OptionList","resId":"a_1",
         "role":"selectorAction","actionResource":"X-ProgramEdit","actionResId":"abcd",
         "selectedProperty":"p"}]}]"#;
-    let crate::data::Property::ChannelList(list) =
-        crate::data::Property::decode(StandardResource::ChannelList, &json(text)).unwrap()
+    let crate::property::Data::ChannelList(list) =
+        crate::property::Data::decode(Defined::ChannelList, &json(text)).unwrap()
     else {
         panic!("not ChannelList");
     };
     let mut chosen = header::Object::new();
     chosen.insert("p", program_edit().to_json().unwrap());
-    let set = ResourceSet::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
+    let set = inquiry::Set::from_selection(&list.as_slice()[0].links[0], &chosen).unwrap();
     let mut link = Link::new(store(), 256);
     let made = collected(|out| link.init.set(&set, link.now, out));
     link.inquiry(made);

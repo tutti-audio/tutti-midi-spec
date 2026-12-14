@@ -1,13 +1,14 @@
 use super::*;
 use crate::encoding::MutualError;
+use crate::resource;
 
-impl ResourceEntry {
+impl Entry {
     /// Checks an entry a peer sent. A standard Resource keeps its defaults of
     /// `canGet`, `canSet`, `requireResId` and `canPaginate` (M2-103 §14.3), and
     /// the schema rules bind the sender, so any schema is taken. A refusal names
     /// the property it is of.
     pub(super) fn received(&self) -> Result<(), (EntryError, &'static str)> {
-        if let kind::Resource::Standard(standard) = &self.resource {
+        if let resource::Resource::Defined(standard) = &self.resource {
             let d = standard.defaults();
             let declared = [
                 ("canGet", self.can_get != d.can_get),

@@ -1,10 +1,13 @@
 use super::{ActiveControllerMessage, CcIndex, Controller, ControllerListError, check_unique};
 
-use crate::ExpectedJson;
-use crate::data;
-use crate::fields::{self, Fields, InvalidValueError, Path, boolean};
 use crate::header;
-use crate::kind::StandardResource;
+use crate::property;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::InvalidValueError;
+use crate::property::Path;
+use crate::property::boolean;
+use crate::resource::Defined;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_ump::Message;
 
@@ -88,10 +91,10 @@ impl EntryList<ChCtrlEntry> {
 }
 
 impl ListEntry for ChCtrlEntry {
-    const RESOURCE: StandardResource = StandardResource::ChCtrlList;
+    const RESOURCE: Defined = Defined::ChCtrlList;
 
-    fn wrap(list: EntryList<Self>) -> data::Property {
-        data::Property::ChCtrlList(list)
+    fn wrap(list: EntryList<Self>) -> property::Data {
+        property::Data::ChCtrlList(list)
     }
 
     fn to_json(&self) -> header::Json {
@@ -103,7 +106,7 @@ impl ListEntry for ChCtrlEntry {
         header::Json::Object(o)
     }
 
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "ChCtrlList entry")?;
         let mut ctrl = ActiveControllerMessage::read(&mut f)?;
         let map = f
@@ -115,16 +118,16 @@ impl ListEntry for ChCtrlEntry {
         }
         match ctrl.controller {
             Controller::ControlChange(index) => Ok(Self::with_default_cc_map(ctrl, index)),
-            _ => Err(fields::DataError::new(
+            _ => Err(property::Error::new(
                 Path::new("ChCtrlList entry").property("defaultCCMap"),
-                fields::ValueError::NotValid(InvalidValueError::NotControlChange),
+                property::ValueError::NotValid(InvalidValueError::NotControlChange),
             )),
         }
     }
 
-    fn check_list(entries: &[Self]) -> Result<(), fields::DataError> {
+    fn check_list(entries: &[Self]) -> Result<(), property::Error> {
         Self::check_unique(entries).map_err(|e| {
-            fields::DataError::new("ChCtrlList", fields::ValueError::NotValid(e.into()))
+            property::Error::new("ChCtrlList", property::ValueError::NotValid(e.into()))
         })
     }
 }

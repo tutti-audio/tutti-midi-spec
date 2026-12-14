@@ -1,13 +1,11 @@
 use super::StateDeviceError;
 use super::{Body, RestoreError, StateId, UnixSeconds};
+use crate::inquiry;
 
 use tutti_midi1::device_inquiry::IdentityReply;
 
-use crate::data;
-#[cfg(feature = "serde")]
-use crate::fields;
-use crate::kind::StandardResource;
-use crate::request::{ResourceSet, ResourceTarget};
+use crate::property;
+use crate::resource::Defined;
 
 /// A state saved from a device, to restore to it later: the device's identity, the
 /// state's id, and its Property Data with the revision and time the device gave
@@ -68,7 +66,7 @@ impl SavedState {
     /// # Errors
     ///
     /// [`StateDeviceError`] unless `peer` is the identity the state was saved with.
-    pub fn restore(&self, peer: &IdentityReply) -> Result<ResourceSet, RestoreError> {
+    pub fn restore(&self, peer: &IdentityReply) -> Result<inquiry::Set, RestoreError> {
         if self.device != *peer {
             return Err(StateDeviceError {
                 saved: self.device,
@@ -76,16 +74,16 @@ impl SavedState {
             }
             .into());
         }
-        let target = ResourceTarget::entry(StandardResource::State, self.state_id.resource_id())?;
-        Ok(ResourceSet::full(
+        let target = inquiry::Target::entry(Defined::State, self.state_id.resource_id())?;
+        Ok(inquiry::Set::full(
             target,
-            data::Property::State(self.state.clone()),
+            property::Data::State(self.state.clone()),
         )?)
     }
 }
 
 /// A saved state whose document does not read back: a field fails the check of
-/// its type.
+/// its type (M2-111 §3.1.1).
 #[cfg(feature = "serde")]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -98,7 +96,7 @@ pub enum SavedStateError {
     MediaType(String),
     /// The bytes are not the state of the media type.
     #[error("the state's bytes do not read back: {}: {}", .0, .0.fault)]
-    State(#[source] fields::DataError),
+    State(#[source] property::Error),
 }
 
 #[cfg(feature = "serde")]
@@ -107,9 +105,12 @@ mod wire {
     //! checks of their types.
 
     use crate::header::MediaType;
-    use crate::{
-        SavedState, SavedStateError, StateId, StateRev, UnixSeconds, resource::state::Body,
-    };
+    use crate::resource::state::Body;
+    use crate::resource::state::SavedState;
+    use crate::resource::state::SavedStateError;
+    use crate::resource::state::StateId;
+    use crate::resource::state::StateRev;
+    use crate::resource::state::UnixSeconds;
     use tutti_midi1::device_inquiry::IdentityReply;
 
     #[derive(serde::Serialize, serde::Deserialize)]

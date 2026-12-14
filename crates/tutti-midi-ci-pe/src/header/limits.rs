@@ -10,7 +10,7 @@ use tutti_ump::unicode::BoundedTextError;
 
 use super::write::escaped_len;
 
-/// Why a text is not a Property Exchange text type.
+/// Why a text is not a Property Exchange text type (M2-103 §7.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum TextError {
@@ -41,7 +41,7 @@ pub enum TextError {
     Bounded(#[from] BoundedTextError),
 }
 
-/// Why a text is not a [`PropertyName`].
+/// Why a text is not a [`PropertyName`] (M2-103 §7.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum PropertyNameError {

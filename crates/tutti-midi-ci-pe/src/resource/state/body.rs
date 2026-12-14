@@ -1,11 +1,14 @@
 use super::{StateRev, UnixSeconds, integer_json};
+use crate::property;
 
-use crate::ExpectedJson;
-use crate::data::{Binary, UntypedBody};
-use crate::fields::{self, InvalidValueError, Path, text};
 use crate::header;
 use crate::header::Extra;
 use crate::header::{MediaType, PropertyName};
+use crate::property::ExpectedJson;
+use crate::property::InvalidValueError;
+use crate::property::Path;
+use crate::property::text;
+use crate::property::{NonJson, OtherBody};
 
 /// The Property Data of State: what a device's state is, as the device gives it
 /// (M2-111 §3), with the revision and time its reply carries in its header.
@@ -14,7 +17,7 @@ use crate::header::{MediaType, PropertyName};
 /// JSON.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
-    pub(super) body: UntypedBody,
+    pub(super) body: OtherBody,
     pub(super) state_rev: Option<StateRev>,
     pub(super) timestamp: Option<UnixSeconds>,
 }
@@ -25,7 +28,7 @@ impl Body {
     #[must_use]
     pub fn octet_stream(bytes: Vec<u8>) -> Self {
         Self {
-            body: UntypedBody::Binary(Binary::octet_stream(bytes)),
+            body: OtherBody::NonJson(NonJson::octet_stream(bytes)),
             state_rev: None,
             timestamp: None,
         }
@@ -35,8 +38,8 @@ impl Body {
     /// which [`json`](Self::json) holds.
     #[must_use]
     pub fn binary(media_type: MediaType, bytes: Vec<u8>) -> Option<Self> {
-        Binary::new(media_type, bytes).map(|binary| Self {
-            body: UntypedBody::Binary(binary),
+        NonJson::new(media_type, bytes).map(|binary| Self {
+            body: OtherBody::NonJson(binary),
             state_rev: None,
             timestamp: None,
         })
@@ -46,7 +49,7 @@ impl Body {
     #[must_use]
     pub fn json(json: header::Json) -> Self {
         Self {
-            body: UntypedBody::Json(json),
+            body: OtherBody::Json(json),
             state_rev: None,
             timestamp: None,
         }
@@ -68,7 +71,7 @@ impl Body {
 
     /// Returns the contents of the state.
     #[must_use]
-    pub fn body(&self) -> &UntypedBody {
+    pub fn body(&self) -> &OtherBody {
         &self.body
     }
 
@@ -95,11 +98,11 @@ impl Body {
     ///
     /// # Errors
     ///
-    /// [`fields::DataError`] for JSON text that is not JSON.
+    /// [`property::Error`] for JSON text that is not JSON.
     pub fn from_wire(
         media_type: Option<&MediaType>,
         bytes: &[u8],
-    ) -> Result<Self, fields::DataError> {
+    ) -> Result<Self, property::Error> {
         match media_type {
             Some(media_type) => Self::binary(media_type.clone(), bytes.to_vec())
                 .map_or_else(|| Self::parse_json(bytes), Ok),
@@ -107,10 +110,10 @@ impl Body {
         }
     }
 
-    fn parse_json(bytes: &[u8]) -> Result<Self, fields::DataError> {
+    fn parse_json(bytes: &[u8]) -> Result<Self, property::Error> {
         header::Json::try_from(bytes)
             .map(Self::json)
-            .map_err(|e| fields::DataError::new("State", fields::ValueError::NotValid(e.into())))
+            .map_err(|e| property::Error::new("State", property::ValueError::NotValid(e.into())))
     }
 
     /// Writes the revision and time into the header of a reply.
@@ -126,9 +129,9 @@ impl Body {
     ///
     /// # Errors
     ///
-    /// [`fields::DataError`] for a `stateRev` that is no string and a `timestamp` that is
+    /// [`property::Error`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(crate) fn read_header(mut self, extra: &Extra) -> Result<Self, fields::DataError> {
+    pub(crate) fn read_header(mut self, extra: &Extra) -> Result<Self, property::Error> {
         let stamp = StateStamp::read(extra)?;
         self.state_rev = stamp.state_rev.or(self.state_rev);
         self.timestamp = stamp.timestamp.or(self.timestamp);
@@ -168,14 +171,14 @@ impl StateStamp {
     ///
     /// # Errors
     ///
-    /// [`fields::DataError`] for a `stateRev` that is no string and a `timestamp` that is
+    /// [`property::Error`] for a `stateRev` that is no string and a `timestamp` that is
     /// no time.
-    pub(crate) fn read(extra: &Extra) -> Result<Self, fields::DataError> {
+    pub(crate) fn read(extra: &Extra) -> Result<Self, property::Error> {
         let state_rev = match extra.get("stateRev") {
             Some(json) => Some(text(json).map(StateRev::from).ok_or_else(|| {
-                fields::DataError::new(
+                property::Error::new(
                     Path::new("State").property("stateRev"),
-                    fields::ValueError::WrongType(ExpectedJson::String),
+                    property::ValueError::WrongType(ExpectedJson::String),
                 )
             })?),
             None => None,
@@ -184,16 +187,16 @@ impl StateStamp {
             Some(json) => {
                 let place = Path::new("State").property("timestamp");
                 let header::Json::Integer(n) = json else {
-                    return Err(fields::DataError::new(
+                    return Err(property::Error::new(
                         place,
-                        fields::ValueError::WrongType(ExpectedJson::Integer),
+                        property::ValueError::WrongType(ExpectedJson::Integer),
                     ));
                 };
                 // A non-negative i64 is below 2^63, the range of UnixSeconds.
                 let raw = u64::try_from(*n).map_err(|source| {
-                    fields::DataError::new(
+                    property::Error::new(
                         place,
-                        fields::ValueError::NotValid(InvalidValueError::Width {
+                        property::ValueError::NotValid(InvalidValueError::Width {
                             value: *n,
                             bits: 63,
                             source,

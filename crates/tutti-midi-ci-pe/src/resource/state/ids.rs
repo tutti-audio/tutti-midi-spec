@@ -4,8 +4,8 @@ use tutti_midi_derive::CheckedText;
 use tutti_ump::unicode::BoundedText;
 use tutti_units::Unit;
 
-use crate::fields::integer;
 use crate::header::{self, ResourceId};
+use crate::property::integer;
 
 /// A time as Unix seconds: seconds since 1 January 1970 UTC, leap seconds not
 /// counted, as the `timestamp` of a state is (M2-111 §2.3). The

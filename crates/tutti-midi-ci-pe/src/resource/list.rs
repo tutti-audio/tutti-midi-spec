@@ -1,16 +1,11 @@
 //! The list of entries that the Property Data of a List Resource holds.
 
-use crate::data;
-use crate::fields;
+use crate::property;
+
 use crate::header;
-use crate::kind::StandardResource;
+use crate::resource::Defined;
 use crate::resource::links;
-use crate::resource::{
-    channels,
-    controllers::CtrlMapEntry,
-    programs::{ModeEntry, ProgramEntry},
-    state,
-};
+use crate::resource::{channels, controllers::CtrlMapEntry, mode_list, program_list, state};
 
 /// The Property Data of a Resource that is a list of entries: ChannelList
 /// (M2-105 §4.3), AllCtrlList (M2-117 §2), ChCtrlList (M2-117 §3), CtrlMapList
@@ -65,10 +60,10 @@ impl<T> IntoIterator for EntryList<T> {
 /// An entry of a list Resource, read from and written to one JSON element.
 pub(crate) trait ListEntry: Sized {
     /// The List Resource the entry is of.
-    const RESOURCE: StandardResource;
+    const RESOURCE: Defined;
 
     /// The list as the Property Data of its Resource.
-    fn wrap(list: EntryList<Self>) -> data::Property;
+    fn wrap(list: EntryList<Self>) -> property::Data;
 
     /// The Links of the entry.
     fn links(&self) -> &[links::Link] {
@@ -79,16 +74,16 @@ pub(crate) trait ListEntry: Sized {
     fn to_json(&self) -> header::Json;
 
     /// The entry of the JSON element `json`.
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError>;
+    fn from_json(json: &header::Json) -> Result<Self, property::Error>;
 
     /// Whether `entries` are a list of the Resource; every list is.
-    fn check_list(_entries: &[Self]) -> Result<(), fields::DataError> {
+    fn check_list(_entries: &[Self]) -> Result<(), property::Error> {
         Ok(())
     }
 }
 
 impl<T> EntryList<T> {
-    pub(crate) fn from_items(items: &[header::Json]) -> Result<Self, fields::DataError>
+    pub(crate) fn from_items(items: &[header::Json]) -> Result<Self, property::Error>
     where
         T: ListEntry,
     {
@@ -112,7 +107,7 @@ impl<T: Unchecked> From<Vec<T>> for EntryList<T> {
 }
 
 impl Unchecked for channels::Entry {}
-impl Unchecked for ModeEntry {}
-impl Unchecked for ProgramEntry {}
+impl Unchecked for mode_list::Entry {}
+impl Unchecked for program_list::Entry {}
 impl Unchecked for CtrlMapEntry {}
 impl Unchecked for state::Entry {}

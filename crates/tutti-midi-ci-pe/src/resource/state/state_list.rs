@@ -1,12 +1,16 @@
 use super::{StateId, StateRev, StateSize, UnixSeconds, integer_json, unix_seconds};
-use crate::ExpectedJson;
+use crate::property::ExpectedJson;
 use crate::resource::list::{EntryList, ListEntry};
 use tutti_midi_derive::TextEnum;
 
-use crate::data;
-use crate::fields::{self, Fields, ManufacturerSpecific, integer, required_text, text};
 use crate::header;
-use crate::kind::StandardResource;
+use crate::property;
+use crate::property::Fields;
+use crate::property::ManufacturerSpecific;
+use crate::property::integer;
+use crate::property::required_text;
+use crate::property::text;
+use crate::resource::Defined;
 
 /// The states M2-111 Appendix A suggests for an instrument. A device is not
 /// limited to them.
@@ -47,7 +51,7 @@ pub struct Entry {
     /// The id the State Resource takes as `resId`.
     pub state_id: StateId,
     /// The name of the state.
-    pub title: fields::Text,
+    pub title: property::Text,
     /// The device's mark of its content.
     pub state_rev: Option<StateRev>,
     /// When the device last changed it.
@@ -63,7 +67,7 @@ pub struct Entry {
 impl Entry {
     /// Creates an entry with an id and a title, and nothing else.
     #[must_use]
-    pub fn new(state_id: StateId, title: fields::Text) -> Self {
+    pub fn new(state_id: StateId, title: property::Text) -> Self {
         Self {
             state_id,
             title,
@@ -77,10 +81,10 @@ impl Entry {
 }
 
 impl ListEntry for Entry {
-    const RESOURCE: StandardResource = StandardResource::StateList;
+    const RESOURCE: Defined = Defined::StateList;
 
-    fn wrap(list: EntryList<Self>) -> data::Property {
-        data::Property::StateList(list)
+    fn wrap(list: EntryList<Self>) -> property::Data {
+        property::Data::StateList(list)
     }
 
     fn to_json(&self) -> header::Json {
@@ -103,7 +107,7 @@ impl ListEntry for Entry {
         header::Json::Object(o)
     }
 
-    fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "StateList entry")?;
         let title = required_text(&mut f, "title")?;
         let id = f

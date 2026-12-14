@@ -12,7 +12,7 @@ use tutti_midi_ci::property_exchange::RequestId;
 
 use crate::header;
 
-/// A message that cannot be split into chunks.
+/// A message that cannot be split into chunks (M2-103 §5.2).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SplitError {

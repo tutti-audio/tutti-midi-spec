@@ -1,7 +1,20 @@
 //! Tests of the resource controllers.
 
+use crate::property::InvalidValueError;
+use crate::property::Path;
+use crate::resource::Defined;
+use crate::resource::channels;
 use crate::resource::controllers::AllCtrlEntry;
+use crate::resource::controllers::CcIndex;
 use crate::resource::controllers::Controller;
+use crate::resource::controllers::ControllerIndexError;
+use crate::resource::controllers::ControllerListError;
+use crate::resource::controllers::CtrlType;
+use crate::resource::controllers::CtrlValueKind;
+use crate::resource::controllers::ParamPathError;
+use crate::resource::controllers::Priority;
+use crate::resource::controllers::TypeHint;
+use crate::resource::list::EntryList;
 use crate::testing::*;
 use crate::*;
 use tutti_midi1::U7;
@@ -27,8 +40,7 @@ const ALL_CTRL: &str = r#"[
 // M2-117 §2.1.2 Table 6: AllCtrlList.
 #[test]
 fn all_ctrl_list_reads_table_6() {
-    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL)
-    else {
+    let property::Data::AllCtrlList(list) = round_trips(Defined::AllCtrlList, ALL_CTRL) else {
         panic!("not AllCtrlList");
     };
     let [volume, cutoff, hold, wave] = list.as_slice() else {
@@ -62,25 +74,16 @@ fn value_select_needs_a_map() {
     let entry = |extra: &str| {
         format!(r#"[{{"title":"T","ctrlType":"cc","channel":1,"ctrlIndex":[1],{extra}}}]"#)
     };
-    let error = fails(
-        StandardResource::AllCtrlList,
-        &entry(r#""typeHint":"valueSelect""#),
-    );
-    assert_eq!(error.fault, fields::ValueError::Missing);
+    let error = fails(Defined::AllCtrlList, &entry(r#""typeHint":"valueSelect""#));
+    assert_eq!(error.fault, property::ValueError::Missing);
     assert!(
         decode(
-            StandardResource::AllCtrlList,
+            Defined::AllCtrlList,
             &entry(r#""typeHint":"valueSelect","ctrlMapId":"m""#)
         )
         .is_ok()
     );
-    assert!(
-        decode(
-            StandardResource::AllCtrlList,
-            &entry(r#""typeHint":"slider""#)
-        )
-        .is_err()
-    );
+    assert!(decode(Defined::AllCtrlList, &entry(r#""typeHint":"slider""#)).is_err());
 }
 
 // M2-117 §2.1.1.3: `minMax` and `stepCount` shall not be on the same entry.
@@ -90,36 +93,18 @@ fn step_count_and_min_max_exclude_each_other() {
     let entry = |extra: &str| {
         format!(r#"[{{"title":"T","ctrlType":"cc","channel":1,"ctrlIndex":[1],{extra}}}]"#)
     };
-    assert!(decode(StandardResource::AllCtrlList, &entry(r#""stepCount":5"#)).is_ok());
+    assert!(decode(Defined::AllCtrlList, &entry(r#""stepCount":5"#)).is_ok());
+    assert!(decode(Defined::AllCtrlList, &entry(r#""minMax":[10,200]"#)).is_ok());
     assert!(
         decode(
-            StandardResource::AllCtrlList,
-            &entry(r#""minMax":[10,200]"#)
-        )
-        .is_ok()
-    );
-    assert!(
-        decode(
-            StandardResource::AllCtrlList,
+            Defined::AllCtrlList,
             &entry(r#""stepCount":5,"minMax":[10,200]"#)
         )
         .is_err()
     );
-    assert!(
-        decode(
-            StandardResource::AllCtrlList,
-            &entry(r#""minMax":[200,10]"#)
-        )
-        .is_err()
-    );
-    assert!(
-        decode(
-            StandardResource::AllCtrlList,
-            &entry(r#""minMax":[1,4294967296]"#)
-        )
-        .is_err()
-    );
-    assert!(decode(StandardResource::AllCtrlList, &entry(r#""stepCount":0"#)).is_err());
+    assert!(decode(Defined::AllCtrlList, &entry(r#""minMax":[200,10]"#)).is_err());
+    assert!(decode(Defined::AllCtrlList, &entry(r#""minMax":[1,4294967296]"#)).is_err());
+    assert!(decode(Defined::AllCtrlList, &entry(r#""stepCount":0"#)).is_err());
 }
 
 // M2-117 Table 5: `priority` is 1 to 5, `default` is an unsigned 32-bit value, and
@@ -132,7 +117,7 @@ fn controller_numbers_have_the_ranges_of_table_5() {
     };
     assert!(
         decode(
-            StandardResource::AllCtrlList,
+            Defined::AllCtrlList,
             &entry(r#""priority":1,"default":4294967295,"numSigBits":32"#)
         )
         .is_ok()
@@ -146,10 +131,7 @@ fn controller_numbers_have_the_ranges_of_table_5() {
         r#""numSigBits":33"#,
         r#""transmit":"sometimes""#,
     ] {
-        assert!(
-            decode(StandardResource::AllCtrlList, &entry(bad)).is_err(),
-            "{bad}"
-        );
+        assert!(decode(Defined::AllCtrlList, &entry(bad)).is_err(), "{bad}");
     }
 }
 
@@ -162,7 +144,7 @@ fn a_controller_has_the_index_its_type_needs() {
     };
     for kind in ["chPress", "pPress", "pBend", "pnp"] {
         assert!(
-            decode(StandardResource::AllCtrlList, &entry(kind, "")).is_ok(),
+            decode(Defined::AllCtrlList, &entry(kind, "")).is_ok(),
             "{kind}"
         );
     }
@@ -175,15 +157,15 @@ fn a_controller_has_the_index_its_type_needs() {
         ("pnac", r#","ctrlIndex":[200]"#, r#","ctrlIndex":[1,2]"#),
     ] {
         assert!(
-            decode(StandardResource::AllCtrlList, &entry(kind, good)).is_ok(),
+            decode(Defined::AllCtrlList, &entry(kind, good)).is_ok(),
             "{kind}{good}"
         );
         assert!(
-            decode(StandardResource::AllCtrlList, &entry(kind, bad)).is_err(),
+            decode(Defined::AllCtrlList, &entry(kind, bad)).is_err(),
             "{kind}{bad}"
         );
     }
-    assert!(decode(StandardResource::AllCtrlList, &entry("sysex", "")).is_err());
+    assert!(decode(Defined::AllCtrlList, &entry("sysex", "")).is_err());
 }
 
 // M2-117 §2.1.3 Table 7: one controller may be listed twice, once for what it
@@ -193,16 +175,15 @@ fn a_controller_has_the_index_its_type_needs() {
 fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
     let pair = r#"[{"title":"Vibrato","ctrlType":"cc","channel":1,"default":0,"ctrlIndex":[2],"transmit":"none"},
         {"title":"Modulation Wheel","ctrlType":"cc","channel":1,"default":0,"ctrlIndex":[2],"recognize":"none"}]"#;
-    assert!(decode(StandardResource::AllCtrlList, pair).is_ok());
+    assert!(decode(Defined::AllCtrlList, pair).is_ok());
     let twice = r#"[{"title":"A","ctrlType":"cc","channel":1,"ctrlIndex":[2]},
         {"title":"B","ctrlType":"cc","channel":1,"ctrlIndex":[2]}]"#;
-    assert!(decode(StandardResource::AllCtrlList, twice).is_err());
+    assert!(decode(Defined::AllCtrlList, twice).is_err());
     // The fault is the list's, and the repeat names its controller and Channel.
-    let error = fails(StandardResource::AllCtrlList, twice);
+    let error = fails(Defined::AllCtrlList, twice);
     assert_eq!(error.place, Path::new("AllCtrlList"));
     assert_eq!(error.place.at_property(), None);
-    let data::Property::AllCtrlList(pair_list) = round_trips(StandardResource::AllCtrlList, pair)
-    else {
+    let property::Data::AllCtrlList(pair_list) = round_trips(Defined::AllCtrlList, pair) else {
         panic!("not AllCtrlList");
     };
     let first = pair_list.as_slice()[0].clone();
@@ -228,10 +209,7 @@ fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
         (r#""recognize":"none""#, r#""recognize":"none""#),
     ] {
         let both = format!("[{},{}]", entry(a), entry(b));
-        assert!(
-            decode(StandardResource::AllCtrlList, &both).is_err(),
-            "{both}"
-        );
+        assert!(decode(Defined::AllCtrlList, &both).is_err(), "{both}");
     }
     // A third entry of the pair's controller is a repeat.
     let third = format!(
@@ -240,16 +218,13 @@ fn a_controller_is_listed_twice_only_for_transmit_and_recognize() {
         entry(r#""recognize":"none""#),
         entry(r#""transmit":"none""#)
     );
-    assert!(
-        decode(StandardResource::AllCtrlList, &third).is_err(),
-        "{third}"
-    );
+    assert!(decode(Defined::AllCtrlList, &third).is_err(), "{third}");
     // The same controller on another Channel is another entry.
     let other = twice.replace(
         r#""title":"B","ctrlType":"cc","channel":1"#,
         r#""title":"B","ctrlType":"cc","channel":2"#,
     );
-    assert!(decode(StandardResource::AllCtrlList, &other).is_ok());
+    assert!(decode(Defined::AllCtrlList, &other).is_ok());
 }
 
 // M2-117 §3.1.2 Table 12: ChCtrlList has no `channel`, and `defaultCCMap` is for a
@@ -260,14 +235,14 @@ fn ch_ctrl_list_reads_table_12() {
         "ctrlIndex":[7,39],"ctrlMapId":"volumeDb","defaultCCMap":true},
         {"title":"Aftertouch","ctrlType":"chPress","default":0,"transmit":"none"},
         {"title":"Vibrato","ctrlType":"pnac","default":2147483648,"ctrlIndex":[74]}]"#;
-    let data::Property::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
+    let property::Data::ChCtrlList(list) = round_trips(Defined::ChCtrlList, text) else {
         panic!("not ChCtrlList");
     };
     assert!(list.as_slice()[0].default_cc_map());
     assert!(!list.as_slice()[1].default_cc_map());
     assert_eq!(list.as_slice()[1].ctrl().transmit, CtrlValueKind::None);
     let bad = r#"[{"title":"A","ctrlType":"chPress","defaultCCMap":true}]"#;
-    assert!(decode(StandardResource::ChCtrlList, bad).is_err());
+    assert!(decode(Defined::ChCtrlList, bad).is_err());
 }
 
 // M2-117 §4.1.1 Table 20: CtrlMapList entries are an unsigned 32-bit value and the
@@ -276,18 +251,18 @@ fn ch_ctrl_list_reads_table_12() {
 fn ctrl_map_list_reads_table_20() {
     let text = r#"[{"value":0,"title":"-infinity dB"},{"value":167772160,"title":"-100dB"},
         {"value":4294967295,"title":"+10dB"}]"#;
-    let data::Property::CtrlMapList(list) = round_trips(StandardResource::CtrlMapList, text) else {
+    let property::Data::CtrlMapList(list) = round_trips(Defined::CtrlMapList, text) else {
         panic!("not CtrlMapList");
     };
     assert_eq!(list.as_slice()[2].value, ControlValue::MAX);
     assert!(
         decode(
-            StandardResource::CtrlMapList,
+            Defined::CtrlMapList,
             r#"[{"value":4294967296,"title":"x"}]"#
         )
         .is_err()
     );
-    assert!(decode(StandardResource::CtrlMapList, r#"[{"value":1}]"#).is_err());
+    assert!(decode(Defined::CtrlMapList, r#"[{"value":1}]"#).is_err());
 }
 
 /// Spec: m2-117/2.1.1#5
@@ -296,15 +271,15 @@ fn a_priority_fault_carries_the_range_error() {
     let entry = |extra: &str| {
         format!(r#"[{{"title":"T","ctrlType":"cc","channel":1,"ctrlIndex":[1],{extra}}}]"#)
     };
-    let error = fails(StandardResource::AllCtrlList, &entry(r#""priority":9"#));
+    let error = fails(Defined::AllCtrlList, &entry(r#""priority":9"#));
     assert_eq!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Priority(OutOfRange::<Priority>(9)))
+        property::ValueError::NotValid(InvalidValueError::Priority(OutOfRange::<Priority>(9)))
     );
-    let error = fails(StandardResource::AllCtrlList, &entry(r#""priority":300"#));
+    let error = fails(Defined::AllCtrlList, &entry(r#""priority":300"#));
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Width {
+        property::ValueError::NotValid(InvalidValueError::Width {
             value: 300,
             bits: 8,
             ..
@@ -315,12 +290,8 @@ fn a_priority_fault_carries_the_range_error() {
         "not valid: 300 does not fit an unsigned 8-bit value"
     );
     assert_eq!(
-        fails(
-            StandardResource::AllCtrlList,
-            &entry(r#""minMax":[200,10]"#)
-        )
-        .fault,
-        fields::ValueError::NotValid(InvalidValueError::MinAboveMax)
+        fails(Defined::AllCtrlList, &entry(r#""minMax":[200,10]"#)).fault,
+        property::ValueError::NotValid(InvalidValueError::MinAboveMax)
     );
 }
 
@@ -335,7 +306,7 @@ fn a_controller_index_is_the_type_the_lower_crate_holds() {
         {"title":"C","ctrlType":"pnrc","channel":1,"ctrlIndex":[7]},
         {"title":"D","ctrlType":"pnrc","channel":1,"ctrlIndex":[200]},
         {"title":"E","ctrlType":"pnac","channel":1,"ctrlIndex":[74]}]"#;
-    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, list) else {
+    let property::Data::AllCtrlList(list) = round_trips(Defined::AllCtrlList, list) else {
         panic!("not AllCtrlList");
     };
     let controllers: Vec<Controller> = list.into_iter().map(|e| e.ctrl.controller).collect();
@@ -357,11 +328,11 @@ fn a_controller_index_is_the_type_the_lower_crate_holds() {
 #[test]
 fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     let entry = |extra: &str| format!(r#"[{{"title":"T","channel":1,{extra}}}]"#);
-    let fault = |extra: &str| fails(StandardResource::AllCtrlList, &entry(extra)).fault;
+    let fault = |extra: &str| fails(Defined::AllCtrlList, &entry(extra)).fault;
     // `rpn` takes a bank and an index: one integer is the wrong shape.
     assert_eq!(
         fault(r#""ctrlType":"rpn","ctrlIndex":[0]"#),
-        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
+        property::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Shape {
                 kind: CtrlType::Rpn,
                 integers: 1
@@ -378,7 +349,7 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     );
     assert_eq!(
         fault(r#""ctrlType":"cc""#),
-        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
+        property::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::Missing {
                 kind: CtrlType::ControlChange
             }
@@ -393,24 +364,26 @@ fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     );
     assert_eq!(
         fault(r#""ctrlType":"nrpn","ctrlIndex":[128,0]"#),
-        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
+        property::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::NotSevenBit(128)
         ))
     );
     assert_eq!(
         fault(r#""ctrlType":"pnrc","ctrlIndex":[256]"#),
-        fields::ValueError::NotValid(InvalidValueError::ControllerIndex(
+        property::ValueError::NotValid(InvalidValueError::ControllerIndex(
             ControllerIndexError::NotAByte(256)
         ))
     );
     let path = |text: &str| fault(&format!(r#""ctrlType":"pBend","paramPath":"{text}""#));
     assert_eq!(
         path("no-slash"),
-        fields::ValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::NotJsonPointer))
+        property::ValueError::NotValid(InvalidValueError::ParamPath(
+            ParamPathError::NotJsonPointer
+        ))
     );
     assert_eq!(
         path(&format!("/{}", "a".repeat(256))),
-        fields::ValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::TooLong {
+        property::ValueError::NotValid(InvalidValueError::ParamPath(ParamPathError::TooLong {
             len: 257
         }))
     );
@@ -444,8 +417,7 @@ fn titles<'a>(entries: impl Iterator<Item = &'a AllCtrlEntry>) -> Vec<&'a str> {
 /// Spec: m2-117/2.3#1
 #[test]
 fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
-    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, ALL_CTRL)
-    else {
+    let property::Data::AllCtrlList(list) = round_trips(Defined::AllCtrlList, ALL_CTRL) else {
         panic!("not AllCtrlList");
     };
     let first = tutti_ump::Group::new(0).unwrap();
@@ -492,7 +464,7 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
 #[test]
 fn a_report_message_channel_counts_across_the_groups_of_the_block() {
     let json = r#"[{"title":"Far","ctrlType":"cc","channel":17,"ctrlIndex":[1]}]"#;
-    let data::Property::AllCtrlList(list) = round_trips(StandardResource::AllCtrlList, json) else {
+    let property::Data::AllCtrlList(list) = round_trips(Defined::AllCtrlList, json) else {
         panic!("not AllCtrlList");
     };
     let group = |n| tutti_ump::Group::new(n).unwrap();
@@ -513,14 +485,14 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
             .is_none()
     );
     assert_eq!(
-        fields::Channel::from_address(
+        channels::Channel::from_address(
             group(2),
             tutti_ump::Address {
                 group: group(3),
                 channel: tutti_midi1::MidiChannel::new(0).unwrap()
             }
         ),
-        fields::Channel::new(17)
+        channels::Channel::new(17)
     );
 }
 
@@ -533,7 +505,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
         "ctrlIndex":[7,39],"ctrlMapId":"volumeDb","defaultCCMap":true},
         {"title":"Aftertouch","ctrlType":"chPress","default":0,"transmit":"none"},
         {"title":"Vibrato","ctrlType":"pnac","default":2147483648,"ctrlIndex":[74]}]"#;
-    let data::Property::ChCtrlList(list) = round_trips(StandardResource::ChCtrlList, text) else {
+    let property::Data::ChCtrlList(list) = round_trips(Defined::ChCtrlList, text) else {
         panic!("not ChCtrlList");
     };
     let titles = |message: &tutti_ump::Message| {

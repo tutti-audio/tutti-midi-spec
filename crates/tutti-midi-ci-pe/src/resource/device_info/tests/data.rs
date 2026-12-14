@@ -2,6 +2,10 @@
 
 use crate::encoding::Mutual;
 use crate::header::MediaType;
+use crate::resource::Defined;
+use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
+use crate::resource::resource_list::EntryError;
 use crate::testing::*;
 use crate::*;
 
@@ -13,19 +17,15 @@ fn resource_list_reads_table_82() {
         {"resource":"ProgramList"},
         {"resource":"X-Buffer","canSet":"full","mediaTypes":["application/octet-stream"],
          "encodings":["MCoded7"],"schema":{"title":"Buffer"}}]"#;
-    let data::Property::ResourceList(list) = ok(StandardResource::ResourceList, text) else {
+    let property::Data::ResourceList(list) = ok(Defined::ResourceList, text) else {
         panic!("not ResourceList");
     };
-    let device = list.entry(&StandardResource::DeviceInfo).unwrap();
+    let device = list.entry(&Defined::DeviceInfo).unwrap();
     assert!(device.can_get());
     assert_eq!(device.can_set(), CanSet::None);
     assert!(!device.can_subscribe());
     assert_eq!(device.encodings(), [Mutual::Ascii]);
-    assert!(
-        list.entry(&StandardResource::ChannelList)
-            .unwrap()
-            .can_subscribe()
-    );
+    assert!(list.entry(&Defined::ChannelList).unwrap().can_subscribe());
     let buffer = list.entry(&custom("X-Buffer")).unwrap();
     assert_eq!(buffer.can_set(), CanSet::Full);
     assert_eq!(buffer.encodings(), [Mutual::Mcoded7]);
@@ -40,16 +40,10 @@ fn resource_list_reads_table_82() {
 #[test]
 fn resource_list_does_not_list_itself_or_repeat() {
     assert_eq!(
-        ResourceEntry::standard(StandardResource::ResourceList).build(),
+        resource_list::Entry::standard(Defined::ResourceList).build(),
         Err(EntryError::ListsItself)
     );
-    assert!(
-        decode(
-            StandardResource::ResourceList,
-            r#"[{"resource":"ResourceList"}]"#
-        )
-        .is_err()
-    );
+    assert!(decode(Defined::ResourceList, r#"[{"resource":"ResourceList"}]"#).is_err());
     let twice = r#"[{"resource":"DeviceInfo"},{"resource":"DeviceInfo"}]"#;
-    assert!(decode(StandardResource::ResourceList, twice).is_err());
+    assert!(decode(Defined::ResourceList, twice).is_err());
 }

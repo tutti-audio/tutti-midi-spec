@@ -1,10 +1,10 @@
 #![doc = include_str!("../README.md")]
 //!
-//! [`data::Property`] is the Property Data of a standard Resource, typed.
+//! [`property::Data`] is the Property Data of a standard Resource, typed.
 //!
 //! # Examples
 //!
-//! Starting a [`ResourceInitiator`]: the first action it returns is the Capabilities Inquiry
+//! Starting a [`Initiator`]: the first action it returns is the Capabilities Inquiry
 //! to send to the peer.
 //!
 //! ```
@@ -14,8 +14,8 @@
 //! use tutti_midi_ci::property_exchange::Capabilities;
 //! use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
 //! use tutti_midi_ci_pe::encoding::BodyLimit;
-//! use tutti_midi_ci_pe::exchange::Settings;
-//! use tutti_midi_ci_pe::{ResourceAction, ResourceInitiator};
+//! use tutti_midi_ci_pe::transaction::Settings;
+//! use tutti_midi_ci_pe::{Initiator, initiator};
 //! use tutti_ump::Instant;
 //!
 //! let settings = Settings {
@@ -30,15 +30,15 @@
 //! // Instants are measured from an origin you choose, here the moment the program starts.
 //! let origin = std::time::Instant::now();
 //! let now = Instant::from_micros(origin.elapsed().as_micros() as u64);
-//! let mut out: Vec<ResourceAction> = Vec::new();
-//! let initiator = ResourceInitiator::new(
+//! let mut out: Vec<initiator::Action> = Vec::new();
+//! let initiator = Initiator::new(
 //!     Muid::new(1).unwrap(),
 //!     Muid::new(2).unwrap(),
 //!     settings,
 //!     now,
 //!     &mut out,
 //! );
-//! assert!(matches!(out.as_slice(), [ResourceAction::Send(_)]));
+//! assert!(matches!(out.as_slice(), [initiator::Action::Send(_)]));
 //! // Nothing is waiting on time yet beyond the Inquiry's reply.
 //! assert!(initiator.deadline().is_some());
 //! ```
@@ -96,58 +96,20 @@
 
 pub mod cache;
 pub mod chunk;
-mod client;
-pub mod data;
 pub mod encoding;
-pub mod exchange;
-pub mod fields;
 pub mod header;
-pub mod kind;
-mod request;
+pub mod initiator;
+pub mod inquiry;
+pub mod property;
 pub mod resource;
-mod server;
+pub mod responder;
 pub mod status;
-mod store;
+pub mod store;
+pub mod transaction;
 
-pub use client::{
-    InquiryError, InquiryId, MAX_LIST_ENTRIES, PaginationError, ResourceAction, ResourceError,
-    ResourceEvent, ResourceInitiator, UpdateKind,
-};
-pub use data::UntypedBody;
-pub use fields::{
-    ClusterType, ClusterTypeError, Conflict, CtrlType, CtrlTypeError, CtrlValueKind,
-    CtrlValueKindError, ExpectedJson, InvalidValueError, ManufacturerSpecificError, ModeId,
-    NumSigBits, ParamPath, ParamPathError, Path, Priority, RoleName, StepCount, TypeHint,
-    TypeHintError, midi_mode,
-};
-
-pub use kind::{
-    CanSet, CanSetError, CustomResource, ResIdUse, ResourceDefaults, StandardResource,
-    UnknownResource, UntypedResource,
-};
-pub use request::{
-    ActionError, RequestRefusedError, ResourceGet, ResourceSet, ResourceTarget, SetBody,
-};
-pub use resource::channels::{ChannelPlacement, ClusterRuleError};
-pub use resource::controllers::{CcIndex, ControllerIndexError, ControllerListError, CtrlRange};
-
-pub use resource::links::{
-    ColumnSource, ConfirmIcon, ConfirmIconError, ConfirmType, ConfirmTypeError, Confirmation,
-    LinkRole, SelectorAction, SimpleAction,
-};
-pub use resource::list::EntryList;
-pub use resource::programs::ProgramCategory;
-pub use resource::resource_list::{EntryError, ResourceEntry, ResourceEntryBuilder};
-#[cfg(feature = "serde")]
-pub use resource::state::SavedStateError;
-pub use resource::state::{
-    Arrival, CommonStateId, GetStateError, RefusedAt, RestoreError, SavedState, StateCheck,
-    StateDevice, StateDeviceError, StateId, StateRev, StateSize, StateStamp, UnixSeconds,
-};
-pub use server::{
-    PublishError, ResourceResponder, ResponderAction, ResponderEvent, ResponderSettings,
-};
-pub use store::{ResourceStore, StoreError};
+pub use initiator::Initiator;
+pub use responder::Responder;
+pub use store::Store;
 
 #[cfg(test)]
 mod testing;

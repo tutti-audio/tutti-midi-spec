@@ -1,24 +1,25 @@
 //! Keeps the Property Data a Get returned until the `cacheTime` of its reply runs out
 //! (M2-103 §7.4.3). Methods that depend on time take the current time as an argument.
 
+use crate::inquiry;
 use tutti_ump::Instant;
 
-use crate::data;
 use crate::header::{self, CacheTime};
-use crate::request::ResourceTarget;
+use crate::property;
+
 use tutti_midi_ci::timeout::has_passed;
 
 /// What a reply gave: its Property Data and the `totalCount` of its header.
 #[derive(Debug)]
 pub(super) struct Cached {
-    pub(super) data: data::Property,
+    pub(super) data: property::Data,
     pub(super) total_count: Option<u32>,
 }
 
 /// One request's reply: the request is the Resource, its entry and its page.
 #[derive(Debug)]
 struct Held {
-    target: ResourceTarget,
+    target: inquiry::Target,
     page: Option<header::Page>,
     cached: Cached,
     life: Option<Instant>,
@@ -41,7 +42,7 @@ pub enum Scope {
 }
 
 impl Held {
-    fn is(&self, target: &ResourceTarget, page: Option<header::Page>) -> bool {
+    fn is(&self, target: &inquiry::Target, page: Option<header::Page>) -> bool {
         self.target == *target && self.page == page
     }
 }
@@ -76,7 +77,7 @@ impl GetCache {
     /// The data of the request, while its `cacheTime` has not elapsed at `now`.
     pub(super) fn fresh(
         &self,
-        target: &ResourceTarget,
+        target: &inquiry::Target,
         page: Option<header::Page>,
         now: Instant,
     ) -> Option<&Cached> {
@@ -91,7 +92,7 @@ impl GetCache {
     /// request that began at a count of [`drops`](Self::drops) other than now's.
     pub(super) fn keep(
         &mut self,
-        target: &ResourceTarget,
+        target: &inquiry::Target,
         page: Option<header::Page>,
         cached: Cached,
         time: CacheTime,
@@ -137,7 +138,7 @@ impl GetCache {
     }
 
     /// Drops every page of the Resource entry: its data changed.
-    pub(super) fn forget(&mut self, target: &ResourceTarget) {
+    pub(super) fn forget(&mut self, target: &inquiry::Target) {
         self.held.retain(|h| h.target != *target);
         self.drops += 1;
     }

@@ -1,10 +1,16 @@
 use super::*;
-use crate::data::Binary;
-use crate::data::UntypedData;
-use crate::fields::BankPc;
+use crate::property::NonJson;
+use crate::property::OtherData;
+use crate::resource::Custom;
+use crate::resource::Defined;
+use crate::resource::Other;
 use crate::resource::channels;
+use crate::resource::channels::BankPc;
 use crate::resource::device_info;
-use crate::resource::programs::ProgramEntry;
+use crate::resource::list::EntryList;
+use crate::resource::program_list;
+use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
 use tutti_midi1::channel_mode;
 
 pub(crate) fn json(text: &str) -> header::Json {
@@ -15,41 +21,44 @@ pub(crate) fn id(text: &str) -> ResourceId {
     ResourceId::new(text).unwrap()
 }
 
-pub(crate) fn text(text: &str) -> fields::Text {
-    fields::Text::new(text).unwrap()
+pub(crate) fn text(text: &str) -> property::Text {
+    property::Text::new(text).unwrap()
 }
 
-pub(crate) fn custom_name(name: &str) -> CustomResource {
-    CustomResource::new(name).unwrap()
+pub(crate) fn custom_name(name: &str) -> Custom {
+    Custom::new(name).unwrap()
 }
 
 /// The entry of the manufacturer Resource `name` with the schema `schema`.
-pub(crate) fn custom_entry(name: &str, schema: &str) -> ResourceEntryBuilder<UntypedResource> {
-    ResourceEntry::custom(custom_name(name), json(schema))
+pub(crate) fn custom_entry(name: &str, schema: &str) -> resource_list::EntryBuilder<Other> {
+    resource_list::Entry::custom(custom_name(name), json(schema))
 }
 
-pub(crate) fn custom(name: &str) -> kind::Resource {
+pub(crate) fn custom(name: &str) -> resource::Resource {
     custom_name(name).into()
 }
 
-pub(crate) fn target(resource: impl Into<kind::Resource>) -> ResourceTarget {
-    ResourceTarget::try_from(resource.into()).unwrap()
+pub(crate) fn target(resource: impl Into<resource::Resource>) -> inquiry::Target {
+    inquiry::Target::try_from(resource.into()).unwrap()
 }
 
-pub(crate) fn entry_target(resource: impl Into<kind::Resource>, res_id: &str) -> ResourceTarget {
-    ResourceTarget::entry(resource, id(res_id)).unwrap()
+pub(crate) fn entry_target(
+    resource: impl Into<resource::Resource>,
+    res_id: &str,
+) -> inquiry::Target {
+    inquiry::Target::entry(resource, id(res_id)).unwrap()
 }
 
-pub(crate) fn get(resource: impl Into<kind::Resource>) -> ResourceGet {
-    ResourceGet::new(target(resource))
+pub(crate) fn get(resource: impl Into<resource::Resource>) -> inquiry::Get {
+    inquiry::Get::new(target(resource))
 }
 
 pub(crate) fn pointer(text: &str) -> JsonPointer {
     JsonPointer::new(text).unwrap()
 }
 
-pub(crate) fn program(n: u8) -> ProgramEntry {
-    ProgramEntry::new(
+pub(crate) fn program(n: u8) -> program_list::Entry {
+    program_list::Entry::new(
         text(&format!("Program {n}")),
         BankPc {
             bank: Bank {
@@ -62,7 +71,7 @@ pub(crate) fn program(n: u8) -> ProgramEntry {
 }
 
 pub(crate) fn channel(n: u16, title: &str) -> channels::Entry {
-    channels::Entry::new(text(title), fields::Channel::new(n).unwrap())
+    channels::Entry::new(text(title), channels::Channel::new(n).unwrap())
 }
 
 pub(crate) fn device_info() -> device_info::Info {
@@ -76,15 +85,15 @@ pub(crate) fn device_info_table_6() -> device_info::Info {
         "familyId":[0,0],"family":"Test Range","modelId":[48,0],"model":"MIDI-CI Test Workbench",
         "versionId":[0,0,1,0],"links":[{"resource":"X-SystemSettings"}]}"#,
     );
-    match data::Property::decode(StandardResource::DeviceInfo, &table_6) {
-        Ok(data::Property::DeviceInfo(info)) => info,
+    match property::Data::decode(Defined::DeviceInfo, &table_6) {
+        Ok(property::Data::DeviceInfo(info)) => info,
         other => panic!("{other:?}"),
     }
 }
 
-pub(crate) fn program_edit() -> data::Property {
+pub(crate) fn program_edit() -> property::Data {
     // M2-103 Table 32.
-    data::Property::decode(
+    property::Data::decode(
         custom("X-ProgramEdit"),
         &json(
             r#"{"name":"PIANO 4","lfoSpeed":30,"lfoWaveform":"triangle",
@@ -95,18 +104,18 @@ pub(crate) fn program_edit() -> data::Property {
 }
 
 /// A device with the Resources the tests use.
-pub(crate) fn store() -> ResourceStore {
-    let mut store = ResourceStore::new();
+pub(crate) fn store() -> store::Store {
+    let mut store = store::Store::new();
     store.declare(
-        ResourceEntry::standard(StandardResource::DeviceInfo)
+        resource_list::Entry::standard(Defined::DeviceInfo)
             .build()
             .unwrap(),
     );
     store
-        .put(None, data::Property::DeviceInfo(device_info()))
+        .put(None, property::Data::DeviceInfo(device_info()))
         .unwrap();
     store.declare(
-        ResourceEntry::standard(StandardResource::ChannelList)
+        resource_list::Entry::standard(Defined::ChannelList)
             .can_subscribe(true)
             .fc_on_get(true)
             .encodings(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7])
@@ -116,38 +125,38 @@ pub(crate) fn store() -> ResourceStore {
     store
         .put(
             None,
-            data::Property::ChannelList(EntryList::new(vec![
+            property::Data::ChannelList(EntryList::new(vec![
                 channel(1, "Lead"),
                 channel(10, "Drums"),
             ])),
         )
         .unwrap();
     store.declare(
-        ResourceEntry::standard(StandardResource::ProgramList)
+        resource_list::Entry::standard(Defined::ProgramList)
             .build()
             .unwrap(),
     );
     store
         .put(
             Some(id("general")),
-            data::Property::ProgramList(EntryList::new((0..7).map(program).collect())),
+            property::Data::ProgramList(EntryList::new((0..7).map(program).collect())),
         )
         .unwrap();
     store.declare(
-        ResourceEntry::standard(StandardResource::LocalOn)
+        resource_list::Entry::standard(Defined::LocalOn)
             .build()
             .unwrap(),
     );
-    store.put(None, data::Property::LocalOn(false)).unwrap();
+    store.put(None, property::Data::LocalOn(false)).unwrap();
     store.declare(
-        ResourceEntry::standard(StandardResource::ChannelMode)
+        resource_list::Entry::standard(Defined::ChannelMode)
             .build()
             .unwrap(),
     );
     store
         .put(
             None,
-            data::Property::ChannelMode(channel_mode::Mode::OmniOffPoly),
+            property::Data::ChannelMode(channel_mode::Mode::OmniOffPoly),
         )
         .unwrap();
     store.declare(
@@ -186,20 +195,20 @@ pub(crate) fn blob_bytes(len: usize) -> Vec<u8> {
     (0..len).map(|n| (n * 7 % 256) as u8).collect()
 }
 
-pub(crate) fn blob_data(name: &str, bytes: &[u8]) -> data::Property {
-    data::Property::Untyped(UntypedData::binary(
+pub(crate) fn blob_data(name: &str, bytes: &[u8]) -> property::Data {
+    property::Data::Other(OtherData::binary(
         custom_name(name),
-        Binary::new(octets(), bytes.to_vec()).unwrap(),
+        NonJson::new(octets(), bytes.to_vec()).unwrap(),
     ))
 }
 
-pub(crate) fn initiator_settings(max: u32) -> exchange::Settings {
+pub(crate) fn initiator_settings(max: u32) -> transaction::Settings {
     initiator_settings_taking(max, 4)
 }
 
 /// Settings of an Initiator that takes `requests` Subscription messages at once.
-pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Settings {
-    exchange::Settings {
+pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> transaction::Settings {
+    transaction::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(requests).unwrap()),
         receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         reassembly: ReassemblyLimits {
@@ -210,8 +219,8 @@ pub(crate) fn initiator_settings_taking(max: u32, requests: u8) -> exchange::Set
     }
 }
 
-pub(crate) fn responder_settings() -> ResponderSettings {
-    ResponderSettings {
+pub(crate) fn responder_settings() -> responder::Settings {
+    responder::Settings {
         capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
         reassembly: ReassemblyLimits {
             streams: MessageLimit::new(8).unwrap(),

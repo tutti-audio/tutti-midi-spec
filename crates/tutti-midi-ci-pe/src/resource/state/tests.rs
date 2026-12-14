@@ -1,10 +1,31 @@
 //! StateList and State (M2-111). Each test names the property of the spec it holds.
 
+use crate::initiator::InquiryError;
+use crate::initiator::InquiryId;
+use crate::property::InvalidValueError;
+use crate::resource::Defined;
+use crate::resource::list::EntryList;
+use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
+use crate::resource::state::Arrival;
+use crate::resource::state::CommonStateId;
+use crate::resource::state::GetStateError;
+use crate::resource::state::RefusedAt;
+use crate::resource::state::RestoreError;
+use crate::resource::state::SavedState;
+use crate::resource::state::StateCheck;
+use crate::resource::state::StateDevice;
+use crate::resource::state::StateDeviceError;
+use crate::resource::state::StateId;
+use crate::resource::state::StateRev;
+use crate::resource::state::StateSize;
+use crate::resource::state::StateStamp;
+use crate::resource::state::UnixSeconds;
 use crate::testing::chunk_of;
 
-use crate::exchange::TransactionError;
 use crate::resource::state::Body;
 use crate::resource::state::Entry;
+use crate::transaction::TransactionError;
 use std::num::NonZeroU32;
 use tutti_midi_ci::management;
 use tutti_midi_testing::collected;
@@ -37,8 +58,8 @@ fn state_id(text: &str) -> StateId {
     StateId::new(text).unwrap()
 }
 
-fn text(t: &str) -> fields::Text {
-    fields::Text::new(t).unwrap()
+fn text(t: &str) -> property::Text {
+    property::Text::new(t).unwrap()
 }
 
 /// The device the states of these tests come from: manufacturer 7D, family 0,
@@ -85,8 +106,8 @@ fn stored(len: usize) -> Body {
         .with_timestamp(UnixSeconds::new(1_586_786_400).unwrap())
 }
 
-fn store_with(states: &[(&str, Body)]) -> ResourceStore {
-    let mut store = ResourceStore::new();
+fn store_with(states: &[(&str, Body)]) -> store::Store {
+    let mut store = store::Store::new();
     store.declare_states();
     for (id, state) in states {
         let entry = Entry::new(state_id(id), text(id));
@@ -117,8 +138,8 @@ fn page() -> NonZeroU32 {
 fn a_state_list_entry_has_the_properties_of_table_3() {
     let text = r#"[{"title":"User Programs","stateId":"userPrograms","stateRev":"ahd822nkdla","timestamp":1583330400,"description":"all","size":300}]"#;
     let lower = text.to_owned();
-    let data::Property::StateList(list) =
-        data::Property::decode(StandardResource::StateList, &json(&lower)).unwrap()
+    let property::Data::StateList(list) =
+        property::Data::decode(Defined::StateList, &json(&lower)).unwrap()
     else {
         panic!("not a StateList");
     };
@@ -128,7 +149,7 @@ fn a_state_list_entry_has_the_properties_of_table_3() {
     assert_eq!(entry.state_rev.as_ref().unwrap().as_str(), "ahd822nkdla");
     assert_eq!(entry.timestamp.unwrap().get(), 1_583_330_400);
     assert_eq!(entry.size.unwrap().get(), 300);
-    assert_eq!(data::Property::StateList(list).to_json(), Ok(json(&lower)));
+    assert_eq!(property::Data::StateList(list).to_json(), Ok(json(&lower)));
 }
 
 // M2-111 §2.3: the reply the spec gives, with three States, is read and written back
@@ -139,8 +160,8 @@ fn the_state_list_of_the_spec_example_round_trips() {
         {"title":"User Programs","stateId":"userPrograms","stateRev":"ahd822nkdla","timestamp":1583330400,"description":"This is all of the User Programs","size":300},
         {"title":"Samples","stateId":"samples","stateRev":"dj8293n3289","timestamp":1579701600,"description":"A complete snapshot of all the Samples","size":2056789},
         {"title":"Buffer","stateId":"buffer","stateRev":"adoi234dvd","timestamp":1580652000,"description":"This is the current buffer RAM Memory","size":4456953}]"#;
-    let data = data::Property::decode(StandardResource::StateList, &json(text)).unwrap();
-    let data::Property::StateList(list) = &data else {
+    let data = property::Data::decode(Defined::StateList, &json(text)).unwrap();
+    let property::Data::StateList(list) = &data else {
         panic!("not a StateList");
     };
     assert_eq!(list.as_slice().len(), 3);
@@ -151,11 +172,11 @@ fn the_state_list_of_the_spec_example_round_trips() {
 // M2-111 §2.3: `title` and `stateId` are required, the rest optional.
 #[test]
 fn a_state_list_entry_requires_title_and_state_id() {
-    let decode = |t: &str| data::Property::decode(StandardResource::StateList, &json(t));
+    let decode = |t: &str| property::Data::decode(Defined::StateList, &json(t));
     assert!(decode(r#"[{"title":"A","stateId":"a"}]"#).is_ok());
     for bad in [r#"[{"stateId":"a"}]"#, r#"[{"title":"A"}]"#] {
         let error = decode(bad).unwrap_err();
-        assert_eq!(error.fault, fields::ValueError::Missing, "{bad}");
+        assert_eq!(error.fault, property::ValueError::Missing, "{bad}");
     }
 }
 
@@ -169,14 +190,16 @@ fn a_state_id_is_36_of_letters_digits_and_underscore() {
     for bad in ["", "a-b", "a b", "é", &"a".repeat(37)] {
         assert!(StateId::new(bad).is_none(), "{bad:?}");
     }
-    let error = data::Property::decode(
-        StandardResource::StateList,
+    let error = property::Data::decode(
+        Defined::StateList,
         &json(r#"[{"title":"A","stateId":"B-d"}]"#),
     )
     .unwrap_err();
     assert!(matches!(
         error.fault,
-        fields::ValueError::NotValid(InvalidValueError::Text(header::TextError::Character { .. }))
+        property::ValueError::NotValid(InvalidValueError::Text(
+            header::TextError::Character { .. }
+        ))
     ));
 }
 
@@ -189,7 +212,7 @@ fn a_state_list_entry_refuses_a_negative_time_and_size() {
         r#"[{"title":"A","stateId":"a","size":"big"}]"#,
     ] {
         assert!(
-            data::Property::decode(StandardResource::StateList, &json(bad)).is_err(),
+            property::Data::decode(Defined::StateList, &json(bad)).is_err(),
             "{bad}"
         );
     }
@@ -222,31 +245,35 @@ fn the_suggested_state_ids_are_state_ids() {
 // not subscribed to.
 #[test]
 fn the_resources_have_the_defaults_of_the_entries() {
-    let list = StandardResource::StateList.defaults();
+    let list = Defined::StateList.defaults();
     assert!(list.can_get && !list.can_subscribe && !list.can_paginate && !list.require_res_id);
     assert_eq!(list.can_set, CanSet::None);
-    assert!(StandardResource::StateList.is_list());
-    assert!(!StandardResource::StateList.requires_res_id());
+    assert!(Defined::StateList.is_list());
+    assert!(!Defined::StateList.requires_res_id());
 
-    let state = StandardResource::State.defaults();
+    let state = Defined::State.defaults();
     assert!(state.can_get && !state.can_subscribe && state.require_res_id);
     assert_eq!(state.can_set, CanSet::Full);
-    assert!(!StandardResource::State.is_list());
-    assert!(StandardResource::State.requires_res_id());
+    assert!(!Defined::State.is_list());
+    assert!(Defined::State.requires_res_id());
 }
 
 // M2-111 §3.4: the entry of State lists Mcoded7 and `application/octet-stream`.
 #[test]
 fn the_state_entry_lists_mcoded7_and_octet_stream() {
-    let entry = ResourceEntry::device_state();
+    let entry = resource_list::Entry::device_state();
     assert_eq!(entry.encodings(), &[Mutual::Mcoded7]);
     assert_eq!(entry.media_types(), vec![octets()]);
     assert_eq!(entry.can_set(), CanSet::Full);
     assert!(entry.require_res_id() && entry.can_get() && !entry.can_subscribe());
     // The spec's fixed properties stay fixed.
-    assert!(ResourceEntry::from_json(&json(r#"{"resource":"State","canSet":"partial"}"#)).is_err());
     assert!(
-        ResourceEntry::from_json(&json(r#"{"resource":"State","requireResId":false}"#)).is_err()
+        resource_list::Entry::from_json(&json(r#"{"resource":"State","canSet":"partial"}"#))
+            .is_err()
+    );
+    assert!(
+        resource_list::Entry::from_json(&json(r#"{"resource":"State","requireResId":false}"#))
+            .is_err()
     );
 }
 
@@ -258,7 +285,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let original = stored(3000);
     let mut store = store_with(&[("buffer", original.clone()), ("system", stored(40))]);
     store.declare(
-        ResourceEntry::device_state_builder()
+        resource_list::Entry::device_state_builder()
             .fc_on_get(true)
             .fc_on_set(true)
             .build()
@@ -268,7 +295,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
 
     let made = collected(|out| link.init.list_states(page(), link.now, out));
     let call = link.inquiry(made);
-    let Ok(data::Property::StateList(list)) = link.got(call) else {
+    let Ok(property::Data::StateList(list)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(list.as_slice().len(), 2);
@@ -277,7 +304,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert_eq!(buffer.state_rev.as_ref().unwrap().as_str(), "buui890adj");
 
     let call = fetch(&mut link, "buffer", 1 << 20);
-    let Ok(data::Property::State(got)) = link.got(call) else {
+    let Ok(property::Data::State(got)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(got, original);
@@ -290,9 +317,8 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     collected(|out| {
         link.resp.full(
             &mut link.store,
-            &ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id())
-                .unwrap(),
-            data::Property::State(changed.clone()),
+            &inquiry::Target::entry(Defined::State, state_id("buffer").resource_id()).unwrap(),
+            property::Data::State(changed.clone()),
             link.now,
             out,
         )
@@ -307,19 +333,16 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert!(chunks_to_responder > 10, "{chunks_to_responder} chunks");
     let held = link
         .store
-        .get(
-            &ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id())
-                .unwrap(),
-        )
+        .get(&inquiry::Target::entry(Defined::State, state_id("buffer").resource_id()).unwrap())
         .unwrap()
         .clone();
-    let data::Property::State(held) = held else {
+    let property::Data::State(held) = held else {
         panic!("not a State");
     };
     assert_eq!(held.to_wire(), original.to_wire());
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::Set {
+        Some(responder::Event::Set {
             how: Change::Full(()),
             ..
         })
@@ -403,7 +426,7 @@ fn a_reply_header_with_a_bad_timestamp_is_refused() {
 fn a_state_the_device_does_not_have_is_answered_404() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
     let call = fetch(&mut link, "samples", 1 << 20);
-    let Err(ResourceError::Peer(result)) = link.got(call) else {
+    let Err(initiator::Error::Peer(result)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     let TransactionError::Failed(response) = *result else {
@@ -427,7 +450,7 @@ fn a_state_of_an_unlisted_media_type_is_refused_before_it_is_sent() {
         matches!(
             error,
             RestoreError::Inquiry(InquiryError::Refused(
-                RequestRefusedError::MediaTypeNotDeclared { .. }
+                inquiry::RefusedError::MediaTypeNotDeclared { .. }
             ))
         ),
         "{error:?}"
@@ -439,15 +462,15 @@ fn a_state_of_an_unlisted_media_type_is_refused_before_it_is_sent() {
 #[test]
 fn a_set_of_the_state_list_is_refused() {
     let mut link = Link::new(store_with(&[("buffer", stored(10))]), 256);
-    let set = ResourceSet::full(
-        target(StandardResource::StateList),
-        data::Property::StateList(EntryList::default()),
+    let set = inquiry::Set::full(
+        target(Defined::StateList),
+        property::Data::StateList(EntryList::default()),
     )
     .unwrap();
     let error = collected(|out| link.init.set(&set, link.now, out)).unwrap_err();
     assert!(matches!(
         error,
-        InquiryError::Refused(RequestRefusedError::CannotSet { .. })
+        InquiryError::Refused(inquiry::RefusedError::CannotSet { .. })
     ));
 }
 
@@ -455,13 +478,13 @@ fn a_set_of_the_state_list_is_refused() {
 // is refused as not listed.
 #[test]
 fn a_restore_to_a_device_without_state_is_refused_as_not_listed() {
-    let mut link = Link::new(ResourceStore::new(), 256);
+    let mut link = Link::new(store::Store::new(), 256);
     let saved = SavedState::new(device(), state_id("buffer"), stored(10));
     let error =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap_err();
     assert!(matches!(
         error,
-        RestoreError::Inquiry(InquiryError::Refused(RequestRefusedError::NotListed(_)))
+        RestoreError::Inquiry(InquiryError::Refused(inquiry::RefusedError::NotListed(_)))
     ));
 }
 
@@ -519,8 +542,7 @@ fn the_store_lists_each_state_it_holds_with_its_size() {
     store
         .put_state(Entry::new(state_id("buffer"), text("Buffer")), stored(99))
         .unwrap();
-    let Some(data::Property::StateList(list)) = store.get(&target(StandardResource::StateList))
-    else {
+    let Some(property::Data::StateList(list)) = store.get(&target(Defined::StateList)) else {
         panic!("no list");
     };
     assert_eq!(list.as_slice().len(), 2);
@@ -537,11 +559,11 @@ fn the_store_lists_each_state_it_holds_with_its_size() {
 // M2-111 §3.4: a store that did not declare the states refuses them.
 #[test]
 fn a_store_without_the_states_declared_refuses_one() {
-    let mut store = ResourceStore::new();
+    let mut store = store::Store::new();
     let error = store
         .put_state(Entry::new(state_id("buffer"), text("B")), stored(1))
         .unwrap_err();
-    assert!(matches!(error, StoreError::NotDeclared(_)));
+    assert!(matches!(error, store::Error::NotDeclared(_)));
 }
 
 // M2-111 §3.2.1: a State body that is JSON is JSON, and is not the bytes of a media
@@ -560,18 +582,13 @@ fn a_json_state_is_json_and_an_unnamed_media_type_is_refused() {
 #[test]
 fn an_inquiry_for_state_without_a_res_id_is_refused_by_the_type() {
     assert!(matches!(
-        ResourceTarget::try_from(StandardResource::State),
-        Err(RequestRefusedError::ResIdRequired(_))
+        inquiry::Target::try_from(Defined::State),
+        Err(inquiry::RefusedError::ResIdRequired(_))
     ));
-    assert!(
-        ResourceTarget::entry(StandardResource::State, state_id("buffer").resource_id()).is_ok()
-    );
+    assert!(inquiry::Target::entry(Defined::State, state_id("buffer").resource_id()).is_ok());
     assert!(matches!(
-        ResourceTarget::entry(
-            StandardResource::StateList,
-            state_id("buffer").resource_id()
-        ),
-        Err(RequestRefusedError::ResIdUnused(_))
+        inquiry::Target::entry(Defined::StateList, state_id("buffer").resource_id()),
+        Err(inquiry::RefusedError::ResIdUnused(_))
     ));
 }
 
@@ -641,7 +658,7 @@ impl StateDevice for Device {
 fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
     let mut store = store_with(&[("buffer", stored(3000))]);
     store.declare(
-        ResourceEntry::device_state_builder()
+        resource_list::Entry::device_state_builder()
             .fc_on_get(true)
             .fc_on_set(true)
             .build()
@@ -677,10 +694,9 @@ fn terminates(link: &Link, to_responder: bool) -> bool {
 }
 
 fn stored_state(link: &Link, id: &str) -> Body {
-    let target =
-        ResourceTarget::entry(StandardResource::State, state_id(id).resource_id()).unwrap();
+    let target = inquiry::Target::entry(Defined::State, state_id(id).resource_id()).unwrap();
     let store = &link.store;
-    let Some(data::Property::State(state)) = store.get(&target) else {
+    let Some(property::Data::State(state)) = store.get(&target) else {
         panic!("no state");
     };
     state.clone()
@@ -688,8 +704,7 @@ fn stored_state(link: &Link, id: &str) -> Body {
 
 fn listed(link: &Link, id: &str) -> Entry {
     let store = &link.store;
-    let Some(data::Property::StateList(list)) = store.get(&target(StandardResource::StateList))
-    else {
+    let Some(property::Data::StateList(list)) = store.get(&target(Defined::StateList)) else {
         panic!("no list");
     };
     list.entry(&state_id(id)).unwrap().clone()
@@ -707,7 +722,7 @@ fn the_set_reply_carries_the_state_rev_and_timestamp_the_device_gave() {
         .events
         .iter()
         .find_map(|e| match e {
-            ResourceEvent::Set { stamp, .. } => Some(stamp.clone()),
+            initiator::Event::Set { stamp, .. } => Some(stamp.clone()),
             _ => None,
         })
         .unwrap();
@@ -765,7 +780,7 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let before = stored_state(&link, "buffer");
     let sent = chunks(&link, true, MessageKind::SET_INQUIRY);
     let call = restore(&mut link, Body::octet_stream(bytes(3000)));
-    let Err(ResourceError::Peer(result)) = link.set_result(call) else {
+    let Err(initiator::Error::Peer(result)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(*result, TransactionError::Terminated(Role::Responder));
@@ -776,7 +791,7 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::StateRefused {
+        Some(responder::Event::StateRefused {
             at: RefusedAt::Midway,
             ..
         })
@@ -812,7 +827,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     let mut link = big_link(Some(Box::new(device)));
     let before = stored_state(&link, "buffer");
     let call = restore(&mut link, Body::octet_stream(bytes(400)));
-    let Err(ResourceError::Peer(result)) = link.set_result(call) else {
+    let Err(initiator::Error::Peer(result)) = link.set_result(call) else {
         panic!("{:?}", link.events);
     };
     let TransactionError::Failed(response) = *result else {
@@ -822,7 +837,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
         link.served.last(),
-        Some(ResponderEvent::StateRefused {
+        Some(responder::Event::StateRefused {
             at: RefusedAt::End,
             ..
         })
@@ -843,7 +858,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
         chunks(&other, false, MessageKind::GET_REPLY)
     };
     let call = fetch(&mut link, "buffer", 1000);
-    let Err(ResourceError::Peer(result)) = link.got(call) else {
+    let Err(initiator::Error::Peer(result)) = link.got(call) else {
         panic!("{:?}", link.events);
     };
     assert_eq!(
@@ -860,7 +875,7 @@ fn a_state_that_outgrows_the_limit_is_ended_with_a_terminate_nak() {
 fn a_state_within_the_limit_is_fetched_whole() {
     let mut link = big_link(None);
     let call = fetch(&mut link, "buffer", 3000);
-    assert!(matches!(link.got(call), Ok(data::Property::State(_))));
+    assert!(matches!(link.got(call), Ok(property::Data::State(_))));
     assert!(!terminates(&link, true));
 }
 

@@ -1,5 +1,7 @@
 //! Tests of the resource device_info.
 
+use crate::property::InvalidValueError;
+use crate::resource::Defined;
 mod data;
 
 use crate::header;
@@ -16,7 +18,7 @@ fn device_info_reads_the_ids_of_table_6() {
     let text = r#"{"version":"1.0","manufacturerId":[125,0,0],"manufacturer":"Educational Use",
         "familyId":[0,0],"family":"Test Range","modelId":[48,0],"model":"MIDI-CI Test Workbench",
         "versionId":[0,0,1,0],"links":[{"resource":"X-SystemSettings"},{"resource":"X-LocalOn"}]}"#;
-    let crate::data::Property::DeviceInfo(info) = ok(StandardResource::DeviceInfo, text) else {
+    let crate::property::Data::DeviceInfo(info) = ok(Defined::DeviceInfo, text) else {
         panic!("not DeviceInfo");
     };
     assert_eq!(info.identity.manufacturer, ManufacturerId::NON_COMMERCIAL);
@@ -39,7 +41,7 @@ fn device_info_is_written_with_its_ids_in_bytes() {
     let text = r#"{"manufacturerId":[125,0,0],"manufacturer":"Educational Use","familyId":[0,0],
         "family":"Example Range","modelId":[48,0],"model":"Example Pedal","versionId":[0,0,1,0],
         "version":"1.0","serialNumber":"A1"}"#;
-    round_trips(StandardResource::DeviceInfo, text);
+    round_trips(Defined::DeviceInfo, text);
 }
 
 // M2-105 Table 5 marks the ids and the four names required, and M2-103 §8.3 has a
@@ -49,7 +51,7 @@ fn device_info_is_written_with_its_ids_in_bytes() {
 fn device_info_requires_its_properties() {
     let full = r#"{"manufacturerId":[125,0,0],"manufacturer":"M","familyId":[0,0],"family":"F",
         "modelId":[0,0],"model":"X","versionId":[0,0,0,0],"version":"1"}"#;
-    assert!(decode(StandardResource::DeviceInfo, full).is_ok());
+    assert!(decode(Defined::DeviceInfo, full).is_ok());
     for key in [
         "manufacturerId",
         "manufacturer",
@@ -64,9 +66,8 @@ fn device_info_requires_its_properties() {
         if let header::Json::Object(o) = &mut object {
             o.remove(key);
         }
-        let error =
-            crate::data::Property::decode(StandardResource::DeviceInfo, &object).unwrap_err();
-        assert_eq!(error.fault, fields::ValueError::Missing, "{key}");
+        let error = crate::property::Data::decode(Defined::DeviceInfo, &object).unwrap_err();
+        assert_eq!(error.fault, property::ValueError::Missing, "{key}");
     }
     // A required string is never empty.
     for (key, value) in [
@@ -78,18 +79,14 @@ fn device_info_requires_its_properties() {
         let empty = full.replace(&format!(r#""{key}":"{value}""#), &format!(r#""{key}":"""#));
         assert_ne!(empty, full, "{key}");
         assert_eq!(
-            fails(StandardResource::DeviceInfo, &empty).fault,
-            fields::ValueError::Missing,
+            fails(Defined::DeviceInfo, &empty).fault,
+            property::ValueError::Missing,
             "{key}"
         );
     }
     assert_eq!(
-        fails(
-            StandardResource::ChannelList,
-            r#"[{"title":"","channel":1}]"#
-        )
-        .fault,
-        fields::ValueError::Missing
+        fails(Defined::ChannelList, r#"[{"title":"","channel":1}]"#).fault,
+        property::ValueError::Missing
     );
 }
 
@@ -103,14 +100,14 @@ fn device_info_ids_are_7_bit_arrays_of_the_right_length() {
             "modelId":[0,0],"model":"X","versionId":[0,0,0,0],"version":"1"{field}}}"#
         )
     };
-    assert!(decode(StandardResource::DeviceInfo, &with("")).is_ok());
+    assert!(decode(Defined::DeviceInfo, &with("")).is_ok());
     for bad in [
         with("").replace("[125,0,0]", "[128,0,0]"),
         with("").replace("[125,0,0]", "[125,0]"),
         with("").replace(r#""familyId":[0,0]"#, r#""familyId":[0,0,0]"#),
         with("").replace("[0,0,0,0]", "[0,0,0,-1]"),
     ] {
-        assert!(decode(StandardResource::DeviceInfo, &bad).is_err(), "{bad}");
+        assert!(decode(Defined::DeviceInfo, &bad).is_err(), "{bad}");
     }
 }
 
@@ -122,8 +119,7 @@ fn a_manufacturer_property_is_kept_and_written_back() {
     let text = r#"{"manufacturerId":[125,0,0],"manufacturer":"Educational Use","familyId":[0,0],
         "family":"Example Range","modelId":[48,0],"model":"Example Pedal",
         "versionId":[0,0,1,0],"version":"1.0","x-uniqueKey":"myuniquevalue"}"#;
-    let crate::data::Property::DeviceInfo(info) = round_trips(StandardResource::DeviceInfo, text)
-    else {
+    let crate::property::Data::DeviceInfo(info) = round_trips(Defined::DeviceInfo, text) else {
         panic!("not DeviceInfo");
     };
     assert_eq!(
@@ -131,28 +127,15 @@ fn a_manufacturer_property_is_kept_and_written_back() {
         Some(&header::Json::String("myuniquevalue".to_owned()))
     );
     let later = text.replace(r#""x-uniqueKey":"myuniquevalue""#, r#""futureProp":1"#);
-    assert!(decode(StandardResource::DeviceInfo, &later).is_ok());
+    assert!(decode(Defined::DeviceInfo, &later).is_ok());
     // M2-103 §6.1: a name is alphanumeric and not only digits.
     let bad = text.replace(r#""x-uniqueKey""#, r#""not_a_name""#);
     assert!(matches!(
-        fails(StandardResource::DeviceInfo, &bad).fault,
-        fields::ValueError::NotValid(InvalidValueError::PropertyName(PropertyNameError::Text(
+        fails(Defined::DeviceInfo, &bad).fault,
+        property::ValueError::NotValid(InvalidValueError::PropertyName(PropertyNameError::Text(
             header::TextError::Character { .. }
         )))
     ));
-}
-
-// M2-105 §5.1 Table 24: JSONSchema is a JSON Schema, an object.
-#[test]
-fn json_schema_is_an_object() {
-    let text = r#"{"$schema":"http://json-schema.org/draft-04/schema#","type":"object",
-        "properties":{"audioOut":{"type":"string","enum":["USB","line"]}}}"#;
-    let crate::data::Property::JsonSchema(schema) = round_trips(StandardResource::JsonSchema, text)
-    else {
-        panic!("not JSONSchema");
-    };
-    assert!(schema.as_object().get("properties").is_some());
-    assert!(decode(StandardResource::JsonSchema, "[]").is_err());
 }
 
 /// Spec: m2-104/7.1.3#1
@@ -164,14 +147,14 @@ fn a_device_info_fault_carries_the_manufacturer_bytes_error() {
         )
     };
     assert_eq!(
-        fails(StandardResource::DeviceInfo, &text("[0,0,0]")).fault,
-        fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
+        fails(Defined::DeviceInfo, &text("[0,0,0]")).fault,
+        property::ValueError::NotValid(InvalidValueError::ManufacturerId(
             ManufacturerIdError::AllZero
         ))
     );
     assert_eq!(
-        fails(StandardResource::DeviceInfo, &text("[65,1,0]")).fault,
-        fields::ValueError::NotValid(InvalidValueError::ManufacturerId(
+        fails(Defined::DeviceInfo, &text("[65,1,0]")).fault,
+        property::ValueError::NotValid(InvalidValueError::ManufacturerId(
             ManufacturerIdError::TrailingBytes { first: 65 }
         ))
     );

@@ -7,7 +7,7 @@ use super::pairs::Pairs;
 /// arrives from a peer, so the depth the reader recurses to is bounded.
 pub const MAX_JSON_DEPTH: usize = 32;
 
-/// A finite non-integer number, as JSON writes one: no NaN, no infinity.
+/// A finite non-integer number, as JSON writes one: no NaN, no infinity (M2-103 §6.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Decimal(f64);
 
@@ -26,7 +26,7 @@ impl Decimal {
 }
 
 /// A JSON object: its properties in the order written, each name once. Two
-/// objects are equal when they have the same properties, in whatever order.
+/// objects are equal when they have the same properties, in whatever order (M2-103 §6.1).
 #[derive(Clone, Debug, Default)]
 pub struct Object(Vec<(String, Json)>);
 
@@ -133,7 +133,7 @@ pub enum Json {
     Object(Object),
 }
 
-/// Text that is not the JSON of Property Data.
+/// Text that is not the JSON of Property Data (M2-103 §6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error(
     "the Property Data is not JSON of the Property Exchange form: it stops being so at byte {offset}"

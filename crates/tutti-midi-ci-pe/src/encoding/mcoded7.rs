@@ -25,7 +25,7 @@ use tutti_ump::sysex7::first_non_seven_bit;
 /// The data bytes in a full group.
 const GROUP: usize = 7;
 
-/// Why a buffer could not be encoded or decoded.
+/// Why a buffer could not be encoded or decoded (M2-103 §6.1.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {

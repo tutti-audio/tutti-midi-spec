@@ -9,7 +9,6 @@ use crate::chunk::ReassemblyLimits;
 use crate::chunk::split_message;
 use crate::encoding::BodyLimit;
 use crate::encoding::Mutual;
-use crate::exchange;
 use crate::header;
 use crate::header::JsonPointer;
 use crate::header::MediaType;
@@ -19,6 +18,7 @@ use crate::header::SubscribeId;
 use crate::resource::state::StateDevice;
 use crate::status;
 use crate::status::Signal;
+use crate::transaction;
 use crate::*;
 use std::collections::VecDeque;
 use tutti_midi_ci::Muid;
@@ -56,9 +56,9 @@ pub(crate) fn chunk_of(message: &tutti_midi_ci::message::Message) -> Option<(Mes
 }
 
 /// [`chunk_of`] for the message a Responder sends, `None` for any other action.
-pub(crate) fn sent_chunk(action: &ResponderAction) -> Option<(MessageKind, &Chunk)> {
+pub(crate) fn sent_chunk(action: &responder::Action) -> Option<(MessageKind, &Chunk)> {
     match action {
-        ResponderAction::Send(message) => chunk_of(message),
+        responder::Action::Send(message) => chunk_of(message),
         _ => None,
     }
 }

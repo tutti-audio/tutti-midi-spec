@@ -1,16 +1,21 @@
-//! The Property Data of the DeviceInfo Resource, which says who made the device and what it is,
-//! and of the JSONSchema Resource (M2-105 sections 3 and 5).
+//! The Property Data of the DeviceInfo Resource, which says who made the device and what it is
+//! (M2-105 section 3).
 
+use crate::property;
 use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
-use crate::ExpectedJson;
-use crate::fields::{
-    self, Fields, ManufacturerSpecific, ints, list, required_text, text, u7_array,
-};
 use crate::header;
+use crate::property::ExpectedJson;
+use crate::property::Fields;
+use crate::property::ManufacturerSpecific;
+use crate::property::ints;
+use crate::property::list;
+use crate::property::required_text;
+use crate::property::text;
+use crate::property::u7_array;
 use crate::resource::links;
 
 /// The Property Data of DeviceInfo: who the device is (M2-105 Table 5).
@@ -22,13 +27,13 @@ pub struct Info {
     /// The manufacturer, family, model and version ids.
     pub identity: IdentityReply,
     /// The name of the manufacturer.
-    pub manufacturer: fields::Text,
+    pub manufacturer: property::Text,
     /// The name of the product family.
-    pub family: fields::Text,
+    pub family: property::Text,
     /// The name of the model.
-    pub model: fields::Text,
+    pub model: property::Text,
     /// The version, a string the manufacturer defines.
-    pub version: fields::Text,
+    pub version: property::Text,
     /// A unique serial number, when the device has one.
     pub serial_number: Option<String>,
     /// Links to the Resources that affect the whole device (§3.3).
@@ -68,7 +73,7 @@ impl Info {
         header::Json::Object(o)
     }
 
-    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
+    pub(crate) fn from_json(json: &header::Json) -> Result<Self, property::Error> {
         let mut f = Fields::new(json, "DeviceInfo")?;
         let manufacturer_id =
             f.required("manufacturerId", ExpectedJson::DataBytes(3), u7_array::<3>)?;
@@ -102,36 +107,6 @@ impl Info {
             links,
             manufacturer_specific: f.finish_unrestricted()?,
         })
-    }
-}
-
-/// The Property Data of JSONSchema: a JSON Schema, an object (M2-105 §5).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Schema(header::Object);
-
-impl Schema {
-    /// The schema `json` is, or `None` unless it is an object.
-    #[must_use]
-    pub fn new(json: header::Json) -> Option<Self> {
-        match json {
-            header::Json::Object(object) => Some(Self(object)),
-            _ => None,
-        }
-    }
-
-    /// The schema.
-    #[must_use]
-    pub fn as_object(&self) -> &header::Object {
-        &self.0
-    }
-
-    pub(crate) fn to_json(&self) -> header::Json {
-        header::Json::Object(self.0.clone())
-    }
-
-    pub(crate) fn from_json(json: &header::Json) -> Result<Self, fields::DataError> {
-        Self::new(json.clone())
-            .ok_or_else(|| fields::DataError::new("JSONSchema", fields::ValueError::NotAnObject))
     }
 }
 
