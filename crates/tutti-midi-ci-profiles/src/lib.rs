@@ -13,9 +13,9 @@
 //! | General MIDI 2 Single Channel | M2-119 | [`gm2::SingleChannel`] | none | none |
 //! | MPE | M2-120 | [`mpe::Zone`], [`mpe::ZoneSet`] | [`mpe::Features`], [`mpe::ChannelResponse`] | [`mpe::OverlappingChannels`] |
 //! | Drawbar Organ | M2-121 | [`drawbar_organ::Level`], [`drawbar_organ::Drawbar`] | [`drawbar_organ::Features`] | none |
-//! | Rotary Speaker | M2-122 | [`rotary_speaker::Profile`], [`rotary_speaker::Control`] | none | none |
+//! | Rotary Speaker | M2-122 | [`rotary_speaker::Profile`], [`rotary_speaker::RegisteredController`] | none | none |
 //! | Note On Orchestral Articulation | M2-123 | [`note_on_orchestral_articulation::NoteArticulation`], [`note_on_orchestral_articulation::Articulation`] | [`note_on_orchestral_articulation::Details`], [`note_on_orchestral_articulation::CustomSounds`] | none |
-//! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Instrument`] | [`drum_note_map::Features`] | none |
+//! | Default Drum Note Map | M2-125 | [`drum_note_map::Level`], [`drum_note_map::Sound`] | [`drum_note_map::Features`] | none |
 //!
 //! Each Profile type gives its Profile Id, and `is_enabled_on` tells whether a peer has it enabled
 //! (see [`common::Profile`] and [`common::Levels`]). [`profile_details::Reply::decode`] reads a Profile

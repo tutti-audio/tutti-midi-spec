@@ -1,7 +1,7 @@
-use crate::drum_note_map::Control;
+use crate::drum_note_map::Controller;
 use crate::drum_note_map::Features;
-use crate::drum_note_map::Instrument;
 use crate::drum_note_map::Level;
+use crate::drum_note_map::Sound;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
@@ -103,10 +103,10 @@ fn the_profile_id_is_7e_20_03_01_and_the_level() {
 /// Spec: m2-125/4#1, m2-125/4.1#1
 #[test]
 fn each_instrument_matches_its_row_of_table_5() {
-    let rows: Vec<_> = Instrument::all().collect();
+    let rows: Vec<_> = Sound::all().collect();
     assert_eq!(rows.len(), TABLE_5.len());
     for (instrument, (note, name, mes, pan, byte, bit)) in rows.into_iter().zip(TABLE_5) {
-        assert_eq!(instrument.note().get(), note, "{name}");
+        assert_eq!(instrument.note_number().get(), note, "{name}");
         assert_eq!(instrument.name(), name, "note {note}");
         assert_eq!(
             instrument.mutually_exclusive_set().map_or(0, |s| s.get()),
@@ -114,7 +114,7 @@ fn each_instrument_matches_its_row_of_table_5() {
             "{name}"
         );
         assert_eq!(
-            instrument.recommended_pan(),
+            instrument.recommended_pan_position(),
             Pan::new(f64::from(pan) / 100.0).expect("a table pan is within -1..=1"),
             "{name}"
         );
@@ -134,10 +134,10 @@ fn each_instrument_matches_its_row_of_table_5() {
 fn a_note_number_names_its_instrument_only_from_27_to_88() {
     // M2-125 §4.1: a device may add sounds on 0 to 26 and 89 to 127.
     for n in 0..=127u8 {
-        let found = Instrument::from_note_number(NoteNumber::new(n).unwrap());
+        let found = Sound::from_note_number(NoteNumber::new(n).unwrap());
         assert_eq!(found.is_some(), (27..=88).contains(&n), "note {n}");
         if let Some(i) = found {
-            assert_eq!(i.note().get(), n);
+            assert_eq!(i.note_number().get(), n);
         }
     }
 }
@@ -157,7 +157,7 @@ fn the_mutually_exclusive_sets_are_the_seven_of_section_4_1() {
     ];
     for (number, notes) in sets {
         let set = MutuallyExclusiveSet::new(number).unwrap();
-        let members: Vec<u8> = set.members().map(|i| i.note().get()).collect();
+        let members: Vec<u8> = set.members().map(|i| i.note_number().get()).collect();
         assert_eq!(members, notes, "MES {number}");
     }
 }
@@ -178,26 +178,26 @@ fn a_mutually_exclusive_set_is_numbered_1_to_7() {
 fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
     // M2-125 Table 8 (controller numbers) and §5.1, §5.2 (the channel CCs).
     let rows = [
-        (Control::Volume, 7, Some(7)),
-        (Control::Pan, 10, None),
-        (Control::Timbre, 71, None),
-        (Control::ReleaseTime, 72, None),
-        (Control::AttackTime, 73, None),
-        (Control::Brightness, 74, None),
-        (Control::DecayTime, 75, None),
-        (Control::ReverbSend, 91, Some(91)),
+        (Controller::Volume, 7, Some(7)),
+        (Controller::Pan, 10, None),
+        (Controller::TimbreHarmonicIntensity, 71, None),
+        (Controller::ReleaseTime, 72, None),
+        (Controller::AttackTime, 73, None),
+        (Controller::Brightness, 74, None),
+        (Controller::DecayTime, 75, None),
+        (Controller::ReverbSendLevel, 91, Some(91)),
     ];
-    assert_eq!(rows.map(|r| r.0), Control::ALL);
+    assert_eq!(rows.map(|r| r.0), Controller::ALL);
     for (control, number, cc) in rows {
         assert_eq!(control.number().get(), number, "{control:?}");
         assert_eq!(
-            control.channel_cc(),
+            control.control_change(),
             cc.map(|raw| ControllerNumber::new(raw).unwrap()),
             "{control:?}"
         );
     }
     assert_eq!(
-        Control::Volume.per_note(),
+        Controller::Volume.per_note(),
         RegisteredPerNoteController::Volume
     );
 }
@@ -205,19 +205,19 @@ fn the_controls_are_table_8_and_the_per_note_controllers_of_section_6_1() {
 #[test]
 fn the_defaults_are_the_figures_of_section_5_and_6() {
     // §5.1 and §6.1.1: Volume 0xC8000000; §6.1.3 to §6.1.7: 0x80000000.
-    let default = |c: Control| c.default_value().map(|v| v.get());
-    assert_eq!(default(Control::Volume), Some(0xC800_0000));
+    let default = |c: Controller| c.default_value().map(|v| v.get());
+    assert_eq!(default(Controller::Volume), Some(0xC800_0000));
     for c in [
-        Control::Timbre,
-        Control::ReleaseTime,
-        Control::AttackTime,
-        Control::Brightness,
-        Control::DecayTime,
+        Controller::TimbreHarmonicIntensity,
+        Controller::ReleaseTime,
+        Controller::AttackTime,
+        Controller::Brightness,
+        Controller::DecayTime,
     ] {
         assert_eq!(default(c), Some(0x8000_0000), "{c:?}");
     }
-    assert_eq!(default(Control::Pan), None);
-    assert_eq!(default(Control::ReverbSend), None);
+    assert_eq!(default(Controller::Pan), None);
+    assert_eq!(default(Controller::ReverbSendLevel), None);
 }
 
 /// Spec: m2-125/7.1.1#1
@@ -235,7 +235,7 @@ fn the_features_data_is_the_bytes_of_table_11() {
     let all = Features {
         per_note_controllers: true,
         key_based_controllers: true,
-        sounds: Instrument::all().collect(),
+        sounds: Sound::all().collect(),
     };
     assert_eq!(
         all.to_data(),
@@ -245,7 +245,7 @@ fn the_features_data_is_the_bytes_of_table_11() {
         per_note_controllers: false,
         key_based_controllers: true,
         sounds: [27, 35, 88]
-            .map(|n| Instrument::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Sound::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
@@ -263,7 +263,7 @@ fn features_data_reads_back_and_refuses_what_table_11_reserves() {
         per_note_controllers: true,
         key_based_controllers: false,
         sounds: [36, 38, 42]
-            .map(|n| Instrument::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
+            .map(|n| Sound::from_note_number(NoteNumber::new(n).unwrap()).unwrap())
             .into_iter()
             .collect(),
     };
@@ -346,7 +346,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     let features = Features {
         per_note_controllers: true,
         key_based_controllers: true,
-        sounds: Instrument::all().collect(),
+        sounds: Sound::all().collect(),
     };
     let data = SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap();
     let reply = ci_message::Message::ProfileConfiguration(
@@ -369,23 +369,23 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
 /// Spec: m2-125/6.2#1
 #[test]
 fn a_key_based_controller_number_names_one_of_the_eight_controls() {
-    for control in Control::ALL {
+    for control in Controller::ALL {
         assert_eq!(
-            Control::from_controller_number(control.number()),
+            Controller::from_controller_number(control.number()),
             Some(control)
         );
     }
     let named: Vec<u8> = (0..=127)
-        .filter(|&nn| Control::from_controller_number(U7::new(nn).unwrap()).is_some())
+        .filter(|&nn| Controller::from_controller_number(U7::new(nn).unwrap()).is_some())
         .collect();
     assert_eq!(named, [7, 10, 71, 72, 73, 74, 75, 91]);
-    assert_eq!(Control::key_based_value(U7::new(0).unwrap()).get(), 0);
+    assert_eq!(Controller::key_based_value(U7::new(0).unwrap()).get(), 0);
     assert_eq!(
-        Control::key_based_value(U7::new(127).unwrap()),
+        Controller::key_based_value(U7::new(127).unwrap()),
         ControlValue::MAX
     );
     assert_eq!(
-        Control::key_based_value(U7::new(64).unwrap()),
+        Controller::key_based_value(U7::new(64).unwrap()),
         ControlValue::CENTER
     );
 }

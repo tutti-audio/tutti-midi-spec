@@ -71,7 +71,7 @@ fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     let want = Reply::DrawbarOrgan(drawbar_organ::Features {
         soft_pedal: true,
         percussion: true,
-        crosstalk: true,
+        amount_of_crosstalk_leakage: true,
         ..Default::default()
     });
     for level in [0x00, 0x01, 0x02] {
@@ -94,7 +94,11 @@ fn a_drum_reply_is_the_ten_bytes_of_m2_125_table_11() {
         panic!("not a drum reply: {got:?}");
     };
     assert!(features.per_note_controllers && features.key_based_controllers);
-    let notes: Vec<u8> = features.sounds.iter().map(|i| i.note().get()).collect();
+    let notes: Vec<u8> = features
+        .sounds
+        .iter()
+        .map(|i| i.note_number().get())
+        .collect();
     assert_eq!(notes, [27]);
 }
 

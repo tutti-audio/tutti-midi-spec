@@ -1,11 +1,11 @@
 //! The Default Drum Note Map Profile (M2-125) as a typed table.
 //!
 //! While the Profile is enabled on a channel, each Note Number from 27 to 88
-//! plays the drum sound M2-125 §4.1, Table 5 assigns it. [`Instrument`] is
+//! plays the drum sound M2-125 §4.1, Table 5 assigns it. [`Sound`] is
 //! that table: the sound, its Mutually Exclusive Set, the recommended pan, and
 //! the bit that declares it in the Profile Details Reply. [`Features`] is the
 //! reply's Inquiry Target Data (§7.1.3), the optional features and the Note
-//! Numbers with a sound available. [`Control`] names the controllers the
+//! Numbers with a sound available. [`Controller`] names the controllers the
 //! Profile responds to per note (§6.1) and per channel (§5). This crate only describes the
 //! controls; it does not change a sound. Your program binds them to its own parameters.
 //! [`Level::enabled_level_on`] says
@@ -170,8 +170,8 @@ pub struct MutuallyExclusiveSet(u8);
 
 impl MutuallyExclusiveSet {
     /// The sounds of the set, in order of Note Number.
-    pub fn members(self) -> impl Iterator<Item = Instrument> {
-        Instrument::all().filter(move |i| i.mutually_exclusive_set() == Some(self))
+    pub fn members(self) -> impl Iterator<Item = Sound> {
+        Sound::all().filter(move |i| i.mutually_exclusive_set() == Some(self))
     }
 }
 
@@ -179,7 +179,7 @@ impl MutuallyExclusiveSet {
 /// for the sound its Note Number plays; the names are the General MIDI percussion names. A
 /// sound's tone is the device's own; only its role is defined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Instrument {
+pub enum Sound {
     /// The High Q sound, on Note Number 27.
     HighQ,
     /// The Slap sound, on Note Number 28.
@@ -308,7 +308,7 @@ pub enum Instrument {
 
 /// One row of Table 5.
 struct Row {
-    instrument: Instrument,
+    instrument: Sound,
     name: &'static str,
     /// The Mutually Exclusive Set, 0 for none.
     set: u8,
@@ -316,7 +316,7 @@ struct Row {
     pan: i8,
 }
 
-const fn row(instrument: Instrument, name: &'static str, set: u8, pan: i8) -> Row {
+const fn row(instrument: Sound, name: &'static str, set: u8, pan: i8) -> Row {
     Row {
         instrument,
         name,
@@ -325,73 +325,73 @@ const fn row(instrument: Instrument, name: &'static str, set: u8, pan: i8) -> Ro
     }
 }
 
-/// Table 5, in order of Note Number from [`Instrument::FIRST_NOTE`].
+/// Table 5, in order of Note Number from [`Sound::FIRST_NOTE`].
 const TABLE: [Row; 62] = [
-    row(Instrument::HighQ, "High Q", 0, -23),
-    row(Instrument::Slap, "Slap", 0, -23),
-    row(Instrument::ScratchPush, "Scratch Push", 7, -16),
-    row(Instrument::ScratchPull, "Scratch Pull", 7, -16),
-    row(Instrument::Sticks, "Sticks", 0, 0),
-    row(Instrument::SquareClick, "Square Click", 0, -16),
-    row(Instrument::MetronomeClick, "Metronome Click", 0, 0),
-    row(Instrument::MetronomeBell, "Metronome Bell", 0, 0),
-    row(Instrument::AcousticBassDrum, "Acoustic Bass Drum", 0, 0),
-    row(Instrument::BassDrum1, "Bass Drum 1", 0, 0),
-    row(Instrument::SideStick, "Side Stick", 0, 0),
-    row(Instrument::AcousticSnare, "Acoustic Snare", 0, 0),
-    row(Instrument::HandClap, "Hand Clap", 0, -16),
-    row(Instrument::ElectricSnare, "Electric Snare", 0, 0),
-    row(Instrument::LowFloorTom, "Low Floor Tom", 0, -47),
-    row(Instrument::ClosedHiHat, "Closed Hi-hat", 1, 32),
-    row(Instrument::HighFloorTom, "High Floor Tom", 0, -28),
-    row(Instrument::PedalHiHat, "Pedal Hi-hat", 1, 32),
-    row(Instrument::LowTom, "Low Tom", 0, -9),
-    row(Instrument::OpenHiHat, "Open Hi-hat", 1, 32),
-    row(Instrument::LowMidTom, "Low-Mid Tom", 0, 10),
-    row(Instrument::HighMidTom, "High Mid Tom", 0, 29),
-    row(Instrument::CrashCymbal1, "Crash Cymbal 1", 0, 32),
-    row(Instrument::HighTom, "High Tom", 0, 48),
-    row(Instrument::RideCymbal1, "Ride Cymbal 1", 0, -31),
-    row(Instrument::ChineseCymbal, "Chinese Cymbal", 0, -31),
-    row(Instrument::RideBell, "Ride Bell", 0, -31),
-    row(Instrument::Tambourine, "Tambourine", 0, 16),
-    row(Instrument::SplashCymbal, "Splash Cymbal", 0, -16),
-    row(Instrument::Cowbell, "Cowbell", 0, 32),
-    row(Instrument::CrashCymbal2, "Crash Cymbal 2", 0, -31),
-    row(Instrument::VibraSlap, "Vibra-slap", 0, -55),
-    row(Instrument::RideCymbal2, "Ride Cymbal 2", 0, -31),
-    row(Instrument::HighBongo, "High Bongo", 0, 56),
-    row(Instrument::LowBongo, "Low Bongo", 0, 56),
-    row(Instrument::MuteHighConga, "Mute High Conga", 0, -39),
-    row(Instrument::OpenHighConga, "Open High Conga", 0, -39),
-    row(Instrument::LowConga, "Low Conga", 0, -39),
-    row(Instrument::HighTimbale, "High Timbale", 0, 32),
-    row(Instrument::LowTimbale, "Low Timbale", 0, 32),
-    row(Instrument::HighAgogo, "High Agogo", 0, -55),
-    row(Instrument::LowAgogo, "Low Agogo", 0, -55),
-    row(Instrument::Cabasa, "Cabasa", 0, -55),
-    row(Instrument::Maracas, "Maracas", 0, -63),
-    row(Instrument::ShortWhistle, "Short Whistle", 2, 56),
-    row(Instrument::LongWhistle, "Long Whistle", 2, 56),
-    row(Instrument::ShortGuiro, "Short Guiro", 3, 48),
-    row(Instrument::LongGuiro, "Long Guiro", 3, 48),
-    row(Instrument::Claves, "Claves", 0, 32),
-    row(Instrument::HighWoodBlock, "High Wood Block", 0, 56),
-    row(Instrument::LowWoodBlock, "Low Wood Block", 0, 56),
-    row(Instrument::MuteCuica, "Mute Cuica", 4, -31),
-    row(Instrument::OpenCuica, "Open Cuica", 4, -31),
-    row(Instrument::MuteTriangle, "Mute Triangle", 5, -63),
-    row(Instrument::OpenTriangle, "Open Triangle", 5, -63),
-    row(Instrument::Shaker, "Shaker", 0, 48),
-    row(Instrument::JingleBell, "Jingle Bell", 0, 56),
-    row(Instrument::BellTree, "Bell Tree", 0, 60),
-    row(Instrument::Castanets, "Castanets", 0, -47),
-    row(Instrument::MuteSurdo, "Mute Surdo", 6, -31),
-    row(Instrument::OpenSurdo, "Open Surdo", 6, -31),
-    row(Instrument::Applause, "Applause", 0, 0),
+    row(Sound::HighQ, "High Q", 0, -23),
+    row(Sound::Slap, "Slap", 0, -23),
+    row(Sound::ScratchPush, "Scratch Push", 7, -16),
+    row(Sound::ScratchPull, "Scratch Pull", 7, -16),
+    row(Sound::Sticks, "Sticks", 0, 0),
+    row(Sound::SquareClick, "Square Click", 0, -16),
+    row(Sound::MetronomeClick, "Metronome Click", 0, 0),
+    row(Sound::MetronomeBell, "Metronome Bell", 0, 0),
+    row(Sound::AcousticBassDrum, "Acoustic Bass Drum", 0, 0),
+    row(Sound::BassDrum1, "Bass Drum 1", 0, 0),
+    row(Sound::SideStick, "Side Stick", 0, 0),
+    row(Sound::AcousticSnare, "Acoustic Snare", 0, 0),
+    row(Sound::HandClap, "Hand Clap", 0, -16),
+    row(Sound::ElectricSnare, "Electric Snare", 0, 0),
+    row(Sound::LowFloorTom, "Low Floor Tom", 0, -47),
+    row(Sound::ClosedHiHat, "Closed Hi-hat", 1, 32),
+    row(Sound::HighFloorTom, "High Floor Tom", 0, -28),
+    row(Sound::PedalHiHat, "Pedal Hi-hat", 1, 32),
+    row(Sound::LowTom, "Low Tom", 0, -9),
+    row(Sound::OpenHiHat, "Open Hi-hat", 1, 32),
+    row(Sound::LowMidTom, "Low-Mid Tom", 0, 10),
+    row(Sound::HighMidTom, "High Mid Tom", 0, 29),
+    row(Sound::CrashCymbal1, "Crash Cymbal 1", 0, 32),
+    row(Sound::HighTom, "High Tom", 0, 48),
+    row(Sound::RideCymbal1, "Ride Cymbal 1", 0, -31),
+    row(Sound::ChineseCymbal, "Chinese Cymbal", 0, -31),
+    row(Sound::RideBell, "Ride Bell", 0, -31),
+    row(Sound::Tambourine, "Tambourine", 0, 16),
+    row(Sound::SplashCymbal, "Splash Cymbal", 0, -16),
+    row(Sound::Cowbell, "Cowbell", 0, 32),
+    row(Sound::CrashCymbal2, "Crash Cymbal 2", 0, -31),
+    row(Sound::VibraSlap, "Vibra-slap", 0, -55),
+    row(Sound::RideCymbal2, "Ride Cymbal 2", 0, -31),
+    row(Sound::HighBongo, "High Bongo", 0, 56),
+    row(Sound::LowBongo, "Low Bongo", 0, 56),
+    row(Sound::MuteHighConga, "Mute High Conga", 0, -39),
+    row(Sound::OpenHighConga, "Open High Conga", 0, -39),
+    row(Sound::LowConga, "Low Conga", 0, -39),
+    row(Sound::HighTimbale, "High Timbale", 0, 32),
+    row(Sound::LowTimbale, "Low Timbale", 0, 32),
+    row(Sound::HighAgogo, "High Agogo", 0, -55),
+    row(Sound::LowAgogo, "Low Agogo", 0, -55),
+    row(Sound::Cabasa, "Cabasa", 0, -55),
+    row(Sound::Maracas, "Maracas", 0, -63),
+    row(Sound::ShortWhistle, "Short Whistle", 2, 56),
+    row(Sound::LongWhistle, "Long Whistle", 2, 56),
+    row(Sound::ShortGuiro, "Short Guiro", 3, 48),
+    row(Sound::LongGuiro, "Long Guiro", 3, 48),
+    row(Sound::Claves, "Claves", 0, 32),
+    row(Sound::HighWoodBlock, "High Wood Block", 0, 56),
+    row(Sound::LowWoodBlock, "Low Wood Block", 0, 56),
+    row(Sound::MuteCuica, "Mute Cuica", 4, -31),
+    row(Sound::OpenCuica, "Open Cuica", 4, -31),
+    row(Sound::MuteTriangle, "Mute Triangle", 5, -63),
+    row(Sound::OpenTriangle, "Open Triangle", 5, -63),
+    row(Sound::Shaker, "Shaker", 0, 48),
+    row(Sound::JingleBell, "Jingle Bell", 0, 56),
+    row(Sound::BellTree, "Bell Tree", 0, 60),
+    row(Sound::Castanets, "Castanets", 0, -47),
+    row(Sound::MuteSurdo, "Mute Surdo", 6, -31),
+    row(Sound::OpenSurdo, "Open Surdo", 6, -31),
+    row(Sound::Applause, "Applause", 0, 0),
 ];
 
-impl Instrument {
+impl Sound {
     /// The lowest Note Number of the map (27).
     pub const FIRST_NOTE: NoteNumber = NoteNumber::new(27).unwrap();
     /// The highest Note Number of the map (88).
@@ -404,12 +404,12 @@ impl Instrument {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::drum_note_map::Instrument;
+    /// use tutti_midi_ci_profiles::drum_note_map::Sound;
     /// use tutti_midi1::channel_voice::NoteNumber;
     ///
-    /// let snare = Instrument::from_note_number(NoteNumber::new(38).unwrap());
-    /// assert_eq!(snare, Some(Instrument::AcousticSnare));
-    /// assert_eq!(Instrument::from_note_number(NoteNumber::new(10).unwrap()), None);
+    /// let snare = Sound::from_note_number(NoteNumber::new(38).unwrap());
+    /// assert_eq!(snare, Some(Sound::AcousticSnare));
+    /// assert_eq!(Sound::from_note_number(NoteNumber::new(10).unwrap()), None);
     /// ```
     #[must_use]
     pub const fn from_note_number(note: NoteNumber) -> Option<Self> {
@@ -432,7 +432,7 @@ impl Instrument {
 
     /// The Note Number the instrument plays on.
     #[must_use]
-    pub const fn note(self) -> NoteNumber {
+    pub const fn note_number(self) -> NoteNumber {
         // The discriminant is at most 61, so the note is at most 88 and
         // `masked` leaves it unchanged.
         NoteNumber::masked(Self::FIRST_NOTE.get() + self as u8)
@@ -452,7 +452,7 @@ impl Instrument {
 
     /// The recommended (optional) pan position (M2-125 §4.1, Table 5).
     #[must_use]
-    pub fn recommended_pan(self) -> Pan {
+    pub fn recommended_pan_position(self) -> Pan {
         Pan::clamped(f64::from(TABLE[self.index()].pan) / 100.0)
     }
 }
@@ -460,13 +460,13 @@ impl Instrument {
 /// A control the Profile responds to on a Note Number or a Channel (M2-125 §5
 /// and §6.1, Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Control {
+pub enum Controller {
     /// Volume: Control Change 7 and Registered Per-Note Controller 7. Its curve is [`volume_gain`].
     Volume,
     /// Pan: Registered Per-Note Controller 10 (and Key-Based Instrument Controller 10).
     Pan,
     /// Timbre/Harmonic Intensity, controller 71.
-    Timbre,
+    TimbreHarmonicIntensity,
     /// Release Time, controller 72.
     ReleaseTime,
     /// Attack Time, controller 73.
@@ -478,20 +478,20 @@ pub enum Control {
     /// Reverb Send Level (Effects 1 Depth): Control Change 91 and Registered Per-Note
     /// Controller 91. Its curve is
     /// [`reverb_send_level`].
-    ReverbSend,
+    ReverbSendLevel,
 }
 
-impl Control {
+impl Controller {
     /// Every control, in order of controller number.
     pub const ALL: [Self; 8] = [
         Self::Volume,
         Self::Pan,
-        Self::Timbre,
+        Self::TimbreHarmonicIntensity,
         Self::ReleaseTime,
         Self::AttackTime,
         Self::Brightness,
         Self::DecayTime,
-        Self::ReverbSend,
+        Self::ReverbSendLevel,
     ];
 
     /// The controller number: the Registered Per-Note Controller's index
@@ -525,22 +525,22 @@ impl Control {
         match self {
             Self::Volume => RegisteredPerNoteController::Volume,
             Self::Pan => RegisteredPerNoteController::Pan,
-            Self::Timbre => RegisteredPerNoteController::SoundController2,
+            Self::TimbreHarmonicIntensity => RegisteredPerNoteController::SoundController2,
             Self::ReleaseTime => RegisteredPerNoteController::SoundController3,
             Self::AttackTime => RegisteredPerNoteController::SoundController4,
             Self::Brightness => RegisteredPerNoteController::SoundController5,
             Self::DecayTime => RegisteredPerNoteController::SoundController6,
-            Self::ReverbSend => RegisteredPerNoteController::Effects1Depth,
+            Self::ReverbSendLevel => RegisteredPerNoteController::Effects1Depth,
         }
     }
 
     /// The Control Change that sets it for the whole Channel, for the two the
     /// Profile defines per Channel (§5.1, §5.2).
     #[must_use]
-    pub const fn channel_cc(self) -> Option<ControllerNumber> {
+    pub const fn control_change(self) -> Option<ControllerNumber> {
         match self {
             Self::Volume => Some(ControllerNumber::CHANNEL_VOLUME),
-            Self::ReverbSend => Some(ControllerNumber::EFFECTS_1_DEPTH),
+            Self::ReverbSendLevel => Some(ControllerNumber::EFFECTS_1_DEPTH),
             _ => None,
         }
     }
@@ -552,17 +552,17 @@ impl Control {
     pub const fn default_value(self) -> Option<ControlValue> {
         match self {
             Self::Volume => Some(ControlValue::new(0xC800_0000)),
-            Self::Timbre
+            Self::TimbreHarmonicIntensity
             | Self::ReleaseTime
             | Self::AttackTime
             | Self::Brightness
             | Self::DecayTime => Some(ControlValue::CENTER),
-            Self::Pan | Self::ReverbSend => None,
+            Self::Pan | Self::ReverbSendLevel => None,
         }
     }
 }
 
-impl Slot for Instrument {
+impl Slot for Sound {
     type Bits = u64;
 
     const SLOTS: u64 = (1 << TABLE.len()) - 1;
@@ -587,7 +587,7 @@ pub struct Features {
     /// bit `D1`).
     pub key_based_controllers: bool,
     /// The Note Numbers that have a default sound available (bytes 2 to 10).
-    pub sounds: Set<Instrument>,
+    pub sounds: Set<Sound>,
 }
 
 impl Features {
@@ -646,7 +646,7 @@ impl Features {
             return Err(DataError::NotSevenBit { index });
         }
         let features = Bitmap::read::<1>(&[*features], Self::FEATURE_BITS)?;
-        let sounds = Bitmap::read::<{ Self::SOUND_BYTES }>(sounds, Instrument::SLOTS)?;
+        let sounds = Bitmap::read::<{ Self::SOUND_BYTES }>(sounds, Sound::SLOTS)?;
         Ok(Self {
             per_note_controllers: features.flag(0),
             key_based_controllers: features.flag(1),

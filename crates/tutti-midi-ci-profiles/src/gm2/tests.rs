@@ -32,7 +32,7 @@ fn the_single_channel_profile_id_is_7e_20_02_01_01() {
 #[test]
 fn the_function_block_profile_is_addressed_to_7f() {
     // M2-118 §3.3: Device ID 0x7F in every Profile Configuration message.
-    assert_eq!(FunctionBlock::ADDRESS.get(), 0x7F);
+    assert_eq!(FunctionBlock::DEVICE_ID.get(), 0x7F);
 }
 
 /// Spec: m2-118/3.3#1

@@ -51,7 +51,7 @@ impl Profile for FunctionBlock {
 impl FunctionBlock {
     /// The Device ID of every Profile Configuration message of the Profile:
     /// `0x7F`, the Function Block (M2-118 §3.3).
-    pub const ADDRESS: DeviceId = DeviceId::FunctionBlock;
+    pub const DEVICE_ID: DeviceId = DeviceId::FunctionBlock;
 
     /// The Channels of one Group: 16 (M2-118 §3.3).
     pub const CHANNELS_PER_GROUP: ci_profile::NumberOfChannels =
@@ -108,7 +108,7 @@ impl FunctionBlock {
     /// Returns `true` if the peer that `table` describes has the Profile enabled on its Function Block.
     #[must_use]
     pub fn is_enabled_on(table: &ci_profile_initiator::Table) -> bool {
-        Self::is_enabled_at(table, Self::ADDRESS)
+        Self::is_enabled_at(table, Self::DEVICE_ID)
     }
 }
 
