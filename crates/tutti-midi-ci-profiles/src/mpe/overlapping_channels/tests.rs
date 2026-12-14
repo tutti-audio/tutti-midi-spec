@@ -35,12 +35,12 @@ use tutti_midi_ci::testing::target_at;
 #[test]
 fn the_mpe_profile_id_is_table_4_of_m2_120() {
     assert_eq!(
-        mpe::Zone::PROFILE.to_bytes(),
+        mpe::Zone::PROFILE_ID.to_bytes(),
         [0x7E, 0x31, 0x00, 0x01, 0x01]
     );
     assert_eq!(
         id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]),
-        Some(mpe::Zone::PROFILE)
+        Some(mpe::Zone::PROFILE_ID)
     );
 }
 
@@ -118,19 +118,19 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     let mut i = known();
     collected(|out| {
         i.on_message(
-            &enabled(channel(8), mpe::Zone::PROFILE, 3),
+            &enabled(channel(8), mpe::Zone::PROFILE_ID, 3),
             Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &enabled(channel(0), mpe::Zone::PROFILE, 4),
+            &enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
             Instant::from_micros(0),
             out,
         )
     });
-    let found = mpe_zones(i.table());
+    let found = enabled_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4), zone(8, 3)]);
     assert!(found.refused.is_empty());
@@ -144,19 +144,19 @@ fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     let mut i = known();
     collected(|out| {
         i.on_message(
-            &enabled(channel(0), mpe::Zone::PROFILE, 4),
+            &enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
             Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &enabled(channel(2), mpe::Zone::PROFILE, 3),
+            &enabled(channel(2), mpe::Zone::PROFILE_ID, 3),
             Instant::from_micros(0),
             out,
         )
     });
-    let found = mpe_zones(i.table());
+    let found = enabled_zones(i.table());
     let zones: Vec<_> = found.zones.unwrap().zones().collect();
     assert_eq!(zones, [zone(0, 4)]);
     assert_eq!(
@@ -176,33 +176,33 @@ fn an_mpe_profile_that_makes_no_zone_is_not_one() {
     let mut i = known();
     collected(|out| {
         i.on_message(
-            &enabled(channel(0), mpe::Zone::PROFILE, 1),
+            &enabled(channel(0), mpe::Zone::PROFILE_ID, 1),
             Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &disabled(channel(4), mpe::Zone::PROFILE, 4),
+            &disabled(channel(4), mpe::Zone::PROFILE_ID, 4),
             Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &enabled(DeviceId::Group, mpe::Zone::PROFILE, 4),
+            &enabled(DeviceId::Group, mpe::Zone::PROFILE_ID, 4),
             Instant::from_micros(0),
             out,
         )
     });
     collected(|out| {
         i.on_message(
-            &reply(channel(8), &[mpe::Zone::PROFILE], &[]),
+            &reply(channel(8), &[mpe::Zone::PROFILE_ID], &[]),
             Instant::from_micros(0),
             out,
         )
     });
-    assert_eq!(mpe_zones(i.table()), EnabledMpeZones::default());
+    assert_eq!(enabled_zones(i.table()), EnabledZones::default());
 }
 
 /// M2-120 §3.1, §3.4: the strict reading holds the zones of the reported counts, and refuses what
@@ -219,24 +219,24 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         i
     };
     let held = table_with(&[
-        enabled(channel(8), mpe::Zone::PROFILE, 3),
-        enabled(channel(0), mpe::Zone::PROFILE, 4),
+        enabled(channel(8), mpe::Zone::PROFILE_ID, 3),
+        enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
     ]);
-    let zones = strict_mpe_zones(held.table()).unwrap().unwrap();
+    let zones = strict_enabled_zones(held.table()).unwrap().unwrap();
     assert_eq!(zones.zones().collect::<Vec<_>>(), [zone(0, 4), zone(8, 3)]);
-    assert_eq!(strict_mpe_zones(known().table()), Ok(None));
+    assert_eq!(strict_enabled_zones(known().table()), Ok(None));
 
-    let one = table_with(&[enabled(channel(0), mpe::Zone::PROFILE, 1)]);
+    let one = table_with(&[enabled(channel(0), mpe::Zone::PROFILE_ID, 1)]);
     assert_eq!(
-        strict_mpe_zones(one.table()),
+        strict_enabled_zones(one.table()),
         Err(TableError::NotAZone {
             manager: MidiChannel::new(0).unwrap(),
             channels: ci_profile::NumberOfChannels::new(1).unwrap(),
         })
     );
-    let group = table_with(&[enabled(DeviceId::Group, mpe::Zone::PROFILE, 4)]);
+    let group = table_with(&[enabled(DeviceId::Group, mpe::Zone::PROFILE_ID, 4)]);
     assert_eq!(
-        strict_mpe_zones(group.table()),
+        strict_enabled_zones(group.table()),
         Err(TableError::NotOnChannel(DeviceId::Group))
     );
     let uncounted = table_with(
@@ -248,20 +248,20 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
                     ..header_from(PEER, channel(8))
                 },
                 channels: None,
-                profile: mpe::Zone::PROFILE,
+                profile: mpe::Zone::PROFILE_ID,
             }),
         ))],
     );
     assert_eq!(
-        strict_mpe_zones(uncounted.table()),
+        strict_enabled_zones(uncounted.table()),
         Err(TableError::ChannelsUnknown(MidiChannel::new(8).unwrap()))
     );
     let overlap = table_with(&[
-        enabled(channel(0), mpe::Zone::PROFILE, 4),
-        enabled(channel(2), mpe::Zone::PROFILE, 3),
+        enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
+        enabled(channel(2), mpe::Zone::PROFILE_ID, 3),
     ]);
     assert_eq!(
-        strict_mpe_zones(overlap.table()),
+        strict_enabled_zones(overlap.table()),
         Err(TableError::Overlap(mpe::OverlapError {
             held: zone(0, 4),
             added: zone(2, 3)
@@ -295,7 +295,7 @@ fn device(offer: &ci_profile_responder::SupportedProfiles) -> (Device<impl FnMut
         ReceivableMaximumSysExMessageSize::new(512).unwrap(),
         tutti_midi_ci::testing::MAX_PEERS,
     )
-    .profile_rule(Rule)
+    .profile_rule(OverlappingChannels)
     .start(|| OURS, Instant::from_micros(0), &mut Vec::new());
     let _ = collected(|out| device.supported_profiles(offer, out));
     let own = device.muid();
@@ -366,41 +366,41 @@ fn mpe() -> SupportedProfile {
 #[test]
 fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     let offer = ci_profile_responder::SupportedProfiles::try_from(vec![
-        (channel(0), mpe::Zone::PROFILE, mpe()),
-        (channel(7), mpe::Zone::PROFILE, mpe()),
-        (channel(8), mpe::Zone::PROFILE, mpe()),
+        (channel(0), mpe::Zone::PROFILE_ID, mpe()),
+        (channel(7), mpe::Zone::PROFILE_ID, mpe()),
+        (channel(8), mpe::Zone::PROFILE_ID, mpe()),
     ])
     .unwrap();
     let (mut device, own) = device(&offer);
     let now = Instant::from_micros(0);
     let first = collected(|out| {
-        device.on_message(&set_on(own, channel(0), 8, mpe::Zone::PROFILE), now, out)
+        device.on_message(&set_on(own, channel(0), 8, mpe::Zone::PROFILE_ID), now, out)
     });
     assert_eq!(reports(&first)[0].0, ci_profile::State::Enabled);
     // Channels 8..=15 follow Manager 0's zone of 8 Channels: a zone from Channel 7 is shared.
     let second = collected(|out| {
-        device.on_message(&set_on(own, channel(7), 4, mpe::Zone::PROFILE), now, out)
+        device.on_message(&set_on(own, channel(7), 4, mpe::Zone::PROFILE_ID), now, out)
     });
     assert_eq!(
         reports(&second),
         [(
             ci_profile::State::Disabled,
             channel(7),
-            mpe::Zone::PROFILE,
+            mpe::Zone::PROFILE_ID,
             ci_profile::NumberOfChannels::new(15).unwrap()
         )]
     );
     assert_eq!(second.len(), 1);
     // A zone clear of the first is accepted, and the two are held together.
     let clear = collected(|out| {
-        device.on_message(&set_on(own, channel(8), 8, mpe::Zone::PROFILE), now, out)
+        device.on_message(&set_on(own, channel(8), 8, mpe::Zone::PROFILE_ID), now, out)
     });
     assert_eq!(
         reports(&clear)[0].0,
         ci_profile::State::Enabled,
         "Channels 8 to 15 are free"
     );
-    let zones = mpe_zones(device.profiles());
+    let zones = enabled_zones(device.profiles());
     assert!(zones.refused.is_empty());
     assert_eq!(zones.zones.map(|set| set.zones().count()), Some(2));
 }
@@ -409,14 +409,14 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
 fn an_mpe_count_that_is_no_zone_is_refused() {
     let offer = ci_profile_responder::SupportedProfiles::try_from(vec![(
         channel(0),
-        mpe::Zone::PROFILE,
+        mpe::Zone::PROFILE_ID,
         mpe(),
     )])
     .unwrap();
     let (mut device, own) = device(&offer);
     let actions = collected(|out| {
         device.on_message(
-            &set_on(own, channel(0), 1, mpe::Zone::PROFILE),
+            &set_on(own, channel(0), 1, mpe::Zone::PROFILE_ID),
             Instant::from_micros(0),
             out,
         )
@@ -432,14 +432,14 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
         ci_profile_responder::SupportedProfiles::try_from(
             zones
                 .iter()
-                .map(|&(at, n)| (channel(at), mpe::Zone::PROFILE, mpe(n)))
+                .map(|&(at, n)| (channel(at), mpe::Zone::PROFILE_ID, mpe(n)))
                 .collect::<Vec<_>>(),
         )
-        .and_then(|offer| offer.admitted(&Rule))
+        .and_then(|offer| offer.admitted(&OverlappingChannels))
     };
     let refused = |at: u8| SupportedProfilesError::NotAdmitted {
         address: channel(at),
-        profile: mpe::Zone::PROFILE,
+        profile: mpe::Zone::PROFILE_ID,
     };
     // One Channel is a Manager alone; Channel 15 with two runs past Channel 16.
     assert_eq!(mpe_at(&[(0, 1)]), Err(refused(0)));
@@ -451,14 +451,14 @@ fn an_offer_refuses_an_mpe_zone_that_is_no_zone_or_overlaps_an_enabled_one() {
     assert!(mpe_at(&[(0, 8), (0, 4)]).is_ok());
     assert!(
         ci_profile_responder::SupportedProfiles::try_from(vec![
-            (channel(0), mpe::Zone::PROFILE, mpe(8)),
+            (channel(0), mpe::Zone::PROFILE_ID, mpe(8)),
             (
                 channel(7),
-                mpe::Zone::PROFILE,
+                mpe::Zone::PROFILE_ID,
                 SupportedProfile::new(ci_profile::NumberOfChannels::new(15).unwrap())
             ),
         ])
-        .and_then(|offer| offer.admitted(&Rule))
+        .and_then(|offer| offer.admitted(&OverlappingChannels))
         .is_ok()
     );
 }
@@ -468,16 +468,16 @@ fn a_refusal_the_table_already_holds_never_blocks_a_zone_that_is_clear() {
     // Two enabled zones that share Channels, which an admitted offer cannot make.
     let mpe_enabled = |count| mpe().enabled(ci_profile::NumberOfChannels::new(count).unwrap());
     let offer = ci_profile_responder::SupportedProfiles::try_from(vec![
-        (channel(0), mpe::Zone::PROFILE, mpe_enabled(8)),
-        (channel(4), mpe::Zone::PROFILE, mpe_enabled(4)),
-        (channel(12), mpe::Zone::PROFILE, mpe()),
+        (channel(0), mpe::Zone::PROFILE_ID, mpe_enabled(8)),
+        (channel(4), mpe::Zone::PROFILE_ID, mpe_enabled(4)),
+        (channel(12), mpe::Zone::PROFILE_ID, mpe()),
     ])
     .unwrap();
     let (mut device, own) = device(&offer);
-    assert!(!mpe_zones(device.profiles()).refused.is_empty());
+    assert!(!enabled_zones(device.profiles()).refused.is_empty());
     let actions = collected(|out| {
         device.on_message(
-            &set_on(own, channel(12), 2, mpe::Zone::PROFILE),
+            &set_on(own, channel(12), 2, mpe::Zone::PROFILE_ID),
             Instant::from_micros(0),
             out,
         )

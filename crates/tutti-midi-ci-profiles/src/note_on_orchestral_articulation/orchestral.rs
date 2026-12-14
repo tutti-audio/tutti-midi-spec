@@ -18,11 +18,11 @@ use tutti_ump::reserved::MaybeReserved;
 
 /// Registered Controller `0x20/0x22`, **Orchestral Mute Type** (M2-123 §8.1.1):
 /// the subrange of the value selects the mute.
-pub const ORCHESTRAL_MUTE_TYPE: Rpn = registered(0x20, 0x22);
+pub const MUTE_TYPE: Rpn = registered(0x20, 0x22);
 
 /// Registered Controller `0x20/0x23`, **Orchestral Mute Amount** (M2-123 §8.1.2):
 /// from fully open to fully closed.
-pub const ORCHESTRAL_MUTE_AMOUNT: Rpn = registered(0x20, 0x23);
+pub const MUTE_AMOUNT: Rpn = registered(0x20, 0x23);
 
 /// The address of the literal `bank` and `index`, which a constant checks at
 /// compile time.
@@ -71,7 +71,7 @@ impl PlayingPosition {
     ///
     /// ```
     /// use tutti_midi1::channel_voice::NoteNumber;
-    /// use tutti_midi_ci_profiles::PlayingPosition;
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::PlayingPosition;
     ///
     /// let note = NoteNumber::new(60).unwrap();
     /// let message = PlayingPosition::BRIDGE.to_voice(note);
@@ -187,22 +187,22 @@ pub enum MuteType {
     IntoTheStand,
     /// Subrange 26, `0xD0000000..=0xD7FFFFFF`: manufacturer specific mute 1.
     #[wire(26)]
-    Manufacturer1,
+    ManufacturerSpecificMute1,
     /// Subrange 27: manufacturer specific mute 2.
     #[wire(27)]
-    Manufacturer2,
+    ManufacturerSpecificMute2,
     /// Subrange 28: manufacturer specific mute 3.
     #[wire(28)]
-    Manufacturer3,
+    ManufacturerSpecificMute3,
     /// Subrange 29: manufacturer specific mute 4.
     #[wire(29)]
-    Manufacturer4,
+    ManufacturerSpecificMute4,
     /// Subrange 30: manufacturer specific mute 5.
     #[wire(30)]
-    Manufacturer5,
+    ManufacturerSpecificMute5,
     /// Subrange 31, `0xF8000000..=0xFFFFFFFF`: manufacturer specific mute 6.
     #[wire(31)]
-    Manufacturer6,
+    ManufacturerSpecificMute6,
 }
 
 /// A Mute Type value in one of the ten subranges Table 19 reserves,
@@ -219,7 +219,7 @@ impl MuteTypeError {
     }
 }
 
-/// Why a Registered Controller message is not a mute message.
+/// Why a Registered Controller message is not a mute message (M2-123 §8.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum MuteError {
@@ -284,7 +284,7 @@ impl Default for MuteAmount {
     }
 }
 
-/// A Registered Controller message of the mute controls.
+/// A Registered Controller message of the mute controls (M2-123 §8.1.1, §8.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MuteMessage {
     /// Registered Controller `0x20/0x22`.
@@ -299,7 +299,7 @@ impl MuteMessage {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::{MuteMessage, MuteType};
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{MuteMessage, MuteType};
     ///
     /// let message = MuteMessage::Type(MuteType::NoMute);
     /// assert_eq!(MuteMessage::try_from(&message.to_voice()), Ok(message));
@@ -307,8 +307,8 @@ impl MuteMessage {
     #[must_use]
     pub const fn to_voice(self) -> midi2::ChannelVoice {
         let (rc, value) = match self {
-            Self::Type(kind) => (ORCHESTRAL_MUTE_TYPE, kind.value()),
-            Self::Amount(amount) => (ORCHESTRAL_MUTE_AMOUNT, amount.get()),
+            Self::Type(kind) => (MUTE_TYPE, kind.value()),
+            Self::Amount(amount) => (MUTE_AMOUNT, amount.get()),
         };
         midi2::ChannelVoice::RegisteredController {
             controller: rc,
@@ -332,21 +332,21 @@ impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
         let midi2::ChannelVoice::RegisteredController { controller, value } = message else {
             return Err(MuteError::NotAMuteMessage);
         };
-        if controller.bank() != ORCHESTRAL_MUTE_TYPE.bank() {
+        if controller.bank() != MUTE_TYPE.bank() {
             return Err(MuteError::NotAMuteMessage);
         }
         match controller.index() {
-            i if i == ORCHESTRAL_MUTE_TYPE.index() => match MuteType::try_from(*value) {
+            i if i == MUTE_TYPE.index() => match MuteType::try_from(*value) {
                 Ok(kind) => Ok(Self::Type(kind)),
                 Err(error) => Err(MuteError::Reserved(error)),
             },
-            i if i == ORCHESTRAL_MUTE_AMOUNT.index() => Ok(Self::Amount(MuteAmount(*value))),
+            i if i == MUTE_AMOUNT.index() => Ok(Self::Amount(MuteAmount(*value))),
             _ => Err(MuteError::NotAMuteMessage),
         }
     }
 }
 
-/// A receiver's mute state: the type and the amount.
+/// A receiver's mute state: the type and the amount (M2-123 §8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MuteState {
     /// The Mute Type, [`MuteType::NoMute`] by default.

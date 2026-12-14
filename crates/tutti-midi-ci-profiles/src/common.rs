@@ -1,8 +1,8 @@
 //! The two shapes a Profile's identity takes here, one for a Profile of one Profile Id and one
 //! for a Profile whose Level is part of its Id.
 //!
-//! A Profile Id (M2-102 §2.1) is a bank, a number, a version and a level, and every Profile
-//! here is Version 1. A Profile whose specification defines one Level is a [`Spec`]: its
+//! A Profile Id (M2-102 §2.2) is a bank, a number, a version and a level, and every Profile
+//! here is Version 1. A Profile whose specification defines one Level is a [`Profile`]: its
 //! type holds the Id. One that defines several (Default Control Change Mapping, Drawbar Organ,
 //! Default Drum Note Map) is a [`Levels`]: the Level enum is the type and each Level
 //! has its own Id.
@@ -36,9 +36,9 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: id::
         .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
 }
 
-/// A Profile that has a single Profile Id.
+/// A Profile that has a single Profile Id (M2-102 §2.2, Table 5).
 ///
-/// `PROFILE` is that Id, and [`is_enabled_at`](Self::is_enabled_at) and
+/// `PROFILE_ID` is that Id, and [`is_enabled_at`](Self::is_enabled_at) and
 /// [`is_enabled_on`](Self::is_enabled_on) tell whether a peer has the Profile enabled, from the
 /// [`tutti_midi_ci::profile_configuration::initiator::Table`] of an Initiator.
 ///
@@ -69,23 +69,23 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: id::
 /// #     initiator.table().clone()
 /// # }
 /// use tutti_midi_ci::header::DeviceId;
-/// use tutti_midi_ci_profiles::common::Spec;
+/// use tutti_midi_ci_profiles::common::Profile as _;
 /// use tutti_midi_ci_profiles::rotary_speaker::Profile;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(2).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Profile::PROFILE, true);
+/// let table = profile_table(DeviceId::Channel(channel), Profile::PROFILE_ID, true);
 /// assert!(Profile::is_enabled_on(&table, channel));
 /// assert!(!Profile::is_enabled_on(&table, MidiChannel::new(3).unwrap()));
 /// ```
-pub trait Spec {
+pub trait Profile {
     /// The Profile Id (Table 4 of the Profile's specification).
-    const PROFILE: id::Id;
+    const PROFILE_ID: id::Id;
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled at `address`.
     #[must_use]
     fn is_enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
-        enabled(table, address, Self::PROFILE)
+        enabled(table, address, Self::PROFILE_ID)
     }
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled on `channel`.
@@ -97,9 +97,9 @@ pub trait Spec {
 }
 
 /// A Profile with several Levels, each with its own Profile Id (the Level is the last byte
-/// of the Id).
+/// of the Id; M2-102 §3.2, Table 13 "Levels of Profile Supported").
 ///
-/// It is implemented by the Level enums such as [`DefaultCcLevel`](crate::DefaultCcLevel).
+/// It is implemented by the Level enums such as [`default_control_change_mapping::Level`](crate::default_control_change_mapping::Level).
 ///
 /// # Examples
 ///
@@ -128,14 +128,14 @@ pub trait Spec {
 /// #     initiator.table().clone()
 /// # }
 /// use tutti_midi_ci::header::DeviceId;
-/// use tutti_midi_ci_profiles::DefaultCcLevel;
 /// use tutti_midi_ci_profiles::common::Levels;
+/// use tutti_midi_ci_profiles::default_control_change_mapping::Level;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
-/// let level = DefaultCcLevel::MeetsMinimum;
-/// let table = profile_table(DeviceId::Channel(channel), level.profile(), true);
-/// assert_eq!(DefaultCcLevel::enabled_level_on(&table, channel), Some(level));
+/// let level = Level::MeetsMinimumRequirements;
+/// let table = profile_table(DeviceId::Channel(channel), level.profile_id(), true);
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(level));
 /// ```
 pub trait Levels: Copy + Sized + 'static {
     /// Every Level, the most complete first.
@@ -144,18 +144,18 @@ pub trait Levels: Copy + Sized + 'static {
     /// The Level that a Profile Id with Level byte `0x7F` ("Highest Possible") stands for, or
     /// `None` if the Profile gives that byte no meaning (M2-113 §2.2). It is `0x02` for the
     /// Drawbar Organ Profile (M2-121 §4.1) and `0x01` for the Default Drum Note Map (M2-125 §3.1).
-    const HIGHEST: Option<Self> = None;
+    const HIGHEST_POSSIBLE: Option<Self> = None;
 
     /// The Profile Id of the Profile at this Level.
     #[must_use]
-    fn profile(self) -> id::Id;
+    fn profile_id(self) -> id::Id;
 
     /// Returns the second Id a Profile at this Level has, the one with Level byte `0x7F`, when
-    /// [`HIGHEST`](Self::HIGHEST) is this Level, and `None` otherwise.
+    /// [`HIGHEST_POSSIBLE`](Self::HIGHEST_POSSIBLE) is this Level, and `None` otherwise.
     #[must_use]
-    fn highest_profile(self) -> Option<id::Id> {
-        let highest = Self::HIGHEST?;
-        match (self.profile(), highest.profile()) {
+    fn highest_possible_profile_id(self) -> Option<id::Id> {
+        let highest = Self::HIGHEST_POSSIBLE?;
+        match (self.profile_id(), highest.profile_id()) {
             (id::Id::Standard(this), id::Id::Standard(top)) if this == top => {
                 Some(id::Id::Standard(this.with_highest_possible_level()))
             }
@@ -164,13 +164,12 @@ pub trait Levels: Copy + Sized + 'static {
     }
 
     /// Returns the Level that `profile` is an Id of, or `None` for any other Profile. The Id with
-    /// Level byte `0x7F` is that of [`HIGHEST`](Self::HIGHEST).
+    /// Level byte `0x7F` is that of [`HIGHEST_POSSIBLE`](Self::HIGHEST_POSSIBLE).
     #[must_use]
-    fn from_profile(profile: id::Id) -> Option<Self> {
-        Self::LEVELS
-            .iter()
-            .copied()
-            .find(|level| level.profile() == profile || level.highest_profile() == Some(profile))
+    fn from_profile_id(profile: id::Id) -> Option<Self> {
+        Self::LEVELS.iter().copied().find(|level| {
+            level.profile_id() == profile || level.highest_possible_profile_id() == Some(profile)
+        })
     }
 
     /// Returns the most complete Level of the Profile that the peer described by `table` has
@@ -178,9 +177,9 @@ pub trait Levels: Copy + Sized + 'static {
     #[must_use]
     fn enabled_level_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
         Self::LEVELS.iter().copied().find(|level| {
-            enabled(table, address, level.profile())
+            enabled(table, address, level.profile_id())
                 || level
-                    .highest_profile()
+                    .highest_possible_profile_id()
                     .is_some_and(|id| enabled(table, address, id))
         })
     }

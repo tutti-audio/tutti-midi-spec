@@ -2,7 +2,7 @@
 
 use tutti_midi_derive::WireEnum;
 
-use crate::DataError;
+use crate::profile_details::DataError;
 
 /// How a receiver's Member Channels take notes (M2-120 section 3.6).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, WireEnum)]

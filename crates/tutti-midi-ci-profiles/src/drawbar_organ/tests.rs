@@ -1,9 +1,8 @@
-use crate::common::Levels as _;
 use crate::drawbar_organ::Features;
 use crate::drawbar_organ::Level;
-use crate::drawbar_organ::Optional;
+use crate::drawbar_organ::OptionalParameter;
 use crate::drawbar_organ::Setting;
-use crate::drawbar_organ::Value;
+use crate::drawbar_organ::ValueRange;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::profile_configuration;
@@ -12,7 +11,7 @@ use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::midi2::ControlValue;
 
-use super::super::*;
+use super::*;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::profile_configuration::id as ci_id;
 use tutti_midi_ci::seven_bit::SevenBitData;
@@ -28,10 +27,13 @@ fn the_profile_id_is_7e_20_01_01_and_the_level() {
     // M2-121 Table 4.
     for (level, byte) in [
         (Level::Partial, 0x00),
-        (Level::MeetsMinimum, 0x01),
-        (Level::Extended, 0x02),
+        (Level::MeetsMinimumRequirements, 0x01),
+        (Level::ExtendedFeatureSet, 0x02),
     ] {
-        assert_eq!(level.profile().to_bytes(), [0x7E, 0x20, 0x01, 0x01, byte]);
+        assert_eq!(
+            level.profile_id().to_bytes(),
+            [0x7E, 0x20, 0x01, 0x01, byte]
+        );
     }
 }
 
@@ -122,12 +124,12 @@ fn a_drawbar_setting_is_0_to_8() {
 fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
     // M2-121 §6.1.2.1: type, first and last value.
     let rows = [
-        (VibratoChorus::V1, 0x0000_0000, 0x2AAA_AAA9),
-        (VibratoChorus::C1, 0x2AAA_AAAA, 0x5555_5554),
-        (VibratoChorus::V2, 0x5555_5555, 0x7FFF_FFFF),
-        (VibratoChorus::C2, 0x8000_0000, 0xAAAA_AAA9),
-        (VibratoChorus::V3, 0xAAAA_AAAA, 0xD555_5554),
-        (VibratoChorus::C3, 0xD555_5555, 0xFFFF_FFFF),
+        (VibratoChorusType::V1, 0x0000_0000, 0x2AAA_AAA9),
+        (VibratoChorusType::C1, 0x2AAA_AAAA, 0x5555_5554),
+        (VibratoChorusType::V2, 0x5555_5555, 0x7FFF_FFFF),
+        (VibratoChorusType::C2, 0x8000_0000, 0xAAAA_AAA9),
+        (VibratoChorusType::V3, 0xAAAA_AAAA, 0xD555_5554),
+        (VibratoChorusType::C3, 0xD555_5555, 0xFFFF_FFFF),
     ];
     for (kind, first, last) in rows {
         assert_eq!(
@@ -136,7 +138,7 @@ fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
             "{kind:?}"
         );
         for value in [first, last] {
-            assert_eq!(VibratoChorus::from(ControlValue::new(value)), kind);
+            assert_eq!(VibratoChorusType::from(ControlValue::new(value)), kind);
         }
     }
 }
@@ -146,53 +148,71 @@ fn the_vibrato_chorus_ranges_are_those_of_section_6_1_2_1() {
 fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     // M2-121 Table 10.
     let rows = [
-        (Optional::VibratoChorusType, 0x39, Value::VibratoChorus),
         (
-            Optional::VibratoChorusOn,
+            OptionalParameter::VibratoChorusType,
+            0x39,
+            ValueRange::VibratoChorusType,
+        ),
+        (
+            OptionalParameter::VibratoChorusOffOn,
             0x3A,
-            Value::Switch(SwitchMeaning::OffOn),
+            ValueRange::Switch(SwitchMeaning::OffOn),
         ),
         (
-            Optional::PercussionOn,
+            OptionalParameter::PercussionOffOn,
             0x3B,
-            Value::Switch(SwitchMeaning::OffOn),
+            ValueRange::Switch(SwitchMeaning::OffOn),
         ),
         (
-            Optional::PercussionSoft,
+            OptionalParameter::PercussionNormalSoft,
             0x3C,
-            Value::Switch(SwitchMeaning::NormalSoft),
+            ValueRange::Switch(SwitchMeaning::NormalSoft),
         ),
         (
-            Optional::PercussionFast,
+            OptionalParameter::PercussionSlowFast,
             0x3D,
-            Value::Switch(SwitchMeaning::SlowFast),
+            ValueRange::Switch(SwitchMeaning::SlowFast),
         ),
         (
-            Optional::PercussionThird,
+            OptionalParameter::PercussionType,
             0x3E,
-            Value::Switch(SwitchMeaning::SecondThirdHarmonic),
+            ValueRange::Switch(SwitchMeaning::SecondThirdHarmonic),
         ),
-        (Optional::KeyClick, 0x40, Value::Amount),
-        (Optional::Crosstalk, 0x41, Value::Amount),
+        (
+            OptionalParameter::AmountOfKeyClick,
+            0x40,
+            ValueRange::Amount,
+        ),
+        (
+            OptionalParameter::AmountOfCrosstalkLeakage,
+            0x41,
+            ValueRange::Amount,
+        ),
     ];
-    assert_eq!(rows.map(|r| r.0), Optional::ALL);
+    assert_eq!(rows.map(|r| r.0), OptionalParameter::ALL);
     for (option, index, kind) in rows {
         assert_eq!(option.controller(), rc(index), "{option:?}");
-        assert_eq!(Optional::from_controller(rc(index)), Some(option));
+        assert_eq!(OptionalParameter::from_controller(rc(index)), Some(option));
         assert_eq!(option.value_kind(), kind, "{option:?}");
     }
-    assert_eq!(Optional::from_controller(rc(0x3F)), None);
+    assert_eq!(OptionalParameter::from_controller(rc(0x3F)), None);
 }
 
 #[test]
 fn the_defaults_are_those_of_section_6_1_2() {
     // §6.1.2.2: Off; §6.1.2.7 and §6.1.2.8: 0x80000000; the rest state none.
-    let default = |o: Optional| o.default_value().map(ControlValue::get);
-    assert_eq!(default(Optional::VibratoChorusOn), Some(0));
-    assert_eq!(default(Optional::KeyClick), Some(0x8000_0000));
-    assert_eq!(default(Optional::Crosstalk), Some(0x8000_0000));
-    assert_eq!(default(Optional::VibratoChorusType), None);
-    assert_eq!(default(Optional::PercussionOn), None);
+    let default = |o: OptionalParameter| o.default_value().map(ControlValue::get);
+    assert_eq!(default(OptionalParameter::VibratoChorusOffOn), Some(0));
+    assert_eq!(
+        default(OptionalParameter::AmountOfKeyClick),
+        Some(0x8000_0000)
+    );
+    assert_eq!(
+        default(OptionalParameter::AmountOfCrosstalkLeakage),
+        Some(0x8000_0000)
+    );
+    assert_eq!(default(OptionalParameter::VibratoChorusType), None);
+    assert_eq!(default(OptionalParameter::PercussionOffOn), None);
 }
 
 /// Spec: m2-121/5.1.1#1
@@ -201,9 +221,9 @@ fn the_key_range_is_36_to_96_with_69_sounding_a440() {
     // M2-121 §5.1.1.
     assert_eq!(
         (
-            ORGAN_LOWEST_NOTE.get(),
-            ORGAN_HIGHEST_NOTE.get(),
-            ORGAN_REFERENCE_NOTE.get()
+            LOWEST_NOTE_NUMBER.get(),
+            HIGHEST_NOTE_NUMBER.get(),
+            A440_NOTE_NUMBER.get()
         ),
         (36, 96, 69)
     );
@@ -213,7 +233,7 @@ fn the_key_range_is_36_to_96_with_69_sounding_a440() {
 #[test]
 fn the_features_data_is_the_byte_of_table_5() {
     // M2-121 Table 5: D0 soft pedal, D1 vibrato/chorus, D2 percussion, D3 key
-    // click, D4 crosstalk.
+    // click, D4 amount_of_crosstalk_leakage.
     assert_eq!(Features::INQUIRY_TARGET.get(), U7::new(0x01).unwrap());
     assert_eq!(Features::default().to_data(), [0x00]);
     let each = [
@@ -240,14 +260,14 @@ fn the_features_data_is_the_byte_of_table_5() {
         ),
         (
             Features {
-                key_click: true,
+                amount_of_key_click: true,
                 ..Default::default()
             },
             0x08,
         ),
         (
             Features {
-                crosstalk: true,
+                amount_of_crosstalk_leakage: true,
                 ..Default::default()
             },
             0x10,
@@ -288,17 +308,25 @@ fn features_data_refuses_the_reserved_bits_and_a_wrong_length() {
 fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     // M2-121 §4: the Profile works on a Channel.
     let ch = MidiChannel::new(0).unwrap();
-    for level in [Level::Partial, Level::MeetsMinimum, Level::Extended] {
-        let on = profile_table(channel(0), level.profile(), true);
+    for level in [
+        Level::Partial,
+        Level::MeetsMinimumRequirements,
+        Level::ExtendedFeatureSet,
+    ] {
+        let on = profile_table(channel(0), level.profile_id(), true);
         assert_eq!(Level::enabled_level_on(&on, ch), Some(level));
         assert_eq!(
             Level::enabled_level_on(&on, MidiChannel::new(1).unwrap()),
             None
         );
-        let off = profile_table(channel(0), level.profile(), false);
+        let off = profile_table(channel(0), level.profile_id(), false);
         assert_eq!(Level::enabled_level_on(&off, ch), None);
     }
-    let group = profile_table(DeviceId::Group, Level::Extended.profile(), true);
+    let group = profile_table(
+        DeviceId::Group,
+        Level::ExtendedFeatureSet.profile_id(),
+        true,
+    );
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
@@ -310,14 +338,14 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     let features = Features {
         soft_pedal: true,
         percussion: true,
-        crosstalk: true,
+        amount_of_crosstalk_leakage: true,
         ..Default::default()
     };
     let reply = ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(0)),
             destination: Muid::new(DST).unwrap(),
-            profile: Level::Extended.profile(),
+            profile: Level::ExtendedFeatureSet.profile_id(),
             target: Features::INQUIRY_TARGET,
             data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
         }),
@@ -332,7 +360,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
 #[test]
 fn the_organ_sounds_36_to_96_and_ignores_velocity_by_default() {
     assert_eq!(
-        (ORGAN_LOWEST_NOTE.get(), ORGAN_HIGHEST_NOTE.get()),
+        (LOWEST_NOTE_NUMBER.get(), HIGHEST_NOTE_NUMBER.get()),
         (36, 96)
     );
     assert!(!Level::responds_to_velocity(None));
@@ -362,30 +390,46 @@ fn volume_and_expression_gains_add_in_db() {
 /// m2-121/5.1.4.6#1, m2-121/5.1.4.6#2, m2-121/5.1.4.7#1
 #[test]
 fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says() {
-    use crate::{ModeEffect, ModeMessage, ModeResponse};
-    use tutti_midi1::channel_mode;
-    assert_eq!(Level::MODE, channel_mode::Mode::OmniOffPoly);
+    use crate::channel_mode;
+    assert_eq!(Level::MODE, tutti_midi1::channel_mode::Mode::OmniOffPoly);
     assert_eq!(Level::MODE.number(), 3);
     let expected = [
-        (ModeMessage::AllSoundOff, ModeEffect::MuteNotes),
         (
-            ModeMessage::ResetAllControllers,
-            ModeEffect::ResetControllers,
+            channel_mode::Message::AllSoundOff,
+            channel_mode::Effect::AllSoundOff,
         ),
-        (ModeMessage::AllNotesOff, ModeEffect::TurnOffNotes),
-        (ModeMessage::OmniModeOff, ModeEffect::TurnOffNotes),
-        (ModeMessage::OmniModeOn, ModeEffect::TurnOffNotes),
-        (ModeMessage::MonoModeOn, ModeEffect::TurnOffNotes),
         (
-            ModeMessage::PolyModeOn,
-            ModeEffect::TurnOffNotesAndSetMode(channel_mode::Mode::OmniOffPoly),
+            channel_mode::Message::ResetAllControllers,
+            channel_mode::Effect::ResetAllControllers,
+        ),
+        (
+            channel_mode::Message::AllNotesOff,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::OmniModeOff,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::OmniModeOn,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::MonoModeOn,
+            channel_mode::Effect::TurnOffNotes,
+        ),
+        (
+            channel_mode::Message::PolyModeOn,
+            channel_mode::Effect::TurnOffNotesAndSetMode(
+                tutti_midi1::channel_mode::Mode::OmniOffPoly,
+            ),
         ),
     ];
-    assert_eq!(expected.map(|e| e.0), ModeMessage::ALL);
+    assert_eq!(expected.map(|e| e.0), channel_mode::Message::ALL);
     for (message, effect) in expected {
         assert_eq!(
             Level::mode_response(message),
-            ModeResponse::Defined(effect),
+            channel_mode::Response::Effect(effect),
             "{message:?}"
         );
     }
@@ -397,10 +441,10 @@ fn the_organ_runs_in_mode_3_and_answers_each_mode_message_as_section_5_1_4_says(
 #[test]
 fn hold_1_is_cc_64_and_on_from_the_centre() {
     assert_eq!(Level::HOLD_1.get(), 64);
-    assert!(!Level::holds(Level::HOLD_1_DEFAULT));
-    assert!(!Level::holds(ControlValue::new(0x7FFF_FFFF)));
-    assert!(Level::holds(ControlValue::new(0x8000_0000)));
-    assert!(Level::holds(ControlValue::MAX));
+    assert!(!Level::hold_1_is_on(Level::HOLD_1_DEFAULT));
+    assert!(!Level::hold_1_is_on(ControlValue::new(0x7FFF_FFFF)));
+    assert!(Level::hold_1_is_on(ControlValue::new(0x8000_0000)));
+    assert!(Level::hold_1_is_on(ControlValue::MAX));
 }
 
 /// Spec: m2-121/4.1#1
@@ -409,15 +453,18 @@ fn the_level_byte_7f_is_the_extended_level() {
     // M2-121 §4.1: 0x7F, highest level of Profile support, is the same as 0x02 in this Profile.
     let ch = MidiChannel::new(0).unwrap();
     let highest = |level: Level| {
-        let ci_id::Id::Standard(id) = level.profile() else {
+        let ci_id::Id::Standard(id) = level.profile_id() else {
             panic!("a Standard Defined Profile");
         };
         ci_id::Id::Standard(id.with_highest_possible_level())
     };
-    let top = highest(Level::Extended);
-    assert_eq!(Level::from_profile(top), Some(Level::Extended));
+    let top = highest(Level::ExtendedFeatureSet);
+    assert_eq!(Level::from_profile_id(top), Some(Level::ExtendedFeatureSet));
     let on = profile_table(channel(0), top, true);
-    assert_eq!(Level::enabled_level_on(&on, ch), Some(Level::Extended));
+    assert_eq!(
+        Level::enabled_level_on(&on, ch),
+        Some(Level::ExtendedFeatureSet)
+    );
     let off = profile_table(channel(0), top, false);
     assert_eq!(Level::enabled_level_on(&off, ch), None);
 }

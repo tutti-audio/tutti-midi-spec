@@ -1,7 +1,7 @@
 //! The two expression controls MPE can carry as a bipolar Registered
-//! Controller: [`Expression`] (M2-120 sections 4.8 and 4.9, Table 9).
+//! Controller: [`ExpressionController`] (M2-120 sections 4.8 and 4.9, Table 9).
 
-use crate::ControllerSupport;
+use crate::mpe::ControllerSupport;
 use tutti_midi1::U7;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::midi2;
@@ -32,32 +32,32 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
 /// value (Channel Pressure's, or Control Change 74's) unless it says bipolar.
 ///
 /// ```
-/// use tutti_midi_ci_profiles::mpe::{ControllerSupport, Expression};
+/// use tutti_midi_ci_profiles::mpe::{ControllerSupport, ExpressionController};
 /// use tutti_ump::midi2::ControlValue;
 ///
-/// let full = Expression::Pressure
-///     .form(ControllerSupport::Bipolar, ControlValue::MAX)
+/// let full = ExpressionController::Pressure
+///     .form(ControllerSupport::BipolarControllerSupported, ControlValue::MAX)
 ///     .unwrap();
 /// assert_eq!(
-///     Expression::control_change_form(full),
+///     ExpressionController::control_change_form(full),
 ///     tutti_ump::midi2::ChannelVoice::ChannelPressure(ControlValue::new(0xFFFF_FFFE))
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Expression {
+pub enum ExpressionController {
     /// Channel Pressure, or the Registered Controller `0x20/0x20`.
     Pressure,
     /// Control Change 74, or the Registered Controller `0x20/0x21`.
-    ThirdDimension,
+    ThirdDimensionOfControl,
 }
 
-impl Expression {
+impl ExpressionController {
     /// The Registered Controller that carries the control bipolar (Table 9).
     #[must_use]
     const fn bipolar_rpn(self) -> Rpn {
         let index = match self {
             Self::Pressure => 0x20,
-            Self::ThirdDimension => 0x21,
+            Self::ThirdDimensionOfControl => 0x21,
         };
         Rpn::new(U7::new(0x20).unwrap(), U7::new(index).unwrap())
     }
@@ -65,7 +65,7 @@ impl Expression {
     /// The control a Registered Controller carries bipolar, if it is one.
     #[must_use]
     pub(crate) fn from_rpn(rpn: Rpn) -> Option<Self> {
-        [Self::Pressure, Self::ThirdDimension]
+        [Self::Pressure, Self::ThirdDimensionOfControl]
             .into_iter()
             .find(|e| e.bipolar_rpn() == rpn)
     }
@@ -81,9 +81,9 @@ impl Expression {
         value: ControlValue,
     ) -> Option<midi2::ChannelVoice> {
         match support {
-            ControllerSupport::Unsupported => None,
-            ControllerSupport::ControlChange => Some(self.control_change(value)),
-            ControllerSupport::Bipolar => Some(self.bipolar(value)),
+            ControllerSupport::NoSupport => None,
+            ControllerSupport::CcOnlySupported => Some(self.control_change(value)),
+            ControllerSupport::BipolarControllerSupported => Some(self.bipolar(value)),
         }
     }
 
@@ -92,7 +92,7 @@ impl Expression {
     const fn control_change(self, value: ControlValue) -> midi2::ChannelVoice {
         match self {
             Self::Pressure => midi2::ChannelVoice::ChannelPressure(value),
-            Self::ThirdDimension => midi2::ChannelVoice::ControlChange {
+            Self::ThirdDimensionOfControl => midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::SOUND_CONTROLLER_5,
                 value,
             },
@@ -107,7 +107,7 @@ impl Expression {
             // A property that is not bipolar is sent as the upper half only.
             Self::Pressure => in_upper_half(value).get(),
             // Control Change 74 is centred at `0x8000_0000` already.
-            Self::ThirdDimension => value.get(),
+            Self::ThirdDimensionOfControl => value.get(),
         };
         midi2::ChannelVoice::RegisteredController {
             controller: self.bipolar_rpn(),
@@ -125,13 +125,13 @@ impl Expression {
             midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::SOUND_CONTROLLER_5,
                 value,
-            } => Some((Self::ThirdDimension, value)),
+            } => Some((Self::ThirdDimensionOfControl, value)),
             midi2::ChannelVoice::RegisteredController { controller, value } => {
                 let control = Self::from_rpn(controller)?;
                 let data = value.get();
                 let value = match control {
                     Self::Pressure => from_upper_half(value).get(),
-                    Self::ThirdDimension => data,
+                    Self::ThirdDimensionOfControl => data,
                 };
                 Some((control, ControlValue::new(value)))
             }

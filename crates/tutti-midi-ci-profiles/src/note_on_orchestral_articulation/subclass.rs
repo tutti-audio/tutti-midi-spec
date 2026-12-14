@@ -5,7 +5,7 @@ use tutti_midi_derive::WireEnum;
 /// The Subclasses of Classification `0x10`, Core Sounds - Sustains and
 /// Strikes (M2-123 §5.2.1, Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum CoreSound {
+pub enum Core {
     /// `0x0`: Normal Sustains and Strikes, part 1. With part 2 it holds up
     /// to 32 Variations of the default sound.
     #[wire(0x0)]
@@ -45,7 +45,7 @@ pub enum CoreSound {
 /// The Subclasses of Classification `0x11`, Staccatos and Shorts (M2-123
 /// §5.2.2, Table 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum ShortSound {
+pub enum Shorts {
     /// `0x0`: Normal Staccato Off String.
     #[wire(0x0)]
     NormalStaccatoOffString,
@@ -99,13 +99,13 @@ pub enum ShortSound {
 /// The Subclasses of Classification `0x12`, Same Note Trills/Repeats
 /// (M2-123 §5.2.3, Table 10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum SameNoteSound {
+pub enum SameNote {
     /// `0x0`: Tremolo or Flutter Tongue.
     #[wire(0x0)]
-    Tremolo,
+    TremoloFlutterTongue,
     /// `0x1`: Growl or Razz.
     #[wire(0x1)]
-    Growl,
+    GrowlRazz,
     /// `0x2`: Other Coloristic Tremolo.
     #[wire(0x2)]
     OtherColoristicTremolo,
@@ -137,7 +137,7 @@ pub enum SameNoteSound {
 /// two smallest whether it starts on the root (Classical) or the note above
 /// (Baroque).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum IntervallicTrill {
+pub enum IntervallicTrills {
     /// `0x0`: Half Step (Classical).
     #[wire(0x0)]
     HalfStepClassical,
@@ -185,7 +185,7 @@ pub enum IntervallicTrill {
 /// The Subclasses of Classification `0x14`, Additional Colors - Sustained
 /// (M2-123 §5.2.5, Table 12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum ColorSound {
+pub enum AdditionalColors {
     /// `0x0`: Harmonics, Natural.
     #[wire(0x0)]
     HarmonicsNatural,
@@ -200,10 +200,10 @@ pub enum ColorSound {
     Flautando,
     /// `0x4`: Polyphony, multiple octaves.
     #[wire(0x4)]
-    PolyphonyOctaves,
+    PolyphonyMultiple,
     /// `0x5`: Polyphony, intervals, chords and so on.
     #[wire(0x5)]
-    PolyphonyChords,
+    PolyphonyIntervals,
     /// `0x6`: Cuivre.
     #[wire(0x6)]
     Cuivre,
@@ -218,7 +218,7 @@ pub enum ColorSound {
 /// The Subclasses of Classification `0x15`, Pitch and Dynamic Gestures
 /// (M2-123 §5.2.6, Table 13).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum GestureSound {
+pub enum Gestures {
     /// `0x0`: Pitch Fall End.
     #[wire(0x0)]
     PitchFallEnd,
@@ -266,7 +266,7 @@ pub enum GestureSound {
 /// The Subclasses of Classification `0x16`, Scales, Runs and Arpeggios
 /// (M2-123 §5.2.7, Table 14).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum RunSound {
+pub enum Runs {
     /// `0x0`: Playable Runs.
     #[wire(0x0)]
     PlayableRuns,
@@ -293,10 +293,10 @@ pub enum RunSound {
     DiminishedHalfWhole,
     /// `0x8`: Whole Tone Scale 1 (includes C).
     #[wire(0x8)]
-    WholeToneOnC,
+    WholeToneScale1,
     /// `0x9`: Whole Tone Scale 2 (includes C sharp).
     #[wire(0x9)]
-    WholeToneOnCSharp,
+    WholeToneScale2,
     /// `0xA`: Pentatonic Scale (major).
     #[wire(0xA)]
     PentatonicMajor,
@@ -320,16 +320,16 @@ pub enum RunSound {
 /// The Subclasses of Classification `0x17`, Effects and Noises (M2-123
 /// §5.2.8, Table 15).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
-pub enum EffectSound {
+pub enum Effects {
     /// `0x0`: Assorted noises, Air Sound or effects, sustained.
     #[wire(0x0)]
-    AssortedSustained,
+    AssortedNoisesSustained,
     /// `0x1`: Behind the Bridge, sustained.
     #[wire(0x1)]
     BehindTheBridge,
     /// `0x2`: Random Pizz, sustained.
     #[wire(0x2)]
-    RandomPizzicato,
+    RandomPizzSustained,
     /// `0x3`: Harmonic Glissando.
     #[wire(0x3)]
     HarmonicGlissando,
@@ -338,13 +338,13 @@ pub enum EffectSound {
     RandomGlissando,
     /// `0x5`: Pizz, short.
     #[wire(0x5)]
-    ShortPizzicato,
+    AirSoundShort,
     /// `0x6`: Mechanical sounds, sustained.
     #[wire(0x6)]
-    MechanicalSustained,
+    MechanicalSoundsSustained,
     /// `0x7`: Mechanical sounds, short.
     #[wire(0x7)]
-    MechanicalShort,
+    MechanicalSoundsShort,
     /// `0x8`: Finger Glide.
     #[wire(0x8)]
     FingerGlide,

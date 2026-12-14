@@ -1,7 +1,7 @@
 //! How the MPE Profile (M2-120 §4, Appendix E) reads a message by the Channel it arrives on: a
 //! Channel of the zone is the Manager or a Member ([`Role`]), a message is one of the rows of
 //! Table 15 ([`Message`]), and what the Profile asks of a sender or a receiver for the pair is
-//! a [`Requirement`]. [`Routing`] is the zone's table of them, and [`Reach`] is which notes
+//! a [`Requirement`]. [`MessagesUsed`] is the zone's table of them, and [`Reach`] is which notes
 //! a message applies to when it arrives at a receiver.
 
 use tutti_midi1::{MidiChannel, U7};
@@ -9,7 +9,8 @@ use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_mpe::profile;
 use tutti_ump::midi2;
 
-use crate::{ChannelResponse, ModeMessage, mpe::Expression};
+use crate::channel_mode;
+use crate::mpe::{ChannelResponse, ExpressionController};
 
 /// What a Channel of an MPE Profile zone is (M2-120 §2.1): the Manager Channel, or a Member
 /// Channel.
@@ -25,7 +26,7 @@ pub enum Role {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Direction {
     /// The sender transmits it.
-    Send,
+    Transmit,
     /// The receiver answers it.
     Receive,
 }
@@ -40,15 +41,15 @@ pub enum Message {
     PitchBend,
     /// Channel Pressure or Control Change 74, or the bipolar Registered Controller that replaces
     /// it (§4.4, §4.5, §4.8).
-    Expression(Expression),
+    Expression(ExpressionController),
     /// A Channel Mode message (§4.7).
-    Mode(ModeMessage),
+    Mode(channel_mode::Message),
     /// Program Change (§4.6), with or without a bank.
     ProgramChange,
     /// Bank Select, Control Change 0 or 32 (§4.6).
     BankSelect,
     /// Note On or Note Off (§5).
-    Note,
+    NoteOnOff,
     /// Damper Pedal, Control Change 64: a message that affects every Sounding Note (§4.1).
     DamperPedal,
     /// Fine Tuning, Registered Controller `0x00/0x01` (§4.1).
@@ -56,10 +57,10 @@ pub enum Message {
     /// Coarse Tuning, Registered Controller `0x00/0x02` (§4.1).
     CoarseTuning,
     /// Polyphonic Key Pressure, whose response the Profile does not define (§4.10).
-    PolyKeyPressure,
+    PolyphonicKeyPressure,
     /// A MIDI 2 Per-Note Controller or Per-Note message, whose response the Profile does not
     /// define (§4.11).
-    PerNote,
+    PerNoteController,
     /// Any other message: the Profile defines nothing for it.
     Other,
 }
@@ -67,7 +68,7 @@ pub enum Message {
 impl From<midi2::ChannelVoice> for Message {
     /// The row of the Table `voice` is.
     fn from(voice: midi2::ChannelVoice) -> Self {
-        if let Some((expression, _)) = Expression::read(voice) {
+        if let Some((expression, _)) = ExpressionController::read(voice) {
             return Self::Expression(expression);
         }
         match voice {
@@ -75,12 +76,14 @@ impl From<midi2::ChannelVoice> for Message {
             midi2::ChannelVoice::RegisteredController { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ControlChange { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
-            midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => Self::Note,
-            midi2::ChannelVoice::PolyPressure { .. } => Self::PolyKeyPressure,
+            midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => {
+                Self::NoteOnOff
+            }
+            midi2::ChannelVoice::PolyPressure { .. } => Self::PolyphonicKeyPressure,
             midi2::ChannelVoice::RegisteredPerNoteController { .. }
             | midi2::ChannelVoice::AssignablePerNoteController { .. }
             | midi2::ChannelVoice::PerNotePitchBend { .. }
-            | midi2::ChannelVoice::PerNoteManagement { .. } => Self::PerNote,
+            | midi2::ChannelVoice::PerNoteManagement { .. } => Self::PerNoteController,
             _ => Self::Other,
         }
     }
@@ -104,7 +107,7 @@ impl From<Rpn> for Message {
 impl From<ControllerNumber> for Message {
     /// The row of the Table the Control Change `controller` is.
     fn from(controller: ControllerNumber) -> Self {
-        if let Some(mode) = ModeMessage::from_controller(controller) {
+        if let Some(mode) = channel_mode::Message::from_controller(controller) {
             return Self::Mode(mode);
         }
         match controller {
@@ -166,12 +169,12 @@ impl Reach {
 /// The routing table of one MPE Profile zone: its Channels and Channel Response, the two things Table 15
 /// depends on besides the message and the Channel's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Routing {
+pub struct MessagesUsed {
     span: profile::Zone,
     response: ChannelResponse,
 }
 
-impl Routing {
+impl MessagesUsed {
     /// The routing of a zone over `span` with `response`.
     #[must_use]
     pub const fn new(span: profile::Zone, response: ChannelResponse) -> Self {
@@ -202,44 +205,52 @@ impl Routing {
         direction: Direction,
         message: Message,
     ) -> Requirement {
-        use Direction::{Receive, Send};
+        use Direction::{Receive, Transmit};
         use Requirement::{Discouraged, Mandatory, Optional, Prohibited, Recommended, Undefined};
         use Role::{Manager, Member};
         match (message, role, direction) {
-            (Message::PitchBendSensitivity, Manager, Send) => Optional,
+            (Message::PitchBendSensitivity, Manager, Transmit) => Optional,
             (Message::PitchBendSensitivity, Manager, Receive) => Mandatory,
             (Message::PitchBendSensitivity, Member, _) => Prohibited,
-            (Message::PitchBend | Message::Expression(_), _, Send) => Optional,
+            (Message::PitchBend | Message::Expression(_), _, Transmit) => Optional,
             (Message::PitchBend | Message::Expression(_), _, Receive) => Mandatory,
-            (Message::Mode(ModeMessage::AllSoundOff), _, Send) => Optional,
-            (Message::Mode(ModeMessage::AllSoundOff), _, Receive) => Recommended,
+            (Message::Mode(channel_mode::Message::AllSoundOff), _, Transmit) => Optional,
+            (Message::Mode(channel_mode::Message::AllSoundOff), _, Receive) => Recommended,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Manager,
-                Send,
+                Transmit,
             ) => Optional,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Manager,
                 Receive,
             ) => Mandatory,
             (
-                Message::Mode(ModeMessage::ResetAllControllers | ModeMessage::AllNotesOff),
+                Message::Mode(
+                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+                ),
                 Member,
                 _,
             ) => Prohibited,
             (Message::Mode(_), _, _) => Prohibited,
-            (Message::ProgramChange | Message::BankSelect, Manager, Send) => Optional,
+            (Message::ProgramChange | Message::BankSelect, Manager, Transmit) => Optional,
             (Message::ProgramChange | Message::BankSelect, Manager, Receive) => Mandatory,
             (Message::ProgramChange | Message::BankSelect, Member, _) => match self.response {
                 ChannelResponse::Polyphonic => Prohibited,
                 ChannelResponse::Monophonic => Optional,
             },
-            (Message::Note, Manager, _) => Undefined,
-            (Message::Note, Member, _) => Mandatory,
-            (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Manager, Send) => {
-                Recommended
-            }
+            (Message::NoteOnOff, Manager, _) => Undefined,
+            (Message::NoteOnOff, Member, _) => Mandatory,
+            (
+                Message::DamperPedal | Message::FineTuning | Message::CoarseTuning,
+                Manager,
+                Transmit,
+            ) => Recommended,
             (
                 Message::DamperPedal | Message::FineTuning | Message::CoarseTuning,
                 Manager,
@@ -248,7 +259,11 @@ impl Routing {
             (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Member, _) => {
                 Discouraged
             }
-            (Message::PolyKeyPressure | Message::PerNote | Message::Other, _, _) => Undefined,
+            (
+                Message::PolyphonicKeyPressure | Message::PerNoteController | Message::Other,
+                _,
+                _,
+            ) => Undefined,
         }
     }
 
@@ -261,7 +276,7 @@ impl Routing {
         voice: midi2::ChannelVoice,
     ) -> Option<Requirement> {
         self.role(channel)
-            .map(|role| self.requirement(role, Direction::Send, Message::from(voice)))
+            .map(|role| self.requirement(role, Direction::Transmit, Message::from(voice)))
     }
 
     /// Returns the notes a receiver is to apply `voice` to when it arrives on `channel`, or `None` when

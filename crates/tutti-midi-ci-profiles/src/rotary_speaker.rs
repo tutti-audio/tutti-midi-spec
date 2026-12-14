@@ -1,10 +1,10 @@
 //! The Rotary Speaker Profile (M2-122) as typed controls.
 //!
 //! While the Profile is enabled on a channel, fourteen Registered Controllers
-//! set the speaker (§3.2, Table 5 and Table 6); [`Control`] is the
+//! set the speaker (§3.2, Table 5 and Table 6); [`RegisteredController`] is the
 //! table: the controller, how its value is read and its default. This crate only describes the
 //! controls; it does not change a sound. Your program binds them to its own parameters.
-//! [`Profile::is_enabled_on`] says
+//! [`Profile::is_enabled_on`](crate::common::Profile::is_enabled_on) says
 //! whether a peer has the Profile enabled on a channel.
 
 use tutti_midi_derive::WireEnum;
@@ -12,13 +12,12 @@ use tutti_midi1::U7;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_ump::midi2::ControlValue;
 
-use super::SwitchMeaning;
-use crate::common::Spec;
 use crate::common::level_one;
+use crate::two_state::SwitchMeaning;
 use tutti_midi_ci::profile_configuration::id;
 
 /// The Profile itself (M2-122 §3.1, Table 4): a single level, so a single
-/// [`id::Id`], [`Profile::PROFILE`].
+/// [`id::Id`], [`Profile::PROFILE_ID`](crate::common::Profile::PROFILE_ID).
 ///
 /// The Rotary Speaker Profile has no values of this type; it only carries the Profile Id
 /// and the `is_enabled_on` check.
@@ -30,17 +29,17 @@ const PROFILE_BANK: U7 = U7::new(0x22).unwrap();
 /// The Profile Number.
 const PROFILE_NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl Spec for Profile {
+impl crate::common::Profile for Profile {
     /// The Profile Id (M2-122 §3.1, Table 4): bank `0x22`, number `0x00`, version
     /// `0x01`, level `0x01`. The Profile works on a Channel, so only a channel address counts.
-    const PROFILE: id::Id = level_one(PROFILE_BANK, PROFILE_NUMBER);
+    const PROFILE_ID: id::Id = level_one(PROFILE_BANK, PROFILE_NUMBER);
 }
 
 /// How the value of a Rotary Speaker controller is read (M2-122 Table 5, Table 6, the Value Range
 /// column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Value {
-    /// A two-state switch: [`TwoState`](super::TwoState) of this meaning.
+pub enum ValueRange {
+    /// A two-state switch: [`TwoState`](crate::two_state::TwoState) of this meaning.
     Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, slowest to fastest.
     Speed,
@@ -50,7 +49,7 @@ pub enum Value {
 
 /// A Registered Controller of the Rotary Speaker Profile (M2-122 §3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
-pub enum Control {
+pub enum RegisteredController {
     /// Rotary Speed (Registered Controller `0x60 0x20`): slow (chorale) or fast (tremolo). The one
     /// controller a Device shall respond to (§3.2.1); it may also read it as
     /// continuous.
@@ -98,11 +97,10 @@ pub enum Control {
 }
 
 impl Profile {
-    /// What a Reset All Controllers message sets (M2-122 §4.2.3.1, numbered 3.2.3.1 in the
-    /// body of the specification): every control the Device supports, to its
-    /// [`default_value`](Control::default_value). A Device resets the ones it supports.
-    pub fn reset_all_controllers() -> impl Iterator<Item = (Control, ControlValue)> {
-        Control::ALL
+    /// What a Reset All Controllers message sets (M2-122 §3.2.3.1): every control the Device supports, to its
+    /// [`default_value`](RegisteredController::default_value). A Device resets the ones it supports.
+    pub fn reset_all_controllers() -> impl Iterator<Item = (RegisteredController, ControlValue)> {
+        RegisteredController::ALL
             .into_iter()
             .map(|control| (control, control.default_value()))
     }
@@ -111,16 +109,16 @@ impl Profile {
 /// The bank of every Registered Controller of the Profile.
 const BANK: U7 = U7::new(0x60).unwrap();
 
-impl Control {
+impl RegisteredController {
     /// Returns the Registered Controller that sets the control.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::rotary_speaker::Control;
+    /// use tutti_midi_ci_profiles::rotary_speaker::RegisteredController;
     ///
-    /// let controller = Control::Brake.controller();
-    /// assert_eq!(Control::from_controller(controller), Some(Control::Brake));
+    /// let controller = RegisteredController::Brake.controller();
+    /// assert_eq!(RegisteredController::from_controller(controller), Some(RegisteredController::Brake));
     /// ```
     #[must_use]
     pub const fn controller(self) -> Rpn {
@@ -137,13 +135,13 @@ impl Control {
 
     /// Returns how the control's value is read.
     #[must_use]
-    pub const fn value_kind(self) -> Value {
+    pub const fn value_kind(self) -> ValueRange {
         match self {
-            Self::Speed => Value::Switch(SwitchMeaning::SlowFast),
-            Self::Effect => Value::Switch(SwitchMeaning::OffOn),
-            Self::Brake => Value::Switch(SwitchMeaning::RotateStop),
-            Self::HornLevel | Self::WooferLevel | Self::Overdrive => Value::Level,
-            _ => Value::Speed,
+            Self::Speed => ValueRange::Switch(SwitchMeaning::SlowFast),
+            Self::Effect => ValueRange::Switch(SwitchMeaning::OffOn),
+            Self::Brake => ValueRange::Switch(SwitchMeaning::RotateStop),
+            Self::HornLevel | Self::WooferLevel | Self::Overdrive => ValueRange::Level,
+            _ => ValueRange::Speed,
         }
     }
 

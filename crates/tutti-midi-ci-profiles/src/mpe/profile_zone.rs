@@ -9,12 +9,9 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::BendValue;
 use tutti_units::Semitones;
 
+use crate::common::Profile;
 use crate::common::level_one;
-use crate::{
-    ChannelResponse,
-    common::Spec,
-    mpe::{Features, Routing},
-};
+use crate::mpe::{ChannelResponse, Features, MessagesUsed};
 
 /// A zone of MPE Channels: a Manager Channel and the Member Channels above it, with one pitch
 /// bend range, a [`ChannelResponse`] and the receiver's [`Features`] (M2-120 sections 3.5 to
@@ -52,10 +49,10 @@ const BANK: U7 = U7::new(0x31).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x00).unwrap();
 
-impl Spec for Zone {
+impl Profile for Zone {
     /// The Profile Id (M2-120 §3.2, Table 4): bank `0x31`, number `0x00`, version
     /// `0x01`, level `0x01`.
-    const PROFILE: id::Id = level_one(BANK, NUMBER);
+    const PROFILE_ID: id::Id = level_one(BANK, NUMBER);
 }
 
 impl Zone {
@@ -114,11 +111,11 @@ impl Zone {
         self
     }
 
-    /// The zone's [`Routing`]: which Channels are Manager and Member, and what the Profile asks
+    /// The zone's [`MessagesUsed`]: which Channels are Manager and Member, and what the Profile asks
     /// for each message on each (M2-120 §4, Appendix E).
     #[must_use]
-    pub const fn routing(&self) -> Routing {
-        Routing::new(self.span, self.response)
+    pub const fn routing(&self) -> MessagesUsed {
+        MessagesUsed::new(self.span, self.response)
     }
 
     /// Converts a Pitch Bend value to semitones using the zone's bend range. It is the same for

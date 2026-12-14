@@ -32,7 +32,7 @@ impl TwoState {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::TwoState;
+    /// use tutti_midi_ci_profiles::two_state::TwoState;
     /// use tutti_ump::midi2::ControlValue;
     ///
     /// assert_eq!(TwoState::from(ControlValue::new(0x8000_0000)), TwoState::High);

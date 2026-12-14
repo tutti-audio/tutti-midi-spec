@@ -2,7 +2,6 @@
 # a name that is the spec's own term; `pending` waits on its crate's round and only leaves this list.
 tutti-midi-ci MidiMessageReportInquiry M2-101 Table 43 "Inquiry: MIDI Message Report" (§9.5)
 tutti-midi-ci MidiMessageReportReply M2-101 Table 45 "Reply to MIDI Message Report" (§9.6)
-tutti-midi-ci-profiles ProfileDetails M2-101 "Profile Details" (Profile Details Inquiry, §7.12)
 tutti-midi-file MidiChannelPrefix "MIDI Channel Prefix", SMF 1.0 section 3.3 (`FF 20 01 cc`)
 tutti-midi-file MidiFile SMF 1.0 title "Standard MIDI Files": the MIDI File is the container both specs name (M2-116 "MIDI Clip File")
 tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages

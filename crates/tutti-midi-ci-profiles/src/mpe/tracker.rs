@@ -6,19 +6,19 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_units::Semitones;
 
-use crate::mpe::{Expression, Zone};
+use crate::mpe::{ExpressionController, Zone};
 
-/// The latest value of each expression control one Channel received: `None` for one it has not
+/// The latest value of each expression control one Channel received (M2-120 §4.3 to §4.5): `None` for one it has not
 /// received.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ControlValues {
     /// Pitch Bend (§4.3).
     pub pitch_bend: Option<BendValue>,
     /// Channel Pressure, in its Control Change form (§4.4). A bipolar value is read as the form it
-    /// replaces ([`Expression::control_change_form`]).
+    /// replaces ([`ExpressionController::control_change_form`]).
     pub pressure: Option<ControlValue>,
     /// The Third Dimension of Control, in its Control Change 74 form (§4.5).
-    pub third_dimension: Option<ControlValue>,
+    pub third_dimension_of_control: Option<ControlValue>,
 }
 
 /// What a note on one Member Channel has: the values of the Manager Channel and of the Member
@@ -73,7 +73,7 @@ impl ControlTracker {
             channels: [ControlValues {
                 pitch_bend: None,
                 pressure: None,
-                third_dimension: None,
+                third_dimension_of_control: None,
             }; 16],
         }
     }
@@ -97,9 +97,11 @@ impl ControlTracker {
             values.pitch_bend = Some(bend);
             return true;
         }
-        match Expression::read(voice) {
-            Some((Expression::Pressure, value)) => values.pressure = Some(value),
-            Some((Expression::ThirdDimension, value)) => values.third_dimension = Some(value),
+        match ExpressionController::read(voice) {
+            Some((ExpressionController::Pressure, value)) => values.pressure = Some(value),
+            Some((ExpressionController::ThirdDimensionOfControl, value)) => {
+                values.third_dimension_of_control = Some(value)
+            }
             None => return false,
         }
         true

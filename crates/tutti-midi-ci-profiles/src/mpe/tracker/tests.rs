@@ -43,7 +43,10 @@ fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
     assert_eq!(note.manager.pitch_bend, Some(BendValue::new(0x9000_0000)));
     assert_eq!(note.manager.pressure, None);
     assert_eq!(note.member.pressure, Some(ControlValue::new(5)));
-    assert_eq!(note.member.third_dimension, Some(ControlValue::new(7)));
+    assert_eq!(
+        note.member.third_dimension_of_control,
+        Some(ControlValue::new(7))
+    );
     assert_eq!(note.member.pitch_bend, Some(BendValue::MAX));
     // Another Member Channel has only the Manager's values.
     let other = t.note_controls(ch(3)).unwrap();
@@ -57,15 +60,15 @@ fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
 #[test]
 fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
     let mut t = tracker();
-    let bipolar = Expression::ThirdDimension
+    let bipolar = ExpressionController::ThirdDimensionOfControl
         .form(
-            crate::ControllerSupport::Bipolar,
+            crate::mpe::ControllerSupport::BipolarControllerSupported,
             ControlValue::new(0x1234_5678),
         )
         .unwrap();
     assert!(t.update(ch(1), bipolar));
     assert_eq!(
-        t.values(ch(1)).unwrap().third_dimension,
+        t.values(ch(1)).unwrap().third_dimension_of_control,
         Some(ControlValue::new(0x1234_5678))
     );
 }

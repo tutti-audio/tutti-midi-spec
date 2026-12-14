@@ -1,11 +1,12 @@
 //! The MIDI-CI MPE Profile (M2-120): a zone per enabled Profile, [`Zone`] and
 //! [`ZoneSet`], with the Profile's Specific Data value ([`Features`]) and the
-//! expression controllers it names ([`Expression`]).
+//! expression controllers it names ([`ExpressionController`]).
 //!
 //! The MPE 1.1 zone layout and the Configuration Message are
 //! `tutti-mpe`'s.
 
 mod expression;
+mod overlapping_channels;
 mod profile;
 mod profile_zone;
 mod response;
@@ -14,11 +15,14 @@ mod span;
 mod tracker;
 mod zone_set;
 
-pub use expression::Expression;
+pub use expression::ExpressionController;
+pub use overlapping_channels::{
+    EnabledZones, OverlappingChannels, TableError, enabled_zones, strict_enabled_zones,
+};
 pub use profile::{ControllerSupport, Features, PitchBendSupport};
 pub use profile_zone::Zone;
 pub use response::{ChannelResponse, NoteStart};
-pub use routing::{Direction, Message, Reach, Requirement, Role, Routing};
+pub use routing::{Direction, Message, MessagesUsed, Reach, Requirement, Role};
 pub use span::{
     assign_member, from_number_of_channels, number_of_channels, reset_on_enter_or_leave,
 };

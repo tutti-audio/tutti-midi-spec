@@ -10,8 +10,8 @@ fn ch(n: u8) -> MidiChannel {
 }
 
 /// Channels 1 to 4 of a zone: the Manager on Channel 1 and Members on 2 to 4.
-fn routing(response: ChannelResponse) -> Routing {
-    Routing::new(
+fn routing(response: ChannelResponse) -> MessagesUsed {
+    MessagesUsed::new(
         profile::Zone::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
         response,
     )
@@ -73,9 +73,9 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     for (voice, [mgr_tx, mgr_rx, mem_tx, mem_rx]) in rows {
         let message = Message::from(voice);
         let at = |role, direction| routing.requirement(role, direction, message);
-        assert_eq!(at(Role::Manager, Direction::Send), mgr_tx, "{voice:?}");
+        assert_eq!(at(Role::Manager, Direction::Transmit), mgr_tx, "{voice:?}");
         assert_eq!(at(Role::Manager, Direction::Receive), mgr_rx, "{voice:?}");
-        assert_eq!(at(Role::Member, Direction::Send), mem_tx, "{voice:?}");
+        assert_eq!(at(Role::Member, Direction::Transmit), mem_tx, "{voice:?}");
         assert_eq!(at(Role::Member, Direction::Receive), mem_rx, "{voice:?}");
     }
 }
@@ -209,8 +209,8 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
         note: NoteNumber::new(60).unwrap(),
         value: BendValue::CENTER,
     };
-    assert_eq!(Message::from(key_pressure), Message::PolyKeyPressure);
-    assert_eq!(Message::from(per_note), Message::PerNote);
+    assert_eq!(Message::from(key_pressure), Message::PolyphonicKeyPressure);
+    assert_eq!(Message::from(per_note), Message::PerNoteController);
     for voice in [
         key_pressure,
         per_note,

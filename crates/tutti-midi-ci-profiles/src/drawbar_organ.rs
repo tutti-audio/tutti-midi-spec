@@ -4,7 +4,7 @@
 //! the organ's drawbars (§5.1.2, Table 6 and Table 7) and a few optional ones
 //! its vibrato/chorus, percussion and key click (§6.1.2, Table 10).
 //! [`Drawbar`] is the nine, [`Setting`] the nine positions a drawbar
-//! has and the 32-bit range each covers, [`Optional`] the optional
+//! has and the 32-bit range each covers, [`OptionalParameter`] the optional
 //! controllers, and [`Features`] the Reply to a Profile Details Inquiry
 //! (§4.2). This crate only describes the controls; it does not change a sound. Your program
 //! binds them to its own parameters.
@@ -16,17 +16,37 @@ use tutti_units::{Db, Unit};
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
-use tutti_midi1::channel_mode;
+use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_ump::midi2::ControlValue;
 
-use super::SwitchMeaning;
+use crate::channel_mode::{self, common_response};
+use crate::common::Levels;
 use crate::common::standard;
 use crate::data::Bitmap;
-use crate::mode::{ModeEffect, ModeMessage, ModeResponse, common_response};
-use crate::{DataError, TwoState, common::Levels, volume_gain};
+use crate::profile_details::DataError;
+use crate::two_state::{SwitchMeaning, TwoState};
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_ci::profile_configuration::id;
+
+/// Returns the gain that a volume controller value sets, `40 * log10(value / 0xFFFFFFFF)` dB
+/// (M2-121 §5.1.3, Table 8 and Table 9): 0 dB at the maximum value and silence (`-inf` dB) at
+/// 0. It applies to Control Change 7 and 11. The Default Drum Note Map has the same curve in
+/// [`drum_note_map::volume_gain`](crate::drum_note_map::volume_gain).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_profiles::drawbar_organ::volume_gain;
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::Db;
+///
+/// assert_eq!(volume_gain(ControlValue::MAX), Db::new(0.0));
+/// ```
+#[must_use]
+pub fn volume_gain(value: ControlValue) -> Db {
+    crate::curve::volume_gain(value)
+}
 
 /// How completely a device implements the Drawbar Organ Profile (M2-121 §4.1, Table 4, the
 /// Profile Level byte).
@@ -63,31 +83,35 @@ use tutti_midi_ci::profile_configuration::id;
 /// use tutti_midi1::MidiChannel;
 ///
 /// let channel = MidiChannel::new(0).unwrap();
-/// let table = profile_table(DeviceId::Channel(channel), Level::Extended.profile(), true);
-/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::Extended));
+/// let table = profile_table(DeviceId::Channel(channel), Level::ExtendedFeatureSet.profile_id(), true);
+/// assert_eq!(Level::enabled_level_on(&table, channel), Some(Level::ExtendedFeatureSet));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
     /// Level `0x00`: some implementation, not to the minimum requirements.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
-    MeetsMinimum,
+    MeetsMinimumRequirements,
     /// Level `0x02`: implements some extended or optional features.
-    Extended,
+    ExtendedFeatureSet,
 }
 
 impl Levels for Level {
-    const LEVELS: &'static [Self] = &[Self::Extended, Self::MeetsMinimum, Self::Partial];
-    const HIGHEST: Option<Self> = Some(Self::Extended);
+    const LEVELS: &'static [Self] = &[
+        Self::ExtendedFeatureSet,
+        Self::MeetsMinimumRequirements,
+        Self::Partial,
+    ];
+    const HIGHEST_POSSIBLE: Option<Self> = Some(Self::ExtendedFeatureSet);
 
     /// The Profile Id of the Profile at this level (M2-121 Table 4): Bank
     /// `0x20`, Number `0x01`, Version `0x01`. The Profile works on a Channel (M2-121 §4), so
     /// only a channel address counts.
-    fn profile(self) -> id::Id {
+    fn profile_id(self) -> id::Id {
         let level = match self {
             Self::Partial => 0x00,
-            Self::MeetsMinimum => 0x01,
-            Self::Extended => 0x02,
+            Self::MeetsMinimumRequirements => 0x01,
+            Self::ExtendedFeatureSet => 0x02,
         };
         standard(PROFILE_BANK, PROFILE_NUMBER, U7::masked(level))
     }
@@ -95,7 +119,7 @@ impl Levels for Level {
 
 impl Level {
     /// The mode every Channel of the Profile runs in: Mode 3, Omni Off, Poly (M2-121 §5.1.4).
-    pub const MODE: channel_mode::Mode = channel_mode::Mode::OmniOffPoly;
+    pub const MODE: Mode = Mode::OmniOffPoly;
 
     /// Whether the organ responds to the velocity of a Note On and a Note Off, given the user's
     /// setting if there is one: it does not by default, and a user setting overrides that
@@ -115,10 +139,10 @@ impl Level {
     /// The value Hold 1 has by default: `0x00000000`, off (M2-121 §6.1.1.1).
     pub const HOLD_1_DEFAULT: ControlValue = ControlValue::MIN;
 
-    /// Whether a Hold 1 value holds the notes: `0x80000000` to `0xFFFFFFFF` is on, and
+    /// Whether a Hold 1 value hold_1_is_on the notes: `0x80000000` to `0xFFFFFFFF` is on, and
     /// `0x00000000` to `0x7FFFFFFF` off (M2-121 §6.1.1.1).
     #[must_use]
-    pub fn holds(value: ControlValue) -> bool {
+    pub fn hold_1_is_on(value: ControlValue) -> bool {
         TwoState::from(value) == TwoState::High
     }
 
@@ -132,18 +156,18 @@ impl Level {
 
     /// What a receiver does on a Mode message (M2-121 §5.1.4.1 to §5.1.4.7): All Sound Off mutes
     /// at once, Reset All Controllers resets as
-    /// [`mode::Reset`](crate::mode::Reset) says, All Notes Off, Omni Mode Off,
+    /// [`channel_mode::ResetAllControllers`] says, All Notes Off, Omni Mode Off,
     /// Omni Mode On and Mono Mode On turn the notes off and leave the mode, and Poly Mode On turns
     /// the notes off and sets [`MODE`](Self::MODE).
     #[must_use]
-    pub const fn mode_response(message: ModeMessage) -> ModeResponse {
+    pub const fn mode_response(message: channel_mode::Message) -> channel_mode::Response {
         match common_response(message) {
             Some(response) => response,
             None => match message {
-                ModeMessage::PolyModeOn => {
-                    ModeResponse::Defined(ModeEffect::TurnOffNotesAndSetMode(Self::MODE))
-                }
-                _ => ModeResponse::Defined(ModeEffect::TurnOffNotes),
+                channel_mode::Message::PolyModeOn => channel_mode::Response::Effect(
+                    channel_mode::Effect::TurnOffNotesAndSetMode(Self::MODE),
+                ),
+                _ => channel_mode::Response::Effect(channel_mode::Effect::TurnOffNotes),
             },
         }
     }
@@ -155,12 +179,12 @@ const PROFILE_BANK: U7 = U7::new(0x20).unwrap();
 const PROFILE_NUMBER: U7 = U7::new(0x01).unwrap();
 
 /// The lowest Note Number the organ sounds (M2-121 §5.1.1): 36.
-pub const ORGAN_LOWEST_NOTE: U7 = U7::new(36).unwrap();
+pub const LOWEST_NOTE_NUMBER: U7 = U7::new(36).unwrap();
 /// The highest Note Number the organ sounds (M2-121 §5.1.1): 96.
-pub const ORGAN_HIGHEST_NOTE: U7 = U7::new(96).unwrap();
+pub const HIGHEST_NOTE_NUMBER: U7 = U7::new(96).unwrap();
 /// The Note Number that sounds A=440 Hz on the 8' drawbar by default (M2-121
 /// §5.1.1): 69.
-pub const ORGAN_REFERENCE_NOTE: U7 = U7::new(69).unwrap();
+pub const A440_NOTE_NUMBER: U7 = U7::new(69).unwrap();
 
 /// One of the nine drawbars of a voice (M2-121 §3.1, §5.1.2, Table 7), named
 /// for its footage.
@@ -205,7 +229,7 @@ impl Drawbar {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::Drawbar;
+    /// use tutti_midi_ci_profiles::drawbar_organ::Drawbar;
     ///
     /// let controller = Drawbar::Feet8.controller();
     /// assert_eq!(Drawbar::from_controller(controller), Some(Drawbar::Feet8));
@@ -310,7 +334,7 @@ impl Setting {
 
 /// The names of the six vibrato/chorus types (M2-121 §6.1.2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum VibratoChorus {
+pub enum VibratoChorusType {
     /// Vibrato 1.
     V1,
     /// Chorus 1.
@@ -326,17 +350,17 @@ pub enum VibratoChorus {
 }
 
 /// §6.1.2.1: the first value each type covers.
-const VIBRATO_CHORUS: [(ControlValue, VibratoChorus); 6] = [
-    (ControlValue::new(0x0000_0000), VibratoChorus::V1),
-    (ControlValue::new(0x2AAA_AAAA), VibratoChorus::C1),
-    (ControlValue::new(0x5555_5555), VibratoChorus::V2),
-    (ControlValue::new(0x8000_0000), VibratoChorus::C2),
-    (ControlValue::new(0xAAAA_AAAA), VibratoChorus::V3),
-    (ControlValue::new(0xD555_5555), VibratoChorus::C3),
+const VIBRATO_CHORUS: [(ControlValue, VibratoChorusType); 6] = [
+    (ControlValue::new(0x0000_0000), VibratoChorusType::V1),
+    (ControlValue::new(0x2AAA_AAAA), VibratoChorusType::C1),
+    (ControlValue::new(0x5555_5555), VibratoChorusType::V2),
+    (ControlValue::new(0x8000_0000), VibratoChorusType::C2),
+    (ControlValue::new(0xAAAA_AAAA), VibratoChorusType::V3),
+    (ControlValue::new(0xD555_5555), VibratoChorusType::C3),
 ];
 
 /// The type a received value falls in.
-impl From<ControlValue> for VibratoChorus {
+impl From<ControlValue> for VibratoChorusType {
     fn from(value: ControlValue) -> Self {
         // The first row starts at 0, so at least one row starts at or below
         // any value and `at` is at least 1.
@@ -345,7 +369,7 @@ impl From<ControlValue> for VibratoChorus {
     }
 }
 
-impl VibratoChorus {
+impl VibratoChorusType {
     /// The values the type covers.
     #[must_use]
     pub fn range(self) -> RangeInclusive<ControlValue> {
@@ -360,9 +384,9 @@ impl VibratoChorus {
 
 /// How the value of an optional controller of the Drawbar Organ Profile is read (M2-121 §6.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Value {
-    /// One of the six [`VibratoChorus`] types.
-    VibratoChorus,
+pub enum ValueRange {
+    /// One of the six [`VibratoChorusType`] types.
+    VibratoChorusType,
     /// A [`TwoState`] of this meaning.
     Switch(SwitchMeaning),
     /// `0x00000000` to `0xFFFFFFFF`, none to full.
@@ -372,34 +396,34 @@ pub enum Value {
 /// An optional Registered Controller of the Profile (M2-121 §6.1.2, Table 10).
 /// Registered Controller `0x40 0x3F` is reserved and has no variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, WireEnum)]
-pub enum Optional {
+pub enum OptionalParameter {
     /// Vibrato / Chorus Type (Registered Controller `0x40 0x39`).
     #[wire(0x39)]
     VibratoChorusType,
     /// Vibrato / Chorus Off / On (Registered Controller `0x40 0x3A`).
     #[wire(0x3a)]
-    VibratoChorusOn,
+    VibratoChorusOffOn,
     /// Percussion Off / On (Registered Controller `0x40 0x3B`).
     #[wire(0x3b)]
-    PercussionOn,
+    PercussionOffOn,
     /// Percussion Normal / Soft (Registered Controller `0x40 0x3C`).
     #[wire(0x3c)]
-    PercussionSoft,
+    PercussionNormalSoft,
     /// Percussion Slow / Fast (Registered Controller `0x40 0x3D`).
     #[wire(0x3d)]
-    PercussionFast,
+    PercussionSlowFast,
     /// Percussion 2nd / 3rd Harmonic (Registered Controller `0x40 0x3E`).
     #[wire(0x3e)]
-    PercussionThird,
+    PercussionType,
     /// Amount of Key Click (Registered Controller `0x40 0x40`).
     #[wire(0x40)]
-    KeyClick,
+    AmountOfKeyClick,
     /// Amount of Crosstalk / Leakage (Registered Controller `0x40 0x41`).
     #[wire(0x41)]
-    Crosstalk,
+    AmountOfCrosstalkLeakage,
 }
 
-impl Optional {
+impl OptionalParameter {
     /// The Registered Controller (Table 10).
     #[must_use]
     pub const fn controller(self) -> Rpn {
@@ -416,14 +440,16 @@ impl Optional {
 
     /// How its value is read.
     #[must_use]
-    pub const fn value_kind(self) -> Value {
+    pub const fn value_kind(self) -> ValueRange {
         match self {
-            Self::VibratoChorusType => Value::VibratoChorus,
-            Self::KeyClick | Self::Crosstalk => Value::Amount,
-            Self::VibratoChorusOn | Self::PercussionOn => Value::Switch(SwitchMeaning::OffOn),
-            Self::PercussionSoft => Value::Switch(SwitchMeaning::NormalSoft),
-            Self::PercussionFast => Value::Switch(SwitchMeaning::SlowFast),
-            Self::PercussionThird => Value::Switch(SwitchMeaning::SecondThirdHarmonic),
+            Self::VibratoChorusType => ValueRange::VibratoChorusType,
+            Self::AmountOfKeyClick | Self::AmountOfCrosstalkLeakage => ValueRange::Amount,
+            Self::VibratoChorusOffOn | Self::PercussionOffOn => {
+                ValueRange::Switch(SwitchMeaning::OffOn)
+            }
+            Self::PercussionNormalSoft => ValueRange::Switch(SwitchMeaning::NormalSoft),
+            Self::PercussionSlowFast => ValueRange::Switch(SwitchMeaning::SlowFast),
+            Self::PercussionType => ValueRange::Switch(SwitchMeaning::SecondThirdHarmonic),
         }
     }
 
@@ -432,8 +458,8 @@ impl Optional {
     #[must_use]
     pub const fn default_value(self) -> Option<ControlValue> {
         match self {
-            Self::VibratoChorusOn => Some(ControlValue::new(0)),
-            Self::KeyClick | Self::Crosstalk => Some(ControlValue::CENTER),
+            Self::VibratoChorusOffOn => Some(ControlValue::new(0)),
+            Self::AmountOfKeyClick | Self::AmountOfCrosstalkLeakage => Some(ControlValue::CENTER),
             _ => None,
         }
     }
@@ -452,9 +478,9 @@ pub struct Features {
     /// Whether the receiver supports all four percussion controllers, bit `D2`.
     pub percussion: bool,
     /// Whether the receiver supports Amount of Key Click, bit `D3`.
-    pub key_click: bool,
+    pub amount_of_key_click: bool,
     /// Whether the receiver supports Amount of Crosstalk/Leakage, bit `D4`.
-    pub crosstalk: bool,
+    pub amount_of_crosstalk_leakage: bool,
 }
 
 impl Features {
@@ -474,7 +500,7 @@ impl Features {
     /// ```
     /// use tutti_midi_ci_profiles::drawbar_organ::Features;
     ///
-    /// let features = Features { soft_pedal: true, key_click: true, ..Features::default() };
+    /// let features = Features { soft_pedal: true, amount_of_key_click: true, ..Features::default() };
     /// assert_eq!(features.to_data(), [0b0_1001]);
     /// assert_eq!(Features::from_data(&features.to_data()), Ok(features));
     /// ```
@@ -484,8 +510,8 @@ impl Features {
             self.soft_pedal,
             self.vibrato_chorus,
             self.percussion,
-            self.key_click,
-            self.crosstalk,
+            self.amount_of_key_click,
+            self.amount_of_crosstalk_leakage,
         ])
         .to_bytes()
     }
@@ -501,8 +527,8 @@ impl Features {
             soft_pedal: bitmap.flag(0),
             vibrato_chorus: bitmap.flag(1),
             percussion: bitmap.flag(2),
-            key_click: bitmap.flag(3),
-            crosstalk: bitmap.flag(4),
+            amount_of_key_click: bitmap.flag(3),
+            amount_of_crosstalk_leakage: bitmap.flag(4),
         })
     }
 }

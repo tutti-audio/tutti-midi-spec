@@ -8,17 +8,17 @@ use super::*;
 
 #[test]
 fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
-    let numbers = ModeMessage::ALL.map(|m| m.controller().get());
+    let numbers = Message::ALL.map(|m| m.controller().get());
     assert_eq!(numbers, [120, 121, 123, 124, 125, 126, 127]);
-    for m in ModeMessage::ALL {
-        assert_eq!(ModeMessage::from_controller(m.controller()), Some(m));
+    for m in Message::ALL {
+        assert_eq!(Message::from_controller(m.controller()), Some(m));
     }
     assert_eq!(
-        ModeMessage::from_controller(ControllerNumber::LOCAL_CONTROL),
+        Message::from_controller(ControllerNumber::LOCAL_CONTROL),
         None
     );
     assert_eq!(
-        ModeMessage::from_controller(ControllerNumber::CHANNEL_VOLUME),
+        Message::from_controller(ControllerNumber::CHANNEL_VOLUME),
         None
     );
 }
@@ -29,8 +29,8 @@ fn a_mode_message_is_the_control_change_of_120_to_127_but_122() {
 /// Spec: m2-121/5.1.4.2#1, m2-121/5.1.4.2#2, m2-125/5.3.2#1, m2-125/5.3.2#2
 #[test]
 fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression() {
-    assert!(Reset::applies(ControlValue::new(0)));
-    assert!(!Reset::applies(ControlValue::new(1)));
+    assert!(ResetAllControllers::applies(ControlValue::new(0)));
+    assert!(!ResetAllControllers::applies(ControlValue::new(1)));
     // The MIDI 1.0 values RP-015 gives, scaled to MIDI 2.0 words.
     assert_eq!(
         ControlValue::from(reset_all_controllers::CHANNEL_PRESSURE).get(),
@@ -46,7 +46,7 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
                 ControllerNumber::new(n).unwrap(),
                 ControlValue::MAX,
             );
-            Reset::keeps(voice)
+            ResetAllControllers::keeps(voice)
         })
         .collect();
     assert_eq!(kept, [0, 7, 10, 11, 32]);
@@ -54,8 +54,8 @@ fn reset_all_controllers_resets_all_but_program_bank_volume_pan_and_expression()
         program: tutti_midi1::U7::MIN,
         bank: None,
     };
-    assert!(Reset::keeps(program));
-    assert!(!Reset::keeps(midi2::ChannelVoice::ChannelPressure(
-        ControlValue::MAX
-    )));
+    assert!(ResetAllControllers::keeps(program));
+    assert!(!ResetAllControllers::keeps(
+        midi2::ChannelVoice::ChannelPressure(ControlValue::MAX)
+    ));
 }
