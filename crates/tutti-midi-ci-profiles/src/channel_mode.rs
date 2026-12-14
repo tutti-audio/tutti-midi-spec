@@ -11,8 +11,8 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
 
-/// A Channel Mode message: Control Change 120 to 127, but Local Control (122), which no Profile
-/// here defines a response to.
+/// A Channel Mode message (M2-102 §3.7 "Mode Messages", M2-121 §5.1.4): Control Change 120 to 127,
+/// but Local Control (122), which no Profile here defines a response to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Message {
     /// All Sound Off, Control Change 120.
@@ -78,7 +78,8 @@ impl Message {
     }
 }
 
-/// What a Profile's receiver does on a Mode message it answers.
+/// What a Profile's receiver does on a Mode message it answers (M2-121 §5.1.4.1 to §5.1.4.7,
+/// M2-125 §5.3.1 to §5.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Effect {
     /// All Sound Off: every sounding note is released at once and muted as quickly as possible
@@ -93,7 +94,7 @@ pub enum Effect {
     TurnOffNotesAndSetMode(Mode),
 }
 
-/// A Profile's response to one Mode message.
+/// A Profile's response to one Mode message (M2-121 §5.1.4, M2-125 §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Response {
     /// The Profile states what a receiver does.

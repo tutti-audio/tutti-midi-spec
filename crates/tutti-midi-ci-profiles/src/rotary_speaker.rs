@@ -97,8 +97,7 @@ pub enum RegisteredController {
 }
 
 impl Profile {
-    /// What a Reset All Controllers message sets (M2-122 §4.2.3.1, numbered 3.2.3.1 in the
-    /// body of the specification): every control the Device supports, to its
+    /// What a Reset All Controllers message sets (M2-122 §3.2.3.1): every control the Device supports, to its
     /// [`default_value`](RegisteredController::default_value). A Device resets the ones it supports.
     pub fn reset_all_controllers() -> impl Iterator<Item = (RegisteredController, ControlValue)> {
         RegisteredController::ALL

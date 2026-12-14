@@ -14,7 +14,7 @@ pub struct OverlapError {
     pub added: profile::Zone,
 }
 
-/// A zone of the MPE Profile: it occupies [`span`](Self::span)'s channels.
+/// A zone of the MPE Profile (M2-120 §3.4): it occupies [`span`](Self::span)'s channels.
 pub trait Zoned: Copy {
     /// The channels the zone occupies.
     fn span(&self) -> profile::Zone;
@@ -32,7 +32,8 @@ impl Zoned for Zone {
     }
 }
 
-/// A list of zones that is not a [`ZoneSet`].
+/// A list of zones that is not a [`ZoneSet`]: it is empty or two zones share a Channel (M2-120
+/// §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ZoneSetError {

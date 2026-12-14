@@ -42,7 +42,8 @@ pub enum Reply {
     Mpe(mpe::Features),
 }
 
-/// Why the data of a Profile Details Reply could not be decoded by [`Reply::decode`].
+/// Why the data of a Reply to Profile Details Inquiry (M2-101 §7.7) could not be decoded by
+/// [`Reply::decode`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

@@ -113,7 +113,7 @@ impl Declaration {
     }
 }
 
-/// Why Inquiry Target Data is not what the Profile defines.
+/// Why Inquiry Target Data is not what the Profile defines (M2-123 §9.1, §9.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DetailsError {
@@ -333,7 +333,7 @@ impl ManufacturerSpecificSounds {
     }
 }
 
-/// One sound of a receiver: an articulation and the Variation of it.
+/// One sound of a receiver: an articulation and the Variation of it (M2-123 §6.1, Table 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sound {
     /// The Classification and Subclass.

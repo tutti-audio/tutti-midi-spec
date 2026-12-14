@@ -8,7 +8,7 @@ use tutti_units::Semitones;
 
 use crate::mpe::{ExpressionController, Zone};
 
-/// The latest value of each expression control one Channel received: `None` for one it has not
+/// The latest value of each expression control one Channel received (M2-120 §4.3 to §4.5): `None` for one it has not
 /// received.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ControlValues {

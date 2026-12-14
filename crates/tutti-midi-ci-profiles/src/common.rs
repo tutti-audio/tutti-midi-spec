@@ -1,7 +1,7 @@
 //! The two shapes a Profile's identity takes here, one for a Profile of one Profile Id and one
 //! for a Profile whose Level is part of its Id.
 //!
-//! A Profile Id (M2-102 §2.1) is a bank, a number, a version and a level, and every Profile
+//! A Profile Id (M2-102 §2.2) is a bank, a number, a version and a level, and every Profile
 //! here is Version 1. A Profile whose specification defines one Level is a [`Profile`]: its
 //! type holds the Id. One that defines several (Default Control Change Mapping, Drawbar Organ,
 //! Default Drum Note Map) is a [`Levels`]: the Level enum is the type and each Level
@@ -36,7 +36,7 @@ fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: id::
         .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
 }
 
-/// A Profile that has a single Profile Id.
+/// A Profile that has a single Profile Id (M2-102 §2.2, Table 5).
 ///
 /// `PROFILE_ID` is that Id, and [`is_enabled_at`](Self::is_enabled_at) and
 /// [`is_enabled_on`](Self::is_enabled_on) tell whether a peer has the Profile enabled, from the
@@ -97,7 +97,7 @@ pub trait Profile {
 }
 
 /// A Profile with several Levels, each with its own Profile Id (the Level is the last byte
-/// of the Id).
+/// of the Id; M2-102 §3.2, Table 13 "Levels of Profile Supported").
 ///
 /// It is implemented by the Level enums such as [`default_control_change_mapping::Level`](crate::default_control_change_mapping::Level).
 ///

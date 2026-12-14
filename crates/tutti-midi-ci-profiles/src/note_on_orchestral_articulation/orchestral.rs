@@ -219,7 +219,7 @@ impl MuteTypeError {
     }
 }
 
-/// Why a Registered Controller message is not a mute message.
+/// Why a Registered Controller message is not a mute message (M2-123 §8.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum MuteError {
@@ -284,7 +284,7 @@ impl Default for MuteAmount {
     }
 }
 
-/// A Registered Controller message of the mute controls.
+/// A Registered Controller message of the mute controls (M2-123 §8.1.1, §8.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MuteMessage {
     /// Registered Controller `0x20/0x22`.
@@ -346,7 +346,7 @@ impl TryFrom<&midi2::ChannelVoice> for MuteMessage {
     }
 }
 
-/// A receiver's mute state: the type and the amount.
+/// A receiver's mute state: the type and the amount (M2-123 §8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MuteState {
     /// The Mute Type, [`MuteType::NoMute`] by default.

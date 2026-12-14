@@ -314,7 +314,8 @@ pub enum StringAssignment {
     Other,
 }
 
-/// Why an attribute is not an articulation of the Note On Orchestral Articulation Profile.
+/// Why an attribute is not an articulation of the Note On Orchestral Articulation Profile
+/// (M2-123 §4.1, §5.1, §7.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
