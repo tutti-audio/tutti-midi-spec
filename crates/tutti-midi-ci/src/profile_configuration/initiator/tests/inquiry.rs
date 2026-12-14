@@ -32,7 +32,7 @@ fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() 
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
     assert_eq!(initiator.deadline(), Some(now + REPLY_TIMEOUT));
-    assert!(!initiator.is_known());
+    assert!(!initiator.has_reply_to_profile_inquiry());
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
         ))
         .is_empty()
     );
-    assert!(!i.is_known());
+    assert!(!i.has_reply_to_profile_inquiry());
     let actions = collected(|out| {
         i.on_message(
             &reply(DeviceId::FunctionBlock, &[profile(3)], &[]),
@@ -64,7 +64,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
         )
     });
     assert_eq!(actions, [Action::Event(Event::Inquiry(Ok(())))]);
-    assert!(i.is_known());
+    assert!(i.has_reply_to_profile_inquiry());
     assert_eq!(i.deadline(), None);
     assert_eq!(
         i.table().addresses().collect::<Vec<_>>(),
@@ -105,17 +105,17 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[]), now, out));
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
-    assert!(i.is_known());
+    assert!(i.has_reply_to_profile_inquiry());
     assert_eq!(i.table().addresses().count(), 1);
     // A second inquiry: channel 0 is not heard again, so the final Reply drops it.
     let later = now + Duration::from_secs(60);
-    collected(|out| i.inquire(later, out));
+    collected(|out| i.profile_inquiry(later, out));
     assert!(
         i.table().get(channel(0), profile(1)).is_some(),
         "kept until the final Reply"
     );
     assert!(
-        !i.is_known(),
+        !i.has_reply_to_profile_inquiry(),
         "the table is partly replaced while an inquiry waits"
     );
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
@@ -126,7 +126,7 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
 fn a_reply_replaces_its_address_whole() {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[profile(2)]), now, out));
-    collected(|out| i.inquire(now, out));
+    collected(|out| i.profile_inquiry(now, out));
     collected(|out| i.on_message(&reply(channel(0), &[], &[profile(3)]), now, out));
     assert_eq!(state(&i, channel(0), profile(1)), None);
     assert_eq!(state(&i, channel(0), profile(2)), None);
@@ -155,7 +155,7 @@ fn a_reply_from_another_muid_or_to_another_muid_is_not_ours() {
         ))
         .is_empty()
     );
-    assert!(!i.is_known());
+    assert!(!i.has_reply_to_profile_inquiry());
     assert!(i.table().is_empty());
 }
 
@@ -190,9 +190,9 @@ fn an_inquiry_that_is_never_finished_times_out_and_keeps_what_it_heard() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out)),
-        [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
+        [Action::Event(Event::Inquiry(Err(InquiryError::Timeout)))]
     );
-    assert!(!i.is_known());
+    assert!(!i.has_reply_to_profile_inquiry());
     assert_eq!(
         state(&i, channel(0), profile(1)),
         Some(profile_configuration::State::Enabled)
@@ -212,8 +212,8 @@ fn a_nak_of_the_inquiry_ends_it() {
     )));
     let actions = collected(|out| i.on_message(&refusal, Instant::from_micros(0), out));
     assert!(
-        matches!(&actions[..], [Action::Event(Event::Inquiry(Err(InquiryError::Refused(n))) )] if n.status == nak::Status::MessageNotSupported)
+        matches!(&actions[..], [Action::Event(Event::Inquiry(Err(InquiryError::Nak(n))) )] if n.status == nak::Status::MessageNotSupported)
     );
     assert_eq!(i.deadline(), None);
-    assert!(!i.is_known());
+    assert!(!i.has_reply_to_profile_inquiry());
 }

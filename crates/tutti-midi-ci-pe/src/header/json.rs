@@ -30,7 +30,7 @@ use winnow::error::{ContextError, ErrMode};
 use winnow::token::{literal, one_of, take, take_while};
 
 use super::tree::{Decimal, Json, JsonError, Object, PE_JSON_MAX_DEPTH};
-use tutti_midi_ci::escape::hex4;
+use tutti_midi_ci::escape::hex_digits;
 use tutti_midi_ci::escape::simple_escape;
 
 type Res<T> = winnow::ModalResult<T, ContextError>;
@@ -55,7 +55,7 @@ fn escape(input: &mut &[u8]) -> Res<u16> {
         take(1usize).verify_map(|letter: &[u8]| {
             simple_escape(letter[0]).and_then(|c| u16::try_from(u32::from(c)).ok())
         }),
-        (literal(b'u'), take(4usize).verify_map(hex4)).map(|(_, unit)| unit),
+        (literal(b'u'), take(4usize).verify_map(hex_digits)).map(|(_, unit)| unit),
     ))
     .parse_next(input)
 }

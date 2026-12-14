@@ -51,7 +51,9 @@ fn id_reply(from: u32, destination: u32, text: &str) -> Decoded {
         management::Message::ReplyToEndpointInformation(management::ReplyToEndpointInformation {
             header: Header::new(Muid::new(from).unwrap()),
             destination: Muid::new(destination).unwrap(),
-            info: endpoint::Information::ProductInstanceId(ProductInstanceId::new(text).unwrap()),
+            information_data: endpoint::Information::ProductInstanceId(
+                ProductInstanceId::new(text).unwrap(),
+            ),
         }),
     ))
 }
@@ -164,7 +166,7 @@ fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
         panic!("a NAK, got {actions:?}");
     };
     assert_eq!(*destination, Muid::new(PEER).unwrap());
-    assert_eq!(nak.original_sub_id2, U7::new(0x72).unwrap());
+    assert_eq!(nak.original_transaction_sub_id2, U7::new(0x72).unwrap());
     assert_eq!(nak.status, nak::Status::Nak);
     assert!(collected(|out| device.on_message(&inquiry(OTHER), now, out)).is_empty());
 }
@@ -190,7 +192,7 @@ fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
             management::ReplyToEndpointInformation {
                 header,
                 destination,
-                info,
+                information_data: info,
             },
         )),
     ] = sent(&actions)[..]

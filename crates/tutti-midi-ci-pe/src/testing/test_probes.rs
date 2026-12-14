@@ -131,7 +131,7 @@ pub(crate) fn chunks_of(actions: &[ResponderAction]) -> Vec<(MessageKind, Chunk)
 }
 
 pub(crate) fn header_of(chunk: &Chunk) -> header::Data {
-    header::Data::try_from(chunk.header()).unwrap()
+    header::Data::try_from(chunk.header_data()).unwrap()
 }
 
 pub(crate) fn channels(n: u16) -> data::Property {
@@ -319,7 +319,7 @@ pub(crate) fn updates_of(actions: &[ResponderAction]) -> Vec<(header::Subscripti
         .into_iter()
         .filter(|(kind, _)| *kind == MessageKind::SUBSCRIPTION_INQUIRY)
         .filter_map(|(_, chunk)| match header_of(&chunk) {
-            header::Data::Subscription(s) => Some((s, chunk.data().to_vec())),
+            header::Data::Subscription(s) => Some((s, chunk.property_data().to_vec())),
             _ => None,
         })
         .collect()

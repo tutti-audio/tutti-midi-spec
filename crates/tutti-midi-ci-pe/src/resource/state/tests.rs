@@ -353,9 +353,9 @@ fn the_reply_header_carries_the_media_type_state_rev_and_timestamp() {
             Some((kind, chunk))
                 if !*destination
                     && kind == MessageKind::GET_REPLY
-                    && !chunk.header().is_empty() =>
+                    && !chunk.header_data().is_empty() =>
             {
-                match header::Data::try_from(chunk.header()) {
+                match header::Data::try_from(chunk.header_data()) {
                     Ok(header::Data::Reply(reply)) if reply.media_type.is_some() => Some(reply),
                     _ => None,
                 }

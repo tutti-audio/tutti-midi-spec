@@ -184,7 +184,7 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
         let [ack] = acks(&actions)[..] else {
             panic!("chunk {}: one ACK, got {actions:?}", n + 1);
         };
-        assert_eq!(ack.original_sub_id2.get(), 0x34);
+        assert_eq!(ack.original_transaction_sub_id2.get(), 0x34);
         assert_eq!(ack.status.code().get(), 0x11);
         assert_eq!(raw(&ack.details), [request.get(), (n + 1) as u8, 0, 0, 0]);
         assert_eq!(finished(&actions).len(), usize::from(n + 1 == count));
@@ -207,7 +207,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK");
     };
-    assert_eq!(nak.original_sub_id2.get(), 0x34);
+    assert_eq!(nak.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(nak.status, nak::Status::Timeout);
     assert_eq!(raw(&nak.details)[0], request.get());
     assert_eq!(
@@ -249,7 +249,10 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let [nak] = naks(&ended)[..] else {
         panic!("one NAK, got {ended:?}");
     };
-    assert_eq!(nak.status, nak::Status::Terminate(Role::Initiator));
+    assert_eq!(
+        nak.status,
+        nak::Status::TerminatesTransaction(Role::Initiator)
+    );
     assert!(matches!(
         one_finished(&ended).1,
         Err(TransactionError::TooLarge(_))

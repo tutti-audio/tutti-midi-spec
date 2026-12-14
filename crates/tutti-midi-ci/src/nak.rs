@@ -27,15 +27,15 @@ pub enum Status {
     /// or Function Block.
     ProfileNotSupported,
     /// `0x12`: Flow Control, resend the most recent Chunk.
-    ResendLastChunk,
+    FlowControlResendMostRecentChunk,
     /// `0x20`: the responder (status data 0) or the initiator (status data 1)
     /// terminates the transaction.
-    Terminate(Role),
+    TerminatesTransaction(Role),
     /// `0x21`: Property Exchange Chunks are out of sequence and cannot be
     /// recovered.
     ChunksOutOfSequence,
     /// `0x40`: an error occurred and a retry is recommended.
-    Retry,
+    Error,
     /// `0x41`: the message was malformed.
     Malformed,
     /// `0x42`: a timeout has occurred.
@@ -64,11 +64,11 @@ impl StatusCode for Status {
             (0x02, 0x00) => Self::VersionNotSupported,
             (0x03, 0x00) => Self::NotInUse,
             (0x04, 0x00) => Self::ProfileNotSupported,
-            (0x12, 0x00) => Self::ResendLastChunk,
-            (0x20, 0x00) => Self::Terminate(Role::Responder),
-            (0x20, 0x01) => Self::Terminate(Role::Initiator),
+            (0x12, 0x00) => Self::FlowControlResendMostRecentChunk,
+            (0x20, 0x00) => Self::TerminatesTransaction(Role::Responder),
+            (0x20, 0x01) => Self::TerminatesTransaction(Role::Initiator),
             (0x21, 0x00) => Self::ChunksOutOfSequence,
-            (0x40, 0x00) => Self::Retry,
+            (0x40, 0x00) => Self::Error,
             (0x41, 0x00) => Self::Malformed,
             (0x42, 0x00) => Self::Timeout,
             (0x43, wait) => timeout::Wait::new(wait).map_or(other, Self::Busy),
@@ -83,10 +83,10 @@ impl StatusCode for Status {
             Self::VersionNotSupported => U7::masked(0x02),
             Self::NotInUse => U7::masked(0x03),
             Self::ProfileNotSupported => U7::masked(0x04),
-            Self::ResendLastChunk => U7::masked(0x12),
-            Self::Terminate(_) => U7::masked(0x20),
+            Self::FlowControlResendMostRecentChunk => U7::masked(0x12),
+            Self::TerminatesTransaction(_) => U7::masked(0x20),
             Self::ChunksOutOfSequence => U7::masked(0x21),
-            Self::Retry => U7::masked(0x40),
+            Self::Error => U7::masked(0x40),
             Self::Malformed => U7::masked(0x41),
             Self::Timeout => U7::masked(0x42),
             Self::Busy(_) => U7::masked(0x43),
@@ -96,7 +96,7 @@ impl StatusCode for Status {
 
     fn data(self) -> U7 {
         match self {
-            Self::Terminate(Role::Initiator) => U7::masked(0x01),
+            Self::TerminatesTransaction(Role::Initiator) => U7::masked(0x01),
             Self::Busy(wait) => U7::masked(wait.get()),
             Self::Other { data, .. } => data,
             _ => U7::masked(0x00),

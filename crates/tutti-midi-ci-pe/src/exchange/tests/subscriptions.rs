@@ -59,7 +59,7 @@ fn reply_status(actions: &[Action<Event>]) -> (RequestId, header::Reply) {
     let [(_, chunk)] = &chunks[..] else {
         panic!("one reply to the subscription message, got {actions:?}");
     };
-    match header::Data::try_from(chunk.header()).unwrap() {
+    match header::Data::try_from(chunk.header_data()).unwrap() {
         header::Data::Reply(reply) => (chunk.request_id(), reply),
         other => panic!("not a reply: {other:?}"),
     }
@@ -79,7 +79,7 @@ fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     };
     assert_eq!(*kind, MessageKind::SUBSCRIPTION_INQUIRY);
     assert_eq!(
-        chunk.header(),
+        chunk.header_data(),
         br#"{"command":"start","resource":"ChannelList"}"#
     );
     assert_eq!(i.subscriptions().count(), 0);
@@ -270,7 +270,7 @@ fn the_initiator_ends_a_subscription() {
     };
     assert_eq!(*kind, MessageKind::SUBSCRIPTION_INQUIRY);
     assert_eq!(
-        chunk.header(),
+        chunk.header_data(),
         br#"{"command":"end","subscribeId":"sub1","endedBy":"initiator"}"#
     );
     assert_eq!(i.subscriptions().count(), 0);

@@ -41,7 +41,7 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
     let replied_with = |script: &Script| {
         script.sent.iter().rev().find_map(|m| match chunk_of(m) {
             Some((kind, chunk)) if kind == MessageKind::SUBSCRIPTION_REPLY => {
-                match header::Data::try_from(chunk.header()) {
+                match header::Data::try_from(chunk.header_data()) {
                     Ok(header::Data::Reply(r)) => Some(r.status),
                     _ => None,
                 }

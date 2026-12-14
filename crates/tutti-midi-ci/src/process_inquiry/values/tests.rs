@@ -157,7 +157,7 @@ fn a_reply_scope_within_a_request_keeps_only_what_was_asked() {
         notes: NoteDataMessages::NOTES,
     };
     assert_eq!(
-        reply.within(&requested),
+        reply.intersection(&requested),
         ReportScope::FunctionBlock {
             system: SystemMessages::SONG_POSITION,
             controllers: ChannelControllerMessages::CONTROL_CHANGE,
@@ -193,7 +193,7 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
         process_inquiry::CapabilitiesReply {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
-            features: SupportedFeatures::MIDI_MESSAGE_REPORT,
+            supported_features: SupportedFeatures::MIDI_MESSAGE_REPORT,
         },
     ));
     let mut want = preamble(0x7F, 0x41, to_dst());
@@ -206,7 +206,10 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
     assert_eq!(decoded(payload(&want)), message);
     *want.last_mut().unwrap() = 0x00;
     let message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
-        process_inquiry::CapabilitiesReply { features, .. },
+        process_inquiry::CapabilitiesReply {
+            supported_features: features,
+            ..
+        },
     )) = decoded(payload(&want))
     else {
         panic!()
@@ -228,7 +231,7 @@ fn inquiry(control: MessageDataControl, scope: ReportScope) -> message::Message 
             message_format_version: MESSAGE_FORMAT_VERSION,
             source: Muid::new(SRC).unwrap(),
             destination: Muid::new(DST).unwrap(),
-            control,
+            message_data_control: control,
             scope,
         },
     ))
@@ -253,16 +256,19 @@ fn the_message_report_inquiry_is_table_43_byte_for_byte() {
 #[test]
 fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
     for (scope, id) in [
-        (ReportScope::none(channel(0)), 0x00),
-        (ReportScope::none(channel(15)), 0x0F),
-        (ReportScope::none(DeviceId::Group), 0x7E),
-        (ReportScope::none(DeviceId::FunctionBlock), 0x7F),
+        (ReportScope::empty(channel(0)), 0x00),
+        (ReportScope::empty(channel(15)), 0x0F),
+        (ReportScope::empty(DeviceId::Group), 0x7E),
+        (ReportScope::empty(DeviceId::FunctionBlock), 0x7F),
     ] {
         let message = inquiry(MessageDataControl::NoData, scope);
         let mut want = preamble(id, 0x42, to_dst());
         want.extend([0x00, 0, 0, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{id:#x}");
-        assert_eq!(decoded(payload(&want)).header().device_id, scope.address());
+        assert_eq!(
+            decoded(payload(&want)).header().device_id,
+            scope.device_id()
+        );
     }
 }
 
@@ -405,6 +411,6 @@ fn the_sub_id2s_are_those_of_appendix_d_category_4() {
     // Sub-ID#2 0x45 is reserved.
     assert_eq!(
         unread(payload(&preamble(0x7F, 0x45, to_dst()))).reason,
-        message::Reason::UnsupportedMessage
+        message::Reason::MessageNotSupported
     );
 }

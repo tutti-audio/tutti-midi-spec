@@ -642,7 +642,7 @@ impl ResourceResponder {
             ci_message::Message::PropertyExchange(message) => match message {
                 property_exchange::Message::CapabilitiesInquiry(inquiry) => {
                     if let Some(peer) = self.peers.iter_mut().find(|p| p.muid == source) {
-                        peer.takes = inquiry.capabilities.requests;
+                        peer.takes = inquiry.capabilities.simultaneous_requests;
                     }
                     out.extend([ResponderAction::Send(
                         ci_message::Message::PropertyExchange(

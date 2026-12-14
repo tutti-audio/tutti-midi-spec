@@ -202,9 +202,11 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
         .iter()
         .filter_map(|(to_resp, m)| match chunk_of(m) {
             Some((kind, chunk))
-                if *to_resp && kind == MessageKind::SET_INQUIRY && !chunk.header().is_empty() =>
+                if *to_resp
+                    && kind == MessageKind::SET_INQUIRY
+                    && !chunk.header_data().is_empty() =>
             {
-                match header::Data::try_from(chunk.header()) {
+                match header::Data::try_from(chunk.header_data()) {
                     Ok(header::Data::Request(request)) => Some(request),
                     _ => None,
                 }

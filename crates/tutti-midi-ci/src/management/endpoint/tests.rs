@@ -27,7 +27,7 @@ fn reply(text: &str) -> message::Message {
         management::ReplyToEndpointInformation {
             header: Header::new(Muid::new(0x0007_7777).unwrap()),
             destination: Muid::new(0x0123_4567).unwrap(),
-            info: endpoint::Information::ProductInstanceId(id(text)),
+            information_data: endpoint::Information::ProductInstanceId(id(text)),
         },
     ))
 }
@@ -131,7 +131,7 @@ fn a_reserved_status_is_unread_in_both_messages_and_nakked_generic() {
             panic!("a NAK");
         };
         assert_eq!(nak.status, nak::Status::Nak);
-        assert_eq!(nak.original_sub_id2, message.sub_id2());
+        assert_eq!(nak.original_transaction_sub_id2, message.sub_id2());
     }
 }
 

@@ -19,7 +19,7 @@ pub enum Status {
     /// `0x10`: Timeout Wait. The status data is the time to wait.
     TimeoutWait(timeout::Wait),
     /// `0x11`: Flow Control, send the next Chunks (Property Exchange).
-    FlowControlNextChunks,
+    FlowControlSendNextChunks,
     /// A status code and data the table does not name.
     Other {
         /// The status code.
@@ -40,7 +40,7 @@ impl StatusCode for Status {
             (0x10, wait) => {
                 timeout::Wait::new(wait).map_or(Self::Other { code, data }, Self::TimeoutWait)
             }
-            (0x11, 0x00) => Self::FlowControlNextChunks,
+            (0x11, 0x00) => Self::FlowControlSendNextChunks,
             _ => Self::Other { code, data },
         }
     }
@@ -49,7 +49,7 @@ impl StatusCode for Status {
         match self {
             Self::Ack => U7::masked(0x00),
             Self::TimeoutWait(_) => U7::masked(0x10),
-            Self::FlowControlNextChunks => U7::masked(0x11),
+            Self::FlowControlSendNextChunks => U7::masked(0x11),
             Self::Other { code, .. } => code,
         }
     }
@@ -57,7 +57,7 @@ impl StatusCode for Status {
     fn data(self) -> U7 {
         match self {
             Self::TimeoutWait(wait) => U7::masked(wait.get()),
-            Self::Ack | Self::FlowControlNextChunks => U7::masked(0x00),
+            Self::Ack | Self::FlowControlSendNextChunks => U7::masked(0x00),
             Self::Other { data, .. } => data,
         }
     }

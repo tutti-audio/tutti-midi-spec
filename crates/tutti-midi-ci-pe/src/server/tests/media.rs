@@ -84,10 +84,10 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
                 && !to_resp
                 && kind == MessageKind::GET_REPLY
             {
-                if !chunk.header().is_empty() {
-                    header = header::Data::try_from(chunk.header()).ok();
+                if !chunk.header_data().is_empty() {
+                    header = header::Data::try_from(chunk.header_data()).ok();
                 }
-                wire.extend_from_slice(chunk.data());
+                wire.extend_from_slice(chunk.property_data());
             }
         }
         let Some(header::Data::Reply(reply)) = header else {
@@ -117,7 +117,7 @@ fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::Reply> {
         .iter()
         .filter(|(destination, _)| *destination != to_initiator)
         .filter_map(|(_, m)| match chunk_of(m) {
-            Some((_, chunk)) => match header::Data::try_from(chunk.header()) {
+            Some((_, chunk)) => match header::Data::try_from(chunk.header_data()) {
                 Ok(header::Data::Reply(r)) => Some(r),
                 _ => None,
             },
@@ -172,7 +172,7 @@ fn a_set_of_binary_data_carries_its_media_type() {
         .filter(|(destination, _)| *destination)
         .filter_map(|(_, m)| match chunk_of(m) {
             Some((kind, chunk))
-                if kind == MessageKind::SET_INQUIRY && !chunk.header().is_empty() =>
+                if kind == MessageKind::SET_INQUIRY && !chunk.header_data().is_empty() =>
             {
                 Some(header_of(chunk))
             }

@@ -22,7 +22,7 @@ fn asked_for_the_maximum() -> (Initiator, Instant) {
     collected(|out| i.on_message(&reply(channel(2), &[], &[profile(1)]), now, out));
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     collected(|out| {
-        i.details(
+        i.profile_details_inquiry(
             channel(2),
             profile(1),
             InquiryTarget::NUMBER_OF_CHANNELS,
@@ -57,7 +57,7 @@ fn set_on_asks_for_no_more_channels_than_the_declared_maximum() {
     let (mut i, now) = asked_for_the_maximum();
     // The maximum is not known yet: nothing refuses a count.
     assert!(
-        collected(|out| i.set_on(target_at(channel(2), 99), profile(1), now, out))
+        collected(|out| i.set_profile_on(target_at(channel(2), 99), profile(1), now, out))
             .map(|((), v)| v)
             .is_ok(),
         "no declared maximum yet"
@@ -68,21 +68,22 @@ fn set_on_asks_for_no_more_channels_than_the_declared_maximum() {
     assert!(actions.contains(&Action::Event(Event::Changed {
         address: channel(2),
         profile: profile(1),
-        change: Change::MaxDeclared,
+        change: Change::MaximumNumberOfChannels,
     })));
     assert_eq!(
         i.table().get(channel(2), profile(1)).and_then(Entry::max),
         Some(profile_configuration::NumberOfChannels::new(6).unwrap())
     );
     assert_eq!(
-        collected(|out| i.set_on(target_at(channel(2), 7), profile(1), now, out)).map(|((), v)| v),
+        collected(|out| i.set_profile_on(target_at(channel(2), 7), profile(1), now, out))
+            .map(|((), v)| v),
         Err(RequestError::OverMaximum {
             requested: profile_configuration::NumberOfChannels::new(7).unwrap(),
             max: profile_configuration::NumberOfChannels::new(6).unwrap(),
         })
     );
     assert!(
-        collected(|out| i.set_on(target_at(channel(2), 6), profile(1), now, out))
+        collected(|out| i.set_profile_on(target_at(channel(2), 6), profile(1), now, out))
             .map(|((), v)| v)
             .is_ok()
     );

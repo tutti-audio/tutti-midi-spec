@@ -23,7 +23,7 @@ pub(crate) use preamble::{class_of, encode_preamble, is_universal_non_real_time}
 /// A decoded MIDI-CI message: one of the four categories of M2-101 Table 4, each
 /// holding a struct for every row of its table. Non-exhaustive: a message kind this
 /// codec does not model decodes to an [`NotUnderstood`] with
-/// [`Reason::UnsupportedMessage`], and one may be added.
+/// [`Reason::MessageNotSupported`], and one may be added.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Message {
@@ -330,7 +330,10 @@ impl Message {
                 management::EndpointInquiry { status, .. },
             )) => out.extend([status.get()]),
             Message::Management(management::Message::ReplyToEndpointInformation(
-                management::ReplyToEndpointInformation { info, .. },
+                management::ReplyToEndpointInformation {
+                    information_data: info,
+                    ..
+                },
             )) => info.encode_body(out),
             Message::Management(management::Message::Ack(management::Ack { ack, .. })) => {
                 ack.encode_body(out)
@@ -348,10 +351,17 @@ impl Message {
                 profile_configuration::Inquiry { .. },
             )) => {}
             Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
-                process_inquiry::CapabilitiesReply { features, .. },
+                process_inquiry::CapabilitiesReply {
+                    supported_features: features,
+                    ..
+                },
             )) => out.extend([features.bits()]),
             Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
-                process_inquiry::MidiMessageReportInquiry { control, scope, .. },
+                process_inquiry::MidiMessageReportInquiry {
+                    message_data_control: control,
+                    scope,
+                    ..
+                },
             )) => {
                 out.extend([control.get()]);
                 out.extend(scope.bitmap_bytes());
@@ -493,7 +503,7 @@ impl Message {
         // reserved version bits, §5.4's version 0, Table 5's reserved Device IDs.
         let Some(message_format_version) = MidiCiVersion::new(version) else {
             return unread(if version == 0 {
-                Reason::VersionZero
+                Reason::DeprecatedVersion
             } else {
                 Reason::ReservedVersionBits
             });
@@ -502,10 +512,10 @@ impl Message {
             return unread(Reason::ReservedDeviceId);
         };
         let Some(source) = source else {
-            return unread(Reason::BadSource);
+            return unread(Reason::InvalidSourceMuid);
         };
         let Some(destination) = destination else {
-            return unread(Reason::BadDestination);
+            return unread(Reason::InvalidDestinationMuid);
         };
         let header = Header {
             device_id,
@@ -590,7 +600,8 @@ impl Message {
                                         management::ReplyToEndpointInformation {
                                             header,
                                             destination,
-                                            info: endpoint::Information::ProductInstanceId(id),
+                                            information_data:
+                                                endpoint::Information::ProductInstanceId(id),
                                         },
                                     ),
                                 )
@@ -614,7 +625,7 @@ impl Message {
                         process_inquiry::CapabilitiesReply {
                             header,
                             destination,
-                            features,
+                            supported_features: features,
                         },
                     ))
                 })
@@ -626,7 +637,7 @@ impl Message {
                             message_format_version: header.message_format_version,
                             source: header.source,
                             destination,
-                            control,
+                            message_data_control: control,
                             scope,
                         },
                     ))
@@ -814,7 +825,7 @@ impl Message {
             (id, _) if property_exchange::Message::is_sub_id2(id) => {
                 return unread(Reason::WrongDestination);
             }
-            _ => return unread(Reason::UnsupportedMessage),
+            _ => return unread(Reason::MessageNotSupported),
         };
         match message {
             Some(message) => Decoded::Message(message),

@@ -382,7 +382,7 @@ fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
         };
         assert_eq!(*destination, Muid::new(PEER).unwrap());
         assert_eq!(header.device_id, message.header().device_id);
-        assert_eq!(nak.original_sub_id2.get(), sub);
+        assert_eq!(nak.original_transaction_sub_id2.get(), sub);
         assert_eq!(nak.status, nak::Status::ProfileNotSupported);
         let wanted = match &message {
             message::Message::ProfileConfiguration(

@@ -653,7 +653,7 @@ fn a_malformed_profile_message_is_unread_and_nakked_0x41_on_its_address() {
         panic!("a NAK")
     };
     assert_eq!(header.device_id, channel(5));
-    assert_eq!(nak.original_sub_id2, U7::new(0x22).unwrap());
+    assert_eq!(nak.original_transaction_sub_id2, U7::new(0x22).unwrap());
     assert_eq!(nak.status, nak::Status::Malformed);
 }
 
@@ -700,7 +700,7 @@ fn the_reserved_profile_sub_ids_are_not_read() {
         let bytes = preamble(0x7F, sub, to_dst());
         assert_eq!(
             unread(payload(&bytes)).reason,
-            message::Reason::UnsupportedMessage
+            message::Reason::MessageNotSupported
         );
     }
 }
@@ -1103,7 +1103,7 @@ fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
     let Decoded::NotUnderstood(unread) = message::Message::decode(payload(&bytes)) else {
         panic!("a Source of Broadcast is not a message on a link");
     };
-    assert_eq!(unread.reason, message::Reason::BadSource);
+    assert_eq!(unread.reason, message::Reason::InvalidSourceMuid);
 }
 
 /// Spec: m2-101/5.4#11

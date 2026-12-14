@@ -81,7 +81,7 @@ fn reply_status(actions: &[ResponderAction]) -> status::Code {
     let [(_, chunk)] = chunks.as_slice() else {
         panic!("not one reply: {actions:?}");
     };
-    let Ok(header::Data::Reply(reply)) = header::Data::try_from(chunk.header()) else {
+    let Ok(header::Data::Reply(reply)) = header::Data::try_from(chunk.header_data()) else {
         panic!("not a reply header");
     };
     reply.status

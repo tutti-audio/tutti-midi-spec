@@ -148,7 +148,7 @@ impl ReportScope {
     /// Creates a scope at `address` that covers no kind of message. A Responder with nothing
     /// to report declares it.
     #[must_use]
-    pub const fn none(address: DeviceId) -> Self {
+    pub const fn empty(address: DeviceId) -> Self {
         let (controllers, notes) = (
             ChannelControllerMessages::empty(),
             NoteDataMessages::empty(),
@@ -200,7 +200,7 @@ impl ReportScope {
 
     /// The Device ID of the scope: the Function Block, the Group or one Channel.
     #[must_use]
-    pub const fn address(&self) -> DeviceId {
+    pub const fn device_id(&self) -> DeviceId {
         match self {
             Self::FunctionBlock { .. } => DeviceId::FunctionBlock,
             Self::Group { .. } => DeviceId::Group,
@@ -247,7 +247,7 @@ impl ReportScope {
     /// A Reply to a MIDI Message Report may not report kinds the Inquiry did not ask for
     /// (M2-101 §9.6).
     #[must_use]
-    pub fn within(&self, requested: &Self) -> Self {
+    pub fn intersection(&self, requested: &Self) -> Self {
         let (system, controllers, notes) = (
             self.system() & requested.system(),
             self.controllers() & requested.controllers(),

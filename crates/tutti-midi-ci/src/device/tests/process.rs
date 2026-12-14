@@ -29,17 +29,22 @@ fn process_device() -> (Device<impl FnMut() -> u32>, Instant) {
 }
 
 fn report_inquiry(scope: ReportScope, control: MessageDataControl, destination: u32) -> Decoded {
-    on(scope.address(), PEER, destination, |header, destination| {
-        message::Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
-            process_inquiry::MidiMessageReportInquiry {
-                message_format_version: header.message_format_version,
-                source: header.source,
-                destination,
-                control,
-                scope,
-            },
-        ))
-    })
+    on(
+        scope.device_id(),
+        PEER,
+        destination,
+        |header, destination| {
+            message::Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
+                process_inquiry::MidiMessageReportInquiry {
+                    message_format_version: header.message_format_version,
+                    source: header.source,
+                    destination,
+                    message_data_control: control,
+                    scope,
+                },
+            ))
+        },
+    )
 }
 
 /// Spec: m2-101/9.3#1
@@ -65,7 +70,7 @@ fn a_device_declaring_process_inquiry_reports_midi_message_report_supported() {
         reply @ message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
             process_inquiry::CapabilitiesReply {
                 destination,
-                features,
+                supported_features: features,
                 ..
             },
         )),
@@ -114,7 +119,7 @@ fn a_report_inquiry_to_us_is_handed_to_the_caller_unanswered_whatever_its_addres
 #[test]
 fn a_process_inquiry_for_another_muid_is_not_answered() {
     let (mut device, now) = process_device();
-    let scope = ReportScope::none(DeviceId::FunctionBlock);
+    let scope = ReportScope::empty(DeviceId::FunctionBlock);
     assert!(
         collected(|out| device.on_message(
             &report_inquiry(scope, MessageDataControl::Full, OTHER),
@@ -142,7 +147,7 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
         },
     );
     let report = report_inquiry(
-        ReportScope::none(DeviceId::Group),
+        ReportScope::empty(DeviceId::Group),
         MessageDataControl::Full,
         OURS,
     );
@@ -162,7 +167,7 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
             panic!("one NAK, got {actions:?}");
         };
         assert_eq!(*destination, Muid::new(PEER).unwrap());
-        assert_eq!(nak.original_sub_id2, original);
+        assert_eq!(nak.original_transaction_sub_id2, original);
         assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
 }
@@ -179,7 +184,7 @@ fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
                 process_inquiry::CapabilitiesReply {
                     header,
                     destination,
-                    features: SupportedFeatures::MIDI_MESSAGE_REPORT,
+                    supported_features: SupportedFeatures::MIDI_MESSAGE_REPORT,
                 },
             ))
         },

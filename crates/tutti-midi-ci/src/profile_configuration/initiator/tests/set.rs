@@ -25,7 +25,7 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
         channel: MidiChannel::new(6).unwrap(),
         channels: profile_configuration::NumberOfChannels::new(7).unwrap(),
     };
-    let actions = collected(|out| i.set_on(target, profile(1), now, out))
+    let actions = collected(|out| i.set_profile_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let [
@@ -67,7 +67,7 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
         ),
     ] {
         let (mut i, _, now) = start();
-        let actions = collected(|out| i.set_on(target, profile(1), now, out))
+        let actions = collected(|out| i.set_profile_on(target, profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
         let [
@@ -94,11 +94,11 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
         channel: MidiChannel::new(0).unwrap(),
         channels: profile_configuration::NumberOfChannels::new(2).unwrap(),
     };
-    collected(|out| i.set_on(target, profile(1), now, out))
+    collected(|out| i.set_profile_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
-    let request = Request::SetOn {
-        target,
+    let request = Request::SetProfileOn {
+        destination: target,
         profile: profile(1),
     };
     // Another Profile, and the same Profile at another address, are not the answer.
@@ -138,7 +138,7 @@ fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_pro
         panic!("a Standard Defined Profile");
     };
     let requested = id::Id::Standard(base.with_highest_possible_level());
-    let actions = collected(|out| i.set_on(target, requested, now, out))
+    let actions = collected(|out| i.set_profile_on(target, requested, now, out))
         .map(|((), v)| v)
         .unwrap();
     let [
@@ -181,7 +181,7 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
     // M2-102 §2.6: the device replies with a Profile Disabled Report.
     let (mut i, _, now) = start();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -193,8 +193,8 @@ fn set_on_answered_by_a_disabled_report_is_the_peer_unable_to_comply() {
     let actions =
         collected(|out| i.on_message(&disabled(DeviceId::Group, profile(1), 0), now, out));
     assert!(actions.contains(&Action::Event(Event::Resolved {
-        request: Request::SetOn {
-            target: profile_configuration::Destination::Group,
+        request: Request::SetProfileOn {
+            destination: profile_configuration::Destination::Group,
             profile: profile(1)
         },
         result: Ok(Reply::Report {
@@ -217,7 +217,7 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
         ),
     ] {
         let (mut i, _, now) = start();
-        let actions = collected(|out| i.set_off(channel(3), profile(1), now, out))
+        let actions = collected(|out| i.set_profile_off(channel(3), profile(1), now, out))
             .map(|((), v)| v)
             .unwrap();
         let [
@@ -235,8 +235,8 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
         assert_eq!((header.device_id, *p), (channel(3), profile(1)));
         let actions = collected(|out| i.on_message(&report, now, out));
         assert!(actions.contains(&Action::Event(Event::Resolved {
-            request: Request::SetOff {
-                address: channel(3),
+            request: Request::SetProfileOff {
+                device_id: channel(3),
                 profile: profile(1)
             },
             result: Ok(Reply::Report {
@@ -250,7 +250,7 @@ fn set_off_resolves_on_the_disabled_report_or_the_enabled_one_if_the_peer_could_
 #[test]
 fn a_report_from_another_muid_does_not_resolve_a_request() {
     let (mut i, _, now) = start();
-    collected(|out| i.set_off(channel(0), profile(1), now, out))
+    collected(|out| i.set_profile_off(channel(0), profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let other = Decoded::Message(message::Message::ProfileConfiguration(
@@ -272,7 +272,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
     ] {
         let (mut i, now) = known();
         collected(|out| {
-            i.set_on(
+            i.set_profile_on(
                 profile_configuration::Destination::FunctionBlock,
                 profile(1),
                 now,
@@ -296,7 +296,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         let [
             Action::Event(Event::Resolved {
                 request,
-                result: Err(InquiryError::Refused(n)),
+                result: Err(InquiryError::Nak(n)),
             }),
         ] = &actions[..]
         else {
@@ -304,8 +304,8 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         };
         assert_eq!(
             *request,
-            Request::SetOn {
-                target: profile_configuration::Destination::FunctionBlock,
+            Request::SetProfileOn {
+                destination: profile_configuration::Destination::FunctionBlock,
                 profile: profile(1)
             }
         );
@@ -318,7 +318,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
 fn a_nak_for_another_profile_or_another_message_resolves_nothing() {
     let (mut i, _, now) = start();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -357,7 +357,7 @@ fn a_nak_for_another_profile_or_another_message_resolves_nothing() {
 fn a_nak_from_another_muid_resolves_nothing() {
     let (mut i, _, now) = start();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -383,7 +383,7 @@ fn a_request_with_no_answer_times_out() {
     let later = now + Duration::from_secs(10);
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             later,
@@ -397,11 +397,11 @@ fn a_request_with_no_answer_times_out() {
     assert_eq!(
         collected(|out| i.on_timeout(later + REPLY_TIMEOUT, out)),
         [Action::Event(Event::Resolved {
-            request: Request::SetOn {
-                target: profile_configuration::Destination::Group,
+            request: Request::SetProfileOn {
+                destination: profile_configuration::Destination::Group,
                 profile: profile(1)
             },
-            result: Err(InquiryError::TimedOut),
+            result: Err(InquiryError::Timeout),
         })]
     );
 }
@@ -410,7 +410,7 @@ fn a_request_with_no_answer_times_out() {
 fn the_same_set_cannot_be_asked_twice_at_once() {
     let (mut i, _, now) = start();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -420,7 +420,7 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
     .map(|((), v)| v)
     .unwrap();
     assert_eq!(
-        collected(|out| i.set_on(
+        collected(|out| i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -430,12 +430,12 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
         Err(RequestError::AlreadyPending)
     );
     assert_eq!(
-        collected(|out| i.set_off(DeviceId::Group, profile(1), now, out)).map(|((), v)| v),
+        collected(|out| i.set_profile_off(DeviceId::Group, profile(1), now, out)).map(|((), v)| v),
         Err(RequestError::AlreadyPending)
     );
     // Another Profile or address is a request of its own.
     assert!(
-        collected(|out| i.set_on(
+        collected(|out| i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(2),
             now,
@@ -445,14 +445,14 @@ fn the_same_set_cannot_be_asked_twice_at_once() {
         .is_ok()
     );
     assert!(
-        collected(|out| i.set_off(channel(0), profile(1), now, out))
+        collected(|out| i.set_profile_off(channel(0), profile(1), now, out))
             .map(|((), v)| v)
             .is_ok()
     );
     // And once it ends the same one can be requested again.
     collected(|out| i.on_message(&enabled(DeviceId::Group, profile(1), 0), now, out));
     assert!(
-        collected(|out| i.set_on(
+        collected(|out| i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,

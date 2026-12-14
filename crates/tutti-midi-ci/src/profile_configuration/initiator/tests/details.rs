@@ -22,9 +22,10 @@ use tutti_ump::Instant;
 fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
-    let actions = collected(|out| i.details(channel(2), profile(1), target, now, out))
-        .map(|((), v)| v)
-        .unwrap();
+    let actions =
+        collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
+            .map(|((), v)| v)
+            .unwrap();
     let [
         Action::Send(message::Message::ProfileConfiguration(
             profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
@@ -78,12 +79,12 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     assert_eq!(
         actions,
         [Action::Event(Event::Resolved {
-            request: Request::Details {
-                address: channel(2),
+            request: Request::ProfileDetailsInquiry {
+                device_id: channel(2),
                 profile: profile(1),
                 target
             },
-            result: Ok(Reply::Details(data)),
+            result: Ok(Reply::DetailsReply(data)),
         })]
     );
     assert_eq!(i.deadline(), None);
@@ -93,7 +94,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
 fn details_is_refused_by_a_nak_0x04_and_times_out() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
-    collected(|out| i.details(channel(2), profile(1), target, now, out))
+    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     let actions = collected(|out| {
@@ -110,16 +111,16 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
     });
     assert!(matches!(
         &actions[..],
-        [Action::Event(Event::Resolved { result: Err(InquiryError::Refused(n)), .. })] if n.status == nak::Status::ProfileNotSupported
+        [Action::Event(Event::Resolved { result: Err(InquiryError::Nak(n)), .. })] if n.status == nak::Status::ProfileNotSupported
     ));
-    collected(|out| i.details(channel(2), profile(1), target, now, out))
+    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     assert!(matches!(
         &collected(|out| i.on_timeout(now + REPLY_TIMEOUT, out))[..],
         [Action::Event(Event::Resolved {
-            result: Err(InquiryError::TimedOut),
-            request: Request::Details { .. }
+            result: Err(InquiryError::Timeout),
+            request: Request::ProfileDetailsInquiry { .. }
         })]
     ));
 }
@@ -186,7 +187,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
         .collect();
     for actions in [
         collected(|out| {
-            i.set_on(
+            i.set_profile_on(
                 profile_configuration::Destination::Channel {
                     channel: MidiChannel::new(1).unwrap(),
                     channels: profile_configuration::NumberOfChannels::new(2).unwrap(),
@@ -198,11 +199,11 @@ fn the_wire_of_what_it_sends_decodes_back() {
         })
         .map(|((), v)| v)
         .unwrap(),
-        collected(|out| i.set_off(DeviceId::Group, profile(2), now, out))
+        collected(|out| i.set_profile_off(DeviceId::Group, profile(2), now, out))
             .map(|((), v)| v)
             .unwrap(),
         collected(|out| {
-            i.details(
+            i.profile_details_inquiry(
                 channel(0),
                 profile(3),
                 InquiryTarget::NUMBER_OF_CHANNELS,

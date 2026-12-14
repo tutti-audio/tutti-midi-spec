@@ -9,8 +9,8 @@ use crate::nak;
 pub enum InquiryError {
     /// The Responder sent a NAK: [`StatusMessage::status`] says why.
     #[error("the Responder refused the inquiry: {0:?}")]
-    Refused(StatusMessage<nak::Status>),
+    Nak(StatusMessage<nak::Status>),
     /// No reply came within the timeout.
     #[error("no reply within the timeout")]
-    TimedOut,
+    Timeout,
 }

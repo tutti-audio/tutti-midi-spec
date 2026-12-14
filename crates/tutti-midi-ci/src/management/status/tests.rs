@@ -68,7 +68,7 @@ fn nak_carries_its_version_2_details_and_text() {
     .details(StatusDetails::from(
         [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
     ))
-    .message(text("body one byte short"));
+    .message_text(text("body one byte short"));
     let msg = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(DST).unwrap(),
@@ -80,11 +80,11 @@ fn nak_carries_its_version_2_details_and_text() {
     // 127 bytes survives (a peer that declared a larger receive size may send
     // it): read from the wire, whole, and written back as it was.
     let long = "e".repeat(300);
-    let mut body = vec![0x34, nak::Status::Retry.code().get(), 0, 0, 0, 0, 0, 0];
+    let mut body = vec![0x34, nak::Status::Error.code().get(), 0, 0, 0, 0, 0, 0];
     body.extend_from_slice(&[(300 & 0x7F) as u8, (300 >> 7) as u8]);
     body.extend_from_slice(long.as_bytes());
     let nak = StatusMessage::<nak::Status>::decode_body(&body).expect("decodes");
-    assert_eq!(nak.message.as_str(), long);
+    assert_eq!(nak.message_text.as_str(), long);
     let mut again = Vec::new();
     nak.encode_body(&mut again);
     assert_eq!(again, body);
@@ -95,10 +95,10 @@ fn an_empty_pre_1_2_nak_still_decodes() {
     // Older devices sent a NAK with no body at all; every Version-2 field
     // defaults rather than the message being rejected.
     let nak = StatusMessage::<nak::Status>::decode_body(&[]).expect("empty NAK decodes");
-    assert_eq!(nak.original_sub_id2, U7::new(0).unwrap());
+    assert_eq!(nak.original_transaction_sub_id2, U7::new(0).unwrap());
     assert_eq!(nak.status, nak::Status::Nak);
     assert_eq!(nak.details, StatusDetails::default());
-    assert!(nak.message.is_empty());
+    assert!(nak.message_text.is_empty());
 
     // ...and a v1-length NAK (the three original bytes) too.
     let nak = StatusMessage::<nak::Status>::decode_body(&[
@@ -108,7 +108,7 @@ fn an_empty_pre_1_2_nak_still_decodes() {
     ])
     .expect("v1 NAK decodes");
     assert_eq!(nak.status, nak::Status::ProfileNotSupported);
-    assert!(nak.message.is_empty());
+    assert!(nak.message_text.is_empty());
 }
 
 // §5.11.2 Table 16 and §5.10.2 Table 14, every status with its code and data.
@@ -120,11 +120,19 @@ fn the_statuses_are_the_tables_codes_and_data() {
         (nak::Status::VersionNotSupported, 0x02, 0x00),
         (nak::Status::NotInUse, 0x03, 0x00),
         (nak::Status::ProfileNotSupported, 0x04, 0x00),
-        (nak::Status::ResendLastChunk, 0x12, 0x00),
-        (nak::Status::Terminate(Role::Responder), 0x20, 0x00),
-        (nak::Status::Terminate(Role::Initiator), 0x20, 0x01),
+        (nak::Status::FlowControlResendMostRecentChunk, 0x12, 0x00),
+        (
+            nak::Status::TerminatesTransaction(Role::Responder),
+            0x20,
+            0x00,
+        ),
+        (
+            nak::Status::TerminatesTransaction(Role::Initiator),
+            0x20,
+            0x01,
+        ),
         (nak::Status::ChunksOutOfSequence, 0x21, 0x00),
-        (nak::Status::Retry, 0x40, 0x00),
+        (nak::Status::Error, 0x40, 0x00),
         (nak::Status::Malformed, 0x41, 0x00),
         (nak::Status::Timeout, 0x42, 0x00),
         (
@@ -147,7 +155,7 @@ fn the_statuses_are_the_tables_codes_and_data() {
             0x10,
             25,
         ),
-        (ack::Status::FlowControlNextChunks, 0x11, 0x00),
+        (ack::Status::FlowControlSendNextChunks, 0x11, 0x00),
     ];
     for (status, code, data) in ack {
         assert_eq!((status.code().get(), status.data().get()), (code, data));
@@ -196,7 +204,7 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
     .details(StatusDetails::from(
         [7, 0, 3, 0, 0].map(|raw| U7::new(raw).unwrap()),
     ))
-    .message(text("Accepted Beat"));
+    .message_text(text("Accepted Beat"));
     let msg = message::Message::Management(management::Message::Ack(management::Ack {
         header: header(),
         destination: Muid::new(DST).unwrap(),
@@ -217,7 +225,7 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
 fn a_text_that_runs_past_the_message_is_malformed() {
     let mut body = Vec::new();
     StatusMessage::new(U7::new(1).unwrap(), nak::Status::Nak)
-        .message(text("abc"))
+        .message_text(text("abc"))
         .encode_body(&mut body);
     assert!(StatusMessage::<nak::Status>::decode_body(&body).is_some());
     body.pop();
@@ -309,13 +317,13 @@ fn a_text_is_held_to_103_escaped_bytes() {
 #[test]
 fn a_text_round_trips_through_a_nak() {
     for s in ["", "plain", "Pièce ♪ 5\n\\ \u{1F600} \t", "/\\u0041"] {
-        let nak = StatusMessage::new(U7::new(1).unwrap(), nak::Status::Nak).message(text(s));
+        let nak = StatusMessage::new(U7::new(1).unwrap(), nak::Status::Nak).message_text(text(s));
         let msg = message::Message::Management(management::Message::Nak(management::Nak {
             header: header(),
             destination: Muid::new(DST).unwrap(),
             nak,
         }));
-        assert_eq!(nak_of(&msg.encode()).message.as_str(), s);
+        assert_eq!(nak_of(&msg.encode()).message_text.as_str(), s);
     }
 }
 
@@ -329,7 +337,7 @@ fn an_ack_body_is_table_13_and_both_kinds_display_their_status() {
     .details(StatusDetails::from(
         [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
     ))
-    .message(text("hi"));
+    .message_text(text("hi"));
     let mut body = Vec::new();
     ack.encode_body(&mut body);
     assert_eq!(body, [0x34, 0x10, 25, 1, 2, 3, 4, 5, 2, 0, b'h', b'i']);

@@ -45,7 +45,7 @@ pub fn simple_escape(letter: u8) -> Option<char> {
 
 /// Returns the UTF-16 unit spelled by four ASCII hex digits of either case, or `None`
 /// if `digits` is not exactly four hex digits.
-pub fn hex4(digits: &[u8]) -> Option<u16> {
+pub fn hex_digits(digits: &[u8]) -> Option<u16> {
     if digits.len() != 4 || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;
     }
@@ -101,10 +101,10 @@ mod tests {
     // The specs write the escapes in both cases (`残`, `ノ`).
     #[test]
     fn four_hex_digits_of_either_case_are_a_unit_and_anything_else_is_not() {
-        assert_eq!(hex4(b"6B8b"), Some(0x6b8b));
-        assert_eq!(hex4(b"266a"), Some(0x266a));
-        assert_eq!(hex4(b"26g6"), None);
-        assert_eq!(hex4(b"266"), None);
+        assert_eq!(hex_digits(b"6B8b"), Some(0x6b8b));
+        assert_eq!(hex_digits(b"266a"), Some(0x266a));
+        assert_eq!(hex_digits(b"26g6"), None);
+        assert_eq!(hex_digits(b"266"), None);
     }
 
     #[test]

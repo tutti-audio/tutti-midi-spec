@@ -68,12 +68,12 @@ fn a_later_chunk_with_a_header_cannot_be_made_or_read() {
         b"{}".to_vec(),
         vec![],
     );
-    assert_eq!(made, Err(ChunkError::HeaderNotInFirst));
+    assert_eq!(made, Err(ChunkError::HeaderDataNotInFirstChunk));
     // Request ID 5, header length 2 then `{}`, counts 0 and 2, data length 0.
     let wire = [5, 2, 0, b'{', b'}', 0, 0, 2, 0, 0, 0];
     assert_eq!(
         Chunk::try_from(wire.as_slice()),
-        Err(ChunkError::HeaderNotInFirst)
+        Err(ChunkError::HeaderDataNotInFirstChunk)
     );
 }
 

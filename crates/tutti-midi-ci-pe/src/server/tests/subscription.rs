@@ -184,7 +184,7 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     .unwrap();
     // The Subscription message the Responder sent is a `notify`, with no data.
     let notify = actions.iter().find_map(|a| match sent_chunk(a) {
-        Some((_, chunk)) => header::Data::try_from(chunk.header()).ok(),
+        Some((_, chunk)) => header::Data::try_from(chunk.header_data()).ok(),
         _ => None,
     });
     assert!(matches!(
@@ -223,7 +223,7 @@ fn the_responder_ends_a_subscription() {
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_eq!(link.resp.subscriptions().count(), 0);
     let end = link.wire.iter().find_map(|(to_resp, m)| match chunk_of(m) {
-        Some((_, chunk)) if !to_resp => match header::Data::try_from(chunk.header()) {
+        Some((_, chunk)) if !to_resp => match header::Data::try_from(chunk.header_data()) {
             Ok(header::Data::Subscription(header::Subscription::End { ended_by, .. })) => {
                 Some(ended_by)
             }
@@ -258,7 +258,7 @@ fn an_update_for_an_unknown_subscription_is_answered_with_400() {
     );
     let reply = script.sent.iter().rev().find_map(|m| match chunk_of(m) {
         Some((kind, chunk)) if kind == MessageKind::SUBSCRIPTION_REPLY => {
-            match header::Data::try_from(chunk.header()) {
+            match header::Data::try_from(chunk.header_data()) {
                 Ok(header::Data::Reply(r)) => Some(r.status),
                 _ => None,
             }

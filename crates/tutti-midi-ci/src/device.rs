@@ -29,7 +29,7 @@
 //! - **A Reply to its Discovery arrives.** A Reply addressed to the device records the
 //!   peer and reports [`Event::Discovered`] (§5.6). Replies for another MUID are
 //!   ignored. The device holds at most the `max_peers` of [`Device::builder`]: a Reply past
-//!   that is refused and counted in [`Device::dropped`].
+//!   that is refused and counted in [`Device::losses`].
 //! - **Two Replies share a source MUID.** Two responders in one round have the same MUID
 //!   (§5.9.2). The device sends an Invalidate MUID for it and forgets it, reporting
 //!   [`Event::Invalidated`] if it had been found. Replies are counted for the whole
@@ -59,12 +59,12 @@
 //!   device does not declare [`Categories::PROPERTY_EXCHANGE`]. The device answers with a
 //!   NAK carrying the status of Table 16. A device that declares Property Exchange leaves
 //!   those inquiries to its Property Exchange Responder, and
-//!   [`Device::refuse_property_exchange`] is the NAK for the ones the Responder did not
+//!   [`Device::nak_property_exchange_inquiry`] is the NAK for the ones the Responder did not
 //!   accept. A message for another MUID, one to the Broadcast MUID, an ACK and a NAK are
 //!   never NAK'd.
 //! - **A peer asks about Profiles** (§7, M2-102 §2.4 to §2.7). The device answers a Profile
 //!   Inquiry, Set Profile On, Set Profile Off and Profile Details Inquiry from the Profiles
-//!   you offered with [`Device::offer_profiles`]. With none offered it answers an Inquiry on
+//!   you offered with [`Device::supported_profiles`]. With none offered it answers an Inquiry on
 //!   the address it used with both lists empty (§7.13), and NAKs the rest with Status
 //!   `0x04`, whose details are the Profile Id (M2-101 §5.11.3). Declaring the category is up
 //!   to you. A Reply, Report, Details Reply or Profile Specific Data is for the initiator to
@@ -78,7 +78,7 @@
 //!   the asker, the Message Data Control and the scope, and you send the report. The device
 //!   also does not know which Channels are in use on its Function Block, so whether a
 //!   Channel Device ID names one in use (§9.5: otherwise the Responder shall NAK it) is for
-//!   you to say, and [`Device::refuse_report`] is that NAK, with Status `0x03`. A device that
+//!   you to say, and [`Device::nak_message_report_inquiry`] is that NAK, with Status `0x03`. A device that
 //!   does not declare the category NAKs both inquiries with Status `0x01`, message not
 //!   supported. A Reply or an End is for the initiator to read
 //!   ([`process_inquiry::Initiator`]) and is ignored here.
@@ -132,7 +132,7 @@ pub enum Event {
     /// The Discovery round's window ([`discovery::TIMEOUT`]) has ended.
     DiscoveryTimeout,
     /// A peer's Set Profile On or Off changed a Profile the device offers
-    /// ([`Device::offer_profiles`]); the Report was sent with it.
+    /// ([`Device::supported_profiles`]); the Report was sent with it.
     SetProfile {
         /// The peer that asked.
         peer: Muid,
@@ -296,7 +296,7 @@ impl Device<()> {
     /// The builder of a device that answers as `identity`, receives SysEx messages of up
     /// to `receivable_maximum_sysex_message_size` bytes (§5.5.3: 128 or more, which the type holds; the spec gives
     /// no default) and holds at most `max_peers` peers, taking at most that many Replies a
-    /// round: a Reply past it is refused and counted ([`dropped`](Device::dropped)). The spec
+    /// round: a Reply past it is refused and counted ([`losses`](Device::losses)). The spec
     /// gives no limit.
     #[must_use]
     pub fn builder(
@@ -393,7 +393,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// The Replies to Discovery refused because the device held
     /// `max_peers` (of [`Device::builder`]) already, each [lost](Losses::lost) once.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         self.refused
     }
 
@@ -402,9 +402,9 @@ impl<R: FnMut() -> u32> Device<R> {
     /// Table 16), on the Device ID of `scope`, from `peer`'s Inquiry: MIDI Message
     /// Report.
     #[must_use]
-    pub fn refuse_report(&self, peer: Muid, scope: ReportScope) -> message::Message {
+    pub fn nak_message_report_inquiry(&self, peer: Muid, scope: ReportScope) -> message::Message {
         nak_message(
-            self.header_on(scope.address()),
+            self.header_on(scope.device_id()),
             peer,
             process_inquiry::MidiMessageReportInquiry::SUB_ID_2,
             nak::Status::NotInUse,
@@ -422,7 +422,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// entry that differs from the one offered before is Report (Added, then
     /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
     /// peer switched. An offer equal to the last one does nothing.
-    pub fn offer_profiles(
+    pub fn supported_profiles(
         &mut self,
         offer: &profile_configuration::responder::SupportedProfiles,
         out: &mut impl Extend<Action<Event>>,
@@ -564,7 +564,9 @@ impl<R: FnMut() -> u32> Device<R> {
                                     management::ReplyToEndpointInformation {
                                         header: self.header(),
                                         destination: header.source,
-                                        info: endpoint::Information::ProductInstanceId(id),
+                                        information_data: endpoint::Information::ProductInstanceId(
+                                            id,
+                                        ),
                                     },
                                 ),
                             ))
@@ -582,7 +584,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 management::ReplyToEndpointInformation {
                     header,
                     destination,
-                    info,
+                    information_data: info,
                 },
             )) => {
                 if *destination == self.muid
@@ -601,7 +603,7 @@ impl<R: FnMut() -> u32> Device<R> {
                 nak,
             })) => {
                 if *destination == self.muid
-                    && nak.original_sub_id2 == management::EndpointInquiry::SUB_ID_2
+                    && nak.original_transaction_sub_id2 == management::EndpointInquiry::SUB_ID_2
                     && let Some(peer) = self.peers.get_mut(&header.source)
                 {
                     peer.inquired = false;
@@ -642,7 +644,7 @@ impl<R: FnMut() -> u32> Device<R> {
                                 process_inquiry::CapabilitiesReply {
                                     header: self.header(),
                                     destination: *source,
-                                    features: SupportedFeatures::MIDI_MESSAGE_REPORT,
+                                    supported_features: SupportedFeatures::MIDI_MESSAGE_REPORT,
                                 },
                             ),
                         )),
@@ -654,7 +656,7 @@ impl<R: FnMut() -> u32> Device<R> {
                     process_inquiry::MidiMessageReportInquiry {
                         source,
                         destination,
-                        control,
+                        message_data_control: control,
                         scope,
                         ..
                     },
@@ -866,7 +868,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// Exchange leaves its inquiries to a Responder: the caller sends this for
     /// the ones the Responder did not accept, a Subscription Start among them.
     #[must_use]
-    pub fn refuse_property_exchange(&self, decoded: &Decoded) -> Option<message::Message> {
+    pub fn nak_property_exchange_inquiry(&self, decoded: &Decoded) -> Option<message::Message> {
         let Decoded::Message(message::Message::PropertyExchange(message)) = decoded else {
             return None;
         };

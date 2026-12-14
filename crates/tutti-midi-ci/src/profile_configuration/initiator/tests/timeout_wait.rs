@@ -26,7 +26,7 @@ use tutti_ump::Instant;
 fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
     let (mut i, now) = known();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -71,7 +71,7 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
 fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
     let (mut i, now) = known();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -135,7 +135,7 @@ fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
     // (M2-103 §12.2.1): more time, never less.
     let (mut i, now) = known();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -180,7 +180,7 @@ fn a_success_ack_does_not_end_a_set() {
     // The answer to a Set is the Report (§7.10, M2-102 §2.6), not an ACK 0x00.
     let (mut i, now) = known();
     collected(|out| {
-        i.set_on(
+        i.set_profile_on(
             profile_configuration::Destination::Group,
             profile(1),
             now,
@@ -236,7 +236,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
 fn a_timeout_wait_extends_a_details_request() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
-    collected(|out| i.details(channel(2), profile(1), target, now, out))
+    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     collected(|out| {
@@ -298,7 +298,7 @@ fn an_inquiry_with_a_timeout_wait_outlives_the_profile_timeout() {
     );
     assert_eq!(
         collected(|out| i.on_timeout(now + REPLY_TIMEOUT + Duration::from_secs(10), out)),
-        [Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]
+        [Action::Event(Event::Inquiry(Err(InquiryError::Timeout)))]
     );
 }
 
@@ -358,7 +358,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
         }
     }
     assert_eq!(events, [Action::Event(Event::Inquiry(Ok(())))]);
-    assert!(initiator.is_known());
+    assert!(initiator.has_reply_to_profile_inquiry());
     assert!(initiator.table().is_empty());
     assert_eq!(initiator.deadline(), None);
 }

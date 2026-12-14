@@ -90,7 +90,7 @@ pub struct ReplyToEndpointInformation {
     /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The answer.
-    pub info: endpoint::Information,
+    pub information_data: endpoint::Information,
 }
 
 impl ReplyToEndpointInformation {

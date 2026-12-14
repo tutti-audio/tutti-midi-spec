@@ -207,7 +207,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
     let chunks = chunks_of(&second);
     assert_eq!(chunks.len(), 1);
     assert_eq!(
-        chunks[0].1.position(),
+        chunks[0].1.number_of_this_chunk(),
         tutti_midi_ci::property_exchange::NumberOfThisChunk::Number(
             tutti_midi_ci::property_exchange::ChunkNumber::new(2).unwrap()
         )

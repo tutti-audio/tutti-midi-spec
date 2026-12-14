@@ -55,16 +55,16 @@ pub enum Reason {
     /// A reserved bit (7 to 5) of the Message Format Version is set (§5.3).
     ReservedVersionBits,
     /// Message Format Version `0x00`, which is deprecated (§5.4).
-    VersionZero,
+    DeprecatedVersion,
     /// The Device ID is in the reserved range `0x10..=0x7D` (Table 5).
     ReservedDeviceId,
     /// The source MUID is reserved or the Broadcast MUID: a device cannot own
     /// either (§3.3).
-    BadSource,
+    InvalidSourceMuid,
     /// The destination MUID is reserved (§3.3).
-    BadDestination,
+    InvalidDestinationMuid,
     /// A sub-ID#2 this codec does not model.
-    UnsupportedMessage,
+    MessageNotSupported,
     /// An Inquiry: Endpoint or its reply with a Status that is reserved
     /// (`0x01..=0x7F`, Table 10): the Device cannot give that information.
     ReservedStatus,
@@ -88,8 +88,8 @@ impl Reason {
     #[must_use]
     pub(crate) fn nak_status(self) -> nak::Status {
         match self {
-            Self::ReservedVersionBits | Self::VersionZero => nak::Status::VersionNotSupported,
-            Self::UnsupportedMessage => nak::Status::MessageNotSupported,
+            Self::ReservedVersionBits | Self::DeprecatedVersion => nak::Status::VersionNotSupported,
+            Self::MessageNotSupported => nak::Status::MessageNotSupported,
             // §5.8: a device that cannot provide the information for the given
             // Status replies with a NAK: the generic one, which is not retried.
             Self::ReservedStatus => nak::Status::Nak,

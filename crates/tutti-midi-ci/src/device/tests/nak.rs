@@ -41,7 +41,7 @@ fn a_message_to_us_we_do_not_support_is_nakked_with_0x01_naming_it() {
     };
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(*destination, Muid::new(PEER).unwrap());
-    assert_eq!(nak.original_sub_id2, U7::new(0x3E).unwrap());
+    assert_eq!(nak.original_transaction_sub_id2, U7::new(0x3E).unwrap());
     assert_eq!(nak.status, nak::Status::MessageNotSupported);
 }
 

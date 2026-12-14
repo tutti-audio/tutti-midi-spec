@@ -84,23 +84,23 @@ use tutti_ump::Instant;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Request {
     /// A Set Profile On.
-    SetOn {
+    SetProfileOn {
         /// The address to enable the Profile at, and the number of Channels to give it.
-        target: profile_configuration::Destination,
+        destination: profile_configuration::Destination,
         /// The Profile to enable.
         profile: id::Id,
     },
     /// A Set Profile Off.
-    SetOff {
+    SetProfileOff {
         /// The Channel, Group or Function Block to disable the Profile at.
-        address: DeviceId,
+        device_id: DeviceId,
         /// The Profile to disable.
         profile: id::Id,
     },
     /// A Profile Details Inquiry.
-    Details {
+    ProfileDetailsInquiry {
         /// The Channel, Group or Function Block the inquiry was sent to.
-        address: DeviceId,
+        device_id: DeviceId,
         /// The Profile the inquiry is about.
         profile: id::Id,
         /// The Inquiry Target, which says what kind of detail was asked for.
@@ -111,29 +111,30 @@ pub enum Request {
 impl Request {
     fn address(&self) -> DeviceId {
         match self {
-            Self::SetOn { target, .. } => target.address(),
-            Self::SetOff { address, .. } | Self::Details { address, .. } => *address,
+            Self::SetProfileOn { destination, .. } => destination.address(),
+            Self::SetProfileOff { device_id, .. }
+            | Self::ProfileDetailsInquiry { device_id, .. } => *device_id,
         }
     }
 
     fn profile(&self) -> id::Id {
         match self {
-            Self::SetOn { profile, .. }
-            | Self::SetOff { profile, .. }
-            | Self::Details { profile, .. } => *profile,
+            Self::SetProfileOn { profile, .. }
+            | Self::SetProfileOff { profile, .. }
+            | Self::ProfileDetailsInquiry { profile, .. } => *profile,
         }
     }
 
     fn sub_id2(&self) -> U7 {
         match self {
-            Self::SetOn { .. } => profile_configuration::SetProfileOn::SUB_ID_2,
-            Self::SetOff { .. } => profile_configuration::SetProfileOff::SUB_ID_2,
-            Self::Details { .. } => profile_configuration::DetailsInquiry::SUB_ID_2,
+            Self::SetProfileOn { .. } => profile_configuration::SetProfileOn::SUB_ID_2,
+            Self::SetProfileOff { .. } => profile_configuration::SetProfileOff::SUB_ID_2,
+            Self::ProfileDetailsInquiry { .. } => profile_configuration::DetailsInquiry::SUB_ID_2,
         }
     }
 
     fn is_set(&self) -> bool {
-        !matches!(self, Self::Details { .. })
+        !matches!(self, Self::ProfileDetailsInquiry { .. })
     }
 }
 
@@ -153,7 +154,7 @@ pub enum Reply {
         channels: Option<profile_configuration::NumberOfChannels>,
     },
     /// A Details Inquiry was answered with this data.
-    Details(SevenBitData<U14>),
+    DetailsReply(SevenBitData<U14>),
 }
 
 /// What a Report changed ([`Event::Changed`]).
@@ -170,7 +171,7 @@ pub enum Change {
     Disabled,
     /// A reply to the inquiry for the Registered Target Data `Number of MIDI
     /// Channels` declared the Profile's maximum ([`Entry::max`]).
-    MaxDeclared,
+    MaximumNumberOfChannels,
 }
 
 /// Something that happened to an [`Initiator`]: an inquiry ended, a peer's Report changed
@@ -179,9 +180,9 @@ pub enum Change {
 #[non_exhaustive]
 pub enum Event {
     /// The Profile Inquiry ended: `Ok` when the final Reply (address `0x7F`) arrived and the
-    /// table holds every Profile the peer declared; [`InquiryError::TimedOut`] when
+    /// table holds every Profile the peer declared; [`InquiryError::Timeout`] when
     /// the reply timeout passed before it and the table holds what was heard;
-    /// [`InquiryError::Refused`] when the peer NAKed it.
+    /// [`InquiryError::Nak`] when the peer NAKed it.
     Inquiry(Result<(), InquiryError>),
     /// A Report changed the table.
     Changed {
@@ -447,7 +448,7 @@ impl Initiator {
             inquiry: Handshake::Idle,
             pending: Vec::new(),
         };
-        initiator.inquire(now, out);
+        initiator.profile_inquiry(now, out);
         initiator
     }
 
@@ -468,14 +469,14 @@ impl Initiator {
     /// table mixes old and new data, because each Reply replaces the table one address at a
     /// time.
     #[must_use]
-    pub fn is_known(&self) -> bool {
+    pub fn has_reply_to_profile_inquiry(&self) -> bool {
         matches!(self.inquiry, Handshake::Reply(()))
     }
 
     /// Sends a new Profile Inquiry to the Function Block, replacing one that is still
     /// waiting. The action to send is put in `out`. The table is kept until the final Reply
     /// replaces it.
-    pub fn inquire(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
+    pub fn profile_inquiry(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.inquiry
             .inquire(now, self.reply_timeout, BTreeSet::new());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
@@ -498,7 +499,7 @@ impl Initiator {
     /// names more Channels than the peer declared for the Profile
     /// ([`Entry::max`]): nothing is sent, and a maximum not yet known
     /// refuses nothing.
-    pub fn set_on(
+    pub fn set_profile_on(
         &mut self,
         target: profile_configuration::Destination,
         profile: id::Id,
@@ -515,7 +516,13 @@ impl Initiator {
                 max,
             });
         }
-        self.begin(Request::SetOn { target, profile }, now)?;
+        self.begin(
+            Request::SetProfileOn {
+                destination: target,
+                profile,
+            },
+            now,
+        )?;
         out.extend([self.send(address, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
                 profile_configuration::SetProfileOn {
@@ -535,14 +542,20 @@ impl Initiator {
     /// # Errors
     ///
     /// [`RequestError::AlreadyPending`] as for [`set_on`](Self::set_on).
-    pub fn set_off(
+    pub fn set_profile_off(
         &mut self,
         address: DeviceId,
         profile: id::Id,
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<(), RequestError> {
-        self.begin(Request::SetOff { address, profile }, now)?;
+        self.begin(
+            Request::SetProfileOff {
+                device_id: address,
+                profile,
+            },
+            now,
+        )?;
         out.extend([self.send(address, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff {
@@ -557,12 +570,12 @@ impl Initiator {
 
     /// Asks the peer for the detail of `profile` at `address` that `target` names. The
     /// Profile Details Inquiry to send is put in `out`, and the answer arrives as an
-    /// [`Event::Resolved`] with a [`Reply::Details`].
+    /// [`Event::Resolved`] with a [`Reply::DetailsReply`].
     ///
     /// # Errors
     ///
     /// [`RequestError::AlreadyPending`] when the same inquiry is waiting.
-    pub fn details(
+    pub fn profile_details_inquiry(
         &mut self,
         address: DeviceId,
         profile: id::Id,
@@ -571,8 +584,8 @@ impl Initiator {
         out: &mut impl Extend<Action<Event>>,
     ) -> Result<(), RequestError> {
         self.begin(
-            Request::Details {
-                address,
+            Request::ProfileDetailsInquiry {
+                device_id: address,
                 profile,
                 target,
             },
@@ -614,7 +627,7 @@ impl Initiator {
             .collect();
         for (address, profile) in unknown {
             // An inquiry already waiting for the same answer is not asked again.
-            let _ = self.details(
+            let _ = self.profile_details_inquiry(
                 address,
                 profile,
                 InquiryTarget::NUMBER_OF_CHANNELS,
@@ -687,7 +700,7 @@ impl Initiator {
         ack: &StatusMessage<ack::Status>,
         wait: timeout::Wait,
     ) {
-        let original = ack.original_sub_id2;
+        let original = ack.original_transaction_sub_id2;
         if original == profile_configuration::Inquiry::SUB_ID_2 {
             if address == DeviceId::FunctionBlock {
                 self.inquiry.extend(wait);
@@ -709,10 +722,10 @@ impl Initiator {
         nak: &StatusMessage<nak::Status>,
         out: &mut impl Extend<Action<Event>>,
     ) {
-        let original = nak.original_sub_id2;
+        let original = nak.original_transaction_sub_id2;
         if original == profile_configuration::Inquiry::SUB_ID_2 {
             if self.inquiry.nak() {
-                out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Refused(
+                out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Nak(
                     nak.clone(),
                 ))))]);
             }
@@ -729,7 +742,7 @@ impl Initiator {
             let pending = self.pending.remove(at);
             out.extend([Action::Event(Event::Resolved {
                 request: pending.request,
-                result: Err(InquiryError::Refused(nak.clone())),
+                result: Err(InquiryError::Nak(nak.clone())),
             })]);
         }
     }
@@ -865,8 +878,8 @@ impl Initiator {
             ) if from_peer && to_us => {
                 let at = self.pending.iter().position(|pending| {
                     pending.request
-                        == Request::Details {
-                            address,
+                        == Request::ProfileDetailsInquiry {
+                            device_id: address,
                             profile: *profile,
                             target: *target,
                         }
@@ -880,12 +893,12 @@ impl Initiator {
                         out.extend([Action::Event(Event::Changed {
                             address,
                             profile: *profile,
-                            change: Change::MaxDeclared,
+                            change: Change::MaximumNumberOfChannels,
                         })]);
                     }
                     out.extend([Action::Event(Event::Resolved {
                         request: pending.request,
-                        result: Ok(Reply::Details(data.clone())),
+                        result: Ok(Reply::DetailsReply(data.clone())),
                     })]);
                 }
             }
@@ -920,7 +933,7 @@ impl Initiator {
     /// early is harmless: a wait that has not run out is kept.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.inquiry.time_out(now) {
-            out.extend([Action::Event(Event::Inquiry(Err(InquiryError::TimedOut)))]);
+            out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Timeout)))]);
         }
         let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
@@ -929,7 +942,7 @@ impl Initiator {
         out.extend(expired.into_iter().map(|pending| {
             Action::Event(Event::Resolved {
                 request: pending.request,
-                result: Err(InquiryError::TimedOut),
+                result: Err(InquiryError::Timeout),
             })
         }));
     }

@@ -57,7 +57,7 @@ fn a_version_1_capabilities_reply_is_enough() {
         &mut Vec::new(),
     );
     let reply = Capabilities {
-        requests: SimultaneousRequests::ONE,
+        simultaneous_requests: SimultaneousRequests::ONE,
         version: None,
     };
     collected(|out| i.on_message(&caps_reply_from_peer(reply), now, out));
@@ -83,7 +83,7 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     assert_eq!(
         collected(|out| i.on_timeout(now + 3 * SECOND, out)),
         [Action::Event(Event::Capabilities(Err(
-            InquiryError::TimedOut
+            InquiryError::Timeout
         )))]
     );
     assert_eq!(
@@ -109,9 +109,9 @@ fn the_capabilities_inquiry_times_out_at_three_seconds_and_a_nak_refuses_it() {
     )));
     assert_eq!(
         collected(|out| i.on_message(&refusal, now, out)),
-        [Action::Event(Event::Capabilities(Err(
-            InquiryError::Refused(nak)
-        )))]
+        [Action::Event(Event::Capabilities(Err(InquiryError::Nak(
+            nak
+        ))))]
     );
     // Asking again starts the exchange over.
     let again = collected(|out| i.inquire_capabilities(now, out));

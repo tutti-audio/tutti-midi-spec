@@ -2,7 +2,7 @@
 //! peer (M2-101 §8, M2-103 §5, §9 to §12, §15).
 //!
 //! Sends Property Exchange requests to one device and tracks the replies, like
-//! [`profile_initiator::Initiator`](tutti_midi_ci::profile_configuration::initiator::Initiator) does for profiles.
+//! [`profile_configuration::initiator::Initiator`](tutti_midi_ci::profile_configuration::initiator::Initiator) does for profiles.
 //! It does not send messages or read a clock: you pass in what arrives and the current time as an
 //! [`Instant`], and each method adds the [`Action`]s to carry out to `out`. You make one
 //! per peer whose Discovery Reply declared Property Exchange, with the Receivable
@@ -603,9 +603,9 @@ impl Initiator {
         };
         let id = self
             .ids
-            .allocate(capabilities.requests)
+            .allocate(capabilities.simultaneous_requests)
             .ok_or(Error::TooManyRequests {
-                limit: capabilities.requests,
+                limit: capabilities.simultaneous_requests,
             })?;
         let (work, to_send) = match self.build(id, call) {
             Ok(built) => built,
@@ -707,7 +707,7 @@ impl Initiator {
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.phase.time_out(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
-                InquiryError::TimedOut,
+                InquiryError::Timeout,
             )))]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
@@ -804,11 +804,11 @@ impl Initiator {
                 nak,
                 ..
             })) => {
-                if nak.original_sub_id2 == CapabilitiesInquiry::SUB_ID_2 {
+                if nak.original_transaction_sub_id2 == CapabilitiesInquiry::SUB_ID_2 {
                     if self.phase.nak() {
-                        out.extend([Action::Event(Event::Capabilities(Err(
-                            InquiryError::Refused(nak.clone()),
-                        )))]);
+                        out.extend([Action::Event(Event::Capabilities(Err(InquiryError::Nak(
+                            nak.clone(),
+                        ))))]);
                     }
                 } else if let Some((transaction, signal)) = Signal::from_nak(nak) {
                     self.on_signal(transaction, signal, now, out);

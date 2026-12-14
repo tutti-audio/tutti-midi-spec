@@ -63,7 +63,7 @@ fn a_property_exchange_inquiry_is_nakked_and_the_rest_is_left_to_the_initiator()
             panic!("one NAK, got {actions:?}");
         };
         assert_eq!(*destination, Muid::new(PEER).unwrap());
-        assert_eq!(nak.original_sub_id2.get(), sub_id2);
+        assert_eq!(nak.original_transaction_sub_id2.get(), sub_id2);
         assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
     for kind in [
@@ -121,17 +121,17 @@ fn an_inquiry_a_responder_did_not_accept_is_refused_with_a_nak() {
             destination,
             nak,
             ..
-        }))) = device.refuse_property_exchange(&pe_message(kind))
+        }))) = device.nak_property_exchange_inquiry(&pe_message(kind))
         else {
             panic!("{kind:?} is NAKed");
         };
         assert_eq!(destination, Muid::new(PEER).unwrap());
-        assert_eq!(nak.original_sub_id2.get(), sub_id2);
+        assert_eq!(nak.original_transaction_sub_id2.get(), sub_id2);
         assert_eq!(nak.status, nak::Status::MessageNotSupported);
     }
     assert!(
         device
-            .refuse_property_exchange(&pe_message(MessageKind::GET_REPLY))
+            .nak_property_exchange_inquiry(&pe_message(MessageKind::GET_REPLY))
             .is_none()
     );
 }

@@ -45,14 +45,14 @@ pub struct StatusMessage<S: StatusCode> {
     /// message this answers (ACK, §5.10.1), or of the message being NAK'd, 0 if
     /// unknown, which with the other fields links the NAK to the original
     /// Transaction (NAK, §5.11.1).
-    pub original_sub_id2: U7,
+    pub original_transaction_sub_id2: U7,
     /// The status code and its data: why.
     pub status: S,
     /// The details for each Sub ID Classification: zero when a transaction has no
     /// detail to add.
     pub details: StatusDetails,
     /// The human-readable reason (Message Length and Message Text).
-    pub message: MessageText,
+    pub message_text: MessageText,
 }
 
 /// The five Details bytes of an ACK or a NAK (M2-101 §5.10.3, §5.11.3): their
@@ -139,10 +139,10 @@ impl<S: StatusCode> StatusMessage<S> {
     #[must_use]
     pub fn new(sub_id2: U7, status: S) -> Self {
         Self {
-            original_sub_id2: sub_id2,
+            original_transaction_sub_id2: sub_id2,
             status,
             details: StatusDetails::default(),
-            message: MessageText::default(),
+            message_text: MessageText::default(),
         }
     }
 
@@ -155,8 +155,8 @@ impl<S: StatusCode> StatusMessage<S> {
 
     /// With a text.
     #[must_use]
-    pub fn message(mut self, message: MessageText) -> Self {
-        self.message = message;
+    pub fn message_text(mut self, message: MessageText) -> Self {
+        self.message_text = message;
         self
     }
 
@@ -168,13 +168,13 @@ impl<S: StatusCode> StatusMessage<S> {
     /// The body of Table 13 or Table 15.
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
         out.extend([
-            self.original_sub_id2.get(),
+            self.original_transaction_sub_id2.get(),
             self.status.code().get(),
             self.status.data().get(),
         ]);
         out.extend(self.details.get().map(U7::get));
         let mut text = Vec::new();
-        self.message.encode(&mut text);
+        self.message_text.encode(&mut text);
         // The length is a 14-bit field; the text of a message we hold
         // is at most 103 bytes, and one read from a peer fits it.
         let len = U14::from_len(text.len()).unwrap_or(U14::MAX);
@@ -190,10 +190,10 @@ impl<S: StatusCode> StatusMessage<S> {
     pub(crate) fn decode_body(b: &[u8]) -> Option<Self> {
         let status = crate::read::status_body(b)?;
         Some(Self {
-            original_sub_id2: status.sub_id2,
+            original_transaction_sub_id2: status.sub_id2,
             status: S::from_wire(status.status_code, status.status_data),
             details: StatusDetails(status.details),
-            message: status.message,
+            message_text: status.message,
         })
     }
 }

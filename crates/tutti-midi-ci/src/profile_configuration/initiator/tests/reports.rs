@@ -176,7 +176,7 @@ fn a_version_1_peers_report_has_no_channel_count() {
         channel: MidiChannel::new(0).unwrap(),
         channels: profile_configuration::NumberOfChannels::new(1).unwrap(),
     };
-    collected(|out| i.set_on(target, profile(1), now, out))
+    collected(|out| i.set_profile_on(target, profile(1), now, out))
         .map(|((), v)| v)
         .unwrap();
     let actions =
@@ -205,8 +205,8 @@ fn a_version_1_peers_report_has_no_channel_count() {
     );
     // The answer to the request carries none either.
     assert!(actions.contains(&Action::Event(Event::Resolved {
-        request: Request::SetOn {
-            target,
+        request: Request::SetProfileOn {
+            destination: target,
             profile: profile(1)
         },
         result: Ok(Reply::Report {

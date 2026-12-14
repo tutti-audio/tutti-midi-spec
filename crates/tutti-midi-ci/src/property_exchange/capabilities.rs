@@ -66,7 +66,7 @@ impl Version {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Capabilities {
     /// How many requests the sender takes at once.
-    pub requests: SimultaneousRequests,
+    pub simultaneous_requests: SimultaneousRequests,
     /// The Property Exchange version the sender follows, absent from a Message
     /// Format Version 1 message.
     pub version: Option<Version>,
@@ -78,13 +78,13 @@ impl Capabilities {
     #[must_use]
     pub const fn new(requests: SimultaneousRequests) -> Self {
         Self {
-            requests,
+            simultaneous_requests: requests,
             version: Some(Version::COMMON_RULES_1_1),
         }
     }
 
     pub(crate) fn encode_body(&self, out: &mut impl Extend<u8>) {
-        out.extend([self.requests.get()]);
+        out.extend([self.simultaneous_requests.get()]);
         if let Some(version) = self.version {
             out.extend([version.major.get(), version.minor.get()]);
         }
@@ -106,7 +106,7 @@ impl Capabilities {
             _ => return None,
         };
         Some(Self {
-            requests: SimultaneousRequests::new(requests)?,
+            simultaneous_requests: SimultaneousRequests::new(requests)?,
             version,
         })
     }

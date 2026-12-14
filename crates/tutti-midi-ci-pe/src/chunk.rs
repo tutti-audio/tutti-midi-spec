@@ -353,7 +353,7 @@ impl Reassembler {
         self.streams
             .retain(|s| !(s.key == key && has_passed(s.wait, now)));
         let at = self.streams.iter().position(|s| s.key == key);
-        let number = match chunk.position() {
+        let number = match chunk.number_of_this_chunk() {
             NumberOfThisChunk::Unknown => {
                 return match at {
                     Some(at) => {
@@ -423,7 +423,7 @@ impl Reassembler {
                 self.limits.streams,
             )));
         }
-        let header = header::Data::try_from(chunk.header()).map_err(|e| {
+        let header = header::Data::try_from(chunk.header_data()).map_err(|e| {
             RefusedError::with_signal(e.into(), Signal::Malformed { request_id: id })
         })?;
         let asks = match &header {
@@ -440,7 +440,7 @@ impl Reassembler {
             header,
             data: Vec::new(),
             header_len: 0,
-            declared: chunk.total(),
+            declared: chunk.number_of_chunks(),
             last: ChunkNumber::FIRST,
             wait: now.checked_add(TIMEOUT),
             flow: if reply_flow == FlowControl::On {
@@ -478,9 +478,9 @@ impl Reassembler {
         let stream = &self.streams[at];
         // The chunk is final when it names itself as the last; otherwise it
         // repeats the count the message began with.
-        let last = match chunk.total() {
+        let last = match chunk.number_of_chunks() {
             Some(total) if total == number => true,
-            Some(total) if total > number && stream.declared == chunk.total() => false,
+            Some(total) if total > number && stream.declared == chunk.number_of_chunks() => false,
             None if stream.declared.is_none() => false,
             _ => {
                 return drop_with(
@@ -497,7 +497,7 @@ impl Reassembler {
             .map(|(_, s)| s.bytes())
             .sum();
         let stream = &self.streams[at];
-        let new_len = stream.bytes() + chunk.header().len() + chunk.data().len();
+        let new_len = stream.bytes() + chunk.header_data().len() + chunk.property_data().len();
         if others + new_len > self.limits.bytes.get() {
             let by = if stream.key.kind.reply {
                 Role::Initiator
@@ -513,8 +513,8 @@ impl Reassembler {
             );
         }
         let stream = &mut self.streams[at];
-        stream.header_len += chunk.header().len();
-        stream.data.extend_from_slice(chunk.data());
+        stream.header_len += chunk.header_data().len();
+        stream.data.extend_from_slice(chunk.property_data());
         stream.last = number;
         stream.wait = now.checked_add(TIMEOUT);
         let acknowledge =

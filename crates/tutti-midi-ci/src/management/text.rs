@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use crate::escape::{hex4, is_plain, push_utf16_escapes, simple_escape};
+use crate::escape::{hex_digits, is_plain, push_utf16_escapes, simple_escape};
 use tutti_ump::unicode::BoundedTextError;
 
 /// The human-readable text of an ACK or NAK, at most 103 bytes once escaped.
@@ -199,7 +199,7 @@ fn read_unit(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<u16
     for digit in &mut digits {
         *digit = u8::try_from(ahead.next()?).ok()?;
     }
-    let unit = hex4(&digits)?;
+    let unit = hex_digits(&digits)?;
     *chars = ahead;
     Some(unit)
 }

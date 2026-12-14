@@ -175,7 +175,7 @@ fn a_message_that_is_not_read_keeps_its_header() {
             message_format_version: 0x01,
             source: Some(Muid::new(SRC).unwrap()),
             destination: Some(Destination::Broadcast),
-            reason: message::Reason::UnsupportedMessage,
+            reason: message::Reason::MessageNotSupported,
         }
     );
     // The NAK is addressed to the sender, from `own`, on the same Device ID,
@@ -236,7 +236,10 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
 fn version_zero_is_refused() {
     let mut bytes = invalidate();
     bytes[4] = 0x00;
-    assert_eq!(unread(payload(&bytes)).reason, message::Reason::VersionZero);
+    assert_eq!(
+        unread(payload(&bytes)).reason,
+        message::Reason::DeprecatedVersion
+    );
 }
 
 // §5.3: a device that receives a version higher than its own processes only the
@@ -336,7 +339,7 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
             management::ReplyToEndpointInformation {
                 header: header(),
                 destination,
-                info: endpoint::Information::ProductInstanceId(
+                information_data: endpoint::Information::ProductInstanceId(
                     ProductInstanceId::new("a").unwrap(),
                 ),
             },
@@ -372,7 +375,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     let mut bytes = invalidate();
     bytes[5..9].copy_from_slice(&[0x7F; 4]);
     let got = unread(payload(&bytes));
-    assert_eq!(got.reason, message::Reason::BadSource);
+    assert_eq!(got.reason, message::Reason::InvalidSourceMuid);
     assert_eq!(got.source, None);
     assert_eq!(got.nak(Muid::new(9).unwrap()), None);
     // A reserved value as the invalidated target is malformed too, but the
@@ -387,7 +390,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     bytes[9..13].copy_from_slice(&[0x00, 0x7E, 0x7F, 0x7F]);
     assert_eq!(
         unread(payload(&bytes)).reason,
-        message::Reason::BadDestination
+        message::Reason::InvalidDestinationMuid
     );
 }
 

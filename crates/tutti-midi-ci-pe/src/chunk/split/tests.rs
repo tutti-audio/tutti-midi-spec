@@ -24,7 +24,10 @@ fn body(len: usize) -> Vec<u8> {
 }
 
 fn joined(chunks: &[Chunk]) -> Vec<u8> {
-    chunks.iter().flat_map(|c| c.data().to_vec()).collect()
+    chunks
+        .iter()
+        .flat_map(|c| c.property_data().to_vec())
+        .collect()
 }
 
 /// What the first chunk of a 128-byte message holds beside its data: the 24
@@ -40,9 +43,12 @@ fn a_body_that_fits_exactly_is_one_chunk() {
     let chunks = split_message(id(), &header(), &body(FIRST_ROOM), SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].sysex_len(), 128);
-    assert_eq!(chunks[0].total(), Some(ChunkNumber::new(1).unwrap()));
     assert_eq!(
-        chunks[0].position(),
+        chunks[0].number_of_chunks(),
+        Some(ChunkNumber::new(1).unwrap())
+    );
+    assert_eq!(
+        chunks[0].number_of_this_chunk(),
         NumberOfThisChunk::Number(ChunkNumber::FIRST)
     );
 }
@@ -56,15 +62,15 @@ fn a_body_one_byte_over_is_two_chunks() {
     let chunks = split_message(id(), &header(), &body, SMALLEST).unwrap();
     assert_eq!(chunks.len(), 2);
     for (i, chunk) in chunks.iter().enumerate() {
-        assert_eq!(chunk.total(), Some(ChunkNumber::new(2).unwrap()));
+        assert_eq!(chunk.number_of_chunks(), Some(ChunkNumber::new(2).unwrap()));
         assert_eq!(
-            chunk.position(),
+            chunk.number_of_this_chunk(),
             NumberOfThisChunk::Number(ChunkNumber::new(i as u16 + 1).unwrap())
         );
         assert_eq!(chunk.request_id(), id());
     }
     assert_eq!(chunks[0].sysex_len(), 128);
-    assert_eq!(chunks[1].data().len(), 1);
+    assert_eq!(chunks[1].property_data().len(), 1);
     assert_eq!(joined(&chunks), body);
 }
 
@@ -73,8 +79,8 @@ fn a_body_one_byte_over_is_two_chunks() {
 #[test]
 fn only_the_first_chunk_carries_the_header() {
     let chunks = split_message(id(), &header(), &body(1000), SMALLEST).unwrap();
-    assert_eq!(chunks[0].header(), br#"{"resource":"State"}"#);
-    assert!(chunks[1..].iter().all(|c| c.header().is_empty()));
+    assert_eq!(chunks[0].header_data(), br#"{"resource":"State"}"#);
+    assert!(chunks[1..].iter().all(|c| c.header_data().is_empty()));
 }
 
 // M2-101 §8.3: many chunks, each a SysEx message within the maximum, the count
@@ -89,9 +95,12 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
     assert_eq!(chunks.len(), 10);
     for (i, chunk) in chunks.iter().enumerate() {
         assert!(chunk.sysex_len() <= 128);
-        assert_eq!(chunk.total(), Some(ChunkNumber::new(10).unwrap()));
         assert_eq!(
-            chunk.position(),
+            chunk.number_of_chunks(),
+            Some(ChunkNumber::new(10).unwrap())
+        );
+        assert_eq!(
+            chunk.number_of_this_chunk(),
             NumberOfThisChunk::Number(ChunkNumber::new(i as u16 + 1).unwrap())
         );
     }
@@ -104,12 +113,12 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
 fn a_message_without_data_is_not_chunked() {
     let chunks = split_message(id(), &header(), &[], SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].total(), Some(ChunkNumber::FIRST));
+    assert_eq!(chunks[0].number_of_chunks(), Some(ChunkNumber::FIRST));
     assert_eq!(
-        chunks[0].position(),
+        chunks[0].number_of_this_chunk(),
         NumberOfThisChunk::Number(ChunkNumber::FIRST)
     );
-    assert!(chunks[0].data().is_empty());
+    assert!(chunks[0].property_data().is_empty());
 }
 
 /// A request whose header is `len` bytes: the resource and a media type.
@@ -126,7 +135,7 @@ fn header_of(len: usize) -> header::Data {
 fn the_smallest_maximum_still_carries_a_body() {
     let chunks = split_message(id(), &header_of(104), &body(300), SMALLEST).unwrap();
     assert_eq!(chunks.len(), 1 + 300usize.div_ceil(NEXT_ROOM));
-    assert!(chunks[0].data().is_empty());
+    assert!(chunks[0].property_data().is_empty());
     assert_eq!(chunks[0].sysex_len(), 128);
     assert!(chunks.iter().all(|c| c.sysex_len() <= 128));
     assert_eq!(joined(&chunks), body(300));
@@ -158,7 +167,7 @@ fn a_message_may_take_16383_chunks_and_no_more() {
     let chunks = split_message(id(), &header(), &body(most), SMALLEST).unwrap();
     assert_eq!(chunks.len(), 16383);
     assert_eq!(
-        chunks.last().unwrap().position(),
+        chunks.last().unwrap().number_of_this_chunk(),
         NumberOfThisChunk::Number(ChunkNumber::new(16383).unwrap())
     );
     assert_eq!(
@@ -177,7 +186,7 @@ fn a_chunk_holds_at_most_16383_data_bytes() {
     assert_eq!(chunks.len(), 1);
     let chunks = split_message(id(), &header(), &body(16384), huge).unwrap();
     assert_eq!(chunks.len(), 2);
-    assert_eq!(chunks[1].data().len(), 1);
+    assert_eq!(chunks[1].property_data().len(), 1);
     let wire = Chunk::new(
         id(),
         None,

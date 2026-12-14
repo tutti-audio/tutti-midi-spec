@@ -124,7 +124,7 @@ impl From<NumberOfThisChunk> for U14 {
 pub enum ChunkError {
     /// Header Data in a chunk other than the first (M2-101 §8.3.1).
     #[error("only the first chunk carries Header Data")]
-    HeaderNotInFirst,
+    HeaderDataNotInFirstChunk,
     /// More Header Data than its 14-bit length holds.
     #[error("the header is {len} bytes and a chunk holds at most {MAX_HEADER_DATA_LEN}")]
     HeaderTooLong {
@@ -208,7 +208,7 @@ impl Chunk {
     ///
     /// # Errors
     ///
-    /// [`ChunkError::HeaderNotInFirst`] for a `header` that is not empty
+    /// [`ChunkError::HeaderDataNotInFirstChunk`] for a `header` that is not empty
     /// unless `position` is chunk 1, [`ChunkError::HeaderTooLong`] and
     /// [`ChunkError::DataTooLong`] for a field past its 14-bit length, and
     /// [`ChunkError::NotSevenBit`] for a byte with its top bit set.
@@ -220,7 +220,7 @@ impl Chunk {
         data: Vec<u8>,
     ) -> Result<Self, ChunkError> {
         if !header.is_empty() && position != NumberOfThisChunk::Number(ChunkNumber::FIRST) {
-            return Err(ChunkError::HeaderNotInFirst);
+            return Err(ChunkError::HeaderDataNotInFirstChunk);
         }
         let header_len = U14::from_len(header.len())
             .filter(|len| usize::from(len.get()) <= MAX_HEADER_DATA_LEN)
@@ -249,25 +249,25 @@ impl Chunk {
 
     /// The Number of Chunks in Message.
     #[must_use]
-    pub const fn total(&self) -> Option<ChunkNumber> {
+    pub const fn number_of_chunks(&self) -> Option<ChunkNumber> {
         self.total
     }
 
     /// The Number of This Chunk.
     #[must_use]
-    pub const fn position(&self) -> NumberOfThisChunk {
+    pub const fn number_of_this_chunk(&self) -> NumberOfThisChunk {
         self.position
     }
 
     /// The Header Data: empty unless this is chunk 1.
     #[must_use]
-    pub fn header(&self) -> &[u8] {
+    pub fn header_data(&self) -> &[u8] {
         &self.header
     }
 
     /// The Property Data of this chunk.
     #[must_use]
-    pub fn data(&self) -> &[u8] {
+    pub fn property_data(&self) -> &[u8] {
         &self.data
     }
 

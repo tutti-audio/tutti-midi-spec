@@ -27,7 +27,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
         assert_eq!(*kind, MessageKind::SET_INQUIRY);
         assert_eq!(chunk.request_id(), request);
         assert!(chunk.sysex_len() <= MAX as usize);
-        assert_eq!(chunk.header().is_empty(), n > 0);
+        assert_eq!(chunk.header_data().is_empty(), n > 0);
     }
     let message = received(sent_chunks);
     let header::Data::Request(header) = &message.header else {
@@ -100,7 +100,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
         collected(|out| i.start(Call::Set(set(FlowControl::On)), now, out)).unwrap();
     let first = chunks(&actions);
     assert_eq!(first.len(), 1, "only chunk 1 until it is acknowledged");
-    let total = match first[0].1.total() {
+    let total = match first[0].1.number_of_chunks() {
         Some(n) => n.get(),
         None => panic!("unknown count"),
     };
@@ -115,7 +115,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
         let next = chunks(&actions);
         assert_eq!(next.len(), 1, "after the ACK of chunk {n}");
         assert_eq!(
-            next[0].1.position(),
+            next[0].1.number_of_this_chunk(),
             NumberOfThisChunk::Number(ChunkNumber::new(n + 1).unwrap())
         );
         all.extend(next);
@@ -148,7 +148,7 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let actions = collected(|out| i.on_message(&ack_next(request, 1), now, out));
     let second = chunks(&actions);
     assert_eq!(
-        second[0].1.position(),
+        second[0].1.number_of_this_chunk(),
         NumberOfThisChunk::Number(ChunkNumber::new(2).unwrap())
     );
     for _ in 0..3 {
@@ -159,8 +159,11 @@ fn a_resend_nak_sends_the_chunk_again_and_the_fourth_ends_the_transaction() {
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, nak::Status::Terminate(Role::Initiator));
-    assert_eq!(nak.original_sub_id2.get(), 0x36);
+    assert_eq!(
+        nak.status,
+        nak::Status::TerminatesTransaction(Role::Initiator)
+    );
+    assert_eq!(nak.original_transaction_sub_id2.get(), 0x36);
     assert_eq!(
         one_finished(&actions).1,
         Err(TransactionError::Terminated(Role::Initiator))
@@ -209,7 +212,10 @@ fn a_chunk_with_no_ack_is_sent_again_after_three_seconds_and_given_up_after_thre
     let [nak] = naks(&actions)[..] else {
         panic!("one NAK, got {actions:?}");
     };
-    assert_eq!(nak.status, nak::Status::Terminate(Role::Initiator));
+    assert_eq!(
+        nak.status,
+        nak::Status::TerminatesTransaction(Role::Initiator)
+    );
     assert_eq!(
         one_finished(&actions),
         (request, Err(TransactionError::TimedOut))

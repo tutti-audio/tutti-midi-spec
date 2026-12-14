@@ -17,10 +17,10 @@
 //! - A MIDI Message Report (§9.4 to §9.8): [`report`](Initiator::report)
 //!   sends the Inquiry; the peer answers with a Reply (the Begin), the MIDI
 //!   messages themselves, and an End. The Reply must be on the Device ID the
-//!   Inquiry used (§9.6) and is handed out as [`ReportEvent::Began`],
+//!   Inquiry used (§9.6) and is handed out as [`ReportEvent::Begin`],
 //!   holding the kinds the peer will send cut to the kinds asked, since it may
 //!   not set another bit. The End, on that Device ID too, ends the transaction
-//!   ([`ReportEvent::Ended`]). The messages between them are
+//!   ([`ReportEvent::End`]). The messages between them are
 //!   not CI and do not pass through here: they arrive on the connection as MIDI,
 //!   and are the report. One report is in flight at a time, since the MIDI
 //!   messages carry nothing to tell two apart.
@@ -94,12 +94,12 @@ pub enum ReportEvent {
     /// The peer's Reply to MIDI Message Report arrived: it is about to send the
     /// kinds of message in `declared`, which are the kinds it was asked for that
     /// it supports.
-    Began {
+    Begin {
         /// What the peer will report.
         declared: ReportScope,
     },
     /// The End of MIDI Message Report arrived: the report is complete.
-    Ended,
+    End,
 }
 
 /// A report that cannot be asked for.
@@ -193,7 +193,7 @@ impl Initiator {
             capabilities: Handshake::Idle,
             report: None,
         };
-        initiator.inquire_capabilities(now, out);
+        initiator.process_inquiry_capabilities(now, out);
         initiator
     }
 
@@ -206,13 +206,17 @@ impl Initiator {
     /// The features the peer's reply declared, `None` before one arrived; a new
     /// inquiry keeps them until its reply, and a timeout or refusal drops them.
     #[must_use]
-    pub fn features(&self) -> Option<SupportedFeatures> {
+    pub fn supported_features(&self) -> Option<SupportedFeatures> {
         self.capabilities.reply().copied()
     }
 
     /// Asks for the capabilities again, putting the Inquiry to send in `out`. A wait already
     /// running starts over.
-    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
+    pub fn process_inquiry_capabilities(
+        &mut self,
+        now: Instant,
+        out: &mut impl Extend<Action<Event>>,
+    ) {
         self.capabilities.inquire(now, self.reply_timeout, ());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
@@ -233,7 +237,7 @@ impl Initiator {
     /// [`Error::NotSupported`] once the peer's capabilities lack MIDI
     /// Message Report. A request made before the capabilities are known is sent:
     /// the spec does not require the inquiry first.
-    pub fn report(
+    pub fn midi_message_report(
         &mut self,
         request: ReportRequest,
         now: Instant,
@@ -243,7 +247,7 @@ impl Initiator {
             return Err(Error::AlreadyPending);
         }
         if self
-            .features()
+            .supported_features()
             .is_some_and(|features| !features.contains(SupportedFeatures::MIDI_MESSAGE_REPORT))
         {
             return Err(Error::NotSupported);
@@ -254,13 +258,13 @@ impl Initiator {
             wait: now.checked_add(self.reply_timeout),
         });
         let ReportRequest { control, scope } = request;
-        out.extend([self.send(scope.address(), |header, destination| {
+        out.extend([self.send(scope.device_id(), |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::MidiMessageReportInquiry(
                 process_inquiry::MidiMessageReportInquiry {
                     message_format_version: header.message_format_version,
                     source: header.source,
                     destination,
-                    control,
+                    message_data_control: control,
                     scope,
                 },
             ))
@@ -270,7 +274,7 @@ impl Initiator {
 
     /// Whether a report is waiting for its Reply or its End.
     #[must_use]
-    pub fn is_reporting(&self) -> bool {
+    pub fn is_pending(&self) -> bool {
         self.report.is_some()
     }
 
@@ -287,7 +291,7 @@ impl Initiator {
                 if let Some(report) = self
                     .report
                     .as_mut()
-                    .filter(|report| report.request.scope.address() == address)
+                    .filter(|report| report.request.scope.device_id() == address)
                 {
                     report.wait = wait.extended(report.wait);
                 }
@@ -302,21 +306,21 @@ impl Initiator {
         nak: &StatusMessage<nak::Status>,
         out: &mut impl Extend<Action<Event>>,
     ) {
-        match nak.original_sub_id2 {
+        match nak.original_transaction_sub_id2 {
             process_inquiry::CapabilitiesInquiry::SUB_ID_2
                 if address == DeviceId::FunctionBlock && self.capabilities.nak() =>
             {
-                out.extend([Action::Event(Event::Capabilities(Err(
-                    InquiryError::Refused(nak.clone()),
-                )))]);
+                out.extend([Action::Event(Event::Capabilities(Err(InquiryError::Nak(
+                    nak.clone(),
+                ))))]);
             }
             process_inquiry::MidiMessageReportInquiry::SUB_ID_2
                 if self
                     .report
-                    .is_some_and(|report| report.request.scope.address() == address) =>
+                    .is_some_and(|report| report.request.scope.device_id() == address) =>
             {
                 self.report = None;
-                out.extend([Action::Event(Event::Report(Err(InquiryError::Refused(
+                out.extend([Action::Event(Event::Report(Err(InquiryError::Nak(
                     nak.clone(),
                 ))))]);
             }
@@ -359,7 +363,10 @@ impl Initiator {
         let address = message.header().device_id;
         match message {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesReply(
-                process_inquiry::CapabilitiesReply { features, .. },
+                process_inquiry::CapabilitiesReply {
+                    supported_features: features,
+                    ..
+                },
             )) if self.capabilities.is_pending() => {
                 self.capabilities = Handshake::Reply(*features);
                 out.extend([Action::Event(Event::Capabilities(Ok(*features)))]);
@@ -369,12 +376,12 @@ impl Initiator {
             )) => {
                 if let Some(report) = self.report.as_mut()
                     && matches!(report.stage, Stage::AwaitingReply)
-                    && scope.address() == report.request.scope.address()
+                    && scope.device_id() == report.request.scope.device_id()
                 {
                     report.stage = Stage::Reporting;
                     report.wait = now.checked_add(self.reply_timeout);
-                    out.extend([Action::Event(Event::Report(Ok(ReportEvent::Began {
-                        declared: scope.within(&report.request.scope),
+                    out.extend([Action::Event(Event::Report(Ok(ReportEvent::Begin {
+                        declared: scope.intersection(&report.request.scope),
                     })))]);
                 }
             }
@@ -383,17 +390,17 @@ impl Initiator {
             )) => {
                 if self.report.is_some_and(|report| {
                     matches!(report.stage, Stage::Reporting)
-                        && report.request.scope.address() == address
+                        && report.request.scope.device_id() == address
                 }) {
                     self.report = None;
-                    out.extend([Action::Event(Event::Report(Ok(ReportEvent::Ended)))]);
+                    out.extend([Action::Event(Event::Report(Ok(ReportEvent::End)))]);
                 }
             }
             message::Message::Management(management::Message::Ack(management::Ack {
                 ack, ..
             })) => {
                 if let ack::Status::TimeoutWait(wait) = ack.status {
-                    self.on_wait(address, ack.original_sub_id2, wait);
+                    self.on_wait(address, ack.original_transaction_sub_id2, wait);
                 }
             }
             message::Message::Management(management::Message::Nak(management::Nak {
@@ -408,7 +415,7 @@ impl Initiator {
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         if self.capabilities.time_out(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
-                InquiryError::TimedOut,
+                InquiryError::Timeout,
             )))]);
         }
         if self
@@ -416,7 +423,7 @@ impl Initiator {
             .is_some_and(|report| has_passed(report.wait, now))
         {
             self.report = None;
-            out.extend([Action::Event(Event::Report(Err(InquiryError::TimedOut)))]);
+            out.extend([Action::Event(Event::Report(Err(InquiryError::Timeout)))]);
         }
     }
 }

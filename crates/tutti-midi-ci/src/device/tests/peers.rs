@@ -13,19 +13,19 @@ use std::time::Duration;
 fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() {
     let (device, _, _) = device([OURS]);
     let peer = Muid::new(PEER).unwrap();
-    let scope = ReportScope::none(crate::testing::channel(4));
+    let scope = ReportScope::empty(crate::testing::channel(4));
     let message::Message::Management(management::Message::Nak(management::Nak {
         header,
         destination,
         nak,
-    })) = device.refuse_report(peer, scope)
+    })) = device.nak_message_report_inquiry(peer, scope)
     else {
         panic!("a NAK");
     };
     assert_eq!(header.device_id, crate::testing::channel(4));
     assert_eq!(header.source, Muid::new(OURS).unwrap());
     assert_eq!(destination, peer);
-    assert_eq!(nak.original_sub_id2.get(), 0x42);
+    assert_eq!(nak.original_transaction_sub_id2.get(), 0x42);
     assert_eq!(nak.status.code().get(), 0x03);
 }
 
@@ -41,12 +41,12 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
             ))]
         );
     }
-    assert_eq!(device.dropped(), Losses::ZERO);
+    assert_eq!(device.losses(), Losses::ZERO);
     for from in [0x102, 0x103] {
         assert!(collected(|out| device.on_message(&reply(from, OURS, None), now, out)).is_empty());
     }
     assert_eq!(device.peers().count(), 2);
-    assert_eq!(device.dropped(), Losses::lost(2));
+    assert_eq!(device.losses(), Losses::lost(2));
     // A second Reply of a peer already held is still a collision (§5.9.2).
     let actions = collected(|out| device.on_message(&reply(0x100, OURS, None), now, out));
     assert!(actions.contains(&Action::Event(device::Event::Invalidated(

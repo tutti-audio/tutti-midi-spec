@@ -80,7 +80,7 @@ fn the_capabilities_inquiry_lays_out_table_30() {
     let message = caps_inquiry(
         Header::new(Muid::new(1).unwrap()),
         Capabilities {
-            requests: SimultaneousRequests::new(4).unwrap(),
+            simultaneous_requests: SimultaneousRequests::new(4).unwrap(),
             version: Some(Version::COMMON_RULES_1_1),
         },
     );
@@ -119,7 +119,7 @@ fn a_version_1_capabilities_message_has_no_version() {
     let message = caps_reply(
         header,
         Capabilities {
-            requests: SimultaneousRequests::new(2).unwrap(),
+            simultaneous_requests: SimultaneousRequests::new(2).unwrap(),
             version: None,
         },
     );
@@ -253,7 +253,7 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
     assert!(matches!(
         message::Message::decode(payload(&bytes)),
         Decoded::NotUnderstood(NotUnderstood {
-            reason: message::Reason::UnsupportedMessage,
+            reason: message::Reason::MessageNotSupported,
             ..
         })
     ));

@@ -168,9 +168,9 @@ impl Link {
                 Some((kind, chunk))
                     if *to_resp
                         && kind == MessageKind::GET_INQUIRY
-                        && !chunk.header().is_empty() =>
+                        && !chunk.header_data().is_empty() =>
                 {
-                    match header::Data::try_from(chunk.header()) {
+                    match header::Data::try_from(chunk.header_data()) {
                         Ok(header::Data::Request(request)) => Some(request),
                         _ => None,
                     }

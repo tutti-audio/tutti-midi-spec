@@ -53,7 +53,7 @@ fn a_timeout_wait_ack_lays_out_table_61() {
         wait: timeout::Wait::new(0x1E).unwrap(),
         chunk: Some(ChunkNumber::new(0x81).unwrap()),
     });
-    assert_eq!(wait.original_sub_id2.get(), 0x34);
+    assert_eq!(wait.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(wait.status.code().get(), 0x10);
     assert_eq!(wait.status.data().get(), 0x1E);
     assert_eq!(raw(&wait.details), [0x2A, 0x01, 0x01, 0, 0]);
@@ -108,7 +108,7 @@ fn a_resend_nak_lays_out_table_97() {
         },
         ci_property_exchange::Transaction::Set,
     );
-    assert_eq!(resend.original_sub_id2.get(), 0x36);
+    assert_eq!(resend.original_transaction_sub_id2.get(), 0x36);
     assert_eq!(resend.status.code().get(), 0x12);
     assert_eq!(raw(&resend.details), [0x2A, 7, 0, 0, 0]);
 }
@@ -143,7 +143,7 @@ fn the_failure_naks_carry_their_codes() {
         (Signal::TimedOut { request_id: id() }, 0x42),
     ] {
         let n = nak(signal, ci_property_exchange::Transaction::Subscription);
-        assert_eq!(n.original_sub_id2.get(), 0x38);
+        assert_eq!(n.original_transaction_sub_id2.get(), 0x38);
         assert_eq!(n.status.code().get(), code);
         assert_eq!(n.status.data().get(), 0);
         assert_eq!(raw(&n.details)[0], 0x2A);

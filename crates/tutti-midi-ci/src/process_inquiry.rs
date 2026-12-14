@@ -41,7 +41,7 @@ pub struct CapabilitiesReply {
     /// The MUID of the receiving device, the one that asked.
     pub destination: Muid,
     /// The features supported.
-    pub features: SupportedFeatures,
+    pub supported_features: SupportedFeatures,
 }
 
 impl CapabilitiesReply {
@@ -60,7 +60,7 @@ pub struct MidiMessageReportInquiry {
     /// The MUID of the receiving device, the one asked.
     pub destination: Muid,
     /// How much to report.
-    pub control: MessageDataControl,
+    pub message_data_control: MessageDataControl,
     /// The address to report on, and which kinds of message to report.
     pub scope: ReportScope,
 }
@@ -110,7 +110,7 @@ impl MidiMessageReportInquiry {
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
-            device_id: self.scope.address(),
+            device_id: self.scope.device_id(),
             message_format_version: self.message_format_version,
             source: self.source,
         }
@@ -122,7 +122,7 @@ impl MidiMessageReportReply {
     #[must_use]
     pub const fn header(&self) -> Header {
         Header {
-            device_id: self.scope.address(),
+            device_id: self.scope.device_id(),
             message_format_version: self.message_format_version,
             source: self.source,
         }
