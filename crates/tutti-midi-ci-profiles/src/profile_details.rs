@@ -8,7 +8,9 @@
 use crate::common::{Levels, Profile};
 use crate::mpe;
 
-use crate::note_on_orchestral_articulation::{self, CustomSounds, DetailsError, NoteArticulation};
+use crate::note_on_orchestral_articulation::{
+    self, DetailsError, ManufacturerSpecificSounds, NoteOn,
+};
 use crate::{drawbar_organ, drum_note_map};
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
 use tutti_midi_ci::profile_configuration::details::NumberOfMidiChannels;
@@ -33,9 +35,9 @@ pub enum Reply {
     DefaultDrumNoteMap(drum_note_map::Features),
     /// The Note On Orchestral Articulation Profile's features and Variations
     /// (M2-123 §9.1).
-    NoteOnOrchestralArticulation(note_on_orchestral_articulation::Details),
+    NoteOnOrchestralArticulation(note_on_orchestral_articulation::OptionalFeaturesSupported),
     /// The Articulation Profile's custom sounds (M2-123 §9.2).
-    ManufacturerSpecificSounds(CustomSounds),
+    ManufacturerSpecificSounds(ManufacturerSpecificSounds),
     /// The MPE Profile's optional features (M2-120 §3.7, Table 8).
     Mpe(mpe::Features),
 }
@@ -129,17 +131,18 @@ impl Reply {
             ))
         } else if profile == mpe::Zone::PROFILE_ID && target == mpe::Features::INQUIRY_TARGET {
             Ok(Self::Mpe(mpe::Features::from_data(bytes)?))
-        } else if profile == NoteArticulation::PROFILE_ID
-            && target == note_on_orchestral_articulation::Details::INQUIRY_TARGET
+        } else if profile == NoteOn::PROFILE_ID
+            && target == note_on_orchestral_articulation::OptionalFeaturesSupported::INQUIRY_TARGET
         {
             Ok(Self::NoteOnOrchestralArticulation(
-                note_on_orchestral_articulation::Details::from_data(bytes)?,
+                note_on_orchestral_articulation::OptionalFeaturesSupported::from_data(bytes)?,
             ))
-        } else if profile == NoteArticulation::PROFILE_ID && target == CustomSounds::INQUIRY_TARGET
+        } else if profile == NoteOn::PROFILE_ID
+            && target == ManufacturerSpecificSounds::INQUIRY_TARGET
         {
-            Ok(Self::ManufacturerSpecificSounds(CustomSounds::from_data(
-                bytes,
-            )?))
+            Ok(Self::ManufacturerSpecificSounds(
+                ManufacturerSpecificSounds::from_data(bytes)?,
+            ))
         } else {
             Err(Error::Unsupported { profile, target })
         }

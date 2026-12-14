@@ -110,7 +110,7 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     let mut bytes = vec![0u8; 130];
     bytes[0] = 0b101;
     bytes[2] = 3;
-    let got = data(&bytes).decode(NoteArticulation::PROFILE_ID, FEATURES);
+    let got = data(&bytes).decode(NoteOn::PROFILE_ID, FEATURES);
     let Ok(Reply::NoteOnOrchestralArticulation(details)) = got else {
         panic!("not an articulation reply: {got:?}");
     };
@@ -132,7 +132,7 @@ fn an_articulation_reply_is_130_bytes_and_its_custom_reply_96() {
     let mut bytes = vec![0u8; 96];
     bytes[0] = 2;
     let got = data(&bytes).decode(
-        NoteArticulation::PROFILE_ID,
+        NoteOn::PROFILE_ID,
         InquiryTarget::new(U7::new(0x40).unwrap()),
     );
     assert!(
@@ -186,7 +186,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
     );
     assert_eq!(organ.decode(ORGAN, CUSTOM), untyped(ORGAN, CUSTOM));
     assert_eq!(
-        organ.decode(NoteArticulation::PROFILE_ID, FEATURES),
+        organ.decode(NoteOn::PROFILE_ID, FEATURES),
         Err(articulation_length(130, 1))
     );
 
@@ -204,7 +204,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
         .into())
     );
     assert_eq!(
-        drum_reply.decode(NoteArticulation::PROFILE_ID, FEATURES),
+        drum_reply.decode(NoteOn::PROFILE_ID, FEATURES),
         Err(articulation_length(130, 10))
     );
     assert!(
@@ -231,13 +231,8 @@ fn a_reply_of_the_wrong_length_is_refused_whatever_the_profile() {
             InquiryTarget::NUMBER_OF_CHANNELS,
             4,
         ),
-        (
-            data(&[0u8; 129]),
-            NoteArticulation::PROFILE_ID,
-            FEATURES,
-            130,
-        ),
-        (data(&[0u8; 95]), NoteArticulation::PROFILE_ID, CUSTOM, 96),
+        (data(&[0u8; 129]), NoteOn::PROFILE_ID, FEATURES, 130),
+        (data(&[0u8; 95]), NoteOn::PROFILE_ID, CUSTOM, 96),
     ] {
         assert_eq!(
             reply.decode(profile, target),
@@ -245,7 +240,7 @@ fn a_reply_of_the_wrong_length_is_refused_whatever_the_profile() {
                 expected,
                 got: reply.as_bytes().len()
             })
-            .map_err(|error| match profile == NoteArticulation::PROFILE_ID {
+            .map_err(|error| match profile == NoteOn::PROFILE_ID {
                 true => articulation(error),
                 false => error.into(),
             })

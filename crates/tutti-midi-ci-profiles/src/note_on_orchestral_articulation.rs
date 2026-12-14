@@ -1,17 +1,17 @@
 //! The Note On Orchestral Articulation Profile (M2-123) in MIDI-CI.
 //!
 //! The Profile is a Single Channel Profile (M2-123 §3.1) with one Level
-//! (§3.2.2), [`NoteArticulation::PROFILE_ID`]; [`NoteArticulation::is_enabled_on`] says
+//! (§3.2.2), [`NoteOn::PROFILE_ID`]; [`NoteOn::is_enabled_on`] says
 //! whether a peer has it enabled on a channel. While it is enabled a Note On's
-//! attribute is an articulation, which [`NoteArticulation`] types;
-//! [`NoteArticulation::read`] reads it only then, because the Profile defines
+//! attribute is an articulation, which [`NoteOn`] types;
+//! [`NoteOn::read`] reads it only then, because the Profile defines
 //! nothing for a channel it is not enabled on and the receiver chooses the
 //! articulation itself (§5.1).
 //!
 //! A receiver declares what it has through the Profile Details Inquiry (§9):
-//! [`Details`] is the reply to Inquiry Target `0x01` (the optional
+//! [`OptionalFeaturesSupported`] is the reply to Inquiry Target `0x01` (the optional
 //! features and the variations of each Subclass of the eight defined
-//! Classifications) and [`CustomSounds`] the reply to Inquiry Target `0x40`
+//! Classifications) and [`ManufacturerSpecificSounds`] the reply to Inquiry Target `0x40`
 //! (the six custom Classifications). The Profile defines no Profile Specific
 //! Data message. [`SoundSet`] is the two together and applies the fallback of
 //! §6.1 to a requested sound.
@@ -23,19 +23,15 @@ use tutti_units::Unit;
 
 mod note;
 mod orchestral;
-mod sounds;
+pub mod subclass;
 
 pub use note::{
-    Articulation, Classification, CustomClassification, DeclaredEnding, Error, NoteArticulation,
-    NoteEnding, NoteOffArticulation, StringAssignment, Stroke,
+    Articulation, Classification, CustomClassification, DeclaredEnding, Direction, Error, NoteOff,
+    NoteOffSubclass, NoteOn, StringAssignment,
 };
 pub use orchestral::{
-    MuteAmount, MuteError, MuteMessage, MuteState, MuteType, MuteTypeError, ORCHESTRAL_MUTE_AMOUNT,
-    ORCHESTRAL_MUTE_TYPE, PlayingPosition,
-};
-pub use sounds::{
-    ColorSound, CoreSound, EffectSound, GestureSound, IntervallicTrill, RunSound, SameNoteSound,
-    ShortSound,
+    MUTE_AMOUNT, MUTE_TYPE, MuteAmount, MuteError, MuteMessage, MuteState, MuteType, MuteTypeError,
+    PlayingPosition,
 };
 
 use tutti_midi_ci::profile_configuration::details::InquiryTarget;
@@ -52,14 +48,14 @@ const BANK: U7 = U7::new(0x21).unwrap();
 /// The Profile Number.
 const NUMBER: U7 = U7::new(0x01).unwrap();
 
-impl Profile for NoteArticulation {
+impl Profile for NoteOn {
     /// The Profile Id (M2-123 §3.2, Table 4): bank `0x21`, number `0x01`, version
     /// `0x01`, level `0x01`, the one Level §3.2.2 defines. The Profile works per channel
     /// (§3.1), so only a channel address counts.
     const PROFILE_ID: id::Id = level_one(BANK, NUMBER);
 }
 
-impl NoteArticulation {
+impl NoteOn {
     /// The articulation of a Note On received on `channel`.
     ///
     /// The outer `Option` is the Profile: `None` when it is not enabled on the
@@ -70,7 +66,7 @@ impl NoteArticulation {
     /// # Errors
     ///
     /// When the Profile is enabled, the inner [`Error`] of
-    /// [`NoteArticulation::try_from`]: the message is not a Note On, the
+    /// [`NoteOn::try_from`]: the message is not a Note On, the
     /// attribute type is not an articulation's (a Sender with no articulation
     /// sends `0x00`, §5.1), or the attribute names a reserved Classification,
     /// Subclass or stroke or sets a reserved bit.
@@ -96,9 +92,9 @@ pub struct VariationCount(u8);
 /// The Variation counts of the 16 Subclasses of one Classification (M2-123
 /// Tables 23 and 25).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct SubclassCounts([VariationCount; 16]);
+pub struct Declaration([VariationCount; 16]);
 
-impl SubclassCounts {
+impl Declaration {
     /// Creates the counts from an array indexed by Subclass number: index 0 is Subclass `0x0`.
     #[must_use]
     pub const fn new(counts: [VariationCount; 16]) -> Self {
@@ -149,7 +145,7 @@ pub struct Features {
     /// D3: the Note Off velocity sets the release time.
     pub note_off_velocity: bool,
     /// D4: the custom Classifications are discoverable by Inquiry Target `0x40`.
-    pub custom_sound_discovery: bool,
+    pub manufacturer_specific_sounds_discovery: bool,
 }
 
 impl Features {
@@ -162,7 +158,7 @@ impl Features {
             self.mute_amount,
             self.playing_position,
             self.note_off_velocity,
-            self.custom_sound_discovery,
+            self.manufacturer_specific_sounds_discovery,
         ])
     }
 }
@@ -174,7 +170,7 @@ impl From<Bitmap> for Features {
             mute_amount: bitmap.flag(1),
             playing_position: bitmap.flag(2),
             note_off_velocity: bitmap.flag(3),
-            custom_sound_discovery: bitmap.flag(4),
+            manufacturer_specific_sounds_discovery: bitmap.flag(4),
         }
     }
 }
@@ -184,10 +180,10 @@ impl From<Bitmap> for Features {
 /// Classifications, the Variations of each Subclass. The Target Data is 130
 /// bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Details {
+pub struct OptionalFeaturesSupported {
     /// The optional features supported.
     pub features: Features,
-    sounds: [SubclassCounts; 8],
+    sounds: [Declaration; 8],
 }
 
 /// Reads `N` Classification declarations of 16 count bytes each from `bytes`,
@@ -195,8 +191,8 @@ pub struct Details {
 fn read_counts<const N: usize>(
     bytes: &[u8],
     base: usize,
-) -> Result<[SubclassCounts; N], DetailsError> {
-    let mut out = [SubclassCounts::default(); N];
+) -> Result<[Declaration; N], DetailsError> {
+    let mut out = [Declaration::default(); N];
     let (declarations, _) = bytes.as_chunks::<16>();
     for (class, (counts, chunk)) in out.iter_mut().zip(declarations).enumerate() {
         for (subclass, &value) in chunk.iter().enumerate() {
@@ -209,7 +205,7 @@ fn read_counts<const N: usize>(
     Ok(out)
 }
 
-impl Details {
+impl OptionalFeaturesSupported {
     /// Inquiry Target `0x01`, Profile Optional Features Supported (M2-123
     /// §9.1.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x01).unwrap());
@@ -242,14 +238,14 @@ impl Details {
     /// Creates the declaration of the features and the Variations of each Subclass of
     /// the Classifications `0x10` to `0x17`, in that order.
     #[must_use]
-    pub const fn new(features: Features, sounds: [SubclassCounts; 8]) -> Self {
+    pub const fn new(features: Features, sounds: [Declaration; 8]) -> Self {
         Self { features, sounds }
     }
 
     /// Returns the counts of a defined Classification (`0x10` to `0x17`), or `None` for
-    /// a custom one, which [`CustomSounds`] declares.
+    /// a custom one, which [`ManufacturerSpecificSounds`] declares.
     #[must_use]
-    pub const fn counts(&self, classification: Classification) -> Option<&SubclassCounts> {
+    pub const fn counts(&self, classification: Classification) -> Option<&Declaration> {
         match classification {
             Classification::Custom(_) => None,
             other => Some(&self.sounds[(other.attribute_type() - 0x10) as usize]),
@@ -259,12 +255,12 @@ impl Details {
     /// The Target Data of the reply (§9.1.2, Tables 21 and 22).
     ///
     /// ```
-    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::Details;
+    /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::OptionalFeaturesSupported;
     ///
     /// // The bitmap and 16 counts for each of eight Classifications.
-    /// let data = Details::default().to_data();
-    /// assert_eq!(data.len(), Details::DATA_LEN);
-    /// assert_eq!(Details::DATA_LEN, 130);
+    /// let data = OptionalFeaturesSupported::default().to_data();
+    /// assert_eq!(data.len(), OptionalFeaturesSupported::DATA_LEN);
+    /// assert_eq!(OptionalFeaturesSupported::DATA_LEN, 130);
     /// ```
     #[must_use]
     pub fn to_data(self) -> [u8; Self::DATA_LEN] {
@@ -277,7 +273,7 @@ impl Details {
 }
 
 /// Writes the 16 count bytes of each of `classes` into `out`.
-fn write_counts(classes: &[SubclassCounts], out: &mut [u8]) {
+fn write_counts(classes: &[Declaration], out: &mut [u8]) {
     for (bytes, counts) in out.as_chunks_mut::<16>().0.iter_mut().zip(classes) {
         for (byte, count) in bytes.iter_mut().zip(counts.0) {
             *byte = count.get();
@@ -289,9 +285,9 @@ fn write_counts(classes: &[SubclassCounts], out: &mut [u8]) {
 /// §9.2): the Variations of each Subclass of the six custom Classifications
 /// `0x1A` to `0x1F`. The Target Data is 96 bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct CustomSounds([SubclassCounts; 6]);
+pub struct ManufacturerSpecificSounds([Declaration; 6]);
 
-impl CustomSounds {
+impl ManufacturerSpecificSounds {
     /// Inquiry Target `0x40`, Profile Specific, Discover Manufacturer Specific
     /// Sounds (M2-123 §9.2.1).
     pub const INQUIRY_TARGET: InquiryTarget = InquiryTarget::new(U7::new(0x40).unwrap());
@@ -318,13 +314,13 @@ impl CustomSounds {
 
     /// Creates the declaration for the Classifications `0x1A` to `0x1F`, in that order.
     #[must_use]
-    pub const fn new(sounds: [SubclassCounts; 6]) -> Self {
+    pub const fn new(sounds: [Declaration; 6]) -> Self {
         Self(sounds)
     }
 
     /// Returns the counts of a custom Classification.
     #[must_use]
-    pub const fn counts(&self, classification: CustomClassification) -> &SubclassCounts {
+    pub const fn counts(&self, classification: CustomClassification) -> &Declaration {
         &self.0[(classification.get() - 0x1A) as usize]
     }
 
@@ -349,15 +345,18 @@ pub struct Sound {
 /// The sounds a receiver declared, with the fallback of M2-123 §6.1 for one it does not have.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SoundSet {
-    details: Details,
-    custom: CustomSounds,
+    details: OptionalFeaturesSupported,
+    custom: ManufacturerSpecificSounds,
 }
 
 impl SoundSet {
     /// The sounds of a receiver. A receiver that does not declare its custom
-    /// Classifications is [`CustomSounds::default`]: it has none.
+    /// Classifications is [`ManufacturerSpecificSounds::default`]: it has none.
     #[must_use]
-    pub const fn new(details: Details, custom: CustomSounds) -> Self {
+    pub const fn new(
+        details: OptionalFeaturesSupported,
+        custom: ManufacturerSpecificSounds,
+    ) -> Self {
         Self { details, custom }
     }
 
@@ -389,28 +388,28 @@ impl SoundSet {
     ///
     /// ```
     /// use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
-    ///     Articulation, CustomSounds, Details, Features, Sound, SoundSet, SubclassCounts,
+    ///     Articulation, ManufacturerSpecificSounds, OptionalFeaturesSupported, Features, Sound, SoundSet, Declaration,
     ///     VariationCount,
     /// };
     /// use tutti_midi1::data_types::U4;
     ///
     /// // A receiver with two Variations of the Normal sustain and nothing else.
-    /// let mut counts = SubclassCounts::default();
+    /// let mut counts = Declaration::default();
     /// counts.set(U4::masked(0), VariationCount::new(2).unwrap());
-    /// let mut classes = [SubclassCounts::default(); 8];
+    /// let mut classes = [Declaration::default(); 8];
     /// classes[0] = counts;
-    /// let set = SoundSet::new(Details::new(Features::default(), classes), CustomSounds::default());
+    /// let set = SoundSet::new(OptionalFeaturesSupported::new(Features::default(), classes), ManufacturerSpecificSounds::default());
     ///
     /// // Variation 5 does not exist, so the first Variation plays.
     /// let wanted = Sound { articulation: Articulation::NORMAL, variation: U4::masked(5) };
-    /// let played = set.resolve(wanted).unwrap();
+    /// let played = set.fallback(wanted).unwrap();
     /// assert_eq!(played.variation, U4::masked(0));
     ///
     /// // A receiver that declares nothing has no Normal sustain, so nothing plays.
-    /// assert_eq!(SoundSet::default().resolve(wanted), None);
+    /// assert_eq!(SoundSet::default().fallback(wanted), None);
     /// ```
     #[must_use]
-    pub fn resolve(&self, wanted: Sound) -> Option<Sound> {
+    pub fn fallback(&self, wanted: Sound) -> Option<Sound> {
         let class = wanted.articulation.classification();
         let subclass_zero = Articulation::from_parts(class, U4::masked(0)).ok()?;
         [wanted.articulation, subclass_zero, Articulation::NORMAL]

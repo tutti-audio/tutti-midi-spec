@@ -3,8 +3,8 @@
 
 use MuteType::*;
 use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
-    MuteAmount, MuteError, MuteMessage, MuteState, MuteType, ORCHESTRAL_MUTE_AMOUNT,
-    ORCHESTRAL_MUTE_TYPE, PlayingPosition,
+    MUTE_AMOUNT, MUTE_TYPE, MuteAmount, MuteError, MuteMessage, MuteState, MuteType,
+    PlayingPosition,
 };
 use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
@@ -52,12 +52,12 @@ const TABLE_19: [(u32, u32, Result<MuteType, ()>); 32] = [
     (0xB800_0000, 0xBFFF_FFFF, Err(())),
     (0xC000_0000, 0xC7FF_FFFF, Err(())),
     (0xC800_0000, 0xCFFF_FFFF, Err(())),
-    (0xD000_0000, 0xD7FF_FFFF, Ok(Manufacturer1)),
-    (0xD800_0000, 0xDFFF_FFFF, Ok(Manufacturer2)),
-    (0xE000_0000, 0xE7FF_FFFF, Ok(Manufacturer3)),
-    (0xE800_0000, 0xEFFF_FFFF, Ok(Manufacturer4)),
-    (0xF000_0000, 0xF7FF_FFFF, Ok(Manufacturer5)),
-    (0xF800_0000, 0xFFFF_FFFF, Ok(Manufacturer6)),
+    (0xD000_0000, 0xD7FF_FFFF, Ok(ManufacturerSpecificMute1)),
+    (0xD800_0000, 0xDFFF_FFFF, Ok(ManufacturerSpecificMute2)),
+    (0xE000_0000, 0xE7FF_FFFF, Ok(ManufacturerSpecificMute3)),
+    (0xE800_0000, 0xEFFF_FFFF, Ok(ManufacturerSpecificMute4)),
+    (0xF000_0000, 0xF7FF_FFFF, Ok(ManufacturerSpecificMute5)),
+    (0xF800_0000, 0xFFFF_FFFF, Ok(ManufacturerSpecificMute6)),
 ];
 
 /// Spec: m2-123/table-19#1
@@ -93,10 +93,10 @@ fn the_mute_controls_are_registered_controllers_20_22_and_20_23() {
         words(MuteMessage::Amount(MuteAmount::CLOSED).to_voice()),
         [0x4020_2023, 0xFFFF_FFFF, 0, 0]
     );
-    assert_eq!(ORCHESTRAL_MUTE_TYPE.bank().get(), 0x20);
-    assert_eq!(ORCHESTRAL_MUTE_TYPE.index().get(), 0x22);
-    assert_eq!(ORCHESTRAL_MUTE_AMOUNT.bank().get(), 0x20);
-    assert_eq!(ORCHESTRAL_MUTE_AMOUNT.index().get(), 0x23);
+    assert_eq!(MUTE_TYPE.bank().get(), 0x20);
+    assert_eq!(MUTE_TYPE.index().get(), 0x22);
+    assert_eq!(MUTE_AMOUNT.bank().get(), 0x20);
+    assert_eq!(MUTE_AMOUNT.index().get(), 0x23);
     let Ok(Message::Midi2ChannelVoice(_, voice)) =
         Ump::masked([0x4020_2022, 0x1800_0000, 0, 0]).decode()
     else {
@@ -110,7 +110,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
     // M2-123 Table 19: 0x80000000 to 0xCFFFFFFF are reserved.
     for value in [0x8000_0000, 0xCFFF_FFFF] {
         let voice = midi2::ChannelVoice::RegisteredController {
-            controller: ORCHESTRAL_MUTE_TYPE,
+            controller: MUTE_TYPE,
             value: ControlValue::new(value),
         };
         let Err(MuteError::Reserved(reserved)) = MuteMessage::try_from(&voice) else {
@@ -119,7 +119,7 @@ fn a_reserved_mute_type_is_refused_and_a_mute_amount_is_any_value() {
         assert_eq!(reserved.value().get(), value);
     }
     let amount = midi2::ChannelVoice::RegisteredController {
-        controller: ORCHESTRAL_MUTE_AMOUNT,
+        controller: MUTE_AMOUNT,
         value: ControlValue::new(0x1234_5678),
     };
     assert_eq!(
