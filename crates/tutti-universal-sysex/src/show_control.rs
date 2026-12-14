@@ -598,7 +598,6 @@ impl Checksum {
 /// 6.6; the sequence number `0` is reserved); its checksum (section 6.5) is the writer's and
 /// the reader's, not a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Command {
     /// `01` GO: starts a transition or fade to a cue.
     Go(Option<Cue>),

@@ -119,7 +119,6 @@ use tutti_midi1::sysex::ManufacturerId;
 /// Specification: M1 p.34 and Table VIIa (T-8).
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
-#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NonRealTime {
     /// A Sample Dump Standard message, a handshake or a Sample Dump Extension (`01`, `02`, `03`,
@@ -149,7 +148,6 @@ pub enum NonRealTime {
 /// Specification: M1 p.34 and Table VIIa (T-9).
 // Copy, and read on the audio thread: boxing the table or the changes would allocate there.
 #[allow(clippy::large_enum_variant)]
-#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RealTime {
     /// An MTC Full Message or User Bits message (`01`, M1 p.53 and T-9).
@@ -185,7 +183,6 @@ pub enum RealTime {
 /// Messages that a device only receives, such as a Machine Control Response, and a truncated
 /// Machine Control command, are not variants of this enum: see [`Read`].
 #[allow(clippy::large_enum_variant)]
-#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Universal {
     /// Universal Non-Real Time (`7E`).

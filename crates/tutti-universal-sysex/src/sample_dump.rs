@@ -435,7 +435,6 @@ pub struct Name {
 ///
 /// Specification: M1 section "SAMPLE DUMP STANDARD", pp.35 to 39, and CA-019 for the Sample Dump Extensions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum Message {
     /// Dump Header (`01`, M1 p.37).
     DumpHeader(Header),
