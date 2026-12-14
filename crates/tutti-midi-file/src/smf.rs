@@ -46,7 +46,7 @@ pub mod to_clip;
 pub mod track;
 mod write;
 
-pub use sequence::{Clock, Metrical, Sequence, Smpte};
+pub use sequence::{Metrical, Sequence, Smpte, Time};
 
 pub(crate) use check::{check_run, check_smf};
 pub(crate) use defaults::{specify_tempo_and_meter, tempo_map, tempo_map_of};

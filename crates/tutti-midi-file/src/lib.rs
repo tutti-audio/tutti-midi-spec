@@ -144,7 +144,7 @@
 //! `frames_per_second * ticks per frame` a second, with 29.97 being 30000/1001.
 //! [`Smpte::seconds_at`] and [`smf::Sequence::events_in_seconds`] answer in
 //! seconds. Such a file has no beat grid, tempo map or meter of its own
-//! ([`Clock::Smpte`] holds the rate and ticks per frame only), so
+//! ([`Time::Smpte`] holds the rate and ticks per frame only), so
 //! [`timelines`](smf::Sequence::timelines) takes the tempo map that places its
 //! seconds on beats. It cannot be converted to a clip ([`smf::to_clip::Error::Smpte`]).
 //!
@@ -274,7 +274,7 @@ pub mod smf;
 use clip::ConfigurationHeader;
 #[cfg(doc)]
 use smf::{
-    Clock, Metrical, Smpte,
+    Metrical, Smpte, Time,
     header::{FirstTrack, Format, Pattern},
     meta::{self, Opening},
     read::Change,

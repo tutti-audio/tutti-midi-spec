@@ -1,5 +1,5 @@
 use super::{
-    Clock, Kind, OpeningFields, Sequence, check_run, check_smf, opening_events,
+    Kind, OpeningFields, Sequence, Time, check_run, check_smf, opening_events,
     specify_tempo_and_meter,
 };
 use crate::smf;
@@ -50,7 +50,7 @@ use tutti_tempo::TempoMap;
 /// let again = Smf::from_bytes(&file.to_bytes())?;
 /// assert_eq!(again, file);
 /// let sequence = again.sequences().next().expect("a file has a sequence");
-/// assert_eq!(sequence.clock().seconds_at(Tick::new(480)), Seconds::new(0.5));
+/// assert_eq!(sequence.time().seconds_at(Tick::new(480)), Seconds::new(0.5));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -64,9 +64,9 @@ pub struct Smf {
     pub(super) copyright: Option<Box<[u8]>>,
     /// What the writer holds of the tracks: the lengths of its fields.
     measured: Measured,
-    /// The clock of each timeline: one for the tracks of a format 0 or 1 file,
+    /// The time of each timeline: one for the tracks of a format 0 or 1 file,
     /// which share one, and one per track otherwise.
-    clocks: Vec<Clock>,
+    times: Vec<Time>,
     /// What a read changed to make the tracks writable.
     pub(super) read_changes: Vec<read::Change>,
 }
@@ -165,12 +165,12 @@ impl Smf {
             &tracks,
             &opening_events(&tracks, &openings, copyright.as_deref()),
         )?;
-        let clocks = if kind.shares_timeline() {
-            vec![Clock::new(division, &tracks)?]
+        let times = if kind.shares_timeline() {
+            vec![Time::new(division, &tracks)?]
         } else {
             tracks
                 .iter()
-                .map(|t| Clock::new(division, std::slice::from_ref(t)))
+                .map(|t| Time::new(division, std::slice::from_ref(t)))
                 .collect::<Result<_, _>>()?
         };
         Ok(Self {
@@ -180,7 +180,7 @@ impl Smf {
             openings,
             copyright,
             measured,
-            clocks,
+            times,
             read_changes: match source {
                 Source::Authored => Vec::new(),
                 Source::Read(mut read_changes) => {
@@ -279,11 +279,11 @@ impl Smf {
     /// its own tempo map.
     pub fn sequences(&self) -> impl ExactSizeIterator<Item = Sequence<'_>> {
         let shared = self.kind.shares_timeline();
-        self.clocks
+        self.times
             .iter()
             .enumerate()
-            .map(move |(index, clock)| Sequence {
-                clock,
+            .map(move |(index, time)| Sequence {
+                time,
                 tracks: if shared {
                     &self.tracks
                 } else {
