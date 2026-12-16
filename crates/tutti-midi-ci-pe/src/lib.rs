@@ -96,7 +96,6 @@
 
 pub mod cache;
 pub mod chunk;
-mod deadline;
 pub mod encoding;
 pub mod header;
 pub mod initiator;

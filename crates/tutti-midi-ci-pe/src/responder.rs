@@ -9,7 +9,7 @@ use tutti_midi_ci::management;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::property_exchange::Role;
 
-use crate::deadline::has_passed;
+use tutti_midi_ci::timeout::has_passed;
 use tutti_ump::Instant;
 
 use tutti_units::Losses;
