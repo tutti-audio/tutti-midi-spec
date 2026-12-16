@@ -12,6 +12,7 @@ use crate::message::Decoded;
 use crate::message::NotUnderstood;
 use crate::testing::{DST, SRC, decoded};
 use tutti_midi_testing::payload;
+use tutti_midi1::U14;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_ump::function_block;
@@ -29,8 +30,8 @@ fn sample_body() -> DiscoveryData {
     DiscoveryData {
         identity: IdentityReply {
             manufacturer: ManufacturerId::new([0, 0x21, 0x09]).unwrap(),
-            family_code: [0x34, 0x24].map(|raw| U7::new(raw).unwrap()),
-            family_member_code: [0x55, 0x00].map(|raw| U7::new(raw).unwrap()),
+            family_code: U14::from_le_bytes([0x34, 0x24]).unwrap(),
+            family_member_code: U14::from_le_bytes([0x55, 0x00]).unwrap(),
             software_revision_level: SoftwareRevisionLevel::from(
                 [1, 2, 3, 4].map(|raw| U7::new(raw).unwrap()),
             ),

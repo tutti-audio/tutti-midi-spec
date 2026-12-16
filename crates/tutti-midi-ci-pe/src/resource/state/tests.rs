@@ -32,8 +32,8 @@ use tutti_midi_testing::collected;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
@@ -72,8 +72,8 @@ fn device() -> IdentityReply {
             U7::new(0).unwrap(),
         ])
         .unwrap(),
-        family_code: [U7::new(0).unwrap(), U7::new(0).unwrap()],
-        family_member_code: [U7::new(48).unwrap(), U7::new(0).unwrap()],
+        family_code: U14::from_le_bytes([0, 0]).unwrap(),
+        family_member_code: U14::from_le_bytes([48, 0]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from([
             U7::new(0).unwrap(),
             U7::new(0).unwrap(),

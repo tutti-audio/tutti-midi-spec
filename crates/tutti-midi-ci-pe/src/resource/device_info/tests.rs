@@ -22,8 +22,8 @@ fn device_info_reads_the_ids_of_table_6() {
         panic!("not DeviceInfo");
     };
     assert_eq!(info.identity.manufacturer, ManufacturerId::NON_COMMERCIAL);
-    assert_eq!(info.identity.family_code.map(U7::get), [0, 0]);
-    assert_eq!(info.identity.family_member_code.map(U7::get), [48, 0]);
+    assert_eq!(info.identity.family_code.to_le_bytes(), [0, 0]);
+    assert_eq!(info.identity.family_member_code.to_le_bytes(), [48, 0]);
     assert_eq!(
         info.identity.software_revision_level.get().map(U7::get),
         [0, 0, 1, 0]

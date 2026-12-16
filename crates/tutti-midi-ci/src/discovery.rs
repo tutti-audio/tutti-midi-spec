@@ -249,11 +249,11 @@ fn encode_device(
     out.extend(
         id.manufacturer
             .to_bytes()
-            .iter()
-            .chain(&id.family_code)
-            .chain(&id.family_member_code)
-            .chain(&id.software_revision_level.get())
-            .map(|b| b.get()),
+            .map(U7::get)
+            .into_iter()
+            .chain(id.family_code.to_le_bytes())
+            .chain(id.family_member_code.to_le_bytes())
+            .chain(id.software_revision_level.get().map(U7::get)),
     );
     out.extend(categories.bits().to_le_bytes());
     out.extend(receivable_maximum_sysex_message_size.to_le_bytes());

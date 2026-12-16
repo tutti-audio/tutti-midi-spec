@@ -877,8 +877,8 @@ fn a_revision_is_its_four_bytes_in_the_fourth_word() {
     let identity = |bytes: [u8; 4]| IdentityReply {
         manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
             .unwrap(),
-        family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-        family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+        family_code: U14::from_le_bytes([1, 2]).unwrap(),
+        family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from(
             bytes.map(|byte| U7::new(byte).unwrap()),
         ),
@@ -912,8 +912,8 @@ fn stream_identity_and_names() {
         Message::Stream(Stream::DeviceIdentity(IdentityReply {
             manufacturer: ManufacturerId::try_from([0x00, 0x20, 0x6B].map(|b| U7::new(b).unwrap()))
                 .unwrap(),
-            family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-            family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+            family_code: U14::from_le_bytes([1, 2]).unwrap(),
+            family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
             software_revision_level: SoftwareRevisionLevel::from(b([5, 6, 7, 8])),
         })),
     );

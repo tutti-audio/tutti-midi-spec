@@ -1,6 +1,7 @@
 //! Universal System Exclusive: the grammar of M1 pp.40, 52 and 57 and CA-025,
 //! and the instrument's edge that reassembles, filters by device id and reads.
 
+use tutti_midi1::U14;
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_ump::sysex7;
 use tutti_universal_sysex::device_control;
@@ -75,8 +76,8 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
         Universal::NonRealTime(NonRealTime::GeneralInformation(
             general_information::Message::IdentityReply(IdentityReply {
                 manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),
-                family_code: u7s([1, 2]),
-                family_member_code: u7s([3, 4]),
+                family_code: U14::from_le_bytes([1, 2]).unwrap(),
+                family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
                 software_revision_level: SoftwareRevisionLevel::from(u7s([5, 6, 7, 8])),
             })
         ))
@@ -2742,8 +2743,8 @@ mod write {
                 Universal::NonRealTime(NonRealTime::GeneralInformation(
                     general_information::Message::IdentityReply(IdentityReply {
                         manufacturer,
-                        family_code: u7s([1, 2]),
-                        family_member_code: u7s([3, 4]),
+                        family_code: U14::from_le_bytes([1, 2]).unwrap(),
+                        family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
                         software_revision_level: SoftwareRevisionLevel::from(u7s([5, 6, 7, 8])),
                     }),
                 )),

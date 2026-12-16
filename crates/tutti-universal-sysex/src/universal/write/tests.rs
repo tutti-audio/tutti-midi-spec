@@ -78,8 +78,8 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::NonRealTime(NonRealTime::GeneralInformation(
             general_information::Message::IdentityReply(IdentityReply {
                 manufacturer: ManufacturerId::new([0x41, 0, 0]).unwrap(),
-                family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-                family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+                family_code: U14::from_le_bytes([1, 2]).unwrap(),
+                family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
                 software_revision_level: SoftwareRevisionLevel::from([
                     U7::new(5).unwrap(),
                     U7::new(6).unwrap(),

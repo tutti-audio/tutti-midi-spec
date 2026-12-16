@@ -451,10 +451,10 @@ fn stream(s: Stream) -> [u32; 4] {
                 let [a, b, c] = d.manufacturer.to_bytes();
                 (u7(a) << 16) | (u7(b) << 8) | u7(c)
             },
-            (u7(d.family_code[0]) << 24)
-                | (u7(d.family_code[1]) << 16)
-                | (u7(d.family_member_code[0]) << 8)
-                | u7(d.family_member_code[1]),
+            (u7(d.family_code.lsb()) << 24)
+                | (u7(d.family_code.msb()) << 16)
+                | (u7(d.family_member_code.lsb()) << 8)
+                | u7(d.family_member_code.msb()),
             (u7(d.software_revision_level.get()[0]) << 24)
                 | (u7(d.software_revision_level.get()[1]) << 16)
                 | (u7(d.software_revision_level.get()[2]) << 8)

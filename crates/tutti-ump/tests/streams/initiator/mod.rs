@@ -5,9 +5,9 @@
 use core::num::NonZeroU8;
 use core::time::Duration;
 
-use tutti_midi1::U7;
 use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 use tutti_ump::Form;
 use tutti_ump::Instant;
 use tutti_ump::discovery::{Event, ExitStatus, Initiator, Timing};
@@ -71,8 +71,8 @@ fn identity() -> IdentityReply {
     let u = |n| U7::new(n).unwrap();
     IdentityReply {
         manufacturer: ManufacturerId::new([0x00, 0x21, 0x09]).unwrap(),
-        family_code: [u(1), u(2)],
-        family_member_code: [u(3), u(4)],
+        family_code: U14::from_le_bytes([1, 2]).unwrap(),
+        family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from([u(5), u(6), u(7), u(8)]),
     }
 }

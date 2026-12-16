@@ -547,8 +547,8 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         })),
         0x02 if complete => Some(Stream::DeviceIdentity(IdentityReply {
             manufacturer: ManufacturerId::try_from([u7(w[1], 2), u7(w[1], 1), u7(w[1], 0)]).ok()?,
-            family_code: [u7(w[2], 3), u7(w[2], 2)],
-            family_member_code: [u7(w[2], 1), u7(w[2], 0)],
+            family_code: U14::from_msb_lsb(u7(w[2], 2), u7(w[2], 3)),
+            family_member_code: U14::from_msb_lsb(u7(w[2], 0), u7(w[2], 1)),
             software_revision_level: SoftwareRevisionLevel::from([
                 u7(w[3], 3),
                 u7(w[3], 2),

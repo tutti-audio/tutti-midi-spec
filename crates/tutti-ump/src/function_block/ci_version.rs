@@ -23,7 +23,20 @@ use tutti_units::Unit;
 
 /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),
 /// the version when it is one, else the reserved raw as read.
-pub(crate) fn read(raw: u8) -> Option<MaybeReserved<MidiCiVersion>> {
+///
+/// ```
+/// use tutti_ump::reserved::MaybeReserved;
+/// use tutti_ump::function_block::{MidiCiVersion, ci_version};
+///
+/// assert_eq!(ci_version::read(0), None);
+/// assert_eq!(
+///     ci_version::read(2),
+///     Some(MaybeReserved::Value(MidiCiVersion::new(2).unwrap())),
+/// );
+/// assert!(matches!(ci_version::read(0x20), Some(MaybeReserved::Reserved(_))));
+/// ```
+#[must_use]
+pub fn read(raw: u8) -> Option<MaybeReserved<MidiCiVersion>> {
     (raw != 0).then(|| MaybeReserved::from_raw(raw))
 }
 

@@ -2,8 +2,8 @@
 //! (M2-105 section 3).
 
 use crate::property;
-use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
@@ -51,9 +51,9 @@ impl Info {
             ints(&id.manufacturer.to_bytes().map(U7::get)),
         );
         o.insert("manufacturer", self.manufacturer.as_str().into());
-        o.insert("familyId", ints(&id.family_code.map(U7::get)));
+        o.insert("familyId", ints(&id.family_code.to_le_bytes()));
         o.insert("family", self.family.as_str().into());
-        o.insert("modelId", ints(&id.family_member_code.map(U7::get)));
+        o.insert("modelId", ints(&id.family_member_code.to_le_bytes()));
         o.insert("model", self.model.as_str().into());
         o.insert(
             "versionId",
@@ -95,8 +95,8 @@ impl Info {
         Ok(Self {
             identity: IdentityReply {
                 manufacturer,
-                family_code: family,
-                family_member_code: model,
+                family_code: U14::from_msb_lsb(family[1], family[0]),
+                family_member_code: U14::from_msb_lsb(model[1], model[0]),
                 software_revision_level: SoftwareRevisionLevel::from(revision),
             },
             manufacturer: manufacturer_name,

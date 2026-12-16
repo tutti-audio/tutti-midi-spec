@@ -141,8 +141,15 @@ pub enum UserInterfaceHint {
 impl UserInterfaceHint {
     /// The hint the two low bits of `raw` name (`0` unknown, `1` receiver, `2` sender, `3`
     /// both): the wire carries two bits, so the bits above them are not part of it.
+    ///
+    /// ```
+    /// use tutti_ump::function_block::UserInterfaceHint;
+    ///
+    /// assert_eq!(UserInterfaceHint::masked(2), UserInterfaceHint::Sender);
+    /// assert_eq!(UserInterfaceHint::masked(0b101), UserInterfaceHint::Receiver);
+    /// ```
     #[must_use]
-    pub(crate) const fn masked(raw: u32) -> Self {
+    pub const fn masked(raw: u32) -> Self {
         match raw & 0x3 {
             0 => Self::Unknown,
             1 => Self::Receiver,
@@ -190,7 +197,20 @@ pub enum Midi1Bandwidth {
 impl Midi1Bandwidth {
     /// The port status a Function Block Info byte reads as: `None` for `0` (no MIDI 1.0 port),
     /// the bandwidth when it is one, else the reserved raw as read.
-    pub(crate) fn read(raw: u8) -> Option<MaybeReserved<Self>> {
+    ///
+    /// ```
+    /// use tutti_ump::reserved::MaybeReserved;
+    /// use tutti_ump::function_block::Midi1Bandwidth;
+    ///
+    /// assert_eq!(Midi1Bandwidth::read(0), None);
+    /// assert_eq!(
+    ///     Midi1Bandwidth::read(2),
+    ///     Some(MaybeReserved::Value(Midi1Bandwidth::Restricted)),
+    /// );
+    /// assert!(matches!(Midi1Bandwidth::read(3), Some(MaybeReserved::Reserved(_))));
+    /// ```
+    #[must_use]
+    pub fn read(raw: u8) -> Option<MaybeReserved<Self>> {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 

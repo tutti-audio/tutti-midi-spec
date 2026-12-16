@@ -5,9 +5,9 @@ use winnow::Parser;
 use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
 
-use tutti_midi1::U7;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 
 use super::field::{Res, u7, u14};
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
@@ -34,8 +34,8 @@ fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
 fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
     seq!(IdentityReply {
         manufacturer: manufacturer,
-        family_code: (u7, u7).map(|(a, b)| [a, b]),
-        family_member_code: (u7, u7).map(|(a, b)| [a, b]),
+        family_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
+        family_member_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
         software_revision_level: (u7, u7, u7, u7)
             .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
     })

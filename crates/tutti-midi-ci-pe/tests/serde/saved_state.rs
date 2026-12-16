@@ -7,15 +7,15 @@ use tutti_midi_ci_pe::resource::state::SavedState;
 use tutti_midi_ci_pe::resource::state::StateId;
 use tutti_midi_ci_pe::resource::state::StateRev;
 use tutti_midi_ci_pe::resource::state::UnixSeconds;
-use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 
 fn device() -> IdentityReply {
     IdentityReply {
         manufacturer: ManufacturerId::new([0x42, 0, 0]).unwrap(),
-        family_code: [1, 0].map(|raw| U7::new(raw).unwrap()),
-        family_member_code: [7, 0].map(|raw| U7::new(raw).unwrap()),
+        family_code: U14::from_le_bytes([1, 0]).unwrap(),
+        family_member_code: U14::from_le_bytes([7, 0]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from(
             [1, 2, 3, 4].map(|raw| U7::new(raw).unwrap()),
         ),
@@ -55,7 +55,7 @@ fn the_document_names_each_part() {
         .with_timestamp(UnixSeconds::new(5).unwrap());
     assert_eq!(
         serde_json::to_string(&saved(state)).unwrap(),
-        r#"{"device":{"manufacturer":[66,0,0],"family_code":[1,0],"family_member_code":[7,0],"software_revision_level":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
+        r#"{"device":{"manufacturer":[66,0,0],"family_code":1,"family_member_code":7,"software_revision_level":[1,2,3,4]},"state_id":"fullState","rev":null,"timestamp":5,"media_type":"audio/wav","bytes":[9]}"#
     );
 }
 

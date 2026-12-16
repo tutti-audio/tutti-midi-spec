@@ -1,5 +1,6 @@
 //! The Endpoint the Endpoint tests share.
 
+use tutti_midi1::U14;
 use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
 use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
 use tutti_ump::function_block;
@@ -77,8 +78,8 @@ pub(crate) fn named(
 pub(crate) fn identity() -> IdentityReply {
     IdentityReply {
         manufacturer: ManufacturerId::try_from(u7s([0x00, 0x20, 0x6B])).unwrap(),
-        family_code: u7s([0x01, 0x02]),
-        family_member_code: u7s([0x03, 0x04]),
+        family_code: U14::from_le_bytes([0x01, 0x02]).unwrap(),
+        family_member_code: U14::from_le_bytes([0x03, 0x04]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from(u7s([0x05, 0x06, 0x07, 0x08])),
     }
 }

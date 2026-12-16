@@ -87,8 +87,8 @@ fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
 fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
     seq!(IdentityReply {
         manufacturer: manufacturer,
-        family_code: (u7, u7).map(|(a, b)| [a, b]),
-        family_member_code: (u7, u7).map(|(a, b)| [a, b]),
+        family_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
+        family_member_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
         software_revision_level: (u7, u7, u7, u7)
             .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
     })

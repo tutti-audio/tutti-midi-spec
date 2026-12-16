@@ -8,9 +8,9 @@ use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisio
 use tutti_ump::midi2;
 use tutti_ump::sysex7;
 
-use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{U7, U14};
 use tutti_ump::midi2::Velocity;
 use tutti_ump::{Address, Message, Ump};
 
@@ -24,8 +24,8 @@ pub fn device_identity_one_byte_manufacturer() -> IdentityReply {
     };
     IdentityReply {
         manufacturer: MANUFACTURER,
-        family_code: [U7::masked(1), U7::masked(2)],
-        family_member_code: [U7::masked(3), U7::masked(4)],
+        family_code: U14::from_msb_lsb(U7::masked(2), U7::masked(1)),
+        family_member_code: U14::from_msb_lsb(U7::masked(4), U7::masked(3)),
         software_revision_level: SoftwareRevisionLevel::from([5, 6, 7, 8].map(U7::masked)),
     }
 }

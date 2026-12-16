@@ -1,5 +1,6 @@
 use tutti_midi_ci::profile_configuration;
 use tutti_midi_testing::collected;
+use tutti_midi1::U14;
 use tutti_mpe::{profile, zone::MemberCount};
 
 use tutti_midi_ci::Action;
@@ -277,8 +278,8 @@ fn identity() -> IdentityReply {
             U7::new(0x09).unwrap(),
         ])
         .unwrap(),
-        family_code: [U7::new(1).unwrap(), U7::new(2).unwrap()],
-        family_member_code: [U7::new(3).unwrap(), U7::new(4).unwrap()],
+        family_code: U14::from_le_bytes([1, 2]).unwrap(),
+        family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
         software_revision_level: SoftwareRevisionLevel::from([
             U7::new(5).unwrap(),
             U7::new(6).unwrap(),

@@ -2,12 +2,12 @@
 //! Reply, Universal System Exclusive, General Information), whose reply a UMP Endpoint, MIDI-CI
 //! Discovery and the Universal Identity Reply each carry.
 
-use crate::U7;
 use crate::sysex::ManufacturerId;
+use crate::{U7, U14};
 
 /// The Identity Reply (sub-ID#2 `02`) of a Device Inquiry: a device's manufacturer, family,
 /// family member and software revision, as it reports them (MIDI 1.0 Detailed Specification,
-/// Device Inquiry; M2-104 section 7.1.3). Every byte is 7 bits.
+/// Device Inquiry; M2-104 section 7.1.3). Every wire byte is 7 bits.
 ///
 /// # Features
 ///
@@ -18,10 +18,10 @@ pub struct IdentityReply {
     /// The manufacturer's System Exclusive id code (on the wire, three bytes: `xx 00 00` or
     /// `00 xx yy`).
     pub manufacturer: ManufacturerId,
-    /// The device family code (14 bits, LSB first).
-    pub family_code: [U7; 2],
-    /// The device family member code (14 bits, LSB first).
-    pub family_member_code: [U7; 2],
+    /// The device family code: 14 bits, sent as two data bytes, least significant first.
+    pub family_code: U14,
+    /// The device family member code: 14 bits, sent as two data bytes, least significant first.
+    pub family_member_code: U14,
     /// The software revision level.
     pub software_revision_level: SoftwareRevisionLevel,
 }

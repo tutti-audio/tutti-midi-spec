@@ -210,7 +210,7 @@ struct Round {
 /// use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 /// use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
 /// use tutti_midi1::sysex::ManufacturerId;
-/// use tutti_midi1::U7;
+/// use tutti_midi1::{U7, U14};
 /// use tutti_ump::Instant;
 ///
 /// fn u7(n: u8) -> U7 {
@@ -218,8 +218,8 @@ struct Round {
 /// }
 /// let identity = IdentityReply {
 ///     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-///     family_code: [u7(1), u7(2)],
-///     family_member_code: [u7(3), u7(4)],
+///     family_code: U14::from_le_bytes([1, 2]).unwrap(),
+///     family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
 ///     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
 /// };
 /// let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8);

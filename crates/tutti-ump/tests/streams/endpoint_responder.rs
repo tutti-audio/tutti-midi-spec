@@ -3,8 +3,9 @@
 //! expected value: the expected words are literals.
 
 use crate::common::endpoint::{
-    blocks, caps, fixture, group, id, identity, named, range, span, stream, u7s,
+    blocks, caps, fixture, group, id, identity, named, range, span, stream,
 };
+use tutti_midi1::U14;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Ump;
 use tutti_ump::discovery;
@@ -1006,7 +1007,7 @@ fn a_new_identity_name_or_instance_id_is_notified() {
         [Ump::masked([0xF004_5A39, 0, 0, 0])]
     );
     let other = IdentityReply {
-        family_code: u7s([0x09, 0x0A]),
+        family_code: U14::from_le_bytes([0x09, 0x0A]).unwrap(),
         ..identity()
     };
     assert_eq!(

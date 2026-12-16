@@ -147,8 +147,8 @@ impl Payload {
         } else {
             self.put_u7(a);
         }
-        self.put_u7s(identity.family_code);
-        self.put_u7s(identity.family_member_code);
+        self.put_u14_lsb_first(identity.family_code);
+        self.put_u14_lsb_first(identity.family_member_code);
         self.put_u7s(identity.software_revision_level.get());
     }
 
