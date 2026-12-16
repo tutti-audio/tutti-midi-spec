@@ -10,8 +10,8 @@ use core::str::FromStr;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BoundedTextError {
-    /// The string is shorter than `min` bytes.
-    #[error("the text is shorter than {min} bytes")]
+    /// The string is shorter than `min` bytes: empty, for a `min` of 1.
+    #[error("{}", TooShort(*min))]
     TooShort {
         /// The fewest bytes the type holds.
         min: usize,
@@ -30,6 +30,18 @@ pub enum BoundedTextError {
     /// space and is kept.
     #[error("the text starts with a byte order mark")]
     Bom,
+}
+
+/// The text of [`BoundedTextError::TooShort`]: "must not be empty" for a minimum of 1.
+struct TooShort(usize);
+
+impl fmt::Display for TooShort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            1 => f.write_str("the text must not be empty"),
+            min => write!(f, "the text must be at least {min} bytes"),
+        }
+    }
 }
 
 /// A UTF-8 string of `MIN` to `MAX` bytes with no NUL and no leading byte order
@@ -335,6 +347,14 @@ mod tests {
         assert_eq!(
             BoundedTextError::TooLong { max: 8 }.to_string(),
             "the text is longer than 8 bytes"
+        );
+        assert_eq!(
+            BoundedTextError::TooShort { min: 1 }.to_string(),
+            "the text must not be empty"
+        );
+        assert_eq!(
+            BoundedTextError::TooShort { min: 3 }.to_string(),
+            "the text must be at least 3 bytes"
         );
     }
 
