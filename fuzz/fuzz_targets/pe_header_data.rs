@@ -1,4 +1,3 @@
-use tutti_midi_ci_pe::header;
 #![no_main]
 //! Any bytes given to the Header Data reader (`header::Data::try_from`) must not panic, and
 //! Header Data it reads encodes to bytes that read back as the same Header Data.

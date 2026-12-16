@@ -13,7 +13,7 @@ use tutti_midi_ci_pe::chunk::BufferLimit;
 use tutti_midi_ci_pe::chunk::FlowControl;
 use tutti_midi_ci_pe::chunk::Reassembler;
 use tutti_midi_ci_pe::chunk::ReassemblyLimits;
-use tutti_midi_ci_pe::chunk::Simultaneous;
+use tutti_midi_ci_pe::chunk::MessageLimit;
 use tutti_network_midi::tutti_ump::Instant;
 
 const KINDS: [MessageKind; 6] = [
@@ -27,7 +27,7 @@ const KINDS: [MessageKind; 6] = [
 
 fuzz_target!(|input: &[u8]| {
     let limits = ReassemblyLimits {
-        streams: Simultaneous::new(4).unwrap(),
+        streams: MessageLimit::new(4).unwrap(),
         bytes: BufferLimit::new(1 << 14).unwrap(),
     };
     let mut reassembler = Reassembler::new(limits);
