@@ -1,5 +1,6 @@
 //! The MIDI Protocol of a stream (M2-104 section 7.1.6.2).
 
+use crate::MessageType;
 use crate::reserved::Reserved;
 
 /// The MIDI Protocol of a stream (section 7.1.6.2). A Protocol number the table
@@ -12,6 +13,48 @@ pub enum Protocol {
     Midi1 = 0x01,
     /// MIDI 2.0 (`0x02`).
     Midi2 = 0x02,
+}
+
+impl Protocol {
+    /// Whether a UMP Device of this Protocol uses messages of `message_type` (M2-104 sections
+    /// 3.2 to 3.3.2).
+    ///
+    /// MIDI 1.0 (section 3.2): "UMP MIDI 1.0 Devices may use any of the Message Types listed in
+    /// Section 3.2.1.1", which are `0x1` (System Real Time and System Common), `0x2` (Channel
+    /// Voice) and `0x3` (Data Messages for System Exclusive), and "may also use" the types of
+    /// section 3.2.1.2: `0x0` (Utility), `0x5` (SysEx 8 and Mixed Data Set), `0xD` (Flex Data)
+    /// and `0xF` (UMP Stream). "UMP MIDI 1.0 Devices shall NOT use any messages from Message
+    /// Type 0x4, MIDI 2.0 Channel Voice Messages." So `Midi1` uses every type but `0x4`.
+    ///
+    /// MIDI 2.0 (section 3.3.1): the types `0x0`, `0x1`, `0x3`, `0x4`, `0x5`, `0xD` and `0xF`,
+    /// and "MIDI 2.0 Protocol Devices shall not use any messages from Message Type 0x2, MIDI 1.0
+    /// Channel Voice Messages." So `Midi2` uses every type but `0x2`.
+    ///
+    /// A type Table 4 reserves is used by neither: sections 3.2.2 and 3.3.2 leave it to the
+    /// message that later defines it to say whether a Protocol may use it.
+    ///
+    /// ```
+    /// use tutti_ump::MessageType;
+    /// use tutti_ump::stream::Protocol;
+    /// assert!(Protocol::Midi1.uses(MessageType::Midi1ChannelVoice));
+    /// assert!(!Protocol::Midi1.uses(MessageType::Midi2ChannelVoice));
+    /// assert!(Protocol::Midi2.uses(MessageType::Midi2ChannelVoice));
+    /// assert!(!Protocol::Midi2.uses(MessageType::Midi1ChannelVoice));
+    /// ```
+    #[must_use]
+    pub const fn uses(self, message_type: MessageType) -> bool {
+        match message_type {
+            MessageType::Utility
+            | MessageType::System
+            | MessageType::SysEx7
+            | MessageType::Data
+            | MessageType::FlexData
+            | MessageType::Stream => true,
+            MessageType::Midi1ChannelVoice => matches!(self, Self::Midi1),
+            MessageType::Midi2ChannelVoice => matches!(self, Self::Midi2),
+            MessageType::Reserved(_) => false,
+        }
+    }
 }
 
 /// The Protocol as M2-104 names it (section 3): `MIDI 1.0` or `MIDI 2.0`.
@@ -41,5 +84,33 @@ impl TryFrom<u8> for Protocol {
 impl From<Protocol> for u8 {
     fn from(protocol: Protocol) -> u8 {
         protocol as u8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Ump;
+
+    /// Every type nibble against both Protocols (M2-104 sections 3.2.1 and 3.3.1): MIDI 1.0
+    /// uses `0x0` to `0x3`, `0x5`, `0xD` and `0xF`, not `0x4`; MIDI 2.0 uses `0x0`, `0x1`, `0x3`,
+    /// `0x4`, `0x5`, `0xD` and `0xF`, not `0x2`; a reserved type is used by neither.
+    #[test]
+    fn every_message_type_against_both_protocols() {
+        for nibble in 0..=0xFu32 {
+            let message_type = Ump::masked([nibble << 28, 0, 0, 0]).message_type();
+            assert_eq!(message_type.get(), nibble as u8);
+            let defined = matches!(nibble, 0x0..=0x5 | 0xD | 0xF);
+            assert_eq!(
+                Protocol::Midi1.uses(message_type),
+                defined && nibble != 0x4,
+                "MIDI 1.0, type {nibble:#x}"
+            );
+            assert_eq!(
+                Protocol::Midi2.uses(message_type),
+                defined && nibble != 0x2,
+                "MIDI 2.0, type {nibble:#x}"
+            );
+        }
     }
 }
