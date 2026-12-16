@@ -1280,7 +1280,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     let mut first = None;
     let mut last = None;
     let mut oldest_notes = 0;
-    while let Some(event) = client.next_event() {
+    while let Some(event) = client.next_event().map(|arrival| arrival.event) {
         if event
             == (Event::Ump {
                 peer: host_addr(),
@@ -1347,12 +1347,53 @@ fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
     deliver(&mut host, &mut client);
     assert_eq!(client.losses(), Losses::lost(1) + Losses::evicted(1));
     let mut events = Vec::new();
-    while let Some(event) = client.next_event() {
+    while let Some(event) = client.next_event().map(|arrival| arrival.event) {
         events.push(event);
     }
     assert!(matches!(events[0], Event::Established { .. }));
     assert_eq!(events[1], Event::SessionReset { peer: host_addr() });
     assert_eq!(events.len(), 2);
+}
+
+/// An event comes with the `now` of the call that queued it: the Established event at the Client
+/// is queued by the call that fed it the Host's reply, a later UMP by the call that fed it the data.
+#[test]
+fn an_event_comes_with_the_time_of_the_call_that_queued_it() {
+    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut client = Client::new(
+        identity("Laptop", "CLIENT-1"),
+        Credentials::default(),
+        session_config(),
+        host_addr(),
+        max_queued_events(),
+        Instant::from_micros(0),
+    );
+    let deliver = |host: &mut Host, client: &mut Client, now: Instant| loop {
+        let mut moved = false;
+        while let Some(t) = client.next_transmit() {
+            moved = true;
+            host.on_udp_packet(client_addr(), &t.udp_packet, now);
+        }
+        while let Some(t) = host.next_transmit() {
+            moved = true;
+            client.on_udp_packet(host_addr(), &t.udp_packet, now);
+        }
+        if !moved {
+            break;
+        }
+    };
+    client.connect(Instant::from_micros(10));
+    deliver(&mut host, &mut client, Instant::from_micros(20));
+    host.send(Instant::from_micros(30), client_addr(), &[note_on(60)])
+        .unwrap();
+    deliver(&mut host, &mut client, Instant::from_micros(40));
+    let first = client.next_event().unwrap();
+    assert!(matches!(first.event, Event::Established { .. }));
+    assert_eq!(first.at, Instant::from_micros(20));
+    let second = client.next_event().unwrap();
+    assert!(matches!(second.event, Event::Ump { .. }));
+    assert_eq!(second.at, Instant::from_micros(40));
+    assert!(client.next_event().is_none());
 }
 
 /// A queue full of session-life events loses its oldest to a newer one.
@@ -1396,7 +1437,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     deliver(&mut host, &mut client);
     assert_eq!(client.losses(), Losses::evicted(1));
     let mut events = Vec::new();
-    while let Some(event) = client.next_event() {
+    while let Some(event) = client.next_event().map(|arrival| arrival.event) {
         events.push(event);
     }
     assert_eq!(events.len(), max_queued_events().get());

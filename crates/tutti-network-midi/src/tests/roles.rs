@@ -101,7 +101,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
     let mut received = Vec::new();
     for p in &mut peers {
         let mut umps = 0;
-        while let Some(e) = p.client.next_event() {
+        while let Some(e) = p.client.next_event().map(|arrival| arrival.event) {
             umps += usize::from(matches!(e, Event::Ump { .. }));
         }
         received.push(umps);

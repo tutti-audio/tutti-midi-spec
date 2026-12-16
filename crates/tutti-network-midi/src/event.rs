@@ -114,6 +114,28 @@ impl Event {
     }
 }
 
+/// An [`Event`] and the time it was queued: what [`Client::next_event`](crate::Client::next_event)
+/// and [`Host::next_event`](crate::Host::next_event) return.
+///
+/// `at` is the `now` of the call that queued the event: the `now` passed to `connect`, `send`,
+/// `close`, `on_udp_packet`, `on_timeout` or the other call that made the endpoint raise it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Arrival {
+    /// What happened.
+    pub event: Event,
+    /// When it was queued.
+    pub at: tutti_ump::Instant,
+}
+
+impl Arrival {
+    /// The arrival of `event` at `at`.
+    #[must_use]
+    pub const fn new(event: Event, at: tutti_ump::Instant) -> Self {
+        Self { event, at }
+    }
+}
+
 /// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transmit {

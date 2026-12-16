@@ -1,6 +1,7 @@
 # A public Eq type of another crate that has no Hash yet: fixed in that crate's API round, then its row goes.
 # Row: Type reason
 Admission pending the API round of its crate
+Arrival holds an Event, which has no Hash yet
 Changed pending the API round of its crate
 InquiryError pending the API round of its crate
 ClusterRuleError pending the API round of its crate

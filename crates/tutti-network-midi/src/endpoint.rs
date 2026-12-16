@@ -17,17 +17,11 @@ use crate::config::{AuthThrottle, EventCapacity};
 use crate::machine::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::session::SendError;
 use crate::udp_payload::{Commands, pack};
-use crate::{EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
+use crate::{Arrival, EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 
-/// The events an endpoint holds for the application, at most as many as its
-/// cap: an application that never polls costs the endpoint a bounded amount of
-/// memory. Every event lost is counted
-/// ([`losses`](Host::losses)).
-///
-/// The events an endpoint holds for the application, at most as many as its
-/// cap: an application that never polls costs the endpoint a bounded amount of
-/// memory. Every event lost is counted
-/// ([`losses`](Host::losses)).
+/// The events an endpoint holds for the application, each with the time it was queued, at most
+/// as many as its cap: an application that never polls costs the endpoint a bounded amount of
+/// memory. Every event lost is counted ([`losses`](Host::losses)).
 ///
 /// The overflow rule is this crate's choice; M2-124 gives no queue. An event that finds the
 /// queue full takes the place of the oldest queued event that ranks no higher than it. From
@@ -38,7 +32,7 @@ use crate::{EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 /// leave hanging notes is evicted only for a newer one.
 #[derive(Debug)]
 struct EventQueue {
-    events: VecDeque<Event>,
+    events: VecDeque<Arrival>,
     cap: usize,
 }
 
@@ -50,19 +44,24 @@ impl EventQueue {
         }
     }
 
-    /// Queues `event`, and returns what the queue lost to make room for it or
+    /// Queues `arrival`, and returns what the queue lost to make room for it or
     /// for want of room.
-    fn push(&mut self, event: Event) -> Losses {
+    fn push(&mut self, arrival: Arrival) -> Losses {
         if self.events.len() < self.cap {
-            self.events.push_back(event);
+            self.events.push_back(arrival);
             Losses::ZERO
         } else {
-            let rank = rank_of(&event);
-            let lowest = self.events.iter().map(rank_of).min().unwrap_or(rank);
-            match self.events.iter().position(|e| rank_of(e) == lowest) {
+            let rank = rank_of(&arrival.event);
+            let lowest = self
+                .events
+                .iter()
+                .map(|a| rank_of(&a.event))
+                .min()
+                .unwrap_or(rank);
+            match self.events.iter().position(|a| rank_of(&a.event) == lowest) {
                 Some(oldest) if lowest <= rank && rank > 0 => {
                     self.events.remove(oldest);
-                    self.events.push_back(event);
+                    self.events.push_back(arrival);
                     Losses::evicted(1)
                 }
                 _ => Losses::lost(1),
@@ -70,7 +69,7 @@ impl EventQueue {
         }
     }
 
-    fn pop(&mut self) -> Option<Event> {
+    fn pop(&mut self) -> Option<Arrival> {
         self.events.pop_front()
     }
 }
@@ -101,8 +100,8 @@ impl Outbox {
     }
 
     /// Moves a session's output here: its commands packed into UDP packets for
-    /// `peer`, its events in order.
-    fn drain(&mut self, peer: SocketAddr, session: &mut Session<impl Role>) {
+    /// `peer`, its events in order, each queued with `now`, the time of the call.
+    fn drain(&mut self, now: Instant, peer: SocketAddr, session: &mut Session<impl Role>) {
         let output = session.take_output();
         self.losses += output.losses;
         self.transmits.extend(
@@ -114,7 +113,7 @@ impl Outbox {
                 }),
         );
         for event in output.events {
-            self.losses += self.events.push(event);
+            self.losses += self.events.push(Arrival { event, at: now });
         }
     }
 }
@@ -189,7 +188,7 @@ impl Client {
     /// a recent origin, are never that large.
     pub fn connect(&mut self, now: Instant) {
         self.session.invite(now);
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
     }
 
     /// The Session State with respect to the Host (M2-124 section 6.1).
@@ -212,7 +211,7 @@ impl Client {
     /// [`SendError::SessionNotEstablished`] when no Session is Established.
     pub fn send(&mut self, now: Instant, packets: &[Ump]) -> Result<(), SendError> {
         self.session.send_ump(now, packets)?;
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
         Ok(())
     }
 
@@ -225,7 +224,7 @@ impl Client {
     /// a recent origin, are never that large.
     pub fn close(&mut self, now: Instant, reason: bye::Reason) {
         self.session.close(now, reason);
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
     }
 
     /// Asks the Host to restart the numbering of UMP Data Commands at both ends (M2-124
@@ -238,7 +237,7 @@ impl Client {
     /// a recent origin, are never that large.
     pub fn session_reset(&mut self, now: Instant) {
         self.session.reset(now);
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
     }
 }
 
@@ -258,7 +257,7 @@ impl Client {
             return;
         }
         feed(&mut self.session, now, udp_packet);
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
     }
 
     /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
@@ -273,7 +272,7 @@ impl Client {
     /// a recent origin, are never that large.
     pub fn on_timeout(&mut self, now: Instant) {
         self.session.on_timeout(now);
-        self.outbox.drain(self.host, &mut self.session);
+        self.outbox.drain(now, self.host, &mut self.session);
     }
 
     /// Removes and returns the next UDP packet to send, or `None` if there is none. Call it
@@ -283,9 +282,10 @@ impl Client {
         self.outbox.transmits.pop_front()
     }
 
-    /// Removes and returns the next [`Event`], or `None` if there is none. Call it until it
-    /// returns `None` after every call that can queue one.
-    pub fn next_event(&mut self) -> Option<Event> {
+    /// Removes and returns the next [`Event`] with the time it was queued, or `None` if there is
+    /// none. The time is the `now` of the call that queued it. Call it until it returns `None`
+    /// after every call that can queue one.
+    pub fn next_event(&mut self) -> Option<Arrival> {
         self.outbox.events.pop()
     }
 
@@ -453,21 +453,21 @@ impl Host {
             });
         };
         session.send_ump(now, packets)?;
-        self.outbox.drain(peer, session);
+        self.outbox.drain(now, peer, session);
         Ok(())
     }
 
     /// Accepts an Invitation that was reported as an [`Event::Invitation`], with an Invitation
     /// Reply: Accepted (M2-124 section 6.4, "Invitation", and section 6.5).
     pub fn accept(&mut self, now: Instant, peer: SocketAddr) {
-        self.with_session(peer, |session| session.accept(now));
+        self.with_session(now, peer, |session| session.accept(now));
     }
 
     /// Rejects an Invitation that was reported as an [`Event::Invitation`], and ends the pending
     /// Session with a Bye (M2-124 section 6.4: the Host may "reject the invitation"; Bye Reason
     /// 0x42, "Invitation Rejected: user did not accept session").
     pub fn reject(&mut self, now: Instant, peer: SocketAddr) {
-        self.with_session(peer, |session| session.reject(now));
+        self.with_session(now, peer, |session| session.reject(now));
     }
 
     /// Ends the Session with a Client with a Bye (M2-124 section 6.16).
@@ -478,7 +478,7 @@ impl Host {
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
     pub fn close(&mut self, now: Instant, peer: SocketAddr, reason: bye::Reason) {
-        self.with_session(peer, |session| session.close(now, reason));
+        self.with_session(now, peer, |session| session.close(now, reason));
     }
 
     /// Asks a Client to restart the numbering of UMP Data Commands at both ends of the Session
@@ -490,13 +490,18 @@ impl Host {
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
     pub fn session_reset(&mut self, now: Instant, peer: SocketAddr) {
-        self.with_session(peer, |session| session.reset(now));
+        self.with_session(now, peer, |session| session.reset(now));
     }
 
-    fn with_session(&mut self, peer: SocketAddr, act: impl FnOnce(&mut Session<HostRole>)) {
+    fn with_session(
+        &mut self,
+        now: Instant,
+        peer: SocketAddr,
+        act: impl FnOnce(&mut Session<HostRole>),
+    ) {
         if let Some(session) = self.sessions.get_mut(&peer) {
             act(session);
-            self.outbox.drain(peer, session);
+            self.outbox.drain(now, peer, session);
             self.forget_if_idle(peer);
         }
     }
@@ -542,7 +547,7 @@ impl Host {
     pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
         if let Some(session) = self.sessions.get_mut(&from) {
             feed(session, now, udp_packet);
-            self.outbox.drain(from, session);
+            self.outbox.drain(now, from, session);
             self.forget_if_idle(from);
             return;
         }
@@ -566,7 +571,7 @@ impl Host {
             now,
         );
         feed(&mut session, now, udp_packet);
-        self.outbox.drain(from, &mut session);
+        self.outbox.drain(now, from, &mut session);
         if session.holds_session() {
             self.sessions.insert(from, session);
         }
@@ -587,7 +592,7 @@ impl Host {
         for peer in peers {
             if let Some(session) = self.sessions.get_mut(&peer) {
                 session.on_timeout(now);
-                self.outbox.drain(peer, session);
+                self.outbox.drain(now, peer, session);
             }
             self.forget_if_idle(peer);
         }
@@ -600,9 +605,10 @@ impl Host {
         self.outbox.transmits.pop_front()
     }
 
-    /// Removes and returns the next [`Event`], or `None` if there is none. Call it until it
-    /// returns `None` after every call that can queue one.
-    pub fn next_event(&mut self) -> Option<Event> {
+    /// Removes and returns the next [`Event`] with the time it was queued, or `None` if there is
+    /// none. The time is the `now` of the call that queued it. Call it until it returns `None`
+    /// after every call that can queue one.
+    pub fn next_event(&mut self) -> Option<Arrival> {
         self.outbox.events.pop()
     }
 
@@ -635,6 +641,11 @@ mod tests {
     use crate::udp_payload::SequenceNumber;
     use tutti_ump::reserved::MaybeReserved;
 
+    /// `event`, queued at the first microsecond.
+    fn arrival(event: Event) -> Arrival {
+        Arrival::new(event, Instant::from_micros(0))
+    }
+
     fn peer() -> SocketAddr {
         SocketAddr::from(([127, 0, 0, 1], 5004))
     }
@@ -660,8 +671,8 @@ mod tests {
 
     fn full_of_ump() -> EventQueue {
         let mut queue = EventQueue::new(2);
-        assert_eq!(queue.push(ump()), Losses::ZERO);
-        assert_eq!(queue.push(ump()), Losses::ZERO);
+        assert_eq!(queue.push(arrival(ump())), Losses::ZERO);
+        assert_eq!(queue.push(arrival(ump())), Losses::ZERO);
         queue
     }
 
@@ -670,31 +681,31 @@ mod tests {
     fn an_event_that_may_leave_hanging_notes_evicts_a_ump_at_a_full_queue() {
         for event in [reset(), data_lost()] {
             let mut queue = full_of_ump();
-            assert_eq!(queue.push(event.clone()), Losses::evicted(1));
-            assert_eq!(queue.pop(), Some(ump()));
-            assert_eq!(queue.pop(), Some(event));
+            assert_eq!(queue.push(arrival(event.clone())), Losses::evicted(1));
+            assert_eq!(queue.pop(), Some(arrival(ump())));
+            assert_eq!(queue.pop(), Some(arrival(event)));
         }
     }
 
     #[test]
     fn a_ump_at_a_full_queue_is_dropped() {
         let mut queue = full_of_ump();
-        assert_eq!(queue.push(ump()), Losses::lost(1));
+        assert_eq!(queue.push(arrival(ump())), Losses::lost(1));
     }
 
     #[test]
     fn a_queue_of_events_that_may_leave_hanging_notes_drops_a_session_event_and_evicts_for_another_of_them()
      {
         let mut queue = EventQueue::new(2);
-        assert_eq!(queue.push(reset()), Losses::ZERO);
-        assert_eq!(queue.push(data_lost()), Losses::ZERO);
+        assert_eq!(queue.push(arrival(reset())), Losses::ZERO);
+        assert_eq!(queue.push(arrival(data_lost())), Losses::ZERO);
         let closed = Event::Closed {
             peer: peer(),
             ended_by: EndedBy::Remote,
             reason: MaybeReserved::Value(bye::Reason::PowerDown),
         };
-        assert_eq!(queue.push(closed), Losses::lost(1));
-        assert_eq!(queue.push(reset()), Losses::evicted(1));
-        assert_eq!(queue.pop(), Some(data_lost()));
+        assert_eq!(queue.push(arrival(closed)), Losses::lost(1));
+        assert_eq!(queue.push(arrival(reset())), Losses::evicted(1));
+        assert_eq!(queue.pop(), Some(arrival(data_lost())));
     }
 }

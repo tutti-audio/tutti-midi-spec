@@ -88,7 +88,10 @@
 //!     client.on_udp_packet(host_addr, &sent.udp_packet, now);
 //! }
 //! assert_eq!(client.state(), session::State::EstablishedSession);
-//! assert!(matches!(client.next_event(), Some(Event::Established { .. })));
+//! assert!(matches!(
+//!     client.next_event().map(|arrival| arrival.event),
+//!     Some(Event::Established { .. })
+//! ));
 //!
 //! // Send one UMP: a note on, channel 0, note 60.
 //! let note_on = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
@@ -104,8 +107,8 @@
 //!     while let Some(sent) = host.next_transmit() {
 //!         client.on_udp_packet(host_addr, &sent.udp_packet, now);
 //!     }
-//!     while let Some(event) = host.next_event() {
-//!         if let Event::Ump { packet, .. } = event {
+//!     while let Some(arrival) = host.next_event() {
+//!         if let Event::Ump { packet, .. } = arrival.event {
 //!             received = Some(packet);
 //!         }
 //!     }
@@ -159,7 +162,7 @@ pub use tutti_ump;
 pub use tutti_units;
 
 pub use endpoint::{Client, Host, HostConfig};
-pub use event::{Event, Transmit};
+pub use event::{Arrival, Event, Transmit};
 pub use identity::{EndpointIdentity, IdentityError};
 pub use session_config::SessionConfig;
 

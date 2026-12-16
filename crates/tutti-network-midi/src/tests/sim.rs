@@ -200,10 +200,10 @@ impl Sim {
                 break;
             }
         }
-        while let Some(e) = self.client.next_event() {
+        while let Some(e) = self.client.next_event().map(|arrival| arrival.event) {
             self.client_events.push(e);
         }
-        while let Some(e) = self.host.next_event() {
+        while let Some(e) = self.host.next_event().map(|arrival| arrival.event) {
             self.host_events.push(e);
         }
     }
