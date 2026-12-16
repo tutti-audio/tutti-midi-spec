@@ -514,7 +514,7 @@ dependencies = [
 [[package]]
 name = "tutti-music"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=86efe13162d72b5724ab9a824b33c135f118a1ab#86efe13162d72b5724ab9a824b33c135f118a1ab"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=7e37ce1503208e84c455b1f1a9da7fba8a628a67#7e37ce1503208e84c455b1f1a9da7fba8a628a67"
 dependencies = [
  "libm",
  "thiserror",
@@ -537,7 +537,7 @@ dependencies = [
 [[package]]
 name = "tutti-rt-atomic-cell"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-rt?rev=107df38c922971f816c809a874fa36eec90ebfbe#107df38c922971f816c809a874fa36eec90ebfbe"
+source = "git+https://github.com/tutti-audio/tutti-rt?rev=9bbe158f54e65a3e6c680288386d835326410e2d#9bbe158f54e65a3e6c680288386d835326410e2d"
 dependencies = [
  "loom",
  "tutti-rt-atomic-cell-derive",
@@ -546,7 +546,7 @@ dependencies = [
 [[package]]
 name = "tutti-rt-atomic-cell-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-rt?rev=107df38c922971f816c809a874fa36eec90ebfbe#107df38c922971f816c809a874fa36eec90ebfbe"
+source = "git+https://github.com/tutti-audio/tutti-rt?rev=9bbe158f54e65a3e6c680288386d835326410e2d#9bbe158f54e65a3e6c680288386d835326410e2d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -556,7 +556,7 @@ dependencies = [
 [[package]]
 name = "tutti-tempo"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=86efe13162d72b5724ab9a824b33c135f118a1ab#86efe13162d72b5724ab9a824b33c135f118a1ab"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=7e37ce1503208e84c455b1f1a9da7fba8a628a67#7e37ce1503208e84c455b1f1a9da7fba8a628a67"
 dependencies = [
  "libm",
  "thiserror",
@@ -580,7 +580,7 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=86efe13162d72b5724ab9a824b33c135f118a1ab#86efe13162d72b5724ab9a824b33c135f118a1ab"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=7e37ce1503208e84c455b1f1a9da7fba8a628a67#7e37ce1503208e84c455b1f1a9da7fba8a628a67"
 dependencies = [
  "libm",
  "thiserror",
@@ -591,7 +591,7 @@ dependencies = [
 [[package]]
 name = "tutti-units-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=86efe13162d72b5724ab9a824b33c135f118a1ab#86efe13162d72b5724ab9a824b33c135f118a1ab"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=7e37ce1503208e84c455b1f1a9da7fba8a628a67#7e37ce1503208e84c455b1f1a9da7fba8a628a67"
 dependencies = [
  "proc-macro2",
  "quote",
