@@ -6,7 +6,7 @@ use crate::flex::{
     Alteration, ChordPitch, ChordType, Data, Note, SetChordName, SetKeySignature, SharpsFlats,
 };
 use crate::function_block;
-use crate::function_block::{GroupsSpanned, Midi1Bandwidth};
+use crate::function_block::{GroupsSpanned, Midi1Bandwidth, MidiCiVersion};
 use crate::midi2;
 use crate::mixed_data_set::{Packet, Payload};
 use crate::stream;
@@ -495,7 +495,7 @@ fn stream(s: Stream) -> [u32; 4] {
                     | direction,
                 (u32::from(i.first_group.raw(Group::get)) << 24)
                     | (u32::from(i.groups_spanned.raw(GroupsSpanned::get)) << 16)
-                    | (u32::from(crate::function_block::ci_version::raw(i.midi_ci_version)) << 8)
+                    | (u32::from(MidiCiVersion::raw(i.midi_ci_version)) << 8)
                     | u32::from(i.max_sysex8_streams.get()),
                 0,
                 0,

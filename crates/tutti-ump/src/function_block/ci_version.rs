@@ -21,26 +21,40 @@ pub struct MidiCiVersion(u8);
 use crate::reserved::MaybeReserved;
 use tutti_units::Unit;
 
-/// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI),
-/// the version when it is one, else the reserved raw as read.
-///
-/// ```
-/// use tutti_ump::reserved::MaybeReserved;
-/// use tutti_ump::function_block::{MidiCiVersion, ci_version};
-///
-/// assert_eq!(ci_version::read(0), None);
-/// assert_eq!(
-///     ci_version::read(2),
-///     Some(MaybeReserved::Value(MidiCiVersion::new(2).unwrap())),
-/// );
-/// assert!(matches!(ci_version::read(0x20), Some(MaybeReserved::Reserved(_))));
-/// ```
-#[must_use]
-pub fn read(raw: u8) -> Option<MaybeReserved<MidiCiVersion>> {
-    (raw != 0).then(|| MaybeReserved::from_raw(raw))
-}
+impl MidiCiVersion {
+    /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI), the
+    /// version when it is one, else the reserved raw as read.
+    ///
+    /// An associated function, as [`Midi1Bandwidth::read`](super::Midi1Bandwidth::read) is: the
+    /// reading of a field belongs to the type the field holds.
+    ///
+    /// ```
+    /// use tutti_ump::reserved::MaybeReserved;
+    /// use tutti_ump::function_block::MidiCiVersion;
+    ///
+    /// assert_eq!(MidiCiVersion::read(0), None);
+    /// assert_eq!(
+    ///     MidiCiVersion::read(2),
+    ///     Some(MaybeReserved::Value(MidiCiVersion::new(2).unwrap())),
+    /// );
+    /// assert!(matches!(MidiCiVersion::read(0x20), Some(MaybeReserved::Reserved(_))));
+    /// ```
+    #[must_use]
+    pub fn read(raw: u8) -> Option<MaybeReserved<Self>> {
+        (raw != 0).then(|| MaybeReserved::from_raw(raw))
+    }
 
-/// The Function Block Info byte of `version`.
-pub(crate) fn raw(version: Option<MaybeReserved<MidiCiVersion>>) -> u8 {
-    version.map_or(0, |field| field.raw(MidiCiVersion::get))
+    /// The Function Block Info byte of `version`: the inverse of [`read`](Self::read).
+    ///
+    /// ```
+    /// use tutti_ump::function_block::MidiCiVersion;
+    ///
+    /// assert_eq!(MidiCiVersion::raw(None), 0);
+    /// assert_eq!(MidiCiVersion::raw(MidiCiVersion::read(2)), 2);
+    /// assert_eq!(MidiCiVersion::raw(MidiCiVersion::read(0x20)), 0x20);
+    /// ```
+    #[must_use]
+    pub fn raw(version: Option<MaybeReserved<Self>>) -> u8 {
+        version.map_or(0, |field| field.raw(Self::get))
+    }
 }

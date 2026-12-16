@@ -1,7 +1,7 @@
 //! Function Blocks: the named, directional sets of consecutive Groups that an Endpoint uses
 //! to describe what its ports do (M2-104 sections 6.1 and 7.1.8).
 
-pub mod ci_version;
+mod ci_version;
 mod types;
 
 pub use ci_version::MidiCiVersion;

@@ -595,7 +595,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
         midi1: Midi1Bandwidth::read(((w0 >> 2) & 0x3) as u8),
         first_group: MaybeReserved::from_raw(byte(w1, 3)),
         groups_spanned: MaybeReserved::from_raw(byte(w1, 2)),
-        midi_ci_version: crate::function_block::ci_version::read(byte(w1, 1)),
+        midi_ci_version: crate::function_block::MidiCiVersion::read(byte(w1, 1)),
         max_sysex8_streams: sysex8::MaxStreams::new(byte(w1, 0)),
     }
 }

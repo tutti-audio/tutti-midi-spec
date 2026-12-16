@@ -214,8 +214,17 @@ impl Midi1Bandwidth {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// The Function Block Info byte of `port`.
-    pub(crate) fn raw(port: Option<MaybeReserved<Self>>) -> u8 {
+    /// The Function Block Info byte of `port`: the inverse of [`read`](Self::read).
+    ///
+    /// ```
+    /// use tutti_ump::function_block::Midi1Bandwidth;
+    ///
+    /// assert_eq!(Midi1Bandwidth::raw(None), 0);
+    /// assert_eq!(Midi1Bandwidth::raw(Midi1Bandwidth::read(2)), 2);
+    /// assert_eq!(Midi1Bandwidth::raw(Midi1Bandwidth::read(3)), 3);
+    /// ```
+    #[must_use]
+    pub fn raw(port: Option<MaybeReserved<Self>>) -> u8 {
         port.map_or(0, MaybeReserved::to_raw)
     }
 }
