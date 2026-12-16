@@ -76,10 +76,15 @@ impl EventQueue {
 
 /// The place of `event` in the overflow rule of [`EventQueue`]: higher is kept longer.
 const fn rank_of(event: &Event) -> u8 {
+    // No wildcard: a variant added to `Event` fails to compile here until it is ranked.
     match event {
         Event::Ump { .. } | Event::Nak { .. } => 0,
-        _ if event.may_leave_hanging_notes() => 2,
-        _ => 1,
+        Event::Established { .. }
+        | Event::Invitation { .. }
+        | Event::Closed { .. }
+        | Event::AuthenticationFailed { .. }
+        | Event::CryptoNonceError { .. } => 1,
+        Event::SessionReset { .. } | Event::UmpDataLost { .. } => 2,
     }
 }
 
@@ -707,5 +712,71 @@ mod tests {
         assert_eq!(queue.push(arrival(closed)), Losses::lost(1));
         assert_eq!(queue.push(arrival(reset())), Losses::evicted(1));
         assert_eq!(queue.pop(), Some(arrival(data_lost())));
+    }
+
+    /// Every kind of event has its rank: `Ump` and `Nak` lowest, the five events that report a
+    /// change of a Session next, and exactly the events for which
+    /// [`Event::may_leave_hanging_notes`] is `true` highest. A queue of `Ump`s makes room for each
+    /// event above rank 0, and a queue of the top rank refuses each event below it.
+    #[test]
+    fn every_kind_of_event_has_its_rank_and_a_queue_keeps_the_higher() {
+        use crate::authentication::{self, CryptoNonceError};
+        use crate::session::EndedBy;
+        use tutti_ump::reserved::MaybeReserved;
+
+        let nak = Event::Nak {
+            peer: peer(),
+            reason: MaybeReserved::from(crate::nak::Reason::Other),
+            command_code: MaybeReserved::from(crate::udp_payload::CommandCode::Ping),
+        };
+        let session_events = [
+            Event::Established {
+                peer: peer(),
+                remote: EndpointIdentity::new("Keys", "DEV-1").unwrap(),
+            },
+            Event::Invitation {
+                peer: peer(),
+                remote: EndpointIdentity::new("Keys", "DEV-1").unwrap(),
+            },
+            Event::Closed {
+                peer: peer(),
+                ended_by: EndedBy::Remote,
+                reason: MaybeReserved::from(bye::Reason::PowerDown),
+            },
+            Event::AuthenticationFailed {
+                peer: peer(),
+                state: authentication::State::Secret(authentication::SecretState::DigestNotCorrect),
+            },
+            Event::CryptoNonceError {
+                peer: peer(),
+                error: CryptoNonceError,
+            },
+        ];
+        assert_eq!((rank_of(&ump()), rank_of(&nak)), (0, 0));
+        for event in &session_events {
+            assert_eq!(rank_of(event), 1, "{event:?}");
+            let mut queue = full_of_ump();
+            assert_eq!(queue.push(arrival(event.clone())), Losses::evicted(1));
+            let mut top = EventQueue::new(1);
+            assert_eq!(top.push(arrival(reset())), Losses::ZERO);
+            assert_eq!(
+                top.push(arrival(event.clone())),
+                Losses::lost(1),
+                "{event:?}"
+            );
+        }
+        for event in [reset(), data_lost()] {
+            assert_eq!(rank_of(&event), 2);
+        }
+        for event in session_events
+            .iter()
+            .chain([&ump(), &nak, &reset(), &data_lost()])
+        {
+            assert_eq!(
+                rank_of(event) == 2,
+                event.may_leave_hanging_notes(),
+                "{event:?}"
+            );
+        }
     }
 }
