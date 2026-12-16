@@ -92,6 +92,28 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// Whether M2-124 says the application may need to stop hanging notes after this event:
+    /// `true` for [`SessionReset`](Self::SessionReset) and [`UmpDataLost`](Self::UmpDataLost), and
+    /// `false` for every other event.
+    ///
+    /// Section 6.11, "Session Reset": "Both Devices might perform other actions to reset their
+    /// own state such as notifying the application layer, so it can reset state such as stop
+    /// hanging notes, for example by issuing an All Notes Off."
+    ///
+    /// Section 7.2.4, "Retransmit Error Command": "If a Device receives the Retransmit Error
+    /// Command, the requested UMP data is probably lost and cannot be retrieved. The Device may
+    /// determine a recovery process appropriate to its own implementation and the unique
+    /// circumstances, such as triggering an all-notes off."
+    ///
+    /// The specification makes the action optional ("might", "may"); it says nothing about any
+    /// other event, or about a queue of events.
+    #[must_use]
+    pub const fn may_leave_hanging_notes(&self) -> bool {
+        matches!(self, Self::SessionReset { .. } | Self::UmpDataLost { .. })
+    }
+}
+
 /// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transmit {

@@ -24,12 +24,18 @@ use crate::{EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 /// memory. Every event lost is counted
 /// ([`losses`](Host::losses)).
 ///
-/// A data event (`Ump`, `UmpDataLost`, `SessionReset`, `Nak`) that finds the queue full
-/// is dropped. The events of a session's life (`Established`, `Invitation`,
-/// `Closed`, `AuthenticationFailed` and `CryptoNonceError`) take priority:
-/// one that finds the queue full evicts the oldest data event, and when no
-/// data event is queued, the oldest session-life event. Session-life events
-/// are lost only when the queue holds nothing else.
+/// The events an endpoint holds for the application, at most as many as its
+/// cap: an application that never polls costs the endpoint a bounded amount of
+/// memory. Every event lost is counted
+/// ([`losses`](Host::losses)).
+///
+/// The overflow rule is this crate's choice; M2-124 gives no queue. An event that finds the
+/// queue full takes the place of the oldest queued event that ranks no higher than it. From
+/// lowest rank: `Ump` and `Nak`; the events of a session (`Established`, `Invitation`,
+/// `Closed`, `AuthenticationFailed`, `CryptoNonceError`); the events for which
+/// [`Event::may_leave_hanging_notes`] is `true`. An `Ump` or `Nak` that finds the queue full is
+/// dropped, and an event is dropped when every queued event ranks above it. An event that may
+/// leave hanging notes is evicted only for a newer one.
 #[derive(Debug)]
 struct EventQueue {
     events: VecDeque<Event>,
@@ -50,18 +56,31 @@ impl EventQueue {
         if self.events.len() < self.cap {
             self.events.push_back(event);
             Losses::ZERO
-        } else if is_lifecycle(&event) {
-            let oldest_data = self.events.iter().position(|e| !is_lifecycle(e));
-            self.events.remove(oldest_data.unwrap_or(0));
-            self.events.push_back(event);
-            Losses::evicted(1)
         } else {
-            Losses::lost(1)
+            let rank = rank_of(&event);
+            let lowest = self.events.iter().map(rank_of).min().unwrap_or(rank);
+            match self.events.iter().position(|e| rank_of(e) == lowest) {
+                Some(oldest) if lowest <= rank && rank > 0 => {
+                    self.events.remove(oldest);
+                    self.events.push_back(event);
+                    Losses::evicted(1)
+                }
+                _ => Losses::lost(1),
+            }
         }
     }
 
     fn pop(&mut self) -> Option<Event> {
         self.events.pop_front()
+    }
+}
+
+/// The place of `event` in the overflow rule of [`EventQueue`]: higher is kept longer.
+const fn rank_of(event: &Event) -> u8 {
+    match event {
+        Event::Ump { .. } | Event::Nak { .. } => 0,
+        _ if event.may_leave_hanging_notes() => 2,
+        _ => 1,
     }
 }
 
@@ -98,18 +117,6 @@ impl Outbox {
             self.losses += self.events.push(event);
         }
     }
-}
-
-/// Whether an event reports a session's life rather than carrying data.
-const fn is_lifecycle(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Established { .. }
-            | Event::Invitation { .. }
-            | Event::Closed { .. }
-            | Event::AuthenticationFailed { .. }
-            | Event::CryptoNonceError { .. }
-    )
 }
 
 /// Feeds the commands of a UDP packet to a session. A UDP packet that does not
@@ -618,5 +625,76 @@ impl Host {
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
         self.sessions.values().filter_map(Session::deadline).min()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::EndedBy;
+    use crate::udp_payload::SequenceNumber;
+    use tutti_ump::reserved::MaybeReserved;
+
+    fn peer() -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], 5004))
+    }
+
+    fn ump() -> Event {
+        Event::Ump {
+            peer: peer(),
+            packet: Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]),
+        }
+    }
+
+    fn data_lost() -> Event {
+        Event::UmpDataLost {
+            peer: peer(),
+            first: SequenceNumber::ZERO,
+            count: Losses::lost(1),
+        }
+    }
+
+    fn reset() -> Event {
+        Event::SessionReset { peer: peer() }
+    }
+
+    fn full_of_ump() -> EventQueue {
+        let mut queue = EventQueue::new(2);
+        assert_eq!(queue.push(ump()), Losses::ZERO);
+        assert_eq!(queue.push(ump()), Losses::ZERO);
+        queue
+    }
+
+    /// Spec: m2-124/6.11, m2-124/7.2.4: the application may need to stop hanging notes.
+    #[test]
+    fn an_event_that_may_leave_hanging_notes_evicts_a_ump_at_a_full_queue() {
+        for event in [reset(), data_lost()] {
+            let mut queue = full_of_ump();
+            assert_eq!(queue.push(event.clone()), Losses::evicted(1));
+            assert_eq!(queue.pop(), Some(ump()));
+            assert_eq!(queue.pop(), Some(event));
+        }
+    }
+
+    #[test]
+    fn a_ump_at_a_full_queue_is_dropped() {
+        let mut queue = full_of_ump();
+        assert_eq!(queue.push(ump()), Losses::lost(1));
+    }
+
+    #[test]
+    fn a_queue_of_events_that_may_leave_hanging_notes_drops_a_session_event_and_evicts_for_another_of_them()
+     {
+        let mut queue = EventQueue::new(2);
+        assert_eq!(queue.push(reset()), Losses::ZERO);
+        assert_eq!(queue.push(data_lost()), Losses::ZERO);
+        let closed = Event::Closed {
+            peer: peer(),
+            ended_by: EndedBy::Remote,
+            reason: MaybeReserved::Value(bye::Reason::PowerDown),
+        };
+        assert_eq!(queue.push(closed), Losses::lost(1));
+        assert_eq!(queue.push(reset()), Losses::evicted(1));
+        assert_eq!(queue.pop(), Some(data_lost()));
     }
 }

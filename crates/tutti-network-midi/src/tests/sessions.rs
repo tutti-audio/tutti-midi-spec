@@ -13,7 +13,8 @@ use crate::authentication::{
     Admission, Credentials, CryptoNonce, CryptoNonceError, Digest, SecretState, UserState, Username,
 };
 use crate::config::{
-    AuthFailureDelay, AuthThrottle, PingInterval, PingTimeout, RetransmitRequestDelay,
+    AuthFailureDelay, AuthThrottle, EventCapacity, PingInterval, PingTimeout,
+    RetransmitRequestDelay,
 };
 use crate::invitation::Capabilities;
 use crate::session::{EndedBy, SendError};
@@ -1306,6 +1307,52 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
             ..
         })
     ));
+}
+
+/// Spec: m2-124/6.11: the application is told of a reset, so a full queue evicts a UMP for it.
+#[test]
+fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
+    let now = Instant::from_micros(0);
+    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut client = Client::new(
+        identity("Laptop", "CLIENT-1"),
+        Credentials::default(),
+        session_config(),
+        host_addr(),
+        EventCapacity::new(2).unwrap(),
+        now,
+    );
+    let deliver = |host: &mut Host, client: &mut Client| loop {
+        let mut moved = false;
+        while let Some(t) = client.next_transmit() {
+            moved = true;
+            host.on_udp_packet(client_addr(), &t.udp_packet, now);
+        }
+        while let Some(t) = host.next_transmit() {
+            moved = true;
+            client.on_udp_packet(host_addr(), &t.udp_packet, now);
+        }
+        if !moved {
+            break;
+        }
+    };
+    client.connect(now);
+    deliver(&mut host, &mut client);
+    // Established and one UMP fill the queue; a second UMP is dropped.
+    host.send(now, client_addr(), &[note_on(60)]).unwrap();
+    host.send(now, client_addr(), &[note_on(61)]).unwrap();
+    deliver(&mut host, &mut client);
+    assert_eq!(client.losses(), Losses::lost(1));
+    client.session_reset(now);
+    deliver(&mut host, &mut client);
+    assert_eq!(client.losses(), Losses::lost(1) + Losses::evicted(1));
+    let mut events = Vec::new();
+    while let Some(event) = client.next_event() {
+        events.push(event);
+    }
+    assert!(matches!(events[0], Event::Established { .. }));
+    assert_eq!(events[1], Event::SessionReset { peer: host_addr() });
+    assert_eq!(events.len(), 2);
 }
 
 /// A queue full of session-life events loses its oldest to a newer one.

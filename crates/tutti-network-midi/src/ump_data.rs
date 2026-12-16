@@ -29,8 +29,10 @@ const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 pub struct IdleInterval(Duration);
 
 impl IdleInterval {
-    /// The most the specification allows: 300 ms (section 7.2.1).
-    pub(crate) const DEFAULT: Self = Self(IDLE_INTERVAL_MAX);
+    /// 300 ms, the most section 7.2.1, "Declaring Idle Period: Zero Length UMP Data Command",
+    /// allows for the first: "That first Zero Length UMP Data Command shall be sent within 300ms
+    /// after the most recent UMP Data Command which had a non-zero length."
+    pub const MAX: Self = Self(IDLE_INTERVAL_MAX);
 }
 
 /// The number of earlier UMP Data Commands that each new one repeats, for forward error

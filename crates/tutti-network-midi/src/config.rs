@@ -155,13 +155,16 @@ impl AuthThrottle {
 pub struct EventCapacity(usize);
 
 impl RetransmitRequestDelay {
-    /// 10 ms, the delay M2-124 section 7.2.3 suggests.
-    pub(crate) const DEFAULT: Self = Self(Duration::from_millis(10));
+    /// 10 ms, the example of section 7.2.3, "Retransmit Request Command": "The Device should
+    /// delay sending the Retransmit Request Command for a short duration, for example 10
+    /// milliseconds."
+    pub const EXAMPLE: Self = Self(Duration::from_millis(10));
 }
 
 impl RepeatDelay {
-    /// 300 ms, the shortest delay M2-124 section 6.2 recommends.
-    pub(crate) const DEFAULT: Self = Self(Duration::from_millis(300));
+    /// 300 ms, the low end of the range of section 6.2, "Repeated Commands": "A delay between
+    /// 300ms and 2 seconds is recommended."
+    pub const MIN_RECOMMENDED: Self = Self(Duration::from_millis(300));
 }
 
 #[cfg(test)]
