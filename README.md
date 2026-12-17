@@ -8,6 +8,14 @@ The MIDI specifications as Rust crates. Each crate holds one specification famil
 
 This repository was `tutti-ump`; every crate keeps its crates.io name.
 
+## Scope
+
+This repository holds the MIDI specifications as pure types and state machines: the packet, the messages, the codecs and the machines the documents define. It does no input or output: no port, socket, device or thread, and no wait. A machine takes the bytes and the time it is given and says what to send.
+
+What an application does with a message, and the transports that carry it, are in [tutti-midi](https://github.com/tutti-audio/tutti-midi). The bindings to each operating system's MIDI API are in [tutti-midi-platform](https://github.com/tutti-audio/tutti-midi-platform).
+
+These crates depend only on [tutti-units](https://github.com/tutti-audio/tutti-units) (and its `tutti-music` and `tutti-tempo`); tutti-midi-platform and tutti-midi are built on them.
+
 ## Crates
 
 | Crate | Specification | What it is |
