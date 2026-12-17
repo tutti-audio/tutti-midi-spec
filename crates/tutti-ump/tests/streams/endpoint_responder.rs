@@ -895,7 +895,7 @@ fn losing_the_active_protocol_notifies_info_then_configuration() {
 /// A change that leaves the value as it was has nothing to notify.
 /// Spec: m2-104/7.1.2#1
 #[test]
-fn a_change_to_the_held_value_notifies_nothing() {
+fn a_change_to_the_stored_value_notifies_nothing() {
     let mut endpoint = fixture();
     assert!(changed(&mut endpoint, discovery::Change::Capabilities(caps())).is_empty());
     assert!(

@@ -1127,7 +1127,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
 /// sent with CC 6 = 12, a select of RPN 0/1 and a CC 38 alone is RPN 0/1 at MSB 12.
 /// Spec: m2-104/d.3.3#6
 #[test]
-fn the_latest_cc_6_is_held_across_a_select() {
+fn the_latest_cc_6_is_kept_across_a_select() {
     let mut t = translation::Translator::new();
     let out = run(
         &mut t,

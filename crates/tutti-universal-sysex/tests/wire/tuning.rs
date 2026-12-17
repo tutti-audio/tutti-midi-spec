@@ -201,7 +201,7 @@ fn a_key_based_dump_names_a_bank_and_is_checked() {
 ///
 /// Spec: mts/checksum#1
 #[test]
-fn a_dump_with_a_bad_checksum_is_a_typed_outcome() {
+fn a_dump_with_a_bad_checksum_is_a_typed_result() {
     let (data, _) = table_bytes();
     let mut payload = vec![0x7E, 0x00, 0x08, 0x04, 0x01, 0x02];
     payload.extend_from_slice(NAME);

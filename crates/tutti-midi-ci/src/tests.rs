@@ -400,7 +400,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
 // two refuse a unicast one.
 /// Spec: m2-101/3.3.3#2, m2-101/3.3.3#3
 #[test]
-fn the_broadcast_rule_is_held_in_both_directions() {
+fn the_broadcast_rule_applies_in_both_directions() {
     let mut discovery_to_one =
         message::Message::Management(management::Message::Discovery(management::Discovery {
             header: Header::new(Muid::new(SRC).unwrap()),

@@ -155,9 +155,9 @@ fn every_note_on_is_preceded_by_management_even_with_no_controller_sent() {
 }
 
 // Changed oracle: the source counted one management for [on, pan, off, pan, pan, on]
-// (`management_is_owed_once_per_strike`); the first Note On owes one too, so two.
+// (`management_is_due_once_per_strike`); the first Note On owes one too, so two.
 #[test]
-fn management_is_owed_once_per_note() {
+fn management_is_due_once_per_note() {
     let mut m = manager(DR);
     let sent = send(
         &mut m,
@@ -212,7 +212,7 @@ fn channels_and_groups_do_not_share_state() {
 }
 
 #[test]
-fn a_management_the_sender_sends_is_the_one_owed() {
+fn a_management_the_sender_sends_is_the_one_due() {
     let mut m = manager(DR);
     let script = [
         management(60, PerNoteManagement::Detach),

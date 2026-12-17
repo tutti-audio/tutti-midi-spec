@@ -299,7 +299,7 @@ fn a_quote_in_message_text_is_sent_raw_and_read_back() {
 // §5.10.4: up to 103 bytes of Message text is safe to send. The
 // bound counts the escaped bytes.
 #[test]
-fn a_text_is_held_to_103_escaped_bytes() {
+fn a_text_is_limited_to_103_escaped_bytes() {
     assert!(MessageText::new(&"a".repeat(103)).is_some());
     assert!(MessageText::new(&"a".repeat(104)).is_none());
     // Each ♪ is six bytes on the wire: 17 of them are 102, 18 are 108.

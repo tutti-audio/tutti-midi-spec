@@ -180,7 +180,7 @@ fn a_partial_set_changes_what_a_later_get_returns() {
 // M2-101 §8: a message from a device the Responder has not been told of is not
 // answered, and a device it forgets has no Subscriptions (M2-103 §11.5).
 #[test]
-fn a_responder_serves_only_the_peers_it_accepted() {
+fn a_responder_answers_only_the_peers_it_accepted() {
     let mut link = Link::new(store(), 256);
     let stranger = ci_message::Message::PropertyExchange(
         property_exchange::Message::CapabilitiesInquiry(property_exchange::CapabilitiesInquiry {

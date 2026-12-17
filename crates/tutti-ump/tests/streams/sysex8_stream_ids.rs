@@ -86,7 +86,7 @@ fn a_receiver_declaring_zero_streams_gets_none() {
 #[test]
 fn an_abort_ends_the_message_and_frees_its_id() {
     let ids = StreamIds::new(sysex8::MaxStreams::new(2));
-    let (_, _held) = start(&ids, &[0x80; 40]).unwrap();
+    let (_, _kept) = start(&ids, &[0x80; 40]).unwrap();
     let (_, packets) = start(&ids, &[0x80; 40]).unwrap();
     assert_eq!(packets.abort(), Ump::masked([0x503F_0100, 0, 0, 0]));
     assert_eq!(wire_id(start(&ids, &[1]).unwrap().0), 1);

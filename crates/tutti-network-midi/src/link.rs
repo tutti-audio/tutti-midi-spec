@@ -279,7 +279,7 @@ impl Link {
     }
 
     /// The kept command nearest ahead of `expected`.
-    fn nearest_held(&self) -> Option<SequenceNumber> {
+    fn nearest_kept(&self) -> Option<SequenceNumber> {
         self.kept
             .iter()
             .map(UmpData::sequence)
@@ -323,7 +323,7 @@ impl Link {
         if now < gap.next_request {
             return received;
         }
-        let Some(nearest) = self.nearest_held() else {
+        let Some(nearest) = self.nearest_kept() else {
             self.gap = None;
             return received;
         };
@@ -353,7 +353,7 @@ impl Link {
     /// `error.first`: they are lost.
     pub(crate) fn on_retransmit_error(&mut self, error: RetransmitError) -> Received {
         let mut received = Received::default();
-        let Some(nearest) = self.nearest_held() else {
+        let Some(nearest) = self.nearest_kept() else {
             return received;
         };
         let target = if error.first.distance_from(self.expected) > 0

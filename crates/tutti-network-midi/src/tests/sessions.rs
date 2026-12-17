@@ -955,7 +955,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
 
 /// Spec: m2-124/7.2.4#1, m2-124/7.2.4#2
 #[test]
-fn a_retransmit_request_the_sender_cannot_serve_reports_the_data_lost() {
+fn a_retransmit_request_the_sender_cannot_answer_reports_the_data_lost() {
     // Only the last command is kept; commands 1 and 2 are gone.
     let mut sim = lossy_sim(
         no_fec()

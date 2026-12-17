@@ -141,7 +141,7 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
 /// the overlap names both.
 /// Spec: m2-120/3.4#1
 #[test]
-fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
+fn an_mpe_zone_over_an_existing_zone_is_refused_with_the_overlap() {
     let mut i = known();
     collected(|out| {
         i.on_message(

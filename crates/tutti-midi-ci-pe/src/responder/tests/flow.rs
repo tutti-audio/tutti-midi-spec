@@ -359,7 +359,7 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
 
 // M2-103 §12.2.1: a Set for a busy Resource waits too, and is made when it is ready.
 #[test]
-fn a_set_for_a_busy_resource_is_held_until_it_is_ready() {
+fn a_set_for_a_busy_resource_waits_until_it_is_ready() {
     let mut link = Link::new(store(), 256);
     let local_on = crate::testing::target(Defined::LocalOn);
     link.resp

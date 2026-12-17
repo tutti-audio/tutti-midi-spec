@@ -477,7 +477,7 @@ fn a_reset_drops_the_open_message() {
 /// **A packet that is not a well-formed SysEx7 packet is `Consumed` and has no
 /// effect**, even inside an open run; a packet of another type is `NotSysex`.
 #[test]
-fn a_malformed_packet_is_held_and_ignored() {
+fn a_malformed_packet_is_consumed_and_ignored() {
     let body = payload(20);
     let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();

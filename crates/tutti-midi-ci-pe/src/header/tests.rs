@@ -555,7 +555,7 @@ fn what_the_writer_writes_the_reader_reads() {
 // whole: 24 bytes of message around the header, and at most 16383 of it.
 /// Spec: m2-101/8.3.2#1
 #[test]
-fn a_header_is_held_to_the_receivable_sysex_size() {
+fn a_header_is_limited_to_the_receivable_sysex_size() {
     let with = |len: usize| {
         let mut request = Request::new(ResourceName::new("A").unwrap());
         request

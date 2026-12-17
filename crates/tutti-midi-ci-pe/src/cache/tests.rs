@@ -148,7 +148,7 @@ fn a_subscription_update_overrides_the_cache_time() {
 // A Set changes the data of the Resource, so what an earlier Get kept is no longer
 // it; a Set that failed changed nothing.
 #[test]
-fn a_set_drops_what_a_get_held() {
+fn a_set_drops_what_a_get_kept() {
     let list = resource_list::List::new().with(
         resource_list::Entry::standard(Defined::LocalOn)
             .build()
@@ -282,7 +282,7 @@ fn a_walk_page_without_a_cache_time_is_asked_for_again() {
 // A page is cached under its request: a Get of the same page and a walk share it.
 /// Spec: m2-103/7.4.3#3
 #[test]
-fn a_page_a_walk_held_answers_a_get_of_the_same_page() {
+fn a_page_a_walk_kept_answers_a_get_of_the_same_page() {
     let mut script = Script::new(&paginating_list());
     assert!(walk_at(
         &mut script,
@@ -331,7 +331,7 @@ fn subscribed_list() -> (Script, crate::header::SubscribeId) {
 // of every page of it: it ends early the use of cached data that #2 allows.
 /// Spec: m2-103/7.4.3#2
 #[test]
-fn a_subscription_update_drops_every_page_a_walk_held() {
+fn a_subscription_update_drops_every_page_a_walk_kept() {
     let (mut script, id) = subscribed_list();
     assert!(walk_at(
         &mut script,
@@ -354,7 +354,7 @@ fn a_subscription_update_drops_every_page_a_walk_held() {
 // The data of a Set replaces what a Get kept, whatever its page. No standard
 // List Resource can be set, so the Resource is a custom one.
 #[test]
-fn a_set_drops_every_page_a_get_held() {
+fn a_set_drops_every_page_a_get_kept() {
     let resource = custom("X-ScoreList");
     let list = resource_list::List::new().with(
         custom_entry("X-ScoreList", r#"{"title":"Score List","type":"array"}"#)
@@ -434,7 +434,7 @@ fn per_request_a_later_page_lives_its_own_cache_time() {
 // arrives with a shorter time shortens the whole Resource.
 /// Spec: m2-103/7.4.3#5
 #[test]
-fn per_resource_a_shorter_cache_time_shortens_the_pages_held() {
+fn per_resource_a_shorter_cache_time_shortens_the_pages_kept() {
     let mut script = Script::new(&paginating_list()).cache_scope(Scope::PerResource);
     assert!(get_at(&mut script, &page(0), secs(0), Some(60)));
     assert!(get_at(&mut script, &page(3), secs(10), Some(20)));
@@ -623,7 +623,7 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
 // nothing and ends with the same pages.
 /// Spec: m2-103/7.4.3#3
 #[test]
-fn a_walk_of_a_custom_list_is_served_from_the_cache() {
+fn a_walk_of_a_custom_list_is_answered_from_the_cache() {
     let resource = custom("X-ScoreList");
     let list = resource_list::List::new().with(
         custom_entry("X-ScoreList", r#"{"title":"Score List","type":"array"}"#)
