@@ -256,7 +256,7 @@ fn a_clip_files_timeline_is_its_packets_as_stored_without_the_header() {
 }
 
 /// A header message is used when the tempo map or the meter is built from it: a
-/// Set Tempo with a tempo, and a Set Time Signature (held, or refused and listed
+/// Set Tempo with a tempo, and a Set Time Signature (kept, or refused and listed
 /// by the clip). Any other message, and a Set Tempo of 0 (M2-104 section 7.5.3:
 /// no tempo), configures the receiver, except the leading Set Profile On
 /// messages, which are the header's profiles.

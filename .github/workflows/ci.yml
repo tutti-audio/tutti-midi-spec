@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - run: cargo check --manifest-path fuzz/Cargo.toml
+      - run: cargo check --manifest-path fuzz/Cargo.toml --locked
 
   # `Ump` is `Pod` and crosses a process boundary as one native-endian copy, and the MIDI 1.0
   # byte forms are big-endian: run the unit tests on a big-endian target under miri (for its

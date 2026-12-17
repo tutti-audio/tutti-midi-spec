@@ -425,7 +425,7 @@ fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
     .map_while(std::result::Result::transpose)
 }
 
-/// The opening metas a track's chunk held, before the file's format says which
+/// The opening metas a track's chunk kept, before the file's format says which
 /// the file keeps.
 #[derive(Default)]
 struct TrackOpenings {
@@ -523,7 +523,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
     // track's end: what follows it would be dropped, and the model is lossless.
     let count = items.len();
     let mut events = Vec::with_capacity(count);
-    let mut held = TrackOpenings::default();
+    let mut kept = TrackOpenings::default();
     let mut changes = Vec::new();
     let mut raw = Vec::new();
     // Only meta events, all at tick 0, so far.
@@ -562,7 +562,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
                         placement: Placement::Truncated(extra),
                     });
                 }
-                changes.extend(settle(&mut held, opening, tick, leading).map(
+                changes.extend(settle(&mut kept, opening, tick, leading).map(
                     |(opening, placement)| Change::Opening {
                         track: index,
                         at: tick,
@@ -584,8 +584,8 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
     close_sysex(index, &mut events, &raw, &mut changes);
     let end = end.unwrap_or(last);
     let mut track = Track::from_read(events, end);
-    track.name = held.name.take();
-    Ok((track, held, changes))
+    track.name = kept.name.take();
+    Ok((track, kept, changes))
 }
 
 // ---- the edge --------------------------------------------------------------
@@ -636,10 +636,10 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (mut tracks, mut found, mut read_changes) = (Vec::new(), Vec::new(), Vec::new());
     for (index, &(at, body)) in chunks.iter().enumerate() {
         // The body starts after the chunk's type and length.
-        let (read, held, changes) =
+        let (read, kept, changes) =
             track(index, body).map_err(|f| refused(Some(index), at + 8 + f.at, &f.faults))?;
         tracks.push(read);
-        found.push(held);
+        found.push(kept);
         read_changes.extend(changes);
     }
     // SMF 1.0 section 3.3: a format 0 or 1 file's one sequence is numbered in
@@ -649,9 +649,9 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     // and listed.
     let mut copyright = None;
     let mut openings = Vec::new();
-    for (index, mut held) in found.into_iter().enumerate() {
+    for (index, mut kept) in found.into_iter().enumerate() {
         if index == 0 {
-            copyright = held.copyright.take();
+            copyright = kept.copyright.take();
         }
         let mut outside = |opening: Option<meta::Opening>| {
             read_changes.extend(opening.map(|opening| Change::Opening {
@@ -663,16 +663,16 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         };
         if index > 0 {
             if header.kind.shares_timeline() {
-                outside(held.number.take().map(meta::Opening::SequenceNumber));
+                outside(kept.number.take().map(meta::Opening::SequenceNumber));
             }
             if header.kind == Kind::Format1 {
-                outside(held.smpte_start.take().map(meta::Opening::SmpteOffset));
+                outside(kept.smpte_start.take().map(meta::Opening::SmpteOffset));
             }
-            outside(held.copyright.take().map(meta::Opening::CopyrightNotice));
+            outside(kept.copyright.take().map(meta::Opening::CopyrightNotice));
         }
         openings.push(OpeningFields {
-            number: held.number,
-            smpte_start: held.smpte_start,
+            number: kept.number,
+            smpte_start: kept.smpte_start,
         });
     }
     Ok(SmfParts {

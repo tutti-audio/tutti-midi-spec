@@ -20,9 +20,9 @@ use crate::mpe::{self, ZoneSet};
 /// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has enabled, and the ones left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnabledZones {
-    /// The zones held together, or `None` with no zone.
+    /// The zones kept together, or `None` with no zone.
     pub zones: Option<ZoneSet<profile::Zone>>,
-    /// Each zone left out, as the overlap with the zone held that refused it.
+    /// Each zone left out, as the overlap with the zone kept that refused it.
     pub refused: Vec<mpe::OverlapError>,
 }
 
@@ -32,18 +32,18 @@ fn zone(manager: MidiChannel, count: ci_profile::NumberOfChannels) -> Option<pro
     mpe::from_number_of_channels(manager, count)
 }
 
-/// The zones of `zones`, in order, held together; one that shares a Channel with the zones held
+/// The zones of `zones`, in order, kept together; one that shares a Channel with the zones kept
 /// is left out and listed in [`refused`](EnabledZones::refused).
 fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledZones {
     let mut found = EnabledZones::default();
     for zone in zones {
         found.zones = match found.zones {
             None => Some(ZoneSet::single(zone)),
-            Some(held) => match held.with(zone) {
+            Some(kept) => match kept.with(zone) {
                 Ok(joined) => Some(joined),
                 Err(overlap) => {
                     found.refused.push(overlap);
-                    Some(held)
+                    Some(kept)
                 }
             },
         };
@@ -214,7 +214,7 @@ pub fn strict_enabled_zones(
         let span = zone(manager, channels).ok_or(TableError::NotAZone { manager, channels })?;
         zones = Some(match zones {
             None => ZoneSet::single(span),
-            Some(held) => held.with(span)?,
+            Some(kept) => kept.with(span)?,
         });
     }
     Ok(zones)

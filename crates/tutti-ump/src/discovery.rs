@@ -310,7 +310,7 @@ impl Builder {
         self
     }
 
-    /// Sets block `id`, which is the next one: the blocks before it are held.
+    /// Sets block `id`, which is the next one: the blocks before it are kept.
     fn block_at(mut self, id: function_block::Number, block: function_block::Builder) -> Self {
         self.blocks[usize::from(id.get())] = block;
         self.count = id.get() + 1;

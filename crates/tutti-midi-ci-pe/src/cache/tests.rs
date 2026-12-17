@@ -91,7 +91,7 @@ fn a_get_within_the_cache_time_is_answered_from_the_cache() {
     assert!(get_at(&mut script, &page(0), secs(30), Some(30)));
 }
 
-// M2-103 §7.4.3: a reply that carries no cacheTime, or 0, is held for no time.
+// M2-103 §7.4.3: a reply that carries no cacheTime, or 0, is kept for no time.
 /// Spec: m2-103/7.4.3#2
 #[test]
 fn a_reply_without_a_cache_time_or_with_zero_is_not_cached() {
@@ -137,7 +137,7 @@ fn a_subscription_update_overrides_the_cache_time() {
     assert_eq!(sent_gets(&script), sent + 1);
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
     script.take(actions);
-    assert_eq!(sent_gets(&script), sent + 1, "held while nothing changed");
+    assert_eq!(sent_gets(&script), sent + 1, "kept while nothing changed");
 
     script.subscription(5, update(Change::Full(()), &id), b"true");
     let (_, actions) = collected(|out| script.init.get(&read, script.now, out)).unwrap();
@@ -145,7 +145,7 @@ fn a_subscription_update_overrides_the_cache_time() {
     assert_eq!(sent_gets(&script), sent + 2, "the update dropped the cache");
 }
 
-// A Set changes the data of the Resource, so what an earlier Get held is no longer
+// A Set changes the data of the Resource, so what an earlier Get kept is no longer
 // it; a Set that failed changed nothing.
 #[test]
 fn a_set_drops_what_a_get_held() {
@@ -183,15 +183,15 @@ fn a_set_drops_what_a_get_held() {
         );
     };
     assert!(ask(&mut script));
-    assert!(!ask(&mut script), "held");
+    assert!(!ask(&mut script), "kept");
     set(&mut script, status::Code::BadRequest);
     assert!(!ask(&mut script), "a failed Set changed nothing");
     set(&mut script, status::Code::Ok);
-    assert!(ask(&mut script), "the Set dropped the data held");
+    assert!(ask(&mut script), "the Set dropped the data kept");
 }
 
 // A Get in flight when the Subscription updates its Resource got data the update
-// has replaced, so its reply is not held.
+// has replaced, so its reply is not kept.
 #[test]
 fn a_reply_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_script();
@@ -248,7 +248,7 @@ fn walk_at(script: &mut Script, at: Duration, asked: &[(u8, Option<u32>)]) -> bo
 }
 
 // M2-103 §7.4.3: each request has its own cacheTime, so each page of a walk is
-// held for the time of its own reply, and a page that is held is not asked for.
+// kept for the time of its own reply, and a page that is kept is not asked for.
 /// Spec: m2-103/7.4.3#3
 #[test]
 fn a_walk_asks_only_for_the_pages_whose_cache_time_has_elapsed() {
@@ -258,7 +258,7 @@ fn a_walk_asks_only_for_the_pages_whose_cache_time_has_elapsed() {
         secs(0),
         &[(0, Some(30)), (3, Some(60))]
     ));
-    assert!(walk_at(&mut script, secs(29), &[]), "both pages held");
+    assert!(walk_at(&mut script, secs(29), &[]), "both pages kept");
     // The first expires and the second does not: one request, and the walk ends.
     assert!(walk_at(&mut script, secs(30), &[(0, Some(30))]));
     assert!(walk_at(&mut script, secs(59), &[]));
@@ -269,7 +269,7 @@ fn a_walk_asks_only_for_the_pages_whose_cache_time_has_elapsed() {
     ));
 }
 
-// M2-103 §7.4.3: a page without a cacheTime, or with 0, is held for no time.
+// M2-103 §7.4.3: a page without a cacheTime, or with 0, is kept for no time.
 /// Spec: m2-103/7.4.3#2
 #[test]
 fn a_walk_page_without_a_cache_time_is_asked_for_again() {
@@ -351,7 +351,7 @@ fn a_subscription_update_drops_every_page_a_walk_held() {
     ));
 }
 
-// The data of a Set replaces what a Get held, whatever its page. No standard
+// The data of a Set replaces what a Get kept, whatever its page. No standard
 // List Resource can be set, so the Resource is a custom one.
 #[test]
 fn a_set_drops_every_page_a_get_held() {
@@ -383,7 +383,7 @@ fn a_set_drops_every_page_a_get_held() {
     };
     assert!(read(&mut script, 0));
     assert!(read(&mut script, 3));
-    assert!(!read(&mut script, 0) && !read(&mut script, 3), "held");
+    assert!(!read(&mut script, 0) && !read(&mut script, 3), "kept");
     let new = inquiry::Set::full(
         target(resource.clone()),
         property::Data::Other(OtherData::new(
@@ -544,7 +544,7 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
 }
 
 // A walk page in flight when a Subscription update replaces its Resource's data got
-// data the update has replaced, so it is not held; the page asked after the update is.
+// data the update has replaced, so it is not kept; the page asked after the update is.
 #[test]
 fn a_walk_page_overtaken_by_a_subscription_update_is_not_cached() {
     let (mut script, id) = subscribed_list();
@@ -565,7 +565,7 @@ fn a_walk_page_overtaken_by_a_subscription_update_is_not_cached() {
     answer_page(&mut script, 3, Some(100));
     assert!(
         walk_at(&mut script, secs(1), &[(0, Some(100))]),
-        "page 3 held"
+        "page 3 kept"
     );
 }
 
@@ -612,14 +612,14 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     reply(&mut script, walk_id);
     let second = script.last_get_id();
     reply(&mut script, second);
-    // Page 3 asked after the Set is held; page 0 is asked for again.
+    // Page 3 asked after the Set is kept; page 0 is asked for again.
     let sent = sent_gets(&script);
     let (_, actions) = collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script) - sent, 1);
 }
 
-// The second walk of a custom List Resource is served from the cache: it sends
+// The second walk of a custom List Resource is answered from the cache: it sends
 // nothing and ends with the same pages.
 /// Spec: m2-103/7.4.3#3
 #[test]

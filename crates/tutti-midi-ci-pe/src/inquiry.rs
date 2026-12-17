@@ -508,20 +508,20 @@ impl SetHeader<'_> {
     }
 }
 
-/// The entry that judges an inquiry for `resource`: `held`, the one a ResourceList
+/// The entry that judges an inquiry for `resource`: `kept`, the one a ResourceList
 /// gives for it, or ResourceList's own, which no list holds.
 ///
 /// # Errors
 ///
-/// [`RefusedError::NotListed`] when `held` is none for another Resource.
+/// [`RefusedError::NotListed`] when `kept` is none for another Resource.
 pub(super) fn judging_entry<'a>(
-    held: Option<&'a resource_list::Entry>,
+    kept: Option<&'a resource_list::Entry>,
     resource: &resource::Resource,
 ) -> Result<Cow<'a, resource_list::Entry>, RefusedError> {
     if *resource == Defined::ResourceList {
         return Ok(Cow::Owned(resource_list::Entry::resource_list()));
     }
-    held.map(Cow::Borrowed)
+    kept.map(Cow::Borrowed)
         .ok_or_else(|| RefusedError::NotListed(resource.clone()))
 }
 

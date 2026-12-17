@@ -139,7 +139,7 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
             let mut open = OpenRuns::new();
             open.push(run);
             // The last packet known to belong to the message; a packet that
-            // only passes through is held with it only if another follows.
+            // only passes through is kept with it only if another follows.
             let mut last = 0;
             for (i, item) in items.iter().enumerate().skip(1) {
                 let packet = ump(item);

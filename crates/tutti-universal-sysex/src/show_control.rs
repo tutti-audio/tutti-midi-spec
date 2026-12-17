@@ -20,7 +20,7 @@
 //! 112. [`Message::new`] refuses a message past the limit with
 //! [`Error::TooLong`], so every [`Message`] is writable; a message read is
 //! within it, or is [`Read::Malformed`](crate::universal::Read::Malformed). A cue or a
-//! field alone is held in room for the longest a command can take, [`MAX_CUE_BYTES`].
+//! field alone is kept in room for the longest a command can take, [`MAX_CUE_BYTES`].
 //!
 //! # The two-phase commit checksum
 //!

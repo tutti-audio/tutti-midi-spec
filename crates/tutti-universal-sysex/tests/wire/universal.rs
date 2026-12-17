@@ -572,7 +572,7 @@ fn an_mtc_full_message_out_of_range_is_unread() {
     );
 }
 
-/// A message that is not one this crate reads is a typed outcome, never a
+/// A message that is not one this crate reads is a typed result, never a
 /// refusal that drops a stream: a manufacturer's SysEx is `Manufacturer`, a Universal
 /// message with a sub-ID not read (an undefined GM sub-ID, MIDI-CI) is `Unrecognized`, and a cut or
 /// overlong one of a read sub-ID is `Malformed`.
@@ -3021,7 +3021,7 @@ mod properties {
     }
 }
 
-/// M1 p.34: a Universal message a receiver does not act on is a typed outcome, and
+/// M1 p.34: a Universal message a receiver does not act on is a typed result, and
 /// `TryFrom<universal::Read>` names it: the message of a read that is one, and the
 /// [`universal::Error`] of every read that is not.
 ///

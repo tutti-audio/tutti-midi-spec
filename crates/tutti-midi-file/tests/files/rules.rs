@@ -100,7 +100,7 @@ fn malformed(kind: u8, data: &[u8]) -> (u8, Vec<u8>) {
     (kind, data.to_vec())
 }
 
-fn held(event: &Event) -> (u8, Vec<u8>) {
+fn kept(event: &Event) -> (u8, Vec<u8>) {
     let Event::Meta(meta::Event::Malformed(m)) = event else {
         panic!("a malformed meta event, not {event:?}");
     };

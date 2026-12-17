@@ -608,7 +608,7 @@ impl Initiator {
             Inquiry::Unsubscribe(id) => Some(
                 self.subscriptions
                     .iter()
-                    .position(|(held, _)| held == id)
+                    .position(|(kept, _)| kept == id)
                     .ok_or_else(|| Error::UnknownSubscription(id.clone()))?,
             ),
             _ => None,
@@ -985,8 +985,8 @@ impl Initiator {
         };
         let (header, sent) = match whole {
             Some(received) => (Some(&received.header), received.body.len()),
-            None => match self.reassembler.held(self.stream(kind, id)) {
-                Some(held) => (Some(held.header), held.data.len()),
+            None => match self.reassembler.incomplete(self.stream(kind, id)) {
+                Some(kept) => (Some(kept.header), kept.data.len()),
                 None => (None, 0),
             },
         };
@@ -1085,7 +1085,7 @@ impl Initiator {
     /// out (§11.2).
     fn on_subscription(&mut self, received: chunk::DataSet, out: &mut impl Extend<Action<Event>>) {
         let known = |this: &Self, id: &SubscribeId| {
-            this.subscriptions.iter().position(|(held, _)| held == id)
+            this.subscriptions.iter().position(|(kept, _)| kept == id)
         };
         let refusal = match &received.header {
             header::Data::Subscription(

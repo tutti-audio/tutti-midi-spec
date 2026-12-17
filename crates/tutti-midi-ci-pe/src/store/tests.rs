@@ -111,7 +111,7 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
 }
 
 // M2-103 §8.5: a Resource with entries has one entry for each `resId`: data put under
-// a `resId` held already replaces it, and other `resId`s keep theirs.
+// a `resId` kept already replaces it, and other `resId`s keep theirs.
 /// Spec: m2-103/8.5#3
 #[test]
 fn a_store_keeps_one_entry_for_each_res_id() {

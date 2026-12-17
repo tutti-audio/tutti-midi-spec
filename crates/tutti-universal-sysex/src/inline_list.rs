@@ -1,10 +1,10 @@
-//! A list held inline with a capacity fixed by the type: the storage of the bounded
+//! A list kept inline with a capacity fixed by the type: the storage of the bounded
 //! fields of the Universal messages (cue numbers, names, additional information).
 
 use core::fmt;
 use core::hash::{Hash, Hasher};
 
-/// Up to `N` items of `T`, held inline: pushing past `N` is refused, never grown.
+/// Up to `N` items of `T`, kept inline: pushing past `N` is refused, never grown.
 #[derive(Clone, Copy)]
 pub(crate) struct InlineList<T: Copy, const N: usize> {
     items: [T; N],
@@ -12,7 +12,7 @@ pub(crate) struct InlineList<T: Copy, const N: usize> {
 }
 
 impl<T: Copy, const N: usize> InlineList<T, N> {
-    /// The length is held in a byte.
+    /// The length is kept in a byte.
     const FITS: () = assert!(
         N <= u16::MAX as usize,
         "an InlineList holds at most 65535 items"

@@ -331,17 +331,17 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     let chunks_to_responder = chunks(&link, true, MessageKind::SET_INQUIRY);
     assert!(chunks_to_responder > 10, "{chunks_to_responder} chunks");
-    let held = link
+    let kept = link
         .store
         .get(&inquiry::Target::entry(Defined::State, state_id("buffer").resource_id()).unwrap())
         .unwrap()
         .clone();
-    let property::Data::State(held) = held else {
+    let property::Data::State(kept) = kept else {
         panic!("not a State");
     };
-    assert_eq!(held.to_wire(), original.to_wire());
+    assert_eq!(kept.to_wire(), original.to_wire());
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(responder::Event::Set {
             how: Change::Full(()),
             ..
@@ -731,9 +731,9 @@ fn the_set_reply_carries_the_state_rev_and_timestamp_the_device_gave() {
         timestamp: Some(UnixSeconds::new(1_586_786_400).unwrap()),
     };
     assert_eq!(stamp, Some(expected.clone()));
-    let held = stored_state(&link, "buffer");
+    let kept = stored_state(&link, "buffer");
     assert_eq!(
-        (held.state_rev().cloned(), held.timestamp()),
+        (kept.state_rev().cloned(), kept.timestamp()),
         (expected.state_rev, expected.timestamp)
     );
 }
@@ -770,7 +770,7 @@ fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
 
 // M2-111 §3.3: a Responder that finds the body wrong while it comes ends the Set with
 // a Terminate Transaction NAK (M2-103 §12.1.1); the Initiator's Set ends terminated, the body sent stops short, and the
-// state it held stays.
+// state it kept stays.
 /// Spec: m2-111/3.3#4
 #[test]
 fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
@@ -790,7 +790,7 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     assert!(locked(&checks).iter().all(|(_, whole)| !whole));
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(responder::Event::StateRefused {
             at: RefusedAt::Midway,
             ..
@@ -819,7 +819,7 @@ fn the_device_is_asked_after_each_chunk_with_the_decoded_start_of_the_body() {
 }
 
 // M2-111 §3.3: a body that is only found wrong with all of it in is answered 400, and
-// the state the device held stays.
+// the state the device kept stays.
 #[test]
 fn a_body_refused_at_the_end_is_answered_400() {
     let (mut device, ..) = Device::new();
@@ -836,7 +836,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     assert_eq!(response.status(), status::Code::BadRequest);
     assert_eq!(stored_state(&link, "buffer"), before);
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(responder::Event::StateRefused {
             at: RefusedAt::End,
             ..

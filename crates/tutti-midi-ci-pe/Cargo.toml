@@ -37,3 +37,7 @@ tutti-midi-ci-pe = { path = ".", features = ["serde"] }
 tutti-test-support = { workspace = true }
 tutti-midi-testing = { workspace = true }
 proptest = "1.9.0"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

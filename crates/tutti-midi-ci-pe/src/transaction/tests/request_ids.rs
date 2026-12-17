@@ -41,7 +41,7 @@ fn a_timeout_frees_the_id_of_a_full_pool() {
 }
 
 // A request that cannot be built takes no ID, whether the Property Data does not
-// encode or the Subscription is not held.
+// encode or the Subscription is not kept.
 #[test]
 fn a_request_that_cannot_be_made_takes_no_id() {
     let (mut i, now) = ready(1);

@@ -508,7 +508,7 @@ struct Open {
 /// # Behaviour
 ///
 /// - **At most `simultaneous` messages are open at once**, one per Group. Each owns a slot of
-///   `max_payload` bytes in the buffer; a `Start` on a Group while every slot is held by
+///   `max_payload` bytes in the buffer; a `Start` on a Group while every slot is kept by
 ///   other Groups is discarded whole and counted, and its remaining packets are skipped
 ///   silently. A host with one stream (a transport with no Group, a MIDI 1.0 byte stream
 ///   on its one Group) asks for one lane; sixteen holds every Group's message at once, at

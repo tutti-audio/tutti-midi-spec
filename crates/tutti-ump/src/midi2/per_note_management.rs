@@ -98,10 +98,10 @@ impl Tracker {
         let management = self.management;
         match *message {
             ChannelVoice::NoteOn { note, .. } => {
-                let owed = !keys.managed.contains(note);
+                let due = !keys.managed.contains(note);
                 keys.sounding.insert(note);
                 keys.managed.remove(note);
-                owed.then(|| management.voice(note))
+                due.then(|| management.voice(note))
             }
             ChannelVoice::NoteOff { note, .. } => {
                 keys.sounding.remove(note);
@@ -118,8 +118,8 @@ impl Tracker {
                 if keys.sounding.contains(note) {
                     return None;
                 }
-                let owed = keys.managed.insert(note);
-                owed.then(|| management.voice(note))
+                let due = keys.managed.insert(note);
+                due.then(|| management.voice(note))
             }
             _ => None,
         }

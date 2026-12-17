@@ -374,8 +374,8 @@ pub(crate) fn assert_one_table(link: &Link) {
         .subscriptions()
         .map(|(i, _)| i)
         .collect();
-    let held: Vec<_> = link.init.subscriptions().map(|(i, ..)| i).collect();
-    assert_eq!(answered, held);
+    let kept: Vec<_> = link.init.subscriptions().map(|(i, ..)| i).collect();
+    assert_eq!(answered, kept);
 }
 
 /// A reply of the Initiator to a Subscription message of the Responder's.

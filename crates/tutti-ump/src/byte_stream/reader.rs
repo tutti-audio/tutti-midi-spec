@@ -10,7 +10,7 @@ use crate::{Address, Group, Message, sysex7};
 /// The most data bytes of a SysEx7 packet (M2-104 section 7.7).
 const PACKET: usize = 6;
 
-/// The System Exclusive data held back until a packet is full or the message ends.
+/// The System Exclusive data kept back until a packet is full or the message ends.
 #[derive(Clone, Copy, Debug)]
 struct Run {
     bytes: [U7; PACKET],

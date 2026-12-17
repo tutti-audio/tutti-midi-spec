@@ -12,7 +12,7 @@ pub(crate) struct Link {
     pub(crate) store: store::Store,
     pub(crate) now: Instant,
     pub(crate) events: Vec<initiator::Event>,
-    pub(crate) served: Vec<responder::Event>,
+    pub(crate) answered: Vec<responder::Event>,
     /// Every message, with `true` when it went to the Responder.
     pub(crate) wire: Vec<(bool, ci_message::Message)>,
 }
@@ -65,7 +65,7 @@ impl Link {
             store,
             now,
             events: Vec::new(),
-            served: Vec::new(),
+            answered: Vec::new(),
             wire: Vec::new(),
         };
         link.run(actions, Vec::new());
@@ -124,7 +124,7 @@ impl Link {
         for action in actions {
             match action {
                 responder::Action::Send(message) => to_init.push_back(message),
-                responder::Action::Event(event) => self.served.push(event),
+                responder::Action::Event(event) => self.answered.push(event),
             }
         }
     }

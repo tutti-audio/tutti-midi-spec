@@ -243,10 +243,10 @@ impl Format {
     }
 }
 
-/// `held` with `notice` on a new line after it.
-pub(crate) fn append_notice(held: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> {
-    match held {
-        Some(held) => [&*held, b"\n", notice.as_bytes()].concat().into(),
+/// `kept` with `notice` on a new line after it.
+pub(crate) fn append_notice(kept: Option<Box<[u8]>>, notice: &str) -> Box<[u8]> {
+    match kept {
+        Some(kept) => [&*kept, b"\n", notice.as_bytes()].concat().into(),
         None => notice.as_bytes().into(),
     }
 }

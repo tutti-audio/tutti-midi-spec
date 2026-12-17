@@ -50,8 +50,8 @@ fuzz_target!(|input: &[u8]| {
             FlowControl::On
         };
         let _ = reassembler.push(peer, kind, chunk, flow, now);
-        let held = reassembler.buffered();
-        assert!(held.streams <= 4);
-        assert!(held.bytes <= 1 << 14);
+        let kept = reassembler.buffered();
+        assert!(kept.streams <= 4);
+        assert!(kept.bytes <= 1 << 14);
     }
 });

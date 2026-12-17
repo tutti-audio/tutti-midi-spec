@@ -318,7 +318,7 @@ impl TryFrom<Read> for Addressed {
     type Error = Error;
 
     /// The message of a [`Read::Universal`]; the [`Error`] of every other
-    /// outcome.
+    /// result.
     fn try_from(read: Read) -> Result<Self, Error> {
         match read {
             Read::Universal(addressed) => Ok(addressed),

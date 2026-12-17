@@ -105,8 +105,8 @@ fn a_notify_timed_out_ends_the_request_as_a_timeout_nak() {
 }
 
 // M2-103 §12.2.2: status 100 is handled as the Timeout Wait ACK. A Notify names no
-// period, so the request is held one more timeout, and a reply that has begun is
-// held with it.
+// period, so the request is kept one more timeout, and a reply that has begun is
+// kept with it.
 /// Spec: m2-103/12.2.2#2
 #[test]
 fn a_notify_timeout_wait_holds_the_request_and_a_reply_that_has_begun() {

@@ -265,7 +265,7 @@ fn a_full_update_of_binary_data_carries_its_media_type() {
     };
     assert_eq!(*media_type, Some(octets()));
     link.publish(actions);
-    let (_, held, how) = link.updates().pop().unwrap();
+    let (_, kept, how) = link.updates().pop().unwrap();
     assert_eq!(how, UpdateKind::Full);
-    assert_eq!(held, blob_data("X-Blob", &new));
+    assert_eq!(kept, blob_data("X-Blob", &new));
 }

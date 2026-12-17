@@ -53,7 +53,7 @@ impl Initiator {
         now: Instant,
         out: &mut impl Extend<Action>,
     ) {
-        let Some(at) = self.ops.iter().position(|(held, _)| *held == id) else {
+        let Some(at) = self.ops.iter().position(|(kept, _)| *kept == id) else {
             return;
         };
         let (_, op) = self.ops.remove(at);
@@ -222,7 +222,7 @@ impl Initiator {
         }
     }
 
-    /// Takes the pages of the walk that are held, and asks the peer for the first
+    /// Takes the pages of the walk that are kept, and asks the peer for the first
     /// that is not.
     pub(super) fn walk_on(
         &mut self,
@@ -234,12 +234,12 @@ impl Initiator {
             let page = walk.next_page();
             // The walk rebuilds the page's JSON from its decoded data. That keeps what a
             // fresh walk's decode keeps: `x-` properties, and opaque JSON as sent.
-            let held = self
+            let kept = self
                 .cache
                 .fresh(&walk.target, Some(page), now)
                 .and_then(|c| Some((c.data.to_json().ok()?, c.total_count?)));
-            if let Some(held) = held {
-                match walk.step(Ok(held)) {
+            if let Some(kept) = kept {
+                match walk.step(Ok(kept)) {
                     Stepped::More => continue,
                     Stepped::Ended(result) => {
                         self.walk_ended(&walk, result, out);
@@ -358,7 +358,7 @@ impl Initiator {
                 let applied = data.ok().and_then(|bytes| {
                     sub.data
                         .as_ref()
-                        .and_then(|held| apply_partial(held, &bytes))
+                        .and_then(|kept| apply_partial(kept, &bytes))
                         .map(|d| (d, UpdateKind::Partial))
                 });
                 self.updated(subscribe_id, applied, now, out);

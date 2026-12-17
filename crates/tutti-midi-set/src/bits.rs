@@ -9,7 +9,7 @@ mod sealed {
     pub trait Ops: Copy + Eq + core::hash::Hash + core::fmt::Debug {
         /// No bit set.
         const EMPTY: Self;
-        /// How many bits are held.
+        /// How many bits are kept.
         const BITS: u32;
 
         /// Sets the bit of `slot`.

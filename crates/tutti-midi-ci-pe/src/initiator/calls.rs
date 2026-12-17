@@ -2,7 +2,7 @@ use super::*;
 use crate::inquiry;
 
 impl Initiator {
-    /// Starts `inquiry` as `op`: the operation is held before the actions that send it are mapped.
+    /// Starts `inquiry` as `op`: the operation is kept before the actions that send it are mapped.
     pub(super) fn start(
         &mut self,
         inquiry: transaction::Inquiry,
@@ -73,8 +73,8 @@ impl Initiator {
     /// The walk asks for offset 0, then for the offset after the entries it has,
     /// until it has `totalCount` of them. A reply with no `totalCount`, or an
     /// empty page before the end, fails the inquiry. Each page is a request of
-    /// [`get`](Self::get)'s cache: a page held at `now` is not requested for again, and
-    /// a page that came with a `cacheTime` is held for it (§7.4.3).
+    /// [`get`](Self::get)'s cache: a page kept at `now` is not requested for again, and
+    /// a page that came with a `cacheTime` is kept for it (§7.4.3).
     ///
     /// # Errors
     ///
@@ -170,7 +170,7 @@ impl Initiator {
     }
 
     /// Starts a Subscription to a Resource. When it has started the data is got
-    /// and held, and every change comes as [`Event::Updated`].
+    /// and kept, and every change comes as [`Event::Updated`].
     ///
     /// # Errors
     ///
@@ -199,7 +199,7 @@ impl Initiator {
     ///
     /// # Errors
     ///
-    /// [`InquiryError::NoSubscription`] for one that is not held.
+    /// [`InquiryError::NoSubscription`] for one that is not kept.
     pub fn unsubscribe(
         &mut self,
         id: &SubscribeId,

@@ -18,7 +18,7 @@ pub(crate) struct SmfParts {
 
 /// Where the parts of a file being built came from.
 pub(crate) enum Source {
-    /// A caller's [`Format`](crate::smf::header::Format): held to the rules a writer keeps.
+    /// A caller's [`Format`](crate::smf::header::Format): bound by the rules a writer keeps.
     Authored,
     /// A read, with what it changed to make the tracks writable: a read keeps a
     /// file that breaks those rules.

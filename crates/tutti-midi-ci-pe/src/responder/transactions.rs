@@ -152,10 +152,10 @@ impl Responder {
         let Some(device) = self.device.as_mut() else {
             return false;
         };
-        let Some(held) = self.reassembler.held(set_stream(peer, request_id)) else {
+        let Some(kept) = self.reassembler.incomplete(set_stream(peer, request_id)) else {
             return false;
         };
-        let header::Data::Request(request) = held.header else {
+        let header::Data::Request(request) = kept.header else {
             return false;
         };
         if resource::Resource::from_name(&request.resource) != Defined::State {
@@ -169,10 +169,10 @@ impl Responder {
             return false;
         };
         let prefix = match request.mutual_encoding.unwrap_or(Mutual::Ascii) {
-            Mutual::Ascii => Some(held.data.to_vec()),
+            Mutual::Ascii => Some(kept.data.to_vec()),
             // Whole groups of 8 bytes decode; the rest waits for its chunk.
             Mutual::Mcoded7 => {
-                crate::encoding::mcoded7::decode_vec(&held.data[..held.data.len() / 8 * 8]).ok()
+                crate::encoding::mcoded7::decode_vec(&kept.data[..kept.data.len() / 8 * 8]).ok()
             }
             Mutual::ZlibMcoded7 => None,
         };

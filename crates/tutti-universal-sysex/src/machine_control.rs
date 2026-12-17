@@ -460,7 +460,7 @@ impl Sequence<InformationField> {
 }
 
 /// The payload of one Machine Control message: `7F`, a device ID, the
-/// sub-ID and up to [`MAX_DATA`] data bytes, held inline so that building
+/// sub-ID and up to [`MAX_DATA`] data bytes, kept inline so that building
 /// and sending one allocates nothing.
 ///
 /// Specification: RP-013 section "Universal System Exclusive Format".

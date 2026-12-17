@@ -55,7 +55,7 @@ pub(crate) fn pair_notes(
 ) -> impl ExactSizeIterator<Item = Note> {
     use std::collections::BTreeMap;
 
-    let mut held: BTreeMap<(Group, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
+    let mut kept: BTreeMap<(Group, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
         BTreeMap::new();
     let mut out: Vec<Note> = Vec::new();
 
@@ -67,7 +67,7 @@ pub(crate) fn pair_notes(
         match edge {
             NoteEdge::Off(note) => {
                 if let Some((start, velocity)) =
-                    held.get_mut(&(group, channel, note)).and_then(Vec::pop)
+                    kept.get_mut(&(group, channel, note)).and_then(Vec::pop)
                 {
                     out.push(Note {
                         group,
@@ -81,7 +81,7 @@ pub(crate) fn pair_notes(
             }
             // A MIDI 2.0 Note On at velocity 0 is neither a start nor an end.
             NoteEdge::On(note, velocity) if velocity.get() > 0 => {
-                held.entry((group, channel, note))
+                kept.entry((group, channel, note))
                     .or_default()
                     .push((tick, velocity));
             }

@@ -129,7 +129,7 @@ pub enum Event {
     /// new information that changes what [`Initiator::reader`] holds. That is a Stream
     /// Configuration Notification that differs from the last, or (when the Endpoint did not
     /// declare its Function Blocks static) a Function Block Info or Name that differs from
-    /// what is held.
+    /// what is kept.
     Changed,
 }
 

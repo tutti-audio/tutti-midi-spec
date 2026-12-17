@@ -79,11 +79,11 @@ fn a_set_is_ordered_by_manager_whatever_the_order_added() {
 
 #[test]
 fn a_zone_that_shares_a_channel_is_refused_with_both() {
-    let held = span(0, 4);
+    let kept = span(0, 4);
     let added = span(3, 4);
     assert_eq!(
-        ZoneSet::single(held).with(added),
-        Err(mpe::OverlapError { held, added })
+        ZoneSet::single(kept).with(added),
+        Err(mpe::OverlapError { held: kept, added })
     );
 }
 

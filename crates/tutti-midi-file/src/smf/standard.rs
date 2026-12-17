@@ -15,7 +15,7 @@ use crate::smf::{meta, read};
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
-/// A Standard MIDI File held in memory (SMF 1.0, RP-001).
+/// A Standard MIDI File kept in memory (SMF 1.0, RP-001).
 ///
 /// Create one with [`Smf::new`] or read one with [`Smf::from_bytes`], and
 /// write it with [`Smf::to_bytes`]. A file has a *format* that says how its
@@ -134,8 +134,8 @@ impl Smf {
         Self::build(format.into_parts(division))
     }
 
-    /// The file of `tracks`, held to the format's rules. A file `source`d from
-    /// authoring is held to the rules a writer keeps ([`check_smf`]) too: a read
+    /// The file of `tracks`, bound by the format's rules. A file `source`d from
+    /// authoring is bound by the rules a writer keeps ([`check_smf`]) too: a read
     /// keeps a file that breaks them, and lists what it repaired.
     fn build(parts: SmfParts) -> Result<Self, BuildError> {
         let SmfParts {

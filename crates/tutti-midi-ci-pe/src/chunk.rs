@@ -50,7 +50,7 @@ pub struct BufferLimit(usize);
 pub struct ReassemblyLimits {
     /// The most messages that may be received at the same time.
     pub streams: MessageLimit,
-    /// The most bytes that may be held for all incomplete messages.
+    /// The most bytes that may be kept for all incomplete messages.
     pub bytes: BufferLimit,
 }
 
@@ -59,7 +59,7 @@ pub struct ReassemblyLimits {
 pub struct Buffered {
     /// The number of messages being received.
     pub streams: usize,
-    /// The number of bytes held for them.
+    /// The number of bytes kept for them.
     pub bytes: usize,
 }
 
@@ -189,9 +189,9 @@ pub struct Expired {
     pub send: Signal,
 }
 
-/// A message partly received: what [`Reassembler::held`] shows of it (M2-103 §5.2).
+/// A message partly received: what [`Reassembler::incomplete`] shows of it (M2-103 §5.2).
 #[derive(Clone, Copy, Debug)]
-pub struct Held<'a> {
+pub struct Incomplete<'a> {
     /// The Header Data, read from the first chunk.
     pub header: &'a header::Data,
     /// The Property Data of the chunks so far, as sent: before its encoding is
@@ -248,7 +248,7 @@ impl Stream {
 /// [`push`](Self::push), and call [`expire`](Self::expire) when
 /// [`next_deadline`](Self::next_deadline) is reached to drop the messages whose next chunk is
 /// late. Only the
-/// messages that have a first chunk are held; the wait for a first chunk is the
+/// messages that have a first chunk are kept; the wait for a first chunk is the
 /// transaction's.
 #[derive(Debug)]
 pub struct Reassembler {
@@ -275,7 +275,7 @@ impl Reassembler {
         }
     }
 
-    /// The instant the earliest message times out, or `None` when none is held.
+    /// The instant the earliest message times out, or `None` when none is kept.
     #[must_use]
     pub fn next_deadline(&self) -> Option<Instant> {
         self.streams.iter().map(|s| s.wait).fold(None, earlier)
@@ -563,7 +563,7 @@ impl Reassembler {
 
     /// Extends the timeout of a message by the wait its sender asked for in a
     /// Timeout Wait ACK, added to the time that is left (M2-103 §12.2.1). Returns
-    /// whether the message is held.
+    /// whether the message is kept.
     pub fn extend_timeout(&mut self, key: Key, wait: timeout::Wait) -> bool {
         match self.find(key) {
             Some(stream) => {
@@ -575,17 +575,20 @@ impl Reassembler {
     }
 
     /// What has come of a message still being received: its Header Data and the
-    /// Property Data so far, as sent. `None` when no such message is held.
+    /// Property Data so far, as sent. `None` when no such message is kept.
     #[must_use]
-    pub fn held(&self, key: Key) -> Option<Held<'_>> {
-        self.streams.iter().find(|s| s.key == key).map(|s| Held {
-            header: &s.header,
-            data: &s.data,
-        })
+    pub fn incomplete(&self, key: Key) -> Option<Incomplete<'_>> {
+        self.streams
+            .iter()
+            .find(|s| s.key == key)
+            .map(|s| Incomplete {
+                header: &s.header,
+                data: &s.data,
+            })
     }
 
     /// Drops a message its sender ended with a Terminate NAK (M2-103 §12.1).
-    /// Returns whether it was held.
+    /// Returns whether it was kept.
     pub fn terminate(&mut self, key: Key) -> bool {
         let before = self.streams.len();
         self.streams.retain(|s| s.key != key);
@@ -594,7 +597,7 @@ impl Reassembler {
 
     /// The NAK that asks the sender for the most recent chunk again, for a chunk
     /// the caller could not read; it names the last chunk this message took
-    /// (M2-103 §15.4). `None` when no such message is held.
+    /// (M2-103 §15.4). `None` when no such message is kept.
     #[must_use]
     pub fn resend_request(&self, key: Key) -> Option<Signal> {
         let stream = self.streams.iter().find(|s| s.key == key)?;

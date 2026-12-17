@@ -51,7 +51,7 @@ fn manager(choice: PerNoteManagement) -> Tracker {
     Tracker::new(choice)
 }
 
-/// What a sender sends for `script`, the management owed put in.
+/// What a sender sends for `script`, the management messages due put in.
 fn send(m: &mut Tracker, script: &[midi2::ChannelVoice]) -> Vec<midi2::ChannelVoice> {
     script
         .iter()
@@ -67,7 +67,7 @@ const DR: PerNoteManagement = PerNoteManagement::DetachAndReset;
 
 // Appendix C.2: "the Sender inserts a Per-Note Management message with Detach bit set before
 // any new Note On message": the first note's setup controllers follow a management too.
-// Changed oracle: the source owed none to a first note with setup controllers
+// Changed oracle: the source had to send none for a first note with setup controllers
 // (`a_first_note_with_its_setup_controllers_owes_nothing`).
 #[test]
 fn a_first_note_is_preceded_by_management_ahead_of_its_setup_controllers() {
@@ -134,7 +134,7 @@ fn the_choice_is_what_is_sent() {
     }
 }
 
-// Changed oracle: the source owed nothing to a key struck with no controller sent
+// Changed oracle: the source had to send nothing for a key struck with no controller sent
 // (`a_key_struck_with_no_controller_sent_owes_nothing`); C.2 says "before any new Note On".
 #[test]
 fn every_note_on_is_preceded_by_management_even_with_no_controller_sent() {
@@ -199,10 +199,10 @@ fn keys_do_not_share_state() {
 fn channels_and_groups_do_not_share_state() {
     let mut m = manager(DR);
     let other = [at(0, 1), at(1, 0)];
-    let owed = management(60, DR);
-    assert_eq!(m.before(A, &on(60)), Some(owed));
+    let due = management(60, DR);
+    assert_eq!(m.before(A, &on(60)), Some(due));
     for address in other {
-        assert_eq!(m.before(address, &on(60)), Some(owed), "{address:?}");
+        assert_eq!(m.before(address, &on(60)), Some(due), "{address:?}");
     }
     assert_eq!(
         m.before(A, &pan(60)),
@@ -310,11 +310,11 @@ fn every_note_without_setup_controllers_is_managed_at_its_note_on() {
 fn every_note_is_managed_once_and_a_sounding_notes_controllers_owe_nothing() {
     let mut m = manager(DR);
     let sent = send(&mut m, &[pan(7), pan(7), on(7), pan(7), pan(7)]);
-    let owed = sent
+    let due = sent
         .iter()
         .filter(|v| matches!(v, midi2::ChannelVoice::PerNoteManagement { .. }))
         .count();
-    assert_eq!(owed, 1);
+    assert_eq!(due, 1);
 }
 
 /// Appendix C.2 and C.3: every message of a script is sent without allocating.
@@ -327,13 +327,13 @@ fn per_note_management_allocates_nothing() {
         note: n(60),
         value: BendValue::CENTER,
     };
-    let mut owed = 0;
+    let mut due = 0;
     assert_no_alloc(|| {
         for message in [on(60), bend, off(60), on(60), on(61)] {
-            owed += usize::from(sender.before(A, &message).is_some());
+            due += usize::from(sender.before(A, &message).is_some());
         }
         sender.clear();
     });
     // Every Note On is preceded by management.
-    assert_eq!(owed, 3);
+    assert_eq!(due, 3);
 }

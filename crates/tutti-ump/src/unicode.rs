@@ -1,4 +1,4 @@
-//! Unicode in Message Fields (M2-104 section 1.8): [`BoundedText`], a UTF-8 string of a bounded byte length held inline.
+//! Unicode in Message Fields (M2-104 section 1.8): [`BoundedText`], a UTF-8 string of a bounded byte length kept inline.
 
 use core::fmt;
 use core::hash::{Hash, Hasher};
@@ -45,7 +45,7 @@ impl fmt::Display for TooShort {
 }
 
 /// A UTF-8 string of `MIN` to `MAX` bytes with no NUL and no leading byte order
-/// mark (U+FEFF), held inline.
+/// mark (U+FEFF), kept inline.
 ///
 /// The bounds are in **bytes**: a multi-byte character counts all its bytes,
 /// and one that would straddle `MAX` is refused, never split. Construction

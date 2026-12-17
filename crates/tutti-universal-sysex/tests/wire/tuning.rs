@@ -195,7 +195,7 @@ fn a_key_based_dump_names_a_bank_and_is_checked() {
     assert_eq!(read_table, table);
 }
 
-/// A wrong checksum on one of the checked dumps is its own outcome: not the
+/// A wrong checksum on one of the checked dumps is its own result: not the
 /// message, and not unread either. The spec does not say what a receiver does;
 /// this says what was wrong and what it should have been.
 ///

@@ -137,7 +137,7 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
     assert!(found.refused.is_empty());
 }
 
-/// M2-120 §3.4: a zone that shares a Channel with a lower one is not held, and
+/// M2-120 §3.4: a zone that shares a Channel with a lower one is not kept, and
 /// the overlap names both.
 /// Spec: m2-120/3.4#1
 #[test]
@@ -219,11 +219,11 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
         }
         i
     };
-    let held = table_with(&[
+    let kept = table_with(&[
         enabled(channel(8), mpe::Zone::PROFILE_ID, 3),
         enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
     ]);
-    let zones = strict_enabled_zones(held.table()).unwrap().unwrap();
+    let zones = strict_enabled_zones(kept.table()).unwrap().unwrap();
     assert_eq!(zones.zones().collect::<Vec<_>>(), [zone(0, 4), zone(8, 3)]);
     assert_eq!(strict_enabled_zones(known().table()), Ok(None));
 
@@ -392,7 +392,7 @@ fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
         )]
     );
     assert_eq!(second.len(), 1);
-    // A zone clear of the first is accepted, and the two are held together.
+    // A zone clear of the first is accepted, and the two are kept together.
     let clear = collected(|out| {
         device.on_message(&set_on(own, channel(8), 8, mpe::Zone::PROFILE_ID), now, out)
     });

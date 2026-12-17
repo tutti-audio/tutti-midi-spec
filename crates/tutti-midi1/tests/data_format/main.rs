@@ -43,7 +43,7 @@ fn system(s: system::Message) -> Message {
 /// Each message with the bytes MIDI 1.0 (detailed specification, tables of
 /// messages) gives it, written out by hand: the status nibble, the channel in
 /// the low nibble, and the 14-bit values least significant byte first. The
-/// encoder and the parser are both held to this one table.
+/// encoder and the parser are both bound to this one table.
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
     let cc = |c, v| channel_voice::Message::ControlChange {
@@ -318,7 +318,7 @@ fn end_of_message_keeps_a_sysex_open() {
     );
 }
 
-/// A new `0xF0` while one is open is another `Start`: the consumer drops what it held.
+/// A new `0xF0` while one is open is another `Start`: the consumer drops what it kept.
 #[test]
 fn a_second_f0_is_another_start() {
     let mut want = vec![Message::SysEx(Byte::Start), data(1), data(2)];

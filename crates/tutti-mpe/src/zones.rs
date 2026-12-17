@@ -189,7 +189,7 @@ impl Zones {
             Kind::Lower => self.upper,
             Kind::Upper => self.lower,
         };
-        if other.is_some_and(|held| held.configuration().overlaps(zone.configuration())) {
+        if other.is_some_and(|kept| kept.configuration().overlaps(zone.configuration())) {
             return Err(zone::Error::Overlap);
         }
         Ok(match zone.configuration().kind() {
@@ -205,7 +205,7 @@ impl Zones {
     }
 
     /// The zones a receiver holds after the MPE Configuration Message `message`, from the zones `zones`
-    /// it held (M1-100 section 2.2.1): the newer message takes precedence.
+    /// it kept (M1-100 section 2.2.1): the newer message takes precedence.
     ///
     /// [`mcm::Message::Configure`] sets the zone of its kind to that many Member Channels, with the default
     /// Pitch Bend Sensitivities ([`Zone::MANAGER_CHANNEL_DEFAULT`],

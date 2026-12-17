@@ -339,7 +339,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
     assert_eq!(
         challenges(&sim),
         1,
-        "the reply to a wrong digest is held back"
+        "the reply to a wrong digest is kept back"
     );
     sim.advance(ms(60));
     assert_eq!(challenges(&sim), 2);
@@ -935,7 +935,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
         sim.client.send(sim.now, &[*n]).unwrap();
         sim.flush();
     }
-    // Held, not yet delivered past the gap.
+    // Kept, not yet delivered past the gap.
     assert_eq!(Sim::umps(&sim.host_events), vec![notes[0]]);
     sim.advance(ms(10));
     assert_eq!(Sim::umps(&sim.host_events), notes);
@@ -1276,7 +1276,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     host.close(now, client_addr(), bye::Reason::PowerDown);
     deliver(&mut host, &mut client, now);
     assert_eq!(client.losses(), lost + Losses::evicted(1));
-    let mut held = 0;
+    let mut kept = 0;
     let mut first = None;
     let mut last = None;
     let mut oldest_notes = 0;
@@ -1291,10 +1291,10 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
         }
         first.get_or_insert_with(|| event.clone());
         last = Some(event);
-        held += 1;
+        kept += 1;
     }
     assert_eq!(
-        held,
+        kept,
         max_queued_events().get(),
         "the queue never exceeds the cap"
     );

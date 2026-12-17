@@ -126,12 +126,12 @@ impl<Z: Zoned> ZoneSet<Z> {
     ///
     /// # Errors
     ///
-    /// [`OverlapError`] if `zone` shares a Channel with a zone already held. A set holds at most
+    /// [`OverlapError`] if `zone` shares a Channel with a zone already kept. A set holds at most
     /// [`MAX`](Self::MAX) zones, so a ninth zone always shares one.
     pub fn with(self, zone: Z) -> Result<Self, OverlapError> {
-        if let Some(held) = self.zones().find(|held| held.span().overlaps(zone.span())) {
+        if let Some(kept) = self.zones().find(|kept| kept.span().overlaps(zone.span())) {
             return Err(OverlapError {
-                held: held.span(),
+                held: kept.span(),
                 added: zone.span(),
             });
         }
@@ -141,9 +141,9 @@ impl<Z: Zoned> ZoneSet<Z> {
         let mut zones = self.zones;
         let at = zones
             .iter()
-            .position(|held| {
-                held.is_none_or(|held| {
-                    held.span().manager_channel() > zone.span().manager_channel()
+            .position(|kept| {
+                kept.is_none_or(|kept| {
+                    kept.span().manager_channel() > zone.span().manager_channel()
                 })
             })
             .unwrap_or(ZONES - 1);

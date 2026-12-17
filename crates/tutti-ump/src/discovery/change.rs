@@ -149,14 +149,14 @@ impl Endpoint {
                 if id.get() >= self.count.get() {
                     return Err(ChangeError::NoSuchBlock(id));
                 }
-                let held = self.blocks[slot];
-                if held != block {
+                let kept = self.blocks[slot];
+                if kept != block {
                     if self.static_function_blocks {
                         return Err(ChangeError::StaticBlocks);
                     }
-                    plan.block_info = function_block::Info::from((id, &held))
+                    plan.block_info = function_block::Info::from((id, &kept))
                         != function_block::Info::from((id, &block));
-                    plan.block_name = held.name() != block.name();
+                    plan.block_name = kept.name() != block.name();
                     plan.first = id.get();
                     plan.end = id.get() + 1;
                     self.blocks[slot] = block;

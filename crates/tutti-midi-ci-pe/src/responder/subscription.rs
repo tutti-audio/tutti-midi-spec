@@ -34,7 +34,7 @@ impl Responder {
                     ));
                 }
                 let id = self.new_subscribe_id();
-                self.subs.push(Served {
+                self.subs.push(Answered {
                     id: id.clone(),
                     peer,
                     target: target.clone(),
@@ -226,8 +226,8 @@ impl Responder {
             });
             return;
         };
-        let held = &mut self.queue[at].pending;
-        *held = match (&*held, new) {
+        let kept = &mut self.queue[at].pending;
+        *kept = match (&*kept, new) {
             (Pending::End, _) => Pending::End,
             (_, Pending::End) => Pending::End,
             (_, Pending::Resync) | (Pending::Resync, Pending::Partial(_)) => Pending::Resync,
@@ -331,12 +331,12 @@ impl Responder {
                 message = one_chunk(&header, &body);
             }
         }
-        let held = if message.is_none() {
+        let kept = if message.is_none() {
             store.get(&target).cloned()
         } else {
             None
         };
-        if let Some(data) = held {
+        if let Some(data) = kept {
             let (media_type, bytes) = data.to_wire();
             let header = update(Change::Full(()), encoding, media_type);
             if let Ok(body) = encode_body(encoding, &bytes) {

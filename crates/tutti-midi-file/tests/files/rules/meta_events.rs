@@ -116,7 +116,7 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
             MidiChannel::new(15).unwrap()
         ))
     );
-    assert_eq!(held(&events[1].1), malformed(0x20, &[16]));
+    assert_eq!(kept(&events[1].1), malformed(0x20, &[16]));
     assert_eq!(
         body(&file),
         [0, 0xFF, 0x20, 1, 15, 0, 0xFF, 0x20, 1, 16, 0, 0xFF, 0x2F, 0]
@@ -228,7 +228,7 @@ fn an_smpte_offset_out_of_range_is_kept_as_read() {
     ] {
         let file = read(0, &[vec![meta(0, 0x54, &data)]]);
         assert_eq!(
-            held(&file.tracks()[0].events()[0].1),
+            kept(&file.tracks()[0].events()[0].1),
             malformed(0x54, &data)
         );
     }
@@ -393,7 +393,7 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     // No id, an id of zeros, and a byte with the top bit set are no manufacturer.
     for data in [&[][..], &[0, 0, 0], &[0, 1], &[0x80]] {
         let file = read(0, &[vec![meta(0, 0x7F, data)]]);
-        assert_eq!(held(&file.tracks()[0].events()[0].1), malformed(0x7F, data));
+        assert_eq!(kept(&file.tracks()[0].events()[0].1), malformed(0x7F, data));
     }
 }
 

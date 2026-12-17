@@ -352,7 +352,7 @@ fn an_ack_body_is_table_13_and_both_kinds_display_their_status() {
 
 // M2-101 §5.10.3, §5.11.3 and M2-103 §12: a Property Exchange message's Details are
 // its Request ID, the 14-bit Chunk number least significant byte first, and two
-// reserved bytes; any other five bytes are held as they came.
+// reserved bytes; any other five bytes are kept as they came.
 #[test]
 fn the_details_of_a_property_exchange_transaction_hold_its_request_id_and_chunk() {
     let request_id = RequestId::new(0x2A).unwrap();

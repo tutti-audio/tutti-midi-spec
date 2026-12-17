@@ -13,7 +13,7 @@
 //! and the Function Block Info fields of §7.1.8 (User Interface Hint, tutti_ump::function_block::Direction,
 //! MIDI 1.0) and the Protocol field of §7.1.6 (Figures 18 and 19).
 //! Tables pinned elsewhere: the MIDI 1.0 controller roster (`controller_number.rs`).
-//! Every other number-to-name table is held by `spec_words.rs`.
+//! Every other number-to-name table is kept by `spec_words.rs`.
 
 use core::num::NonZeroU8;
 use tutti_ump::discovery::Protocols;

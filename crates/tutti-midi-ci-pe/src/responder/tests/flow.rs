@@ -313,7 +313,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
         "no reply yet"
     );
     assert!(
-        link.served
+        link.answered
             .iter()
             .any(|e| matches!(e, Event::TimeoutWait { .. }))
     );

@@ -217,7 +217,7 @@ pub enum Command {
     DeferredVariablePlay(Speed),
     /// `55`.
     RecordStrobeVariable(Speed),
-    /// `7C`: the controller asks for responses to be held.
+    /// `7C`: the controller asks for responses to be kept.
     Wait,
     /// `7F`: the controller is ready for responses again.
     Resume,

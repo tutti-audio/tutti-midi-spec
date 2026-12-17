@@ -449,7 +449,7 @@ fn a_terminate_drops_the_message() {
 }
 
 // M2-101 §8.3 (and §5.5.3's `Number of Simultaneous Property Exchange Requests Supported` of M2-103 §5.3): the messages
-// held at once are capped, and the one past the cap is refused with the others kept.
+// kept at once are capped, and the one past the cap is refused with the others kept.
 #[test]
 fn a_message_past_the_stream_limit_is_refused() {
     let now = Instant::from_micros(0);

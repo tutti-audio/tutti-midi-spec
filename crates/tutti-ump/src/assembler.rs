@@ -250,15 +250,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         (0..self.simultaneous).find(|&i| self.slots[i].is_none())
     }
 
-    /// The first lane no run holds, `held` naming the lane a run holds if it
+    /// The first lane no run holds, `kept` naming the lane a run holds if it
     /// holds one.
-    pub(crate) fn free_lane(&self, held: impl Fn(&R) -> Option<usize>) -> Option<usize> {
+    pub(crate) fn free_lane(&self, kept: impl Fn(&R) -> Option<usize>) -> Option<usize> {
         (0..self.simultaneous).find(|&lane| {
             !self
                 .slots
                 .iter()
                 .flatten()
-                .any(|run| held(run) == Some(lane))
+                .any(|run| kept(run) == Some(lane))
         })
     }
 

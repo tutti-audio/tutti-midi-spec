@@ -143,7 +143,7 @@ impl ControllerNumber {
     pub const RESET_ALL_CONTROLLERS: ControllerNumber = ControllerNumber(121);
     /// Local Control (Table IV), controller 122.
     pub const LOCAL_CONTROL: ControllerNumber = ControllerNumber(122);
-    /// All Notes Off: releases the channel's held notes (Table IV), controller 123.
+    /// All Notes Off: releases the channel's kept notes (Table IV), controller 123.
     pub const ALL_NOTES_OFF: ControllerNumber = ControllerNumber(123);
     /// Omni Mode Off (Table IV), controller 124.
     pub const OMNI_MODE_OFF: ControllerNumber = ControllerNumber(124);

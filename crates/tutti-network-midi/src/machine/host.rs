@@ -20,7 +20,7 @@ pub(crate) struct Challenged {
     nonce: CryptoNonce,
     since: Instant,
     failures: u8,
-    /// A reply held back so a guessing peer is slowed.
+    /// A reply kept back so a guessing peer is slowed.
     delayed: Option<(Instant, Command)>,
 }
 

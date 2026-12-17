@@ -1,5 +1,5 @@
 //! The Stream IDs of a System Exclusive 8 sender (M2-104 section 7.8, "Stream id", and section
-//! 7.8.1's abort): which IDs are free, which are owed an abort, what the packets of a message
+//! 7.8.1's abort): which IDs are free, which have an abort pending, what the packets of a message
 //! write, and a merger over them.
 
 use assert_no_alloc::assert_no_alloc;
@@ -103,7 +103,7 @@ fn an_unfinished_message_keeps_its_id_until_its_abort_is_taken() {
     let mut packets = ids.open().unwrap().packets(g5, &[0x80; 40]);
     packets.next().unwrap();
     drop(packets);
-    // ID 0 is owed an abort: the next open is ID 1.
+    // ID 0 has an abort pending: the next open is ID 1.
     assert_eq!(wire_id(start(&ids, &[1]).unwrap().0), 1);
     assert_eq!(ids.take_abort(), Some(Ump::masked([0x553F_0000, 0, 0, 0])));
     assert_eq!(ids.take_abort(), None);
@@ -229,7 +229,7 @@ fn a_merger_after_discovery_uses_only_stream_ids_below_the_count() {
     assert_eq!(got, sources);
 }
 
-/// Opening, writing, aborting and taking an owed abort allocate nothing: the allocator is
+/// Opening, writing, aborting and taking a pending abort allocate nothing: the allocator is
 /// fixed-size and its packets are values.
 #[test]
 fn the_allocator_and_its_packets_allocate_nothing() {

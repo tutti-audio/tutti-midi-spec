@@ -22,7 +22,7 @@ fn a_reply_after_settling_is_ignored() {
 
 // §7.1.6.1 step 3: the Protocol and JR Timestamps in use are what the last
 // Stream Configuration Notification says, so one after a negotiated ending is
-// followed (and answered `Changed`); one that repeats what is held is not.
+// followed (and answered `Changed`); one that repeats what is kept is not.
 #[test]
 fn a_notification_after_a_negotiated_ending_is_followed() {
     let t0 = Instant::from_micros(0);
@@ -100,7 +100,7 @@ fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
     let endpoint = learned(&c);
     let moved = endpoint.block(id(1)).unwrap();
     assert_eq!(moved.groups().first().get(), 9);
-    // The Info carries no name: the one held stays.
+    // The Info carries no name: the one kept stays.
     assert_eq!(moved.name().as_str(), "old");
     // The same Info again changes nothing.
     assert_eq!(c.receives(info_moved(1, 9), at(t0, 60)), None);

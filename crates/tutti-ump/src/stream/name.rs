@@ -1,5 +1,5 @@
 //! The bounded text of a UMP Stream: Endpoint Name, Product Instance Id and
-//! Function Block Name, held without allocating.
+//! Function Block Name, kept without allocating.
 
 use alloc::borrow::{Cow, ToOwned};
 use alloc::string::String;
@@ -107,9 +107,9 @@ impl<const N: usize> Name<N> {
     /// a NUL, [`BoundedTextError::TooLong`] when the text is longer than `N` bytes (each as
     /// [`NameError::Text`]), and [`NameError::NotNfc`] for text that is not in NFC (section 1.8).
     pub fn new(text: &str) -> Result<Self, NameError> {
-        let held = text.parse().map(Self)?;
+        let kept = text.parse().map(Self)?;
         if is_nfc(text) {
-            Ok(held)
+            Ok(kept)
         } else {
             Err(NameError::NotNfc)
         }

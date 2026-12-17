@@ -161,7 +161,7 @@ struct Open {
     sub_id_2: u16,
     /// The number of the chunk last accepted.
     chunk: u16,
-    /// Data bytes held in the lane.
+    /// Data bytes kept in the lane.
     len: usize,
     /// Payload UMPs of the current chunk still to come.
     umps: u16,

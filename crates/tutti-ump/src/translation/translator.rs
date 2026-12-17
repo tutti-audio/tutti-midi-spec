@@ -22,7 +22,7 @@ enum Selected {
     Assignable,
 }
 
-/// The Data Entry of a channel's selected parameter, held until a trigger sends it.
+/// The Data Entry of a channel's selected parameter, kept until a trigger sends it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry {
     /// No Data Entry MSB, and no LSB waiting for one.
@@ -161,9 +161,9 @@ impl Channel {
                 self.entry = Entry::Waiting(msb);
                 None
             }
-            Entry::Waiting(held) => {
+            Entry::Waiting(kept) => {
                 self.entry = Entry::Waiting(msb);
-                self.controller(held, U7::MIN)
+                self.controller(kept, U7::MIN)
             }
             Entry::EarlyLsb(lsb) => {
                 self.entry = Entry::Sent(msb);
@@ -172,7 +172,7 @@ impl Channel {
         }
     }
 
-    /// A Data Entry LSB: it sends the run with the held CC 6, or waits for one.
+    /// A Data Entry LSB: it sends the run with the kept CC 6, or waits for one.
     fn data_lsb(&mut self, lsb: U7) -> Option<midi2::ChannelVoice> {
         if self.selected == Selected::None {
             return None;
@@ -206,7 +206,7 @@ impl Channel {
     }
 
     /// RP-015: Reset All Controllers sets the RPN and NRPN to null and forgets the
-    /// held CC 6. What a run had not sent goes with it (sending it as well would make
+    /// kept CC 6. What a run had not sent goes with it (sending it as well would make
     /// two packets of one), and the count of it lost is returned.
     fn reset_all(&mut self) -> Losses {
         let lost = self.waiting();
@@ -258,9 +258,9 @@ impl Channel {
 /// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)), and every other packet
 /// passes through unchanged. Each packet in gives at most one packet out.
 ///
-/// A Data Entry MSB (CC 6) is held back until its LSB (CC 38), a later CC 6 or a new select
+/// A Data Entry MSB (CC 6) is kept back until its LSB (CC 38), a later CC 6 or a new select
 /// completes it. If your stream ends first, call [`flush`](Self::flush) to send what is
-/// still held. The specification suggests a short timeout for this (D.3.3); the translator
+/// still kept. The specification suggests a short timeout for this (D.3.3); the translator
 /// does not implement it, because it takes no time input. Call
 /// [`reset_group`](Self::reset_group) when a transport that delimits the stream of one
 /// Group starts a new stream.
@@ -316,7 +316,7 @@ impl translation::Translator {
 
     /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).
     ///
-    /// Nothing held back is sent: each Data Entry it discards is counted in
+    /// Nothing kept back is sent: each Data Entry it discards is counted in
     /// [`dropped`](Self::dropped), which it keeps.
     pub fn reset(&mut self) {
         for group in Group::all() {
@@ -335,7 +335,7 @@ impl translation::Translator {
         }
     }
 
-    /// Returns the number of held Data Entry messages that were discarded.
+    /// Returns the number of kept Data Entry messages that were discarded.
     ///
     /// A CC 6 or a CC 38 still waiting for its completion is discarded by
     /// [`reset`](Self::reset), [`reset_group`](Self::reset_group) or a Reset All
@@ -346,7 +346,7 @@ impl translation::Translator {
         self.dropped
     }
 
-    /// Sends every sequence still held back, as its CC 6 or CC 38 would have (a CC 6 with
+    /// Sends every sequence still kept back, as its CC 6 or CC 38 would have (a CC 6 with
     /// no CC 38 is sent with LSB 0, a CC 38 with no CC 6 with MSB 0), appending each packet
     /// to `out`. Nothing else changes: the selections stay.
     pub fn flush(&mut self, out: &mut impl Extend<Ump>) {
@@ -363,7 +363,7 @@ impl translation::Translator {
 
     /// Converts one packet.
     ///
-    /// Returns `None` if the packet is held back as part of a sequence that is not
+    /// Returns `None` if the packet is kept back as part of a sequence that is not
     /// finished yet (a select, Data Entry or Bank Select that ends no sequence), or is a
     /// MIDI 2.0 Control Change that the Protocol ignores (CC 0, 6, 32, 38, 98 to 101).
     /// Otherwise it returns the converted packet; a select or a CC 6 that ends a sequence

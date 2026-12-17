@@ -47,7 +47,7 @@ fn replies_past_the_peer_limit_are_refused_and_counted() {
     }
     assert_eq!(device.peers().count(), 2);
     assert_eq!(device.losses(), Losses::lost(2));
-    // A second Reply of a peer already held is still a collision (§5.9.2).
+    // A second Reply of a peer already kept is still a collision (§5.9.2).
     let actions = collected(|out| device.on_message(&reply(0x100, OURS, None), now, out));
     assert!(actions.contains(&Action::Event(device::Event::Invalidated(
         Muid::new(0x100).unwrap()

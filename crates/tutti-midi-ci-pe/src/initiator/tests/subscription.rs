@@ -123,12 +123,12 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
         (subscribe_id.clone(), channels.clone(), UpdateKind::Full)
     );
     // The data the Initiator holds is the Responder's.
-    let held = link
+    let kept = link
         .init
         .subscriptions()
         .find(|(id, _, _)| **id == subscribe_id)
         .and_then(|(_, _, data)| data.cloned());
-    assert_eq!(held, Some(channels));
+    assert_eq!(kept, Some(channels));
 }
 
 // M2-103 §11.1, §10.2: a `partial` update uses the format of a Partial Set, and the
@@ -192,7 +192,7 @@ fn the_initiator_ends_a_subscription() {
     assert_eq!(link.resp.subscriptions().count(), 0);
     assert_eq!(link.init.subscriptions().count(), 0);
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(responder::Event::Unsubscribed {
             by: Role::Initiator,
             ..
@@ -245,7 +245,7 @@ fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
     link.run(pending, Vec::new());
     assert_eq!(link.init.subscriptions().count(), 0);
     assert_one_table(&link);
-    // The Initiator ends one, and asks for the Capabilities again with another held.
+    // The Initiator ends one, and asks for the Capabilities again with another kept.
     let made = collected(|out| {
         link.init
             .subscribe(&get(Defined::ChannelList), link.now, out)

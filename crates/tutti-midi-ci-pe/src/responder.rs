@@ -115,7 +115,7 @@ pub enum Event {
         /// Whether the transfer was ended or the whole body answered.
         at: RefusedAt,
     },
-    /// An inquiry for a Resource marked busy is held, and the Initiator was asked to
+    /// An inquiry for a Resource marked busy is kept, and the Initiator was asked to
     /// wait (M2-103 §12.2.1). It is answered when the Resource is ready.
     TimeoutWait {
         /// The Initiator.
@@ -186,7 +186,7 @@ struct Peer {
 }
 
 #[derive(Debug)]
-struct Served {
+struct Answered {
     id: SubscribeId,
     peer: Muid,
     target: crate::inquiry::Target,
@@ -234,7 +234,7 @@ struct Stream {
     wait: Option<Instant>,
 }
 
-/// An inquiry held while its Resource is busy.
+/// An inquiry kept while its Resource is busy.
 #[derive(Debug)]
 struct Deferred {
     received: chunk::DataSet,
@@ -300,8 +300,8 @@ enum Handled {
 ///   and a chunk with no ACK in 3 seconds sent again up to three times before a
 ///   Terminate NAK. A Set with `flowControl` is ACKed a chunk at a time.
 /// - **Timeout Wait** (§12.2.1): [`timeout_wait`](Self::timeout_wait) says a Resource
-///   cannot be answered yet; an inquiry for it is held, the Initiator is sent an
-///   ACK that asks it to wait, and [`end_timeout_wait`](Self::end_timeout_wait) answers what was held. A
+///   cannot be answered yet; an inquiry for it is kept, the Initiator is sent an
+///   ACK that asks it to wait, and [`end_timeout_wait`](Self::end_timeout_wait) answers what was kept. A
 ///   Timeout Wait ACK from an Initiator extends the time a Subscription message or
 ///   a Flow Control chunk waits.
 /// - **Subscription messages** wait for the Initiator's count of simultaneous
@@ -319,7 +319,7 @@ pub struct Responder {
     reassembler: Reassembler,
     /// The messages the reassembler dropped in one `on_timeout`, kept to reuse its room.
     expired: Vec<chunk::Expired>,
-    subs: Vec<Served>,
+    subs: Vec<Answered>,
     outgoing: Vec<Outgoing>,
     queue: Vec<Queued>,
     streams: Vec<Stream>,
@@ -474,14 +474,14 @@ impl Responder {
         self.queue.iter().filter(|q| q.peer == peer).count()
     }
 
-    /// Serves `peer`, whose Discovery gave `max_sysex`. A peer already served keeps
+    /// Serves `peer`, whose Discovery gave `max_sysex`. A peer already known keeps
     /// its Subscriptions and what waits for it: a repeated Discovery changes
     /// only its Receivable Maximum SysEx Message Size, and only an Invalidate
     /// MUID ends a Subscription without a message ([`invalidate_muid`](Self::invalidate_muid),
     /// M2-103 §11.5).
     pub fn discovered(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
-        if let Some(served) = self.peers.iter_mut().find(|p| p.muid == peer) {
-            served.max_sysex = max_sysex;
+        if let Some(known) = self.peers.iter_mut().find(|p| p.muid == peer) {
+            known.max_sysex = max_sysex;
             return;
         }
         self.peers.push(Peer {
@@ -492,7 +492,7 @@ impl Responder {
         });
     }
 
-    /// Whether `peer` is served.
+    /// Whether `peer` is one the responder serves.
     #[must_use]
     pub fn is_discovered(&self, peer: Muid) -> bool {
         self.peer(peer).is_some()
@@ -517,7 +517,7 @@ impl Responder {
         self.peers.iter().find(|p| p.muid == muid)
     }
 
-    /// Says that `target` cannot be answered yet. An inquiry for it is held and the
+    /// Says that `target` cannot be answered yet. An inquiry for it is kept and the
     /// Initiator is asked to wait `wait` more (M2-103 §12.2.1), as often as it takes,
     /// until [`end_timeout_wait`](Self::end_timeout_wait).
     pub fn timeout_wait(&mut self, target: crate::inquiry::Target, wait: timeout::Wait) {
@@ -527,7 +527,7 @@ impl Responder {
         }
     }
 
-    /// Says that `target` can be answered, and answers the inquiries held for it.
+    /// Says that `target` can be answered, and answers the inquiries kept for it.
     pub fn end_timeout_wait(
         &mut self,
         store: &mut store::Store,
@@ -536,11 +536,11 @@ impl Responder {
         out: &mut impl Extend<Action>,
     ) {
         self.busy.retain(|(t, _)| t != target);
-        let (held, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.deferred)
+        let (kept, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.deferred)
             .into_iter()
             .partition(|d| d.target == *target);
         self.deferred = rest;
-        for deferred in held {
+        for deferred in kept {
             self.complete(store, deferred.received, now, out);
         }
     }
@@ -562,7 +562,7 @@ impl Responder {
     /// Time has passed: an inquiry whose next chunk is late is dropped and NAKed, a
     /// Subscription message nobody replied to is forgotten and the queue goes on, a
     /// Flow Control chunk with no ACK is sent again or the transaction ends, and
-    /// an inquiry held for a busy Resource is given more time.
+    /// an inquiry kept for a busy Resource is given more time.
     pub fn on_timeout(
         &mut self,
         store: &mut store::Store,

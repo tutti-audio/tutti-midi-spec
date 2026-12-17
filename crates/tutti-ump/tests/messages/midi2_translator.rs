@@ -1122,7 +1122,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
     }
 }
 
-/// **The latest CC 6 is held across a new parameter select** (D.3.3: "The Default Translation
+/// **The latest CC 6 is kept across a new parameter select** (D.3.3: "The Default Translation
 /// shall hold the latest values for controllers CC 6, 98, 99, 100, and 101"): after RPN 0/0 is
 /// sent with CC 6 = 12, a select of RPN 0/1 and a CC 38 alone is RPN 0/1 at MSB 12.
 /// Spec: m2-104/d.3.3#6

@@ -158,7 +158,7 @@ fn a_partial_set_changes_what_a_later_get_returns() {
     let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(Event::Set {
             how: Change::Partial(()),
             ..
@@ -377,7 +377,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
     let call = link.inquiry(made);
     assert_eq!(link.set_result(call), Ok(status::Code::Ok));
     assert!(matches!(
-        link.served.last(),
+        link.answered.last(),
         Some(Event::Set {
             how: Change::Full(()),
             ..

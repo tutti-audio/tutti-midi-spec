@@ -9,7 +9,7 @@
 //! of one entry whose MSB is `1` is reserved for General MIDI Level 2:
 //! [`SlotPath::gm2_reverb`] and [`SlotPath::gm2_chorus`] are its two effects.
 //!
-//! The specification bounds no width or length. A parameter id and a value are held as
+//! The specification bounds no width or length. A parameter id and a value are kept as
 //! [`U28`], so a width is `1` to `4` bytes ([`ParameterIdWidth`], [`ValueWidth`]: the septets of
 //! a `U28`, not a limit the specification states). The path is at most [`MAX_SLOT_PATH`]
 //! entries, which `sw`, a seven-bit count, bounds. The pairs are as many as fit

@@ -345,7 +345,7 @@ fn reserved_values_are_kept() {
             panic!("{controller}")
         };
         let MaybeReserved::Reserved(reserved) = read_as else {
-            panic!("{controller} is held as {read_as:?}")
+            panic!("{controller} is kept as {read_as:?}")
         };
         assert_eq!(u32::from(reserved.get()), controller);
         assert_eq!(read_as.raw(), Some(reserved.get()));
@@ -401,7 +401,7 @@ fn reserved_values_are_kept() {
             panic!("{count}")
         };
         let MaybeReserved::Reserved(reserved) = info.number_of_function_blocks else {
-            panic!("{count} is held as {:?}", info.number_of_function_blocks)
+            panic!("{count} is kept as {:?}", info.number_of_function_blocks)
         };
         assert_eq!(reserved.get(), count);
         assert_eq!(info.number_of_function_blocks.value(), None);
@@ -575,7 +575,7 @@ fn a_defined_message_has_no_unknown_form() {
 }
 
 /// Every one of the 256 numbers round-trips through the controller type: a
-/// number Appendix A defines is named and never held as `Reserved`, so equal
+/// number Appendix A defines is named and never kept as `Reserved`, so equal
 /// numbers are equal values, and a reserved one is refused by `TryFrom`.
 #[test]
 fn a_registered_per_note_controller_number_round_trips() {
@@ -824,7 +824,7 @@ impl RawBlock {
 }
 
 /// A raw read from outside a packet reads as the decoder reads the wire: a
-/// Function Block held as numbers is the Function Block Info the same numbers
+/// Function Block kept as numbers is the Function Block Info the same numbers
 /// decode to as words, so a reserved raw is kept and a value in range is never
 /// reserved; a number wider than its field is reserved and stays its raw.
 #[test]

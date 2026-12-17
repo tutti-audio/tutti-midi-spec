@@ -97,7 +97,7 @@ fn a_pointer_follows_rfc_6901() {
 // a leading zero (RFC 6901 §4).
 #[test]
 fn a_pointer_to_no_place_is_refused_and_changes_nothing() {
-    let held = program();
+    let kept = program();
     for bad in [
         "/pitchEnvelope/rates/4",
         "/pitchEnvelope/rates/-",
@@ -107,7 +107,7 @@ fn a_pointer_to_no_place_is_refused_and_changes_nothing() {
     ] {
         let update = PartialUpdate::new().with(pointer(bad), PartialValue::Integer(1));
         assert_eq!(
-            update.apply(&held),
+            update.apply(&kept),
             Err(PartialError::NoSuchPlace(pointer(bad))),
             "{bad}"
         );
@@ -116,8 +116,8 @@ fn a_pointer_to_no_place_is_refused_and_changes_nothing() {
     let update = PartialUpdate::new()
         .with(pointer("/lfoSpeed"), PartialValue::Integer(1))
         .with(pointer("/nowhere/x"), PartialValue::Integer(2));
-    assert!(update.apply(&held).is_err());
-    assert_eq!(held, program());
+    assert!(update.apply(&kept).is_err());
+    assert_eq!(kept, program());
 }
 
 // An optional property the data does not hold yet is added by a change to it.

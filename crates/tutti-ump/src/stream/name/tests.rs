@@ -47,7 +47,7 @@ fn a_nul_cannot_be_in_a_name_because_it_ends_one() {
     assert_eq!(EndpointName::new("Pièce 5").unwrap().as_str(), "Pièce 5");
 }
 
-/// M2-104 section 1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is held as given: text in NFC
+/// M2-104 section 1.8: MIDI messages carry only NFC-normalized UTF-8 text. A name is kept as given: text in NFC
 /// is kept, text that is not is refused, never composed.
 #[test]
 fn a_name_is_refused_unless_it_is_in_nfc() {
@@ -97,7 +97,7 @@ fn an_instance_id_is_printable_ascii() {
 /// Spec: m2-104/7.1.4#3, m2-104/7.1.4#4, m2-104/7.1.4#5
 #[test]
 fn packets_are_complete_start_continue_end() {
-    // Each filter bit set is owed a reply, so an empty name is a Complete of zeros.
+    // Each filter bit set is due a reply, so an empty name is a Complete of zeros.
     assert_eq!(collect::<14>(b""), [(Form::Complete, [0; 14])]);
     let one = collect::<14>(&[b'a'; 14]);
     assert_eq!(one.len(), 1);

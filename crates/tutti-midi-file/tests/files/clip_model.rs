@@ -312,9 +312,9 @@ fn the_meter_map_is_the_set_time_signature_messages() {
 #[test]
 fn a_header_set_time_signature_is_the_meter_from_beat_zero() {
     let header = [dcs(0), set_tempo(100.0), dcs(0), time_signature()];
-    let held = read_clip(clip(&with_header(&header))).unwrap();
+    let kept = read_clip(clip(&with_header(&header))).unwrap();
     assert_eq!(
-        held.meter_map().signature_at(Beat::ZERO),
+        kept.meter_map().signature_at(Beat::ZERO),
         TimeSignature::from_numbers(3, 4).unwrap()
     );
 

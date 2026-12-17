@@ -398,7 +398,7 @@ impl Builder {
 }
 
 impl<R: FnMut() -> u32> Device<R> {
-    /// The Replies to Discovery refused because the device held
+    /// The Replies to Discovery refused because the device already had
     /// `max_peers` (of [`Device::builder`]) already, each [lost](Losses::lost) once.
     #[must_use]
     pub fn losses(&self) -> Losses {
@@ -807,7 +807,7 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     /// Changes the MUID, drops every peer, announces the Invalidate (when one is
-    /// owed) and starts a new round.
+    /// due) and starts a new round.
     fn renew(
         &mut self,
         invalidate: Option<Muid>,

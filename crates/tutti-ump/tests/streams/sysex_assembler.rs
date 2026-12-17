@@ -263,8 +263,8 @@ fn groups_interleave_their_messages() {
     assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
-/// **A `Start` with every lane held by another Group is dropped whole and
-/// counted once**; the held message completes, and the Group can send again.
+/// **A `Start` with every lane kept by another Group is dropped whole and
+/// counted once**; the kept message completes, and the Group can send again.
 #[test]
 fn a_start_with_no_free_lane_is_dropped() {
     let a = payload(20);

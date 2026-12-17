@@ -2,7 +2,7 @@
 //! payload bytes [`read()`](fn@super::read) reads back.
 //!
 //! The Machine Control bytes are `machine_control::Sequence<machine_control::Command>::payload`;
-//! the rest is written here, field for field the grammar of the reader. The payload is held inline, so writing one allocates
+//! the rest is written here, field for field the grammar of the reader. The payload is kept inline, so writing one allocates
 //! nothing.
 
 use crate::tuning;
@@ -31,7 +31,7 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
     (MAX_PAYLOAD - ADDRESS - header) / item
 }
 
-/// The payload of one Universal message: the bytes between `F0` and `F7`, held
+/// The payload of one Universal message: the bytes between `F0` and `F7`, kept
 /// inline.
 ///
 /// Specification: M1 p.34, the bytes between `F0` and `F7`.

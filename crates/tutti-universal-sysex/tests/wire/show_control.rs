@@ -891,7 +891,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
         cue_of(60).with_list(&digits(61)),
         Err(show_control::CueError::TooLong)
     );
-    // A message read is held to the same limit: 121 bytes of cue in a GO is read, 122 is not.
+    // A message read is bound by the same limit: 121 bytes of cue in a GO is read, 122 is not.
     let mut go = vec![0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01];
     go.extend(std::iter::repeat_n(0x37, MAX_CUE_BYTES));
     go.push(0xF7);

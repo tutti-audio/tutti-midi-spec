@@ -1,4 +1,4 @@
-//! The reading side of M2-104 section 7.1: the notifications of a peer's Endpoint, held as
+//! The reading side of M2-104 section 7.1: the notifications of a peer's Endpoint, kept as
 //! what it declared.
 
 use crate::discovery;
@@ -97,7 +97,7 @@ pub struct Reader {
     refused: Losses,
 }
 
-/// Sets `slot` to `value`; whether that changed what it held.
+/// Sets `slot` to `value`; whether that changed what it kept.
 fn set<T: PartialEq>(slot: &mut Option<T>, value: T) -> bool {
     let changed = slot.as_ref() != Some(&value);
     *slot = Some(value);
@@ -181,9 +181,9 @@ impl discovery::Reader {
         }
         // The blocks heard before the count that lie past it are lost, one each.
         for slot in usize::from(count.get())..BLOCKS {
-            let held = self.blocks[slot].take().is_some();
+            let kept = self.blocks[slot].take().is_some();
             let named = self.names[slot].take().is_some();
-            if held || named {
+            if kept || named {
                 self.refused += Losses::lost(1);
             }
         }
@@ -286,7 +286,7 @@ impl discovery::Reader {
     /// Returns [`NotComplete`], which names what is missing or invalid.
     pub fn endpoint(&self) -> Result<Endpoint, NotComplete> {
         let info = self.info.ok_or(NotComplete::MissingInfo)?;
-        // A reserved count is refused when read, so a held Endpoint Info has a count.
+        // A reserved count is refused when read, so a kept Endpoint Info has a count.
         let count = info
             .number_of_function_blocks
             .value()
@@ -314,8 +314,8 @@ impl discovery::Reader {
         builder.product_instance_id = self.product_instance_id;
         for id in (0..count.get()).filter_map(function_block::Number::new) {
             let slot = usize::from(id.get());
-            let held = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
-            let (_, block) = <(function_block::Number, function_block::Block)>::try_from(held)
+            let kept = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
+            let (_, block) = <(function_block::Number, function_block::Block)>::try_from(kept)
                 .map_err(|source| NotComplete::InvalidBlock { id, source })?;
             let name = self.names[slot].unwrap_or(FunctionBlockName::EMPTY);
             builder = builder.block_at(id, function_block::Builder::from(block).name(name));

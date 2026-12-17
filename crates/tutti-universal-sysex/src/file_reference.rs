@@ -292,7 +292,7 @@ pub struct WavSelection {
 ///
 /// Specification: CA-018, section "SELECT CONTENTS".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(clippy::large_enum_variant)] // Held inline so a read allocates nothing, like `Universal`.
+#[allow(clippy::large_enum_variant)] // Kept inline so a read allocates nothing, like `Universal`.
 pub enum Selection {
     /// A DLS or SoundFont file's.
     Instruments(InstrumentSelection),

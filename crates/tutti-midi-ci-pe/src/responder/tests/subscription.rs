@@ -66,7 +66,7 @@ fn the_responder_answers_405_for_a_set_or_subscribe_the_entry_does_not_allow() {
 }
 
 // M2-103 §11.5: only an Invalidate MUID ends a Subscription without a message, so a
-// peer served again (its Discovery repeated) keeps what it subscribed to and changes
+// peer known again (its Discovery repeated) keeps what it subscribed to and changes
 // only its Receivable Maximum SysEx Message Size.
 #[test]
 fn serving_a_peer_again_keeps_its_subscriptions() {
@@ -202,9 +202,9 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
     ));
     link.publish(actions);
     let updates = link.updates();
-    let (_, held, how) = updates.last().unwrap();
+    let (_, kept, how) = updates.last().unwrap();
     assert_eq!(*how, UpdateKind::Refreshed);
-    assert_eq!(*held, data);
+    assert_eq!(*kept, data);
 }
 
 // M2-103 §11.1, §11.5: the Responder ends a Subscription with `end` and

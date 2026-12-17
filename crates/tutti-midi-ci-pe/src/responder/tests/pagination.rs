@@ -95,7 +95,7 @@ fn reply_status(actions: &[Action]) -> status::Code {
 #[test]
 fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
     let mut store = store();
-    let held = |name: &str| property::Data::decode(custom(name), &json("[1,2]")).unwrap();
+    let kept = |name: &str| property::Data::decode(custom(name), &json("[1,2]")).unwrap();
     for (name, paginates) in [("X-PagedList", true), ("X-PlainList", false)] {
         let entry = custom_entry(name, r#"{"title":"List","type":"array"}"#)
             .can_set(CanSet::Full)
@@ -103,7 +103,7 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
             .build()
             .unwrap();
         store.declare(entry);
-        store.put(None, held(name)).unwrap();
+        store.put(None, kept(name)).unwrap();
     }
     let mut link = Link::new(store, 256);
     for (id, name) in [(1, "X-PagedList"), (2, "X-PlainList")] {
@@ -124,7 +124,7 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
             link.store
                 .get(&crate::testing::target(custom(name)))
                 .cloned(),
-            Some(held(name)),
+            Some(kept(name)),
             "{name} was set"
         );
     }

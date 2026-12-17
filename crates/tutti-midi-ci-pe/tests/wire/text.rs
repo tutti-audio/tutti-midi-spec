@@ -8,7 +8,7 @@ use tutti_midi_ci_pe::resource::state::StateId;
 use tutti_ump::unicode::BoundedTextError;
 
 /// M2-106 §2.2 and M2-103 Table 64: the limit counts characters, so a
-/// multibyte character is one and the bytes held can pass the count.
+/// multibyte character is one and the bytes kept can pass the count.
 #[test]
 fn a_character_bounded_text_counts_characters() {
     fn chars<T>(max: usize)

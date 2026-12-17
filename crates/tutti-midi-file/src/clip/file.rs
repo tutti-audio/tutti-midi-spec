@@ -13,7 +13,7 @@ use crate::Tick;
 use crate::smf::meta::InvalidTimeSignature;
 use crate::smf::meter_of;
 
-/// A MIDI 2.0 Clip File held in memory (M2-116).
+/// A MIDI 2.0 Clip File kept in memory (M2-116).
 ///
 /// Create one with [`Clip::new`] or read one with [`Clip::from_bytes`], and
 /// write it with [`Clip::to_bytes`]. Packets are kept exactly as stored:
@@ -81,7 +81,7 @@ impl Clip {
     /// - a gap is so long it needs more padding messages than can be written;
     /// - the Set Tempo messages cannot form a [`TempoMap`].
     ///
-    /// A file read with [`from_bytes`](Self::from_bytes) is not held to the
+    /// A file read with [`from_bytes`](Self::from_bytes) is not bound by the
     /// Flex Data interruption rule, because files in the wild interleave
     /// messages. The rule is checked on the header and on the sequence each by
     /// itself.
@@ -102,7 +102,7 @@ impl Clip {
         Self::build(ticks_per_quarter, header, sequence)
     }
 
-    /// The file of `header` and `sequence`, held to the format's rules.
+    /// The file of `header` and `sequence`, bound by the format's rules.
     fn build(
         ticks_per_quarter: TicksPerQuarterNote,
         header: ConfigurationHeader,

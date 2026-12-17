@@ -141,7 +141,7 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
                 packets += 1;
             }
         }
-        // The Note On cuts the message: the held bytes go out as its End, then the note.
+        // The Note On cuts the message: the kept bytes go out as its End, then the note.
         parser.push_all(&[0x90, 60, 100], &mut out);
         assert!(matches!(
             out[..],

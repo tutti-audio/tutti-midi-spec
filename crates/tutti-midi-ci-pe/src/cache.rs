@@ -18,7 +18,7 @@ pub(super) struct Cached {
 
 /// One request's reply: the request is the Resource, its entry and its page.
 #[derive(Debug)]
-struct Held {
+struct Kept {
     target: inquiry::Target,
     page: Option<header::Page>,
     cached: Cached,
@@ -41,18 +41,18 @@ pub enum Scope {
     PerResource,
 }
 
-impl Held {
+impl Kept {
     fn is(&self, target: &inquiry::Target, page: Option<header::Page>) -> bool {
         self.target == *target && self.page == page
     }
 }
 
-/// The replies held, one per request, each expiring on its own.
+/// The replies kept, one per request, each expiring on its own.
 #[derive(Debug, Default)]
 pub(super) struct GetCache {
-    held: Vec<Held>,
+    kept: Vec<Kept>,
     scope: Scope,
-    /// How many times held data was dropped for a change.
+    /// How many times kept data was dropped for a change.
     drops: u64,
 }
 
@@ -63,7 +63,7 @@ impl GetCache {
         self.drops
     }
 
-    /// Keeps the replies by `scope` from now on, and drops what is held.
+    /// Keeps the replies by `scope` from now on, and drops what is kept.
     pub(super) fn set_scope(&mut self, scope: Scope) {
         self.scope = scope;
         self.clear();
@@ -71,7 +71,7 @@ impl GetCache {
 
     /// Drops what has expired at `now`.
     pub(super) fn prune(&mut self, now: Instant) {
-        self.held.retain(|h| !has_passed(h.life, now));
+        self.kept.retain(|h| !has_passed(h.life, now));
     }
 
     /// The data of the request, while its `cacheTime` has not elapsed at `now`.
@@ -81,14 +81,14 @@ impl GetCache {
         page: Option<header::Page>,
         now: Instant,
     ) -> Option<&Cached> {
-        self.held
+        self.kept
             .iter()
             .find(|h| h.is(target, page) && !has_passed(h.life, now))
             .map(|h| &h.cached)
     }
 
     /// Holds the reply to the request for its `time` from `now`, in place of the
-    /// one held for the same request. A `time` of 0 holds nothing, and so does a
+    /// one kept for the same request. A `time` of 0 holds nothing, and so does a
     /// request that began at a count of [`drops`](Self::drops) other than now's.
     pub(super) fn keep(
         &mut self,
@@ -103,9 +103,9 @@ impl GetCache {
         let life = keeping.then(|| {
             let own = now.checked_add(time.into());
             if self.scope == Scope::PerResource {
-                // The entry's time held, this request's own reply included, as the
+                // The entry's time kept, this request's own reply included, as the
                 // retain below has not yet dropped it: the reply may not outlive it.
-                self.held
+                self.kept
                     .iter()
                     .filter(|h| h.target == *target && !has_passed(h.life, now))
                     .filter_map(|h| h.life)
@@ -115,7 +115,7 @@ impl GetCache {
                 own
             }
         });
-        self.held.retain_mut(|h| {
+        self.kept.retain_mut(|h| {
             if has_passed(h.life, now) || h.is(target, page) {
                 return false;
             }
@@ -128,7 +128,7 @@ impl GetCache {
             true
         });
         if let Some(life) = life {
-            self.held.push(Held {
+            self.kept.push(Kept {
                 target: target.clone(),
                 page,
                 cached,
@@ -139,13 +139,13 @@ impl GetCache {
 
     /// Drops every page of the Resource entry: its data changed.
     pub(super) fn forget(&mut self, target: &inquiry::Target) {
-        self.held.retain(|h| h.target != *target);
+        self.kept.retain(|h| h.target != *target);
         self.drops += 1;
     }
 
-    /// Drops everything held.
+    /// Drops everything kept.
     pub(super) fn clear(&mut self) {
-        self.held.clear();
+        self.kept.clear();
         self.drops += 1;
     }
 }

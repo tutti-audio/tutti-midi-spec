@@ -200,8 +200,8 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
     // The data as it is: a `full` when it fits one chunk, a `notify` when not.
     match &updates[0] {
         (header::Subscription::Full(_), body) => {
-            let held = link.store.get(&target).unwrap().to_json().unwrap();
-            assert_eq!(header::Json::try_from(body.as_slice()).unwrap(), held);
+            let kept = link.store.get(&target).unwrap().to_json().unwrap();
+            assert_eq!(header::Json::try_from(body.as_slice()).unwrap(), kept);
         }
         (header::Subscription::Notify { .. }, _) => {}
         (other, _) => panic!("not a full update or a notify: {other:?}"),

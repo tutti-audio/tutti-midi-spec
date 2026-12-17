@@ -140,7 +140,7 @@ impl StreamIds {
     }
 }
 
-/// One Stream ID held from a [`StreamIds`]: freed when dropped, unless
+/// One Stream ID kept from a [`StreamIds`]: freed when dropped, unless
 /// [`keep`](Self::keep) turns it into a pending abort.
 #[derive(Debug)]
 pub(super) struct Lease<'a> {
@@ -149,7 +149,7 @@ pub(super) struct Lease<'a> {
 }
 
 impl Lease<'_> {
-    /// The held Stream ID.
+    /// The kept Stream ID.
     pub(super) const fn id(&self) -> StreamId {
         self.id
     }

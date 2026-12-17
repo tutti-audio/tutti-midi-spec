@@ -61,7 +61,7 @@ pub enum InquiryError {
     /// The transaction cannot be started.
     #[error(transparent)]
     Exchange(#[from] transaction::Error),
-    /// The Subscription is not held.
+    /// The Subscription is not kept.
     #[error("no subscription {0}")]
     NoSubscription(SubscribeId),
 }
@@ -109,7 +109,7 @@ pub enum Error {
     Exchange(#[from] transaction::Error),
 }
 
-/// What an update of a Subscription did to the data held (M2-103 §11).
+/// What an update of a Subscription did to the data kept (M2-103 §11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UpdateKind {
     /// The first Get after the Subscription started.
@@ -191,13 +191,13 @@ pub enum Event {
         subscribe_id: SubscribeId,
         /// The Resource the Subscription is to.
         target: inquiry::Target,
-        /// The data now held.
+        /// The data now kept.
         data: property::Data,
         /// What changed it.
         how: UpdateKind,
     },
     /// The data of a Subscription could not be got after an update that could
-    /// not be used, so what is held is out of date.
+    /// not be used, so what is kept is out of date.
     SyncFailed {
         /// The Subscription this event is about.
         subscribe_id: SubscribeId,
@@ -250,7 +250,7 @@ enum Stepped {
 }
 
 impl Walk {
-    /// The page after the entries held.
+    /// The page after the entries kept.
     fn next_page(&self) -> header::Page {
         header::Page {
             offset: u32::try_from(self.have).unwrap_or(u32::MAX),
@@ -501,10 +501,10 @@ fn read_full(
 }
 
 /// The data with the changes of a `partial` update made, when they can be.
-fn apply_partial(held: &property::Data, bytes: &[u8]) -> Option<property::Data> {
+fn apply_partial(kept: &property::Data, bytes: &[u8]) -> Option<property::Data> {
     let update = PartialUpdate::try_from(&header::Json::try_from(bytes).ok()?).ok()?;
-    let changed = update.apply(&held.to_json().ok()?).ok()?;
-    property::Data::decode(held.resource(), &changed).ok()
+    let changed = update.apply(&kept.to_json().ok()?).ok()?;
+    property::Data::decode(kept.resource(), &changed).ok()
 }
 
 impl Initiator {

@@ -36,7 +36,7 @@ pub enum TextError {
         /// The characters the type allows.
         allowed: &'static str,
     },
-    /// The bounded text type the Property Exchange text is held in refuses it.
+    /// The bounded text type the Property Exchange text is kept in refuses it.
     #[error(transparent)]
     Bounded(#[from] BoundedTextError),
 }
@@ -253,7 +253,7 @@ mod tests {
         Err(TextError::Bounded(error))
     }
 
-    /// A type of 1 to `max` bytes of `a`: exactly `max` is held, one more is
+    /// A type of 1 to `max` bytes of `a`: exactly `max` is kept, one more is
     /// too long, nothing is empty, and a two-byte character across `max` is
     /// refused for its character (these alphabets are ASCII), never split.
     fn bound<T>(max: usize)

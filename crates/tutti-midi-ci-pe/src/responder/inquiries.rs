@@ -197,11 +197,11 @@ impl Responder {
         target: &crate::inquiry::Target,
         update: &PartialUpdate,
     ) -> Result<property::Data, PublishError> {
-        let held = store
+        let kept = store
             .get(target)
             .cloned()
             .ok_or_else(|| PublishError::NoData(target.resource().clone()))?;
-        let json = held.to_json().map_err(|_binary| {
+        let json = kept.to_json().map_err(|_binary| {
             property::Error::new(
                 target.resource().as_str(),
                 crate::property::ValueError::NotValid(

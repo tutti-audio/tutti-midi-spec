@@ -9,13 +9,13 @@ pub enum ListError {
     /// A key table holds 128 frequency words.
     #[error("a key table holds 128 frequency words, not {count}")]
     KeyTable {
-        /// How many words the list held.
+        /// How many words the list kept.
         count: usize,
     },
     /// A Single Note Tuning Change holds at most [`MAX_KEY_CHANGES`] changes.
     #[error("a Single Note Tuning Change holds at most {MAX_KEY_CHANGES} changes, not {count}")]
     KeyChanges {
-        /// How many changes the list held.
+        /// How many changes the list kept.
         count: usize,
     },
 }

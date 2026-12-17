@@ -124,7 +124,7 @@ pub enum SegmentError {
     Malformed,
 }
 
-/// A string of `T` held as its bytes: the whole of a reassembled message,
+/// A string of `T` kept as its bytes: the whole of a reassembled message,
 /// validated, longer than one message holds. [`iter`](Self::iter) cannot fail.
 ///
 /// Specification: RP-013 section "Segmentation" (p.5).

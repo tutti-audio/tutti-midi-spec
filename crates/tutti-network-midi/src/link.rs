@@ -73,7 +73,7 @@ pub(crate) struct Link {
     idle: Idle,
     expected: SequenceNumber,
     /// Commands received ahead of `expected`, in no order.
-    held: Vec<UmpData>,
+    kept: Vec<UmpData>,
     gap: Option<Gap>,
     peer_retransmit: PeerRetransmit,
 }
@@ -85,7 +85,7 @@ impl Link {
             history: VecDeque::new(),
             idle: Idle::Silent,
             expected: SequenceNumber::ZERO,
-            held: Vec::new(),
+            kept: Vec::new(),
             gap: None,
             peer_retransmit: PeerRetransmit::Supported,
         }
@@ -243,13 +243,13 @@ impl Link {
             return received;
         }
         if ahead > 0 {
-            if self.held.iter().any(|h| h.sequence() == data.sequence()) {
+            if self.kept.iter().any(|h| h.sequence() == data.sequence()) {
                 return received;
             }
             if u16::try_from(ahead).is_ok_and(|ahead| ahead > cfg.out_of_order_window.get()) {
                 self.skip_to(data.sequence(), &mut received);
             } else {
-                self.held.push(data);
+                self.kept.push(data);
                 self.gap.get_or_insert(Gap {
                     requests: 0,
                     next_request: now + cfg.retransmit_request_delay.get(),
@@ -267,20 +267,20 @@ impl Link {
         received.delivered.extend(data.packets().iter().copied());
     }
 
-    /// Delivers the held commands that follow `expected` without a gap.
+    /// Delivers the kept commands that follow `expected` without a gap.
     fn drain(&mut self, received: &mut Received) {
-        while let Some(at) = self.held.iter().position(|h| h.sequence() == self.expected) {
-            let data = self.held.swap_remove(at);
+        while let Some(at) = self.kept.iter().position(|h| h.sequence() == self.expected) {
+            let data = self.kept.swap_remove(at);
             self.accept(&data, received);
         }
-        if self.held.is_empty() {
+        if self.kept.is_empty() {
             self.gap = None;
         }
     }
 
-    /// The held command nearest ahead of `expected`.
+    /// The kept command nearest ahead of `expected`.
     fn nearest_held(&self) -> Option<SequenceNumber> {
-        self.held
+        self.kept
             .iter()
             .map(UmpData::sequence)
             .min_by_key(|s| s.distance_from(self.expected))
@@ -299,7 +299,7 @@ impl Link {
             self.expected = target;
         }
         let expected = self.expected;
-        self.held
+        self.kept
             .retain(|h| h.sequence().distance_from(expected) >= 0);
         self.drain(received);
     }
