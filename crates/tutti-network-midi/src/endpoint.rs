@@ -39,7 +39,7 @@ struct EventQueue {
 impl EventQueue {
     fn new(cap: usize) -> Self {
         Self {
-            events: VecDeque::new(),
+            events: VecDeque::with_capacity(cap),
             cap,
         }
     }
@@ -690,6 +690,19 @@ mod tests {
             assert_eq!(queue.pop(), Some(arrival(ump())));
             assert_eq!(queue.pop(), Some(arrival(event)));
         }
+    }
+
+    /// The queue takes its room when it is built: pushing past the cap never grows it.
+    #[test]
+    fn the_queue_takes_its_room_when_built_and_never_grows_past_it() {
+        let mut queue = EventQueue::new(4);
+        let room = queue.events.capacity();
+        assert!(room >= 4);
+        for _ in 0..12 {
+            queue.push(arrival(ump()));
+        }
+        assert_eq!(queue.events.len(), 4);
+        assert_eq!(queue.events.capacity(), room);
     }
 
     #[test]
