@@ -83,7 +83,10 @@ fn a_zone_that_shares_a_channel_is_refused_with_both() {
     let added = span(3, 4);
     assert_eq!(
         ZoneSet::single(kept).with(added),
-        Err(mpe::OverlapError { held: kept, added })
+        Err(mpe::OverlapError {
+            existing: kept,
+            added
+        })
     );
 }
 

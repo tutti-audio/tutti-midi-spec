@@ -6,10 +6,10 @@ use tutti_mpe::profile;
 
 /// Two zones of a [`ZoneSet`] that share a channel (M2-120 §3.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the MPE zones of channels {} and {} overlap", .held.manager_channel().get(), .added.manager_channel().get())]
+#[error("the MPE zones of channels {} and {} overlap", .existing.manager_channel().get(), .added.manager_channel().get())]
 pub struct OverlapError {
     /// The zone already in the set.
-    pub held: profile::Zone,
+    pub existing: profile::Zone,
     /// The zone that was added.
     pub added: profile::Zone,
 }
@@ -131,7 +131,7 @@ impl<Z: Zoned> ZoneSet<Z> {
     pub fn with(self, zone: Z) -> Result<Self, OverlapError> {
         if let Some(kept) = self.zones().find(|kept| kept.span().overlaps(zone.span())) {
             return Err(OverlapError {
-                held: kept.span(),
+                existing: kept.span(),
                 added: zone.span(),
             });
         }

@@ -163,7 +163,7 @@ fn an_mpe_zone_over_a_held_zone_is_refused_with_the_overlap() {
     assert_eq!(
         found.refused,
         [mpe::OverlapError {
-            held: zone(0, 4),
+            existing: zone(0, 4),
             added: zone(2, 3)
         }]
     );
@@ -264,7 +264,7 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     assert_eq!(
         strict_enabled_zones(overlap.table()),
         Err(TableError::Overlap(mpe::OverlapError {
-            held: zone(0, 4),
+            existing: zone(0, 4),
             added: zone(2, 3)
         }))
     );

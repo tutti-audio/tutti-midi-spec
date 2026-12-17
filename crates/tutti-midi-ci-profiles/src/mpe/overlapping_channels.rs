@@ -34,7 +34,7 @@ fn zone(manager: MidiChannel, count: ci_profile::NumberOfChannels) -> Option<pro
 
 /// The zones of `zones`, in order, kept together; one that shares a Channel with the zones kept
 /// is left out and listed in [`refused`](EnabledZones::refused).
-fn held_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledZones {
+fn kept_together(zones: impl IntoIterator<Item = profile::Zone>) -> EnabledZones {
     let mut found = EnabledZones::default();
     for zone in zones {
         found.zones = match found.zones {
@@ -117,7 +117,7 @@ fn zones_by_manager(
 /// ```
 #[must_use]
 pub fn enabled_zones(table: &ci_profile_initiator::Table) -> EnabledZones {
-    held_together(zones_by_manager(table).map(|(_, zone)| zone))
+    kept_together(zones_by_manager(table).map(|(_, zone)| zone))
 }
 
 /// Why the MPE Profiles enabled in a [`tutti_midi_ci::profile_configuration::initiator::Table`] are not a set of zones.
@@ -247,10 +247,12 @@ impl ci_profile_rule::Rule for OverlappingChannels {
         zones.push((manager, candidate));
         zones.sort_by_key(|(at, _)| at.get());
         // Only a refusal of this manager's zone blocks it.
-        !held_together(zones.into_iter().map(|(_, zone)| zone))
+        !kept_together(zones.into_iter().map(|(_, zone)| zone))
             .refused
             .iter()
-            .any(|o| o.held.manager_channel() == manager || o.added.manager_channel() == manager)
+            .any(|o| {
+                o.existing.manager_channel() == manager || o.added.manager_channel() == manager
+            })
     }
 }
 

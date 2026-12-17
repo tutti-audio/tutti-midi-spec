@@ -23,7 +23,7 @@ fn zones_never_share_a_channel_and_a_set_has_no_order() {
     assert_eq!(
         ZoneSet::single(low).with(pzone(3, 2)),
         Err(OverlapError {
-            held: span(0, 4),
+            existing: span(0, 4),
             added: span(3, 2)
         })
     );
@@ -71,7 +71,7 @@ fn a_list_of_zones_is_a_set_when_it_has_one_and_they_share_no_channel() {
     assert_eq!(
         ZoneSet::try_from(vec![pzone(8, 4), pzone(10, 4), pzone(0, 4)]),
         Err(ZoneSetError::Overlap(OverlapError {
-            held: span(8, 4),
+            existing: span(8, 4),
             added: span(10, 4)
         }))
     );
