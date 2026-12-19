@@ -1190,7 +1190,7 @@ dependencies = [
 [[package]]
 name = "tutti-music"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=6f57e4e45a3a1a785f6764b9af6575e568deaf38#6f57e4e45a3a1a785f6764b9af6575e568deaf38"
 dependencies = [
  "libm",
  "serde",
@@ -1227,7 +1227,7 @@ dependencies = [
 [[package]]
 name = "tutti-tempo"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=6f57e4e45a3a1a785f6764b9af6575e568deaf38#6f57e4e45a3a1a785f6764b9af6575e568deaf38"
 dependencies = [
  "libm",
  "thiserror",
@@ -1237,7 +1237,7 @@ dependencies = [
 [[package]]
 name = "tutti-test-support"
 version = "0.0.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=6f57e4e45a3a1a785f6764b9af6575e568deaf38#6f57e4e45a3a1a785f6764b9af6575e568deaf38"
 dependencies = [
  "serde",
  "serde_json",
@@ -1267,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=6f57e4e45a3a1a785f6764b9af6575e568deaf38#6f57e4e45a3a1a785f6764b9af6575e568deaf38"
 dependencies = [
  "bytemuck",
  "libm",
@@ -1280,7 +1280,7 @@ dependencies = [
 [[package]]
 name = "tutti-units-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=6f57e4e45a3a1a785f6764b9af6575e568deaf38#6f57e4e45a3a1a785f6764b9af6575e568deaf38"
 dependencies = [
  "proc-macro2",
  "quote",
