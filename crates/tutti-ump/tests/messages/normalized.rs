@@ -1,7 +1,7 @@
 //! A velocity and a controller value as a position on `0..=1`: `get / MAX`.
 
 use tutti_ump::midi2::{ControlValue, Velocity};
-use tutti_units::{Normalized, Velocity as UnitVelocity};
+use tutti_units::{Normalized, RoundFrom, Velocity as UnitVelocity};
 
 fn controller_samples() -> impl Iterator<Item = u32> {
     let edges = [
@@ -23,7 +23,7 @@ fn controller_samples() -> impl Iterator<Item = u32> {
 fn a_velocity_is_its_field_over_0xffff() {
     for raw in 0..=u16::MAX {
         assert_eq!(
-            Velocity::new(raw).velocity().get(),
+            UnitVelocity::round_from(Velocity::new(raw)).get(),
             f64::from(raw) / 65535.0
         );
     }
@@ -33,7 +33,7 @@ fn a_velocity_is_its_field_over_0xffff() {
 fn a_controller_value_is_its_word_over_u32_max() {
     for raw in controller_samples() {
         assert_eq!(
-            ControlValue::new(raw).normalized().get(),
+            Normalized::round_from(ControlValue::new(raw)).get(),
             f64::from(raw) / f64::from(u32::MAX)
         );
     }
@@ -41,14 +41,17 @@ fn a_controller_value_is_its_word_over_u32_max() {
 
 #[test]
 fn the_bounds_of_the_wire_are_the_bounds_of_the_unit_interval() {
-    assert_eq!(Velocity::MIN.velocity(), UnitVelocity::SILENT);
-    assert_eq!(Velocity::MAX.velocity(), UnitVelocity::MAX);
     assert_eq!(
-        ControlValue::MIN.normalized(),
+        UnitVelocity::round_from(Velocity::MIN),
+        UnitVelocity::SILENT
+    );
+    assert_eq!(UnitVelocity::round_from(Velocity::MAX), UnitVelocity::MAX);
+    assert_eq!(
+        Normalized::round_from(ControlValue::MIN),
         Normalized::new(0.0).unwrap()
     );
     assert_eq!(
-        ControlValue::MAX.normalized(),
+        Normalized::round_from(ControlValue::MAX),
         Normalized::new(1.0).unwrap()
     );
 }
@@ -58,5 +61,55 @@ fn the_bounds_of_the_wire_are_the_bounds_of_the_unit_interval() {
 /// over 0.5.
 #[test]
 fn the_wire_center_is_a_hair_over_half() {
-    assert_eq!(Velocity::CENTER.velocity().get(), 32768.0 / 65535.0);
+    assert_eq!(
+        UnitVelocity::round_from(Velocity::CENTER).get(),
+        32768.0 / 65535.0
+    );
+}
+
+/// Every 16-bit velocity survives the trip to `0..=1` and back.
+#[test]
+fn every_velocity_field_survives_the_round_trip() {
+    for raw in 0..=u16::MAX {
+        let unit = UnitVelocity::round_from(Velocity::new(raw));
+        assert_eq!(Velocity::round_from(unit).get(), raw);
+    }
+}
+
+/// A velocity on `0..=1` lands on the nearest step: within half of `1 / 0xFFFF` of the value,
+/// with the ends exact.
+#[test]
+fn a_unit_velocity_lands_on_the_nearest_field_step() {
+    assert_eq!(Velocity::round_from(UnitVelocity::SILENT), Velocity::MIN);
+    assert_eq!(Velocity::round_from(UnitVelocity::MAX), Velocity::MAX);
+    for i in 0..=10_000u32 {
+        let v = f64::from(i) / 10_000.0;
+        let field = Velocity::round_from(UnitVelocity::new(v).unwrap()).get();
+        let error = (f64::from(field) - v * 65535.0).abs();
+        assert!(error <= 0.5, "{v}: {field} is {error} steps away");
+    }
+}
+
+/// Every sampled controller word survives the trip to `0..=1` and back.
+#[test]
+fn every_controller_word_survives_the_round_trip() {
+    for raw in controller_samples() {
+        let unit = Normalized::round_from(ControlValue::new(raw));
+        assert_eq!(ControlValue::round_from(unit).get(), raw);
+    }
+}
+
+/// A position on `0..=1` lands on the nearest word: within half a step, with the ends and the
+/// centre exact.
+#[test]
+fn a_position_lands_on_the_nearest_controller_word() {
+    let at = |v: f64| ControlValue::round_from(Normalized::new(v).unwrap()).get();
+    assert_eq!(at(0.0), 0);
+    assert_eq!(at(1.0), u32::MAX);
+    assert_eq!(at(0.5), 0x8000_0000);
+    for i in 0..=10_000u32 {
+        let v = f64::from(i) / 10_000.0;
+        let error = (f64::from(at(v)) - v * f64::from(u32::MAX)).abs();
+        assert!(error <= 0.5, "{v}: {error} steps away");
+    }
 }

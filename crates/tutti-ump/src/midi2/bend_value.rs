@@ -1,6 +1,6 @@
 //! The 32-bit pitch bend word of a MIDI 2.0 Pitch Bend or Per-Note Pitch Bend.
 
-use tutti_units::Bipolar;
+use tutti_units::{Bipolar, RoundFrom};
 
 use crate::scale;
 use tutti_midi1::U14;
@@ -51,38 +51,6 @@ impl BendValue {
     pub const fn get(self) -> u32 {
         self.0
     }
-
-    /// Returns the bend as a number from -1.0 (lowest) to +1.0 (highest), with exactly 0.0 at
-    /// [`CENTER`](Self::CENTER).
-    ///
-    /// The range above the centre has one fewer step than the range below it, so the two
-    /// halves use slightly different scales (M2-104 section 7.4.13 gives an equal range of
-    /// pitch bend up and down). With `k = get() - 2^31`, the position below the centre is
-    /// `k / 2^31` and from the centre up it is `k / (2^31 - 1)`. So `0` is `-1.0` and
-    /// `u32::MAX` is `+1.0`, each exact.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_ump::midi2::BendValue;
-    ///
-    /// assert_eq!(BendValue::new(0).bipolar().get(), -1.0);
-    /// assert_eq!(BendValue::CENTER.bipolar().get(), 0.0);
-    /// assert_eq!(BendValue::new(u32::MAX).bipolar().get(), 1.0);
-    /// ```
-    #[inline]
-    #[must_use]
-    pub fn bipolar(self) -> Bipolar {
-        let k = f64::from(self.0) - f64::from(Self::CENTER.0);
-        let span = if k < 0.0 {
-            f64::from(Self::CENTER.0)
-        } else {
-            f64::from(Self::MAX.0 - Self::CENTER.0)
-        };
-        // `k` is on `-2^31..=2^31 - 1` and `span` is its side's extent, so the
-        // quotient is on `-1..=1`.
-        Bipolar::clamped(k / span)
-    }
 }
 
 impl BendValue {
@@ -120,5 +88,70 @@ impl From<BendValue> for u32 {
     #[inline]
     fn from(bend: BendValue) -> Self {
         bend.0
+    }
+}
+
+/// The bend as a number from -1.0 (lowest) to +1.0 (highest), with exactly 0.0 at
+/// [`CENTER`](BendValue::CENTER), rounded to the nearest `f64`.
+///
+/// The range above the centre has one fewer step than the range below it, so the two halves use
+/// slightly different scales (M2-104 section 7.4.13 gives an equal range of pitch bend up and
+/// down). With `k = get() - 2^31`, the position below the centre is `k / 2^31` and from the
+/// centre up it is `k / (2^31 - 1)`. So `0` is `-1.0` and `u32::MAX` is `+1.0`, each exact, and
+/// every word comes back unchanged through the conversion the other way.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::BendValue;
+/// use tutti_units::{Bipolar, RoundFrom};
+///
+/// assert_eq!(Bipolar::round_from(BendValue::new(0)).get(), -1.0);
+/// assert_eq!(Bipolar::round_from(BendValue::CENTER).get(), 0.0);
+/// assert_eq!(Bipolar::round_from(BendValue::new(u32::MAX)).get(), 1.0);
+/// ```
+impl RoundFrom<BendValue> for Bipolar {
+    #[inline]
+    fn round_from(bend: BendValue) -> Self {
+        let k = f64::from(bend.0) - f64::from(BendValue::CENTER.0);
+        let span = if k < 0.0 {
+            f64::from(BendValue::CENTER.0)
+        } else {
+            f64::from(BendValue::MAX.0 - BendValue::CENTER.0)
+        };
+        // `k` is on `-2^31..=2^31 - 1` and `span` is its side's extent, so the
+        // quotient is on `-1..=1`.
+        Bipolar::clamped(k / span)
+    }
+}
+
+/// A position on `-1..=1` as the 32-bit word, on the same two scales: `2^31 + round(x * 2^31)`
+/// below the centre and `2^31 + round(x * (2^31 - 1))` from it up, a half rounding away from
+/// zero. `-1.0`, `0.0` and `+1.0` are [`MIN`](BendValue::MIN), [`CENTER`](BendValue::CENTER) and
+/// [`MAX`](BendValue::MAX) exactly.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::BendValue;
+/// use tutti_units::{Bipolar, RoundFrom};
+///
+/// assert_eq!(BendValue::round_from(Bipolar::MIN), BendValue::MIN);
+/// assert_eq!(BendValue::round_from(Bipolar::NEUTRAL), BendValue::CENTER);
+/// assert_eq!(BendValue::round_from(Bipolar::MAX), BendValue::MAX);
+/// ```
+impl RoundFrom<Bipolar> for BendValue {
+    #[inline]
+    fn round_from(bend: Bipolar) -> Self {
+        let x = bend.get();
+        let span = if x < 0.0 {
+            f64::from(BendValue::CENTER.0)
+        } else {
+            f64::from(BendValue::MAX.0 - BendValue::CENTER.0)
+        };
+        // `x` is on `-1..=1`, so the offset is on `-2^31..=2^31 - 1` and the sum on
+        // `0..=u32::MAX`.
+        let offset = libm::round(x * span) as i64;
+        Self((i64::from(BendValue::CENTER.0) + offset) as u32)
     }
 }

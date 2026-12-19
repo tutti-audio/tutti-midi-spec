@@ -2,6 +2,7 @@
 
 use crate::scale;
 use tutti_midi1::{U7, U14};
+use tutti_units::RoundFrom;
 
 /// The 16-bit velocity of a MIDI 2.0 Note On or Note Off (M2-104 section 7.4.2).
 ///
@@ -54,25 +55,6 @@ impl Velocity {
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0
-    }
-
-    /// The velocity as a [`tutti_units::Velocity`] on `0..=1`: `get() / 0xFFFF`.
-    ///
-    /// The map is linear over the whole field, so [`CENTER`](Self::CENTER)
-    /// (`0x8000`) is just above one half, not exactly `0.5`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_ump::midi2::Velocity;
-    ///
-    /// assert_eq!(Velocity::new(0).velocity().get(), 0.0);
-    /// assert_eq!(Velocity::new(0xFFFF).velocity().get(), 1.0);
-    /// ```
-    #[inline]
-    #[must_use]
-    pub fn velocity(self) -> tutti_units::Velocity {
-        tutti_units::Velocity::clamped(f64::from(self.0) / f64::from(u16::MAX))
     }
 }
 
@@ -136,5 +118,50 @@ impl From<Velocity> for u16 {
     #[inline]
     fn from(velocity: Velocity) -> Self {
         velocity.0
+    }
+}
+
+/// The velocity as a [`tutti_units::Velocity`] on `0..=1`: `get() / 0xFFFF`, rounded to the
+/// nearest `f64`.
+///
+/// The map is linear over the whole field, so [`CENTER`](Velocity::CENTER) (`0x8000`) is just
+/// above one half, not exactly `0.5`. Every field value comes back unchanged through the
+/// conversion the other way.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::Velocity;
+/// use tutti_units::{RoundFrom, Velocity as UnitVelocity};
+///
+/// assert_eq!(UnitVelocity::round_from(Velocity::MIN), UnitVelocity::SILENT);
+/// assert_eq!(UnitVelocity::round_from(Velocity::MAX), UnitVelocity::MAX);
+/// ```
+impl RoundFrom<Velocity> for tutti_units::Velocity {
+    #[inline]
+    fn round_from(velocity: Velocity) -> Self {
+        tutti_units::Velocity::clamped(f64::from(velocity.0) / f64::from(u16::MAX))
+    }
+}
+
+/// A velocity on `0..=1` as the 16-bit field: `round(v * 0xFFFF)`, the nearest of the field's
+/// 65536 steps, a half up rounding away from zero. The result is at most half a step,
+/// `1 / (2 * 0xFFFF)`, from the exact value.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::Velocity;
+/// use tutti_units::{RoundFrom, Velocity as UnitVelocity};
+///
+/// assert_eq!(Velocity::round_from(UnitVelocity::MAX), Velocity::MAX);
+/// // 0.5 is 32767.5 steps, which rounds up to the wire's centre.
+/// assert_eq!(Velocity::round_from(UnitVelocity::new(0.5).unwrap()), Velocity::CENTER);
+/// ```
+impl RoundFrom<tutti_units::Velocity> for Velocity {
+    #[inline]
+    fn round_from(velocity: tutti_units::Velocity) -> Self {
+        // On `0..=1`, so the product is on `0..=65535` and fits the field.
+        Self(libm::round(velocity.get() * f64::from(u16::MAX)) as u16)
     }
 }

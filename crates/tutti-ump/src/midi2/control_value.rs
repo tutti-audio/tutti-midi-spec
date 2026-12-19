@@ -1,6 +1,6 @@
 //! The 32-bit data word of a MIDI 2.0 controller, pressure or per-note message.
 
-use tutti_units::Normalized;
+use tutti_units::{Normalized, RoundFrom};
 
 use crate::scale;
 use tutti_midi1::{U7, U14};
@@ -56,25 +56,6 @@ impl ControlValue {
     #[must_use]
     pub const fn get(self) -> u32 {
         self.0
-    }
-
-    /// The value as a position on `0..=1`: `get() / 0xFFFF_FFFF`.
-    ///
-    /// The map is linear over the whole word, so the centre `0x8000_0000` is
-    /// just above one half, not exactly `0.5`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_ump::midi2::ControlValue;
-    ///
-    /// assert_eq!(ControlValue::MIN.normalized().get(), 0.0);
-    /// assert_eq!(ControlValue::MAX.normalized().get(), 1.0);
-    /// ```
-    #[inline]
-    #[must_use]
-    pub fn normalized(self) -> Normalized {
-        Normalized::clamped(f64::from(self.0) / f64::from(u32::MAX))
     }
 }
 
@@ -178,5 +159,46 @@ impl From<ControlValue> for u32 {
     #[inline]
     fn from(value: ControlValue) -> Self {
         value.0
+    }
+}
+
+/// The value as a position on `0..=1`: `get() / 0xFFFF_FFFF`, rounded to the nearest `f64`.
+///
+/// The map is linear over the whole word, so the centre `0x8000_0000` is just above one half,
+/// not exactly `0.5`. Every word comes back unchanged through the conversion the other way.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(Normalized::round_from(ControlValue::MIN).get(), 0.0);
+/// assert_eq!(Normalized::round_from(ControlValue::MAX).get(), 1.0);
+/// ```
+impl RoundFrom<ControlValue> for Normalized {
+    #[inline]
+    fn round_from(value: ControlValue) -> Self {
+        Normalized::clamped(f64::from(value.0) / f64::from(u32::MAX))
+    }
+}
+
+/// A position on `0..=1` as the 32-bit word: `round(n * 0xFFFF_FFFF)`, the nearest word, a half
+/// rounding away from zero. The result is at most half a step from the exact value.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(ControlValue::round_from(Normalized::new(1.0).unwrap()), ControlValue::MAX);
+/// assert_eq!(ControlValue::round_from(Normalized::new(0.5).unwrap()).get(), 0x8000_0000);
+/// ```
+impl RoundFrom<Normalized> for ControlValue {
+    #[inline]
+    fn round_from(value: Normalized) -> Self {
+        // On `0..=1`, so the rounded product is on `0..=u32::MAX`.
+        Self(libm::round(value.get() * f64::from(u32::MAX)) as u32)
     }
 }

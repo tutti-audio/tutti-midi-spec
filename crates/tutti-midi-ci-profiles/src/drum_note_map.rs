@@ -17,7 +17,7 @@ use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
 use tutti_ump::sysex7::first_non_seven_bit;
-use tutti_units::{Amplitude, Db, Pan, Unit};
+use tutti_units::{Amplitude, Db, Normalized, Pan, RoundFrom, Unit};
 
 use crate::channel_mode::{self, common_response};
 use crate::common::Levels;
@@ -74,7 +74,7 @@ pub fn volume_gain(value: ControlValue) -> Db {
 /// ```
 #[must_use]
 pub fn reverb_send_level(value: ControlValue) -> Amplitude {
-    Amplitude::clamped(value.normalized().get())
+    Amplitude::clamped(Normalized::round_from(value).get())
 }
 
 /// How completely a device implements the Default Drum Note Map Profile (M2-125 §3.1, Table 4,
