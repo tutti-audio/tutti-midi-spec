@@ -51,7 +51,9 @@ pub struct NoteNumberError(pub Note);
 impl From<NoteNumber> for Note {
     /// Every note number names a note, so this cannot fail.
     fn from(number: NoteNumber) -> Self {
+        // A number is 0..=127, so the semitones are -12..=115 and the octave fits an `i8`.
         Note::from_semitones_above_c0(i32::from(number.get()) - MIDI_C0_OFFSET)
+            .expect("a note number's semitones above C0 fit a Note's octave")
     }
 }
 
