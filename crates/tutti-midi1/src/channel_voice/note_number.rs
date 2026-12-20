@@ -1,7 +1,7 @@
 //! The MIDI note number (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2)
 //! and its conversion with a musical note.
 
-use tutti_music::Note;
+use tutti_music::{Note, PitchClass};
 use tutti_units::Unit;
 
 /// A MIDI note number on the wire, from 0 to 127 ("note number (0 - 127)", Table II), not a
@@ -51,9 +51,11 @@ pub struct NoteNumberError(pub Note);
 impl From<NoteNumber> for Note {
     /// Every note number names a note, so this cannot fail.
     fn from(number: NoteNumber) -> Self {
-        // A number is 0..=127, so the semitones are -12..=115 and the octave fits an `i8`.
-        Note::from_semitones_above_c0(i32::from(number.get()) - MIDI_C0_OFFSET)
-            .expect("a note number's semitones above C0 fit a Note's octave")
+        let number = number.get();
+        let class = PitchClass::from_semitones_above_c(number % 12);
+        // Number 0 is C-1, so the octave is the count of whole octaves less one: -1..=9.
+        let octave = (number / 12).cast_signed() - 1;
+        Note::new(class, octave)
     }
 }
 
