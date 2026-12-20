@@ -513,6 +513,7 @@ name = "tutti-midi1"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "libm",
  "thiserror",
  "tutti-midi-set",
  "tutti-music",
