@@ -5,7 +5,7 @@
 //!
 //! The public constructor refuses a value out of range, and no constructor stores one.
 
-use tutti_units::Unit;
+use tutti_units::{Normalized, RoundFrom, Unit};
 
 use crate::data_types::DataBytes;
 
@@ -212,6 +212,92 @@ impl U7 {
     #[must_use]
     pub const fn has_top_bit(byte: u8) -> bool {
         byte >> 7 != 0
+    }
+}
+
+/// The 7-bit data byte as a position on `0..=1`: `get() / 127`, rounded to the nearest `f64`.
+///
+/// The ends are exact, `0` is `0.0` and `127` is `1.0`. Every wire value comes back unchanged
+/// through the conversion the other way.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(Normalized::round_from(U7::MIN).get(), 0.0);
+/// assert_eq!(Normalized::round_from(U7::MAX).get(), 1.0);
+/// assert_eq!(Normalized::round_from(U7::new(64).unwrap()).get(), 64.0 / 127.0);
+/// ```
+impl RoundFrom<U7> for Normalized {
+    #[inline]
+    fn round_from(value: U7) -> Self {
+        Normalized::clamped(f64::from(value.get()) / 127.0)
+    }
+}
+
+/// A position on `0..=1` as 7-bit data byte `round(n * 127)`, the nearest value, a half rounding away
+/// from zero. The result is at most half a step, `0.5 / 127` of the interval, from the exact
+/// position, and every wire value is the result for its own position.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(U7::round_from(Normalized::new(0.0).unwrap()), U7::MIN);
+/// assert_eq!(U7::round_from(Normalized::new(1.0).unwrap()), U7::MAX);
+/// ```
+impl RoundFrom<Normalized> for U7 {
+    #[inline]
+    fn round_from(value: Normalized) -> Self {
+        // On `0..=1`, so the rounded product is on `0..=127` and fits the type.
+        Self::masked(libm::round(value.get() * 127.0) as u8)
+    }
+}
+
+/// The 14-bit value as a position on `0..=1`: `get() / 16383`, rounded to the nearest `f64`.
+///
+/// The ends are exact, `0` is `0.0` and `16383` is `1.0`. Every wire value comes back unchanged
+/// through the conversion the other way.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U14;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(Normalized::round_from(U14::MIN).get(), 0.0);
+/// assert_eq!(Normalized::round_from(U14::MAX).get(), 1.0);
+/// assert_eq!(Normalized::round_from(U14::new(8192).unwrap()).get(), 8192.0 / 16383.0);
+/// ```
+impl RoundFrom<U14> for Normalized {
+    #[inline]
+    fn round_from(value: U14) -> Self {
+        Normalized::clamped(f64::from(value.get()) / 16383.0)
+    }
+}
+
+/// A position on `0..=1` as 14-bit value `round(n * 16383)`, the nearest value, a half rounding away
+/// from zero. The result is at most half a step, `0.5 / 16383` of the interval, from the exact
+/// position, and every wire value is the result for its own position.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U14;
+/// use tutti_units::{Normalized, RoundFrom};
+///
+/// assert_eq!(U14::round_from(Normalized::new(0.0).unwrap()), U14::MIN);
+/// assert_eq!(U14::round_from(Normalized::new(1.0).unwrap()), U14::MAX);
+/// ```
+impl RoundFrom<Normalized> for U14 {
+    #[inline]
+    fn round_from(value: Normalized) -> Self {
+        // On `0..=1`, so the rounded product is on `0..=16383` and fits the type.
+        Self::masked(libm::round(value.get() * 16383.0) as u16)
     }
 }
 

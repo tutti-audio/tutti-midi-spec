@@ -1163,6 +1163,7 @@ name = "tutti-midi1"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "libm",
  "proptest",
  "serde",
  "serde_json",
