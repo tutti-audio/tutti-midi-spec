@@ -81,12 +81,12 @@ fn channel_from(resource: Defined, json: &header::Json) -> Result<MidiChannel, p
     let header::Json::Integer(n) = json else {
         return Err(wrong(resource, ExpectedJson::Integer));
     };
-    narrowed::<u8, MidiChannel>(*n - 1).map_err(|e| not_valid(resource, e))
+    narrowed::<u8, MidiChannel>(n.saturating_sub(1)).map_err(|e| not_valid(resource, e))
 }
 
 impl Encode for MidiChannel {
     fn to_json(&self) -> header::Json {
-        i64::from(self.get() + 1).into()
+        i64::from(self.one_based()).into()
     }
 }
 

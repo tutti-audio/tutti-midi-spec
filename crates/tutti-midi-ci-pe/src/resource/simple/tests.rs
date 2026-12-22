@@ -42,7 +42,7 @@ fn a_basic_channel_is_written_1_to_16() {
     };
     assert_eq!(tx, MidiChannel::new(15).unwrap());
     for resource in [Defined::BasicChannelRx, Defined::BasicChannelTx] {
-        for bad in ["0", "17", "-1", "1.5", "true"] {
+        for bad in ["0", "17", "-1", "-9223372036854775808", "1.5", "true"] {
             assert!(decode(resource, bad).is_err(), "{bad}");
         }
     }
