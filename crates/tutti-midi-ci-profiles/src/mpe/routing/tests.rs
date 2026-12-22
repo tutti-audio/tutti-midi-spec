@@ -107,11 +107,27 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     let routing = routing(ChannelResponse::Polyphonic);
     for (voice, [mgr_tx, mgr_rx, mem_tx, mem_rx]) in rows {
         let message = Message::from(voice);
-        let at = |role, direction| routing.requirement(role, direction, message);
-        assert_eq!(at(Role::Manager, Direction::Transmit), mgr_tx, "{voice:?}");
-        assert_eq!(at(Role::Manager, Direction::Receive), mgr_rx, "{voice:?}");
-        assert_eq!(at(Role::Member, Direction::Transmit), mem_tx, "{voice:?}");
-        assert_eq!(at(Role::Member, Direction::Receive), mem_rx, "{voice:?}");
+        let requirement = |role, direction| routing.requirement(role, direction, message);
+        assert_eq!(
+            requirement(Role::Manager, Direction::Transmit),
+            mgr_tx,
+            "{voice:?}"
+        );
+        assert_eq!(
+            requirement(Role::Manager, Direction::Receive),
+            mgr_rx,
+            "{voice:?}"
+        );
+        assert_eq!(
+            requirement(Role::Member, Direction::Transmit),
+            mem_tx,
+            "{voice:?}"
+        );
+        assert_eq!(
+            requirement(Role::Member, Direction::Receive),
+            mem_rx,
+            "{voice:?}"
+        );
     }
 }
 

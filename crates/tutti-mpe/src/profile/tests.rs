@@ -39,12 +39,12 @@ fn a_profile_zone_has_its_manager_and_the_members_above() {
 /// Two Profile zones overlap when they share a channel, Manager or Member.
 #[test]
 fn two_profile_zones_overlap_when_they_share_a_channel() {
-    let at = |manager, members| {
+    let zone = |manager, members| {
         Zone::new(MidiChannel::new(manager).unwrap(), member_count(members)).unwrap()
     };
-    assert!(at(0, 3).overlaps(at(3, 2)), "Channel 4 is in both");
-    assert!(!at(0, 3).overlaps(at(4, 2)));
-    assert!(at(4, 2).overlaps(at(0, 4)));
+    assert!(zone(0, 3).overlaps(zone(3, 2)), "Channel 4 is in both");
+    assert!(!zone(0, 3).overlaps(zone(4, 2)));
+    assert!(zone(4, 2).overlaps(zone(0, 4)));
 }
 
 /// A zone is saved as its Manager Channel and Member count, and a pair that runs past channel 16

@@ -639,16 +639,16 @@ fn parameter_control_changes(
     (lsb_select, lsb): (ControllerNumber, U7),
     data: U14,
 ) -> [Option<tutti_midi1::data_format::Bytes>; 4] {
-    let cc = |controller, value| {
+    let control_change = |controller, value| {
         Some(
             tutti_midi1::channel_voice::Message::control_change(controller, value)
                 .to_bytes(channel),
         )
     };
     [
-        cc(msb_select, msb),
-        cc(lsb_select, lsb),
-        cc(ControllerNumber::DATA_ENTRY_MSB, data.msb()),
-        cc(ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
+        control_change(msb_select, msb),
+        control_change(lsb_select, lsb),
+        control_change(ControllerNumber::DATA_ENTRY_MSB, data.msb()),
+        control_change(ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
     ]
 }

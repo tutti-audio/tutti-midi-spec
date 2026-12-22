@@ -281,9 +281,9 @@ impl Raw for flex::Address {
 
 #[test]
 fn reserved_values_are_kept() {
-    let g = |v| Group::new(v).unwrap();
-    let ch = |v| MidiChannel::new(v).unwrap();
-    let n = |v| NoteNumber::new(v).unwrap();
+    let group = |v| Group::new(v).unwrap();
+    let channel = |v| MidiChannel::new(v).unwrap();
+    let note_number = |v| NoteNumber::new(v).unwrap();
 
     // A Delta Clockstamp Ticks Per Quarter Note of 0 is reserved (§7.2.3.1).
     let Message::Utility(Utility::DeltaClockstamp(DeltaClockstamp::ReservedTicksPerQuarterNote(
@@ -308,8 +308,8 @@ fn reserved_values_are_kept() {
         assert_eq!(
             address,
             Address {
-                group: g(1),
-                channel: ch(2)
+                group: group(1),
+                channel: channel(2)
             }
         );
         let (midi2::ChannelVoice::NoteOn {
@@ -323,7 +323,10 @@ fn reserved_values_are_kept() {
         };
         assert_eq!(
             (note, on),
-            (n(60), matches!(voice, midi2::ChannelVoice::NoteOn { .. }))
+            (
+                note_number(60),
+                matches!(voice, midi2::ChannelVoice::NoteOn { .. })
+            )
         );
         let Attribute::Other(reserved) = attribute else {
             panic!("{attribute:?}")
@@ -639,9 +642,9 @@ fn a_table_enum_reads_exactly_the_numbers_its_table_defines() {
 /// Spec: m2-104/2.1.3#1, m2-104/7.4.4#1
 #[test]
 fn a_constructed_message_encodes_no_reserved_value() {
-    let g = |v| Group::new(v).unwrap();
+    let group = |v| Group::new(v).unwrap();
     let address = Address {
-        group: g(1),
+        group: group(1),
         channel: MidiChannel::new(2).unwrap(),
     };
     let round_trip = |message: Message| {
@@ -689,7 +692,7 @@ fn a_constructed_message_encodes_no_reserved_value() {
         alteration_type: AlterationType::None.into(),
         degree: U4::new(0).unwrap(),
     };
-    let flex = |f| Message::FlexData(g(6), f);
+    let flex = |f| Message::FlexData(group(6), f);
     let letters = [
         None,
         Some(Note::A),

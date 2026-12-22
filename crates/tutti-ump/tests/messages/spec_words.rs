@@ -172,17 +172,17 @@ fn system_messages_have_the_spec_words() {
 /// Spec: m2-104/msg/2/8, m2-104/msg/2/9, m2-104/msg/2/a, m2-104/msg/2/b, m2-104/msg/2/c, m2-104/msg/2/d, m2-104/msg/2/e
 #[test]
 fn midi1_channel_voice_messages_have_the_spec_words() {
-    let v = |v| Message::Midi1ChannelVoice(addr(3, 5), v);
+    let voice = |v| Message::Midi1ChannelVoice(addr(3, 5), v);
     pin(
         [0x2385_3C40, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::NoteOff {
+        voice(tutti_midi1::channel_voice::Message::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(64).unwrap(),
         }),
     );
     pin(
         [0x2395_3C7F, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::NoteOn {
+        voice(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(127).unwrap(),
         }),
@@ -190,14 +190,14 @@ fn midi1_channel_voice_messages_have_the_spec_words() {
     // Velocity 0 is a Note On to the codec; translation reads it as an off.
     pin(
         [0x2395_3C00, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::NoteOn {
+        voice(tutti_midi1::channel_voice::Message::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: U7::new(0).unwrap(),
         }),
     );
     pin(
         [0x23A5_3C10, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
+        voice(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
             note: NoteNumber::new(60).unwrap(),
             pressure: U7::new(16).unwrap(),
         }),
@@ -205,33 +205,33 @@ fn midi1_channel_voice_messages_have_the_spec_words() {
     // CC 74 = 0x4A, value 0x20.
     pin(
         [0x23B5_4A20, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::ControlChange {
+        voice(tutti_midi1::channel_voice::Message::ControlChange {
             controller: ControllerNumber::new(74).unwrap(),
             value: U7::new(0x20).unwrap(),
         }),
     );
     pin(
         [0x23C5_0900, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::ProgramChange(
+        voice(tutti_midi1::channel_voice::Message::ProgramChange(
             U7::new(9).unwrap(),
         )),
     );
     pin(
         [0x23D5_3300, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::ChannelPressure(
+        voice(tutti_midi1::channel_voice::Message::ChannelPressure(
             U7::new(0x33).unwrap(),
         )),
     );
     // Pitch Bend 0x2345: LSB 0x45 in byte 3, MSB 0x46 in byte 4.
     pin(
         [0x23E5_4546, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::PitchBend(
+        voice(tutti_midi1::channel_voice::Message::PitchBend(
             U14::new(0x2345).unwrap(),
         )),
     );
     pin(
         [0x23E5_0040, 0, 0, 0],
-        v(tutti_midi1::channel_voice::Message::PitchBend(
+        voice(tutti_midi1::channel_voice::Message::PitchBend(
             U14::new(0x2000).unwrap(),
         )),
     );
@@ -242,7 +242,7 @@ fn midi1_channel_voice_messages_have_the_spec_words() {
 /// Spec: m2-104/msg/3/0, m2-104/msg/3/1, m2-104/msg/3/2, m2-104/msg/3/3
 #[test]
 fn sysex7_packets_have_the_spec_words() {
-    let p = |status, data: &[u8]| {
+    let sysex7_packet = |status, data: &[u8]| {
         Message::SysEx7(
             numbered_group(2),
             sysex7::Packet::new(status, data).unwrap(),
@@ -250,18 +250,18 @@ fn sysex7_packets_have_the_spec_words() {
     };
     pin(
         [0x3203_7E7F, 0x0900_0000, 0, 0],
-        p(Form::Complete, &[0x7E, 0x7F, 0x09]),
+        sysex7_packet(Form::Complete, &[0x7E, 0x7F, 0x09]),
     );
-    pin([0x3200_0000, 0, 0, 0], p(Form::Complete, &[]));
+    pin([0x3200_0000, 0, 0, 0], sysex7_packet(Form::Complete, &[]));
     pin(
         [0x3216_0102, 0x0304_0506, 0, 0],
-        p(Form::Start, &[1, 2, 3, 4, 5, 6]),
+        sysex7_packet(Form::Start, &[1, 2, 3, 4, 5, 6]),
     );
     pin(
         [0x3226_0102, 0x0304_0506, 0, 0],
-        p(Form::Continue, &[1, 2, 3, 4, 5, 6]),
+        sysex7_packet(Form::Continue, &[1, 2, 3, 4, 5, 6]),
     );
-    pin([0x3231_7F00, 0, 0, 0], p(Form::End, &[0x7F]));
+    pin([0x3231_7F00, 0, 0, 0], sysex7_packet(Form::End, &[0x7F]));
 }
 
 // F.3.1, Table 31, group 4: MT 5, status in 23-20, `# of bytes` in 19-16 (it
@@ -271,7 +271,7 @@ fn sysex7_packets_have_the_spec_words() {
 fn sysex8_packets_have_the_spec_words() {
     // Decode reads the status, stream id and data, and encode gives the words
     // back.
-    let p = |words: [u32; 4], status, stream, data: &[u8]| {
+    let decodes_to = |words: [u32; 4], status, stream, data: &[u8]| {
         let Ok(Message::SysEx8(group, packet)) = Ump::masked(words).decode() else {
             panic!("{words:08x?} is not a SysEx8 packet");
         };
@@ -287,23 +287,23 @@ fn sysex8_packets_have_the_spec_words() {
         );
     };
     // Stream 7, data AA BB: `# of bytes` = 3.
-    p(
+    decodes_to(
         [0x5403_07AA, 0xBB00_0000, 0, 0],
         Form::Complete,
         7,
         &[0xAA, 0xBB],
     );
     // The stream id alone: `# of bytes` = 1, which §7.8.1 names for an End.
-    p([0x5431_0700, 0, 0, 0], Form::End, 7, &[]);
+    decodes_to([0x5431_0700, 0, 0, 0], Form::End, 7, &[]);
     // Thirteen data bytes fill the packet: `# of bytes` = 14.
     let full = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-    p(
+    decodes_to(
         [0x541E_0701, 0x0203_0405, 0x0607_0809, 0x0A0B_0C0D],
         Form::Start,
         7,
         &full,
     );
-    p(
+    decodes_to(
         [0x542E_0701, 0x0203_0405, 0x0607_0809, 0x0A0B_0C0D],
         Form::Continue,
         7,
@@ -359,12 +359,12 @@ fn mixed_data_set_packets_have_the_spec_words() {
 /// Spec: m2-104/msg/4/6, m2-104/msg/4/8, m2-104/msg/4/9, m2-104/msg/4/a
 #[test]
 fn midi2_note_and_pressure_messages_have_the_spec_words() {
-    let v = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
+    let voice = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
     // Note On, note 60: attribute type 3 (pitch 7.9) in byte 4; word 2 is the
     // velocity in the high half and the attribute data in the low half.
     pin(
         [0x4192_3C03, 0xABCD_1234, 0, 0],
-        v(midi2::ChannelVoice::NoteOn {
+        voice(midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: Velocity::new(0xABCD),
             attribute: Attribute::Pitch7_9(Pitch::from_q7_9(0x1234)),
@@ -372,7 +372,7 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
     );
     pin(
         [0x4182_3C00, 0x8000_0000, 0, 0],
-        v(midi2::ChannelVoice::NoteOff {
+        voice(midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: Velocity::new(0x8000),
             attribute: Attribute::NoAttributeData,
@@ -380,7 +380,7 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
     );
     pin(
         [0x4192_3C01, 0x0000_BEEF, 0, 0],
-        v(midi2::ChannelVoice::NoteOn {
+        voice(midi2::ChannelVoice::NoteOn {
             note: NoteNumber::new(60).unwrap(),
             velocity: Velocity::MIN,
             attribute: Attribute::ManufacturerSpecific(0xBEEF),
@@ -388,7 +388,7 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
     );
     pin(
         [0x4182_3C02, 0x1111_2222, 0, 0],
-        v(midi2::ChannelVoice::NoteOff {
+        voice(midi2::ChannelVoice::NoteOff {
             note: NoteNumber::new(60).unwrap(),
             velocity: Velocity::new(0x1111),
             attribute: Attribute::ProfileSpecific(0x2222),
@@ -396,14 +396,14 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
     );
     pin(
         [0x41A2_3C00, 0x1122_3344, 0, 0],
-        v(midi2::ChannelVoice::PolyPressure {
+        voice(midi2::ChannelVoice::PolyPressure {
             note: NoteNumber::new(60).unwrap(),
             value: ControlValue::new(0x1122_3344),
         }),
     );
     pin(
         [0x4162_3C00, 0x8000_0000, 0, 0],
-        v(midi2::ChannelVoice::PerNotePitchBend {
+        voice(midi2::ChannelVoice::PerNotePitchBend {
             note: NoteNumber::new(60).unwrap(),
             value: BendValue::new(0x8000_0000),
         }),
@@ -413,12 +413,12 @@ fn midi2_note_and_pressure_messages_have_the_spec_words() {
 /// Spec: m2-104/msg/4/0, m2-104/msg/4/1, m2-104/msg/4/2, m2-104/msg/4/3, m2-104/msg/4/4, m2-104/msg/4/5, m2-104/msg/4/b, m2-104/msg/4/d, m2-104/msg/4/e, m2-104/msg/4/f
 #[test]
 fn midi2_per_note_and_controller_messages_have_the_spec_words() {
-    let v = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
+    let voice = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
     // Registered Per-Note Controller 3 (pitch 7.25), assignable 0xC8: the
     // controller number is a full byte.
     pin(
         [0x4102_3C03, 0x3C00_0000, 0, 0],
-        v(midi2::ChannelVoice::RegisteredPerNoteController {
+        voice(midi2::ChannelVoice::RegisteredPerNoteController {
             note: NoteNumber::new(60).unwrap(),
             controller: RegisteredPerNoteController::Pitch7_25.into(),
             value: ControlValue::new(0x3C00_0000),
@@ -426,7 +426,7 @@ fn midi2_per_note_and_controller_messages_have_the_spec_words() {
     );
     pin(
         [0x4112_3CC8, 0x0000_0001, 0, 0],
-        v(midi2::ChannelVoice::AssignablePerNoteController {
+        voice(midi2::ChannelVoice::AssignablePerNoteController {
             note: NoteNumber::new(60).unwrap(),
             controller: 0xC8,
             value: ControlValue::new(1),
@@ -435,14 +435,14 @@ fn midi2_per_note_and_controller_messages_have_the_spec_words() {
     // RPN bank 1 index 2; NRPN the same with opcode 3.
     pin(
         [0x4122_0102, 0xDEAD_BEEF, 0, 0],
-        v(midi2::ChannelVoice::RegisteredController {
+        voice(midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
     );
     pin(
         [0x4132_0102, 0xDEAD_BEEF, 0, 0],
-        v(midi2::ChannelVoice::AssignableController {
+        voice(midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             value: ControlValue::new(0xDEAD_BEEF),
         }),
@@ -450,53 +450,53 @@ fn midi2_per_note_and_controller_messages_have_the_spec_words() {
     // Relative controllers carry a two's complement: -1 is all ones.
     pin(
         [0x4142_0102, 0xFFFF_FFFF, 0, 0],
-        v(midi2::ChannelVoice::RelativeRegisteredController {
+        voice(midi2::ChannelVoice::RelativeRegisteredController {
             controller: Rpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             data: -1,
         }),
     );
     pin(
         [0x4152_0102, 0x0000_0010, 0, 0],
-        v(midi2::ChannelVoice::RelativeAssignableController {
+        voice(midi2::ChannelVoice::RelativeAssignableController {
             controller: Nrpn::new(U7::new(1).unwrap(), U7::new(2).unwrap()),
             data: 16,
         }),
     );
     pin(
         [0x41B2_0700, 0x1122_3344, 0, 0],
-        v(midi2::ChannelVoice::ControlChange {
+        voice(midi2::ChannelVoice::ControlChange {
             controller: ControllerNumber::new(7).unwrap(),
             value: ControlValue::new(0x1122_3344),
         }),
     );
     pin(
         [0x41D2_0000, 0xC000_0000, 0, 0],
-        v(midi2::ChannelVoice::ChannelPressure(ControlValue::new(
+        voice(midi2::ChannelVoice::ChannelPressure(ControlValue::new(
             0xC000_0000,
         ))),
     );
     pin(
         [0x41E2_0000, 0x8000_0000, 0, 0],
-        v(midi2::ChannelVoice::PitchBend(BendValue::new(0x8000_0000))),
+        voice(midi2::ChannelVoice::PitchBend(BendValue::new(0x8000_0000))),
     );
     // Per-Note Management: option flags in byte 4, D is bit 1 and S bit 0.
     pin(
         [0x41F2_3C03, 0, 0, 0],
-        v(midi2::ChannelVoice::PerNoteManagement {
+        voice(midi2::ChannelVoice::PerNoteManagement {
             note: NoteNumber::new(60).unwrap(),
             management: PerNoteManagement::DetachAndReset,
         }),
     );
     pin(
         [0x41F2_3C02, 0, 0, 0],
-        v(midi2::ChannelVoice::PerNoteManagement {
+        voice(midi2::ChannelVoice::PerNoteManagement {
             note: NoteNumber::new(60).unwrap(),
             management: PerNoteManagement::Detach,
         }),
     );
     pin(
         [0x41F2_3C01, 0, 0, 0],
-        v(midi2::ChannelVoice::PerNoteManagement {
+        voice(midi2::ChannelVoice::PerNoteManagement {
             note: NoteNumber::new(60).unwrap(),
             management: PerNoteManagement::Reset,
         }),
@@ -571,10 +571,10 @@ fn a_message_of_one_note_names_that_note() {
 /// Spec: m2-104/msg/4/c
 #[test]
 fn midi2_program_change_has_the_spec_words() {
-    let v = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
+    let voice = |v| Message::Midi2ChannelVoice(addr(1, 2), v);
     pin(
         [0x41C2_0001, 0x0900_3424, 0, 0],
-        v(midi2::ChannelVoice::ProgramChange {
+        voice(midi2::ChannelVoice::ProgramChange {
             program: U7::new(9).unwrap(),
             bank: Some(Bank {
                 msb: U7::new(0x34).unwrap(),
@@ -584,7 +584,7 @@ fn midi2_program_change_has_the_spec_words() {
     );
     pin(
         [0x41C2_0000, 0x0900_0000, 0, 0],
-        v(midi2::ChannelVoice::ProgramChange {
+        voice(midi2::ChannelVoice::ProgramChange {
             program: U7::new(9).unwrap(),
             bank: None,
         }),
@@ -596,17 +596,17 @@ fn midi2_program_change_has_the_spec_words() {
 /// Spec: m2-104/msg/d/00.00, m2-104/msg/d/00.01, m2-104/msg/d/00.02
 #[test]
 fn flex_setup_messages_have_the_spec_words() {
-    let f = |f| Message::FlexData(numbered_group(6), f);
+    let flex = |f| Message::FlexData(numbered_group(6), f);
     // Set Tempo, 120 bpm: 0.5 s per quarter = 50,000,000 units of 10 ns.
     pin(
         [0xD610_0000, 0x02FA_F080, 0, 0],
-        f(Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000)))),
+        flex(Data::Setup(Setup::SetTempo(SetTempo::new(50_000_000)))),
     );
     // 3/4: numerator 3, denominator 2 (a quarter), 8 thirty-seconds in 24
     // clocks.
     pin(
         [0xD610_0001, 0x0302_0800, 0, 0],
-        f(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
+        flex(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
             numerator: 3,
             denominator: 2,
             number_of_32nd_notes: 8,
@@ -615,7 +615,7 @@ fn flex_setup_messages_have_the_spec_words() {
     // Figure 73, 5/4 as 3+2 with eighth-note subdivisions.
     pin(
         [0xD610_0002, 0x1803_0200, 0x0200_0000, 0],
-        f(Data::Setup(Setup::SetMetronome(SetMetronome {
+        flex(Data::Setup(Setup::SetMetronome(SetMetronome {
             clocks_per_click: 24,
             accents: BarAccents::Two(NonZeroU8::new(3).unwrap(), NonZeroU8::new(2).unwrap()),
             subdivision_clicks_1: 2,
@@ -627,7 +627,7 @@ fn flex_setup_messages_have_the_spec_words() {
 /// Spec: m2-104/msg/d/00.05, m2-104/msg/d/00.06
 #[test]
 fn flex_key_and_chord_messages_have_the_spec_words() {
-    let f = |f| Message::FlexData(numbered_group(6), f);
+    let flex = |f| Message::FlexData(numbered_group(6), f);
     let key = |sf: i8, tonic| SetKeySignature {
         sharps_flats: KeySharpsFlats::new(sf),
         tonic,
@@ -635,7 +635,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     // Five sharps, tonic D (4): D sharp. Nibbles 5 and 4 lead word 2.
     pin(
         [0xD610_0005, 0x5400_0000, 0, 0],
-        f(Data::Setup(Setup::SetKeySignature(
+        flex(Data::Setup(Setup::SetKeySignature(
             flex::Address::Group,
             key(5, Some(Note::D.into())),
         ))),
@@ -643,7 +643,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     // Four flats is 0xC. Addressed to channel 3: address 0, channel nibble 3.
     pin(
         [0xD603_0005, 0xC400_0000, 0, 0],
-        f(Data::Setup(Setup::SetKeySignature(
+        flex(Data::Setup(Setup::SetKeySignature(
             flex::Address::Channel(MidiChannel::new(3).unwrap()),
             key(-4, Some(Note::D.into())),
         ))),
@@ -651,7 +651,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     // -8 and tonic 0: unknown.
     pin(
         [0xD610_0005, 0x8000_0000, 0, 0],
-        f(Data::Setup(Setup::SetKeySignature(
+        flex(Data::Setup(Setup::SetKeySignature(
             flex::Address::Group,
             key(-8, None),
         ))),
@@ -662,7 +662,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     // bass sharps/flats -8, bass note 0.
     pin(
         [0xD610_0006, 0x0301_1900, 0x0000_0000, 0x8000_0000],
-        f(Data::Setup(Setup::SetChordName(
+        flex(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             SetChordName {
                 tonic_sharps_flats: SharpsFlats::Natural.into(),
@@ -681,7 +681,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
     // third subtracted. Flat is 0xF; alteration 3 and 4 fill word 3.
     pin(
         [0xD610_0006, 0xF509_0000, 0x3547_0000, 0xF201_2300],
-        f(Data::Setup(Setup::SetChordName(
+        flex(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             SetChordName {
                 tonic_sharps_flats: SharpsFlats::Flat.into(),
@@ -709,7 +709,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
 /// Spec: m2-104/msg/d/01.01, m2-104/msg/d/01.04, m2-104/msg/d/01.0c, m2-104/msg/d/02.01, m2-104/msg/d/02.03, m2-104/msg/d/02.04
 #[test]
 fn flex_text_messages_have_the_spec_words() {
-    let t = |address, kind, form, bytes| {
+    let text = |address, kind, form, bytes| {
         Message::FlexData(
             numbered_group(6),
             Data::from(flex::Packet {
@@ -723,7 +723,7 @@ fn flex_text_messages_have_the_spec_words() {
     // Project Name (bank 1, status 1), Complete, group address: "Hi".
     pin(
         [0xD610_0101, 0x4869_0000, 0, 0],
-        t(
+        text(
             flex::Address::Group,
             flex::Status::Metadata(flex::MetadataStatus::ProjectName),
             Form::Complete,
@@ -733,7 +733,7 @@ fn flex_text_messages_have_the_spec_words() {
     // Copyright (bank 1, status 4), Start (form 1, bit 22), channel 2.
     pin(
         [0xD642_0104, 0x436F_7079, 0x7269_6768, 0x7420_3230],
-        t(
+        text(
             flex::Address::Channel(MidiChannel::new(2).unwrap()),
             flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
             Form::Start,
@@ -743,7 +743,7 @@ fn flex_text_messages_have_the_spec_words() {
     // Lyrics (bank 2, status 1), End (form 3), group address.
     pin(
         [0xD6D0_0201, 0x6C61_0000, 0, 0],
-        t(
+        text(
             flex::Address::Group,
             flex::Status::Performance(flex::PerformanceStatus::Lyrics),
             Form::End,
@@ -753,7 +753,7 @@ fn flex_text_messages_have_the_spec_words() {
     // Continue is form 2.
     pin(
         [0xD690_0203, 0x6162_6364, 0x6566_6768, 0x696A_6B6C],
-        t(
+        text(
             flex::Address::Group,
             flex::Status::Performance(flex::PerformanceStatus::Ruby),
             Form::Continue,
@@ -763,7 +763,7 @@ fn flex_text_messages_have_the_spec_words() {
     // The last status of each text bank.
     pin(
         [0xD610_010C, 0, 0, 0],
-        t(
+        text(
             flex::Address::Group,
             flex::Status::Metadata(flex::MetadataStatus::RecordingConcertLocation),
             Form::Complete,
@@ -772,7 +772,7 @@ fn flex_text_messages_have_the_spec_words() {
     );
     pin(
         [0xD610_0204, 0, 0, 0],
-        t(
+        text(
             flex::Address::Group,
             flex::Status::Performance(flex::PerformanceStatus::RubyLanguage),
             Form::Complete,
@@ -912,7 +912,7 @@ fn a_revision_is_its_four_bytes_in_the_fourth_word() {
 /// Spec: m2-104/msg/f/2, m2-104/msg/f/3, m2-104/msg/f/4
 #[test]
 fn stream_identity_and_name_messages_have_the_spec_words() {
-    let b = |v: [u8; 4]| v.map(|raw| U7::new(raw).unwrap());
+    let seven_bit = |v: [u8; 4]| v.map(|raw| U7::new(raw).unwrap());
     // Figure 14: each id byte is 7 bits in a byte of its own. Manufacturer in
     // word 2 bytes 2-0, family and model in word 3, revision in word 4.
     pin(
@@ -922,7 +922,7 @@ fn stream_identity_and_name_messages_have_the_spec_words() {
                 .unwrap(),
             family_code: U14::from_le_bytes([1, 2]).unwrap(),
             family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-            software_revision_level: SoftwareRevisionLevel::from(b([5, 6, 7, 8])),
+            software_revision_level: SoftwareRevisionLevel::from(seven_bit([5, 6, 7, 8])),
         })),
     );
     // Endpoint Name: two bytes in word 1 (15-8, 7-0), then twelve.
@@ -1058,12 +1058,12 @@ fn stream_function_block_messages_have_the_spec_words() {
 // bytes it was sent. Each is pinned with words from the figures and tables.
 #[test]
 fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
-    let f = |f| Message::FlexData(numbered_group(6), f);
+    let flex = |f| Message::FlexData(numbered_group(6), f);
     // Table 14 defines chord type 0x1B (7 Suspended 4th), as a chord type and
     // as a bass chord type.
     pin(
         [0xD610_0006, 0x031B_0000, 0, 0x7 << 24 | 0x1B << 16],
-        f(Data::Setup(Setup::SetChordName(
+        flex(Data::Setup(Setup::SetChordName(
             flex::Address::Group,
             SetChordName {
                 tonic_sharps_flats: SharpsFlats::Natural.into(),

@@ -826,7 +826,7 @@ fn a_channel_entry_needs_at_least_one_channel_but_a_group_entry_has_none() {
 #[test]
 fn an_address_holds_at_most_a_lists_count_of_profiles() {
     let entry = SupportedProfile::new(profile_configuration::NumberOfChannels::new(1).unwrap());
-    let id = |n: usize| {
+    let profile_id = |n: usize| {
         id::Id::from_bytes([
             0x7E,
             (n >> 14) as u8,
@@ -836,16 +836,16 @@ fn an_address_holds_at_most_a_lists_count_of_profiles() {
         ])
         .unwrap()
     };
-    let at = |count: usize| {
+    let supporting = |count: usize| {
         SupportedProfiles::try_from(
             (0..count)
-                .map(|n| (channel(0), id(n), entry))
+                .map(|n| (channel(0), profile_id(n), entry))
                 .collect::<Vec<_>>(),
         )
     };
-    assert!(at(profile_configuration::List::MAX_LEN).is_ok());
+    assert!(supporting(profile_configuration::List::MAX_LEN).is_ok());
     assert_eq!(
-        at(profile_configuration::List::MAX_LEN + 1),
+        supporting(profile_configuration::List::MAX_LEN + 1),
         Err(SupportedProfilesError::TooManyProfiles {
             address: channel(0)
         })

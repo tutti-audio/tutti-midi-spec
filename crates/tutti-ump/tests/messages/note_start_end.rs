@@ -19,26 +19,26 @@ fn note(n: u8) -> NoteNumber {
 /// Spec: m2-104/rx/velocity-zero-is-a-note-on
 #[test]
 fn a_note_on_at_velocity_zero_ends_a_midi1_note_and_starts_a_midi2_one() {
-    let m1 = |voice| Message::midi1(ADDRESS, voice);
-    let m2 = |voice| Message::midi2(ADDRESS, voice);
+    let midi1 = |voice| Message::midi1(ADDRESS, voice);
+    let midi2 = |voice| Message::midi2(ADDRESS, voice);
     let key = Some((ADDRESS, note(60)));
 
-    let silent = m1(channel_voice::Message::note_on(note(60), U7::MIN));
+    let silent = midi1(channel_voice::Message::note_on(note(60), U7::MIN));
     assert_eq!((silent.started_note(), silent.ended_note()), (None, key));
-    let struck = m1(channel_voice::Message::note_on(
+    let struck = midi1(channel_voice::Message::note_on(
         note(60),
         U7::new(1).unwrap(),
     ));
     assert_eq!((struck.started_note(), struck.ended_note()), (key, None));
-    let released = m1(channel_voice::Message::note_off(note(60), U7::MIN));
+    let released = midi1(channel_voice::Message::note_off(note(60), U7::MIN));
     assert_eq!(
         (released.started_note(), released.ended_note()),
         (None, key)
     );
 
-    let silent = m2(midi2::ChannelVoice::note_on(note(60), Velocity::MIN));
+    let silent = midi2(midi2::ChannelVoice::note_on(note(60), Velocity::MIN));
     assert_eq!((silent.started_note(), silent.ended_note()), (key, None));
-    let released = m2(midi2::ChannelVoice::note_off(note(60), Velocity::MIN));
+    let released = midi2(midi2::ChannelVoice::note_off(note(60), Velocity::MIN));
     assert_eq!(
         (released.started_note(), released.ended_note()),
         (None, key)

@@ -10,11 +10,11 @@ use tutti_units::Beat;
 /// Spec: m1/song-position-pointer
 #[test]
 fn a_song_position_counts_sixteenths_rounded_to_the_nearest() {
-    let at = |beat: f64| system::Message::song_position(Beat::new(beat)).map(U14::get);
-    assert_eq!(at(0.0), Some(0));
-    assert_eq!(at(2.0), Some(8));
-    assert_eq!(at(0.37), Some(1));
-    assert_eq!(at(0.38), Some(2));
+    let song_position = |beat: f64| system::Message::song_position(Beat::new(beat)).map(U14::get);
+    assert_eq!(song_position(0.0), Some(0));
+    assert_eq!(song_position(2.0), Some(8));
+    assert_eq!(song_position(0.37), Some(1));
+    assert_eq!(song_position(0.38), Some(2));
 }
 
 /// The pointer is 14 bits, 0 to 16383 sixteenths: the first and the last fit.

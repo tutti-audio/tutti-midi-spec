@@ -92,25 +92,25 @@ pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {
         9 => {
             // Key signature and chord name with valid nibbles.
             const ACCIDENTALS: [u32; 5] = [0, 1, 2, 0xF, 0xE];
-            let n = |x: u32| ACCIDENTALS[(x >> 3) as usize % 5];
-            let alt = |x: u32| ((x >> 8) % 5) << 4 | (x & 0xf);
+            let accidental = |x: u32| ACCIDENTALS[(x >> 3) as usize % 5];
+            let alteration = |x: u32| ((x >> 8) % 5) << 4 | (x & 0xf);
             if sel & 0x10 == 0 {
                 w[0] = 0xD010_0005 | g << 24;
                 w[1] = (w[1] & 0xFF00_0000 & 0xF7FF_FFFF) | (w[1] & 7) << 24;
             } else {
                 w[0] = 0xD010_0006 | g << 24;
-                w[1] = n(w[1]) << 28
+                w[1] = accidental(w[1]) << 28
                     | (w[2] % 8) << 24
                     | (w[3] % 0x1C) << 16
-                    | alt(w[1]) << 8
-                    | alt(w[1] >> 12);
-                w[2] = alt(w[2]) << 24 | alt(w[2] >> 12) << 16;
+                    | alteration(w[1]) << 8
+                    | alteration(w[1] >> 12);
+                w[2] = alteration(w[2]) << 24 | alteration(w[2] >> 12) << 16;
                 w[3] = if w[3] & 0x100 == 0 {
                     0x8000_0000 | (w[3] % 0x1C) << 16
                 } else {
-                    n(w[3] >> 20) << 28 | (1 + w[3] % 7) << 24 | (w[3] % 0x1C) << 16
-                } | alt(w[3] >> 4) << 8
-                    | alt(w[3] >> 16);
+                    accidental(w[3] >> 20) << 28 | (1 + w[3] % 7) << 24 | (w[3] % 0x1C) << 16
+                } | alteration(w[3] >> 4) << 8
+                    | alteration(w[3] >> 16);
             }
         }
         10 => {

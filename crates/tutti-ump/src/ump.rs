@@ -556,13 +556,13 @@ mod tests {
 
     #[test]
     fn note_offs_are_recognised() {
-        let m1 = |status: u32, velocity: u32| {
+        let midi1_note = |status: u32, velocity: u32| {
             Ump::masked([0x2000_0000 | (status << 16) | (60 << 8) | velocity, 0, 0, 0])
         };
-        assert!(m1(0x80, 64).is_note_off());
-        assert!(m1(0x90, 0).is_note_off());
-        assert!(!m1(0x90, 64).is_note_off());
-        assert!(!m1(0xa0, 0).is_note_off());
+        assert!(midi1_note(0x80, 64).is_note_off());
+        assert!(midi1_note(0x90, 0).is_note_off());
+        assert!(!midi1_note(0x90, 64).is_note_off());
+        assert!(!midi1_note(0xa0, 0).is_note_off());
         assert!(Ump::masked([0x4080_3c00, 0x8000_0000, 0, 0]).is_note_off());
         assert!(!Ump::masked([0x4090_3c00, 0, 0, 0]).is_note_off());
         assert!(!Ump::masked([0x4090_3c00, 0x8000_0000, 0, 0]).is_note_off());

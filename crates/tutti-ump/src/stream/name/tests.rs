@@ -204,12 +204,15 @@ fn the_text_types_convert_display_and_parse() {
 
 #[test]
 fn product_instance_ids_order_by_their_text() {
-    let id = |text| ProductInstanceId::new(text).unwrap();
-    assert!(id("a") < id("ab"));
-    assert!(id("ab") < id("b"));
-    assert!(id("") < id("a"));
-    assert!(id("Z") < id("a"));
-    assert_eq!(id("x").cmp(&id("x")), std::cmp::Ordering::Equal);
+    let instance_id = |text| ProductInstanceId::new(text).unwrap();
+    assert!(instance_id("a") < instance_id("ab"));
+    assert!(instance_id("ab") < instance_id("b"));
+    assert!(instance_id("") < instance_id("a"));
+    assert!(instance_id("Z") < instance_id("a"));
+    assert_eq!(
+        instance_id("x").cmp(&instance_id("x")),
+        std::cmp::Ordering::Equal
+    );
 }
 
 /// A multibyte character that would straddle the bound is refused whole: 90

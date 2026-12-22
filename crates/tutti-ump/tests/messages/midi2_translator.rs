@@ -474,7 +474,7 @@ fn groups_keep_their_own_sequences() {
 #[test]
 fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let mut t = translation::Translator::new();
-    let pc = |p: u8| -> Ump {
+    let midi1_program_change = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             ADDRESS,
             tutti_midi1::channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
@@ -496,14 +496,14 @@ fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let out = run(
         &mut t,
         &[
-            pc(4),
+            midi1_program_change(4),
             control_change(ControllerNumber::BANK_SELECT, 1),
             control_change(ControllerNumber::BANK_SELECT_LSB, 2),
-            pc(5),
-            pc(6),
+            midi1_program_change(5),
+            midi1_program_change(6),
             control_change(ControllerNumber::BANK_SELECT_LSB, 3),
-            pc(7),
-            pc(8),
+            midi1_program_change(7),
+            midi1_program_change(8),
         ],
     );
     assert_eq!(
@@ -542,7 +542,7 @@ fn program_change(address: Address, p: u8, bank: Option<(u8, u8)>) -> Message {
 #[test]
 fn an_unrelated_control_change_leaves_the_bank_valid() {
     let mut t = translation::Translator::new();
-    let pc = |p: u8| -> Ump {
+    let midi1_program_change = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             ADDRESS,
             tutti_midi1::channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
@@ -554,10 +554,10 @@ fn an_unrelated_control_change_leaves_the_bank_valid() {
         &[
             control_change(ControllerNumber::BANK_SELECT, 1),
             control_change(ControllerNumber::BANK_SELECT_LSB, 2),
-            pc(5),
+            midi1_program_change(5),
             control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
             control_change(ControllerNumber::new(7).unwrap(), 100),
-            pc(6),
+            midi1_program_change(6),
         ],
     );
     assert_eq!(out[2], vec![program_change(ADDRESS, 5, Some((1, 2)))]);
@@ -579,7 +579,7 @@ fn the_valid_bank_is_per_channel_and_group() {
         group: Group::new(1).unwrap(),
         channel: MidiChannel::MIN,
     };
-    let pc = |address: Address, p: u8| -> Ump {
+    let midi1_program_change = |address: Address, p: u8| -> Ump {
         Message::Midi1ChannelVoice(
             address,
             tutti_midi1::channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
@@ -591,9 +591,9 @@ fn the_valid_bank_is_per_channel_and_group() {
         &[
             control_change(ControllerNumber::BANK_SELECT, 1),
             control_change(ControllerNumber::BANK_SELECT_LSB, 2),
-            pc(other_channel, 3),
-            pc(other_group, 4),
-            pc(ADDRESS, 5),
+            midi1_program_change(other_channel, 3),
+            midi1_program_change(other_group, 4),
+            midi1_program_change(ADDRESS, 5),
         ],
     );
     assert_eq!(out[2], vec![program_change(other_channel, 3, None)]);
@@ -791,7 +791,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
         )
         .into()
     };
-    let on = |velocity: u16| {
+    let midi2_note_on = |velocity: u16| {
         Message::Midi2ChannelVoice(
             ADDRESS,
             midi2::ChannelVoice::NoteOn {
@@ -814,10 +814,10 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
         ],
     );
     assert_eq!(out[0], vec![]);
-    assert_eq!(out[1], vec![on(0xFFFF)]);
+    assert_eq!(out[1], vec![midi2_note_on(0xFFFF)]);
     // 0x2001 is one step above the 14-bit centre.
-    assert_ne!(out[3], vec![on(0x8000)]);
-    assert_eq!(out[4], vec![on(0x8000)]);
+    assert_ne!(out[3], vec![midi2_note_on(0x8000)]);
+    assert_eq!(out[4], vec![midi2_note_on(0x8000)]);
     // 0x3F81 (high 0x7F, low 0x01) is not the 7-bit maximum.
     let out = run(
         &mut t,
@@ -826,7 +826,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
             note_on(127),
         ],
     );
-    assert_ne!(out[1], vec![on(0xFFFF)]);
+    assert_ne!(out[1], vec![midi2_note_on(0xFFFF)]);
 }
 
 /// **CA-031: a High Resolution Velocity Prefix affects only the next Note On or
@@ -835,7 +835,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
 /// the 7-bit message already was. A prefix on another channel does not apply.
 #[test]
 fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
-    let on = |channel: u8, v: u8| -> Ump {
+    let note_on = |channel: u8, v: u8| -> Ump {
         Message::Midi1ChannelVoice(
             Address {
                 group: Group::MIN,
@@ -868,8 +868,8 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
                 ControllerNumber::MODULATION_WHEEL,
                 5,
             ),
-            on(1, 1),
-            on(0, 1),
+            note_on(1, 1),
+            note_on(0, 1),
         ],
     );
     let velocity = |m: &Vec<Message>| match m[..] {

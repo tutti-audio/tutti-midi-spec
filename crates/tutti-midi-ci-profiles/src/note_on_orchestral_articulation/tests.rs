@@ -184,13 +184,13 @@ fn the_counts_are_read_by_classification_and_subclass() {
     // M2-123 Tables 22 and 23.
     let data = standard_bytes([0, 0]);
     let read = OptionalFeaturesSupported::from_data(&data).unwrap();
-    let at = |class, subclass| read.counts(class).unwrap().get(u4(subclass)).get();
-    assert_eq!(at(Classification::Core, 0), 16);
-    assert_eq!(at(Classification::Core, 2), 4);
-    assert_eq!(at(Classification::Shorts, 1), 1);
-    assert_eq!(at(Classification::Gestures, 3), 5);
-    assert_eq!(at(Classification::Runs, 0), 7);
-    assert_eq!(at(Classification::Effects, 15), 16);
+    let count_at = |class, subclass| read.counts(class).unwrap().get(u4(subclass)).get();
+    assert_eq!(count_at(Classification::Core, 0), 16);
+    assert_eq!(count_at(Classification::Core, 2), 4);
+    assert_eq!(count_at(Classification::Shorts, 1), 1);
+    assert_eq!(count_at(Classification::Gestures, 3), 5);
+    assert_eq!(count_at(Classification::Runs, 0), 7);
+    assert_eq!(count_at(Classification::Effects, 15), 16);
     assert_eq!(
         read.counts(Classification::AdditionalColors)
             .unwrap()

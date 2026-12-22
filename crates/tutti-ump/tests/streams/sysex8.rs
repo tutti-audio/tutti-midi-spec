@@ -27,7 +27,7 @@ fn assembler(simultaneous: usize) -> sysex8::Assembler<Vec<u8>> {
 fn raw(group: u32, status: u32, count: u32, stream: u32, data: &[u8]) -> Ump {
     let mut bytes = [0u8; 13];
     bytes[..data.len()].copy_from_slice(data);
-    let w = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    let word = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
     Ump::masked([
         0x5000_0000
             | (group << 24)
@@ -35,9 +35,9 @@ fn raw(group: u32, status: u32, count: u32, stream: u32, data: &[u8]) -> Ump {
             | (count << 16)
             | (stream << 8)
             | u32::from(bytes[0]),
-        w(1),
-        w(5),
-        w(9),
+        word(1),
+        word(5),
+        word(9),
     ])
 }
 
@@ -201,20 +201,20 @@ fn a_packet_with_an_invalid_byte_count_is_ignored() {
 #[test]
 fn streams_and_groups_are_independent() {
     let mut a = assembler(4);
-    let at = |group, status, stream, data: &[u8]| {
+    let end_packet = |group, status, stream, data: &[u8]| {
         raw(group, status, data.len() as u32 + 1, stream, data)
     };
     let done = feed(
         &mut a,
         [
-            at(0, START, 0, &[1]),
-            at(0, START, 1, &[10]),
-            at(1, START, 0, &[100]),
-            at(0, CONTINUE, 1, &[11]),
-            at(0, CONTINUE, 0, &[2]),
-            at(1, END, 0, &[101]),
-            at(0, END, 0, &[3]),
-            at(0, END, 1, &[12]),
+            end_packet(0, START, 0, &[1]),
+            end_packet(0, START, 1, &[10]),
+            end_packet(1, START, 0, &[100]),
+            end_packet(0, CONTINUE, 1, &[11]),
+            end_packet(0, CONTINUE, 0, &[2]),
+            end_packet(1, END, 0, &[101]),
+            end_packet(0, END, 0, &[3]),
+            end_packet(0, END, 1, &[12]),
         ],
     );
     assert_eq!(

@@ -286,9 +286,10 @@ fn a_repeat_of_the_last_chunk_is_taken_once() {
 fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
     let now = Instant::from_micros(0);
     let mut r = reassembler();
-    let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), KIND, c, FlowControl::On, now);
-    pending(on(&mut r, chunk(1, 3, 1, b"ab")));
-    let again = pending(on(&mut r, chunk(1, 3, 1, b"ab")));
+    let push_with_flow_control =
+        |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), KIND, c, FlowControl::On, now);
+    pending(push_with_flow_control(&mut r, chunk(1, 3, 1, b"ab")));
+    let again = pending(push_with_flow_control(&mut r, chunk(1, 3, 1, b"ab")));
     assert_eq!(
         again,
         Some(Signal::SendNextChunks {
@@ -297,8 +298,8 @@ fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
         })
     );
     let got = complete({
-        pending(on(&mut r, chunk(1, 3, 2, b"cd")));
-        on(&mut r, chunk(1, 3, 3, b"ef"))
+        pending(push_with_flow_control(&mut r, chunk(1, 3, 2, b"cd")));
+        push_with_flow_control(&mut r, chunk(1, 3, 3, b"ef"))
     });
     assert_eq!(got.body, b"abcdef");
 }
@@ -335,23 +336,34 @@ fn an_id_is_free_again_when_its_message_is_complete() {
 fn an_id_is_unique_to_a_peer_and_a_direction() {
     let now = Instant::from_micros(0);
     let mut r = reassembler();
-    let on = |r: &mut Reassembler, p, kind, c| {
+    let push_from = |r: &mut Reassembler, p, kind, c| {
         r.push(Muid::new(p).unwrap(), kind, c, FlowControl::Off, now)
     };
-    pending(on(&mut r, 1, KIND, chunk(1, 2, 1, b"aa")));
-    pending(on(&mut r, 2, KIND, chunk(1, 2, 1, b"bb")));
-    pending(on(&mut r, 1, MessageKind::SET_REPLY, chunk(1, 2, 1, b"cc")));
+    pending(push_from(&mut r, 1, KIND, chunk(1, 2, 1, b"aa")));
+    pending(push_from(&mut r, 2, KIND, chunk(1, 2, 1, b"bb")));
+    pending(push_from(
+        &mut r,
+        1,
+        MessageKind::SET_REPLY,
+        chunk(1, 2, 1, b"cc"),
+    ));
     assert_eq!(r.buffered().streams, 3);
     assert_eq!(
-        complete(on(&mut r, 2, KIND, chunk(1, 2, 2, b"yy"))).body,
+        complete(push_from(&mut r, 2, KIND, chunk(1, 2, 2, b"yy"))).body,
         b"bbyy"
     );
     assert_eq!(
-        complete(on(&mut r, 1, KIND, chunk(1, 2, 2, b"xx"))).body,
+        complete(push_from(&mut r, 1, KIND, chunk(1, 2, 2, b"xx"))).body,
         b"aaxx"
     );
     assert_eq!(
-        complete(on(&mut r, 1, MessageKind::SET_REPLY, chunk(1, 2, 2, b"zz"))).body,
+        complete(push_from(
+            &mut r,
+            1,
+            MessageKind::SET_REPLY,
+            chunk(1, 2, 2, b"zz")
+        ))
+        .body,
         b"cczz"
     );
 }
@@ -604,12 +616,16 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
     let reply = header::Data::Reply(crate::header::Reply::new(crate::status::Code::Ok))
         .encode(ReceivableMaximumSysExMessageSize::new(512).unwrap())
         .unwrap();
-    let on = |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), kind, c, FlowControl::On, now);
+    let push_with_flow_control =
+        |r: &mut Reassembler, c| r.push(Muid::new(1).unwrap(), kind, c, FlowControl::On, now);
     assert_eq!(
-        pending(on(&mut r, with_header(reply.clone(), 2, 1, b"ab"))),
+        pending(push_with_flow_control(
+            &mut r,
+            with_header(reply.clone(), 2, 1, b"ab")
+        )),
         next(1)
     );
-    match on(&mut r, with_header(reply, 2, 2, b"cd")) {
+    match push_with_flow_control(&mut r, with_header(reply, 2, 2, b"cd")) {
         Ok(Step::Complete { send, message }) => {
             assert_eq!(send, next(2));
             assert_eq!(message.body, b"abcd");

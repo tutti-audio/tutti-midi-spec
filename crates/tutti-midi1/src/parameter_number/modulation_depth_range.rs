@@ -30,10 +30,14 @@ mod tests {
     /// Spec: gm2/rx/modulation-depth-range, ca-026/rx/modulation-depth-range
     #[test]
     fn the_modulation_depth_range_follows_gm2() {
-        let of = |msb: u8, lsb: u8| DataEntry::new(U7::new(msb).unwrap(), U7::new(lsb).unwrap());
-        assert_eq!(crate::gm2::DEFAULT_MODULATION_RANGE, read(of(0, 0x40)));
-        assert_eq!(read(of(0, 8)), Cents::new(6.25));
-        assert_eq!(read(of(1, 0)), Cents::new(100.0));
-        assert_eq!(data(Cents::new(6.25)), of(0, 8));
+        let data_entry =
+            |msb: u8, lsb: u8| DataEntry::new(U7::new(msb).unwrap(), U7::new(lsb).unwrap());
+        assert_eq!(
+            crate::gm2::DEFAULT_MODULATION_RANGE,
+            read(data_entry(0, 0x40))
+        );
+        assert_eq!(read(data_entry(0, 8)), Cents::new(6.25));
+        assert_eq!(read(data_entry(1, 0)), Cents::new(100.0));
+        assert_eq!(data(Cents::new(6.25)), data_entry(0, 8));
     }
 }

@@ -241,7 +241,7 @@ fn other_controllers_translate_by_shift() {
 /// the bit 0, "only translate the Program Change value".
 #[test]
 fn a_program_change_with_a_bank_is_always_three_messages() {
-    let pc = |program: u8, bank: Option<(u8, u8)>| {
+    let program_change = |program: u8, bank: Option<(u8, u8)>| {
         Message::Midi2ChannelVoice(
             ADDRESS,
             midi2::ChannelVoice::ProgramChange {
@@ -255,17 +255,17 @@ fn a_program_change_with_a_bank_is_always_three_messages() {
     };
     let n = Translation::Default;
     assert_eq!(
-        bytes_of(n, pc(5, Some((1, 2)))),
+        bytes_of(n, program_change(5, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 5]]
     );
     assert_eq!(
-        bytes_of(n, pc(6, Some((1, 2)))),
+        bytes_of(n, program_change(6, Some((1, 2)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 2], vec![0xC0, 6]],
         "the same bank again"
     );
-    assert_eq!(bytes_of(n, pc(7, None)), [vec![0xC0, 7]]);
+    assert_eq!(bytes_of(n, program_change(7, None)), [vec![0xC0, 7]]);
     assert_eq!(
-        bytes_of(n, pc(8, Some((1, 3)))),
+        bytes_of(n, program_change(8, Some((1, 3)))),
         [vec![0xB0, 0, 1], vec![0xB0, 32, 3], vec![0xC0, 8]]
     );
 }

@@ -33,7 +33,7 @@ impl Responder {
                         "too many Subscriptions",
                     ));
                 }
-                let id = self.new_subscribe_id();
+                let id = self.next_subscribe_id();
                 self.subs.push(Answered {
                     id: id.clone(),
                     peer,
@@ -79,7 +79,7 @@ impl Responder {
         }
     }
 
-    pub(super) fn new_subscribe_id(&mut self) -> SubscribeId {
+    pub(super) fn next_subscribe_id(&mut self) -> SubscribeId {
         loop {
             let text = format!("s{}", self.next_sub % 10_000_000);
             self.next_sub = self.next_sub.wrapping_add(1);

@@ -103,13 +103,13 @@ fn every_controller_word_survives_the_round_trip() {
 /// centre exact.
 #[test]
 fn a_position_lands_on_the_nearest_controller_word() {
-    let at = |v: f64| ControlValue::round_from(Normalized::new(v).unwrap()).get();
-    assert_eq!(at(0.0), 0);
-    assert_eq!(at(1.0), u32::MAX);
-    assert_eq!(at(0.5), 0x8000_0000);
+    let rounded = |v: f64| ControlValue::round_from(Normalized::new(v).unwrap()).get();
+    assert_eq!(rounded(0.0), 0);
+    assert_eq!(rounded(1.0), u32::MAX);
+    assert_eq!(rounded(0.5), 0x8000_0000);
     for i in 0..=10_000u32 {
         let v = f64::from(i) / 10_000.0;
-        let error = (f64::from(at(v)) - v * f64::from(u32::MAX)).abs();
+        let error = (f64::from(rounded(v)) - v * f64::from(u32::MAX)).abs();
         assert!(error <= 0.5, "{v}: {error} steps away");
     }
 }

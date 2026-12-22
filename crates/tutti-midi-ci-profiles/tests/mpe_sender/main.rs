@@ -587,17 +587,17 @@ fn a_midi1_source_follows_the_same_rules() {
         controller: ControllerNumber::new(controller).unwrap(),
         value: U7::new(value).unwrap(),
     };
-    let on = |velocity| Midi1::NoteOn {
+    let note_on = |velocity| Midi1::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: U7::new(velocity).unwrap(),
     };
     for select in [cc1(101, 0), cc1(100, 0), cc1(6, 24), cc1(38, 0)] {
         assert!(feed1(select).is_empty(), "{select:?}");
     }
-    assert_eq!(notes(&feed1(on(0x40))).len(), 1);
+    assert_eq!(notes(&feed1(note_on(0x40))).len(), 1);
     let sent = feed1(Midi1::PitchBend(U14::MIN));
     assert_eq!(sent, [(2, bend(0x4000_0000))], "24 down of 48");
-    let off = notes(&feed1(on(0)));
+    let off = notes(&feed1(note_on(0)));
     assert!(
         matches!(off[..], [(2, ChannelVoice::NoteOff { .. })]),
         "{off:?}"

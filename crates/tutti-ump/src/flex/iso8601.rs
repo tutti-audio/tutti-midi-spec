@@ -77,8 +77,8 @@ fn is_day_in_month(leap: bool, month: u32, day: u32) -> bool {
 /// The weeks of the ISO 8601 week year `year`: 53 when it starts on a
 /// Thursday, or on a Wednesday in a leap year, else 52.
 fn weeks_in(year: u32) -> u32 {
-    let p = |y: u32| (y + y / 4 - y / 100 + y / 400) % 7;
-    if p(year) == 4 || (year > 0 && p(year - 1) == 3) {
+    let december_31_weekday = |y: u32| (y + y / 4 - y / 100 + y / 400) % 7;
+    if december_31_weekday(year) == 4 || (year > 0 && december_31_weekday(year - 1) == 3) {
         53
     } else {
         52

@@ -120,17 +120,17 @@ fn reset_all_controllers_returns_the_rp015_states_to_their_values() {
 #[test]
 fn a_note_on_at_velocity_zero_ends_its_note() {
     let key = NoteNumber::new(60).unwrap();
-    let on = |velocity: u8| channel_voice::Message::note_on(key, U7::new(velocity).unwrap());
+    let note_on = |velocity: u8| channel_voice::Message::note_on(key, U7::new(velocity).unwrap());
     assert_eq!(
-        (on(1).started_note(), on(1).ended_note()),
+        (note_on(1).started_note(), note_on(1).ended_note()),
         (Some(key), None)
     );
     assert_eq!(
-        (on(127).started_note(), on(127).ended_note()),
+        (note_on(127).started_note(), note_on(127).ended_note()),
         (Some(key), None)
     );
     assert_eq!(
-        (on(0).started_note(), on(0).ended_note()),
+        (note_on(0).started_note(), note_on(0).ended_note()),
         (None, Some(key))
     );
     let off = channel_voice::Message::note_off(key, U7::new(64).unwrap());

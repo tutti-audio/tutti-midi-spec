@@ -272,19 +272,20 @@ impl ControllerState {
     ///
     /// Not carried: the key last struck, which a portamento glides from.
     pub fn chase(&self, fresh: &Self, mut emit: impl FnMut(ChannelVoice)) {
-        let cc = |controller: ControllerNumber, value: U7| ChannelVoice::ControlChange {
-            controller,
-            value: ControlValue::from(value),
-        };
+        let control_change =
+            |controller: ControllerNumber, value: U7| ChannelVoice::ControlChange {
+                controller,
+                value: ControlValue::from(value),
+            };
         let mut fourteen = |msb: ControllerNumber, now: U14, then: U14| {
             if now == then {
                 return;
             }
-            emit(cc(msb, now.msb()));
+            emit(control_change(msb, now.msb()));
             if let (Some(lsb), low) = (msb.lsb(), now.lsb())
                 && low.get() != 0
             {
-                emit(cc(lsb, low));
+                emit(control_change(lsb, low));
             }
         };
         fourteen(
@@ -306,16 +307,19 @@ impl ControllerState {
         );
         let switch = |on: bool| if on { U7::MAX } else { U7::MIN };
         if self.portamento != fresh.portamento {
-            emit(cc(
+            emit(control_change(
                 ControllerNumber::PORTAMENTO_ON_OFF,
                 switch(self.portamento),
             ));
         }
         if self.legato != fresh.legato {
-            emit(cc(ControllerNumber::LEGATO_FOOTSWITCH, switch(self.legato)));
+            emit(control_change(
+                ControllerNumber::LEGATO_FOOTSWITCH,
+                switch(self.legato),
+            ));
         }
         if let Some(key) = self.glide_from {
-            emit(cc(
+            emit(control_change(
                 ControllerNumber::PORTAMENTO_CONTROL,
                 U7::masked(key.get()),
             ));

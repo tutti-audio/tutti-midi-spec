@@ -101,7 +101,7 @@ impl Controller {
     /// Management are no controller of either list and match none.
     #[must_use]
     pub fn covers(self, message: &Message) -> bool {
-        let cc = |number: ControllerNumber| match self {
+        let controls_number = |number: ControllerNumber| match self {
             Self::ControlChange(CcIndex::Single(n)) => n == number,
             Self::ControlChange(CcIndex::Pair { msb, lsb }) => msb == number || lsb == number,
             _ => false,
@@ -109,7 +109,7 @@ impl Controller {
         match message {
             Message::Midi1ChannelVoice(_, voice) => match *voice {
                 tutti_midi1::channel_voice::Message::ControlChange { controller, .. } => {
-                    cc(controller)
+                    controls_number(controller)
                 }
                 tutti_midi1::channel_voice::Message::PolyphonicKeyPressure { .. } => {
                     self == Self::PolyPressure
@@ -123,7 +123,9 @@ impl Controller {
                 | tutti_midi1::channel_voice::Message::ProgramChange(_) => false,
             },
             Message::Midi2ChannelVoice(_, voice) => match *voice {
-                midi2::ChannelVoice::ControlChange { controller, .. } => cc(controller),
+                midi2::ChannelVoice::ControlChange { controller, .. } => {
+                    controls_number(controller)
+                }
                 midi2::ChannelVoice::RegisteredController { controller, .. }
                 | midi2::ChannelVoice::RelativeRegisteredController { controller, .. } => {
                     self == Self::Rpn(controller)

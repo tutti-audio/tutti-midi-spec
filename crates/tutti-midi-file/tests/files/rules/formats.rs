@@ -61,9 +61,9 @@ fn a_format_0_tempo_map_is_the_scattered_tempos() {
     );
     let map = metrical(&file).tempo_map().clone();
     assert_eq!(map.points().len(), 3);
-    let at = |beat| map.tempo_at(Beat::new(beat));
+    let tempo_at_beat = |beat| map.tempo_at(Beat::new(beat));
     assert_eq!(
-        (at(0.5), at(2.5), at(5.5)),
+        (tempo_at_beat(0.5), tempo_at_beat(2.5), tempo_at_beat(5.5)),
         (
             Bpm::new(120.0).unwrap(),
             Bpm::new(60.0).unwrap(),

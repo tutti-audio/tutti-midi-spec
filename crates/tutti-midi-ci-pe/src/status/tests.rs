@@ -119,7 +119,7 @@ fn a_resend_nak_lays_out_table_97() {
 /// Spec: m2-103/12.1.1#1, m2-103/12.1.2#1
 #[test]
 fn a_terminate_nak_says_who_ends_the_transaction() {
-    let by = |by| {
+    let terminate_by = |by| {
         nak(
             Signal::Terminate {
                 request_id: request_id(),
@@ -128,9 +128,9 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
             ci_property_exchange::Transaction::Get,
         )
     };
-    assert_eq!(by(Role::Responder).status.code().get(), 0x20);
-    assert_eq!(by(Role::Responder).status.data().get(), 0);
-    assert_eq!(by(Role::Initiator).status.data().get(), 1);
+    assert_eq!(terminate_by(Role::Responder).status.code().get(), 0x20);
+    assert_eq!(terminate_by(Role::Responder).status.data().get(), 0);
+    assert_eq!(terminate_by(Role::Initiator).status.data().get(), 1);
 }
 
 // M2-101 Table 16 and M2-103 §12.2.3: 0x21 out of sequence, 0x41 malformed and

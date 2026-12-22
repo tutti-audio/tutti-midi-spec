@@ -364,7 +364,7 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
             RawEvent::note_on(1000, 0, 60, 100),
         ]
     };
-    let at = |tempo: f64| TempoMap::constant(Bpm::new(tempo).unwrap());
+    let constant_tempo = |tempo: f64| TempoMap::constant(Bpm::new(tempo).unwrap());
     let note_beats = |timelines: Vec<tutti_midi_file::smf::timeline::Timeline>| -> Vec<Beat> {
         timelines
             .iter()
@@ -374,7 +374,7 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
 
     let format_1 = read(&build_smf(1, division, &[track(), track()]));
     let view = smpte(&format_1);
-    let (at_120, at_60) = (at(120.0), at(60.0));
+    let (at_120, at_60) = (constant_tempo(120.0), constant_tempo(60.0));
     let timelines = view.timelines(&at_120);
     assert_eq!(timelines.len(), 2);
     assert_eq!(note_beats(timelines.collect()), [Beat::new(2.0); 2]);

@@ -589,7 +589,7 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     }
 
     let note = NoteNumber::new(60).unwrap();
-    let on = |velocity: u16| midi2::ChannelVoice::NoteOn {
+    let note_on = |velocity: u16| midi2::ChannelVoice::NoteOn {
         note,
         velocity: Velocity::new(velocity),
         attribute: midi2::Attribute::NoAttributeData,
@@ -601,15 +601,15 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     // A Note On velocity never downscales to 0 (D.2.1), and one below the maximum
     // is off the maximum when avoided.
     assert_eq!(
-        velocity_of(voice1(Translation::SpecialConsiderations, on(1))),
+        velocity_of(voice1(Translation::SpecialConsiderations, note_on(1))),
         U7::new(1).unwrap()
     );
     assert_eq!(
-        velocity_of(voice1(Translation::SpecialConsiderations, on(0xFFFE))),
+        velocity_of(voice1(Translation::SpecialConsiderations, note_on(0xFFFE))),
         U7::new(126).unwrap()
     );
     assert_eq!(
-        velocity_of(voice1(Translation::Default, on(0xFFFE))),
+        velocity_of(voice1(Translation::Default, note_on(0xFFFE))),
         U7::new(127).unwrap()
     );
 

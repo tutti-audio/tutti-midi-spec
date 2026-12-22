@@ -16,8 +16,9 @@ fn a_group_set_holds_each_group_once() {
 /// A Function Block set collects, removes and iterates from either end.
 #[test]
 fn a_function_block_set_has_the_same_set_operations() {
-    let id = |raw| function_block::Number::new(raw).unwrap();
-    let mut set: Set<function_block::Number> = [31, 0, 7, 7].map(id).into_iter().collect();
+    let block_number = |raw| function_block::Number::new(raw).unwrap();
+    let mut set: Set<function_block::Number> =
+        [31, 0, 7, 7].map(block_number).into_iter().collect();
     assert_eq!(
         set.iter()
             .map(function_block::Number::get)
@@ -32,11 +33,11 @@ fn a_function_block_set_has_the_same_set_operations() {
             .collect::<Vec<_>>(),
         [31, 7, 0]
     );
-    assert!(set.contains(id(7)));
-    assert!(set.remove(id(7)));
-    assert!(!set.remove(id(7)));
-    assert!(set.insert(id(7)));
-    assert!(!set.insert(id(7)));
+    assert!(set.contains(block_number(7)));
+    assert!(set.remove(block_number(7)));
+    assert!(!set.remove(block_number(7)));
+    assert!(set.insert(block_number(7)));
+    assert!(!set.insert(block_number(7)));
     assert_eq!(set.iter().len(), 3);
 }
 

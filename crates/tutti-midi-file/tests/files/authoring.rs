@@ -145,27 +145,27 @@ fn a_note_ending_before_it_starts_has_no_length() {
 #[test]
 fn notes_in_any_order_leave_the_events_in_tick_order() {
     let ch = MidiChannel::MIN;
-    let n = |k| NoteNumber::new(k).unwrap();
+    let note_number = |k| NoteNumber::new(k).unwrap();
     let track = Track::new()
         .note(
             Tick::new(480),
             Tick::new(960),
             ch,
-            n(64),
+            note_number(64),
             U7::new(100).unwrap(),
         )
         .note(
             Tick::new(0),
             Tick::new(960),
             ch,
-            n(60),
+            note_number(60),
             U7::new(100).unwrap(),
         ) // overlaps the first
         .note(
             Tick::new(0),
             Tick::new(480),
             ch,
-            n(67),
+            note_number(67),
             U7::new(100).unwrap(),
         ); // a chord with it
     let ticks: Vec<u64> = track.events().iter().map(|(t, _)| t.get()).collect();

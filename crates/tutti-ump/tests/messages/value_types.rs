@@ -132,23 +132,23 @@ fn a_received_version_compares_with_the_receivers_own() {
 /// 1-based numbers a person reads.
 #[test]
 fn an_address_orders_by_group_then_channel_and_shows_one_based_numbers() {
-    let at = |group: u8, channel: u8| Address {
+    let address = |group: u8, channel: u8| Address {
         group: Group::new(group).unwrap(),
         channel: MidiChannel::new(channel).unwrap(),
     };
-    assert!(at(0, 15) < at(1, 0));
-    assert!(at(2, 3) < at(2, 4));
-    assert_eq!(at(0, 9).to_string(), "1:10");
-    assert_eq!(at(15, 15).to_string(), "16:16");
+    assert!(address(0, 15) < address(1, 0));
+    assert!(address(2, 3) < address(2, 4));
+    assert_eq!(address(0, 9).to_string(), "1:10");
+    assert_eq!(address(15, 15).to_string(), "16:16");
     let mut all: Vec<_> = (0..16)
-        .flat_map(|g| (0..16).map(move |c| at(g, c)))
+        .flat_map(|g| (0..16).map(move |c| address(g, c)))
         .collect();
     all.reverse();
     all.sort();
     assert!(
         all.iter()
             .enumerate()
-            .all(|(i, a)| *a == at((i / 16) as u8, (i % 16) as u8))
+            .all(|(i, a)| *a == address((i / 16) as u8, (i % 16) as u8))
     );
 }
 

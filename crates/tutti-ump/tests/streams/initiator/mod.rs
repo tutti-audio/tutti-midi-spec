@@ -68,12 +68,17 @@ fn block(first: u8, span: u8, name: &str) -> function_block::Builder {
 }
 
 fn identity() -> IdentityReply {
-    let u = |n| U7::new(n).unwrap();
+    let seven_bit = |n| U7::new(n).unwrap();
     IdentityReply {
         manufacturer: ManufacturerId::new([0x00, 0x21, 0x09]).unwrap(),
         family_code: U14::from_le_bytes([1, 2]).unwrap(),
         family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-        software_revision_level: SoftwareRevisionLevel::from([u(5), u(6), u(7), u(8)]),
+        software_revision_level: SoftwareRevisionLevel::from([
+            seven_bit(5),
+            seven_bit(6),
+            seven_bit(7),
+            seven_bit(8),
+        ]),
     }
 }
 

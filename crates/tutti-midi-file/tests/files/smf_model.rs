@@ -144,7 +144,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         assert_eq!(division, SMF_DIVISION);
 
         let events = &file.tracks()[0].events();
-        let at = |i: usize| &events[i];
+        let event_at = |i: usize| &events[i];
         // The four metas that open a track are its fields, and in this file
         // they are where SMF 1.0 puts them, so the read changed nothing.
         let first = &file.tracks()[0];
@@ -163,26 +163,26 @@ fn every_event_kind_survives_a_read_and_a_write() {
         );
         assert_eq!(file.read_changes(), []);
         assert_eq!(
-            at(0).1,
+            event_at(0).1,
             Event::Meta(meta::Event::text(TextType::Text, "text"))
         );
         assert_eq!(
-            at(2).1,
+            event_at(2).1,
             Event::Meta(meta::Event::text(TextType::Lyric, "la"))
         );
         assert_eq!(
-            at(3).1,
+            event_at(3).1,
             Event::Meta(meta::Event::text(TextType::Marker, "Verse"))
         );
         assert_eq!(
-            at(9).1,
+            event_at(9).1,
             Event::Meta(meta::Event::SetTempo(smf::meta::SetTempo {
                 microseconds_per_quarter_note: MicrosecondsPerQuarterNote::new(500_000).unwrap(),
                 extra: Box::default(),
             }))
         );
         assert_eq!(
-            at(10).1,
+            event_at(10).1,
             Event::Meta(meta::Event::TimeSignature(smf::meta::TimeSignature {
                 numerator: 6,
                 denominator_power: 3,
@@ -192,18 +192,18 @@ fn every_event_kind_survives_a_read_and_a_write() {
             }))
         );
         assert_eq!(
-            at(11).1,
+            event_at(11).1,
             Event::Meta(meta::Event::KeySignature(smf::meta::KeySignature {
                 sharps_flats: -3,
                 minor: true,
                 extra: Box::default(),
             }))
         );
-        assert_eq!(at(14).1, note_on(0, 60, 100));
+        assert_eq!(event_at(14).1, note_on(0, 60, 100));
         // Running status read as the message it stands for.
-        assert_eq!(at(15).1, note_on(0, 62, 90));
+        assert_eq!(event_at(15).1, note_on(0, 62, 90));
         assert_eq!(
-            at(16),
+            event_at(16),
             &(
                 Tick::new(10),
                 voice(
@@ -216,26 +216,26 @@ fn every_event_kind_survives_a_read_and_a_write() {
             )
         );
         assert_eq!(
-            at(20).1,
+            event_at(20).1,
             voice(
                 4,
                 tutti_midi1::channel_voice::Message::PitchBend(U14::new(0x40 << 7 | 0x01).unwrap())
             )
         );
         assert_eq!(
-            at(21).1,
+            event_at(21).1,
             Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))
         );
         // The `F7` ends it and the writer adds it, so the model holds 300 bytes.
-        let Event::SysEx(sysex::Event::Complete(long)) = &at(22).1 else {
+        let Event::SysEx(sysex::Event::Complete(long)) = &event_at(22).1 else {
             panic!("a whole SysEx message");
         };
         assert_eq!(long.len(), 300);
         assert_eq!(
-            at(23).1,
+            event_at(23).1,
             Event::SysEx(sysex::Event::Escape(vec![1, 2, 3].into()))
         );
-        assert_eq!(at(24).0, Tick::new(20 + u64::from(BEAT)));
+        assert_eq!(event_at(24).0, Tick::new(20 + u64::from(BEAT)));
 
         let written = encoded(&file);
         // SMF 1.0 section 2.1: the header's format word, after the chunk type
@@ -388,7 +388,7 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
         ],
     ));
     let sequences = sequences(&file);
-    let at = |beats: u64| Tick::new(beats * u64::from(BEAT));
+    let beat_tick = |beats: u64| Tick::new(beats * u64::from(BEAT));
     assert_eq!(
         metrical_of(sequences[0])
             .tempo_map()
@@ -408,10 +408,22 @@ fn a_format_2_sequences_tempo_changes_stay_in_that_sequence() {
             .tempo_at(Beat::new(1.0)),
         Bpm::new(60.0).unwrap()
     );
-    assert_eq!(sequences[0].time().seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[0].time().seconds_at(at(3)), Seconds::new(1.5));
-    assert_eq!(sequences[1].time().seconds_at(at(1)), Seconds::new(0.5));
-    assert_eq!(sequences[1].time().seconds_at(at(3)), Seconds::new(2.5));
+    assert_eq!(
+        sequences[0].time().seconds_at(beat_tick(1)),
+        Seconds::new(0.5)
+    );
+    assert_eq!(
+        sequences[0].time().seconds_at(beat_tick(3)),
+        Seconds::new(1.5)
+    );
+    assert_eq!(
+        sequences[1].time().seconds_at(beat_tick(1)),
+        Seconds::new(0.5)
+    );
+    assert_eq!(
+        sequences[1].time().seconds_at(beat_tick(3)),
+        Seconds::new(2.5)
+    );
 }
 
 /// Format 1: the tracks stay apart and named, and the merged view is sorted by

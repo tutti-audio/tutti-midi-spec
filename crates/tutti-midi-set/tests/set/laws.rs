@@ -125,12 +125,12 @@ fn the_algebra_obeys_the_laws_of_sets((a, b) in (any::<u64>(), any::<u64>())) {
 /// compares and hashes by its members.
 #[test]
 fn every_way_to_build_a_set_gives_the_same_set() {
-    let id = |raw| Slot32(raw);
-    let from_array = Set::from([id(31), id(0), id(7), id(7)]);
-    let collected: Set<_> = [id(7), id(0), id(31)].into_iter().collect();
+    let slot = |raw| Slot32(raw);
+    let from_array = Set::from([slot(31), slot(0), slot(7), slot(7)]);
+    let collected: Set<_> = [slot(7), slot(0), slot(31)].into_iter().collect();
     let mut extended = Set::default();
-    extended.extend([id(0), id(31)]);
-    extended.extend([id(7)]);
+    extended.extend([slot(0), slot(31)]);
+    extended.extend([slot(7)]);
     assert_eq!(from_array, collected);
     assert_eq!(collected, extended);
     assert_eq!(from_array.len(), 3);

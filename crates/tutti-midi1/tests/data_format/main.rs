@@ -46,7 +46,7 @@ fn system(s: system::Message) -> Message {
 /// encoder and the parser are both bound to this one table.
 #[test]
 fn the_wire_bytes_are_the_spec_tables() {
-    let cc = |c, v| channel_voice::Message::ControlChange {
+    let control_change = |c, v| channel_voice::Message::ControlChange {
         controller: ControllerNumber::new(c).unwrap(),
         value: U7::new(v).unwrap(),
     };
@@ -76,7 +76,7 @@ fn the_wire_bytes_are_the_spec_tables() {
                 pressure: U7::new(0x20).unwrap(),
             },
         ),
-        (&[0xB1, 0x07, 0x7F], 1, cc(7, 0x7F)),
+        (&[0xB1, 0x07, 0x7F], 1, control_change(7, 0x7F)),
         (
             &[0xC5, 0x0A],
             5,

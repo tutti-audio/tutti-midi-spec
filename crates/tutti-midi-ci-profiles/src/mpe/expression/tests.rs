@@ -77,12 +77,12 @@ fn a_bipolar_pressure_below_the_centre_is_zero() {
     let read = |data| {
         ExpressionController::read(registered_controller(ExpressionController::Pressure, data))
     };
-    let at = |value| Some((ExpressionController::Pressure, ControlValue::new(value)));
-    assert_eq!(read(0), at(0));
-    assert_eq!(read(0x7FFF_FFFF), at(0));
-    assert_eq!(read(0x8000_0000), at(0));
-    assert_eq!(read(0xC000_0000), at(0x8000_0000));
-    assert_eq!(read(0xFFFF_FFFF), at(0xFFFF_FFFE));
+    let pressure = |value| Some((ExpressionController::Pressure, ControlValue::new(value)));
+    assert_eq!(read(0), pressure(0));
+    assert_eq!(read(0x7FFF_FFFF), pressure(0));
+    assert_eq!(read(0x8000_0000), pressure(0));
+    assert_eq!(read(0xC000_0000), pressure(0x8000_0000));
+    assert_eq!(read(0xFFFF_FFFF), pressure(0xFFFF_FFFE));
 }
 
 /// A bipolar controller is read as the control it replaces, and either form is

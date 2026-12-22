@@ -724,7 +724,7 @@ proptest::proptest! {
 fn a_header_string_has_the_maximum_length_its_table_gives() {
     let ok = |text: String| assert!(parse(&text).is_ok(), "{text}");
     let bad = |text: String| assert!(parse(&text).is_err(), "{text}");
-    let a = |len: usize| "a".repeat(len);
+    let letters = |len: usize| "a".repeat(len);
     for (max, header) in [
         (36, r#"{"resource":"A"}"#.replace('A', "$")),
         (36, r#"{"resource":"A","resId":"$"}"#.to_owned()),
@@ -732,8 +732,8 @@ fn a_header_string_has_the_maximum_length_its_table_gives() {
         (512, r#"{"status":400,"message":"$"}"#.to_owned()),
         (8, r#"{"command":"end","subscribeId":"$"}"#.to_owned()),
     ] {
-        ok(header.replace('$', &a(max)));
-        bad(header.replace('$', &a(max + 1)));
+        ok(header.replace('$', &letters(max)));
+        bad(header.replace('$', &letters(max + 1)));
     }
 }
 

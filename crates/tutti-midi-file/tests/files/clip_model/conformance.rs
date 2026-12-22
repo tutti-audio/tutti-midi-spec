@@ -459,12 +459,12 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     );
     // 25 bytes: a Start, a Continue and an End, at ticks 10, 20 and 30.
     let text = "0123456789ab0123456789abX";
-    let at = |tick: u64, (_, event): (Tick, Ump)| (Tick::new(tick), event);
+    let at_tick = |tick: u64, (_, event): (Tick, Ump)| (Tick::new(tick), event);
     let parts = |kind| -> Vec<(Tick, Ump)> {
         text_packets(kind, text)
             .into_iter()
             .zip([10, 20, 30])
-            .map(|(e, tick)| at(tick, e))
+            .map(|(e, tick)| at_tick(tick, e))
             .collect()
     };
     let build = |events: Vec<(Tick, Ump)>| {
@@ -577,6 +577,6 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     assert_eq!(interrupted(composer[1..].to_vec()), Some(Tick::new(20)));
     assert_eq!(interrupted(composer[2..].to_vec()), Some(Tick::new(30)));
     let mut other_kind = composer.clone();
-    other_kind[1] = at(20, parts(arranger).remove(1));
+    other_kind[1] = at_tick(20, parts(arranger).remove(1));
     assert_eq!(interrupted(other_kind), Some(Tick::new(20)));
 }
