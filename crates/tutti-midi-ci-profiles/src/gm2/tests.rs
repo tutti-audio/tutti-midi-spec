@@ -2,8 +2,13 @@ use crate::common::Profile as _;
 use crate::gm2::FunctionBlock;
 use crate::gm2::Role;
 use crate::gm2::SingleChannel;
+use tutti_midi_ci::Action;
+use tutti_midi_ci::device;
 use tutti_midi_ci::header::DeviceId;
+use tutti_midi_ci::message;
 use tutti_midi_ci::profile_configuration as ci_profile;
+use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+use tutti_midi_ci::testing::sent;
 use tutti_midi1::MidiChannel;
 use tutti_ump::function_block::GroupsSpanned;
 
@@ -28,14 +33,12 @@ fn the_single_channel_profile_id_is_7e_20_02_01_01() {
     );
 }
 
-/// Spec: m2-118/3.3#1
 #[test]
 fn the_function_block_profile_is_addressed_to_7f() {
     // M2-118 §3.3: Device ID 0x7F in every Profile Configuration message.
     assert_eq!(FunctionBlock::DEVICE_ID.get(), 0x7F);
 }
 
-/// Spec: m2-118/3.3#1
 #[test]
 fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
     // M2-118 §3.3: Channel 10 of every Group is a Rhythm Channel.
@@ -52,7 +55,6 @@ fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
 }
 
 // M2-118 §3.3: 16 Channels for each Group the Function Block spans, up to 256.
-/// Spec: m2-118/3.3#1
 #[test]
 fn a_function_block_gives_16_channels_for_each_group_it_spans() {
     for (groups, channels) in [(1, 16), (3, 48), (7, 112), (16, 256)] {
@@ -101,7 +103,6 @@ fn the_single_channel_profile_counts_only_when_enabled_on_that_channel() {
 
 /// M2-118 §3.2.1: GM1 System On and GM2 System On turn General MIDI on and the device reports
 /// Profile Enabled; GM System Off turns it off and the device reports Profile Disabled.
-/// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4
 #[test]
 fn the_original_gm_messages_report_the_profile_enabled_or_disabled() {
     use tutti_universal_sysex::gm;
@@ -117,4 +118,62 @@ fn the_original_gm_messages_report_the_profile_enabled_or_disabled() {
         FunctionBlock::state_after(gm::Mode::SystemOff),
         ci_profile::State::Disabled
     );
+}
+
+/// The addresses and states of the Profile Enabled and Disabled Reports among `actions`.
+fn reports(actions: &[Action<device::Event>]) -> Vec<(DeviceId, ci_profile::State)> {
+    sent(actions)
+        .into_iter()
+        .filter_map(|m| match m {
+            message::Message::ProfileConfiguration(ci_profile::Message::EnabledReport(r)) => {
+                Some((r.header.device_id, ci_profile::State::Enabled))
+            }
+            message::Message::ProfileConfiguration(ci_profile::Message::DisabledReport(r)) => {
+                Some((r.header.device_id, ci_profile::State::Disabled))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The offer of the Function Block Profile in `state`.
+fn offer_in(state: ci_profile::State) -> SupportedProfiles {
+    let entry = SupportedProfile::new(ci_profile::NumberOfChannels::new(0).unwrap());
+    let entry = match state {
+        ci_profile::State::Enabled => entry.enabled(ci_profile::NumberOfChannels::new(0).unwrap()),
+        ci_profile::State::Disabled => entry,
+    };
+    SupportedProfiles::try_from(vec![(
+        FunctionBlock::DEVICE_ID,
+        FunctionBlock::PROFILE_ID,
+        entry,
+    )])
+    .unwrap()
+}
+
+/// M2-118 §3.2.1: GM1 System On and GM2 System On turn General MIDI on and the device reports
+/// Profile Enabled; GM System Off turns it off and the device reports Profile Disabled. §3.3:
+/// the Device ID of each message is 0x7F, the Function Block.
+///
+/// Spec: m2-118/3.2.1#3, m2-118/3.2.1#4, m2-118/3.3#1
+#[test]
+fn a_device_reports_the_profile_enabled_or_disabled_by_the_original_gm_messages() {
+    use tutti_universal_sysex::gm;
+    let mut actions = Vec::new();
+    let mut device = tutti_midi_ci::testing::device();
+    device.supported_profiles(&offer_in(ci_profile::State::Disabled), &mut actions);
+    for (mode, state) in [
+        (gm::Mode::SystemOn, ci_profile::State::Enabled),
+        (gm::Mode::SystemOff, ci_profile::State::Disabled),
+        (gm::Mode::Level2SystemOn, ci_profile::State::Enabled),
+    ] {
+        actions.clear();
+        device.supported_profiles(&offer_in(FunctionBlock::state_after(mode)), &mut actions);
+        assert_eq!(
+            reports(&actions),
+            [(DeviceId::FunctionBlock, state)],
+            "{mode:?}"
+        );
+    }
+    assert_eq!(FunctionBlock::DEVICE_ID.get(), 0x7F);
 }

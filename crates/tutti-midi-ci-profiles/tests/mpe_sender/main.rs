@@ -528,7 +528,7 @@ fn reset_all_controllers_is_the_managers_and_keeps_the_notes_bend() {
 /// **The Manager's All Notes Off and All Sound Off end the zone's notes**: they
 /// go on the Manager, and the zone's Members are idle after. A Member source's
 /// end its own notes, each with a Note Off.
-/// Spec: m2-120/4.7#1, m2-120/4.7#6, m2-120/4.7#8
+/// Spec: m2-120/4.7#6, m2-120/4.7#8
 #[test]
 fn all_notes_off_is_the_managers_and_note_offs_for_a_members() {
     for controller in [120, 123] {

@@ -40,7 +40,6 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
 }
 
 /// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.
-/// Spec: m2-120/3.5#4, m2-120/rx/shared-bend-range
 #[test]
 fn the_profile_defaults_the_manager_and_members_to_48() {
     assert_eq!(
@@ -212,7 +211,6 @@ fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
 
 /// M2-120 §3.3: entering or leaving MPE stops the notes and resets the controls on each Channel
 /// of the zone, Manager and Members.
-/// Spec: m2-120/3.3#1
 #[test]
 fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
     let reset: Vec<(u8, channel_mode::Message)> =

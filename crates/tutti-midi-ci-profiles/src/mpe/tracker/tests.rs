@@ -75,7 +75,7 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
 
 /// M2-120 Appendix C.3: the total is the sum of the latest Manager and Member bends, and a
 /// Channel with no bend is at the centre.
-/// Spec: m2-120/c.3#1, m2-120/4.2#1, m2-120/4.3#2, m2-120/rx/combine-manager-and-member
+/// Spec: m2-120/c.3#1, m2-120/4.2#1, m2-120/4.3#2
 #[test]
 fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() {
     let mut t = tracker();

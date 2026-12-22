@@ -216,6 +216,30 @@ pub fn profile_table(
     peer.table().clone()
 }
 
+/// A [`Device`](crate::device::Device) of the MUID [`OURS`], made at time zero.
+///
+/// # Panics
+///
+/// Never: every fixed value here is in range.
+#[must_use]
+pub fn device() -> device::Device<impl FnMut() -> u32> {
+    let identity = IdentityReply {
+        manufacturer: ManufacturerId::try_from([U7::MIN, U7::MAX, U7::MIN])
+            .expect("a three byte Manufacturer Id"),
+        family_code: U14::MIN,
+        family_member_code: U14::MIN,
+        software_revision_level: SoftwareRevisionLevel::from([U7::MIN; 4]),
+    };
+    let size = ReceivableMaximumSysExMessageSize::new(512).expect("128 or more");
+    let mut draws = OURS;
+    let entropy = move || core::mem::replace(&mut draws, OTHER);
+    device::Device::builder(identity, size, MAX_PEERS).start(
+        entropy,
+        Instant::from_micros(0),
+        &mut Vec::new(),
+    )
+}
+
 /// What a [`Device`](crate::device::Device) of the MUID [`OURS`] that offers `offer` does on a
 /// Profile Details Inquiry from [`PEER`] for `target` of `profile` at `address`.
 ///
@@ -229,20 +253,9 @@ pub fn details_inquiry_to(
     profile: id::Id,
     target: InquiryTarget,
 ) -> Vec<Action<device::Event>> {
-    let identity = IdentityReply {
-        manufacturer: ManufacturerId::try_from([U7::MIN, U7::MAX, U7::MIN])
-            .expect("a three byte Manufacturer Id"),
-        family_code: U14::MIN,
-        family_member_code: U14::MIN,
-        software_revision_level: SoftwareRevisionLevel::from([U7::MIN; 4]),
-    };
-    let size = ReceivableMaximumSysExMessageSize::new(512).expect("128 or more");
     let now = Instant::from_micros(0);
-    let mut draws = OURS;
-    let entropy = move || core::mem::replace(&mut draws, OTHER);
+    let mut device = device();
     let mut actions = Vec::new();
-    let mut device =
-        device::Device::builder(identity, size, MAX_PEERS).start(entropy, now, &mut actions);
     device.supported_profiles(offer, &mut actions);
     actions.clear();
     let inquiry = message::Message::ProfileConfiguration(

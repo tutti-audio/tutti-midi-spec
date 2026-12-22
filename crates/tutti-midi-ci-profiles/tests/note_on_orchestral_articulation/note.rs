@@ -172,7 +172,6 @@ fn same_note_trill_and_repeat_subclasses_follow_table_10() {
 }
 
 /// M2-123 5.2.4/table-11.
-/// Spec: m2-123/5.2.4#1
 #[test]
 fn intervallic_trill_subclasses_follow_table_11() {
     use subclass::IntervallicTrills::*;
@@ -306,7 +305,6 @@ fn effect_and_noise_subclasses_follow_table_15() {
 }
 
 /// M2-123 5.1/table-7.
-/// Spec: m2-123/5.1#1
 #[test]
 fn classifications_follow_table_7_by_attribute_type() {
     use Classification::*;
@@ -765,4 +763,21 @@ fn an_articulation_is_an_other_attribute_of_its_type_range() {
             _ => assert!(!matches!(read, Attribute::Other(_)), "{kind:#x}: {read:?}"),
         }
     }
+}
+
+/// M2-123 §4.1 p.14: Attribute Types 0x10 to 0x1F are shown to users as Classifications 1 to 16.
+///
+/// Spec: m2-123/4.1#1
+#[test]
+fn a_classification_is_shown_as_its_attribute_type_less_0x0f() {
+    assert_eq!(Classification::Core.number(), 1);
+    assert_eq!(Classification::Effects.number(), 8);
+    assert_eq!(
+        Classification::Custom(CustomClassification::Number11).number(),
+        11
+    );
+    assert_eq!(
+        Classification::Custom(CustomClassification::Number16).number(),
+        16
+    );
 }

@@ -259,7 +259,6 @@ fn a_drum_reply_under_an_unknown_target_is_untyped() {
     );
 }
 
-/// Spec: m2-120/3.7#1
 #[test]
 fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     // M2-120 Table 8: the bitmap's bit 0 is the Channel Response Type Notification.

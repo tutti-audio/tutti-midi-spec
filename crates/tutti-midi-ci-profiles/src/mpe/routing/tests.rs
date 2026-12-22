@@ -39,9 +39,9 @@ fn note_on() -> midi2::ChannelVoice {
 
 /// M2-120 Table 15, one row per message: Manager Tx, Manager Rx, Member Tx, Member Rx. The rows
 /// that depend on the Channel Response (Program Change and Bank Select on a Member) are below.
-/// Spec: m2-120/3.5#1, m2-120/4.3#2, m2-120/4.4#2, m2-120/4.5#3, m2-120/4.7#4, m2-120/4.7#5,
-/// m2-120/4.7#7, m2-120/4.7#8, m2-120/4.7#9, m2-120/4.7#10, m2-120/4.7#11, m2-120/4.7#12,
-/// m2-120/4.7#13, m2-120/4.7#14, m2-120/4.7#15, m2-120/4.7#16
+/// Spec: m2-120/4.3#2, m2-120/4.4#2, m2-120/4.5#3, m2-120/4.7#4, m2-120/4.7#5, m2-120/4.7#7,
+/// m2-120/4.7#8, m2-120/4.7#9, m2-120/4.7#10, m2-120/4.7#11, m2-120/4.7#12, m2-120/4.7#13,
+/// m2-120/4.7#14, m2-120/4.7#15, m2-120/4.7#16, m2-120/4.7#1
 #[test]
 fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     let rows: [(midi2::ChannelVoice, [Requirement; 4]); 14] = [

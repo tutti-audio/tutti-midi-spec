@@ -220,7 +220,6 @@ fn the_defaults_are_the_figures_of_section_5_and_6() {
     assert_eq!(default(Controller::ReverbSendLevel), None);
 }
 
-/// Spec: m2-125/7.1.1#1
 #[test]
 fn the_optional_features_target_is_01() {
     // M2-125 §7.1.1, Table 9.
@@ -507,4 +506,47 @@ fn a_device_answers_the_drum_features_inquiry() {
         &features.to_data(),
     );
     assert_eq!(replied, data);
+}
+
+/// The Profile Details Inquiry an Initiator sends for `target` of `profile`.
+fn sent_inquiry(
+    profile: tutti_midi_ci::profile_configuration::id::Id,
+    target: tutti_midi_ci::profile_configuration::details::InquiryTarget,
+) -> tutti_midi_ci::profile_configuration::DetailsInquiry {
+    use tutti_midi_ci::message;
+    use tutti_midi_ci::profile_configuration as ci;
+    use tutti_midi_ci::testing::{OURS, PEER, channel, sent};
+    let muid = |raw| tutti_midi_ci::Muid::new(raw).unwrap();
+    let now = tutti_ump::Instant::from_micros(0);
+    let mut actions = Vec::new();
+    let mut initiator = ci::initiator::Initiator::new(
+        muid(OURS),
+        muid(PEER),
+        core::time::Duration::from_secs(3),
+        now,
+        &mut actions,
+    );
+    actions.clear();
+    initiator
+        .profile_details_inquiry(channel(0), profile, target, now, &mut actions)
+        .unwrap();
+    let [message::Message::ProfileConfiguration(ci::Message::DetailsInquiry(inquiry))] =
+        sent(&actions)[..]
+    else {
+        panic!("one inquiry, got {actions:?}");
+    };
+    inquiry.clone()
+}
+
+/// M2-125 §7.1.1 p.23: an Initiator sends the Profile Details Inquiry with target 0x01.
+///
+/// Spec: m2-125/7.1.1#1
+#[test]
+fn an_initiator_asks_for_the_drum_features() {
+    let profile = Level::MeetsMinimumRequirements.profile_id();
+    let inquiry = sent_inquiry(profile, Features::INQUIRY_TARGET);
+    assert_eq!(
+        (inquiry.profile, inquiry.target.get().get()),
+        (profile, 0x01)
+    );
 }

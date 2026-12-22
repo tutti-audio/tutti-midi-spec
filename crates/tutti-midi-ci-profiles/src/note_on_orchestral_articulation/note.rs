@@ -96,6 +96,12 @@ impl Classification {
         Self::Effects,
     ];
 
+    /// The number to show a user, 1 to 16: the attribute type less `0x0F` (M2-123 §4.1).
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        self.attribute_type() - 0x0F
+    }
+
     /// The attribute type, `0x10` to `0x17` or `0x1A` to `0x1F`.
     #[must_use]
     pub const fn attribute_type(self) -> u8 {

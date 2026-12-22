@@ -61,7 +61,6 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert!(!NoteOn::is_enabled_on(&other, ch));
 }
 
-/// Spec: m2-123/5.1#1
 #[test]
 fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     // M2-123 §5.1: otherwise the receiver decides which articulation to use.
@@ -84,7 +83,6 @@ fn an_attribute_is_read_as_an_articulation_only_while_the_profile_is_enabled() {
     );
 }
 
-/// Spec: m2-123/9.1.1#1
 #[test]
 fn the_inquiry_targets_are_01_and_40() {
     // M2-123 §9.1.1, §9.2.1.
@@ -532,4 +530,52 @@ fn a_device_answers_the_manufacturer_sounds_inquiry_with_96_bytes() {
     let mut want = vec![0u8; 96];
     want[2 * 16 + 5] = 9;
     assert_eq!(replied, want);
+}
+
+/// The Profile Details Inquiry an Initiator sends for `target` of `profile`.
+fn sent_inquiry(
+    profile: tutti_midi_ci::profile_configuration::id::Id,
+    target: tutti_midi_ci::profile_configuration::details::InquiryTarget,
+) -> tutti_midi_ci::profile_configuration::DetailsInquiry {
+    use tutti_midi_ci::message;
+    use tutti_midi_ci::profile_configuration as ci;
+    use tutti_midi_ci::testing::{OURS, PEER, channel, sent};
+    let muid = |raw| tutti_midi_ci::Muid::new(raw).unwrap();
+    let now = tutti_ump::Instant::from_micros(0);
+    let mut actions = Vec::new();
+    let mut initiator = ci::initiator::Initiator::new(
+        muid(OURS),
+        muid(PEER),
+        core::time::Duration::from_secs(3),
+        now,
+        &mut actions,
+    );
+    actions.clear();
+    initiator
+        .profile_details_inquiry(channel(0), profile, target, now, &mut actions)
+        .unwrap();
+    let [message::Message::ProfileConfiguration(ci::Message::DetailsInquiry(inquiry))] =
+        sent(&actions)[..]
+    else {
+        panic!("one inquiry, got {actions:?}");
+    };
+    inquiry.clone()
+}
+
+/// M2-123 §9.1.1 p.33 and §9.2.1 p.35: an Initiator asks with target 0x01 for the features and
+/// with 0x40 for the manufacturer's sounds.
+///
+/// Spec: m2-123/9.1.1#1
+#[test]
+fn an_initiator_asks_for_the_features_and_the_manufacturer_sounds() {
+    for (target, raw) in [
+        (OptionalFeaturesSupported::INQUIRY_TARGET, 0x01),
+        (ManufacturerSpecificSounds::INQUIRY_TARGET, 0x40),
+    ] {
+        let inquiry = sent_inquiry(NoteOn::PROFILE_ID, target);
+        assert_eq!(
+            (inquiry.profile, inquiry.target.get().get()),
+            (NoteOn::PROFILE_ID, raw)
+        );
+    }
 }

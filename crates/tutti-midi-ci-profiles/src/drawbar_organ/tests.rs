@@ -232,7 +232,6 @@ fn the_defaults_are_those_of_section_6_1_2() {
     assert_eq!(default(OptionalParameter::PercussionOffOn), None);
 }
 
-/// Spec: m2-121/5.1.1#1
 #[test]
 fn the_key_range_is_36_to_96_with_69_sounding_a440() {
     // M2-121 §5.1.1.
@@ -372,7 +371,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
 }
 
 /// M2-121 §5.1.1: the key range is at least 36 to 96, and velocity is ignored by default.
-/// Spec: m2-121/5.1.1#1, m2-121/5.1.1#3, m2-121/5.1.1#4
+/// Spec: m2-121/5.1.1#3, m2-121/5.1.1#4
 #[test]
 fn the_organ_sounds_36_to_96_and_ignores_velocity_by_default() {
     assert_eq!(
