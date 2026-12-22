@@ -70,6 +70,25 @@ impl Pitch {
     pub fn note_number(self) -> Semitones {
         Semitones::new(f64::from(self.0) / f64::from(1u32 << 25))
     }
+
+    /// The pitch `offset` above this one (below it, for a negative one), rounded to the nearest
+    /// Q7.25 step. It stops at either end of the word instead of wrapping.
+    ///
+    /// ```
+    /// use tutti_ump::midi2::Pitch;
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::tutti_units::Semitones;
+    ///
+    /// let middle_c = Pitch::from(NoteNumber::new(60).unwrap());
+    /// assert_eq!(middle_c.offset_by(Semitones::new(-0.5)).note_number().get(), 59.5);
+    /// assert_eq!(middle_c.offset_by(Semitones::new(-96.0)).q7_25(), 0);
+    /// ```
+    #[must_use]
+    pub fn offset_by(self, offset: Semitones) -> Self {
+        let word = libm::round(f64::from(self.0) + offset.get() * f64::from(1u32 << 25));
+        // Clamped to the word's ends, so the cast keeps the value.
+        Self(word.clamp(0.0, f64::from(u32::MAX)) as u32)
+    }
 }
 
 #[cfg(test)]

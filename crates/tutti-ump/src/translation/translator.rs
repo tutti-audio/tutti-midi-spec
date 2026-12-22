@@ -372,6 +372,17 @@ impl translation::Translator {
         }
     }
 
+    /// [`flush`](Self::flush) for the channel of `address` alone: the packet of the sequence
+    /// kept back there, if there is one. A receiver that acts on a parameter at its CC 6, as an
+    /// MPE receiver does on RPN 0/0 and 0/6, calls it after that CC 6, and leaves what the
+    /// other channels keep waiting for its CC 38.
+    #[must_use = "the translation is the returned packet"]
+    pub fn flush_channel(&mut self, address: Address) -> Option<Ump> {
+        self.channels[address.group.index()][address.channel.index()]
+            .flush()
+            .map(|voice| Message::Midi2ChannelVoice(address, voice).into())
+    }
+
     /// Converts one packet.
     ///
     /// Returns `None` if the packet is kept back as part of a sequence that is not

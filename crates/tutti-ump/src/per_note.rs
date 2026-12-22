@@ -372,12 +372,11 @@ fn sounding(
     tuning: Semitones,
     bend: Option<Semitones>,
 ) -> Pitch {
-    let base = told.map_or_else(
-        || (f64::from(key.get()) + tuning.get()) * Q7_25_ONE,
-        |p| f64::from(p.q7_25()),
-    );
-    let q = base + bend.map_or(0.0, Semitones::get) * Q7_25_ONE;
-    Pitch::from_q7_25(libm::round(q).clamp(0.0, f64::from(u32::MAX)) as u32)
+    let bend = bend.unwrap_or(Semitones::new(0.0));
+    match told {
+        Some(pitch) => pitch.offset_by(bend),
+        None => Pitch::from(key).offset_by(Semitones::new(tuning.get() + bend.get())),
+    }
 }
 
 /// The per-note state, over the caller's note id `Id`. See the module docs.

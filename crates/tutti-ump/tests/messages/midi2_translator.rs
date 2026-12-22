@@ -995,6 +995,40 @@ fn flush_sends_a_lone_cc_38_on_its_own_channel() {
     );
 }
 
+/// **`flush_channel` sends one channel's kept CC 6**, and leaves another's waiting for its
+/// CC 38.
+#[test]
+fn flush_channel_leaves_the_other_channels_waiting() {
+    let mut t = translation::Translator::new();
+    let other = Address {
+        group: Group::MIN,
+        channel: MidiChannel::new(5).unwrap(),
+    };
+    for address in [ADDRESS, other] {
+        for (controller, value) in [
+            (ControllerNumber::RPN_MSB, 0),
+            (ControllerNumber::RPN_LSB, 0),
+            (ControllerNumber::DATA_ENTRY_MSB, 12),
+        ] {
+            let _ = t.push(cc_on(address, controller, value));
+        }
+    }
+    let first = t.flush_channel(ADDRESS).map(|ump| ump.decode().unwrap());
+    assert_eq!(first, Some(registered(0, 0, zero_extended(12, 0))));
+    assert_eq!(t.flush_channel(ADDRESS), None);
+    let completed = t
+        .push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 50))
+        .map(|ump| ump.decode().unwrap());
+    let Some(Message::Midi2ChannelVoice(
+        address,
+        midi2::ChannelVoice::RegisteredController { value, .. },
+    )) = completed
+    else {
+        panic!("a Registered Controller, got {completed:?}");
+    };
+    assert_eq!((address, value.get()), (other, zero_extended(12, 50)));
+}
+
 /// **CC 96 and 97 stay Control Changes after an RPN select** (D.3.3: they are not
 /// translated to MIDI 2.0 Relative Registered Controller or Relative
 /// Assignable Controller messages).
