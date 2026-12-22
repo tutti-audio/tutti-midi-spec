@@ -889,12 +889,12 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
     let segment = |device: u8| [0xF0, 0x7F, device, 0x06, 0x53, 0x09, 0x01, 0x02, 0xF7];
     assert!(matches!(
         parse(&segment(0x7F)),
-        universal::Read::MachineControlTruncated { .. }
+        universal::Read::MachineControlSegmentation { .. }
     ));
     assert_eq!(
         lost(&segment(0x7F)),
         Losses::lost(1),
-        "a cut COMMAND SEGMENT"
+        "a COMMAND SEGMENT that is a Segmentation Error"
     );
     assert_eq!(lost(&segment(6)), Losses::ZERO);
 
@@ -2291,39 +2291,69 @@ mod mmc {
         assert_eq!(segment_message(full).len(), 3 + MAX_DATA);
     }
 
-    /// RP-013 p.40 (b): a COMMAND SEGMENT whose count is more than the bytes left
-    /// in its message is a segment cut short, read as such (with the commands
-    /// before it) and not as an unreadable message. No writer can name it: it is
-    /// a `universal::Read`, not a `Universal`.
+    /// RP-013 p.40: a COMMAND SEGMENT that is not the first command of its
+    /// sysex (a), or whose count is not exactly the bytes left in it (b), is a
+    /// Segmentation Error: no command from the segment on is delivered, only
+    /// those before it. No writer can name such a message: it is a
+    /// `universal::Read`, not a `Universal`.
     ///
     /// Spec: rp-013/p.40#5
     #[test]
-    fn a_segment_whose_count_passes_the_message_is_truncated() {
-        let truncated = |data: &[u8]| match parse(&framed(0x7F, 0x06, data)) {
-            universal::Read::MachineControlTruncated { device_id, before } => {
+    fn a_segment_that_is_not_the_whole_message_is_a_segmentation_error() {
+        let refused = |data: &[u8]| match parse(&framed(0x7F, 0x06, data)) {
+            universal::Read::MachineControlSegmentation { device_id, before } => {
                 assert_eq!(device_id, Recipient::AllCall);
                 before.iter().collect::<Vec<_>>()
             }
             other => panic!("{other:?}"),
         };
-        assert_eq!(truncated(&[0x53, 0x09, 0x01, 0x02]), []);
-        assert_eq!(
-            truncated(&[0x02, 0x01, 0x53, 0x09, 0x01]),
-            [
-                machine_control::Command::Play,
-                machine_control::Command::Stop
-            ]
-        );
-        // A whole segment, and a cut-short command that is not a segment, are
-        // not this.
+        let play_stop = [
+            machine_control::Command::Play,
+            machine_control::Command::Stop,
+        ];
+        // (b): the count is more than the bytes left, or fewer.
+        assert_eq!(refused(&[0x53, 0x09, 0x01, 0x02]), []);
+        assert_eq!(refused(&[0x53, 0x02, 0x00, 0x02, 0x01]), []);
+        // (a): a segment after other commands, whole or cut short.
+        assert_eq!(refused(&[0x02, 0x01, 0x53, 0x02, 0x00, 0x02]), play_stop);
+        assert_eq!(refused(&[0x02, 0x01, 0x53, 0x09, 0x01]), play_stop);
+        // A segment alone and whole, and a cut-short command that is not a
+        // segment, are not this.
         assert!(matches!(
             heard(&framed(0x7F, 0x06, &[0x53, 0x02, 0x00, 0x02])).message,
             Universal::RealTime(RealTime::MachineControl(_))
         ));
         assert!(!matches!(
             parse(&framed(0x7F, 0x06, &[0x44, 0x09, 0x01])),
-            universal::Read::MachineControlTruncated { .. }
+            universal::Read::MachineControlSegmentation { .. }
         ));
+    }
+
+    /// RP-013 p.40: COMMAND SEGMENT is the only command of its sysex, so a
+    /// sequence takes no command beside it, in either order.
+    ///
+    /// Spec: rp-013/p.40#7
+    #[test]
+    fn a_command_segment_shares_its_message_with_no_command() {
+        use machine_control::{BytesError, Command, SegmentPlace, Sequence};
+        let part = segment(SegmentPlace::First, 1, &[0x02]);
+        let mut after = Sequence::<Command>::new();
+        after.push(&Command::Play).unwrap();
+        assert_eq!(
+            after.push(&Command::CommandSegment(part)),
+            Err(BytesError::SegmentNotAlone)
+        );
+        assert_eq!(after.iter().collect::<Vec<_>>(), [Command::Play]);
+        let mut before = Sequence::<Command>::new();
+        before.push(&Command::CommandSegment(part)).unwrap();
+        assert_eq!(
+            before.push(&Command::Play),
+            Err(BytesError::SegmentNotAlone)
+        );
+        assert_eq!(
+            before.iter().collect::<Vec<_>>(),
+            [Command::CommandSegment(part)]
+        );
     }
 
     /// RP-013 p.40: a non-segmented message when a later segment was due

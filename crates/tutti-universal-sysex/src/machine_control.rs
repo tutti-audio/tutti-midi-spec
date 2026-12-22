@@ -94,7 +94,7 @@ pub use values::{
     UserBits,
 };
 
-pub(crate) use read::{commands, fields, truncated_segment};
+pub(crate) use read::{commands, fields, segmentation_error};
 
 /// The most bytes a message holds after its sub-ID (RP-013 p.2).
 pub const MAX_DATA: usize = 48;
@@ -115,6 +115,10 @@ pub enum BytesError {
     /// A byte above 127, which no data byte is.
     #[error("a Machine Control message or string holds data bytes, each below 128")]
     NotSevenBit,
+    /// A COMMAND SEGMENT beside another command: it is the only command of its message
+    /// (RP-013 p.40).
+    #[error("a command segment is the only command of its message")]
+    SegmentNotAlone,
 }
 
 /// Up to [`MAX_DATA`] data bytes, each a [`U7`].
@@ -205,6 +209,10 @@ mod sealed {
     pub trait Sealed: Sized {
         fn parse(input: &mut &[u8]) -> read::ReadResult<Self>;
         fn write(&self, out: &mut Bytes) -> Result<(), BytesError>;
+        /// Whether this is a COMMAND SEGMENT, which shares a message with nothing.
+        fn is_command_segment(&self) -> bool {
+            false
+        }
     }
 }
 
@@ -220,6 +228,9 @@ impl sealed::Sealed for Command {
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::command(self, out)
+    }
+    fn is_command_segment(&self) -> bool {
+        matches!(self, Self::CommandSegment(_))
     }
 }
 impl Item for Command {}
@@ -323,9 +334,18 @@ impl<T: Item> Sequence<T> {
     ///
     /// # Errors
     ///
-    /// [`BytesError`] when it does not fit in [`MAX_DATA`] bytes or holds a
-    /// byte above 127; the list is unchanged.
+    /// [`BytesError`] when it does not fit in [`MAX_DATA`] bytes, holds a
+    /// byte above 127, or would put a COMMAND SEGMENT beside another command;
+    /// the list is unchanged.
     pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
+        // A list that starts with a segment holds only that segment.
+        let starts_with_segment = self
+            .iter()
+            .next()
+            .is_some_and(|first| first.is_command_segment());
+        if starts_with_segment || (item.is_command_segment() && !self.as_slice().is_empty()) {
+            return Err(BytesError::SegmentNotAlone);
+        }
         let mut grown = self.bytes;
         item.write(&mut grown)?;
         self.bytes = grown;

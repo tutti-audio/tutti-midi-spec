@@ -659,22 +659,20 @@ pub(crate) fn commands(rest: &[u8]) -> Option<Sequence<Command>> {
     sequence(rest)
 }
 
-/// The commands before a COMMAND SEGMENT whose count is more than the bytes left
-/// in the message (RP-013 p.40 b): the segment is cut short and takes the rest.
-/// `None` when the message is anything else.
-pub(crate) fn truncated_segment(rest: &[u8]) -> Option<Sequence<Command>> {
+/// The commands before a COMMAND SEGMENT that makes its message a Segmentation Error
+/// (RP-013 p.40): one that is not the first command (a), or whose count is not exactly the
+/// bytes left in the message (b). `None` when the message is anything else.
+pub(crate) fn segmentation_error(rest: &[u8]) -> Option<Sequence<Command>> {
     let mut input = rest;
     while !input.is_empty() {
         if let [0x53, count, tail @ ..] = input
             && *count < 0x80
-            && usize::from(*count) > tail.len()
         {
             let before = &rest[..rest.len() - input.len()];
-            return if before.is_empty() {
-                Some(Sequence::<Command>::new())
-            } else {
-                sequence(before)
-            };
+            if before.is_empty() {
+                return (usize::from(*count) != tail.len()).then(Sequence::<Command>::new);
+            }
+            return sequence(before);
         }
         command(&mut input).ok()?;
     }

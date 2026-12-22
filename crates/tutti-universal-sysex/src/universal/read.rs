@@ -394,16 +394,15 @@ fn machine_control(device_id: Recipient) -> impl FnMut(&mut &[u8]) -> ReadResult
         any.parse_next(input)?;
         let bytes = rest.parse_next(input)?;
         let read = match (sub_id, device_id) {
-            (0x06, _) => machine_control::commands(bytes)
-                .map(|commands| {
-                    Read::Universal(Addressed {
-                        device_id,
-                        message: Universal::RealTime(RealTime::MachineControl(commands)),
-                    })
-                })
+            (0x06, _) => machine_control::segmentation_error(bytes)
+                .map(|before| Read::MachineControlSegmentation { device_id, before })
                 .or_else(|| {
-                    machine_control::truncated_segment(bytes)
-                        .map(|before| Read::MachineControlTruncated { device_id, before })
+                    machine_control::commands(bytes).map(|commands| {
+                        Read::Universal(Addressed {
+                            device_id,
+                            message: Universal::RealTime(RealTime::MachineControl(commands)),
+                        })
+                    })
                 }),
             (_, Recipient::Device(from)) => machine_control::fields(bytes)
                 .map(|fields| Read::MachineControlResponse { from, fields }),

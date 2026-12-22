@@ -296,9 +296,9 @@ pub enum Error {
     /// A message whose checksum does not hold.
     #[error("a message whose checksum does not hold")]
     BadChecksum(BadChecksum),
-    /// A Machine Control Command cut short in a COMMAND SEGMENT.
-    #[error("a Machine Control command cut short in a command segment")]
-    MachineControlTruncated {
+    /// A Machine Control COMMAND SEGMENT that is a Segmentation Error.
+    #[error("a Machine Control command segment that is not the whole of its message")]
+    MachineControlSegmentation {
         /// Where the message was going.
         device_id: Recipient,
         /// The commands before the segment.
@@ -325,8 +325,8 @@ impl TryFrom<Read> for Addressed {
             Read::MachineControlResponse { from, fields } => {
                 Err(Error::MachineControlResponse { from, fields })
             }
-            Read::MachineControlTruncated { device_id, before } => {
-                Err(Error::MachineControlTruncated { device_id, before })
+            Read::MachineControlSegmentation { device_id, before } => {
+                Err(Error::MachineControlSegmentation { device_id, before })
             }
             Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
             Read::Unrecognized => Err(Error::Unrecognized),
@@ -356,10 +356,12 @@ pub enum Read {
         /// The information fields.
         fields: machine_control::Sequence<machine_control::InformationField>,
     },
-    /// A Machine Control Command message that ends in a COMMAND SEGMENT whose
-    /// count is more than the bytes left in the message (RP-013 p.40 b): the
-    /// segment was cut short. No sender names it.
-    MachineControlTruncated {
+    /// A Machine Control Command message with a COMMAND SEGMENT that is not its
+    /// first command (RP-013 p.40 a), or whose count is not exactly the bytes
+    /// left in the message (b): the Segmentation Error of COMMAND ERROR
+    /// ([`ErrorKind::Segmentation`](machine_control::ErrorKind::Segmentation)).
+    /// It cancels de-segmentation. No sender names it.
+    MachineControlSegmentation {
         /// Where the message was going.
         device_id: Recipient,
         /// The commands before the segment, whole and not yet acted on, and

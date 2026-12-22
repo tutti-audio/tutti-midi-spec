@@ -97,7 +97,7 @@ impl Reader {
         let addressed = match read(message) {
             Read::Universal(addressed) => addressed,
             Read::BadChecksum(BadChecksum { device_id, .. })
-            | Read::MachineControlTruncated { device_id, .. }
+            | Read::MachineControlSegmentation { device_id, .. }
             | Read::Malformed { device_id, .. } => {
                 self.lose_if_for_us(device_id);
                 return None;
@@ -139,7 +139,7 @@ impl Reader {
     ///   the Group, or open at a [`reset`](Self::reset));
     /// - a message that completed, is addressed to this device or to all, and is not
     ///   delivered: a dump that failed its checksum ([`Read::BadChecksum`]), a
-    ///   truncated Machine Control command ([`Read::MachineControlTruncated`]), and
+    ///   Machine Control Segmentation Error ([`Read::MachineControlSegmentation`]), and
     ///   a Universal message of a kind the reader reads that does not parse
     ///   ([`Read::Malformed`]; one whose header is cut before its Device ID,
     ///   [`Read::HeaderTruncated`], counts too).

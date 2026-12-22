@@ -128,8 +128,9 @@ rp-013/p.40#1 | receiver |  | RP-013 p.40 | unverified | Segment errors on the r
 rp-013/p.40#2 | receiver | required | RP-013 p.40 COMMAND SEGMENT | covered | Segments act as one sysex and may split a command |
 rp-013/p.40#3 | receiver | required | RP-013 p.40 (d) | covered | Out-of-order segments raise a segmentation error and cancel de-segmentation |
 rp-013/p.40#4 | receiver | required | RP-013 p.40 (c), (d) | covered | A later segment with no first is an error and errors cancel de-segmentation |
-rp-013/p.40#5 | receiver | required | RP-013 p.40 (a), (b) | unverified | A count that differs from the bytes left is a segmentation error, and the segment comes first in its sysex | spec calls this a Segmentation Error and requires the segment first; delivering the earlier commands is not stated
+rp-013/p.40#5 | receiver | required | RP-013 p.40 (a), (b) | covered | A segment that is not first in its sysex, or whose count is not the bytes left, is a segmentation error |
 rp-013/p.40#6 | receiver |  | RP-013 p.40 | covered | A normal sysex arriving mid-string is processed and cancels de-segmentation |
+rp-013/p.40#7 | sender | required | RP-013 p.40 COMMAND SEGMENT | covered | A command segment is the only command of its sysex |
 rp-013/p.50#1 | sender |  | RP-013 p.50 RESPONSE ERROR | covered | RESPONSE ERROR names requested fields the device cannot give |
 rp-013/p.51#1 | both |  | RP-013 p.51-52 COMMAND ERROR (p.54 power-up state) | covered | COMMAND ERROR has flags, level, code and the offending command |
 rp-013/p.52#1 | both |  | RP-013 p.52-53 COMMAND ERROR CODE LIST | covered | Error code table; extended codes are classed like their final byte |
