@@ -98,7 +98,7 @@ fn every_subclass_table_fits_4_bits_and_round_trips() {
 /// M2-123 5.2.1/table-8.
 /// Spec: m2-123/5.2.1#1
 #[test]
-fn table_8_core_sounds() {
+fn core_subclasses_follow_table_8() {
     use subclass::Core::*;
     pin_table(
         &[
@@ -122,7 +122,7 @@ fn table_8_core_sounds() {
 /// M2-123 5.2.2/table-9.
 /// Spec: m2-123/5.2.2#1
 #[test]
-fn table_9_staccatos_and_shorts() {
+fn staccato_and_short_subclasses_follow_table_9() {
     use subclass::Shorts::*;
     pin_table(
         &[
@@ -151,7 +151,7 @@ fn table_9_staccatos_and_shorts() {
 /// M2-123 5.2.3/table-10.
 /// Spec: m2-123/5.2.3#1
 #[test]
-fn table_10_same_note_trills_and_repeats() {
+fn same_note_trill_and_repeat_subclasses_follow_table_10() {
     use subclass::SameNote::*;
     pin_table(
         &[
@@ -174,7 +174,7 @@ fn table_10_same_note_trills_and_repeats() {
 /// M2-123 5.2.4/table-11.
 /// Spec: m2-123/5.2.4#1
 #[test]
-fn table_11_intervallic_trills() {
+fn intervallic_trill_subclasses_follow_table_11() {
     use subclass::IntervallicTrills::*;
     pin_table(
         &[
@@ -201,7 +201,7 @@ fn table_11_intervallic_trills() {
 /// M2-123 5.2.5/table-12.
 /// Spec: m2-123/5.2.5#1
 #[test]
-fn table_12_additional_colors() {
+fn additional_color_subclasses_follow_table_12() {
     use subclass::AdditionalColors::*;
     pin_table(
         &[
@@ -223,7 +223,7 @@ fn table_12_additional_colors() {
 /// M2-123 5.2.6/table-13.
 /// Spec: m2-123/5.2.6#1
 #[test]
-fn table_13_pitch_and_dynamic_gestures() {
+fn pitch_and_dynamic_gesture_subclasses_follow_table_13() {
     use subclass::Gestures::*;
     pin_table(
         &[
@@ -250,7 +250,7 @@ fn table_13_pitch_and_dynamic_gestures() {
 /// M2-123 5.2.7/table-14.
 /// Spec: m2-123/5.2.7#1
 #[test]
-fn table_14_scales_runs_and_arpeggios() {
+fn scale_run_and_arpeggio_subclasses_follow_table_14() {
     use subclass::Runs::*;
     pin_table(
         &[
@@ -279,7 +279,7 @@ fn table_14_scales_runs_and_arpeggios() {
 /// M2-123 5.2.8/table-15.
 /// Spec: m2-123/5.2.8#1
 #[test]
-fn table_15_effects_and_noises() {
+fn effect_and_noise_subclasses_follow_table_15() {
     use subclass::Effects::*;
     pin_table(
         &[
@@ -308,7 +308,7 @@ fn table_15_effects_and_noises() {
 /// M2-123 5.1/table-7.
 /// Spec: m2-123/5.1#1
 #[test]
-fn table_7_classifications_by_attribute_type() {
+fn classifications_follow_table_7_by_attribute_type() {
     use Classification::*;
     let rows = [
         (0x10, Core),
@@ -347,7 +347,7 @@ fn table_7_classifications_by_attribute_type() {
 /// M2-123 4.1/table-5.
 /// Spec: m2-123/4.1#1
 #[test]
-fn table_5_stroke_direction() {
+fn stroke_direction_follows_table_5() {
     for (bits, stroke) in [
         (0u16, Direction::Automatic),
         (1, Direction::Down),
@@ -370,7 +370,7 @@ fn table_5_stroke_direction() {
 /// bit beside it alone.
 /// Spec: m2-123/4.1#1
 #[test]
-fn table_6_string_assignment_in_a_note_on() {
+fn a_note_on_string_assignment_follows_table_6() {
     use StringAssignment::*;
     let rows = [
         (0, NoStringAssignment),
@@ -397,7 +397,7 @@ fn table_6_string_assignment_in_a_note_on() {
 /// alone.
 /// Spec: m2-123/7.1#1
 #[test]
-fn table_18_string_assignment_in_a_note_off() {
+fn a_note_off_string_assignment_follows_table_18() {
     use StringAssignment::*;
     let rows = [
         (0, NoStringAssignment),
@@ -423,7 +423,7 @@ fn table_18_string_assignment_in_a_note_off() {
 /// M2-123 7.1/table-17.
 /// Spec: m2-123/7.1#1
 #[test]
-fn table_17_note_off_subclasses() {
+fn note_off_subclasses_follow_table_17() {
     use NoteOffSubclass::*;
     let rows = [
         (0x0, NoNoteOffSample),

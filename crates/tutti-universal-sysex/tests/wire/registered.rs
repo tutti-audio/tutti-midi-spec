@@ -343,7 +343,7 @@ mod mobile_phone_tests {
     ///
     /// Spec: rp-046/3.1#1
     #[test]
-    fn reset_all_devices() {
+    fn reset_all_devices_has_the_rp046_bytes() {
         both_ways(
             &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x7F, 0x7F, 0x02, 0xF7],
             all_call(),

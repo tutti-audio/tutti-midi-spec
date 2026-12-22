@@ -69,7 +69,7 @@ fn bend(v: u16) -> u32 {
 /// Table 5, upscale 7 to 16 bits.
 /// Spec: m2-115/2.1#1, m2-115/2.3#1, m2-115/3.1#1
 #[test]
-fn m2_115_table_5_velocity() {
+fn velocity_upscales_as_m2_115_table_5() {
     for (v, want) in [
         (0, 0x0000),
         (5, 0x0A00),
@@ -115,7 +115,7 @@ fn velocity_from_u7_keeps_the_anchors_and_to_u7_inverts_it() {
 /// Table 6, upscale 7 to 32 bits.
 /// Spec: m2-115/2.1#1, m2-115/2.3#1, m2-115/3.1#1
 #[test]
-fn m2_115_table_6_controller_value() {
+fn a_controller_value_upscales_as_m2_115_table_6() {
     for (v, want) in [
         (0, 0x0000_0000),
         (5, 0x0A00_0000),

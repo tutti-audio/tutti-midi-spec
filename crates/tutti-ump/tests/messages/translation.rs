@@ -427,7 +427,7 @@ fn sysex8_mixed_data_and_utility_have_no_midi1_bytes() {
 /// section 3.4 sends to 10.
 /// Spec: m2-115/2.2#2, m2-115/2.3#1
 #[test]
-fn m2_115_table_8_velocity() {
+fn velocity_downscales_as_m2_115_table_8() {
     for (v, want) in [
         (5120, 10),
         (32768, 64),

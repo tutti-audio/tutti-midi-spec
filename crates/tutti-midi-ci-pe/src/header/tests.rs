@@ -146,14 +146,14 @@ fn mutual_encoding_is_one_of_the_three_standard_values() {
 // of a custom Resource.
 /// Spec: m2-103/8.4#3
 #[test]
-fn resource_name_limits() {
+fn a_resource_name_is_1_to_36_characters() {
     assert!(parse(&format!(r#"{{"resource":"{}"}}"#, "a".repeat(37))).is_err());
     assert!(parse(r#"{"resource":""}"#).is_err());
 }
 
 // §7.2 Table 13, §8.5: resId is 1 to 36 ASCII alphanumerics or underscores.
 #[test]
-fn resource_id_limits() {
+fn a_res_id_is_1_to_36_alphanumerics_or_underscores() {
     let got = request(r#"{"resource":"ProgramEdit","resId":"abc_9"}"#);
     assert_eq!(got.res_id.unwrap().as_str(), "abc_9");
 }
@@ -162,7 +162,7 @@ fn resource_id_limits() {
 // characters, not only digits; a manufacturer's starts x-.
 /// Spec: m2-103/6.1#1, m2-103/6.1#2, m2-103/7.1.1#3, m2-103/6.1.4#2
 #[test]
-fn property_name_limits() {
+fn a_property_name_is_camel_case_of_at_most_20_characters() {
     assert!(matches!(
         parse(r#"{"resource":"A","1":true}"#),
         Err(Error::InvalidName(_))
@@ -186,7 +186,7 @@ fn property_names_are_case_sensitive() {
 
 // §7.5 Table 16: mediaType is a string of at most 75 characters.
 #[test]
-fn media_type_limits() {
+fn a_media_type_is_a_type_and_a_subtype() {
     let got = request(r#"{"resource":"A","mediaType":"audio/midi"}"#);
     assert_eq!(got.media_type.unwrap().as_str(), "audio/midi");
 }
@@ -602,7 +602,7 @@ fn a_header_is_limited_to_the_receivable_sysex_size() {
 
 /// Spec: m2-103/6.1.7#1
 #[test]
-fn mcoded7_known_vectors() {
+fn mcoded7_encodes_known_bytes() {
     // Three bytes, a short group: tops 1,0,1 sit at bits 6,5,4, so the sign byte
     // is 0b0101_0000; the lows are 0x00, 0x01, 0x7F.
     assert_eq!(

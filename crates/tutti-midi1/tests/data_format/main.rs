@@ -144,7 +144,7 @@ fn padded_bytes_are_zero_after_the_message() {
 }
 
 #[test]
-fn u14_halves() {
+fn a_u14_splits_into_msb_and_lsb() {
     let v = U14::new(0x2A55).unwrap();
     assert_eq!((v.msb().get(), v.lsb().get()), (0x54, 0x55));
     assert_eq!((U14::MAX.msb().get(), U14::MAX.lsb().get()), (0x7F, 0x7F));

@@ -69,7 +69,7 @@ fn seven_bytes_are_start_and_end() {
 /// Twelve bytes: `Start` and `End`, six each; thirteen: a `Continue` between.
 /// Spec: m2-104/7.7#1, m2-104/7.7#2
 #[test]
-fn twelve_and_thirteen_bytes() {
+fn a_thirteenth_byte_adds_a_continue_packet() {
     let p = payload(12);
     let r = raw(&p);
     assert_eq!(

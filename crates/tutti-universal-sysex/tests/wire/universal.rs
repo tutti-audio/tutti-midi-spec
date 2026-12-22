@@ -103,7 +103,7 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
 ///
 /// Spec: m1/p.52#1
 #[test]
-fn general_midi_on_and_off() {
+fn general_midi_on_and_off_are_09_01_and_09_02() {
     assert_eq!(
         heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7]).message,
         Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOn))

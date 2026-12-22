@@ -96,7 +96,7 @@ mod tests {
     /// may use `0x0` to `0x3`, `0x5`, `0xD` and `0xF`, not `0x4`; MIDI 2.0 may use `0x0`, `0x1`, `0x3`,
     /// `0x4`, `0x5`, `0xD` and `0xF`, not `0x2`; a reserved type is allowed to neither.
     #[test]
-    fn every_message_type_against_both_protocols() {
+    fn each_protocol_allows_its_own_message_types() {
         for nibble in 0..=0xFu32 {
             let message_type = Ump::masked([nibble << 28, 0, 0, 0]).message_type();
             assert_eq!(message_type.get(), nibble as u8);

@@ -62,7 +62,7 @@ const TABLE_19: [(u32, u32, Result<MuteType, ()>); 32] = [
 
 /// Spec: m2-123/table-19#1
 #[test]
-fn table_19_mute_type_subranges() {
+fn mute_type_subranges_follow_table_19() {
     for (first, last, expected) in TABLE_19 {
         let middle = first + (last - first) / 2;
         for value in [first, middle, last] {
@@ -183,7 +183,7 @@ fn selecting_a_mute_type_closes_the_amount() {
 /// M2-123 §8.2, Table 20.
 /// Spec: m2-123/8.2#1
 #[test]
-fn table_20_playing_position_anchors() {
+fn playing_position_anchors_follow_table_20() {
     assert_eq!(PlayingPosition::BRIDGE.get().get(), 0x0000_0000);
     assert_eq!(PlayingPosition::NORMAL.get().get(), 0x8000_0000);
     assert_eq!(PlayingPosition::NUT.get().get(), 0xFFFF_FFFF);

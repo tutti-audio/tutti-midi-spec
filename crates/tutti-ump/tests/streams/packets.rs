@@ -65,7 +65,7 @@ fn a_whole_stream_leaves_no_remainder() {
 }
 
 #[test]
-fn no_words_no_packets() {
+fn no_words_make_no_packets() {
     assert_eq!(packets(&[]).count(), 0);
 }
 

@@ -563,7 +563,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
 /// Pitch, and the attribute wins over the number's stored Pitch 7.25.
 /// Spec: m2-104/c.3#1, m2-104/rx/both-per-note-pitch-methods
 #[test]
-fn an_attribute_pitch_plus_a_later_bend() {
+fn a_later_bend_offsets_from_the_attribute_pitch() {
     let mut s = state();
     let a = address(0, 0);
     pitch_of(&mut s, a, 5, PITCH_60);

@@ -12,7 +12,7 @@ fn the_minimum_message_is_f0_f7() {
 
 /// A message with a payload hands back both views.
 #[test]
-fn bytes_and_payload() {
+fn a_message_gives_both_its_bytes_and_its_payload() {
     let raw = [0xF0, 0x7E, 0x7F, 0x00, 0xF7];
     let message = sysex7::Message::try_from(&raw[..]).unwrap();
     assert_eq!(message.bytes(), raw);

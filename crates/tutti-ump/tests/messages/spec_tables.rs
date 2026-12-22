@@ -161,7 +161,7 @@ fn accidentals_are_tables_13_and_15() {
 // §7.1.8, Figure 22. Block 0, inactive; word 2 first group 0, one group.
 // Word 1 is `0xF011_0000 | user_interface_hint << 4 | midi1 << 2 | direction`.
 #[test]
-fn function_block_fields() {
+fn function_block_info_fields_sit_at_their_bits() {
     let info = |direction: function_block::Direction,
                 user_interface_hint,
                 midi1: Option<Midi1Bandwidth>| {
@@ -311,7 +311,7 @@ fn the_version_is_major_then_minor() {
 // Figure 11: S bit 31, function blocks 30-24, M2 bit 9, M1 bit 8, RXJR bit 1,
 // TXJR bit 0. Each alone, so that no two flags can trade places unseen.
 #[test]
-fn endpoint_info_flags_each_alone() {
+fn each_endpoint_info_flag_sets_its_own_bit() {
     let none = EndpointInfo {
         version: UmpVersion { major: 1, minor: 1 },
         static_function_blocks: false,
@@ -373,7 +373,7 @@ fn endpoint_info_flags_each_alone() {
 // Figure 10: the filter is bit 0 endpoint info, 1 device identity, 2 endpoint
 // name, 3 product instance id, 4 stream configuration.
 #[test]
-fn discovery_filter_bits_each_alone() {
+fn each_discovery_filter_flag_sets_its_own_bit() {
     let none = DiscoveryFilter {
         endpoint_info: false,
         device_identity: false,
@@ -429,7 +429,7 @@ fn discovery_filter_bits_each_alone() {
 
 // Figures 18 and 19: RXJR is bit 1 and TXJR bit 0, each alone.
 #[test]
-fn jitter_reduction_flags_each_alone() {
+fn each_jitter_reduction_flag_sets_its_own_bit() {
     for (bits, rx_jr, tx_jr) in [(0b10, true, false), (0b01, false, true)] {
         pin(
             [0xF005_0200 | bits, 0, 0, 0],
@@ -446,7 +446,7 @@ fn jitter_reduction_flags_each_alone() {
 // subdivision 2, which hides those swaps. Six different values: word 2 is
 // clocks, accent 1, 2, 3; word 3 is subdivision 1 and 2 (§7.5.3).
 #[test]
-fn metronome_fields_in_order() {
+fn metronome_fields_go_out_in_order() {
     pin(
         [0xD010_0002, 0x1803_0405, 0x0607_0000, 0],
         Message::FlexData(
