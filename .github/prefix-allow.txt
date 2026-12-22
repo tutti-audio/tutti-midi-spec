@@ -6,6 +6,7 @@ tutti-midi-file MidiChannelPrefix "MIDI Channel Prefix", SMF 1.0 section 3.3 (`F
 tutti-midi-file MidiFile SMF 1.0 title "Standard MIDI Files": the MIDI File is the container both specs name (M2-116 "MIDI Clip File")
 tutti-midi1 MidiChannel "MIDI Channel", MIDI 1.0 Detailed Specification, Channel Voice Messages
 tutti-ump FunctionBlockDiscovery "Function Block Discovery", M2-104 section 7.1.7
+tutti-ump FunctionBlockInfo "Function Block Info Notification", M2-104 section 7.1.8, with the name of section 7.1.9; `Info` is the notification alone
 tutti-ump FunctionBlockName "Function Block Name Notification", M2-104 section 7.1.9
 tutti-ump FunctionBlockNamePacket "Function Block Name Notification", M2-104 section 7.1.9: one UMP of the name
 tutti-ump MidiCiVersion "MIDI-CI Message Version/Format", M2-104 section 7.1.8 (Function Block Info Notification)

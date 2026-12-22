@@ -6,8 +6,8 @@ use core::iter::FusedIterator;
 use crate::discovery::Endpoint;
 use crate::reserved::MaybeReserved;
 use crate::stream::{
-    BlockFilter, BlockSelect, DiscoveryFilter, EndpointInfo, FunctionBlockNamePacket, Packet,
-    Stream, text_packets,
+    BlockFilter, BlockSelect, DiscoveryFilter, FunctionBlockNamePacket, Packet, Stream,
+    text_packets,
 };
 use crate::{Message, Ump};
 
@@ -203,14 +203,7 @@ impl<'a> Replies<'a> {
         let endpoint = self.endpoint?;
         let at = self.packet;
         match self.stage {
-            INFO => Some(Stream::EndpointInfo(EndpointInfo {
-                version: Endpoint::VERSION,
-                static_function_blocks: endpoint.static_function_blocks,
-                number_of_function_blocks: MaybeReserved::Value(endpoint.count),
-                protocols: Some(endpoint.capabilities.protocols()),
-                rx_jr: endpoint.capabilities.receive_jr_timestamps(),
-                tx_jr: endpoint.capabilities.transmit_jr_timestamps(),
-            })),
+            INFO => Some(Stream::EndpointInfo(endpoint.endpoint_info())),
             IDENTITY => endpoint.identity.map(Stream::DeviceIdentity),
             NAME => {
                 let (form, bytes) = text_packets::<14>(endpoint.name?.as_bytes()).nth(at)?;

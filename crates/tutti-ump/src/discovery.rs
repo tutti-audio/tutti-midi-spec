@@ -156,6 +156,33 @@ impl Endpoint {
         }
     }
 
+    /// Returns the Protocol this Endpoint is in: the one of [`configuration`](Self::configuration),
+    /// which is never a reserved value.
+    #[must_use]
+    pub const fn protocol(&self) -> Protocol {
+        self.protocol
+    }
+
+    /// Returns the Endpoint Info Notification this Endpoint sends (M2-104 section 7.1.2).
+    #[must_use]
+    pub const fn endpoint_info(&self) -> stream::EndpointInfo {
+        stream::EndpointInfo {
+            version: Self::VERSION,
+            static_function_blocks: self.static_function_blocks,
+            number_of_function_blocks: MaybeReserved::Value(self.count),
+            protocols: Some(self.capabilities.protocols()),
+            rx_jr: self.capabilities.receive_jr_timestamps(),
+            tx_jr: self.capabilities.transmit_jr_timestamps(),
+        }
+    }
+
+    /// Returns what this Endpoint reports of each Function Block, block 0 first.
+    pub fn function_block_infos(
+        &self,
+    ) -> impl Iterator<Item = function_block::FunctionBlockInfo> + '_ {
+        self.count.ids().zip(self.blocks()).map(Into::into)
+    }
+
     /// Returns this Endpoint's Device Identity, if it declares one (section 7.1.3).
     #[must_use]
     pub const fn identity(&self) -> Option<&IdentityReply> {

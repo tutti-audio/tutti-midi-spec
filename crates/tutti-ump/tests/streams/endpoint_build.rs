@@ -90,3 +90,54 @@ fn a_range_from_the_first_group_covers_the_span_up_to_group_16() {
         assert_eq!(range.span(), span);
     }
 }
+
+/// What an Endpoint says of itself in one struct is what it answers a Discovery with (M2-104
+/// sections 7.1.2, 7.1.8 and 7.1.9).
+#[test]
+fn the_info_of_an_endpoint_is_what_it_announces() {
+    use tutti_ump::function_block::{Block, Builder, Direction, GroupRange};
+    use tutti_ump::stream::{
+        BlockFilter, BlockSelect, DiscoveryFilter, FunctionBlockName, Protocol, Stream,
+    };
+    use tutti_ump::{Group, Message, discovery};
+
+    let range = GroupRange::single(Group::MIN);
+    let named =
+        Builder::new(Direction::Output, range).name(FunctionBlockName::new("Keys").unwrap());
+    let endpoint = discovery::Endpoint::builder(
+        discovery::Capabilities::new(discovery::Protocols::Both),
+        Protocol::Midi2,
+    )
+    .block(named.build().unwrap())
+    .block(Block::new(Direction::Input, range))
+    .build()
+    .unwrap();
+
+    assert_eq!(endpoint.protocol(), Protocol::Midi2);
+    let filter = DiscoveryFilter {
+        endpoint_info: true,
+        device_identity: false,
+        endpoint_name: false,
+        product_instance_id: false,
+        stream_configuration: false,
+    };
+    let blocks = BlockFilter {
+        info: true,
+        name: false,
+    };
+    let sent: Vec<Stream> = endpoint
+        .announce(filter, Some((BlockSelect::All, blocks)))
+        .filter_map(|ump| match ump.decode() {
+            Ok(Message::Stream(stream)) => Some(stream),
+            _ => None,
+        })
+        .collect();
+    assert!(sent.contains(&Stream::EndpointInfo(endpoint.endpoint_info())));
+    let infos: Vec<_> = endpoint.function_block_infos().collect();
+    assert_eq!(infos.len(), 2);
+    for block in &infos {
+        assert!(sent.contains(&Stream::FunctionBlockInfo(block.info)));
+    }
+    assert_eq!(infos[0].name.as_deref(), Some("Keys"));
+    assert_eq!(infos[1].name, None);
+}

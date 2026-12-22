@@ -226,3 +226,84 @@ fn a_registered_controller_is_four_control_changes_of_three_bytes() {
         .collect();
     assert_eq!(sent, [3, 3, 3, 3]);
 }
+
+mod writer {
+    use tutti_midi1::channel_voice::{self, NoteNumber};
+    use tutti_midi1::system::{self, RealTime};
+    use tutti_midi1::{MidiChannel, U7};
+
+    use crate::Ump;
+    use crate::byte_stream::{Wire, Writer};
+
+    fn ump(first: u32, second: u32) -> Ump {
+        Ump::masked([first, second, 0, 0])
+    }
+
+    /// M2-104 section 6.2: the three MIDI 1.0 types and the Utility NOOP have a form; MIDI 2.0
+    /// Channel Voice, Data 128, Flex Data, UMP Stream and the Utility messages but the NOOP do not.
+    #[test]
+    fn a_packet_has_a_byte_stream_form_by_its_message_type() {
+        for first in [0x2090_3C64, 0x10F8_0000, 0x3004_7E7F, 0x0000_0000] {
+            assert!(ump(first, 0).has_byte_stream_form(), "{first:#010x}");
+        }
+        for first in [
+            0x4090_3C00,
+            0x5001_0000,
+            0xD010_0000,
+            0xF000_0000,
+            0x0010_0000, // JR Clock
+            0x0020_0000, // JR Timestamp
+        ] {
+            assert!(!ump(first, 0).has_byte_stream_form(), "{first:#010x}");
+        }
+    }
+
+    #[test]
+    fn packets_become_wire_messages_and_sysex_joins() {
+        let mut writer = Writer::new(16);
+        let note_on =
+            channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+        assert_eq!(
+            writer.push(ump(0x2093_3C64, 0)),
+            Wire::ChannelVoice(MidiChannel::new(3).unwrap(), note_on)
+        );
+        assert_eq!(
+            writer.push(ump(0x10F8_0000, 0)),
+            Wire::System(system::Message::RealTime(RealTime::TimingClock))
+        );
+        assert_eq!(writer.push(ump(0, 0)), Wire::Nothing, "NOOP");
+        // F0 1 2 3 4 5 6 7 8 F7 as a Start and an End.
+        assert_eq!(writer.push(ump(0x3016_0102, 0x0304_0506)), Wire::Nothing);
+        let Wire::SysEx(payload) = writer.push(ump(0x3032_0708, 0)) else {
+            panic!("the End completes the message");
+        };
+        assert_eq!(payload.bytes(), [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert!(payload.data().map(U7::get).eq(1..=8));
+    }
+
+    /// Each message has its status byte, and as many data bytes as its status takes.
+    #[test]
+    fn the_bytes_are_the_midi_1_message() {
+        let mut writer = Writer::new(16);
+        for (first, bytes) in [
+            (0x2091_3C64, &[0x91, 0x3C, 0x64][..]),
+            (0x20C3_0A00, &[0xC3, 0x0A]),
+            (0x10F2_0102, &[0xF2, 0x01, 0x02]),
+            (0x10F8_0000, &[0xF8]),
+            (0x3002_7E09, &[0xF0, 0x7E, 0x09, 0xF7]),
+            (0x3000_0000, &[0xF0, 0xF7]),
+            (0x0000_0000, &[]),
+        ] {
+            let wire = writer.push(ump(first, 0));
+            assert!(wire.bytes().eq(bytes.iter().copied()), "{first:#010x}");
+        }
+    }
+
+    #[test]
+    fn a_sysex_past_the_capacity_is_dropped_and_counted() {
+        let mut writer = Writer::new(4);
+        assert_eq!(writer.push(ump(0x3016_0102, 0x0304_0506)), Wire::Nothing);
+        assert_eq!(writer.push(ump(0x3032_0708, 0)), Wire::Nothing);
+        assert_eq!(writer.dropped().lost, 1);
+    }
+}

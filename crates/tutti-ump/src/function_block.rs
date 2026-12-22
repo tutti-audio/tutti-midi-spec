@@ -7,6 +7,8 @@ mod types;
 pub use ci_version::MidiCiVersion;
 pub use types::{Count, Direction, GroupsSpanned, Midi1Bandwidth, Number, UserInterfaceHint};
 
+use alloc::string::String;
+
 use crate::stream::FunctionBlockName;
 use crate::sysex8;
 
@@ -43,6 +45,32 @@ pub struct Info {
     pub midi_ci_version: Option<MaybeReserved<MidiCiVersion>>,
     /// Simultaneous SysEx 8 streams supported.
     pub max_sysex8_streams: sysex8::MaxStreams,
+}
+
+/// What a peer or an operating system reports of a Function Block: its [`Info`] and its name, which
+/// M2-104 sends apart (sections 7.1.8 and 7.1.9).
+///
+/// Nothing is checked, so the fields may hold reserved values and the name is any text; to check
+/// the [`Info`], make a [`Block`] of it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FunctionBlockInfo {
+    /// The Function Block Info Notification.
+    pub info: Info,
+    /// The name, or `None` where there is none.
+    pub name: Option<String>,
+}
+
+impl From<(Number, &Block)> for FunctionBlockInfo {
+    /// What an Endpoint reports of its block number `id`: an empty name is none.
+    fn from((id, block): (Number, &Block)) -> Self {
+        Self {
+            info: Info::from((id, block)),
+            name: Some(block.name().as_str())
+                .filter(|name| !name.is_empty())
+                .map(String::from),
+        }
+    }
 }
 
 /// The consecutive Groups a Function Block uses: a first Group and a count from 1 to 16.
