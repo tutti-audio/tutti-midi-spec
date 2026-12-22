@@ -1,7 +1,10 @@
 //! Registered and Non-Registered Parameter Numbers (MIDI 1.0 Detailed Specification, Registered
 //! and Non-Registered Parameter Numbers, Table IIIa): the [`Rpn`] and [`Nrpn`] a Data Entry
-//! follows, the [`DataEntry`] it carries, and the data of Pitch Bend Sensitivity.
+//! follows, the [`DataEntry`] it carries, and the data of Pitch Bend Sensitivity, Channel
+//! Tuning ([`channel_tuning`]) and the Modulation Depth Range ([`modulation_depth_range`]).
 
+pub mod channel_tuning;
+pub mod modulation_depth_range;
 mod pitch_bend_sensitivity;
 
 pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};

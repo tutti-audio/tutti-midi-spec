@@ -31,6 +31,7 @@
 //! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
 //! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
 //! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
+//! - [`gm2`]: a General MIDI 2 receiver's defaults and the laws of pan and portamento.
 //! - [`system`]: System Common and System Real Time.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
@@ -50,6 +51,7 @@ mod data_bytes;
 pub mod data_format;
 pub mod data_types;
 pub mod device_inquiry;
+pub mod gm2;
 pub mod holds;
 mod message;
 mod midi_channel;
