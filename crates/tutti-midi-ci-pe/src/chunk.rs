@@ -221,7 +221,7 @@ struct Stream {
     data: Vec<u8>,
     header_len: usize,
     /// The total the first chunk declared.
-    declared: Option<ChunkNumber>,
+    declared_total: Option<ChunkNumber>,
     /// The number of the last chunk taken.
     last: ChunkNumber,
     wait: Option<Instant>,
@@ -440,7 +440,7 @@ impl Reassembler {
             header,
             data: Vec::new(),
             header_len: 0,
-            declared: chunk.number_of_chunks(),
+            declared_total: chunk.number_of_chunks(),
             last: ChunkNumber::FIRST,
             wait: now.checked_add(TIMEOUT),
             flow: if reply_flow == FlowControl::On {
@@ -480,8 +480,10 @@ impl Reassembler {
         // repeats the count the message began with.
         let last = match chunk.number_of_chunks() {
             Some(total) if total == number => true,
-            Some(total) if total > number && stream.declared == chunk.number_of_chunks() => false,
-            None if stream.declared.is_none() => false,
+            Some(total) if total > number && stream.declared_total == chunk.number_of_chunks() => {
+                false
+            }
+            None if stream.declared_total.is_none() => false,
             _ => {
                 return drop_with(
                     self,

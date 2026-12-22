@@ -91,7 +91,7 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 #[derive(Clone, Debug)]
 pub struct Sender<C = LeastActive> {
     choice: C,
-    /// Reads a source's MIDI 1.0 messages, whose controllers are runs of several.
+    /// Reads a source's MIDI 1.0 messages, whose controllers are sequences of several.
     translator: Box<Translator>,
     /// What each channel of each Group was told, in a zone or not.
     sources: Box<[[Source; CHANNELS]; GROUPS]>,

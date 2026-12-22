@@ -15,8 +15,8 @@
 //!           -- Header Data has no whitespace anywhere; Property Data has it between
 //!           -- tokens, and each name once in an object, to a nesting of
 //!           -- `MAX_JSON_DEPTH`
-//! string   := '"' (run | '\' escape)* '"'
-//! run      := bytes 0x20..=0x7F except '"' and '\'
+//! string   := '"' (plain | '\' escape)* '"'
+//! plain    := bytes 0x20..=0x7F except '"' and '\'
 //! escape   := '"' | '\' | '/' | b | f | n | r | t | 'u' hex{4}
 //! number   := '-'? ('0' | 1-9 digit*) ('.' digit+)? ([eE] [+-]? digit+)?
 //! ```
@@ -44,7 +44,7 @@ fn piece(input: &mut &[u8]) -> Res<Vec<u16>> {
         take_while(1.., |b: u8| {
             (0x20..=0x7F).contains(&b) && b != b'"' && b != b'\\'
         })
-        .map(|run: &[u8]| run.iter().map(|&b| u16::from(b)).collect()),
+        .map(|plain: &[u8]| plain.iter().map(|&b| u16::from(b)).collect()),
         (literal(b'\\'), escape).map(|(_, unit)| vec![unit]),
     ))
     .parse_next(input)

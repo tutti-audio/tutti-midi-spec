@@ -1,5 +1,5 @@
+use super::{DividedSysex, SysexRole};
 use super::{Kind, Tick};
-use super::{RunPart, SysexRun};
 use crate::smf;
 use crate::smf::meta;
 use crate::smf::read::BuildError;
@@ -9,7 +9,7 @@ use crate::smf::track::{Event, Track};
 /// delta's 28 bits, only events an SMF holds, and not ending too long after its
 /// last event. The events are in order and the end is not before the last of
 /// them, as a [`Track`] holds them.
-pub(crate) fn check_run(
+pub(crate) fn check_track(
     track: usize,
     events: &[(Tick, Event)],
     end: Tick,
@@ -40,9 +40,9 @@ pub(crate) fn check_run(
 /// format 1 file are in its first track.
 pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> {
     for (track, body) in tracks.iter().enumerate() {
-        let mut run = SysexRun::new();
+        let mut divided = DividedSysex::new();
         for &(at, ref event) in body.events() {
-            let fed = run.feed(RunPart::from(event), at);
+            let fed = divided.feed(SysexRole::from(event), at);
             if !fed.interrupted.is_empty() {
                 return Err(BuildError::SysExInterrupted { track, at });
             }
@@ -59,7 +59,7 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
                 return Err(BuildError::TempoMapNotInFirstTrack { track, at });
             }
         }
-        if let Some(&at) = run.finish().first() {
+        if let Some(&at) = divided.finish().first() {
             return Err(BuildError::SysExNotEnded { track, at });
         }
     }

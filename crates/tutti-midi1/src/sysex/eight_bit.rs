@@ -37,14 +37,14 @@ pub const fn decoded_len(encoded_len: usize) -> Option<usize> {
     }
 }
 
-/// How many bytes the first `encoded_len` data bytes of a longer run hold: every one but a group's
+/// How many bytes the first `encoded_len` data bytes of a longer sequence hold: every one but a group's
 /// first, its top bits.
 #[must_use]
 pub const fn decoded_so_far(encoded_len: usize) -> usize {
     encoded_len - encoded_len.div_ceil(GROUP + 1)
 }
 
-/// The part of `data`, the start of a longer run, that decodes by itself: its whole groups.
+/// The part of `data`, the start of a longer sequence, that decodes by itself: its whole groups.
 ///
 /// ```
 /// use tutti_midi1::sysex::eight_bit;

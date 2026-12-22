@@ -30,7 +30,7 @@ pub enum Step<T> {
     Complete(T),
 }
 
-/// The error returned when an assembler cannot be created over the buffer and lane count it
+/// The error returned when an assembler cannot be created over the buffer and region count it
 /// was given.
 ///
 /// M2-104 sections 7.8 and 7.9 (simultaneous System Exclusive 8 Stream IDs, simultaneous Mixed Data Set messages) and section 2.1.2 (16 Groups).
@@ -41,22 +41,22 @@ pub enum CapacityError {
     /// a UMP stream allow.
     #[error("{simultaneous} simultaneous asked for, and a stream has at most {max}")]
     TooMany {
-        /// The lane count asked for.
+        /// The region count asked for.
         simultaneous: usize,
-        /// The most lanes an assembler has.
+        /// The most regions an assembler has.
         max: usize,
     },
-    /// The buffer is shorter than the lanes need.
+    /// The buffer is shorter than the regions need.
     #[error("the buffer holds {have} bytes and the simultaneous need {need}")]
     TooLittleRoom {
         /// The buffer's length.
         have: usize,
-        /// The bytes the lanes need: the lane count times a lane's length.
+        /// The bytes the regions need: the region count times a region's length.
         need: usize,
     },
 }
 
-/// What one run of an assembler is doing: collecting a message (`A`), or
+/// What one entry of an assembler is doing: collecting a message (`A`), or
 /// skipping the rest of one already dropped and counted (`D`, what it needs to
 /// know to find the message's end).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,79 +81,79 @@ impl<A, D> Slot<A, D> {
 }
 
 /// The most Groups a UMP stream has (M2-104 section 2.1.2), so the most slots a pool
-/// has and the most lanes it lends.
-const MAX_LANES: usize = 16;
+/// has and the most regions it lends.
+const MAX_REGIONS: usize = 16;
 
-/// A run of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an assembler keyed by
+/// An entry of the stream `key` (a SysEx8 Stream ID, an MDS id) of a Group: the slot of an assembler keyed by
 /// stream.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Entry<K, Q> {
     pub(crate) group: Group,
     pub(crate) key: K,
-    pub(crate) run: Q,
+    pub(crate) slot: Q,
 }
 
 impl<K: Copy, A, D> Entry<K, Slot<A, D>> {
     /// The entry once its message is lost, as [`Slot::lost`].
     pub(crate) fn lost(&self, rest: fn(&A) -> D) -> Option<Self> {
-        let run = self.run.lost(rest)?;
+        let slot = self.slot.lost(rest)?;
         Some(Self {
             group: self.group,
             key: self.key,
-            run,
+            slot,
         })
     }
 }
 
-/// A caller's buffer cut into `simultaneous` slots of `lane_len` bytes at its end,
-/// sixteen run slots, and the count of messages dropped whole.
+/// A caller's buffer cut into `simultaneous` slots of `region_len` bytes at its end,
+/// sixteen entry slots, and the count of messages dropped whole.
 ///
-/// A slot is a lane's entry for an assembler keyed by stream (the slot index
-/// is the lane), or a Group's for one keyed by Group (the run names its lane).
-/// The bytes before the lanes are the owner's.
+/// A slot is a region's entry for an assembler keyed by stream (the slot index
+/// is the region), or a Group's for one keyed by Group (the entry names its region).
+/// The bytes before the regions are the owner's.
 #[derive(Debug)]
-pub(crate) struct LanePool<B, R> {
+pub(crate) struct RegionPool<B, R> {
     buf: B,
     base: usize,
-    lane_len: usize,
+    region_len: usize,
     simultaneous: usize,
-    slots: [Option<R>; MAX_LANES],
-    /// A run once its message is lost, if it was collecting one: a run
+    slots: [Option<R>; MAX_REGIONS],
+    /// An entry once its message is lost, if it was collecting one: an entry
     /// skipping a message already counted has none.
     lost: fn(&R) -> Option<R>,
     dropped: Losses,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
-    /// A pool over `buf` of `simultaneous` lanes (at most sixteen) of `lane_len` bytes,
+impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
+    /// A pool over `buf` of `simultaneous` regions (at most sixteen) of `region_len` bytes,
     /// at the end of `buf`.
     ///
     /// # Errors
     ///
     /// [`CapacityError`] when `simultaneous` is past sixteen or `buf` is shorter than
-    /// `simultaneous * lane_len`: a pool never lends fewer lanes than it was asked for.
+    /// `simultaneous * region_len`: a pool never lends fewer regions than it was asked for.
     pub(crate) fn new(
         buf: B,
-        lane_len: usize,
+        region_len: usize,
         simultaneous: usize,
         lost: fn(&R) -> Option<R>,
     ) -> Result<Self, CapacityError> {
-        if simultaneous > MAX_LANES {
+        if simultaneous > MAX_REGIONS {
             return Err(CapacityError::TooMany {
                 simultaneous,
-                max: MAX_LANES,
+                max: MAX_REGIONS,
             });
         }
         let room = buf.as_ref().len();
-        let need = lane_len.saturating_mul(simultaneous);
+        let need = region_len.saturating_mul(simultaneous);
         if room < need {
             return Err(CapacityError::TooLittleRoom { have: room, need });
         }
-        Ok(Self::over(buf, room - need, lane_len, simultaneous, lost))
+        Ok(Self::over(buf, room - need, region_len, simultaneous, lost))
     }
 
-    /// A pool of one lane, all of `buf`.
-    pub(crate) fn one_lane(buf: B, lost: fn(&R) -> Option<R>) -> Self {
+    /// A pool of one region, all of `buf`.
+    pub(crate) fn with_one_region(buf: B, lost: fn(&R) -> Option<R>) -> Self {
         let room = buf.as_ref().len();
         Self::over(buf, 0, room, 1, lost)
     }
@@ -161,43 +161,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     fn over(
         buf: B,
         base: usize,
-        lane_len: usize,
+        region_len: usize,
         simultaneous: usize,
         lost: fn(&R) -> Option<R>,
     ) -> Self {
         Self {
             buf,
             base,
-            lane_len,
+            region_len,
             simultaneous,
-            slots: [None; MAX_LANES],
+            slots: [None; MAX_REGIONS],
             lost,
             dropped: Losses::ZERO,
         }
     }
 
-    /// Slot `i`'s run.
+    /// Slot `i`'s entry.
     pub(crate) const fn slot(&self, i: usize) -> Option<R> {
         self.slots[i]
     }
 
-    /// Every run there is.
-    pub(crate) fn runs(&self) -> impl Iterator<Item = &R> {
+    /// Every entry there is.
+    pub(crate) fn entries(&self) -> impl Iterator<Item = &R> {
         self.slots.iter().flatten()
     }
 
-    /// Slot `i` holds `run`.
-    pub(crate) fn set(&mut self, i: usize, run: R) {
-        self.slots[i] = Some(run);
+    /// Slot `i` holds `entry`.
+    pub(crate) fn set(&mut self, i: usize, entry: R) {
+        self.slots[i] = Some(entry);
     }
 
-    /// Slot `i`'s run is over with its message handed on or skipped to its
+    /// Slot `i`'s entry is over with its message handed on or skipped to its
     /// end: nothing is counted.
     pub(crate) fn clear(&mut self, i: usize) {
         self.slots[i] = None;
     }
 
-    /// Slot `i`'s run, leaving the slot empty.
+    /// Slot `i`'s entry, leaving the slot empty.
     pub(crate) fn take(&mut self, i: usize) -> Option<R> {
         self.slots[i].take()
     }
@@ -212,12 +212,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         self.dropped
     }
 
-    /// The length of a lane, which is the longest message the pool holds.
-    pub(crate) const fn lane_len(&self) -> usize {
-        self.lane_len
+    /// The length of a region, which is the longest message the pool holds.
+    pub(crate) const fn region_len(&self) -> usize {
+        self.region_len
     }
 
-    /// How many lanes the pool has.
+    /// How many regions the pool has.
     pub(crate) const fn simultaneous(&self) -> usize {
         self.simultaneous
     }
@@ -232,29 +232,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         self.buf.as_mut()
     }
 
-    /// Where lane `lane` starts in the buffer.
-    pub(crate) const fn lane_start(&self, lane: usize) -> usize {
-        self.base + lane * self.lane_len
+    /// Where region `region` starts in the buffer.
+    pub(crate) const fn region_start(&self, region: usize) -> usize {
+        self.base + region * self.region_len
     }
 
-    /// Lane `lane`.
-    pub(crate) fn lane(&self, lane: usize) -> &[u8] {
-        &self.buf.as_ref()[self.lane_start(lane)..][..self.lane_len]
+    /// Region `region`.
+    pub(crate) fn region(&self, region: usize) -> &[u8] {
+        &self.buf.as_ref()[self.region_start(region)..][..self.region_len]
     }
 
-    /// Lane `lane`, writable.
-    pub(crate) fn lane_mut(&mut self, lane: usize) -> &mut [u8] {
-        let start = self.lane_start(lane);
-        &mut self.buf.as_mut()[start..][..self.lane_len]
+    /// Region `region`, writable.
+    pub(crate) fn region_mut(&mut self, region: usize) -> &mut [u8] {
+        let start = self.region_start(region);
+        &mut self.buf.as_mut()[start..][..self.region_len]
     }
 
-    /// The first slot below the lane count that holds a run `matches` accepts.
+    /// The first slot below the region count that holds an entry `matches` accepts.
     pub(crate) fn find(&self, matches: impl Fn(&R) -> bool) -> Option<usize> {
         (0..self.simultaneous).find(|&i| self.slots[i].as_ref().is_some_and(&matches))
     }
 
-    /// The first slot below the lane count that is empty, else the first one
-    /// skipping a message already counted: a new message takes a lane before
+    /// The first slot below the region count that is empty, else the first one
+    /// skipping a message already counted: a new message takes a region before
     /// the memory of a lost one does.
     pub(crate) fn reclaimable(&self) -> Option<usize> {
         self.free().or_else(|| {
@@ -266,37 +266,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         })
     }
 
-    /// The first slot below the lane count that is empty.
+    /// The first slot below the region count that is empty.
     pub(crate) fn free(&self) -> Option<usize> {
         (0..self.simultaneous).find(|&i| self.slots[i].is_none())
     }
 
-    /// The first lane no run holds, `kept` naming the lane a run holds if it
+    /// The first region no entry holds, `kept` naming the region an entry holds if it
     /// holds one.
-    pub(crate) fn free_lane(&self, kept: impl Fn(&R) -> Option<usize>) -> Option<usize> {
-        (0..self.simultaneous).find(|&lane| {
+    pub(crate) fn free_region(&self, kept: impl Fn(&R) -> Option<usize>) -> Option<usize> {
+        (0..self.simultaneous).find(|&region| {
             !self
                 .slots
                 .iter()
                 .flatten()
-                .any(|run| kept(run) == Some(lane))
+                .any(|entry| kept(entry) == Some(region))
         })
     }
 
     /// Slot `i`'s message ends without its `End` (another packet of its
     /// Group, or a gap upstream): counted if it was being collected, and
     /// its remaining packets are skipped silently up to its `End` or the next
-    /// message's `Start` (a `Complete` ends nothing). A run already skipping, or no run, changes nothing.
+    /// message's `Start` (a `Complete` ends nothing). An entry already skipping, or no entry, changes nothing.
     pub(crate) fn lose(&mut self, i: usize) {
-        if let Some(run) = self.slots[i].as_ref().and_then(self.lost) {
-            self.slots[i] = Some(run);
+        if let Some(entry) = self.slots[i].as_ref().and_then(self.lost) {
+            self.slots[i] = Some(entry);
             self.dropped += Losses::lost(1);
         }
     }
 
     /// A `Start` begins a message in slot `i`, or an abort `End` ends one: the
-    /// run it finds there is over, counted if it was collecting a message, and
-    /// the slot is free. A `Complete` is no run: it only `lose`s an open
+    /// entry it finds there is over, counted if it was collecting a message, and
+    /// the slot is free. A `Complete` is no entry: it only `lose`s an open
     /// message, and the skipping of a lost one goes on to its `End`.
     pub(crate) fn supersede(&mut self, i: usize) {
         self.lose(i);
@@ -318,13 +318,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
     /// Every message being collected is lost: an upstream queue dropped what
     /// followed the packets just pushed, or the consumer was reset.
     pub(crate) fn reset(&mut self) {
-        for i in 0..MAX_LANES {
+        for i in 0..MAX_REGIONS {
             self.lose(i);
         }
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Copy, D: Copy> LanePool<B, Slot<A, D>> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Copy, D: Copy> RegionPool<B, Slot<A, D>> {
     /// The message of slot `i` is dropped whole: counted once, here, and the
     /// rest of it skipped (`rest` says how to find its end).
     pub(crate) fn drop_whole(&mut self, i: usize, rest: D) {
@@ -334,7 +334,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Copy, D: Copy> LanePool<B, Slot<A, D>> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, A: Copy, D: Copy>
-    LanePool<B, Entry<K, Slot<A, D>>>
+    RegionPool<B, Entry<K, Slot<A, D>>>
 {
     /// The message of the stream `key` of `group` in slot `i` is dropped whole:
     /// counted, and the rest of it skipped (`rest` says how to find its end).
@@ -344,14 +344,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, A: Copy, D: Copy>
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, Q: Copy> LanePool<B, Entry<K, Q>> {
-    /// The lane of the stream `key` of `group`.
+impl<B: AsRef<[u8]> + AsMut<[u8]>, K: Copy + PartialEq, Q: Copy> RegionPool<B, Entry<K, Q>> {
+    /// The region of the stream `key` of `group`.
     pub(crate) fn find_key(&self, group: Group, key: K) -> Option<usize> {
         self.find(|e| e.group == group && e.key == key)
     }
 
-    /// Lane `i` holds `run` of the stream `key` of `group`.
-    pub(crate) fn set_key(&mut self, i: usize, group: Group, key: K, run: Q) {
-        self.slots[i] = Some(Entry { group, key, run });
+    /// Region `i` holds `slot` of the stream `key` of `group`.
+    pub(crate) fn set_key(&mut self, i: usize, group: Group, key: K, slot: Q) {
+        self.slots[i] = Some(Entry { group, key, slot });
     }
 }

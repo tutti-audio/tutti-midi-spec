@@ -449,7 +449,7 @@ impl TryFrom<Info> for (Number, Block) {
     ///
     /// # Errors
     ///
-    /// A [`Error`] naming the field that holds a reserved value, the Groups that run
+    /// A [`Error`] naming the field that holds a reserved value, the Groups that sequence
     /// past Group 16, a MIDI 1.0 Port that spans more than one Group, or a User Interface
     /// Hint that conflicts with the Direction.
     fn try_from(info: Info) -> Result<Self, Error> {

@@ -133,7 +133,7 @@ impl<'a> Replies<'a> {
             block: plan.first,
             packet: 0,
         };
-        replies.settle();
+        replies.skip_empty_items();
         replies
     }
 
@@ -192,7 +192,7 @@ impl<'a> Replies<'a> {
     }
 
     /// Moves past the items that hold no packet left.
-    fn settle(&mut self) {
+    fn skip_empty_items(&mut self) {
         while self.stage < DONE && self.packet >= self.item_len() {
             self.step_item();
         }
@@ -254,7 +254,7 @@ impl Iterator for Replies<'_> {
     fn next(&mut self) -> Option<Ump> {
         let stream = self.stream()?;
         self.packet += 1;
-        self.settle();
+        self.skip_empty_items();
         Some(Ump::from(Message::Stream(stream)))
     }
 

@@ -120,7 +120,7 @@ impl Tally {
 }
 
 impl SetUp {
-    /// The reference byte: the jam reference in bits 4 to 6, the run reference in bits 0 to 2.
+    /// The reference byte: the jam reference in bits 4 to 6, the sequence reference in bits 0 to 2.
     pub(super) fn reference(self) -> U7 {
         Bits::zero()
             .with_field(4, 3, self.jam.get())
@@ -128,7 +128,7 @@ impl SetUp {
             .byte()
     }
 
-    /// The run and jam references of a byte, `None` when a reserved bit is set or one is undefined.
+    /// The sequence and jam references of a byte, `None` when a reserved bit is set or one is undefined.
     pub(super) fn references(byte: U7) -> Option<(RunReference, JamReference)> {
         let bits = Bits::new(byte);
         if bits.flag(3) || bits.flag(7) {

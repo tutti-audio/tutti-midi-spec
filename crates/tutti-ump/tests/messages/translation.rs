@@ -336,7 +336,7 @@ fn a_message_without_a_midi1_form_is_refused_by_its_kind() {
             "{voice:?}"
         );
     }
-    // An absolute controller is no single message, but the run of four Control Changes.
+    // An absolute controller is no single message, but the sequence of four Control Changes.
     let registered = midi2::ChannelVoice::RegisteredController {
         controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
         value: ControlValue::new(0),

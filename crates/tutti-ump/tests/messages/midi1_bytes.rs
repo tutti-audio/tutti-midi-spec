@@ -279,7 +279,7 @@ fn a_quiet_note_on_is_velocity_1() {
 }
 
 /// **D.2.8: the relative controllers have no MIDI 1.0 form**, and the refusal says
-/// "relative", not that the controller is a run of four messages.
+/// "relative", not that the controller is a sequence of four messages.
 /// Spec: m2-104/d.2.8#1
 #[test]
 fn relative_controllers_have_no_midi_1_form() {
@@ -310,7 +310,7 @@ fn relative_controllers_have_no_midi_1_form() {
     }
 }
 
-/// **The absolute controllers are the run of four, never an error**, in either mode
+/// **The absolute controllers are the sequence of four, never an error**, in either mode
 /// and `Untranslatable` has no variant for them.
 /// Spec: m2-104/d.2.3#1
 #[test]

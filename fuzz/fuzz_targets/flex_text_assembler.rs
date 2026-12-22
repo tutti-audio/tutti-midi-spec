@@ -12,7 +12,7 @@ fuzz_target!(|input: (u16, u8, Vec<[u32; 4]>)| {
     /// The most bytes of a text.
     const N: usize = 40;
     let (room, simultaneous, packets) = input;
-    // The buffer holds the lanes and a little more, as a constructor needs.
+    // The buffer holds the regions and a little more, as a constructor needs.
     let simultaneous = usize::from(simultaneous % 17);
     let Ok(mut assembler) =
         TextAssembler::<_, N>::new(vec![0u8; usize::from(room % 200) + simultaneous * N], simultaneous)

@@ -42,7 +42,7 @@ pub use wire::ParseError;
 /// including the one for Start of Clip add up to that time).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ConfigurationHeader {
-    run: Ordered<Ump>,
+    ordered: Ordered<Ump>,
 }
 
 impl ConfigurationHeader {
@@ -55,7 +55,7 @@ impl ConfigurationHeader {
     /// A header a decoder assembled: in order by construction.
     pub(crate) fn from_read(messages: Vec<(Tick, Ump)>, end: Tick) -> Self {
         Self {
-            run: Ordered::from_read(messages, end),
+            ordered: Ordered::from_read(messages, end),
         }
     }
 
@@ -67,7 +67,7 @@ impl ConfigurationHeader {
     /// Returns [`OutOfOrderError`] if `tick` is before the last message; the
     /// message is not added.
     pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrderError> {
-        self.run.push(tick, message.into())?;
+        self.ordered.push(tick, message.into())?;
         Ok(self)
     }
 
@@ -76,7 +76,7 @@ impl ConfigurationHeader {
     /// here if the receiver needs it to configure itself.
     #[must_use]
     pub fn start_of_clip_at_least(mut self, start: Tick) -> Self {
-        self.run.end_at_least(start);
+        self.ordered.end_at_least(start);
         self
     }
 
@@ -99,10 +99,11 @@ impl ConfigurationHeader {
     /// ```
     #[must_use]
     pub fn set_profile_on(mut self, request: SetProfileOn) -> Self {
-        let leading = wire::leading_profile_len(self.run.events());
+        let leading = wire::leading_profile_len(self.ordered.events());
         let payload = request.encode();
         for (offset, packet) in payload.packets(Group::MIN).enumerate() {
-            self.run.insert_at(leading + offset, Tick::new(0), packet);
+            self.ordered
+                .insert_at(leading + offset, Tick::new(0), packet);
         }
         self
     }
@@ -130,7 +131,7 @@ impl ConfigurationHeader {
     /// [`profiles`](Self::profiles) returns them decoded.
     #[must_use]
     pub fn set_profile_on_messages(&self) -> &[(Tick, Ump)] {
-        let packets = self.run.events();
+        let packets = self.ordered.events();
         &packets[..wire::leading_profile_len(packets)]
     }
 
@@ -138,7 +139,7 @@ impl ConfigurationHeader {
     /// timeline, in order.
     #[must_use]
     pub fn messages(&self) -> &[(Tick, Ump)] {
-        self.run.events()
+        self.ordered.events()
     }
 
     /// Returns the messages that configure a receiver, such as Bank Select and
@@ -162,7 +163,7 @@ impl ConfigurationHeader {
     /// header that asks for no time.
     #[must_use]
     pub fn start_of_clip(&self) -> Tick {
-        self.run.end()
+        self.ordered.end()
     }
 }
 
@@ -175,7 +176,7 @@ impl ConfigurationHeader {
 /// the events in tick order and the end at or after the last event.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SequenceData {
-    run: Ordered<Ump>,
+    ordered: Ordered<Ump>,
 }
 
 impl SequenceData {
@@ -203,7 +204,7 @@ impl SequenceData {
     /// A sequence a decoder or converter assembled: in order by construction.
     pub(crate) fn from_read(events: Vec<(Tick, Ump)>, end: Tick) -> Self {
         Self {
-            run: Ordered::from_read(events, end),
+            ordered: Ordered::from_read(events, end),
         }
     }
 
@@ -225,7 +226,7 @@ impl SequenceData {
         velocity: U7,
     ) -> Self {
         let address = address.into();
-        self.run.place(
+        self.ordered.place(
             start,
             Message::midi1(
                 address,
@@ -233,7 +234,7 @@ impl SequenceData {
             )
             .into(),
         );
-        self.run.place(
+        self.ordered.place(
             end.max(start),
             Message::midi1(
                 address,
@@ -270,7 +271,7 @@ impl SequenceData {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrderError> {
-        self.run.push(tick, message.into())?;
+        self.ordered.push(tick, message.into())?;
         Ok(self)
     }
 
@@ -278,20 +279,20 @@ impl SequenceData {
     /// last event's tick if that is later.
     #[must_use]
     pub fn end_of_clip_at_least(mut self, end: Tick) -> Self {
-        self.run.end_at_least(end);
+        self.ordered.end_at_least(end);
         self
     }
 
     /// Returns the events in time order.
     #[must_use]
     pub fn events(&self) -> &[(Tick, Ump)] {
-        self.run.events()
+        self.ordered.events()
     }
 
     /// Returns the tick at which the clip ends, never before the last event.
     #[must_use]
     pub fn end_of_clip(&self) -> Tick {
-        self.run.end()
+        self.ordered.end()
     }
 
     /// Returns the sequence's notes, each a Note On with the Note Off that ends
@@ -300,7 +301,7 @@ impl SequenceData {
     ///
     /// Each call walks the whole sequence and allocates.
     pub fn notes(&self) -> impl ExactSizeIterator<Item = events::Note> {
-        pair_notes(self.run.events().iter().copied())
+        pair_notes(self.ordered.events().iter().copied())
     }
 }
 
@@ -319,7 +320,7 @@ impl FromIterator<(Tick, Ump)> for SequenceData {
 /// event's if that is past it.
 impl Extend<(Tick, Ump)> for SequenceData {
     fn extend<I: IntoIterator<Item = (Tick, Ump)>>(&mut self, events: I) {
-        self.run.extend(events);
+        self.ordered.extend(events);
     }
 }
 

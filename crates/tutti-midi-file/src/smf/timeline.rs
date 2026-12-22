@@ -10,7 +10,7 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{RunPart, SysexRun, Then, channel_packet};
+use super::{DividedSysex, SysexRole, Then, channel_packet};
 use crate::smf::sysex;
 use crate::smf::track::Event;
 
@@ -54,9 +54,9 @@ impl Timeline {
     /// The packets of `events`, by [`Sequence::timeline`]'s rule.
     pub(super) fn new<'a>(events: impl Iterator<Item = (Beat, &'a Event)>) -> Self {
         let mut timeline = Self::default();
-        let mut run = SysexRun::new();
+        let mut divided = DividedSysex::new();
         for (beat, event) in events {
-            let fed = run.feed(RunPart::from(event), (beat, event));
+            let fed = divided.feed(SysexRole::from(event), (beat, event));
             timeline.abandon(fed.interrupted);
             match (event, fed.then) {
                 (Event::SysEx(sysex::Event::Complete(_)), _) => timeline.complete(&[(beat, event)]),
@@ -68,7 +68,7 @@ impl Timeline {
                 _ => {}
             }
         }
-        timeline.abandon(run.finish());
+        timeline.abandon(divided.finish());
         timeline
     }
 

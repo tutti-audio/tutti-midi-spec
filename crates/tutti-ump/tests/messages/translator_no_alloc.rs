@@ -21,9 +21,9 @@ fn note() -> NoteNumber {
     NoteNumber::new(60).unwrap()
 }
 
-/// M2-104 D.3: one packet per message that translates alone and per run that ends, none per
+/// M2-104 D.3: one packet per message that translates alone and per sequence that ends, none per
 /// absorbed select, Data Entry, Bank Select or prefix, and none for a MIDI 2.0 Control Change the
-/// Protocol ignores (section 7.4.6). Reset All Controllers drops the run it finds waiting.
+/// Protocol ignores (section 7.4.6). Reset All Controllers drops the sequence it finds waiting.
 /// Spec: m2-104/d.3.3#7, m2-104/d.3.4#1
 #[test]
 fn the_midi_2_translator_allocates_nothing() {
@@ -66,7 +66,7 @@ fn the_midi_2_translator_allocates_nothing() {
         .into(),
         // Reset All Controllers passes on and drops the waiting CC 6.
         cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
-        // A run that only `flush` sends.
+        // A sequence that only `flush` sends.
         cc(ControllerNumber::RPN_MSB, 0),
         cc(ControllerNumber::RPN_LSB, 1),
         cc(ControllerNumber::DATA_ENTRY_MSB, 9),

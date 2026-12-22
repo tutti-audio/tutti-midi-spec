@@ -22,7 +22,7 @@
 //!
 //! A test claims clauses with a last rustdoc line `/// Spec: id, id` on its `#[test]` fn. A
 //! line that ends with a comma goes on in the next one. A tag that names no clause, is empty,
-//! is not the last doc line, or does not document a test that runs is a finding, as is a
+//! is not the last doc line, or does not document a test that sequences is a finding, as is a
 //! `covered` or `unverified` clause no tag names and a `missing` or `na-` clause one does.
 
 mod check;

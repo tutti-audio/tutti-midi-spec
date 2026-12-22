@@ -268,7 +268,7 @@ fn every_variant_translates_and_keeps_its_fields() {
     // Every controller translates by value and stays a Control Change on the same controller,
     // except the ones a MIDI 2.0 Protocol receiver ignores (M2-104 §7.4.6: Bank Select,
     // Data Entry, the RPN and NRPN selects), which are refused for a translator that sees the
-    // whole run to assemble.
+    // whole sequence to assemble.
     let ignored = [0u8, 6, 32, 38, 98, 99, 100, 101];
     for c in 0..=127u8 {
         for v in [0u8, 1, 63, 64, 65, 127] {
@@ -442,7 +442,7 @@ fn channel_voice_is_one_enum_for_both_protocols() {
 /// **A MIDI 1.0 Control Change a MIDI 2.0 receiver ignores, and any message that is no channel
 /// voice message, are no `channel_voice`** (M2-104 section 7.4.6).
 #[test]
-fn channel_voice_is_none_for_a_run_controller_and_for_other_types() {
+fn channel_voice_is_none_for_a_parameter_controller_and_for_other_types() {
     let at = Address {
         group: Group::MIN,
         channel: MidiChannel::MIN,

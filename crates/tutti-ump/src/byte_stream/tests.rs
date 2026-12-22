@@ -206,7 +206,7 @@ fn a_data_byte_with_bit_7_set_is_read_by_its_low_seven_bits() {
     assert_eq!(midi1_bytes(0x2090_80E4), Some(vec![0x90, 0x00, 0x64]));
 }
 
-/// A controller's four Control Changes are the longest run one message makes (D.2.3).
+/// A controller's four Control Changes are the longest sequence one message makes (D.2.3).
 #[test]
 fn a_registered_controller_is_four_control_changes_of_three_bytes() {
     let rpn = Message::Midi2ChannelVoice(

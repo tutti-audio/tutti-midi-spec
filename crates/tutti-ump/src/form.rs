@@ -32,7 +32,7 @@ impl Form {
         matches!(self, Self::Complete | Self::End)
     }
 
-    /// The form of the next packet of a run: a first packet is a `Complete`
+    /// The form of the next packet of a sequence: a first packet is a `Complete`
     /// when nothing follows it and a `Start` otherwise, a later one an `End`
     /// or a `Continue`.
     pub(crate) const fn new(started: bool, more: bool) -> Self {

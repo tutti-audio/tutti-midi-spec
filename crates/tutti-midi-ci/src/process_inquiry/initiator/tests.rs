@@ -226,11 +226,11 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
         assert_eq!(*scope, request.scope);
         assert!(initiator.is_pending());
 
-        let declared = ReportScope::empty(address);
+        let reported = ReportScope::empty(address);
         assert_eq!(
-            collected(|out| initiator.on_message(&begin(declared), now, out)),
+            collected(|out| initiator.on_message(&begin(reported), now, out)),
             [Action::Event(process_inquiry::Event::Report(Ok(
-                ReportEvent::Begin { declared }
+                ReportEvent::Begin { scope: reported }
             )))]
         );
         assert!(initiator.is_pending());
@@ -270,9 +270,7 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
     assert_eq!(
         collected(|out| initiator.on_message(&begin(overreach), now, out)),
         [Action::Event(process_inquiry::Event::Report(Ok(
-            ReportEvent::Begin {
-                declared: requested
-            }
+            ReportEvent::Begin { scope: requested }
         )))]
     );
 }

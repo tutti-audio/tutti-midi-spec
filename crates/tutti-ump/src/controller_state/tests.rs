@@ -176,7 +176,7 @@ fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
 /// parameter it does not keep has none. Control Changes 96 and 97 change nothing by
 /// themselves (M2-104 Appendix D.3.3).
 #[test]
-fn a_data_step_moves_the_held_parameter() {
+fn a_data_step_moves_the_selected_parameter() {
     let mut s = state();
     let before = s;
     s.control(ControllerNumber::DATA_INCREMENT, u7(0));

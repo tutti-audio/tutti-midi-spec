@@ -74,7 +74,7 @@ pub enum Untranslatable {
 ///
 /// These only make sense as part of a sequence, such as a Program Change with its bank or
 /// a Registered or Assignable Controller with its value. Use a
-/// [`Translator`], which watches the sequence. A MIDI 2.0
+/// [`Translator`], which follows the sequence. A MIDI 2.0
 /// receiver ignores a Control Change with these indexes (M2-104 section 7.4.6; see
 /// [`is_ignored_by_midi2_receivers`]), and Appendix D.3.3 says they do not translate alone.
 ///
@@ -323,18 +323,22 @@ impl Translation {
                     self.fourteen(bend.to_u14(), bend.get()),
                 ))
             }
-            midi2::ChannelVoice::RegisteredController { controller, value } => parameter_run(
-                channel,
-                (ControllerNumber::RPN_MSB, controller.bank()),
-                (ControllerNumber::RPN_LSB, controller.index()),
-                self.registered(controller.index(), value),
-            ),
-            midi2::ChannelVoice::AssignableController { controller, value } => parameter_run(
-                channel,
-                (ControllerNumber::NRPN_MSB, controller.bank()),
-                (ControllerNumber::NRPN_LSB, controller.index()),
-                self.assignable(value),
-            ),
+            midi2::ChannelVoice::RegisteredController { controller, value } => {
+                parameter_control_changes(
+                    channel,
+                    (ControllerNumber::RPN_MSB, controller.bank()),
+                    (ControllerNumber::RPN_LSB, controller.index()),
+                    self.registered(controller.index(), value),
+                )
+            }
+            midi2::ChannelVoice::AssignableController { controller, value } => {
+                parameter_control_changes(
+                    channel,
+                    (ControllerNumber::NRPN_MSB, controller.bank()),
+                    (ControllerNumber::NRPN_LSB, controller.index()),
+                    self.assignable(value),
+                )
+            }
             midi2::ChannelVoice::RegisteredPerNoteController { .. }
             | midi2::ChannelVoice::AssignablePerNoteController { .. }
             | midi2::ChannelVoice::PerNotePitchBend { .. } => {
@@ -376,7 +380,7 @@ fn avoid(downscaled: u32, source: u32, source_bits: u32, dst_bits: u32) -> u32 {
 /// # Errors
 ///
 /// Returns [`IgnoredInMidi2Error`] for a Control Change that a MIDI 2.0 receiver ignores
-/// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A run of them
+/// ([`is_ignored_by_midi2_receivers`]: Bank Select, Data Entry, the RPN and NRPN selects). A sequence of them
 /// is a Program Change bank or a Registered or Assignable Controller, which only a
 /// [`Translator`] builds (M2-104 D.3.3).
 ///
@@ -629,7 +633,7 @@ impl Message {
 
 /// One controller as D.2.3's four Control Changes: the two selects, then the
 /// data's MSB and LSB.
-fn parameter_run(
+fn parameter_control_changes(
     channel: MidiChannel,
     (msb_select, msb): (ControllerNumber, U7),
     (lsb_select, lsb): (ControllerNumber, U7),

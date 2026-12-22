@@ -53,7 +53,7 @@ fn lens(batch: &[Ump]) -> Vec<usize> {
 }
 
 #[test]
-fn a_sysex7_run_from_start_to_end_is_one_message() {
+fn a_sysex7_sequence_from_start_to_end_is_one_message() {
     use Form::{Continue, End, Start};
     let batch = [
         sysex7(Start),
@@ -72,14 +72,14 @@ fn a_complete_packet_is_a_message_of_one() {
 }
 
 #[test]
-fn a_run_the_batch_ends_inside_ends_with_the_batch() {
+fn a_sequence_the_batch_ends_inside_ends_with_the_batch() {
     use Form::{Continue, Start};
     assert_eq!(lens(&[note(), sysex7(Start), sysex7(Continue)]), [1, 2]);
 }
 
 /// Spec: m2-104/7.7.1#3
 #[test]
-fn a_run_another_message_interrupts_ends_before_it() {
+fn a_sequence_another_message_interrupts_ends_before_it() {
     use Form::{Continue, Start};
     let batch = [sysex7(Start), sysex7(Continue), note(), sysex7(Continue)];
     assert_eq!(lens(&batch), [2, 1, 1]);
@@ -120,7 +120,7 @@ fn the_messages_iterator_clones_at_its_place() {
 
 /// Spec: m2-104/7.7.1#2
 #[test]
-fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
+fn a_real_time_message_inside_a_sysex7_sequence_belongs_to_it() {
     use Form::{End, Start};
     let clock = Ump::from(Message::System(
         Group::MIN,
@@ -132,7 +132,7 @@ fn a_real_time_message_inside_a_sysex7_run_belongs_to_it() {
 
 /// Spec: m2-104/7.7.1#4
 #[test]
-fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
+fn a_packet_of_another_group_inside_a_sequence_belongs_to_it() {
     use Form::{End, Start};
     let elsewhere = Ump::masked([0x4191_3C00, 0x8000_0000, 0, 0]);
     let batch = [sysex7(Start), elsewhere, sysex7(End)];
@@ -143,7 +143,7 @@ fn a_packet_of_another_group_inside_a_run_belongs_to_it() {
 
 /// Spec: m2-104/7.7.1#3
 #[test]
-fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
+fn midi_time_code_on_the_sequences_group_ends_it_but_real_time_does_not() {
     use Form::{End, Start};
     let mtc = Ump::from(Message::System(
         Group::MIN,
@@ -155,14 +155,14 @@ fn midi_time_code_on_the_runs_group_ends_it_but_real_time_does_not() {
 }
 
 #[test]
-fn a_ump_stream_message_inside_a_run_belongs_to_it() {
+fn a_ump_stream_message_inside_a_sequence_belongs_to_it() {
     use Form::{End, Start};
     let stream = Ump::from(Message::Stream(Stream::StartOfClip));
     assert_eq!(lens(&[sysex7(Start), stream, sysex7(End)]), [3]);
 }
 
 #[test]
-fn a_ninth_open_run_ends_the_message_before_it() {
+fn a_ninth_open_sequence_ends_the_message_before_it() {
     use Form::Start;
     let batch: Vec<_> = (0..9).map(|stream| sysex8(Start, stream)).collect();
     assert_eq!(lens(&batch), [8, 1]);
@@ -188,14 +188,14 @@ fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
 }
 
 #[test]
-fn a_sysex8_run_is_closed_by_its_own_stream() {
+fn a_sysex8_sequence_is_closed_by_its_own_stream() {
     use Form::{Continue, End, Start};
     let batch = [sysex8(Start, 7), sysex8(Continue, 7), sysex8(End, 7)];
     assert_eq!(lens(&batch), [3]);
 }
 
 #[test]
-fn a_utility_packet_inside_a_run_belongs_to_it_and_one_after_it_does_not() {
+fn a_utility_packet_inside_a_sequence_belongs_to_it_and_one_after_it_does_not() {
     use Form::{End, Start};
     let stamp = Ump::from(Message::Utility(utility::Utility::Jr(
         utility::Jr::Timestamp(utility::Timestamp::new(5)),

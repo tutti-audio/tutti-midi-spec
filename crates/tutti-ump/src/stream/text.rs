@@ -127,13 +127,13 @@ pub enum Text {
 /// Endpoint Name and one for the Product Instance Id. A packet touches only its own.
 ///
 /// - A `Start` begins a message, and a `Complete` is one; one already open in
-///   the same lane is dropped, counted once, and a `Complete` leaves its tail
+///   the same region is dropped, counted once, and a `Complete` leaves its tail
 ///   skipped.
-/// - A `Continue` or `End` with its lane idle is a packet of a message whose
+/// - A `Continue` or `End` with its region idle is a packet of a message whose
 ///   head was lost: counted once, the rest of a `Continue`'s message skipped.
-///   Open messages of other lanes are untouched. See [the rules every assembler
+///   Open messages of other regions are untouched. See [the rules every assembler
 ///   follows](crate#assemblers).
-/// - A packet of a reserved Function Block number has no lane: its message is
+/// - A packet of a reserved Function Block number has no region: its message is
 ///   lost, counted at its `Start` or `Complete`.
 /// - A message longer than its kind's bound is dropped whole, counted, and its
 ///   remaining packets are skipped.
@@ -161,9 +161,9 @@ pub enum Text {
 pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
     product_instance_id: Collector<PRODUCT_INSTANCE_ID_BYTES>,
-    /// One lane per Function Block number (`0..=31`).
+    /// One region per Function Block number (`0..=31`).
     block_names: [Collector<FUNCTION_BLOCK_NAME_BYTES>; crate::function_block::Count::MOST],
-    /// Messages of a reserved Function Block number, which has no lane.
+    /// Messages of a reserved Function Block number, which has no region.
     reserved_block: Losses,
     /// Finished texts the name type refused.
     refused: Losses,
@@ -202,15 +202,15 @@ impl stream::TextAssembler {
             }
             Stream::FunctionBlockName(FunctionBlockNamePacket { block, form, bytes }) => {
                 let MaybeReserved::Value(id) = block else {
-                    // A reserved number names no lane: its message is lost,
+                    // A reserved number names no region: its message is lost,
                     // counted at its `Start` or `Complete`.
                     if matches!(form, Form::Start | Form::Complete) {
                         self.reserved_block += Losses::lost(1);
                     }
                     return None;
                 };
-                let lane = &mut self.block_names[usize::from(id.get())];
-                let text = lane.feed(form, &bytes)?;
+                let region = &mut self.block_names[usize::from(id.get())];
+                let text = region.feed(form, &bytes)?;
                 Self::checked(&mut self.refused, FunctionBlockName::new(text))
                     .map(|name| stream::Text::FunctionBlockName { block, name })
             }
@@ -231,8 +231,8 @@ impl stream::TextAssembler {
     pub fn reset(&mut self) {
         self.endpoint_name.reset();
         self.product_instance_id.reset();
-        for lane in &mut self.block_names {
-            lane.reset();
+        for region in &mut self.block_names {
+            region.reset();
         }
     }
 
@@ -245,7 +245,7 @@ impl stream::TextAssembler {
     pub fn dropped(&self) -> Losses {
         self.block_names
             .iter()
-            .fold(Losses::ZERO, |sum, lane| sum + lane.dropped)
+            .fold(Losses::ZERO, |sum, region| sum + region.dropped)
             + self.endpoint_name.dropped
             + self.product_instance_id.dropped
             + self.reserved_block
@@ -253,9 +253,9 @@ impl stream::TextAssembler {
     }
 }
 
-/// What a [`Collector`] is doing with the messages of its lane.
+/// What a [`Collector`] is doing with the messages of its region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Run {
+enum Collecting {
     /// No message open.
     Idle,
     /// A message is being collected.
@@ -265,12 +265,12 @@ enum Run {
     Skipping,
 }
 
-/// The reassembly of one lane's text of up to `N` bytes: one message at a time.
+/// The reassembly of one region's text of up to `N` bytes: one message at a time.
 #[derive(Clone, Copy, Debug)]
 struct Collector<const N: usize> {
     buf: [u8; N],
     len: usize,
-    run: Run,
+    state: Collecting,
     dropped: Losses,
 }
 
@@ -279,18 +279,18 @@ impl<const N: usize> Collector<N> {
         Self {
             buf: [0; N],
             len: 0,
-            run: Run::Idle,
+            state: Collecting::Idle,
             dropped: Losses::ZERO,
         }
     }
 
     /// The open message is lost, counted; nothing of it is skipped.
     fn reset(&mut self) {
-        if self.run != Run::Idle {
-            if self.run == Run::Open {
+        if self.state != Collecting::Idle {
+            if self.state == Collecting::Open {
                 self.dropped += Losses::lost(1);
             }
-            self.run = Run::Idle;
+            self.state = Collecting::Idle;
         }
         self.len = 0;
     }
@@ -300,47 +300,47 @@ impl<const N: usize> Collector<N> {
     fn drop_message(&mut self, form: Form) {
         self.dropped += Losses::lost(1);
         match form {
-            // A Complete is no run: a lost message's skipping goes on.
+            // A Complete is no sequence: a lost message's skipping goes on.
             Form::Complete => {}
-            Form::End => self.run = Run::Idle,
-            Form::Start | Form::Continue => self.run = Run::Skipping,
+            Form::End => self.state = Collecting::Idle,
+            Form::Start | Form::Continue => self.state = Collecting::Skipping,
         }
     }
 
-    /// Takes one packet of the lane's text; the text it completes comes back,
+    /// Takes one packet of the region's text; the text it completes comes back,
     /// cut at the first `0x00`.
     fn feed(&mut self, form: Form, bytes: &[u8]) -> Option<&str> {
         match form {
-            // A Complete is a whole message that needs no run: an open message
+            // A Complete is a whole message that needs no sequence: an open message
             // is lost, and the skipping of a lost one goes on.
             Form::Complete => {
-                if self.run == Run::Open {
+                if self.state == Collecting::Open {
                     self.dropped += Losses::lost(1);
-                    self.run = Run::Skipping;
+                    self.state = Collecting::Skipping;
                 }
                 self.len = 0;
             }
             Form::Start => {
-                if self.run == Run::Open {
+                if self.state == Collecting::Open {
                     self.dropped += Losses::lost(1);
                 }
                 self.len = 0;
-                self.run = Run::Open;
+                self.state = Collecting::Open;
             }
-            Form::Continue | Form::End => match self.run {
-                Run::Open => {}
-                Run::Skipping => {
+            Form::Continue | Form::End => match self.state {
+                Collecting::Open => {}
+                Collecting::Skipping => {
                     if form == Form::End {
-                        self.run = Run::Idle;
+                        self.state = Collecting::Idle;
                     }
                     return None;
                 }
                 // A packet of a message whose head was lost: counted once, and
                 // the rest of a `Continue`'s message is skipped.
-                Run::Idle => {
+                Collecting::Idle => {
                     self.dropped += Losses::lost(1);
                     if form == Form::Continue {
-                        self.run = Run::Skipping;
+                        self.state = Collecting::Skipping;
                     }
                     return None;
                 }
@@ -357,7 +357,7 @@ impl<const N: usize> Collector<N> {
             return None;
         }
         if form == Form::End {
-            self.run = Run::Idle;
+            self.state = Collecting::Idle;
         }
         let text = &self.buf[..self.len];
         let cut = text.iter().position(|&b| b == 0).unwrap_or(text.len());
@@ -788,7 +788,7 @@ mod tests {
     /// An `End` for a block with no open name is one lost message and leaves other blocks' names
     /// and the other kinds' open.
     #[test]
-    fn an_orphan_end_for_an_idle_block_counts_once_and_leaves_other_lanes_open() {
+    fn an_orphan_end_for_an_idle_block_counts_once_and_leaves_other_regions_open() {
         let mut a = stream::TextAssembler::new();
         let done = names(
             &mut a,
@@ -802,10 +802,10 @@ mod tests {
         assert_eq!(a.dropped(), Losses::lost(1));
     }
 
-    /// A Function Block number is `0..=31`: each has its own lane, the last included, and a
+    /// A Function Block number is `0..=31`: each has its own region, the last included, and a
     /// reserved number has none.
     #[test]
-    fn every_function_block_number_has_a_lane() {
+    fn every_function_block_number_has_a_region() {
         let mut a = stream::TextAssembler::new();
         let starts: Vec<_> = (0..32).map(|b| (b, Form::Start, &b"x"[..])).collect();
         assert!(names(&mut a, &starts).is_empty());

@@ -6,7 +6,7 @@ use core::iter::FusedIterator;
 
 use alloc::boxed::Box;
 
-use crate::assembler::{CapacityError, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, RegionPool, Slot, Step};
 
 use crate::{Form, Group, MessageType, Ump};
 use tutti_midi1::U7;
@@ -338,13 +338,13 @@ pub struct Packets<'a> {
     group: Group,
     /// The payload not yet packed.
     rest: Rest<'a>,
-    /// Where the run lies in its message.
+    /// Where the sequence lies in its message.
     part: Form,
     /// Whether a packet has been yielded, so an empty payload is one packet.
     emitted: bool,
 }
 
-/// The payload of a [`Packets`] run, 7-bit by its owner's type.
+/// The payload of a [`Packets`] sequence, 7-bit by its owner's type.
 #[derive(Clone, Copy, Debug)]
 enum Rest<'a> {
     /// A [`Payload`]'s bytes.
@@ -481,11 +481,11 @@ impl<'a> From<Message<'a>> for &'a [u8] {
     }
 }
 
-/// A multi-packet message in lane `lane`: its payload so far is
-/// the first `len` bytes of the lane.
+/// A multi-packet message in region `region`: its payload so far is
+/// the first `len` bytes of the region.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Open {
-    lane: usize,
+    region: usize,
     len: usize,
     /// The packets taken of it.
     packets: usize,
@@ -521,7 +521,7 @@ struct Open {
 ///   `max_payload` bytes in the buffer; a `Start` on a Group while every slot is kept by
 ///   other Groups is discarded whole and counted, and its remaining packets are skipped
 ///   silently. A host with one stream (a transport with no Group, a MIDI 1.0 byte stream
-///   on its one Group) asks for one lane; sixteen holds every Group's message at once, at
+///   on its one Group) asks for one region; sixteen holds every Group's message at once, at
 ///   sixteen messages of room.
 /// - **A message spans blocks.** A message left open at the end of a block of packets (a
 ///   device callback, say) continues in the next, so a dump longer than one block arrives
@@ -565,9 +565,9 @@ struct Open {
 /// ```
 #[derive(Debug)]
 pub struct Assembler<B> {
-    /// The completed messages of this block in the buffer before the lanes,
-    /// one run slot per Group.
-    pool: LanePool<B, Slot<Open>>,
+    /// The completed messages of this block in the buffer before the regions,
+    /// one sequence slot per Group.
+    pool: RegionPool<B, Slot<Open>>,
     /// A one-packet message's payload.
     single: [u8; Packet::CAPACITY],
 }
@@ -576,7 +576,7 @@ pub struct Assembler<B> {
 #[derive(Clone, Copy)]
 enum Done {
     /// In the buffer, from `start`.
-    Lane { start: usize, len: usize },
+    Region { start: usize, len: usize },
     /// In the assembler's own array.
     Single { len: usize },
 }
@@ -597,7 +597,7 @@ impl Assembler<Box<[u8]>> {
     ///
     /// # Errors
     ///
-    /// [`CapacityError::TooMany`] for more than sixteen lanes (checked before
+    /// [`CapacityError::TooMany`] for more than sixteen regions (checked before
     /// the buffer is allocated).
     pub fn boxed(max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let room = Assembler::buffer_len(max_payload, simultaneous);
@@ -612,15 +612,15 @@ impl Assembler<Box<[u8]>> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Creates an assembler over `buf` for messages whose payload is up to `max_payload`
     /// bytes, with up to `simultaneous` of them open at once (at most sixteen, one per Group). Its room is `buf`'s length: `simultaneous` slots of
-    /// `max_payload` bytes. With no lanes it drops (and counts) every message.
+    /// `max_payload` bytes. With no regions it drops (and counts) every message.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * max_payload`.
     pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| {
+            pool: RegionPool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| {
                 s.lost(|_| ())
             })?,
             single: [0; Packet::CAPACITY],
@@ -632,12 +632,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// fail, since one message always has the room it asks for.
     ///
     /// ```
-    /// let assembler = tutti_ump::sysex7::Assembler::one_lane([0; 128]);
+    /// let assembler = tutti_ump::sysex7::Assembler::with_single_message([0; 128]);
     /// assert_eq!(assembler.max_payload(), 128);
     /// ```
-    pub fn one_lane(buf: B) -> Self {
+    pub fn with_single_message(buf: B) -> Self {
         Self {
-            pool: LanePool::one_lane(buf, |s: &Slot<Open>| s.lost(|_| ())),
+            pool: RegionPool::with_one_region(buf, |s: &Slot<Open>| s.lost(|_| ())),
             single: [0; Packet::CAPACITY],
         }
     }
@@ -645,7 +645,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// The longest payload this assembler hands on, in bytes.
     #[must_use]
     pub fn max_payload(&self) -> usize {
-        self.pool.lane_len()
+        self.pool.region_len()
     }
 
     /// Takes in one UMP of the stream, whatever it is. Never allocates.
@@ -663,7 +663,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         let bytes = match self.take(ump) {
             Step::Ignored => return Step::Ignored,
             Step::Consumed => return Step::Consumed,
-            Step::Complete(Done::Lane { start, len }) => &self.pool.buf()[start..start + len],
+            Step::Complete(Done::Region { start, len }) => &self.pool.buf()[start..start + len],
             Step::Complete(Done::Single { len }) => &self.single[..len],
         };
         Step::Complete(Payload::try_from(bytes).expect("a completed payload is 7-bit bytes"))
@@ -726,7 +726,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// does not zero it), each counted once, when it is lost, however it broke
     /// (see [the rules every assembler follows](crate#assemblers)): longer than
     /// [`max_payload`](Self::max_payload), interrupted by a later UMP of their
-    /// Group, found no free lane, open at a [`reset`](Self::reset), missing its `Start`, or found the buffer's room for completed
+    /// Group, found no free region, open at a [`reset`](Self::reset), missing its `Start`, or found the buffer's room for completed
     /// messages full (more packets in one block than it was sized for).
     #[must_use]
     pub fn dropped(&self) -> Losses {
@@ -740,7 +740,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// use tutti_ump::sysex7::{Assembler, Payload, Packets};
     /// use tutti_ump::Group;
     ///
-    /// let mut assembler = Assembler::one_lane([0; 16]);
+    /// let mut assembler = Assembler::with_single_message([0; 16]);
     /// let data = [1; 14];
     /// let packets = Packets::from_payload(Group::MIN, Payload::try_from(&data[..]).unwrap());
     /// let open: Vec<usize> = packets
@@ -754,8 +754,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     #[must_use]
     pub fn open_packets(&self) -> usize {
         self.pool
-            .runs()
-            .map(|run| match run {
+            .entries()
+            .map(|entry| match entry {
                 Slot::Assembling(open) => open.packets,
                 Slot::Discarding(()) => 0,
             })
@@ -768,18 +768,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         Step::Ignored
     }
 
-    /// Open a message on Group `g`: `payload`, in a free lane.
+    /// Open a message on Group `g`: `payload`, in a free region.
     fn start(&mut self, g: usize, payload: &[u8]) {
-        let free = self.pool.free_lane(|run| match run {
-            Slot::Assembling(open) => Some(open.lane),
+        let free = self.pool.free_region(|entry| match entry {
+            Slot::Assembling(open) => Some(open.region),
             Slot::Discarding(()) => None,
         });
-        let Some(lane) = free else {
+        let Some(region) = free else {
             self.pool.drop_whole(g, ());
             return;
         };
         let empty = Open {
-            lane,
+            region,
             len: 0,
             packets: 0,
         };
@@ -794,12 +794,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             self.pool.drop_whole(g, ());
             return;
         }
-        let at = self.pool.lane_start(open.lane) + open.len;
+        let at = self.pool.region_start(open.region) + open.len;
         self.pool.buf_mut()[at..at + payload.len()].copy_from_slice(payload);
         self.pool.set(
             g,
             Slot::Assembling(Open {
-                lane: open.lane,
+                region: open.region,
                 len: new_len,
                 packets: open.packets + 1,
             }),
@@ -810,19 +810,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// the completed messages.
     fn finish(&mut self, g: usize, open: Open, payload: &[u8]) -> Step<Done> {
         self.extend(g, open, payload);
-        let Some(Slot::Assembling(Open { lane, len, .. })) = self.pool.slot(g) else {
+        let Some(Slot::Assembling(Open { region, len, .. })) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
             self.pool.clear(g);
             return Step::Consumed;
         };
         self.pool.clear(g);
-        let start = self.pool.lane_start(lane);
-        Step::Complete(Done::Lane { start, len })
+        let start = self.pool.region_start(region);
+        Step::Complete(Done::Region { start, len })
     }
 
     /// Complete a one-packet message.
     fn single(&mut self, payload: &[u8]) -> Step<Done> {
-        // With no lane there is no stream to carry a message: it is dropped, as a multi-packet one is.
+        // With no region there is no stream to carry a message: it is dropped, as a multi-packet one is.
         if payload.len() > self.max_payload() || self.pool.simultaneous() == 0 {
             self.pool.count_drop();
             return Step::Consumed;

@@ -1,5 +1,5 @@
 //! [`Cursor`]: a message's payload bytes read field by field, for the grammars whose bodies are
-//! counted lists and bounded text rather than a fixed run of `winnow` parsers.
+//! counted lists and bounded text rather than a fixed sequence of `winnow` parsers.
 
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};

@@ -21,7 +21,7 @@ pub(crate) fn profiles(
     let packets: Vec<Ump> = packets.collect();
     // No message is longer than all of them.
     let mut assembler =
-        sysex7::Assembler::one_lane(vec![0; packets.len() * sysex7::Packet::CAPACITY]);
+        sysex7::Assembler::with_single_message(vec![0; packets.len() * sysex7::Packet::CAPACITY]);
     packets
         .into_iter()
         .filter_map(move |ump| match assembler.push(ump) {

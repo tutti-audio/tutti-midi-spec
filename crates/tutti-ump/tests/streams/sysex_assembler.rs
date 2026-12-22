@@ -87,14 +87,14 @@ fn a_multi_packet_message_completes_on_its_end() {
     assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
-/// **A message spans a block boundary**: an open run survives
+/// **A message spans a block boundary**: an open sequence survives
 /// the end of a block, and completes in the next.
 #[test]
-fn an_open_run_carries_across_blocks() {
+fn an_open_sequence_carries_across_blocks() {
     let body = payload(30);
     let pkts = packets(Group::MIN, &body);
     let mut asm = assembler();
-    // A single first, so the run does not start at offset 0 and the
+    // A single first, so the sequence does not start at offset 0 and the
     // carry has to move it.
     let one = packets(Group::MIN, &[1, 2]);
     assert_eq!(feed(&mut asm, &one), vec![vec![1, 2]]);
@@ -124,7 +124,7 @@ fn a_message_past_capacity_is_dropped_whole_and_counted() {
 /// **A `START` with no `END` before the next `START` drops the open
 /// message, counted**, and the second message is delivered whole.
 #[test]
-fn a_start_before_the_open_runs_end_drops_it() {
+fn a_start_before_the_open_sequence_ends_drops_it() {
     let a = payload(20);
     let b = payload(15);
     let pa = packets(Group::MIN, &a);
@@ -161,10 +161,10 @@ fn open_packets_are_those_of_the_open_messages() {
     assert_eq!(asm.open_packets(), 0);
 }
 
-/// **A `SINGLE` on another group completes beside an open run without
-/// disturbing it**, and on the run's own group it ends the run.
+/// **A `SINGLE` on another group completes beside an open sequence without
+/// disturbing it**, and on the sequence's own group it ends the sequence.
 #[test]
-fn a_single_beside_an_open_run() {
+fn a_single_packet_beside_an_open_sequence_is_its_own_message() {
     let body = payload(25);
     let pkts = packets(Group::MIN, &body);
     let other = Group::new(3).unwrap();
@@ -177,7 +177,7 @@ fn a_single_beside_an_open_run() {
     assert_eq!(feed(&mut asm, &pkts[2..]), vec![body.clone()]);
     assert_eq!(asm.dropped(), Losses::ZERO);
 
-    // On the run's own group a SINGLE ends the run.
+    // On the sequence's own group a SINGLE ends the sequence.
     assert!(feed(&mut asm, &pkts[..2]).is_empty());
     assert_eq!(feed(&mut asm, &packets(Group::MIN, &[5])), vec![vec![5]]);
     assert_eq!(asm.dropped(), Losses::lost(1));
@@ -188,7 +188,7 @@ fn a_single_beside_an_open_run() {
 /// Time message: the packets left over are an orphan and are skipped.
 /// Spec: m2-104/7.7.1#4
 #[test]
-fn another_message_on_the_group_ends_the_run() {
+fn another_message_on_the_group_ends_the_sequence() {
     let body = payload(20);
     let pkts = packets(Group::MIN, &body);
     let on_the_group = [
@@ -234,7 +234,7 @@ fn another_message_on_the_group_ends_the_run() {
 /// any message on another Group.
 /// Spec: m2-104/7.7.1#3, m2-104/7.7.1#5
 #[test]
-fn what_may_be_interspersed_does_not_end_the_run() {
+fn what_may_be_interspersed_does_not_end_the_sequence() {
     let body = payload(20);
     let pkts = packets(Group::MIN, &body);
     let interspersed = [
@@ -285,10 +285,10 @@ fn groups_interleave_their_messages() {
     assert_eq!(asm.dropped(), Losses::ZERO);
 }
 
-/// **A `Start` with every lane kept by another Group is dropped whole and
+/// **A `Start` with every region kept by another Group is dropped whole and
 /// counted once**; the kept message completes, and the Group can send again.
 #[test]
-fn a_start_with_no_free_lane_is_dropped() {
+fn a_start_with_no_free_region_is_dropped() {
     let a = payload(20);
     let b = payload(20);
     let (pa, pb) = (
@@ -297,15 +297,15 @@ fn a_start_with_no_free_lane_is_dropped() {
     );
     let mut asm = assembler_with(1);
     assert!(feed(&mut asm, &pa[..2]).is_empty());
-    assert!(feed(&mut asm, &pb).is_empty(), "no lane for Group 3");
+    assert!(feed(&mut asm, &pb).is_empty(), "no region for Group 3");
     assert_eq!(asm.dropped(), Losses::lost(1));
     assert_eq!(feed(&mut asm, &pa[2..]), vec![a.clone()]);
-    // The lane is free again.
+    // The region is free again.
     assert_eq!(feed(&mut asm, &pb), vec![b.clone()]);
     assert_eq!(asm.dropped(), Losses::lost(1));
 }
 
-/// **Every Group can hold a message at once** with sixteen lanes, without
+/// **Every Group can hold a message at once** with sixteen regions, without
 /// allocating.
 #[test]
 fn sixteen_groups_assemble_at_once() {
@@ -337,7 +337,7 @@ fn sixteen_groups_assemble_at_once() {
 }
 
 /// **An assembler with no room for a message drops (and counts) every message**, rather
-/// than writing past its buffer: with a zero message cap, and with no lane.
+/// than writing past its buffer: with a zero message cap, and with no region.
 #[test]
 fn an_assembler_with_no_room_drops_everything() {
     for (max_payload, simultaneous) in [(0, 1), (100, 0)] {
@@ -368,7 +368,7 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
     ];
     assert!(feed(&mut asm, &orphaned).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(2));
-    // Another Group's orphan is its own loss, and leaves the first Group's run alone.
+    // Another Group's orphan is its own loss, and leaves the first Group's sequence alone.
     let g5 = Group::new(5).unwrap();
     assert!(feed(&mut asm, &[packet(g5, Form::Continue, &[1])]).is_empty());
     assert_eq!(asm.dropped(), Losses::lost(3));
@@ -377,10 +377,10 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
     assert_eq!(asm.dropped(), Losses::lost(3));
 }
 
-/// **A lane count the buffer cannot hold is refused**, never granted as fewer lanes: more
-/// lanes than a stream has Groups, and a buffer shorter than the lanes need, in each assembler.
+/// **A region count the buffer cannot hold is refused**, never granted as fewer regions: more
+/// regions than a stream has Groups, and a buffer shorter than the regions need, in each assembler.
 #[test]
-fn a_lane_count_the_buffer_cannot_hold_is_refused() {
+fn a_region_count_the_buffer_cannot_hold_is_refused() {
     use tutti_ump::assembler::CapacityError::{TooLittleRoom, TooMany};
     use tutti_ump::flex::TextAssembler;
     use tutti_ump::mixed_data_set::Assembler;
@@ -411,7 +411,7 @@ fn a_lane_count_the_buffer_cannot_hold_is_refused() {
         TextAssembler::<_, 100>::new(vec![0u8; 1700], 17).err(),
         many
     );
-    // Exactly enough, and sixteen lanes, are accepted.
+    // Exactly enough, and sixteen regions, are accepted.
     assert!(sysex7::Assembler::new(vec![0u8; 100], 50, 2).is_ok());
     assert!(sysex8::Assembler::new(vec![0u8; 1600], 100, 16).is_ok());
     assert!(sysex7::Assembler::boxed(100, 16).is_ok());
@@ -497,7 +497,7 @@ fn a_reset_drops_the_open_message() {
 }
 
 /// **A packet that is not a well-formed SysEx7 packet is `Consumed` and has no
-/// effect**, even inside an open run; a packet of another type is `NotSysex`.
+/// effect**, even inside an open sequence; a packet of another type is `NotSysex`.
 #[test]
 fn a_malformed_packet_is_consumed_and_ignored() {
     let body = payload(20);
@@ -538,7 +538,7 @@ fn a_completed_message_is_the_payload_of_its_packets() {
 }
 
 /// **A completed message lasts until the next push**, and each is its own bytes: a one-packet
-/// message and a multi-packet one, back to back, on one lane.
+/// message and a multi-packet one, back to back, on one region.
 #[test]
 fn each_completed_message_is_its_own_bytes() {
     let mut asm = assembler();
@@ -651,7 +651,7 @@ mod counted_once {
 }
 
 /// **A one-packet message longer than `max_payload` is dropped and counted**, and one that fits
-/// is delivered, with the room of one lane.
+/// is delivered, with the room of one region.
 #[test]
 fn a_complete_past_max_payload_is_dropped_and_a_fitting_one_is_delivered() {
     let mut asm =

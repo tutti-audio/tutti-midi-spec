@@ -132,13 +132,16 @@ pub(crate) fn without_defaults(bytes: &[u8]) -> Vec<u8> {
     let spans = event_spans(body);
     let mut out = body.to_vec();
     let mut removed = 0;
-    for run in [&DEFAULTS[..7], &DEFAULTS[7..]] {
-        let Some(nth) = spans.iter().position(|&(a, b, _)| body[a..b] == *run) else {
+    for event_bytes in [&DEFAULTS[..7], &DEFAULTS[7..]] {
+        let Some(nth) = spans
+            .iter()
+            .position(|&(a, b, _)| body[a..b] == *event_bytes)
+        else {
             continue;
         };
         assert!(
             spans[..nth].iter().all(|&(_, _, opening)| opening),
-            "a default event {run:02X?} after an event that is not an opening meta event"
+            "a default event {event_bytes:02X?} after an event that is not an opening meta event"
         );
         let (a, b, _) = spans[nth];
         out.drain(a - removed..b - removed);

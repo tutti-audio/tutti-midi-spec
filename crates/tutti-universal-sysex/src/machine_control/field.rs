@@ -681,7 +681,7 @@ pub struct ErrorReport {
 }
 
 /// A bitmap of the commands or fields a device supports (RP-013 p.48): a bit
-/// a name, seven to a byte (the last byte of each run of 32 holds four), with
+/// a name, seven to a byte (the last byte of each sequence of 32 holds four), with
 /// the extension sets after the base set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SupportBitmap(Fragment);
@@ -713,7 +713,7 @@ impl SupportBitmap {
             super::values::Extension::First => 20,
             super::values::Extension::Second => 40,
         };
-        // Each run of 32 codes is five bytes: four of seven bits and one of four.
+        // Each sequence of 32 codes is five bytes: four of seven bits and one of four.
         let code = usize::from(name.code().get());
         let (run, within) = (code / 32, code % 32);
         self.as_slice()

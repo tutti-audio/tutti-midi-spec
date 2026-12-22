@@ -238,7 +238,7 @@ fn note_on_with_velocity_zero_stays_a_note_on() {
     assert_eq!(parse(&[0x90, 60, 0]), [on(0, 60, 0)]);
 }
 
-/// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no run.
+/// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no sequence.
 #[test]
 fn sysex_comes_out_a_byte_at_a_time() {
     let msg = |n: u8| {
@@ -327,7 +327,7 @@ fn a_second_f0_is_another_start() {
 }
 
 /// A channel or common status inside a SysEx ends it with no `End` byte
-/// (M2-104 section 7.7.1), the late `0xF7` is a lone one, and the next run is
+/// (M2-104 section 7.7.1), the late `0xF7` is a lone one, and the next sequence is
 /// clean.
 #[test]
 fn a_status_byte_ends_a_sysex_without_an_end_byte() {

@@ -67,7 +67,9 @@ impl Reader {
         Self {
             group,
             device,
-            assembler: sysex7::Assembler::one_lane(vec![0; MAX_MESSAGE].into_boxed_slice()),
+            assembler: sysex7::Assembler::with_single_message(
+                vec![0; MAX_MESSAGE].into_boxed_slice(),
+            ),
             undelivered: Losses::ZERO,
         }
     }

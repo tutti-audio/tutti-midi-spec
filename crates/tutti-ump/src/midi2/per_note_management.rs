@@ -7,7 +7,7 @@
 //! controllers. A Per-Note Management message sent first detaches the earlier notes and
 //! resets the controllers to their defaults, so the new note starts clean.
 //!
-//! [`Tracker`] watches the Channel Voice messages you are about to send, in order, and tells
+//! [`Tracker`] reads the Channel Voice messages you are about to send, in order, and tells
 //! you when a Per-Note Management message must go first: before the first Per-Note
 //! Controller of a new note, or before its Note On if no controller came first (C.2: "the
 //! Sender inserts a Per-Note Management message with Detach bit set before any new Note On

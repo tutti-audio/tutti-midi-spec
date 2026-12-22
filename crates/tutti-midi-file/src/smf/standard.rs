@@ -1,5 +1,5 @@
 use super::{
-    Kind, OpeningFields, Sequence, Time, check_run, check_smf, opening_events,
+    Kind, OpeningFields, Sequence, Time, check_smf, check_track, opening_events,
     specify_tempo_and_meter,
 };
 use crate::smf;
@@ -158,7 +158,7 @@ impl Smf {
             });
         }
         for (i, track) in tracks.iter().enumerate() {
-            check_run(i, track.events(), track.end_of_track())?;
+            check_track(i, track.events(), track.end_of_track())?;
         }
         if matches!(source, Source::Authored) {
             check_smf(kind, &tracks)?;

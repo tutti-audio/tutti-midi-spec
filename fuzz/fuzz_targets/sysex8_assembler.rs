@@ -11,7 +11,7 @@ use tutti_ump::assembler::Step;
 fuzz_target!(|input: (u16, u8, u8, Vec<[u32; 4]>)| {
     let (room, max_payload, simultaneous, packets) = input;
     let max_payload = usize::from(max_payload % 40);
-    // The buffer holds the lanes and a little more, as a constructor needs.
+    // The buffer holds the regions and a little more, as a constructor needs.
     let simultaneous = usize::from(simultaneous % 17);
     let Ok(mut assembler) = sysex8::Assembler::new(
         vec![0u8; usize::from(room % 200) + simultaneous * max_payload],

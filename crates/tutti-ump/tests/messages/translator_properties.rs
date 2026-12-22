@@ -73,7 +73,7 @@ proptest! {
         let mut waiting: Vec<Ump> = Vec::new();
         translator.flush(&mut waiting);
         prop_assert_eq!(waiting.len(), 0);
-        // At most one run per channel waits: 256 channels.
+        // At most one sequence per channel waits: 256 channels.
         prop_assert!(flushed <= 256);
     }
 

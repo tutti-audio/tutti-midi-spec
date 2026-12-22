@@ -14,16 +14,16 @@ use crate::udp_payload::SequenceNumber;
 use crate::ump_data::{RetransmitErrorReason, UmpData};
 use crate::{Command, RetransmitError, RetransmitRequest, SessionConfig};
 
-/// A run of UMP Data Commands that never arrived and will not.
+/// A sequence of UMP Data Commands that never arrived and will not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Loss {
     pub(crate) first: SequenceNumber,
-    /// The commands in the run, [lost](Losses::lost).
+    /// The commands in the sequence, [lost](Losses::lost).
     pub(crate) count: Losses,
 }
 
 /// What the link hands up from a received command or a timeout: the UMPs it
-/// delivers in order and the runs of commands it gives up.
+/// delivers in order and the sequences of commands it gives up.
 #[derive(Debug, Default)]
 pub(crate) struct Received {
     pub(crate) delivered: Vec<Ump>,
@@ -31,7 +31,7 @@ pub(crate) struct Received {
 }
 
 impl Received {
-    /// The commands the runs give up.
+    /// The commands the sequences give up.
     pub(crate) fn dropped(&self) -> Losses {
         self.lost.iter().map(|run| run.count).sum()
     }

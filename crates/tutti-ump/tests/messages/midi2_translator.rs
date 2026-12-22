@@ -22,7 +22,7 @@ use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 use tutti_units::Losses;
 
-/// What each input became, one entry per input: a run's controller is sent
+/// What each input became, one entry per input: a sequence's controller is sent
 /// on the trigger that ends it, so the position says which input sent it.
 fn run(t: &mut translation::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
     input
@@ -62,7 +62,7 @@ fn zx(msb: u8, lsb: u8) -> u32 {
     ((u32::from(msb) << 7) | u32::from(lsb)) << 18
 }
 
-// D.3.3: a run is sent on a CC 38, a later CC 6, or a new parameter select.
+// D.3.3: a sequence is sent on a CC 38, a later CC 6, or a new parameter select.
 
 /// Spec: m2-104/7.4.6#1, m2-104/7.4.6#2, m2-104/d.3.3#7, m1/rx/parameter-selection
 #[test]
@@ -88,7 +88,7 @@ fn cc_6_then_cc_38_is_one_controller() {
 fn a_cc_6_alone_waits_for_a_trigger() {
     let mut t = translation::Translator::new();
     // Nothing at the CC 6; the Null Function's first byte is a select, which
-    // ends the run with an LSB of 0.
+    // ends the sequence with an LSB of 0.
     let out = run(
         &mut t,
         &[
@@ -131,7 +131,7 @@ fn cc_38_then_cc_6_is_one_controller() {
 }
 
 #[test]
-fn a_later_cc_6_ends_the_run_before_it() {
+fn a_later_cc_6_ends_the_sequence_before_it() {
     let mut t = translation::Translator::new();
     let out = run(
         &mut t,
@@ -170,7 +170,7 @@ fn a_new_cc_6_never_reuses_an_old_lsb() {
 }
 
 #[test]
-fn a_cc_38_after_a_sent_run_refines_it() {
+fn a_cc_38_after_a_sent_sequence_refines_it() {
     let mut t = translation::Translator::new();
     let out = run(
         &mut t,
@@ -187,7 +187,7 @@ fn a_cc_38_after_a_sent_run_refines_it() {
 
 /// Spec: m1/rx/parameter-selection
 #[test]
-fn the_null_function_ends_a_run_and_drops_data_entry_after_it() {
+fn the_null_function_ends_a_sequence_and_drops_data_entry_after_it() {
     let mut t = translation::Translator::new();
     let out = run(
         &mut t,
@@ -406,7 +406,7 @@ fn the_group_and_channel_are_kept() {
 
 /// Spec: m2-104/2.1.2#2
 #[test]
-fn groups_keep_their_own_runs() {
+fn groups_keep_their_own_sequences() {
     let mut t = translation::Translator::new();
     let (g0, g1) = (
         Address {
@@ -419,7 +419,7 @@ fn groups_keep_their_own_runs() {
         },
     );
     let mut out = Vec::new();
-    // Interleaved runs on the same channel of two groups.
+    // Interleaved sequences on the same channel of two groups.
     for ump in [
         cc_on(g0, ControllerNumber::RPN_MSB, 0),
         cc_on(g1, ControllerNumber::NRPN_MSB, 1),
@@ -682,7 +682,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
             "controller {controller}"
         );
     }
-    // The run a MIDI 1.0 sender would make of them builds nothing from MIDI 2.0
+    // The sequence a MIDI 1.0 sender would make of them builds nothing from MIDI 2.0
     // Control Changes: the Data Entry has no parameter selected.
     let mut t = translation::Translator::new();
     let out: Vec<Option<Ump>> = [(101, 0), (100, 0), (6, 12), (38, 0)]
@@ -1012,10 +1012,10 @@ fn increment_and_decrement_stay_control_changes() {
     }
 }
 
-/// **`reset_group` forgets one Group's half-sent run and no other's** (M2-104
+/// **`reset_group` forgets one Group's half-sent sequence and no other's** (M2-104
 /// section 2.1.2: a Group is a channel space of its own). RPN 0/0 is selected
 /// on channel 0 of Groups 1 and 2; Group 2 is reset; a Data Entry then
-/// completes Group 1's run, and Group 2's finds no select to complete.
+/// completes Group 1's sequence, and Group 2's finds no select to complete.
 /// Spec: m2-104/2.1.2#2
 #[test]
 fn reset_group_forgets_that_groups_selection_alone() {
@@ -1217,7 +1217,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
 
 /// **A call sends at most one packet, and a Control Change the translation does not absorb
 /// converts** (the `debug_assert`s of `translate` and of its conversion fail the test
-/// otherwise): every controller number, at every value class, in every state a run can be in.
+/// otherwise): every controller number, at every value class, in every state a sequence can be in.
 /// Spec: m2-104/d.3.3#1
 #[test]
 fn every_control_change_in_every_state_is_one_packet_at_most() {
@@ -1258,7 +1258,7 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
                 }
                 let controller = ControllerNumber::new(controller).unwrap();
                 let sent = t.push(cc(controller, value));
-                // A controller no run, bank or prefix absorbs comes out as the Control Change
+                // A controller no sequence, bank or prefix absorbs comes out as the Control Change
                 // of the same controller; an absorbed one is a Control Change in no state.
                 let absorbed = [0, 6, 32, 38, 88, 98, 99, 100, 101].contains(&controller.get());
                 let expected = (!absorbed).then(|| {
@@ -1291,7 +1291,7 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
 }
 
 /// **A CC 6 or a CC 38 that a reset or a Reset All Controllers discards is counted once in
-/// `dropped`**, and `reset` keeps the count. A run that was sent, a select with no Data Entry
+/// `dropped`**, and `reset` keeps the count. A sequence that was sent, a select with no Data Entry
 /// and a Data Entry the Null Function leaves untranslated (D.3.3) are no loss.
 /// Spec: m2-104/d.3.3#1
 #[test]
@@ -1336,7 +1336,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     t.reset();
     assert_eq!(t.dropped(), Losses::lost(2), "reset keeps the count");
 
-    // A run already sent is not waiting.
+    // A sequence already sent is not waiting.
     select(&mut t, A);
     assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY_MSB, 5)), None);
     assert!(t.push(cc(ControllerNumber::DATA_ENTRY_LSB, 5)).is_some());

@@ -10,7 +10,7 @@ use stream_ids::Lease;
 pub use stream_ids::{Stream, StreamIds};
 
 use crate::Form;
-use crate::assembler::{CapacityError, Entry, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, Entry, RegionPool, Slot, Step};
 use crate::{Group, MessageType, Ump};
 use tutti_units::Losses;
 
@@ -434,7 +434,7 @@ impl FusedIterator for Packets<'_> {}
 ///   ends a message.
 /// - **A message whose stream sees a `Start` or a `Complete` before its `End`
 ///   is dropped, counted,** and the new packet is read as it stands; a
-///   `Complete` leaves the lane skipping the dropped message's tail.
+///   `Complete` leaves the region skipping the dropped message's tail.
 /// - **A `Continue` or `End` with no open message on its stream is a lost
 ///   message, counted once:** a `Continue` skips the stream's packets up to
 ///   the next `End`.
@@ -446,14 +446,14 @@ impl FusedIterator for Packets<'_> {}
 ///   packet (section 7.8): it is [`Step::Consumed`] and has no other
 ///   effect.
 /// - **Over capacity the whole message is dropped,** never cut: more than
-///   `max_payload` bytes, or no free lane. Its remaining packets are skipped
+///   `max_payload` bytes, or no free region. Its remaining packets are skipped
 ///   up to its `End`, uncounted.
 ///
 /// At most `simultaneous` messages are open at once (at most sixteen); a lost
 /// message that is still being skipped holds one too, which a new message
-/// takes when no lane is free (the skipped message's `End`, arriving after,
-/// then counts as a lost head of its own). When every lane holds an open
-/// message, a packet of a message with no lane is counted on its own, so
+/// takes when no region is free (the skipped message's `End`, arriving after,
+/// then counts as a lost head of its own). When every region holds an open
+/// message, a packet of a message with no region is counted on its own, so
 /// [`dropped`](Self::dropped) can exceed the messages lost.
 ///
 /// ```
@@ -474,9 +474,9 @@ impl FusedIterator for Packets<'_> {}
 /// ```
 #[derive(Debug)]
 pub struct Assembler<B> {
-    /// One lane per open stream, the lane's slot naming the stream.
-    pool: LanePool<B, Entry<StreamId, Slot<usize>>>,
-    /// A `Complete` packet's bytes, which have no lane.
+    /// One region per open stream, the region's slot naming the stream.
+    pool: RegionPool<B, Entry<StreamId, Slot<usize>>>,
+    /// A `Complete` packet's bytes, which have no region.
     single: [u8; Packet::CAPACITY],
 }
 
@@ -487,10 +487,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * max_payload`.
     pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
-        let pool = LanePool::new(
+        let pool = RegionPool::new(
             buf,
             max_payload,
             simultaneous,
@@ -513,7 +513,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// is lost, however it broke (see [the rules every assembler
     /// follows](crate#assemblers)): over capacity, interrupted by a new `Start`
     /// or `Complete` on their stream, aborted (section 7.8.1), missing their
-    /// `Start`, open at a [`reset`](Self::reset), or found no lane.
+    /// `Start`, open at a [`reset`](Self::reset), or found no region.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()
@@ -546,8 +546,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         self.pool.find_key(group, stream_id)
     }
 
-    fn set(&mut self, i: usize, group: Group, stream_id: StreamId, run: Slot<usize>) {
-        self.pool.set_key(i, group, stream_id, run);
+    fn set(&mut self, i: usize, group: Group, stream_id: StreamId, slot: Slot<usize>) {
+        self.pool.set_key(i, group, stream_id, slot);
     }
 
     /// The stream's message ends with an abort `End`: counted if it was being
@@ -567,7 +567,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 if let Some(i) = self.find(group, stream_id) {
                     self.pool.lose(i);
                 }
-                if bytes.len() > self.pool.lane_len() {
+                if bytes.len() > self.pool.region_len() {
                     self.pool.count_drop();
                     return Step::Consumed;
                 }
@@ -595,7 +595,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 match self.find(group, stream_id) {
                     Some(i) => {
                         if let Some(Entry {
-                            run: Slot::Assembling(len),
+                            slot: Slot::Assembling(len),
                             ..
                         }) = self.pool.slot(i)
                         {
@@ -613,12 +613,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 };
                 match self.pool.slot(i) {
                     Some(Entry {
-                        run: Slot::Assembling(len),
+                        slot: Slot::Assembling(len),
                         ..
                     }) => {
                         self.extend(i, group, stream_id, len, bytes);
                         let Some(Entry {
-                            run: Slot::Assembling(len),
+                            slot: Slot::Assembling(len),
                             ..
                         }) = self.pool.slot(i)
                         else {
@@ -629,7 +629,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                         Step::Complete(Message {
                             group,
                             stream_id,
-                            payload: &self.pool.lane(i)[..len],
+                            payload: &self.pool.region(i)[..len],
                         })
                     }
                     _ => {
@@ -642,7 +642,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     }
 
     /// A `Continue` with no message open: counted, and its stream skipped to
-    /// the `End` if a lane is free to remember it.
+    /// the `End` if a region is free to remember it.
     fn orphan(&mut self, group: Group, stream_id: StreamId) {
         self.pool.count_drop();
         if let Some(i) = self.pool.free() {
@@ -650,14 +650,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         }
     }
 
-    /// Append `bytes` to the message of `len` bytes in lane `i`, or drop it
+    /// Append `bytes` to the message of `len` bytes in region `i`, or drop it
     /// whole past capacity.
     fn extend(&mut self, i: usize, group: Group, stream_id: StreamId, len: usize, bytes: &[u8]) {
-        if len + bytes.len() > self.pool.lane_len() {
+        if len + bytes.len() > self.pool.region_len() {
             self.pool.drop_whole_key(i, group, stream_id, ());
             return;
         }
-        self.pool.lane_mut(i)[len..len + bytes.len()].copy_from_slice(bytes);
+        self.pool.region_mut(i)[len..len + bytes.len()].copy_from_slice(bytes);
         self.set(i, group, stream_id, Slot::Assembling(len + bytes.len()));
     }
 }

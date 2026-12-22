@@ -1,4 +1,4 @@
-//! [`DataBytes`]: a number carried in a run of 7-bit data bytes.
+//! [`DataBytes`]: a number carried in a sequence of 7-bit data bytes.
 
 use crate::U7;
 

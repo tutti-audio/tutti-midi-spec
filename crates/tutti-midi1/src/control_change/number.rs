@@ -339,7 +339,7 @@ mod tests {
 
     /// The MSB/LSB pairs are adjacent in the way the (N)RPN decoder assumes:
     /// LSB is the lower number of each pair. Getting this backwards silently
-    /// swaps bank and index in every RPN run.
+    /// swaps bank and index in every RPN sequence.
     #[test]
     fn the_rpn_select_pairs_are_lsb_then_msb() {
         assert_eq!(

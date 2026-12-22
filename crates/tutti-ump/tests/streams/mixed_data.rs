@@ -460,7 +460,7 @@ fn an_unverified_end_drops_the_set() {
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
-    // The id and the lane are free again: another id's set is taken.
+    // The id and the region are free again: another id's set is taken.
     let done = feed(&mut a, [header(G0, 7, 16, 1, 1)]);
     assert_eq!(done.len(), 1);
     // With nothing open: no drop, and the payload of the chunk is skipped.
@@ -488,9 +488,9 @@ fn an_over_long_set_is_dropped_whole_and_counted_once() {
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
-/// With one lane, another id's set is dropped, counted; the open one is intact.
+/// With one region, another id's set is dropped, counted; the open one is intact.
 #[test]
-fn a_set_with_no_free_lane_is_dropped_and_counted() {
+fn a_set_with_no_free_region_is_dropped_and_counted() {
     let mut a = assembler(1);
     let done = feed(
         &mut a,
@@ -662,7 +662,7 @@ mod counted_once {
     }
 
     #[test]
-    fn a_lost_set_does_not_keep_its_lane_from_another_id() {
+    fn a_lost_set_does_not_keep_its_region_from_another_id() {
         let all = umps(&data(42));
         let mut a = assembler(1);
         assert!(feed(&mut a, all[..3].iter().copied()).is_empty());

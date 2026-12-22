@@ -3,7 +3,7 @@
 
 use tutti_midi1::{U7, U14};
 
-/// A data byte read as flags (one bit) and fields (a run of bits), and built the same way. A
+/// A data byte read as flags (one bit) and fields (a sequence of bits), and built the same way. A
 /// field kind's codec is written once over it, and the reader and the writer both call that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Bits(u8);

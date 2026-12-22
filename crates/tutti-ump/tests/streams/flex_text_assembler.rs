@@ -275,10 +275,10 @@ fn a_packet_of_another_kind_is_not_spliced_on() {
     assert_eq!(a.dropped(), Losses::lost(2));
 }
 
-/// Two Groups assemble at once when there are lanes for them; with one lane a
+/// Two Groups assemble at once when there are regions for them; with one region a
 /// second Start is dropped whole (counted once) and its packets skipped.
 #[test]
-fn groups_assemble_apart_up_to_the_lanes() {
+fn groups_assemble_apart_up_to_the_regions() {
     let g1 = Group::new(1).unwrap();
     let umps = |g: Group, a: &[u8], b: &[u8]| {
         [
@@ -301,7 +301,7 @@ fn groups_assemble_apart_up_to_the_lanes() {
 }
 
 /// A text past `N` bytes is dropped whole, counted once, skipped to its End;
-/// the lane is then free.
+/// the region is then free.
 #[test]
 fn a_text_over_capacity_is_dropped_whole() {
     let mut a = TextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();

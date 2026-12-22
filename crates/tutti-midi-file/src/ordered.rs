@@ -1,4 +1,4 @@
-//! [`Ordered`]: the run of `(Tick, event)` pairs every file part holds, in tick
+//! [`Ordered`]: the sequence of `(Tick, event)` pairs every file part holds, in tick
 //! order, with the tick it ends at.
 
 use alloc::vec::Vec;
@@ -6,13 +6,13 @@ use thiserror::Error;
 
 use crate::Tick;
 
-/// Events in tick order, each at an absolute [`Tick`], and where the run ends.
-/// The run is the body of a Standard MIDI File's track, of a Clip File's
+/// Events in tick order, each at an absolute [`Tick`], and where the sequence ends.
+/// The sequence is the body of a Standard MIDI File's track, of a Clip File's
 /// sequence and of its configuration header: each part wraps one and shows the
 /// builders its own kind has.
 ///
 /// The ticks do not decrease and the end is never before the last event, so a
-/// run is ordered by construction.
+/// sequence is ordered by construction.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Ordered<E> {
     events: Vec<(Tick, E)>,
@@ -29,7 +29,7 @@ impl<E> Default for Ordered<E> {
 }
 
 impl<E> Ordered<E> {
-    /// A run a decoder or converter assembled: in order by construction (each
+    /// A sequence a decoder or converter assembled: in order by construction (each
     /// tick is the sum of the deltas before it, and `end` is at or after the
     /// last event). Not checked in release, so only those call it.
     pub(crate) fn from_read(events: Vec<(Tick, E)>, end: Tick) -> Self {
@@ -47,7 +47,7 @@ impl<E> Ordered<E> {
     }
 
     /// Each event with the ticks since the one before it (the first's are
-    /// since tick 0) and its own tick. The order of a run makes every delta
+    /// since tick 0) and its own tick. The order of a sequence makes every delta
     /// a count.
     pub(crate) fn deltas(&self) -> impl Iterator<Item = (u64, Tick, &E)> {
         self.events.iter().scan(Tick::new(0), |at, (tick, event)| {
@@ -97,12 +97,12 @@ impl<E> Ordered<E> {
         Ok(())
     }
 
-    /// The run ends at `end`, or where it ends already if that is later.
+    /// The sequence ends at `end`, or where it ends already if that is later.
     pub(crate) fn end_at_least(&mut self, end: Tick) {
         self.end = self.end.max(end);
     }
 
-    /// Adds the events, then puts the run in tick order (a stable sort, so
+    /// Adds the events, then puts the sequence in tick order (a stable sort, so
     /// events at one tick stay in the order added) and moves its end to the
     /// last event's if that is past it.
     pub(crate) fn extend(&mut self, events: impl IntoIterator<Item = (Tick, E)>) {

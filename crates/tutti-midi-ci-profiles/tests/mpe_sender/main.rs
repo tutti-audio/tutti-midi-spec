@@ -893,8 +893,8 @@ fn a_sources_bipolar_controllers_are_its_pressure_and_third_dimension() {
 fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
     let mut s = sender(1);
     feed(&mut s, 0, note_on(60));
-    let declared = ZoneSet::single(zone(0, 1).with_features(bipolar()));
-    s.set_profile(Group::MIN, Some(declared));
+    let zones = ZoneSet::single(zone(0, 1).with_features(bipolar()));
+    s.set_profile(Group::MIN, Some(zones));
     // The zone is told again: its range on the Manager, and the values the
     // Member holds in the Control Change forms in the forms the receiver
     // declared, though none of them changed.

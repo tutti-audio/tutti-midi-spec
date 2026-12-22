@@ -1,4 +1,4 @@
-//! Where one message ends in a run of packets: where a batch of packets can be split
+//! Where one message ends in a sequence of packets: where a batch of packets can be split
 //! without breaking a message.
 //!
 //! A System Exclusive message (7-bit or 8-bit), a Mixed Data Set chunk, and a text of the UMP
@@ -13,13 +13,13 @@
 //! assembling a message.
 //!
 //! A packet that is not a message of several is a message on its own, as is a continuation or an
-//! end with no start before it. A message of several packets ends when every run opened inside it
-//! has closed: SysEx8 streams, and runs on different Groups, interleave (M2-104 section 7.7.1: other
+//! end with no start before it. A message of several packets ends when every sequence opened inside it
+//! has closed: SysEx8 streams, and sequences on different Groups, interleave (M2-104 section 7.7.1: other
 //! Groups and the groupless messages may be interspersed with a System Exclusive message), so the
 //! message holds them all. A Utility packet (a JR Timestamp or Clock), a System Real Time message
-//! (section 7.7.1 allows them inside a SysEx run; section 7.5.2 inside Flex text) and a packet of a Group with
-//! no run open pass through an open run and belong to the message, so a cut never falls between a
-//! packet and the timestamp that precedes the next. A packet of a Group that has a run open and
+//! (section 7.7.1 allows them inside a SysEx sequence; section 7.5.2 inside Flex text) and a packet of a Group with
+//! no sequence open pass through an open sequence and belong to the message, so a cut never falls between a
+//! packet and the timestamp that precedes the next. A packet of a Group that has a sequence open and
 //! is not part of it ends the message before it (section 7.7.1: it "shall terminate the System
 //! Exclusive Message").
 
@@ -35,7 +35,7 @@ use crate::{Group, Message, MessageType, Ump};
 
 /// Which message of several packets a packet belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Run {
+enum MessageKey {
     SysEx7(Group),
     SysEx8(Group, sysex8::StreamId),
     Text(Group, flex::Address, flex::Status),
@@ -50,48 +50,48 @@ enum Part {
     /// A message of one packet.
     Whole,
     /// The first packet of a message of several.
-    Opens(Run),
+    Opens(MessageKey),
     /// A middle packet.
-    Inside(Run),
+    Inside(MessageKey),
     /// The last packet.
-    Closes(Run),
+    Closes(MessageKey),
     /// A Mixed Data Set chunk header: this many payload packets follow.
     Chunk(usize),
 }
 
-const fn form(form: Form, run: Run) -> Part {
+const fn form(form: Form, key: MessageKey) -> Part {
     match form {
         Form::Complete => Part::Whole,
-        Form::Start => Part::Opens(run),
-        Form::Continue => Part::Inside(run),
-        Form::End => Part::Closes(run),
+        Form::Start => Part::Opens(key),
+        Form::Continue => Part::Inside(key),
+        Form::End => Part::Closes(key),
     }
 }
 
 fn part(ump: Ump) -> Part {
     match ump.decode() {
-        Ok(Message::SysEx7(group, packet)) => form(packet.form(), Run::SysEx7(group)),
+        Ok(Message::SysEx7(group, packet)) => form(packet.form(), MessageKey::SysEx7(group)),
         Ok(Message::SysEx8(group, packet)) => {
-            form(packet.form(), Run::SysEx8(group, packet.stream_id()))
+            form(packet.form(), MessageKey::SysEx8(group, packet.stream_id()))
         }
         Ok(Message::MixedDataSet(_, Packet::Header(header))) => {
             Part::Chunk(usize::from(header.number_of_valid_bytes.payload_umps()))
         }
         Ok(Message::FlexData(group, data)) => match data.text() {
-            Some(p) => form(p.form, Run::Text(group, p.address, p.status)),
+            Some(p) => form(p.form, MessageKey::Text(group, p.address, p.status)),
             None => Part::Whole,
         },
         Ok(Message::Stream(Stream::EndpointName(stream::Packet { form: at, bytes: _ }))) => {
-            form(at, Run::EndpointName)
+            form(at, MessageKey::EndpointName)
         }
         Ok(Message::Stream(Stream::ProductInstanceId(stream::Packet { form: at, bytes: _ }))) => {
-            form(at, Run::ProductInstanceId)
+            form(at, MessageKey::ProductInstanceId)
         }
         Ok(Message::Stream(Stream::FunctionBlockName(FunctionBlockNamePacket {
             block,
             form: at,
             ..
-        }))) => form(at, Run::FunctionBlockName(block)),
+        }))) => form(at, MessageKey::FunctionBlockName(block)),
         _ => Part::Whole,
     }
 }
@@ -101,7 +101,7 @@ fn part(ump: Ump) -> Part {
 /// items can carry timestamps or other data. A message cut off at the end of `items` ends
 /// there.
 ///
-/// A message holds at most 8 runs open at once (interleaved SysEx8 streams, runs on other
+/// A message holds at most 8 sequences open at once (interleaved SysEx8 streams, sequences on other
 /// Groups); a ninth simultaneous opener ends the message before it.
 ///
 /// ```
@@ -135,9 +135,9 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
                 })
                 .count()
         }
-        Part::Opens(run) => {
-            let mut open = OpenRuns::new();
-            open.push(run);
+        Part::Opens(key) => {
+            let mut open = OpenMessages::new();
+            open.push(key);
             // The last packet known to belong to the message; a packet that
             // only passes through is kept with it only if another follows.
             let mut last = 0;
@@ -158,10 +158,10 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
                         }
                         last = i;
                     }
-                    // What passes through an open run: Utility messages, System
-                    // Real Time messages (not the rest of MT 1, which a run
+                    // What passes through an open sequence: Utility messages, System
+                    // Real Time messages (not the rest of MT 1, which a sequence
                     // does not hold), UMP Stream messages (groupless), and a
-                    // packet of a Group with no run open. Anything else ends
+                    // packet of a Group with no sequence open. Anything else ends
                     // the message.
                     _ if passes(packet, &open) => {}
                     _ => break,
@@ -172,8 +172,8 @@ pub fn message_len<T>(items: &[T], ump: impl Fn(&T) -> Ump) -> usize {
     }
 }
 
-/// Whether `packet`, which is no part of the runs `open`, sits inside them.
-fn passes(packet: Ump, open: &OpenRuns) -> bool {
+/// Whether `packet`, which is no part of the sequences `open`, sits inside them.
+fn passes(packet: Ump, open: &OpenMessages) -> bool {
     match packet.message_type() {
         MessageType::Utility | MessageType::Stream => true,
         // System Real Time: status 0xF8 and above.
@@ -182,60 +182,60 @@ fn passes(packet: Ump, open: &OpenRuns) -> bool {
     }
 }
 
-/// The runs open inside one message: a fixed set, so the split allocates
-/// nothing. SysEx8 streams, and runs of other Groups, interleave.
-struct OpenRuns {
-    runs: [Option<Run>; Self::MAX],
+/// The sequences open inside one message: a fixed set, so the split allocates
+/// nothing. SysEx8 streams, and sequences of other Groups, interleave.
+struct OpenMessages {
+    keys: [Option<MessageKey>; Self::MAX],
 }
 
-impl OpenRuns {
-    /// More runs than this open at once end the message before the next.
+impl OpenMessages {
+    /// More sequences than this open at once end the message before the next.
     const MAX: usize = 8;
 
     const fn new() -> Self {
         Self {
-            runs: [None; Self::MAX],
+            keys: [None; Self::MAX],
         }
     }
 
-    /// Opens `run`; `false` when the set is full.
-    fn push(&mut self, run: Run) -> bool {
-        match self.runs.iter_mut().find(|slot| slot.is_none()) {
+    /// Opens `key`; `false` when the set is full.
+    fn push(&mut self, key: MessageKey) -> bool {
+        match self.keys.iter_mut().find(|slot| slot.is_none()) {
             Some(slot) => {
-                *slot = Some(run);
+                *slot = Some(key);
                 true
             }
             None => false,
         }
     }
 
-    fn contains(&self, run: Run) -> bool {
-        self.runs.contains(&Some(run))
+    fn contains(&self, key: MessageKey) -> bool {
+        self.keys.contains(&Some(key))
     }
 
-    fn remove(&mut self, run: Run) {
-        if let Some(slot) = self.runs.iter_mut().find(|slot| **slot == Some(run)) {
+    fn remove(&mut self, key: MessageKey) {
+        if let Some(slot) = self.keys.iter_mut().find(|slot| **slot == Some(key)) {
             *slot = None;
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.runs.iter().all(Option::is_none)
+        self.keys.iter().all(Option::is_none)
     }
 
-    /// Whether a run is open on the Group `packet` is on.
+    /// Whether a sequence is open on the Group `packet` is on.
     fn has_group_of(&self, packet: Ump) -> bool {
         packet.group().is_some_and(|group| {
-            self.runs
+            self.keys
                 .iter()
                 .flatten()
-                .any(|run| run.group() == Some(group))
+                .any(|key| key.group() == Some(group))
         })
     }
 }
 
-impl Run {
-    /// The Group the run is on, for the runs that have one.
+impl MessageKey {
+    /// The Group the sequence is on, for the sequences that have one.
     const fn group(self) -> Option<Group> {
         match self {
             Self::SysEx7(group) | Self::SysEx8(group, _) | Self::Text(group, ..) => Some(group),

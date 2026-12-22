@@ -348,7 +348,7 @@ impl Initiator {
     }
 
     fn start_blocks(&mut self, now: Instant) -> Option<Event> {
-        if self.declared().next().is_none() {
+        if self.declared_blocks().next().is_none() {
             return Some(self.end(ExitStatus::Finished));
         }
         self.phase = Phase::Infos;
@@ -365,7 +365,7 @@ impl Initiator {
             _ => {}
         }
         if !self
-            .declared()
+            .declared_blocks()
             .all(|id| self.reader.block_info(id).is_some())
         {
             return None;
@@ -374,7 +374,7 @@ impl Initiator {
             self.phase = Phase::Names { since: now };
         }
         if self
-            .declared()
+            .declared_blocks()
             .all(|id| self.reader.block_name(id).is_some())
         {
             Some(self.end(ExitStatus::Finished))
@@ -398,7 +398,7 @@ impl Initiator {
                     .is_some_and(|info| info.static_function_blocks) =>
             {
                 self.reader.push(stream);
-                let changed = self.declared().any(|id| {
+                let changed = self.declared_blocks().any(|id| {
                     self.reader.block_info(id) != before.block_info(id)
                         || self.reader.block_name(id) != before.block_name(id)
                 });
@@ -409,7 +409,7 @@ impl Initiator {
     }
 
     /// The numbers of the Function Blocks the Endpoint Info declared.
-    fn declared(&self) -> impl Iterator<Item = function_block::Number> {
+    fn declared_blocks(&self) -> impl Iterator<Item = function_block::Number> {
         self.reader
             .info()
             .and_then(|info| info.number_of_function_blocks.value())

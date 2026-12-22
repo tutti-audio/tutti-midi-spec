@@ -96,11 +96,11 @@ pub enum Event {
 #[non_exhaustive]
 pub enum ReportEvent {
     /// The peer's Reply to MIDI Message Report arrived: it is about to send the
-    /// kinds of message in `declared`, which are the kinds it was asked for that
+    /// kinds of message in `scope`, which are the kinds it was asked for that
     /// it supports.
     Begin {
         /// What the peer will report.
-        declared: ReportScope,
+        scope: ReportScope,
     },
     /// The End of MIDI Message Report arrived: the report is complete.
     End,
@@ -389,7 +389,7 @@ impl Initiator {
                     report.stage = Stage::Reporting;
                     report.wait = now.checked_add(self.reply_timeout);
                     out.extend([Action::Event(Event::Report(Ok(ReportEvent::Begin {
-                        declared: scope.intersection(&report.request.scope),
+                        scope: scope.intersection(&report.request.scope),
                     })))]);
                 }
             }

@@ -199,7 +199,7 @@ pub enum DataPacketError {
     TooLong,
 }
 
-/// A File Dump Data Packet (`07 02`): a run of the file's bytes and the packet's number.
+/// A File Dump Data Packet (`07 02`): a sequence of the file's bytes and the packet's number.
 ///
 /// Specification: M1 section "FILE DUMP" (pp.40 to 43), "DATA PACKET".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -244,7 +244,7 @@ impl DataPacket {
 pub enum Message {
     /// `01`: the file about to be sent.
     Header(Header),
-    /// `02`: a run of the file.
+    /// `02`: a sequence of the file.
     DataPacket(DataPacket),
     /// `03`: a request for a file.
     Request(Request),

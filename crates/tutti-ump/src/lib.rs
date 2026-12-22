@@ -48,8 +48,8 @@
 //! - [`byte_stream`]: a MIDI 1.0 byte stream into UMPs (section 6.2). [`translation`]:
 //!   converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D, M2-115): the stateless
 //!   conversions ([`Message::to_midi2`]), the stateful [`translation::Translator`] (D.3:
-//!   RPN/NRPN runs, Bank Select, the High Resolution Velocity Prefix and Reset All
-//!   Controllers) and [`Message::to_midi1`] (D.2, with the run of four Control Changes of a
+//!   RPN/NRPN sequences, Bank Select, the High Resolution Velocity Prefix and Reset All
+//!   Controllers) and [`Message::to_midi1`] (D.2, with the sequence of four Control Changes of a
 //!   Registered or Assignable Controller).
 //!
 //! # Re-exported crates
@@ -161,28 +161,28 @@
 //! never allocates or grows. Feed it every packet of the stream with `push`; it answers
 //! with a [`Step`](assembler::Step): `Complete` with the finished message, `Consumed` while a
 //! message is still arriving, or `Ignored` when the packet is not one of its kind. The
-//! buffer is divided into lanes, one slot for each message that can be open at once. A
+//! buffer is divided into regions, one slot for each message that can be open at once. A
 //! message that cannot be assembled (it ran too long, another packet interrupted it, its
 //! start was missed) is discarded whole and counted once in `dropped()`. The assemblers
 //! share these rules, and each adds its own to its documentation:
 //!
-//! - **A caller's buffer holds the open messages**, a lane of the longest message each, and
-//!   nothing grows or allocates. A constructor refuses a lane count the buffer cannot hold,
+//! - **A caller's buffer holds the open messages**, a region of the longest message each, and
+//!   nothing grows or allocates. A constructor refuses a region count the buffer cannot hold,
 //!   or more than sixteen (one per Group), with a [`CapacityError`](assembler::CapacityError): it never grants
-//!   fewer lanes than asked.
+//!   fewer regions than asked.
 //! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
-//!   open message that another packet of its Group interrupts, that outgrows its lane, or
-//!   that `reset` ends; a message with no free lane; a `Continue` or `End` with nothing
+//!   open message that another packet of its Group interrupts, that outgrows its region, or
+//!   that `reset` ends; a message with no free region; a `Continue` or `End` with nothing
 //!   open (its `Start` was missed). The message is dropped whole, never cut, and its
-//!   lane then skips the rest of it silently, up to its `End` or until a `Start` begins
+//!   region then skips the rest of it silently, up to its `End` or until a `Start` begins
 //!   the next message, which is read as usual. A `Complete` is a whole message that needs no
-//!   run: it is delivered, ends no skipping, and an open message it finds is lost.
-//! - **A Stream text keeps one lane per Function Block number**, because UMP Stream messages
+//!   sequence: it is delivered, ends no skipping, and an open message it finds is lost.
+//! - **A Stream text keeps one region per Function Block number**, because UMP Stream messages
 //!   have no Group, may interleave (M2-104 section 7.1) and each Function Block Name packet names its
-//!   block (section 7.1.9); a packet touches only its own lane. SysEx7 forbids other messages
+//!   block (section 7.1.9); a packet touches only its own region. SysEx7 forbids other messages
 //!   between a `Start` and `End` on a Group (section 7.7), so it loses on interruption.
 //! - **One packet counts at most two messages**: the open one it ends and the new one it
-//!   cannot take. A message the assembler has no lane to remember is counted again by
+//!   cannot take. A message the assembler has no region to remember is counted again by
 //!   each packet that reaches it.
 //! - **In a text, the zero padding ends the text, and a byte after it makes the message
 //!   invalid**: [`flex::TextAssembler`] and [`crate::stream::TextAssembler`] drop it,

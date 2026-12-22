@@ -208,7 +208,7 @@ pub(crate) fn property_exchange(message: &Message) -> bool {
 /// Clockstamp, and End of Clip behind the DCS that makes the clip as long as
 /// the sequence's end. `header` is on its own clock; its end is where Start of
 /// Clip lands, and the Delta Clockstamp before Start of Clip is the gap from
-/// its last message. Both runs are in tick order, so every Delta Clockstamp is
+/// its last message. Both sequences are in tick order, so every Delta Clockstamp is
 /// a count.
 ///
 /// **One Delta Clockstamp for the parts of a Lyric or Ruby message.**

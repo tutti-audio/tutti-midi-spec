@@ -90,7 +90,7 @@ pub struct Track {
     /// The Track Name's bytes.
     pub(crate) name: Option<Box<[u8]>>,
     /// The events and where the track ends.
-    pub(crate) run: Ordered<Event>,
+    pub(crate) ordered: Ordered<Event>,
 }
 
 impl Track {
@@ -125,20 +125,20 @@ impl Track {
     pub(crate) fn from_read(events: Vec<(Tick, Event)>, end: Tick) -> Self {
         Self {
             name: None,
-            run: Ordered::from_read(events, end),
+            ordered: Ordered::from_read(events, end),
         }
     }
 
     /// The events, in file order; their ticks do not decrease.
     #[must_use]
     pub fn events(&self) -> &[(Tick, Event)] {
-        self.run.events()
+        self.ordered.events()
     }
 
     /// Where the track ends: an SMF's End of Track. Not before the last event.
     #[must_use]
     pub fn end_of_track(&self) -> Tick {
-        self.run.end()
+        self.ordered.end()
     }
 
     /// Adds a note: a Note On at `start`, a Note Off at `end`, on `channel`.
@@ -171,14 +171,14 @@ impl Track {
         note: NoteNumber,
         velocity: U7,
     ) -> Self {
-        self.run.place(
+        self.ordered.place(
             start,
             Event::Midi {
                 channel,
                 message: tutti_midi1::channel_voice::Message::note_on(note, velocity),
             },
         );
-        self.run.place(
+        self.ordered.place(
             end.max(start),
             Event::Midi {
                 channel,
@@ -208,7 +208,7 @@ impl Track {
     /// ```
     #[must_use]
     pub fn meta(mut self, tick: Tick, meta: meta::Event) -> Self {
-        self.run.place(tick, meta.into());
+        self.ordered.place(tick, meta.into());
         self
     }
 
@@ -242,7 +242,7 @@ impl Track {
         tick: Tick,
         event: impl Into<Event>,
     ) -> core::result::Result<Self, OutOfOrderError> {
-        self.run.push(tick, event.into())?;
+        self.ordered.push(tick, event.into())?;
         Ok(self)
     }
 
@@ -259,7 +259,7 @@ impl Track {
     /// ```
     #[must_use]
     pub fn end_of_track_at_least(mut self, end: Tick) -> Self {
-        self.run.end_at_least(end);
+        self.ordered.end_at_least(end);
         self
     }
 
@@ -436,6 +436,6 @@ impl FromIterator<(Tick, Event)> for Track {
 /// event's if that is past it.
 impl Extend<(Tick, Event)> for Track {
     fn extend<I: IntoIterator<Item = (Tick, Event)>>(&mut self, events: I) {
-        self.run.extend(events);
+        self.ordered.extend(events);
     }
 }

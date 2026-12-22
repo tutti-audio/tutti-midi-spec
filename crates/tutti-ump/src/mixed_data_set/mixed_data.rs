@@ -8,7 +8,7 @@ use core::num::NonZeroU16;
 use super::MfrId;
 use super::chunk::PAYLOAD_BYTES;
 use super::chunk::{ChunkUmps, Header, Packet, Payload};
-use crate::assembler::{CapacityError, Entry, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, Entry, RegionPool, Slot, Step};
 use crate::{Group, Ump};
 use tutti_midi1::data_types::U4;
 use tutti_units::Losses;
@@ -152,7 +152,7 @@ impl Iterator for Packets<'_> {
 impl ExactSizeIterator for Packets<'_> {}
 impl FusedIterator for Packets<'_> {}
 
-/// A set that is being collected, its data in the entry's lane.
+/// A set that is being collected, its data in the entry's region.
 #[derive(Clone, Copy, Debug)]
 struct Open {
     manufacturer_id: MfrId,
@@ -161,7 +161,7 @@ struct Open {
     sub_id_2: u16,
     /// The number of the chunk last accepted.
     chunk: u16,
-    /// Data bytes kept in the lane.
+    /// Data bytes kept in the region.
     len: usize,
     /// Payload UMPs of the current chunk still to come.
     umps: u16,
@@ -211,15 +211,15 @@ struct Skip {
 /// - The Manufacturer ID, Device ID and Sub IDs delivered are the first chunk's: the section does not say
 ///   a later header repeats it, so a differing one is not an error.
 /// - **Over capacity the whole set is dropped,** never cut: more data than
-///   `max_payload` bytes, or no free lane. Its remaining UMPs are skipped.
+///   `max_payload` bytes, or no free region. Its remaining UMPs are skipped.
 /// - A payload UMP, or a header that is not numbered 1, with no open set is
 ///   a lost set, counted once: the UMPs after it are skipped, uncounted, until
 ///   a header numbered 1 or one that ends the set.
 ///
 /// At most `simultaneous` sets are open at once (at most sixteen); a lost set that
 /// is still being skipped holds one of them too, which a new set takes when
-/// no lane is free. When every lane holds an open set, a UMP of a set with
-/// no lane is counted on its own, so [`dropped`](Self::dropped) can exceed
+/// no region is free. When every region holds an open set, a UMP of a set with
+/// no region is counted on its own, so [`dropped`](Self::dropped) can exceed
 /// the sets lost.
 ///
 /// ```
@@ -250,8 +250,8 @@ struct Skip {
 /// ```
 #[derive(Debug)]
 pub struct Assembler<B> {
-    /// One lane per open set, the lane's slot naming the set.
-    pool: LanePool<B, Entry<U4, Slot<Open, Skip>>>,
+    /// One region per open set, the region's slot naming the set.
+    pool: RegionPool<B, Entry<U4, Slot<Open, Skip>>>,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
@@ -261,10 +261,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * max_payload`.
     pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
-        let pool = LanePool::new(
+        let pool = RegionPool::new(
             buf,
             max_payload,
             simultaneous,
@@ -289,7 +289,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// follows](crate#assemblers)): over capacity, out of order, cut short or
     /// over long in a chunk, ended unverified, open at a
     /// [`reset`](Self::reset), missing its first chunk, or found no
-    /// lane.
+    /// region.
     #[must_use]
     pub fn dropped(&self) -> Losses {
         self.pool.dropped()
@@ -333,7 +333,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
 
     /// Set `i` skips the next `skip` payload UMPs, and its `ends` says whether
     /// the chunk is the set's last: with none to skip and the set ended, the
-    /// lane is free.
+    /// region is free.
     fn skip(&mut self, i: usize, group: Group, mds_id: U4, skip: u16, ends: bool) {
         if skip == 0 && ends {
             self.pool.clear(i);
@@ -359,10 +359,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             }
             return Step::Consumed;
         };
-        let Some(Entry { run, .. }) = self.pool.slot(i) else {
+        let Some(Entry { slot, .. }) = self.pool.slot(i) else {
             return Step::Consumed;
         };
-        match run {
+        match slot {
             Slot::Discarding(_) if first => self.begin(i, group, &h),
             Slot::Discarding(_) => {
                 self.discard(i, group, &h, false);
@@ -445,17 +445,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             }
             return Step::Consumed;
         };
-        let Some(Entry { run, .. }) = self.pool.slot(i) else {
+        let Some(Entry { slot, .. }) = self.pool.slot(i) else {
             return Step::Consumed;
         };
-        match run {
+        match slot {
             Slot::Discarding(Skip { skip, ends }) => {
                 self.skip(i, group, mds_id, skip.saturating_sub(1), ends);
                 Step::Consumed
             }
             Slot::Assembling(mut open) => {
                 let take = usize::from(open.data_left).min(PAYLOAD_BYTES);
-                if open.umps == 0 || open.len + take > self.pool.lane_len() {
+                if open.umps == 0 || open.len + take > self.pool.region_len() {
                     // Past the chunk's payload, or past the buffer.
                     self.pool.count_drop();
                     let skip = open.umps.saturating_sub(1);
@@ -463,7 +463,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                     return Step::Consumed;
                 }
                 let len = open.len;
-                self.pool.lane_mut(i)[len..len + take].copy_from_slice(&bytes[..take]);
+                self.pool.region_mut(i)[len..len + take].copy_from_slice(&bytes[..take]);
                 open.len += take;
                 open.umps -= 1;
                 open.data_left -= take as u16;
@@ -481,12 +481,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         let Some(Entry {
             group,
             key: mds_id,
-            run: Slot::Assembling(open),
+            slot: Slot::Assembling(open),
         }) = self.pool.take(i)
         else {
             return Step::Consumed;
         };
-        let data = &self.pool.lane(i)[..open.len];
+        let data = &self.pool.region(i)[..open.len];
         Step::Complete(Message {
             group,
             mds_id,

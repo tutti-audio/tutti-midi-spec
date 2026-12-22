@@ -22,12 +22,12 @@ fn midi1(bytes: [u8; 3]) -> Ump {
     .into()
 }
 
-/// The MCM a run of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
-/// Registered Controller and its triple. The spec's run has no CC 38 (the LSB "has no function"),
+/// The MCM a sequence of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
+/// Registered Controller and its triple. The spec's sequence has no CC 38 (the LSB "has no function"),
 /// so the translator is flushed, which sends the Registered Controller at LSB 0.
-fn read_midi1(run: &[[u8; 3]]) -> Result<Message, Error> {
+fn read_midi1(messages: &[[u8; 3]]) -> Result<Message, Error> {
     let mut translator = translation::Translator::new();
-    let mut translated: Vec<Ump> = run
+    let mut translated: Vec<Ump> = messages
         .iter()
         .filter_map(|&bytes| translator.push(midi1(bytes)))
         .collect();
@@ -96,9 +96,9 @@ fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
 #[test]
 fn a_message_on_another_channel_than_a_manager_is_refused() {
     for c in 1..15 {
-        let run = [[0xB0 | c, 0x65, 0], [0xB0 | c, 0x64, 6], [0xB0 | c, 6, 3]];
+        let messages = [[0xB0 | c, 0x65, 0], [0xB0 | c, 0x64, 6], [0xB0 | c, 6, 3]];
         assert_eq!(
-            read_midi1(&run),
+            read_midi1(&messages),
             Err(Error::NotManagerChannel(ch(c))),
             "channel {c}"
         );

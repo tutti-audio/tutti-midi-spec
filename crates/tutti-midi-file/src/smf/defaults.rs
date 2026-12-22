@@ -58,7 +58,7 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<r
         ];
         for (offset, meta) in missing.into_iter().flatten().enumerate() {
             track
-                .run
+                .ordered
                 .insert_at(lead + offset, Tick::new(0), meta.into());
         }
         if tempo {

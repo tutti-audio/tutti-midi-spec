@@ -225,7 +225,7 @@ m2-123/5.1#3 | sender | permitted | M2-123 §5.1 | missing | a Sender with no ar
 m2-123/5.1#4 | receiver | required | M2-123 §5.1 | missing | for any other Attribute Type the receiver decides the articulation |
 m2-123/5.1#5 | both | required | M2-123 §5.1 | covered | Attribute Types 0x18 and 0x19 are reserved and not used |
 m2-123/5.2#1 | both |  | M2-123 §5.2 | covered | subclass tables number articulations from 0 with some values reserved |
-m2-123/5.2.1#1 | receiver | recommended | M2-123 §5.2.1 | covered | sounds that last as long as the note is held are Classification 0x10 sustains |
+m2-123/5.2.1#1 | receiver | recommended | M2-123 §5.2.1 | covered | sounds that last as long as the note is down are Classification 0x10 sustains |
 m2-123/5.2.1#2 | receiver | recommended | M2-123 §5.2.1 | missing | naturally short percussion sounds are Classification 0x10 strikes |
 m2-123/5.2.1#3 | receiver | recommended | M2-123 §5.2.1 | missing | long ringing percussion, chimes and cymbals are Classification 0x10 too |
 m2-123/5.2.1#4 | receiver | recommended | M2-123 §5.2.1 | missing | choked or damped versions of those instruments belong to Classification 0x11 |

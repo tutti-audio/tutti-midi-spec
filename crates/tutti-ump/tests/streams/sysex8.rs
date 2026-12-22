@@ -291,7 +291,7 @@ fn a_packet_joins_only_the_message_of_its_stream_id() {
         &mut a,
         [
             pkt(START, 3, &[1]),
-            // Stream 4 has no open message: its packets are one dropped run.
+            // Stream 4 has no open message: its packets are one dropped sequence.
             pkt(CONTINUE, 4, &[0xAA]),
             pkt(END, 4, &[0xBB]),
             pkt(END, 3, &[2]),
@@ -347,10 +347,10 @@ fn feed_any(
     feed(a, umps).into_iter().map(|(_, _, d)| d).collect()
 }
 
-/// With one lane, a second stream's Start is dropped, counted; the first
+/// With one region, a second stream's Start is dropped, counted; the first
 /// message is intact.
 #[test]
-fn a_start_with_no_free_lane_is_dropped_and_counted() {
+fn a_start_with_no_free_region_is_dropped_and_counted() {
     let mut a = assembler(1);
     let done = feed(
         &mut a,
@@ -521,7 +521,7 @@ mod counted_once {
     }
 
     #[test]
-    fn a_lost_message_does_not_keep_its_lane_from_another_stream() {
+    fn a_lost_message_does_not_keep_its_region_from_another_stream() {
         let pkts = written(4, G0, &body());
         let mut a = assembler(1);
         assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());

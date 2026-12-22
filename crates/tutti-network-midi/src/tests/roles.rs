@@ -356,7 +356,7 @@ fn a_host_that_stopped_inviting_ends_an_unanswered_invitation_and_accept_opens_n
 ///
 /// Spec: m2-124/6.16#1
 #[test]
-fn a_host_that_stopped_inviting_takes_no_invitation_after_a_held_peer_s_bye() {
+fn a_host_that_stopped_inviting_takes_no_invitation_after_its_peer_s_bye() {
     let now = Instant::from_micros(0);
     let invitation = Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),

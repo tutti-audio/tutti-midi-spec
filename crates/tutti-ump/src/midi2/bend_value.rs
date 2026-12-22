@@ -119,7 +119,7 @@ impl RoundFrom<BendValue> for Bipolar {
         } else {
             f64::from(BendValue::MAX.0 - BendValue::CENTER.0)
         };
-        // `k` is on `-2^31..=2^31 - 1` and `span` is its side's extent, so the
+        // `k` is on `-2^31..=2^31 - 1` and `span` is the size of its side, so the
         // quotient is on `-1..=1`.
         Bipolar::clamped(k / span)
     }

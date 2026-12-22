@@ -183,7 +183,11 @@ impl Clip {
     /// fail.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        wire::write(self.ticks_per_quarter, &self.header.run, &self.sequence.run)
+        wire::write(
+            self.ticks_per_quarter,
+            &self.header.ordered,
+            &self.sequence.ordered,
+        )
     }
 
     /// Returns the number of ticks per quarter note, which a Clip File calls the

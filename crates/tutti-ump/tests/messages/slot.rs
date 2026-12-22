@@ -45,21 +45,21 @@ fn a_function_block_set_has_the_same_set_operations() {
 /// Spec: m2-104/7.1.2#1
 #[test]
 fn a_function_block_set_holds_the_blocks_below_a_count() {
-    let declared = |count: u8| -> Set<function_block::Number> {
+    let blocks = |count: u8| -> Set<function_block::Number> {
         function_block::Count::new(count).unwrap().ids().collect()
     };
     let mut set = Set::<function_block::Number>::EMPTY;
-    assert!(set.is_superset(declared(0)));
-    assert!(!set.is_superset(declared(1)));
+    assert!(set.is_superset(blocks(0)));
+    assert!(!set.is_superset(blocks(1)));
     set.insert(function_block::Number::new(1).unwrap());
-    assert!(!set.is_superset(declared(2)));
+    assert!(!set.is_superset(blocks(2)));
     set.insert(function_block::Number::new(0).unwrap());
-    assert!(set.is_superset(declared(2)));
-    assert!(!set.is_superset(declared(3)));
+    assert!(set.is_superset(blocks(2)));
+    assert!(!set.is_superset(blocks(3)));
     for id in 0..32 {
         set.insert(function_block::Number::new(id).unwrap());
     }
-    assert!(set.is_superset(declared(32)));
+    assert!(set.is_superset(blocks(32)));
     assert_eq!(set, Set::ALL);
 }
 

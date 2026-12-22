@@ -345,7 +345,7 @@ impl TryFrom<[u32; 4]> for Ump {
 /// too, so it is still returned and the packets after it are not lost. The packets carry
 /// no timing; a caller pairs each with one from its own transport.
 ///
-/// A run too short for its declared type is a truncated packet: it ends the
+/// A sequence too short for its declared type is a truncated packet: it ends the
 /// iteration with nothing yielded for it, and [`remainder`](Packets::remainder)
 /// holds its words, so a transport that delivers a packet across two buffers
 /// keeps them for the next.

@@ -41,14 +41,14 @@ fn restart_bytes_counts_the_pairs_a_gap_needs() {
 /// Delta Clockstamps are the ticks since the event before: ticks 0, 10, 10, 25
 /// give 0, 10, 0, 15, and the clip's end is a gap from the last event.
 #[test]
-fn a_run_gives_the_ticks_since_the_event_before() {
-    let mut run = Ordered::default();
+fn ordered_events_give_the_ticks_since_the_event_before() {
+    let mut ordered = Ordered::default();
     for tick in [0, 10, 10, 25] {
-        run.push(Tick::new(tick), ()).unwrap();
+        ordered.push(Tick::new(tick), ()).unwrap();
     }
-    run.end_at_least(Tick::new(40));
-    let deltas: Vec<u64> = run.deltas().map(|(delta, _, ())| delta).collect();
+    ordered.end_at_least(Tick::new(40));
+    let deltas: Vec<u64> = ordered.deltas().map(|(delta, _, ())| delta).collect();
     assert_eq!(deltas, [0, 10, 0, 15]);
-    assert_eq!(run.end_delta(), 15);
+    assert_eq!(ordered.end_delta(), 15);
     assert_eq!(Ordered::<()>::default().end_delta(), 0);
 }

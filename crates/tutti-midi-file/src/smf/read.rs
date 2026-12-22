@@ -72,8 +72,8 @@ use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfPart
 use crate::smf::header::Division;
 use crate::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
 use crate::smf::track::{Event, Track};
+use crate::smf::{DividedSysex, SysexRole, split_extra};
 use crate::smf::{Kind, OpeningFields, Tick, meta, sysex};
-use crate::smf::{RunPart, SysexRun, split_extra};
 
 type Res<T> = core::result::Result<T, ContextError<ParseError>>;
 
@@ -428,11 +428,11 @@ struct TrackOpenings {
     copyright: Option<Box<[u8]>>,
 }
 
-/// Settles a track's `opening` at `tick` into its field, and answers what the file
+/// Puts a track's `opening` at `tick` into its field, and answers what the file
 /// had wrong: the event with its [`Placement`] when it is not where SMF 1.0
 /// section 3.3 puts it. `leading` says the track has had only meta events at
 /// tick 0 so far.
-fn settle(
+fn place_opening(
     track: &mut TrackOpenings,
     opening: meta::Opening,
     tick: Tick,
@@ -487,16 +487,16 @@ fn close_sysex(
             changes.push(Change::SysExClosed { track, at: *at });
         }
     };
-    let mut run = SysexRun::new();
+    let mut divided = DividedSysex::new();
     for index in 0..events.len() {
         let part = if raw.binary_search(&index).is_ok() {
-            RunPart::Raw
+            SysexRole::Raw
         } else {
-            RunPart::from(&events[index].1)
+            SysexRole::from(&events[index].1)
         };
-        close(events, &run.feed(part, index).interrupted);
+        close(events, &divided.feed(part, index).interrupted);
     }
-    close(events, &run.finish());
+    close(events, &divided.finish());
 }
 
 /// A track body: its events at absolute ticks, its end, and what was changed
@@ -555,7 +555,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
                         placement: Placement::Truncated(extra),
                     });
                 }
-                changes.extend(settle(&mut kept, opening, tick, leading).map(
+                changes.extend(place_opening(&mut kept, opening, tick, leading).map(
                     |(opening, placement)| Change::Opening {
                         track: index,
                         at: tick,
@@ -609,7 +609,7 @@ fn refused(track: Option<usize>, offset: usize, faults: &[ParseError]) -> ReadEr
 /// - [`ReadError::Parse`] for anything malformed or cut off, with where.
 pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
     let (header, chunks) = smf(bytes)?;
-    let declared = usize::from(header.tracks);
+    let declared_tracks = usize::from(header.tracks);
     // Fewer than declared is a cut file; more, or a format 0 with other
     // than one, disagrees with its own header.
     let smf_error = |offset, error| ReadError::Parse {
@@ -617,13 +617,16 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         offset,
         error,
     };
-    if chunks.len() < declared {
+    if chunks.len() < declared_tracks {
         return Err(smf_error(bytes.len(), ParseError::TracksTruncated));
     }
-    if chunks.len() > declared {
-        return Err(smf_error(chunks[declared].0, ParseError::ExtraTracks));
+    if chunks.len() > declared_tracks {
+        return Err(smf_error(
+            chunks[declared_tracks].0,
+            ParseError::ExtraTracks,
+        ));
     }
-    if header.kind == Kind::Format0 && declared != 1 {
+    if header.kind == Kind::Format0 && declared_tracks != 1 {
         return Err(smf_error(0, ParseError::FormatZeroTracks));
     }
     let (mut tracks, mut found, mut read_changes) = (Vec::new(), Vec::new(), Vec::new());

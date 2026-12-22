@@ -3,7 +3,7 @@
 //! the rest of [`flex`].
 
 use crate::Form;
-use crate::assembler::{CapacityError, LanePool, Slot, Step};
+use crate::assembler::{CapacityError, RegionPool, Slot, Step};
 use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::unicode::BoundedText;
@@ -11,10 +11,10 @@ use crate::{Group, Message, Ump};
 use tutti_midi1::system;
 use tutti_units::Losses;
 
-/// A message in `lane`, `len` bytes so far, of the text `of`.
+/// A message in `region`, `len` bytes so far, of the text `of`.
 #[derive(Clone, Copy, Debug)]
 struct Open {
-    lane: usize,
+    region: usize,
     len: usize,
     of: Of,
 }
@@ -129,7 +129,7 @@ pub struct Text<'a> {
 ///   say, and a message that breaks any of that is not delivered and is counted
 ///   in [`invalid`](Self::invalid), once.
 /// - **Over capacity the whole message is dropped,** never cut: past
-///   `N` bytes, or with no free lane. Its remaining packets are skipped
+///   `N` bytes, or with no free region. Its remaining packets are skipped
 ///   up to its End, and it is counted in [`dropped`](Self::dropped).
 /// - A Continue or End with no open message is a lost message, counted in
 ///   [`dropped`](Self::dropped); a message is counted there or in
@@ -163,9 +163,9 @@ pub struct Text<'a> {
 /// ```
 #[derive(Debug)]
 pub struct TextAssembler<B, const N: usize> {
-    /// One run slot per Group, each naming its lane.
-    pool: LanePool<B, Slot<Open, Of>>,
-    /// A Complete packet's text, which has no lane.
+    /// One sequence slot per Group, each naming its region.
+    pool: RegionPool<B, Slot<Open, Of>>,
+    /// A Complete packet's text, which has no region.
     single: [u8; BYTES_PER_PACKET],
     invalid: Losses,
 }
@@ -184,15 +184,15 @@ impl<const N: usize> TextAssembler<(), N> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// An assembler over `buf` for texts of up to `N` bytes, with up to `simultaneous`
     /// Groups open at once (at most sixteen). It needs `simultaneous * N` bytes. With no
-    /// lanes it drops (and counts) every message of more than one packet.
+    /// regions it drops (and counts) every message of more than one packet.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] for more than sixteen lanes, or a buffer shorter than
+    /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * N`.
     pub fn new(buf: B, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: LanePool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| {
+            pool: RegionPool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| {
                 s.lost(|open| open.of)
             })?,
             single: [0; BYTES_PER_PACKET],
@@ -230,7 +230,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             }
             Form::Continue | Form::End => match self.pool.slot(g) {
                 Some(Slot::Assembling(Open {
-                    lane,
+                    region,
                     len,
                     of:
                         Of {
@@ -239,10 +239,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
                         },
                 })) if same(a, k) => {
                     if form == Form::Continue {
-                        self.extend(g, lane, len, &bytes, false);
+                        self.extend(g, region, len, &bytes, false);
                         Step::Consumed
                     } else {
-                        self.finish(group, lane, len, &bytes)
+                        self.finish(group, region, len, &bytes)
                     }
                 }
                 Some(Slot::Discarding(Of {
@@ -278,7 +278,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
 
     /// Messages lost since this assembler was made, each counted once, when it
     /// is lost, however it broke (see [the rules every assembler
-    /// follows](crate#assemblers)): longer than `N` bytes, with no free lane,
+    /// follows](crate#assemblers)): longer than `N` bytes, with no free region,
     /// interrupted before their End, open at a [`reset`](Self::reset),
     /// or missing their Start. A message refused for its content is in
     /// [`invalid`](Self::invalid) and never here.
@@ -313,24 +313,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             self.pool.set(g, Slot::Discarding(Of { address, kind }));
             return;
         }
-        let free = self.pool.free_lane(|run| match run {
-            Slot::Assembling(open) => Some(open.lane),
+        let free = self.pool.free_region(|entry| match entry {
+            Slot::Assembling(open) => Some(open.region),
             Slot::Discarding(_) => None,
         });
-        let Some(lane) = free else {
+        let Some(region) = free else {
             self.pool.drop_whole(g, Of { address, kind });
             return;
         };
         let of = Of { address, kind };
         self.pool
-            .set(g, Slot::Assembling(Open { lane, len: 0, of }));
-        self.extend(g, lane, 0, bytes, false);
+            .set(g, Slot::Assembling(Open { region, len: 0, of }));
+        self.extend(g, region, 0, bytes, false);
     }
 
     /// Append a Start or Continue packet (all 12 bytes text) to the message of
-    /// `len` bytes in `lane`. `last` says the bytes are an End's, whose zeros
+    /// `len` bytes in `region`. `last` says the bytes are an End's, whose zeros
     /// are checked by the caller.
-    fn extend(&mut self, g: usize, lane: usize, len: usize, bytes: &[u8], last: bool) -> bool {
+    fn extend(&mut self, g: usize, region: usize, len: usize, bytes: &[u8], last: bool) -> bool {
         let Some(Slot::Assembling(Open { of, .. })) = self.pool.slot(g) else {
             return false;
         };
@@ -339,13 +339,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             self.pool.set(g, Slot::Discarding(of));
             return false;
         }
-        if len + bytes.len() > self.pool.lane_len() {
+        if len + bytes.len() > self.pool.region_len() {
             self.pool.drop_whole(g, of);
             return false;
         }
-        self.pool.lane_mut(lane)[len..len + bytes.len()].copy_from_slice(bytes);
+        self.pool.region_mut(region)[len..len + bytes.len()].copy_from_slice(bytes);
         let len = len + bytes.len();
-        self.pool.set(g, Slot::Assembling(Open { lane, len, of }));
+        self.pool.set(g, Slot::Assembling(Open { region, len, of }));
         true
     }
 
@@ -358,7 +358,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     fn finish(
         &mut self,
         group: Group,
-        lane: usize,
+        region: usize,
         len: usize,
         bytes: &[u8; 12],
     ) -> Step<Text<'_>> {
@@ -376,13 +376,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             return Step::Consumed;
         };
         let tail = tail.len();
-        if !self.extend(g, lane, len, &bytes[..tail], true) {
+        if !self.extend(g, region, len, &bytes[..tail], true) {
             self.pool.clear(g);
             return Step::Consumed;
         }
         self.pool.clear(g);
         let total = len + tail;
-        self.deliver(group, address, kind, Some(lane), total)
+        self.deliver(group, address, kind, Some(region), total)
     }
 
     fn complete_single(
@@ -401,19 +401,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         self.deliver(group, address, kind, None, len)
     }
 
-    /// Check the text of `len` bytes in `lane` (`None`: the Complete packet's)
+    /// Check the text of `len` bytes in `region` (`None`: the Complete packet's)
     /// and hand it on.
     fn deliver(
         &mut self,
         group: Group,
         address: flex::Address,
         kind: flex::Status,
-        lane: Option<usize>,
+        region: Option<usize>,
         len: usize,
     ) -> Step<Text<'_>> {
-        let bytes = match lane {
+        let bytes = match region {
             None => &self.single[..len],
-            Some(lane) => &self.pool.lane(lane)[..len],
+            Some(region) => &self.pool.region(region)[..len],
         };
         match core::str::from_utf8(bytes) {
             Ok(text) if text.parse::<BoundedText<0, N>>().is_ok() => Step::Complete(Text {

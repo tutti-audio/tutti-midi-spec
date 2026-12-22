@@ -89,7 +89,9 @@ impl Writer {
     #[must_use]
     pub fn new(sysex_capacity: usize) -> Self {
         Self {
-            assembler: Assembler::one_lane(alloc::vec![0; sysex_capacity].into_boxed_slice()),
+            assembler: Assembler::with_single_message(
+                alloc::vec![0; sysex_capacity].into_boxed_slice(),
+            ),
         }
     }
 

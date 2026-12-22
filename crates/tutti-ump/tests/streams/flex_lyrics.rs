@@ -1,5 +1,5 @@
 //! Lyric Data and Ruby Data (M2-104 sections 7.5.10 and 7.5.12): one syllable
-//! is a Complete packet or a run ending in End, the bytes after its end are
+//! is a Complete packet or a sequence ending in End, the bytes after its end are
 //! zero, a trailing space, CR or CR LF marks the end of a word, line or
 //! paragraph, and an all-zero Complete packet is a melisma. Both texts share
 //! the Flex text format, so each property is checked for both.
@@ -113,7 +113,7 @@ fn read(kind: LyricKind, text: &str) -> String {
 /// packet of every text is a Complete or an End, never a Start or Continue.
 /// Spec: m2-104/7.5.10#3, m2-104/7.5.12#3, m2-104/7.5.10#4, m2-104/7.5.12#4
 #[test]
-fn a_syllable_is_a_complete_packet_or_a_run_ending_in_end() {
+fn a_syllable_is_a_complete_packet_or_a_sequence_ending_in_end() {
     for kind in KINDS {
         for len in 1..=60 {
             let text = "a".repeat(len);

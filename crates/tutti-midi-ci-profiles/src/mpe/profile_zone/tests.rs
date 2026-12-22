@@ -31,12 +31,12 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
         default.third_dimension_of_control,
         ControllerSupport::CcOnlySupported
     );
-    let declared = Features {
+    let features = Features {
         channel_pressure: ControllerSupport::BipolarControllerSupported,
         ..default
     };
-    assert_eq!(pzone(0, 4).with_features(declared).features(), declared);
-    assert_ne!(pzone(0, 4).with_features(declared), pzone(0, 4));
+    assert_eq!(pzone(0, 4).with_features(features).features(), features);
+    assert_ne!(pzone(0, 4).with_features(features), pzone(0, 4));
 }
 
 /// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.

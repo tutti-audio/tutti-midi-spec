@@ -145,7 +145,7 @@ pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {
 }
 
 /// The configuration of a property test: `default_cases` (or `PROPTEST_CASES`, see
-/// [`cases`]) cases from a fixed seed, so a run is the same on every machine and a
+/// [`cases`]) cases from a fixed seed, so a sequence is the same on every machine and a
 /// failure reproduces without a saved seed.
 pub(crate) fn config(default_cases: u32) -> ProptestConfig {
     ProptestConfig {

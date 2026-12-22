@@ -10,13 +10,13 @@ impl Entry {
     pub(super) fn received(&self) -> Result<(), (EntryError, &'static str)> {
         if let resource::Resource::Defined(standard) = &self.resource {
             let d = standard.defaults();
-            let declared = [
+            let overrides = [
                 ("canGet", self.can_get != d.can_get),
                 ("canSet", self.can_set != d.can_set),
                 ("requireResId", self.require_res_id != d.require_res_id),
                 ("canPaginate", self.can_paginate != d.can_paginate),
             ];
-            if let Some((property, _)) = declared.into_iter().find(|(_, differs)| *differs) {
+            if let Some((property, _)) = overrides.into_iter().find(|(_, differs)| *differs) {
                 let error = EntryError::NotOverridable {
                     resource: self.resource.as_str().to_owned(),
                     property,

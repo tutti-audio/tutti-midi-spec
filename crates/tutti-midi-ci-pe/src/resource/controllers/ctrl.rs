@@ -96,7 +96,7 @@ impl Controller {
     /// 14-bit entry, either of the MSB and LSB numbers. A MIDI 2.0 Registered or
     /// Assignable Controller, absolute or relative, matches the `rpn` or `nrpn` entry
     /// of its Bank and Index. A MIDI 1.0 message is a Control Change, a pressure or a
-    /// Pitch Bend only: its Registered and Assignable Controllers are runs of Control
+    /// Pitch Bend only: its Registered and Assignable Controllers are sequences of Control
     /// Changes, each a `cc` message here. Notes, Program Change and Per-Note
     /// Management are no controller of either list and match none.
     #[must_use]

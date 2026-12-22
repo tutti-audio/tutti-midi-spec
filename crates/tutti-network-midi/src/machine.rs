@@ -444,7 +444,7 @@ impl<R: Role> Core<R> {
         }
     }
 
-    /// Reports what the link handed up: the runs it gave up, then the UMPs.
+    /// Reports what the link handed up: the sequences it gave up, then the UMPs.
     fn report(&mut self, received: Received) {
         let peer = self.peer;
         self.losses += received.dropped();

@@ -162,7 +162,7 @@ impl discovery::Reader {
     }
 
     /// How many Function Blocks the Endpoint Info declares, 32 while none was read.
-    fn declared(&self) -> u8 {
+    fn declared_block_count(&self) -> u8 {
         self.info
             .and_then(|info| info.number_of_function_blocks.value())
             .unwrap_or(function_block::Count::MAX)
@@ -204,11 +204,11 @@ impl discovery::Reader {
         &mut self,
         id: Option<function_block::Number>,
     ) -> Option<function_block::Number> {
-        let declared = id.filter(|id| id.get() < self.declared());
-        if declared.is_none() {
+        let in_range = id.filter(|id| id.get() < self.declared_block_count());
+        if in_range.is_none() {
             self.refused += Losses::lost(1);
         }
-        declared
+        in_range
     }
 
     /// Forgets everything read, as when the peer is another. The open texts are lost and

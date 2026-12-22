@@ -71,7 +71,7 @@ impl From<BoundedTextError> for PropertyNameError {
     }
 }
 
-/// A non-empty run of ASCII letters and digits.
+/// A non-empty sequence of ASCII letters and digits.
 fn alphanumeric(body: &str) -> Result<(), TextError> {
     if body.is_empty() {
         return Err(TextError::Empty);

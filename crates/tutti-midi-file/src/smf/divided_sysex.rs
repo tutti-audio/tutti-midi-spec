@@ -3,7 +3,7 @@
 //! A divided message is an `F0` event and the `F7` events after it, the last
 //! ending in `F7`, with no channel message or other `F0` event between. The
 //! writer's check, the reader's repair and the clip timeline each walk a track's
-//! events by that rule, each with its own record of a part ([`SysexRun`]'s `P`).
+//! events by that rule, each with its own record of a part ([`DividedSysex`]'s `P`).
 
 use crate::smf::ESCAPE_STATUS;
 use crate::smf::sysex;
@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 
 /// What an event is to a divided message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RunPart {
+pub(crate) enum SysexRole {
     /// An `F0` event that is a whole message.
     Whole,
     /// An `F0` event that is the first packet of a divided message.
@@ -31,7 +31,7 @@ pub(crate) enum RunPart {
 }
 
 /// The part `event` is.
-impl From<&Event> for RunPart {
+impl From<&Event> for SysexRole {
     fn from(event: &Event) -> Self {
         match event {
             Event::SysEx(sysex::Event::Complete(_)) => Self::Whole,
@@ -45,7 +45,7 @@ impl From<&Event> for RunPart {
     }
 }
 
-/// What a [`SysexRun`] did with an event, beyond the parts it cut short.
+/// What a [`DividedSysex`] did with an event, beyond the parts it cut short.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Then<P> {
     /// The event is no part of a message: a channel message, a meta event, an
@@ -60,7 +60,7 @@ pub(crate) enum Then<P> {
     Bare,
 }
 
-/// An event fed to a [`SysexRun`]: the parts of an open message it interrupted,
+/// An event fed to a [`DividedSysex`]: the parts of an open message it interrupted,
 /// and what became of the event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fed<P> {
@@ -72,38 +72,38 @@ pub(crate) struct Fed<P> {
 
 /// The divided message open on a track so far, as its parts `P`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SysexRun<P> {
+pub(crate) struct DividedSysex<P> {
     parts: Vec<P>,
 }
 
-impl<P> SysexRun<P> {
+impl<P> DividedSysex<P> {
     pub(crate) const fn new() -> Self {
         Self { parts: Vec::new() }
     }
 
     /// Takes the next event of the track, `part` being its record.
-    pub(crate) fn feed(&mut self, kind: RunPart, part: P) -> Fed<P> {
+    pub(crate) fn feed(&mut self, kind: SysexRole, part: P) -> Fed<P> {
         match kind {
-            RunPart::Meta => Fed {
+            SysexRole::Meta => Fed {
                 interrupted: Vec::new(),
                 then: Then::Outside,
             },
-            RunPart::Whole | RunPart::Raw | RunPart::Channel => Fed {
+            SysexRole::Whole | SysexRole::Raw | SysexRole::Channel => Fed {
                 interrupted: core::mem::take(&mut self.parts),
                 then: Then::Outside,
             },
-            RunPart::Start => {
+            SysexRole::Start => {
                 let interrupted = core::mem::replace(&mut self.parts, vec![part]);
                 Fed {
                     interrupted,
                     then: Then::Continues,
                 }
             }
-            RunPart::Escape { .. } if self.parts.is_empty() => Fed {
+            SysexRole::Escape { .. } if self.parts.is_empty() => Fed {
                 interrupted: Vec::new(),
                 then: Then::Bare,
             },
-            RunPart::Escape { ends } => {
+            SysexRole::Escape { ends } => {
                 self.parts.push(part);
                 let then = if ends {
                     Then::Closed(core::mem::take(&mut self.parts))

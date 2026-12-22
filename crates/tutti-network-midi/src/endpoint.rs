@@ -324,7 +324,7 @@ impl Client {
     /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
     /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
-    /// run). A count is evicted when an event was removed from a full queue to make room for a
+    /// gap). A count is evicted when an event was removed from a full queue to make room for a
     /// later event that changes or ends the Session.
     #[must_use]
     pub fn losses(&self) -> Losses {
@@ -685,7 +685,7 @@ impl Host {
     /// [`next_event`](Self::next_event) was not called often enough; when a Bye or NAK from the
     /// peer had text that was partly unreadable (the command is still acted on); and for each
     /// UMP Data Command given up as lost on the network (an [`Event::UmpDataLost`] reports the
-    /// run). A count is evicted when an event was removed from a full queue to make room for a
+    /// gap). A count is evicted when an event was removed from a full queue to make room for a
     /// later event that changes or ends the Session.
     #[must_use]
     pub fn losses(&self) -> Losses {

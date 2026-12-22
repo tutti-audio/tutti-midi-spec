@@ -41,7 +41,7 @@ fn the_bend_ends_and_centre_are_minus_one_zero_and_plus_one() {
 }
 
 #[test]
-fn a_bend_is_its_distance_from_the_centre_over_its_sides_extent() {
+fn a_bend_is_its_distance_from_the_centre_over_the_size_of_its_side() {
     for raw in samples() {
         let k = f64::from(raw) - DOWN;
         let want = if k < 0.0 { k / DOWN } else { k / UP };

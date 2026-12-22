@@ -197,12 +197,12 @@ fn opening(openings: &[meta::Opening]) -> Vec<u8> {
 
 /// A track's body: its events, then End of Track at its `end`.
 fn body(track: &Track, openings: &[meta::Opening]) -> Vec<u8> {
-    let (out, _) = track.run.deltas().fold(
+    let (out, _) = track.ordered.deltas().fold(
         (opening(openings), Running::default()),
         |fold, (delta, _, event)| append(fold, delta, event),
     );
     out.into_iter()
-        .chain(vlq(track.run.end_delta()))
+        .chain(vlq(track.ordered.end_delta()))
         .chain(END_OF_TRACK)
         .collect()
 }
@@ -266,15 +266,15 @@ pub(crate) fn measure(
             // The delta of 0, then the event.
             total += 1 + encoded.bytes().len() as u64;
         }
-        for (delta, tick, event) in track.run.deltas() {
+        for (delta, tick, event) in track.ordered.deltas() {
             let encoded = encode(event);
             encoded.check()?;
             let (bytes, after) = encoded.emit(running);
             total += (vlq_len(delta, index, tick)? + bytes.len()) as u64;
             running = after;
         }
-        total += (vlq_len(track.run.end_delta(), index, track.end_of_track())? + END_OF_TRACK.len())
-            as u64;
+        total += (vlq_len(track.ordered.end_delta(), index, track.end_of_track())?
+            + END_OF_TRACK.len()) as u64;
         bodies.push(u32::try_from(total).map_err(|_| TooLarge)?);
         file += CHUNK_FRAME_LEN as u64 + total;
     }

@@ -82,8 +82,8 @@ impl Channel {
         }
     }
 
-    /// A Control Change on this channel: absorbed into a run or a bank, or
-    /// translated. The Control Change that sends a run sends it and is itself
+    /// A Control Change on this channel: absorbed into a sequence or a bank, or
+    /// translated. The Control Change that sends a sequence sends it and is itself
     /// absorbed.
     fn control_change(
         &mut self,
@@ -149,7 +149,7 @@ impl Channel {
     }
 
     /// A Data Entry MSB: a CC 6 still waiting is sent first (a later CC 6 ends
-    /// the run before it, with LSB 0), and this one waits for its LSB, or is
+    /// the sequence before it, with LSB 0), and this one waits for its LSB, or is
     /// sent at once with a CC 38 that came first. With nothing selected, or
     /// after the Null Function, it is not translated (D.3.3).
     fn data_msb(&mut self, msb: U7) -> Option<midi2::ChannelVoice> {
@@ -172,7 +172,7 @@ impl Channel {
         }
     }
 
-    /// A Data Entry LSB: it sends the run with the kept CC 6, or waits for one.
+    /// A Data Entry LSB: it sends the sequence with the kept CC 6, or waits for one.
     fn data_lsb(&mut self, lsb: U7) -> Option<midi2::ChannelVoice> {
         if self.selected == Selected::None {
             return None;
@@ -189,7 +189,7 @@ impl Channel {
         }
     }
 
-    /// Sends what a run that is ending has not sent: a CC 6 with no CC 38 after
+    /// Sends what a sequence that is ending has not sent: a CC 6 with no CC 38 after
     /// it (LSB 0), or a CC 38 that never had a CC 6 (MSB 0).
     fn flush(&mut self) -> Option<midi2::ChannelVoice> {
         match self.entry {
@@ -206,7 +206,7 @@ impl Channel {
     }
 
     /// RP-015: Reset All Controllers sets the RPN and NRPN to null and forgets the
-    /// kept CC 6. What a run had not sent goes with it (sending it as well would make
+    /// kept CC 6. What a sequence had not sent goes with it (sending it as well would make
     /// two packets of one), and the count of it lost is returned.
     fn reset_all(&mut self) -> Losses {
         let lost = self.waiting();
