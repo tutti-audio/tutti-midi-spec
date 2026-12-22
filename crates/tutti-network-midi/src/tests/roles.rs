@@ -217,6 +217,50 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     );
 }
 
+/// A Host that is going away takes no new peer: of a stranger's UDP packet it answers the Bye and
+/// the Ping and nothing else, in whatever order they come, and the Session it has goes on.
+///
+/// Spec: m2-124/8#5
+#[test]
+fn a_host_that_stopped_inviting_answers_a_stranger_s_bye_and_ping_alone() {
+    let now = Instant::from_micros(0);
+    let mut host = host_taking(4);
+    let mut peers = vec![peer(50_000, "A", "A-1", now)];
+    peers[0].client.connect(now);
+    pump(&mut host, &mut peers, now);
+    host.stop_inviting();
+
+    let stranger: SocketAddr = "10.0.0.77:6000".parse().unwrap();
+    let invitation = Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
+        identity: identity("Late", "LATE-1"),
+    });
+    host.on_udp_packet(stranger, &udp_packet(&invitation), now);
+    assert_eq!(host.next_transmit(), None, "the Invitation is ignored");
+    host.on_udp_packet(stranger, b"MIDI\x01\xFF\x00\x00", now);
+    assert_eq!(host.next_transmit(), None, "so is a Command cut short");
+
+    let mut mixed = UdpPayloadBuilder::new();
+    mixed.push(&Command::Ping(PingId::new(7)));
+    mixed.push(&invitation);
+    mixed.push(&Command::Bye(Box::new(Bye::new(
+        bye::Reason::UserTerminatedSession,
+    ))));
+    host.on_udp_packet(stranger, &mixed.finish(), now);
+    let reply = host
+        .next_transmit()
+        .expect("the Ping and the Bye are answered");
+    assert_eq!(
+        commands(&reply.udp_packet),
+        [Command::PingReply(PingId::new(7)), Command::ByeReply]
+    );
+    assert!(host.sessions().eq([peers[0].addr]));
+    assert_eq!(
+        host.state(peers[0].addr),
+        session::State::EstablishedSession
+    );
+}
+
 /// A device that is a Host and a Client for one UMP Endpoint hands each role
 /// the one identity; the TXT record, the Invitation and every Invitation Reply
 /// carry it, and a Host that Client invites reads the Host's TXT identity back

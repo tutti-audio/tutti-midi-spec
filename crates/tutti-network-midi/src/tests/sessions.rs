@@ -192,6 +192,41 @@ fn an_unanswered_invitation_is_cancelled_with_a_bye_after_the_timeout() {
     }));
 }
 
+/// A Client that gives up its pending Invitation says so whatever reason it was closed with, and an
+/// established one gives the reason.
+///
+/// Spec: m2-124/6.4#5
+#[test]
+fn closing_a_pending_invitation_cancels_it() {
+    let bye = |sim: &Sim| {
+        sim.commands(Direction::ClientToHost)
+            .iter()
+            .find_map(|command| match command {
+                Command::Bye(bye) => Some(bye.reason),
+                _ => None,
+            })
+    };
+    let mut pending = Sim::open();
+    pending.set_delivery(|_, _| Delivery::Drop);
+    pending.connect();
+    pending.client.close(pending.now, bye::Reason::PowerDown);
+    pending.flush();
+    assert_eq!(
+        bye(&pending),
+        Some(MaybeReserved::Value(bye::Reason::InvitationCanceled))
+    );
+
+    let mut established = established();
+    established
+        .client
+        .close(established.now, bye::Reason::PowerDown);
+    established.flush();
+    assert_eq!(
+        bye(&established),
+        Some(MaybeReserved::Value(bye::Reason::PowerDown))
+    );
+}
+
 /// Spec: m2-124/6.4#8
 #[test]
 fn a_repeated_invitation_in_an_established_session_is_accepted_again() {

@@ -167,6 +167,11 @@ impl RepeatDelay {
     pub const MIN_RECOMMENDED: Self = Self(Duration::from_millis(300));
 }
 
+impl AuthFailureDelay {
+    /// 100 ms, the example of section 6.7, "Invitation Reply: Authentication Required".
+    pub const EXAMPLE: Self = Self(Duration::from_millis(100));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

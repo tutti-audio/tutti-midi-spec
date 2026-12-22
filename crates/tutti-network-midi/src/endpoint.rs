@@ -17,7 +17,7 @@ use crate::config::{AuthThrottle, EventCapacity};
 use crate::machine::{Capacity, ClientRole, HostRole, Role, Session};
 use crate::session::SendError;
 use crate::udp_payload::{Commands, pack};
-use crate::{Arrival, EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
+use crate::{Arrival, Command, EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 
 /// The events an endpoint holds for the application, each with the time it was queued, at most
 /// as many as its cap: an application that never polls costs the endpoint a bounded amount of
@@ -137,6 +137,25 @@ fn feed<R: Role>(session: &mut Session<R>, now: Instant, udp_packet: &[u8]) {
     }
 }
 
+/// As [`feed`], with the commands `takes` is true of, and none that cannot be read.
+fn feed_where<R: Role>(
+    session: &mut Session<R>,
+    now: Instant,
+    udp_packet: &[u8],
+    takes: impl Fn(&Command) -> bool,
+) {
+    let Ok(mut commands) = Commands::new(udp_packet) else {
+        return;
+    };
+    while let Some(received) = commands.next_received() {
+        if let Ok((header, command)) = received
+            && takes(&command)
+        {
+            session.on_command(header, command, now);
+        }
+    }
+}
+
 /// One end of a Session: invites a [`Host`] (M2-124 section 2.2, "UDP Client", and section 6.4,
 /// "Invitation"), then sends and receives UMPs with it.
 ///
@@ -220,7 +239,9 @@ impl Client {
         Ok(())
     }
 
-    /// Ends the Session with a Bye (M2-124 section 6.16).
+    /// Ends the Session with a Bye (M2-124 section 6.16). While the Invitation is pending the Bye
+    /// gives [`InvitationCanceled`](bye::Reason::InvitationCanceled) in place of `reason`: "the
+    /// Client shall terminate the Invitation with a Bye Command with reason 0x80" (section 6.4).
     ///
     /// # Panics
     ///
@@ -228,6 +249,10 @@ impl Client {
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
     pub fn close(&mut self, now: Instant, reason: bye::Reason) {
+        let reason = match self.session.state() {
+            session::State::PendingInvitation => bye::Reason::InvitationCanceled,
+            _ => reason,
+        };
         self.session.close(now, reason);
         self.outbox.drain(now, self.host, &mut self.session);
     }
@@ -405,6 +430,8 @@ pub struct Host {
     auth_throttle: AuthThrottle,
     nonce_source: Arc<dyn CryptoNonceSource>,
     sessions: HashMap<SocketAddr, Session<HostRole>>,
+    /// Whether an Invitation from a new peer can open a Session.
+    inviting: bool,
     outbox: Outbox,
 }
 
@@ -429,6 +456,7 @@ impl Host {
             auth_throttle,
             nonce_source: Arc::new(nonce_source),
             sessions: HashMap::new(),
+            inviting: true,
             outbox: Outbox::new(events),
         }
     }
@@ -484,6 +512,14 @@ impl Host {
     /// a recent origin, are never that large.
     pub fn close(&mut self, now: Instant, peer: SocketAddr, reason: bye::Reason) {
         self.with_session(now, peer, |session| session.close(now, reason));
+    }
+
+    /// Opens no Session from now on, for a Host that is going away. Of a peer it has no Session with
+    /// it then answers only a Bye and a Ping, which M2-124 has a device answer whether or not there
+    /// is a Session (sections 6.16 and 8), and ignores every other command. The Sessions it has go
+    /// on until each is ended, with [`close`](Self::close) for one.
+    pub fn stop_inviting(&mut self) {
+        self.inviting = false;
     }
 
     /// Asks a Client to restart the numbering of UMP Data Commands at both ends of the Session
@@ -575,7 +611,13 @@ impl Host {
             from,
             now,
         );
-        feed(&mut session, now, udp_packet);
+        if self.inviting {
+            feed(&mut session, now, udp_packet);
+        } else {
+            feed_where(&mut session, now, udp_packet, |command| {
+                matches!(command, Command::Bye(_) | Command::Ping(_))
+            });
+        }
         self.outbox.drain(now, from, &mut session);
         if session.holds_session() {
             self.sessions.insert(from, session);
