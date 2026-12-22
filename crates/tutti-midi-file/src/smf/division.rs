@@ -83,8 +83,8 @@ impl From<FrameRate> for SmpteFrameRate {
 /// use tutti_midi_file::smf::header::{Division, FrameRate, TicksPerFrame};
 ///
 /// // The specification's millisecond file: 25 frames a second, 40 ticks a frame.
-/// let ms = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
-/// assert_eq!(ms.word(), 0xE728);
+/// let millis = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
+/// assert_eq!(millis.word(), 0xE728);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Division {

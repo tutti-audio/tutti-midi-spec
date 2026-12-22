@@ -214,21 +214,21 @@ mod tests {
     use super::*;
     use crate::config::TIMER_MAX;
 
-    const MS: fn(u64) -> Duration = Duration::from_millis;
+    const MILLIS: fn(u64) -> Duration = Duration::from_millis;
 
     fn config() -> SessionConfig {
-        let ms = |n| MS(n);
+        let millis = |n| MILLIS(n);
         SessionConfig::new(
-            PingInterval::new(ms(2000)).unwrap(),
-            PingTimeout::new(ms(6000)).unwrap(),
-            RepeatTimeout::new(ms(5000)).unwrap(),
-            PendingTimeout::new(ms(60_000)).unwrap(),
-            IdleIntervalLimit::new(ms(2000)).unwrap(),
+            PingInterval::new(millis(2000)).unwrap(),
+            PingTimeout::new(millis(6000)).unwrap(),
+            RepeatTimeout::new(millis(5000)).unwrap(),
+            PendingTimeout::new(millis(60_000)).unwrap(),
+            IdleIntervalLimit::new(millis(2000)).unwrap(),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         )
-        .idle_interval(IdleInterval::new(MS(10)).unwrap())
-        .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
+        .idle_interval(IdleInterval::new(MILLIS(10)).unwrap())
+        .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
     }
 
     /// M2-124 section 7.2.1: the first Zero Length UMP Data Command follows within 300 ms; section
@@ -239,17 +239,17 @@ mod tests {
     #[test]
     fn a_new_configuration_starts_at_the_specification_s_figures() {
         let config = SessionConfig::new(
-            PingInterval::new(MS(2000)).unwrap(),
-            PingTimeout::new(MS(6000)).unwrap(),
-            RepeatTimeout::new(MS(5000)).unwrap(),
-            PendingTimeout::new(MS(60_000)).unwrap(),
-            IdleIntervalLimit::new(MS(2000)).unwrap(),
+            PingInterval::new(MILLIS(2000)).unwrap(),
+            PingTimeout::new(MILLIS(6000)).unwrap(),
+            RepeatTimeout::new(MILLIS(5000)).unwrap(),
+            PendingTimeout::new(MILLIS(60_000)).unwrap(),
+            IdleIntervalLimit::new(MILLIS(2000)).unwrap(),
             NonZeroU16::new(256).unwrap(),
             NonZeroUsize::new(8).unwrap(),
         );
-        assert_eq!(config.idle_interval.get(), MS(300));
-        assert_eq!(config.retransmit_request_delay.get(), MS(10));
-        assert_eq!(config.repeat_delay.get(), MS(300));
+        assert_eq!(config.idle_interval.get(), MILLIS(300));
+        assert_eq!(config.retransmit_request_delay.get(), MILLIS(10));
+        assert_eq!(config.repeat_delay.get(), MILLIS(300));
         assert_eq!(
             (
                 config.fec_repeats(),
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_repeat_interval_outside_the_recommended_300_ms_to_2_s_is_accepted_and_kept() {
-        for value in [MS(100), Duration::from_secs(5)] {
+        for value in [MILLIS(100), Duration::from_secs(5)] {
             let config = config().repeat_delay(RepeatDelay::new(value).unwrap());
             assert_eq!(config.repeat_delay.get(), value);
         }
@@ -272,17 +272,17 @@ mod tests {
     #[test]
     fn each_setter_replaces_its_own_field_alone() {
         let before = config();
-        let ms = |n| MS(n);
+        let millis = |n| MILLIS(n);
         let cases: [(SessionConfig, fn(&SessionConfig) -> Duration, Duration); 7] = [
             (
-                before.retransmit_request_delay(RetransmitRequestDelay::new(ms(1)).unwrap()),
+                before.retransmit_request_delay(RetransmitRequestDelay::new(millis(1)).unwrap()),
                 |c| c.retransmit_request_delay.get(),
-                MS(1),
+                MILLIS(1),
             ),
             (
-                before.ping_interval(PingInterval::new(ms(250)).unwrap()),
+                before.ping_interval(PingInterval::new(millis(250)).unwrap()),
                 |c| c.ping_interval.get(),
-                MS(250),
+                MILLIS(250),
             ),
             (
                 before.ping_timeout(PingTimeout::new(TIMER_MAX).unwrap()),
@@ -290,24 +290,24 @@ mod tests {
                 TIMER_MAX,
             ),
             (
-                before.repeat_delay(RepeatDelay::new(ms(300)).unwrap()),
+                before.repeat_delay(RepeatDelay::new(millis(300)).unwrap()),
                 |c| c.repeat_delay.get(),
-                MS(300),
+                MILLIS(300),
             ),
             (
-                before.repeat_timeout(RepeatTimeout::new(ms(7)).unwrap()),
+                before.repeat_timeout(RepeatTimeout::new(millis(7)).unwrap()),
                 |c| c.repeat_timeout.get(),
-                MS(7),
+                MILLIS(7),
             ),
             (
-                before.pending_timeout(PendingTimeout::new(ms(9)).unwrap()),
+                before.pending_timeout(PendingTimeout::new(millis(9)).unwrap()),
                 |c| c.pending_timeout.get(),
-                MS(9),
+                MILLIS(9),
             ),
             (
-                before.idle_interval_limit(IdleIntervalLimit::new(ms(11)).unwrap()),
+                before.idle_interval_limit(IdleIntervalLimit::new(millis(11)).unwrap()),
                 |c| c.idle_interval_limit.get(),
-                MS(11),
+                MILLIS(11),
             ),
         ];
         for (index, (after, read, want)) in cases.iter().enumerate() {
@@ -328,10 +328,10 @@ mod tests {
             assert_eq!(others, originals, "case {index}");
         }
         let config = before
-            .idle_interval(IdleInterval::new(MS(300)).unwrap())
+            .idle_interval(IdleInterval::new(MILLIS(300)).unwrap())
             .out_of_order_window(NonZeroU16::new(3).unwrap())
             .outstanding_pings(NonZeroUsize::new(2).unwrap());
-        assert_eq!(config.idle_interval.get(), MS(300));
+        assert_eq!(config.idle_interval.get(), MILLIS(300));
         assert_eq!(config.out_of_order_window.get(), 3);
         assert_eq!(config.outstanding_pings.get(), 2);
     }

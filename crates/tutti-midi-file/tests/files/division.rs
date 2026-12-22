@@ -145,12 +145,12 @@ fn an_smpte_tick_is_a_fixed_fraction_of_a_second() {
             "{fps} x {ticks_per_frame}"
         );
     }
-    let ms = read(&one_note(Division::Smpte {
+    let millis = read(&one_note(Division::Smpte {
         fps: -25,
         ticks_per_frame: 40,
     }));
     assert_eq!(
-        smpte(&ms).time().seconds_at(Tick::new(2_500)),
+        smpte(&millis).time().seconds_at(Tick::new(2_500)),
         Seconds::new(2.5)
     );
 }

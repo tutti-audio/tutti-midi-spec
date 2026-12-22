@@ -30,13 +30,13 @@ pub(crate) fn session_config_with(
     out_of_order_window: u16,
     outstanding_pings: usize,
 ) -> SessionConfig {
-    let ms = Duration::from_millis;
+    let millis = Duration::from_millis;
     SessionConfig::new(
-        PingInterval::new(ms(2_000)).unwrap(),
-        PingTimeout::new(ms(6_000)).unwrap(),
-        RepeatTimeout::new(ms(5_000)).unwrap(),
-        PendingTimeout::new(ms(60_000)).unwrap(),
-        IdleIntervalLimit::new(ms(idle_interval_limit_ms)).unwrap(),
+        PingInterval::new(millis(2_000)).unwrap(),
+        PingTimeout::new(millis(6_000)).unwrap(),
+        RepeatTimeout::new(millis(5_000)).unwrap(),
+        PendingTimeout::new(millis(60_000)).unwrap(),
+        IdleIntervalLimit::new(millis(idle_interval_limit_ms)).unwrap(),
         NonZeroU16::new(out_of_order_window).unwrap(),
         NonZeroUsize::new(outstanding_pings).unwrap(),
     )
@@ -44,8 +44,8 @@ pub(crate) fn session_config_with(
     .retransmit_buffer(Some(RetransmitBuffer::new(256).unwrap()))
     .retransmit_request_limit(Some(RetransmitRequestLimit::new(5).unwrap()))
     .idle_interval(IdleInterval::new(Duration::from_millis(10)).unwrap())
-    .retransmit_request_delay(RetransmitRequestDelay::new(ms(10)).unwrap())
-    .repeat_delay(RepeatDelay::new(ms(500)).unwrap())
+    .retransmit_request_delay(RetransmitRequestDelay::new(millis(10)).unwrap())
+    .repeat_delay(RepeatDelay::new(millis(500)).unwrap())
 }
 
 /// The events a test endpoint holds for its application.

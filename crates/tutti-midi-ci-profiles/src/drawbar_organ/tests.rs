@@ -333,7 +333,7 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 /// Spec: m2-121/4.2.2#1
 #[test]
 fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
-    use tutti_midi_ci::testing::{DST, header_on, preamble, to_dst};
+    use tutti_midi_ci::testing::{DST, dst_bytes, header_on, preamble};
     // M2-121 §4.2.2: target 0x01, a one-byte Inquiry Target Data.
     let features = Features {
         soft_pedal: true,
@@ -350,7 +350,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
             data: SevenBitData::<U14>::try_from(features.to_data().to_vec()).unwrap(),
         }),
     );
-    let mut want = preamble(0x00, 0x29, to_dst());
+    let mut want = preamble(0x00, 0x29, dst_bytes());
     want.extend([0x7E, 0x20, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0b1_0101]);
     assert_eq!(reply.encode().to_vec(), want);
 }

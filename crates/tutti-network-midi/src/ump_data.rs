@@ -214,7 +214,7 @@ mod tests {
     use super::*;
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 
-    const MS: fn(u64) -> Duration = Duration::from_millis;
+    const MILLIS: fn(u64) -> Duration = Duration::from_millis;
 
     /// A count of at least 1: 1 builds, 0 is refused, and `TryFrom` agrees with `new`.
     #[test]
@@ -245,8 +245,8 @@ mod tests {
         check_range_contract(&RangeContract {
             new: IdleInterval::new,
             get: IdleInterval::get,
-            valid: &[MS(1), MS(10), MS(300)],
-            invalid: &[Duration::ZERO, MS(301), Duration::from_secs(5)],
+            valid: &[MILLIS(1), MILLIS(10), MILLIS(300)],
+            invalid: &[Duration::ZERO, MILLIS(301), Duration::from_secs(5)],
         });
     }
 }

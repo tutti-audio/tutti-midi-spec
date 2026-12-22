@@ -4,7 +4,7 @@
 use std::num::{NonZeroU8, NonZeroU16};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
-use tutti_midi_testing::ms;
+use tutti_midi_testing::millis;
 use tutti_ump::Instant;
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
@@ -104,7 +104,7 @@ fn a_pending_reply_waits_for_the_application_then_accepts() {
     assert!(matches!(sim.host_events[..], [Event::Invitation { .. }]));
     // The client stops repeating while the host is pending.
     let invitations_before = sim.commands(Direction::ClientToHost).len();
-    sim.advance(ms(2000));
+    sim.advance(millis(2000));
     let invitations: usize = sim
         .commands(Direction::ClientToHost)
         .iter()
@@ -156,7 +156,7 @@ fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
     });
     sim.connect();
     assert_eq!(sim.client.state(), session::State::PendingInvitation);
-    sim.advance(ms(500));
+    sim.advance(millis(500));
     assert_eq!(sim.client.state(), session::State::EstablishedSession);
     let invitations = sim
         .commands(Direction::ClientToHost)
@@ -370,13 +370,13 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
             .count()
     };
     assert_eq!(challenges(&sim), 1);
-    sim.advance(ms(50));
+    sim.advance(millis(50));
     assert_eq!(
         challenges(&sim),
         1,
         "the reply to a wrong digest is kept back"
     );
-    sim.advance(ms(60));
+    sim.advance(millis(60));
     assert_eq!(challenges(&sim), 2);
     assert!(
         sim.commands(Direction::HostToClient)
@@ -421,16 +421,16 @@ fn the_delay_after_each_failed_digest_doubles() {
     assert_eq!(drain(&mut sim), 1, "the challenge");
     // First failure: 100 ms.
     sim.host.on_udp_packet(guesser, &wrong, start);
-    sim.host.on_timeout(start + ms(99));
+    sim.host.on_timeout(start + millis(99));
     assert_eq!(drain(&mut sim), 0);
-    sim.host.on_timeout(start + ms(100));
+    sim.host.on_timeout(start + millis(100));
     assert_eq!(drain(&mut sim), 1);
     // Second failure: 200 ms.
-    let second = start + ms(100);
+    let second = start + millis(100);
     sim.host.on_udp_packet(guesser, &wrong, second);
-    sim.host.on_timeout(second + ms(199));
+    sim.host.on_timeout(second + millis(199));
     assert_eq!(drain(&mut sim), 0);
-    sim.host.on_timeout(second + ms(200));
+    sim.host.on_timeout(second + millis(200));
     assert_eq!(drain(&mut sim), 1);
 }
 
@@ -470,7 +470,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
     let mut config = host_with(Admission::SharedSecret("5483".into()));
     config = config.auth_throttle(AuthThrottle::new(
         NonZeroU8::new(2).unwrap(),
-        AuthFailureDelay::new(ms(30)).unwrap(),
+        AuthFailureDelay::new(millis(30)).unwrap(),
     ));
     let mut sim = Sim::new(
         config,
@@ -494,11 +494,11 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
     sim.host.on_udp_packet(guesser, &inv, start);
     assert_eq!(sent(&mut sim).len(), 1, "the challenge");
     sim.host.on_udp_packet(guesser, &wrong, start);
-    sim.host.on_timeout(start + ms(29));
+    sim.host.on_timeout(start + millis(29));
     assert!(sent(&mut sim).is_empty(), "the first failure waits 30 ms");
-    sim.host.on_timeout(start + ms(30));
+    sim.host.on_timeout(start + millis(30));
     assert_eq!(sent(&mut sim).len(), 1, "the challenge again");
-    sim.host.on_udp_packet(guesser, &wrong, start + ms(30));
+    sim.host.on_udp_packet(guesser, &wrong, start + millis(30));
     assert_eq!(
         sent(&mut sim),
         [Command::Bye(Box::new(Bye::new(
@@ -597,7 +597,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
         }
     });
     sim.connect();
-    sim.advance(ms(500));
+    sim.advance(millis(500));
     assert_eq!(sim.client.state(), session::State::EstablishedSession);
     let nonces: Vec<CryptoNonce> = sim
         .commands(Direction::HostToClient)
@@ -677,7 +677,7 @@ fn a_known_user_with_the_right_password_establishes_the_session() {
 fn an_unknown_user_is_told_the_user_was_not_found() {
     let mut sim = users_sim("Bob", "RPBqBno");
     sim.connect();
-    sim.advance(ms(150));
+    sim.advance(millis(150));
     assert!(
         sim.commands(Direction::HostToClient)
             .iter()
@@ -708,7 +708,7 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
         ))
         .auth_throttle(AuthThrottle::new(
             NonZeroU8::new(1).unwrap(),
-            AuthFailureDelay::new(ms(30)).unwrap(),
+            AuthFailureDelay::new(millis(30)).unwrap(),
         ));
         let mut sim = Sim::new(config, Credentials::default(), session_config());
         let guesser = "10.0.0.9:7000".parse().unwrap();
@@ -739,7 +739,7 @@ fn the_last_user_failure_ends_with_the_bye_reason_of_its_cause() {
 fn a_wrong_password_is_told_the_digest_is_wrong() {
     let mut sim = users_sim("Rosa", "nope");
     sim.connect();
-    sim.advance(ms(150));
+    sim.advance(millis(150));
     assert!(sim.client_events.contains(&Event::AuthenticationFailed {
         peer: host_addr(),
         state: authentication::State::User(UserState::DigestNotCorrect)
@@ -921,7 +921,7 @@ fn forward_error_correction_recovers_two_lost_udp_packets_with_no_retransmit_req
         sim.client.send(sim.now, &[*n]).unwrap();
         sim.flush();
     }
-    sim.advance(ms(500));
+    sim.advance(millis(500));
     assert_eq!(Sim::umps(&sim.host_events), notes);
     assert!(
         !sim.commands(Direction::HostToClient)
@@ -972,7 +972,7 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
     }
     // Kept, not yet delivered past the gap.
     assert_eq!(Sim::umps(&sim.host_events), vec![notes[0]]);
-    sim.advance(ms(10));
+    sim.advance(millis(10));
     assert_eq!(Sim::umps(&sim.host_events), notes);
     assert!(
         sim.commands(Direction::HostToClient)
@@ -995,7 +995,7 @@ fn a_retransmit_request_the_sender_cannot_answer_reports_the_data_lost() {
     let mut sim = lossy_sim(
         no_fec()
             .retransmit_buffer(Some(RetransmitBuffer::new(1).unwrap()))
-            .idle_interval(IdleInterval::new(ms(300)).unwrap()),
+            .idle_interval(IdleInterval::new(millis(300)).unwrap()),
         vec![2, 3],
     );
     let notes: Vec<_> = (60..64).map(note_on).collect();
@@ -1003,7 +1003,7 @@ fn a_retransmit_request_the_sender_cannot_answer_reports_the_data_lost() {
         sim.client.send(sim.now, &[*n]).unwrap();
         sim.flush();
     }
-    sim.advance(ms(10));
+    sim.advance(millis(10));
     assert!(
         sim.commands(Direction::ClientToHost)
             .iter()
@@ -1058,7 +1058,7 @@ fn a_peer_without_retransmit_naks_the_request_and_the_gap_is_given_up() {
         sim.client.send(sim.now, &[*n]).unwrap();
         sim.flush();
     }
-    sim.advance(ms(30));
+    sim.advance(millis(30));
     assert!(
         sim.commands(Direction::ClientToHost)
             .iter()
@@ -1503,10 +1503,10 @@ fn an_idle_period_is_declared_with_zero_length_commands_that_use_sequence_number
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
     assert_eq!(zero_length(&sim), 0);
-    sim.advance(ms(10));
+    sim.advance(millis(10));
     assert_eq!(zero_length(&sim), 1);
     // The two FEC repeats follow at the same interval.
-    sim.advance(ms(20));
+    sim.advance(millis(20));
     assert_eq!(zero_length(&sim), 3);
     let mut idle: Vec<_> = data_commands(&sim, Direction::ClientToHost)
         .iter()
@@ -1550,15 +1550,15 @@ fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interva
     let mut sim = Sim::new(
         host_config(identity("Studio", "HOST-1")),
         Credentials::default(),
-        session_config().idle_interval(IdleInterval::new(ms(300)).unwrap()),
+        session_config().idle_interval(IdleInterval::new(millis(300)).unwrap()),
     );
     sim.connect();
     sim.log.clear();
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
-    sim.advance(ms(299));
+    sim.advance(millis(299));
     assert_eq!(zero_length(&sim), 0);
-    sim.advance(ms(1));
+    sim.advance(millis(1));
     assert_eq!(zero_length(&sim), 1);
 }
 
@@ -1925,7 +1925,7 @@ fn no_data_is_sent_while_a_reset_is_pending_and_the_reset_is_repeated() {
             state: session::State::PendingSessionReset
         })
     );
-    sim.advance(ms(1200));
+    sim.advance(millis(1200));
     let resets = sim
         .commands(Direction::ClientToHost)
         .iter()
@@ -2098,7 +2098,7 @@ fn a_receiver_that_never_requests_gives_a_gap_up_without_asking() {
         sim.host
             .on_udp_packet(client_addr(), &udp_packets[i].udp_packet, sim.now);
     }
-    sim.advance(ms(10));
+    sim.advance(millis(10));
     assert!(sim.host_events.contains(&Event::UmpDataLost {
         peer: client_addr(),
         first: SequenceNumber::new(1),
@@ -2246,9 +2246,9 @@ fn a_host_naks_an_answer_of_the_other_method_and_keeps_its_challenge() {
         // No failure was counted: the next wrong digest is the first, and is
         // answered after 100 ms rather than 200 ms.
         sim.host.on_udp_packet(peer, &udp_packet(&same), start);
-        sim.host.on_timeout(start + ms(99));
+        sim.host.on_timeout(start + millis(99));
         assert!(sim.host.next_transmit().is_none());
-        sim.host.on_timeout(start + ms(100));
+        sim.host.on_timeout(start + millis(100));
         assert!(sim.host.next_transmit().is_some());
     }
 }

@@ -184,7 +184,7 @@ mod tests {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
     use tutti_ump::Instant;
 
-    const MS: fn(u64) -> Duration = Duration::from_millis;
+    const MILLIS: fn(u64) -> Duration = Duration::from_millis;
 
     fn timer_contract<T>(new: fn(Duration) -> Option<T>, get: fn(T) -> Duration)
     where
@@ -194,10 +194,10 @@ mod tests {
         check_range_contract(&RangeContract {
             new,
             get,
-            valid: &[MS(1), MS(250), TIMER_MAX],
+            valid: &[MILLIS(1), MILLIS(250), TIMER_MAX],
             invalid: &[
                 Duration::ZERO,
-                MS(1) - Duration::from_nanos(1),
+                MILLIS(1) - Duration::from_nanos(1),
                 TIMER_MAX + Duration::from_nanos(1),
                 Duration::MAX,
             ],
@@ -221,14 +221,14 @@ mod tests {
     fn the_retransmit_request_delay_example_is_the_ten_milliseconds_of_section_7_2_3() {
         // 7.2.3: "The Device should delay sending the Retransmit Request Command for a short
         // duration, for example 10 milliseconds."
-        assert_eq!(RetransmitRequestDelay::EXAMPLE.get(), MS(10));
+        assert_eq!(RetransmitRequestDelay::EXAMPLE.get(), MILLIS(10));
     }
 
     /// Spec: m2-124/6.2
     #[test]
     fn the_repeat_delay_minimum_is_the_three_hundred_milliseconds_of_section_6_2() {
         // 6.2: "A delay between 300ms and 2 seconds is recommended."
-        assert_eq!(RepeatDelay::MIN_RECOMMENDED.get(), MS(300));
+        assert_eq!(RepeatDelay::MIN_RECOMMENDED.get(), MILLIS(300));
     }
 
     /// Spec: m2-124/7.2.1
@@ -236,16 +236,17 @@ mod tests {
     fn the_idle_interval_maximum_is_the_three_hundred_milliseconds_of_section_7_2_1() {
         // 7.2.1: "That first Zero Length UMP Data Command shall be sent within 300ms after the
         // most recent UMP Data Command which had a non-zero length."
-        assert_eq!(crate::ump_data::IdleInterval::MAX.get(), MS(300));
+        assert_eq!(crate::ump_data::IdleInterval::MAX.get(), MILLIS(300));
     }
 
     /// Spec: m2-124/6.7#13
     #[test]
     fn an_auth_throttle_doubles_its_first_delay_for_every_failure_and_never_overflows() {
-        let throttle = AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MS(100)).unwrap());
-        assert_eq!(throttle.delay(1), MS(100));
-        assert_eq!(throttle.delay(2), MS(200));
-        assert_eq!(throttle.delay(5), MS(1600));
+        let throttle =
+            AuthThrottle::new(NonZeroU8::MAX, AuthFailureDelay::new(MILLIS(100)).unwrap());
+        assert_eq!(throttle.delay(1), MILLIS(100));
+        assert_eq!(throttle.delay(2), MILLIS(200));
+        assert_eq!(throttle.delay(5), MILLIS(1600));
         assert_eq!(throttle.delay(u8::MAX), TIMER_MAX);
     }
 

@@ -31,7 +31,7 @@ pub fn device_identity_one_byte_manufacturer() -> IdentityReply {
 }
 
 /// Shorthand for `Duration::from_millis(n)`.
-pub fn ms(n: u64) -> Duration {
+pub fn millis(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 

@@ -80,7 +80,7 @@ pub fn header() -> Header {
 }
 
 /// Returns the four wire bytes of the destination MUID [`DST`].
-pub fn to_dst() -> [u8; 4] {
+pub fn dst_bytes() -> [u8; 4] {
     Muid::new(DST).unwrap().to_le_bytes()
 }
 

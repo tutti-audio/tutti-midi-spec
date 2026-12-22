@@ -15,7 +15,7 @@ use tutti_midi_testing::payload;
 use tutti_midi1::MidiChannel;
 use tutti_units::OutOfRange;
 
-use crate::testing::{DST, SRC, channel, decoded, header_on, preamble, to_dst, unread};
+use crate::testing::{DST, SRC, channel, decoded, dst_bytes, header_on, preamble, unread};
 
 /// Every flag of a set against the bit the table gives it.
 fn bits_of<F: bitflags::Flags<Bits = u8> + Copy + std::fmt::Debug>(table: &[(F, u8)]) {
@@ -175,7 +175,7 @@ fn the_capabilities_inquiry_is_table_40_on_the_function_block() {
             destination: Muid::new(DST).unwrap(),
         },
     ));
-    let mut want = preamble(0x7F, 0x40, to_dst());
+    let mut want = preamble(0x7F, 0x40, dst_bytes());
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
     // Per-channel requests are not allowed: the Device ID is 0x7F, and a message
@@ -196,7 +196,7 @@ fn the_capabilities_reply_is_table_41_with_the_features_byte() {
             supported_features: SupportedFeatures::MIDI_MESSAGE_REPORT,
         },
     ));
-    let mut want = preamble(0x7F, 0x41, to_dst());
+    let mut want = preamble(0x7F, 0x41, dst_bytes());
     want.push(0x01);
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
@@ -246,7 +246,7 @@ fn the_message_report_inquiry_is_table_43_byte_for_byte() {
         notes: NoteDataMessages::NOTES | NoteDataMessages::ASSIGNABLE_PER_NOTE_CONTROLLER,
     };
     let message = inquiry(MessageDataControl::Full, scope);
-    let mut want = preamble(0x7F, 0x42, to_dst());
+    let mut want = preamble(0x7F, 0x42, dst_bytes());
     // Control, system bitmap, the reserved byte, controllers, notes.
     want.extend([0x7F, 0b101, 0x00, 0b10_0001, 0b1_0001]);
     assert_eq!(message.encode().to_vec(), want);
@@ -262,7 +262,7 @@ fn the_message_report_inquiry_is_on_the_device_id_of_its_scope() {
         (ReportScope::empty(DeviceId::FunctionBlock), 0x7F),
     ] {
         let message = inquiry(MessageDataControl::NoData, scope);
-        let mut want = preamble(id, 0x42, to_dst());
+        let mut want = preamble(id, 0x42, dst_bytes());
         want.extend([0x00, 0, 0, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{id:#x}");
         assert_eq!(
@@ -280,7 +280,7 @@ fn a_message_report_inquiry_of_a_channel_carries_its_channelized_bitmaps() {
         notes: NoteDataMessages::POLY_PRESSURE,
     };
     let message = inquiry(MessageDataControl::NonDefault, scope);
-    let mut want = preamble(0x05, 0x42, to_dst());
+    let mut want = preamble(0x05, 0x42, dst_bytes());
     want.extend([0x01, 0x00, 0x00, 0b1_0000, 0b10]);
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
@@ -288,7 +288,7 @@ fn a_message_report_inquiry_of_a_channel_carries_its_channelized_bitmaps() {
 
 #[test]
 fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
-    let mut want = preamble(0x7F, 0x42, to_dst());
+    let mut want = preamble(0x7F, 0x42, dst_bytes());
     want.extend([0x00, 0, 0, 0, 0]);
     // A reserved Message Data Control.
     for control in [0x02, 0x40, 0x7E] {
@@ -350,7 +350,7 @@ fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
             scope,
         }),
     );
-    let mut want = preamble(0x7E, 0x43, to_dst());
+    let mut want = preamble(0x7E, 0x43, dst_bytes());
     want.extend([0x00, 0x00, 0b110, 0x00]);
     assert_eq!(message.encode().to_vec(), want);
     assert_eq!(decoded(payload(&want)), message);
@@ -373,7 +373,7 @@ fn the_end_of_message_report_is_table_46_with_no_body() {
                     destination: Muid::new(DST).unwrap(),
                 },
             ));
-        let want = preamble(id, 0x44, to_dst());
+        let want = preamble(id, 0x44, dst_bytes());
         assert_eq!(message.encode().to_vec(), want);
         assert_eq!(decoded(payload(&want)), message);
     }
@@ -410,7 +410,7 @@ fn the_sub_id2s_are_those_of_appendix_d_category_4() {
     );
     // Sub-ID#2 0x45 is reserved.
     assert_eq!(
-        unread(payload(&preamble(0x7F, 0x45, to_dst()))).reason,
+        unread(payload(&preamble(0x7F, 0x45, dst_bytes()))).reason,
         message::Reason::MessageNotSupported
     );
 }
