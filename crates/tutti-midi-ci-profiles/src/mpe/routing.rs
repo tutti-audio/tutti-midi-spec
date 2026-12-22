@@ -202,65 +202,13 @@ impl MessagesUsed {
         direction: Direction,
         message: Message,
     ) -> Requirement {
-        use Direction::{Receive, Transmit};
-        use Requirement::{Discouraged, Mandatory, Optional, Prohibited, Recommended, Undefined};
-        use Role::{Manager, Member};
-        match (message, role, direction) {
-            (Message::PitchBendSensitivity, Manager, Transmit) => Optional,
-            (Message::PitchBendSensitivity, Manager, Receive) => Mandatory,
-            (Message::PitchBendSensitivity, Member, _) => Prohibited,
-            (Message::PitchBend | Message::Expression(_), _, Transmit) => Optional,
-            (Message::PitchBend | Message::Expression(_), _, Receive) => Mandatory,
-            (Message::Mode(channel_mode::Message::AllSoundOff), _, Transmit) => Optional,
-            (Message::Mode(channel_mode::Message::AllSoundOff), _, Receive) => Recommended,
-            (
-                Message::Mode(
-                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
-                ),
-                Manager,
-                Transmit,
-            ) => Optional,
-            (
-                Message::Mode(
-                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
-                ),
-                Manager,
-                Receive,
-            ) => Mandatory,
-            (
-                Message::Mode(
-                    channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
-                ),
-                Member,
-                _,
-            ) => Prohibited,
-            (Message::Mode(_), _, _) => Prohibited,
-            (Message::ProgramChange | Message::BankSelect, Manager, Transmit) => Optional,
-            (Message::ProgramChange | Message::BankSelect, Manager, Receive) => Mandatory,
-            (Message::ProgramChange | Message::BankSelect, Member, _) => match self.response {
-                ChannelResponse::Polyphonic => Prohibited,
-                ChannelResponse::Monophonic => Optional,
+        match (message, role) {
+            // The one row the response type decides.
+            (Message::ProgramChange | Message::BankSelect, Role::Member) => match self.response {
+                ChannelResponse::Polyphonic => Requirement::Prohibited,
+                ChannelResponse::Monophonic => Requirement::Optional,
             },
-            (Message::NoteOnOff, Manager, _) => Undefined,
-            (Message::NoteOnOff, Member, _) => Mandatory,
-            (
-                Message::DamperPedal | Message::FineTuning | Message::CoarseTuning,
-                Manager,
-                Transmit,
-            ) => Recommended,
-            (
-                Message::DamperPedal | Message::FineTuning | Message::CoarseTuning,
-                Manager,
-                Receive,
-            ) => Optional,
-            (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Member, _) => {
-                Discouraged
-            }
-            (
-                Message::PolyphonicKeyPressure | Message::PerNoteController | Message::Other,
-                _,
-                _,
-            ) => Undefined,
+            _ => requirement(role, direction, message),
         }
     }
 
@@ -297,3 +245,61 @@ impl MessagesUsed {
 
 #[cfg(test)]
 mod tests;
+
+/// Table 1's requirement of `message` on a Channel of `role`, for the rows no response type
+/// changes (a Polyphonic zone's for the one that one does).
+pub(super) const fn requirement(role: Role, direction: Direction, message: Message) -> Requirement {
+    use Direction::{Receive, Transmit};
+    use Requirement::{Discouraged, Mandatory, Optional, Prohibited, Recommended, Undefined};
+    use Role::{Manager, Member};
+    match (message, role, direction) {
+        (Message::PitchBendSensitivity, Manager, Transmit) => Optional,
+        (Message::PitchBendSensitivity, Manager, Receive) => Mandatory,
+        (Message::PitchBendSensitivity, Member, _) => Prohibited,
+        (Message::PitchBend | Message::Expression(_), _, Transmit) => Optional,
+        (Message::PitchBend | Message::Expression(_), _, Receive) => Mandatory,
+        (Message::Mode(channel_mode::Message::AllSoundOff), _, Transmit) => Optional,
+        (Message::Mode(channel_mode::Message::AllSoundOff), _, Receive) => Recommended,
+        (
+            Message::Mode(
+                channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+            ),
+            Manager,
+            Transmit,
+        ) => Optional,
+        (
+            Message::Mode(
+                channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+            ),
+            Manager,
+            Receive,
+        ) => Mandatory,
+        (
+            Message::Mode(
+                channel_mode::Message::ResetAllControllers | channel_mode::Message::AllNotesOff,
+            ),
+            Member,
+            _,
+        ) => Prohibited,
+        (Message::Mode(_), _, _) => Prohibited,
+        (Message::ProgramChange | Message::BankSelect, Manager, Transmit) => Optional,
+        (Message::ProgramChange | Message::BankSelect, Manager, Receive) => Mandatory,
+        // A Polyphonic zone's: [`MessagesUsed::requirement`] answers for a
+        // Monophonic one.
+        (Message::ProgramChange | Message::BankSelect, Member, _) => Prohibited,
+        (Message::NoteOnOff, Manager, _) => Undefined,
+        (Message::NoteOnOff, Member, _) => Mandatory,
+        (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Manager, Transmit) => {
+            Recommended
+        }
+        (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Manager, Receive) => {
+            Optional
+        }
+        (Message::DamperPedal | Message::FineTuning | Message::CoarseTuning, Member, _) => {
+            Discouraged
+        }
+        (Message::PolyphonicKeyPressure | Message::PerNoteController | Message::Other, _, _) => {
+            Undefined
+        }
+    }
+}

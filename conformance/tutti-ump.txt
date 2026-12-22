@@ -319,8 +319,8 @@ m2-104/d.3.3#7 | both | required | M2-104 §D.3.3 | covered | with all data pres
 m2-104/d.3.3#8 | both | required | M2-104 §D.3.3 | covered | lone CC 0 and CC 32 do not translate, except in a Program Change with the bank-valid bit |
 m2-104/d.3.4#1 | sender |  | M2-104 App. D.3.4 | covered | Bank Select values travel inside the MIDI 2.0 Program Change |
 m2-104/d.4#1 | both | recommended | M2-104 §D.4 | missing | a product with an alternate translation mode tells the user it is active |
-m2-104/d.4.1#1 | both | permitted | M2-104 §D.4.1 | missing | a device that understands the Profile can use that Profile's alternate translation |
-m2-104/d.4.2#1 | both | permitted | M2-104 §D.4.2 | missing | a device can enter an alternate translation mode by means other than a Profile |
+m2-104/d.4.1#1 | both | permitted | M2-104 §D.4.1 | covered | a device that understands the Profile can use that Profile's alternate translation |
+m2-104/d.4.2#1 | both | permitted | M2-104 §D.4.2 | covered | a device can enter an alternate translation mode by means other than a Profile |
 m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | missing | the device tells the user an alternate translation mode is in use |
 m2-104/g#1 | both | permitted | M2-104 §G | missing | legend: these messages do not translate to MIDI 1.0 but a UMP MIDI 1.0 device can use them |
 m2-104/i#1 | both | permitted | M2-104 §I | missing | USB devices using blocks and Group Terminal Blocks can have conflicting topology |

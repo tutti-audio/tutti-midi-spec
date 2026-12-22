@@ -60,14 +60,14 @@ m2-120/3.3#1 | receiver | required | M2-120 §3.3 | covered | entering or leavin
 m2-120/3.4#1 | both | required | M2-120 §3.4 | covered | two MPE Profile instances do not use overlapping Channels |
 m2-120/3.4#2 | receiver | required | M2-120 §3.4 | covered | a Set Profile On on a Channel already in an MPE Profile is refused or replaces the older Profile |
 m2-120/3.5#1 | receiver | required | M2-120 §3.5 | covered | the Manager and every Member Channel share one Pitch Bend range, set on the Manager Channel |
-m2-120/3.5#2 | sender | required | M2-120 §3.5 | missing | the Pitch Bend range is not sent to Member Channels |
+m2-120/3.5#2 | sender | required | M2-120 §3.5 | covered | the Pitch Bend range is not sent to Member Channels |
 m2-120/3.5#3 | receiver | required | M2-120 §3.5 | missing | a receiver follows Pitch Bend Sensitivity on the Manager Channel |
 m2-120/3.5#4 | receiver | required | M2-120 §3.5 | covered | the range is 48 Hundred Cent Units when the Profile turns on |
-m2-120/3.5#5 | sender | permitted | M2-120 §3.5 | missing | RC 0x00 0x00 on the Manager Channel changes the range at any time |
+m2-120/3.5#5 | sender | permitted | M2-120 §3.5 | covered | RC 0x00 0x00 on the Manager Channel changes the range at any time |
 m2-120/3.5#6 | receiver | recommended | M2-120 §3.5 | missing | a device supports ranges from 0 to 96 Hundred Cent Units |
-m2-120/3.5#7 | sender | recommended | M2-120 §3.5 | missing | a device sends whole units in the MSB and zero in the LSB |
+m2-120/3.5#7 | sender | recommended | M2-120 §3.5 | covered | a device sends whole units in the MSB and zero in the LSB |
 m2-120/3.5#8 | sender | permitted | M2-120 §3.5 | missing | a Sender can give the Manager Channel its own Pitch Bend amount by the steps that follow |
-m2-120/3.5#9 | sender | recommended | M2-120 §3.5 | missing | the Sender sets the sensitivity to the widest range |
+m2-120/3.5#9 | sender | recommended | M2-120 §3.5 | covered | the Sender sets the sensitivity to the widest range |
 m2-120/3.5#10 | sender | recommended | M2-120 §3.5 | missing | for a narrower Manager amount the Sender sends only part of the Pitch Bend value range |
 m2-120/3.6.1#1 | sender | required | M2-120 §3.6.1 | covered | a controller gives each new note its own Channel until none is free |
 m2-120/3.6.1#2 | sender | required | M2-120 §3.6.1 | covered | with no free Channel a new note shares a Channel with an existing note |
@@ -80,18 +80,18 @@ m2-120/3.8#2 | both | permitted | M2-120 §3.8 | missing | Property Exchange can
 m2-120/4.1#1 | sender | recommended | M2-120 §4.1 | covered | Manager-level messages are sent on the Manager Channel only |
 m2-120/4.1#2 | receiver | recommended | M2-120 §4.1 | covered | a Manager-level message that arrives on a Member Channel is ignored |
 m2-120/4.2#1 | receiver | required | M2-120 §4.2 | covered | Pitch Bend on a Manager and a Member Channel is combined sensibly |
-m2-120/4.3#1 | sender | permitted | M2-120 §4.3 | missing | a device can send Pitch Bend on the Manager and on Member Channels |
+m2-120/4.3#1 | sender | permitted | M2-120 §4.3 | covered | a device can send Pitch Bend on the Manager and on Member Channels |
 m2-120/4.3#2 | receiver | required | M2-120 §4.3 | covered | a receiver responds to Pitch Bend on both Manager and Member Channels |
 m2-120/4.3#3 | receiver | required | M2-120 §4.3 | covered | a receiver tracks Pitch Bend even while no note plays |
 m2-120/4.3#4 | receiver | required | M2-120 §4.3 | covered | a released note ignores Member Pitch Bend after its Note Off |
 m2-120/4.3#5 | receiver | recommended | M2-120 §4.3 | covered | Pitch Bend is linear across the sensitivity range |
-m2-120/4.4#1 | sender | permitted | M2-120 §4.4 | missing | a device can send Channel Pressure on the Manager and on Member Channels |
+m2-120/4.4#1 | sender | permitted | M2-120 §4.4 | covered | a device can send Channel Pressure on the Manager and on Member Channels |
 m2-120/4.4#2 | receiver | required | M2-120 §4.4 | covered | a receiver responds to Channel Pressure on both Manager and Member Channels |
 m2-120/4.4#3 | receiver | required | M2-120 §4.4 | covered | a receiver tracks Channel Pressure even while no note plays |
 m2-120/4.4#4 | receiver | required | M2-120 §4.4 | missing | Manager and Member Channel Pressure combine sensibly for each sounding note |
 m2-120/4.4#5 | both | permitted | M2-120 §4.4 | covered | RC 0x20 0x20 can serve as a bipolar alternative to Channel Pressure |
-m2-120/4.5#1 | sender | permitted | M2-120 §4.5 | missing | MPE controllers can give a third dimension of continuous control |
-m2-120/4.5#2 | sender | permitted | M2-120 §4.5 | missing | a device can send CC 74 on the Manager and on Member Channels |
+m2-120/4.5#1 | sender | permitted | M2-120 §4.5 | covered | MPE controllers can give a third dimension of continuous control |
+m2-120/4.5#2 | sender | permitted | M2-120 §4.5 | covered | a device can send CC 74 on the Manager and on Member Channels |
 m2-120/4.5#3 | receiver | required | M2-120 §4.5 | covered | a receiver responds to the third dimension on Manager and Member Channels |
 m2-120/4.5#4 | receiver | required | M2-120 §4.5 | covered | a receiver tracks CC 74 even while no note plays |
 m2-120/4.5#5 | receiver | required | M2-120 §4.5 | missing | Manager and Member CC 74 combine sensibly for each sounding note |
@@ -100,12 +100,12 @@ m2-120/4.6#1 | sender | required | M2-120 §4.6 | covered | with polyphonic resp
 m2-120/4.6#2 | receiver | required | M2-120 §4.6 | covered | with polyphonic response a receiver takes Program Change on the Manager Channel only |
 m2-120/4.6#3 | sender | permitted | M2-120 §4.6 | covered | with monophonic response a Sender can send Program Change on Member Channels |
 m2-120/4.6#4 | receiver | required | M2-120 §4.6 | covered | a receiver takes Program Change on the Manager Channel and can on Member Channels |
-m2-120/4.7#1 | sender | permitted | M2-120 §4.7 | missing | a Sender can send All Sounds Off on a Manager or Member Channel |
+m2-120/4.7#1 | sender | permitted | M2-120 §4.7 | covered | a Sender can send All Sounds Off on a Manager or Member Channel |
 m2-120/4.7#2 | receiver | recommended | M2-120 §4.7 | covered | receivers respond to All Sounds Off on both kinds of Channel |
-m2-120/4.7#3 | sender | permitted | M2-120 §4.7 | missing | a Sender can send Reset All Controllers on the Manager Channel |
+m2-120/4.7#3 | sender | permitted | M2-120 §4.7 | covered | a Sender can send Reset All Controllers on the Manager Channel |
 m2-120/4.7#4 | receiver | required | M2-120 §4.7 | covered | receivers respond to Reset All Controllers on the Manager Channel |
 m2-120/4.7#5 | both | required | M2-120 §4.7 | covered | Reset All Controllers is neither sent nor answered on Member Channels |
-m2-120/4.7#6 | sender | permitted | M2-120 §4.7 | missing | a Sender can send All Notes Off on the Manager Channel |
+m2-120/4.7#6 | sender | permitted | M2-120 §4.7 | covered | a Sender can send All Notes Off on the Manager Channel |
 m2-120/4.7#7 | receiver | required | M2-120 §4.7 | covered | receivers respond to All Notes Off on the Manager Channel |
 m2-120/4.7#8 | both | required | M2-120 §4.7 | covered | All Notes Off is neither sent nor answered on Member Channels |
 m2-120/4.7#9 | sender | required | M2-120 §4.7 | covered | Omni Off is not sent on any MPE Channel |
@@ -123,7 +123,7 @@ m2-120/4.9#3 | sender | required | M2-120 §4.9 | covered | a Sender using bipol
 m2-120/4.9#4 | both | required | M2-120 §4.9 | covered | bipolar controllers are used on Manager and Member Channels, with the stated centre values and RPN data sent as an atomic MSB and LSB pair |
 m2-120/4.10#1 | receiver |  | M2-120 §4.10 | covered | the Profile leaves Polyphonic Key Pressure response undefined |
 m2-120/4.11#1 | receiver |  | M2-120 §4.11 | covered | the Profile leaves MIDI 2 per-note controller response undefined |
-m2-120/5#1 | sender | recommended | M2-120 §5 | missing | a Sender sends initial controller values before a Note On |
+m2-120/5#1 | sender | recommended | M2-120 §5 | covered | a Sender sends initial controller values before a Note On |
 m2-120/5#2 | sender | permitted | M2-120 §5 | missing | a Sender decides whether other controllers need an initial value |
 m2-120/a.3#1 | sender | required | M2-120 §A.3 | covered | the Number of Channels does not exceed the Maximum the Responder declared |
 m2-120/b#1 | sender | recommended | M2-120 §B | missing | a Sender's Channel allocation is designed with the listed considerations |
@@ -346,3 +346,4 @@ m2-120/rx/program-change | receiver |  | M2-120 §4.6 | covered | Program Change
 m2-120/rx/sound-and-notes-off-scope | receiver |  | M2-120 §4.7 | missing | All Sound Off, Reset All Controllers and All Notes Off reach the notes of their scope | the routing table is tested; not applied to notes
 m2-120/rx/mode-messages | receiver |  | M2-120 §4.7 | covered | mode messages are not answered on MPE Channels |
 m2-120/rx/bipolar-controllers | receiver |  | M2-120 §4.8 | covered | the bipolar controllers replace pressure or the third dimension as a form |
+m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |

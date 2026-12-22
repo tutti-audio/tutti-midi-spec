@@ -1,0 +1,111 @@
+//! Which Member Channel a new note takes: the sender's to choose (M2-120 section 3.6.1,
+//! M1-100 Appendix A.3).
+
+use core::cmp::Reverse;
+
+use tutti_midi1::MidiChannel;
+
+/// One Member Channel as a [`MemberChoice`] sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Candidate {
+    pub(super) channel: MidiChannel,
+    pub(super) notes: u16,
+    pub(super) plays_key: bool,
+    pub(super) since_note_off: u32,
+    pub(super) since_note_on: u32,
+}
+
+impl Candidate {
+    /// A place not yet filled.
+    pub(super) const NONE: Self = Self {
+        channel: MidiChannel::MIN,
+        notes: 0,
+        plays_key: false,
+        since_note_off: 0,
+        since_note_on: 0,
+    };
+
+    /// The Member Channel.
+    #[must_use]
+    pub const fn channel(&self) -> MidiChannel {
+        self.channel
+    }
+
+    /// How many notes it plays: its Active Notes.
+    #[must_use]
+    pub const fn notes(&self) -> u16 {
+        self.notes
+    }
+
+    /// Whether one of them is the new note's key.
+    #[must_use]
+    pub const fn plays_key(&self) -> bool {
+        self.plays_key
+    }
+
+    /// How many notes have been struck in the zones since its last Note Off. The more, the
+    /// longer ago; a channel that has had none reads all of them.
+    #[must_use]
+    pub const fn since_note_off(&self) -> u32 {
+        self.since_note_off
+    }
+
+    /// How many notes have been struck in the zones since it was last given one.
+    #[must_use]
+    pub const fn since_note_on(&self) -> u32 {
+        self.since_note_on
+    }
+}
+
+/// How a [`Sender`](super::Sender) gives a new note its Member Channel.
+pub trait MemberChoice {
+    /// The one of `members`, a zone's Member Channels (never empty, lowest first), the note
+    /// takes.
+    fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate;
+}
+
+/// M1-100 Appendix A.3's simplest workable choice: the Member with the fewest Active Notes,
+/// and of those the one whose last Note Off is the oldest.
+///
+/// A.3 also allows a controller to prefer the Member that last played the same Note Number.
+/// That is left out: a note's release still sounds on the channel it was freed from, and this
+/// choice keeps the channel freed longest ago for the next note whatever its key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct LeastActive;
+
+impl MemberChoice for LeastActive {
+    fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate {
+        members
+            .iter()
+            .min_by_key(|m| (m.notes, Reverse(m.since_note_off)))
+            .unwrap_or(&members[0])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(channel: u8, notes: u16, since_note_off: u32) -> Candidate {
+        Candidate {
+            channel: MidiChannel::new(channel).unwrap(),
+            notes,
+            plays_key: false,
+            since_note_off,
+            since_note_on: 0,
+        }
+    }
+
+    /// M1-100 Appendix A.3: the Channel with the lowest count of Active Notes, then the one
+    /// with the oldest last Note Off.
+    ///
+    /// Spec: m1-100/tx/least-active-member
+    #[test]
+    fn the_fewest_notes_then_the_oldest_note_off_takes_the_note() {
+        let picked = |members: &[Candidate]| LeastActive.pick(members).channel().get();
+        let members = [member(1, 2, 90), member(2, 1, 3), member(3, 1, 8)];
+        assert_eq!(picked(&members), 3);
+        let idle = [member(1, 0, 4), member(2, 0, 9), member(3, 1, 20)];
+        assert_eq!(picked(&idle), 2);
+    }
+}
