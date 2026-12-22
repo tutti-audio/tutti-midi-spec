@@ -11,8 +11,8 @@ use crate::U7;
 /// `be_bytes` means 7-bit data bytes, most significant first.
 ///
 /// The bytes are least significant first ([`to_le_bytes`](Self::to_le_bytes), the order of the
-/// MIDI Tuning and Sample Dump numbers); a sample word rides left-justified, most significant
-/// byte first ([`from_word`](Self::from_word)).
+/// Sample Dump numbers); a sample word rides left-justified, most significant byte first
+/// ([`from_word`](Self::from_word)), as does the fraction of a MIDI Tuning frequency word.
 ///
 /// ```
 /// use tutti_midi1::{U7, data_types::DataBytes};
@@ -176,7 +176,6 @@ mod tests {
     }
 
     /// DataBytes are least significant first: 0x1234 over three bytes is 34 24 00.
-    /// Spec: m1/tuning/frequency#1
     #[test]
     fn data_bytes_run_least_significant_first() {
         let number = DataBytes::new(0x1234, 3).unwrap();

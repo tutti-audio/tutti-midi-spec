@@ -68,7 +68,7 @@ m1/p.57#2 | receiver |  | M1 p.57 | unverified | Master Volume carries two data 
 m1/p.57#3 | sender |  | M1 p.57 | covered | Master Volume is sub-IDs 04 01 with a 14-bit value LSB first |
 m1/sample-dump/data-packet#1 | both |  | M1 p.39 | covered | sample words go most significant first, left-justified, unused low bits zero |
 m1/song-position-pointer | both |  | M1 p.27 | covered | Song Position counts the MIDI beats of 6 clocks, a sixteenth note each, that have elapsed |
-m1/tuning/frequency#1 | both |  | M1 p.48 | unverified | frequency data is a semitone byte then 14 fraction bits, high part first | the test checks LSB-first order; the tuning frequency format is MSB first
+m1/tuning/frequency#1 | both |  | M1 p.48 | covered | frequency data is a semitone byte then 14 fraction bits, high part first |
 rp-015/details#1 | receiver |  | RP-015 Details | covered | Reset All Controllers sets listed controllers, keeps others such as bank, volume and pan |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.

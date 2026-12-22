@@ -70,7 +70,7 @@ fn table_bytes() -> (Vec<u8>, KeyTable) {
 /// `45 00 01` one step (0.0061 cents) above it, and the fraction is sent most
 /// significant byte first: `44 7F 7F` is the step below A440.
 ///
-/// Spec: mts/tuning#2
+/// Spec: mts/tuning#2, m1/tuning/frequency#1
 #[test]
 fn frequency_data_is_a_semitone_and_a_fraction_most_significant_byte_first() {
     let change = |kk: u8, xx: u8, yy: u8, zz: u8| {
