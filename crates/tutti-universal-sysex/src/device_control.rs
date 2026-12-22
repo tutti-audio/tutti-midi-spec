@@ -1,8 +1,10 @@
 //! Device Control (Universal Real Time System Exclusive sub-ID#1 `04`): Master Volume and Master
 //! Balance (M1 p.57), Master Fine Tuning and Master Coarse Tuning (CA-025) and Global Parameter
-//! Control (CA-024, [`global_parameter_control`]).
+//! Control (CA-024, [`global_parameter_control`]). What a receiver keeps of the first four is
+//! [`master::Master`].
 
 pub mod global_parameter_control;
+pub mod master;
 
 use tutti_midi1::{U7, U14};
 

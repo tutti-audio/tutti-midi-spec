@@ -158,8 +158,8 @@ spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | A MIP value
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-rp-013/rx/master-volume-and-balance | receiver |  | Universal SysEx Device Control | missing | Master Volume and Master Balance act on the whole device | voicing: master_volume, master_balance
-ca-025/rx/master-tuning | receiver |  | CA-025 | missing | Master Fine and Coarse Tuning retune the device | voicing: master_fine, master_coarse
+rp-013/rx/master-volume-and-balance | receiver |  | Universal SysEx Device Control | covered | Master Volume and Master Balance act on the whole device |
+ca-025/rx/master-tuning | receiver |  | CA-025 | covered | Master Fine and Coarse Tuning retune the device |
 ca-024/rx/global-parameter-control | receiver |  | CA-024 | missing | Global Parameter Control sets effect parameters |
 ca-026/rx/modulation-depth-range | receiver |  | CA-026 | covered | RPN 00/05 sets the modulation depth range |
 gm2/rx/polyphony | receiver |  | GM2 §2.2 | missing | 32 or more voices sound at once | the voicing default is 8
@@ -194,7 +194,7 @@ gm2/rx/omni-messages | receiver |  | GM2 §3.5.4 | missing | an Omni message tur
 gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | missing | a Mono or Poly message turns notes off and switches the mode |
 gm2/rx/default-bend | receiver |  | GM2 §3.6 | missing | bend is 2 semitones either way by default | voicing covers it
 gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | missing | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6
-gm2/rx/master-volume | receiver |  | GM2 §4.1 | missing | Master Volume follows the square law | voicing covers it
+gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows the square law |
 gm2/rx/master-tuning | receiver |  | GM2 §4.2 | missing | master tuning leaves rhythm channels | voicing covers it
 gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | missing | reverb and chorus parameters are set | instrument part, 4.4 and 4.5
 gm2/rx/scale-octave | receiver |  | GM2 §4.7 | missing | the 1 byte scale and octave tuning is answered, not on rhythm channels | voicing: scale_octave, non_real_time, the_channel_mask
