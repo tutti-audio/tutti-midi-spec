@@ -120,7 +120,6 @@ fn a_notification_replaces_its_reading() {
 
 /// "Number of Function Blocks (0-32) ... 0x21-0x7F = Reserved" (7.1.2): an Endpoint Info that
 /// declares 33 blocks is refused and counted, and reads as none.
-/// Spec: m2-104/7.1.2#2
 #[test]
 fn a_reserved_block_count_is_refused_and_counted() {
     let mut reader = discovery::Reader::new();
@@ -132,7 +131,6 @@ fn a_reserved_block_count_is_refused_and_counted() {
 
 /// "Each Function Block is assigned a number, from 0 through NFB-1" (7.1.2): a Function Block Info
 /// or Name of a number at or past the declared count, or a reserved one, is refused and counted.
-/// Spec: m2-104/7.1.2#2
 #[test]
 fn a_block_past_the_declared_count_is_refused_and_counted() {
     let mut reader = discovery::Reader::new();
@@ -152,7 +150,6 @@ fn a_block_past_the_declared_count_is_refused_and_counted() {
 
 /// An Endpoint Info read after Function Block Infos leaves the blocks past its count out, counted
 /// once each.
-/// Spec: m2-104/7.1.2#2
 #[test]
 fn an_info_heard_late_discards_the_blocks_past_its_count() {
     let mut reader = discovery::Reader::new();
@@ -217,7 +214,6 @@ fn read(info: [u32; 4], configuration: [u32; 4]) -> discovery::Reader {
 }
 
 /// What the Endpoint is missing or has invalid, named.
-/// Spec: m2-104/7.1.6.2#4
 #[test]
 fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     let info = [0xF001_0101, 0x0100_0303, 0, 0];

@@ -1420,3 +1420,27 @@ fn the_selected_registered_parameter_is_read_from_the_translator() {
     );
     assert_eq!(t.selected_registered(ADDRESS), None);
 }
+
+/// M2-104 appendix D.3.3 p.104: the Null Function, both bytes 7F, is not translated, and Data
+/// Entry after it names no parameter.
+///
+/// Spec: m2-104/d.3.3
+#[test]
+fn the_null_function_and_the_data_entry_after_it_translate_to_nothing() {
+    for (msb, lsb) in [
+        (ControllerNumber::RPN_MSB, ControllerNumber::RPN_LSB),
+        (ControllerNumber::NRPN_MSB, ControllerNumber::NRPN_LSB),
+    ] {
+        let mut t = translation::Translator::new();
+        let out = run(
+            &mut t,
+            &[
+                control_change(msb, 127),
+                control_change(lsb, 127),
+                control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+                control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
+            ],
+        );
+        assert_eq!(out, vec![vec![]; 4]);
+    }
+}

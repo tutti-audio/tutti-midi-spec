@@ -31,7 +31,7 @@ ca-025#2 | both |  | M1 p.57, M1 p.40, CA-025 | covered | Byte layouts of Master
 ca-028/1#1 | both |  | CA-028 Map Entire File With Bank Offset | covered | Count zero followed by extension 00 01 with length, bank and flags offsets the file by a bank |
 midi-org-universal/nrt-0a#1 | both |  | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | Sub-IDs 01-04 are DLS on, off, voice allocation off and on |
 midi-org-universal/nrt-0a#2 | receiver |  | MIDI.org Universal SysEx table, sub-ID 0A (local copy) | covered | the table lists only sub-IDs 01-04 for DLS, with no data |
-mts/bulk-dump-request#1 | both | required | MTS Bulk Tuning Dump Request and (Bank) | covered | Request names a program, optionally a bank; the receiver must answer with a dump |
+mts/bulk-dump-request#1 | both | required | MTS Bulk Tuning Dump Request and (Bank) | covered | Request names a program, optionally a bank |
 mts/bulk-tuning-dump#1 | both | recommended | MTS Bulk Tuning Dump, Checksum Calculation | covered | Dump has a 16-character name, 128 words and a checksum that receivers may ignore |
 mts/bulk-tuning-dump#2 | both |  | MTS Bulk Tuning Dump | covered | A bulk dump carries all 128 key words |
 mts/checksum#1 | receiver |  | MTS Checksum Calculation | covered | Other dumps carry a 7-bit XOR checksum over the message bytes |

@@ -90,7 +90,7 @@ m2-104/7.1.6.1#6 | receiver |  | M2-104 §7.1.6.1 | covered | a configuration re
 m2-104/7.1.6.2#1 | sender | recommended | M2-104 §7.1.6.2 | covered | do not use the requested protocol until the Stream Configuration Notification reply arrives |
 m2-104/7.1.6.2#2 | both | recommended | M2-104 §7.1.6.2 | missing | after selection all data uses the selected protocol, except a MIDI 1.0 block on a MIDI 2.0 endpoint |
 m2-104/7.1.6.2#3 | sender | required | M2-104 §7.1.6.2 | missing | after requesting JR timestamps at the peer, send none until the notification reply arrives |
-m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | covered | when asked to transmit JR timestamps, prefix every message with one |
+m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | missing | when asked to transmit JR timestamps, prefix every message with one | the Endpoint records the request and leaves the prefixing to the caller
 m2-104/7.1.6.2#5 | receiver | recommended | M2-104 §7.1.6.2 | missing | after asking the peer to send JR timestamps, expect none until the notification reply arrives |
 m2-104/7.1.6.3#1 | sender | required | M2-104 §7.1.6.3 | missing | an endpoint sends a Stream Configuration Notification in the listed situations |
 m2-104/7.1.6.3#2 | receiver | required | M2-104 §7.1.6.3 | covered | a Stream Configuration Notification answers each request, a discovery asking for it, and reports changes |
@@ -281,16 +281,16 @@ m2-104/7.9#2 | both | permitted | M2-104 §7.9 | covered | note: a Mixed Data Se
 m2-104/7.9#3 | both | permitted | M2-104 §7.9 | covered | note: a Mixed Data Set can need several chunks |
 m2-104/7.9#4 | sender | required | M2-104 §7.9 | covered | a chunk with a byte count not a multiple of 16 pads the last payload bytes |
 m2-104/7.9#5 | sender | required | M2-104 §7.9 | covered | an unknown chunk count is written as zero |
-m2-104/7.9#6 | sender | required | M2-104 §7.9 | covered | with an unknown count, the final chunk states the real chunk count |
+m2-104/7.9#6 | sender | required | M2-104 §7.9 | missing | with an unknown count, the final chunk states the real chunk count | the writer always knows the count, so it sends no set with an unknown one
 m2-104/7.9#7 | sender | required | M2-104 §7.9 | covered | chunks are numbered upward from 1 |
 m2-104/7.9#8 | both | recommended | M2-104 §7.9 | covered | device id 0xFFFF addresses every device, like 0x7F in MIDI 1.0 |
 m2-104/7.9#9 | both | permitted | M2-104 §7.9 | covered | a manufacturer-specific id lets that manufacturer define this field |
 m2-104/7.9#10 | both | permitted | M2-104 §7.9 | covered | a manufacturer-specific id lets that manufacturer define this field |
 m2-104/7.9#11 | both | permitted | M2-104 §7.9 | covered | a manufacturer-specific id lets that manufacturer define this field |
-m2-104/7.9.1#1 | sender | required | M2-104 §7.9.1 | covered | a sender that cannot finish a data set ends it and closes the set id in one of two ways |
-m2-104/7.9.1#2 | sender | required | M2-104 §7.9.1 | covered | when earlier data is known valid, the final chunk states the real chunk count |
-m2-104/7.9.1#3 | sender | required | M2-104 §7.9.1 | covered | when earlier data validity is unknown, the final chunk's number field is zero |
-m2-104/7.9.1#4 | sender | recommended | M2-104 §7.9.1 | covered | a sender out of payload sends one more header-only chunk with the counts set as described |
+m2-104/7.9.1#1 | sender | required | M2-104 §7.9.1 | missing | a sender that cannot finish a data set ends it and closes the set id in one of two ways | the writer takes the whole data and has no way to end a set early
+m2-104/7.9.1#2 | sender | required | M2-104 §7.9.1 | missing | when earlier data is known valid, the final chunk states the real chunk count | the writer takes the whole data and has no way to end a set early
+m2-104/7.9.1#3 | sender | required | M2-104 §7.9.1 | missing | when earlier data validity is unknown, the final chunk's number field is zero | the writer takes the whole data and has no way to end a set early
+m2-104/7.9.1#4 | sender | recommended | M2-104 §7.9.1 | missing | a sender out of payload sends one more header-only chunk with the counts set as described | the writer takes the whole data and has no way to end a set early
 m2-104/c.3#1 | receiver | required | M2-104 §C.3 | covered | receivers respond to both per-note pitch methods |
 m2-104/c.3#2 | receiver | required | M2-104 §C.3 | covered | receivers implement Per-Note Management |
 m2-104/c.3#3 | sender | recommended | M2-104 §C.3 | missing | continuous per-note pitch uses Registered Per-Note Controller 3 |

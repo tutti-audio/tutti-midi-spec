@@ -152,6 +152,18 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
         )
     };
     assert_eq!(decode(0x0000_0000), (None, None));
+    // And written: a header that knows neither writes zero for both.
+    let written = Ump::masked([0x5080_0010, 0x0002_0001, 0x007D_FFFF, 0]);
+    let Ok(Message::MixedDataSet(group, Packet::Header(header))) = written.decode() else {
+        panic!("a Mixed Data header");
+    };
+    let unknown = Header {
+        chunks: None,
+        number_of_this_chunk: None,
+        ..header
+    };
+    let ump = Ump::from(Message::MixedDataSet(group, Packet::Header(unknown)));
+    assert_eq!(ump, Ump::masked([0x5080_0010, 0, 0x007D_FFFF, 0]));
     assert_eq!(decode(0x0000_0001), (None, Some(1)));
     assert_eq!(decode(0x0002_0000), (Some(2), None));
     assert_eq!(decode(0xFFFF_0001), (Some(0xFFFF), Some(1)));
@@ -395,7 +407,6 @@ fn a_chunk_with_too_few_or_too_many_payload_umps_drops_the_set() {
 
 /// Section 7.9, Number of Chunks (zero is unknown): chunks go on until one
 /// declares a count equal to its own number, which ends the set.
-/// Spec: m2-104/7.9#6
 #[test]
 fn an_unknown_count_ends_at_the_chunk_that_declares_it() {
     let mut a = assembler(1);
@@ -420,7 +431,6 @@ fn an_unknown_count_ends_at_the_chunk_that_declares_it() {
 /// Section 7.9.1: a sender out of data sends one more header-only chunk
 /// (size 16) that declares the count equal to its number, which closes the
 /// set with the data sent valid.
-/// Spec: m2-104/7.9.1#1, m2-104/7.9.1#2, m2-104/7.9.1#4
 #[test]
 fn a_header_only_chunk_that_declares_its_number_closes_the_set() {
     let mut a = assembler(1);
@@ -463,7 +473,6 @@ fn a_chunk_numbered_past_the_count_drops_the_set() {
 /// Section 7.9.1: a final chunk numbered zero ends the set with its data not
 /// vouched for: the set is dropped, counted. One that closes nothing counts
 /// nothing, and its payload is skipped.
-/// Spec: m2-104/7.9.1#3
 #[test]
 fn an_unverified_end_drops_the_set() {
     let mut a = assembler(1);

@@ -29,7 +29,6 @@ fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> stream::Configuratio
 }
 
 /// M2-104 §7.1.2: the M1, M2, RXJR and TXJR bits are what the Endpoint supports.
-/// Spec: m2-104/7.1.2#2
 #[test]
 fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
     assert_eq!(
@@ -88,7 +87,6 @@ fn a_request_is_reduced_to_the_protocols_and_jr_directions_declared() {
 
 /// M2-104 §7.1.8: an Input or Bidirectional block receives, an Output block does not; the MIDI
 /// 1.0 field restricts bandwidth only for value 2.
-/// Spec: m2-104/7.1.8#2
 #[test]
 fn a_block_receives_by_direction() {
     let groups = GroupRange::single(Group::MIN);

@@ -334,7 +334,6 @@ fn reserved_filter_bits_of_a_discovery_are_ignored() {
 
 /// "For this revision of the specification, set UMP Version Major to 0x01 and UMP Minor to 0x01."
 /// (7.1.2) Whatever version the asker declares, the Endpoint Info says 1.1.
-/// Spec: m2-104/7.1.2#5
 #[test]
 fn the_endpoints_own_info_says_version_1_1() {
     assert_eq!(Endpoint::VERSION, UmpVersion::V1_1);
@@ -426,7 +425,7 @@ fn turning_jr_off_is_always_granted() {
 /// Configuration Request message." (7.1.6.3) A request with a reserved Protocol ("All other values
 /// are reserved", 7.1.6.2) is answered with the current configuration, without an earlier
 /// Discovery and without the `s` bit.
-/// Spec: m2-104/7.1.6.3#2, m2-104/7.1.6.2#4
+/// Spec: m2-104/7.1.6.3#2
 #[test]
 fn a_request_with_a_reserved_protocol_is_answered_with_the_current_one() {
     let mut endpoint = fixture();
@@ -470,7 +469,7 @@ fn a_block_info_carries_every_field_of_the_block() {
 
 /// "If the Function Block Discovery message has the Function Block Number field set to 0xFF, then
 /// the reply shall be one Function Block Info Notification message per Function Block." (7.1.8)
-/// Spec: m2-104/7.1.8#1
+/// Spec: m2-104/7.1.8#1, m2-104/7.1.8#2
 #[test]
 fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
     let mut endpoint = fixture();
@@ -487,7 +486,7 @@ fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
 /// "If the Function Block Discovery message has the Function Block Number field set to 0xFF, then
 /// the reply shall be one Function Block Name Notification message per Function Block." (7.1.9)
 /// A block with no name answers an empty one: a Complete message of zero bytes.
-/// Spec: m2-104/7.1.9#1
+/// Spec: m2-104/7.1.9#1, m2-104/7.1.9#2
 #[test]
 fn a_discovery_of_all_names_answers_one_name_per_block() {
     let mut endpoint = fixture();
@@ -836,7 +835,6 @@ fn the_midi_ci_byte_is_zero_only_for_no_midi_ci() {
 
 /// The starting Protocol and JR directions are within the Capabilities (7.1.2's `M1`, `M2`,
 /// `RXJR`, `TXJR`).
-/// Spec: m2-104/7.1.2#5
 #[test]
 fn the_builder_refuses_a_start_beyond_the_capabilities() {
     let midi1 = Capabilities::new(Protocols::Midi1);
@@ -884,7 +882,7 @@ fn changed(endpoint: &mut Endpoint, change: discovery::Change) -> Vec<Ump> {
 /// changed" (7.1.2) and "shall send a Stream Configuration Notification ... when any property in
 /// this message has changed" (7.1.6.3): a Capabilities change that removes the Protocol the Endpoint
 /// is in sends the Info, then the configuration, which names the Protocol that remains and no JR.
-/// Spec: m2-104/7.1.2#1, m2-104/7.1.6.3#2
+/// Spec: m2-104/7.1.2#1, m2-104/7.1.6.3#2, m2-104/7.1.2#2
 #[test]
 fn losing_the_active_protocol_notifies_info_then_configuration() {
     let mut endpoint = fixture();
@@ -1041,7 +1039,7 @@ fn a_new_identity_name_or_instance_id_is_notified() {
 /// Notification message has not declared that its Function Blocks are static" (7.1.9): the Info
 /// follows a property change, the Name a name change, neither follows an equal block. The number of
 /// blocks never changes (7.1.2), but a block "may change" its active state.
-/// Spec: m2-104/7.1.8#2, m2-104/7.1.9#2, m2-104/7.1.2#4
+/// Spec: m2-104/7.1.2#4, m2-104/7.1.2#5
 #[test]
 fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let mut endpoint = fixture();

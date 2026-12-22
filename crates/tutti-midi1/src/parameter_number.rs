@@ -264,7 +264,6 @@ mod tests {
         }
     }
 
-    /// Spec: m2-104/d.3.3
     #[test]
     fn the_null_function_is_seven_f_seven_f() {
         assert_eq!(
