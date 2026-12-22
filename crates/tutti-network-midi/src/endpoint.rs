@@ -107,12 +107,15 @@ impl Outbox {
             pack(&output.commands)
                 .into_iter()
                 .map(|udp_packet| Transmit {
-                    to: peer,
+                    destination: peer,
                     udp_packet,
                 }),
         );
         for event in output.events {
-            self.losses += self.events.push(Arrival { event, at: now });
+            self.losses += self.events.push(Arrival {
+                event,
+                queued_at: now,
+            });
         }
     }
 }

@@ -770,7 +770,7 @@ impl Initiator {
             } else {
                 let signal = Signal::Terminate {
                     request_id: id,
-                    by: Role::Initiator,
+                    ended_by: Role::Initiator,
                 };
                 out.extend([self.signal_action(transaction, signal)]);
                 self.conclude(at, Err(TransactionError::TimedOut), out);
@@ -1005,7 +1005,7 @@ impl Initiator {
         }
         let signal = Signal::Terminate {
             request_id: id,
-            by: Role::Initiator,
+            ended_by: Role::Initiator,
         };
         if whole.is_none() {
             out.extend([self.signal_action(ci_property_exchange::Transaction::Get, signal)]);
@@ -1192,7 +1192,7 @@ impl Initiator {
             }
             Signal::SendNextChunks { chunk, .. } => self.on_send_next(at, chunk, now, out),
             Signal::ResendMostRecentChunk { .. } => self.on_resend(at, now, out),
-            Signal::Terminate { by, .. } => {
+            Signal::Terminate { ended_by: by, .. } => {
                 self.conclude(at, Err(TransactionError::Terminated(by)), out);
             }
             Signal::OutOfSequence { .. }
@@ -1247,7 +1247,7 @@ impl Initiator {
         if *resends >= MAX_RESENDS {
             let signal = Signal::Terminate {
                 request_id: id,
-                by: Role::Initiator,
+                ended_by: Role::Initiator,
             };
             out.extend([self.signal_action(ci_property_exchange::Transaction::Set, signal)]);
             self.conclude(at, Err(TransactionError::Terminated(Role::Initiator)), out);

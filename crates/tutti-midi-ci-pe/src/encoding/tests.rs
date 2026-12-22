@@ -27,11 +27,11 @@ fn ascii_is_the_body_unchanged_and_seven_bit() {
     assert_eq!(decode_body(Mutual::Ascii, text, big()).unwrap(), text);
     assert_eq!(
         encode_body(Mutual::Ascii, &[b'a', 0x80]),
-        Err(BodyError::NotAscii { at: 1 })
+        Err(BodyError::NotAscii { offset: 1 })
     );
     assert_eq!(
         decode_body(Mutual::Ascii, &[0xFF], big()),
-        Err(BodyError::NotAscii { at: 0 })
+        Err(BodyError::NotAscii { offset: 0 })
     );
 }
 
@@ -128,7 +128,9 @@ fn a_bad_zlib_header_is_refused() {
 fn a_zlib_body_that_is_not_seven_bit_is_refused() {
     assert_eq!(
         decode_body(Mutual::ZlibMcoded7, &[0x7F, 0x80], big()),
-        Err(BodyError::Mcoded7(mcoded7::Error::NotSevenBit { at: 1 }))
+        Err(BodyError::Mcoded7(mcoded7::Error::NotSevenBit {
+            offset: 1
+        }))
     );
 }
 

@@ -996,7 +996,7 @@ fn a_gap_over_28_bits_is_refused() {
         gap.map(drop),
         Err(smf::read::BuildError::DeltaTimeTooLarge {
             track: 0,
-            at: Tick::new(0x1000_0000)
+            tick: Tick::new(0x1000_0000)
         })
     );
 }
@@ -1020,7 +1020,7 @@ fn a_gap_in_a_later_track_names_that_track() {
         wide(0x1000_0000),
         Err(smf::read::BuildError::DeltaTimeTooLarge {
             track: 1,
-            at: Tick::new(5 + 0x1000_0000)
+            tick: Tick::new(5 + 0x1000_0000)
         })
     );
 }

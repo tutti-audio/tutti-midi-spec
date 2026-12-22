@@ -148,10 +148,10 @@ pub enum ChunkError {
         len: usize,
     },
     /// A byte with its top bit set, which SysEx data cannot carry.
-    #[error("byte {at} has its top bit set")]
+    #[error("byte {offset} has its top bit set")]
     NotSevenBit {
         /// The offset of the byte in the field it is in.
-        at: usize,
+        offset: usize,
     },
     /// The bytes end before a field does, or run on after the last.
     #[error("the chunk's fields do not fill its bytes")]
@@ -176,7 +176,7 @@ pub struct Chunk {
 
 fn seven_bit(bytes: &[u8]) -> Result<(), ChunkError> {
     match first_non_seven_bit(bytes) {
-        Some(at) => Err(ChunkError::NotSevenBit { at }),
+        Some(at) => Err(ChunkError::NotSevenBit { offset: at }),
         None => Ok(()),
     }
 }
@@ -204,7 +204,7 @@ impl TryFrom<&[u8]> for Chunk {
             return Err(ChunkError::Length);
         }
         Self::new(
-            RequestId::new(request_id).ok_or(ChunkError::NotSevenBit { at: 0 })?,
+            RequestId::new(request_id).ok_or(ChunkError::NotSevenBit { offset: 0 })?,
             ChunkNumber::total_from_wire(total),
             position.into(),
             header,
@@ -324,7 +324,7 @@ impl<'a> Cursor<'a> {
     /// A 14-bit value of two bytes, least significant first.
     fn pair(&mut self) -> Result<U14, ChunkError> {
         let two = self.take(2)?;
-        U14::from_le_bytes([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { at: 0 })
+        U14::from_le_bytes([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { offset: 0 })
     }
 }
 

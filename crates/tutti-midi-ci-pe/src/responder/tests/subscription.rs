@@ -333,7 +333,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     assert!(out.iter().any(|a| matches!(
         a,
         Action::Event(Event::Unsubscribed {
-            by: Role::Responder,
+            ended_by: Role::Responder,
             ..
         })
     )));

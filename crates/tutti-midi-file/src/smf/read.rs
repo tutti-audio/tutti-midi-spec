@@ -484,7 +484,7 @@ fn close_sysex(
         let (at, event) = &mut events[first];
         if let Event::SysEx(sysex::Event::FirstPacket(data)) = event {
             *event = Event::SysEx(sysex::Event::Complete(core::mem::take(data)));
-            changes.push(Change::SysExClosed { track, at: *at });
+            changes.push(Change::SysExClosed { track, tick: *at });
         }
     };
     let mut divided = DividedSysex::new();
@@ -541,16 +541,13 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
                     .chain(data.iter().copied())
                     .collect();
                 events.push((tick, Event::SysEx(sysex::Event::Escape(bytes))));
-                changes.push(Change::SysExEscaped {
-                    track: index,
-                    at: tick,
-                });
+                changes.push(Change::SysExEscaped { track: index, tick });
             }
             Item::Opening(opening, extra) => {
                 if !extra.is_empty() {
                     changes.push(Change::Opening {
                         track: index,
-                        at: tick,
+                        tick,
                         opening: opening.clone(),
                         placement: Placement::Truncated(extra),
                     });
@@ -558,7 +555,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
                 changes.extend(place_opening(&mut kept, opening, tick, leading).map(
                     |(opening, placement)| Change::Opening {
                         track: index,
-                        at: tick,
+                        tick,
                         opening,
                         placement,
                     },
@@ -652,7 +649,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<SmfParts, ReadError> {
         let mut outside = |opening: Option<meta::Opening>| {
             read_changes.extend(opening.map(|opening| Change::Opening {
                 track: index,
-                at: Tick::new(0),
+                tick: Tick::new(0),
                 opening,
                 placement: Placement::NotInFirstTrack,
             }));

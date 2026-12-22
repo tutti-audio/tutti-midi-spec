@@ -90,7 +90,7 @@ fn changed(
 ) -> read::Change {
     read::Change::Opening {
         track,
-        at: Tick::new(at),
+        tick: Tick::new(at),
         opening,
         placement,
     }

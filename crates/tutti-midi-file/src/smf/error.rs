@@ -61,12 +61,12 @@ pub enum BuildError {
         tracks: usize,
     },
     /// Two events are further apart than an SMF's delta (28 bits).
-    #[error("track {track}: the gap before tick {} is wider than the wire holds", at.get())]
+    #[error("track {track}: the gap before tick {} is wider than the wire holds", tick.get())]
     DeltaTimeTooLarge {
         /// The track.
         track: usize,
         /// The tick the gap ends at.
-        at: Tick,
+        tick: Tick,
     },
     /// The track ends further after its last event than the wire's delta holds.
     #[error("track {track}: ends at tick {}, too long after its last event", end.get())]
@@ -79,32 +79,32 @@ pub enum BuildError {
     /// A divided System Exclusive message that is never ended by a packet ending
     /// in `F7` (SMF 1.0 section 3: its last packet ends with it, so the reader
     /// knows it has read all of it).
-    #[error("track {track}: the divided SysEx message at tick {} does not end in F7", at.get())]
+    #[error("track {track}: the divided SysEx message at tick {} does not end in F7", tick.get())]
     SysExNotEnded {
         /// The track.
         track: usize,
         /// The tick of its first packet.
-        at: Tick,
+        tick: Tick,
     },
     /// A channel message or an `F0` event between the packets of a divided
     /// System Exclusive message (SMF 1.0 section 3: no transmittable MIDI event
     /// goes between them).
-    #[error("track {track}: an event at tick {} interrupts a divided SysEx message", at.get())]
+    #[error("track {track}: an event at tick {} interrupts a divided SysEx message", tick.get())]
     SysExInterrupted {
         /// The track.
         track: usize,
         /// The tick of the event.
-        at: Tick,
+        tick: Tick,
     },
     /// A Set Tempo or Time Signature in a track of a format 1 file other than
     /// the first (SMF 1.0 section 2.2: the tempo map is stored as the first
     /// track).
-    #[error("track {track}: the tempo map at tick {} belongs in the first track", at.get())]
+    #[error("track {track}: the tempo map at tick {} belongs in the first track", tick.get())]
     TempoMapNotInFirstTrack {
         /// The track.
         track: usize,
         /// The tick of the event.
-        at: Tick,
+        tick: Tick,
     },
     /// A count or length the writer cannot hold: an event past 2^28 bytes or
     /// a chunk past 4 GB is past the format's fields (SMF 1.0 section 1.1).

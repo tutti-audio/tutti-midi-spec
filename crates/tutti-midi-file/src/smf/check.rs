@@ -23,7 +23,7 @@ pub(crate) fn check_track(
     let mut at = Tick::new(0);
     for (tick, _) in events {
         if too_wide(at, *tick) {
-            return Err(BuildError::DeltaTimeTooLarge { track, at: *tick });
+            return Err(BuildError::DeltaTimeTooLarge { track, tick: *tick });
         }
         at = *tick;
     }
@@ -44,7 +44,7 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
         for &(at, ref event) in body.events() {
             let fed = divided.feed(SysexRole::from(event), at);
             if !fed.interrupted.is_empty() {
-                return Err(BuildError::SysExInterrupted { track, at });
+                return Err(BuildError::SysExInterrupted { track, tick: at });
             }
             if kind == Kind::Format1
                 && track > 0
@@ -56,11 +56,11 @@ pub(crate) fn check_smf(kind: Kind, tracks: &[Track]) -> Result<(), BuildError> 
                     )
                 )
             {
-                return Err(BuildError::TempoMapNotInFirstTrack { track, at });
+                return Err(BuildError::TempoMapNotInFirstTrack { track, tick: at });
             }
         }
         if let Some(&at) = divided.finish().first() {
-            return Err(BuildError::SysExNotEnded { track, at });
+            return Err(BuildError::SysExNotEnded { track, tick: at });
         }
     }
     Ok(())

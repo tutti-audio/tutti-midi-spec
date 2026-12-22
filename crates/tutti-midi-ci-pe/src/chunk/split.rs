@@ -69,7 +69,7 @@ pub fn split_message(
     max: ReceivableMaximumSysExMessageSize,
 ) -> Result<Vec<Chunk>, SplitError> {
     if let Some(at) = tutti_midi1::data_format::first_non_seven_bit(body) {
-        return Err(ChunkError::NotSevenBit { at }.into());
+        return Err(ChunkError::NotSevenBit { offset: at }.into());
     }
     let header = header.encode(max)?;
     let room = (max.get() as usize).saturating_sub(MESSAGE_OVERHEAD);

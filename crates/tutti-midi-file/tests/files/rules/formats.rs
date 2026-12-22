@@ -23,7 +23,7 @@ fn a_format_1_tempo_map_is_the_first_track() {
             smf(Which::One, tracks(event.clone())).map(drop),
             Err(smf::read::BuildError::TempoMapNotInFirstTrack {
                 track: 1,
-                at: Tick::new(480)
+                tick: Tick::new(480)
             })
         );
         assert!(smf(Which::Two, tracks(event)).is_ok());

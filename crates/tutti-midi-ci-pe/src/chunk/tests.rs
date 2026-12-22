@@ -499,7 +499,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: Role::Responder
+            ended_by: Role::Responder
         })
     );
     assert_eq!(r.buffered(), Buffered::default());
@@ -511,7 +511,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
         e.send,
         Some(Signal::Terminate {
             request_id: id(1),
-            by: Role::Initiator
+            ended_by: Role::Initiator
         })
     );
     // Exactly at the cap, a message completes.

@@ -63,7 +63,7 @@ impl Responder {
                 out.extend([Action::Event(Event::Unsubscribed {
                     peer,
                     subscribe_id: subscribe_id.clone(),
-                    by: Role::Initiator,
+                    ended_by: Role::Initiator,
                 })]);
                 Ok(Handled::Reply(
                     header::Reply::new(status::Code::Ok),
@@ -138,7 +138,7 @@ impl Responder {
         out.extend([Action::Event(Event::Unsubscribed {
             peer: sub.peer,
             subscribe_id: sub.id,
-            by: Role::Responder,
+            ended_by: Role::Responder,
         })]);
     }
 

@@ -118,7 +118,7 @@ impl Event {
 /// An [`Event`] and the time it was queued: what [`Client::next_event`](crate::Client::next_event)
 /// and [`Host::next_event`](crate::Host::next_event) return.
 ///
-/// `at` is the `now` of the call that queued the event: the `now` passed to `connect`, `send`,
+/// `queued_at` is the `now` of the call that queued the event: the `now` passed to `connect`, `send`,
 /// `close`, `on_udp_packet`, `on_timeout` or the other call that made the endpoint raise it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -126,14 +126,14 @@ pub struct Arrival {
     /// What happened.
     pub event: Event,
     /// When it was queued.
-    pub at: tutti_ump::Instant,
+    pub queued_at: tutti_ump::Instant,
 }
 
 impl Arrival {
-    /// The arrival of `event` at `at`.
+    /// The arrival of `event`, queued at `queued_at`.
     #[must_use]
-    pub const fn new(event: Event, at: tutti_ump::Instant) -> Self {
-        Self { event, at }
+    pub const fn new(event: Event, queued_at: tutti_ump::Instant) -> Self {
+        Self { event, queued_at }
     }
 }
 
@@ -141,7 +141,7 @@ impl Arrival {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transmit {
     /// Where to send it.
-    pub to: SocketAddr,
+    pub destination: SocketAddr,
     /// The UDP packet: it starts with the signature (section 5.2).
     pub udp_packet: Vec<u8>,
 }

@@ -123,7 +123,7 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
         nak(
             Signal::Terminate {
                 request_id: id(),
-                by,
+                ended_by: by,
             },
             ci_property_exchange::Transaction::Get,
         )
@@ -175,7 +175,7 @@ fn every_signal_reads_back_from_its_message() {
             },
             Signal::Terminate {
                 request_id: id(),
-                by: Role::Initiator,
+                ended_by: Role::Initiator,
             },
             Signal::OutOfSequence { request_id: id() },
             Signal::Malformed { request_id: id() },

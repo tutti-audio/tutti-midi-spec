@@ -49,7 +49,7 @@ fn a_request_that_cannot_be_made_takes_no_id() {
     call.mutual_encoding = Mutual::Ascii;
     assert_eq!(
         collected(|out| i.send(Inquiry::Set(call), now, out)),
-        Err(Error::Body(BodyError::NotAscii { at: 0 }))
+        Err(Error::Body(BodyError::NotAscii { offset: 0 }))
     );
     let unknown = SubscribeId::new("nope").unwrap();
     assert_eq!(

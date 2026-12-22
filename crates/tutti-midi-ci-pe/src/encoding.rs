@@ -37,10 +37,10 @@ pub struct BodyLimit(usize);
 #[non_exhaustive]
 pub enum BodyError {
     /// ASCII Property Data holds 7-bit bytes only.
-    #[error("byte {at} is not 7-bit ASCII")]
+    #[error("byte {offset} is not 7-bit ASCII")]
     NotAscii {
         /// The offset of the byte.
-        at: usize,
+        offset: usize,
     },
     /// The Mcoded7 layer is malformed.
     #[error("Mcoded7 data is not valid")]
@@ -135,7 +135,7 @@ pub fn decode_body(encoding: Mutual, wire: &[u8], limit: BodyLimit) -> Result<Ve
 
 fn ascii(bytes: &[u8]) -> Result<(), BodyError> {
     match bytes.iter().position(|b| !b.is_ascii()) {
-        Some(at) => Err(BodyError::NotAscii { at }),
+        Some(at) => Err(BodyError::NotAscii { offset: at }),
         None => Ok(()),
     }
 }

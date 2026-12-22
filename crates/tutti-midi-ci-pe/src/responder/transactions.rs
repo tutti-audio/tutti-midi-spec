@@ -54,7 +54,7 @@ impl Responder {
                             self.streams.remove(at);
                             let terminate = Signal::Terminate {
                                 request_id: id,
-                                by: Role::Responder,
+                                ended_by: Role::Responder,
                             };
                             out.extend([self.signal(peer, MessageKind::GET_INQUIRY, terminate)]);
                         }
@@ -186,13 +186,13 @@ impl Responder {
         self.reassembler.terminate(set_stream(peer, request_id));
         let terminate = Signal::Terminate {
             request_id,
-            by: Role::Responder,
+            ended_by: Role::Responder,
         };
         out.extend([self.signal(peer, MessageKind::SET_INQUIRY, terminate)]);
         out.extend([Action::Event(Event::StateRefused {
             peer,
             state_id: id,
-            at: RefusedAt::Midway,
+            refused_at: RefusedAt::Midway,
         })]);
         true
     }

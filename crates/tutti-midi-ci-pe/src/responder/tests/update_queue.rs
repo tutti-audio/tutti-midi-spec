@@ -295,7 +295,7 @@ fn a_terminate_of_an_update_frees_its_request_id() {
     .unwrap();
     let signal = Signal::Terminate {
         request_id: request_id(&sent),
-        by: Role::Initiator,
+        ended_by: Role::Initiator,
     };
     let after = collected(|out| {
         link.resp.on_message(

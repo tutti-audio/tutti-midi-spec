@@ -318,19 +318,19 @@ pub enum Error {
     },
     /// A byte is not 7-bit ASCII; the Header Data escapes such characters
     /// (M2-103 §6.1.1).
-    #[error("byte {at} of the header is not 7-bit ASCII")]
+    #[error("byte {offset} of the header is not 7-bit ASCII")]
     NotAscii {
         /// The offset of the byte.
-        at: usize,
+        offset: usize,
     },
     /// The text is not a one-line JSON object of number, boolean and string
     /// properties (M2-103 §7.1.1).
     #[error(
-        "the header is not a one-line JSON object of number, boolean and string properties (at byte {at})"
+        "the header is not a one-line JSON object of number, boolean and string properties (at byte {offset})"
     )]
     Malformed {
         /// The offset where the grammar stopped.
-        at: usize,
+        offset: usize,
     },
     /// A property name is not one (M2-103 §6.1, §7.1.1).
     #[error("{0:?} is not a property name")]
@@ -466,9 +466,10 @@ impl TryFrom<&[u8]> for Data {
             return Err(Error::TooLong { len: bytes.len() });
         }
         if let Some(at) = bytes.iter().position(|b| !b.is_ascii()) {
-            return Err(Error::NotAscii { at });
+            return Err(Error::NotAscii { offset: at });
         }
-        let mut props = Props::new(json::object(bytes).map_err(|at| Error::Malformed { at })?)?;
+        let mut props =
+            Props::new(json::object(bytes).map_err(|at| Error::Malformed { offset: at })?)?;
         let first = props.0.first().map(|(n, _)| n.as_str().to_owned());
         match first.as_deref() {
             Some("resource") => {

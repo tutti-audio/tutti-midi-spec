@@ -792,7 +792,7 @@ fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     assert!(matches!(
         link.answered.last(),
         Some(responder::Event::StateRefused {
-            at: RefusedAt::Midway,
+            refused_at: RefusedAt::Midway,
             ..
         })
     ));
@@ -838,7 +838,7 @@ fn a_body_refused_at_the_end_is_answered_400() {
     assert!(matches!(
         link.answered.last(),
         Some(responder::Event::StateRefused {
-            at: RefusedAt::End,
+            refused_at: RefusedAt::End,
             ..
         })
     ));

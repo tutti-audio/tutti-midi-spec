@@ -99,7 +99,7 @@ impl Clip {
         ] {
             let umps = messages.iter().map(|&(_, ump)| ump);
             if let Some(at) = flex::text_interrupted(umps).map(|index| messages[index].0) {
-                return Err(BuildError::TextInterrupted { part, at });
+                return Err(BuildError::TextInterrupted { part, tick: at });
             }
         }
         Self::build(ticks_per_quarter, header, sequence)

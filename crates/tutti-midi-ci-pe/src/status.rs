@@ -204,7 +204,7 @@ pub enum Signal {
         /// The transaction.
         request_id: RequestId,
         /// The device that ends it.
-        by: Role,
+        ended_by: Role,
     },
     /// NAK `0x21`: the chunks are out of sequence and cannot be recovered.
     OutOfSequence {
@@ -272,7 +272,9 @@ impl Signal {
             Self::ResendMostRecentChunk { last_good, .. } => {
                 nak(nak::Status::FlowControlResendMostRecentChunk, last_good)
             }
-            Self::Terminate { by, .. } => nak(nak::Status::TerminatesTransaction(by), None),
+            Self::Terminate { ended_by: by, .. } => {
+                nak(nak::Status::TerminatesTransaction(by), None)
+            }
             Self::OutOfSequence { .. } => nak(nak::Status::ChunksOutOfSequence, None),
             Self::Malformed { .. } => nak(nak::Status::Malformed, None),
             Self::TimeoutHasOccurred { .. } => nak(nak::Status::Timeout, None),
@@ -317,7 +319,10 @@ impl Signal {
                 request_id,
                 last_good: chunk,
             },
-            nak::Status::TerminatesTransaction(by) => Self::Terminate { request_id, by },
+            nak::Status::TerminatesTransaction(by) => Self::Terminate {
+                request_id,
+                ended_by: by,
+            },
             nak::Status::ChunksOutOfSequence => Self::OutOfSequence { request_id },
             nak::Status::Malformed => Self::Malformed { request_id },
             nak::Status::Timeout => Self::TimeoutHasOccurred { request_id },

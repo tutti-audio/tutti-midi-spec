@@ -47,7 +47,7 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
         }
         while let Some(t) = host.next_transmit() {
             moved = true;
-            if let Some(p) = peers.iter_mut().find(|p| p.addr == t.to) {
+            if let Some(p) = peers.iter_mut().find(|p| p.addr == t.destination) {
                 p.client.on_udp_packet(host_addr(), &t.udp_packet, now);
             }
         }
@@ -189,7 +189,7 @@ fn a_host_that_takes_no_more_sessions_still_answers_a_ping_from_a_stranger() {
     let stranger: SocketAddr = "10.0.0.77:6000".parse().unwrap();
     host.on_udp_packet(stranger, &udp_packet(&Command::Ping(PingId::new(7))), now);
     let reply = host.next_transmit().expect("the Ping is answered");
-    assert_eq!(reply.to, stranger);
+    assert_eq!(reply.destination, stranger);
     assert_eq!(
         commands(&reply.udp_packet),
         [Command::PingReply(PingId::new(7))]

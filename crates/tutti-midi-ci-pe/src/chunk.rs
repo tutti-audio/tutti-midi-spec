@@ -510,7 +510,10 @@ impl Reassembler {
                 self,
                 RefusedError::with_signal(
                     ReassemblyError::Overflow(self.limits.bytes),
-                    Signal::Terminate { request_id: id, by },
+                    Signal::Terminate {
+                        request_id: id,
+                        ended_by: by,
+                    },
                 ),
             );
         }

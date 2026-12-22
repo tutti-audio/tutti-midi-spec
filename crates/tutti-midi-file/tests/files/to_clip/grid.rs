@@ -61,7 +61,7 @@ fn a_tempo_off_the_clock_grid_moves_to_the_nearest_position() {
     let moves: Vec<_> = done
         .moved
         .iter()
-        .map(|m| (m.from.get(), m.to.get()))
+        .map(|m| (m.from.get(), m.moved_to.get()))
         .collect();
     assert_eq!(moves, [(29, 20), (30, 40)]);
 }
@@ -116,7 +116,7 @@ fn a_time_signature_off_a_bar_line_moves_to_the_nearest_bar_boundary() {
     let moves: Vec<_> = done
         .moved
         .iter()
-        .map(|m| (m.from.get(), m.to.get()))
+        .map(|m| (m.from.get(), m.moved_to.get()))
         .collect();
     assert_eq!(moves, [(1500, 1440), (4160, 4320)]);
 }
@@ -203,7 +203,7 @@ fn two_time_signatures_that_snap_to_one_bar_line_leave_the_later() {
     let moves: Vec<_> = done
         .moved
         .iter()
-        .map(|m| (m.from.get(), m.to.get()))
+        .map(|m| (m.from.get(), m.moved_to.get()))
         .collect();
     assert_eq!(moves, [(300, 384)]);
 }
@@ -361,7 +361,7 @@ fn a_replacing_signature_counts_its_bars_from_the_one_before_the_replaced() {
     let moves: Vec<_> = done
         .moved
         .iter()
-        .map(|m| (m.from.get(), m.to.get()))
+        .map(|m| (m.from.get(), m.moved_to.get()))
         .collect();
     assert_eq!(moves, [(250, 288)]);
 }
@@ -609,7 +609,7 @@ fn a_signature_that_does_not_declare_the_pickup_is_off_the_bar_line() {
     let moves: Vec<_> = done
         .moved
         .iter()
-        .map(|m| (m.from.get(), m.to.get()))
+        .map(|m| (m.from.get(), m.moved_to.get()))
         .collect();
     assert_eq!(moves, [(480, 0)]);
 }

@@ -132,7 +132,7 @@ fn a_terminate_nak_ends_the_request() {
         ci_property_exchange::Transaction::Get,
         Signal::Terminate {
             request_id: request,
-            by: Role::Responder,
+            ended_by: Role::Responder,
         },
     );
     let actions = collected(|out| i.on_message(&terminate, now, out));

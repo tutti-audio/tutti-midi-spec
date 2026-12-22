@@ -157,7 +157,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: Role::Responder,
+            ended_by: Role::Responder,
             ..
         }]
     ));
@@ -183,7 +183,7 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
-            by: Role::Responder,
+            ended_by: Role::Responder,
             ..
         }]
     ));
@@ -388,7 +388,7 @@ fn terminate_message(transaction: ci_property_exchange::Transaction, id: u8) -> 
         transaction,
         Signal::Terminate {
             request_id: RequestId::new(id).unwrap(),
-            by: Role::Initiator,
+            ended_by: Role::Initiator,
         },
     )
 }
@@ -495,7 +495,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     for signal in [
         Signal::Terminate {
             request_id: RequestId::new(9).unwrap(),
-            by: Role::Initiator,
+            ended_by: Role::Initiator,
         },
         Signal::TimeoutHasOccurred {
             request_id: RequestId::new(9).unwrap(),

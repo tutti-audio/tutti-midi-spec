@@ -101,7 +101,7 @@ pub enum Event {
         /// The Subscription.
         subscribe_id: SubscribeId,
         /// Which device ended it.
-        by: Role,
+        ended_by: Role,
     },
     /// The device refused the body of a state an Initiator was setting.
     StateRefused {
@@ -110,7 +110,7 @@ pub enum Event {
         /// The state.
         state_id: StateId,
         /// Whether the transfer was ended or the whole body answered.
-        at: RefusedAt,
+        refused_at: RefusedAt,
     },
     /// An inquiry for a Resource marked busy is kept, and the Initiator was asked to
     /// wait (M2-103 §12.2.1). It is answered when the Resource is ready.
@@ -614,7 +614,7 @@ impl Responder {
                 let s = self.streams.remove(at);
                 let signal = Signal::Terminate {
                     request_id: s.id,
-                    by: Role::Responder,
+                    ended_by: Role::Responder,
                 };
                 out.extend([self.signal(s.peer, MessageKind::GET_INQUIRY, signal)]);
             }

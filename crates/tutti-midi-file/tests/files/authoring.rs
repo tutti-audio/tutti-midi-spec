@@ -235,7 +235,7 @@ fn push_refuses_an_event_before_the_last() {
         err,
         OutOfOrderError {
             last: Tick::new(10),
-            at: Tick::new(9)
+            tick: Tick::new(9)
         }
     );
     assert!(err.to_string().contains("tick 9"), "{err}");

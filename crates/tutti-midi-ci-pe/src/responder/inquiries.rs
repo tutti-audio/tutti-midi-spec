@@ -174,7 +174,7 @@ impl Responder {
                 out.extend([Action::Event(Event::StateRefused {
                     peer,
                     state_id: id,
-                    at: RefusedAt::End,
+                    refused_at: RefusedAt::End,
                 })]);
                 return Err(refusal(
                     status::Code::BadRequest,

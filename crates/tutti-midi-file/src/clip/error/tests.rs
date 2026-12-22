@@ -12,7 +12,7 @@ fn a_clip_build_error_names_its_part() {
     assert!(refused.to_string().starts_with("ConfigurationHeader: "));
     let interrupted = BuildError::TextInterrupted {
         part: Part::SequenceData,
-        at: Tick::new(3),
+        tick: Tick::new(3),
     };
     assert!(interrupted.to_string().starts_with("SequenceData: "));
     assert_eq!(

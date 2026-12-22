@@ -194,7 +194,7 @@ fn the_initiator_ends_a_subscription() {
     assert!(matches!(
         link.answered.last(),
         Some(responder::Event::Unsubscribed {
-            by: Role::Initiator,
+            ended_by: Role::Initiator,
             ..
         })
     ));

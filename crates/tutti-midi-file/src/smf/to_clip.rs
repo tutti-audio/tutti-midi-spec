@@ -204,7 +204,7 @@ pub struct Moved {
     /// Where the SMF had it.
     pub from: Tick,
     /// Where the clip has it.
-    pub to: Tick,
+    pub moved_to: Tick,
     /// The event.
     pub event: Event,
 }
@@ -808,7 +808,7 @@ impl Smf {
                         moved.push(Moved {
                             track,
                             from,
-                            to,
+                            moved_to: to,
                             event: event.clone(),
                         });
                     }

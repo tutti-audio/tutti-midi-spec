@@ -288,7 +288,7 @@ pub(crate) fn measure(
 /// The bytes of the vlq of `delta`, the gap before `at` in track `track`.
 fn vlq_len(delta: u64, track: usize, at: Tick) -> Result<usize, BuildError> {
     if delta > VLQ_MAX {
-        return Err(BuildError::DeltaTimeTooLarge { track, at });
+        return Err(BuildError::DeltaTimeTooLarge { track, tick: at });
     }
     Ok(vlq(delta).count())
 }

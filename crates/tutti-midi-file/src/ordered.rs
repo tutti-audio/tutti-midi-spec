@@ -90,7 +90,7 @@ impl<E> Ordered<E> {
         if let Some(&(last, _)) = self.events.last()
             && tick < last
         {
-            return Err(OutOfOrderError { last, at: tick });
+            return Err(OutOfOrderError { last, tick });
         }
         self.events.push((tick, event));
         self.end = self.end.max(tick);
@@ -121,10 +121,10 @@ impl<E> Ordered<E> {
 ///
 /// Events are in time order in an SMF 1.0 track (section 2.1) and in M2-116 Clip Sequence Data (section 7).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[error("an event at tick {} follows one at tick {}", at.get(), last.get())]
+#[error("an event at tick {} follows one at tick {}", tick.get(), last.get())]
 pub struct OutOfOrderError {
     /// The tick of the last event.
     pub last: Tick,
     /// The earlier tick you tried to add.
-    pub at: Tick,
+    pub tick: Tick,
 }

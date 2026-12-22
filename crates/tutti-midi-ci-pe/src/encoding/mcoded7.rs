@@ -37,10 +37,10 @@ pub enum Error {
         have: usize,
     },
     /// A byte of the encoded input has its top bit set.
-    #[error("encoded byte {at} has its top bit set")]
+    #[error("encoded byte {offset} has its top bit set")]
     NotSevenBit {
         /// The offset of the byte.
-        at: usize,
+        offset: usize,
     },
     /// The input ends after a group's sign byte, which a group has data after.
     #[error("the encoded input ends after a sign byte")]
@@ -92,7 +92,7 @@ pub fn encode(data: &[u8], out: &mut [u8]) -> Result<usize, Error> {
 /// [`decoded_len`]`(wire.len())`.
 pub fn decode(wire: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     if let Some(at) = first_non_seven_bit(wire) {
-        return Err(Error::NotSevenBit { at });
+        return Err(Error::NotSevenBit { offset: at });
     }
     let need = decoded_len(wire.len()).ok_or(Error::Truncated)?;
     if out.len() < need {

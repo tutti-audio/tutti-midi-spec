@@ -57,13 +57,13 @@ fn a_sysex_message_ends_in_f7() {
     let ended = |t| {
         Err(smf::read::BuildError::SysExNotEnded {
             track: 0,
-            at: Tick::new(t),
+            tick: Tick::new(t),
         })
     };
     let interrupted = |t| {
         Err(smf::read::BuildError::SysExInterrupted {
             track: 0,
-            at: Tick::new(t),
+            tick: Tick::new(t),
         })
     };
     assert_eq!(check(vec![(5, start(&[0x43, 0x12]))]), ended(5));
@@ -369,11 +369,11 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
         [
             read::Change::SysExEscaped {
                 track: 0,
-                at: Tick::new(1)
+                tick: Tick::new(1)
             },
             read::Change::SysExClosed {
                 track: 0,
-                at: Tick::new(0)
+                tick: Tick::new(0)
             },
         ]
     );
@@ -409,7 +409,7 @@ fn a_copyright_notice_outside_the_first_track_is_dropped_and_listed() {
 fn an_unended_divided_sysex_is_closed_and_listed() {
     let closed = |at| read::Change::SysExClosed {
         track: 0,
-        at: Tick::new(at),
+        tick: Tick::new(at),
     };
     // Never ended.
     let file = read(0, &[vec![RawEvent::new(7, [0xF0, 2, 1, 2])]]);

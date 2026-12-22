@@ -305,7 +305,7 @@ fn a_non_ascii_byte_is_refused() {
     bytes.extend_from_slice(br#""}"#);
     assert_eq!(
         Data::try_from(bytes.as_slice()),
-        Err(Error::NotAscii { at: 28 })
+        Err(Error::NotAscii { offset: 28 })
     );
     assert!(matches!(
         Data::try_from(b"{\"resource\":\"A\x80\"}".as_slice()),
@@ -690,7 +690,7 @@ fn mcoded7_writes_into_the_callers_buffer() {
 fn mcoded7_refuses_a_byte_with_the_top_bit_set_and_a_cut_group() {
     assert_eq!(
         mcoded7::decode_vec(&[0x00, 0x80]),
-        Err(Mcoded7Error::NotSevenBit { at: 1 })
+        Err(Mcoded7Error::NotSevenBit { offset: 1 })
     );
     assert_eq!(mcoded7::decode_vec(&[0x00]), Err(Mcoded7Error::Truncated));
     assert_eq!(

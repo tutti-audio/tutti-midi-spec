@@ -77,7 +77,7 @@ pub enum Change {
         /// The track.
         track: usize,
         /// The tick the event was at.
-        at: Tick,
+        tick: Tick,
         /// The event: kept as the track's field when `placement` is
         /// [`Moved`](Placement::Moved), dropped otherwise.
         opening: Opening,
@@ -106,7 +106,7 @@ pub enum Change {
         /// The track.
         track: usize,
         /// The tick of the event.
-        at: Tick,
+        tick: Tick,
     },
     /// A split System Exclusive message was interrupted by a channel message
     /// or another `F0`, or never ended with `F7`. Its first packet became a
@@ -116,7 +116,7 @@ pub enum Change {
         /// The track.
         track: usize,
         /// The tick of the message's first packet.
-        at: Tick,
+        tick: Tick,
     },
 }
 

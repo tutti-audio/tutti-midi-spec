@@ -63,13 +63,13 @@ pub enum BuildError {
     /// another message, or has no End: a message between its Start and End is
     /// only a Continue of it or a System Real Time message (M2-104 section
     /// 7.5.2).
-    #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", at.get())]
+    #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", tick.get())]
     TextInterrupted {
         /// The part it is in.
         part: Part,
         /// The tick of the message that interrupts it, or of the last message
         /// of the part if it is never ended.
-        at: Tick,
+        tick: Tick,
     },
     /// The Clip File cannot hold a message.
     #[error("{part:?}: {message}")]

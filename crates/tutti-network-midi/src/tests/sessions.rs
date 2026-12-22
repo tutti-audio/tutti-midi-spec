@@ -276,7 +276,7 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     }));
     sim.host.on_udp_packet(other, &inv, sim.now);
     let reply = sim.host.next_transmit().unwrap();
-    assert_eq!(reply.to, other);
+    assert_eq!(reply.destination, other);
     let commands: Vec<_> = Commands::new(&reply.udp_packet)
         .unwrap()
         .map(Result::unwrap)
@@ -1426,10 +1426,10 @@ fn an_event_comes_with_the_time_of_the_call_that_queued_it() {
     deliver(&mut host, &mut client, Instant::from_micros(40));
     let first = client.next_event().unwrap();
     assert!(matches!(first.event, Event::Established { .. }));
-    assert_eq!(first.at, Instant::from_micros(20));
+    assert_eq!(first.queued_at, Instant::from_micros(20));
     let second = client.next_event().unwrap();
     assert!(matches!(second.event, Event::Ump { .. }));
-    assert_eq!(second.at, Instant::from_micros(40));
+    assert_eq!(second.queued_at, Instant::from_micros(40));
     assert!(client.next_event().is_none());
 }
 
@@ -2044,7 +2044,7 @@ fn a_stranger_that_is_not_inviting_is_answered_statelessly_and_costs_the_host_no
         sim.host.on_udp_packet(stranger, bytes, sim.now);
         let mut out = Vec::new();
         while let Some(t) = sim.host.next_transmit() {
-            assert_eq!(t.to, stranger);
+            assert_eq!(t.destination, stranger);
             out.extend(Commands::new(&t.udp_packet).unwrap().map(Result::unwrap));
         }
         out

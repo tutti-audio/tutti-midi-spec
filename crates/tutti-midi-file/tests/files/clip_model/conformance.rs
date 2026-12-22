@@ -436,7 +436,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
     let interrupted = |events| match build(events) {
         Err(clip::BuildError::TextInterrupted {
             part: clip::Part::SequenceData,
-            at,
+            tick: at,
         }) => Some(at),
         Ok(_) => None,
         Err(other) => panic!("{other:?}"),

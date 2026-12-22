@@ -215,6 +215,6 @@ fn a_header_past_the_maximum_is_refused() {
 fn a_body_with_a_top_bit_is_refused() {
     assert_eq!(
         split_message(id(), &header(), &[1, 2, 0x80], SMALLEST),
-        Err(SplitError::Chunk(ChunkError::NotSevenBit { at: 2 }))
+        Err(SplitError::Chunk(ChunkError::NotSevenBit { offset: 2 }))
     );
 }
