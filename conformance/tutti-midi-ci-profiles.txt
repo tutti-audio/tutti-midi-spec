@@ -271,6 +271,7 @@ m2-123/9.1#1 | sender |  | M2-123 §9.1 and 9.2 | covered | the features reply d
 m2-123/9.1.1#1 | sender | permitted | M2-123 §9.1.1 | covered | an Initiator can ask for a report of optional features and sounds |
 m2-123/9.1.2#1 | receiver | recommended | M2-123 §9.1.2 | covered | a Responder answers Profile Details target 0x01 with a reply |
 m2-123/9.1.2#2 | receiver | required | M2-123 §9.1.2 | missing | a receiver with no sounds in a Subclass declares 0 variations there |
+m2-123/9.1.2#3 | receiver |  | M2-123 §9.1.2 p.33 (with §4.1 p.14) | covered | each Subclass declares from 0 to 16 variations |
 m2-123/9.2#1 | both | permitted | M2-123 §9.2 | missing | a receiver that declares custom sound discovery supports a further inquiry for them |
 m2-123/9.2.1#1 | sender | permitted | M2-123 §9.2.1 | missing | an Initiator can ask for a report of manufacturer specific sounds |
 m2-123/9.2.2#1 | receiver | recommended | M2-123 §9.2.2 | missing | a Responder answers Profile Details target 0x40 with a reply |

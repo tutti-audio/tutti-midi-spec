@@ -288,7 +288,7 @@ fn a_custom_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     );
 }
 
-/// Spec: m2-101/7.7#1
+/// Spec: m2-123/9.1.2#3
 #[test]
 fn a_variation_count_is_at_most_16() {
     assert_eq!(VariationCount::new(16).map(VariationCount::get), Some(16));

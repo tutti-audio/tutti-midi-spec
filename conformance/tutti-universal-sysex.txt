@@ -6,7 +6,7 @@ ca-018/close#1 | both |  | CA-018 Close File | covered | Close File is sub-ID 04
 ca-018/open#1 | both |  | CA-018 Open File | covered | Open File carries context, LSB-first length, a four-byte type and a NUL-terminated URL |
 ca-018/open#2 | both |  | CA-018 Select Contents, Open File and Select Contents | covered | DLS or SoundFont selection is a count followed by eight-byte instrument maps; the combined message adds type and URL |
 ca-018/wav#1 | both |  | CA-018 Select data for a WAV file | covered | WAV selection carries bank, program, base and range keys, LSB-first fine tuning and volume |
-ca-019#1 | both |  | CA-019 Sample Name Request and Transmission, Examples | unverified | Sample name request and transmission carry a sample number, a language tag defaulting to empty, and a name | the spec example bytes 00 01 labelled sample #1 read as 128 LSB first; the test comment says sample 1 while it asserts 128
+ca-019#1 | both |  | CA-019 Sample Name Request and Transmission; M1 p.37 (sample numbers LSB first) | covered | Sample name request and transmission carry a sample number LSB first, a language tag defaulting to empty, and a name | the CA-019 example labels bytes 00 01 sample #1; LSB first they are 128
 ca-019#2 | both |  | CA-019 Extended Dump Header | covered | Extended header has a fixed-point sample rate and five-byte (35-bit) length and loop points |
 ca-019#3 | both |  | CA-019 Extended Loop Point Transmission and Request | covered | Loop type codes and the extended loop point messages 05 06 and 05 07 |
 ca-020#1 | both |  | MTS doc, CA-020 Key-Based Tuning Dump, Checksum Calculation | covered | Key-based dump adds a bank byte to the bulk dump and XORs all bytes except F0, F7 and checksum |

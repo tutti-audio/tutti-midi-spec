@@ -338,9 +338,10 @@ fn the_loop_point_messages_are_17_and_10_bytes() {
     assert!(LoopNumber::new(0x3FFF).is_none());
 }
 
-/// CA-019: the Sample Name Request is `F0 7E 01 05 04 00 01 F7` (sample 1 in the spec's own
-/// example, LSB first), and the Transmission `F0 7E 01 05 03 00 01 00 0B <name> F7` with the
-/// default empty language tag.
+/// CA-019: the Sample Name Request is `F0 7E 01 05 04 00 01 F7` and the Transmission
+/// `F0 7E 01 05 03 00 01 00 0B <name> F7` with the default empty language tag. A sample number
+/// is LSB first (M1 p.37), so those bytes `00 01` are sample 128; CA-019's example calls them
+/// sample #1, against the byte order of the message it extends.
 ///
 /// Spec: ca-019#1
 #[test]
