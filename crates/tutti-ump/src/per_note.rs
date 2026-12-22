@@ -22,7 +22,11 @@
 //!   so a tail still responds (section 7.4.5: after a Detach, all currently
 //!   playing notes and previous notes stop responding, so before it they
 //!   respond). A number keeps [`LIVE_NOTES`] notes, this crate's bound; past it
-//!   the oldest detached note is dropped, else the oldest.
+//!   the oldest goes, which is the oldest released and the oldest detached, since a
+//!   Note Off and a Detach take notes oldest first. Only a note that goes before its Note
+//!   Off is counted in [`losses`](PerNoteState::losses), since its Note Off can no
+//!   longer find it; a released tail that goes is the bound working, for a caller
+//!   that never [`end`](PerNoteState::end)s one.
 //! - **A Note Off names no id** ([`note_off`](PerNoteState::note_off)): it is
 //!   the oldest note of the Group, channel and number that has had none,
 //!   detached or not. M2-104 does not say which of two notes on one number a
@@ -86,8 +90,9 @@ pub const NOTE_CONTROLS: usize = 8;
 
 /// The notes of one Note Number that are kept as responding to its per-note
 /// controllers (this crate's bound: section 7.4.5 sets none). A fifth started
-/// without an [`end`](PerNoteState::end) drops the oldest detached one, else the
-/// oldest.
+/// without an [`end`](PerNoteState::end) drops the oldest, which is the oldest
+/// released and the oldest detached: a Note Off and a Detach take notes oldest
+/// first.
 pub const LIVE_NOTES: usize = 4;
 
 /// The most events one call returns: a start's (the start, every stored
@@ -304,21 +309,20 @@ impl<Id: Copy + Eq> Live<Id> {
         self.notes[LIVE_NOTES - 1] = None;
     }
 
-    /// `id` is the newest. If the list is full the oldest detached note goes,
-    /// else the oldest.
+    /// `id` is the newest. If the list is full the oldest goes: Note Offs and
+    /// Detaches take notes oldest first, so it is the first released and the
+    /// first detached. True when it had no Note Off yet, so a later Note Off
+    /// cannot find it.
     fn push(&mut self, entry: Entry<Id>) -> bool {
-        let full = self.notes.iter().all(Option::is_some);
-        if full {
-            let at = self
-                .notes
-                .iter()
-                .position(|e| e.is_some_and(|e| e.detached));
-            self.remove_at(at.unwrap_or(0));
+        let mut lost = false;
+        if self.notes.iter().all(Option::is_some) {
+            lost = self.notes[0].is_some_and(|e| !e.released);
+            self.remove_at(0);
         }
         if let Some(free) = self.notes.iter_mut().find(|e| e.is_none()) {
             *free = Some(entry);
         }
-        full
+        lost
     }
 
     fn remove(&mut self, id: Id) {
@@ -445,8 +449,10 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     }
 
     /// What was [evicted](Losses::evicted): a Note Number holds [`NOTE_CONTROLS`] controller
-    /// values and [`LIVE_NOTES`] responding notes, and one more pushes the oldest out.
-    /// Cumulative: [`clear`](Self::clear) keeps it.
+    /// values, and one more pushes the oldest out; it holds [`LIVE_NOTES`] notes, and one
+    /// more that pushes out a note before its Note Off is counted (a released note that
+    /// goes is not: its Note Off has been matched). Cumulative: [`clear`](Self::clear)
+    /// keeps it.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.losses

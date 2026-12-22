@@ -735,3 +735,39 @@ fn what_a_full_table_pushes_out_is_counted() {
     s.clear();
     assert_eq!(s.losses(), Losses::evicted(2));
 }
+
+/// A Note Off takes the oldest note still down, so a full number's oldest note
+/// is a released one whenever any is: it goes, uncounted, and the note still down
+/// keeps its values and takes its own Note Off.
+#[test]
+fn a_full_number_pushes_out_a_released_note_uncounted() {
+    let mut s = state();
+    let a = at(0, 0);
+    let ids: Vec<u32> = (0..LIVE_NOTES)
+        .map(|_| started(&start(&mut s, a, 5)))
+        .collect();
+    for released in &ids[..LIVE_NOTES - 1] {
+        assert_eq!(s.note_off(a, key(5)), Some(*released));
+    }
+    let newest = started(&start(&mut s, a, 5));
+    assert_eq!(s.losses(), Losses::ZERO);
+    let heard: Vec<u32> = bend(&mut s, a, 5, 0xC000_0000).iter().map(of).collect();
+    assert_eq!(heard, [&ids[1..][..], &[newest][..]].concat());
+    assert_eq!(s.note_off(a, key(5)), Some(ids[LIVE_NOTES - 1]));
+    assert_eq!(s.note_off(a, key(5)), Some(newest));
+}
+
+/// A full number whose notes are all down pushes out the oldest and counts it:
+/// its Note Off now finds the next note.
+#[test]
+fn a_full_number_of_notes_still_down_counts_the_one_it_pushes_out() {
+    let mut s = state();
+    let a = at(0, 0);
+    let ids: Vec<u32> = (0..LIVE_NOTES)
+        .map(|_| started(&start(&mut s, a, 5)))
+        .collect();
+    management(&mut s, a, 5, PerNoteManagement::Detach);
+    started(&start(&mut s, a, 5));
+    assert_eq!(s.losses(), Losses::evicted(1));
+    assert_eq!(s.note_off(a, key(5)), Some(ids[1]));
+}
