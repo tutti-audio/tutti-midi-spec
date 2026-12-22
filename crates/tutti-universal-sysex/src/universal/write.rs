@@ -38,7 +38,7 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
 /// Specification: M1 p.34, the bytes between `F0` and `F7`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
-    buf: [U7; MAX_PAYLOAD],
+    buffer: [U7; MAX_PAYLOAD],
     len: usize,
 }
 
@@ -47,12 +47,12 @@ impl Payload {
     /// [`sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) packs them as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
-        &self.buf[..self.len]
+        &self.buffer[..self.len]
     }
 
     pub(crate) fn new() -> Self {
         Self {
-            buf: [U7::new(0).unwrap(); MAX_PAYLOAD],
+            buffer: [U7::new(0).unwrap(); MAX_PAYLOAD],
             len: 0,
         }
     }
@@ -64,13 +64,13 @@ impl Payload {
     }
 
     pub(crate) fn put_u7(&mut self, value: U7) {
-        self.buf[self.len] = value;
+        self.buffer[self.len] = value;
         self.len += 1;
     }
 
     /// Replaces the bytes from `at` on with `values`, which lie within what is written.
     pub(crate) fn overwrite(&mut self, at: usize, values: &[U7]) {
-        self.buf[at..at + values.len()].copy_from_slice(values);
+        self.buffer[at..at + values.len()].copy_from_slice(values);
     }
 
     /// Data bytes of the grammar, written as literals: `U7::new` refuses an
@@ -131,7 +131,7 @@ impl Payload {
     /// The [checksum](address_sum) of the bytes from `from` on.
     pub(crate) fn put_address_sum(&mut self, from: usize) {
         self.put_u7(address_sum(
-            self.buf[from..self.len].iter().map(|byte| byte.get()),
+            self.buffer[from..self.len].iter().map(|byte| byte.get()),
         ));
     }
 

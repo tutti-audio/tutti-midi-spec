@@ -101,11 +101,11 @@ fn a_full_update_replaces_the_data_of_a_subscription() {
     let updates = link.updates();
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].2, UpdateKind::Initial);
-    assert_eq!(link.resp.subscriptions().count(), 1);
+    assert_eq!(link.responder.subscriptions().count(), 1);
 
     let channels = property::Data::ChannelList(EntryList::new(vec![channel(3, "Strings")]));
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target(Defined::ChannelList),
             channels.clone(),
@@ -145,7 +145,7 @@ fn a_partial_update_changes_the_data_the_initiator_holds() {
     link.inquiry(made);
     let update = PartialUpdate::new().with(pointer("/lfoSpeed"), PartialValue::Integer(10));
     let actions = collected(|out| {
-        link.resp
+        link.responder
             .partial(&mut link.store, &program, update, link.now, out)
     })
     .map(|((), v)| v)
@@ -189,7 +189,7 @@ fn the_initiator_ends_a_subscription() {
         e,
         Event::Unsubscribed { inquiry: c, result: Ok(status::Code::Ok), .. } if *c == inquiry
     )));
-    assert_eq!(link.resp.subscriptions().count(), 0);
+    assert_eq!(link.responder.subscriptions().count(), 0);
     assert_eq!(link.init.subscriptions().count(), 0);
     assert!(matches!(
         link.answered.last(),
@@ -201,7 +201,7 @@ fn the_initiator_ends_a_subscription() {
     // Nothing is sent to an Initiator that no longer subscribes.
     let before = link.wire.len();
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target(Defined::ChannelList),
             property::Data::ChannelList(EntryList::default()),
@@ -237,7 +237,7 @@ fn the_transaction_layer_and_the_client_hold_the_same_subscriptions() {
         collected(|out| link.init.get(&get(Defined::ChannelList), link.now, out)).unwrap();
     let id = link.init.subscriptions().next().unwrap().0.clone();
     let ended = collected(|out| {
-        link.resp
+        link.responder
             .end_subscription(&mut link.store, &id, link.now, out)
     });
     link.publish(ended);
@@ -283,7 +283,7 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
     link.inquiry(made);
     // The new data does not fit one chunk, so the Responder sends `notify`.
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target(blob.clone()),
             blob_data("X-Blob", &blob_bytes(200)),

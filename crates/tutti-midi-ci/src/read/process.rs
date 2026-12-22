@@ -2,7 +2,7 @@
 
 use winnow::Parser;
 
-use super::field::{Res, u7};
+use super::field::{ReadResult, u7};
 
 use crate::header::DeviceId;
 use crate::process_inquiry::{MessageDataControl, ReportScope, SupportedFeatures};
@@ -18,7 +18,7 @@ pub(crate) fn features_body(mut body: &[u8]) -> Option<SupportedFeatures> {
 /// The three bitmaps, with the reserved byte after the first (Tables 43 and 45),
 /// as the scope at `address`: `None` when a byte has its top bit set or System
 /// Messages are set away from the Function Block.
-fn scope(address: DeviceId, input: &mut &[u8]) -> Res<ReportScope> {
+fn scope(address: DeviceId, input: &mut &[u8]) -> ReadResult<ReportScope> {
     (u7, u7, u7, u7)
         .verify_map(|(system, _reserved, controllers, notes)| {
             ReportScope::from_wire(address, system.get(), controllers.get(), notes.get())

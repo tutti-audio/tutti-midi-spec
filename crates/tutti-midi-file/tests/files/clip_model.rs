@@ -60,8 +60,8 @@ fn start() -> Ump {
 fn end() -> Ump {
     Message::Stream(Stream::EndOfClip).into()
 }
-fn on(note: u8, vel: u16) -> Ump {
-    note_on(MidiChannel::MIN, note, vel)
+fn on(note: u8, velocity: u16) -> Ump {
+    note_on(MidiChannel::MIN, note, velocity)
 }
 fn off(note: u8) -> Ump {
     note_off(MidiChannel::MIN, note, 0)

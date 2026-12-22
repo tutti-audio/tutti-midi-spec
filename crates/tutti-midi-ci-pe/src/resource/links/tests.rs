@@ -196,9 +196,9 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
     let sent: Vec<_> = link
         .wire
         .iter()
-        .filter_map(|(to_resp, m)| match chunk_of(m) {
+        .filter_map(|(to_responder, m)| match chunk_of(m) {
             Some((kind, chunk))
-                if *to_resp
+                if *to_responder
                     && kind == MessageKind::SET_INQUIRY
                     && !chunk.header_data().is_empty() =>
             {

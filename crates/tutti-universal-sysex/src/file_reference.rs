@@ -32,7 +32,7 @@ use crate::bits::{Bits, count_byte};
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
 use winnow::Parser;
 
@@ -457,7 +457,7 @@ fn open_file(c: &mut Cursor<'_>) -> Option<OpenFile> {
 }
 
 /// `0B <sub-ID#2> <ctx> <len> <data>`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x0B, |input, sub| {
         if !matches!(sub, 0x01..=0x04) {
             return Ok(None);

@@ -25,7 +25,7 @@
 //! manufacturer        := 00 xx yy | mm                                -- one byte or three
 //! ```
 //!
-//! Every parser is `fn(&mut &[u8]) -> Res<T>`. A data byte is 7-bit before it
+//! Every parser is `fn(&mut &[u8]) -> ReadResult<T>`. A data byte is 7-bit before it
 //! gets here (`tutti_ump::sysex7::Message` checked it), and a field is read as the unit type
 //! that holds it, so no rule masks or shifts a byte. A message that matches no
 //! rule is not an error to the caller: [`parse`] returns [`Read::Unrecognized`], and
@@ -43,7 +43,7 @@ use winnow::token::{any, rest, take};
 
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
-use crate::read::{ENDED, Res, u7, u14};
+use crate::read::{ENDED, ReadResult, u7, u14};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14, data_types::U21};
@@ -68,12 +68,12 @@ use crate::{general_information, gm};
 /// The label a cut carries when bytes remain after a message's last field.
 const TRAILING: &str = "trailing bytes";
 
-fn device(input: &mut &[u8]) -> Res<Recipient> {
+fn device(input: &mut &[u8]) -> ReadResult<Recipient> {
     u7.map(Recipient::from).parse_next(input)
 }
 
 /// The Identity Reply's fields after its sub-ids (M1 p.40).
-fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
+fn identity(input: &mut &[u8]) -> ReadResult<IdentityReply> {
     let len = IdentityReply::wire_len(input.first().copied().unwrap_or_default());
     if input.len() < len {
         return Err(crate::read::ended_error());
@@ -84,7 +84,7 @@ fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
 }
 
 /// `06`, General Information (M1 p.40).
-fn general_information(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
+fn general_information(input: &mut &[u8]) -> ReadResult<Parsed<NonRealTime>> {
     family(0x06, |input, sub| {
         Ok(match sub {
             0x01 => Some(general_information::Message::IdentityRequest),
@@ -99,7 +99,7 @@ fn general_information(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
 }
 
 /// `09`, General MIDI (M1 p.52).
-fn general_midi(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
+fn general_midi(input: &mut &[u8]) -> ReadResult<Parsed<NonRealTime>> {
     family(0x09, |_, sub| {
         Ok(match sub {
             0x01 => Some(gm::Mode::SystemOn),
@@ -115,7 +115,7 @@ fn general_midi(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
 /// `04`, Device Control: Master Volume and Balance (M1 p.57), Master Fine and
 /// Coarse Tuning (CA-025). Coarse Tuning's data is `00 msb`, the LSB always being
 /// 0, so only the MSB is read.
-fn device_control(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
+fn device_control(input: &mut &[u8]) -> ReadResult<Parsed<RealTime>> {
     family(0x04, |input, sub| {
         Ok(match sub {
             0x01 => Some(device_control::Message::MasterVolume(
@@ -139,7 +139,7 @@ fn device_control(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
 
 /// `01`, MIDI Time Code: `01 hr mn sc fr`, the Full Message (M1 p.53 and T-9), the position's
 /// four bytes with the hours byte carrying the rate code above the hours, and `02`, the User Bits.
-fn mtc(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
+fn mtc(input: &mut &[u8]) -> ReadResult<Parsed<RealTime>> {
     family(0x01, |input, sub| {
         Ok(match sub {
             0x01 => {
@@ -161,30 +161,32 @@ fn mtc(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
 
 /// A 14-bit value sent most significant byte first, as MTS sends its
 /// fractions and offsets (`0abcdefg 0hijklmn`, `40 00` is the middle).
-fn u14_msb_first(input: &mut &[u8]) -> Res<U14> {
+fn u14_msb_first(input: &mut &[u8]) -> ReadResult<U14> {
     (u7, u7)
         .map(|(msb, lsb)| U14::from_msb_lsb(msb, lsb))
         .parse_next(input)
 }
 
 /// FrequencyData data: `xx yy zz` (MTS, FrequencyData Data Format).
-fn frequency(input: &mut &[u8]) -> Res<tuning::FrequencyData> {
+fn frequency(input: &mut &[u8]) -> ReadResult<tuning::FrequencyData> {
     (u7, u14_msb_first)
         .map(|(semitone, fraction)| tuning::FrequencyData::from_parts(semitone, fraction))
         .parse_next(input)
 }
 
-fn note(input: &mut &[u8]) -> Res<NoteNumber> {
+fn note(input: &mut &[u8]) -> ReadResult<NoteNumber> {
     any.verify_map(NoteNumber::new).parse_next(input)
 }
 
-fn name(input: &mut &[u8]) -> Res<tuning::Name> {
+fn name(input: &mut &[u8]) -> ReadResult<tuning::Name> {
     array::<_, 16, _>(u7)
         .map(tuning::Name::new)
         .parse_next(input)
 }
 
-fn array<'i, T: Copy, const N: usize, P>(mut item: P) -> impl FnMut(&mut &'i [u8]) -> Res<[T; N]>
+fn array<'i, T: Copy, const N: usize, P>(
+    mut item: P,
+) -> impl FnMut(&mut &'i [u8]) -> ReadResult<[T; N]>
 where
     P: Parser<&'i [u8], T, winnow::error::ErrMode<ContextError>>,
 {
@@ -198,7 +200,7 @@ where
 }
 
 /// 128 frequency words, key 0 first.
-fn key_table(input: &mut &[u8]) -> Res<KeyTable> {
+fn key_table(input: &mut &[u8]) -> ReadResult<KeyTable> {
     let mut words = [tuning::FrequencyData::NO_CHANGE; 128];
     for word in &mut words {
         *word = frequency.parse_next(input)?;
@@ -209,7 +211,7 @@ fn key_table(input: &mut &[u8]) -> Res<KeyTable> {
 /// `ll` and then `ll` changes (`kk xx yy zz`): the count is the message's own
 /// length (8 + (ll x 4) bytes in all), so a
 /// message whose count disagrees with its bytes does not match.
-fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
+fn key_changes(input: &mut &[u8]) -> ReadResult<KeyChanges> {
     let count = u7.parse_next(input)?.get();
     if usize::from(count) > MAX_KEY_CHANGES {
         return fail.parse_next(input);
@@ -227,7 +229,7 @@ fn key_changes(input: &mut &[u8]) -> Res<KeyChanges> {
 /// The three channel bytes of Scale/Octave Tuning, `ff gg hh`: channels 15 and
 /// 16 in the low two bits of `ff`, 8 to 14 in `gg` and 1 to 7 in `hh`. The
 /// five other bits of `ff` are reserved and must be 0, so a message with one set does not match.
-fn channel_mask(input: &mut &[u8]) -> Res<Set<MidiChannel>> {
+fn channel_mask(input: &mut &[u8]) -> ReadResult<Set<MidiChannel>> {
     take(3usize)
         .verify_map(|bytes: &[u8]| U21::from_be_bytes([bytes[0], bytes[1], bytes[2]]))
         .verify_map(|word| u16::try_from(word.get()).ok())
@@ -235,17 +237,17 @@ fn channel_mask(input: &mut &[u8]) -> Res<Set<MidiChannel>> {
         .parse_next(input)
 }
 
-fn offsets_one_byte(input: &mut &[u8]) -> Res<Offsets<U7>> {
+fn offsets_one_byte(input: &mut &[u8]) -> ReadResult<Offsets<U7>> {
     array::<_, 12, _>(u7).map(Offsets).parse_next(input)
 }
 
-fn offsets_two_byte(input: &mut &[u8]) -> Res<Offsets<U14>> {
+fn offsets_two_byte(input: &mut &[u8]) -> ReadResult<Offsets<U14>> {
     array::<_, 12, _>(u14_msb_first)
         .map(Offsets)
         .parse_next(input)
 }
 
-fn change_with_bank(input: &mut &[u8]) -> Res<tuning::SingleNoteTuningChangeBank> {
+fn change_with_bank(input: &mut &[u8]) -> ReadResult<tuning::SingleNoteTuningChangeBank> {
     let (bank, program) = (u7, u7).parse_next(input)?;
     let changes = key_changes.parse_next(input)?;
     Ok(tuning::SingleNoteTuningChangeBank {
@@ -256,8 +258,8 @@ fn change_with_bank(input: &mut &[u8]) -> Res<tuning::SingleNoteTuningChangeBank
 }
 
 fn scale_octave<T>(
-    offsets: impl FnMut(&mut &[u8]) -> Res<Offsets<T>>,
-) -> impl FnMut(&mut &[u8]) -> Res<tuning::ScaleOctave<T>> {
+    offsets: impl FnMut(&mut &[u8]) -> ReadResult<Offsets<T>>,
+) -> impl FnMut(&mut &[u8]) -> ReadResult<tuning::ScaleOctave<T>> {
     let mut offsets = offsets;
     move |input: &mut &[u8]| {
         let channels = channel_mask.parse_next(input)?;
@@ -267,14 +269,14 @@ fn scale_octave<T>(
 }
 
 /// The name and the 128 words of a key dump, and the checksum byte that follows them.
-fn key_dump(input: &mut &[u8]) -> Res<(tuning::Name, KeyTable, U7)> {
+fn key_dump(input: &mut &[u8]) -> ReadResult<(tuning::Name, KeyTable, U7)> {
     let (name, table) = (name, key_table).parse_next(input)?;
     let checksum = u7.parse_next(input)?;
     Ok((name, table, checksum))
 }
 
 /// `08`, the MIDI Tuning Standard, Non-Real Time: the rows of CA-020's table that class has.
-fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
+fn tuning_non_real_time(input: &mut &[u8]) -> ReadResult<Parsed<NonRealTime>> {
     use tuning::NonRealTime as N;
     family(0x08, |input, sub| {
         let plain = |message| Parsed::unchecked(NonRealTime::MidiTuningStandard(message));
@@ -356,7 +358,7 @@ fn tuning_non_real_time(input: &mut &[u8]) -> Res<Parsed<NonRealTime>> {
 }
 
 /// `08`, the MIDI Tuning Standard, Real Time: the rows of CA-020's table that class has.
-fn tuning_real_time(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
+fn tuning_real_time(input: &mut &[u8]) -> ReadResult<Parsed<RealTime>> {
     use tuning::RealTime as R;
     family(0x08, |input, sub| {
         let plain = |message| Parsed::unchecked(RealTime::MidiTuningStandard(message));
@@ -383,7 +385,7 @@ fn tuning_real_time(input: &mut &[u8]) -> Res<Parsed<RealTime>> {
 
 /// `06` and its commands, or `07` and its responses from `to`, the rest of the
 /// message (RP-013 p.2).
-fn machine_control(device_id: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed<Read>> {
+fn machine_control(device_id: Recipient) -> impl FnMut(&mut &[u8]) -> ReadResult<Parsed<Read>> {
     move |input: &mut &[u8]| {
         let sub_id = peek(any).parse_next(input)?;
         if !matches!(sub_id, 0x06 | 0x07) {
@@ -414,7 +416,7 @@ fn machine_control(device_id: Recipient) -> impl FnMut(&mut &[u8]) -> Res<Parsed
 
 /// The addressed form: what it is, and the checksum byte of a dump that has one to check. A
 /// sub-ID that is none of the grammar's backtracks; once one is, any failure is a cut.
-fn addressed(input: &mut &[u8]) -> Res<Parsed<Read>> {
+fn addressed(input: &mut &[u8]) -> ReadResult<Parsed<Read>> {
     let class = any.verify_map(timing_of).parse_next(input)?;
     let device_id = committed(device.parse_next(input))?;
     // A payload that ends before its sub-ID#1 is cut short, not of another kind.

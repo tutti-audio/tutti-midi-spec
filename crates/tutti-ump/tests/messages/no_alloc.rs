@@ -93,7 +93,7 @@ fn per_note_state_is_allocation_free() {
                 channel: MidiChannel::new((round % 5) as u8).unwrap(),
             };
             let note = NoteNumber::new((round % 128) as u8).unwrap();
-            let msgs = [
+            let messages = [
                 ChannelVoice::RegisteredPerNoteController {
                     note,
                     controller: MaybeReserved::Value(RegisteredPerNoteController::Pitch7_25),
@@ -130,7 +130,7 @@ fn per_note_state_is_allocation_free() {
                     value: ControlValue::new((round % 48) << 25),
                 },
             ];
-            for &m in &msgs {
+            for &m in &messages {
                 std::hint::black_box(state.step(address, m));
                 std::hint::black_box(twin.step(address, m));
             }

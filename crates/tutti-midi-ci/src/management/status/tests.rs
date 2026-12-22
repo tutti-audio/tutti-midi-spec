@@ -43,7 +43,7 @@ fn nak_of(bytes: &[u8]) -> StatusMessage<nak::Status> {
 
 #[test]
 fn nak_round_trips() {
-    let msg = message::Message::Management(management::Message::Nak(management::Nak {
+    let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         nak: StatusMessage::new(
@@ -52,8 +52,8 @@ fn nak_round_trips() {
         ),
     }));
     assert_eq!(
-        message::Message::decode(payload(&msg.encode())),
-        Decoded::Message(msg)
+        message::Message::decode(payload(&message.encode())),
+        Decoded::Message(message)
     );
 }
 
@@ -69,12 +69,12 @@ fn nak_carries_its_version_2_details_and_text() {
         [1, 2, 3, 4, 5].map(|raw| U7::new(raw).unwrap()),
     ))
     .message_text(text("body one byte short"));
-    let msg = message::Message::Management(management::Message::Nak(management::Nak {
+    let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         nak: nak.clone(),
     }));
-    assert_eq!(nak_of(&msg.encode()), nak);
+    assert_eq!(nak_of(&message.encode()), nak);
 
     // The length prefix is two 7-bit LSB-first bytes, so text longer than
     // 127 bytes survives (a peer that declared a larger receive size may send
@@ -205,17 +205,17 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
         [7, 0, 3, 0, 0].map(|raw| U7::new(raw).unwrap()),
     ))
     .message_text(text("Accepted Beat"));
-    let msg = message::Message::Management(management::Message::Ack(management::Ack {
+    let message = message::Message::Management(management::Message::Ack(management::Ack {
         header: header(),
         destination: Muid::new(DST).unwrap(),
         ack: ack.clone(),
     }));
-    let bytes = msg.encode();
+    let bytes = message.encode();
     assert_eq!(bytes[3], 0x7D);
     assert_eq!(&bytes[13..13 + 3], [0x34, 0x10, 25]);
     assert_eq!(
         message::Message::decode(payload(&bytes)),
-        Decoded::Message(msg)
+        Decoded::Message(message)
     );
 }
 
@@ -318,12 +318,12 @@ fn a_text_is_limited_to_103_escaped_bytes() {
 fn a_text_round_trips_through_a_nak() {
     for s in ["", "plain", "Pièce ♪ 5\n\\ \u{1F600} \t", "/\\u0041"] {
         let nak = StatusMessage::new(U7::new(1).unwrap(), nak::Status::Nak).message_text(text(s));
-        let msg = message::Message::Management(management::Message::Nak(management::Nak {
+        let message = message::Message::Management(management::Message::Nak(management::Nak {
             header: header(),
             destination: Muid::new(DST).unwrap(),
             nak,
         }));
-        assert_eq!(nak_of(&msg.encode()).message_text.as_str(), s);
+        assert_eq!(nak_of(&message.encode()).message_text.as_str(), s);
     }
 }
 

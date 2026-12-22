@@ -22,7 +22,7 @@ use tutti_units::Unit;
 use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::write::items_fitting;
 use winnow::Parser;
 
@@ -133,7 +133,7 @@ impl Message {
 }
 
 /// `09 <source> 0n [cc] [pp rr] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x09, |input, sub| {
         if !matches!(sub, 0x01..=0x03) {
             return Ok(None);

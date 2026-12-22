@@ -315,7 +315,7 @@ fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let saved = SavedState::new(device(), state_id("buffer"), got);
     let changed = Body::octet_stream(bytes(50));
     collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &inquiry::Target::entry(Defined::State, state_id("buffer").resource_id()).unwrap(),
             property::Data::State(changed.clone()),

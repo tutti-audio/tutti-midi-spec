@@ -13,7 +13,7 @@ fn a_reply_after_settling_is_ignored() {
     c.elapsed(at(t0, 3000));
     let mut peer = device();
     for r in answers(&mut peer, first) {
-        assert_eq!(c.receives(msg(r), at(t0, 3100)), None);
+        assert_eq!(c.receives(decoded_message(r), at(t0, 3100)), None);
     }
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);

@@ -610,24 +610,24 @@ impl Assembler<Box<[u8]>> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
-    /// Creates an assembler over `buf` for messages whose payload is up to `max_payload`
-    /// bytes, with up to `simultaneous` of them open at once (at most sixteen, one per Group). Its room is `buf`'s length: `simultaneous` slots of
+    /// Creates an assembler over `buffer` for messages whose payload is up to `max_payload`
+    /// bytes, with up to `simultaneous` of them open at once (at most sixteen, one per Group). Its room is `buffer`'s length: `simultaneous` slots of
     /// `max_payload` bytes. With no regions it drops (and counts) every message.
     ///
     /// # Errors
     ///
     /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * max_payload`.
-    pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
+    pub fn new(buffer: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: RegionPool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| {
+            pool: RegionPool::new(buffer, max_payload, simultaneous, |s: &Slot<Open>| {
                 s.lost(|_| ())
             })?,
             single: [0; Packet::CAPACITY],
         })
     }
 
-    /// Creates an assembler of one open message over all of `buf`, whose length is the longest
+    /// Creates an assembler of one open message over all of `buffer`, whose length is the longest
     /// payload it hands on: for a source of one Group, such as a MIDI 1.0 byte stream. It cannot
     /// fail, since one message always has the room it asks for.
     ///
@@ -635,9 +635,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// let assembler = tutti_ump::sysex7::Assembler::with_single_message([0; 128]);
     /// assert_eq!(assembler.max_payload(), 128);
     /// ```
-    pub fn with_single_message(buf: B) -> Self {
+    pub fn with_single_message(buffer: B) -> Self {
         Self {
-            pool: RegionPool::with_one_region(buf, |s: &Slot<Open>| s.lost(|_| ())),
+            pool: RegionPool::with_one_region(buffer, |s: &Slot<Open>| s.lost(|_| ())),
             single: [0; Packet::CAPACITY],
         }
     }
@@ -663,7 +663,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         let bytes = match self.take(ump) {
             Step::Ignored => return Step::Ignored,
             Step::Consumed => return Step::Consumed,
-            Step::Complete(Done::Region { start, len }) => &self.pool.buf()[start..start + len],
+            Step::Complete(Done::Region { start, len }) => &self.pool.buffer()[start..start + len],
             Step::Complete(Done::Single { len }) => &self.single[..len],
         };
         Step::Complete(Payload::try_from(bytes).expect("a completed payload is 7-bit bytes"))
@@ -795,7 +795,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             return;
         }
         let at = self.pool.region_start(open.region) + open.len;
-        self.pool.buf_mut()[at..at + payload.len()].copy_from_slice(payload);
+        self.pool.buffer_mut()[at..at + payload.len()].copy_from_slice(payload);
         self.pool.set(
             g,
             Slot::Assembling(Open {

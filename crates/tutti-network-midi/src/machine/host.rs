@@ -57,7 +57,7 @@ impl Session<HostRole> {
         nonce_source: Arc<dyn CryptoNonceSource>,
         capacity: Capacity,
         throttle: AuthThrottle,
-        cfg: SessionConfig,
+        config: SessionConfig,
         local: EndpointIdentity,
         peer: SocketAddr,
         now: Instant,
@@ -68,7 +68,7 @@ impl Session<HostRole> {
             capacity,
             throttle,
         };
-        Self::new(role, cfg, local, peer, now)
+        Self::new(role, config, local, peer, now)
     }
 
     /// Whether the peer is in a Session, or an Invitation or challenge is
@@ -195,11 +195,11 @@ impl Role for HostRole {
         }
     }
 
-    fn opening_deadline(opening: &HostOpening, cfg: &SessionConfig) -> Instant {
+    fn opening_deadline(opening: &HostOpening, config: &SessionConfig) -> Instant {
         match opening {
-            HostOpening::Confirming { since } => *since + cfg.pending_timeout.get(),
+            HostOpening::Confirming { since } => *since + config.pending_timeout.get(),
             HostOpening::Challenged(c) => {
-                let expires = c.since + cfg.pending_timeout.get();
+                let expires = c.since + config.pending_timeout.get();
                 c.delayed
                     .as_ref()
                     .map_or(expires, |(at, _)| expires.min(*at))
@@ -208,10 +208,10 @@ impl Role for HostRole {
     }
 
     fn tick_opening(&mut self, core: &mut Core<Self>, now: Instant) {
-        let cfg = core.cfg;
+        let config = core.config;
         match &mut core.phase {
             Phase::Opening(HostOpening::Confirming { since }) => {
-                if now >= *since + cfg.pending_timeout.get() {
+                if now >= *since + config.pending_timeout.get() {
                     core.refuse(now, bye::Reason::UserDidNotAccept);
                 }
             }
@@ -222,7 +222,7 @@ impl Role for HostRole {
                 {
                     core.out.push(command);
                 }
-                if now >= c.since + cfg.pending_timeout.get() {
+                if now >= c.since + config.pending_timeout.get() {
                     core.phase = Phase::Idle;
                     core.remote = None;
                 }

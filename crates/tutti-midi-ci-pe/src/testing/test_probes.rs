@@ -112,7 +112,7 @@ pub(crate) fn inquire(
     let mut out = Vec::new();
     for chunk in chunks {
         out.extend(collected(|out| {
-            link.resp.on_message(
+            link.responder.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
                     property_exchange::Message::from_kind(kind, header, destination, chunk)
@@ -190,7 +190,7 @@ pub(crate) fn programs(n: u8) -> property::Data {
 /// refuse.
 pub(crate) struct Raw {
     pub(crate) init: transaction::Initiator,
-    pub(crate) resp: responder::Responder,
+    pub(crate) responder: responder::Responder,
     pub(crate) store: store::Store,
     pub(crate) now: Instant,
 }
@@ -206,14 +206,15 @@ impl Raw {
             now,
             &mut actions,
         );
-        let mut resp = responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
-        resp.discovered(
+        let mut responder =
+            responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
+        responder.discovered(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(256).unwrap(),
         );
         let mut raw = Self {
             init,
-            resp,
+            responder,
             store: store(),
             now,
         };
@@ -231,7 +232,7 @@ impl Raw {
             match action {
                 Action::Send(message) => {
                     for reply in collected(|out| {
-                        self.resp.on_message(
+                        self.responder.on_message(
                             &mut self.store,
                             &Decoded::Message(message),
                             self.now,
@@ -354,7 +355,7 @@ pub(crate) fn subscribed_link(
         )
     });
     link.inquiry(made);
-    assert_eq!(link.resp.subscriptions().count(), 1);
+    assert_eq!(link.responder.subscriptions().count(), 1);
     (link, target)
 }
 
@@ -394,7 +395,7 @@ pub(crate) fn reply_to_update(
     let mut out = Vec::new();
     for chunk in chunks {
         out.extend(collected(|out| {
-            link.resp.on_message(
+            link.responder.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
                     property_exchange::Message::from_kind(

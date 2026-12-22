@@ -25,22 +25,22 @@ use tutti_midi_testing::collected;
 fn a_timeout_frees_the_request_id_for_the_queue() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(2), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
-    assert!(link.resp.deadline().is_some());
+    assert!(link.responder.deadline().is_some());
     let later = link.now + TIMEOUT + Duration::from_millis(1);
-    let sent = collected(|out| link.resp.on_timeout(&mut link.store, later, out));
+    let sent = collected(|out| link.responder.on_timeout(&mut link.store, later, out));
     assert_eq!(updates_of(&sent).len(), 1);
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 0);
 }
 
 // M2-103 §5.3, §11.1: a Subscription message waits for a Request ID when the
@@ -51,26 +51,26 @@ fn a_timeout_frees_the_request_id_for_the_queue() {
 fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     let first = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     assert_eq!(chunks_of(&first).len(), 1);
     let second = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(2), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     let third = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(3), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     assert!(second.is_empty() && third.is_empty());
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     assert_eq!(updates.len(), 1);
@@ -82,7 +82,7 @@ fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
         channels(3).to_json().unwrap(),
         "the newest data goes, and the two before it with it"
     );
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 0);
 }
 
 // M2-103 §5.3: the queue never grows past one item for a Subscription, and nothing is
@@ -92,13 +92,13 @@ fn the_queue_holds_one_item_for_each_subscription() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     for n in 1..=20 {
         collected(|out| {
-            link.resp
+            link.responder
                 .full(&mut link.store, &target, channels(n), link.now, out)
         })
         .map(|((), v)| v)
         .unwrap();
     }
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 1);
 }
 
 // M2-103 §11.1: `partial` updates use the format of a Partial Set; two that wait
@@ -108,7 +108,7 @@ fn queued_partial_updates_fold_into_one() {
     let (mut link, target) = subscribed_link(1, custom("X-ProgramEdit"), Some("abcd"));
     let change = |p: &str, n: i64| PartialUpdate::new().with(pointer(p), PartialValue::Integer(n));
     let first = collected(|out| {
-        link.resp.partial(
+        link.responder.partial(
             &mut link.store,
             &target,
             change("/lfoSpeed", 10),
@@ -119,7 +119,7 @@ fn queued_partial_updates_fold_into_one() {
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp.partial(
+        link.responder.partial(
             &mut link.store,
             &target,
             change("/pitchEnvelope/rates/0", 80),
@@ -130,7 +130,7 @@ fn queued_partial_updates_fold_into_one() {
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp.partial(
+        link.responder.partial(
             &mut link.store,
             &target,
             change("/pitchEnvelope/levels/0", 60),
@@ -141,7 +141,7 @@ fn queued_partial_updates_fold_into_one() {
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp.partial(
+        link.responder.partial(
             &mut link.store,
             &target,
             change("/pitchEnvelope/rates/0", 81),
@@ -151,7 +151,7 @@ fn queued_partial_updates_fold_into_one() {
     })
     .map(|((), v)| v)
     .unwrap();
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     let (header::Subscription::Partial(_), body) = &updates[0] else {
@@ -177,14 +177,14 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
     assert!(crate::responder::merged(&one("/a/b"), &one("/a")).is_none());
     let (mut link, target) = subscribed_link(1, custom("X-ProgramEdit"), Some("abcd"));
     let first = collected(|out| {
-        link.resp
+        link.responder
             .partial(&mut link.store, &target, one("/lfoSpeed"), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     for n in 0..70 {
         collected(|out| {
-            link.resp.partial(
+            link.responder.partial(
                 &mut link.store,
                 &target,
                 one(&format!("/p{n}")),
@@ -214,24 +214,24 @@ fn partial_updates_that_cannot_fold_are_told_as_a_full() {
 fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     let first = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(2), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
-    let id = link.resp.subscriptions().next().unwrap().0.clone();
+    let id = link.responder.subscriptions().next().unwrap().0.clone();
     let ended = collected(|out| {
-        link.resp
+        link.responder
             .end_subscription(&mut link.store, &id, link.now, out)
     });
     assert!(chunks_of(&ended).is_empty(), "no Request ID is free");
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 1);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 1);
     let sent = reply_to_update(&mut link, request_id(&first), status::Code::Ok);
     let updates = updates_of(&sent);
     assert!(matches!(
@@ -252,19 +252,19 @@ fn an_end_goes_after_the_replies_and_replaces_queued_updates() {
 fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     let sent = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
-    let before = link.resp.deadline().unwrap();
+    let before = link.responder.deadline().unwrap();
     let signal = Signal::TimeoutWait {
         request_id: request_id(&sent),
         wait: timeout::Wait::new(30).unwrap(),
         chunk: None,
     };
     collected(|out| {
-        link.resp.on_message(
+        link.responder.on_message(
             &mut link.store,
             &signal_message(ci_property_exchange::Transaction::Subscription, signal),
             link.now,
@@ -272,7 +272,7 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
         )
     });
     assert_eq!(
-        link.resp.deadline().unwrap(),
+        link.responder.deadline().unwrap(),
         before + Duration::from_secs(3)
     );
 }
@@ -282,13 +282,13 @@ fn a_timeout_wait_extends_the_wait_for_a_reply_to_an_update() {
 fn a_terminate_of_an_update_frees_its_request_id() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);
     let sent = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
     .unwrap();
     collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(2), link.now, out)
     })
     .map(|((), v)| v)
@@ -298,7 +298,7 @@ fn a_terminate_of_an_update_frees_its_request_id() {
         ended_by: Role::Initiator,
     };
     let after = collected(|out| {
-        link.resp.on_message(
+        link.responder.on_message(
             &mut link.store,
             &signal_message(ci_property_exchange::Transaction::Subscription, signal),
             link.now,
@@ -325,9 +325,12 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
         });
         link.inquiry(made);
     }
-    assert_eq!(link.resp.subscriptions().count(), usize::from(most) + 1);
+    assert_eq!(
+        link.responder.subscriptions().count(),
+        usize::from(most) + 1
+    );
     let sent = collected(|out| {
-        link.resp
+        link.responder
             .full(&mut link.store, &target, channels(1), link.now, out)
     })
     .map(|((), v)| v)
@@ -340,11 +343,11 @@ fn the_update_past_the_peers_count_waits_for_a_reply_and_then_goes() {
     ids.dedup();
     assert_eq!(ids.len(), usize::from(most), "127 distinct Request IDs");
     assert_eq!(
-        link.resp.queued(Muid::new(OURS).unwrap()),
+        link.responder.queued(Muid::new(OURS).unwrap()),
         1,
         "the 128th waits"
     );
     let after = reply_to_update(&mut link, request_id(&sent), status::Code::Ok);
     assert_eq!(updates_of(&after).len(), 1, "it goes when one completes");
-    assert_eq!(link.resp.queued(Muid::new(OURS).unwrap()), 0);
+    assert_eq!(link.responder.queued(Muid::new(OURS).unwrap()), 0);
 }

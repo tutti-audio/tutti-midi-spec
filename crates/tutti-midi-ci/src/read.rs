@@ -45,7 +45,7 @@ use winnow::token::{any, literal};
 
 use tutti_midi1::U7;
 
-use field::{Res, u7};
+use field::{ReadResult, u7};
 
 use crate::header::{Destination, Muid};
 use crate::message::{SUB_ID_1, class_of, is_universal_non_real_time};
@@ -60,19 +60,19 @@ pub(super) struct Preamble {
     pub(super) destination: Option<Destination>,
 }
 
-pub(super) fn wire4(input: &mut &[u8]) -> Res<[u8; 4]> {
+pub(super) fn wire4(input: &mut &[u8]) -> ReadResult<[u8; 4]> {
     (any, any, any, any)
         .map(|(a, b, c, d)| [a, b, c, d])
         .parse_next(input)
 }
 
 /// A [`U7`], or `None` when the message ended before it.
-pub(super) fn u7_or_none(input: &mut &[u8]) -> Res<Option<U7>> {
+pub(super) fn u7_or_none(input: &mut &[u8]) -> ReadResult<Option<U7>> {
     alt((eof.value(None), u7.map(Some))).parse_next(input)
 }
 
 /// A [`U7`], or its default when the message ended before it.
-pub(super) fn u7_or_default(input: &mut &[u8]) -> Res<U7> {
+pub(super) fn u7_or_default(input: &mut &[u8]) -> ReadResult<U7> {
     alt((eof.value(U7::MIN), u7)).parse_next(input)
 }
 
@@ -84,7 +84,7 @@ pub(super) fn preamble(payload: sysex7::Payload<'_>) -> Option<(Preamble, &[u8])
     Some((preamble, input))
 }
 
-fn preamble_fields(input: &mut &[u8]) -> Res<Preamble> {
+fn preamble_fields(input: &mut &[u8]) -> ReadResult<Preamble> {
     seq!(Preamble {
         _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
         device_id: any,

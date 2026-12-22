@@ -66,7 +66,7 @@ fn long_channel_link() -> Link {
         .map(|n| channel(n, &format!("Channel number {n}")))
         .collect();
     collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &crate::testing::target(Defined::ChannelList),
             property::Data::ChannelList(EntryList::new(many)),
@@ -101,11 +101,11 @@ fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
     // After the inquiry the wire alternates: a chunk, its ACK, a chunk, its ACK.
     let flow: Vec<bool> = link.wire[mark + 1..]
         .iter()
-        .map(|(to_resp, _)| *to_resp)
+        .map(|(to_responder, _)| *to_responder)
         .collect();
     assert!(flow.len() >= 6, "several chunks: {flow:?}");
-    for (at, to_resp) in flow.iter().enumerate() {
-        assert_eq!(*to_resp, at % 2 == 1, "{flow:?}");
+    for (at, to_responder) in flow.iter().enumerate() {
+        assert_eq!(*to_responder, at % 2 == 1, "{flow:?}");
     }
     assert_eq!(flow.last(), Some(&true), "the last chunk is ACKed");
 }
@@ -142,7 +142,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
     };
     for _ in 0..3 {
         let again = collected(|out| {
-            link.resp
+            link.responder
                 .on_message(&mut link.store, &resend(), link.now, out)
         });
         let chunks = chunks_of(&again);
@@ -150,7 +150,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
         assert_eq!(chunks[0].1, first);
     }
     let end = collected(|out| {
-        link.resp
+        link.responder
             .on_message(&mut link.store, &resend(), link.now, out)
     });
     assert!(chunks_of(&end).is_empty());
@@ -161,7 +161,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
             ..
         }]
     ));
-    assert!(link.resp.deadline().is_none());
+    assert!(link.responder.deadline().is_none());
 }
 
 // M2-103 §15.5: a chunk with no ACK in 3 seconds is sent again; after three repeats the
@@ -173,13 +173,13 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     let mut now = link.now;
     for _ in 0..3 {
         now += TIMEOUT + Duration::from_millis(1);
-        let again = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
+        let again = collected(|out| link.responder.on_timeout(&mut link.store, now, out));
         let chunks = chunks_of(&again);
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].1, first);
     }
     now += TIMEOUT + Duration::from_millis(1);
-    let end = collected(|out| link.resp.on_timeout(&mut link.store, now, out));
+    let end = collected(|out| link.responder.on_timeout(&mut link.store, now, out));
     assert!(matches!(
         acks_and_naks(&end).as_slice(),
         [Signal::Terminate {
@@ -187,7 +187,7 @@ fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
             ..
         }]
     ));
-    assert!(link.resp.deadline().is_none());
+    assert!(link.responder.deadline().is_none());
 }
 
 // M2-103 §15.1: an ACK asks for the chunk after the one it names; an ACK of an
@@ -205,7 +205,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
         )
     };
     let second = collected(|out| {
-        link.resp
+        link.responder
             .on_message(&mut link.store, &ack(1), link.now, out)
     });
     let chunks = chunks_of(&second);
@@ -217,7 +217,7 @@ fn an_ack_sends_the_next_chunk_and_a_repeat_sends_nothing() {
         )
     );
     assert!(
-        chunks_of(&collected(|out| link.resp.on_message(
+        chunks_of(&collected(|out| link.responder.on_message(
             &mut link.store,
             &ack(1),
             link.now,
@@ -245,20 +245,20 @@ fn a_set_under_flow_control_is_acked_a_chunk_at_a_time() {
         link.store.get(&target),
         Some(&blob_data("X-BigBlob", &bytes))
     );
-    let from_resp = link.wire[mark..]
+    let from_responder = link.wire[mark..]
         .iter()
         .filter(|(destination, _)| !*destination)
         .count();
-    let to_resp = link.wire[mark..]
+    let to_responder = link.wire[mark..]
         .iter()
         .filter(|(destination, _)| *destination)
         .count();
     // One ACK for each chunk but the last, and the reply.
     assert_eq!(
-        to_resp, from_resp,
-        "chunks sent: {to_resp}, answers {from_resp}"
+        to_responder, from_responder,
+        "chunks sent: {to_responder}, answers {from_responder}"
     );
-    assert!(to_resp >= 4);
+    assert!(to_responder >= 4);
 }
 
 // M2-103 §15.3, Table 15: a Set that does not use Flow Control on a Resource with
@@ -300,7 +300,7 @@ fn a_set_answers_407_without_flow_control_and_406_with_it_unasked() {
 fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(Defined::DeviceInfo);
-    link.resp
+    link.responder
         .timeout_wait(device.clone(), timeout::Wait::new(20).unwrap());
     let start = link.now;
     let made = collected(|out| link.init.get(&get(Defined::DeviceInfo), link.now, out));
@@ -323,7 +323,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
         Some(start + TIMEOUT + Duration::from_secs(2))
     );
     let sent = collected(|out| {
-        link.resp
+        link.responder
             .end_timeout_wait(&mut link.store, &device, link.now, out)
     });
     link.publish(sent);
@@ -339,12 +339,12 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
 fn a_responder_asks_again_while_the_resource_stays_busy() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(Defined::DeviceInfo);
-    link.resp
+    link.responder
         .timeout_wait(device, timeout::Wait::new(20).unwrap());
     let made = collected(|out| link.init.get(&get(Defined::DeviceInfo), link.now, out));
     link.inquiry(made);
     let again = collected(|out| {
-        link.resp
+        link.responder
             .on_timeout(&mut link.store, link.now + Duration::from_secs(2), out)
     });
     assert!(matches!(
@@ -362,7 +362,7 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
 fn a_set_for_a_busy_resource_waits_until_it_is_ready() {
     let mut link = Link::new(store(), 256);
     let local_on = crate::testing::target(Defined::LocalOn);
-    link.resp
+    link.responder
         .timeout_wait(local_on.clone(), timeout::Wait::new(10).unwrap());
     let set = inquiry::Set::full(local_on.clone(), property::Data::LocalOn(true)).unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
@@ -372,7 +372,7 @@ fn a_set_for_a_busy_resource_waits_until_it_is_ready() {
         Some(&property::Data::LocalOn(false))
     );
     let sent = collected(|out| {
-        link.resp
+        link.responder
             .end_timeout_wait(&mut link.store, &local_on, link.now, out)
     });
     link.publish(sent);
@@ -414,7 +414,7 @@ fn send_set_chunks(link: &mut Link, chunks: &[Chunk]) -> Vec<Action> {
     let mut out = Vec::new();
     for chunk in chunks {
         out.extend(collected(|out| {
-            link.resp.on_message(
+            link.responder.on_message(
                 &mut link.store,
                 &pe_message(|header, destination| {
                     property_exchange::Message::from_kind(
@@ -449,7 +449,7 @@ fn a_terminate_nak_of_a_set_stops_the_responder_expecting_chunks() {
     let mut link = Link::new(store(), 192);
     send_set_chunks(&mut link, &chunks[..1]);
     let answer = collected(|out| {
-        link.resp.on_message(
+        link.responder.on_message(
             &mut link.store,
             &terminate_message(ci_property_exchange::Transaction::Set, 5),
             link.now,
@@ -483,7 +483,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     // Without a NAK the ACK of chunk 1 draws chunk 2.
     let (mut link, _) = started_stream();
     assert_eq!(
-        chunks_of(&collected(|out| link.resp.on_message(
+        chunks_of(&collected(|out| link.responder.on_message(
             &mut link.store,
             &next(1),
             link.now,
@@ -503,7 +503,7 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
     ] {
         let (mut link, _) = started_stream();
         let answer = collected(|out| {
-            link.resp.on_message(
+            link.responder.on_message(
                 &mut link.store,
                 &signal_message(ci_property_exchange::Transaction::Get, signal),
                 link.now,
@@ -511,9 +511,12 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
             )
         });
         assert!(answer.is_empty(), "{signal:?} was answered: {answer:?}");
-        assert!(link.resp.deadline().is_none(), "{signal:?}: still timed");
+        assert!(
+            link.responder.deadline().is_none(),
+            "{signal:?}: still timed"
+        );
         let after = collected(|out| {
-            link.resp
+            link.responder
                 .on_message(&mut link.store, &next(1), link.now, out)
         });
         assert!(chunks_of(&after).is_empty(), "{signal:?}");

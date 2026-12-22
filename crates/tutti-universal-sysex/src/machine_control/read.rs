@@ -36,19 +36,19 @@ use super::values::{
 };
 use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
-pub(crate) use crate::read::Res;
+pub(crate) use crate::read::ReadResult;
 use crate::read::u7;
 
-fn bad<T>() -> Res<T> {
+fn bad<T>() -> ReadResult<T> {
     Err(ErrMode::Backtrack(ContextError::new()))
 }
 
-fn byte(input: &mut &[u8]) -> Res<u8> {
+fn byte(input: &mut &[u8]) -> ReadResult<u8> {
     any.parse_next(input)
 }
 
 /// A name of one to three bytes (RP-013 p.5).
-pub(crate) fn name(input: &mut &[u8]) -> Res<InformationFieldName> {
+pub(crate) fn name(input: &mut &[u8]) -> ReadResult<InformationFieldName> {
     for extension in [Extension::Base, Extension::First, Extension::Second] {
         let byte = u7.parse_next(input)?;
         if let Some(name) = InformationFieldName::new(extension, byte) {
@@ -58,19 +58,22 @@ pub(crate) fn name(input: &mut &[u8]) -> Res<InformationFieldName> {
     bad()
 }
 
-pub(crate) fn recipient(input: &mut &[u8]) -> Res<Recipient> {
+pub(crate) fn recipient(input: &mut &[u8]) -> ReadResult<Recipient> {
     u7.map(Recipient::from).parse_next(input)
 }
 
 /// A slice parsed whole: `parser` must use every byte.
-fn within<'a, T>(bytes: &'a [u8], mut parser: impl FnMut(&mut &'a [u8]) -> Res<T>) -> Option<T> {
+fn within<'a, T>(
+    bytes: &'a [u8],
+    mut parser: impl FnMut(&mut &'a [u8]) -> ReadResult<T>,
+) -> Option<T> {
     let mut rest = bytes;
     let value = parser(&mut rest).ok()?;
     rest.is_empty().then_some(value)
 }
 
 /// The data bytes of one message, `count` and then that many.
-fn counted<'a>(input: &mut &'a [u8]) -> Res<&'a [u8]> {
+fn counted<'a>(input: &mut &'a [u8]) -> ReadResult<&'a [u8]> {
     let count = u7.parse_next(input)?;
     take(usize::from(count.get())).parse_next(input)
 }
@@ -115,7 +118,7 @@ fn time_code_bytes(bytes: &[u8]) -> Option<StandardTimeCode> {
     StandardTimeCode::from_wire(super::data_bytes(*<&[u8; 5]>::try_from(bytes).ok()?)?)
 }
 
-fn position(input: &mut &[u8]) -> Res<Position> {
+fn position(input: &mut &[u8]) -> ReadResult<Position> {
     let bytes = take(5usize).parse_next(input)?;
     time_code_bytes(bytes)
         .and_then(|code| Position::try_from(code).ok())
@@ -416,7 +419,7 @@ fn field_data(code: u8, d: &[u8]) -> Option<InformationField> {
 }
 
 /// One information field.
-pub(crate) fn info_field(input: &mut &[u8]) -> Res<InformationField> {
+pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
     let name = name.parse_next(input)?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
@@ -626,7 +629,7 @@ fn unit_command(code: u8) -> Option<Command> {
 }
 
 /// One command.
-pub(crate) fn command(input: &mut &[u8]) -> Res<Command> {
+pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
     let name = name.parse_next(input)?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;

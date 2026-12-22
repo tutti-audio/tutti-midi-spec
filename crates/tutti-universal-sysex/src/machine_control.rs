@@ -122,13 +122,13 @@ pub enum BytesError {
 /// Specification: RP-013 p.2, the length of the MMC System Exclusive data field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Bytes {
-    buf: [U7; MAX_DATA],
+    buffer: [U7; MAX_DATA],
     len: u8,
 }
 
 impl Bytes {
     pub(crate) const EMPTY: Self = Self {
-        buf: [U7::MIN; MAX_DATA],
+        buffer: [U7::MIN; MAX_DATA],
         len: 0,
     };
 
@@ -147,7 +147,7 @@ impl Bytes {
     }
 
     pub(crate) fn as_slice(&self) -> &[U7] {
-        &self.buf[..usize::from(self.len)]
+        &self.buffer[..usize::from(self.len)]
     }
 
     /// The bytes as they are on the wire.
@@ -169,7 +169,10 @@ impl Bytes {
         if first_non_seven_bit(bytes).is_some() {
             return Err(BytesError::NotSevenBit);
         }
-        for (slot, &byte) in self.buf[usize::from(self.len)..end.0].iter_mut().zip(bytes) {
+        for (slot, &byte) in self.buffer[usize::from(self.len)..end.0]
+            .iter_mut()
+            .zip(bytes)
+        {
             *slot = U7::masked(byte);
         }
         self.len = end.1;
@@ -178,7 +181,7 @@ impl Bytes {
 
     pub(crate) fn extend_seven(&mut self, bytes: &[U7]) -> Result<(), BytesError> {
         let end = self.end_after(bytes.len())?;
-        self.buf[usize::from(self.len)..end.0].copy_from_slice(bytes);
+        self.buffer[usize::from(self.len)..end.0].copy_from_slice(bytes);
         self.len = end.1;
         Ok(())
     }
@@ -200,7 +203,7 @@ mod sealed {
     /// What a [`Sequence`](super::Sequence) can hold: read from and written to
     /// the wire.
     pub trait Sealed: Sized {
-        fn parse(input: &mut &[u8]) -> read::Res<Self>;
+        fn parse(input: &mut &[u8]) -> read::ReadResult<Self>;
         fn write(&self, out: &mut Bytes) -> Result<(), BytesError>;
     }
 }
@@ -212,7 +215,7 @@ mod sealed {
 pub trait Item: sealed::Sealed {}
 
 impl sealed::Sealed for Command {
-    fn parse(input: &mut &[u8]) -> read::Res<Self> {
+    fn parse(input: &mut &[u8]) -> read::ReadResult<Self> {
         read::command(input)
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
@@ -222,7 +225,7 @@ impl sealed::Sealed for Command {
 impl Item for Command {}
 
 impl sealed::Sealed for InformationField {
-    fn parse(input: &mut &[u8]) -> read::Res<Self> {
+    fn parse(input: &mut &[u8]) -> read::ReadResult<Self> {
         read::info_field(input)
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
@@ -232,7 +235,7 @@ impl sealed::Sealed for InformationField {
 impl Item for InformationField {}
 
 impl sealed::Sealed for InformationFieldName {
-    fn parse(input: &mut &[u8]) -> read::Res<Self> {
+    fn parse(input: &mut &[u8]) -> read::ReadResult<Self> {
         read::name(input)
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
@@ -242,7 +245,7 @@ impl sealed::Sealed for InformationFieldName {
 impl Item for InformationFieldName {}
 
 impl sealed::Sealed for Recipient {
-    fn parse(input: &mut &[u8]) -> read::Res<Self> {
+    fn parse(input: &mut &[u8]) -> read::ReadResult<Self> {
         read::recipient(input)
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
@@ -466,18 +469,18 @@ impl Sequence<InformationField> {
 /// Specification: RP-013 section "Universal System Exclusive Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
-    buf: [u8; 3 + MAX_DATA],
+    buffer: [u8; 3 + MAX_DATA],
     len: u8,
 }
 
 impl Payload {
     /// `7F`, the device ID, the sub-ID and the data.
     fn framed(device: u8, sub_id: u8, data: &Bytes) -> Self {
-        let mut buf = [0; 3 + MAX_DATA];
-        buf[..3].copy_from_slice(&[0x7F, device, sub_id]);
-        buf[3..3 + usize::from(data.len())].copy_from_slice(data.wire());
+        let mut buffer = [0; 3 + MAX_DATA];
+        buffer[..3].copy_from_slice(&[0x7F, device, sub_id]);
+        buffer[3..3 + usize::from(data.len())].copy_from_slice(data.wire());
         Self {
-            buf,
+            buffer,
             // `Bytes` holds at most `MAX_DATA` bytes.
             len: 3 + data.len(),
         }
@@ -486,7 +489,7 @@ impl Payload {
     /// The bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
-        &self.buf[..usize::from(self.len)]
+        &self.buffer[..usize::from(self.len)]
     }
 }
 

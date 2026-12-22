@@ -16,7 +16,7 @@ use tutti_units::Unit;
 use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::write::items_fitting;
 use winnow::Parser;
 
@@ -108,7 +108,7 @@ impl Message {
 }
 
 /// `0A 01 0n kk [nn vv] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x0A, |input, sub| {
         if sub != 0x01 {
             return Ok(None);

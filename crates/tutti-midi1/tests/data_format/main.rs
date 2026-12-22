@@ -14,10 +14,10 @@ fn parse(bytes: &[u8]) -> Vec<Message> {
     Parser::new().push_all(bytes).collect()
 }
 
-fn on(ch: u8, note: u8, vel: u8) -> Message {
+fn on(ch: u8, note: u8, velocity: u8) -> Message {
     Message::ChannelVoice(
         MidiChannel::new(ch).unwrap(),
-        channel_voice::Message::note_on(NoteNumber::new(note).unwrap(), U7::new(vel).unwrap()),
+        channel_voice::Message::note_on(NoteNumber::new(note).unwrap(), U7::new(velocity).unwrap()),
     )
 }
 
@@ -241,7 +241,7 @@ fn note_on_with_velocity_zero_stays_a_note_on() {
 /// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no sequence.
 #[test]
 fn sysex_comes_out_a_byte_at_a_time() {
-    let msg = |n: u8| {
+    let message = |n: u8| {
         let mut v = vec![0xF0];
         v.extend(1..=n);
         v.push(0xF7);
@@ -249,7 +249,7 @@ fn sysex_comes_out_a_byte_at_a_time() {
     };
     for n in [0u8, 1, 6, 7, 13, 100] {
         let data: Vec<u8> = (1..=n).collect();
-        assert_eq!(parse(&msg(n)), sysex(&data));
+        assert_eq!(parse(&message(n)), sysex(&data));
     }
 }
 

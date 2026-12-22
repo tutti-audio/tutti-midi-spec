@@ -481,7 +481,7 @@ pub struct Assembler<B> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
-    /// An assembler over `buf` for messages of up to `max_payload` bytes after
+    /// An assembler over `buffer` for messages of up to `max_payload` bytes after
     /// the Stream ID, with up to `simultaneous` open at once (at most sixteen). It
     /// needs `simultaneous * max_payload` bytes.
     ///
@@ -489,9 +489,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///
     /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * max_payload`.
-    pub fn new(buf: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
+    pub fn new(buffer: B, max_payload: usize, simultaneous: usize) -> Result<Self, CapacityError> {
         let pool = RegionPool::new(
-            buf,
+            buffer,
             max_payload,
             simultaneous,
             |e: &Entry<StreamId, Slot<usize>>| e.lost(|_| ()),

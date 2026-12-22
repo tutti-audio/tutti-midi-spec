@@ -99,11 +99,11 @@ impl Link {
         self.peer_retransmit = peer_retransmit;
     }
 
-    fn remember(&mut self, cfg: &SessionConfig, command: UmpData) {
+    fn remember(&mut self, config: &SessionConfig, command: UmpData) {
         self.history.push_back(command);
-        let capacity = cfg
+        let capacity = config
             .retransmit_capacity()
-            .max(usize::from(cfg.fec_repeats()));
+            .max(usize::from(config.fec_repeats()));
         while self.history.len() > capacity {
             self.history.pop_front();
         }
@@ -111,11 +111,11 @@ impl Link {
 
     /// The commands a new one is sent behind: the last FEC repeat count sent, in
     /// the order sent.
-    fn fec_prefix(&self, cfg: &SessionConfig, out: &mut impl Extend<Command>) {
+    fn fec_prefix(&self, config: &SessionConfig, out: &mut impl Extend<Command>) {
         let skip = self
             .history
             .len()
-            .saturating_sub(usize::from(cfg.fec_repeats()));
+            .saturating_sub(usize::from(config.fec_repeats()));
         out.extend(
             self.history
                 .iter()
@@ -130,7 +130,7 @@ impl Link {
     pub(crate) fn send(
         &mut self,
         now: Instant,
-        cfg: &SessionConfig,
+        config: &SessionConfig,
         packets: &[Ump],
         out: &mut impl Extend<Command>,
     ) {
@@ -138,16 +138,16 @@ impl Link {
         if commands.is_empty() {
             return;
         }
-        self.fec_prefix(cfg, out);
+        self.fec_prefix(config, out);
         for command in commands {
             self.next_sequence = command.sequence().next();
             out.extend([Command::UmpData(command.clone())]);
-            self.remember(cfg, command);
+            self.remember(config, command);
         }
         self.idle = Idle::Quiet {
-            next: now + cfg.idle_interval.get(),
-            interval: cfg.idle_interval.get(),
-            fec_left: cfg.fec_repeats(),
+            next: now + config.idle_interval.get(),
+            interval: config.idle_interval.get(),
+            fec_left: config.fec_repeats(),
         };
     }
 
@@ -162,7 +162,7 @@ impl Link {
     pub(crate) fn on_idle(
         &mut self,
         now: Instant,
-        cfg: &SessionConfig,
+        config: &SessionConfig,
         out: &mut impl Extend<Command>,
     ) {
         let Idle::Quiet {
@@ -176,18 +176,18 @@ impl Link {
         if now < next {
             return;
         }
-        self.fec_prefix(cfg, out);
+        self.fec_prefix(config, out);
         let command = UmpData::idle(self.next_sequence);
         self.next_sequence = self.next_sequence.next();
         out.extend([Command::UmpData(command.clone())]);
-        self.remember(cfg, command);
+        self.remember(config, command);
         self.idle = if fec_left > 0 {
             Idle::Quiet {
                 next: now + interval,
                 interval,
                 fec_left: fec_left - 1,
             }
-        } else if interval * 2 > cfg.idle_interval_limit.get() {
+        } else if interval * 2 > config.idle_interval_limit.get() {
             Idle::Silent
         } else {
             Idle::Quiet {
@@ -236,7 +236,12 @@ impl Link {
     /// Takes a received UMP Data Command: delivers it and any it unblocks in
     /// order, holds it when numbers are missing before it, drops it when it
     /// repeats one delivered.
-    pub(crate) fn receive(&mut self, now: Instant, cfg: &SessionConfig, data: UmpData) -> Received {
+    pub(crate) fn receive(
+        &mut self,
+        now: Instant,
+        config: &SessionConfig,
+        data: UmpData,
+    ) -> Received {
         let mut received = Received::default();
         let ahead = data.sequence().distance_from(self.expected);
         if ahead < 0 {
@@ -246,13 +251,13 @@ impl Link {
             if self.kept.iter().any(|h| h.sequence() == data.sequence()) {
                 return received;
             }
-            if u16::try_from(ahead).is_ok_and(|ahead| ahead > cfg.out_of_order_window.get()) {
+            if u16::try_from(ahead).is_ok_and(|ahead| ahead > config.out_of_order_window.get()) {
                 self.skip_to(data.sequence(), &mut received);
             } else {
                 self.kept.push(data);
                 self.gap.get_or_insert(Gap {
                     requests: 0,
-                    next_request: now + cfg.retransmit_request_delay.get(),
+                    next_request: now + config.retransmit_request_delay.get(),
                 });
                 return received;
             }
@@ -313,7 +318,7 @@ impl Link {
     pub(crate) fn on_rx_timeout(
         &mut self,
         now: Instant,
-        cfg: &SessionConfig,
+        config: &SessionConfig,
         out: &mut impl Extend<Command>,
     ) -> Received {
         let mut received = Received::default();
@@ -327,14 +332,16 @@ impl Link {
             self.gap = None;
             return received;
         };
-        if self.peer_retransmit == PeerRetransmit::Supported && gap.requests < cfg.request_limit() {
+        if self.peer_retransmit == PeerRetransmit::Supported
+            && gap.requests < config.request_limit()
+        {
             let missing = u16::try_from(nearest.distance_from(self.expected)).unwrap_or(u16::MAX);
             out.extend([Command::RetransmitRequest(RetransmitRequest {
                 first: self.expected,
                 count: NonZeroU16::new(missing),
             })]);
             let requests = gap.requests + 1;
-            let wait = cfg
+            let wait = config
                 .retransmit_request_delay
                 .get()
                 .saturating_mul(2u32.saturating_pow(u32::from(requests)))

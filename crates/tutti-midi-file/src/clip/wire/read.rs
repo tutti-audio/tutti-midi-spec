@@ -82,7 +82,7 @@ struct FaultAt {
     remaining: usize,
 }
 
-type Res<T> = ModalResult<T, ContextError<FaultAt>>;
+type ReadResult<T> = ModalResult<T, ContextError<FaultAt>>;
 
 /// What a packet is to the grammar, decided once by `Ump::decode`.
 #[derive(Clone, Copy, Debug)]
@@ -151,7 +151,7 @@ fn halt<'a, T>(
 }
 
 /// Refuses for `fault` at the packet the input is at.
-fn halt_here<'a, T>(fault: Fault) -> impl FnMut(&mut Input<'a>) -> Res<T> {
+fn halt_here<'a, T>(fault: Fault) -> impl FnMut(&mut Input<'a>) -> ReadResult<T> {
     move |input| halt(fault, input.len()).parse_next(input)
 }
 
@@ -197,7 +197,7 @@ fn is_timing(kind: &Kind) -> bool {
     matches!(kind, Kind::Dcs(_) | Kind::Noop | Kind::Pad)
 }
 
-fn gap(input: &mut Input<'_>) -> Res<Gap> {
+fn gap(input: &mut Input<'_>) -> ReadResult<Gap> {
     repeat(0.., any.verify(|p: &Packet| is_timing(&p.kind)))
         .fold(Gap::default, |gap, p: Packet| gap.then(p.kind))
         .parse_next(input)
@@ -214,7 +214,7 @@ fn profile_on_status(message: &Message) -> Option<Form> {
     (packet.form().opens() && is_set_profile_on(packet.payload())).then(|| packet.form())
 }
 
-fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {
+fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> ReadResult<Ump> {
     move |input| {
         any.verify_map(|p: Packet| match p.kind {
             Kind::Message(Message::SysEx7(_, packet)) if packet.form() == status => Some(p.ump),
@@ -225,7 +225,7 @@ fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {
 }
 
 /// The first packet of a Set Profile On message.
-fn profile_first(input: &mut Input<'_>) -> Res<(Ump, Form)> {
+fn profile_first(input: &mut Input<'_>) -> ReadResult<(Ump, Form)> {
     any.verify_map(|p: Packet| match p.kind {
         Kind::Message(message) => profile_on_status(&message).map(|status| (p.ump, status)),
         _ => None,
@@ -235,7 +235,7 @@ fn profile_first(input: &mut Input<'_>) -> Res<(Ump, Form)> {
 
 /// One Set Profile On message: a Complete packet, or a Start, Continues and an
 /// End, adjacent.
-fn set_profile_on(input: &mut Input<'_>) -> Res<Vec<Ump>> {
+fn set_profile_on(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
     let (first, status) = profile_first.parse_next(input)?;
     if status == Form::Complete {
         return Ok(vec![first]);
@@ -260,7 +260,7 @@ pub(crate) fn leading_profile_len(header: &[(Tick, Ump)]) -> usize {
 
 /// A Set Profile On message with no DCS before it (M2-116 section 6: a Set Profile On
 /// has none).
-fn preamble_item(input: &mut Input<'_>) -> Res<Vec<Ump>> {
+fn preamble_item(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
     let before = gap.parse_next(input)?;
     peek(profile_first).parse_next(input)?;
     let start = input.len();
@@ -293,7 +293,7 @@ fn fault_before_dctpq(input: Input<'_>) -> Fault {
     Fault::MissingDctpq
 }
 
-fn dctpq_after_gap(input: &mut Input<'_>) -> Res<(Gap, Option<TicksPerQuarterNote>)> {
+fn dctpq_after_gap(input: &mut Input<'_>) -> ReadResult<(Gap, Option<TicksPerQuarterNote>)> {
     (
         gap,
         any.verify_map(|p: Packet| match p.kind {
@@ -307,7 +307,7 @@ fn dctpq_after_gap(input: &mut Input<'_>) -> Res<(Gap, Option<TicksPerQuarterNot
 /// The DCTPQ: it has a preceding Delta Clockstamp (DCS) of 0 ticks
 /// (M2-116 sections 3.2.1 and 6), after the Set Profile On messages and before any other, and
 /// declaring ticks.
-fn dctpq(input: &mut Input<'_>) -> Res<TicksPerQuarterNote> {
+fn dctpq(input: &mut Input<'_>) -> ReadResult<TicksPerQuarterNote> {
     let fault = fault_before_dctpq(input);
     let start = input.len();
     let (before, ticks) = alt((dctpq_after_gap, halt_here(fault))).parse_next(input)?;
@@ -352,7 +352,7 @@ fn flex_at_zero<'a>(
 /// message is refused (sections 6.4 and 7.2) and a DCTPQ is a second (section 6:
 /// one); a Start or End of Clip is no message and backtracks to its own rule.
 /// The packets left where its gap began come with it.
-fn message(input: &mut Input<'_>) -> Res<(Timed, Kind, usize)> {
+fn message(input: &mut Input<'_>) -> ReadResult<(Timed, Kind, usize)> {
     let start = input.len();
     let (before, p) = (gap, any).parse_next(input)?;
     let timed = Timed {
@@ -406,7 +406,7 @@ fn header_message<'a>(
 /// own DCS (the header holds at most one Set Tempo and one Set Time
 /// Signature): the Set Tempo first, the Set Time Signature right behind it (first,
 /// if there is no Set Tempo), each at most once and at delta 0, then any other.
-fn config(input: &mut Input<'_>) -> Res<Vec<Timed>> {
+fn config(input: &mut Input<'_>) -> ReadResult<Vec<Timed>> {
     let tempo = opt(flex_at_zero(is_set_tempo)).parse_next(input)?;
     let signature = opt(flex_at_zero(is_set_time_signature)).parse_next(input)?;
     let rest: Vec<Timed> =
@@ -431,12 +431,12 @@ fn bracket<'a>(
 
 /// An event of the sequence (section 7.2: any UMP message but Property Exchange),
 /// behind its DCS (section 3.2.2).
-fn event(input: &mut Input<'_>) -> Res<Timed> {
+fn event(input: &mut Input<'_>) -> ReadResult<Timed> {
     alt((message.map(|(timed, ..)| timed), second_start_of_clip)).parse_next(input)
 }
 
 /// A second Start of Clip: section 7 asks for one.
-fn second_start_of_clip(input: &mut Input<'_>) -> Res<Timed> {
+fn second_start_of_clip(input: &mut Input<'_>) -> ReadResult<Timed> {
     let start = input.len();
     (
         gap,
@@ -458,7 +458,7 @@ struct Clip {
     end_gap: u64,
 }
 
-fn clip(input: &mut Input<'_>) -> Res<Clip> {
+fn clip(input: &mut Input<'_>) -> ReadResult<Clip> {
     let preamble: Vec<Vec<Ump>> = repeat(0.., preamble_item).parse_next(input)?;
     let ticks_per_quarter = dctpq.parse_next(input)?;
     let header = config.parse_next(input)?;

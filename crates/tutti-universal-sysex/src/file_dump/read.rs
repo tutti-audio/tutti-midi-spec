@@ -21,28 +21,28 @@ use super::{DataPacket, Header, Message, NAME_MAX_BYTES, Name, PACKET_MAX_BYTES,
 use crate::DeviceId;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::{Res, u7, u28};
+use crate::read::{ReadResult, u7, u28};
 use crate::universal::Checksum;
 
 /// The source device id: any but the all-call.
-fn source(input: &mut &[u8]) -> Res<DeviceId> {
+fn source(input: &mut &[u8]) -> ReadResult<DeviceId> {
     any.verify_map(DeviceId::new).parse_next(input)
 }
 
-fn file_type(input: &mut &[u8]) -> Res<Type> {
+fn file_type(input: &mut &[u8]) -> ReadResult<Type> {
     (u7, u7, u7, u7)
         .map(|(a, b, c, d)| Type::new([a, b, c, d]))
         .parse_next(input)
 }
 
 /// The rest of the message as a name, printable and within the crate's bound.
-fn name(input: &mut &[u8]) -> Res<Name> {
+fn name(input: &mut &[u8]) -> ReadResult<Name> {
     take_while(0..=NAME_MAX_BYTES, |byte: u8| (0x20..=0x7E).contains(&byte))
         .verify_map(|bytes: &[u8]| Name::from_bytes(bytes).ok())
         .parse_next(input)
 }
 
-fn header(input: &mut &[u8]) -> Res<Header> {
+fn header(input: &mut &[u8]) -> ReadResult<Header> {
     let (source, file_type, length, name) = (source, file_type, u28, name).parse_next(input)?;
     Ok(Header {
         source,
@@ -52,7 +52,7 @@ fn header(input: &mut &[u8]) -> Res<Header> {
     })
 }
 
-fn request(input: &mut &[u8]) -> Res<Request> {
+fn request(input: &mut &[u8]) -> ReadResult<Request> {
     let (source, file_type, name) = (source, file_type, name).parse_next(input)?;
     Ok(Request {
         source,
@@ -71,7 +71,7 @@ fn decode(encoded: &[u8]) -> Option<InlineList<u8, PACKET_MAX_BYTES>> {
 }
 
 /// `kk cc`, the `cc + 1` encoded bytes, and the checksum that follows them.
-fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
+fn packet(input: &mut &[u8]) -> ReadResult<(DataPacket, U7)> {
     let (number, count) = (u7, u7).parse_next(input)?;
     let encoded = winnow::token::take(usize::from(count.get()) + 1).parse_next(input)?;
     let Some(data) = decode(encoded) else {
@@ -82,7 +82,7 @@ fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
 }
 
 /// What a File Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x07, |input, sub| {
         Ok(Some(match sub {
             0x01 => Parsed::unchecked(Message::Header(header.parse_next(input)?)),

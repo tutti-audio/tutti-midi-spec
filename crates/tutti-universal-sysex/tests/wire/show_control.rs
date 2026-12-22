@@ -736,7 +736,7 @@ fn a_message_is_at_most_128_bytes_for_every_command() {
     fn field_of(count: usize) -> show_control::CueField {
         show_control::CueField::new(&digits(count)).unwrap()
     }
-    // 7 bytes frame the data (`F0 7F dd 02 cf cmd` and `F7`).
+    // 7 bytes frame the data (`F0 7F dd 02 cf command` and `F7`).
     let framing = 7;
     type Build = Box<dyn Fn(usize) -> show_control::Command>;
     let commands: Vec<(&str, usize, Build)> = vec![

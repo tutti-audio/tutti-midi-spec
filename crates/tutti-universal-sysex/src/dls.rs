@@ -14,7 +14,7 @@ use crate::universal;
 use tutti_midi_derive::WireEnum;
 
 use crate::grammar::{Parsed, family};
-use crate::read::Res;
+use crate::read::ReadResult;
 use tutti_midi1::U7;
 use winnow::Parser;
 
@@ -38,7 +38,7 @@ pub enum Message {
 }
 
 /// `0A` and its sub-ID#2.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x0A, |_, sub| Ok(Message::new(sub).map(Parsed::unchecked))).parse_next(input)
 }
 

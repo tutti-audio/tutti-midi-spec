@@ -85,9 +85,9 @@ fn the_reply_is_in_the_mutual_encoding_the_get_asked_for() {
         // chunks, as sent.
         let mut header = None;
         let mut wire = Vec::new();
-        for (to_resp, message) in &link.wire[mark..] {
+        for (to_responder, message) in &link.wire[mark..] {
             if let Some((kind, chunk)) = chunk_of(message)
-                && !to_resp
+                && !to_responder
                 && kind == MessageKind::GET_REPLY
             {
                 if !chunk.header_data().is_empty() {
@@ -234,7 +234,7 @@ fn a_partial_change_does_not_apply_to_binary_data() {
     let update = PartialUpdate::new().with(pointer("/a"), PartialValue::Integer(1));
     assert!(matches!(
         collected(|out| link
-            .resp
+            .responder
             .partial(&mut link.store, &blob, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::Data(_))
@@ -248,7 +248,7 @@ fn a_full_update_of_binary_data_carries_its_media_type() {
     let (mut link, target) = subscribed_link(4, custom("X-Blob"), None);
     let new = blob_bytes(40);
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target,
             blob_data("X-Blob", &new),

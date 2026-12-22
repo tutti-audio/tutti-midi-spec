@@ -49,14 +49,14 @@ pub(crate) struct Repeat {
 }
 
 impl Repeat {
-    fn deadline(&self, cfg: &SessionConfig) -> Instant {
-        self.next.min(self.started + cfg.repeat_timeout.get())
+    fn deadline(&self, config: &SessionConfig) -> Instant {
+        self.next.min(self.started + config.repeat_timeout.get())
     }
 
     /// Sends the command again when its repeat is due.
-    fn repeat_due(&mut self, now: Instant, cfg: &SessionConfig, out: &mut Vec<Command>) {
+    fn repeat_due(&mut self, now: Instant, config: &SessionConfig, out: &mut Vec<Command>) {
         if now >= self.next {
-            self.next = now + cfg.repeat_delay.get();
+            self.next = now + config.repeat_delay.get();
             out.push(self.command.clone());
         }
     }
@@ -93,7 +93,7 @@ pub(crate) trait Role: Sized {
 
     fn opening_state(opening: &Self::Opening) -> session::State;
 
-    fn opening_deadline(opening: &Self::Opening, cfg: &SessionConfig) -> Instant;
+    fn opening_deadline(opening: &Self::Opening, config: &SessionConfig) -> Instant;
 
     /// Does the work due at `now` in an opening state.
     fn tick_opening(&mut self, core: &mut Core<Self>, now: Instant);
@@ -166,7 +166,7 @@ pub(crate) trait Role: Sized {
 /// What both roles of a Session hold.
 #[derive(Debug)]
 pub(crate) struct Core<R: Role> {
-    cfg: SessionConfig,
+    config: SessionConfig,
     local: EndpointIdentity,
     peer: SocketAddr,
     phase: Phase<R::Opening>,
@@ -192,14 +192,14 @@ pub(crate) struct Session<R: Role> {
 impl<R: Role> Session<R> {
     fn new(
         role: R,
-        cfg: SessionConfig,
+        config: SessionConfig,
         local: EndpointIdentity,
         peer: SocketAddr,
         now: Instant,
     ) -> Self {
         Self {
             core: Core {
-                cfg,
+                config,
                 local,
                 peer,
                 phase: Phase::Idle,
@@ -254,7 +254,7 @@ impl<R: Role> Session<R> {
                 state: core.state(),
             });
         }
-        core.link.send(now, &core.cfg, packets, &mut core.out);
+        core.link.send(now, &core.config, packets, &mut core.out);
         Ok(())
     }
 
@@ -326,14 +326,14 @@ impl<R: Role> Session<R> {
     /// The next instant `on_timeout` has work at.
     pub(crate) fn deadline(&self) -> Option<Instant> {
         let core = &self.core;
-        let cfg = &core.cfg;
+        let config = &core.config;
         let earliest = |times: &[Option<Instant>]| times.iter().flatten().copied().min();
         match &core.phase {
             Phase::Idle => None,
-            Phase::Opening(opening) => Some(R::opening_deadline(opening, cfg)),
-            Phase::Resetting(r) | Phase::Closing { repeat: r, .. } => Some(r.deadline(cfg)),
+            Phase::Opening(opening) => Some(R::opening_deadline(opening, config)),
+            Phase::Resetting(r) | Phase::Closing { repeat: r, .. } => Some(r.deadline(config)),
             Phase::Established => earliest(&[
-                Some(core.last_heard + cfg.ping_timeout.get()),
+                Some(core.last_heard + config.ping_timeout.get()),
                 Some(core.next_ping()),
                 core.link.idle_deadline(),
                 core.link.rx_deadline(),
@@ -343,22 +343,22 @@ impl<R: Role> Session<R> {
 
     pub(crate) fn on_timeout(&mut self, now: Instant) {
         let (core, role) = (&mut self.core, &mut self.role);
-        let cfg = core.cfg;
+        let config = core.config;
         match &mut core.phase {
             Phase::Idle => {}
             Phase::Opening(_) => role.tick_opening(core, now),
             Phase::Resetting(r) => {
-                if now >= r.started + cfg.repeat_timeout.get() {
+                if now >= r.started + config.repeat_timeout.get() {
                     return core.close(now, bye::Reason::Timeout);
                 }
-                r.repeat_due(now, &cfg, &mut core.out);
+                r.repeat_due(now, &config, &mut core.out);
             }
             Phase::Closing { repeat, reason } => {
                 let reason = *reason;
-                if now >= repeat.started + cfg.repeat_timeout.get() {
+                if now >= repeat.started + config.repeat_timeout.get() {
                     return core.finish(EndedBy::Local, reason.into());
                 }
-                repeat.repeat_due(now, &cfg, &mut core.out);
+                repeat.repeat_due(now, &config, &mut core.out);
             }
             Phase::Established => core.tick_established(now),
         }
@@ -381,7 +381,7 @@ impl<R: Role> Core<R> {
         Repeat {
             command,
             started: now,
-            next: now + self.cfg.repeat_delay.get(),
+            next: now + self.config.repeat_delay.get(),
         }
     }
 
@@ -473,7 +473,7 @@ impl<R: Role> Core<R> {
     fn on_ump_data(&mut self, now: Instant, data: UmpData) {
         match self.phase {
             Phase::Established => {
-                let received = self.link.receive(now, &self.cfg, data);
+                let received = self.link.receive(now, &self.config, data);
                 self.report(received);
             }
             Phase::Resetting(_) => {}
@@ -483,7 +483,7 @@ impl<R: Role> Core<R> {
 
     fn on_retransmit_request(&mut self, now: Instant, header: Header, request: RetransmitRequest) {
         match self.phase {
-            Phase::Established | Phase::Resetting(_) if self.cfg.retransmit_buffer.is_none() => {
+            Phase::Established | Phase::Resetting(_) if self.config.retransmit_buffer.is_none() => {
                 self.nak(nak::Reason::CommandNotSupported, header);
             }
             Phase::Established => self.link.retransmit(request, &mut self.out),
@@ -569,30 +569,30 @@ impl<R: Role> Core<R> {
     }
 
     fn next_ping(&self) -> Instant {
-        let quiet_until = self.last_heard + self.cfg.ping_interval.get();
+        let quiet_until = self.last_heard + self.config.ping_interval.get();
         match self.last_ping {
-            Some(sent) => quiet_until.max(sent + self.cfg.ping_interval.get()),
+            Some(sent) => quiet_until.max(sent + self.config.ping_interval.get()),
             None => quiet_until,
         }
     }
 
     fn tick_established(&mut self, now: Instant) {
-        let cfg = self.cfg;
-        if now >= self.last_heard + cfg.ping_timeout.get() {
+        let config = self.config;
+        if now >= self.last_heard + config.ping_timeout.get() {
             return self.close(now, bye::Reason::Timeout);
         }
         if now >= self.next_ping() {
             let id = self.ping_id;
             self.ping_id = id.next();
             self.outstanding_pings.push_back(id);
-            if self.outstanding_pings.len() > self.cfg.outstanding_pings.get() {
+            if self.outstanding_pings.len() > self.config.outstanding_pings.get() {
                 self.outstanding_pings.pop_front();
             }
             self.last_ping = Some(now);
             self.out.push(Command::Ping(id));
         }
-        self.link.on_idle(now, &cfg, &mut self.out);
-        let received = self.link.on_rx_timeout(now, &cfg, &mut self.out);
+        self.link.on_idle(now, &config, &mut self.out);
+        let received = self.link.on_rx_timeout(now, &config, &mut self.out);
         self.report(received);
     }
 }

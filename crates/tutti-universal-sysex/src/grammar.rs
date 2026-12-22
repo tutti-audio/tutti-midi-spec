@@ -10,7 +10,7 @@ use winnow::Parser;
 use winnow::error::ErrMode;
 use winnow::token::literal;
 
-use crate::read::{Res, u7};
+use crate::read::{ReadResult, u7};
 use crate::universal::Checksum;
 
 /// What a message read, and the checksum it carried, if its kind has one to check.
@@ -48,7 +48,7 @@ impl<T> Parsed<T> {
 
 /// The result of a body whose sub-IDs matched: a failure inside it is a cut, and `None` (the
 /// sub-ID that was read is not one of the grammar's) backtracks.
-pub(crate) fn recognised<T>(body: Res<Option<T>>) -> Res<T> {
+pub(crate) fn recognised<T>(body: ReadResult<Option<T>>) -> ReadResult<T> {
     match body.map_err(ErrMode::cut)? {
         Some(read) => Ok(read),
         None => Err(ErrMode::Backtrack(winnow::error::ContextError::new())),
@@ -56,12 +56,12 @@ pub(crate) fn recognised<T>(body: Res<Option<T>>) -> Res<T> {
 }
 
 /// The failure of a sub-ID that is none of the grammar's: the message is not one this crate reads.
-pub(crate) fn unrecognised<T>() -> Res<T> {
+pub(crate) fn unrecognised<T>() -> ReadResult<T> {
     Err(ErrMode::Backtrack(winnow::error::ContextError::new()))
 }
 
 /// Makes a failure a cut: the input was recognised, so it is malformed.
-pub(crate) fn committed<T>(read: Res<T>) -> Res<T> {
+pub(crate) fn committed<T>(read: ReadResult<T>) -> ReadResult<T> {
     read.map_err(ErrMode::cut)
 }
 
@@ -69,8 +69,8 @@ pub(crate) fn committed<T>(read: Res<T>) -> Res<T> {
 /// sub-ID#2 is cut, a sub-ID#2 `body` gives `None` for backtracks, and a body that fails is cut.
 pub(crate) fn family<T>(
     first: u8,
-    mut body: impl FnMut(&mut &[u8], u8) -> Res<Option<T>>,
-) -> impl FnMut(&mut &[u8]) -> Res<T> {
+    mut body: impl FnMut(&mut &[u8], u8) -> ReadResult<Option<T>>,
+) -> impl FnMut(&mut &[u8]) -> ReadResult<T> {
     move |input: &mut &[u8]| {
         literal(first).parse_next(input)?;
         let second = committed(u7.parse_next(input))?;

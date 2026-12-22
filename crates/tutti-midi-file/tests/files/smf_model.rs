@@ -43,22 +43,22 @@ fn voice(channel: u8, voice: tutti_midi1::channel_voice::Message) -> Event {
     }
 }
 
-fn on(channel: u8, key: u8, vel: u8) -> Event {
+fn on(channel: u8, key: u8, velocity: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::Message::note_on(
             NoteNumber::new(key).unwrap(),
-            U7::new(vel).unwrap(),
+            U7::new(velocity).unwrap(),
         ),
     )
 }
 
-fn off(channel: u8, key: u8, vel: u8) -> Event {
+fn off(channel: u8, key: u8, velocity: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::Message::note_off(
             NoteNumber::new(key).unwrap(),
-            U7::new(vel).unwrap(),
+            U7::new(velocity).unwrap(),
         ),
     )
 }

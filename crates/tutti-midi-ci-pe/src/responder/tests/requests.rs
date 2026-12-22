@@ -190,7 +190,7 @@ fn a_responder_answers_only_the_peers_it_accepted() {
         }),
     );
     assert!(
-        collected(|out| link.resp.on_message(
+        collected(|out| link.responder.on_message(
             &mut link.store,
             &Decoded::Message(stranger),
             link.now,
@@ -203,9 +203,9 @@ fn a_responder_answers_only_the_peers_it_accepted() {
             .subscribe(&get(Defined::ChannelList), link.now, out)
     });
     link.inquiry(made);
-    assert_eq!(link.resp.subscriptions().count(), 1);
-    link.resp.invalidate_muid(Muid::new(OURS).unwrap());
-    assert_eq!(link.resp.subscriptions().count(), 0);
+    assert_eq!(link.responder.subscriptions().count(), 1);
+    link.responder.invalidate_muid(Muid::new(OURS).unwrap());
+    assert_eq!(link.responder.subscriptions().count(), 0);
 }
 
 // M2-103 §7.4.1, Table 15: a Reply uses a status of the table, and 400 carries a hint.
@@ -290,14 +290,14 @@ fn a_publish_that_cannot_be_made_names_the_resource() {
         .unwrap_or_else(|_| crate::testing::entry_target(Defined::ProgramList, "none"));
     assert_eq!(
         collected(|out| link
-            .resp
+            .responder
             .partial(&mut link.store, &empty, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::NoData(Defined::ProgramList.into()))
     );
     let local_on = crate::testing::target(Defined::LocalOn);
     assert_eq!(
-        collected(|out| link.resp.full(
+        collected(|out| link.responder.full(
             &mut link.store,
             &local_on,
             property::Data::ExternalSync(true),
@@ -346,7 +346,7 @@ fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause
     let mut link = Link::new(store(), 256);
     let undeclared = crate::testing::target(Defined::ExternalSync);
     assert!(matches!(
-        collected(|out| link.resp.full(
+        collected(|out| link.responder.full(
             &mut link.store,
             &undeclared,
             property::Data::ExternalSync(true),
@@ -360,7 +360,7 @@ fn a_publish_the_store_refuses_and_a_change_that_cannot_be_made_name_their_cause
     let update = PartialUpdate::new().with(pointer("/nowhere/deeper"), PartialValue::Integer(1));
     assert!(matches!(
         collected(|out| link
-            .resp
+            .responder
             .partial(&mut link.store, &device, update, link.now, out))
         .map(|((), v)| v),
         Err(PublishError::Change(_))

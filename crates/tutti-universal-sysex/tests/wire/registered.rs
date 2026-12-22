@@ -362,12 +362,12 @@ mod mobile_phone_tests {
     /// Spec: rp-046/3.2#1
     #[test]
     fn the_ring_vibrator_turns_on_and_off() {
-        for (cmd, command) in [
+        for (command_byte, command) in [
             (0x03, mobile_phone_control::Command::On),
             (0x04, mobile_phone_control::Command::Off),
         ] {
             both_ways(
-                &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, cmd, 0xF7],
+                &[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, command_byte, 0xF7],
                 all_call(),
                 Universal::RealTime(RealTime::MobilePhoneControl(
                     mobile_phone_control::Message {

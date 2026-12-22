@@ -21,7 +21,7 @@ use tutti_ump::reserved::MaybeReserved;
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::write::items_fitting;
 use winnow::Parser;
 
@@ -244,7 +244,7 @@ fn command(c: &mut Cursor<'_>) -> Option<Command> {
 }
 
 /// `0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x0C, |input, sub| {
         if sub != 0x00 {
             return Ok(None);

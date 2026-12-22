@@ -21,9 +21,9 @@ use tutti_midi1::data_types::U4;
 use super::{AdditionalInformation, Event, Message, SetUp, SetUpTime, SetUpType, Special};
 use crate::grammar::{Parsed, family};
 use crate::mtc::TimeCode;
-use crate::read::{Res, u7, u14};
+use crate::read::{ReadResult, u7, u14};
 
-fn time(input: &mut &[u8]) -> Res<SetUpTime> {
+fn time(input: &mut &[u8]) -> ReadResult<SetUpTime> {
     (
         u7,
         u7,
@@ -41,7 +41,7 @@ fn time(input: &mut &[u8]) -> Res<SetUpTime> {
 }
 
 /// The rest of the message as nibbles.
-fn info(input: &mut &[u8]) -> Res<AdditionalInformation> {
+fn info(input: &mut &[u8]) -> ReadResult<AdditionalInformation> {
     let mut info = AdditionalInformation::empty();
     while !input.is_empty() {
         let nibble = any.verify_map(U4::new).parse_next(input)?;
@@ -54,7 +54,7 @@ fn info(input: &mut &[u8]) -> Res<AdditionalInformation> {
 
 /// The event of type `st` (an event type both forms have), its number and information; `None`
 /// when `st` is no such type.
-fn event(input: &mut &[u8], st: u8) -> Res<Option<Event>> {
+fn event(input: &mut &[u8], st: u8) -> ReadResult<Option<Event>> {
     let number = u14.parse_next(input)?;
     Ok(Some(match st {
         0x01 => Event::PunchIn(number),
@@ -72,13 +72,13 @@ fn event(input: &mut &[u8], st: u8) -> Res<Option<Event>> {
 
 /// `sl sm` of a Special event: `sl` the code and `sm` zero; `None` for a reserved code or an `sm`
 /// that is not zero.
-fn special(input: &mut &[u8]) -> Res<Option<Special>> {
+fn special(input: &mut &[u8]) -> ReadResult<Option<Special>> {
     let (code, zero): (U7, U7) = (u7, u7).parse_next(input)?;
     Ok(Special::new(code.get()).filter(|_| zero.get() == 0))
 }
 
 /// `04`, and its `st time number info?` (the Non-Real Time set-up).
-pub(crate) fn parse_set_up(input: &mut &[u8]) -> Res<Parsed<SetUp>> {
+pub(crate) fn parse_set_up(input: &mut &[u8]) -> ReadResult<Parsed<SetUp>> {
     family(0x04, |input, st| {
         let time = time.parse_next(input)?;
         let action = match st {
@@ -102,7 +102,7 @@ pub(crate) fn parse_set_up(input: &mut &[u8]) -> Res<Parsed<SetUp>> {
 }
 
 /// `05`, and its `st number info?` (the Real Time cueing): a Special is System Stop only.
-pub(crate) fn parse_cueing(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse_cueing(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x05, |input, st| {
         Ok(match st {
             0x00 => match special.parse_next(input)? {

@@ -26,7 +26,7 @@ use tutti_units::Unit;
 use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
 use winnow::Parser;
 
@@ -199,7 +199,7 @@ impl Message {
 }
 
 /// `05 sw pw vw [sh sl]* [pp vv]*`, after the `04` of Device Control.
-pub(crate) fn parse_body(input: &mut &[u8]) -> Res<Message> {
+pub(crate) fn parse_body(input: &mut &[u8]) -> ReadResult<Message> {
     run(input, |c| {
         let path_len = c.u7()?.get();
         let parameter_id_width = ParameterIdWidth::new(c.u7()?.get())?;
@@ -231,7 +231,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> Res<Message> {
 }
 
 /// The `04` family is the Device Control one; this is its sub-ID#2 `05` as a [`Parsed`].
-pub(crate) fn parsed(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parsed(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x04, |input, sub| {
         if sub != 0x05 {
             return Ok(None);

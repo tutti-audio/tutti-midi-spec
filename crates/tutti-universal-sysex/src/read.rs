@@ -11,14 +11,14 @@ use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14, data_types::U21};
 
 /// The result of a field reader: the value, or a failed read that [`winnow`] backtracks over.
-pub(crate) type Res<T> = winnow::ModalResult<T, ContextError>;
+pub(crate) type ReadResult<T> = winnow::ModalResult<T, ContextError>;
 
 /// A 7-bit data byte as a [`U7`].
 ///
 /// # Errors
 ///
 /// A failed read, backtracking, when the input is empty or the byte has its top bit set.
-pub(crate) fn u7(input: &mut &[u8]) -> Res<U7> {
+pub(crate) fn u7(input: &mut &[u8]) -> ReadResult<U7> {
     ended(input)?;
     any.verify_map(U7::new).parse_next(input)
 }
@@ -27,7 +27,7 @@ pub(crate) fn u7(input: &mut &[u8]) -> Res<U7> {
 pub(crate) const ENDED: &str = "message ended";
 
 /// A failed read labelled [`ENDED`] when `input` has no byte left.
-pub(crate) fn ended(input: &&[u8]) -> Res<()> {
+pub(crate) fn ended(input: &&[u8]) -> ReadResult<()> {
     if input.is_empty() {
         Err(ErrMode::Backtrack(ContextError::new().add_context(
             input,
@@ -44,7 +44,7 @@ pub(crate) fn ended(input: &&[u8]) -> Res<()> {
 /// # Errors
 ///
 /// A failed read, backtracking, when either byte is missing or has its top bit set.
-pub(crate) fn u14(input: &mut &[u8]) -> Res<U14> {
+pub(crate) fn u14(input: &mut &[u8]) -> ReadResult<U14> {
     (u7, u7)
         .map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb))
         .parse_next(input)
@@ -55,7 +55,7 @@ pub(crate) fn u14(input: &mut &[u8]) -> Res<U14> {
 /// # Errors
 ///
 /// A failed read, backtracking, when a byte is missing or has its top bit set.
-pub(crate) fn u21(input: &mut &[u8]) -> Res<U21> {
+pub(crate) fn u21(input: &mut &[u8]) -> ReadResult<U21> {
     ended(input)?;
     take(3usize)
         .verify_map(|bytes: &[u8]| U21::from_le_bytes([bytes[0], bytes[1], bytes[2]]))
@@ -67,7 +67,7 @@ pub(crate) fn u21(input: &mut &[u8]) -> Res<U21> {
 /// # Errors
 ///
 /// A failed read, backtracking, when a byte is missing or has its top bit set.
-pub(crate) fn u28(input: &mut &[u8]) -> Res<U28> {
+pub(crate) fn u28(input: &mut &[u8]) -> ReadResult<U28> {
     ended(input)?;
     take(4usize)
         .verify_map(|bytes: &[u8]| U28::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))

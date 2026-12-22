@@ -51,7 +51,7 @@ fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
     let mut peer = device();
     let replies = ask(&mut peer, discovery_asking(true, false));
     for r in replies {
-        assert_eq!(c.receives(msg(r), t0), None);
+        assert_eq!(c.receives(decoded_message(r), t0), None);
     }
     c.elapsed(at(t0, 1000));
     c.elapsed(at(t0, 2000));

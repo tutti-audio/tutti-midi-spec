@@ -47,7 +47,7 @@ const CONTINUE: u32 = 2;
 const END: u32 = 3;
 
 /// A packet with the right `# of bytes` for `data`.
-fn pkt(status: u32, stream: u32, data: &[u8]) -> Ump {
+fn sysex8_packet(status: u32, stream: u32, data: &[u8]) -> Ump {
     raw(0, status, data.len() as u32 + 1, stream, data)
 }
 
@@ -134,10 +134,10 @@ fn a_short_start_or_continue_does_not_end_the_message() {
     let done = feed(
         &mut a,
         [
-            pkt(START, 0, &[1, 2, 3]),
-            pkt(CONTINUE, 0, &[]),
-            pkt(CONTINUE, 0, &[4]),
-            pkt(END, 0, &[5]),
+            sysex8_packet(START, 0, &[1, 2, 3]),
+            sysex8_packet(CONTINUE, 0, &[]),
+            sysex8_packet(CONTINUE, 0, &[4]),
+            sysex8_packet(END, 0, &[5]),
         ],
     );
     assert_eq!(done, [(0, 0, vec![1, 2, 3, 4, 5])]);
@@ -149,7 +149,10 @@ fn a_short_start_or_continue_does_not_end_the_message() {
 #[test]
 fn an_end_of_one_byte_closes_a_valid_message() {
     let mut a = assembler(1);
-    let done = feed(&mut a, [pkt(START, 0, &[9; 13]), raw(0, END, 1, 0, &[])]);
+    let done = feed(
+        &mut a,
+        [sysex8_packet(START, 0, &[9; 13]), raw(0, END, 1, 0, &[])],
+    );
     assert_eq!(done, [(0, 0, vec![9; 13])]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
@@ -163,14 +166,17 @@ fn an_end_of_fifteen_aborts_the_message_and_counts_it() {
     let done = feed(
         &mut a,
         [
-            pkt(START, 4, &[1; 13]),
-            pkt(CONTINUE, 4, &[2; 13]),
+            sysex8_packet(START, 4, &[1; 13]),
+            sysex8_packet(CONTINUE, 4, &[2; 13]),
             raw(0, END, 0xF, 4, &[]),
         ],
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
-    assert_eq!(feed(&mut a, [pkt(COMPLETE, 4, &[7])]), [(0, 4, vec![7])]);
+    assert_eq!(
+        feed(&mut a, [sysex8_packet(COMPLETE, 4, &[7])]),
+        [(0, 4, vec![7])]
+    );
     // An abort of a stream with nothing open has nothing to drop.
     feed(&mut a, [raw(0, END, 0xF, 4, &[])]);
     assert_eq!(a.dropped(), Losses::lost(1));
@@ -181,11 +187,11 @@ fn an_end_of_fifteen_aborts_the_message_and_counts_it() {
 #[test]
 fn a_packet_with_an_invalid_byte_count_is_ignored() {
     let mut a = assembler(1);
-    let mut umps = vec![pkt(START, 0, &[1])];
+    let mut umps = vec![sysex8_packet(START, 0, &[1])];
     umps.push(raw(0, CONTINUE, 0, 0, &[]));
     umps.push(raw(0, CONTINUE, 0xF, 0, &[]));
     umps.push(raw(0, COMPLETE, 0, 0, &[]));
-    umps.push(pkt(END, 0, &[2]));
+    umps.push(sysex8_packet(END, 0, &[2]));
     assert_eq!(feed(&mut a, umps), [(0, 0, vec![1, 2])]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
@@ -244,7 +250,13 @@ fn other_messages_inside_a_message_end_nothing() {
     ));
     let mds = Ump::masked([0x5081_0010, 1, 0x0041_0000, 0]);
     let mut done = Vec::new();
-    for ump in [pkt(START, 0, &[1]), note, sx7, mds, pkt(END, 0, &[2])] {
+    for ump in [
+        sysex8_packet(START, 0, &[1]),
+        note,
+        sx7,
+        mds,
+        sysex8_packet(END, 0, &[2]),
+    ] {
         match a.push(ump) {
             Step::Complete(m) => done.push(m.payload.to_vec()),
             Step::Ignored | Step::Consumed => {}
@@ -261,7 +273,11 @@ fn a_start_inside_a_message_drops_it() {
     let mut a = assembler(1);
     let done = feed(
         &mut a,
-        [pkt(START, 0, &[1]), pkt(START, 0, &[2]), pkt(END, 0, &[3])],
+        [
+            sysex8_packet(START, 0, &[1]),
+            sysex8_packet(START, 0, &[2]),
+            sysex8_packet(END, 0, &[3]),
+        ],
     );
     assert_eq!(done, [(0, 0, vec![2, 3])]);
     assert_eq!(a.dropped(), Losses::lost(1));
@@ -272,11 +288,17 @@ fn a_start_inside_a_message_drops_it() {
 #[test]
 fn a_complete_inside_a_message_drops_it() {
     let mut a = assembler(1);
-    let done = feed(&mut a, [pkt(START, 0, &[1]), pkt(COMPLETE, 0, &[2])]);
+    let done = feed(
+        &mut a,
+        [
+            sysex8_packet(START, 0, &[1]),
+            sysex8_packet(COMPLETE, 0, &[2]),
+        ],
+    );
     assert_eq!(done, [(0, 0, vec![2])]);
     assert_eq!(a.dropped(), Losses::lost(1));
     // The Complete ends no skipping: the dropped message's End is not counted again.
-    assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
+    assert!(feed(&mut a, [sysex8_packet(END, 0, &[3])]).is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
@@ -290,11 +312,11 @@ fn a_packet_joins_only_the_message_of_its_stream_id() {
     let done = feed(
         &mut a,
         [
-            pkt(START, 3, &[1]),
+            sysex8_packet(START, 3, &[1]),
             // Stream 4 has no open message: its packets are one dropped sequence.
-            pkt(CONTINUE, 4, &[0xAA]),
-            pkt(END, 4, &[0xBB]),
-            pkt(END, 3, &[2]),
+            sysex8_packet(CONTINUE, 4, &[0xAA]),
+            sysex8_packet(END, 4, &[0xBB]),
+            sysex8_packet(END, 3, &[2]),
         ],
     );
     assert_eq!(done, [(0, 3, vec![1, 2])]);
@@ -309,16 +331,19 @@ fn packets_with_no_start_are_dropped_and_counted_once() {
     let done = feed(
         &mut a,
         [
-            pkt(CONTINUE, 0, &[1]),
-            pkt(CONTINUE, 0, &[2]),
-            pkt(END, 0, &[3]),
+            sysex8_packet(CONTINUE, 0, &[1]),
+            sysex8_packet(CONTINUE, 0, &[2]),
+            sysex8_packet(END, 0, &[3]),
         ],
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
-    assert!(feed(&mut a, [pkt(END, 0, &[4])]).is_empty());
+    assert!(feed(&mut a, [sysex8_packet(END, 0, &[4])]).is_empty());
     assert_eq!(a.dropped(), Losses::lost(2));
-    assert_eq!(feed(&mut a, [pkt(COMPLETE, 0, &[5])]), [(0, 0, vec![5])]);
+    assert_eq!(
+        feed(&mut a, [sysex8_packet(COMPLETE, 0, &[5])]),
+        [(0, 0, vec![5])]
+    );
 }
 
 /// A message longer than the buffer is dropped whole, never cut, counted once,
@@ -354,7 +379,11 @@ fn a_start_with_no_free_region_is_dropped_and_counted() {
     let mut a = assembler(1);
     let done = feed(
         &mut a,
-        [pkt(START, 0, &[1]), pkt(START, 1, &[9]), pkt(END, 0, &[2])],
+        [
+            sysex8_packet(START, 0, &[1]),
+            sysex8_packet(START, 1, &[9]),
+            sysex8_packet(END, 0, &[2]),
+        ],
     );
     assert_eq!(done, [(0, 0, vec![1, 2])]);
     assert_eq!(a.dropped(), Losses::lost(1));
@@ -365,13 +394,16 @@ fn a_start_with_no_free_region_is_dropped_and_counted() {
 #[test]
 fn reset_drops_open_messages() {
     let mut a = assembler(2);
-    feed(&mut a, [pkt(START, 0, &[1]), pkt(START, 1, &[2])]);
+    feed(
+        &mut a,
+        [sysex8_packet(START, 0, &[1]), sysex8_packet(START, 1, &[2])],
+    );
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
     // The End of a lost message is skipped, not counted again.
-    assert!(feed(&mut a, [pkt(END, 0, &[3])]).is_empty());
+    assert!(feed(&mut a, [sysex8_packet(END, 0, &[3])]).is_empty());
     assert_eq!(a.dropped(), Losses::lost(2));
-    feed(&mut a, [pkt(START, 0, &[1])]);
+    feed(&mut a, [sysex8_packet(START, 0, &[1])]);
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(3));
 }
@@ -385,9 +417,9 @@ fn only_sysex8_packets_are_taken() {
         a.push(Ump::masked([0x5081_0010, 1, 0x0041_0000, 0])),
         Step::Ignored
     );
-    assert_eq!(a.push(pkt(START, 0, &[1])), Step::Consumed);
+    assert_eq!(a.push(sysex8_packet(START, 0, &[1])), Step::Consumed);
     // Round trips through `Message` agree with the raw builder.
-    let Ok(Message::SysEx8(_, p)) = pkt(START, 0, &[1]).decode() else {
+    let Ok(Message::SysEx8(_, p)) = sysex8_packet(START, 0, &[1]).decode() else {
         unreachable!()
     };
     assert_eq!(
@@ -480,19 +512,22 @@ mod counted_once {
 
     #[test]
     fn a_message_interrupted_by_a_new_start_on_its_stream_counts_once() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[..2].iter().copied()).is_empty());
         then_the_next_message_is_whole(&mut a);
     }
 
     #[test]
     fn a_complete_on_the_stream_is_delivered_and_the_lost_messages_end_is_skipped() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
-        assert_eq!(feed(&mut a, [pkt(COMPLETE, 4, &[7])]), [(0, 4, vec![7])]);
-        assert!(feed(&mut a, pkts[2..].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[..2].iter().copied()).is_empty());
+        assert_eq!(
+            feed(&mut a, [sysex8_packet(COMPLETE, 4, &[7])]),
+            [(0, 4, vec![7])]
+        );
+        assert!(feed(&mut a, packets[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a);
     }
@@ -511,22 +546,25 @@ mod counted_once {
 
     #[test]
     fn a_message_ended_by_reset_counts_once_and_its_tail_is_skipped() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[..2].iter().copied()).is_empty());
         a.reset();
-        assert!(feed(&mut a, pkts[2..].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a);
     }
 
     #[test]
     fn a_lost_message_does_not_keep_its_region_from_another_stream() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[..2].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[..2].iter().copied()).is_empty());
         a.reset();
-        assert_eq!(feed(&mut a, [pkt(COMPLETE, 5, &[1])]), [(0, 5, vec![1])]);
+        assert_eq!(
+            feed(&mut a, [sysex8_packet(COMPLETE, 5, &[1])]),
+            [(0, 5, vec![1])]
+        );
         assert_eq!(
             feed(&mut a, written(6, G0, &[2; 30])),
             [(0, 6, vec![2; 30])]
@@ -536,18 +574,18 @@ mod counted_once {
 
     #[test]
     fn an_orphan_continue_and_its_end_count_one_lost_message() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[1..].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[1..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a);
     }
 
     #[test]
     fn an_orphan_end_alone_counts_one_lost_message() {
-        let pkts = written(4, G0, &body());
+        let packets = written(4, G0, &body());
         let mut a = assembler(1);
-        assert!(feed(&mut a, pkts[pkts.len() - 1..].iter().copied()).is_empty());
+        assert!(feed(&mut a, packets[packets.len() - 1..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a);
     }

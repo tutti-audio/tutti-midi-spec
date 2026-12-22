@@ -27,7 +27,7 @@ use tutti_units::Unit;
 use crate::cursor::{Cursor, run};
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use crate::universal::Checksum;
 use winnow::Parser;
 
@@ -332,7 +332,7 @@ fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<Parameter> {
 }
 
 /// `0C 01 [10 xx yy] data ... SUM`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x0C, |input, sub| {
         if sub != 0x01 {
             return Ok(None);

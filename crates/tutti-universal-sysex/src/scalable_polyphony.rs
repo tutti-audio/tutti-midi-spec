@@ -18,7 +18,7 @@ use tutti_units::Unit;
 use crate::cursor::run;
 use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::Res;
+use crate::read::ReadResult;
 use tutti_midi1::U7;
 use winnow::Parser;
 
@@ -112,7 +112,7 @@ impl Default for MipTable {
 }
 
 /// `0B 01 {cc vv} ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<MipTable>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<MipTable>> {
     family(0x0B, |input, sub| {
         if sub != 0x01 {
             return Ok(None);

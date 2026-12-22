@@ -30,12 +30,12 @@ pub(crate) struct ClientRole {
 impl Session<ClientRole> {
     pub(crate) fn client(
         credentials: Credentials,
-        cfg: SessionConfig,
+        config: SessionConfig,
         local: EndpointIdentity,
         peer: SocketAddr,
         now: Instant,
     ) -> Self {
-        Self::new(ClientRole { credentials }, cfg, local, peer, now)
+        Self::new(ClientRole { credentials }, config, local, peer, now)
     }
 
     /// The Client's first move: the Invitation.
@@ -71,21 +71,21 @@ impl Role for ClientRole {
         session::State::PendingInvitation
     }
 
-    fn opening_deadline(opening: &ClientOpening, cfg: &SessionConfig) -> Instant {
+    fn opening_deadline(opening: &ClientOpening, config: &SessionConfig) -> Instant {
         match opening {
-            ClientOpening::Inviting(r) => r.deadline(cfg),
+            ClientOpening::Inviting(r) => r.deadline(config),
             ClientOpening::AwaitingAcceptance { until } => *until,
         }
     }
 
     fn tick_opening(&mut self, core: &mut Core<Self>, now: Instant) {
-        let cfg = core.cfg;
+        let config = core.config;
         match &mut core.phase {
             Phase::Opening(ClientOpening::Inviting(r)) => {
-                if now >= r.started + cfg.repeat_timeout.get() {
+                if now >= r.started + config.repeat_timeout.get() {
                     return core.close(now, bye::Reason::InvitationCanceled);
                 }
-                r.repeat_due(now, &cfg, &mut core.out);
+                r.repeat_due(now, &config, &mut core.out);
             }
             Phase::Opening(ClientOpening::AwaitingAcceptance { until }) if now >= *until => {
                 core.close(now, bye::Reason::InvitationCanceled);
@@ -124,7 +124,7 @@ impl Role for ClientRole {
             Phase::Opening(_) => {
                 core.remote = Some(identity);
                 core.phase = Phase::Opening(ClientOpening::AwaitingAcceptance {
-                    until: now + core.cfg.pending_timeout.get(),
+                    until: now + core.config.pending_timeout.get(),
                 });
             }
             Phase::Established | Phase::Resetting(_) => {}

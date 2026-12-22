@@ -6,7 +6,7 @@
 //
 // # Shape
 //
-// Every parser is `fn(&mut &[u8]) -> Res<T>` (or a function returning one),
+// Every parser is `fn(&mut &[u8]) -> ReadResult<T>` (or a function returning one),
 // composed with `?` and winnow's combinators; there is no cursor type and no
 // index arithmetic. Two passes, in this order:
 //
@@ -75,7 +75,7 @@ use crate::smf::track::{Event, Track};
 use crate::smf::{DividedSysex, SysexRole, split_extra};
 use crate::smf::{Kind, OpeningFields, Tick, meta, sysex};
 
-type Res<T> = core::result::Result<T, ContextError<ParseError>>;
+type ReadResult<T> = core::result::Result<T, ContextError<ParseError>>;
 
 /// A parser that always refuses, for `what`.
 fn refuse<'a, T>(what: ParseError) -> impl Parser<&'a [u8], T, ContextError<ParseError>> {
@@ -87,7 +87,7 @@ fn refuse<'a, T>(what: ParseError) -> impl Parser<&'a [u8], T, ContextError<Pars
 /// A variable-length quantity (SMF 1.0 section 1.1): seven bits a byte,
 /// most significant first, the top bit set on every byte but the last, and at
 /// most four bytes (28 bits).
-fn vlq(input: &mut &[u8]) -> Res<u32> {
+fn vlq(input: &mut &[u8]) -> ReadResult<u32> {
     (
         repeat(0..=3, byte.verify(|b| b & 0x80 != 0))
             .fold(|| 0u32, |acc, b| acc << 7 | u32::from(b & 0x7F)),
@@ -116,7 +116,7 @@ struct Header {
 
 /// The division word: ticks per quarter note, or (top bit set) an SMPTE
 /// frame rate and ticks per frame (SMF 1.0 section 2.1).
-fn division(input: &mut &[u8]) -> Res<Division> {
+fn division(input: &mut &[u8]) -> ReadResult<Division> {
     let word = be_u16.parse_next(input)?;
     match Division::from_word(word) {
         Ok(division) => Ok(division),
@@ -127,7 +127,7 @@ fn division(input: &mut &[u8]) -> Res<Division> {
 /// The header chunk's body: format, track count, division. Bytes after the
 /// first six are ignored (section 2.1: a reader skips what a later revision
 /// adds).
-fn header_body(input: &mut &[u8]) -> Res<Header> {
+fn header_body(input: &mut &[u8]) -> ReadResult<Header> {
     let kind = be_u16.map(Kind::from_word).parse_next(input)?;
     let tracks = be_u16.parse_next(input)?;
     let division = division.parse_next(input)?;
@@ -139,7 +139,7 @@ fn header_body(input: &mut &[u8]) -> Res<Header> {
 }
 
 /// The header chunk: `MThd`, a length of at least six, the body.
-fn header(input: &mut &[u8]) -> Res<Header> {
+fn header(input: &mut &[u8]) -> ReadResult<Header> {
     literal(b"MThd")
         .context(ParseError::MissingHeaderChunk)
         .parse_next(input)?;
@@ -158,7 +158,7 @@ enum Chunk<'a> {
 }
 
 /// `type, length, body`, framed and not yet read.
-fn chunk<'a>(input: &mut &'a [u8]) -> Res<Chunk<'a>> {
+fn chunk<'a>(input: &mut &'a [u8]) -> ReadResult<Chunk<'a>> {
     let (kind, body) = (take(4usize), counted(be_u32))
         .context(ParseError::ChunkTruncated)
         .parse_next(input)?;
@@ -321,7 +321,7 @@ fn sequencer_specific(data: &[u8]) -> Option<meta::Event> {
 }
 
 /// A meta event after its `FF`: type, length, data.
-fn meta(input: &mut &[u8]) -> Res<Item> {
+fn meta(input: &mut &[u8]) -> ReadResult<Item> {
     (byte, counted(vlq))
         .map(|(kind, data)| meta_of(kind, data))
         .parse_next(input)

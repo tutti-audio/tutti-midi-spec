@@ -2,18 +2,18 @@ use super::*;
 use crate::inquiry;
 
 impl Initiator {
-    /// Starts `inquiry` as `op`: the operation is kept before the actions that send it are mapped.
+    /// Starts `inquiry` as `operation`: the operation is kept before the actions that send it are mapped.
     pub(super) fn start(
         &mut self,
         inquiry: transaction::Inquiry,
-        op: Op,
+        operation: Operation,
         now: Instant,
         out: &mut impl Extend<Action>,
     ) -> Result<(), transaction::Error> {
         let mut queue = std::mem::take(&mut self.queue);
-        let started = self.pe.send(inquiry, now, &mut queue);
+        let started = self.transactions.send(inquiry, now, &mut queue);
         if let Ok(id) = started {
-            self.ops.push((id, op));
+            self.operations.push((id, operation));
         }
         self.map(&mut queue, now, out);
         self.queue = queue;
@@ -57,13 +57,13 @@ impl Initiator {
             out.extend([got]);
             return Ok(inquiry);
         }
-        let op = Op::Get {
+        let operation = Operation::Get {
             inquiry,
             target: get.target().clone(),
             page: get.page(),
             drops: self.cache.drops(),
         };
-        self.start(transaction::Inquiry::Get(pe_get(get)), op, now, out)?;
+        self.start(transaction::Inquiry::Get(pe_get(get)), operation, now, out)?;
         Ok(inquiry)
     }
 
@@ -152,7 +152,7 @@ impl Initiator {
             SetBody::Partial(update) => (Change::Partial(()), None, update.to_json().encode()),
         };
         let inquiry = self.inquiry_id();
-        let op = Op::Set {
+        let operation = Operation::Set {
             inquiry,
             target: set.target().clone(),
         };
@@ -165,7 +165,7 @@ impl Initiator {
             media_type,
             body,
         };
-        self.start(transaction::Inquiry::Set(pe_set), op, now, out)?;
+        self.start(transaction::Inquiry::Set(pe_set), operation, now, out)?;
         Ok(inquiry)
     }
 
@@ -187,11 +187,16 @@ impl Initiator {
             get.check_subscribe(&entry)?;
         }
         let inquiry = self.inquiry_id();
-        let op = Op::Subscribe {
+        let operation = Operation::Subscribe {
             inquiry,
             target: get.target().clone(),
         };
-        self.start(transaction::Inquiry::Subscribe(pe_get(get)), op, now, out)?;
+        self.start(
+            transaction::Inquiry::Subscribe(pe_get(get)),
+            operation,
+            now,
+            out,
+        )?;
         Ok(inquiry)
     }
 
@@ -212,11 +217,16 @@ impl Initiator {
             .position(|s| s.id == *id)
             .ok_or_else(|| InquiryError::NoSubscription(id.clone()))?;
         let inquiry = self.inquiry_id();
-        let op = Op::Unsubscribe {
+        let operation = Operation::Unsubscribe {
             inquiry,
             subscribe_id: id.clone(),
         };
-        self.start(transaction::Inquiry::Unsubscribe(id.clone()), op, now, out)?;
+        self.start(
+            transaction::Inquiry::Unsubscribe(id.clone()),
+            operation,
+            now,
+            out,
+        )?;
         self.subs.remove(at);
         Ok(inquiry)
     }

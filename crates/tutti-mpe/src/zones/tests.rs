@@ -376,11 +376,11 @@ mod serde_tests {
     fn the_bend_ranges_keep_their_cents() {
         // 2.5 semitones is not a whole-semitone range, so a semitone round trip would lose it.
         let fractional = PitchBendSensitivity::new(U7::new(2).unwrap(), Cents::new(50).unwrap());
-        let cfg = ranged(Kind::Lower, 4, MANAGER, fractional);
-        let back: Zone = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        let config = ranged(Kind::Lower, 4, MANAGER, fractional);
+        let back: Zone = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
         let (manager, member) = (ch(0), ch(1));
         assert_eq!(back.pitch_bend_sensitivity(member), fractional);
-        assert_eq!(back, cfg);
+        assert_eq!(back, config);
         assert_ne!(
             back.pitch_bend_sensitivity(manager),
             back.pitch_bend_sensitivity(member)

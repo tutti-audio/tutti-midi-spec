@@ -7,7 +7,7 @@ use tutti_midi_ci::message as ci_message;
 /// An Initiator and a Responder joined by a wire that delivers every message.
 pub(crate) struct Link {
     pub(crate) init: initiator::Initiator,
-    pub(crate) resp: responder::Responder,
+    pub(crate) responder: responder::Responder,
     /// What the Responder serves, handed to each of its calls.
     pub(crate) store: store::Store,
     pub(crate) now: Instant,
@@ -51,17 +51,18 @@ impl Link {
             now,
             &mut actions,
         );
-        let mut resp = responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
+        let mut responder =
+            responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
         if let Some(device) = device {
-            resp = resp.state_device(device);
+            responder = responder.state_device(device);
         }
-        resp.discovered(
+        responder.discovered(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         );
         let mut link = Self {
             init,
-            resp,
+            responder,
             store,
             now,
             events: Vec::new(),
@@ -75,55 +76,59 @@ impl Link {
     /// Delivers what each side sent, and what that provoked, until the wire is quiet.
     pub(crate) fn run(
         &mut self,
-        from_init: Vec<initiator::Action>,
-        from_resp: Vec<responder::Action>,
+        from_initiator_actions: Vec<initiator::Action>,
+        from_responder: Vec<responder::Action>,
     ) {
-        let mut to_resp: VecDeque<ci_message::Message> = VecDeque::new();
-        let mut to_init: VecDeque<ci_message::Message> = VecDeque::new();
-        self.absorb_init(from_init, &mut to_resp);
-        self.absorb_resp(from_resp, &mut to_init);
+        let mut to_responder: VecDeque<ci_message::Message> = VecDeque::new();
+        let mut to_initiator: VecDeque<ci_message::Message> = VecDeque::new();
+        self.absorb_initiator(from_initiator_actions, &mut to_responder);
+        self.absorb_responder(from_responder, &mut to_initiator);
         loop {
-            if let Some(message) = to_resp.pop_front() {
+            if let Some(message) = to_responder.pop_front() {
                 self.wire.push((true, message.clone()));
                 let actions = collected(|out| {
-                    self.resp
-                        .on_message(&mut self.store, &Decoded::Message(message), self.now, out)
+                    self.responder.on_message(
+                        &mut self.store,
+                        &Decoded::Message(message),
+                        self.now,
+                        out,
+                    )
                 });
-                self.absorb_resp(actions, &mut to_init);
-            } else if let Some(message) = to_init.pop_front() {
+                self.absorb_responder(actions, &mut to_initiator);
+            } else if let Some(message) = to_initiator.pop_front() {
                 self.wire.push((false, message.clone()));
                 let actions = collected(|out| {
                     self.init
                         .on_message(&Decoded::Message(message), self.now, out)
                 });
-                self.absorb_init(actions, &mut to_resp);
+                self.absorb_initiator(actions, &mut to_responder);
             } else {
                 break;
             }
         }
     }
 
-    pub(crate) fn absorb_init(
+    pub(crate) fn absorb_initiator(
         &mut self,
         actions: Vec<initiator::Action>,
-        to_resp: &mut VecDeque<ci_message::Message>,
+        to_responder: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
-                initiator::Action::Send(message) => to_resp.push_back(message),
+                initiator::Action::Send(message) => to_responder.push_back(message),
                 initiator::Action::Event(event) => self.events.push(*event),
             }
         }
     }
 
-    pub(crate) fn absorb_resp(
+    pub(crate) fn absorb_responder(
         &mut self,
         actions: Vec<responder::Action>,
-        to_init: &mut VecDeque<ci_message::Message>,
+        to_initiator: &mut VecDeque<ci_message::Message>,
     ) {
         for action in actions {
             match action {
-                responder::Action::Send(message) => to_init.push_back(message),
+                responder::Action::Send(message) => to_initiator.push_back(message),
                 responder::Action::Event(event) => self.answered.push(event),
             }
         }
@@ -171,9 +176,9 @@ impl Link {
     pub(crate) fn get_requests(&self) -> Vec<crate::header::Request> {
         self.wire
             .iter()
-            .filter_map(|(to_resp, message)| match chunk_of(message) {
+            .filter_map(|(to_responder, message)| match chunk_of(message) {
                 Some((kind, chunk))
-                    if *to_resp
+                    if *to_responder
                         && kind == MessageKind::GET_INQUIRY
                         && !chunk.header_data().is_empty() =>
                 {

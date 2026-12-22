@@ -268,7 +268,7 @@ enum Collecting {
 /// The reassembly of one region's text of up to `N` bytes: one message at a time.
 #[derive(Clone, Copy, Debug)]
 struct Collector<const N: usize> {
-    buf: [u8; N],
+    buffer: [u8; N],
     len: usize,
     state: Collecting,
     dropped: Losses,
@@ -277,7 +277,7 @@ struct Collector<const N: usize> {
 impl<const N: usize> Collector<N> {
     const fn new() -> Self {
         Self {
-            buf: [0; N],
+            buffer: [0; N],
             len: 0,
             state: Collecting::Idle,
             dropped: Losses::ZERO,
@@ -351,7 +351,7 @@ impl<const N: usize> Collector<N> {
             self.drop_message(form);
             return None;
         }
-        self.buf[self.len..end].copy_from_slice(bytes);
+        self.buffer[self.len..end].copy_from_slice(bytes);
         self.len = end;
         if !matches!(form, Form::Complete | Form::End) {
             return None;
@@ -359,7 +359,7 @@ impl<const N: usize> Collector<N> {
         if form == Form::End {
             self.state = Collecting::Idle;
         }
-        let text = &self.buf[..self.len];
+        let text = &self.buffer[..self.len];
         let cut = text.iter().position(|&b| b == 0).unwrap_or(text.len());
         // The zero padding is the end of the text: a byte after it makes the
         // message invalid.

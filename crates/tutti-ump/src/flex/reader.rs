@@ -16,14 +16,14 @@ use tutti_units::Losses;
 struct Open {
     region: usize,
     len: usize,
-    of: Of,
+    key: TextKey,
 }
 
 /// The message a packet belongs to: its address and kind. A message that was
 /// dropped or found invalid skips the remaining packets of the same message
 /// up to its `End`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Of {
+struct TextKey {
     address: flex::Address,
     kind: flex::Status,
 }
@@ -47,7 +47,7 @@ struct Of {
 /// ```
 #[must_use]
 pub fn text_interrupted(umps: impl IntoIterator<Item = Ump>) -> Option<usize> {
-    let mut open: [Option<Of>; 16] = [None; 16];
+    let mut open: [Option<TextKey>; 16] = [None; 16];
     let mut last = None;
     for (index, ump) in umps.into_iter().enumerate() {
         last = Some(index);
@@ -66,15 +66,15 @@ pub fn text_interrupted(umps: impl IntoIterator<Item = Ump>) -> Option<usize> {
             }
             continue;
         };
-        let of = Of {
+        let key = TextKey {
             address: packet.address,
             kind: packet.status,
         };
         match (packet.form, *slot) {
             (Form::Complete, None) => {}
-            (Form::Start, None) => *slot = Some(of),
-            (Form::Continue, Some(own)) if own == of => {}
-            (Form::End, Some(own)) if own == of => *slot = None,
+            (Form::Start, None) => *slot = Some(key),
+            (Form::Continue, Some(own)) if own == key => {}
+            (Form::End, Some(own)) if own == key => *slot = None,
             _ => return Some(index),
         }
     }
@@ -164,7 +164,7 @@ pub struct Text<'a> {
 #[derive(Debug)]
 pub struct TextAssembler<B, const N: usize> {
     /// One sequence slot per Group, each naming its region.
-    pool: RegionPool<B, Slot<Open, Of>>,
+    pool: RegionPool<B, Slot<Open, TextKey>>,
     /// A Complete packet's text, which has no region.
     single: [u8; BYTES_PER_PACKET],
     invalid: Losses,
@@ -182,7 +182,7 @@ impl<const N: usize> TextAssembler<(), N> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
-    /// An assembler over `buf` for texts of up to `N` bytes, with up to `simultaneous`
+    /// An assembler over `buffer` for texts of up to `N` bytes, with up to `simultaneous`
     /// Groups open at once (at most sixteen). It needs `simultaneous * N` bytes. With no
     /// regions it drops (and counts) every message of more than one packet.
     ///
@@ -190,10 +190,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ///
     /// [`CapacityError`] for more than sixteen regions, or a buffer shorter than
     /// `simultaneous * N`.
-    pub fn new(buf: B, simultaneous: usize) -> Result<Self, CapacityError> {
+    pub fn new(buffer: B, simultaneous: usize) -> Result<Self, CapacityError> {
         Ok(Self {
-            pool: RegionPool::new(buf, N, simultaneous, |s: &Slot<Open, Of>| {
-                s.lost(|open| open.of)
+            pool: RegionPool::new(buffer, N, simultaneous, |s: &Slot<Open, TextKey>| {
+                s.lost(|open| open.key)
             })?,
             single: [0; BYTES_PER_PACKET],
             invalid: Losses::ZERO,
@@ -232,8 +232,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
                 Some(Slot::Assembling(Open {
                     region,
                     len,
-                    of:
-                        Of {
+                    key:
+                        TextKey {
                             address: a,
                             kind: k,
                         },
@@ -245,7 +245,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
                         self.finish(group, region, len, &bytes)
                     }
                 }
-                Some(Slot::Discarding(Of {
+                Some(Slot::Discarding(TextKey {
                     address: a,
                     kind: k,
                 })) if same(a, k) => {
@@ -300,7 +300,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// the rest of a Continue's message skipped up to its End.
     fn orphan(&mut self, g: usize, address: flex::Address, kind: flex::Status, form: Form) {
         if form == Form::Continue {
-            self.pool.drop_whole(g, Of { address, kind });
+            self.pool.drop_whole(g, TextKey { address, kind });
         } else {
             self.pool.count_drop();
         }
@@ -310,7 +310,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
         if bytes.contains(&0) {
             // Zero is the padding, and only an End or a Complete has any.
             self.invalid += Losses::lost(1);
-            self.pool.set(g, Slot::Discarding(Of { address, kind }));
+            self.pool
+                .set(g, Slot::Discarding(TextKey { address, kind }));
             return;
         }
         let free = self.pool.free_region(|entry| match entry {
@@ -318,12 +319,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
             Slot::Discarding(_) => None,
         });
         let Some(region) = free else {
-            self.pool.drop_whole(g, Of { address, kind });
+            self.pool.drop_whole(g, TextKey { address, kind });
             return;
         };
-        let of = Of { address, kind };
-        self.pool
-            .set(g, Slot::Assembling(Open { region, len: 0, of }));
+        let key = TextKey { address, kind };
+        self.pool.set(
+            g,
+            Slot::Assembling(Open {
+                region,
+                len: 0,
+                key,
+            }),
+        );
         self.extend(g, region, 0, bytes, false);
     }
 
@@ -331,21 +338,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// `len` bytes in `region`. `last` says the bytes are an End's, whose zeros
     /// are checked by the caller.
     fn extend(&mut self, g: usize, region: usize, len: usize, bytes: &[u8], last: bool) -> bool {
-        let Some(Slot::Assembling(Open { of, .. })) = self.pool.slot(g) else {
+        let Some(Slot::Assembling(Open { key, .. })) = self.pool.slot(g) else {
             return false;
         };
         if !last && bytes.contains(&0) {
             self.invalid += Losses::lost(1);
-            self.pool.set(g, Slot::Discarding(of));
+            self.pool.set(g, Slot::Discarding(key));
             return false;
         }
         if len + bytes.len() > self.pool.region_len() {
-            self.pool.drop_whole(g, of);
+            self.pool.drop_whole(g, key);
             return false;
         }
         self.pool.region_mut(region)[len..len + bytes.len()].copy_from_slice(bytes);
         let len = len + bytes.len();
-        self.pool.set(g, Slot::Assembling(Open { region, len, of }));
+        self.pool
+            .set(g, Slot::Assembling(Open { region, len, key }));
         true
     }
 
@@ -364,7 +372,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ) -> Step<Text<'_>> {
         let g = group.index();
         let Some(Slot::Assembling(Open {
-            of: Of { address, kind },
+            key: TextKey { address, kind },
             ..
         })) = self.pool.slot(g)
         else {

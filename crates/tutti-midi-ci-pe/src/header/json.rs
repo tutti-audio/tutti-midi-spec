@@ -33,13 +33,13 @@ use super::tree::{Decimal, Json, JsonError, MAX_JSON_DEPTH, Object};
 use tutti_midi_ci::escape::hex_digits;
 use tutti_midi_ci::escape::simple_escape;
 
-type Res<T> = winnow::ModalResult<T, ContextError>;
+type ReadResult<T> = winnow::ModalResult<T, ContextError>;
 
 /// One property as written: its name and its value.
 pub(super) type Member = (String, Json);
 
 /// A piece of a string, in UTF-16 units.
-fn piece(input: &mut &[u8]) -> Res<Vec<u16>> {
+fn piece(input: &mut &[u8]) -> ReadResult<Vec<u16>> {
     alt((
         take_while(1.., |b: u8| {
             (0x20..=0x7F).contains(&b) && b != b'"' && b != b'\\'
@@ -50,7 +50,7 @@ fn piece(input: &mut &[u8]) -> Res<Vec<u16>> {
     .parse_next(input)
 }
 
-fn escape(input: &mut &[u8]) -> Res<u16> {
+fn escape(input: &mut &[u8]) -> ReadResult<u16> {
     alt((
         take(1usize).verify_map(|letter: &[u8]| {
             simple_escape(letter[0]).and_then(|c| u16::try_from(u32::from(c)).ok())
@@ -60,7 +60,7 @@ fn escape(input: &mut &[u8]) -> Res<u16> {
     .parse_next(input)
 }
 
-fn string(input: &mut &[u8]) -> Res<String> {
+fn string(input: &mut &[u8]) -> ReadResult<String> {
     delimited(
         literal(b'"'),
         repeat(0.., piece).fold(Vec::new, |mut units: Vec<u16>, piece| {
@@ -73,11 +73,11 @@ fn string(input: &mut &[u8]) -> Res<String> {
     .parse_next(input)
 }
 
-fn digit1<'a>(input: &mut &'a [u8]) -> Res<&'a [u8]> {
+fn digit1<'a>(input: &mut &'a [u8]) -> ReadResult<&'a [u8]> {
     take_while(1.., b'0'..=b'9').parse_next(input)
 }
 
-fn number(input: &mut &[u8]) -> Res<Json> {
+fn number(input: &mut &[u8]) -> ReadResult<Json> {
     (
         opt(literal(b'-')),
         alt((
@@ -109,7 +109,7 @@ pub(super) enum Grammar {
     Data,
 }
 
-fn white(input: &mut &[u8], grammar: Grammar) -> Res<()> {
+fn white(input: &mut &[u8], grammar: Grammar) -> ReadResult<()> {
     match grammar {
         Grammar::Header => Ok(()),
         Grammar::Data => take_while(0.., |b: u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
@@ -119,7 +119,7 @@ fn white(input: &mut &[u8], grammar: Grammar) -> Res<()> {
 }
 
 /// A value at nesting `depth`, with the whitespace around it.
-fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<Json> {
+fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Json> {
     if depth > MAX_JSON_DEPTH {
         return Err(ErrMode::Cut(ContextError::new()));
     }
@@ -153,7 +153,7 @@ fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<Json> {
     Ok(value)
 }
 
-fn array(input: &mut &[u8], depth: usize) -> Res<Json> {
+fn array(input: &mut &[u8], depth: usize) -> ReadResult<Json> {
     delimited(
         literal(b'['),
         separated(
@@ -168,7 +168,7 @@ fn array(input: &mut &[u8], depth: usize) -> Res<Json> {
 }
 
 /// The properties of an object, in order and as written: a name may repeat.
-fn members(input: &mut &[u8], depth: usize, grammar: Grammar) -> Res<Vec<Member>> {
+fn members(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Vec<Member>> {
     let pair = |i: &mut &[u8]| {
         white(i, grammar)?;
         let name = string(i)?;

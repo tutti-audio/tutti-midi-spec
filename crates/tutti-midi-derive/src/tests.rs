@@ -29,33 +29,35 @@ fn text_refusal(input: proc_macro2::TokenStream) -> String {
 /// The repr is `u8` or `u16`, and a value must fit it.
 #[test]
 fn a_wire_enum_refuses_a_repr_it_does_not_have_and_a_value_past_it() {
-    let msg = wire_refusal(quote! {
+    let message = wire_refusal(quote! {
         #[wire_enum(repr = u32)]
         enum E { #[wire(1)] A }
     });
     assert!(
-        msg.contains("`E`") && msg.contains("`u8` or `u16`"),
-        "{msg}"
+        message.contains("`E`") && message.contains("`u8` or `u16`"),
+        "{message}"
     );
-    let msg = wire_refusal(quote! {
+    let message = wire_refusal(quote! {
         #[wire_enum(repr = u16)]
         enum E { #[wire(65536)] A }
     });
     assert!(
-        msg.contains("variant `A` has a value that is no 16-bit value"),
-        "{msg}"
+        message.contains("variant `A` has a value that is no 16-bit value"),
+        "{message}"
     );
 }
 
 /// Two variants with one byte could not both be read back.
 #[test]
 fn a_wire_enum_refuses_a_byte_two_variants_share() {
-    let msg = wire_refusal(quote! {
+    let message = wire_refusal(quote! {
         enum Sign { #[wire(1)] A, #[wire(0x01)] B }
     });
     assert!(
-        msg.contains("`Sign`") && msg.contains("`A` and `B`") && msg.contains("value 1"),
-        "{msg}"
+        message.contains("`Sign`")
+            && message.contains("`A` and `B`")
+            && message.contains("value 1"),
+        "{message}"
     );
 }
 
@@ -92,8 +94,11 @@ fn a_wire_enum_refuses_a_variant_without_a_byte() {
             "variant `A` needs a literal in `#[wire(..)]`",
         ),
     ] {
-        let msg = wire_refusal(input);
-        assert!(msg.contains("`E`") && msg.contains(reason), "{msg}");
+        let message = wire_refusal(input);
+        assert!(
+            message.contains("`E`") && message.contains(reason),
+            "{message}"
+        );
     }
 }
 
@@ -108,8 +113,11 @@ fn a_wire_or_text_enum_refuses_what_is_not_a_fieldless_enum() {
             (quote! { enum E {} }, "an enum with no variant"),
             (quote! { enum E { A(u8) } }, "variant `A` has fields"),
         ] {
-            let msg = refuse(input);
-            assert!(msg.contains("`E`") && msg.contains(reason), "{msg}");
+            let message = refuse(input);
+            assert!(
+                message.contains("`E`") && message.contains(reason),
+                "{message}"
+            );
         }
     }
 }
@@ -117,13 +125,13 @@ fn a_wire_or_text_enum_refuses_what_is_not_a_fieldless_enum() {
 /// Two variants with one text could not both be read back.
 #[test]
 fn a_text_enum_refuses_a_text_two_variants_share() {
-    let msg = text_refusal(quote! {
+    let message = text_refusal(quote! {
         #[text_enum(error = UnlistedText)]
         enum Kind { #[text("cc")] A, #[text("cc")] B }
     });
     assert!(
-        msg.contains("`Kind`") && msg.contains("`A` and `B`") && msg.contains("\"cc\""),
-        "{msg}"
+        message.contains("`Kind`") && message.contains("`A` and `B`") && message.contains("\"cc\""),
+        "{message}"
     );
 }
 
@@ -148,8 +156,11 @@ fn a_text_enum_refuses_a_missing_or_wrong_value_or_error() {
             "variant `A` needs a literal in `#[text(..)]`",
         ),
     ] {
-        let msg = text_refusal(input);
-        assert!(msg.contains("`Kind`") && msg.contains(reason), "{msg}");
+        let message = text_refusal(input);
+        assert!(
+            message.contains("`Kind`") && message.contains(reason),
+            "{message}"
+        );
     }
 }
 
@@ -206,10 +217,10 @@ fn a_checked_text_refuses_what_it_cannot_write_naming_the_type() {
             "expected a closure or a fn path",
         ),
     ] {
-        let msg = checked_refusal(input);
+        let message = checked_refusal(input);
         assert!(
-            msg.contains("Name") && msg.contains(reason),
-            "{reason}: {msg}"
+            message.contains("Name") && message.contains(reason),
+            "{reason}: {message}"
         );
     }
 }
@@ -217,12 +228,14 @@ fn a_checked_text_refuses_what_it_cannot_write_naming_the_type() {
 /// A suffix that is not the repr would put a mismatched literal into the expansion.
 #[test]
 fn a_wire_enum_refuses_a_suffix_that_is_not_its_repr() {
-    let msg = wire_refusal(quote! {
+    let message = wire_refusal(quote! {
         enum E { #[wire(1u16)] A }
     });
     assert!(
-        msg.contains("`E`") && msg.contains("suffixed `u16`") && msg.contains("repr is `u8`"),
-        "{msg}"
+        message.contains("`E`")
+            && message.contains("suffixed `u16`")
+            && message.contains("repr is `u8`"),
+        "{message}"
     );
     let ok = wire_out(quote! {
         enum E { #[wire(1u8)] A }
@@ -233,10 +246,13 @@ fn a_wire_enum_refuses_a_suffix_that_is_not_its_repr() {
 /// A discriminant beside the attribute would read as the wire value and be ignored.
 #[test]
 fn an_enum_refuses_an_explicit_discriminant() {
-    let msg = wire_refusal(quote! {
+    let message = wire_refusal(quote! {
         enum E { #[wire(1)] A = 7 }
     });
-    assert!(msg.contains("`E`") && msg.contains("discriminant"), "{msg}");
+    assert!(
+        message.contains("`E`") && message.contains("discriminant"),
+        "{message}"
+    );
 }
 
 /// The wire and text expansions name `::core` and never `::std`: a type derived in a `no_std`

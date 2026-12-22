@@ -47,7 +47,7 @@ fn one(bytes: &[u8]) -> Result<Command, crate::udp_payload::Refused> {
     first
 }
 
-fn cmd_bytes(command: &Command) -> Vec<u8> {
+fn command_bytes(command: &Command) -> Vec<u8> {
     let mut words: Vec<u32> = Vec::new();
     command.encode(&mut words);
     words.iter().flat_map(|w| w.to_be_bytes()).collect()
@@ -131,8 +131,8 @@ fn a_udp_packet_carries_several_ump_data_commands() {
 #[test]
 fn zero_length_ump_data_is_a_header_alone() {
     let idle = Command::UmpData(UmpData::idle(SequenceNumber::new(7)));
-    assert_eq!(cmd_bytes(&idle), [0xFF, 0x00, 0x00, 0x07]);
-    let Command::UmpData(d) = one(&cmd_bytes(&idle)).unwrap() else {
+    assert_eq!(command_bytes(&idle), [0xFF, 0x00, 0x00, 0x07]);
+    let Command::UmpData(d) = one(&command_bytes(&idle)).unwrap() else {
         panic!()
     };
     assert_eq!(d.word_count(), 0);
@@ -141,20 +141,20 @@ fn zero_length_ump_data_is_a_header_alone() {
 /// Spec: m2-124/6.11#8, m2-124/6.12#1, m2-124/6.17#1
 #[test]
 fn session_commands_without_payload_are_a_zero_length_header() {
-    assert_eq!(cmd_bytes(&Command::SessionReset), [0x82, 0, 0, 0]);
-    assert_eq!(cmd_bytes(&Command::SessionResetReply), [0x83, 0, 0, 0]);
-    assert_eq!(cmd_bytes(&Command::ByeReply), [0xF1, 0, 0, 0]);
+    assert_eq!(command_bytes(&Command::SessionReset), [0x82, 0, 0, 0]);
+    assert_eq!(command_bytes(&Command::SessionResetReply), [0x83, 0, 0, 0]);
+    assert_eq!(command_bytes(&Command::ByeReply), [0xF1, 0, 0, 0]);
 }
 
 /// Spec: m2-124/6.13#4, m2-124/6.14#4
 #[test]
 fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
     assert_eq!(
-        cmd_bytes(&Command::Ping(PingId::new(0x0102_0304))),
+        command_bytes(&Command::Ping(PingId::new(0x0102_0304))),
         [0x20, 0x01, 0, 0, 1, 2, 3, 4]
     );
     assert_eq!(
-        cmd_bytes(&Command::PingReply(PingId::new(0xDEAD_BEEF))),
+        command_bytes(&Command::PingReply(PingId::new(0xDEAD_BEEF))),
         [0x21, 0x01, 0, 0, 0xDE, 0xAD, 0xBE, 0xEF]
     );
 }
@@ -166,8 +166,11 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
         first: SequenceNumber::new(0xFFFE),
         count: Some(NonZeroU16::new(3).unwrap()),
     });
-    assert_eq!(cmd_bytes(&req), [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]);
-    assert_eq!(one(&cmd_bytes(&req)).unwrap(), req);
+    assert_eq!(
+        command_bytes(&req),
+        [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]
+    );
+    assert_eq!(one(&command_bytes(&req)).unwrap(), req);
 }
 
 /// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
@@ -177,8 +180,11 @@ fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payloa
         reason: MaybeReserved::Value(RetransmitErrorReason::TransmitBufferDoesNotContainCommand),
         first: SequenceNumber::new(0x1234),
     });
-    assert_eq!(cmd_bytes(&err), [0x81, 0x01, 0x01, 0x00, 0x12, 0x34, 0, 0]);
-    assert_eq!(one(&cmd_bytes(&err)).unwrap(), err);
+    assert_eq!(
+        command_bytes(&err),
+        [0x81, 0x01, 0x01, 0x00, 0x12, 0x34, 0, 0]
+    );
+    assert_eq!(one(&command_bytes(&err)).unwrap(), err);
 }
 
 /// Spec: m2-124/5.3#2, m2-124/6.15#3
@@ -190,19 +196,19 @@ fn nak_carries_the_refused_header_then_padded_text() {
         text: NakText::new("hello").unwrap(),
     }));
     assert_eq!(
-        cmd_bytes(&nak),
+        command_bytes(&nak),
         [
             0x8F, 0x03, 0x01, 0x00, 0xAB, 0, 0, 0, b'h', b'e', b'l', b'l', b'o', 0, 0, 0
         ]
     );
-    assert_eq!(one(&cmd_bytes(&nak)).unwrap(), nak);
+    assert_eq!(one(&command_bytes(&nak)).unwrap(), nak);
     let bare = Command::Nak(Box::new(Nak {
         reason: MaybeReserved::Value(nak::Reason::CommandMalformed),
         refused: Header::from_word(0x2001_0000),
         text: NakText::default(),
     }));
     assert_eq!(
-        cmd_bytes(&bare)[1],
+        command_bytes(&bare)[1],
         1,
         "a NAK with no text has a one-word payload"
     );
@@ -212,16 +218,16 @@ fn nak_carries_the_refused_header_then_padded_text() {
 #[test]
 fn bye_carries_the_reason_in_the_header_and_optional_text() {
     let plain = Command::Bye(Box::new(Bye::new(bye::Reason::Timeout)));
-    assert_eq!(cmd_bytes(&plain), [0xF0, 0x00, 0x04, 0x00]);
+    assert_eq!(command_bytes(&plain), [0xF0, 0x00, 0x04, 0x00]);
     let worded = Command::Bye(Box::new(Bye {
         reason: MaybeReserved::Value(bye::Reason::UserTerminatedSession),
         text: ByeText::new("bye").unwrap(),
     }));
     assert_eq!(
-        cmd_bytes(&worded),
+        command_bytes(&worded),
         [0xF0, 0x01, 0x01, 0x00, b'b', b'y', b'e', 0]
     );
-    assert_eq!(one(&cmd_bytes(&worded)).unwrap(), worded);
+    assert_eq!(one(&command_bytes(&worded)).unwrap(), worded);
 }
 
 /// Spec: m2-124/6.16#9
@@ -312,14 +318,14 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
     let accepted = Command::InvitationReplyAccepted(id);
     // Name "Studio" is 2 words, id "HOST-1" 2 words.
     assert_eq!(
-        cmd_bytes(&accepted),
+        command_bytes(&accepted),
         [
             0x10, 0x04, 0x02, 0x00, b'S', b't', b'u', b'd', b'i', b'o', 0, 0, b'H', b'O', b'S',
             b'T', b'-', b'1', 0, 0
         ]
     );
-    assert_eq!(cmd_bytes(&Command::InvitationReplyPending(id))[0], 0x11);
-    assert_eq!(one(&cmd_bytes(&accepted)).unwrap(), accepted);
+    assert_eq!(command_bytes(&Command::InvitationReplyPending(id))[0], 0x11);
+    assert_eq!(one(&command_bytes(&accepted)).unwrap(), accepted);
 }
 
 /// Spec: m2-124/6.7#1, m2-124/6.7#12, m2-124/6.7#14
@@ -331,7 +337,7 @@ fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_n
         nonce,
         identity: identity("Studio", "HOST-1"),
     }));
-    let bytes = cmd_bytes(&c);
+    let bytes = command_bytes(&c);
     // payload: 4 nonce + 2 name + 2 id words; csd1 is the name's 2 words.
     assert_eq!(&bytes[..4], [0x12, 0x08, 0x02, 0x01]);
     assert_eq!(&bytes[4..20], b"nUWrn*@#$hjfwnkL");
@@ -352,7 +358,7 @@ fn user_authentication_required_has_three_states() {
             nonce: CryptoNonce::new(*b"XI|~=NNRVaD;XCPL").unwrap(),
             identity: identity("A", "B"),
         }));
-        let bytes = cmd_bytes(&c);
+        let bytes = command_bytes(&c);
         assert_eq!(bytes[0], 0x13);
         assert_eq!(bytes[3], byte);
         assert_eq!(one(&bytes).unwrap(), c);
@@ -363,7 +369,7 @@ fn user_authentication_required_has_three_states() {
 #[test]
 fn invitation_with_authentication_is_the_digest_alone_in_eight_words() {
     let digest = Digest::new([7; 32]);
-    let bytes = cmd_bytes(&Command::InvitationWithAuthentication(digest));
+    let bytes = command_bytes(&Command::InvitationWithAuthentication(digest));
     assert_eq!(&bytes[..4], [0x02, 0x08, 0x00, 0x00]);
     assert_eq!(&bytes[4..], [7; 32]);
 }
@@ -375,7 +381,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
         digest: Digest::new([1; 32]),
         username: Username::new("Rosa").unwrap(),
     }));
-    let bytes = cmd_bytes(&auth);
+    let bytes = command_bytes(&auth);
     assert_eq!(&bytes[..4], [0x03, 0x09, 0x00, 0x00]);
     assert_eq!(&bytes[36..], b"Rosa");
     assert_eq!(one(&bytes).unwrap(), auth);
@@ -388,8 +394,8 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
         capabilities: Capabilities::AUTHENTICATION | Capabilities::USER_AUTHENTICATION,
         identity: identity("MyDev", "8shYe3h5"),
     });
-    assert_eq!(cmd_bytes(&both)[3], 0b11);
-    let mut bytes = cmd_bytes(&both);
+    assert_eq!(command_bytes(&both)[3], 0b11);
+    let mut bytes = command_bytes(&both);
     bytes[3] = 0xFF;
     let Command::Invitation(inv) = one(&bytes).unwrap() else {
         panic!()
@@ -406,7 +412,7 @@ fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
         capabilities: Capabilities::empty(),
         identity: identity(&name, &id),
     });
-    let bytes = cmd_bytes(&inv);
+    let bytes = command_bytes(&inv);
     assert_eq!((bytes[1], bytes[2]), (36, 25));
     assert_eq!(one(&bytes).unwrap(), inv);
 }
@@ -473,7 +479,7 @@ fn every_command_round_trips() {
         assert_eq!(c.header().code(), MaybeReserved::Value(c.code()));
         assert_eq!(
             usize::from(c.header().payload_words()) * 4 + 4,
-            cmd_bytes(c).len()
+            command_bytes(c).len()
         );
     }
 }
@@ -519,7 +525,7 @@ fn trailing_bytes_short_of_a_header_are_truncated() {
 fn an_unknown_command_code_is_refused_and_the_next_command_still_reads() {
     let mut all = SIG.to_vec();
     all.extend_from_slice(&[0x55, 0x01, 0x00, 0x00, 1, 2, 3, 4]);
-    all.extend_from_slice(&cmd_bytes(&Command::ByeReply));
+    all.extend_from_slice(&command_bytes(&Command::ByeReply));
     let results: Vec<_> = Commands::new(&all).unwrap().collect();
     let refused = results[0].as_ref().unwrap_err();
     assert_eq!(refused.error, ParseError::UnknownCode(reserved_code(0x55)));
@@ -664,7 +670,7 @@ fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
         username: Username::new("Rosa").unwrap(),
         digest: Digest::new([7; 32]),
     }));
-    let mut bytes = cmd_bytes(&auth);
+    let mut bytes = command_bytes(&auth);
     let at = bytes.windows(4).position(|w| w == b"Rosa").unwrap();
     bytes[at..at + 4].fill(0);
     assert!(matches!(
@@ -706,28 +712,28 @@ fn a_reserved_authentication_state_is_kept_as_read() {
         nonce,
         identity: identity("A", "B"),
     }));
-    let mut bytes = cmd_bytes(&auth);
+    let mut bytes = command_bytes(&auth);
     bytes[3] = 2;
     let read = one(&bytes).unwrap();
     let Command::InvitationReplyAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
     assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 2));
-    assert_eq!(cmd_bytes(&read), bytes);
+    assert_eq!(command_bytes(&read), bytes);
 
     let user = Command::InvitationReplyUserAuthenticationRequired(Box::new(UserAuthChallenge {
         state: MaybeReserved::Value(UserState::FirstAuthenticationRequest),
         nonce,
         identity: identity("A", "B"),
     }));
-    let mut bytes = cmd_bytes(&user);
+    let mut bytes = command_bytes(&user);
     bytes[3] = 3;
     let read = one(&bytes).unwrap();
     let Command::InvitationReplyUserAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
     assert!(matches!(challenge.state, MaybeReserved::Reserved(r) if r.get() == 3));
-    assert_eq!(cmd_bytes(&read), bytes);
+    assert_eq!(command_bytes(&read), bytes);
 }
 
 /// A nonce is 16 bytes of ASCII 32-126, so a non-ASCII byte is refused.
@@ -739,7 +745,7 @@ fn a_non_ascii_nonce_is_refused() {
         nonce: CryptoNonce::new(*b"0123456789abcdef").unwrap(),
         identity: identity("A", "B"),
     }));
-    let mut bytes = cmd_bytes(&c);
+    let mut bytes = command_bytes(&c);
     bytes[4] = 0xC3;
     assert_eq!(one(&bytes).unwrap_err().error, ParseError::NonceNotAscii);
 }
@@ -748,7 +754,7 @@ fn a_non_ascii_nonce_is_refused() {
 /// Spec: m2-124/6.7#14
 #[test]
 fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
-    let mut bytes = cmd_bytes(&Command::InvitationReplyAuthenticationRequired(Box::new(
+    let mut bytes = command_bytes(&Command::InvitationReplyAuthenticationRequired(Box::new(
         AuthChallenge {
             state: MaybeReserved::Value(SecretState::FirstAuthenticationRequest),
             nonce: CryptoNonce::new(*b"0123456789abcdef").unwrap(),

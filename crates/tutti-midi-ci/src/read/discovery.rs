@@ -8,7 +8,7 @@ use winnow::token::{any, literal, take};
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U28;
 
-use super::field::{Res, u7, u14};
+use super::field::{ReadResult, u7, u14};
 use tutti_midi1::device_inquiry::IdentityReply;
 
 use super::{u7_or_default, u7_or_none, wire4};
@@ -23,7 +23,7 @@ use crate::management::MessageText;
 /// byte stream). [`ReplyVersion2::function_block`] is `None` for it.
 pub(crate) const NO_FUNCTION_BLOCK_WIRE: u8 = 0x7F;
 
-fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
+fn identity(input: &mut &[u8]) -> ReadResult<IdentityReply> {
     take(IdentityReply::BYTES)
         .verify_map(|bytes: &[u8]| IdentityReply::from_bytes(bytes.try_into().ok()?))
         .parse_next(input)
@@ -33,7 +33,7 @@ fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
 /// significant first (§5.5.3).
 fn receivable_maximum_sysex_message_size(
     input: &mut &[u8],
-) -> Res<ReceivableMaximumSysExMessageSize> {
+) -> ReadResult<ReceivableMaximumSysExMessageSize> {
     (u7, u7, u7, u7)
         .verify_map(|(a, b, c, d)| {
             let size = U28::from_le_bytes([a, b, c, d].map(U7::get))?;
@@ -43,7 +43,7 @@ fn receivable_maximum_sysex_message_size(
 }
 
 /// A reply's Function Block: `7F` is `None`; 0 to 31 a block; anything else malformed (§5.6.2).
-fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Number>> {
+fn function_block(input: &mut &[u8]) -> ReadResult<Option<function_block::Number>> {
     alt((
         literal(NO_FUNCTION_BLOCK_WIRE).value(None),
         any.verify_map(function_block::Number::new).map(Some),
@@ -51,7 +51,7 @@ fn function_block(input: &mut &[u8]) -> Res<Option<function_block::Number>> {
     .parse_next(input)
 }
 
-fn discovery(input: &mut &[u8]) -> Res<DiscoveryData> {
+fn discovery(input: &mut &[u8]) -> ReadResult<DiscoveryData> {
     seq!(DiscoveryData {
         identity: identity,
         categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
@@ -62,7 +62,7 @@ fn discovery(input: &mut &[u8]) -> Res<DiscoveryData> {
 }
 
 /// The Version 2 fields of a Reply, or `None` when the message ended before them.
-fn reply_v2(input: &mut &[u8]) -> Res<Option<ReplyVersion2>> {
+fn reply_v2(input: &mut &[u8]) -> ReadResult<Option<ReplyVersion2>> {
     alt((
         eof.value(None),
         seq!(ReplyVersion2 {
@@ -74,7 +74,7 @@ fn reply_v2(input: &mut &[u8]) -> Res<Option<ReplyVersion2>> {
     .parse_next(input)
 }
 
-fn reply(input: &mut &[u8]) -> Res<ReplyData> {
+fn reply(input: &mut &[u8]) -> ReadResult<ReplyData> {
     seq!(ReplyData {
         identity: identity,
         categories: u7.map(|c| Categories::from_bits_truncate(c.get())),
@@ -95,7 +95,7 @@ pub(crate) fn reply_body(mut body: &[u8]) -> Option<ReplyData> {
 }
 
 /// A Message Length and that many bytes of text; the length is 14 bits.
-fn text(input: &mut &[u8]) -> Res<MessageText> {
+fn text(input: &mut &[u8]) -> ReadResult<MessageText> {
     u14.flat_map(|len| take(usize::from(len.get())))
         .map(MessageText::decode)
         .parse_next(input)
@@ -103,7 +103,7 @@ fn text(input: &mut &[u8]) -> Res<MessageText> {
 
 /// The text of an ACK or NAK: none for a message that stops before it (one
 /// byte is too short for the length, which is how a Version 1 body ends).
-fn message(input: &mut &[u8]) -> Res<MessageText> {
+fn message(input: &mut &[u8]) -> ReadResult<MessageText> {
     alt((
         eof.value(MessageText::default()),
         (any, eof).value(MessageText::default()),
@@ -121,7 +121,7 @@ pub(crate) struct Status {
     pub(crate) message: MessageText,
 }
 
-fn status(input: &mut &[u8]) -> Res<Status> {
+fn status(input: &mut &[u8]) -> ReadResult<Status> {
     seq!(Status {
         sub_id2: u7_or_default,
         status_code: u7_or_default,

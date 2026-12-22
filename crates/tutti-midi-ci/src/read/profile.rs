@@ -8,7 +8,7 @@ use winnow::token::take;
 use tutti_midi1::U14;
 use tutti_midi1::data_types::U28;
 
-use super::field::{Res, u7, u14};
+use super::field::{ReadResult, u7, u14};
 
 use super::wire4;
 use crate::header::Header;
@@ -19,20 +19,20 @@ use crate::seven_bit::SevenBitData;
 
 /// A Profile Id: five bytes (Table 19), each 7-bit, a one-byte manufacturer id
 /// followed by two zeroes.
-fn profile_id(input: &mut &[u8]) -> Res<id::Id> {
+fn profile_id(input: &mut &[u8]) -> ReadResult<id::Id> {
     take(5usize)
         .verify_map(|bytes: &[u8]| id::Id::from_bytes(bytes.try_into().ok()?))
         .parse_next(input)
 }
 
 /// A count of Channels, a 14-bit field.
-fn channels(input: &mut &[u8]) -> Res<profile_configuration::NumberOfChannels> {
+fn channels(input: &mut &[u8]) -> ReadResult<profile_configuration::NumberOfChannels> {
     u14.map(profile_configuration::NumberOfChannels::from)
         .parse_next(input)
 }
 
 /// A count of Profile Ids and that many.
-fn profile_list(input: &mut &[u8]) -> Res<Vec<id::Id>> {
+fn profile_list(input: &mut &[u8]) -> ReadResult<Vec<id::Id>> {
     u14.flat_map(|count| take(usize::from(count.get()) * 5))
         .verify_map(|bytes: &[u8]| {
             // `take` gave exactly `count * 5` bytes.

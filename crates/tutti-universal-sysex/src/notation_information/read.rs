@@ -15,9 +15,9 @@ use winnow::combinator::fail;
 
 use super::{BarNumber, MAX_ADDITIONAL_PAIRS, Message, MeterPair, TimeSignature};
 use crate::grammar::{Parsed, family};
-use crate::read::{Res, u7, u14};
+use crate::read::{ReadResult, u7, u14};
 
-fn pair(input: &mut &[u8]) -> Res<MeterPair> {
+fn pair(input: &mut &[u8]) -> ReadResult<MeterPair> {
     (u7, u7)
         .map(|(numerator, denominator)| MeterPair {
             numerator,
@@ -27,7 +27,7 @@ fn pair(input: &mut &[u8]) -> Res<MeterPair> {
 }
 
 /// `ln nn dd cc bb [nn dd ...]`.
-fn signature(input: &mut &[u8]) -> Res<TimeSignature> {
+fn signature(input: &mut &[u8]) -> ReadResult<TimeSignature> {
     {
         let length = usize::from(u7.parse_next(input)?.get());
         if length < 4 || length % 2 != 0 || input.len() != length {
@@ -50,7 +50,7 @@ fn signature(input: &mut &[u8]) -> Res<TimeSignature> {
 }
 
 /// `03`, and its sub-ID#2: the bar number, and the time signature, immediate or delayed.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     family(0x03, |input, sub| {
         Ok(Some(Parsed::unchecked(match sub {
             0x01 => Message::BarNumber(BarNumber::from(u14.parse_next(input)?)),

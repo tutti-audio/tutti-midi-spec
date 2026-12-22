@@ -33,11 +33,11 @@ use super::{
 use tutti_ump::reserved::MaybeReserved;
 
 use crate::grammar::{Parsed, committed, family, unrecognised};
-use crate::read::{Res, u7, u14, u21};
+use crate::read::{ReadResult, u7, u14, u21};
 use crate::universal::Checksum;
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
-fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
+fn le<const N: usize>(input: &mut &[u8]) -> ReadResult<u64> {
     let mut bytes = [U7::MIN; N];
     for byte in &mut bytes {
         *byte = u7.parse_next(input)?;
@@ -46,44 +46,44 @@ fn le<const N: usize>(input: &mut &[u8]) -> Res<u64> {
     Ok(DataBytes::from_le_bytes(&bytes).map_or(0, DataBytes::get))
 }
 
-fn format(input: &mut &[u8]) -> Res<Format> {
+fn format(input: &mut &[u8]) -> ReadResult<Format> {
     any.verify_map(Format::new).parse_next(input)
 }
 
-fn index(input: &mut &[u8]) -> Res<WordNumber> {
+fn index(input: &mut &[u8]) -> ReadResult<WordNumber> {
     u21.verify_map(|value| WordNumber::new(value.get()))
         .parse_next(input)
 }
 
-fn long_index(input: &mut &[u8]) -> Res<ExtendedWordNumber> {
+fn long_index(input: &mut &[u8]) -> ReadResult<ExtendedWordNumber> {
     le::<5>
         .verify_map(ExtendedWordNumber::new)
         .parse_next(input)
 }
 
 /// A loop type: one the table defines, or the reserved byte, kept as read.
-fn loop_type(input: &mut &[u8]) -> Res<MaybeReserved<LoopType>> {
+fn loop_type(input: &mut &[u8]) -> ReadResult<MaybeReserved<LoopType>> {
     u7.map(|byte| MaybeReserved::from_raw(byte.get()))
         .parse_next(input)
 }
 
-fn extended_loop_type(input: &mut &[u8]) -> Res<ExtendedLoopType> {
+fn extended_loop_type(input: &mut &[u8]) -> ReadResult<ExtendedLoopType> {
     any.verify_map(ExtendedLoopType::new).parse_next(input)
 }
 
 /// `bb bb`: a loop number, or `7F 7F` for every loop.
-fn target(input: &mut &[u8]) -> Res<LoopTarget> {
+fn target(input: &mut &[u8]) -> ReadResult<LoopTarget> {
     u14.map(|raw| LoopNumber::new(raw.get()).map_or(LoopTarget::All, LoopTarget::Loop))
         .parse_next(input)
 }
 
-fn rate_part(input: &mut &[u8]) -> Res<U28> {
+fn rate_part(input: &mut &[u8]) -> ReadResult<U28> {
     le::<4>
         .verify_map(|value| U28::new(u32::try_from(value).ok()?))
         .parse_next(input)
 }
 
-fn header(input: &mut &[u8]) -> Res<Header> {
+fn header(input: &mut &[u8]) -> ReadResult<Header> {
     let (sample, format, period) = (
         u14,
         format,
@@ -104,7 +104,7 @@ fn header(input: &mut &[u8]) -> Res<Header> {
 }
 
 /// `kk` and 120 bytes, and the checksum that follows them.
-fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
+fn packet(input: &mut &[u8]) -> ReadResult<(DataPacket, U7)> {
     let number = u7.parse_next(input)?;
     let mut packet = DataPacket::new(number);
     for slot in &mut packet.data {
@@ -114,13 +114,13 @@ fn packet(input: &mut &[u8]) -> Res<(DataPacket, U7)> {
     Ok((packet, checksum))
 }
 
-fn handshake(input: &mut &[u8]) -> Res<Handshake> {
+fn handshake(input: &mut &[u8]) -> ReadResult<Handshake> {
     let flag = any.verify_map(HandshakeFlag::new).parse_next(input)?;
     let packet = u7.parse_next(input)?;
     Ok(Handshake { flag, packet })
 }
 
-fn text(input: &mut &[u8]) -> Res<Text> {
+fn text(input: &mut &[u8]) -> ReadResult<Text> {
     let length = u7.parse_next(input)?.get();
     let mut text = Text::empty();
     for _ in 0..length {
@@ -132,7 +132,7 @@ fn text(input: &mut &[u8]) -> Res<Text> {
     Ok(text)
 }
 
-fn extended_header(input: &mut &[u8]) -> Res<ExtendedHeader> {
+fn extended_header(input: &mut &[u8]) -> ReadResult<ExtendedHeader> {
     let (sample, format, integer, fraction) =
         (u14, format, rate_part, rate_part).parse_next(input)?;
     let (length, loop_start, loop_end) = (long_index, long_index, long_index).parse_next(input)?;
@@ -151,7 +151,7 @@ fn extended_header(input: &mut &[u8]) -> Res<ExtendedHeader> {
 }
 
 /// The body of an extension, `05` and its sub-ID#2 `sub`; `None` when it is none of the extensions.
-fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
+fn extension(input: &mut &[u8], sub: u8) -> ReadResult<Option<Message>> {
     Ok(Some(match sub {
         0x01 => {
             let (sample, target, loop_type, start, end) =
@@ -199,7 +199,7 @@ fn extension(input: &mut &[u8], sub: u8) -> Res<Option<Message>> {
 }
 
 /// The messages of sub-ID#1 `01` to `03` and the handshaking flags `7B` to `7F`.
-fn plain(input: &mut &[u8]) -> Res<Parsed<Message>> {
+fn plain(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     let first = peek(any).parse_next(input)?;
     if !matches!(first, 0x01..=0x03 | 0x7B..=0x7F) {
         return unrecognised();
@@ -207,7 +207,7 @@ fn plain(input: &mut &[u8]) -> Res<Parsed<Message>> {
     committed(plain_body(input, first))
 }
 
-fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<Message>> {
+fn plain_body(input: &mut &[u8], first: u8) -> ReadResult<Parsed<Message>> {
     if let 0x01..=0x03 = first {
         any.parse_next(input)?;
     }
@@ -223,7 +223,7 @@ fn plain_body(input: &mut &[u8], first: u8) -> Res<Parsed<Message>> {
 }
 
 /// What a Sample Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     alt((
         plain,
         family(0x05, |input, sub| {

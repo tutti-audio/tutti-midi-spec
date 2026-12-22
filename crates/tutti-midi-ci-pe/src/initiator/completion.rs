@@ -40,8 +40,11 @@ impl Initiator {
         out: &mut impl Extend<Action>,
     ) {
         let get = transaction::Get::new(Defined::ResourceList.to_resource_name());
-        match self.pe.send(transaction::Inquiry::Get(get), now, actions) {
-            Ok(id) => self.ops.push((id, Op::List)),
+        match self
+            .transactions
+            .send(transaction::Inquiry::Get(get), now, actions)
+        {
+            Ok(id) => self.operations.push((id, Operation::List)),
             Err(error) => out.extend([event(Event::ResourceListFailed(error.into()))]),
         }
     }
@@ -53,13 +56,13 @@ impl Initiator {
         now: Instant,
         out: &mut impl Extend<Action>,
     ) {
-        let Some(at) = self.ops.iter().position(|(kept, _)| *kept == id) else {
+        let Some(at) = self.operations.iter().position(|(kept, _)| *kept == id) else {
             return;
         };
-        let (_, op) = self.ops.remove(at);
+        let (_, operation) = self.operations.remove(at);
         let reply = result.map_err(|error| Error::Peer(Box::new(error)));
-        match op {
-            Op::List => match reply.and_then(|r| decode(Defined::ResourceList, &r)) {
+        match operation {
+            Operation::List => match reply.and_then(|r| decode(Defined::ResourceList, &r)) {
                 Ok(property::Data::ResourceList(list)) => {
                     self.list = Some(list.clone());
                     self.cache.clear();
@@ -68,7 +71,7 @@ impl Initiator {
                 Ok(_) => {}
                 Err(failure) => out.extend([event(Event::ResourceListFailed(failure))]),
             },
-            Op::Get {
+            Operation::Get {
                 inquiry,
                 target,
                 page,
@@ -90,8 +93,8 @@ impl Initiator {
                     result,
                 })]);
             }
-            Op::Walk(walk) => self.walked(walk, reply, now, out),
-            Op::Set { inquiry, target } => {
+            Operation::Walk(walk) => self.walked(walk, reply, now, out),
+            Operation::Set { inquiry, target } => {
                 let resource = target.resource().clone();
                 let (result, stamp) = match reply {
                     Ok(r) if resource == Defined::State => {
@@ -112,7 +115,7 @@ impl Initiator {
                     stamp,
                 })]);
             }
-            Op::Subscribe { inquiry, target } => match reply {
+            Operation::Subscribe { inquiry, target } => match reply {
                 // The transaction layer ends a success with no `subscribeId` as
                 // unreadable, so a success here has one.
                 Ok(transaction::Reply {
@@ -142,7 +145,7 @@ impl Initiator {
                     failure,
                 })]),
             },
-            Op::Unsubscribe {
+            Operation::Unsubscribe {
                 inquiry,
                 subscribe_id,
             } => {
@@ -152,7 +155,7 @@ impl Initiator {
                     result: reply.map(|r| r.status()),
                 })]);
             }
-            Op::Sync { subscribe_id, how } => {
+            Operation::Sync { subscribe_id, how } => {
                 let Some(sub) = self.subs.iter_mut().find(|s| s.id == subscribe_id) else {
                     return;
                 };
@@ -254,7 +257,7 @@ impl Initiator {
                 .with_page(page);
             self.start(
                 transaction::Inquiry::Get(pe_get(&get)),
-                Op::Walk(walk),
+                Operation::Walk(walk),
                 now,
                 out,
             )?;
@@ -288,11 +291,11 @@ impl Initiator {
         };
         let encoding = self.preferred_encoding(sub.target.resource());
         let get = inquiry::Get::new(sub.target.clone()).with_mutual_encoding(encoding);
-        let op = Op::Sync {
+        let operation = Operation::Sync {
             subscribe_id: id.clone(),
             how,
         };
-        match self.start(transaction::Inquiry::Get(pe_get(&get)), op, now, out) {
+        match self.start(transaction::Inquiry::Get(pe_get(&get)), operation, now, out) {
             Ok(()) => {}
             Err(error) => out.extend([event(Event::SyncFailed {
                 subscribe_id: id.clone(),

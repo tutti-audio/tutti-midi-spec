@@ -637,7 +637,7 @@ impl StandardTrackBitmap {
         let (byte, bit) = Self::place(track);
         // A byte index is below 46, so the end always fits a `u8`.
         if let Ok(end) = u8::try_from(byte + 1) {
-            let slot = &mut self.0.0.buf[byte];
+            let slot = &mut self.0.0.buffer[byte];
             *slot = Bits::new(*slot).with_flag(bit, true).byte();
             self.0.0.len = self.0.len().max(end);
         }

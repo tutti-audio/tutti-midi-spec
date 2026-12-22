@@ -141,7 +141,7 @@ fn at(base: Instant, ms: u64) -> Instant {
     base + Duration::from_millis(ms)
 }
 
-fn msg(u: Ump) -> Message {
+fn decoded_message(u: Ump) -> Message {
     u.decode().unwrap()
 }
 
@@ -219,7 +219,7 @@ fn run(
     loop {
         let mut next = None;
         for reply in answers(peer, packet) {
-            match connection.receives(msg(reply), now) {
+            match connection.receives(decoded_message(reply), now) {
                 Some(Event::Send(p)) => {
                     sent.push(p);
                     next = Some(p);
@@ -273,7 +273,7 @@ fn requested(t0: Instant) -> Initiator {
     let replies = ask(&mut peer, discovery_asking(false, true));
     let actions: Vec<Option<Event>> = replies
         .into_iter()
-        .map(|r| c.receives(msg(r), t0))
+        .map(|r| c.receives(decoded_message(r), t0))
         .collect();
     assert_eq!(
         actions[1],

@@ -113,7 +113,7 @@ impl<K: Copy, A, D> Entry<K, Slot<A, D>> {
 /// The bytes before the regions are the owner's.
 #[derive(Debug)]
 pub(crate) struct RegionPool<B, R> {
-    buf: B,
+    buffer: B,
     base: usize,
     region_len: usize,
     simultaneous: usize,
@@ -125,15 +125,15 @@ pub(crate) struct RegionPool<B, R> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
-    /// A pool over `buf` of `simultaneous` regions (at most sixteen) of `region_len` bytes,
-    /// at the end of `buf`.
+    /// A pool over `buffer` of `simultaneous` regions (at most sixteen) of `region_len` bytes,
+    /// at the end of `buffer`.
     ///
     /// # Errors
     ///
-    /// [`CapacityError`] when `simultaneous` is past sixteen or `buf` is shorter than
+    /// [`CapacityError`] when `simultaneous` is past sixteen or `buffer` is shorter than
     /// `simultaneous * region_len`: a pool never lends fewer regions than it was asked for.
     pub(crate) fn new(
-        buf: B,
+        buffer: B,
         region_len: usize,
         simultaneous: usize,
         lost: fn(&R) -> Option<R>,
@@ -144,29 +144,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
                 max: MAX_REGIONS,
             });
         }
-        let room = buf.as_ref().len();
+        let room = buffer.as_ref().len();
         let need = region_len.saturating_mul(simultaneous);
         if room < need {
             return Err(CapacityError::TooLittleRoom { have: room, need });
         }
-        Ok(Self::over(buf, room - need, region_len, simultaneous, lost))
+        Ok(Self::over(
+            buffer,
+            room - need,
+            region_len,
+            simultaneous,
+            lost,
+        ))
     }
 
-    /// A pool of one region, all of `buf`.
-    pub(crate) fn with_one_region(buf: B, lost: fn(&R) -> Option<R>) -> Self {
-        let room = buf.as_ref().len();
-        Self::over(buf, 0, room, 1, lost)
+    /// A pool of one region, all of `buffer`.
+    pub(crate) fn with_one_region(buffer: B, lost: fn(&R) -> Option<R>) -> Self {
+        let room = buffer.as_ref().len();
+        Self::over(buffer, 0, room, 1, lost)
     }
 
     fn over(
-        buf: B,
+        buffer: B,
         base: usize,
         region_len: usize,
         simultaneous: usize,
         lost: fn(&R) -> Option<R>,
     ) -> Self {
         Self {
-            buf,
+            buffer,
             base,
             region_len,
             simultaneous,
@@ -223,13 +229,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
     }
 
     /// The whole buffer.
-    pub(crate) fn buf(&self) -> &[u8] {
-        self.buf.as_ref()
+    pub(crate) fn buffer(&self) -> &[u8] {
+        self.buffer.as_ref()
     }
 
     /// The whole buffer, writable.
-    pub(crate) fn buf_mut(&mut self) -> &mut [u8] {
-        self.buf.as_mut()
+    pub(crate) fn buffer_mut(&mut self) -> &mut [u8] {
+        self.buffer.as_mut()
     }
 
     /// Where region `region` starts in the buffer.
@@ -239,13 +245,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
 
     /// Region `region`.
     pub(crate) fn region(&self, region: usize) -> &[u8] {
-        &self.buf.as_ref()[self.region_start(region)..][..self.region_len]
+        &self.buffer.as_ref()[self.region_start(region)..][..self.region_len]
     }
 
     /// Region `region`, writable.
     pub(crate) fn region_mut(&mut self, region: usize) -> &mut [u8] {
         let start = self.region_start(region);
-        &mut self.buf.as_mut()[start..][..self.region_len]
+        &mut self.buffer.as_mut()[start..][..self.region_len]
     }
 
     /// The first slot below the region count that holds an entry `matches` accepts.

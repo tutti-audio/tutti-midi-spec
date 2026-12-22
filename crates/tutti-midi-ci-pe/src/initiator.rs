@@ -288,7 +288,7 @@ impl Walk {
 }
 
 #[derive(Debug)]
-enum Op {
+enum Operation {
     List,
     Get {
         inquiry: InquiryId,
@@ -341,9 +341,9 @@ struct Sub {
 ///   use (M2-103 §11.2). Each change is a [`Event::Updated`].
 #[derive(Debug)]
 pub struct Initiator {
-    pe: transaction::Initiator,
+    transactions: transaction::Initiator,
     list: Option<resource_list::List>,
-    ops: Vec<(RequestId, Op)>,
+    operations: Vec<(RequestId, Operation)>,
     /// The typed target and the data of each Subscription the transaction layer
     /// answers for: opened and ended at the same events as its table of Ids.
     subs: Vec<Sub>,
@@ -369,12 +369,12 @@ impl Initiator {
         out: &mut impl Extend<Action>,
     ) -> Self {
         let mut queue = VecDeque::new();
-        let pe = transaction::Initiator::new(own, peer, settings, now, &mut queue);
+        let transactions = transaction::Initiator::new(own, peer, settings, now, &mut queue);
         let mut this = Self {
-            pe,
+            transactions,
             queue: VecDeque::new(),
             list: None,
-            ops: Vec::new(),
+            operations: Vec::new(),
             subs: Vec::new(),
             cache: GetCache::default(),
             next_call: 0,
@@ -400,7 +400,7 @@ impl Initiator {
     /// Returns the underlying [`transaction::Initiator`], for reading the state of requests in progress.
     #[must_use]
     pub fn transactions(&self) -> &transaction::Initiator {
-        &self.pe
+        &self.transactions
     }
 
     /// Returns the Subscriptions that are active and the data each one has received.
@@ -431,7 +431,7 @@ impl Initiator {
         ) -> R,
     ) -> R {
         let mut queue = std::mem::take(&mut self.queue);
-        let result = inquiry(&mut self.pe, now, &mut queue);
+        let result = inquiry(&mut self.transactions, now, &mut queue);
         self.map(&mut queue, now, out);
         self.queue = queue;
         result
@@ -512,7 +512,7 @@ impl Initiator {
     /// if no request is waiting. Measure it from the same origin as the `now` you pass in.
     #[must_use]
     pub fn deadline(&self) -> Option<Instant> {
-        self.pe.deadline()
+        self.transactions.deadline()
     }
 
     /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.

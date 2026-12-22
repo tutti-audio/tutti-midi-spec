@@ -17,7 +17,7 @@ use tutti_midi1::U7;
 use tutti_midi1::data_types::U4;
 
 use crate::bits::Bits;
-use crate::read::Res;
+use crate::read::ReadResult;
 
 /// The SMPTE user bits: the eight Binary Groups and the two Binary Group Flag Bits.
 ///
@@ -59,7 +59,7 @@ impl UserBits {
 }
 
 /// `u1 .. u8 u9`, after the sub-IDs `01 02`.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<UserBits> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<UserBits> {
     let nibble = || any.verify_map(U4::new);
     (
         (

@@ -77,14 +77,14 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
     });
     let _ = link.inquiry(made);
     let peer = Muid::new(OURS).unwrap();
-    assert_eq!(link.resp.subscriptions().count(), 1);
-    link.resp
+    assert_eq!(link.responder.subscriptions().count(), 1);
+    link.responder
         .discovered(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
-    assert_eq!(link.resp.subscriptions().count(), 1);
-    assert!(link.resp.is_discovered(peer));
-    link.resp.invalidate_muid(peer);
-    assert_eq!(link.resp.subscriptions().count(), 0);
-    assert!(!link.resp.is_discovered(peer));
+    assert_eq!(link.responder.subscriptions().count(), 1);
+    assert!(link.responder.is_discovered(peer));
+    link.responder.invalidate_muid(peer);
+    assert_eq!(link.responder.subscriptions().count(), 0);
+    assert!(!link.responder.is_discovered(peer));
 }
 
 // A peer can start Subscriptions without end: the Responder holds a fixed number, answers
@@ -92,14 +92,14 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
 #[test]
 fn a_start_past_the_subscription_limit_is_refused_and_counted() {
     let mut link = Link::new(store(), 256);
-    link.resp = Responder::new(
+    link.responder = Responder::new(
         Muid::new(PEER).unwrap(),
         Settings {
             max_subscriptions: 1,
             ..responder_settings()
         },
     );
-    link.resp.discovered(
+    link.responder.discovered(
         Muid::new(OURS).unwrap(),
         ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     );
@@ -108,15 +108,15 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
             .subscribe(&get(Defined::ChannelList), link.now, out)
     });
     let _ = link.inquiry(first);
-    assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.losses(), Losses::ZERO);
+    assert_eq!(link.responder.subscriptions().count(), 1);
+    assert_eq!(link.responder.losses(), Losses::ZERO);
     let second = collected(|out| {
         link.init
             .subscribe(&get(Defined::ChannelList), link.now, out)
     });
     let call = link.inquiry(second);
-    assert_eq!(link.resp.subscriptions().count(), 1);
-    assert_eq!(link.resp.losses(), Losses::lost(1));
+    assert_eq!(link.responder.subscriptions().count(), 1);
+    assert_eq!(link.responder.losses(), Losses::lost(1));
     assert!(
         link.events.iter().any(|e| matches!(
             e,
@@ -179,7 +179,7 @@ fn an_update_too_big_for_a_chunk_is_a_notify_and_a_get() {
         .collect();
     let data = property::Data::ChannelList(EntryList::new(big));
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target(Defined::ChannelList),
             data.clone(),
@@ -219,7 +219,7 @@ fn the_responder_ends_a_subscription() {
     link.inquiry(made);
     let subscribe_id = link.init.subscriptions().next().unwrap().0.clone();
     let actions = collected(|out| {
-        link.resp
+        link.responder
             .end_subscription(&mut link.store, &subscribe_id, link.now, out)
     });
     link.publish(actions);
@@ -228,16 +228,21 @@ fn the_responder_ends_a_subscription() {
         initiator::Event::SubscriptionEnded { subscribe_id: s, .. } if *s == subscribe_id
     )));
     assert_eq!(link.init.subscriptions().count(), 0);
-    assert_eq!(link.resp.subscriptions().count(), 0);
-    let end = link.wire.iter().find_map(|(to_resp, m)| match chunk_of(m) {
-        Some((_, chunk)) if !to_resp => match header::Data::try_from(chunk.header_data()) {
-            Ok(header::Data::Subscription(header::Subscription::End { ended_by, .. })) => {
-                Some(ended_by)
+    assert_eq!(link.responder.subscriptions().count(), 0);
+    let end = link
+        .wire
+        .iter()
+        .find_map(|(to_responder, m)| match chunk_of(m) {
+            Some((_, chunk)) if !to_responder => {
+                match header::Data::try_from(chunk.header_data()) {
+                    Ok(header::Data::Subscription(header::Subscription::End {
+                        ended_by, ..
+                    })) => Some(ended_by),
+                    _ => None,
+                }
             }
             _ => None,
-        },
-        _ => None,
-    });
+        });
     assert_eq!(end, Some(Some(Role::Responder)));
 }
 
@@ -290,7 +295,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
     link.inquiry(made);
     let data = property::Data::ChannelList(EntryList::new(vec![channel(2, "Next")]));
     let actions = collected(|out| {
-        link.resp.full(
+        link.responder.full(
             &mut link.store,
             &target(Defined::ChannelList),
             data,
@@ -325,11 +330,11 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
             chunk,
         ));
         out.extend(collected(|out| {
-            link.resp
+            link.responder
                 .on_message(&mut link.store, &Decoded::Message(message), link.now, out)
         }));
     }
-    assert_eq!(link.resp.subscriptions().count(), 0);
+    assert_eq!(link.responder.subscriptions().count(), 0);
     assert!(out.iter().any(|a| matches!(
         a,
         Action::Event(Event::Unsubscribed {

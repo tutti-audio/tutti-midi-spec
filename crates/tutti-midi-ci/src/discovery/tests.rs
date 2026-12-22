@@ -64,14 +64,15 @@ fn sample_reply() -> ReplyData {
 
 #[test]
 fn discovery_round_trips() {
-    let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
-        header: Header::new(Muid::new(SRC).unwrap()),
-        data: sample_discovery(),
-    }));
-    let bytes = msg.encode();
+    let message =
+        message::Message::Management(management::Message::Discovery(management::Discovery {
+            header: Header::new(Muid::new(SRC).unwrap()),
+            data: sample_discovery(),
+        }));
+    let bytes = message.encode();
     assert_eq!(bytes[3], management::Discovery::SUB_ID_2.get());
     assert_eq!(bytes.len(), 13 + 17);
-    assert_eq!(decoded(payload(&bytes)), msg);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 // M2-101 Appendix D: the Special ID 0x7C is a one-byte Manufacturer ID that
@@ -79,20 +80,21 @@ fn discovery_round_trips() {
 /// Spec: m2-101/d#1
 #[test]
 fn discovery_carries_the_special_manufacturer_id_7c() {
-    let msg = message::Message::Management(management::Message::Discovery(management::Discovery {
-        header: Header::new(Muid::new(SRC).unwrap()),
-        data: DiscoveryData {
-            identity: IdentityReply {
-                manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
-                ..sample_body().identity
+    let message =
+        message::Message::Management(management::Message::Discovery(management::Discovery {
+            header: Header::new(Muid::new(SRC).unwrap()),
+            data: DiscoveryData {
+                identity: IdentityReply {
+                    manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
+                    ..sample_body().identity
+                },
+                ..sample_discovery()
             },
-            ..sample_discovery()
-        },
-    }));
-    let bytes = msg.encode();
+        }));
+    let bytes = message.encode();
     // The Manufacturer's three id bytes follow the preamble (13 bytes).
     assert_eq!(bytes[13..16], [0x7C, 0x00, 0x00]);
-    assert_eq!(decoded(payload(&bytes)), msg);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 #[test]
@@ -254,14 +256,14 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 
 #[test]
 fn a_discovery_reply_round_trips() {
-    let msg = message::Message::Management(management::Message::ReplyToDiscovery(
+    let message = message::Message::Management(management::Message::ReplyToDiscovery(
         management::ReplyToDiscovery {
             header: Header::new(Muid::new(SRC).unwrap()),
             destination: Muid::new(DST).unwrap(),
             data: sample_reply(),
         },
     ));
-    let bytes = msg.encode();
+    let bytes = message.encode();
     assert_eq!(bytes[3], management::ReplyToDiscovery::SUB_ID_2.get());
     match decoded(payload(&bytes)) {
         message::Message::Management(management::Message::ReplyToDiscovery(

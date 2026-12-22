@@ -4,7 +4,7 @@
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 
-use crate::read::{Res, ended_error};
+use crate::read::{ReadResult, ended_error};
 use winnow::error::{ContextError, ErrMode};
 
 /// The unread bytes of a payload. A read past the end leaves the cursor marked as ended, which
@@ -83,7 +83,10 @@ impl<'a> Cursor<'a> {
 
 /// `read` over the bytes of `input`, which it leaves at what `read` left unread; a `None` is a
 /// failed read, labelled as the message ending when `read` ran out of bytes.
-pub(crate) fn run<T>(input: &mut &[u8], read: impl FnOnce(&mut Cursor<'_>) -> Option<T>) -> Res<T> {
+pub(crate) fn run<T>(
+    input: &mut &[u8],
+    read: impl FnOnce(&mut Cursor<'_>) -> Option<T>,
+) -> ReadResult<T> {
     let mut cursor = Cursor::new(input);
     match read(&mut cursor) {
         Some(value) => {

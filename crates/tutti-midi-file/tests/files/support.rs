@@ -4,10 +4,10 @@
 /// The variable-length quantity: 7 bits per byte, big-endian, continuation bit
 /// set on every byte but the last (SMF 1.0 section 1.1).
 pub(crate) fn write_vlq(out: &mut Vec<u8>, mut value: u32) {
-    let mut buf = [0u8; 4];
+    let mut buffer = [0u8; 4];
     let mut n = 0;
     loop {
-        buf[n] = (value & 0x7F) as u8;
+        buffer[n] = (value & 0x7F) as u8;
         n += 1;
         value >>= 7;
         if value == 0 {
@@ -16,7 +16,7 @@ pub(crate) fn write_vlq(out: &mut Vec<u8>, mut value: u32) {
     }
     for i in (0..n).rev() {
         // Continuation bit on everything but the final byte.
-        out.push(buf[i] | if i == 0 { 0x00 } else { 0x80 });
+        out.push(buffer[i] | if i == 0 { 0x00 } else { 0x80 });
     }
 }
 
@@ -36,12 +36,12 @@ impl RawEvent {
         }
     }
 
-    pub(crate) fn note_on(delta: u32, channel: u8, key: u8, vel: u8) -> Self {
-        Self::new(delta, vec![0x90 | (channel & 0x0F), key, vel])
+    pub(crate) fn note_on(delta: u32, channel: u8, key: u8, velocity: u8) -> Self {
+        Self::new(delta, vec![0x90 | (channel & 0x0F), key, velocity])
     }
 
-    pub(crate) fn note_off(delta: u32, channel: u8, key: u8, vel: u8) -> Self {
-        Self::new(delta, vec![0x80 | (channel & 0x0F), key, vel])
+    pub(crate) fn note_off(delta: u32, channel: u8, key: u8, velocity: u8) -> Self {
+        Self::new(delta, vec![0x80 | (channel & 0x0F), key, velocity])
     }
 
     /// Set Tempo, microseconds per quarter note.

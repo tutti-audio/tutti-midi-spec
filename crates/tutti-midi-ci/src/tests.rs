@@ -108,34 +108,34 @@ fn invalidate() -> Vec<u8> {
 
 #[test]
 fn invalidate_muid_round_trips() {
-    let msg = message::Message::Management(management::Message::InvalidateMuid(
+    let message = message::Message::Management(management::Message::InvalidateMuid(
         management::InvalidateMuid {
             header: header(),
             target: Muid::new(0x0ABC_DEF0 & 0x0FFF_FFFF).unwrap(),
         },
     ));
-    let bytes = msg.encode();
+    let bytes = message.encode();
     assert_eq!(
         &bytes[..5],
         [0x7E, 0x7F, 0x0D, 0x7E, MESSAGE_FORMAT_VERSION.get()],
         "§5.2.1 Table 5"
     );
     assert_eq!(&bytes[9..13], [0x7F; 4], "broadcast destination");
-    assert_eq!(decoded(payload(&bytes)), msg);
+    assert_eq!(decoded(payload(&bytes)), message);
 }
 
 #[test]
 fn a_reply_keeps_the_device_it_goes_to() {
-    let msg = message::Message::Management(management::Message::Nak(management::Nak {
+    let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
         destination: Muid::new(0x0042_4242).unwrap(),
         nak: StatusMessage::new(U7::new(0x20).unwrap(), nak::Status::MessageNotSupported),
     }));
-    let bytes = msg.encode();
+    let bytes = message.encode();
     assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le_bytes());
-    assert_eq!(decoded(payload(&bytes)), msg);
+    assert_eq!(decoded(payload(&bytes)), message);
     assert_eq!(
-        msg.destination(),
+        message.destination(),
         Destination::Muid(Muid::new(0x0042_4242).unwrap())
     );
 }
@@ -421,7 +421,7 @@ fn the_broadcast_rule_applies_in_both_directions() {
         message::Reason::WrongDestination
     );
 
-    for msg in [
+    for message in [
         message::Message::Management(management::Message::ReplyToDiscovery(
             management::ReplyToDiscovery {
                 header: Header::new(Muid::new(SRC).unwrap()),
@@ -440,13 +440,13 @@ fn the_broadcast_rule_applies_in_both_directions() {
             nak: StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::Nak),
         })),
     ] {
-        let mut bytes = msg.encode().to_vec();
-        assert_eq!(decoded(payload(&bytes)), msg);
+        let mut bytes = message.encode().to_vec();
+        assert_eq!(decoded(payload(&bytes)), message);
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         assert_eq!(
             unread(payload(&bytes)).reason,
             message::Reason::WrongDestination,
-            "{msg:?}"
+            "{message:?}"
         );
     }
 }

@@ -2,7 +2,7 @@
 //! [`Message`], built from `winnow` combinators.
 //!
 //! ```text
-//! show_control := 02 command_format command [cc cc]              -- at most 121 bytes after 02 cf cmd;
+//! show_control := 02 command_format command [cc cc]              -- at most 121 bytes after 02 cf command;
 //!                                                                -- cc cc, the checksum, for 20..26
 //! cue          := number [ 00 list [ 00 path ] ] 00*             -- digits and `.`, as ASCII
 //! opt_cue      := cue | 00*                                      -- none sent
@@ -37,24 +37,24 @@ use super::{
 };
 
 use crate::grammar::{Parsed, committed, recognised, unrecognised};
-use crate::read::{Res, u7, u14};
+use crate::read::{ReadResult, u7, u14};
 
 /// The data bytes a command holds after `02 <command_format> <command>`, with the header
 /// `7F <device_ID>` and the three bytes before them inside the payload's 126.
 const MAX_DATA: usize = MAX_PAYLOAD - 5;
 
 /// The bytes of one cue field: ASCII digits and decimal points, or none.
-fn cue_bytes<'i>(input: &mut &'i [u8]) -> Res<&'i [u8]> {
+fn cue_bytes<'i>(input: &mut &'i [u8]) -> ReadResult<&'i [u8]> {
     take_while(0.., |byte: u8| byte.is_ascii_digit() || byte == b'.').parse_next(input)
 }
 
 /// Any number of delimiters, which a receiver accepts after a field.
-fn delimiters(input: &mut &[u8]) -> Res<()> {
+fn delimiters(input: &mut &[u8]) -> ReadResult<()> {
     repeat(0.., literal(0x00_u8)).parse_next(input)
 }
 
 /// `<Q_number> 00 <Q_list> 00 <Q_path>`, each optional after the number; none sent is `None`.
-fn optional_cue(input: &mut &[u8]) -> Res<Option<Cue>> {
+fn optional_cue(input: &mut &[u8]) -> ReadResult<Option<Cue>> {
     let field_after_delimiter = || opt(preceded(literal(0x00_u8), cue_bytes));
     let (number, list, path) =
         (cue_bytes, field_after_delimiter(), field_after_delimiter()).parse_next(input)?;
@@ -69,12 +69,12 @@ fn optional_cue(input: &mut &[u8]) -> Res<Option<Cue>> {
     }
 }
 
-fn cue(input: &mut &[u8]) -> Res<Cue> {
+fn cue(input: &mut &[u8]) -> ReadResult<Cue> {
     optional_cue.verify_map(|cue| cue).parse_next(input)
 }
 
 /// A list or a path alone, none sent being `None`.
-fn optional_field(input: &mut &[u8]) -> Res<Option<CueField>> {
+fn optional_field(input: &mut &[u8]) -> ReadResult<Option<CueField>> {
     let bytes = cue_bytes.parse_next(input)?;
     delimiters.parse_next(input)?;
     if bytes.is_empty() {
@@ -86,11 +86,11 @@ fn optional_field(input: &mut &[u8]) -> Res<Option<CueField>> {
     }
 }
 
-fn field(input: &mut &[u8]) -> Res<CueField> {
+fn field(input: &mut &[u8]) -> ReadResult<CueField> {
     optional_field.verify_map(|field| field).parse_next(input)
 }
 
-fn time(input: &mut &[u8]) -> Res<StandardTimeSpecification> {
+fn time(input: &mut &[u8]) -> ReadResult<StandardTimeSpecification> {
     (u7, u7, u7, u7, u7)
         .verify_map(|(hr, mn, sc, fr, last)| {
             StandardTimeSpecification::from_wire([hr, mn, sc, fr, last])
@@ -99,28 +99,28 @@ fn time(input: &mut &[u8]) -> Res<StandardTimeSpecification> {
 }
 
 /// `cc cc`: the checksum, the low byte first.
-fn checksum(input: &mut &[u8]) -> Res<Checksum> {
+fn checksum(input: &mut &[u8]) -> ReadResult<Checksum> {
     (u7, u7)
         .map(|(first, second)| Checksum::from_bytes(first, second))
         .parse_next(input)
 }
 
 /// `d1 d2 d3 d4`.
-fn cue_data(input: &mut &[u8]) -> Res<[U7; 4]> {
+fn cue_data(input: &mut &[u8]) -> ReadResult<[U7; 4]> {
     (u7, u7, u7, u7)
         .map(|(a, b, c, d)| [a, b, c, d])
         .parse_next(input)
 }
 
 /// `s1 s2`.
-fn status(input: &mut &[u8]) -> Res<StatusCode> {
+fn status(input: &mut &[u8]) -> ReadResult<StatusCode> {
     (u7, u7)
         .map(|(s1, s2)| StatusCode::from_bytes(s1, s2))
         .parse_next(input)
 }
 
 /// The command of `code` and its data, to the end of the message.
-fn command(input: &mut &[u8], code: u8) -> Res<Option<Command>> {
+fn command(input: &mut &[u8], code: u8) -> ReadResult<Option<Command>> {
     Ok(Some(match code {
         0x01 => Command::Go(optional_cue.parse_next(input)?),
         0x02 => Command::Stop(optional_cue.parse_next(input)?),
@@ -229,7 +229,7 @@ const fn has_checksum(code: u8) -> bool {
 
 /// `02 <command_format> <command> <data>`, to the end of the message, and the checksum a
 /// two-phase commit message carried, for the caller to verify.
-pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
     literal(0x02_u8).parse_next(input)?;
     let format = committed(any.parse_next(input))?;
     let Some(format) = CommandFormat::new(format) else {
