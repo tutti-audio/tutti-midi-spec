@@ -3,6 +3,7 @@ use crate::testing::*;
 use tutti_midi1::U7;
 use tutti_midi1::{parameter_number::Cents, parameter_number::Rpn};
 
+/// Spec: m1-100/rx/default-sensitivity
 #[test]
 fn the_bend_ranges_are_set_independently() {
     let config = ranged(
@@ -42,6 +43,8 @@ fn the_bend_ranges_are_set_independently() {
 /// **A zone starts at MPE's default ranges per role** (RP-053 / M1-100-UM,
 /// Pitch Bend Sensitivity: the manager channel 2 semitones, every member 48,
 /// what a receiver of an MCM resets to).
+///
+/// Spec: m1-100/rx/default-sensitivity
 #[test]
 fn zones_default_to_rp053_ranges_per_role() {
     for z in [Kind::Lower, Kind::Upper] {
@@ -149,7 +152,7 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
 /// by section 2.2.1 ("Member Channels assigned sequentially from Channel 15 downwards") are
 /// channels 5 to 15: the lower zone keeps 2 to 4 (the counting of B.3).
 ///
-/// Spec: m1-100/b.5, m1-100/2.2.1
+/// Spec: m1-100/b.5, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
 fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     let zones = receive(&[mcm(0, 7), mcm(15, 11)]).unwrap();
@@ -195,7 +198,7 @@ fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
 /// become deactivated". The other way round, an upper zone of 7 then a lower zone of 14
 /// deactivates the upper.
 ///
-/// Spec: m1-100/b.6, m1-100/2.2.1
+/// Spec: m1-100/b.6, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
 fn a_zone_left_with_no_members_is_deactivated() {
     let zones = receive(&[mcm(0, 7), mcm(15, 14)]).unwrap();

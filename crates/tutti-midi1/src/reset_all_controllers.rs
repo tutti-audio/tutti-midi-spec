@@ -159,7 +159,7 @@ mod tests {
     /// RP-015 Details: "Do NOT reset" Bank Select (0/32), Volume (7), Pan (10), Effect
     /// Controllers (91-95), Sound Controllers (70-79), other channel mode messages (120-127).
     ///
-    /// Spec: rp-015/details#1
+    /// Spec: rp-015/details#1, rp-015/rx/keeps
     #[test]
     fn the_controllers_it_keeps_are_rp015_s() {
         let keeps: Vec<u8> = (0..=127u8)

@@ -1,0 +1,229 @@
+# Standard MIDI Files and M2-116: the clauses of the `tutti-midi-file` list. Nothing of a specification is quoted here.
+# id | side | kind | section | status | paraphrase | note
+# The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+m2-116/1.2#1 | both | permitted | M2-116 §1.2 | na-other-side | background: SMF type 2 lets each track have its own tempo; no Clip File behaviour | M2-116 §1.2: subject is SMF Type 2 files, another format ("each track may have its own tempo")
+m2-116/1.4.1#1 | both | permitted | M2-116 §1.4.1 | na-other-side | glossary: a Profile can list mandatory and optional messages, definition only | M2-116 §1.4.1: subject is a Profile, "An MA/AMEI specification" ("A Profile may have a defined minimum set")
+m2-116/1.4.1#2 | both | permitted | M2-116 §1.4.1 | covered | glossary: Property Exchange reads another device's property data, definition only |
+m2-116/1.4.1#3 | both | recommended | M2-116 §1.4.1 | na-other-side | glossary: tempo is clocks per time unit, definition only | M2-116 §1.4.1: subject is a passage of music ("The rate at which a passage of music is or should be played")
+m2-116/1.4.1#4 | both | permitted | M2-116 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
+m2-116/1.4.1#5 | both | permitted | M2-116 §1.4.1 | covered | glossary: a Transaction can be a longer multi-step exchange, definition only |
+m2-116/2#1 | both | permitted | M2-116 §2 | covered | comparison with SMF type 0: the configuration header can set up a receiver before the sequence plays |
+m2-116/3.2.1#1 | both | required | M2-116 §3.2.1 | covered | the file holds one DCTPQ, the first message after the file header and any Set Profile On messages |
+m2-116/3.2.1#2 | both | required | M2-116 §3.2.1 | covered | the DCTPQ has a Delta Clockstamp before it that counts zero ticks |
+m2-116/3.2.2#1 | both | required | M2-116 §3.2.2 | covered | a message other than a Delta Clockstamp is timed by the nearest Delta Clockstamp before it |
+m2-116/3.2.2#2 | both | permitted | M2-116 §3.2.2 | covered | simultaneous events can share one Delta Clockstamp |
+m2-116/3.2.2#3 | both | required | M2-116 §3.2.2 | covered | events are stored and sent in presentation order, which matters for simultaneous ones |
+m2-116/3.2.2#4 | writer | required | M2-116 §3.2.2 | covered | a creator restarts the delta count with a Delta Clockstamp then a Null after 1,048,575 ticks without a message; the next Delta Clockstamp counts from the Null |
+m2-116/3.3#1 | reader | permitted | M2-116 §3.3 | missing | an application that reads the replaced meta-event messages can send them to a receiver |
+m2-116/4.1#1 | both | required | M2-116 §4.1 | covered | the file extension is .midi2 |
+m2-116/5 | both | required | M2-116 §5 | covered | a Clip File starts with the 8 bytes SMF2CLIP |
+m2-116/5#1 | both | required | M2-116 §5 | covered | the file starts with an 8-byte file header |
+m2-116/5#2 | both | required | M2-116 §5 | covered | the eight header bytes are the fixed ASCII magic value the header rows list |
+m2-116/5#3 | both | required | M2-116 §5 | covered | byte nine is the first byte of the first UMP message of the configuration header |
+m2-116/6 | both | required | M2-116 §6 | covered | configuration header has DCTPQ after a zero Delta Clockstamp and ends before Start of Clip |
+m2-116/6#1 | both | required | M2-116 §6 | covered | a configuration header follows the file header immediately |
+m2-116/6#2 | both | required | M2-116 §6 | covered | everything in the configuration header is a UMP message |
+m2-116/6#3 | both | required | M2-116 §6 | covered | Set Profile On messages, when present, are the first messages of the header |
+m2-116/6#4 | both | required | M2-116 §6 | covered | a Set Profile On has no Delta Clockstamp before it |
+m2-116/6#5 | both | required | M2-116 §6 | covered | the header holds a DCTPQ right after the Set Profile On messages, or right after the file header when there are none |
+m2-116/6#6 | both | required | M2-116 §6 | covered | that DCTPQ has a Delta Clockstamp before it that counts zero ticks |
+m2-116/6#7 | both | permitted | M2-116 §6 | covered | the header can hold other UMP messages that configure a receiver for the sequence |
+m2-116/6#8 | both | required | M2-116 §6 | covered | each such other header message has a Delta Clockstamp before it |
+m2-116/6#9 | both | required | M2-116 §6 | covered | the header is everything after the file header up to, not including, the Delta Clockstamp of Start of Clip |
+m2-116/6.1#1 | both | permitted | M2-116 §6.1 | covered | header messages can be given a time with Delta Clockstamps and the optional Set Tempo and Set Time Signature |
+m2-116/6.1#2 | both | required | M2-116 §6.1 | covered | a header Set Time Signature is the first event after the header Set Tempo |
+m2-116/6.1#3 | both | required | M2-116 §6.1 | covered | the header has at most one Set Tempo and at most one Set Time Signature |
+m2-116/6.1.1#1 | both | permitted | M2-116 §6.1.1 | covered | the header can hold a Set Tempo as the first event after the DCTPQ |
+m2-116/6.1.1#2 | both | required | M2-116 §6.1.1 | covered | the header Set Tempo uses the Delta Clockstamp before the DCTPQ or one of its own that counts zero ticks; the sentence runs on into a permission that a sequencer picks its own tempo resolution |
+m2-116/6.1.1#3 | both | required | M2-116 §6.1.1 | covered | the header has at most one Set Tempo |
+m2-116/6.1.1#4 | both | permitted | M2-116 §6.1.1 | covered | the sequence data can hold several Set Tempo messages |
+m2-116/6.1.1#5 | writer | recommended | M2-116 §6.1.1 | covered | later Set Tempo messages in the sequence sit where MIDI Clock messages would fall |
+m2-116/6.1.2#1 | both | permitted | M2-116 §6.1.2 | covered | the header can hold a Set Time Signature right after the Set Tempo |
+m2-116/6.1.2#2 | both | required | M2-116 §6.1.2 | covered | the header Set Time Signature uses the Delta Clockstamp before the DCTPQ or one of its own that counts zero ticks |
+m2-116/6.1.2#3 | both | required | M2-116 §6.1.2 | covered | the header has at most one Set Time Signature |
+m2-116/6.1.2#4 | both | permitted | M2-116 §6.1.2 | covered | the sequence data can hold several Set Time Signature messages |
+m2-116/6.1.2#5 | writer | recommended | M2-116 §6.1.2 | covered | Set Time Signature messages in the sequence sit at the start of a bar |
+m2-116/6.2#1 | both | permitted | M2-116 §6.2 | covered | some sequence data can be aimed at a device that supports a given MIDI-CI Profile |
+m2-116/6.2#2 | both | permitted | M2-116 §6.2 | covered | Profile configuration can set a receiver up to respond well to the sequence data |
+m2-116/6.2#3 | writer | recommended | M2-116 §6.2 | covered | data meant for a Profile gets a Set Profile On with that Profile ID at the start of the header |
+m2-116/6.2#4 | writer | recommended | M2-116 §6.2 | na-other-side | note: Profiles can be complex, so authors should take care; advice only | M2-116 §6.2: subject is the authors of sequence data, people ("Authors of sequence data should be aware")
+m2-116/6.2.1.1#1 | reader | recommended | M2-116 §6.2.1.1 | missing | a sequencer reads the Set Profile On from the header and runs the MIDI-CI discovery, inquiry and Set Profile On transactions to configure the receiver |
+m2-116/6.2.1.1#2 | reader | recommended | M2-116 §6.2.1.1 | missing | the sequencer does that on load, before it sends the rest of the header and the sequence |
+m2-116/6.3#1 | both | permitted | M2-116 §6.3 | covered | the header can hold other UMP messages that prepare the receiver, such as bank and program, volume, pan, Profile messages and SysEx |
+m2-116/6.4#1 | both | required | M2-116 §6.4 | covered | Property Exchange data is never in a Clip File |
+m2-116/6.4#2 | both | required | M2-116 §6.4 | missing | an application that needs Property Exchange in a standard MIDI file uses the MIDI Container File format |
+m2-116/7 | both | required | M2-116 §7 | covered | sequence data has Start of Clip first and End of Clip last, each with a Delta Clockstamp |
+m2-116/7#1 | both | required | M2-116 §7 | covered | the Clip Sequence Data follows the configuration header |
+m2-116/7#2 | both | required | M2-116 §7 | covered | all sequence data is UMP messages with Delta Clockstamps |
+m2-116/7#3 | both | required | M2-116 §7 | covered | the sequence data holds one Start of Clip, with a Delta Clockstamp before it, as its first message |
+m2-116/7#4 | both | required | M2-116 §7 | covered | the sequence data holds one End of Clip, with a Delta Clockstamp before it, as its last message |
+m2-116/7.1#1 | both | required | M2-116 §7.1 | covered | the first event of the sequence data is Start of Clip with a Delta Clockstamp before it |
+m2-116/7.1#2 | writer | recommended | M2-116 §7.1 | covered | for musical content Start of Clip is timed at the start of the first bar |
+m2-116/7.1.1#1 | writer | recommended | M2-116 §7.1.1 | covered | the sequence data has a Set Tempo at its start, right after Start of Clip |
+m2-116/7.1.1#2 | writer | recommended | M2-116 §7.1.1 | covered | that first Set Tempo shares the Delta Clockstamp before Start of Clip or has one of the same value |
+m2-116/7.1.1#3 | writer | recommended | M2-116 §7.1.1 | covered | for musical content the first Set Tempo is timed at the start of the first bar |
+m2-116/7.1.1#4 | writer | recommended | M2-116 §7.1.1 | covered | later Set Tempo messages sit where MIDI clocks would fall |
+m2-116/7.1.1#5 | reader | permitted | M2-116 §7.1.1 | covered | a sequencer picks its own tempo resolution and need not support every declared tempo |
+m2-116/7.1.2#1 | writer | recommended | M2-116 §7.1.2 | covered | a Set Time Signature for the first bar follows Start of Clip and Set Tempo immediately |
+m2-116/7.1.2#2 | writer | recommended | M2-116 §7.1.2 | covered | that first Set Time Signature uses the Delta Clockstamp before Start of Clip |
+m2-116/7.1.2#3 | writer | recommended | M2-116 §7.1.2 | covered | later Set Time Signature messages sit where one bar ends and the next begins |
+m2-116/7.1.3#1 | writer | recommended | M2-116 §7.1.3 | covered | a pickup bar gets a Set Time Signature that gives the pickup's true length |
+m2-116/7.1.3#2 | writer | recommended | M2-116 §7.1.3 | covered | the bar after a pickup starts with a new Set Time Signature |
+m2-116/7.2#1 | both | permitted | M2-116 §7.2 | covered | the sequence data can hold any UMP message except Property Exchange |
+m2-116/7.3 | both | required | M2-116 §7.3 | covered | End of Clip is last and no data follows it |
+m2-116/7.3#1 | both | required | M2-116 §7.3 | covered | the last event of the sequence data is End of Clip with a Delta Clockstamp before it |
+m2-116/7.3#2 | both | required | M2-116 §7.3 | covered | no data follows End of Clip |
+m2-116/hdr/1 | both |  | M2-116 Table 5 | covered | byte 1 of the 8-byte file header |
+m2-116/hdr/2 | both |  | M2-116 Table 5 | covered | byte 2 of the 8-byte file header |
+m2-116/hdr/3 | both |  | M2-116 Table 5 | covered | byte 3 of the 8-byte file header |
+m2-116/hdr/4 | both |  | M2-116 Table 5 | covered | byte 4 of the 8-byte file header |
+m2-116/hdr/5 | both |  | M2-116 Table 5 | covered | byte 5 of the 8-byte file header |
+m2-116/hdr/6 | both |  | M2-116 Table 5 | covered | byte 6 of the 8-byte file header |
+m2-116/hdr/7 | both |  | M2-116 Table 5 | covered | byte 7 of the 8-byte file header |
+m2-116/hdr/8 | both |  | M2-116 Table 5 | covered | byte 8 of the 8-byte file header |
+smf/channel-prefix#1 | both | permitted | SMF 1.0 §channel-prefix | covered | MIDI Channel Prefix FF 20 01 cc associates a channel with the events that follow |
+smf/channel-prefix#2 | both | required | SMF 1.0 §channel-prefix | covered | the prefix channel holds until the next channel event or prefix |
+smf/channel-prefix#3 | both | permitted | SMF 1.0 §channel-prefix | covered | the prefix may let several tracks share a format 0 file |
+smf/chunks#1 | both | required | SMF 1.0 §chunks | covered | a chunk has a 4-character type and a 32-bit length counting the chunk body |
+smf/chunks#2 | reader | permitted | SMF 1.0 §chunks | covered | the chunk structure lets a reader ignore a chunk type it does not know |
+smf/chunks#3 | reader | recommended | SMF 1.0 §chunks | covered | a program expects chunks of an unknown type and treats them as absent |
+smf/chunks#4 | both | required | SMF 1.0 §chunks | covered | a chunk begins with a 4-character ASCII type |
+smf/chunks#5 | both | required | SMF 1.0 §chunks | covered | the length follows the type as 32 bits, most significant byte first |
+smf/chunks#6 | both | required | SMF 1.0 §chunks | covered | the length counts the data after the 8 bytes of type and length |
+smf/chunks#7 | both | required | SMF 1.0 §chunks | covered | a chunk of length 6 takes 14 bytes in the file |
+smf/chunks#8 | both | required | SMF 1.0 §chunks | covered | the file has no nested chunks and chunks need no even-length padding |
+smf/chunks#9 | both | permitted | SMF 1.0 §chunks | covered | a track chunk may carry up to 16 MIDI channels |
+smf/chunks#10 | both | permitted | SMF 1.0 §chunks | na-other-side | multiple tracks, outputs, patterns, sequences and songs are all several track chunks | SMF 1.0 Chunks: "may all be implemented using several track chunks" says what the chunk structure can express, a statement of purpose with no behaviour of its own
+smf/chunks#11 | both | required | SMF 1.0 §chunks | covered | a file starts with a header chunk and has one or more track chunks after it |
+smf/conventions#1 | both | required | SMF 1.0 §conventions | covered | some numbers in the file are variable-length quantities |
+smf/conventions#2 | both | required | SMF 1.0 §conventions | covered | a quantity is 7 bits per byte, most significant group first |
+smf/conventions#3 | both | required | SMF 1.0 §conventions | covered | every byte of a quantity but the last has bit 7 set, the last has it clear |
+smf/conventions#4 | both | required | SMF 1.0 §conventions | covered | a value from 0 to 127 is exactly one byte |
+smf/conventions#5 | both | required | SMF 1.0 §conventions | covered | introduces the table of quantity examples (read with the table row) |
+smf/conventions#6 | both | required | SMF 1.0 §conventions | covered | the spec table of quantities and their bytes, all twelve rows |
+smf/conventions#7 | both | required | SMF 1.0 §conventions | covered | the largest quantity is 0FFFFFFF: a quantity fits four bytes, 28 bits |
+smf/copyright-notice#1 | both | required | SMF 1.0 §copyright-notice | covered | meta type 02 is the copyright notice, printable ASCII text |
+smf/copyright-notice#2 | writer | recommended | SMF 1.0 §copyright-notice | na-other-side | the copyright notice carries (C), the year and the owner | SMF 1.0 Copyright Notice: "The notice should contain the characters (C), the year of the copyright, and the owner" is on what a person writes in the text
+smf/copyright-notice#3 | writer | recommended | SMF 1.0 §copyright-notice | covered | all copyright notices of one file go together in one event |
+smf/copyright-notice#4 | writer | recommended | SMF 1.0 §copyright-notice | covered | the copyright event is the first event of the first track, at time 0 |
+smf/delta-times#1 | reader | required | SMF 1.0 §delta-times | covered | with no Set Tempo, 120 beats a minute is assumed |
+smf/delta-times#2 | both | required | SMF 1.0 §delta-times | covered | tempo is microseconds per quarter note: 500000 is 120 beats a minute |
+smf/delta-times#3 | reader | required | SMF 1.0 §delta-times | covered | time in ms is ticks times tempo over division, over 1000 |
+smf/end-of-track#1 | writer | required | SMF 1.0 §end-of-track | covered | every track ends with an End of Track event |
+smf/end-of-track#2 | both | permitted | SMF 1.0 §end-of-track | covered | End of Track gives the track an exact length |
+smf/examples#1 | both | required | SMF 1.0 §examples | covered | the worked example's MIDI stream is broken down event by event |
+smf/examples#2 | both | required | SMF 1.0 §examples | covered | the format 0 example file: header chunk, then a track chunk with running status |
+smf/examples#3 | both | required | SMF 1.0 §examples | covered | the format 1 example holds the same music as four tracks |
+smf/examples#4 | both | required | SMF 1.0 §examples | covered | the format 1 example's tempo and time signature track |
+smf/files#1 | both | required | SMF 1.0 §files | na-other-side | Macintosh storage of the byte stream (data fork, file type, Clipboard) | SMF 1.0 Files: "On the Macintosh, this byte stream is stored in the data fork of a file" names Macintosh file-system storage, not the byte stream this format defines
+smf/files#2 | both | required | SMF 1.0 §files | na-other-side | other computers use their own naming and storage conventions, defined as required | SMF 1.0 Files: "naming or storage conventions for those computers will be defined as required" defers to conventions the spec does not give
+smf/formats#1 | both | required | SMF 1.0 §formats | covered | a format 0 file is a header chunk and one track chunk |
+smf/formats#2 | both | required | SMF 1.0 §formats | na-other-side | format 0 is the most interchangeable representation | SMF 1.0 Formats 0, 1, and 2: "It is the most interchangeable representation of data" is a remark about the format, not a requirement on a file or a program
+smf/formats#3 | both | required | SMF 1.0 §formats | covered | a format 1 or 2 file is a header chunk and one or more track chunks |
+smf/formats#4 | both | recommended | SMF 1.0 §formats | covered | a program with simultaneous tracks saves and reads format 1 |
+smf/formats#5 | both | recommended | SMF 1.0 §formats | covered | a program with independent patterns saves and reads format 2 |
+smf/formats#6 | both | permitted | SMF 1.0 §formats | na-other-side | a computer with a SMPTE synchronizer creates tempo maps and may carry time signatures with them | SMF 1.0 Formats 0, 1, and 2: the sentence describes a computer and SMPTE synchronizer system and where tempo maps are "generally created", not a rule on a file
+smf/formats#7 | writer | recommended | SMF 1.0 §formats | covered | tempo information is stored in the first MTrk chunk |
+smf/formats#8 | reader | recommended | SMF 1.0 §formats | covered | in format 0 the tempo is scattered through the track and a tempo-map reader ignores the events between |
+smf/formats#9 | writer | required | SMF 1.0 §formats | covered | in format 1 the tempo map is stored as the first track |
+smf/formats#10 | writer | recommended | SMF 1.0 §formats | na-other-side | offering to write a format 0 file of only the tempo | SMF 1.0 Formats 0, 1, and 2: "It is polite to a tempo map reader to offer your user the ability to make a format 0 file with just the tempo" is advice on a program's user interface
+smf/formats#11 | writer | recommended | SMF 1.0 §formats | covered | a file specifies tempo and time signature |
+smf/formats#12 | reader | required | SMF 1.0 §formats | covered | with no tempo and time signature, 4/4 and 120 beats a minute are assumed |
+smf/formats#13 | writer | recommended | SMF 1.0 §formats | covered | in format 0 the tempo and time signature come at the start of the track |
+smf/formats#14 | writer | recommended | SMF 1.0 §formats | covered | in format 1 the tempo and time signature are in the first track |
+smf/formats#15 | writer | recommended | SMF 1.0 §formats | covered | in format 2 each pattern has an initial time signature and tempo |
+smf/formats#16 | both | permitted | SMF 1.0 §formats | na-other-side | other format IDs may be defined later | SMF 1.0 Formats 0, 1, and 2: "We may decide to define other format IDs" is the spec authors' statement of intent, a rule on no file or program
+smf/formats#17 | reader | permitted | SMF 1.0 §formats | covered | a program meeting an unknown format ID may read its MTrk chunks as format 1 or 2 |
+smf/formats#18 | reader | required | SMF 1.0 §formats | covered | the header length is read and honoured even when longer than 6 |
+smf/header-chunk#1 | both | required | SMF 1.0 §header-chunk | covered | the header chunk opens the file with its basic information |
+smf/header-chunk#2 | both | required | SMF 1.0 §header-chunk | covered | the header chunk type is the four ASCII characters MThd |
+smf/header-chunk#3 | both | required | SMF 1.0 §header-chunk | covered | the header chunk length is the 32-bit number 6, high byte first |
+smf/header-chunk#4 | both | required | SMF 1.0 §header-chunk | covered | the header data is three 16-bit words, most significant byte first |
+smf/header-chunk#5 | both | required | SMF 1.0 §header-chunk | covered | the first word is the format, the overall organisation of the file |
+smf/header-chunk#6 | both | required | SMF 1.0 §header-chunk | covered | format 0 is a single multi-channel track |
+smf/header-chunk#7 | both | required | SMF 1.0 §header-chunk | covered | format 1 is simultaneous tracks of one sequence |
+smf/header-chunk#8 | both | required | SMF 1.0 §header-chunk | covered | format 2 is sequentially independent single-track patterns |
+smf/header-chunk#9 | both | required | SMF 1.0 §header-chunk | covered | the next word is the number of track chunks in the file |
+smf/header-chunk#10 | both | required | SMF 1.0 §header-chunk | covered | a format 0 file has exactly one track chunk |
+smf/header-chunk#11 | both | required | SMF 1.0 §header-chunk | covered | the third word, the division, says what the delta-times mean |
+smf/header-chunk#12 | both | required | SMF 1.0 §header-chunk | covered | the division is either metrical or time-code based |
+smf/header-chunk#13 | both | required | SMF 1.0 §header-chunk | covered | bit 15 clear: bits 14-0 are delta ticks to the quarter note |
+smf/header-chunk#14 | both | required | SMF 1.0 §header-chunk | covered | bit 15 set: delta-times are subdivisions of a second consistent with SMPTE |
+smf/header-chunk#15 | both | required | SMF 1.0 §header-chunk | covered | bits 14-8 are -24, -25, -29 or -30 (-29 is 30 drop frame) frames a second |
+smf/header-chunk#16 | both | required | SMF 1.0 §header-chunk | covered | the negative frame rate is stored in two's complement |
+smf/header-chunk#17 | both | permitted | SMF 1.0 §header-chunk | covered | the low byte is the resolution within a frame, stored positive; 4, 8, 10, 80 and 100 are typical |
+smf/header-chunk#18 | both | required | SMF 1.0 §header-chunk | covered | 30 frames at bit resolution (80) is the division word E250 |
+smf/instrument-name#1 | both | permitted | SMF 1.0 §instrument-name | covered | an Instrument Name may go with the MIDI Prefix event to say its channel |
+smf/key-signature#1 | both | required | SMF 1.0 §key-signature | covered | Key Signature FF 59 02 sf mi: sf is -7 flats to 7 sharps, mi is 0 major or 1 minor |
+smf/lyric#1 | both | required | SMF 1.0 §lyric | na-other-side | each syllable is generally its own lyric event at the syllable's time | SMF 1.0 Lyric: "Generally, each syllable will be a separate lyric event" is how a program writing lyrics usually divides them
+smf/meta-events | both |  | SMF 1.0 §meta-events | covered | meta events are FF, type, length, data, with defined types and 01 to 0F for text |
+smf/meta-events#1 | both | permitted | SMF 1.0 §meta-events | na-other-side | a program need not support every meta-event | SMF 1.0 Meta-Events: "It is not required for every program to support every meta-event" permits a program to omit support; a program that keeps unknown meta-events (see track-chunks#24) breaks nothing
+smf/meta-events#2 | both | required | SMF 1.0 §meta-events | na-other-side | FF, the type and fixed lengths are written in hexadecimal in the syntax lines | SMF 1.0 Meta-Events: the sentence explains the notation of the syntax descriptions below it, not a rule on a file
+smf/meta-events#3 | both | required | SMF 1.0 §meta-events | na-other-side | two lower-case letters in a syntax line stand for an 8-bit value | SMF 1.0 Meta-Events: "A notation such as dd or se" explains the spec's own notation
+smf/meta-events#4 | both | required | SMF 1.0 §meta-events | na-other-side | four identical letters in a syntax line stand for a 16-bit value, most significant byte first | SMF 1.0 Meta-Events: "Four identical lower-case letters such as wwww" explains the spec's own notation
+smf/meta-events#5 | both | required | SMF 1.0 §meta-events | na-other-side | six identical letters in a syntax line stand for a 24-bit value, most significant byte first | SMF 1.0 Meta-Events: "Six identical lower-case letters such as tttttt" explains the spec's own notation
+smf/meta-events#6 | both | required | SMF 1.0 §meta-events | na-other-side | len in a syntax line is the VLQ count of the data bytes that follow | SMF 1.0 Meta-Events: "The notation len refers to the length portion" explains the spec's own notation
+smf/meta-events#7 | both | required | SMF 1.0 §meta-events | na-other-side | text and data in a syntax line are the bytes the length counted | SMF 1.0 Meta-Events: "The notations text and data refer to however many bytes" explains the spec's own notation
+smf/meta-events#8 | reader | permitted | SMF 1.0 §meta-events | covered | meta-events at one time may occur in any order |
+smf/meta-events#9 | writer | recommended | SMF 1.0 §meta-events | covered | a copyright event is placed as early as possible |
+smf/meta-events#10 | both | required | SMF 1.0 §meta-events | covered | a Sequence Number and a Sequence/Track Name, if present, are at time 0 |
+smf/meta-events#11 | both | required | SMF 1.0 §meta-events | covered | an End of Track event is the last event of the track |
+smf/sequence-number#1 | both | required | SMF 1.0 §sequence-number | covered | the optional Sequence Number FF 00 02 is first in a track, before any delta and any MIDI event |
+smf/sequence-number#2 | both | required | SMF 1.0 §sequence-number | covered | in format 2 the sequence number identifies each pattern for the Cue message |
+smf/sequence-number#3 | both | required | SMF 1.0 §sequence-number | covered | omitted sequence numbers default to the patterns' order in the file |
+smf/sequence-number#4 | writer | recommended | SMF 1.0 §sequence-number | covered | in format 0 or 1 the sequence number is in the first track |
+smf/sequence-number#5 | writer | required | SMF 1.0 §sequence-number | na-other-side | several multitrack sequences go as a group of format 1 files with different numbers | SMF 1.0 Sequence Number: "this must be done as a group of format 1 files, each with a different sequence number" binds a program assembling several sequences into several files, not the bytes of one file
+smf/sequencer-specific#1 | both | permitted | SMF 1.0 §sequencer-specific | covered | Sequencer-Specific FF 7F starts with a one-byte or (after 00) three-byte manufacturer ID |
+smf/sequencer-specific#2 | writer | recommended | SMF 1.0 §sequencer-specific | na-other-side | a manufacturer publishes what it defines with a sequencer-specific event | SMF 1.0 Sequencer-Specific Meta-Event: "manufacturers who define something using this meta-event should publish it" binds a manufacturer, not a file or a program reading one
+smf/sequencer-specific#3 | writer | permitted | SMF 1.0 §sequencer-specific | na-other-side | a sequencer may use the SMF as its only file format | SMF 1.0 Sequencer-Specific Meta-Event: "This type of event may be used by a sequencer which elects to use this as its only file format" is about a sequencer's choice of file format, not a file or a program reading one
+smf/sequencer-specific#4 | writer | recommended | SMF 1.0 §sequencer-specific | na-other-side | sequencers with their own formats should stick to the standard features in this one | SMF 1.0 Sequencer-Specific Meta-Event: "sequencers with their established feature-specific formats should probably stick to the standard features" is advice to sequencer authors
+smf/set-tempo#1 | both | required | SMF 1.0 §set-tempo | covered | Set Tempo FF 51 03 tttttt is microseconds per quarter note, 24 bits |
+smf/set-tempo#2 | writer | recommended | SMF 1.0 §set-tempo | na-other-side | tempo events ideally sit where MIDI clocks would be | SMF 1.0 Set Tempo: "Ideally, these events should only occur where MIDI clocks would be located" is a convention for what a person puts in a file, to suit other synchronization devices
+smf/smpte-offset#1 | both | required | SMF 1.0 §smpte-offset | covered | SMPTE Offset FF 54 05 is the SMPTE time at which the track starts |
+smf/smpte-offset#2 | writer | recommended | SMF 1.0 §smpte-offset | covered | the SMPTE Offset is at the start of a track, before any delta and any MIDI event |
+smf/smpte-offset#3 | both | required | SMF 1.0 §smpte-offset | covered | the SMPTE Offset hour is encoded as in MIDI Time Code |
+smf/smpte-offset#4 | both | required | SMF 1.0 §smpte-offset | covered | in format 1 the SMPTE Offset is stored with the tempo map and means nothing in other tracks |
+smf/smpte-offset#5 | both | required | SMF 1.0 §smpte-offset | covered | the SMPTE Offset fr field is fractional frames in 100ths of a frame |
+smf/sysex-events | both | required | SMF 1.0 §sysex-events | covered | a message may be split into F0 and F7 events ending in F7; a lone F7 event is an escape |
+smf/text-event#1 | writer | recommended | SMF 1.0 §text-event | na-other-side | a text event at the start of a track names it and describes its orchestration | SMF 1.0 Text Event: "It is a good idea to put a text event right at the beginning of a track" is advice on what a person puts in a file; the content is free text
+smf/text-event#2 | both | permitted | SMF 1.0 §text-event | covered | text events may occur at other times, as lyrics or cue descriptions |
+smf/text-event#3 | writer | recommended | SMF 1.0 §text-event | na-other-side | event text should be printable ASCII for interchange | SMF 1.0 Text Event: "The text in this event should be printable ASCII characters" is on the text a person writes; the format keeps the bytes it is given
+smf/text-event#4 | both | permitted | SMF 1.0 §text-event | covered | text with the high bit set may be used between programs on one computer |
+smf/text-event#5 | reader | recommended | SMF 1.0 §text-event | covered | a computer without non-ASCII support ignores those characters |
+smf/text-event#6 | both | required | SMF 1.0 §text-event | covered | meta types 01-0F are text events, each meeting the text-event rules |
+smf/time-signature#1 | both | required | SMF 1.0 §time-signature | covered | Time Signature FF 58 04 nn dd cc bb: nn and dd are the notated numerator and denominator |
+smf/time-signature#2 | both | required | SMF 1.0 §time-signature | covered | the denominator dd is a negative power of two: 2 a quarter, 3 an eighth |
+smf/time-signature#3 | both | required | SMF 1.0 §time-signature | covered | cc is the number of MIDI clocks in a metronome click |
+smf/time-signature#4 | both | required | SMF 1.0 §time-signature | covered | bb is the number of notated 32nd notes in a MIDI quarter note (24 clocks) |
+smf/track-chunks | both | permitted | SMF 1.0 §track-chunks | covered | running status may omit a repeated channel status; the first event of a track states it |
+smf/track-chunks#1 | both | required | SMF 1.0 §track-chunks | covered | track chunks, type MTrk, hold the song data |
+smf/track-chunks#2 | both | required | SMF 1.0 §track-chunks | covered | a track chunk is a type, a length and one or more MTrk events |
+smf/track-chunks#3 | both | required | SMF 1.0 §track-chunks | covered | a delta-time is stored as a variable-length quantity |
+smf/track-chunks#4 | both | required | SMF 1.0 §track-chunks | covered | a delta-time is the time before the event that follows it |
+smf/track-chunks#5 | writer | required | SMF 1.0 §track-chunks | covered | a delta-time is always present, zero when simultaneous |
+smf/track-chunks#6 | both | permitted | SMF 1.0 §track-chunks | covered | running status: a channel message with the previous status may omit it |
+smf/track-chunks#7 | reader | required | SMF 1.0 §track-chunks | covered | the first event of a track chunk states its status |
+smf/track-chunks#8 | both | required | SMF 1.0 §track-chunks | covered | a complete sysex message is F0, a length, then the bytes after the F0 |
+smf/track-chunks#9 | both | required | SMF 1.0 §track-chunks | covered | the sysex length is a variable-length quantity |
+smf/track-chunks#10 | both | required | SMF 1.0 §track-chunks | covered | the sysex length counts the bytes after it, not the F0 or itself |
+smf/track-chunks#11 | both | required | SMF 1.0 §track-chunks | covered | example: F0 43 12 00 07 F7 is stored as F0 05 43 12 00 07 F7 |
+smf/track-chunks#12 | writer | required | SMF 1.0 §track-chunks | covered | a sysex event includes the final F7 |
+smf/track-chunks#13 | both | required | SMF 1.0 §track-chunks | covered | the F7 event form sends bytes without implying an F0 |
+smf/track-chunks#14 | both | permitted | SMF 1.0 §track-chunks | covered | the F7 event may escape bytes otherwise illegal (realtime, song pointer, MTC) |
+smf/track-chunks#15 | both | required | SMF 1.0 §track-chunks | covered | the times at which the packets of a split sysex are sent are important |
+smf/track-chunks#16 | both | permitted | SMF 1.0 §track-chunks | covered | F0 and F7 events may split one sysex message into timed packets |
+smf/track-chunks#17 | both | recommended | SMF 1.0 §track-chunks | covered | an F0 event is the first packet of a series, F7 events the rest |
+smf/track-chunks#18 | both | required | SMF 1.0 §track-chunks | covered | a sysex message ends with F7 even if the device sent none |
+smf/track-chunks#19 | both | required | SMF 1.0 §track-chunks | covered | a sysex in one F0 event ends with F7 |
+smf/track-chunks#20 | both | required | SMF 1.0 §track-chunks | covered | the last packet of a split sysex ends with F7 |
+smf/track-chunks#21 | both | required | SMF 1.0 §track-chunks | covered | no transmittable event comes between the packets of one sysex message |
+smf/track-chunks#22 | both | required | SMF 1.0 §track-chunks | covered | example: a split sysex of F0 43 12 00, 200 ticks, 43 12 00 43 12 00, 100 ticks, 43 12 00 F7 is an F0 event and two F7 events |
+smf/track-chunks#23 | reader | recommended | SMF 1.0 §track-chunks | covered | an F7 event with no open F0 event is an escape |
+smf/track-chunks#24 | both | required | SMF 1.0 §track-chunks | covered | a meta-event is non-MIDI information with the FF type length bytes syntax |
+smf/track-chunks#25 | both | required | SMF 1.0 §track-chunks | covered | a meta-event is FF, a type byte below 128, a VLQ length and the data |
+smf/track-chunks#26 | reader | required | SMF 1.0 §track-chunks | covered | a program ignores a meta-event type it does not know |
+smf/track-chunks#27 | reader | required | SMF 1.0 §track-chunks | covered | a program always uses the length of a meta-event it knows, even one longer than expected |
+smf/track-chunks#28 | reader | required | SMF 1.0 §track-chunks | covered | a program ignores what is past what it knows of a longer meta-event |
+smf/track-chunks#29 | writer | required | SMF 1.0 §track-chunks | covered | a program adds nothing of its own to the end of a meta-event |
+smf/track-chunks#30 | both | required | SMF 1.0 §track-chunks | covered | a sysex or meta event cancels running status |
+smf/track-chunks#31 | both | permitted | SMF 1.0 §track-chunks | covered | running status does not apply to sysex and meta events |

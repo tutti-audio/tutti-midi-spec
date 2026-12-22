@@ -40,7 +40,7 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
 }
 
 /// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.
-/// Spec: m2-120/3.5#4
+/// Spec: m2-120/3.5#4, m2-120/rx/shared-bend-range
 #[test]
 fn the_profile_defaults_the_manager_and_members_to_48() {
     assert_eq!(

@@ -64,7 +64,7 @@ fn zx(msb: u8, lsb: u8) -> u32 {
 
 // D.3.3: a run is sent on a CC 38, a later CC 6, or a new parameter select.
 
-/// Spec: m2-104/7.4.6#1, m2-104/7.4.6#2, m2-104/d.3.3#7
+/// Spec: m2-104/7.4.6#1, m2-104/7.4.6#2, m2-104/d.3.3#7, m1/rx/parameter-selection
 #[test]
 fn cc_6_then_cc_38_is_one_controller() {
     let mut t = translation::Translator::new();
@@ -185,6 +185,7 @@ fn a_cc_38_after_a_sent_run_refines_it() {
     assert_eq!(out[4], vec![registered(0, 0, zx(12, 51))]);
 }
 
+/// Spec: m1/rx/parameter-selection
 #[test]
 fn the_null_function_ends_a_run_and_drops_data_entry_after_it() {
     let mut t = translation::Translator::new();
@@ -658,7 +659,7 @@ fn midi_2_packets_pass_through_unchanged() {
 /// 128 controllers is dropped exactly when it is one of those eight, so a CC 6
 /// after a CC 101 and 100 is no Registered Controller, and any other controller
 /// passes unchanged.
-/// Spec: m2-104/7.4.6#5
+/// Spec: m2-104/7.4.6#5, m2-104/rx/ignored-control-changes
 #[test]
 fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
     let native = |controller: u8| -> Ump {
@@ -764,7 +765,7 @@ fn reset_all_controllers_nulls_both_halves_of_the_number() {
 /// (M2-115 section 3), so `0x3FFF` is `0xFFFF` and `0x2000` the centre `0x8000`.
 /// The CC 88 itself is absorbed (M2-104 section 7.4.6: it is not used
 /// for High Resolution Velocity in the MIDI 2.0 Protocol).
-/// Spec: m2-104/7.4.6#6
+/// Spec: m2-104/7.4.6#6, ca-031/rx/velocity-prefix
 #[test]
 fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let note_on = |v: u8| -> Ump {

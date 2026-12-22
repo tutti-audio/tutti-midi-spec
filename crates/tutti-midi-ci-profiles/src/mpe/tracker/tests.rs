@@ -28,7 +28,7 @@ fn timbre(value: u32) -> midi2::ChannelVoice {
 
 /// M2-120 §4.3, §4.4, §4.5: a value received while no note plays is the one a note starts from,
 /// on the Manager Channel and on the note's own Channel.
-/// Spec: m2-120/4.3#3, m2-120/4.4#3, m2-120/4.5#4
+/// Spec: m2-120/4.3#3, m2-120/4.4#3, m2-120/4.5#4, m2-120/rx/track-with-no-note
 #[test]
 fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
     let mut t = tracker();
@@ -75,7 +75,7 @@ fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
 
 /// M2-120 Appendix C.3: the total is the sum of the latest Manager and Member bends, and a
 /// Channel with no bend is at the centre.
-/// Spec: m2-120/c.3#1, m2-120/4.2#1, m2-120/4.3#2
+/// Spec: m2-120/c.3#1, m2-120/4.2#1, m2-120/4.3#2, m2-120/rx/combine-manager-and-member
 #[test]
 fn the_pitch_bend_of_a_note_is_the_sum_of_the_latest_manager_and_member_bends() {
     let mut t = tracker();

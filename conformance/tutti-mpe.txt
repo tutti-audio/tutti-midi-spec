@@ -1,0 +1,28 @@
+# M1-100: the clauses of the `tutti-mpe` list. Nothing of a specification is quoted here.
+# id | side | kind | section | status | paraphrase | note
+# The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+m1-100/2.2.1 | both | required | M1-100 §2.2.1 | covered | MCM is RPN 00 06 on channel 1 or 16; Data Entry MSB gives 0 to 15 Member Channels, newer Zone takes shared channels |
+m1-100/2.2.5 | receiver | required | M1-100 §2.2.5 | covered | on an MCM a receiver sets Pitch Bend Sensitivity to 2 (Manager) and 48 (Member) semitones |
+m1-100/2.2.5#1 | both | required | M1-100 §2.2.5 | covered | default sensitivity is 2 on the Manager Channel and 48 on Members, each set independently by RPN 0 |
+m1-100/b.1 | sender |  | M1-100 App. B.1 | covered | example MCM enabling a Lower Zone with 15 Members on channels 2 to 16 |
+m1-100/b.2 | sender |  | M1-100 App. B.2 | covered | example: Lower Zone with 7 Members and Upper Zone turned off |
+m1-100/b.3 | sender |  | M1-100 App. B.3 | covered | example: two Zones of 7 Members, channels 2 to 8 and 9 to 15 |
+m1-100/b.4 | sender |  | M1-100 App. B.4 | covered | example: Upper Zone alone with 15 Members on channels 1 to 15 |
+m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | the most recent MCM takes overlapping channels from the earlier Zone |
+m1-100/b.6 | receiver | required | M1-100 App. B.6 | covered | a Zone left with no Member Channels is deactivated |
+
+# Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
+# The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
+# and at most its section heading was checked against the text.
+m1-100/rx/configuration-message | receiver |  | M1-100 §2.2.1 | covered | a receiver takes the MPE Configuration Message on channels 1 and 16 only, the newest winning and an empty zone deactivated |
+m1-100/rx/zone-change-stops-notes | receiver |  | M1-100 §2.2.3 | missing | a zone change stops sounding notes and resets controls on the channels that enter or leave |
+m1-100/rx/channel-modes | receiver |  | M1-100 §2.2.4 | missing | Mode 3 by default; in the optional Mode 4 a newer note stops the older one | voicing has mono per channel with no MPE wiring
+m1-100/rx/default-sensitivity | receiver |  | M1-100 §2.2.5 | covered | the configuration message sets sensitivities of 2 and 48, and one for any Member Channel applies to all |
+m1-100/rx/new-note-latest-values | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | a new note takes the latest bend, pressure and third dimension, tracked with no note | the Profile form is covered by the m2-120/4.3#3 tracker
+m1-100/rx/released-note | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | a released note ignores Member bend, pressure and third dimension, and takes the Manager | no note receiver enforces it
+m1-100/rx/combine-manager-and-member | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | Manager and Member values combine for each note | the Profile sum is in tutti-midi-ci-profiles
+m1-100/rx/no-poly-pressure-on-members | receiver |  | M1-100 §2.2.7 | missing | Poly Pressure is not used on Member Channels |
+m1-100/rx/zone-messages-on-members | receiver |  | M1-100 §2.3.1 | missing | a zone message on a Member Channel is ignored, and on the Manager acts on the zone |
+m1-100/rx/program-change-on-manager | receiver |  | M1-100 §2.3.3 | missing | in Mode 3 a Program Change is taken on the Manager Channel only |
+m1-100/rx/mode-messages-per-channel | receiver |  | M1-100 Appendix E | missing | Reset All Controllers, All Notes Off and the like act per channel |
+m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | missing | values sent before the Note On apply to the note |

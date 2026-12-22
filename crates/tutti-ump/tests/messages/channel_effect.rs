@@ -170,7 +170,7 @@ fn the_order_of_the_state_is_the_order_a_receiver_is_told_it_in() {
 ///
 /// Expression goes to full scale, the bend to the centre, the rest to 0.
 ///
-/// Spec: rp-015/details#1
+/// Spec: rp-015/details#1, rp-015/rx/resets
 #[test]
 fn reset_all_controllers_resets_exactly_the_rp015_states_to_their_values() {
     for n in 0..=127 {
