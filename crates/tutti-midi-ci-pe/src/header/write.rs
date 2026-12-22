@@ -1,7 +1,9 @@
 //! The writer of Header Data: compact JSON, with every character outside
 //! printable ASCII escaped as JSON does (M2-103 §6.1.1, §7.1.1).
 
-use std::fmt::Write as _;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt::Write as _;
 
 use super::tree::Json;
 use tutti_midi_ci::escape::is_plain;

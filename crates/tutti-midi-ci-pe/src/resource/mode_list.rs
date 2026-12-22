@@ -11,6 +11,8 @@ use crate::property::text;
 use crate::resource::Defined;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
 use tutti_midi_derive::CheckedText;
 
 /// A Mode of the device, an entry of ModeList (M2-106 §2.2).

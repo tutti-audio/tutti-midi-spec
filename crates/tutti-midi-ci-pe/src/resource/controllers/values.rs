@@ -1,4 +1,4 @@
-use std::fmt;
+use core::fmt;
 
 use tutti_midi_derive::TextEnum;
 use tutti_units::Unit;

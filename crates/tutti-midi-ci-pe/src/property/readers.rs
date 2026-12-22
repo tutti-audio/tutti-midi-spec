@@ -20,7 +20,7 @@ where
 {
     let raw = R::try_from(n).map_err(|source| InvalidValueError::Width {
         value: n,
-        bits: u32::try_from(8 * std::mem::size_of::<R>()).unwrap_or(u32::MAX),
+        bits: u32::try_from(8 * core::mem::size_of::<R>()).unwrap_or(u32::MAX),
         source,
     })?;
     Ok(T::try_from(raw)?)

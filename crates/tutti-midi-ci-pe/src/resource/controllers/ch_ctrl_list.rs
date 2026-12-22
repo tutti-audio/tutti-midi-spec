@@ -1,4 +1,5 @@
 use super::{ActiveControllerMessage, CcIndex, Controller, ControllerListError, check_unique};
+use alloc::vec::Vec;
 
 use crate::header;
 use crate::property;

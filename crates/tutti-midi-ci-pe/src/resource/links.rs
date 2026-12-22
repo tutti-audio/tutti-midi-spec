@@ -11,6 +11,8 @@ use crate::property::ManufacturerSpecific;
 use crate::property::boolean;
 use crate::property::text;
 use crate::resource;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 

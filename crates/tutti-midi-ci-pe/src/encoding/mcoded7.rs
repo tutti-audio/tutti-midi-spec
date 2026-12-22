@@ -20,6 +20,8 @@
 //! assert_eq!(mcoded7::decode_vec(&wire), Ok(vec![0x80, 0x01, 0xFF]));
 //! ```
 
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::data_format::first_non_seven_bit;
 use tutti_midi1::sysex::eight_bit;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::encoding::MutualError;
 use crate::resource;
+use alloc::borrow::ToOwned;
 
 impl Entry {
     /// Checks an entry a peer sent. A standard Resource keeps its defaults of

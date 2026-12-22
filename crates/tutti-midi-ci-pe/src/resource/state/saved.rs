@@ -6,6 +6,8 @@ use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::property;
 use crate::resource::Defined;
+#[cfg(feature = "serde")]
+use alloc::string::String;
 
 /// A state saved from a device, to restore to it later: the device's identity, the
 /// state's id, and its Property Data with the revision and time the device gave
@@ -103,6 +105,10 @@ pub enum SavedStateError {
 mod wire {
     //! The document of a saved state: plain fields that read back through the
     //! checks of their types.
+
+    use alloc::borrow::ToOwned;
+    use alloc::string::String;
+    use alloc::vec::Vec;
 
     use crate::header::MediaType;
     use crate::resource::state::Body;

@@ -3,6 +3,10 @@
 
 use crate::property;
 use crate::resource;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 use crate::encoding::Mutual;

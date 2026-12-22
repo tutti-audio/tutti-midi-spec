@@ -1,5 +1,10 @@
 use crate::property;
 use crate::resource::channels;
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::{
     control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,

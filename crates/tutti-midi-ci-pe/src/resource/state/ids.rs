@@ -1,4 +1,6 @@
-use std::fmt;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use core::fmt;
 use tutti_midi_derive::CheckedText;
 
 use tutti_ump::unicode::BoundedText;
@@ -69,7 +71,7 @@ impl From<StateRev> for String {
 }
 
 impl fmt::Display for StateRev {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.0)
     }
 }

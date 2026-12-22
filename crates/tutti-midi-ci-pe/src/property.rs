@@ -1,9 +1,11 @@
 //! [`Data`]: the Property Data of a Resource, typed (M2-103 §6, §8), and the pieces it is read from.
 
 use crate::resource;
-use std::fmt;
-use std::iter;
-use std::num::TryFromIntError;
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+use core::fmt;
+use core::iter;
+use core::num::TryFromIntError;
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_mode;

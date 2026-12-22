@@ -4,6 +4,8 @@
 use super::limits::PropertyName;
 use super::pairs::Pairs;
 use super::tree::Json;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 /// The property names the header types carry themselves.
 const RESERVED: &[&str] = &[

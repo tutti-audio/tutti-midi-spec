@@ -2,7 +2,7 @@ use super::{Entry, SavedState, StateDeviceError, StateSize};
 use crate::initiator;
 use crate::inquiry;
 use crate::resource::resource_list;
-use std::num::NonZeroU32;
+use core::num::NonZeroU32;
 use tutti_ump::Instant;
 
 use tutti_midi1::device_inquiry::IdentityReply;

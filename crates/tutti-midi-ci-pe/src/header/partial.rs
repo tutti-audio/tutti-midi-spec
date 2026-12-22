@@ -2,7 +2,9 @@
 //! change to a subset of a Resource's Property Data, as JSON Pointers (RFC 6901)
 //! each with a new scalar value.
 
-use std::convert::Infallible;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::convert::Infallible;
 
 use tutti_midi_derive::CheckedText;
 

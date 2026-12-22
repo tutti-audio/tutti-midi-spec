@@ -20,7 +20,7 @@ default = []
 serde = ["dep:serde", "tutti-ump/serde"]
 
 [dependencies]
-thiserror = { workspace = true, features = ["std"] }
+thiserror = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 winnow = { workspace = true }
 tutti-midi-ci = { workspace = true }
@@ -28,7 +28,7 @@ tutti-units = { workspace = true, default-features = false }
 tutti-midi-derive = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
-serde = { version = "1.0.200", optional = true, features = ["derive"] }
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 tutti-midi-ci = { workspace = true, features = ["testing"] }

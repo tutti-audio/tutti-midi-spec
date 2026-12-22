@@ -2,6 +2,9 @@
 //! shapes, the closed sets of its enumerated properties, and the reader and
 //! writer around them.
 
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
 mod json;
 mod limits;
 mod pairs;
@@ -19,8 +22,8 @@ pub use partial::{JsonPointer, JsonPointerError, PartialError, PartialUpdate, Pa
 pub use tree::{Decimal, Json, JsonError, MAX_JSON_DEPTH, Object};
 pub use value::{Extra, ExtraError};
 
-use std::num::NonZeroU32;
-use std::time::Duration;
+use core::num::NonZeroU32;
+use core::time::Duration;
 
 use crate::chunk::FlowControl;
 use crate::encoding::Mutual;

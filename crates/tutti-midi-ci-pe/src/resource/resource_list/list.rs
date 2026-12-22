@@ -1,6 +1,7 @@
 use super::*;
 use crate::property;
 use crate::resource;
+use alloc::vec::Vec;
 
 /// The Property Data of ResourceList: an entry for each Resource of the device,
 /// not counting ResourceList (M2-103 §14).
@@ -18,7 +19,7 @@ impl<'a> IntoIterator for &'a List {
 
 impl IntoIterator for List {
     type Item = Entry;
-    type IntoIter = std::vec::IntoIter<Entry>;
+    type IntoIter = alloc::vec::IntoIter<Entry>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()

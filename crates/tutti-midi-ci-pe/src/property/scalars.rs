@@ -1,4 +1,6 @@
 use super::*;
+use alloc::borrow::ToOwned;
+use alloc::vec::Vec;
 
 pub(crate) fn text(json: &header::Json) -> Option<&str> {
     json.as_str()

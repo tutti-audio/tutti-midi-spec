@@ -1,5 +1,6 @@
 use super::{ActiveControllerMessage, ControllerListError, check_unique};
 use crate::resource::channels;
+use alloc::vec::Vec;
 
 use crate::header;
 use crate::property;

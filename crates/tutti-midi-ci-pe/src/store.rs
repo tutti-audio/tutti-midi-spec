@@ -5,6 +5,7 @@ use crate::inquiry;
 use crate::property;
 use crate::resource;
 use crate::resource::resource_list;
+use alloc::vec::Vec;
 
 use crate::resource::links::LinkRole;
 

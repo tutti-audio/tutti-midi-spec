@@ -17,7 +17,7 @@ pub(crate) mod simple;
 pub(crate) mod spec;
 pub mod state;
 
-use std::fmt;
+use core::fmt;
 
 use tutti_midi_derive::TextEnum;
 

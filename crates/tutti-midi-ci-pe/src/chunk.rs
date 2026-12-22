@@ -5,6 +5,8 @@
 //! [`Reassembler::push`], and the current time to [`Reassembler::expire`]. What the spec says
 //! to send in reply comes back as a [`Signal`].
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::ChunkNumber;

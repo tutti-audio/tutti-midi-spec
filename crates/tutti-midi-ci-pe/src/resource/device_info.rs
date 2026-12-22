@@ -2,6 +2,9 @@
 //! (M2-105 section 3).
 
 use crate::property;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 

@@ -1,4 +1,5 @@
 use super::*;
+use alloc::vec::Vec;
 
 /// The manufacturer's own properties of an object. The spec names them with a leading `x-`
 /// (M2-103 section 6.1.4); they are kept when the data is read and written out unchanged.

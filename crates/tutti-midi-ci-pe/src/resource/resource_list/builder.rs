@@ -1,4 +1,5 @@
 use super::*;
+use alloc::vec::Vec;
 
 /// The properties of a [`Entry`] as a device declares them: each option
 /// takes what the entry says, and `build` checks them against each other

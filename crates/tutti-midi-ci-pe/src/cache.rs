@@ -2,6 +2,7 @@
 //! (M2-103 §7.4.3). Methods that depend on time take the current time as an argument.
 
 use crate::inquiry;
+use alloc::vec::Vec;
 use tutti_ump::Instant;
 
 use crate::header::{self, CacheTime};

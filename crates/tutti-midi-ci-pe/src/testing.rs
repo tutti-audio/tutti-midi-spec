@@ -20,7 +20,7 @@ use crate::status;
 use crate::status::Signal;
 use crate::transaction;
 use crate::*;
-use std::collections::VecDeque;
+use alloc::collections::VecDeque;
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::header::Header;

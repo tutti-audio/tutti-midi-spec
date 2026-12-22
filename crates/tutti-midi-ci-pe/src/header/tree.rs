@@ -2,6 +2,9 @@
 //! and writer of its text (M2-103 §6.1).
 
 use super::pairs::Pairs;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 /// The deepest nesting of arrays and objects the reader accepts. Property Data
 /// arrives from a peer, so the depth the reader recurses to is bounded.
@@ -105,7 +108,7 @@ impl Object {
 
 impl IntoIterator for Object {
     type Item = (String, Json);
-    type IntoIter = std::vec::IntoIter<(String, Json)>;
+    type IntoIter = alloc::vec::IntoIter<(String, Json)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()

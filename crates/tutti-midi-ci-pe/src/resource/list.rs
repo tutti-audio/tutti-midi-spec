@@ -1,6 +1,7 @@
 //! The list of entries that the Property Data of a List Resource holds.
 
 use crate::property;
+use alloc::vec::Vec;
 
 use crate::header;
 use crate::resource::Defined;
@@ -50,7 +51,7 @@ impl<'a, T> IntoIterator for &'a EntryList<T> {
 
 impl<T> IntoIterator for EntryList<T> {
     type Item = T;
-    type IntoIter = std::vec::IntoIter<T>;
+    type IntoIter = alloc::vec::IntoIter<T>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()

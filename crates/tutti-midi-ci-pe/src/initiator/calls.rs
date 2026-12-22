@@ -1,5 +1,6 @@
 use super::*;
 use crate::inquiry;
+use alloc::vec::Vec;
 
 impl Initiator {
     /// Starts `inquiry` as `operation`: the operation is kept before the actions that send it are mapped.
@@ -10,7 +11,7 @@ impl Initiator {
         now: Instant,
         out: &mut impl Extend<Action>,
     ) -> Result<(), transaction::Error> {
-        let mut queue = std::mem::take(&mut self.queue);
+        let mut queue = core::mem::take(&mut self.queue);
         let started = self.transactions.send(inquiry, now, &mut queue);
         if let Ok(id) = started {
             self.operations.push((id, operation));

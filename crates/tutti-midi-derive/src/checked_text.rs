@@ -124,18 +124,18 @@ pub(crate) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
 
         #[automatically_derived]
-        impl ::core::convert::TryFrom<::std::string::String> for #ty {
+        impl ::core::convert::TryFrom<::alloc::string::String> for #ty {
             type Error = #error;
 
-            fn try_from(text: ::std::string::String) -> ::core::result::Result<Self, #error> {
+            fn try_from(text: ::alloc::string::String) -> ::core::result::Result<Self, #error> {
                 <Self as ::core::convert::TryFrom<&str>>::try_from(text.as_str())
             }
         }
 
         #[automatically_derived]
-        impl ::core::convert::From<#ty> for ::std::string::String {
-            fn from(value: #ty) -> ::std::string::String {
-                ::std::borrow::ToOwned::to_owned(value.as_str())
+        impl ::core::convert::From<#ty> for ::alloc::string::String {
+            fn from(value: #ty) -> ::alloc::string::String {
+                ::alloc::borrow::ToOwned::to_owned(value.as_str())
             }
         }
 

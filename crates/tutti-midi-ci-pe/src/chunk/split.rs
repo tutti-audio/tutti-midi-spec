@@ -1,6 +1,7 @@
 //! Splitting one Property Exchange message into the chunks that carry it (M2-101
 //! §8.3, M2-103 §5.2).
 
+use alloc::vec::Vec;
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
 use tutti_midi_ci::property_exchange::Chunk;
 use tutti_midi_ci::property_exchange::ChunkError;

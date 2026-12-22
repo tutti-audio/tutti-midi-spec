@@ -1,8 +1,9 @@
 //! Internal: how each standard Resource's Property Data reads from and writes to JSON. The module
 //! has no public items.
 
-use std::iter;
-use std::marker::PhantomData;
+use alloc::boxed::Box;
+use core::iter;
+use core::marker::PhantomData;
 
 use crate::header;
 

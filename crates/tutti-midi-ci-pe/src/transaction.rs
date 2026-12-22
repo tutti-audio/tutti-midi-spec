@@ -100,7 +100,9 @@
 //! A chunk that could not be read never reaches the Initiator, and its request times
 //! out.
 
-use std::iter;
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+use core::iter;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::management;
 use tutti_midi_ci::management::InquiryError;
@@ -729,7 +731,7 @@ impl Initiator {
             )))]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
-        let mut expired = std::mem::take(&mut self.expired);
+        let mut expired = core::mem::take(&mut self.expired);
         self.reassembler.expire(now, &mut expired);
         for expired in expired.drain(..) {
             out.extend([self.signal_action(expired.kind.transaction, expired.send)]);

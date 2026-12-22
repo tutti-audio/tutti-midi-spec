@@ -16,6 +16,9 @@ use crate::resource::channels;
 use crate::resource::links;
 use crate::resource::list::EntryList;
 use crate::resource::list::ListEntry;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
 use tutti_midi1::channel_mode;
 
 mod values;

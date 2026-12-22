@@ -1,4 +1,5 @@
 use super::*;
+use alloc::string::String;
 
 /// A property that cannot be read from Property Data, or a value a Resource
 /// refuses to carry (M2-103 §6.1).

@@ -3,6 +3,7 @@ use crate::inquiry;
 use crate::resource::list::EntryList;
 use crate::resource::resource_list;
 use crate::store;
+use alloc::vec::Vec;
 
 use tutti_midi1::device_inquiry::IdentityReply;
 
@@ -35,7 +36,7 @@ pub enum StateCheck {
 /// accepted, and to give each accepted state a revision and a timestamp (M2-111 section 3.3).
 /// A [`responder::Responder`](crate::responder::Responder) calls it as the state arrives. A device is
 /// [`Send`] so that the responder that holds it can move between threads.
-pub trait StateDevice: std::fmt::Debug + Send {
+pub trait StateDevice: core::fmt::Debug + Send {
     /// Checks the body of the state `id` that an Initiator is setting. It is called
     /// after each chunk with the prefix that has come, until it answers
     /// [`Sound`](StateCheck::Valid) or [`Refuse`](StateCheck::Invalid), and once more

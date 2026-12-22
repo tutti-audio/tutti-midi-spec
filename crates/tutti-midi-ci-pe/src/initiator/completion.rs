@@ -1,6 +1,7 @@
 use super::*;
 use crate::inquiry;
 use crate::resource;
+use alloc::boxed::Box;
 use tutti_midi_ci::Action as CiAction;
 
 impl Initiator {

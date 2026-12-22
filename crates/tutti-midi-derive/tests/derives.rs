@@ -1,5 +1,8 @@
 //! The three derives on real types: what they write is what their docs say.
 
+// `CheckedText` names `::alloc`.
+extern crate alloc;
+
 use tutti_midi_derive::{CheckedText, TextEnum, WireEnum};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::OutOfRange;

@@ -24,6 +24,9 @@
 //! A `\u` escape is a UTF-16 unit; a pair of them is one character and a lone
 //! surrogate is malformed.
 
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use winnow::Parser;
 use winnow::combinator::{alt, delimited, opt, repeat, separated};
 use winnow::error::{ContextError, ErrMode};
@@ -89,7 +92,7 @@ fn number(input: &mut &[u8]) -> ReadResult<Json> {
     )
         .take()
         .verify_map(|raw: &[u8]| {
-            let text = std::str::from_utf8(raw).ok()?;
+            let text = core::str::from_utf8(raw).ok()?;
             if raw.iter().any(|b| matches!(b, b'.' | b'e' | b'E')) {
                 text.parse().ok().and_then(Decimal::new).map(Json::Decimal)
             } else {

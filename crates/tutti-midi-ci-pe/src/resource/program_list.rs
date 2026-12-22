@@ -1,6 +1,9 @@
 //! The Property Data of the ProgramList Resource, which lists a device's programs (M2-107
 //! section 2).
 
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
 mod category;
 
 pub use category::*;

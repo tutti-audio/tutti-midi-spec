@@ -1,6 +1,7 @@
 //! The Property Data of a message in its encoding (M2-103 §6.1.6, Table 12):
 //! ASCII as it is, Mcoded7, or zlib compression (RFC 1950) then Mcoded7.
 
+use alloc::vec::Vec;
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
 use tutti_units::Unit;

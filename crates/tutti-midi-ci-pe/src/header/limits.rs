@@ -1,7 +1,8 @@
 //! The text types of a Header Data property, each holding the limit M2-103 sets
 //! on it (M2-103 sections 6.1, 7.1.1 to 7.5, 8.4, 8.5 and 11.1).
 
-use std::convert::Infallible;
+use alloc::string::String;
+use core::convert::Infallible;
 
 use tutti_midi_derive::CheckedText;
 
@@ -236,7 +237,7 @@ impl Message {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt;
+    use core::fmt;
 
     use super::*;
 
@@ -426,7 +427,7 @@ mod tests {
             let error = TextError::from(refusal);
             assert_eq!(error, TextError::Bounded(refusal));
             assert_eq!(
-                std::error::Error::source(&error).map(ToString::to_string),
+                core::error::Error::source(&error).map(ToString::to_string),
                 None,
                 "transparent: the cause is the message"
             );

@@ -4,7 +4,12 @@
 use crate::resource;
 use crate::resource::resource_list;
 use crate::store;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::string::ToString;
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi_ci::management;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::property_exchange::Role;
@@ -533,7 +538,7 @@ impl Responder {
         out: &mut impl Extend<Action>,
     ) {
         self.busy.retain(|(t, _)| t != target);
-        let (kept, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.deferred)
+        let (kept, rest): (Vec<_>, Vec<_>) = core::mem::take(&mut self.deferred)
             .into_iter()
             .partition(|d| d.target == *target);
         self.deferred = rest;
@@ -566,13 +571,13 @@ impl Responder {
         now: Instant,
         out: &mut impl Extend<Action>,
     ) {
-        let mut expired = std::mem::take(&mut self.expired);
+        let mut expired = core::mem::take(&mut self.expired);
         self.reassembler.expire(now, &mut expired);
         for expired in expired.drain(..) {
             out.extend([self.signal(expired.peer, expired.kind, expired.send)]);
         }
         self.expired = expired;
-        let (live, expired): (Vec<_>, Vec<_>) = std::mem::take(&mut self.outgoing)
+        let (live, expired): (Vec<_>, Vec<_>) = core::mem::take(&mut self.outgoing)
             .into_iter()
             .partition(|o| !has_passed(o.wait, now));
         self.outgoing = live;

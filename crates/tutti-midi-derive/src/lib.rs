@@ -5,7 +5,8 @@
 //! # Requirements
 //!
 //! The code `WireEnum` writes uses the `tutti-units` crate, so your crate must depend on it.
-//! `CheckedText` writes code that uses `String`.
+//! `CheckedText` writes code that names `alloc`'s `String`, so your crate must have
+//! `extern crate alloc;` at its root.
 #![forbid(unsafe_code)]
 
 use proc_macro::TokenStream;
@@ -199,6 +200,9 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 /// ```
 /// use tutti_midi_derive::CheckedText;
 ///
+/// // The derived impls name `::alloc`.
+/// extern crate alloc;
+///
 /// #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// struct Empty;
 ///
@@ -234,7 +238,8 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 ///
 /// An enum, a union, a named-field, unit or multi-field struct, a generic type and a missing,
 /// repeated or incomplete attribute are compile errors that name the type and the reason.
-/// The code it writes names `::core` and `::std`'s `String` and `ToOwned`.
+/// The code it writes names `::core`, and `::alloc`'s `String` and `ToOwned`: the crate that derives it has
+/// `extern crate alloc;` at its root, with `std` or without.
 #[proc_macro_derive(CheckedText, attributes(checked_text))]
 pub fn derive_checked_text(input: TokenStream) -> TokenStream {
     checked_text::expand(input.into())

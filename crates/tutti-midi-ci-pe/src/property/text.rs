@@ -1,3 +1,4 @@
+use alloc::string::String;
 use tutti_midi_derive::CheckedText;
 
 use crate::header;

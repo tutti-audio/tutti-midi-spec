@@ -1,6 +1,8 @@
 use super::{StateId, StateRev, StateSize, UnixSeconds, integer_json, unix_seconds};
 use crate::property::ExpectedJson;
 use crate::resource::list::{EntryList, ListEntry};
+use alloc::borrow::ToOwned;
+use alloc::string::String;
 use tutti_midi_derive::TextEnum;
 
 use crate::header;

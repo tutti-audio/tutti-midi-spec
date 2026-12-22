@@ -3,9 +3,11 @@
 
 use crate::inquiry;
 use crate::resource;
-use std::borrow::Cow;
-use std::collections::VecDeque;
-use std::num::NonZeroU32;
+use alloc::borrow::Cow;
+use alloc::boxed::Box;
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
+use core::num::NonZeroU32;
 use tutti_ump::Instant;
 
 use crate::cache::{self, Cached, GetCache};
@@ -430,7 +432,7 @@ impl Initiator {
             &mut VecDeque<CiAction<transaction::Event>>,
         ) -> R,
     ) -> R {
-        let mut queue = std::mem::take(&mut self.queue);
+        let mut queue = core::mem::take(&mut self.queue);
         let result = inquiry(&mut self.transactions, now, &mut queue);
         self.map(&mut queue, now, out);
         self.queue = queue;

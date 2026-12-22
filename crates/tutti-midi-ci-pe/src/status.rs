@@ -6,7 +6,9 @@
 //! and turned into an ACK or a NAK ([`StatusMessage`]) with [`Signal::message`]; nothing
 //! here sends.
 
-use std::time::Duration;
+use alloc::format;
+use alloc::vec::Vec;
+use core::time::Duration;
 use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_derive::WireEnum;
 

@@ -1,5 +1,7 @@
 use super::*;
 use crate::store;
+use alloc::string::ToString;
+use alloc::vec::Vec;
 
 impl Responder {
     pub(super) fn busy_wait(&self, target: &crate::inquiry::Target) -> Option<timeout::Wait> {

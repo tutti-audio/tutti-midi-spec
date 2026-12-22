@@ -4,7 +4,9 @@
 
 use crate::resource;
 use crate::resource::resource_list;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
 
 use crate::chunk::FlowControl;
 use crate::encoding::BodyLimit;
