@@ -191,7 +191,7 @@ gm2/rx/channel-tuning | receiver |  | GM2 §3.4.2 | missing | fine and coarse tu
 gm2/rx/modulation-depth-range | receiver |  | GM2 §3.4.4 | covered | RPN 00/05 sets the modulation depth range |
 gm2/rx/all-off-messages | receiver |  | GM2 §3.5.1 | missing | All Sound Off, Reset All Controllers and All Notes Off are answered | voicing covers them
 gm2/rx/omni-messages | receiver |  | GM2 §3.5.4 | missing | an Omni message turns all notes off and leaves the mode | voicing covers it
-gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | missing | a Mono or Poly message turns notes off and switches the mode |
+gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | covered | a Mono or Poly message turns notes off and switches the mode |
 gm2/rx/default-bend | receiver |  | GM2 §3.6 | missing | bend is 2 semitones either way by default | voicing covers it
 gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | missing | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6
 gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows the square law |

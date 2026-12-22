@@ -98,7 +98,7 @@ m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control c
 m1/rx/all-notes-off | receiver |  | M1 All Notes Off | missing | All Notes Off releases MIDI notes and respects the damper | voicing: all_notes_off_releases_its_own_channels_notes_only
 m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | missing | All Notes Off is ignored while Omni is on | no Omni mode yet
 m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
-m1/rx/channel-modes | receiver |  | M1 Channel Modes | missing | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode | modes are configuration in voicing
+m1/rx/channel-modes | receiver |  | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
 m1/rx/mono-mode | receiver |  | M1 Mono Mode | missing | in Mono a channel sounds one note, legato on overlap | voicing: mono_is_one_voice_for_each_channel
 m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
 rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |
