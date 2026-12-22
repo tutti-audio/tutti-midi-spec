@@ -75,6 +75,18 @@ impl Holds {
         )
     }
 
+    /// The sustain pedal went from up to down on a note that may already be releasing: GM2
+    /// section 3.3.7's re-damper, which pianos and related timbres respond to. The pedal
+    /// takes a note whose key is up and that nothing keeps; whether it did. The receiver
+    /// returns such a voice to its envelope's decay or sustain only while its level is above
+    /// the sustain level.
+    #[must_use]
+    pub fn redamp(&mut self) -> bool {
+        let free = !self.key && !self.sustain && !self.sostenuto;
+        self.sustain |= free;
+        free
+    }
+
     /// The sostenuto pedal went down ([`SostenutoPedal::turn`]): it holds the note if its key
     /// is down. A note that has had its Note Off, kept by the sustain pedal or releasing, is
     /// not latched (GM2 section 3.3.9).
@@ -152,6 +164,21 @@ mod tests {
         let mut h = Holds::struck();
         assert_eq!(h.key_up(true), Release::Kept);
         assert!(h.pedal() && !h.key());
+        assert_eq!(h.sustain_up(), Release::Now);
+    }
+
+    /// GM2 section 3.3.7: the damper pressed after a key is released takes the releasing
+    /// note again; it does not take a note its key or a pedal already keeps.
+    ///
+    /// Spec: gm2/rx/re-damper
+    #[test]
+    fn a_damper_pressed_after_the_release_takes_the_note_again() {
+        let mut h = Holds::struck();
+        assert!(!h.redamp(), "the key keeps it");
+        assert_eq!(h.key_up(false), Release::Now);
+        assert!(h.redamp());
+        assert!(h.sustained());
+        assert!(!h.redamp(), "the pedal already has it");
         assert_eq!(h.sustain_up(), Release::Now);
     }
 

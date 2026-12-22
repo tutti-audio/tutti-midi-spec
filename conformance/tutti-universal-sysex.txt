@@ -177,7 +177,7 @@ gm2/rx/rhythm-modulation | receiver |  | GM2 §3.3.2 | missing | rhythm channels
 gm2/rx/portamento-time | receiver |  | GM2 §3.3.3 | covered | portamento time follows the rate curve, also in Mode 4 |
 gm2/rx/volume-pan-expression | receiver |  | GM2 §3.3.4 | missing | volume starts at 100, pan at 64, expression at 127, with square law volume | voicing covers the defaults; the law is the instrument part
 gm2/rx/damper | receiver |  | GM2 §3.3.7 | covered | the damper switches at 64 |
-gm2/rx/re-damper | receiver |  | GM2 §3.3.7 | missing | the damper catches notes still releasing |
+gm2/rx/re-damper | receiver |  | GM2 §3.3.7 | covered | the damper catches notes still releasing |
 gm2/rx/rhythm-damper | receiver |  | GM2 §3.3.7 | missing | rhythm channels ignore the damper |
 gm2/rx/portamento-switch | receiver |  | GM2 §3.3.8 | missing | portamento switches on and off | voicing covers it
 gm2/rx/sostenuto | receiver |  | GM2 §3.3.9 | covered | sostenuto latches the notes down at its press |
