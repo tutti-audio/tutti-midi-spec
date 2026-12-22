@@ -347,7 +347,6 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
     assert_eq!(Level::enabled_level_on(&group, ch), None);
 }
 
-/// Spec: m2-121/4.2.2#1
 #[test]
 fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     use tutti_midi_ci::testing::{DST, dst_bytes, header_on, preamble};
@@ -484,4 +483,55 @@ fn the_level_byte_7f_is_the_extended_level() {
     );
     let off = profile_table(channel(0), top, false);
     assert_eq!(Level::enabled_level_on(&off, ch), None);
+}
+
+/// The Inquiry Target Data a Device offering `profile` with `data` for `target` replies with.
+fn replied_details(
+    profile: tutti_midi_ci::profile_configuration::id::Id,
+    target: tutti_midi_ci::profile_configuration::details::InquiryTarget,
+    data: &[u8],
+) -> Vec<u8> {
+    use tutti_midi_ci::message;
+    use tutti_midi_ci::profile_configuration as ci;
+    use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    let at = tutti_midi_ci::testing::channel(0);
+    let one = ci::NumberOfChannels::new(1).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(at, profile, SupportedProfile::new(one))])
+        .unwrap()
+        .with_details(
+            at,
+            profile,
+            target,
+            tutti_midi_ci::seven_bit::SevenBitData::<tutti_midi1::U14>::try_from(data.to_vec())
+                .unwrap(),
+        )
+        .unwrap();
+    let actions = tutti_midi_ci::testing::details_inquiry_to(&offer, at, profile, target);
+    let [message::Message::ProfileConfiguration(ci::Message::DetailsReply(reply))] =
+        tutti_midi_ci::testing::sent(&actions)[..]
+    else {
+        panic!("one Reply, got {actions:?}");
+    };
+    assert_eq!((reply.profile, reply.target), (profile, target));
+    reply.data.as_bytes().to_vec()
+}
+
+/// M2-121 §4.2.2 p.13: a Responder answers target 0x01 with the bitmap of Table 5: D0 Soft
+/// Pedal, D2 Percussion, D4 Crosstalk.
+///
+/// Spec: m2-121/4.2.2#1
+#[test]
+fn a_device_answers_the_optional_features_inquiry_with_the_organ_bitmap() {
+    let features = Features {
+        soft_pedal: true,
+        percussion: true,
+        amount_of_crosstalk_leakage: true,
+        ..Default::default()
+    };
+    let replied = replied_details(
+        Level::ExtendedFeatureSet.profile_id(),
+        Features::INQUIRY_TARGET,
+        &features.to_data(),
+    );
+    assert_eq!(replied, [0b1_0101]);
 }

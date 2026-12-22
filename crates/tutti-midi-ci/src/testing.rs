@@ -11,6 +11,8 @@
 
 use crate::Action;
 use crate::ack;
+use crate::device;
+use crate::discovery::ReceivableMaximumSysExMessageSize;
 use crate::header::DeviceId;
 use crate::header::Header;
 use crate::header::Muid;
@@ -22,11 +24,15 @@ use crate::message::Decoded;
 use crate::message::NotUnderstood;
 use crate::nak;
 use crate::profile_configuration;
+use crate::profile_configuration::details::InquiryTarget;
 use crate::profile_configuration::id;
+use crate::profile_configuration::responder::SupportedProfiles;
 use crate::timeout;
 use alloc::vec;
 use alloc::vec::Vec;
-use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+use tutti_midi1::sysex::ManufacturerId;
+use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_ump::{Instant, sysex7};
 
 /// The reply timeout the helpers here give an initiator: 3 seconds. M2-101 gives no value, so
@@ -208,4 +214,45 @@ pub fn profile_table(
         &mut Vec::new(),
     );
     peer.table().clone()
+}
+
+/// What a [`Device`](crate::device::Device) of the MUID [`OURS`] that offers `offer` does on a
+/// Profile Details Inquiry from [`PEER`] for `target` of `profile` at `address`.
+///
+/// # Panics
+///
+/// Never: every fixed value here is in range.
+#[must_use]
+pub fn details_inquiry_to(
+    offer: &SupportedProfiles,
+    address: DeviceId,
+    profile: id::Id,
+    target: InquiryTarget,
+) -> Vec<Action<device::Event>> {
+    let identity = IdentityReply {
+        manufacturer: ManufacturerId::try_from([U7::MIN, U7::MAX, U7::MIN])
+            .expect("a three byte Manufacturer Id"),
+        family_code: U14::MIN,
+        family_member_code: U14::MIN,
+        software_revision_level: SoftwareRevisionLevel::from([U7::MIN; 4]),
+    };
+    let size = ReceivableMaximumSysExMessageSize::new(512).expect("128 or more");
+    let now = Instant::from_micros(0);
+    let mut draws = OURS;
+    let entropy = move || core::mem::replace(&mut draws, OTHER);
+    let mut actions = Vec::new();
+    let mut device =
+        device::Device::builder(identity, size, MAX_PEERS).start(entropy, now, &mut actions);
+    device.supported_profiles(offer, &mut actions);
+    actions.clear();
+    let inquiry = message::Message::ProfileConfiguration(
+        profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
+            header: header_from(PEER, address),
+            destination: device.muid(),
+            profile,
+            target,
+        }),
+    );
+    device.on_message(&Decoded::Message(inquiry), now, &mut actions);
+    actions
 }

@@ -20,10 +20,10 @@
 //!   not admit (the MPE Profile's zones share no Channel, M2-120 §3.4).
 //!   A switch that changed the Profile is a [`Event::SetProfile`].
 //! - Profile Details Inquiry (§2.5.1): the Registered Target Data `Number of MIDI
-//!   NumberOfChannels` is the NumberOfChannels in use and the entry's maximum. M2-102 defines no other
-//!   Registered target and leaves Profile Specific ones to the Profile's own specification,
-//!   and says nothing of a target not defined: it is answered with a generic NAK (Status
-//!   `0x00`) carrying the Profile Id.
+//!   NumberOfChannels` is the NumberOfChannels in use and the entry's maximum. Any other target
+//!   the Profile's specification defines is answered with the data the offer has for it
+//!   ([`SupportedProfiles::with_details`]). M2-102 says nothing of a target not defined: it is
+//!   answered with a generic NAK (Status `0x00`) carrying the Profile Id.
 //! - A new offer replaces the old one. Each entry that differs from the previous offer is
 //!   reported to peers: a new entry is reported Added (§7.4), and also Enabled if it is
 //!   enabled; an entry that is gone is reported Disabled if it was enabled, then Removed
@@ -40,11 +40,12 @@ use super::{Lists, id};
 use crate::device::Event;
 use crate::header::{DeviceId, Header, Muid};
 use crate::message::{self, MESSAGE_FORMAT_VERSION, nak_message};
+use crate::seven_bit::SevenBitData;
 use crate::{Action, nak, profile_configuration};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use tutti_midi1::U7;
+use tutti_midi1::{U7, U14};
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -202,6 +203,18 @@ pub enum SupportedProfilesError {
         /// Its Profile.
         profile: id::Id,
     },
+    /// Details were given for a Profile the offer has no entry for at the address.
+    #[error("no entry for the Profile at that address")]
+    NotOffered {
+        /// The address.
+        address: DeviceId,
+        /// The Profile.
+        profile: id::Id,
+    },
+    /// Details were given for [`InquiryTarget::NUMBER_OF_CHANNELS`], which the Responder answers
+    /// from the entry.
+    #[error("the Number of MIDI Channels is answered from the entry")]
+    NumberOfChannelsDetails,
 }
 
 /// The Profiles a device offers, keyed by address (a Channel, the Group or the Function
@@ -235,6 +248,8 @@ pub enum SupportedProfilesError {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SupportedProfiles {
     entries: BTreeMap<(DeviceId, id::Id), SupportedProfile>,
+    /// The Inquiry Target Data of each Profile Details Inquiry the offer answers.
+    details: BTreeMap<(DeviceId, id::Id, InquiryTarget), SevenBitData<U14>>,
 }
 
 impl SupportedProfiles {
@@ -292,6 +307,60 @@ impl SupportedProfiles {
                 id::Id::Manufacturer(_) => U7::MIN,
             })
             .unwrap_or(requested)
+    }
+
+    /// Returns this offer answering a Profile Details Inquiry for `target` of `profile` at
+    /// `address` with `data`, in place of any data it had for that target. The format of the
+    /// data is the Profile specification's to say (M2-102 §2.5 and §3.3).
+    ///
+    /// # Errors
+    ///
+    /// [`SupportedProfilesError::NotOffered`] if there is no entry for `profile` at `address`,
+    /// and [`SupportedProfilesError::NumberOfChannelsDetails`] for
+    /// [`InquiryTarget::NUMBER_OF_CHANNELS`], which the Responder answers itself (§2.5.1).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci::header::DeviceId;
+    /// use tutti_midi_ci::profile_configuration::NumberOfChannels;
+    /// use tutti_midi_ci::profile_configuration::details::InquiryTarget;
+    /// use tutti_midi_ci::profile_configuration::id;
+    /// use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    /// use tutti_midi_ci::seven_bit::SevenBitData;
+    /// use tutti_midi1::{MidiChannel, U7, U14};
+    ///
+    /// let id = id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap();
+    /// let at = DeviceId::Channel(MidiChannel::MIN);
+    /// let offer = SupportedProfiles::try_from(vec![(
+    ///     at,
+    ///     id,
+    ///     SupportedProfile::new(NumberOfChannels::new(1).unwrap()),
+    /// )])?
+    /// .with_details(
+    ///     at,
+    ///     id,
+    ///     InquiryTarget::new(U7::new(0x01).unwrap()),
+    ///     SevenBitData::<U14>::try_from(vec![0x01]).unwrap(),
+    /// )?;
+    /// assert!(!offer.is_empty());
+    /// # Ok::<(), tutti_midi_ci::profile_configuration::responder::SupportedProfilesError>(())
+    /// ```
+    pub fn with_details(
+        mut self,
+        address: DeviceId,
+        profile: id::Id,
+        target: InquiryTarget,
+        data: SevenBitData<U14>,
+    ) -> Result<Self, SupportedProfilesError> {
+        if target == InquiryTarget::NUMBER_OF_CHANNELS {
+            return Err(SupportedProfilesError::NumberOfChannelsDetails);
+        }
+        if !self.entries.contains_key(&(address, profile)) {
+            return Err(SupportedProfilesError::NotOffered { address, profile });
+        }
+        self.details.insert((address, profile, target), data);
+        Ok(self)
     }
 
     /// Returns `true` if nothing is offered.
@@ -741,14 +810,28 @@ impl ProfileResponder {
                 out,
             );
         };
+        let reply = |data| {
+            Action::Send(message::Message::ProfileConfiguration(
+                profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
+                    header: header(own, address),
+                    destination,
+                    profile,
+                    target,
+                    data,
+                }),
+            ))
+        };
         if target != InquiryTarget::NUMBER_OF_CHANNELS {
-            out.extend([Action::Send(nak_message(
-                header(own, address),
-                destination,
-                profile_configuration::DetailsInquiry::SUB_ID_2,
-                nak::Status::Nak,
-                Some(profile),
-            ))]);
+            out.extend([match self.offer.details.get(&(address, profile, target)) {
+                Some(data) => reply(data.clone()),
+                None => Action::Send(nak_message(
+                    header(own, address),
+                    destination,
+                    profile_configuration::DetailsInquiry::SUB_ID_2,
+                    nak::Status::Nak,
+                    Some(profile),
+                )),
+            }]);
             return;
         }
         let in_use = match entry.state() {
@@ -765,15 +848,7 @@ impl ProfileResponder {
                 .max()
                 .unwrap_or(profile_configuration::NumberOfChannels::BY_ADDRESS),
         };
-        out.extend([Action::Send(message::Message::ProfileConfiguration(
-            profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
-                header: header(own, address),
-                destination,
-                profile,
-                target,
-                data: detail.to_data(),
-            }),
-        ))]);
+        out.extend([reply(detail.to_data())]);
     }
 }
 

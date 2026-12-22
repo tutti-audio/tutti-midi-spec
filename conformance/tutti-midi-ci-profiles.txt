@@ -270,11 +270,11 @@ m2-123/9#1 | both | permitted | M2-123 §9 | missing | Profile Details Inquiry c
 m2-123/9.1#1 | sender |  | M2-123 §9.1 and 9.2 | covered | the features reply data is 130 bytes and the manufacturer sounds reply 96 |
 m2-123/9.1.1#1 | sender | permitted | M2-123 §9.1.1 | covered | an Initiator can ask for a report of optional features and sounds |
 m2-123/9.1.2#1 | receiver | recommended | M2-123 §9.1.2 | covered | a Responder answers Profile Details target 0x01 with a reply |
-m2-123/9.1.2#2 | receiver | required | M2-123 §9.1.2 | missing | a receiver with no sounds in a Subclass declares 0 variations there |
+m2-123/9.1.2#2 | receiver | required | M2-123 §9.1.2 | covered | a receiver with no sounds in a Subclass declares 0 variations there |
 m2-123/9.1.2#3 | receiver |  | M2-123 §9.1.2 p.33 (with §4.1 p.14) | covered | each Subclass declares from 0 to 16 variations |
 m2-123/9.2#1 | both | permitted | M2-123 §9.2 | missing | a receiver that declares custom sound discovery supports a further inquiry for them |
 m2-123/9.2.1#1 | sender | permitted | M2-123 §9.2.1 | missing | an Initiator can ask for a report of manufacturer specific sounds |
-m2-123/9.2.2#1 | receiver | recommended | M2-123 §9.2.2 | missing | a Responder answers Profile Details target 0x40 with a reply |
+m2-123/9.2.2#1 | receiver | recommended | M2-123 §9.2.2 | covered | a Responder answers Profile Details target 0x40 with a reply |
 m2-123/9.2.2#2 | receiver | required | M2-123 §9.2.2 | covered | a receiver with no sounds in a Subclass declares 0 variations there |
 m2-123/10#1 | both | recommended | M2-123 §10 | missing | a device with this Profile on also supports the Default Control Change Mapping Profile |
 m2-123/a#1 | both | recommended | M2-123 §A | missing | the appendix's examples are not specification rules |
@@ -322,7 +322,7 @@ m2-125/6.2#1 | receiver | permitted | M2-125 §6.2 | covered | a MIDI 1.0 device
 m2-125/7#1 | both | permitted | M2-125 §7 | missing | Profile Details Inquiry can discover a receiver's implementation details |
 m2-125/7#2 | receiver | permitted | M2-125 §7 | missing | a device can report a configuration change with a Profile Details reply |
 m2-125/7.1.1#1 | sender | permitted | M2-125 §7.1.1 | covered | an Initiator can send the Profile Details Inquiry |
-m2-125/7.1.2#1 | receiver | required | M2-125 §7.1.2 | missing | a Responder answers a Profile Details Inquiry with a reply |
+m2-125/7.1.2#1 | receiver | required | M2-125 §7.1.2 | covered | a Responder answers a Profile Details Inquiry with a reply |
 m2-125/7.1.2#2 | receiver | recommended | M2-125 §7.1.2 | missing | a device also sends the reply unasked when its data changes |
 m2-125/7.1.2#3 | receiver | recommended | M2-125 §7.1.2 | missing | example: a program change that alters which notes have sounds triggers a new reply |
 m2-125/table-8#1 | both |  | M2-125 Table 8 | covered | Key-Based controllers are 7, 10, 71 to 75 and 91 |

@@ -459,3 +459,52 @@ fn a_send_level_is_linear_in_amplitude_and_100_percent_at_full_scale() {
     assert_eq!(level(0x4000_0000), f64::from(0x4000_0000_u32) / full);
     assert_eq!(level(0x8000_0000), f64::from(0x8000_0000_u32) / full);
 }
+
+/// The Inquiry Target Data a Device offering `profile` with `data` for `target` replies with.
+fn replied_details(
+    profile: tutti_midi_ci::profile_configuration::id::Id,
+    target: tutti_midi_ci::profile_configuration::details::InquiryTarget,
+    data: &[u8],
+) -> Vec<u8> {
+    use tutti_midi_ci::message;
+    use tutti_midi_ci::profile_configuration as ci;
+    use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    let at = tutti_midi_ci::testing::channel(0);
+    let one = ci::NumberOfChannels::new(1).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(at, profile, SupportedProfile::new(one))])
+        .unwrap()
+        .with_details(
+            at,
+            profile,
+            target,
+            tutti_midi_ci::seven_bit::SevenBitData::<tutti_midi1::U14>::try_from(data.to_vec())
+                .unwrap(),
+        )
+        .unwrap();
+    let actions = tutti_midi_ci::testing::details_inquiry_to(&offer, at, profile, target);
+    let [message::Message::ProfileConfiguration(ci::Message::DetailsReply(reply))] =
+        tutti_midi_ci::testing::sent(&actions)[..]
+    else {
+        panic!("one Reply, got {actions:?}");
+    };
+    assert_eq!((reply.profile, reply.target), (profile, target));
+    reply.data.as_bytes().to_vec()
+}
+
+/// M2-125 §7.1.2 p.23: a Responder that receives the Profile Details Inquiry replies, with the
+/// ten bytes of Table 11.
+///
+/// Spec: m2-125/7.1.2#1
+#[test]
+fn a_device_answers_the_drum_features_inquiry() {
+    let mut data = [0u8; Features::DATA_LEN];
+    data[0] = 0b11;
+    data[1] = 0b1;
+    let features = Features::from_data(&data).unwrap();
+    let replied = replied_details(
+        Level::MeetsMinimumRequirements.profile_id(),
+        Features::INQUIRY_TARGET,
+        &features.to_data(),
+    );
+    assert_eq!(replied, data);
+}

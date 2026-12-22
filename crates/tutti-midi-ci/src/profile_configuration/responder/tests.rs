@@ -10,10 +10,13 @@ use crate::profile_configuration::details::InquiryTarget;
 use crate::profile_configuration::id;
 use crate::profile_configuration::responder::SupportedProfile;
 use crate::profile_configuration::responder::SupportedProfiles;
+use crate::seven_bit::SevenBitData;
+use crate::testing::details_inquiry_to;
 use crate::testing::{OTHER, OURS, PEER, channel, header_from, sent, target_at};
 use crate::{management, profile_configuration};
 use tutti_midi_testing::collected;
 use tutti_midi1::MidiChannel;
+use tutti_midi1::U14;
 
 fn own() -> Muid {
     Muid::new(OURS).unwrap()
@@ -849,5 +852,68 @@ fn an_address_holds_at_most_a_lists_count_of_profiles() {
         Err(SupportedProfilesError::TooManyProfiles {
             address: channel(0)
         })
+    );
+}
+
+/// M2-101 §7.7.1 p.44: the reply names the Inquiry Target of the inquiry. M2-102 §2.4 p.17 and
+/// §3.3: a Profile's own targets are answered with the data the Profile specification says, which
+/// the offer carries; a target the offer has no data for is NAKed with Status 0x00.
+///
+/// Spec: m2-101/7.7.1#1, m2-102/2.4#25
+#[test]
+fn a_details_inquiry_is_answered_with_the_data_the_offer_has_for_its_target() {
+    let at = channel(3);
+    let target = |raw| InquiryTarget::new(tutti_midi1::U7::new(raw).unwrap());
+    let data = |byte| SevenBitData::<U14>::try_from(vec![byte]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(at, piano(), one_profile())])
+        .unwrap()
+        .with_details(at, piano(), target(0x01), data(0x15))
+        .unwrap()
+        .with_details(at, piano(), target(0x40), data(0x22))
+        .unwrap();
+    for (raw, byte) in [(0x01, 0x15), (0x40, 0x22)] {
+        let actions = details_inquiry_to(&offer, at, piano(), target(raw));
+        let [
+            message::Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
+                reply,
+            )),
+        ] = sent(&actions)[..]
+        else {
+            panic!("one Reply, got {actions:?}");
+        };
+        assert_eq!(
+            (reply.profile, reply.target, &reply.data),
+            (piano(), target(raw), &data(byte))
+        );
+        assert_eq!(reply.header.device_id, at);
+    }
+    let actions = details_inquiry_to(&offer, at, piano(), target(0x02));
+    assert!(
+        matches!(
+            sent(&actions)[..],
+            [message::Message::Management(management::Message::Nak(_))]
+        ),
+        "{actions:?}"
+    );
+}
+
+#[test]
+fn details_are_refused_for_a_profile_not_offered_and_for_the_number_of_channels() {
+    let at = channel(3);
+    let offer = SupportedProfiles::try_from(vec![(at, piano(), one_profile())]).unwrap();
+    let data = SevenBitData::<U14>::try_from(vec![1]).unwrap();
+    let features = InquiryTarget::new(tutti_midi1::U7::new(0x01).unwrap());
+    assert_eq!(
+        offer
+            .clone()
+            .with_details(at, strings(), features, data.clone()),
+        Err(SupportedProfilesError::NotOffered {
+            address: at,
+            profile: strings()
+        })
+    );
+    assert_eq!(
+        offer.with_details(at, piano(), InquiryTarget::NUMBER_OF_CHANNELS, data),
+        Err(SupportedProfilesError::NumberOfChannelsDetails)
     );
 }

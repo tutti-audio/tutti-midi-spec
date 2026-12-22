@@ -129,7 +129,7 @@ m2-101/7.6#4 | initiator | permitted | M2-101 §7.6 | missing | some Profiles ne
 m2-101/7.6#5 | initiator | permitted | M2-101 §7.6 | missing | Profile Details Inquiry can also run while the Profile is enabled |
 m2-101/7.6.1#1 | both | required | M2-101 §7.6.1 | missing | all Profiles use the same data format for the standard Inquiry Targets |
 m2-101/7.7#1 | both |  | M2-101 §7.7 p.44 | covered | Profile Details reply carries the inquiry target, a two-byte length and data |
-m2-101/7.7.1#1 | responder | required | M2-101 §7.7.1 | missing | the Inquiry Target of the reply equals that of the Profile Details Inquiry received |
+m2-101/7.7.1#1 | responder | required | M2-101 §7.7.1 | covered | the Inquiry Target of the reply equals that of the Profile Details Inquiry received |
 m2-101/7.8#1 | initiator | permitted | M2-101 §7.8 | covered | an Initiator can send Set Profile On to enable a Profile on a Responder |
 m2-101/7.9#1 | initiator | permitted | M2-101 §7.9 | missing | an Initiator can send Set Profile Off to disable a Profile on a Responder |
 m2-101/7.10#1 | responder | required | M2-101 §7.10 | missing | a device sends Profile Enabled Report when it has enabled a Profile |

@@ -228,7 +228,6 @@ fn a_details_reply_of_the_wrong_length_or_with_a_count_above_16_is_refused() {
     );
 }
 
-/// Spec: m2-123/9.2.2#2
 #[test]
 fn the_custom_reply_is_96_bytes_one_declaration_per_custom_classification() {
     // M2-123 §9.2.2, Tables 24 and 25.
@@ -460,4 +459,77 @@ fn a_note_on_declares_how_the_note_ends_for_shorts_legato_and_pitch_end_gestures
         ending(Articulation::Gestures(subclass::Gestures::PitchFallStart)),
         None
     );
+}
+
+/// The Inquiry Target Data a Device offering `profile` with `data` for `target` replies with.
+fn replied_details(
+    profile: tutti_midi_ci::profile_configuration::id::Id,
+    target: tutti_midi_ci::profile_configuration::details::InquiryTarget,
+    data: &[u8],
+) -> Vec<u8> {
+    use tutti_midi_ci::message;
+    use tutti_midi_ci::profile_configuration as ci;
+    use tutti_midi_ci::profile_configuration::responder::{SupportedProfile, SupportedProfiles};
+    let at = tutti_midi_ci::testing::channel(0);
+    let one = ci::NumberOfChannels::new(1).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(at, profile, SupportedProfile::new(one))])
+        .unwrap()
+        .with_details(
+            at,
+            profile,
+            target,
+            tutti_midi_ci::seven_bit::SevenBitData::<tutti_midi1::U14>::try_from(data.to_vec())
+                .unwrap(),
+        )
+        .unwrap();
+    let actions = tutti_midi_ci::testing::details_inquiry_to(&offer, at, profile, target);
+    let [message::Message::ProfileConfiguration(ci::Message::DetailsReply(reply))] =
+        tutti_midi_ci::testing::sent(&actions)[..]
+    else {
+        panic!("one Reply, got {actions:?}");
+    };
+    assert_eq!((reply.profile, reply.target), (profile, target));
+    reply.data.as_bytes().to_vec()
+}
+
+/// M2-123 §9.1.2 p.33: a Responder which is a Receiver answers target 0x01 with 130 bytes: the
+/// feature bitmap, then 16 variation counts for each of the Classifications 0x10 to 0x17, 0 for a
+/// Subclass with no sounds.
+///
+/// Spec: m2-123/9.1.2#1, m2-123/9.1.2#2
+#[test]
+fn a_device_answers_the_optional_features_inquiry_with_130_bytes() {
+    let mut standard = [Declaration::default(); 8];
+    standard[0].set(u4(0), VariationCount::new(3).unwrap());
+    let features = Features {
+        mute_type: true,
+        ..Features::default()
+    };
+    let replied = replied_details(
+        NoteOn::PROFILE_ID,
+        OptionalFeaturesSupported::INQUIRY_TARGET,
+        &OptionalFeaturesSupported::new(features, standard).to_data(),
+    );
+    let mut want = vec![0u8; 130];
+    want[0] = 0x01;
+    want[2] = 3;
+    assert_eq!(replied, want);
+}
+
+/// M2-123 §9.2.2 p.35: target 0x40 is answered with 96 bytes, 16 variation counts for each of
+/// the Classifications 0x1A to 0x1F, 0 for a Subclass with no sounds.
+///
+/// Spec: m2-123/9.2.2#1, m2-123/9.2.2#2
+#[test]
+fn a_device_answers_the_manufacturer_sounds_inquiry_with_96_bytes() {
+    let mut sounds = [Declaration::default(); 6];
+    sounds[2].set(u4(5), VariationCount::new(9).unwrap());
+    let replied = replied_details(
+        NoteOn::PROFILE_ID,
+        ManufacturerSpecificSounds::INQUIRY_TARGET,
+        &ManufacturerSpecificSounds::new(sounds).to_data(),
+    );
+    let mut want = vec![0u8; 96];
+    want[2 * 16 + 5] = 9;
+    assert_eq!(replied, want);
 }
