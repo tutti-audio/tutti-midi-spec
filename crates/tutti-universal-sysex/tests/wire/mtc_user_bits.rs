@@ -80,7 +80,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
 /// bbbbaaaa": groups 1 to 8 holding `1..8` are the characters `87 65 43 21`, and `TAKE` is
 /// groups `5 4 B 4 1 4 4 5`.
 ///
-/// Spec: rp-004/user-bits#2
+/// Spec: rp-004/user-bits#2, m1/mtc/user-bits#1
 #[test]
 fn the_groups_reassemble_as_four_characters() {
     let bits = user_bits::UserBits {
@@ -210,6 +210,7 @@ mod properties {
             let bits = user_bits::UserBits { groups: nibbles(groups), binary_group_flag_j, binary_group_flag_i };
             let bytes = framed(device_id, bits);
             prop_assert_eq!(bytes.len(), 15);
+            prop_assert_eq!(&bytes[..5], [0xF0, 0x7F, device, 0x01, 0x02]);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 device_id,
                 message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::UserBits(bits))),

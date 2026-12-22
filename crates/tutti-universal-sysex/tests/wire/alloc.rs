@@ -6,14 +6,18 @@ use tutti_ump::sysex7;
 use tutti_universal_sysex::universal;
 
 /// Reading and writing the Show Control (a two-phase commit message with its checksum included), Sample Dump, notation_information::Message, MTC cueing, File Dump and MTC User Bits messages allocates
-/// nothing: a payload is inline and a parse builds values on the stack.
+/// nothing: a payload is inline and a parse builds values on the stack. Each is Universal
+/// System Exclusive, `F0 <ID> <device ID> <sub-ID#1> <sub-ID#2> .. F7` (M1 p.35), the Identity
+/// Request `06 01` of Device Inquiry among them (M1 p.40), and is written back as it came.
 ///
 /// Spec: m1/p.35#1, m1/p.40#1
 #[test]
 fn universal_capability_messages_read_and_write_allocating_nothing() {
     use tutti_universal_sysex::{Addressed, Recipient, read};
 
-    let inputs: [&[u8]; 9] = [
+    let inputs: [&[u8]; 10] = [
+        // Identity Request (M1 p.40).
+        &[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7],
         &[
             0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01, 0x32, 0x2E, 0x31, 0x00, 0x33, 0xF7,
         ],
@@ -48,13 +52,20 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
         .collect();
     let mut written = 0;
     assert_no_alloc(|| {
-        for message in &messages {
+        for (input, message) in inputs.iter().zip(&messages) {
             let universal::Read::Universal(Addressed { device_id, message }) = read(*message)
             else {
                 panic!("read");
             };
             let payload = Addressed { device_id, message }.payload();
             written += payload.iter().count();
+            let between = &input[1..input.len() - 1];
+            assert!(
+                payload
+                    .iter()
+                    .map(|byte| byte.get())
+                    .eq(between.iter().copied())
+            );
             assert_eq!(device_id, Recipient::AllCall);
         }
     });

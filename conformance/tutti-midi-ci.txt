@@ -426,7 +426,7 @@ m2-103/6.1.6#2 | both | permitted | M2-103 §6.1.6 | missing | Property Data can
 m2-103/6.1.6#3 | initiator | required | M2-103 §6.1.6 | covered | supported compression and encoding types are found with a ResourceList inquiry |
 m2-103/6.1.6#4 | both | required | M2-103 §6.1.6 | covered | a compressed or encoded payload has its type declared in the Header Data |
 m2-103/6.1.7#1 | both | required | M2-103 §6.1.7 | covered | Property Data that is not plain ASCII text is Mcoded7-encoded from 8-bit to 7-bit |
-m2-103/6.2#1 | both |  | M2-103 §6.1.7 | unverified | Mcoded7 packs 7 bytes into 8 seven-bit bytes | wrong section: §6.2 is processing order, Mcoded7 is §6.1.7
+m2-103/6.2#1 | both |  | M2-103 §6.1.7 p.26 | covered | Mcoded7 packs 7 bytes into 8 seven-bit bytes, their top bits first |
 m2-103/6.2.1#1 | both | required | M2-103 §6.2.1 | covered | steps for formatting uncompressed, unencoded Property Data |
 m2-103/6.2.2#1 | both | required | M2-103 §6.2.2 | covered | steps for formatting zlib-compressed Property Data, which is always Mcoded7-encoded |
 m2-103/6.2.3#1 | both | required | M2-103 §6.2.3 | covered | steps for formatting encoded Property Data |

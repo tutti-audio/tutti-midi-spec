@@ -204,8 +204,8 @@ fn a_time_signature_whose_length_disagrees_is_malformed() {
     }
 }
 
-/// A pair converts to [`TimeSignature`] where it has one: the numerator 1 to 64 over the exponent
-/// 0 to 6 (the wire allows more), and the other way always.
+/// A pair is a numerator and a denominator given as a negative power of 2 (M1 p.55). It converts
+/// to [`TimeSignature`] where that type has one (the wire allows more), and the other way always.
 ///
 /// Spec: m1/p.54#3
 #[test]
@@ -271,7 +271,10 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let device_id = Recipient::from(u7(device));
-            prop_assert_eq!(parse(&framed(device_id, message)), universal::Read::Universal(Addressed {
+            let bytes = framed(device_id, message);
+            prop_assert_eq!(&bytes[..4], [0xF0, 0x7F, device, 0x03]);
+            prop_assert!(matches!(bytes[4], 0x01 | 0x02 | 0x42));
+            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 device_id,
                 message: Universal::RealTime(RealTime::NotationInformation(message)),
             }));

@@ -43,7 +43,8 @@ fn setting_no_change_keeps_the_stored_word() {
     assert_eq!(table.get(key).get(), 0x10_0001);
 }
 
-/// `nearest` never answers no change and a NaN is note 0.
+/// Only `7F 7F 7F` is reserved, so a pitch above the range is sent as `7F 7F 7E` and never
+/// as the reserved word; below the range and for a NaN it is note 0.
 ///
 /// Spec: mts/frequency-data#4
 #[test]
@@ -52,6 +53,7 @@ fn nearest_saturates_and_never_says_no_change() {
         FrequencyData::nearest(Semitones::new(1000.0)),
         FrequencyData::TOP
     );
+    assert_eq!(FrequencyData::TOP.get() + 1, FrequencyData::NO_CHANGE.get());
     assert_eq!(FrequencyData::nearest(Semitones::new(-3.0)).get(), 0);
     assert_eq!(FrequencyData::nearest(Semitones::new(f64::NAN)).get(), 0);
     assert_eq!(

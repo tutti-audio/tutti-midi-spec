@@ -185,7 +185,7 @@ fn master_fine_and_coarse_tuning_follow_ca25() {
     assert_eq!(value(coarse(0x7F)), 0x7F);
 }
 
-/// M1 p.53 and T-9: the MTC Full Message is `F0 7F <id> 01 01 hr mn sc fr F7`
+/// RP-004 p.5: the MTC Full Message is `F0 7F <id> 01 01 hr mn sc fr F7`
 /// with `hr` as `0rrhhhhh`: the two rate bits sit above the five hour bits.
 ///
 /// Spec: m1/p.53#2
@@ -218,7 +218,7 @@ fn an_mtc_full_message_reads_its_position_and_rate_code() {
     }
 }
 
-/// M1 p.53 and T-9: the Full Message the generator writes is the bytes the
+/// RP-004 p.5: the Full Message the generator writes is the bytes the
 /// reader reads, with `hr` as `0rrhhhhh`; the payload of 25 fps `01:02:03:04`
 /// is `7F 7F 01 01 21 02 03 04`.
 ///
@@ -260,7 +260,7 @@ fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
     }
 }
 
-/// M1 p.53 and T-9: the hours byte is `0rrhhhhh` and the last Quarter Frame
+/// RP-004 pp.2 and 5: the hours byte is `0rrhhhhh` and the last Quarter Frame
 /// carries its high half as `0rrh`, so one layout states the Full Message, the
 /// MMC time code and the cycle, for every rate and every hour. The expected
 /// bytes are built from the spec's rate codes (0 to 3) and the hour, not from
@@ -302,7 +302,7 @@ fn the_hours_byte_is_the_rate_over_the_hours_in_every_encoding() {
     }
 }
 
-/// A time code holds its rate once: the SMPTE position it reads as is counted
+/// RP-004 p.5: the type travels with the hours, so a time code holds its rate once: the SMPTE position it reads as is counted
 /// at the rate it was made with, and the position's labels are its own.
 ///
 /// Spec: m1/p.53#11
@@ -333,7 +333,7 @@ fn an_mtc_time_code_reads_as_a_smpte_position_at_its_one_rate() {
     }
 }
 
-/// M1 p.53: a frame number is below the rate's frame count (24, 25, 30), and
+/// RP-004 pp.2 and 5: a frame number is below the rate's frame count (24, 25, 30), and
 /// MTC has no code for a rate outside 24, 25, 29.97 drop and 30 fps.
 ///
 /// Spec: m1/p.53#5
@@ -450,7 +450,7 @@ fn cycle_of(nibbles: [u8; 8]) -> QuarterFrameCycle {
         })
 }
 
-/// M1 p.53 (Quarter Frame Messages): piece `n` carries the nibbles frames
+/// RP-004 pp.1 and 2 (Quarter Frame Messages): piece `n` carries the nibbles frames
 /// low, frames high, seconds low, seconds high, minutes low, minutes high,
 /// hours low, hours high over the rate code (`0rrh`), so `19:20:21:22` at 30 fps
 /// is the nibbles `6 1 5 1 4 1 3 7` and the data bytes `0n` through `7n`.
@@ -481,9 +481,8 @@ fn the_quarter_frame_pieces_of_a_position_are_the_nibbles_of_t9() {
     assert_eq!(mtc::TimeCode::from_cycle(at.quarter_frames()), Some(at));
 }
 
-/// Every position at every rate reads back from its own nibbles; a nibble
-/// set whose fields no clock reads (frame 31) is `None`, and the reserved
-/// bits above a field are not read.
+/// RP-004 p.2: the eight nibbles carry the whole position and a receiver ignores the
+/// reserved bits above a field. A nibble set no clock reads (frame 31) is `None`.
 ///
 /// Spec: m1/p.53#12
 #[test]
@@ -522,7 +521,7 @@ fn cycles_invert_for_every_rate_and_refuse_a_position_no_clock_reads() {
     assert_eq!(mtc::TimeCode::from_cycle(cycle_of(n)), Some(origin));
 }
 
-/// A position no clock reads is not a Full Message: the frame field is below
+/// RP-004 p.5: a position no clock reads is not a Full Message: the frame field is below
 /// the rate's label count, and the hours below 24.
 ///
 /// Spec: m1/p.53#13
@@ -572,8 +571,8 @@ fn an_mtc_full_message_out_of_range_is_unread() {
     );
 }
 
-/// A message that is not one this crate reads is a typed result, never a
-/// refusal that drops a stream: a manufacturer's SysEx is `Manufacturer`, a Universal
+/// M1 p.34: a receiver ignores a non-Universal message whose ID is not its own,
+/// so none is read as a Universal one: a manufacturer's SysEx is `Manufacturer`, a Universal
 /// message with a sub-ID not read (an undefined GM sub-ID, MIDI-CI) is `Unrecognized`, and a cut or
 /// overlong one of a read sub-ID is `Malformed`.
 ///
@@ -835,9 +834,9 @@ fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_ch
 }
 
 /// **A message the reader cannot deliver and that is for it is counted once**: a Universal
-/// message of a sub-ID it reads that does not parse (Master Volume with one data byte, M1 p.57;
+/// message of a sub-ID it reads that does not parse (Master Volume with one data byte, where M1 p.57 gives two;
 /// trailing bytes after a whole message; a cut tuning or MTC Full Message), a Universal header
-/// cut before its Device ID, and a Machine Control command whose segment is cut short
+/// cut before its Device ID, and a Machine Control command segment in error
 /// (RP-013 p.40). One for another device, a manufacturer's message, a sub-ID it does not
 /// recognise (MIDI-CI `0D`, which a receiver ignores, M1; GM System On `09 01` is delivered) and a Machine
 /// Control Response (RP-013 p.2, a device answering its controller, which no `Universal` can
@@ -1049,7 +1048,7 @@ mod mmc {
         )
     }
 
-    /// RP-013 p.14 and M1 p.53: the Time Standard field's byte is the rate code
+    /// RP-013 p.55: the Time Standard field's byte is the rate code
     /// in bits 5 and 6 over zero hours, so each code reads as its rate.
     ///
     /// Spec: rp-013/p.14#1, m1/p.53#8
@@ -1100,7 +1099,7 @@ mod mmc {
         }
     }
 
-    /// RP-013 p.5: the device ID is the device_id, `7F` is the all-call, and
+    /// RP-013 pp.3 and 6: the device ID is the device_id, `7F` is the all-call, and
     /// any other ID names a device or a group.
     ///
     /// Spec: rp-013/p.5#1
@@ -1120,8 +1119,7 @@ mod mmc {
         assert_eq!(list.payload(Recipient::AllCall), [0x7F, 0x7F, 0x06, 0x02]);
     }
 
-    /// RP-013 p.4: more than one command goes in one message: p.76's example
-    /// sends RECORD EXIT and DEFERRED PLAY together.
+    /// RP-013 p.1: more than one command goes in one message.
     ///
     /// Spec: rp-013/p.4#1
     #[test]
@@ -1138,7 +1136,7 @@ mod mmc {
     }
 
     /// RP-013 p.75, "return to zero": `44 06 01 60 00 00 00 00` locates to
-    /// `00:00:00:00` at 30 frames; p.76 locates to `01:02:08:20` with `61 02 08 14 00`.
+    /// `00:00:00:00` at 30 frames; p.77 locates to `01:02:08:20` with `61 02 08 14 00`.
     ///
     /// Spec: rp-013/p.75#1
     #[test]
@@ -1321,7 +1319,7 @@ mod mmc {
         );
     }
 
-    /// RP-013 p.26 and p.27: READ lists names; UPDATE `00` begins and `01`
+    /// RP-013 pp.26 to 28: READ lists names; UPDATE `00` begins and `01`
     /// ends; a `7F` in the end list stops every update.
     ///
     /// Spec: rp-013/p.26#1
@@ -1557,8 +1555,8 @@ mod mmc {
         assert_eq!(list, before, "a refused push changes nothing");
     }
 
-    /// RP-013 p.2: the sysex is `F0 7F <device> 06 <commands> F7`, and goes out
-    /// as SysEx7 packets of six bytes.
+    /// RP-013 p.1: the sysex is `F0 7F <device> 06 <commands> F7`; its eleven bytes
+    /// go out as two SysEx7 packets.
     ///
     /// Spec: rp-013/p.2#4
     #[test]
@@ -1572,7 +1570,12 @@ mod mmc {
         ))
         .unwrap();
         let payload = list.payload(Recipient::Device(DeviceId::new(1).unwrap()));
-        assert_eq!(payload.len(), 11);
+        assert_eq!(
+            payload,
+            [
+                0x7F, 0x01, 0x06, 0x44, 0x06, 0x01, 0x61, 0x02, 0x08, 0x14, 0x00
+            ]
+        );
         let packets: Vec<Ump> = sysex7::Packets::from_payload(
             Group::MIN,
             sysex7::Payload::try_from(&payload[..]).unwrap(),
@@ -1581,7 +1584,7 @@ mod mmc {
         assert_eq!(packets.len(), 2, "eleven bytes: a start and an end");
     }
 
-    /// RP-013 p.4: a response's device ID is its source, one device's own; a
+    /// RP-013 p.3: a response's device ID is its source, one device's own; a
     /// response from `7F` is not read, and a command with the sub-ID `07` is a
     /// response.
     ///
@@ -1851,7 +1854,7 @@ mod mmc {
         ));
     }
 
-    /// RP-013 p.8: the status byte is `0 e v d n xxx` and its reserved bits are
+    /// RP-013 p.9: the status byte is `0 e v d n xxx` and its reserved bits are
     /// zero.
     ///
     /// Spec: rp-013/p.8#3
@@ -1870,7 +1873,7 @@ mod mmc {
         );
     }
 
-    /// RP-013 p.11: the standard track bitmap starts with the video, a
+    /// RP-013 p.12: the standard track bitmap starts with the video, a
     /// reserved bit, time code, aux A, aux B, tracks 1 and 2, then seven
     /// tracks to a byte.
     ///
@@ -1924,8 +1927,8 @@ mod mmc {
         ));
     }
 
-    /// Every command written reads back as itself: the encoder and the grammar
-    /// are one table.
+    /// RP-013 p.1: the commands are the bytes after `F0 7F <device> 06`, and
+    /// every command written there reads back as itself.
     ///
     /// Spec: rp-013/p.2#6
     #[test]
@@ -1970,6 +1973,9 @@ mod mmc {
             let mut list = machine_control::Sequence::<machine_control::Command>::new();
             list.push(&command).unwrap();
             let wire: Vec<u8> = list.as_slice().iter().map(|byte| byte.get()).collect();
+            let payload = list.payload(Recipient::AllCall);
+            assert_eq!(payload[..3], [0x7F, 0x7F, 0x06]);
+            assert_eq!(payload[3..], wire);
             let again = one_command(&wire);
             assert_eq!(again, command);
         }
@@ -2072,7 +2078,7 @@ mod mmc {
         commands.payload(Recipient::AllCall).to_vec()
     }
 
-    /// RP-013 p.5: the string `aa .. mm` goes as three segments whose counts
+    /// RP-013 p.6: the string `aa .. mm` goes as three segments whose counts
     /// are the segment byte count plus one (`05`, `05`, `04`) and whose
     /// identification bytes are `42`, `01`, `00`.
     ///
@@ -2225,8 +2231,8 @@ mod mmc {
         );
     }
 
-    /// **A byte above 127 is refused at the wire edge by name** (RP-013 p.2: a
-    /// data byte is seven bits): each value that holds wire bytes converts
+    /// **A byte above 127 is refused at the wire edge by name** (M1 p.6: a data
+    /// byte is seven bits): each value that holds wire bytes converts
     /// with `TryFrom<&[u8]>`, and a top-bit byte is `NotSevenBit`, a count
     /// past the value's room `TooLong`, whichever comes first in the bytes.
     ///
@@ -2446,7 +2452,7 @@ mod mmc {
         assert_eq!(machine_control::Segments::new(&string).unwrap().len(), 3);
     }
 
-    /// The identification byte counts down from 63, so 64 segments of 45 bytes
+    /// RP-013 p.40: the identification byte counts down from 63, so 64 segments of 45 bytes
     /// are the most; one byte more is refused.
     ///
     /// Spec: rp-013/p.5#8
@@ -2468,9 +2474,8 @@ mod mmc {
         assert_eq!(machine_control::Segments::new(&[]).unwrap().count(), 0);
     }
 
-    /// The reassembler of the longest string (sixty-four segments of 45 bytes) takes in every
-    /// segment without allocating (its documented guarantee), and the string it hands back
-    /// holds every command.
+    /// RP-013 p.40: the segments act as one sysex. The longest string (sixty-four segments of
+    /// 45 bytes) is rejoined whole, and without allocating (the reassembler's own guarantee).
     ///
     /// Spec: rp-013/p.5#9
     #[test]
@@ -2574,7 +2579,7 @@ mod mmc {
         assert_eq!(nearly.subframes.get(), 99);
     }
 
-    /// A position is a time of the day (SMPTE ST 12-1): a day or more, a time
+    /// RP-013 p.8: hours run 0 to 23, so a position is a time of the day: a day or more, a time
     /// before zero and a time no frame count holds (NaN, an infinity) name no
     /// label.
     ///
@@ -2647,7 +2652,7 @@ fn a_device_id_and_a_slot_keep_the_range_contract() {
     check_range_serde(&slots);
 }
 
-/// RP-013 pp.11, 30: a speed's shift is three bits, its mantissa 17, a step's
+/// RP-013 pp.11, 12 and 40: a speed's shift is three bits, its mantissa 17, a step's
 /// count and a segment count six, and an audio track of the bitmap is 1 to 317.
 ///
 /// Spec: rp-013/p.11#4
@@ -3011,6 +3016,8 @@ mod properties {
             let message = sysex7::Message::try_from(&bytes[..]).unwrap();
             if let universal::Read::Universal(heard) = read(message) {
                 let payload: Vec<u8> = heard.payload().iter().map(|b| b.get()).collect();
+                prop_assert!(matches!(payload[0], 0x7E | 0x7F));
+                prop_assert!(payload.iter().all(|byte| byte & 0x80 == 0));
                 let mut again = vec![0xF0];
                 again.extend(payload);
                 again.push(0xF7);
@@ -3018,7 +3025,8 @@ mod properties {
             }
         }
 
-        /// Quarter Frames fold into a cycle in any order, and a cycle that reads as a position
+        /// The eight Quarter Frames make one time whether they come ascending, as sent running
+        /// forward, or descending, as sent in reverse (RP-004 p.3); any order folds the same. A cycle that reads as a position
         /// reads back from that position's own cycle, as the Full Message of the same
         /// position, with a frame below its rate's labels per second.
         ///
@@ -3036,6 +3044,10 @@ mod properties {
             };
             let shuffled = order.iter().fold(QuarterFrameCycle::ZERO, |cycle, &p| cycle.with(frame(p)));
             prop_assert_eq!(shuffled, cycle_of(nibbles));
+            let forward = (0u8..8).fold(QuarterFrameCycle::ZERO, |cycle, p| cycle.with(frame(p)));
+            let reverse = (0u8..8).rev().fold(QuarterFrameCycle::ZERO, |cycle, p| cycle.with(frame(p)));
+            prop_assert_eq!(forward, cycle_of(nibbles));
+            prop_assert_eq!(reverse, cycle_of(nibbles));
             if let Some(time) = mtc::TimeCode::from_cycle(shuffled) {
                 prop_assert_eq!(mtc::TimeCode::from_cycle(time.quarter_frames()), Some(time));
                 prop_assert!(

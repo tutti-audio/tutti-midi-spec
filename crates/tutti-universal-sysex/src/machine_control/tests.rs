@@ -19,7 +19,7 @@ fn stop_and_play_are_their_command_codes() {
     );
 }
 
-/// **LOCATE (target) is `44 06 01` and a time code** (RP-013 p.28): 1:01:01
+/// **LOCATE (target) is `44 06 01` and a time code** (RP-013 p.29): 1:01:01
 /// and 15 frames at 30 fps is `61 01 01 0F 00` (the rate code in the hours
 /// byte, no subframes), and DEFERRED PLAY `03` follows when the device is to
 /// play once it has got there.
@@ -47,7 +47,7 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
     );
 }
 
-/// **A message holds at most 48 data bytes of seven bits (RP-013 p.2)**: a byte
+/// **A message holds at most 48 data bytes of seven bits (RP-013 p.1)**: a byte
 /// past the 48th is `TooLong`, a byte above 127 is `NotSevenBit`, and neither
 /// changes the list.
 ///
@@ -92,6 +92,8 @@ fn from_frames_labels_every_frame_of_the_day_once_and_refuses_the_rest() {
         for whole in 0..day {
             let position = Position::from_frames(whole, none, rate).expect("in the day");
             let label = position.label.time_code().timecode();
+            assert!(label.hours() <= 23 && label.minutes() <= 59);
+            assert!(label.seconds() <= 59 && label.frames() <= 29);
             assert_eq!(
                 i64::try_from(label.frame_count()).unwrap(),
                 whole,

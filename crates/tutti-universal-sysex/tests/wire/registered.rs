@@ -100,6 +100,8 @@ mod dls_tests {
         }
     }
 
+    /// The table lists sub-IDs 01 to 04 under `0A` and no data for them.
+    ///
     /// Spec: midi-org-universal/nrt-0a#2
     #[test]
     fn a_dls_message_with_data_or_an_unknown_sub_id_is_not_read() {
@@ -110,10 +112,12 @@ mod dls_tests {
                 ..
             }
         ));
-        assert!(!matches!(
-            parse(&[0xF0, 0x7E, 0x7F, 0x0A, 0x05, 0xF7]),
-            universal::Read::Universal(_)
-        ));
+        for unlisted in [0x00, 0x05] {
+            assert!(!matches!(
+                parse(&[0xF0, 0x7E, 0x7F, 0x0A, unlisted, 0xF7]),
+                universal::Read::Universal(_)
+            ));
+        }
     }
 }
 
@@ -438,7 +442,8 @@ mod mobile_phone_tests {
         );
     }
 
-    /// A reserved class and command are kept as read (section 2.2 and 2.4).
+    /// Device class IDs 0 and 6 to 126 (section 2.2) and command IDs 0 and 8 to 127 (section 2.4)
+    /// are reserved for future definition; a message carrying one is read as reserved.
     ///
     /// Spec: rp-046/2.2#1
     #[test]
@@ -459,6 +464,24 @@ mod mobile_phone_tests {
             message.command,
             mobile_phone_control::Command::SetLevel(u7(0x40))
         );
+        for code in [0x00, 0x08, 0x7F] {
+            let read = parse(&[0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x00, 0x00, code, 0xF7]);
+            let universal::Read::Universal(Addressed {
+                message: Universal::RealTime(RealTime::MobilePhoneControl(message)),
+                ..
+            }) = read
+            else {
+                panic!("{read:?}");
+            };
+            assert_eq!(
+                message.class,
+                DeviceClassId::Standard(MaybeReserved::from_raw(0))
+            );
+            assert!(matches!(
+                message.command,
+                mobile_phone_control::Command::Reserved { code: kept, .. } if kept == u7(code)
+            ));
+        }
     }
 }
 
@@ -954,6 +977,9 @@ mod longest_payload {
         );
     }
 
+    /// Follow MIDI Channels takes a list of channel, low note, high note triples, or an empty
+    /// list (RP-046 section 2.4).
+    ///
     /// Spec: rp-046/3.4#2
     #[test]
     fn mobile_phone_lists_fill_the_payload() {
@@ -964,6 +990,26 @@ mod longest_payload {
         };
         let ranges = FollowRanges::new(&[range; MAX_FOLLOW_RANGES]).unwrap();
         assert!(FollowRanges::new(&[range; MAX_FOLLOW_RANGES + 1]).is_none());
+        let follow = |ranges: &[FollowRange]| {
+            written(
+                all_call(),
+                Universal::RealTime(RealTime::MobilePhoneControl(
+                    mobile_phone_control::Message {
+                        class: DeviceClassId::Standard(MaybeReserved::Value(DeviceClass::Led)),
+                        index: u7(4),
+                        command: mobile_phone_control::Command::FollowMidiChannels(
+                            FollowRanges::new(ranges).unwrap(),
+                        ),
+                    },
+                )),
+            )
+        };
+        let head = [0xF0, 0x7F, 0x7F, 0x0C, 0x00, 0x03, 0x04, 0x05];
+        assert_eq!(follow(&[]), [&head[..], &[0xF7]].concat());
+        assert_eq!(
+            follow(&[range, range]),
+            [&head[..], &[1, 0, 127, 1, 0, 127, 0xF7]].concat()
+        );
         round_trips(Universal::RealTime(RealTime::MobilePhoneControl(
             mobile_phone_control::Message {
                 class: DeviceClassId::Manufacturer {

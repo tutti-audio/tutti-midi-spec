@@ -230,24 +230,39 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
     assert_eq!(single_command(&command_bytes(&worded)).unwrap(), worded);
 }
 
+/// M2-124 §6.16 Table 27 names these codes; every other is reserved, and each reads back.
+///
 /// Spec: m2-124/6.16#9
 #[test]
 fn bye_reasons_round_trip_every_code_including_reserved() {
     for code in 0..=255u8 {
         assert_eq!(MaybeReserved::<bye::Reason>::from_raw(code).to_raw(), code);
     }
-    assert_eq!(
-        MaybeReserved::<bye::Reason>::from_raw(0x43),
-        MaybeReserved::Value(bye::Reason::AuthenticationFailed)
-    );
-    assert_eq!(
-        MaybeReserved::<bye::Reason>::from_raw(0x80),
-        MaybeReserved::Value(bye::Reason::InvitationCanceled)
-    );
-    assert!(matches!(
-        MaybeReserved::<bye::Reason>::from_raw(0x20),
-        MaybeReserved::Reserved(r) if r.get() == 0x20
-    ));
+    use bye::Reason as R;
+    let named = [
+        (0x00, R::UnknownOrUndefined),
+        (0x01, R::UserTerminatedSession),
+        (0x02, R::PowerDown),
+        (0x03, R::TooManyMissingUmpPackets),
+        (0x04, R::Timeout),
+        (0x05, R::SessionNotEstablished),
+        (0x06, R::NoPendingSession),
+        (0x07, R::ProtocolError),
+        (0x40, R::TooManyOpenedSessions),
+        (0x41, R::MissingPriorInvitation),
+        (0x42, R::UserDidNotAccept),
+        (0x43, R::AuthenticationFailed),
+        (0x44, R::UsernameNotFound),
+        (0x45, R::NoMatchingAuthenticationMethod),
+        (0x80, R::InvitationCanceled),
+    ];
+    for code in 0..=255u8 {
+        let read = MaybeReserved::<R>::from_raw(code);
+        match named.iter().find(|(raw, _)| *raw == code) {
+            Some(&(_, reason)) => assert_eq!(read, MaybeReserved::Value(reason)),
+            None => assert!(matches!(read, MaybeReserved::Reserved(_)), "{code:#04x}"),
+        }
+    }
 }
 
 /// The values of Tables 15, 17, 25, 27 and 32.

@@ -2352,7 +2352,7 @@ fn a_reset_reply_a_retransmit_request_or_error_outside_a_session_gets_a_bye() {
 
 /// A Client answers a challenge whose Authentication State the table reserves
 /// as it answers a first challenge: the state only says why the Host asks.
-/// Spec: m2-124/6.7#13, m2-124/6.8#12
+/// Spec: m2-124/6.7#13
 #[test]
 fn a_client_answers_a_challenge_whose_state_is_reserved() {
     let cases = [

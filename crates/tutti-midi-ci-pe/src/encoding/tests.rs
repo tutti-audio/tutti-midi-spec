@@ -35,6 +35,22 @@ fn ascii_is_the_body_unchanged_and_seven_bit() {
     );
 }
 
+// M2-103 §6.1.7: each group of seven bytes is a byte of their top bits, first byte's
+// highest, then their low seven bits; a short group's top bits sit in the same places.
+/// Spec: m2-103/6.2#1
+#[test]
+fn mcoded7_sends_the_top_bits_then_seven_low_parts() {
+    let full = [0x80, 0x01, 0x82, 0x03, 0x84, 0x05, 0x86];
+    assert_eq!(
+        encode_body(Mutual::Mcoded7, &full).unwrap(),
+        [0x55, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+    );
+    assert_eq!(
+        encode_body(Mutual::Mcoded7, &[0x8A, 0x0B, 0xCC]).unwrap(),
+        [0x50, 0x0A, 0x0B, 0x4C]
+    );
+}
+
 // Table 12: Mcoded7 carries 8-bit data in 7-bit bytes.
 /// Spec: m2-103/6.1.7#1, m2-103/6.1.5#2, m2-103/6.2.3#1
 #[test]

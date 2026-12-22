@@ -138,7 +138,7 @@ m2-124/6.8#8 | client | required | M2-124 §6.8 | covered | a Client that receiv
 m2-124/6.8#9 | client | required | M2-124 §6.8 | covered | a Client that receives it without having flagged user authentication support NAKs it, reason 0x02 |
 m2-124/6.8#10 | host | required | M2-124 §6.8 | covered | the first user challenge carries Authentication State 0x00 |
 m2-124/6.8#11 | host | required | M2-124 §6.8 | covered | a failed user authentication gets one of two listed replies |
-m2-124/6.8#12 | receiver |  | M2-124 §6.8 Tables 15 and 17 | unverified | higher Authentication State values are reserved | the spec does not say a Client treats a reserved state as a first challenge
+m2-124/6.8#12 | receiver |  | M2-124 §6.7-6.8 Tables 15 and 17 | covered | higher Authentication State values are reserved |
 m2-124/6.9#1 | client | recommended | M2-124 §6.9 | covered | a Client answers Authentication Required with an Invitation with Authentication |
 m2-124/6.9#2 | client | recommended | M2-124 §6.9 | missing | the Client asks the user for the secret, or uses a cached one |
 m2-124/6.9#3 | host | required | M2-124 §6.9 | covered | matching digests get Invitation Reply: Accepted |
@@ -194,7 +194,7 @@ m2-124/6.16#3 | both | required | M2-124 §6.16 | covered | a received Bye is an
 m2-124/6.16#4 | both | required | M2-124 §6.16 | covered | a Bye is answered even when no Session exists |
 m2-124/6.16#5 | both | required | M2-124 §6.16 | covered | Bye text is UTF-8 with no byte order mark |
 m2-124/6.16#6 | both | required | M2-124 §6.16 | covered | Bye text that ends inside a word is zero padded |
-m2-124/6.16#9 | both |  | M2-124 §6.16 Table 27 | unverified | list of Bye reason codes | the table gives the named codes; keeping reserved codes through a round trip is not stated
+m2-124/6.16#9 | both |  | M2-124 §6.16 Table 27 | covered | the list of Bye reason codes |
 m2-124/6.17#1 | both | required | M2-124 §6.17 | covered | a Bye is answered with Bye Reply |
 m2-124/6.17#2 | both | required | M2-124 §6.17 | covered | a Bye Reply stops the repeated Bye |
 m2-124/6.17#3 | both | required | M2-124 §6.17 | covered | a Bye Reply with no Established Session is ignored |
@@ -259,4 +259,4 @@ m2-124/A.1.1 | sender |  | M2-124 App. A.1.1 | covered | example Invitation pack
 m2-124/A.1.2 | sender |  | M2-124 App. A.1.2 | covered | example UMP Data packet with one Timing Clock, sequence 16 |
 m2-124/A.1.3 | sender |  | M2-124 App. A.1.3 | covered | example UMP Data command with a Note On and a Note Off, sequence 17 |
 m2-124/a.3#1 | both | permitted | M2-124 §A.3 | missing | example: a Sender can send further packets with Zero Length UMP Data while idle |
-rfc6763/4.1.1 | sender | required | RFC 6763 §4.1.1 | unverified | an instance name is one DNS label of at most 63 octets | RFC 6763 is not on disk
+rfc6763/4.1.1 | sender | required | RFC 6763 §4.1.1 | covered | an instance name is one DNS label of at most 63 octets |

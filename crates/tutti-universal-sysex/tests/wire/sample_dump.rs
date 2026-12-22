@@ -721,7 +721,10 @@ mod properties {
         #[test]
         fn a_written_message_reads_back(message in message(), device in 0u8..128) {
             let device_id = Recipient::from(u7(device));
-            prop_assert_eq!(parse(&framed(device_id, message)), universal::Read::Universal(Addressed {
+            let bytes = framed(device_id, message);
+            prop_assert_eq!(&bytes[..3], [0xF0, 0x7E, device]);
+            prop_assert!(matches!(bytes[3], 0x01..=0x03 | 0x05 | 0x7B..=0x7F));
+            prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 device_id,
                 message: Universal::NonRealTime(NonRealTime::SampleDump(message)),
             }));
@@ -729,8 +732,8 @@ mod properties {
     }
 }
 
-/// The ranges the text gives: format 8 to 28, 21-bit period and index, 35-bit long index,
-/// channels 1 to 127.
+/// The ranges the text gives: format 8 to 28 and a 21-bit period and word number (M1 p.37),
+/// loop numbers below `7F 7F`, which names all loops (M1 p.38), channels 1 to 127 (CA-019).
 ///
 /// Spec: m1/p.36#2
 #[test]
@@ -748,8 +751,8 @@ fn the_sample_dump_ranges_refuse_what_the_wire_cannot_hold() {
     assert!(LoopNumber::new(0x3FFE).is_some() && LoopNumber::new(0x3FFF).is_none());
 }
 
-/// M1 p.37: the loop type is `00` forward, `01` backward/forward or `7F` off; any other byte is
-/// reserved, and a header that carries one is kept as read, so a forwarder writes it back.
+/// M1 p.37: the loop type is `00` forward, `01` backward/forward or `7F` off; any other byte
+/// names none of them, and a header that carries one is kept as read, so a forwarder writes it back.
 ///
 /// Spec: m1/p.37#40
 #[test]

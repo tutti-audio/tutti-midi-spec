@@ -539,6 +539,8 @@ mod properties {
                 prop_assert_eq!(bytes.len(), 9 + packet.data().len() + groups);
                 prop_assert!(bytes.len() <= 137);
             }
+            prop_assert_eq!(&bytes[..4], [0xF0, 0x7E, device, 0x07]);
+            prop_assert!(matches!(bytes[4], 0x01..=0x03));
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 device_id,
                 message: Universal::NonRealTime(NonRealTime::FileDump(message)),

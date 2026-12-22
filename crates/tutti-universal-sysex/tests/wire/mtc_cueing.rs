@@ -521,6 +521,8 @@ mod properties {
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));
             bytes.push(0xF7);
+            prop_assert_eq!(&bytes[..4], [0xF0, 0x7E, device, 0x04]);
+            prop_assert!(bytes[4] <= 0x0E);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { device_id, message }));
         }
 
@@ -535,6 +537,8 @@ mod properties {
             let mut bytes = vec![0xF0];
             bytes.extend(payload.iter().map(|b| b.get()));
             bytes.push(0xF7);
+            prop_assert_eq!(&bytes[..4], [0xF0, 0x7F, device, 0x05]);
+            prop_assert!(bytes[4] <= 0x0E);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed { device_id, message }));
         }
     }

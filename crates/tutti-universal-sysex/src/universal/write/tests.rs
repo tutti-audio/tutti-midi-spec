@@ -223,6 +223,15 @@ fn every_universal_message_is_written_and_read_back() {
             let mut framed = alloc::vec![0xF0];
             framed.extend(payload.as_slice().iter().map(|b| b.get()));
             framed.push(0xF7);
+            let id = match message {
+                Universal::NonRealTime(_) => 0x7E,
+                Universal::RealTime(_) => 0x7F,
+            };
+            assert_eq!(
+                framed[1..3],
+                [id, device_id.device_byte().get()],
+                "{message:?}"
+            );
             let read = read(sysex7::Message::try_from(&framed[..]).unwrap());
             assert_eq!(read, Read::Universal(Addressed { device_id, message }));
         }

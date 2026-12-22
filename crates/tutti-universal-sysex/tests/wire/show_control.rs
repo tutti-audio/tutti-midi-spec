@@ -262,7 +262,7 @@ fn the_command_formats_are_the_index_list() {
 }
 
 /// MSC sections 2.3 to 2.5: `command_format 00` and `command 00` are reserved for extensions,
-/// and the codes the index lists leave out mean nothing: a receiver ignores them.
+/// and not all codes are defined: the reader names no message for one.
 ///
 /// Spec: rp-002/msc#1
 #[test]
@@ -1218,6 +1218,7 @@ mod properties {
             let message = show_control::Message::new(format, command).unwrap();
             let bytes = framed(device_id, message);
             prop_assert!(bytes.len() <= 128);
+            prop_assert_eq!(&bytes[..4], [0xF0, 0x7F, device, 0x02]);
             prop_assert_eq!(parse(&bytes), universal::Read::Universal(Addressed {
                 device_id,
                 message: Universal::RealTime(RealTime::ShowControl(message)),

@@ -380,6 +380,20 @@ impl RoundFrom<Normalized> for U14 {
 mod tests {
     use super::{U4, U7, U14, U21, U28};
 
+    /// M1 p.6: a data byte's most significant bit is 0, so it carries seven bits and no byte
+    /// with the top bit set is one.
+    ///
+    /// Spec: m1/data-byte#1, m1/data-byte#2
+    #[test]
+    fn a_data_byte_is_the_seven_bits_below_a_clear_top_bit() {
+        for byte in 0..=u8::MAX {
+            assert_eq!(
+                U7::new(byte).map(U7::get),
+                (byte & 0x80 == 0).then_some(byte)
+            );
+        }
+    }
+
     #[test]
     fn a_u14_is_two_seven_bit_bytes_least_significant_first() {
         assert_eq!(U14::new(0x2001).unwrap().to_le_bytes(), [0x01, 0x40]);
@@ -444,7 +458,6 @@ mod tests {
     }
 
     /// A nibble pair is low first.
-    /// Spec: m1/mtc/user-bits#1
     #[test]
     fn nibbles_are_low_first() {
         let [low, high] = U4::nibbles_of(0xA5);

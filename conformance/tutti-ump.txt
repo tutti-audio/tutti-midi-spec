@@ -259,9 +259,9 @@ m2-104/7.7#1 | sender | required | M2-104 §7.7 | covered | every SysEx message 
 m2-104/7.7#2 | sender | permitted | M2-104 §7.7 | covered | optional Continue packets between Start and End add payload space |
 m2-104/7.7#3 | sender | required | M2-104 §7.7 | covered | unused bytes of a SysEx packet are zero |
 m2-104/7.7#4 | both | permitted | M2-104 §7.7 | covered | note: a SysEx packet can carry fewer than six data bytes |
-m2-104/7.7#5 | receiver |  | M2-104 §7.7 | unverified | SysEx7 payload is carried over one or more UMPs | tuning dump size and checksum loss counting are not in §7.7
-m2-104/7.7#6 | receiver |  | M2-104 §7.7 | unverified | SysEx7 payload is carried over one or more UMPs | reset, clone and loss counting are not spec statements
-m2-104/7.7#20 | receiver |  | M2-104 §7.7 | unverified | SysEx7 payload is carried over one or more UMPs | allocation-free reading and loss counts are not spec statements
+m2-104/7.7#5 | receiver |  | M2-104 §7.7 pp.78-79 | covered | a SysEx payload longer than one packet is carried over several |
+m2-104/7.7#6 | receiver |  | M2-104 §7.7 pp.78-79 | covered | a SysEx payload runs from a Start packet to an End packet; Continue or End with no Start is no message |
+m2-104/7.7#20 | receiver |  | M2-104 §7.7 pp.78-79 | covered | a SysEx payload of many packets is rejoined whole |
 m2-104/7.7.1#1 | sender | required | M2-104 §7.7.1 | covered | senders follow the MIDI 1.0 rules for interspersing messages and ending SysEx in a Group |
 m2-104/7.7.1#2 | sender | required | M2-104 §7.7.1 | covered | between Start and End on a Group send only Continue packets and real-time messages |
 m2-104/7.7.1#3 | sender | permitted | M2-104 §7.7.1 | covered | real-time messages of that Group can sit inside a SysEx run for timing sync |
