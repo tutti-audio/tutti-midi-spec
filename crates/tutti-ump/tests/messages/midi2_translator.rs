@@ -1361,3 +1361,31 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     t.flush(&mut waiting);
     assert!(waiting.is_empty());
 }
+
+/// M2-104 Appendix D.3.3: Data Increment passes through as a Control Change, and the
+/// registered parameter it steps in a MIDI 1.0 receiver is the one selected; none after an
+/// NRPN select, the Null Function, or on a channel that selected nothing.
+#[test]
+fn the_selected_registered_parameter_is_read_from_the_translator() {
+    let mut t = translation::Translator::new();
+    assert_eq!(t.selected_registered(A), None);
+    run(
+        &mut t,
+        &[
+            cc(ControllerNumber::RPN_MSB, 0),
+            cc(ControllerNumber::RPN_LSB, 3),
+            cc(ControllerNumber::DATA_INCREMENT, 0),
+        ],
+    );
+    assert_eq!(t.selected_registered(A), Some(Rpn::TUNING_PROGRAM_SELECT));
+    run(&mut t, &[cc(ControllerNumber::NRPN_MSB, 1)]);
+    assert_eq!(t.selected_registered(A), None);
+    run(
+        &mut t,
+        &[
+            cc(ControllerNumber::RPN_MSB, 127),
+            cc(ControllerNumber::RPN_LSB, 127),
+        ],
+    );
+    assert_eq!(t.selected_registered(A), None);
+}

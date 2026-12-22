@@ -89,7 +89,7 @@ ca-031/rx/velocity-prefix | receiver |  | CA-031 | covered | Control Change 88 a
 m1/rx/parameter-selection | receiver |  | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
 m1/rx/nrpn-disabled-at-power-up | receiver |  | M1 Non-Registered Parameter Numbers | missing | non-registered parameters are disabled at power-up | the instrument part
 m1/rx/parameter-values-persist | receiver |  | M1 Registered Parameter Numbers | missing | a parameter value stays until it is changed | voicing keeps it as state
-rp-018/rx/increment-and-decrement | receiver |  | RP-018 | missing | Control Changes 96 and 97 step the selected parameter, the LSB wrapping at 100 |
+rp-018/rx/increment-and-decrement | receiver |  | RP-018 | covered | Control Changes 96 and 97 step the selected parameter, the LSB wrapping at 100 |
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
 rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
 m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | missing | Reset All Controllers is ignored while Omni is on | no Omni mode yet

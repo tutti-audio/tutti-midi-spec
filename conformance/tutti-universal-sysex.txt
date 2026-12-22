@@ -205,7 +205,7 @@ gm2/rx/active-sensing | receiver |  | GM2 §5.1 | missing | Active Sensing is an
 mts/rx/real-time-note-change | receiver |  | MTS single note tuning change | missing | a real-time change retunes sounding notes without retriggering | voicing: a_real_time_change_retunes_the_sounding_note_and_only_it
 mts/rx/non-real-time-change | receiver |  | MTS single note tuning change | missing | a non-real-time change leaves sounding notes | voicing: a_non_real_time_change
 mts/rx/program-select | receiver |  | MTS tuning program and bank select | missing | an RPN 00/03 or 00/04 selection retunes sounding notes | voicing: rpn_3_and_4_select
-mts/rx/program-step | receiver |  | MTS tuning program and bank select | missing | data increment and decrement step the selection | MIDI 1.0 form missing; voicing covers the relative MIDI 2.0 form
+mts/rx/program-step | receiver |  | MTS tuning program and bank select | covered | data increment and decrement step the selection |
 mts/rx/program-count | receiver |  | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
 mts/rx/no-change | receiver |  | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
 mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | missing | a Bulk Dump Request is answered with a dump | it is ignored, there is no output

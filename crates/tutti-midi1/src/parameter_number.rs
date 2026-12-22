@@ -4,9 +4,11 @@
 //! Tuning ([`channel_tuning`]) and the Modulation Depth Range ([`modulation_depth_range`]).
 
 pub mod channel_tuning;
+mod data_step;
 pub mod modulation_depth_range;
 mod pitch_bend_sensitivity;
 
+pub use data_step::DataStep;
 pub use pitch_bend_sensitivity::{Cents, PitchBendSensitivity};
 
 use crate::{U7, U14};

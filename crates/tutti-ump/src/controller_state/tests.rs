@@ -171,3 +171,19 @@ fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
     s.control(ControllerNumber::MODULATION_WHEEL, U7::MAX);
     assert_eq!(s.modulation_range(), Cents::new(200.0));
 }
+
+/// RP-018 on the values the state holds: a step is the data the parameter reads, one up; a
+/// parameter it does not keep has none. Control Changes 96 and 97 change nothing by
+/// themselves (M2-104 Appendix D.3.3).
+#[test]
+fn a_data_step_moves_the_held_parameter() {
+    let mut s = state();
+    let before = s;
+    s.control(ControllerNumber::DATA_INCREMENT, u7(0));
+    assert_eq!(s, before);
+    let data = s
+        .step_data(Rpn::PITCH_BEND_SENSITIVITY, DataStep::Increment)
+        .unwrap();
+    assert_eq!((data.msb().get(), data.lsb().get()), (2, 1));
+    assert_eq!(s.step_data(Rpn::NULL, DataStep::Increment), None);
+}

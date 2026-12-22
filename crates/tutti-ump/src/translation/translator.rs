@@ -335,6 +335,17 @@ impl translation::Translator {
         }
     }
 
+    /// The registered parameter `address`'s Data Entry goes to, or `None` when an assignable
+    /// one, the Null Function or nothing is selected. Data Increment and Decrement (CC 96 and
+    /// 97) pass through as Control Changes (M2-104 Appendix D.3.3); a MIDI 1.0 receiver that
+    /// honours them reads this for the parameter they step (RP-018), after a
+    /// [`flush`](Self::flush).
+    #[must_use]
+    pub fn selected_registered(&self, address: Address) -> Option<Rpn> {
+        let channel = &self.channels[address.group.index()][address.channel.index()];
+        (channel.selected == Selected::Registered).then_some(channel.rpn)
+    }
+
     /// Returns the number of kept Data Entry messages that were discarded.
     ///
     /// A CC 6 or a CC 38 still waiting for its completion is discarded by

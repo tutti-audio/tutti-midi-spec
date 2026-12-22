@@ -15,7 +15,9 @@
 use crate::midi2::{BendValue, ChannelVoice, ControlValue};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
-use tutti_midi1::parameter_number::{DataEntry, Rpn, channel_tuning, modulation_depth_range};
+use tutti_midi1::parameter_number::{
+    DataEntry, DataStep, Rpn, channel_tuning, modulation_depth_range,
+};
 use tutti_midi1::{U7, U14, gm2};
 use tutti_units::{Bipolar, Cents, Normalized, Pan, RoundFrom, Seconds, Semitones};
 
@@ -232,6 +234,16 @@ impl ControllerState {
     pub fn relative(&self, rpn: Rpn, delta: i32) -> Option<ControlValue> {
         self.registered_data(rpn)
             .map(|now| ControlValue::from(now).saturating_add_signed(delta))
+    }
+
+    /// The data a Data Increment or Decrement makes of the value this state holds for `rpn`
+    /// ([`DataStep::apply`]), or `None` for a parameter it does not keep. A MIDI 2.0 Protocol
+    /// gives Control Changes 96 and 97 no parameter function (M2-104 Appendix D.3.3), so
+    /// [`control`](Self::control) ignores them: a MIDI 1.0 input asks here, for the parameter
+    /// it has selected.
+    #[must_use]
+    pub fn step_data(&self, rpn: Rpn, step: DataStep) -> Option<DataEntry> {
+        self.registered_data(rpn).map(|now| step.apply(rpn, now))
     }
 
     /// Reset All Controllers (RP-015; M2-104 Appendix B.2): each state of
