@@ -120,7 +120,7 @@ impl Holds {
 mod tests {
     use super::*;
 
-    /// Spec: gm2/3.3.7
+    /// Spec: m1/rx/damper-pedal
     #[test]
     fn the_pedal_holds_a_released_key() {
         let mut h = Holds::struck();
@@ -129,13 +129,13 @@ mod tests {
         assert_eq!(h.sustain_up(), Release::Now);
     }
 
-    /// Spec: gm2/3.3.7
+    /// Spec: m1/rx/damper-pedal
     #[test]
     fn no_pedal_releases_at_key_up() {
         assert_eq!(Holds::struck().key_up(false), Release::Now);
     }
 
-    /// Spec: gm2/3.3.9, gm2/3.3.7
+    /// Spec: m1/rx/damper-pedal
     #[test]
     fn sostenuto_keeps_what_the_sustain_pedal_lets_go() {
         let mut h = Holds::struck();
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(h.sostenuto_up(), Release::Now);
     }
 
-    /// Spec: gm2/3.3.7, gm2/3.3.9
+    /// Spec: m1/rx/damper-pedal
     #[test]
     fn a_pedal_up_does_not_release_a_key_that_is_down() {
         let mut h = Holds::struck();
@@ -156,8 +156,7 @@ mod tests {
     }
 
     /// A pedal that never caught the note releases nothing.
-    ///
-    /// Spec: gm2/3.3.7, gm2/3.3.9
+    /// Spec: m1/rx/damper-pedal
     #[test]
     fn an_idle_pedal_up_is_inert() {
         let mut h = Holds::struck();

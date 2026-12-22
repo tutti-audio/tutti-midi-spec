@@ -161,7 +161,7 @@ spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | A MIP value
 rp-013/rx/master-volume-and-balance | receiver |  | Universal SysEx Device Control | missing | Master Volume and Master Balance act on the whole device | voicing: master_volume, master_balance
 ca-025/rx/master-tuning | receiver |  | CA-025 | missing | Master Fine and Coarse Tuning retune the device | voicing: master_fine, master_coarse
 ca-024/rx/global-parameter-control | receiver |  | CA-024 | missing | Global Parameter Control sets effect parameters |
-ca-026/rx/modulation-depth-range | receiver |  | CA-026 | missing | RPN 00/05 sets the modulation depth range | voicing: the_modulation_depth_range_scales_the_wheel
+ca-026/rx/modulation-depth-range | receiver |  | CA-026 | covered | RPN 00/05 sets the modulation depth range |
 gm2/rx/polyphony | receiver |  | GM2 §2.2 | missing | 32 or more voices sound at once | the voicing default is 8
 gm2/rx/sixteen-channels | receiver |  | GM2 §2.3 | missing | 16 channels respond |
 gm2/rx/rhythm-channels | receiver |  | GM2 §2.4 | missing | channel 10 is rhythm, and 10 and 11 by Bank 78H | voicing has one percussion channel; no bank selection
@@ -172,11 +172,11 @@ gm2/rx/rhythm-note-off | receiver |  | GM2 §2.8.1 | missing | rhythm channels i
 gm2/rx/exclusive-percussion | receiver |  | GM2 §2.8.1 | missing | notes of an exclusive percussion set cut each other | voicing: an_exclusive_group
 gm2/rx/program-change | receiver |  | GM2 §3.2 | missing | Program Change releases and resets nothing |
 gm2/rx/bank-select | receiver |  | GM2 §3.3.1 | missing | Bank Select takes effect at the next Program Change |
-gm2/rx/modulation-depth | receiver |  | GM2 §3.3.2 | missing | modulation depth is 0 by default and linear in cents | voicing covers depth
+gm2/rx/modulation-depth | receiver |  | GM2 §3.3.2 | covered | modulation depth is 0 by default and linear in cents |
 gm2/rx/rhythm-modulation | receiver |  | GM2 §3.3.2 | missing | rhythm channels ignore modulation depth |
-gm2/rx/portamento-time | receiver |  | GM2 §3.3.3 | missing | portamento time follows the rate curve, also in Mode 4 | voicing: chase and glide tests
+gm2/rx/portamento-time | receiver |  | GM2 §3.3.3 | covered | portamento time follows the rate curve, also in Mode 4 |
 gm2/rx/volume-pan-expression | receiver |  | GM2 §3.3.4 | missing | volume starts at 100, pan at 64, expression at 127, with square law volume | voicing covers the defaults; the law is the instrument part
-gm2/rx/damper | receiver |  | GM2 §3.3.7 | missing | the damper switches at 64 | voicing covers the threshold
+gm2/rx/damper | receiver |  | GM2 §3.3.7 | covered | the damper switches at 64 |
 gm2/rx/re-damper | receiver |  | GM2 §3.3.7 | missing | the damper catches notes still releasing |
 gm2/rx/rhythm-damper | receiver |  | GM2 §3.3.7 | missing | rhythm channels ignore the damper |
 gm2/rx/portamento-switch | receiver |  | GM2 §3.3.8 | missing | portamento switches on and off | voicing covers it
@@ -188,7 +188,7 @@ gm2/rx/data-entry | receiver |  | GM2 §3.3.21 | missing | data entry sets the s
 gm2/rx/bend-sensitivity | receiver |  | GM2 §3.4.1 | missing | bend sensitivity is 2 by default and reaches at least 12 either way | voicing covers all but rhythm
 gm2/rx/rhythm-bend-sensitivity | receiver |  | GM2 §3.4.1 | missing | rhythm channels ignore bend sensitivity |
 gm2/rx/channel-tuning | receiver |  | GM2 §3.4.2 | missing | fine and coarse tuning retune melodic channels and no rhythm channel | voicing: the_percussion_channel_takes_no_key_tuning, the_percussion_channel_is_not_retuned
-gm2/rx/modulation-depth-range | receiver |  | GM2 §3.4.4 | missing | RPN 00/05 sets the modulation depth range | voicing covers it
+gm2/rx/modulation-depth-range | receiver |  | GM2 §3.4.4 | covered | RPN 00/05 sets the modulation depth range |
 gm2/rx/all-off-messages | receiver |  | GM2 §3.5.1 | missing | All Sound Off, Reset All Controllers and All Notes Off are answered | voicing covers them
 gm2/rx/omni-messages | receiver |  | GM2 §3.5.4 | missing | an Omni message turns all notes off and leaves the mode | voicing covers it
 gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | missing | a Mono or Poly message turns notes off and switches the mode |

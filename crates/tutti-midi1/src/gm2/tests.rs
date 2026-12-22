@@ -12,8 +12,7 @@ fn time(value: u8) -> U14 {
 
 /// RP-036: 64 (40H) is centre, values 0 and 1 both pan hard left, and 127 is hard right; the
 /// default, 64, is the centre.
-///
-/// Spec: rp-036/pan-law, gm2/3.3.5
+/// Spec: rp-036/rx/pan-law
 #[test]
 fn pan_64_is_true_centre_and_0_and_1_are_hard_left() {
     assert_eq!(pan_at(DEFAULT_PAN.get()), Pan::NEUTRAL);
@@ -26,8 +25,7 @@ fn pan_64_is_true_centre_and_0_and_1_are_hard_left() {
 
 /// RP-036's gains, `cos (Pi/2 * max(0,CC#10 - 1)/126)` and the `sin`, for every value of CC
 /// 10, from the formula as written.
-///
-/// Spec: rp-036/pan-law
+/// Spec: rp-036/rx/pan-law
 #[test]
 fn the_pan_angle_is_rp_036s_for_every_value() {
     for cc in 0..=127u8 {
@@ -39,8 +37,7 @@ fn the_pan_angle_is_rp_036s_for_every_value() {
 
 /// General MIDI 2 section 3.3.3's figure, read in log: halfway along a segment of the curve
 /// the rate is the geometric mean of its ends, and a glide of `n` keys takes `100 n / rate` ms.
-///
-/// Spec: gm2/3.3.3
+/// Spec: gm2/rx/portamento-time
 #[test]
 fn the_glide_rate_is_the_geometric_mean_halfway_along_a_segment() {
     // CC 5 = 20 is halfway from the curve's (8, 30) to its (32, 8) cent/msec.
@@ -56,8 +53,7 @@ fn the_glide_rate_is_the_geometric_mean_halfway_along_a_segment() {
 
 /// General MIDI 2 section 3.3.3's figure: the rate falls from 1,000 cent/msec at 0 to 0.01 at
 /// 127, and never rises.
-///
-/// Spec: gm2/3.3.3
+/// Spec: gm2/rx/portamento-time
 #[test]
 fn the_portamento_rate_falls_from_the_figures_ends() {
     assert_eq!(portamento_rate(time(0)), 1000.0);
@@ -71,8 +67,7 @@ fn the_portamento_rate_falls_from_the_figures_ends() {
 }
 
 /// A full wheel reaches the Modulation Depth Range, and half of it half the range.
-///
-/// Spec: gm2/3.3.2
+/// Spec: gm2/rx/modulation-depth
 #[test]
 fn the_modulation_depth_is_the_wheel_over_the_range() {
     let range = Cents::new(100.0);

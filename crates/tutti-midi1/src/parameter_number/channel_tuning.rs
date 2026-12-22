@@ -39,8 +39,7 @@ mod tests {
     use super::*;
 
     /// RPN 1: `0x2000` is no displacement, 0 a semitone down. RPN 2: the MSB 64 is none.
-    ///
-    /// Spec: rp-022/details
+    /// Spec: rp-022/rx/tuning-data
     #[test]
     fn the_tunings_are_centred_and_read_back() {
         assert_eq!(fine(DataEntry::from_u14(U14::CENTER)), Semitones::new(0.0));

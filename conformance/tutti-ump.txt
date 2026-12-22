@@ -139,11 +139,11 @@ m2-104/7.2.3.2#3 | sender | required | M2-104 §7.2.3.2 | covered | after 104857
 m2-104/7.4#1 | sender | required | M2-104 §7.4 | missing | a Group that uses MIDI 2.0 Channel Voice does not use MIDI 1.0 Channel Voice |
 m2-104/7.4.2#1 | both | required | M2-104 §7.4.2 | covered | translating a MIDI 2.0 Note On to MIDI 1.0 turns a zero velocity into 1 |
 m2-104/7.4.4#1 | sender | required | M2-104 §7.4.4 | covered | undefined per-note controller numbers are reserved and not used |
-m2-104/7.4.5#1 | receiver | required | M2-104 §7.4.5 | missing | Per-Note Management with Detach: current and earlier notes on that number stop responding to per-note controllers |
-m2-104/7.4.5#2 | receiver | required | M2-104 §7.4.5 | missing | playing notes keep their per-note controller values until they end |
-m2-104/7.4.5#3 | receiver | recommended | M2-104 §7.4.5 | missing | with the Reset flag, reset that number's per-note controllers to defaults |
-m2-104/7.4.5#4 | receiver | recommended | M2-104 §7.4.5 | missing | with both flags, detach first and then reset |
-m2-104/7.4.5#5 | receiver | required | M2-104 §7.4.5 | missing | new defaults and later per-note changes apply to future notes only |
+m2-104/7.4.5#1 | receiver | required | M2-104 §7.4.5 | covered | Per-Note Management with Detach: current and earlier notes on that number stop responding to per-note controllers |
+m2-104/7.4.5#2 | receiver | required | M2-104 §7.4.5 | covered | playing notes keep their per-note controller values until they end |
+m2-104/7.4.5#3 | receiver | recommended | M2-104 §7.4.5 | covered | with the Reset flag, reset that number's per-note controllers to defaults |
+m2-104/7.4.5#4 | receiver | recommended | M2-104 §7.4.5 | covered | with both flags, detach first and then reset |
+m2-104/7.4.5#5 | receiver | required | M2-104 §7.4.5 | covered | new defaults and later per-note changes apply to future notes only |
 m2-104/7.4.6#1 | sender | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 sender avoids Control Change numbers 6, 38 and 98 to 101 |
 m2-104/7.4.6#2 | sender | recommended | M2-104 §7.4.6 | covered | it uses the Registered and Assignable Controller messages instead |
 m2-104/7.4.6#3 | sender | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 sender avoids Control Change numbers 0 and 32 |
@@ -171,15 +171,15 @@ m2-104/7.4.14#2 | receiver | required | M2-104 §7.4.14 | covered | attribute ty
 m2-104/7.4.14#3 | sender | required | M2-104 §7.4.14 | covered | with no attribute data, type and data fields are both zero |
 m2-104/7.4.14#4 | sender | recommended | M2-104 §7.4.14 | covered | attribute data that fits no defined type uses type 1 |
 m2-104/7.4.14#5 | sender | recommended | M2-104 §7.4.14 | covered | attribute data of unknown type uses type 1 |
-m2-104/7.4.14#6 | receiver | recommended | M2-104 §7.4.14 | missing | a device that does not know the active Profile ignores type 2 attribute data |
+m2-104/7.4.14#6 | receiver | recommended | M2-104 §7.4.14 | covered | a device that does not know the active Profile ignores type 2 attribute data |
 m2-104/7.4.14#7 | sender | recommended | M2-104 §7.4.14 | missing | note: profile-defined attribute type 2 is not used for properties shared by several Profiles |
 m2-104/7.4.14#8 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give properties shared across Profiles their own attribute types instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
 m2-104/7.4.14#9 | sender | recommended | M2-104 §7.4.14 | covered | attribute type 2 is not used for properties of widely used Profiles |
 m2-104/7.4.14#10 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give widely supported Profile data its own attribute type instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
-m2-104/7.4.14#11 | receiver | recommended | M2-104 §7.4.14 | missing | with attribute type 3 the note number is only an index, implying no pitch |
+m2-104/7.4.14#11 | receiver | recommended | M2-104 §7.4.14 | covered | with attribute type 3 the note number is only an index, implying no pitch |
 m2-104/7.4.15.2#1 | receiver | required | M2-104 §7.4.15.2 | missing | the integer part of Pitch 7.25 is a 12-tone equal-tempered pitch with A at 440 Hz as note 69 |
-m2-104/7.4.15.2#2 | receiver | recommended | M2-104 §7.4.15.2 | missing | support at least 9 fractional bits |
-m2-104/7.4.15.3#1 | receiver | recommended | M2-104 §7.4.15.3 | missing | with the Pitch 7.9 attribute the note number is only an index, implying no pitch |
+m2-104/7.4.15.2#2 | receiver | recommended | M2-104 §7.4.15.2 | covered | support at least 9 fractional bits |
+m2-104/7.4.15.3#1 | receiver | recommended | M2-104 §7.4.15.3 | covered | with the Pitch 7.9 attribute the note number is only an index, implying no pitch |
 m2-104/7.4.15.3#2 | receiver | required | M2-104 §7.4.15.3 | missing | the integer part of Pitch 7.9 is a 12-tone equal-tempered pitch with A at 440 Hz as note 69 |
 m2-104/7.5#1 | both | permitted | M2-104 §7.5 | covered | a Flex Data message can span several packets and has flexible addressing |
 m2-104/7.5#2 | sender | recommended | M2-104 §7.5 | missing | keep real-time Flex Data messages as small as possible |
@@ -291,8 +291,8 @@ m2-104/7.9.1#1 | sender | required | M2-104 §7.9.1 | covered | a sender that ca
 m2-104/7.9.1#2 | sender | required | M2-104 §7.9.1 | covered | when earlier data is known valid, the final chunk states the real chunk count |
 m2-104/7.9.1#3 | sender | required | M2-104 §7.9.1 | covered | when earlier data validity is unknown, the final chunk's number field is zero |
 m2-104/7.9.1#4 | sender | recommended | M2-104 §7.9.1 | covered | a sender out of payload sends one more header-only chunk with the counts set as described |
-m2-104/c.3#1 | receiver | required | M2-104 §C.3 | missing | receivers respond to both per-note pitch methods |
-m2-104/c.3#2 | receiver | required | M2-104 §C.3 | missing | receivers implement Per-Note Management |
+m2-104/c.3#1 | receiver | required | M2-104 §C.3 | covered | receivers respond to both per-note pitch methods |
+m2-104/c.3#2 | receiver | required | M2-104 §C.3 | covered | receivers implement Per-Note Management |
 m2-104/c.3#3 | sender | recommended | M2-104 §C.3 | missing | continuous per-note pitch uses Registered Per-Note Controller 3 |
 m2-104/d#1 | both | required | M2-104 §D | missing | compliance needs the Default Translation Mode following every rule of the translation appendix |
 m2-104/d#2 | both | permitted | M2-104 §D | missing | devices can offer Alternate Translation Modes |
@@ -457,33 +457,33 @@ m2-115/5#1 | both | recommended | M2-115 §5 | missing | stepped values and enum
 m2-104/rx/velocity-zero-is-a-note-on | receiver |  | M2-104 §7.4.2 | covered | a MIDI 2.0 Note On with velocity 0 starts a note |
 m2-104/rx/release-velocity | receiver |  | M2-104 §7.4.1 | missing | the Note Off release velocity reaches the note | voicing: a_release_carries_its_velocity
 m2-104/rx/poly-pressure | receiver |  | M2-104 §7.4.3 | missing | Poly Pressure acts on the addressed note | voicing: a_controller_addresses_one_channel_and_key
-m2-104/rx/per-note-controllers | receiver |  | M2-104 §7.4.4 | missing | registered and assignable per-note controllers act per note, and a value before the Note On applies | voicing: a_pitch_sent_before_its_note_on, a_value_told_before_the_note_on_starts_the_note
+m2-104/rx/per-note-controllers | receiver |  | M2-104 §7.4.4 | covered | registered and assignable per-note controllers act per note, and a value before the Note On applies |
 m2-104/rx/reserved-per-note-numbers | receiver |  | M2-104 §7.4.4 | missing | reserved per-note controller numbers move no note | voicing: a_reserved_per_note_controller_number_moves_no_note
-m2-104/rx/per-note-detach | receiver |  | M2-104 §7.4.5 | missing | Detach: notes on the number stop responding and keep their values | voicing: a_detach_ends_the_notes_values
-m2-104/rx/per-note-reset | receiver |  | M2-104 §7.4.5 | missing | Reset returns the per-note controllers to their defaults | voicing: a_reset_resets_the_note_and_defaults_the_next
-m2-104/rx/per-note-detach-and-reset | receiver |  | M2-104 §7.4.5 | missing | Detach with Reset applies in order, and neither flag does nothing | voicing: detach_and_reset_together
+m2-104/rx/per-note-detach | receiver |  | M2-104 §7.4.5 | covered | Detach: notes on the number stop responding and keep their values |
+m2-104/rx/per-note-reset | receiver |  | M2-104 §7.4.5 | covered | Reset returns the per-note controllers to their defaults |
+m2-104/rx/per-note-detach-and-reset | receiver |  | M2-104 §7.4.5 | covered | Detach with Reset applies in order, and neither flag does nothing |
 m2-104/rx/ignored-control-changes | receiver |  | M2-104 §7.4.6 | covered | Control Changes 0, 6, 32, 38 and 98 to 101 are ignored in the MIDI 2.0 Protocol |
 m2-104/rx/no-velocity-prefix | receiver |  | M2-104 §7.4.6 | missing | Control Change 88 is no velocity prefix in the MIDI 2.0 Protocol | voicing ignores it with no test
 m2-104/rx/portamento-source-note | receiver |  | M2-104 §7.4.6.1 | missing | the Portamento Control source note is the top 7 bits of the value | voicing: coarse_tuning_and_portamento_control_ignore_the_low_25_bits
 m2-104/rx/mono-mode-on | receiver |  | M2-104 §7.4.6.1 | missing | Mono Mode On reads the channel count from the top 7 bits and the receiver enters mono | the value is covered in tutti-ump mono_mode.rs; no receiver applies it
 m2-104/rx/bend-sensitivity | receiver |  | M2-104 §7.4.7 | missing | RPN 00/00 sets the bend sensitivity from 7 bits of semitones and 7 of cents, the rest ignored | voicing: rpn0_cents, rpn_0_changes_the_range
-m2-104/rx/channel-tuning | receiver |  | M2-104 §7.4.7 | missing | RPN 00/01 and 00/02 retune the channel, fine and coarse | voicing: channel_tuning_retunes_the_channel
+m2-104/rx/channel-tuning | receiver |  | M2-104 §7.4.7 | covered | RPN 00/01 and 00/02 retune the channel, fine and coarse |
 m2-104/rx/tuning-program-and-bank | receiver |  | M2-104 §7.4.7 | missing | RPN 00/03 and 00/04 select the tuning program and bank from the top 7 bits | voicing: rpn_3_and_4_select, rpn_3_and_4_read_only_the_top_seven_bits
-m2-104/rx/modulation-depth-range | receiver |  | M2-104 §7.4.7 | missing | RPN 00/05 sets the range of the modulation wheel | voicing: the_modulation_depth_range_scales_the_wheel
+m2-104/rx/modulation-depth-range | receiver |  | M2-104 §7.4.7 | covered | RPN 00/05 sets the range of the modulation wheel |
 m2-104/rx/mpe-configuration | receiver |  | M2-104 §7.4.7 | covered | RPN 00/06 is the MPE Configuration Message |
-m2-104/rx/per-note-bend-sensitivity | receiver |  | M2-104 §7.4.13 | missing | RPN 00/07 sets the per-note bend sensitivity of every note on the channel | voicing: the_bend_sensitivity_is_one_channels, a_sum_past_the_range_saturates
+m2-104/rx/per-note-bend-sensitivity | receiver |  | M2-104 §7.4.13 | covered | RPN 00/07 sets the per-note bend sensitivity of every note on the channel |
 m2-104/rx/assignable-controllers | receiver |  | M2-104 §7.4.7 | na-other-side | assignable controllers of a channel carry no function for a receiver to act on | M2-104 §7.4.7: Assignable Controllers have no specific function, the device or application gives one
-m2-104/rx/relative-registered | receiver |  | M2-104 §7.4.8 | missing | a relative registered controller adds a signed amount to the value | voicing: a_relative_registered_controller_adds
+m2-104/rx/relative-registered | receiver |  | M2-104 §7.4.8 | covered | a relative registered controller adds a signed amount to the value |
 m2-104/rx/relative-assignable | receiver |  | M2-104 §7.4.8 | missing | a relative assignable controller adds a signed amount to the value | no assignable values are kept
 m2-104/rx/program-change-bank | receiver |  | M2-104 §7.4.9 | missing | a Program Change with Bank Valid selects the bank and the program | the instrument ignores it
 m2-104/rx/channel-pressure | receiver |  | M2-104 §7.4.10 | missing | Channel Pressure applies per channel | voicing: channel_pressure_is_per_channel
 m2-104/rx/pitch-bend | receiver |  | M2-104 §7.4.11 | missing | Pitch Bend is 32 bits and per channel | voicing: a_bend_is_the_channels_and_spans_its_sensitivity
-m2-104/rx/per-note-pitch-bend | receiver |  | M2-104 §7.4.12 | missing | Per-Note Pitch Bend applies per note number | voicing: a_pitch_then_a_bend_sounds_as_the_sum
-m2-104/rx/attribute-unknown | receiver |  | M2-104 §7.4.14 | missing | attribute type 0 data and an unknown profile attribute are ignored | voicing: a_profile_attribute_is_ignored
-m2-104/rx/attribute-pitch | receiver |  | M2-104 §7.4.14 | missing | the Pitch 7.9 attribute pitches that note alone, its number being an index | voicing: an_attribute_pitch_is_for_that_note_alone
+m2-104/rx/per-note-pitch-bend | receiver |  | M2-104 §7.4.12 | covered | Per-Note Pitch Bend applies per note number |
+m2-104/rx/attribute-unknown | receiver |  | M2-104 §7.4.14 | covered | attribute type 0 data and an unknown profile attribute are ignored |
+m2-104/rx/attribute-pitch | receiver |  | M2-104 §7.4.14 | covered | the Pitch 7.9 attribute pitches that note alone, its number being an index |
 m2-104/rx/pitch-precedence | receiver |  | M2-104 §7.4.15 | missing | a per-note tuning persists per key and the per-note pitch controller overrides it | voicing covers the override; a later tuning change is untested
 m2-104/rx/pitch-offsets | receiver |  | M2-104 §7.4.15 | missing | channel tuning, bend and per-note bend are offsets on the current pitch | per-note bend over a tuning program is missing
 m2-104/rx/default-temperament | receiver |  | M2-104 §7.4.15.2 | missing | the default pitch is 12 tone equal temperament at A440 with 9 or more fraction bits | voicing: a_pitch_keeps_nine_fractional_bits, every_program_starts_in_equal_temperament
 m2-104/rx/mode-messages-basic-channel | receiver |  | M2-104 Appendix B.1 | missing | Channel Mode messages apply per Group on the Basic Channel |
-m2-104/rx/reset-all-controllers-per-note | receiver |  | M2-104 Appendix B.2 | missing | Reset All Controllers acts as in MIDI 1.0 and leaves per-note controllers | voicing: reset_all_controllers_leaves_per_note_controllers
-m2-104/rx/both-per-note-pitch-methods | receiver |  | M2-104 Appendix C.3 | missing | a receiver responds to both per-note pitch methods and to Per-Note Management | voicing: pitch attribute, RPNC 3, detach and reset tests
+m2-104/rx/reset-all-controllers-per-note | receiver |  | M2-104 Appendix B.2 | covered | Reset All Controllers acts as in MIDI 1.0 and leaves per-note controllers |
+m2-104/rx/both-per-note-pitch-methods | receiver |  | M2-104 Appendix C.3 | covered | a receiver responds to both per-note pitch methods and to Per-Note Management |

@@ -73,8 +73,7 @@ fn touched() -> ControllerState {
 
 /// A receiver sets its concept of the LSB to zero when an MSB is received: after MSB 100, LSB
 /// 64, MSB 100 the 14-bit value is 100 * 128, not 100 * 128 + 64.
-///
-/// Spec: m1/msb-zeroes-lsb
+/// Spec: m1/rx/msb-zeroes-lsb
 #[test]
 fn an_msb_sets_the_lsb_to_zero() {
     let mut c = state();
@@ -85,8 +84,6 @@ fn an_msb_sets_the_lsb_to_zero() {
 }
 
 /// An untouched channel writes nothing.
-///
-/// Spec: gm2/3.3
 #[test]
 fn a_fresh_state_chases_nothing() {
     assert_eq!(told(&state()), []);
@@ -94,8 +91,6 @@ fn a_fresh_state_chases_nothing() {
 
 /// The messages a chase writes make a fresh channel equal to the one chased, but for the key
 /// last struck, and there are at most [`ControllerState::CHASE_MESSAGES`].
-///
-/// Spec: m2-104/7.4.7
 #[test]
 fn a_fresh_state_fed_the_chase_is_equal() {
     let from = touched();
@@ -111,8 +106,7 @@ fn a_fresh_state_fed_the_chase_is_equal() {
 /// RP-015: Expression goes to 127, Modulation and Portamento On to 0, the pressure to 0 and
 /// the wheel to the centre; volume, pan, the parameters, the tunings and the Legato Footswitch
 /// stay.
-///
-/// Spec: rp-015/details
+/// Spec: rp-015/rx/resets, rp-015/rx/keeps
 #[test]
 fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
     let before = touched();
@@ -133,8 +127,7 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
 
 /// M2-104 section 7.4.8: a delta is added to the value held, and past either end of the word
 /// it stays there.
-///
-/// Spec: m2-104/7.4.8
+/// Spec: m2-104/rx/relative-registered
 #[test]
 fn a_relative_change_saturates_at_the_ends_of_the_word() {
     let s = touched();
@@ -150,4 +143,31 @@ fn a_relative_change_saturates_at_the_ends_of_the_word() {
         ControlValue::MAX
     );
     assert_eq!(s.relative(Rpn::MPE_CONFIGURATION_MESSAGE, 1), None);
+}
+
+/// General MIDI 2 section 3.3.2: a channel nothing was told has no modulation, over the
+/// default range.
+///
+/// Spec: gm2/rx/modulation-depth
+#[test]
+fn a_fresh_state_has_no_modulation() {
+    let s = state();
+    assert_eq!(s.modulation_depth(), Cents::new(0.0));
+    assert_eq!(s.modulation_range(), Cents::new(50.0));
+}
+
+/// RPN 1 and 2 move the channel's pitch, fine and coarse, and RPN 5 the range of the wheel.
+///
+/// Spec: m2-104/rx/channel-tuning, m2-104/rx/modulation-depth-range
+#[test]
+fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
+    let mut s = state();
+    let data = |msb| DataEntry::new(u7(msb), U7::MIN);
+    s.set_registered(Rpn::CHANNEL_COARSE_TUNING, data(66));
+    assert_eq!(s.pitch(), Semitones::new(2.0));
+    s.set_registered(Rpn::CHANNEL_FINE_TUNING, data(96));
+    assert_eq!(s.pitch(), Semitones::new(2.5));
+    s.set_registered(Rpn::MODULATION_DEPTH_RANGE, data(2));
+    s.control(ControllerNumber::MODULATION_WHEEL, U7::MAX);
+    assert_eq!(s.modulation_range(), Cents::new(200.0));
 }

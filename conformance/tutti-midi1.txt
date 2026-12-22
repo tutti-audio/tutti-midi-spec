@@ -75,9 +75,9 @@ rp-015/details#1 | receiver |  | RP-015 Details | covered | Reset All Controller
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
 m1/rx/velocity-zero-is-a-note-off | receiver |  | M1 Note On | covered | a MIDI 1.0 Note On with velocity 0 is a Note Off |
-m1/rx/msb-zeroes-lsb | receiver |  | M1 Control Changes | missing | receiving an MSB sets its LSB to zero | voicing: chase tests
+m1/rx/msb-zeroes-lsb | receiver |  | M1 Control Changes | covered | receiving an MSB sets its LSB to zero |
 m1/rx/switches | receiver |  | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
-m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | missing | the damper pedal keeps released notes sounding | voicing: the_pedal_holds
+m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
 m1/rx/portamento-switch | receiver |  | M1 Portamento | missing | Control Change 65 turns portamento on and off | voicing: portamento_on_glides
 m1/rx/sostenuto | receiver |  | M1 Sostenuto | missing | sostenuto keeps only the notes down when the pedal went down | voicing covers the basic case only
 m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | missing | the soft pedal softens notes | timbre, the instrument part
@@ -93,7 +93,7 @@ rp-018/rx/increment-and-decrement | receiver |  | RP-018 | missing | Control Cha
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
 rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
 m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | missing | Reset All Controllers is ignored while Omni is on | no Omni mode yet
-m1/rx/all-sound-off | receiver |  | M1 All Sound Off | missing | All Sound Off silences at once | voicing: all_notes_off_respects and table tests
+m1/rx/all-sound-off | receiver |  | M1 All Sound Off | covered | All Sound Off silences at once |
 m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
 m1/rx/all-notes-off | receiver |  | M1 All Notes Off | missing | All Notes Off releases MIDI notes and respects the damper | voicing: all_notes_off_releases_its_own_channels_notes_only
 m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | missing | All Notes Off is ignored while Omni is on | no Omni mode yet
@@ -101,7 +101,8 @@ m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered
 m1/rx/channel-modes | receiver |  | M1 Channel Modes | missing | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode | modes are configuration in voicing
 m1/rx/mono-mode | receiver |  | M1 Mono Mode | missing | in Mono a channel sounds one note, legato on overlap | voicing: mono_is_one_voice_for_each_channel
 m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
-rp-036/rx/pan-law | receiver | recommended | RP-036 | missing | pan follows the recommended law | voicing: chase pan tests
+rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |
 m1/rx/identity-request | receiver |  | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
 m1/rx/device-id-addressing | receiver |  | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters
 m1/rx/active-sensing | receiver |  | M1 Active Sensing | missing | after Active Sensing stops, sounding notes are turned off | an input and output layer concern
+rp-022/rx/tuning-data | receiver |  | RP-022 and RPN 00/01 | covered | Coarse Tuning is semitones about 64 in the MSB, Fine Tuning 14 bits about 2000H |

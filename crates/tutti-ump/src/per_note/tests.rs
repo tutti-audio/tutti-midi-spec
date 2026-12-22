@@ -122,6 +122,7 @@ fn sounding(e: &NoteEvent<u32>) -> f64 {
 /// M2-104 section 7.4.15.2 and Appendix C.3: a Pitch 7.25 told before the
 /// Note On, with no note to address, is stored, and the note that starts is
 /// handed it.
+/// Spec: m2-104/rx/per-note-controllers
 #[test]
 fn a_value_told_before_the_note_on_starts_the_note() {
     let mut s = state();
@@ -135,7 +136,7 @@ fn a_value_told_before_the_note_on_starts_the_note() {
 /// M2-104 section 7.4.5, Detach: the current note stops taking per-note
 /// values, and later ones are for future notes: the Pitch told after the
 /// Detach reaches the next note, under another id.
-/// Spec: m2-104/7.4.5#1, m2-104/7.4.5#5
+/// Spec: m2-104/7.4.5#1, m2-104/7.4.5#5, m2-104/rx/per-note-detach
 #[test]
 fn a_detach_ends_the_notes_values_and_the_next_note_has_its_own() {
     let mut s = state();
@@ -235,7 +236,7 @@ fn a_number_keeps_a_bounded_set_of_live_notes() {
 
 /// M2-104 section 7.4.5: with D and S the Detach is first, so the current
 /// note is not reset (it keeps its values) and the next starts at defaults.
-/// Spec: m2-104/7.4.5#2, m2-104/7.4.5#4, m2-104/7.4.5#5, m2-104/c.3#2
+/// Spec: m2-104/7.4.5#2, m2-104/7.4.5#4, m2-104/7.4.5#5, m2-104/c.3#2, m2-104/rx/per-note-detach-and-reset
 #[test]
 fn detach_and_reset_together_leave_the_note_and_default_the_next() {
     let mut s = state();
@@ -251,7 +252,7 @@ fn detach_and_reset_together_leave_the_note_and_default_the_next() {
 
 /// M2-104 section 7.4.5, Reset alone: the current note is reset, and the
 /// next note starts at defaults.
-/// Spec: m2-104/7.4.5#3, m2-104/7.4.5#5
+/// Spec: m2-104/7.4.5#3, m2-104/7.4.5#5, m2-104/rx/per-note-reset
 #[test]
 fn a_reset_resets_the_note_and_defaults_the_next() {
     let mut s = state();
@@ -267,6 +268,7 @@ fn a_reset_resets_the_note_and_defaults_the_next() {
 
 /// M2-104 section 7.4.13: the sensitivity is one channel's. Half the wheel
 /// is half of that channel's range.
+/// Spec: m2-104/rx/per-note-bend-sensitivity
 #[test]
 fn the_bend_sensitivity_is_one_channels() {
     let mut s = state();
@@ -281,6 +283,7 @@ fn the_bend_sensitivity_is_one_channels() {
 
 /// M2-104 section 7.4.13: a bend is a position over the sensitivity, so a
 /// new sensitivity hands the note that has one its new size.
+/// Spec: m2-104/rx/per-note-bend-sensitivity
 #[test]
 fn a_new_sensitivity_resizes_the_stored_bends() {
     let mut s = state();
@@ -299,6 +302,7 @@ fn a_new_sensitivity_resizes_the_stored_bends() {
 /// complement delta to RPN 0/7 as to any Registered Controller, and the
 /// stored bends take the new sensitivity: 48 semitones less 46 is 2, and a
 /// delta past either end of the word stays there.
+/// Spec: m2-104/rx/relative-registered
 #[test]
 fn a_relative_sensitivity_resizes_the_stored_bends() {
     let mut s = state();
@@ -328,7 +332,7 @@ fn a_relative_sensitivity_resizes_the_stored_bends() {
 /// M2-104 section 7.4.15.3: Attribute Pitch 7.9 is that note's pitch, and
 /// is not valid for any subsequent Notes. The note number is an index: the
 /// pitch is the attribute's whole, an integer part on the semitone scale.
-/// Spec: m2-104/7.4.14#11, m2-104/7.4.15.3#1
+/// Spec: m2-104/7.4.14#11, m2-104/7.4.15.3#1, m2-104/rx/attribute-pitch
 #[test]
 fn an_attribute_pitch_is_for_that_note_alone() {
     let mut s = state();
@@ -342,7 +346,7 @@ fn an_attribute_pitch_is_for_that_note_alone() {
 /// M2-104 section 7.4.14: the data of a Profile Specific attribute is the
 /// Profile's, and a device that does not know the Profile ignores it: a
 /// note with one is at its key, with no pitch of the attribute's.
-/// Spec: m2-104/7.4.14#6
+/// Spec: m2-104/7.4.14#6, m2-104/rx/attribute-unknown
 #[test]
 fn a_profile_attribute_is_ignored() {
     let mut s = state();
@@ -354,6 +358,7 @@ fn a_profile_attribute_is_ignored() {
 
 /// M2-104 section 7.4.5: a controller addresses the Note Number on the
 /// referenced channel: neither another key nor another channel hears it.
+/// Spec: m2-104/rx/per-note-pitch-bend
 #[test]
 fn a_controller_addresses_one_channel_and_key() {
     let mut s = state();
@@ -461,6 +466,7 @@ fn of(e: &NoteEvent<u32>) -> u32 {
 
 /// Reset All Controllers, a Note Off and any other message that is not
 /// per-note leave the state alone (Appendix B.2).
+/// Spec: m2-104/rx/reset-all-controllers-per-note
 #[test]
 fn messages_that_are_not_per_note_change_nothing() {
     let mut s = state();
@@ -552,7 +558,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
 
 /// M2-104 section 7.4.15.3: Per-Note Pitch Bend offsets from the Attribute
 /// Pitch, and the attribute wins over the number's stored Pitch 7.25.
-/// Spec: m2-104/c.3#1
+/// Spec: m2-104/c.3#1, m2-104/rx/both-per-note-pitch-methods
 #[test]
 fn an_attribute_pitch_plus_a_later_bend() {
     let mut s = state();

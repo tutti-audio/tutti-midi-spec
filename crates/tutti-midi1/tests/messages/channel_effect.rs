@@ -133,8 +133,7 @@ fn a_note_on_at_velocity_zero_ends_its_note() {
 }
 
 /// The mode messages (124 to 127) also function as All Notes Off.
-///
-/// Spec: m1/mode-messages-as-all-notes-off
+/// Spec: m1/rx/mode-messages-end-notes
 #[test]
 fn the_mode_messages_release_like_all_notes_off() {
     for n in 123..=127 {
@@ -147,8 +146,7 @@ fn the_mode_messages_release_like_all_notes_off() {
 }
 
 /// A switch controller, Damper Pedal and Sostenuto among them, is ON from 64.
-///
-/// Spec: m1/control-change-switch
+/// Spec: m1/control-change-switch, m1/rx/switches, gm2/rx/damper
 #[test]
 fn a_pedal_is_down_at_64() {
     assert!(!U7::new(63).unwrap().is_on());
@@ -157,8 +155,7 @@ fn a_pedal_is_down_at_64() {
 }
 
 /// All Sound Off cuts, All Notes Off releases, Reset All Controllers ends no note.
-///
-/// Spec: m1/all-sound-off, m1/all-notes-off, rp-015/details
+/// Spec: m1/rx/all-sound-off
 #[test]
 fn the_stops_differ_in_what_they_cut() {
     assert_eq!(ControllerNumber::ALL_SOUND_OFF.stop(), Some(Stop::Cut));
@@ -168,8 +165,7 @@ fn the_stops_differ_in_what_they_cut() {
 }
 
 /// The other controllers are the instrument's own: they end no note and reset nothing.
-///
-/// Spec: m1/control-change
+/// Spec: m1/channel-mode-messages
 #[test]
 fn the_rest_ends_no_note_and_resets_nothing() {
     for n in [0u8, 1, 7, 10, 11, 74, 91, 93, 122] {

@@ -27,8 +27,7 @@ mod tests {
 
     /// General MIDI 2 section 3.4.4: the default is 00H/40H, +/-50 cents, MSB 00H with LSB 08H
     /// is 6.25 cents, and MSB 01H with LSB 00H is a semitone.
-    ///
-    /// Spec: gm2/3.4.4, ca-026/details
+    /// Spec: gm2/rx/modulation-depth-range, ca-026/rx/modulation-depth-range
     #[test]
     fn the_modulation_depth_range_follows_gm2() {
         let of = |msb: u8, lsb: u8| DataEntry::new(U7::new(msb).unwrap(), U7::new(lsb).unwrap());
