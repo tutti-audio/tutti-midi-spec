@@ -121,9 +121,10 @@ impl Message {
     /// of the 24 in a quarter (MIDI 1.0 Detailed Specification, Song Position Pointer).
     const MIDI_BEATS_PER_QUARTER_NOTE: f64 = 4.0;
 
-    /// Returns the Song Position Pointer for `beat`, in sixteenth notes from the start, rounded to
-    /// the nearest (MIDI 1.0 Detailed Specification, Song Position Pointer: a 14-bit count of MIDI
-    /// beats). Returns `None` if `beat` is negative, not a number, or beyond 16383 sixteenths.
+    /// Returns the Song Position Pointer for `beat`: the sixteenth notes that have elapsed from
+    /// the start, so a position inside a sixteenth is the count before it (MIDI 1.0 Detailed
+    /// Specification, Song Position Pointer: the number of MIDI beats that have elapsed).
+    /// Returns `None` if `beat` is negative, not a number, or 16384 sixteenths or later.
     ///
     /// ```
     /// use tutti_midi1::system::Message;
@@ -138,7 +139,7 @@ impl Message {
         if beat.get() < 0.0 {
             return None;
         }
-        let midi_beats = Real::round(beat.get() * Self::MIDI_BEATS_PER_QUARTER_NOTE);
+        let midi_beats = Real::floor(beat.get() * Self::MIDI_BEATS_PER_QUARTER_NOTE);
         // NaN and the infinities fail the range test; the cast is of a whole number in the
         // field.
         if !(0.0..=f64::from(U14::MAX.get())).contains(&midi_beats) {
