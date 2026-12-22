@@ -141,7 +141,7 @@ fn a_declined_invitation_ends_with_the_user_declined_reason() {
     assert_eq!(sim.host.state(client_addr()), session::State::Idle);
 }
 
-/// Spec: m2-124/6.4#3
+/// Spec: m2-124/6.4#3, m2-124/6.2
 #[test]
 fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
     let mut sim = Sim::open();
@@ -156,14 +156,18 @@ fn a_lost_invitation_is_repeated_and_the_lost_reply_is_answered_again() {
     });
     sim.connect();
     assert_eq!(sim.client.state(), session::State::PendingInvitation);
-    sim.advance(millis(500));
+    // §6.2: no repeat before 300 ms, the shortest recommended delay.
+    let invitations = |sim: &Sim| {
+        sim.commands(Direction::ClientToHost)
+            .iter()
+            .filter(|c| matches!(c, Command::Invitation(_)))
+            .count()
+    };
+    sim.advance(millis(299));
+    assert_eq!(invitations(&sim), 1);
+    sim.advance(millis(201));
     assert_eq!(sim.client.state(), session::State::EstablishedSession);
-    let invitations = sim
-        .commands(Direction::ClientToHost)
-        .iter()
-        .filter(|c| matches!(c, Command::Invitation(_)))
-        .count();
-    assert_eq!(invitations, 2);
+    assert_eq!(invitations(&sim), 2);
 }
 
 /// Spec: m2-124/6.4#4, m2-124/6.4#5, m2-124/6.2#3
@@ -310,7 +314,7 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
     );
 }
 
-/// Spec: m2-124/6.4#9
+/// Spec: m2-124/6.4#9, m2-124/6.15#1
 #[test]
 fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let mut sim = Sim::open();
@@ -329,6 +333,8 @@ fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
         MaybeReserved::Value(nak::Reason::CommandNotExpected)
     );
     assert_eq!(nak.refused, invitation.header());
+    // §6.15: text only adds to the reason; the Session's own NAKs carry none.
+    assert_eq!(nak.text, crate::NakText::default());
 }
 
 // ---- Authentication ----
@@ -341,7 +347,8 @@ fn secret_sim(client_secret: &str) -> Sim {
     )
 }
 
-/// Spec: m2-124/6.7#1, m2-124/6.7#3, m2-124/6.7#4, m2-124/6.7#12, m2-124/6.9#1, m2-124/6.9#3, m2-124/6.4#6
+/// Spec: m2-124/6.7#1, m2-124/6.7#3, m2-124/6.7#4, m2-124/6.7#12, m2-124/6.9#1, m2-124/6.9#3, m2-124/6.4#6,
+/// m2-124/6.4#10
 #[test]
 fn the_right_shared_secret_establishes_the_session() {
     let mut sim = secret_sim("5483");
@@ -660,7 +667,8 @@ fn users_sim(user: &str, password: &str) -> Sim {
     )
 }
 
-/// Spec: m2-124/6.8#1, m2-124/6.8#3, m2-124/6.8#4, m2-124/6.8#10, m2-124/6.10#1, m2-124/6.10#4
+/// Spec: m2-124/6.8#1, m2-124/6.8#3, m2-124/6.8#4, m2-124/6.8#10, m2-124/6.10#1, m2-124/6.10#4,
+/// m2-124/6.4#11
 #[test]
 fn a_known_user_with_the_right_password_establishes_the_session() {
     let mut sim = users_sim("Rosa", "RPBqBno");
@@ -961,7 +969,7 @@ fn lossy_sim_with(host: HostConfig, client: SessionConfig, lost: Vec<usize>) -> 
     sim
 }
 
-/// Spec: m2-124/7.2.3#1, m2-124/7.2.3#4
+/// Spec: m2-124/7.2.3, m2-124/7.2.3#1, m2-124/7.2.3#4
 #[test]
 fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
     let mut sim = lossy_sim(no_fec(), vec![2]);
@@ -972,7 +980,15 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
     }
     // Kept, not yet delivered past the gap.
     assert_eq!(Sim::umps(&sim.host_events), vec![notes[0]]);
-    sim.advance(millis(10));
+    // §7.2.3: the request waits, here the 10 ms of the example.
+    let asked = |sim: &Sim| {
+        sim.commands(Direction::HostToClient)
+            .iter()
+            .any(|c| matches!(c, Command::RetransmitRequest(_)))
+    };
+    sim.advance(millis(9));
+    assert!(!asked(&sim), "no request before the delay is over");
+    sim.advance(millis(1));
     assert_eq!(Sim::umps(&sim.host_events), notes);
     assert!(
         sim.commands(Direction::HostToClient)
@@ -1544,7 +1560,7 @@ fn zero_length_commands_slow_down_and_then_stop() {
     );
 }
 
-/// Spec: m2-124/7.2.1#2
+/// Spec: m2-124/7.2.1#2, m2-124/7.2.1
 #[test]
 fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interval() {
     let mut sim = Sim::new(

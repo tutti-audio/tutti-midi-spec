@@ -216,7 +216,6 @@ mod tests {
         timer_contract(AuthFailureDelay::new, AuthFailureDelay::get);
     }
 
-    /// Spec: m2-124/7.2.3
     #[test]
     fn the_retransmit_request_delay_example_is_the_ten_milliseconds_of_section_7_2_3() {
         // 7.2.3: "The Device should delay sending the Retransmit Request Command for a short
@@ -224,14 +223,12 @@ mod tests {
         assert_eq!(RetransmitRequestDelay::EXAMPLE.get(), MILLIS(10));
     }
 
-    /// Spec: m2-124/6.2
     #[test]
     fn the_repeat_delay_minimum_is_the_three_hundred_milliseconds_of_section_6_2() {
         // 6.2: "A delay between 300ms and 2 seconds is recommended."
         assert_eq!(RepeatDelay::MIN_RECOMMENDED.get(), MILLIS(300));
     }
 
-    /// Spec: m2-124/7.2.1
     #[test]
     fn the_idle_interval_maximum_is_the_three_hundred_milliseconds_of_section_7_2_1() {
         // 7.2.1: "That first Zero Length UMP Data Command shall be sent within 300ms after the

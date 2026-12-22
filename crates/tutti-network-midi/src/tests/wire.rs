@@ -173,7 +173,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
     assert_eq!(single_command(&command_bytes(&request)).unwrap(), request);
 }
 
-/// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
+/// Spec: m2-124/7.2.4#1
 #[test]
 fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payload() {
     let err = Command::RetransmitError(RetransmitError {
@@ -402,7 +402,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
     assert_eq!(single_command(&bytes).unwrap(), auth);
 }
 
-/// Spec: m2-124/6.4#10, m2-124/6.4#11, m2-124/5.3#6
+/// Spec: m2-124/5.3#6
 #[test]
 fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     let both = Command::Invitation(Invitation {
@@ -1063,7 +1063,7 @@ fn the_ump_data_examples_are_these_words() {
     );
 }
 
-/// Spec: m2-124/6.15#1, m2-124/6.16#1, m2-124/6.10#1
+/// Spec: m2-124/6.16#1, m2-124/6.10#1
 #[test]
 fn the_longest_text_commands_fill_the_255_words_a_length_byte_counts() {
     let nak = Command::Nak(Box::new(Nak {

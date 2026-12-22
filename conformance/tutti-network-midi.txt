@@ -58,7 +58,7 @@ m2-124/4.4#9 | host | required | M2-124 §4.4 | missing | the TXT Product Instan
 m2-124/4.4#10 | host | required | M2-124 §4.4 | covered | the TXT Product Instance Id is not empty |
 m2-124/4.4#11 | host | recommended | M2-124 §4.4 | covered | the Product Instance Id is at most 42 bytes |
 m2-124/4.4#12 | host | recommended | M2-124 §4.4 | missing | all Hosts of one device use the same Product Instance Id |
-m2-124/4.6#1 | host | recommended | M2-124 §4.6 | covered | a Host keeps its service TTL to one minute or less |
+m2-124/4.6#1 | host | recommended | M2-124 §4.6 | missing | a Host keeps its service TTL to one minute or less | the crate gives the TTL as a constant and publishes no record
 m2-124/5.1.1#1 | both | recommended | M2-124 §5.1.1 | covered | a UDP packet stays within 1400 bytes |
 m2-124/5.1.1#2 | both | recommended | M2-124 §5.1.1 | missing | an implementation takes care to avoid fragmented packets |
 m2-124/5.2#1 | both | required | M2-124 §5.2 | covered | every UDP packet starts with the word 0x4D494449 |
@@ -230,7 +230,7 @@ m2-124/7.2.3#1 | both | permitted | M2-124 §7.2.3 | covered | a device can send
 m2-124/7.2.3#2 | both | recommended | M2-124 §7.2.3 | missing | it waits briefly, for example 10 ms, before asking |
 m2-124/7.2.3#3 | both | recommended | M2-124 §7.2.3 | covered | the request is repeated with growing delay until data, an error, a NAK or a timeout |
 m2-124/7.2.3#4 | both | recommended | M2-124 §7.2.3 | covered | a device that gets a request resends from the requested sequence number |
-m2-124/7.2.3#5 | both | recommended | M2-124 §7.2.3 | covered | a device missing requested data sends a Retransmit Error naming the first missing number |
+m2-124/7.2.3#5 | both | recommended | M2-124 §7.2.3 | missing | a device missing requested data sends a Retransmit Error naming the first missing number | the Sender names the first number it can still send, as Table 31 does, not the first missing one of §7.2.3
 m2-124/7.2.3#6 | both | recommended | M2-124 §7.2.3 | missing | available commands after the gap are still resent |
 m2-124/7.2.3#7 | both | recommended | M2-124 §7.2.3 | missing | the resend has no gaps |
 m2-124/7.2.3#8 | both | recommended | M2-124 §7.2.3 | covered | the retransmit buffer is ordered with sequence wrap-around in mind |

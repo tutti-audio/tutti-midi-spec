@@ -18,6 +18,7 @@ fn the_service_type_and_txt_keys_are_the_registered_ones() {
     assert_eq!(TXT_KEY_PRODUCT_INSTANCE_ID, "ProductInstanceId");
 }
 
+/// Spec: m2-124/4.4#1
 #[test]
 fn the_txt_record_holds_the_name_and_the_instance_id_of_the_invitation_replies() {
     // M2-124 section 4.4's example record.
@@ -128,14 +129,12 @@ fn a_hostname_is_ascii_and_ends_in_the_local_domain() {
 }
 
 /// M2-124 section 4.6: a Host sets its service TTL to one minute or less.
-/// Spec: m2-124/4.6#1
 #[test]
 fn the_service_ttl_is_at_most_one_minute() {
     assert_eq!(TTL, Duration::from_secs(60));
 }
 
 /// M2-124 section 4.4: both keys are required, and a value is UTF-8.
-/// Spec: m2-124/4.4#1
 #[test]
 fn a_txt_record_must_hold_both_keys_as_utf8() {
     let record = |name: &'static [u8], id: &'static [u8]| {
