@@ -1,0 +1,107 @@
+# MIDI 1.0 and its recommended practices: the clauses of the `tutti-midi1` list. Nothing of a specification is quoted here.
+# id | side | kind | section | status | paraphrase | note
+# The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+m1/channel-mode-messages | receiver |  | M1 p.20 | covered | controllers 120 to 127 are Channel Mode messages; 123 to 127 also turn notes off |
+m1/control-change-switch | receiver | recommended | M1 p.12 | covered | a switch controller reads 0 to 63 as off and 64 to 127 as on |
+m1/data-byte#1 | both |  | M1 p.5 | unverified | data bytes have the top bit clear | spec says nothing on the flag and field packing the test checks
+m1/data-byte#2 | both |  | M1 p.5 | unverified | data bytes have the top bit clear, so carry seven bits | spec does not describe reading a byte as seven flags; code property
+m1/file-dump#1 | both |  | M1 p.43 | covered | File Dump sends the top (sign) bit of each stored byte apart from its low seven bits |
+m1/mtc/user-bits#1 | both |  | RP-004 User Bits | unverified | user bit groups are sent as nibbles, low one of a byte first | text is in RP-004 (MTC spec), not in M1
+m1/p.34#1 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | p.34 says nothing on writing and reading back every message; code property
+m1/p.34#2 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | round trip of File Dump messages is not stated on p.34
+m1/p.34#3 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | round trip of User Bits messages is not stated on p.34
+m1/p.34#4 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | round trip of notation messages is not stated on p.34
+m1/p.34#5 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | round trip of Sample Dump messages is not stated on p.34
+m1/p.34#6 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | round trip of Show Control messages is not stated on p.34
+m1/p.34#7 | receiver | recommended | M1 p.34 | unverified | a receiver ignores non-Universal messages carrying an ID not its own | classification into Manufacturer, Unrecognized and Malformed is not in the text
+m1/p.34#8 | both |  | M1 p.34 | unverified | 7E and 7F are the Universal System Exclusive IDs | reader and writer agreement is a code property, not stated
+m1/p.34#30 | receiver |  | M1 p.34 | unverified | a receiver ignores non-Universal messages carrying an ID not its own | p.34 does not cover typed errors for unhandled Universal messages
+m1/p.35#1 | both |  | M1 p.35 | unverified | Universal messages are F0, ID, device ID, sub-IDs, F7 | allocation-free reading and writing is not a spec statement
+m1/p.35#2 | receiver |  | M1 p.35 | unverified | Universal messages are told apart by their sub-IDs | p.35 does not list which sub-IDs the Sample Dump family leaves unread
+m1/p.36#1 | both |  | M1 p.36 | covered | handshake messages ACK, NAK, Cancel, Wait and EOF are sub-IDs 7F down to 7B with a packet number |
+m1/p.36#2 | both |  | M1 p.36 | unverified | p.36 defines only the handshake flags | ranges are not on p.36 (format 8 to 28 is p.37); a 35-bit long index is not in M1 4.2.1
+m1/p.37#1 | both |  | M1 p.37 | covered | Dump Request is sub-ID 03 with the sample number LSB first |
+m1/p.37#2 | both |  | M1 p.37 | covered | Dump Header carries sample number, format, period, length, sustain loop and loop type, counts LSB first |
+m1/p.37#3 | both |  | M1 p.37 | covered | sample format is 8 to 28 bits and loop type is 00, 01 or 7F |
+m1/p.37#4 | both |  | M1 p.37 | covered | a data packet is 127 bytes, 120 of data, with an XOR checksum from 7E on |
+m1/p.37#5 | both |  | M1 p.38 | unverified | Loop Point Transmission is 17 bytes and Loop Points Request 10 | wrong page: the formats are on p.38
+m1/p.37#40 | both |  | M1 p.37 | unverified | loop type values are 00, 01 and 7F | p.37 does not mark other loop types reserved or ask for them to be kept
+m1/p.39#1 | both |  | M1 p.39 | covered | sample words are left-justified in 2, 3 or 4 seven-bit bytes giving 60, 40 or 30 words a packet |
+m1/p.40#1 | both |  | M1 p.40 | unverified | p.40 defines Device Inquiry | allocation-free reading and writing is not a spec statement
+m1/p.40#2 | both |  | M1 p.44 | unverified | File Dump uses the generic handshake flags including EOF | wrong page: p.40 is Device Inquiry, this is on p.44
+m1/p.40#3 | receiver |  | M1 p.41 | unverified | File Dump sub-ID#2 values are 01 to 03 | wrong page: p.40 is Device Inquiry, this is on p.41
+m1/p.40#4 | sender |  | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
+m1/p.40#5 | sender |  | M1 p.40 | covered | Identity Request is F0 7E device 06 01 F7 |
+m1/p.40#6 | sender |  | M1 p.40 | covered | Identity Reply: manufacturer (1 or 3 bytes), family and member LSB first, four revision bytes |
+m1/p.40#7 | receiver | recommended | M1 p.40 | covered | a device answers its own device ID and the all-call 7F |
+m1/p.40#8 | both |  | M1 p.40 | covered | 7F addresses every device whatever its own ID |
+m1/p.40#9 | sender |  | M1 p.40 | covered | Identity Request is sub-IDs 06 01 |
+m1/p.40#10 | sender |  | M1 p.42 | unverified | File Dump header carries sender ID, four type bytes, four-byte length LSB first and name | wrong page: p.40 is Device Inquiry, header is on p.42
+m1/p.40#11 | sender | required | M1 p.41 | unverified | File Dump source device ID cannot be the all-call 7F | wrong page: p.40 is Device Inquiry, this is on p.41
+m1/p.40#12 | sender |  | M1 p.41 | unverified | File Dump request carries source, type and an optional name | wrong page: p.40 is Device Inquiry, this is on p.41 and p.42
+m1/p.40#13 | sender | recommended | M1 p.41 | unverified | recommended file types are four ASCII bytes | wrong page: p.40 is Device Inquiry, this is on p.41
+m1/p.40#14 | sender |  | M1 p.42 | unverified | a file name is printable ASCII 20 to 7E | wrong page: p.40 is Device Inquiry, this is on p.42
+m1/p.40#15 | both |  | M1 p.40 | covered | Identity Reply takes a one-byte or three-byte manufacturer ID |
+m1/p.42#1 | both |  | M1 p.43 | unverified | short 7-bit group with sign bits in the top bits of the first byte | wrong page: this is on p.43
+m1/p.42#2 | both |  | M1 p.43 | unverified | seven stored bytes are sent as a sign byte then seven low parts | wrong page: this is on p.43
+m1/p.42#3 | both |  | M1 p.43 | unverified | a File Dump data packet is at most 137 bytes | wrong page: this is on p.43
+m1/p.42#4 | both |  | M1 p.43 | unverified | the checksum is the XOR of all bytes after F0 | wrong page: this is on p.43
+m1/p.42#5 | both |  | M1 p.43 | unverified | the byte count is the number of encoded data bytes minus one | wrong page: this is on p.43
+m1/p.52#1 | both |  | M1 p.52 | covered | 09 01 turns General MIDI on and 09 02 off |
+m1/p.53#1 | both |  | RP-004 | unverified | two-bit rate code names 24, 25, 30 drop and 30 fps | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#2 | receiver |  | RP-004 | unverified | Full Message carries rate bits above the hour bits | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#3 | both |  | RP-004 | unverified | Full Message byte layout | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#4 | both |  | RP-004 | unverified | hours byte packs rate over hours | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#5 | sender |  | RP-004 | unverified | frame number is below the rate count | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#6 | sender |  | RP-004 | unverified | eight quarter frame nibbles of a position | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#8 | both |  | RP-013 p.14 | unverified | Time Standard byte is the rate code over zero hours | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#11 | both |  | RP-004 | unverified | a time code carries one rate | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#12 | both |  | RP-004 | unverified | a position reads back from its nibbles | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.53#13 | receiver |  | RP-004 | unverified | frame and hour fields have limited ranges | p.53 only names the Full Message and refers to the MTC spec; this layout is not there
+m1/p.54#1 | both |  | M1 p.54 | covered | Bar Number is 14 bits LSB first with codes for not running, count-in, song bars and unknown |
+m1/p.54#2 | both |  | M1 p.55 | unverified | Time Signature has immediate (02) and delayed (42) forms | wrong page: the formats are on p.55
+m1/p.54#3 | both |  | M1 p.55 | unverified | numerator and power-of-two denominator | the 1 to 64 and exponent 0 to 6 limits are not in the spec
+m1/p.55#1 | sender | required | M1 p.55 | covered | extra time signatures come as pairs, each adding 2 to the length of 4 |
+m1/p.55#2 | both |  | M1 p.55 | covered | the length byte counts the data that follows, 4 plus pairs |
+m1/p.57#1 | both |  | M1 p.57 | covered | Master Volume and Balance are 14-bit values LSB first |
+m1/p.57#2 | receiver |  | M1 p.57 | unverified | Master Volume carries two data bytes | counting undeliverable messages is not a spec statement
+m1/p.57#3 | sender |  | M1 p.57 | covered | Master Volume is sub-IDs 04 01 with a 14-bit value LSB first |
+m1/sample-dump/data-packet#1 | both |  | M1 p.39 | covered | sample words go most significant first, left-justified, unused low bits zero |
+m1/song-position-pointer | both |  | M1 p.27 | unverified | Song Position counts MIDI beats of 6 clocks, a sixteenth note each | rounding to nearest is not in the spec, and the page is 27 not 30
+m1/tuning/frequency#1 | both |  | M1 p.48 | unverified | frequency data is a semitone byte then 14 fraction bits, high part first | the test checks LSB-first order; the tuning frequency format is MSB first
+rp-015/details#1 | receiver |  | RP-015 Details | covered | Reset All Controllers sets listed controllers, keeps others such as bank, volume and pan |
+
+# Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
+# The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
+# and at most its section heading was checked against the text.
+m1/rx/velocity-zero-is-a-note-off | receiver |  | M1 Note On | covered | a MIDI 1.0 Note On with velocity 0 is a Note Off |
+m1/rx/msb-zeroes-lsb | receiver |  | M1 Control Changes | missing | receiving an MSB sets its LSB to zero | voicing: chase tests
+m1/rx/switches | receiver |  | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
+m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | missing | the damper pedal keeps released notes sounding | voicing: the_pedal_holds
+m1/rx/portamento-switch | receiver |  | M1 Portamento | missing | Control Change 65 turns portamento on and off | voicing: portamento_on_glides
+m1/rx/sostenuto | receiver |  | M1 Sostenuto | missing | sostenuto keeps only the notes down when the pedal went down | voicing covers the basic case only
+m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | missing | the soft pedal softens notes | timbre, the instrument part
+m1/rx/legato-footswitch | receiver |  | M1 Legato Footswitch | missing | Control Change 68 makes the channel legato | voicing: the_legato_footswitch_makes_a_channel_legato
+m1/rx/hold-2 | receiver |  | M1 Hold 2 | missing | Hold 2 lengthens the release | only Reset All Controllers resets it
+m1/rx/portamento-control | receiver |  | M1 Portamento Control | missing | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato | voicing: a_portamento_control_glides, a_legato_move_with_a_portamento_control
+rp-021/rx/sound-controllers | receiver |  | RP-021 and RP-023 | missing | Control Changes 70 to 79, 91 and 93 shape the sound | instrument timbre
+ca-031/rx/velocity-prefix | receiver |  | CA-031 | covered | Control Change 88 adds the low velocity bits to the next note for a MIDI 1.0 receiver |
+m1/rx/parameter-selection | receiver |  | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
+m1/rx/nrpn-disabled-at-power-up | receiver |  | M1 Non-Registered Parameter Numbers | missing | non-registered parameters are disabled at power-up | the instrument part
+m1/rx/parameter-values-persist | receiver |  | M1 Registered Parameter Numbers | missing | a parameter value stays until it is changed | voicing keeps it as state
+rp-018/rx/increment-and-decrement | receiver |  | RP-018 | missing | Control Changes 96 and 97 step the selected parameter, the LSB wrapping at 100 |
+rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
+rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
+m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | missing | Reset All Controllers is ignored while Omni is on | no Omni mode yet
+m1/rx/all-sound-off | receiver |  | M1 All Sound Off | missing | All Sound Off silences at once | voicing: all_notes_off_respects and table tests
+m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
+m1/rx/all-notes-off | receiver |  | M1 All Notes Off | missing | All Notes Off releases MIDI notes and respects the damper | voicing: all_notes_off_releases_its_own_channels_notes_only
+m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | missing | All Notes Off is ignored while Omni is on | no Omni mode yet
+m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
+m1/rx/channel-modes | receiver |  | M1 Channel Modes | missing | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode | modes are configuration in voicing
+m1/rx/mono-mode | receiver |  | M1 Mono Mode | missing | in Mono a channel sounds one note, legato on overlap | voicing: mono_is_one_voice_for_each_channel
+m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
+rp-036/rx/pan-law | receiver | recommended | RP-036 | missing | pan follows the recommended law | voicing: chase pan tests
+m1/rx/identity-request | receiver |  | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
+m1/rx/device-id-addressing | receiver |  | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters
+m1/rx/active-sensing | receiver |  | M1 Active Sensing | missing | after Active Sensing stops, sounding notes are turned off | an input and output layer concern

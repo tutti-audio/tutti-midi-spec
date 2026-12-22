@@ -19,8 +19,10 @@ fn a_name_holds_exactly_what_its_packets_carry() {
     assert!(ProductInstanceId::new(&"a".repeat(43)).is_err());
 }
 
-/// Spec: m2-104/7.1.4, m2-104/7.1.5: the text bytes of a message are UTF-8, and an Id's are ASCII
+/// The text bytes of a message are UTF-8, and an Id's are ASCII
 /// `32..=126`; the two types read them, and give them back, the same way.
+///
+/// Spec: m2-104/7.1.4, m2-104/7.1.5
 #[test]
 fn a_name_and_an_instance_id_have_one_method_set() {
     let name = EndpointName::new("Pi\u{e8}ce").unwrap();
@@ -274,8 +276,10 @@ fn an_instance_id_names_its_character_before_its_length() {
     );
 }
 
-/// Spec: m2-104/1.8#1. A display name is composed to NFC, cut at a character boundary
+/// A display name is composed to NFC, cut at a character boundary
 /// within the bound, and refused for a NUL or leading BOM even in the part that is cut.
+///
+/// Spec: m2-104/1.8#1
 #[test]
 fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
     // "e" and a combining acute compose to one two-byte character.
@@ -308,8 +312,10 @@ fn a_truncated_name_is_composed_cut_on_a_boundary_and_refuses_nul_and_bom() {
     );
 }
 
-/// Spec: m2-104/1.8#1. The display cut composes before it cuts: 49 "e" with a combining
+/// The display cut composes before it cuts: 49 "e" with a combining
 /// accent are 147 bytes as sent and 98 composed, and a fiftieth is cut away whole.
+///
+/// Spec: m2-104/1.8#1
 #[test]
 fn a_truncated_name_is_composed_before_it_is_cut() {
     assert_eq!(

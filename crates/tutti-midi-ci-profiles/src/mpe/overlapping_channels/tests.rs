@@ -363,7 +363,7 @@ fn mpe() -> SupportedProfile {
     SupportedProfile::new(ci_profile::NumberOfChannels::new(15).unwrap())
 }
 
-/// Spec: m2-120/3.4#2
+/// Spec: m2-120/3.4#2, m2-120/rx/overlapping-set-profile-on
 #[test]
 fn an_mpe_zone_that_shares_a_channel_with_an_enabled_zone_is_refused() {
     let offer = ci_profile_responder::SupportedProfiles::try_from(vec![

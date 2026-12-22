@@ -16,6 +16,7 @@ fn note(n: u8) -> NoteNumber {
     NoteNumber::new(n).unwrap()
 }
 
+/// Spec: m2-104/rx/velocity-zero-is-a-note-on
 #[test]
 fn a_note_on_at_velocity_zero_ends_a_midi1_note_and_starts_a_midi2_one() {
     let m1 = |voice| Message::midi1(ADDRESS, voice);

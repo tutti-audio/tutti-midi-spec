@@ -82,7 +82,7 @@ fn a_bipolar_pressure_below_the_centre_is_zero() {
 
 /// A bipolar controller is read as the control it replaces, and either form is
 /// read as its control.
-/// Spec: m2-120/4.4#5, m2-120/4.5#6
+/// Spec: m2-120/4.4#5, m2-120/4.5#6, m2-120/rx/bipolar-controllers
 #[test]
 fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
     let value = ControlValue::new(0x1234_5678);
@@ -111,7 +111,7 @@ fn both_forms_read_as_their_control_and_convert_to_the_control_change_form() {
 /// Section 4.9: a receiver of the bipolar form is sent that form and not the
 /// Control Change one; one of the Control Change form only is sent that; one
 /// that does not use the control is sent none.
-/// Spec: m2-120/4.9#2, m2-120/4.9#3
+/// Spec: m2-120/4.9#2, m2-120/4.9#3, m2-120/rx/bipolar-controllers
 #[test]
 fn a_form_is_the_one_the_receiver_supports_and_never_both() {
     let value = ControlValue::new(0x4000_0000);

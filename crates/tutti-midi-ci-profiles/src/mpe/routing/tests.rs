@@ -83,7 +83,7 @@ fn table_15_is_the_requirement_of_each_message_on_each_channel() {
 /// M2-120 §4.6: with a polyphonic response Program Change and Bank Select go on the Manager
 /// Channel and a Member Channel neither takes nor sends them; with a monophonic one a Member
 /// Channel may. The Manager Channel's are optional to send and mandatory to answer either way.
-/// Spec: m2-120/4.6#1, m2-120/4.6#2, m2-120/4.6#3, m2-120/4.6#4
+/// Spec: m2-120/4.6#1, m2-120/4.6#2, m2-120/4.6#3, m2-120/4.6#4, m2-120/rx/program-change
 #[test]
 fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
     let program = midi2::ChannelVoice::ProgramChange {
@@ -164,7 +164,7 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
 
 /// M2-120 §4.7: All Sounds Off is answered on both kinds of Channel, and Reset All Controllers
 /// and All Notes Off on the Manager Channel only; Omni and Mono/Poly are never answered.
-/// Spec: m2-120/4.7#2, m2-120/4.7#4, m2-120/4.7#5, m2-120/4.7#7, m2-120/4.7#8
+/// Spec: m2-120/4.7#2, m2-120/4.7#4, m2-120/4.7#5, m2-120/4.7#7, m2-120/4.7#8, m2-120/rx/mode-messages
 #[test]
 fn mode_messages_are_answered_where_section_4_7_says() {
     let routing = routing(ChannelResponse::Polyphonic);

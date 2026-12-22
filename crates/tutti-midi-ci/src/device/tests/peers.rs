@@ -8,7 +8,9 @@ use crate::message::Decoded;
 use crate::process_inquiry::ReportScope;
 use std::time::Duration;
 
-/// Spec: m2-101/9.5#1 (the Responder shall NAK a Channel not in use, Status 0x03)
+/// The Responder shall NAK a Channel not in use, Status 0x03.
+///
+/// Spec: m2-101/9.5#1
 #[test]
 fn a_report_for_a_channel_not_in_use_is_refused_with_status_3_on_that_channel() {
     let (device, _, _) = device([OURS]);

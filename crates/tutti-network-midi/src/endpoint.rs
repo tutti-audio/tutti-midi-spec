@@ -743,7 +743,9 @@ mod tests {
         queue
     }
 
-    /// Spec: m2-124/6.11, m2-124/7.2.4: the application may need to stop hanging notes.
+    /// The application may need to stop hanging notes.
+    ///
+    /// Spec: m2-124/6.11, m2-124/7.2.4
     #[test]
     fn an_event_that_may_leave_hanging_notes_evicts_a_ump_at_a_full_queue() {
         for event in [reset(), data_lost()] {

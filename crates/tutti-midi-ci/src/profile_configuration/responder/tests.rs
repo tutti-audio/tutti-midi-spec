@@ -199,8 +199,10 @@ fn an_inquiry_on_one_channel_is_answered_with_that_channel_only() {
     assert_eq!(replies, [(channel(1), vec![], vec![strings()])]);
 }
 
-/// Spec: m2-102/3.2#1 (Table 13: Level 0x7F is "Highest Possible"; the receiver
-/// enables all the features of the Profile it supports)
+/// Table 13: Level 0x7F is "Highest Possible"; the receiver
+/// enables all the features of the Profile it supports.
+///
+/// Spec: m2-102/3.2#1
 #[test]
 fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one() {
     let level = |level| id::Id::from_bytes([0x7E, 1, 2, 3, level]).unwrap();

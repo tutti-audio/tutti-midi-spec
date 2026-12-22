@@ -5,7 +5,7 @@ use tutti_midi1::U7;
 
 /// MIDI 1.0 Detailed Specification, Control Change messages: "recognize 0-63 as OFF and 64-127
 /// as ON"; M2-115 §4.1 scales a 7-bit value so the rule holds on the 32-bit word.
-/// Spec: m1/control-change-switch
+/// Spec: m1/control-change-switch, m1/rx/switches
 #[test]
 fn a_switch_is_on_from_64_in_both_protocols() {
     for raw in 0..=127u8 {

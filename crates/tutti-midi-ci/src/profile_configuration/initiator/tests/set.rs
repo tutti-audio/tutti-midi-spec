@@ -126,7 +126,9 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
     assert_eq!(i.deadline(), None);
 }
 
-/// Spec: m2-102/3.2#1 (Table 13: Level 0x7F is "Highest Possible")
+/// Table 13: Level 0x7F is "Highest Possible".
+///
+/// Spec: m2-102/3.2#1
 #[test]
 fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_profile() {
     let (mut i, now) = known();

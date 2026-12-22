@@ -140,8 +140,10 @@ mod tests {
         ControllerNumber::new(raw).unwrap()
     }
 
-    /// Spec: RP-015 Details: Expression to 127; Modulation and the pedals 64 to 67 to 0; the
+    /// RP-015 Details: Expression to 127; Modulation and the pedals 64 to 67 to 0; the
     /// LSBs of the first two with their MSBs; Hold 2 by the catch-all; no other controller set.
+    ///
+    /// Spec: rp-015/details#1
     #[test]
     fn the_controllers_it_sets_are_rp015_s() {
         let sets: Vec<u8> = (0..=127u8)
@@ -154,8 +156,10 @@ mod tests {
         }
     }
 
-    /// Spec: RP-015 Details: "Do NOT reset" Bank Select (0/32), Volume (7), Pan (10), Effect
+    /// RP-015 Details: "Do NOT reset" Bank Select (0/32), Volume (7), Pan (10), Effect
     /// Controllers (91-95), Sound Controllers (70-79), other channel mode messages (120-127).
+    ///
+    /// Spec: rp-015/details#1, rp-015/rx/keeps
     #[test]
     fn the_controllers_it_keeps_are_rp015_s() {
         let keeps: Vec<u8> = (0..=127u8)
@@ -168,9 +172,11 @@ mod tests {
         assert_eq!(keeps, want);
     }
 
-    /// Spec: RP-015 Details, every "Do NOT reset" line that names controllers: Bank Select (0
+    /// RP-015 Details, every "Do NOT reset" line that names controllers: Bank Select (0
     /// and 32), Volume (7), Pan (10), Sound Controllers 1 to 10 (70 to 79), Effect Controllers
     /// 1 to 5 (91 to 95) and the other Channel Mode messages (120 to 127).
+    ///
+    /// Spec: rp-015/details#1
     #[test]
     fn not_reset_lists_each_controller_rp015_says_not_to_reset() {
         let named: Vec<u8> = [0, 32, 7, 10]
@@ -186,8 +192,10 @@ mod tests {
         }
     }
 
-    /// Spec: RP-015 Details: the selected RPN and NRPN go to the null function (127), which makes
+    /// RP-015 Details: the selected RPN and NRPN go to the null function (127), which makes
     /// CC 98 to 101 resets, not "Do NOT reset" entries.
+    ///
+    /// Spec: rp-015/details#1
     #[test]
     fn the_parameter_number_selectors_are_not_in_not_reset() {
         for raw in 98..=101 {
@@ -195,8 +203,10 @@ mod tests {
         }
     }
 
-    /// Spec: RP-015 Details: channel pressure to 0, polyphonic pressure of all notes to 0, pitch
+    /// RP-015 Details: channel pressure to 0, polyphonic pressure of all notes to 0, pitch
     /// bender to center (64/0), RPN and NRPN to null (127).
+    ///
+    /// Spec: rp-015/details#1
     #[test]
     fn pressure_bend_and_the_parameter_selection_are_reset() {
         assert_eq!(CHANNEL_PRESSURE.get(), 0);
@@ -206,8 +216,10 @@ mod tests {
         assert!(NRPN.is_null());
     }
 
-    /// Spec: RP-015 Details: a controller no line names is the device's ("set to 0, or the
+    /// RP-015 Details: a controller no line names is the device's ("set to 0, or the
     /// behavior should be specified").
+    ///
+    /// Spec: rp-015/details#1
     #[test]
     fn a_controller_no_line_names_is_the_devices() {
         assert_eq!(controller(cc(16)), Reset::Other);
