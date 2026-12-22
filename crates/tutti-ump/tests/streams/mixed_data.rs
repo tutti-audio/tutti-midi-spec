@@ -271,14 +271,14 @@ fn mds_ids_and_groups_are_independent() {
 fn other_messages_inside_a_set_end_nothing() {
     let mut a = assembler(1);
     let bytes = data(20);
-    let sx8 = sysex8::Packets::new(GROUP_0, sysex8::StreamId::new(0), &[1])
+    let sysex8_packet = sysex8::Packets::new(GROUP_0, sysex8::StreamId::new(0), &[1])
         .next()
         .unwrap();
     let mut umps: Vec<Ump> = set(GROUP_0, 0, &bytes)
         .packets(ChunkUmps::new(1).unwrap())
         .unwrap()
         .collect();
-    umps.insert(1, sx8);
+    umps.insert(1, sysex8_packet);
     umps.insert(3, Ump::masked([0x2090_3C40, 0, 0, 0]));
     assert_eq!(feed(&mut a, umps), [(0, 0, IDENTITY, bytes)]);
     assert_eq!(a.dropped(), Losses::ZERO);

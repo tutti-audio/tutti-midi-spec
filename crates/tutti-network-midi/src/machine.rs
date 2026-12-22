@@ -273,7 +273,7 @@ impl<R: Role> Session<R> {
                     core.finish(EndedBy::Local, reason.into());
                 }
             }
-            Command::Invitation(inv) => role.on_invitation(core, now, header, inv),
+            Command::Invitation(invitation) => role.on_invitation(core, now, header, invitation),
             Command::InvitationWithAuthentication(digest) => {
                 role.on_auth(core, now, header, &digest)
             }

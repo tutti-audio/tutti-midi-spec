@@ -64,7 +64,7 @@ fn signature_is_midi_in_ascii() {
 #[test]
 fn invitation_matches_the_specification_example_byte_for_byte() {
     // M2-124 A.1.1: capabilities 0, name "MyDev" (padded with zero), id "8shYe3h5".
-    let inv = Command::Invitation(Invitation {
+    let invitation = Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),
         identity: identity("MyDev", "8shYe3h5"),
     });
@@ -75,8 +75,8 @@ fn invitation_matches_the_specification_example_byte_for_byte() {
         b"8shYe3h5",
     ]
     .concat();
-    assert_eq!(udp_packet(std::slice::from_ref(&inv)), expected);
-    assert_eq!(single_command(&expected[4..]).unwrap(), inv);
+    assert_eq!(udp_packet(std::slice::from_ref(&invitation)), expected);
+    assert_eq!(single_command(&expected[4..]).unwrap(), invitation);
 }
 
 /// Spec: m2-124/A.1.2
@@ -162,15 +162,15 @@ fn ping_and_ping_reply_carry_the_id_in_one_payload_word() {
 /// Spec: m2-124/7.2.3#1, m2-124/7.2.3#4
 #[test]
 fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_payload() {
-    let req = Command::RetransmitRequest(RetransmitRequest {
+    let request = Command::RetransmitRequest(RetransmitRequest {
         first: SequenceNumber::new(0xFFFE),
         count: Some(NonZeroU16::new(3).unwrap()),
     });
     assert_eq!(
-        command_bytes(&req),
+        command_bytes(&request),
         [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]
     );
-    assert_eq!(single_command(&command_bytes(&req)).unwrap(), req);
+    assert_eq!(single_command(&command_bytes(&request)).unwrap(), request);
 }
 
 /// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
@@ -397,10 +397,10 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     assert_eq!(command_bytes(&both)[3], 0b11);
     let mut bytes = command_bytes(&both);
     bytes[3] = 0xFF;
-    let Command::Invitation(inv) = single_command(&bytes).unwrap() else {
+    let Command::Invitation(invitation) = single_command(&bytes).unwrap() else {
         panic!()
     };
-    assert_eq!(inv.capabilities.bits(), 0b11);
+    assert_eq!(invitation.capabilities.bits(), 0b11);
 }
 
 /// Spec: m2-124/4.4#6, m2-124/4.4#11, m2-124/6.4#14
@@ -408,13 +408,13 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
 fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
     let name = "n".repeat(98);
     let id = "i".repeat(42);
-    let inv = Command::Invitation(Invitation {
+    let invitation = Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),
         identity: identity(&name, &id),
     });
-    let bytes = command_bytes(&inv);
+    let bytes = command_bytes(&invitation);
     assert_eq!((bytes[1], bytes[2]), (36, 25));
-    assert_eq!(single_command(&bytes).unwrap(), inv);
+    assert_eq!(single_command(&bytes).unwrap(), invitation);
 }
 
 #[test]

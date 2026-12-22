@@ -168,7 +168,7 @@ fn identity_padding(start: usize, identity: &EndpointIdentity) -> Vec<std::ops::
 fn reserved_bytes(command: &Command) -> Vec<std::ops::Range<usize>> {
     match command {
         // Table 10: the name and Product Instance Id fields are padded.
-        Command::Invitation(inv) => identity_padding(4, &inv.identity),
+        Command::Invitation(invitation) => identity_padding(4, &invitation.identity),
         // Tables 18, 20, 21, 22, 23 and 28: Command Specific Data 1 and 2
         // are reserved.
         Command::InvitationWithAuthentication(_)

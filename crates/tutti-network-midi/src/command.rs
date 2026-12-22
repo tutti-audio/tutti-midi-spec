@@ -370,7 +370,7 @@ impl Command {
     /// Authentication whose text fills its field.
     fn payload_words(&self) -> u8 {
         let words = match self {
-            Self::Invitation(inv) => identity_len(&inv.identity).1,
+            Self::Invitation(invitation) => identity_len(&invitation.identity).1,
             Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
                 identity_len(identity).1
             }
@@ -400,9 +400,10 @@ impl Command {
         let name_words =
             |identity: &EndpointIdentity| u8::try_from(identity_len(identity).0).unwrap_or(u8::MAX);
         match self {
-            Self::Invitation(inv) => {
-                new(data_of(name_words(&inv.identity), inv.capabilities.bits()))
-            }
+            Self::Invitation(invitation) => new(data_of(
+                name_words(&invitation.identity),
+                invitation.capabilities.bits(),
+            )),
             Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
                 new(data_of(name_words(identity), 0))
             }
@@ -412,7 +413,7 @@ impl Command {
             Self::InvitationReplyUserAuthenticationRequired(c) => {
                 new(data_of(name_words(&c.identity), c.state.to_raw()))
             }
-            Self::RetransmitRequest(req) => new(req.first.get()),
+            Self::RetransmitRequest(request) => new(request.first.get()),
             Self::RetransmitError(err) => new(data_of(err.reason.to_raw(), 0)),
             Self::Nak(nak) => new(data_of(nak.reason.to_raw(), 0)),
             Self::Bye(bye) => new(data_of(bye.reason.to_raw(), 0)),
@@ -433,7 +434,7 @@ impl Command {
     pub(crate) fn encode(&self, out: &mut impl Extend<u32>) {
         out.extend([self.header().word()]);
         match self {
-            Self::Invitation(inv) => out.extend(identity_words(&inv.identity)),
+            Self::Invitation(invitation) => out.extend(identity_words(&invitation.identity)),
             Self::InvitationReplyAccepted(identity) | Self::InvitationReplyPending(identity) => {
                 out.extend(identity_words(identity));
             }
@@ -451,8 +452,8 @@ impl Command {
                 out.extend(padded(auth.username.as_str().as_bytes()));
             }
             Self::Ping(id) | Self::PingReply(id) => out.extend([id.get()]),
-            Self::RetransmitRequest(req) => {
-                out.extend([word_of_high_half(req.count.map_or(0, NonZeroU16::get))])
+            Self::RetransmitRequest(request) => {
+                out.extend([word_of_high_half(request.count.map_or(0, NonZeroU16::get))])
             }
             Self::RetransmitError(err) => out.extend([word_of_high_half(err.first.get())]),
             Self::SessionReset | Self::SessionResetReply | Self::ByeReply => {}

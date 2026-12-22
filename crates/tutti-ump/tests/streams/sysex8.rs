@@ -244,7 +244,7 @@ fn other_messages_inside_a_message_end_nothing() {
             velocity: tutti_midi1::U7::new(64).unwrap(),
         },
     ));
-    let sx7 = Ump::from(Message::SysEx7(
+    let sysex7_packet = Ump::from(Message::SysEx7(
         GROUP_0,
         sysex7::Packet::new(Form::Complete, &[1]).unwrap(),
     ));
@@ -253,7 +253,7 @@ fn other_messages_inside_a_message_end_nothing() {
     for ump in [
         sysex8_packet(START, 0, &[1]),
         note,
-        sx7,
+        sysex7_packet,
         mds,
         sysex8_packet(END, 0, &[2]),
     ] {

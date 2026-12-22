@@ -416,9 +416,9 @@ fn place_default(placed: &mut Vec<(Tick, Rank, Ump)>, event: meta::Event) {
 
 /// What one SMF event becomes: its clip events (in order) and where among its
 /// tick's they go, or the reason it has none.
-fn convert(ev: &Event) -> core::result::Result<(Rank, Vec<Ump>), Reason> {
+fn convert(event: &Event) -> core::result::Result<(Rank, Vec<Ump>), Reason> {
     let other = |events| Ok((Rank::Other, events));
-    match ev {
+    match event {
         // A MIDI 1.0 channel message on the first Group.
         Event::Midi { channel, message } => other(vec![super::channel_packet(*channel, *message)]),
         // A divided message's first packet is not one complete message.
@@ -648,7 +648,11 @@ impl Smf {
             .tracks()
             .iter()
             .enumerate()
-            .flat_map(|(i, t)| t.events().iter().map(move |(tick, ev)| (*tick, i, ev)))
+            .flat_map(|(i, t)| {
+                t.events()
+                    .iter()
+                    .map(move |(tick, event)| (*tick, i, event))
+            })
             .collect();
         all.sort_by_key(|&(tick, ..)| tick);
 

@@ -461,10 +461,10 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     );
     client.connect(now);
     let invitation = commands(&client.next_transmit().unwrap().udp_packet);
-    let [Command::Invitation(inv)] = invitation.as_slice() else {
+    let [Command::Invitation(invitation)] = invitation.as_slice() else {
         panic!("{invitation:?}")
     };
-    seen.push(("Invitation", inv.identity));
+    seen.push(("Invitation", invitation.identity));
 
     let admissions = [
         Admission::Open,

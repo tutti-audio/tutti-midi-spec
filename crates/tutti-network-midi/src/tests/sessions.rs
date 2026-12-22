@@ -270,11 +270,11 @@ fn a_host_at_its_limit_turns_a_newcomer_away_with_too_many_sessions() {
     let mut sim = Sim::new(config, Credentials::default(), session_config());
     sim.connect();
     let other = "10.0.0.3:6000".parse().unwrap();
-    let inv = udp_packet(&Command::Invitation(Invitation {
+    let invitation = udp_packet(&Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),
         identity: identity("Other", "OTHER-1"),
     }));
-    sim.host.on_udp_packet(other, &inv, sim.now);
+    sim.host.on_udp_packet(other, &invitation, sim.now);
     let reply = sim.host.next_transmit().unwrap();
     assert_eq!(reply.destination, other);
     let commands: Vec<_> = Commands::new(&reply.udp_packet)
@@ -314,12 +314,12 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
 #[test]
 fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
     let mut sim = Sim::open();
-    let inv = Command::Invitation(Invitation {
+    let invitation = Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),
         identity: identity("X", "Y"),
     });
     sim.client
-        .on_udp_packet(host_addr(), &udp_packet(&inv), sim.now);
+        .on_udp_packet(host_addr(), &udp_packet(&invitation), sim.now);
     sim.flush();
     let [Command::Nak(nak)] = &sim.commands(Direction::ClientToHost)[..] else {
         panic!("expected a NAK")
@@ -328,7 +328,7 @@ fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
         nak.reason,
         MaybeReserved::Value(nak::Reason::CommandNotExpected)
     );
-    assert_eq!(nak.refused, inv.header());
+    assert_eq!(nak.refused, invitation.header());
 }
 
 // ---- Authentication ----
@@ -404,7 +404,7 @@ fn a_wrong_secret_is_answered_after_a_delay_and_the_client_gives_up() {
 fn the_delay_after_each_failed_digest_doubles() {
     let mut sim = secret_sim("5483");
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = udp_packet(&Command::Invitation(Invitation {
+    let invitation = udp_packet(&Command::Invitation(Invitation {
         capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
@@ -417,7 +417,7 @@ fn the_delay_after_each_failed_digest_doubles() {
         n
     };
     let start = sim.now;
-    sim.host.on_udp_packet(guesser, &inv, start);
+    sim.host.on_udp_packet(guesser, &invitation, start);
     assert_eq!(drain(&mut sim), 1, "the challenge");
     // First failure: 100 ms.
     sim.host.on_udp_packet(guesser, &wrong, start);
@@ -444,12 +444,12 @@ fn five_failed_digests_end_the_invitation_with_authentication_failed() {
     );
     // A guesser invites, and answers every challenge with a wrong digest.
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = udp_packet(&Command::Invitation(Invitation {
+    let invitation = udp_packet(&Command::Invitation(Invitation {
         capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
     let wrong = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
-    sim.host.on_udp_packet(guesser, &inv, sim.now);
+    sim.host.on_udp_packet(guesser, &invitation, sim.now);
     for _ in 0..5 {
         sim.host.on_udp_packet(guesser, &wrong, sim.now);
     }
@@ -478,7 +478,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         session_config(),
     );
     let guesser = "10.0.0.9:7000".parse().unwrap();
-    let inv = udp_packet(&Command::Invitation(Invitation {
+    let invitation = udp_packet(&Command::Invitation(Invitation {
         capabilities: Capabilities::AUTHENTICATION,
         identity: identity("Guess", "G-1"),
     }));
@@ -491,7 +491,7 @@ fn the_throttle_the_application_chose_sets_the_delay_and_the_failures_that_end_t
         commands
     };
     let start = sim.now;
-    sim.host.on_udp_packet(guesser, &inv, start);
+    sim.host.on_udp_packet(guesser, &invitation, start);
     assert_eq!(sent(&mut sim).len(), 1, "the challenge");
     sim.host.on_udp_packet(guesser, &wrong, start);
     sim.host.on_timeout(start + millis(29));
