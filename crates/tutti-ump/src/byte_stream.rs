@@ -16,10 +16,10 @@ pub use writer::{Wire, Writer};
 
 use crate::Form;
 use crate::midi2::Bank;
+use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_format::{Bytes, SystemExclusive, system_exclusive};
-use tutti_midi1::{MidiChannel, U7};
 
 // ---- Bank and SysEx7 framing ----------------------------------------------------
 
@@ -27,14 +27,23 @@ impl Bank {
     /// The two Control Changes that select the bank before a Program Change
     /// (M2-104 Appendix D): CC 0 carries the MSB, CC 32 the LSB.
     #[must_use]
-    pub fn to_bytes(self, channel: MidiChannel) -> [Bytes; 2] {
-        let control_change = |controller: ControllerNumber, value: U7| {
-            channel_voice::Message::control_change(controller, value).to_bytes(channel)
-        };
+    pub const fn messages(self) -> [channel_voice::Message; 2] {
         [
-            control_change(ControllerNumber::BANK_SELECT, self.msb),
-            control_change(ControllerNumber::BANK_SELECT_LSB, self.lsb),
+            channel_voice::Message::ControlChange {
+                controller: ControllerNumber::BANK_SELECT,
+                value: self.msb,
+            },
+            channel_voice::Message::ControlChange {
+                controller: ControllerNumber::BANK_SELECT_LSB,
+                value: self.lsb,
+            },
         ]
+    }
+
+    /// The bytes of [`messages`](Self::messages) on `channel`.
+    #[must_use]
+    pub fn to_bytes(self, channel: MidiChannel) -> [Bytes; 2] {
+        self.messages().map(|message| message.to_bytes(channel))
     }
 }
 

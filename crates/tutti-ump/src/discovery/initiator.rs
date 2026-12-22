@@ -410,12 +410,11 @@ impl Initiator {
 
     /// The numbers of the Function Blocks the Endpoint Info declared.
     fn declared(&self) -> impl Iterator<Item = function_block::Number> {
-        let count = self
-            .reader
+        self.reader
             .info()
             .and_then(|info| info.number_of_function_blocks.value())
-            .map_or(0, |count| count.get());
-        (0..count).filter_map(function_block::Number::new)
+            .into_iter()
+            .flat_map(function_block::Count::ids)
     }
 
     fn end(&mut self, ending: ExitStatus) -> Event {

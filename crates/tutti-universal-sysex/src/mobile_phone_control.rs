@@ -219,8 +219,8 @@ fn command(c: &mut Cursor<'_>) -> Option<Command> {
             while !c.is_empty() {
                 let range = FollowRange {
                     channel: MidiChannel::new(c.u7()?.get())?,
-                    low_note: NoteNumber::new(c.u7()?.get())?,
-                    high_note: NoteNumber::new(c.u7()?.get())?,
+                    low_note: NoteNumber::from(c.u7()?),
+                    high_note: NoteNumber::from(c.u7()?),
                 };
                 ranges.push_within_capacity(range).ok()?;
             }
@@ -296,8 +296,8 @@ impl universal::Payload {
                 for range in ranges.as_slice() {
                     self.put_u7s([
                         U7::masked(range.channel.get()),
-                        U7::masked(range.low_note.get()),
-                        U7::masked(range.high_note.get()),
+                        U7::from(range.low_note),
+                        U7::from(range.high_note),
                     ]);
                 }
             }

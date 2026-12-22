@@ -5,6 +5,7 @@
 //! the rest is written here, field for field the grammar of the reader. The payload is kept inline, so writing one allocates
 //! nothing.
 
+use crate::bits::{address_sum, xor};
 use crate::tuning;
 use tutti_midi1::{U7, U14, data_types::U21};
 
@@ -122,22 +123,16 @@ impl Payload {
         self.put_all(U21::masked(u32::from(channels.bits())).to_be_bytes());
     }
 
-    /// The checksum a dump ends with: the XOR of every byte before it, masked
-    /// to seven bits (the reader checks the same).
+    /// The [checksum](xor) a dump ends with.
     pub(crate) fn put_checksum(&mut self) {
-        let sum = self.as_slice().iter().fold(0, |acc, b| acc ^ b.get());
-        self.put_u7(U7::masked(sum));
+        self.put_u7(xor(self.as_slice().iter().map(|byte| byte.get())));
     }
 
-    /// The checksum a MIDI Visual Control data set ends with: the byte that makes the bytes
-    /// from `from` on and itself sum to zero in their low seven bits (RP-050 section 2.3.2).
+    /// The [checksum](address_sum) of the bytes from `from` on.
     pub(crate) fn put_address_sum(&mut self, from: usize) {
-        let total: u32 = self.buf[from..self.len]
-            .iter()
-            .map(|byte| u32::from(byte.get()))
-            .sum();
-        let check = (128 - total % 128) % 128;
-        self.put_u7(U7::masked(u8::try_from(check).unwrap_or(0)));
+        self.put_u7(address_sum(
+            self.buf[from..self.len].iter().map(|byte| byte.get()),
+        ));
     }
 
     fn put_identity(&mut self, identity: &IdentityReply) {
@@ -254,7 +249,7 @@ impl Payload {
         // At most `MAX_KEY_CHANGES` (127), a data byte.
         self.put_u7(count_byte(changes.as_slice().len()));
         for change in changes.as_slice() {
-            self.put_u7(U7::masked(change.key.get()));
+            self.put_u7(change.key.into());
             self.put_frequency(change.frequency);
         }
     }
@@ -271,7 +266,8 @@ impl core::ops::Deref for Payload {
 impl Addressed {
     /// Returns the message as bytes, without the `0xF0` and `0xF7` that frame a System Exclusive
     /// message: the inverse of [`read()`](fn@super::read). Send it as UMP packets with
-    /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
+    /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload), which takes it
+    /// as the [`sysex7::Payload`](tutti_ump::sysex7::Payload) its `[U7]` converts to.
     ///
     /// # Examples
     ///

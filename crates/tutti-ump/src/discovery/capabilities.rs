@@ -65,6 +65,16 @@ impl Protocols {
     }
 }
 
+impl From<Protocol> for Protocols {
+    /// `protocol` alone.
+    fn from(protocol: Protocol) -> Self {
+        match protocol {
+            Protocol::Midi1 => Self::Midi1,
+            Protocol::Midi2 => Self::Midi2,
+        }
+    }
+}
+
 /// What an Endpoint declares it supports in its Endpoint Info Notification (M2-104
 /// section 7.1.2): the Protocols (`M1`, `M2`) and the Jitter Reduction (JR) Timestamp
 /// directions (`RXJR`, `TXJR`).

@@ -30,13 +30,13 @@ pub use split::{SplitError, split_message};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "a message limit (1 to 128)",
-    valid = |raw| raw >= 1 && raw <= 128
+    valid = |raw| raw >= 1 && raw <= RequestId::COUNT
 ))]
 pub struct MessageLimit(u8);
 
 impl MessageLimit {
     /// The most there can be, 128.
-    pub const MAX: u8 = 128;
+    pub const MAX: u8 = RequestId::COUNT;
 }
 
 /// The most bytes buffered across all the messages being received, Header Data

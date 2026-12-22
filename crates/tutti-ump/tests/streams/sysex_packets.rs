@@ -223,7 +223,7 @@ fn a_high_bit_is_refused_not_masked() {
         Err(sysex7::Error::NotSevenBit { index: 0 })
     );
     assert!(sysex7::Payload::try_from(&[0x7F][..]).is_ok());
-    assert!(sysex7::Payload::try_from(&[][..]).is_ok());
+    assert!(sysex7::Payload::try_from(&[0_u8; 0][..]).is_ok());
     for len in 0..=20 {
         assert!(sysex7::Payload::try_from(&raw(&payload(len))[..]).is_ok());
     }

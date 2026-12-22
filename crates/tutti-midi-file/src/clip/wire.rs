@@ -51,7 +51,6 @@ use crate::ordered::Ordered;
 
 use tutti_midi_ci::message::is_property_exchange;
 use tutti_midi_ci::profile_configuration::clip_file;
-use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::{DeltaClockstamp, Ticks, TicksPerQuarterNote, Utility};
@@ -201,7 +200,7 @@ pub(crate) fn property_exchange(message: &Message) -> bool {
     let Message::SysEx7(_, packet) = message else {
         return false;
     };
-    matches!(packet.form(), Form::Complete | Form::Start) && is_property_exchange(packet.payload())
+    packet.form().opens() && is_property_exchange(packet.payload())
 }
 
 /// Writes a clip: the leading Set Profile On packets (no DCS), the DCTPQ,
@@ -343,8 +342,8 @@ fn continues_text(previous: Ump, next: Ump) -> bool {
         kind_p,
         flex::Status::Performance(flex::PerformanceStatus::Lyrics | flex::PerformanceStatus::Ruby)
     ) && (group_p, addr_p, kind_p) == (group_n, addr_n, kind_n)
-        && matches!(form_p, Form::Start | Form::Continue)
-        && matches!(form_n, Form::Continue | Form::End)
+        && !form_p.closes()
+        && !form_n.opens()
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -355,8 +354,8 @@ fn push_words(out: &mut Vec<u8>, words: &[u32]) {
     }
 }
 
-/// Widest value a single 20-bit Delta Clockstamp field can carry.
-const DCS_MAX: u64 = 0x000F_FFFF;
+/// The most ticks one Delta Clockstamp counts.
+const DCS_MAX: u64 = Ticks::MAX.get() as u64;
 
 /// The Delta Clockstamp of `ticks`, which is at most `DCS_MAX`: [`push_delta`]
 /// splits a longer gap with restarts, so no count is narrowed past the field.

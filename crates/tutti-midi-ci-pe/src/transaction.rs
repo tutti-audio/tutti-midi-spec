@@ -106,6 +106,7 @@ use tutti_midi_ci::management;
 use tutti_midi_ci::management::InquiryError;
 use tutti_midi_ci::property_exchange;
 use tutti_midi_ci::property_exchange::Role;
+use tutti_midi1::sysex::eight_bit;
 use tutti_ump::Instant;
 
 use tutti_midi_ci::Muid;
@@ -138,7 +139,7 @@ use tutti_midi_ci::timeout::has_passed;
 
 /// The most times a chunk is sent again, whether for a NAK or for the lack of an
 /// ACK, before the transaction ends (M2-103 §15.5: it fails after three).
-const MAX_RESENDS: u8 = 3;
+pub(crate) const MAX_RESENDS: u8 = 3;
 
 /// The extra time a Notify with the Timeout Wait status adds: the message names
 /// no period, and one more [`TIMEOUT`] keeps the transaction open as long as
@@ -996,7 +997,7 @@ impl Initiator {
         };
         let at_least = match encoding {
             Mutual::Ascii => sent,
-            Mutual::Mcoded7 => sent - sent.div_ceil(8),
+            Mutual::Mcoded7 => eight_bit::decoded_so_far(sent),
             Mutual::ZlibMcoded7 => 0,
         };
         if at_least <= limit.get() {

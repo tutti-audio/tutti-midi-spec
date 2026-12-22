@@ -24,7 +24,7 @@ assert_eq!(Sign::Positive.get(), 0);
 assert_eq!(Sign::new(2), None);
 ```
 
-It is an implementation detail of the spec crates that use it (`tutti-universal-sysex`, `-ci`, `-profiles`, `-pe-resources`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
+It is an implementation detail of the spec crates that use it (`tutti-universal-sysex`, `-ci`, `-ci-profiles`, `-ci-pe`, `-network` and `-file`): the code it writes names `tutti-units`, so depend on the crates and not on this one.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

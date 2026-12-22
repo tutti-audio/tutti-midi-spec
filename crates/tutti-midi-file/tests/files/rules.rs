@@ -14,7 +14,7 @@ use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::header::{FirstTrack, Format, Pattern};
-use tutti_midi_file::smf::meta::{SmpteFractionalFrames, SmpteOffset, TextType};
+use tutti_midi_file::smf::meta::{SmpteOffset, TextType};
 use tutti_midi_file::smf::track::{Event, Track};
 use tutti_midi_file::smf::{meta, read, sysex};
 use tutti_midi1::channel_voice::NoteNumber;
@@ -23,6 +23,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_units::{Beat, Bpm};
+use tutti_universal_sysex::machine_control::Subframes;
 
 mod formats;
 mod meta_events;
@@ -130,7 +131,7 @@ fn body(file: &Smf) -> Vec<u8> {
 fn offset(h: u8, m: u8, s: u8, f: u8, rate: SmpteFrameRate, ff: u8) -> SmpteOffset {
     SmpteOffset::new(
         SmpteTimecode::new(h, m, s, f, rate).unwrap(),
-        SmpteFractionalFrames::new(ff).unwrap(),
+        Subframes::new(ff).unwrap(),
     )
     .unwrap()
 }

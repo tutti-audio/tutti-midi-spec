@@ -15,7 +15,7 @@ fn what_has_no_successor_is_reported_with_its_tick() {
     let escape = Event::SysEx(sysex::Event::Escape(vec![0xF3, 1].into()));
     let offset = SmpteOffset::new(
         SmpteTimecode::zero(SmpteFrameRate::Fps25),
-        SmpteFractionalFrames::new(0).unwrap(),
+        Subframes::new(0).unwrap(),
     )
     .unwrap();
     let whole_note = meta(meta::Event::TimeSignature(smf::meta::TimeSignature {

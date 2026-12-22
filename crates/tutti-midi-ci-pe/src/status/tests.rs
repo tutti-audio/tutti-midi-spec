@@ -11,6 +11,7 @@ use tutti_midi_ci::management::StatusMessage;
 use tutti_midi_ci::message as ci_message;
 use tutti_midi_ci::nak;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
+use tutti_midi1::U7;
 
 fn id() -> RequestId {
     RequestId::new(0x2A).unwrap()

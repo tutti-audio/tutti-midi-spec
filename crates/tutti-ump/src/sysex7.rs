@@ -25,7 +25,7 @@ use tutti_units::Losses;
 pub struct Packet {
     status: Form,
     len: u8,
-    bytes: [U7; 6],
+    bytes: [U7; Self::CAPACITY],
 }
 
 /// Why the data is not a [`Packet`].
@@ -68,8 +68,10 @@ impl TryFrom<(Form, u8, [U7; 6])> for Packet {
     type Error = FieldsError;
 
     fn try_from((status, len, bytes): (Form, u8, [U7; 6])) -> Result<Self, Self::Error> {
-        if len > 6 {
-            return Err(FieldsError::TooLong { max: 6 });
+        if usize::from(len) > Self::CAPACITY {
+            return Err(FieldsError::TooLong {
+                max: Self::CAPACITY as u8,
+            });
         }
         if bytes[usize::from(len)..].iter().any(|b| b.get() != 0) {
             return Err(FieldsError::NotZeroPadded);
@@ -86,14 +88,20 @@ impl From<Packet> for (Form, u8, [U7; 6]) {
 }
 
 impl Packet {
+    /// The most data bytes a packet carries (M2-104 section 7.7).
+    pub const CAPACITY: usize = 6;
+
     /// The packet of `status` and `data`, at most six bytes that are already seven-bit.
     ///
     /// # Panics
     ///
     /// If `data` holds more than six bytes: every caller cuts its chunks to six.
     pub(crate) fn from_chunk(status: Form, data: &[U7]) -> Self {
-        assert!(data.len() <= 6, "a SysEx7 packet carries at most six bytes");
-        let mut bytes = [U7::MIN; 6];
+        assert!(
+            data.len() <= Self::CAPACITY,
+            "a SysEx7 packet carries at most six bytes"
+        );
+        let mut bytes = [U7::MIN; Self::CAPACITY];
         bytes[..data.len()].copy_from_slice(data);
         Self {
             status,
@@ -111,10 +119,10 @@ impl Packet {
     /// [`PacketError::TooLong`] for more than 6 bytes and
     /// [`PacketError::NotSevenBit`] for a byte of 128 or more.
     pub fn new(status: Form, data: &[u8]) -> Result<Self, PacketError> {
-        if data.len() > 6 {
+        if data.len() > Self::CAPACITY {
             return Err(PacketError::TooLong);
         }
-        let mut bytes = [U7::MIN; 6];
+        let mut bytes = [U7::MIN; Self::CAPACITY];
         for (slot, &b) in bytes.iter_mut().zip(data) {
             *slot = U7::new(b).ok_or(PacketError::NotSevenBit)?;
         }
@@ -241,6 +249,13 @@ impl<'a> TryFrom<&'a [u8]> for Payload<'a> {
     }
 }
 
+impl<'a> From<&'a [U7]> for Payload<'a> {
+    /// Data bytes are a payload as they are.
+    fn from(data: &'a [U7]) -> Self {
+        Self(bytemuck::cast_slice(data))
+    }
+}
+
 impl<'a> From<Message<'a>> for Payload<'a> {
     fn from(message: Message<'a>) -> Self {
         message.payload()
@@ -351,9 +366,9 @@ impl Rest<'_> {
     }
 
     /// The first (up to) six values and what follows them.
-    fn split(self) -> ([U7; 6], usize, Self) {
-        let mut chunk = [U7::MIN; 6];
-        let n = self.len().min(6);
+    fn split(self) -> ([U7; Packet::CAPACITY], usize, Self) {
+        let mut chunk = [U7::MIN; Packet::CAPACITY];
+        let n = self.len().min(Packet::CAPACITY);
         match self {
             Self::Bytes(b) => {
                 // Every byte is below 128 by the owner's check, so `masked` drops no bit.
@@ -425,7 +440,7 @@ impl Iterator for Packets<'_> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         let n = match (self.emitted, self.rest.len()) {
             (true, 0) => 0,
-            (_, len) => len.div_ceil(6).max(1),
+            (_, len) => len.div_ceil(Packet::CAPACITY).max(1),
         };
         (n, Some(n))
     }
@@ -472,6 +487,8 @@ impl<'a> From<Message<'a>> for &'a [u8] {
 struct Open {
     lane: usize,
     len: usize,
+    /// The packets taken of it.
+    packets: usize,
 }
 
 /// Joins SysEx7 packets into complete messages (M2-104 section 7.7).
@@ -551,8 +568,8 @@ pub struct Assembler<B> {
     /// The completed messages of this block in the buffer before the lanes,
     /// one run slot per Group.
     pool: LanePool<B, Slot<Open>>,
-    /// A one-packet message's payload: up to six bytes.
-    single: [u8; 6],
+    /// A one-packet message's payload.
+    single: [u8; Packet::CAPACITY],
 }
 
 /// Where a completed message lies.
@@ -606,7 +623,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             pool: LanePool::new(buf, max_payload, simultaneous, |s: &Slot<Open>| {
                 s.lost(|_| ())
             })?,
-            single: [0; 6],
+            single: [0; Packet::CAPACITY],
         })
     }
 
@@ -621,7 +638,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     pub fn one_lane(buf: B) -> Self {
         Self {
             pool: LanePool::one_lane(buf, |s: &Slot<Open>| s.lost(|_| ())),
-            single: [0; 6],
+            single: [0; Packet::CAPACITY],
         }
     }
 
@@ -674,8 +691,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             }
             Form::Continue => {
                 match self.pool.slot(g) {
-                    Some(Slot::Assembling(Open { lane, len })) => {
-                        self.extend(g, lane, len, payload);
+                    Some(Slot::Assembling(open)) => {
+                        self.extend(g, open, payload);
                     }
                     Some(Slot::Discarding(())) => {}
                     // No message open: counted, and its rest skipped up to its End.
@@ -684,7 +701,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
                 Step::Consumed
             }
             Form::End => match self.pool.slot(g) {
-                Some(Slot::Assembling(Open { lane, len })) => self.finish(g, lane, len, payload),
+                Some(Slot::Assembling(open)) => self.finish(g, open, payload),
                 Some(Slot::Discarding(())) => {
                     self.pool.clear(g);
                     Step::Consumed
@@ -716,6 +733,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         self.pool.dropped()
     }
 
+    /// The packets taken of messages still open, which are neither handed on nor counted in
+    /// [`dropped`](Self::dropped) yet: what a sender that ends here has taken and not sent.
+    ///
+    /// ```
+    /// use tutti_ump::sysex7::{Assembler, Payload, Packets};
+    /// use tutti_ump::Group;
+    ///
+    /// let mut assembler = Assembler::one_lane([0; 16]);
+    /// let data = [1; 14];
+    /// let packets = Packets::from_payload(Group::MIN, Payload::try_from(&data[..]).unwrap());
+    /// let open: Vec<usize> = packets
+    ///     .map(|packet| {
+    ///         assembler.push(packet);
+    ///         assembler.open_packets()
+    ///     })
+    ///     .collect();
+    /// assert_eq!(open, [1, 2, 0]);
+    /// ```
+    #[must_use]
+    pub fn open_packets(&self) -> usize {
+        self.pool
+            .runs()
+            .map(|run| match run {
+                Slot::Assembling(open) => open.packets,
+                Slot::Discarding(()) => 0,
+            })
+            .sum()
+    }
+
     /// A UMP that is not a well-formed SysEx7 packet.
     fn other(&mut self, ump: Ump) -> Step<Done> {
         self.pool.interrupt(ump);
@@ -732,29 +778,39 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             self.pool.drop_whole(g, ());
             return;
         };
-        self.extend(g, lane, 0, payload);
+        let empty = Open {
+            lane,
+            len: 0,
+            packets: 0,
+        };
+        self.extend(g, empty, payload);
     }
 
-    /// Append `payload` to Group `g`'s message of `len` bytes in `lane`, or,
-    /// past the message's capacity, drop it whole and skip
+    /// Append the packet's `payload` to Group `g`'s message `open`, or, past the message's capacity, drop it whole and skip
     /// the rest of it.
-    fn extend(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) {
-        let new_len = len + payload.len();
+    fn extend(&mut self, g: usize, open: Open, payload: &[u8]) {
+        let new_len = open.len + payload.len();
         if new_len > self.max_payload() {
             self.pool.drop_whole(g, ());
             return;
         }
-        let at = self.pool.lane_start(lane) + len;
+        let at = self.pool.lane_start(open.lane) + open.len;
         self.pool.buf_mut()[at..at + payload.len()].copy_from_slice(payload);
-        self.pool
-            .set(g, Slot::Assembling(Open { lane, len: new_len }));
+        self.pool.set(
+            g,
+            Slot::Assembling(Open {
+                lane: open.lane,
+                len: new_len,
+                packets: open.packets + 1,
+            }),
+        );
     }
 
     /// Close Group `g`'s message with `payload`, and move it into
     /// the completed messages.
-    fn finish(&mut self, g: usize, lane: usize, len: usize, payload: &[u8]) -> Step<Done> {
-        self.extend(g, lane, len, payload);
-        let Some(Slot::Assembling(Open { len, .. })) = self.pool.slot(g) else {
+    fn finish(&mut self, g: usize, open: Open, payload: &[u8]) -> Step<Done> {
+        self.extend(g, open, payload);
+        let Some(Slot::Assembling(Open { lane, len, .. })) = self.pool.slot(g) else {
             // Over capacity: `extend` dropped it and counted.
             self.pool.clear(g);
             return Step::Consumed;

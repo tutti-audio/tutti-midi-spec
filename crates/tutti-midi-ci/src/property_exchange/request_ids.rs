@@ -29,8 +29,6 @@ pub struct RequestIds {
 }
 
 impl RequestIds {
-    const COUNT: u8 = 128;
-
     /// Returns an unused Request ID and marks it in use, or `None` if `limit` IDs are
     /// already in use (no free ID is allowed). It tries the IDs in order, starting after the
     /// one it gave last.
@@ -38,12 +36,12 @@ impl RequestIds {
         if self.used.len() >= usize::from(limit.get()) {
             return None;
         }
-        (0..Self::COUNT)
-            .filter_map(|step| RequestId::new((self.next + step) % Self::COUNT))
+        (0..RequestId::COUNT)
+            .filter_map(|step| RequestId::new((self.next + step) % RequestId::COUNT))
             .find(|id| !self.used.contains(*id))
             .inspect(|id| {
                 self.used.insert(*id);
-                self.next = (id.get() + 1) % Self::COUNT;
+                self.next = (id.get() + 1) % RequestId::COUNT;
             })
     }
 

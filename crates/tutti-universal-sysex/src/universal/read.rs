@@ -28,9 +28,10 @@
 //! Every parser is `fn(&mut &[u8]) -> Res<T>`. A data byte is 7-bit before it
 //! gets here (`tutti_ump::sysex7::Message` checked it), and a field is read as the unit type
 //! that holds it, so no rule masks or shifts a byte. A message that matches no
-//! rule is not an error to the caller: [`parse`] returns `None`, and
+//! rule is not an error to the caller: [`parse`] returns [`Read::Unrecognized`], and
 //! [`read()`](fn@super::read) says whether it was Universal at all.
 
+use crate::bits::{address_sum, xor};
 use crate::mtc;
 
 use crate::tuning;
@@ -48,7 +49,6 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7, U14, data_types::U21};
 
 use tutti_midi1::device_inquiry::IdentityReply;
-use tutti_midi1::sysex::ManufacturerId;
 
 use crate::{
     controller_destination_setting, dls, file_dump, file_reference, key_based_instrument_control,
@@ -74,10 +74,7 @@ fn device(input: &mut &[u8]) -> Res<Recipient> {
 
 /// The Identity Reply's fields after its sub-ids (M1 p.40).
 fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
-    let id = input
-        .first()
-        .map_or(1, |&first| ManufacturerId::wire_len(first));
-    let len = IdentityReply::BYTES - 3 + id;
+    let len = IdentityReply::wire_len(input.first().copied().unwrap_or_default());
     if input.len() < len {
         return Err(crate::read::ended_error());
     }
@@ -527,17 +524,12 @@ pub(super) fn parse(payload: &[u8]) -> Read {
         let expected = match found {
             Checksum::Xor(_) => payload
                 .split_last()
-                .map(|(_, body)| Checksum::Xor(U7::masked(body.iter().fold(0, |acc, b| acc ^ b)))),
+                .map(|(_, body)| Checksum::Xor(xor(body.iter().copied()))),
             // `7E <device_ID> 0C 01` precede the address the sum starts at, and the checksum is
             // the last byte.
             Checksum::AddressSum(_) => match payload {
                 [_, _, _, _, body @ .., _] => {
-                    let total: u32 = body.iter().map(|byte| u32::from(*byte)).sum();
-                    let check = (128 - total % 128) % 128;
-                    u8::try_from(check)
-                        .ok()
-                        .and_then(U7::new)
-                        .map(Checksum::AddressSum)
+                    Some(Checksum::AddressSum(address_sum(body.iter().copied())))
                 }
                 _ => None,
             },

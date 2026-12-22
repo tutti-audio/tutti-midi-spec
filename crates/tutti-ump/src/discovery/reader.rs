@@ -17,9 +17,6 @@ use crate::{
 };
 use tutti_midi1::device_inquiry::IdentityReply;
 
-/// The Function Block numbers, one slot each (`0..=31`).
-const BLOCKS: usize = 32;
-
 /// Why an [`crate::discovery::Reader`] holds no [`Endpoint`] yet.
 ///
 /// M2-104 sections 7.1.2 and 7.1.6.3 (the Endpoint Info and Stream Configuration notifications an Endpoint answers with).
@@ -92,8 +89,8 @@ pub struct Reader {
     name: Option<EndpointName>,
     product_instance_id: Option<ProductInstanceId>,
     configuration: Option<stream::Configuration>,
-    blocks: [Option<function_block::Info>; BLOCKS],
-    names: [Option<FunctionBlockName>; BLOCKS],
+    blocks: [Option<function_block::Info>; function_block::Count::MOST],
+    names: [Option<FunctionBlockName>; function_block::Count::MOST],
     refused: Losses,
 }
 
@@ -119,8 +116,8 @@ impl discovery::Reader {
             name: None,
             product_instance_id: None,
             configuration: None,
-            blocks: [None; BLOCKS],
-            names: [None; BLOCKS],
+            blocks: [None; function_block::Count::MOST],
+            names: [None; function_block::Count::MOST],
             refused: Losses::ZERO,
         }
     }
@@ -168,7 +165,8 @@ impl discovery::Reader {
     fn declared(&self) -> u8 {
         self.info
             .and_then(|info| info.number_of_function_blocks.value())
-            .map_or(32, function_block::Count::get)
+            .unwrap_or(function_block::Count::MAX)
+            .get()
     }
 
     fn hear_info(&mut self, info: EndpointInfo) {
@@ -180,7 +178,7 @@ impl discovery::Reader {
             return;
         }
         // The blocks heard before the count that lie past it are lost, one each.
-        for slot in usize::from(count.get())..BLOCKS {
+        for slot in usize::from(count.get())..function_block::Count::MOST {
             let kept = self.blocks[slot].take().is_some();
             let named = self.names[slot].take().is_some();
             if kept || named {
@@ -222,8 +220,8 @@ impl discovery::Reader {
         self.name = None;
         self.product_instance_id = None;
         self.configuration = None;
-        self.blocks = [None; BLOCKS];
-        self.names = [None; BLOCKS];
+        self.blocks = [None; function_block::Count::MOST];
+        self.names = [None; function_block::Count::MOST];
     }
 
     /// Returns the number of notifications lost since this reader was made, each counted
@@ -294,17 +292,13 @@ impl discovery::Reader {
         let configuration = self
             .configuration
             .ok_or(NotComplete::MissingConfiguration)?;
-        let protocols = info.protocols.ok_or(NotComplete::NoProtocol)?;
+        let capabilities = Capabilities::declared(&info).ok_or(NotComplete::NoProtocol)?;
         let protocol = match configuration.protocol {
             MaybeReserved::Value(protocol) => protocol,
             MaybeReserved::Reserved(reserved) => {
                 return Err(NotComplete::ReservedProtocol(reserved));
             }
         };
-        let capabilities = Capabilities::builder(protocols)
-            .receive_jr_timestamps(info.rx_jr)
-            .transmit_jr_timestamps(info.tx_jr)
-            .build();
         let mut builder = Endpoint::builder(capabilities, protocol)
             .rx_jr(configuration.rx_jr)
             .tx_jr(configuration.tx_jr);
@@ -312,7 +306,7 @@ impl discovery::Reader {
         builder.identity = self.identity;
         builder.name = self.name;
         builder.product_instance_id = self.product_instance_id;
-        for id in (0..count.get()).filter_map(function_block::Number::new) {
+        for id in count.ids() {
             let slot = usize::from(id.get());
             let kept = self.blocks[slot].ok_or(NotComplete::MissingBlock(id))?;
             let (_, block) = <(function_block::Number, function_block::Block)>::try_from(kept)

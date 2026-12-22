@@ -25,8 +25,13 @@ pub const MAX_PROPERTY_DATA_LEN: usize = 0x3FFF;
 /// together and a reply to its inquiry, and is unique among the
 /// transactions between one Initiator and one Responder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
-#[unit(range(what = "a request id (0 to 127)", valid = |raw| raw <= 127))]
+#[unit(range(what = "a request id (0 to 127)", valid = |raw| raw < RequestId::COUNT))]
 pub struct RequestId(u8);
+
+impl RequestId {
+    /// How many Request IDs there are, 128.
+    pub const COUNT: u8 = 128;
+}
 
 /// The position of a chunk in a Property Exchange message, counting from 1, or the total
 /// number of chunks: 1 to 16383, since it is a 14-bit value that starts from 1 (M2-101 §8.3,

@@ -73,19 +73,33 @@ impl MidiChannel {
             None => None,
         }
     }
+
+    /// The number users see, 1 to 16: the inverse of [`from_one_based`](Self::from_one_based).
+    ///
+    /// ```
+    /// use tutti_midi1::MidiChannel;
+    ///
+    /// assert_eq!(MidiChannel::MIN.one_based(), 1);
+    /// assert_eq!(MidiChannel::MAX.one_based(), 16);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn one_based(self) -> u8 {
+        self.0 + 1
+    }
 }
 
 /// The 1-based number a person reads ([`from_one_based`](MidiChannel::from_one_based)'s): `MidiChannel::new(9).unwrap()` is
 /// `10`. [`Debug`](core::fmt::Debug) keeps the wire number.
 impl core::fmt::Display for MidiChannel {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        core::fmt::Display::fmt(&(u16::from(self.0) + 1), f)
+        core::fmt::Display::fmt(&self.one_based(), f)
     }
 }
 
 // Deliberately no infallible `From<u8> for MidiChannel`: the conversion would mask or
-// fail, and a lossy conversion inside a trait that promises not to lose data
-// is exactly what `ChannelLayout` refused a reverse `From` for.
+// fail, and a lossy conversion does not belong in a trait that promises not to
+// lose data.
 
 #[cfg(test)]
 mod tests {

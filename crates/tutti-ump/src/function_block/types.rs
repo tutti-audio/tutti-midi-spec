@@ -60,6 +60,9 @@ impl function_block::Count {
     /// One Function Block.
     pub const ONE: Self = Self(1);
 
+    /// The most blocks, as an array's length.
+    pub(crate) const MOST: usize = Self::MAX.0 as usize;
+
     /// The ids of the declared blocks: an Endpoint that declares `count` blocks numbers them
     /// from 0 (M2-104 section 7.1.2, the Function Block Info Notification numbers).
     ///

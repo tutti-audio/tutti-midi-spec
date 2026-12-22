@@ -29,9 +29,6 @@ pub(crate) mod wire;
 pub use error::{BuildError, Part, ReadError, Unsupported};
 pub use wire::ParseError;
 
-/// The release velocity of a note's Note Off: the MIDI 1.0 default of 64.
-const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
-
 /// The messages at the start of a Clip File that set up a receiver before the
 /// music begins: Set Profile On, Bank Select, Program Change, volume, System
 /// Exclusive, and at most one Set Tempo and one Set Time Signature (M2-116
@@ -239,7 +236,7 @@ impl SequenceData {
             end.max(start),
             Message::midi1(
                 address,
-                tutti_midi1::channel_voice::Message::note_off(note, RELEASE_VELOCITY),
+                tutti_midi1::channel_voice::Message::note_off(note, crate::smf::RELEASE_VELOCITY),
             )
             .into(),
         );

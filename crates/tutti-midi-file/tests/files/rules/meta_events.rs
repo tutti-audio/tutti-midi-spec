@@ -241,15 +241,12 @@ fn an_smpte_offset_out_of_range_is_kept_as_read() {
         SmpteFrameRate::Fps30,
     ];
     for rate in SmpteFrameRate::ALL {
-        let offset = SmpteOffset::new(
-            SmpteTimecode::zero(rate),
-            SmpteFractionalFrames::new(0).unwrap(),
-        );
+        let offset = SmpteOffset::new(SmpteTimecode::zero(rate), Subframes::new(0).unwrap());
         assert_eq!(offset.is_some(), coded.contains(&rate), "{rate:?}");
     }
     check_range_contract(&RangeContract {
-        new: SmpteFractionalFrames::new,
-        get: SmpteFractionalFrames::get,
+        new: Subframes::new,
+        get: Subframes::get,
         valid: &[0, 50, 99],
         invalid: &[100, 255],
     });

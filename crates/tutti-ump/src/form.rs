@@ -21,12 +21,14 @@ pub enum Form {
 
 impl Form {
     /// Whether a part of this form starts the message: `Complete` or `Start`.
-    pub(crate) const fn opens(self) -> bool {
+    #[must_use]
+    pub const fn opens(self) -> bool {
         matches!(self, Self::Complete | Self::Start)
     }
 
     /// Whether a part of this form ends the message: `Complete` or `End`.
-    pub(crate) const fn closes(self) -> bool {
+    #[must_use]
+    pub const fn closes(self) -> bool {
         matches!(self, Self::Complete | Self::End)
     }
 

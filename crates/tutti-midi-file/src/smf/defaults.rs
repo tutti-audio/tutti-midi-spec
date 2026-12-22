@@ -73,13 +73,13 @@ pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<r
 pub(crate) const DEFAULT_TEMPO: Bpm = Bpm::new(120.0).unwrap();
 
 /// The Set Tempo for [`DEFAULT_TEMPO`]: 500 000 us per quarter.
-fn default_tempo() -> meta::Event {
+pub(crate) fn default_tempo() -> meta::Event {
     meta::Event::tempo(DEFAULT_TEMPO).expect("120 BPM is 500 000 us, inside the 24-bit field")
 }
 
 /// The time signature SMF 1.0 section 2.2 assumes when a file gives none, 4/4,
 /// with the clocks and 32nd notes of section 3.3's example (`FF 58 04 04 02 18 08`).
-fn default_time_signature() -> meta::Event {
+pub(crate) fn default_time_signature() -> meta::Event {
     meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,

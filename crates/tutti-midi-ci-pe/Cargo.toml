@@ -17,7 +17,7 @@ workspace = true
 [features]
 default = []
 # `Serialize`/`Deserialize` on `SavedState`, the state an app stores, read back through its check.
-serde = ["dep:serde", "tutti-midi-ci/serde", "tutti-ump/serde"]
+serde = ["dep:serde", "tutti-ump/serde"]
 
 [dependencies]
 thiserror = { workspace = true, features = ["std"] }

@@ -1,7 +1,6 @@
 use super::{Entry, SavedState, StateDeviceError, StateSize};
 use crate::initiator;
 use crate::inquiry;
-use crate::resource;
 use crate::resource::resource_list;
 use std::num::NonZeroU32;
 use tutti_ump::Instant;
@@ -10,7 +9,6 @@ use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::chunk::FlowControl;
 use crate::encoding::BodyLimit;
-use crate::encoding::Mutual;
 
 use crate::initiator::InquiryError;
 use crate::initiator::InquiryId;
@@ -46,22 +44,8 @@ pub enum RestoreError {
 }
 
 impl initiator::Initiator {
-    /// The `encoding` a call for `resource` is made in: ASCII where the entry
-    /// takes it, and the first it lists otherwise.
-    fn state_encoding<R>(&self, resource: &R) -> Mutual
-    where
-        resource::Resource: PartialEq<R>,
-    {
-        match self.resource_list().and_then(|l| l.entry(resource)) {
-            Some(entry) if !entry.encodings().contains(&Mutual::Ascii) => {
-                entry.encodings().first().copied().unwrap_or(Mutual::Ascii)
-            }
-            _ => Mutual::Ascii,
-        }
-    }
-
     fn state_get(&self, target: inquiry::Target) -> inquiry::Get {
-        let encoding = self.state_encoding(target.resource());
+        let encoding = self.preferred_encoding(target.resource());
         let get = inquiry::Get::new(target).with_mutual_encoding(encoding);
         let flows = self
             .resource_list()
@@ -138,7 +122,7 @@ impl initiator::Initiator {
     ) -> Result<InquiryId, RestoreError> {
         let set = saved
             .restore(peer)?
-            .with_mutual_encoding(self.state_encoding(&Defined::State));
+            .with_mutual_encoding(self.preferred_encoding(&Defined::State));
         Ok(self.set(&set, now, out)?)
     }
 }

@@ -133,7 +133,7 @@ fn voice1(a: Address, v: channel_voice::Message) -> u32 {
 // ---- System Exclusive ------------------------------------------------------
 
 fn sysex7(g: Group, p: sysex7::Packet) -> [u32; 4] {
-    let mut b = [0u8; 6];
+    let mut b = [0u8; sysex7::Packet::CAPACITY];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     let n = p.bytes().len() as u32;
     pack(head(0x3, g) | (p.form().bits() << 20) | (n << 16), 2, b)
@@ -149,7 +149,7 @@ fn sysex8(g: Group, p: sysex8::Packet) -> [u32; 4] {
             0,
         ];
     }
-    let mut b = [0u8; 13];
+    let mut b = [0u8; sysex8::Packet::CAPACITY];
     b[..p.bytes().len()].copy_from_slice(p.bytes());
     // `# of bytes` counts the stream id.
     let n = p.bytes().len() as u32 + 1;

@@ -100,7 +100,7 @@ impl universal::Payload {
         };
         self.put_u14_lsb_first(number);
         if let Some(info) = info {
-            self.put_u7s(info.nibbles().iter().map(|nibble| U7::masked(nibble.get())));
+            self.put_u7s(info.nibbles().iter().map(|&nibble| U7::from(nibble)));
         }
     }
 }

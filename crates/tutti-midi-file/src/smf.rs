@@ -49,7 +49,9 @@ mod write;
 pub use sequence::{Metrical, Sequence, Smpte, Time};
 
 pub(crate) use check::{check_run, check_smf};
-pub(crate) use defaults::{specify_tempo_and_meter, tempo_map, tempo_map_of};
+pub(crate) use defaults::{
+    default_tempo, default_time_signature, specify_tempo_and_meter, tempo_map, tempo_map_of,
+};
 pub(crate) use format::opening_events;
 pub(crate) use kind::Kind;
 pub(crate) use meta_kind::{split_extra, with_extra};
@@ -61,7 +63,7 @@ pub(crate) use parts::{SmfParts, Source};
 pub(crate) use running::Running;
 pub(crate) use sysex_run::{RunPart, SysexRun, Then};
 pub(crate) use tick::Tick;
-pub(crate) use track::channel_packet;
+pub(crate) use track::{RELEASE_VELOCITY, channel_packet};
 
 /// The status byte of a System Exclusive event: `F0` and a length, then the bytes
 /// that follow, the last packet of a divided message ending in `F7` (SMF 1.0 section 3.2).

@@ -97,9 +97,6 @@ impl<const W: usize> Iterator for TextPackets<'_, W> {
 impl<const W: usize> ExactSizeIterator for TextPackets<'_, W> {}
 impl<const W: usize> FusedIterator for TextPackets<'_, W> {}
 
-/// The Function Block numbers, one name lane each (`0..=31`).
-const BLOCK_LANES: usize = 32;
-
 /// A text a [`crate::stream::TextAssembler`] finished, as the validated name type of the
 /// message it came from.
 ///
@@ -165,7 +162,7 @@ pub struct TextAssembler {
     endpoint_name: Collector<ENDPOINT_NAME_BYTES>,
     product_instance_id: Collector<PRODUCT_INSTANCE_ID_BYTES>,
     /// One lane per Function Block number (`0..=31`).
-    block_names: [Collector<FUNCTION_BLOCK_NAME_BYTES>; BLOCK_LANES],
+    block_names: [Collector<FUNCTION_BLOCK_NAME_BYTES>; crate::function_block::Count::MOST],
     /// Messages of a reserved Function Block number, which has no lane.
     reserved_block: Losses,
     /// Finished texts the name type refused.
@@ -183,7 +180,7 @@ impl stream::TextAssembler {
         Self {
             endpoint_name: Collector::new(),
             product_instance_id: Collector::new(),
-            block_names: [Collector::new(); BLOCK_LANES],
+            block_names: [Collector::new(); crate::function_block::Count::MOST],
             reserved_block: Losses::ZERO,
             refused: Losses::ZERO,
         }

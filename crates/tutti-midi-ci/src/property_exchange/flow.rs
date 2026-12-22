@@ -48,7 +48,9 @@ impl MessageKind {
     /// Reply to Subscription, `0x39`.
     pub const SUBSCRIPTION_REPLY: Self = Self::new(Transaction::Subscription, true);
 
-    const fn new(transaction: Transaction, reply: bool) -> Self {
+    /// The inquiry of `transaction`, or with `reply` its reply.
+    #[must_use]
+    pub const fn new(transaction: Transaction, reply: bool) -> Self {
         Self { transaction, reply }
     }
 

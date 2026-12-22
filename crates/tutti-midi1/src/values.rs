@@ -51,6 +51,13 @@ impl U4 {
 #[unit(range(bits = 7))]
 pub struct U7(u8);
 
+impl From<U4> for U7 {
+    /// A nibble as the data byte that carries it, its high bits zero.
+    fn from(nibble: U4) -> Self {
+        Self(nibble.0)
+    }
+}
+
 /// A 14-bit unsigned integer, from 0 to 16383, carried in two data bytes, the LSB then the MSB: a
 /// Pitch Bend Change or a Song Position Pointer (MIDI 1.0 Detailed Specification, Table II, Table V).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]

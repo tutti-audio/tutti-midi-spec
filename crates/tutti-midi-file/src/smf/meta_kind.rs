@@ -2,6 +2,7 @@
 
 use tutti_midi1::U7;
 use tutti_music::SmpteTimecode;
+use tutti_universal_sysex::machine_control::Subframes;
 use tutti_universal_sysex::mtc;
 
 use crate::smf::MetaType;
@@ -53,12 +54,6 @@ impl MicrosecondsPerQuarterNote {
     }
 }
 
-/// The fractional part of an SMPTE Offset's frame, from 0 to 99 hundredths of a
-/// frame (the `ff` field of SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
-#[unit(range(what = "within 0..=99", valid = |raw| raw <= 99))]
-pub struct SmpteFractionalFrames(u8);
-
 /// The SMPTE time at which a track starts: hours, minutes, seconds, frames and
 /// hundredths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
 ///
@@ -68,7 +63,7 @@ pub struct SmpteFractionalFrames(u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
     time: mtc::TimeCode,
-    fractional_frames: SmpteFractionalFrames,
+    fractional_frames: Subframes,
 }
 
 impl SmpteOffset {
@@ -79,15 +74,16 @@ impl SmpteOffset {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_file::smf::meta::{SmpteFractionalFrames, SmpteOffset};
+    /// use tutti_midi_file::smf::meta::SmpteOffset;
+    /// use tutti_universal_sysex::machine_control::Subframes;
     /// use tutti_music::{SmpteFrameRate, SmpteTimecode};
     ///
     /// let time = SmpteTimecode::new(1, 2, 3, 4, SmpteFrameRate::Fps25).unwrap();
-    /// let offset = SmpteOffset::new(time, SmpteFractionalFrames::new(50).unwrap()).unwrap();
+    /// let offset = SmpteOffset::new(time, Subframes::new(50).unwrap()).unwrap();
     /// assert_eq!(offset.time(), time);
     /// ```
     #[must_use]
-    pub fn new(time: SmpteTimecode, fractional_frames: SmpteFractionalFrames) -> Option<Self> {
+    pub fn new(time: SmpteTimecode, fractional_frames: Subframes) -> Option<Self> {
         let time = mtc::TimeCode::try_from(time).ok()?;
         Some(Self {
             time,
@@ -103,7 +99,7 @@ impl SmpteOffset {
 
     /// The fractional frames, in 100ths of a frame.
     #[must_use]
-    pub const fn fractional_frames(self) -> SmpteFractionalFrames {
+    pub const fn fractional_frames(self) -> Subframes {
         self.fractional_frames
     }
 
@@ -123,7 +119,7 @@ impl SmpteOffset {
         )?;
         Some(Self {
             time,
-            fractional_frames: SmpteFractionalFrames::new(fraction)?,
+            fractional_frames: Subframes::new(fraction)?,
         })
     }
 

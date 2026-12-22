@@ -139,6 +139,28 @@ fn a_start_before_the_open_runs_end_drops_it() {
     assert_eq!(asm.dropped(), Losses::lost(2));
 }
 
+/// `open_packets` counts the packets of the open messages alone: a second Group's message adds its
+/// own, a dropped message leaves none, and a message in one packet is never open.
+#[test]
+fn open_packets_are_those_of_the_open_messages() {
+    let other = Group::new(3).unwrap();
+    let a = packets(Group::MIN, &payload(20));
+    let b = packets(other, &payload(15));
+    let mut asm = assembler_with(2);
+    assert_eq!(asm.open_packets(), 0);
+    feed(&mut asm, &a[..2]);
+    assert_eq!(asm.open_packets(), 2);
+    feed(&mut asm, &b[..1]);
+    assert_eq!(asm.open_packets(), 3);
+    // A Start drops the Group's open message and begins one.
+    feed(&mut asm, &a[..1]);
+    assert_eq!(asm.open_packets(), 2);
+    feed(&mut asm, &packets(Group::MIN, &[5]));
+    assert_eq!(asm.open_packets(), 1);
+    feed(&mut asm, &b[1..]);
+    assert_eq!(asm.open_packets(), 0);
+}
+
 /// **A `SINGLE` on another group completes beside an open run without
 /// disturbing it**, and on the run's own group it ends the run.
 #[test]

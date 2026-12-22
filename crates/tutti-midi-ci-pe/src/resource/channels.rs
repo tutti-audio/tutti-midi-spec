@@ -138,14 +138,7 @@ impl Entry {
     #[must_use]
     pub fn basic_channel(&self) -> channels::Channel {
         match &self.cluster {
-            Some(c)
-                if matches!(
-                    c.cluster_midi_mode,
-                    channel_mode::Mode::OmniOffPoly | channel_mode::Mode::OmniOffMono
-                ) =>
-            {
-                c.cluster_channel_start
-            }
+            Some(c) if !c.cluster_midi_mode.is_omni_on() => c.cluster_channel_start,
             _ => self.channel,
         }
     }
@@ -168,10 +161,7 @@ impl Entry {
         if c.last().is_none() {
             return Err(ClusterRuleError::PastLastChannel { start, length });
         }
-        let omni_on = matches!(
-            c.cluster_midi_mode,
-            channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
-        );
+        let omni_on = c.cluster_midi_mode.is_omni_on();
         if omni_on && !(length.get() == 16 && (start.get() - 1) % 16 == 0) {
             return Err(ClusterRuleError::NotOneGroup { start, length });
         }
@@ -192,10 +182,7 @@ impl EntryList<Entry> {
         for entry in self {
             entry.check_cluster()?;
             let Some(c) = &entry.cluster else { continue };
-            if matches!(
-                c.cluster_midi_mode,
-                channel_mode::Mode::OmniOnPoly | channel_mode::Mode::OmniOnMono
-            ) {
+            if c.cluster_midi_mode.is_omni_on() {
                 if groups.contains(&c.cluster_channel_start) {
                     return Err(ClusterRuleError::GroupListedTwice {
                         start: c.cluster_channel_start,

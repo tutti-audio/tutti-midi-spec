@@ -95,9 +95,8 @@ impl core::fmt::Display for Group {
 
 // Deliberately no infallible `From<u8> for Group`, and no conversion to or from
 // `MidiChannel` in either direction. The `u8` case is `MidiChannel`'s
-// reasoning: the conversion would mask or fail, and a lossy conversion inside
-// a trait that promises not to lose data is what `ChannelLayout` refused a
-// reverse `From` for. The `MidiChannel` case is stronger: a total, lossless `From` between
+// reasoning: the conversion would mask or fail, and a lossy conversion does not
+// belong in a trait that promises not to lose data. The `MidiChannel` case is stronger: a total, lossless `From` between
 // them would compile, and would silently reinstate exactly the transposition
 // this type exists to reject.
 

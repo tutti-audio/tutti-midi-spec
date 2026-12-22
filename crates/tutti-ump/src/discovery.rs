@@ -41,9 +41,6 @@ use crate::{stream::EndpointName, stream::ProductInstanceId, stream::UmpVersion}
 use core::fmt;
 use tutti_midi1::device_inquiry::IdentityReply;
 
-/// The most Function Blocks an Endpoint declares (M2-104 section 6.1.1: "up to 32").
-const MAX_BLOCKS: usize = 32;
-
 /// A Function Block that fills an unused slot of an Endpoint's table. It is never read: the
 /// Endpoint's count bounds every access.
 const VACANT: function_block::Block = function_block::Block::new(
@@ -97,7 +94,7 @@ pub struct Endpoint {
     product_instance_id: Option<ProductInstanceId>,
     static_function_blocks: bool,
     /// The blocks by number; those from `count` on are `VACANT`.
-    blocks: [function_block::Block; MAX_BLOCKS],
+    blocks: [function_block::Block; function_block::Count::MOST],
     count: function_block::Count,
 }
 
@@ -132,7 +129,7 @@ impl Endpoint {
             name: None,
             product_instance_id: None,
             static_function_blocks: false,
-            blocks: [VACANT_BUILDER; MAX_BLOCKS],
+            blocks: [VACANT_BUILDER; function_block::Count::MOST],
             count: 0,
             too_many: false,
         }
@@ -260,7 +257,7 @@ pub struct Builder {
     name: Option<EndpointName>,
     product_instance_id: Option<ProductInstanceId>,
     static_function_blocks: bool,
-    blocks: [function_block::Builder; MAX_BLOCKS],
+    blocks: [function_block::Builder; function_block::Count::MOST],
     count: u8,
     /// A block was added past the 32nd: [`build`](Self::build) refuses it.
     too_many: bool,
@@ -328,10 +325,10 @@ impl Builder {
         count: function_block::Count,
         mut block: impl FnMut(function_block::Number) -> B,
     ) -> Self {
-        self.blocks = [VACANT_BUILDER; MAX_BLOCKS];
+        self.blocks = [VACANT_BUILDER; function_block::Count::MOST];
         self.count = 0;
         self.too_many = false;
-        for id in (0..count.get()).filter_map(function_block::Number::new) {
+        for id in count.ids() {
             self = self.block_at(id, block(id).into());
         }
         self
@@ -364,7 +361,7 @@ impl Builder {
             return Err(Error::TooManyBlocks);
         }
         let count = function_block::Count::new(self.count).unwrap_or(function_block::Count::MAX);
-        let mut blocks = [VACANT; MAX_BLOCKS];
+        let mut blocks = [VACANT; function_block::Count::MOST];
         for (id, (slot, wanted)) in (0..self.count).zip(blocks.iter_mut().zip(&self.blocks)) {
             let block = wanted.build().map_err(|source| Error::UserInterfaceHint {
                 block: function_block::Number::new(id).unwrap_or(function_block::Number::MAX),

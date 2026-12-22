@@ -32,6 +32,7 @@ use crate::resource::Defined;
 use crate::resource::state::{self, Arrival, RefusedAt, StateCheck, StateDevice, StateId};
 use crate::status;
 use crate::status::{Signal, TIMEOUT};
+use crate::transaction::MAX_RESENDS;
 
 use tutti_midi_ci::Muid;
 use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
@@ -50,10 +51,6 @@ use tutti_midi_ci::timeout;
 mod inquiries;
 mod subscription;
 mod transactions;
-
-/// The most resends of a chunk, whether for a NAK or for the lack of an ACK,
-/// before the transaction ends (M2-103 §15.5).
-const MAX_RESENDS: u8 = 3;
 
 /// The most changes a queued `partial` update holds before it falls back to a `full`
 /// of the data as it is.

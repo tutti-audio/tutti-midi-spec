@@ -30,6 +30,9 @@ impl IdentityReply {
     /// How many bytes the reply takes with its manufacturer id padded to three.
     pub const BYTES: usize = 11;
 
+    /// The bytes after the manufacturer id.
+    const TAIL: usize = 8;
+
     /// The reply with its manufacturer id padded to three bytes, as MIDI-CI Discovery (M2-101) and
     /// a UMP Device Identity Notification (M2-104 section 7.1.3) carry it: the id, the family and
     /// the member least significant byte first, then the revision.
@@ -69,6 +72,21 @@ impl IdentityReply {
         id.chain(self.tail())
     }
 
+    /// How many bytes the reply takes in a Universal System Exclusive message whose manufacturer id
+    /// begins with `first`: what [`split_wire`](Self::split_wire) needs, and
+    /// [`wire_bytes`](Self::wire_bytes) writes.
+    ///
+    /// ```
+    /// use tutti_midi1::device_inquiry::IdentityReply;
+    ///
+    /// assert_eq!(IdentityReply::wire_len(0x41), 9);
+    /// assert_eq!(IdentityReply::wire_len(0x00), 11);
+    /// ```
+    #[must_use]
+    pub const fn wire_len(first: u8) -> usize {
+        ManufacturerId::wire_len(first) + Self::TAIL
+    }
+
     /// Reads the reply that opens `bytes`, as a Universal System Exclusive message carries it, and
     /// returns it with the bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes).
     #[must_use]
@@ -79,14 +97,14 @@ impl IdentityReply {
     }
 
     /// What follows the manufacturer id.
-    const fn tail(&self) -> [u8; 8] {
+    const fn tail(&self) -> [u8; Self::TAIL] {
         let [f, g] = self.family_code.to_le_bytes();
         let [m, n] = self.family_member_code.to_le_bytes();
         let [r, s, t, u] = self.software_revision_level.to_bytes();
         [f, g, m, n, r, s, t, u]
     }
 
-    const fn from_tail(manufacturer: ManufacturerId, tail: [u8; 8]) -> Option<Self> {
+    const fn from_tail(manufacturer: ManufacturerId, tail: [u8; Self::TAIL]) -> Option<Self> {
         let [f, g, m, n, r, s, t, u] = tail;
         match (
             U14::from_le_bytes([f, g]),

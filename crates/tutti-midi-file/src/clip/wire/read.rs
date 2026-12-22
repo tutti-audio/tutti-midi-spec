@@ -210,8 +210,7 @@ fn profile_on_status(message: &Message) -> Option<Form> {
     let Message::SysEx7(_, packet) = message else {
         return None;
     };
-    let first = matches!(packet.form(), Form::Complete | Form::Start);
-    (first && is_set_profile_on(packet.payload())).then(|| packet.form())
+    (packet.form().opens() && is_set_profile_on(packet.payload())).then(|| packet.form())
 }
 
 fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> Res<Ump> {

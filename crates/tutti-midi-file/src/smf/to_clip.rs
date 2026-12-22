@@ -1,7 +1,7 @@
 //! Converting a Standard MIDI File to a MIDI 2.0 Clip File: see [`Smf::to_clip`].
 
+use crate::smf::{default_tempo, default_time_signature};
 use core::num::NonZeroU8;
-use tutti_midi1::system;
 use tutti_ump::flex;
 use tutti_ump::sysex7;
 
@@ -303,12 +303,6 @@ fn tempo(microseconds_per_quarter_note: MicrosecondsPerQuarterNote) -> Option<Um
         .map(|tempo| flex(Setup::SetTempo(tempo)))
 }
 
-/// The 120 bpm tempo a file with none has.
-const DEFAULT_TEMPO: SetTempo = SetTempo::from_micros_per_quarter(500_000).unwrap();
-
-/// The four beats of the 4/4 bar a file with no time signature has.
-const FOUR_BEATS: NonZeroU8 = NonZeroU8::new(4).unwrap();
-
 fn signature(
     numerator: NonZeroU8,
     denominator: u8,
@@ -408,6 +402,12 @@ fn convert_opening(track: usize, opening: &meta::Opening) -> std::result::Result
     }
 }
 
+/// Places at tick 0 what `event`, one a file is read as having, becomes.
+fn place_default(placed: &mut Vec<(Tick, Rank, Ump)>, event: meta::Event) {
+    let (rank, umps) = convert(&Event::Meta(event)).expect("a default has a clip event");
+    placed.extend(umps.into_iter().map(|ump| (Tick::new(0), rank, ump)));
+}
+
 /// What one SMF event becomes: its clip events (in order) and where among its
 /// tick's they go, or the reason it has none.
 fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
@@ -418,10 +418,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
         // A divided message's first packet is not one complete message.
         Event::SysEx(sysex::Event::FirstPacket(_)) => Err(Reason::SysExNotComplete),
         Event::SysEx(sysex::Event::Complete(body)) => {
-            let body: Vec<u8> = body.iter().map(|b| b.get()).collect();
-            let Ok(payload) = sysex7::Payload::try_from(&body[..]) else {
-                return Err(Reason::SysExNotComplete);
-            };
+            let payload = sysex7::Payload::from(&body[..]);
             if is_property_exchange(payload) {
                 return Err(Reason::PropertyExchange);
             }
@@ -730,11 +727,7 @@ impl Smf {
         if !live_at_start(
             |m| matches!(m, meta::Event::SetTempo(crate::smf::meta::SetTempo { microseconds_per_quarter_note, .. }) if microseconds_per_quarter_note.bpm().is_some()),
         ) {
-            placed.push((
-                Tick::new(0),
-                Rank::Tempo,
-                flex(Setup::SetTempo(DEFAULT_TEMPO)),
-            ));
+            place_default(&mut placed, default_tempo());
         }
         if !live_at_start(|m| {
             matches!(
@@ -742,14 +735,7 @@ impl Smf {
                 meta::Event::TimeSignature(crate::smf::meta::TimeSignature { .. })
             )
         }) {
-            for ev in signature(
-                FOUR_BEATS,
-                2,
-                8,
-                system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE,
-            ) {
-                placed.push((Tick::new(0), Rank::Signature, ev));
-            }
+            place_default(&mut placed, default_time_signature());
         }
         let mut lyrics = Lyrics::default();
         for (index, landing) in landings.iter().enumerate() {

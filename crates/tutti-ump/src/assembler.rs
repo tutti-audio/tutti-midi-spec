@@ -181,6 +181,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         self.slots[i]
     }
 
+    /// Every run there is.
+    pub(crate) fn runs(&self) -> impl Iterator<Item = &R> {
+        self.slots.iter().flatten()
+    }
+
     /// Slot `i` holds `run`.
     pub(crate) fn set(&mut self, i: usize, run: R) {
         self.slots[i] = Some(run);

@@ -17,9 +17,7 @@ use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::header::{FirstTrack, Format};
-use tutti_midi_file::smf::meta::{
-    MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, TextType,
-};
+use tutti_midi_file::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
 use tutti_midi_file::smf::to_clip::LyricChange;
 use tutti_midi_file::smf::track::{Event, Track};
 use tutti_midi_file::smf::{meta, to_clip};
@@ -29,6 +27,7 @@ use tutti_ump::flex::{
     BarAccents, Data, KeySharpsFlats, Note, SetKeySignature, SetMetronome, SetTempo,
     SetTimeSignature, Setup,
 };
+use tutti_universal_sysex::machine_control::Subframes;
 
 use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;

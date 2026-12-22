@@ -170,10 +170,11 @@ impl Responder {
         };
         let prefix = match request.mutual_encoding.unwrap_or(Mutual::Ascii) {
             Mutual::Ascii => Some(kept.data.to_vec()),
-            // Whole groups of 8 bytes decode; the rest waits for its chunk.
-            Mutual::Mcoded7 => {
-                crate::encoding::mcoded7::decode_vec(&kept.data[..kept.data.len() / 8 * 8]).ok()
-            }
+            // The rest of a group waits for its chunk.
+            Mutual::Mcoded7 => crate::encoding::mcoded7::decode_vec(
+                tutti_midi1::sysex::eight_bit::whole_groups(kept.data),
+            )
+            .ok(),
             Mutual::ZlibMcoded7 => None,
         };
         let Some(prefix) = prefix else {

@@ -1,7 +1,6 @@
 use tutti_midi_derive::TextEnum;
 use tutti_midi1::U7;
 use tutti_midi1::channel_mode;
-use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::midi2::Bank;
 use tutti_ump::{Address, Group};
 use tutti_units::Unit;
@@ -48,15 +47,10 @@ impl BankPc {
     /// whose `links` declared the Program Collection.
     #[must_use]
     pub const fn recall(self) -> [tutti_midi1::channel_voice::Message; 3] {
+        let [msb, lsb] = self.bank.messages();
         [
-            tutti_midi1::channel_voice::Message::ControlChange {
-                controller: ControllerNumber::BANK_SELECT,
-                value: self.bank.msb,
-            },
-            tutti_midi1::channel_voice::Message::ControlChange {
-                controller: ControllerNumber::BANK_SELECT_LSB,
-                value: self.bank.lsb,
-            },
+            msb,
+            lsb,
             tutti_midi1::channel_voice::Message::ProgramChange(self.program),
         ]
     }

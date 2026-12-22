@@ -31,8 +31,10 @@ impl TryFrom<(Form, StreamId, u8, [u8; 13])> for Packet {
         if len == ABORT_LEN && status == Form::End && bytes.iter().all(|&b| b == 0) {
             return Ok(Self::abort(stream_id));
         }
-        if len > 13 {
-            return Err(crate::sysex7::FieldsError::TooLong { max: 13 });
+        if usize::from(len) > Self::CAPACITY {
+            return Err(crate::sysex7::FieldsError::TooLong {
+                max: Self::CAPACITY as u8,
+            });
         }
         if bytes[usize::from(len)..].iter().any(|&b| b != 0) {
             return Err(crate::sysex7::FieldsError::NotZeroPadded);
@@ -72,7 +74,7 @@ pub struct Packet {
     stream_id: StreamId,
     len: u8,
     abort: bool,
-    bytes: [u8; 13],
+    bytes: [u8; Self::CAPACITY],
 }
 
 /// The `# of bytes` of an abort `End` (section 7.8.1), which the serialized form
@@ -81,11 +83,15 @@ pub struct Packet {
 const ABORT_LEN: u8 = 0xF;
 
 impl Packet {
+    /// The most data bytes a packet carries after its Stream ID: 13 of the 14 bytes `# of bytes`
+    /// counts (M2-104 section 7.8).
+    pub const CAPACITY: usize = 13;
+
     /// The packet of the first 13 (or fewer) of `payload`, and the bytes after
     /// them.
     pub(crate) fn take(started: bool, stream_id: StreamId, payload: &[u8]) -> (Self, &[u8]) {
-        let (chunk, rest) = payload.split_at(payload.len().min(13));
-        let mut bytes = [0; 13];
+        let (chunk, rest) = payload.split_at(payload.len().min(Self::CAPACITY));
+        let mut bytes = [0; Self::CAPACITY];
         bytes[..chunk.len()].copy_from_slice(chunk);
         let packet = Self {
             status: Form::new(started, !rest.is_empty()),
@@ -103,10 +109,10 @@ impl Packet {
     ///
     /// [`PacketTooLong`] for more than 13 data bytes.
     pub fn new(status: Form, stream_id: StreamId, data: &[u8]) -> Result<Self, PacketTooLong> {
-        if data.len() > 13 {
+        if data.len() > Self::CAPACITY {
             return Err(PacketTooLong);
         }
-        let mut bytes = [0; 13];
+        let mut bytes = [0; Self::CAPACITY];
         bytes[..data.len()].copy_from_slice(data);
         Ok(Self {
             status,
@@ -126,7 +132,7 @@ impl Packet {
             stream_id,
             len: 0,
             abort: true,
-            bytes: [0; 13],
+            bytes: [0; Self::CAPACITY],
         }
     }
 
@@ -227,10 +233,6 @@ impl From<MaxStreams> for u8 {
         count.0
     }
 }
-
-/// The data bytes one packet carries after the Stream ID: 13 of the 14 bytes
-/// `# of bytes` counts.
-const BYTES_PER_PACKET: usize = 13;
 
 /// A System Exclusive 8 message (section 7.8), as returned by an [`Assembler`]: the Group
 /// and Stream ID it travelled on, and `payload`, the message's bytes after the Stream ID.
@@ -352,7 +354,7 @@ impl Iterator for Packets<'_> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         let n = match (self.started, self.rest.len()) {
             (true, 0) => 0,
-            (_, len) => len.div_ceil(BYTES_PER_PACKET).max(1),
+            (_, len) => len.div_ceil(Packet::CAPACITY).max(1),
         };
         (n, Some(n))
     }
@@ -475,7 +477,7 @@ pub struct Assembler<B> {
     /// One lane per open stream, the lane's slot naming the stream.
     pool: LanePool<B, Entry<StreamId, Slot<usize>>>,
     /// A `Complete` packet's bytes, which have no lane.
-    single: [u8; BYTES_PER_PACKET],
+    single: [u8; Packet::CAPACITY],
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
@@ -496,7 +498,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
         )?;
         Ok(Self {
             pool,
-            single: [0; BYTES_PER_PACKET],
+            single: [0; Packet::CAPACITY],
         })
     }
 

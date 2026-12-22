@@ -14,12 +14,11 @@ use crate::common::{encoded, read_bytes};
 use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
 use tutti_midi_file::smf;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
+use tutti_universal_sysex::machine_control::Subframes;
 
 use tutti_midi_file::Smf;
 use tutti_midi_file::smf::header::Format;
-use tutti_midi_file::smf::meta::{
-    MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, TextType,
-};
+use tutti_midi_file::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
 use tutti_midi_file::smf::track::Event;
 use tutti_midi_file::smf::{meta, sysex};
 use tutti_midi_file::{MidiFile, Tick, events, midi_file};
@@ -157,7 +156,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
             Some(
                 SmpteOffset::new(
                     SmpteTimecode::new(1, 30, 15, 10, SmpteFrameRate::Fps25).unwrap(),
-                    SmpteFractionalFrames::new(50).unwrap(),
+                    Subframes::new(50).unwrap(),
                 )
                 .unwrap()
             )

@@ -23,13 +23,7 @@ use crate::{Arrival, Command, EndpointIdentity, Event, SessionConfig, Transmit, 
 /// as many as its cap: an application that never polls costs the endpoint a bounded amount of
 /// memory. Every event lost is counted ([`losses`](Host::losses)).
 ///
-/// The overflow rule is this crate's choice; M2-124 gives no queue. An event that finds the
-/// queue full takes the place of the oldest queued event of the lowest rank present, when that
-/// rank is no higher than its own. From lowest rank: `Ump` and `Nak`; the events of a session
-/// (`Established`, `Invitation`, `Closed`, `AuthenticationFailed`, `CryptoNonceError`); the
-/// events for which [`Event::may_leave_hanging_notes`] is `true`. An `Ump` or `Nak` that finds
-/// the queue full is dropped, and an event is dropped when every queued event ranks above it.
-/// An event that may leave hanging notes is evicted only for a newer one.
+/// The overflow rule is [`EventCapacity`]'s.
 #[derive(Debug)]
 struct EventQueue {
     events: VecDeque<Arrival>,

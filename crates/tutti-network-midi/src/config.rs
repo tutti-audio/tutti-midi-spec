@@ -148,8 +148,14 @@ impl AuthThrottle {
 /// The most events a [`Client`](crate::Client) or a [`Host`](crate::Host) keeps for you to poll.
 /// M2-124 section 6 ("Session Commands") names the changes an [`Event`](crate::Event) reports
 /// and gives no queue, so this limit is this crate's.
-/// A data event that finds the queue full is dropped and counted in
-/// [`losses`](crate::Host::losses).
+///
+/// When the queue is full, a new event takes the place of the oldest queued event of the lowest rank
+/// there, if that rank is no higher than its own. From lowest rank: `Ump` and `Nak`; the events of a
+/// Session (`Established`, `Invitation`, `Closed`, `AuthenticationFailed`, `CryptoNonceError`); and
+/// those for which [`Event::may_leave_hanging_notes`](crate::Event::may_leave_hanging_notes) is
+/// `true`. An `Ump` or a `Nak` that finds the queue full is dropped, and so is an event when every
+/// queued one ranks above it. [`losses`](crate::Host::losses) counts a dropped event as `lost` and a
+/// replaced one as `evicted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "an event count (at least 1)", valid = |raw| raw >= 1))]
 pub struct EventCapacity(usize);

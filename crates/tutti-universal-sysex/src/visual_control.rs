@@ -325,8 +325,8 @@ fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<Parameter> {
             Parameter::EffectControlAssign(EffectControlNumber::new(low / 2 + 1)?, assignment(c)?)
         }
         (0x30, 0x01) => Parameter::PlaybackSpeedRange(MaybeReserved::from_raw(c.u7()?.get())),
-        (0x30, 0x02) => Parameter::KeyboardLower(NoteNumber::new(c.u7()?.get())?),
-        (0x30, 0x03) => Parameter::KeyboardUpper(NoteNumber::new(c.u7()?.get())?),
+        (0x30, 0x02) => Parameter::KeyboardLower(NoteNumber::from(c.u7()?)),
+        (0x30, 0x03) => Parameter::KeyboardUpper(NoteNumber::from(c.u7()?)),
         _ => return None,
     })
 }

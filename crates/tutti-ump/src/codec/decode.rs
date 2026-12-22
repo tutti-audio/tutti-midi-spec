@@ -220,12 +220,9 @@ fn sysex_status(nibble: u32) -> Option<Form> {
 fn sysex7(w: [u32; 4]) -> Option<sysex7::Packet> {
     let status = sysex_status((w[0] >> 20) & 0xf)?;
     let len = ((w[0] >> 16) & 0xf) as u8;
-    if len > 6 {
-        return None;
-    }
-    let bytes = bytes_at::<6>(w, 2);
+    let bytes = bytes_at::<{ sysex7::Packet::CAPACITY }>(w, 2);
     // Bytes past `# of bytes` are reserved; those within it are data.
-    sysex7::Packet::new(status, &bytes[..usize::from(len)]).ok()
+    sysex7::Packet::new(status, bytes.get(..usize::from(len))?).ok()
 }
 
 // ---- Data 128 --------------------------------------------------------------
@@ -261,7 +258,7 @@ fn data128(w: [u32; 4]) -> Option<Data128> {
             if !(1..=14).contains(&low) {
                 return None;
             }
-            let bytes = bytes_at::<13>(w, 3);
+            let bytes = bytes_at::<{ sysex8::Packet::CAPACITY }>(w, 3);
             let p = sysex8::Packet::new(
                 sysex_status(status)?,
                 stream_id,

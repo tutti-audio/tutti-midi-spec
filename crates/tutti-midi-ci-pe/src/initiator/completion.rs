@@ -302,7 +302,10 @@ impl Initiator {
     }
 
     /// ASCII where the entry takes it, and the first encoding it lists otherwise.
-    pub(super) fn preferred_encoding(&self, resource: &resource::Resource) -> Mutual {
+    pub(crate) fn preferred_encoding<R>(&self, resource: &R) -> Mutual
+    where
+        resource::Resource: PartialEq<R>,
+    {
         let listed = self
             .list
             .as_ref()

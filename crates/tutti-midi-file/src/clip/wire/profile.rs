@@ -18,7 +18,8 @@ pub(crate) fn profiles(
 ) -> impl Iterator<Item = Result<SetProfileOn, clip_file::Error>> {
     let packets: Vec<Ump> = packets.collect();
     // No message is longer than all of them.
-    let mut assembler = sysex7::Assembler::one_lane(vec![0; packets.len() * 6]);
+    let mut assembler =
+        sysex7::Assembler::one_lane(vec![0; packets.len() * sysex7::Packet::CAPACITY]);
     packets
         .into_iter()
         .filter_map(move |ump| match assembler.push(ump) {

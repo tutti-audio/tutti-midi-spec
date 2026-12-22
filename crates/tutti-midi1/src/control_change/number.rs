@@ -212,9 +212,8 @@ impl ControllerNumber {
 }
 
 // Deliberately no infallible `From<u8> for ControllerNumber`, for the same reason `MidiChannel`
-// refuses one: the conversion would mask or fail, and a lossy conversion inside
-// a trait that promises not to lose data is exactly what `ChannelLayout`
-// refused a reverse `From` for.
+// refuses one: the conversion would mask or fail, and a lossy conversion does not
+// belong in a trait that promises not to lose data.
 
 #[cfg(test)]
 mod tests {

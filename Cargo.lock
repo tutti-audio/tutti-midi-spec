@@ -1055,8 +1055,6 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "proptest",
- "serde",
- "serde_json",
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-set",

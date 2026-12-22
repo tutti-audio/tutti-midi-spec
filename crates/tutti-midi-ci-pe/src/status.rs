@@ -9,7 +9,6 @@
 use std::time::Duration;
 use tutti_midi_ci::property_exchange::Role;
 use tutti_midi_derive::WireEnum;
-use tutti_midi1::U7;
 
 use crate::header;
 
@@ -248,7 +247,7 @@ impl Signal {
         header: Header,
         destination: Muid,
     ) -> ci_message::Message {
-        let sub_id2 = U7::masked(transaction.get());
+        let sub_id2 = ci_property_exchange::MessageKind::new(transaction, false).sub_id2();
         let detail =
             |chunk: Option<ChunkNumber>| StatusDetails::property_exchange(self.request_id(), chunk);
         let ack = |status: ack::Status, chunk| {

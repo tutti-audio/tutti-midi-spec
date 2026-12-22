@@ -87,7 +87,7 @@ impl universal::Payload {
     /// `01 02 u1 .. u8 u9`.
     pub(crate) fn put_mtc_user_bits(&mut self, bits: &UserBits) {
         self.put_all([0x01, 0x02]);
-        self.put_u7s(bits.groups.map(|group| U7::masked(group.get())));
+        self.put_u7s(bits.groups.map(U7::from));
         self.put_u7(
             Bits::zero()
                 .with_flag(1, bits.binary_group_flag_j)

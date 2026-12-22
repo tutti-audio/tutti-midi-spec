@@ -422,9 +422,9 @@ fn wav(c: &mut Cursor<'_>) -> Option<WavSelection> {
     let selection = WavSelection {
         destination_bank: bank(c)?,
         destination_program: c.u7()?,
-        base_note: NoteNumber::new(c.u7()?.get())?,
-        low_key: NoteNumber::new(c.u7()?.get())?,
-        high_key: NoteNumber::new(c.u7()?.get())?,
+        base_note: NoteNumber::from(c.u7()?),
+        low_key: NoteNumber::from(c.u7()?),
+        high_key: NoteNumber::from(c.u7()?),
         fine_tuning: c.u14_le()?,
         volume: c.u7()?,
     };
@@ -540,9 +540,9 @@ impl universal::Payload {
                 self.put_u7s([wav.destination_bank.msb(), wav.destination_bank.lsb()]);
                 self.put_u7(wav.destination_program);
                 self.put_u7s([
-                    U7::masked(wav.base_note.get()),
-                    U7::masked(wav.low_key.get()),
-                    U7::masked(wav.high_key.get()),
+                    U7::from(wav.base_note),
+                    U7::from(wav.low_key),
+                    U7::from(wav.high_key),
                 ]);
                 self.put_u7s([wav.fine_tuning.lsb(), wav.fine_tuning.msb()]);
                 self.put_u7(wav.volume);

@@ -1,6 +1,7 @@
 //! The MIDI note number (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2)
 //! and its conversion with a musical note.
 
+use crate::U7;
 use tutti_music::{Note, PitchClass};
 use tutti_units::Unit;
 
@@ -21,6 +22,20 @@ use tutti_units::Unit;
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(bits = 7))]
 pub struct NoteNumber(u8);
+
+impl From<NoteNumber> for U7 {
+    /// The data byte that carries the number.
+    fn from(number: NoteNumber) -> Self {
+        Self::masked(number.0)
+    }
+}
+
+impl From<U7> for NoteNumber {
+    /// Every data byte is a note number.
+    fn from(byte: U7) -> Self {
+        Self(byte.get())
+    }
+}
 
 impl tutti_midi_set::Slot for NoteNumber {
     type Bits = u128;

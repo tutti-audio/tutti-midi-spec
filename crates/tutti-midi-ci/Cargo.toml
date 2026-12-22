@@ -16,11 +16,6 @@ workspace = true
 
 [features]
 default = []
-# `Serialize`/`Deserialize` on the values an app stores: `SavedState` (with `MediaType`) and
-# `Name<N>`, `ProductInstanceId`; a checked type reads back through its check. The
-# exceptions hold no stored value: the CI messages and their numbers (`Muid`, `CiDeviceId`,
-# the limits), the Property Exchange Resource values, and the wire packets.
-serde = ["dep:serde", "tutti-ump/serde"]
 # The fixtures `tutti_midi_ci::testing` holds, for the tests of the crates over this one: a dev-dependency
 # turns it on, a normal dependency never does.
 testing = []
@@ -34,11 +29,9 @@ tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
 winnow = { workspace = true }
-serde = { version = "1.0.200", optional = true, features = ["derive"] }
 
 [dev-dependencies]
 proptest = "1.9.0"
-serde_json = "1.0.100"
 tutti-test-support = { workspace = true }
 tutti-midi-testing = { workspace = true }
 

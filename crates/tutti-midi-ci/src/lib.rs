@@ -9,8 +9,8 @@
 //! ```
 //!
 //! [`message::Message::encode`] returns those bytes (without `F0` and `F7`) as a
-//! [`message::Payload`]. To send them, frame them with `wire::frame` from the
-//! `tutti-midi1` crate for a MIDI 1.0 byte stream, or cut them into SysEx7 packets with
+//! [`message::Payload`]. To send them, frame them with `data_format::system_exclusive`
+//! from the `tutti-midi1` crate for a MIDI 1.0 byte stream, or cut them into SysEx7 packets with
 //! [`message::Payload::packets`]. To read a message, pass the payload that a
 //! `tutti_ump::sysex7::Assembler` completes to [`message::Message::decode`]; it takes a
 //! `tutti_ump::sysex7::Payload`, which cannot hold a byte with its top bit set. A message

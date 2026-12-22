@@ -7,13 +7,10 @@ use tutti_midi1::{Message as Midi1, U7};
 use crate::Form;
 use crate::{Address, Group, Message, sysex7};
 
-/// The most data bytes of a SysEx7 packet (M2-104 section 7.7).
-const PACKET: usize = 6;
-
 /// The System Exclusive data kept back until a packet is full or the message ends.
 #[derive(Clone, Copy, Debug)]
 struct Run {
-    bytes: [U7; PACKET],
+    bytes: [U7; sysex7::Packet::CAPACITY],
     len: usize,
     /// A packet that begins the message has gone out.
     started: bool,
@@ -21,7 +18,7 @@ struct Run {
 
 impl Run {
     const EMPTY: Self = Self {
-        bytes: [U7::MIN; PACKET],
+        bytes: [U7::MIN; sysex7::Packet::CAPACITY],
         len: 0,
         started: false,
     };
@@ -29,7 +26,7 @@ impl Run {
     /// Takes a data byte; the packet it pushes out when the run is full: a seventh byte shows
     /// the message is longer than one packet, so the run goes out as a `Start` or a `Continue`.
     fn push(&mut self, byte: U7) -> Option<sysex7::Packet> {
-        let full = (self.len == PACKET).then(|| {
+        let full = (self.len == sysex7::Packet::CAPACITY).then(|| {
             let form = if self.started {
                 Form::Continue
             } else {

@@ -6,9 +6,7 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Bpm;
 
-pub use super::meta_kind::{
-    Malformed, MicrosecondsPerQuarterNote, SmpteFractionalFrames, SmpteOffset, Type,
-};
+pub use super::meta_kind::{Malformed, MicrosecondsPerQuarterNote, SmpteOffset, Type};
 pub use super::meter::InvalidTimeSignature;
 pub use super::opening::Opening;
 #[cfg(doc)]

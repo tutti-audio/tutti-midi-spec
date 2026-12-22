@@ -109,6 +109,13 @@ impl Writer {
         }
     }
 
+    /// The packets taken of a System Exclusive message that is not whole yet: what is lost if the
+    /// stream ends here (see [`Assembler::open_packets`]).
+    #[must_use]
+    pub fn open_packets(&self) -> usize {
+        self.assembler.open_packets()
+    }
+
     /// The System Exclusive messages lost: longer than the capacity, or broken (see
     /// [`Assembler::dropped`]).
     #[must_use]

@@ -35,6 +35,12 @@ impl Mode {
         }
     }
 
+    /// Whether Omni is On, Modes 1 and 2: the receiver takes every channel.
+    #[must_use]
+    pub const fn is_omni_on(self) -> bool {
+        matches!(self, Self::OmniOnPoly | Self::OmniOnMono)
+    }
+
     /// The mode a number names, or `None` outside `1..=4`.
     #[must_use]
     pub const fn new(number: u8) -> Option<Self> {
@@ -45,5 +51,17 @@ impl Mode {
             4 => Some(Self::OmniOffMono),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Mode;
+
+    /// MIDI 1.0 Detailed Specification, Channel Mode Messages: Modes 1 and 2 are Omni On.
+    #[test]
+    fn omni_is_on_in_modes_1_and_2() {
+        let on = [1, 2, 3, 4].map(|number| Mode::new(number).unwrap().is_omni_on());
+        assert_eq!(on, [true, true, false, false]);
     }
 }

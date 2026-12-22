@@ -1,4 +1,5 @@
-//! [`Bits`]: a data byte as flags and fields, the one place a flag byte is shifted or masked.
+//! [`Bits`]: a data byte as flags and fields, the one place a flag byte is shifted or masked; and the
+//! checksums, which the reader and the writer both compute.
 
 use tutti_midi1::{U7, U14};
 
@@ -10,6 +11,17 @@ pub(crate) struct Bits(u8);
 /// The `width` low bits.
 const fn low_mask(width: u8) -> u8 {
     (1 << width) - 1
+}
+
+/// The checksum a dump ends with: the XOR of `bytes`, every byte before it, in seven bits.
+pub(crate) fn xor(bytes: impl Iterator<Item = u8>) -> U7 {
+    U7::masked(bytes.fold(0, |sum, byte| sum ^ byte))
+}
+
+/// The checksum a MIDI Visual Control data set ends with: the byte that makes `bytes` and itself sum
+/// to zero in their low seven bits (RP-050 section 2.3.2).
+pub(crate) fn address_sum(bytes: impl Iterator<Item = u8>) -> U7 {
+    U7::masked(bytes.fold(0, u8::wrapping_add).wrapping_neg())
 }
 
 #[cfg(test)]

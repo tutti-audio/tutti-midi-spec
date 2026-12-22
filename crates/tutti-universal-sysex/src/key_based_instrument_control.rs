@@ -115,7 +115,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
         }
         let message = run(input, |c| {
             let channel = MidiChannel::new(c.u7()?.get())?;
-            let key = NoteNumber::new(c.u7()?.get())?;
+            let key = NoteNumber::from(c.u7()?);
             let mut message = Message::new(channel, key);
             while !c.is_empty() {
                 let controller = ControllerNumber::new(c.u7()?.get())?;
@@ -134,7 +134,7 @@ impl universal::Payload {
     pub(crate) fn put_key_based(&mut self, message: &Message) {
         self.put_all([0x0A, 0x01]);
         self.put_u7(U7::masked(message.channel.get()));
-        self.put_u7(U7::masked(message.key.get()));
+        self.put_u7(U7::from(message.key));
         for control in message.controls() {
             self.put_u7(U7::masked(control.controller.get()));
             self.put_u7(control.value);

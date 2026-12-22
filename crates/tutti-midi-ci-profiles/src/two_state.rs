@@ -16,11 +16,7 @@ pub enum TwoState {
 /// Reads a controller value as a state: the upper half of the range is [`High`](TwoState::High).
 impl From<ControlValue> for TwoState {
     fn from(value: ControlValue) -> Self {
-        if value.get() >= ControlValue::CENTER.get() {
-            Self::High
-        } else {
-            Self::Low
-        }
+        if value.is_on() { Self::High } else { Self::Low }
     }
 }
 
