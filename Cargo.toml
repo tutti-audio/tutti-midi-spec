@@ -71,3 +71,8 @@ criterion = "0.8"
 proptest = "1.9.0"
 sha2 = { version = "0.11.1", default-features = false }
 winnow = { version = "1", default-features = false, features = ["alloc", "binary"] }
+
+# A test builds SysEx data one byte past the 28-bit length an SMF event can state, 256 MiB of it:
+# unoptimised, checking and copying it takes a minute.
+[profile.dev.package.tutti-midi-file]
+opt-level = 3
