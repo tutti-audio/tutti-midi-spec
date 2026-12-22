@@ -30,6 +30,7 @@
 //! - [`parameter_number`]: Registered and Non-Registered Parameter Numbers and Data Entry.
 //! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
 //! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
+//! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
 //! - [`system`]: System Common and System Real Time.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
@@ -49,6 +50,7 @@ mod data_bytes;
 pub mod data_format;
 pub mod data_types;
 pub mod device_inquiry;
+pub mod holds;
 mod message;
 mod midi_channel;
 pub mod parameter_number;
