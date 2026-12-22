@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 //! Types for MIDI Polyphonic Expression (MPE) 1.1 (M1-100, MIDI Association RP-053): the zones
-//! that divide the 16 MIDI channels among notes, and the message that sets them up.
+//! that divide the 16 MIDI channels among notes, the message that sets them up, and the receiver
+//! of the notes in them.
 //!
 //! In MPE, each sounding note gets its own channel so it can have its own pitch bend, pressure
 //! and timbre, which MIDI 1.0 otherwise only has per *channel*. A zone is a Manager Channel
@@ -23,7 +24,9 @@
 //! `tutti-midi-ci-profiles` crate. What this crate shares with it is [`profile::Zone`], the channels
 //! of one such zone.
 //!
-//! This crate only describes zones; assigning notes to Member Channels is left to the receiver.
+//! [`receiver::Receiver`] applies the zones to what arrives: which notes each message reaches,
+//! and the pitch, pressure and third dimension of every note. Assigning notes to Member Channels
+//! is the sender's, which this crate has no part in.
 //!
 //! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
 //! [`Zone::MANAGER_CHANNEL_DEFAULT`] and [`Zone::MEMBER_CHANNEL_DEFAULT`].
@@ -36,6 +39,7 @@ extern crate alloc;
 
 pub mod mcm;
 pub mod profile;
+pub mod receiver;
 #[cfg(test)]
 mod testing;
 pub mod zone;

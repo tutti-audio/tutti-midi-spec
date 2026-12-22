@@ -1176,6 +1176,7 @@ dependencies = [
 name = "tutti-mpe"
 version = "0.1.0"
 dependencies = [
+ "assert_no_alloc",
  "serde",
  "serde_json",
  "thiserror",

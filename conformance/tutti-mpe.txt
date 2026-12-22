@@ -12,17 +12,18 @@ m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | the most recent M
 m1-100/b.6 | receiver | required | M1-100 App. B.6 | covered | a Zone left with no Member Channels is deactivated |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
-# The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
-# and at most its section heading was checked against the text.
 m1-100/rx/configuration-message | receiver |  | M1-100 §2.2.1 | covered | a receiver takes the MPE Configuration Message on channels 1 and 16 only, the newest winning and an empty zone deactivated |
-m1-100/rx/zone-change-stops-notes | receiver |  | M1-100 §2.2.3 | missing | a zone change stops sounding notes and resets controls on the channels that enter or leave |
-m1-100/rx/channel-modes | receiver |  | M1-100 §2.2.4 | missing | Mode 3 by default; in the optional Mode 4 a newer note stops the older one | voicing has mono per channel with no MPE wiring
+m1-100/rx/zone-change-stops-notes | receiver |  | M1-100 §2.2.3 | covered | a zone change stops sounding notes and resets controls on the channels that enter or leave |
+m1-100/rx/channel-modes | receiver |  | M1-100 §2.2.4 | covered | Mode 3 by default; in the optional Mode 4 a newer note stops the older one |
 m1-100/rx/default-sensitivity | receiver |  | M1-100 §2.2.5 | covered | the configuration message sets sensitivities of 2 and 48, and one for any Member Channel applies to all |
-m1-100/rx/new-note-latest-values | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | a new note takes the latest bend, pressure and third dimension, tracked with no note | the Profile form is covered by the m2-120/4.3#3 tracker
-m1-100/rx/released-note | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | a released note ignores Member bend, pressure and third dimension, and takes the Manager | no note receiver enforces it
-m1-100/rx/combine-manager-and-member | receiver |  | M1-100 §2.2.6 to 2.2.8 | missing | Manager and Member values combine for each note | the Profile sum is in tutti-midi-ci-profiles
-m1-100/rx/no-poly-pressure-on-members | receiver |  | M1-100 §2.2.7 | missing | Poly Pressure is not used on Member Channels |
-m1-100/rx/zone-messages-on-members | receiver |  | M1-100 §2.3.1 | missing | a zone message on a Member Channel is ignored, and on the Manager acts on the zone |
-m1-100/rx/program-change-on-manager | receiver |  | M1-100 §2.3.3 | missing | in Mode 3 a Program Change is taken on the Manager Channel only |
-m1-100/rx/mode-messages-per-channel | receiver |  | M1-100 Appendix E | missing | Reset All Controllers, All Notes Off and the like act per channel |
-m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | missing | values sent before the Note On apply to the note |
+m1-100/rx/new-note-latest-values | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | a new note takes the latest bend, pressure and third dimension, tracked with no note |
+m1-100/rx/released-note | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | a released note ignores Member bend, pressure and third dimension, and takes the Manager |
+m1-100/rx/combine-manager-and-member | receiver |  | M1-100 §2.2.6 to 2.2.8 | covered | Manager and Member values combine for each note |
+m1-100/rx/no-poly-pressure-on-members | receiver |  | M1-100 §2.2.7 | covered | Poly Pressure is not used on Member Channels |
+m1-100/rx/zone-messages-on-members | receiver |  | M1-100 §2.3.1 | covered | a zone message on a Member Channel is ignored, and on the Manager acts on the zone |
+m1-100/rx/program-change-on-manager | receiver |  | M1-100 §2.3.3 | covered | in Mode 3 a Program Change is taken on the Manager Channel only |
+m1-100/rx/mode-messages-per-channel | receiver |  | M1-100 Appendix E and F | covered | a mode message on a Member Channel acts on that channel alone; on the Manager, Reset All Controllers and All Notes Off act on the zone |
+m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | covered | values sent before the Note On apply to the note |
+m1-100/rx/mode-switch | receiver |  | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
+m1-100/rx/notes-on-manager | receiver |  | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
+m1-100/rx/unzoned-channels | receiver |  | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |

@@ -3,7 +3,7 @@ name = "tutti-mpe"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "MIDI Polyphonic Expression (MPE, RP-053 / M1-100): the zone layout, the MPE Configuration Message and the pitch bend sensitivity of the manager and member channels, over UMP"
+description = "MIDI Polyphonic Expression (MPE, RP-053 / M1-100): the zone layout, the MPE Configuration Message, the pitch bend sensitivity of the manager and member channels, and a receiver of the notes in the zones, over UMP"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -22,6 +22,7 @@ serde = ["dep:serde", "tutti-midi1/serde"]
 [dependencies]
 tutti-units = { workspace = true }
 tutti-midi1 = { workspace = true }
+tutti-ump = { workspace = true }
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
@@ -29,7 +30,7 @@ thiserror = { workspace = true }
 serde_json = { workspace = true }
 tutti-mpe = { path = ".", features = ["serde"] }
 tutti-test-support = { workspace = true }
-tutti-ump = { workspace = true }
+assert_no_alloc = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true
