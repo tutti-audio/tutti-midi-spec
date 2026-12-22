@@ -228,7 +228,7 @@ fn a_host_that_stopped_inviting_answers_a_stranger_s_bye_and_ping_alone() {
     let mut peers = vec![peer(50_000, "A", "A-1", now)];
     peers[0].client.connect(now);
     pump(&mut host, &mut peers, now);
-    host.stop_inviting();
+    host.stop_inviting(now);
 
     let stranger: SocketAddr = "10.0.0.77:6000".parse().unwrap();
     let invitation = Command::Invitation(Invitation {
@@ -259,6 +259,179 @@ fn a_host_that_stopped_inviting_answers_a_stranger_s_bye_and_ping_alone() {
         host.state(peers[0].addr),
         session::State::EstablishedSession
     );
+}
+
+/// The commands of every UDP packet the Host has queued.
+fn sent(host: &mut Host) -> Vec<Command> {
+    let mut all = Vec::new();
+    while let Some(t) = host.next_transmit() {
+        all.extend(commands(&t.udp_packet));
+    }
+    all
+}
+
+/// Whether the Host reported a Session Established since it was last asked.
+fn established(host: &mut Host) -> bool {
+    let mut seen = false;
+    while let Some(arrival) = host.next_event() {
+        seen |= matches!(arrival.event, Event::Established { .. });
+    }
+    seen
+}
+
+fn power_down_bye() -> Command {
+    Command::Bye(Box::new(Bye::new(bye::Reason::PowerDown)))
+}
+
+/// Spec: m2-124/6.16#1
+#[test]
+fn a_host_that_stopped_inviting_ends_a_pending_authentication_and_its_answer_opens_nothing() {
+    let now = Instant::from_micros(0);
+    let mut host = host_of(host_config_admitting(
+        identity("Studio", "HOST-1"),
+        Admission::SharedSecret("pw".into()),
+    ));
+    let mut client = Client::new(
+        identity("Laptop", "C-1"),
+        Credentials::default().secret("pw"),
+        session_config(),
+        host_addr(),
+        max_queued_events(),
+        now,
+    );
+    client.connect(now);
+    host.on_udp_packet(PEER, &client.next_transmit().unwrap().udp_packet, now);
+    client.on_udp_packet(host_addr(), &host.next_transmit().unwrap().udp_packet, now);
+    let answer = client.next_transmit().unwrap().udp_packet;
+    assert!(matches!(
+        commands(&answer).as_slice(),
+        [Command::InvitationWithAuthentication(_)]
+    ));
+
+    host.stop_inviting(now);
+    assert_eq!(sent(&mut host), [power_down_bye()]);
+    host.on_udp_packet(PEER, &answer, now);
+    assert_eq!(sent(&mut host), []);
+    assert!(!established(&mut host));
+    assert_eq!(host.state(PEER), session::State::PendingBye);
+
+    host.on_udp_packet(PEER, &udp_packet(&Command::ByeReply), now);
+    assert_eq!(host.session_count(), 0);
+    host.on_udp_packet(PEER, &answer, now);
+    assert_eq!(sent(&mut host), []);
+    assert!(!established(&mut host));
+}
+
+/// Spec: m2-124/6.16#1
+#[test]
+fn a_host_that_stopped_inviting_ends_an_unanswered_invitation_and_accept_opens_nothing() {
+    let now = Instant::from_micros(0);
+    let mut host = host_of(host_config_admitting(
+        identity("Studio", "HOST-1"),
+        Admission::Invitation,
+    ));
+    let mut peers = vec![peer(50_000, "A", "A-1", now)];
+    peers[0].client.connect(now);
+    pump(&mut host, &mut peers, now);
+    let addr = peers[0].addr;
+
+    host.stop_inviting(now);
+    host.accept(now, addr);
+    assert_eq!(host.state(addr), session::State::PendingBye);
+    assert!(!established(&mut host));
+    pump(&mut host, &mut peers, now);
+    assert_eq!(peers[0].client.state(), session::State::Idle);
+    assert_eq!(host.session_count(), 0);
+    let mut ended = None;
+    while let Some(arrival) = peers[0].client.next_event() {
+        if let Event::Closed { reason, .. } = arrival.event {
+            ended = Some(reason);
+        }
+    }
+    assert_eq!(ended, Some(bye::Reason::PowerDown.into()));
+}
+
+/// The Bye that ends a Session, or a pending Invitation, leaves its peer a stranger for the rest
+/// of the UDP packet and after it.
+///
+/// Spec: m2-124/6.16#1
+#[test]
+fn a_host_that_stopped_inviting_takes_no_invitation_after_a_held_peer_s_bye() {
+    let now = Instant::from_micros(0);
+    let invitation = Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
+        identity: identity("Other", "OTHER-1"),
+    });
+    let mut again = UdpPayloadBuilder::new();
+    again.push(&Command::Bye(Box::new(Bye::new(
+        bye::Reason::UserTerminatedSession,
+    ))));
+    again.push(&invitation);
+    again.push(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
+    let mut again = again.finish();
+    // An Invitation with no payload, which cannot be read.
+    again.extend_from_slice(&[0x01, 0, 0, 0]);
+
+    for admission in [Admission::Open, Admission::Invitation] {
+        let mut host = host_of(host_config_admitting(
+            identity("Studio", "HOST-1"),
+            admission,
+        ));
+        host.on_udp_packet(PEER, &udp_packet(&invitation), now);
+        host.stop_inviting(now);
+        sent(&mut host);
+        established(&mut host);
+
+        host.on_udp_packet(PEER, &again, now);
+        assert_eq!(sent(&mut host), [Command::ByeReply]);
+        host.on_udp_packet(PEER, &udp_packet(&invitation), now);
+        assert_eq!(sent(&mut host), []);
+        assert_eq!(host.session_count(), 0);
+        assert!(!established(&mut host));
+    }
+}
+
+/// Spec: m2-124/6.4#8
+#[test]
+fn a_host_that_stopped_inviting_keeps_an_established_session_working() {
+    let now = Instant::from_micros(0);
+    let device = identity("Studio", "HOST-1");
+    let mut host = host_of(host_config(device));
+    let mut peers = vec![peer(50_000, "A", "A-1", now)];
+    peers[0].client.connect(now);
+    pump(&mut host, &mut peers, now);
+    let addr = peers[0].addr;
+    host.stop_inviting(now);
+    assert_eq!(host.next_transmit(), None, "the Session is not ended");
+    assert_eq!(host.state(addr), session::State::EstablishedSession);
+
+    // The Client that missed the reply asks again: it is the same Session.
+    let invitation = Command::Invitation(Invitation {
+        capabilities: Capabilities::empty(),
+        identity: identity("A", "A-1"),
+    });
+    host.on_udp_packet(addr, &udp_packet(&invitation), now);
+    assert_eq!(sent(&mut host), [Command::InvitationReplyAccepted(device)]);
+    host.on_udp_packet(addr, &udp_packet(&Command::Ping(PingId::new(3))), now);
+    assert_eq!(sent(&mut host), [Command::PingReply(PingId::new(3))]);
+
+    peers[0]
+        .client
+        .send(now, &[crate::tests::sim::note_on(60)])
+        .unwrap();
+    pump(&mut host, &mut peers, now);
+    let mut umps = 0;
+    while let Some(arrival) = host.next_event() {
+        umps += usize::from(matches!(arrival.event, Event::Ump { .. }));
+    }
+    assert_eq!(umps, 1);
+
+    peers[0]
+        .client
+        .close(now, bye::Reason::UserTerminatedSession);
+    pump(&mut host, &mut peers, now);
+    assert_eq!(peers[0].client.state(), session::State::Idle);
+    assert_eq!(host.session_count(), 0);
 }
 
 /// A device that is a Host and a Client for one UMP Endpoint hands each role

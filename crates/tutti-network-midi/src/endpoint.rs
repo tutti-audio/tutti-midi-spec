@@ -131,21 +131,26 @@ fn feed<R: Role>(session: &mut Session<R>, now: Instant, udp_packet: &[u8]) {
     }
 }
 
-/// As [`feed`], with the commands `takes` is true of, and none that cannot be read.
-fn feed_where<R: Role>(
-    session: &mut Session<R>,
-    now: Instant,
-    udp_packet: &[u8],
-    takes: impl Fn(&Command) -> bool,
-) {
+/// As [`feed`], for a Host that opens no Session: while there is no Session with the peer, only a
+/// Bye and a Ping are taken. The state is read before each command, so what follows the Bye that
+/// ends a Session in the same UDP packet is taken as a stranger's.
+fn feed_uninvited(session: &mut Session<HostRole>, now: Instant, udp_packet: &[u8]) {
     let Ok(mut commands) = Commands::new(udp_packet) else {
         return;
     };
     while let Some(received) = commands.next_received() {
-        if let Ok((header, command)) = received
-            && takes(&command)
-        {
-            session.on_command(header, command, now);
+        let idle = session.state() == session::State::Idle;
+        match received {
+            Ok((header, command)) => {
+                if !idle || matches!(command, Command::Bye(_) | Command::Ping(_)) {
+                    session.on_command(header, command, now);
+                }
+            }
+            Err(refused) => {
+                if !idle {
+                    session.refuse_command(now, refused.header, refused.error);
+                }
+            }
         }
     }
 }
@@ -424,7 +429,7 @@ pub struct Host {
     auth_throttle: AuthThrottle,
     nonce_source: Arc<dyn CryptoNonceSource>,
     sessions: HashMap<SocketAddr, Session<HostRole>>,
-    /// Whether an Invitation from a new peer can open a Session.
+    /// Whether an Invitation from a peer with no Session can open one.
     inviting: bool,
     outbox: Outbox,
 }
@@ -485,7 +490,9 @@ impl Host {
     }
 
     /// Accepts an Invitation that was reported as an [`Event::Invitation`], with an Invitation
-    /// Reply: Accepted (M2-124 section 6.4, "Invitation", and section 6.5).
+    /// Reply: Accepted (M2-124 section 6.4, "Invitation", and section 6.5). It does nothing for an
+    /// Invitation that has ended, as every pending one has after
+    /// [`stop_inviting`](Self::stop_inviting).
     pub fn accept(&mut self, now: Instant, peer: SocketAddr) {
         self.with_session(now, peer, |session| session.accept(now));
     }
@@ -508,12 +515,32 @@ impl Host {
         self.with_session(now, peer, |session| session.close(now, reason));
     }
 
-    /// Opens no Session from now on, for a Host that is going away. Of a peer it has no Session with
-    /// it then answers only a Bye and a Ping, which M2-124 has a device answer whether or not there
-    /// is a Session (sections 6.16 and 8), and ignores every other command. The Sessions it has go
-    /// on until each is ended, with [`close`](Self::close) for one.
-    pub fn stop_inviting(&mut self) {
+    /// Opens no Session from now on, for a Host that is going away.
+    ///
+    /// Each pending Invitation, one the application has not answered or one still to be
+    /// authenticated, is ended with a Bye whose reason is [`PowerDown`](bye::Reason::PowerDown)
+    /// (0x02, "Power Down"): M2-124 section 6.4 lets the Host "reject the invitation and end the
+    /// session with Bye Command with a suitable reason", and section 6.16 has a Host send one "to
+    /// end a Session or to terminate a pending Invitation". The Bye is repeated until answered.
+    ///
+    /// Of a peer it has no Session with the Host then answers only a Bye and a Ping, which M2-124
+    /// has a device answer whether or not there is a Session (sections 6.16 and 8), and ignores
+    /// every other command. That includes a peer whose Session ends later. The Sessions that are
+    /// established go on until each is ended, with [`close`](Self::close) for one.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `now` is so close to the largest [`Instant`] (`u64::MAX` microseconds) that
+    /// adding a session timer to it overflows. Instants from a real clock, measured from
+    /// a recent origin, are never that large.
+    pub fn stop_inviting(&mut self, now: Instant) {
         self.inviting = false;
+        let peers: Vec<SocketAddr> = self.sessions().collect();
+        for peer in peers {
+            self.with_session(now, peer, |session| {
+                session.end_invitation(now, bye::Reason::PowerDown);
+            });
+        }
     }
 
     /// Asks a Client to restart the numbering of UMP Data Commands at both ends of the Session
@@ -580,8 +607,13 @@ impl Host {
     /// adding a session timer to it overflows. Instants from a real clock, measured from
     /// a recent origin, are never that large.
     pub fn on_udp_packet(&mut self, from: SocketAddr, udp_packet: &[u8], now: Instant) {
+        let take = if self.inviting {
+            feed::<HostRole>
+        } else {
+            feed_uninvited
+        };
         if let Some(session) = self.sessions.get_mut(&from) {
-            feed(session, now, udp_packet);
+            take(session, now, udp_packet);
             self.outbox.drain(now, from, session);
             self.forget_if_idle(from);
             return;
@@ -605,13 +637,7 @@ impl Host {
             from,
             now,
         );
-        if self.inviting {
-            feed(&mut session, now, udp_packet);
-        } else {
-            feed_where(&mut session, now, udp_packet, |command| {
-                matches!(command, Command::Bye(_) | Command::Ping(_))
-            });
-        }
+        take(&mut session, now, udp_packet);
         self.outbox.drain(now, from, &mut session);
         if session.holds_session() {
             self.sessions.insert(from, session);

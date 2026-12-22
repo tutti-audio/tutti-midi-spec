@@ -93,6 +93,14 @@ impl Session<HostRole> {
         }
     }
 
+    /// Ends a pending Invitation, unanswered or unauthenticated, with a Bye. An
+    /// established Session is left as it is.
+    pub(crate) fn end_invitation(&mut self, now: Instant, reason: bye::Reason) {
+        if matches!(self.core.phase, Phase::Opening(_)) {
+            self.core.refuse(now, reason);
+        }
+    }
+
     pub(crate) fn reject(&mut self, now: Instant) {
         if matches!(
             self.core.phase,
