@@ -13,6 +13,7 @@ members = [
     "crates/tutti-network-midi",
     "crates/tutti-midi-file",
     "testing",
+    "xtask",
 ]
 
 [workspace.package]
