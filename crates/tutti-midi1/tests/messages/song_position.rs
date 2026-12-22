@@ -4,9 +4,10 @@ use tutti_midi1::U14;
 use tutti_midi1::system;
 use tutti_units::Beat;
 
-/// Spec: m1/song-position-pointer
 /// M1 p.30: a Song Position Pointer counts MIDI beats, each a sixteenth note,
 /// so a quarter note is 4 and beat 2.0 is 8; it rounds to the nearest.
+///
+/// Spec: m1/song-position-pointer
 #[test]
 fn a_song_position_counts_sixteenths_rounded_to_the_nearest() {
     let at = |beat: f64| system::Message::song_position(Beat::new(beat)).map(U14::get);

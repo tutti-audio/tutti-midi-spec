@@ -105,10 +105,11 @@ fn members_of(zone: &Zone) -> Vec<u8> {
         .collect()
 }
 
-/// Spec: m1-100/b.1, m1-100/b.2, m1-100/b.3, m1-100/b.4
 /// M1-100 Appendix B.1 to B.4: messages that share no channel configure each zone as stated:
 /// the lower zone with 15 members (2 to 16); with 7 (2 to 8) and the upper off; the two
 /// zones of 7 (2 to 8 and 9 to 15); the upper zone alone with 15 members (1 to 15).
+///
+/// Spec: m1-100/b.1, m1-100/b.2, m1-100/b.3, m1-100/b.4
 #[test]
 fn messages_that_share_no_channel_configure_each_zone_as_stated() {
     let zones = receive(&[mcm(0, 15)]).unwrap();
@@ -143,11 +144,12 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
     );
 }
 
-/// Spec: m1-100/b.5, m1-100/2.2.1
 /// M1-100 Appendix B.5: "the most recent MCM shall steal channels from the earlier MCM". The
 /// lower zone of 7 members (channels 2 to 8) then an upper zone of `0x0B` = 11 members, which
 /// by section 2.2.1 ("Member Channels assigned sequentially from Channel 15 downwards") are
 /// channels 5 to 15: the lower zone keeps 2 to 4 (the counting of B.3).
+///
+/// Spec: m1-100/b.5, m1-100/2.2.1
 #[test]
 fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     let zones = receive(&[mcm(0, 7), mcm(15, 11)]).unwrap();
@@ -169,11 +171,12 @@ fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     );
 }
 
-/// Spec: m1-100/2.2.1
 /// Figure 5 of M1-100 draws the upper zone as channels 6 to 15 (ten members) and the lower
 /// zone as 2 to 5, while the message it illustrates sends `0x0B` = 11 members (the example
 /// text's "11 Channels (6-15)" does not count to 11 either). This pins the drawing's figures
 /// with the message that produces them, `0x0A`: the newer zone still takes what it overlaps.
+///
+/// Spec: m1-100/2.2.1
 #[test]
 fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
     let zones = receive(&[mcm(0, 7), mcm(15, 10)]).unwrap();
@@ -187,11 +190,12 @@ fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
     );
 }
 
-/// Spec: m1-100/b.6, m1-100/2.2.1
 /// M1-100 Appendix B.6: the lower zone of 7 then an upper zone of `0x0E` = 14 members
 /// (channels 2 to 15) leaves the lower zone "no longer any member channels", and "it shall
 /// become deactivated". The other way round, an upper zone of 7 then a lower zone of 14
 /// deactivates the upper.
+///
+/// Spec: m1-100/b.6, m1-100/2.2.1
 #[test]
 fn a_zone_left_with_no_members_is_deactivated() {
     let zones = receive(&[mcm(0, 7), mcm(15, 14)]).unwrap();
@@ -214,10 +218,11 @@ fn a_zone_left_with_no_members_is_deactivated() {
     assert!(zones.zone(Kind::Upper).is_none());
 }
 
-/// Spec: m1-100/2.2.1
 /// M1-100 section 2.2.1: "Setting both Zones on the Manager Channels to use no Channels,
 /// shall deactivate the MPE Mode", and a message that disables a zone that is not configured
 /// changes nothing.
+///
+/// Spec: m1-100/2.2.1
 #[test]
 fn disabling_the_last_zone_leaves_no_zones() {
     assert_eq!(receive(&[mcm(0, 7), mcm(0, 0)]), None);
@@ -230,10 +235,11 @@ fn disabling_the_last_zone_leaves_no_zones() {
     assert_eq!(receive(&[mcm(0, 7), mcm(15, 0)]), lower);
 }
 
-/// Spec: m1-100/2.2.1, m1-100/2.2.5
 /// A zone that keeps channels keeps its ranges; the zone a message configures
 /// starts from the defaults of section 2.2.5 (2 and 48 semitones), the ones it replaces
 /// included.
+///
+/// Spec: m1-100/2.2.1, m1-100/2.2.5
 #[test]
 fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let wide = PitchBendSensitivity::from_semitones(U7::new(24).unwrap());
@@ -249,10 +255,11 @@ fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     assert_eq!(sensitivities(*lower), (MANAGER, MEMBER));
 }
 
-/// Spec: m1-100/2.2.1
 /// For every pair of counts, an upper zone configured after a lower one leaves the lower
 /// zone the members below the upper zone's lowest channel (`min(l, 14 - u)`), the zones
 /// never share a channel, and the newer zone is as stated.
+///
+/// Spec: m1-100/2.2.1
 #[test]
 fn the_older_zone_keeps_the_channels_the_newer_leaves_for_every_count() {
     for l in 1..=15u8 {

@@ -1344,7 +1344,9 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     ));
 }
 
-/// Spec: m2-124/6.11: the application is told of a reset, so a full queue evicts a UMP for it.
+/// The application is told of a reset, so a full queue evicts a UMP for it.
+///
+/// Spec: m2-124/6.11
 #[test]
 fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
     let now = Instant::from_micros(0);

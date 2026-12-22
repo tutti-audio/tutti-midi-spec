@@ -346,8 +346,10 @@ mod tests {
         );
     }
 
-    /// Spec: M1 Channel Mode Messages and Mode Messages as All Notes Off Messages: 120 to
+    /// M1 Channel Mode Messages and Mode Messages as All Notes Off Messages: 120 to
     /// 127 are the channel mode controllers, and 120 with 123 to 127 end the notes.
+    ///
+    /// Spec: m1/channel-mode-messages
     #[test]
     fn channel_mode_is_120_to_127_and_ending_notes_is_all_but_121_and_122() {
         for raw in 0..=127u8 {

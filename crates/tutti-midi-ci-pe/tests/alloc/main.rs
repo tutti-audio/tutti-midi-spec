@@ -40,7 +40,9 @@ fn allocations_in<T>(work: impl FnOnce() -> T) -> (T, usize) {
     (out, ALLOCATIONS.with(Cell::get) - before)
 }
 
-/// Spec: m2-103/6.2#1 (Mcoded7 packs seven bytes into eight 7-bit bytes).
+/// Mcoded7 packs seven bytes into eight 7-bit bytes.
+///
+/// Spec: m2-103/6.2#1
 #[test]
 fn mcoded7_into_a_stack_buffer_allocates_nothing() {
     let data: [u8; 20] = std::array::from_fn(|i| (i as u8).wrapping_mul(37) | 0x80);

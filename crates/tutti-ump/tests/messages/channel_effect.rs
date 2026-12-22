@@ -167,8 +167,10 @@ fn the_order_of_the_state_is_the_order_a_receiver_is_told_it_in() {
 /// and Expression (with their LSBs, M1 p.12), the pedals 64 to 67, Hold 2 (RP-015's "any other
 /// controllers ... set to 0", the owner's ruling), the pressure and the bend are reset; nothing
 /// else is.
-/// Spec: rp-015/details Expression goes to full scale, the
-/// bend to the centre, the rest to 0.
+///
+/// Expression goes to full scale, the bend to the centre, the rest to 0.
+///
+/// Spec: rp-015/details#1
 #[test]
 fn reset_all_controllers_resets_exactly_the_rp015_states_to_their_values() {
     for n in 0..=127 {
