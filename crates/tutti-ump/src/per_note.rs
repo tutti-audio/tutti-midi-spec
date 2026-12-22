@@ -63,7 +63,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::parameter_number::Rpn;
-use tutti_units::{Bipolar, RoundFrom, Semitones};
+use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};
 
 use crate::Address;
 use crate::function_block::GroupsSpanned;
@@ -209,21 +209,24 @@ impl Values {
         set: [Told::Pressure(ControlValue::MIN); NOTE_CONTROLS],
     };
 
-    /// Records `told`, the most recent. The oldest goes if the table is full.
-    fn set(&mut self, told: Told) {
+    /// Records `told`, the most recent. The oldest goes if the table is full: whether one
+    /// did.
+    fn set(&mut self, told: Told) -> bool {
         if let Some(e) = self.set[..self.len]
             .iter_mut()
             .find(|e| e.same_controller(told))
         {
             *e = told;
-            return;
+            return false;
         }
-        if self.len == NOTE_CONTROLS {
+        let full = self.len == NOTE_CONTROLS;
+        if full {
             self.set.copy_within(1.., 0);
             self.len -= 1;
         }
         self.set[self.len] = told;
         self.len += 1;
+        full
     }
 
     fn told(&self) -> &[Told] {
@@ -303,8 +306,9 @@ impl<Id: Copy + Eq> Live<Id> {
 
     /// `id` is the newest. If the list is full the oldest detached note goes,
     /// else the oldest.
-    fn push(&mut self, entry: Entry<Id>) {
-        if self.notes.iter().all(Option::is_some) {
+    fn push(&mut self, entry: Entry<Id>) -> bool {
+        let full = self.notes.iter().all(Option::is_some);
+        if full {
             let at = self
                 .notes
                 .iter()
@@ -314,6 +318,7 @@ impl<Id: Copy + Eq> Live<Id> {
         if let Some(free) = self.notes.iter_mut().find(|e| e.is_none()) {
             *free = Some(entry);
         }
+        full
     }
 
     fn remove(&mut self, id: Id) {
@@ -400,6 +405,8 @@ pub struct PerNoteState<Id> {
     live: Vec<Live<Id>>,
     /// Each channel's Per-Note Pitch Bend sensitivity, `group * 16 + channel`.
     ranges: Vec<Semitones>,
+    /// What the full tables pushed out.
+    losses: Losses,
     out: Vec<NoteEvent<Id>>,
 }
 
@@ -413,6 +420,7 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
             values: self.values.clone(),
             live: self.live.clone(),
             ranges: self.ranges.clone(),
+            losses: self.losses,
             out: Vec::with_capacity(self.out.capacity()),
         }
     }
@@ -431,8 +439,17 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             values: vec![Values::NONE; groups * CHANNELS * KEYS],
             live: vec![Live::NONE; groups * CHANNELS * KEYS],
             ranges: vec![default_range; groups * CHANNELS],
+            losses: Losses::ZERO,
             out: Vec::with_capacity(MAX_EVENTS),
         }
+    }
+
+    /// What was [evicted](Losses::evicted): a Note Number holds [`NOTE_CONTROLS`] controller
+    /// values and [`LIVE_NOTES`] responding notes, and one more pushes the oldest out.
+    /// Cumulative: [`clear`](Self::clear) keeps it.
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        self.losses
     }
 
     /// Drops everything stored: the values, the notes (detached or not), and
@@ -545,7 +562,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         // The attribute overrides what the number has, for this note alone.
         let told = attribute.pitch().or_else(|| values.pitch());
         let bend = self.bend_of(at, address);
-        self.live[at].push(Entry {
+        let evicted = self.live[at].push(Entry {
             id,
             told,
             tuning,
@@ -553,6 +570,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             released: false,
             detached: false,
         });
+        self.losses += Losses::evicted(u64::from(evicted));
         self.out.push(NoteEvent::Started { id, address, note });
         for control in values.told().iter().filter_map(|t| t.control()) {
             self.out.push(NoteEvent::Control { id, note, control });
@@ -626,7 +644,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let Some(at) = self.slot(address, note) else {
             return;
         };
-        self.values[at].set(told);
+        let evicted = self.values[at].set(told);
+        self.losses += Losses::evicted(u64::from(evicted));
         match told {
             Told::Pitch(pitch) => self.live[at].tell_all(pitch),
             Told::Bend(_) => {}

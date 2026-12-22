@@ -711,3 +711,27 @@ fn a_detached_note_follows_its_tuning_with_the_bend_it_had() {
     let e = s.retune(a, key(60), id, Semitones::new(0.5)).to_vec();
     assert!((sounding(&e[0]) - 84.5).abs() < 1e-6, "{e:?}");
 }
+
+/// A controller value or a note that a full table pushes out is counted, and `clear` keeps
+/// the count.
+#[test]
+fn what_a_full_table_pushes_out_is_counted() {
+    let mut s = state();
+    let a = at(0, 0);
+    for controller in 0..=NOTE_CONTROLS as u8 {
+        assert_eq!(s.losses(), Losses::ZERO);
+        let message = ChannelVoice::AssignablePerNoteController {
+            note: key(5),
+            controller,
+            value: ControlValue::MAX,
+        };
+        s.step(a, message);
+    }
+    assert_eq!(s.losses(), Losses::evicted(1));
+    for _ in 0..=LIVE_NOTES {
+        start(&mut s, a, 6);
+    }
+    assert_eq!(s.losses(), Losses::evicted(2));
+    s.clear();
+    assert_eq!(s.losses(), Losses::evicted(2));
+}
