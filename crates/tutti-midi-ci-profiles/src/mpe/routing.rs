@@ -73,7 +73,10 @@ impl From<midi2::ChannelVoice> for Message {
         }
         match voice {
             midi2::ChannelVoice::PitchBend(_) => Self::PitchBend,
-            midi2::ChannelVoice::RegisteredController { controller, .. } => Self::from(controller),
+            midi2::ChannelVoice::RegisteredController { controller, .. }
+            | midi2::ChannelVoice::RelativeRegisteredController { controller, .. } => {
+                Self::from(controller)
+            }
             midi2::ChannelVoice::ControlChange { controller, .. } => Self::from(controller),
             midi2::ChannelVoice::ProgramChange { .. } => Self::ProgramChange,
             midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. } => {

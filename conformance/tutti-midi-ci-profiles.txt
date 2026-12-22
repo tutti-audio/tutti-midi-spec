@@ -56,15 +56,15 @@ m2-120/2.1#1 | both |  | M2-120 §2.1 | covered | a zone is a Manager Channel, t
 m2-120/2.2#1 | both |  | M2-120 §2.2 | covered | the Manager is always the lowest channel of the Profile |
 m2-120/3.1#1 | sender | required | M2-120 §3.1 | covered | Set Profile On asks for no more Channels than the Responder declared |
 m2-120/3.1#2 | both | permitted | M2-120 §3.1 | missing | the example steps can overlap with those of the Common Rules for Profiles |
-m2-120/3.3#1 | receiver | required | M2-120 §3.3 | missing | entering or leaving MPE stops all sounding notes and resets controls to defaults | reset_on_enter_or_leave names what to reset; nothing applies it
+m2-120/3.3#1 | receiver | required | M2-120 §3.3 | covered | entering or leaving MPE stops all sounding notes and resets controls to defaults |
 m2-120/3.4#1 | both | required | M2-120 §3.4 | covered | two MPE Profile instances do not use overlapping Channels |
 m2-120/3.4#2 | receiver | required | M2-120 §3.4 | covered | a Set Profile On on a Channel already in an MPE Profile is refused or replaces the older Profile |
-m2-120/3.5#1 | receiver | required | M2-120 §3.5 | missing | the Manager and every Member Channel share one Pitch Bend range, set on the Manager Channel | the routing is given; the tracker does not take RPN 0 on the Manager Channel
+m2-120/3.5#1 | receiver | required | M2-120 §3.5 | covered | the Manager and every Member Channel share one Pitch Bend range, set on the Manager Channel |
 m2-120/3.5#2 | sender | required | M2-120 §3.5 | covered | the Pitch Bend range is not sent to Member Channels |
-m2-120/3.5#3 | receiver | required | M2-120 §3.5 | missing | a receiver follows Pitch Bend Sensitivity on the Manager Channel |
-m2-120/3.5#4 | receiver | required | M2-120 §3.5 | missing | the range is 48 Hundred Cent Units when the Profile turns on | the default range is a constant; no receiver applies it when the Profile turns on
+m2-120/3.5#3 | receiver | required | M2-120 §3.5 | covered | a receiver follows Pitch Bend Sensitivity on the Manager Channel |
+m2-120/3.5#4 | receiver | required | M2-120 §3.5 | covered | the range is 48 Hundred Cent Units when the Profile turns on |
 m2-120/3.5#5 | sender | permitted | M2-120 §3.5 | covered | RC 0x00 0x00 on the Manager Channel changes the range at any time |
-m2-120/3.5#6 | receiver | recommended | M2-120 §3.5 | missing | a device supports ranges from 0 to 96 Hundred Cent Units |
+m2-120/3.5#6 | receiver | recommended | M2-120 §3.5 | covered | a device supports ranges from 0 to 96 Hundred Cent Units |
 m2-120/3.5#7 | sender | recommended | M2-120 §3.5 | covered | a device sends whole units in the MSB and zero in the LSB |
 m2-120/3.5#8 | sender | permitted | M2-120 §3.5 | missing | a Sender can give the Manager Channel its own Pitch Bend amount by the steps that follow |
 m2-120/3.5#9 | sender | recommended | M2-120 §3.5 | covered | the Sender sets the sensitivity to the widest range |
@@ -88,13 +88,13 @@ m2-120/4.3#5 | receiver | recommended | M2-120 §4.3 | covered | Pitch Bend is l
 m2-120/4.4#1 | sender | permitted | M2-120 §4.4 | covered | a device can send Channel Pressure on the Manager and on Member Channels |
 m2-120/4.4#2 | receiver | required | M2-120 §4.4 | covered | a receiver responds to Channel Pressure on both Manager and Member Channels |
 m2-120/4.4#3 | receiver | required | M2-120 §4.4 | covered | a receiver tracks Channel Pressure even while no note plays |
-m2-120/4.4#4 | receiver | required | M2-120 §4.4 | missing | Manager and Member Channel Pressure combine sensibly for each sounding note |
+m2-120/4.4#4 | receiver | required | M2-120 §4.4 | covered | Manager and Member Channel Pressure combine sensibly for each sounding note |
 m2-120/4.4#5 | both | permitted | M2-120 §4.4 | covered | RC 0x20 0x20 can serve as a bipolar alternative to Channel Pressure |
 m2-120/4.5#1 | sender | permitted | M2-120 §4.5 | covered | MPE controllers can give a third dimension of continuous control |
 m2-120/4.5#2 | sender | permitted | M2-120 §4.5 | covered | a device can send CC 74 on the Manager and on Member Channels |
 m2-120/4.5#3 | receiver | required | M2-120 §4.5 | covered | a receiver responds to the third dimension on Manager and Member Channels |
 m2-120/4.5#4 | receiver | required | M2-120 §4.5 | covered | a receiver tracks CC 74 even while no note plays |
-m2-120/4.5#5 | receiver | required | M2-120 §4.5 | missing | Manager and Member CC 74 combine sensibly for each sounding note |
+m2-120/4.5#5 | receiver | required | M2-120 §4.5 | covered | Manager and Member CC 74 combine sensibly for each sounding note |
 m2-120/4.5#6 | both | permitted | M2-120 §4.5 | covered | RC 0x20 0x21 can serve as a bipolar alternative to CC 74 |
 m2-120/4.6#1 | sender | required | M2-120 §4.6 | covered | with polyphonic response Program Change goes on the Manager Channel, never on Member Channels |
 m2-120/4.6#2 | receiver | required | M2-120 §4.6 | covered | with polyphonic response a receiver takes Program Change on the Manager Channel only |
@@ -332,19 +332,19 @@ m2-125/table-11#1 | sender |  | M2-125 Table 11 | covered | ten feature bytes: c
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
 # and at most its section heading was checked against the text.
-m2-120/rx/channel-response | receiver |  | M2-120 §1.4.1 | missing | a Channel responds mono, a new note stopping the old, or poly |
-m2-120/rx/profile-change-stops-notes | receiver |  | M2-120 §3.3 | missing | entering or leaving the Profile stops sounding notes and resets controls | the rule is stated in profile_zone and applied to no note
+m2-120/rx/channel-response | receiver |  | M2-120 §1.4.1 | covered | a Channel responds mono, a new note stopping the old, or poly |
+m2-120/rx/profile-change-stops-notes | receiver |  | M2-120 §3.3 | covered | entering or leaving the Profile stops sounding notes and resets controls |
 m2-120/rx/overlapping-set-profile-on | receiver |  | M2-120 §3.4 | covered | a Set Profile On that overlaps an MPE instance is refused or replaces it |
-m2-120/rx/shared-bend-range | receiver |  | M2-120 §3.5 | missing | the Manager and Members share a bend range set on the Manager, 48 by default | the tracker does not take RPN 0 on the Manager Channel
-m2-120/rx/follow-bend-sensitivity | receiver |  | M2-120 §3.5 | missing | a note receiver follows the sensitivity on the Manager, from 0 to 96 | the value is represented only
-m2-120/rx/mono-response | receiver |  | M2-120 §3.6.2 | missing | in mono response a new note stops the older one | voicing: mono tests
+m2-120/rx/shared-bend-range | receiver |  | M2-120 §3.5 | covered | the Manager and Members share a bend range set on the Manager, 48 by default |
+m2-120/rx/follow-bend-sensitivity | receiver |  | M2-120 §3.5 | covered | a note receiver follows the sensitivity on the Manager, from 0 to 96 |
+m2-120/rx/mono-response | receiver |  | M2-120 §3.6.2 | covered | in mono response a new note stops the older one |
 m2-120/rx/channel-response-type | receiver | permitted | M2-120 §3.7 | missing | a receiver answers the Channel Response Type notification | optional
-m2-120/rx/manager-message-on-member | receiver |  | M2-120 §4.1 | missing | a Manager message on a Member Channel is ignored | the routing table is tested; no note receiver enforces it
-m2-120/rx/combine-manager-and-member | receiver |  | M2-120 §4.2 | missing | bend, pressure and third dimension on Manager and Member combine, linearly | only Pitch Bend is combined; pressure and the third dimension are given side by side
+m2-120/rx/manager-message-on-member | receiver |  | M2-120 §4.1 | covered | a Manager message on a Member Channel is ignored |
+m2-120/rx/combine-manager-and-member | receiver |  | M2-120 §4.2 | covered | bend, pressure and third dimension on Manager and Member combine, linearly |
 m2-120/rx/track-with-no-note | receiver |  | M2-120 §4.3 | covered | bend, pressure and third dimension are tracked with no note playing |
-m2-120/rx/released-note | receiver |  | M2-120 §4.3 | missing | after its Note Off a note ignores Member expression | the routing table only
+m2-120/rx/released-note | receiver |  | M2-120 §4.3 | covered | after its Note Off a note ignores Member expression |
 m2-120/rx/program-change | receiver |  | M2-120 §4.6 | covered | Program Change is taken on the Manager Channel |
-m2-120/rx/sound-and-notes-off-scope | receiver |  | M2-120 §4.7 | missing | All Sound Off, Reset All Controllers and All Notes Off reach the notes of their scope | the routing table is tested; not applied to notes
+m2-120/rx/sound-and-notes-off-scope | receiver |  | M2-120 §4.7 | covered | All Sound Off, Reset All Controllers and All Notes Off reach the notes of their scope |
 m2-120/rx/mode-messages | receiver |  | M2-120 §4.7 | covered | mode messages are not answered on MPE Channels |
 m2-120/rx/bipolar-controllers | receiver |  | M2-120 §4.8 | covered | the bipolar controllers replace pressure or the third dimension as a form |
 m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |

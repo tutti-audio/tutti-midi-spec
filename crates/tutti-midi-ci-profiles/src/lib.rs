@@ -25,7 +25,9 @@
 //! to enable zones that share a Channel (M2-120 §3.4), and [`mpe::enabled_zones`] reads the zones
 //! a peer has enabled. [`mpe::MessagesUsed`] says what the Profile requires of each kind of message on each
 //! Channel (M2-120 §4, Table 15), [`mpe::ControlTracker`] keeps the expression values a new note
-//! starts from, and [`mpe::Zone`] holds the Pitch Bend equations of Appendix C.
+//! starts from, and [`mpe::Zone`] holds the Pitch Bend equations of Appendix C. A
+//! [`tutti_mpe::receiver::Receiver`] over an [`mpe::ZoneSet`] applies these rules to the notes it
+//! receives.
 //!
 //! [`channel_mode::Message`] and [`channel_mode::Response`] are the Channel Mode messages and the response a
 //! Profile states for each (M2-121 §5.1.4, M2-125 §5.3).

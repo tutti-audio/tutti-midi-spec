@@ -113,6 +113,9 @@ impl Layout for Zones {
         (!ignored).then_some(voice)
     }
 
+    /// The application's zones are the configuration, sensitivities included.
+    fn take_over(&mut self, _before: Option<&Self>) {}
+
     fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>> {
         Some(Self::apply(current, message))
     }

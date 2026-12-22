@@ -90,6 +90,11 @@ pub trait Layout: Copy {
         voice: ChannelVoice,
     ) -> Option<ChannelVoice>;
 
+    /// Takes over from `before`, the zones in force (`None` for none), when the application
+    /// sets these: what of a zone is the receiver's to keep or to start anew, the
+    /// application's value set aside.
+    fn take_over(&mut self, before: Option<&Self>);
+
     /// Returns the zones an MPE Configuration Message makes of the zones `current` (`None` is no
     /// zone, before or after), or `None` when these rules have no such message.
     fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
@@ -336,6 +341,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// M2-120 section 3.3). A note that stays is told its pitch if a sensitivity changed it.
     pub fn set_layout(&mut self, layout: Option<L>) -> &[Event<Id>] {
         self.out.clear();
+        let mut layout = layout;
+        if let Some(new) = &mut layout {
+            new.take_over(self.channels.layout.as_ref());
+        }
         self.apply(layout);
         &self.out
     }

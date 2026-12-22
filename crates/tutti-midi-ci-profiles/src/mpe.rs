@@ -1,7 +1,9 @@
 //! The MIDI-CI MPE Profile (M2-120): a zone per enabled Profile, [`Zone`] and
 //! [`ZoneSet`], with the Profile's Specific Data value ([`Features`]) and the
-//! expression controllers it names ([`ExpressionController`]), and the [`Sender`] that makes
-//! MPE of MIDI 2.0.
+//! expression controllers it names ([`ExpressionController`]), the [`Sender`] that makes
+//! MPE of MIDI 2.0, and the receive rules that make [`ZoneSet`] the
+//! [`Layout`](tutti_mpe::receiver::Layout) of a
+//! [`Receiver`](tutti_mpe::receiver::Receiver).
 //!
 //! The MPE 1.1 zone layout and the Configuration Message are
 //! `tutti-mpe`'s.
@@ -11,6 +13,7 @@ mod member_choice;
 mod overlapping_channels;
 mod profile;
 mod profile_zone;
+mod receive;
 mod response;
 mod routing;
 mod sender;
