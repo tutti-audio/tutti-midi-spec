@@ -159,3 +159,58 @@ mod process;
 mod profile;
 mod property_exchange;
 mod responder;
+
+/// M2-101 §5.4 p.25: a device uses the Message Format Version of its Discovery and its Reply in
+/// every message, whatever version the peer's is.
+///
+/// Spec: m2-101/5.4#8, m2-101/5.4#9
+#[test]
+fn every_message_of_a_device_is_the_version_of_its_discovery() {
+    let (mut device, mut actions, now) = device([OURS]);
+    let version_1 = Decoded::Message(message::Message::Management(
+        management::Message::Discovery(management::Discovery {
+            header: Header {
+                message_format_version: function_block::MidiCiVersion::new(1).unwrap(),
+                ..Header::new(Muid::new(PEER).unwrap())
+            },
+            data: DiscoveryData {
+                output_path_id: None,
+                ..body()
+            },
+        }),
+    ));
+    device.on_message(&version_1, now, &mut actions);
+    let inquiry = Decoded::Message(message::Message::ProfileConfiguration(
+        crate::profile_configuration::Message::Inquiry(crate::profile_configuration::Inquiry {
+            header: Header {
+                message_format_version: function_block::MidiCiVersion::new(1).unwrap(),
+                ..header_from(PEER, DeviceId::FunctionBlock)
+            },
+            destination: device.muid(),
+        }),
+    ));
+    device.on_message(&inquiry, now, &mut actions);
+    let versions: Vec<u8> = sent(&actions).into_iter().map(|m| m.encode()[4]).collect();
+    assert_eq!(versions, [2, 2, 2], "{actions:?}");
+}
+
+/// M2-101 §5.6.2 p.28: the Reply to Discovery names the Function Block the device represents.
+///
+/// Spec: m2-101/5.6.2#1
+#[test]
+fn a_reply_to_discovery_names_the_function_block_of_the_device() {
+    let block = function_block::Number::new(5).unwrap();
+    for (configured, expected) in [(Some(block), Some(block)), (None, None)] {
+        let (mut device, _, now) = device_with([OURS], MAX_PEERS, |builder| match configured {
+            Some(number) => builder.function_block(number),
+            None => builder,
+        });
+        let actions = collected(|out| device.on_message(&discovery(PEER, 0), now, out));
+        let [message::Message::Management(management::Message::ReplyToDiscovery(reply))] =
+            sent(&actions)[..]
+        else {
+            panic!("one Reply, got {actions:?}");
+        };
+        assert_eq!(reply.data.function_block(), expected);
+    }
+}

@@ -245,7 +245,6 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
     }
 }
 
-/// Spec: m2-101/9.6#4
 #[test]
 fn a_reply_declares_only_the_kinds_that_were_asked() {
     // §9.6: a Responder sets no bit that was not requested.

@@ -136,7 +136,6 @@ fn a_selector_action_requires_its_properties() {
 
 // M2-103 §13 Table 64: any other role is kept by its name, of at most 32
 // characters, the manufacturer's `x-` roles among them.
-/// Spec: m2-103/13#4
 #[test]
 fn another_role_is_kept_by_name() {
     let entry = |role: &str| {

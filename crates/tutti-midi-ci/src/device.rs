@@ -106,6 +106,7 @@ use alloc::sync::Arc;
 use tutti_midi1::U7;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
+use tutti_ump::function_block;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_units::Losses;
 
@@ -260,6 +261,8 @@ pub struct Device<R> {
     instance_id: Option<ProductInstanceId>,
     round: Round,
     profiles: ProfileResponder,
+    /// The Function Block the device's Reply to Discovery names.
+    function_block: Option<function_block::Number>,
 }
 
 impl<R> core::fmt::Debug for Device<R> {
@@ -284,6 +287,7 @@ pub struct Builder {
     max_peers: usize,
     instance_id: Option<ProductInstanceId>,
     rule: Option<Arc<dyn profile_configuration::rule::Rule>>,
+    function_block: Option<function_block::Number>,
 }
 
 impl core::fmt::Debug for Builder {
@@ -319,11 +323,20 @@ impl Device<()> {
             max_peers,
             instance_id: None,
             rule: None,
+            function_block: None,
         }
     }
 }
 
 impl Builder {
+    /// The Function Block the device represents, which its Reply to Discovery names (M2-101
+    /// §5.6.2); none unless set.
+    #[must_use]
+    pub fn function_block(mut self, number: function_block::Number) -> Self {
+        self.function_block = Some(number);
+        self
+    }
+
     /// What the device supports, [`Categories::empty`] (Management alone) unless set.
     #[must_use]
     pub fn categories(mut self, categories: Categories) -> Self {
@@ -385,6 +398,7 @@ impl Builder {
             max_peers: self.max_peers,
             refused: Losses::ZERO,
             instance_id: self.instance_id,
+            function_block: self.function_block,
             round: Round {
                 window_end: Some(now),
                 closed: true,
@@ -524,7 +538,7 @@ impl<R: FnMut() -> u32> Device<R> {
                         management::Message::ReplyToDiscovery(management::ReplyToDiscovery {
                             header: self.header(),
                             destination: *source,
-                            data: ReplyData::reply_to(data, &self.own),
+                            data: self.reply_data(data),
                         }),
                     ))]);
                 }
@@ -847,6 +861,15 @@ impl<R: FnMut() -> u32> Device<R> {
                 data: self.sent_discovery(),
             }),
         ))]);
+    }
+
+    /// The body of the Reply to `discovery`, naming the device's Function Block.
+    fn reply_data(&self, discovery: &DiscoveryData) -> ReplyData {
+        let mut data = ReplyData::reply_to(discovery, &self.own);
+        if let Some(version_2) = &mut data.version_2 {
+            version_2.function_block = self.function_block;
+        }
+        data
     }
 
     /// The body of the Discovery this device sends: Output Path 0.

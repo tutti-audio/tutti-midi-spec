@@ -71,7 +71,7 @@ fn reply_status(actions: &[Action<Event>]) -> (RequestId, header::Reply) {
 // M2-103 §11.1: Start is the header of a Get with the command `start` first; the
 // Responder assigns the Subscription Id in its reply, and the Initiator keeps a
 // table of it to the Resource.
-/// Spec: m2-103/11#4, m2-103/11.1#4, m2-103/11.1#2
+/// Spec: m2-103/11#4, m2-103/11.1#4
 #[test]
 fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     let (mut i, now) = ready(2);

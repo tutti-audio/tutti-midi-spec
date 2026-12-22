@@ -50,7 +50,6 @@ fn a_custom_entry_needs_a_schema_with_a_title() {
 }
 
 // A fault of a value names the type's own error, not only that the value failed.
-/// Spec: m2-103/8.4#1
 #[test]
 fn a_resource_name_fault_carries_the_text_error() {
     let error = fails(
@@ -66,7 +65,6 @@ fn a_resource_name_fault_carries_the_text_error() {
     ));
 }
 
-/// Spec: m2-103/14.2#1
 #[test]
 fn a_list_entry_fault_carries_the_error_of_the_entry_type() {
     let entry = |extra: &str| format!(r#"[{{"resource":"X-Buffer",{extra}}}]"#);

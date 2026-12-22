@@ -160,7 +160,7 @@ fn a_res_id_is_1_to_36_alphanumerics_or_underscores() {
 
 // §6.1, §7.1.1, §6.1.4: a property name is camelCase ASCII of at most 20
 // characters, not only digits; a manufacturer's starts x-.
-/// Spec: m2-103/6.1#1, m2-103/6.1#2, m2-103/7.1.1#3, m2-103/6.1.4#2
+/// Spec: m2-103/6.1#2, m2-103/6.1.4#2
 #[test]
 fn a_property_name_is_camel_case_of_at_most_20_characters() {
     assert!(matches!(
@@ -843,7 +843,6 @@ fn header_data_is_property_data_under_the_extra_header_rules() {
 
 // M2-103 Table 39 `command`: five values, "start", "partial", "full", "notify", "end"; a Subscription
 // header writes the command its variant names.
-/// Spec: m2-103/11.1#2
 #[test]
 fn a_subscription_header_writes_one_of_the_five_commands_of_table_39() {
     let subscribe_id = || SubscribeId::new("sub1").unwrap();

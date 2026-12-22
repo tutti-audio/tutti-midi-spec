@@ -126,7 +126,7 @@ m2-117/2.1.1.1#5 | initiator | recommended | M2-117 §2.1.1.1 | missing | priori
 m2-117/2.1.1.1#6 | responder | permitted | M2-117 §2.1.1.1 | missing | a device has limited room for priority 1 entries |
 m2-117/2.1.1.1#7 | responder | recommended | M2-117 §2.1.1.1 | missing | the priority 1 list is kept as short as possible |
 m2-117/2.1.1.1#8 | initiator | permitted | M2-117 §2.1.1.1 | missing | when a priority class does not fit, earlier entries are shown first |
-m2-117/2.1.1.2#1 | initiator | recommended | M2-117 §2.1.1.2 | covered | momentary and toggle controls send two values |
+m2-117/2.1.1.2#1 | initiator | recommended | M2-117 §2.1.1.2 | missing | momentary and toggle controls send two values | the typeHint is read and written; nothing gives a momentary or toggle control two values
 m2-117/2.1.1.2#2 | responder | required | M2-117 §2.1.1.2 | covered | a valueSelect entry has a ctrlMapId |
 m2-117/2.1.1.2#3 | initiator | recommended | M2-117 §2.1.1.2 | missing | a valueSelect control sends only the values of its CtrlMapList |
 m2-117/2.1.1.2#4 | initiator | recommended | M2-117 §2.1.1.2 | missing | a continuous control sends values between its minMax bounds |

@@ -326,7 +326,6 @@ fn a_receivable_size_under_128_is_malformed() {
 
 // §5.6.2: the Function Block is the number of the Function Block, 0 to 31, or
 // 0x7F for none; the numbers between are not a Function Block.
-/// Spec: m2-101/5.6.2#1
 #[test]
 fn the_function_block_of_a_reply_is_0_to_31_or_none() {
     let mut body = Vec::new();
@@ -413,7 +412,6 @@ fn a_max_sysex_size_is_four_seven_bit_bytes_least_significant_first() {
 // M2-101 §5.3, §5.4: a message is written in one Message Format Version, and the
 // fields of Discovery and its Reply are that version's: the Version 1 byte goes with
 // a body that ends after the receive buffer size, and no other version does.
-/// Spec: m2-101/5.4#8, m2-101/5.4#9
 #[test]
 fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_version_has() {
     let version_1 = DiscoveryData {

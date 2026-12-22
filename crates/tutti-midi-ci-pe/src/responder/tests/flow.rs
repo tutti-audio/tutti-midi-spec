@@ -127,7 +127,6 @@ fn started_stream() -> (Link, Chunk) {
 
 // M2-103 §15.4: a NAK that asks for the last chunk again gets it again, to three times;
 // a fourth ends the transaction (§15.5).
-/// Spec: m2-103/15.4#1
 #[test]
 fn a_resend_nak_gets_the_last_chunk_again() {
     let (mut link, first) = started_stream();
@@ -521,4 +520,23 @@ fn a_nak_that_ends_a_get_stops_the_chunks_and_gets_no_reply() {
         });
         assert!(chunks_of(&after).is_empty(), "{signal:?}");
     }
+}
+
+// M2-103 §15.2: with no flowControl, the Responder sends every chunk without waiting for an ACK.
+/// Spec: m2-103/15.2#2
+#[test]
+fn a_reply_without_flow_control_goes_whole_with_no_ack() {
+    let mut link = long_channel_link();
+    let header = header::Data::Request(header::Request::new(
+        ResourceName::new("ChannelList").unwrap(),
+    ));
+    let sent = inquire(&mut link, MessageKind::GET_INQUIRY, 9, header, &[]);
+    let chunks = chunks_of(&sent);
+    assert!(chunks.len() > 2, "several chunks in one call: {chunks:?}");
+    let last = &chunks[chunks.len() - 1].1;
+    assert_eq!(
+        last.number_of_chunks().map(|n| usize::from(n.get())),
+        Some(chunks.len())
+    );
+    assert_eq!(acks_and_naks(&sent), []);
 }

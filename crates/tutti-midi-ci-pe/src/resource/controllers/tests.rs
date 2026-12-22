@@ -265,7 +265,6 @@ fn ctrl_map_list_reads_table_20() {
     assert!(decode(Defined::CtrlMapList, r#"[{"value":1}]"#).is_err());
 }
 
-/// Spec: m2-117/2.1.1#5
 #[test]
 fn a_priority_fault_carries_the_range_error() {
     let entry = |extra: &str| {
@@ -324,7 +323,6 @@ fn a_controller_index_is_the_type_the_lower_crate_holds() {
     assert_eq!(controllers[4], Controller::PerNoteAssignable(74));
 }
 
-/// Spec: m2-117/2.1.1#5
 #[test]
 fn a_controller_entry_fault_names_the_index_and_the_path_that_failed() {
     let entry = |extra: &str| format!(r#"[{{"title":"T","channel":1,{extra}}}]"#);
@@ -582,7 +580,6 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
 
 // M2-117 Table 5 `typeHint`: the enum has five values, "continuous", "momentary", "toggle",
 // "relative", "valueSelect".
-/// Spec: m2-117/2.1.1.2#1
 #[test]
 fn type_hint_has_the_five_values_of_the_table() {
     let table = [
@@ -596,4 +593,19 @@ fn type_hint_has_the_five_values_of_the_table() {
         assert_eq!(TypeHint::try_from(text), Ok(hint));
         assert_eq!(hint.as_str(), text);
     }
+}
+
+// M2-117 §2.1.1: an entry's `description` is for showing to the user.
+/// Spec: m2-117/2.1.1#5
+#[test]
+fn a_controller_entry_carries_its_description() {
+    let data = r#"[{"title":"T","ctrlType":"cc","channel":1,"ctrlIndex":[1],
+        "description":"Opens the filter"}]"#;
+    let Ok(property::Data::AllCtrlList(list)) = decode(Defined::AllCtrlList, data) else {
+        panic!("an AllCtrlList");
+    };
+    assert_eq!(
+        list.as_slice()[0].ctrl.description.as_deref(),
+        Some("Opens the filter")
+    );
 }

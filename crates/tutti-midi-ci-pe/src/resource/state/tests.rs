@@ -771,7 +771,7 @@ fn a_set_without_a_device_clears_the_stale_revision_and_lists_a_new_state() {
 // M2-111 §3.3: a Responder that finds the body wrong while it comes ends the Set with
 // a Terminate Transaction NAK (M2-103 §12.1.1); the Initiator's Set ends terminated, the body sent stops short, and the
 // state it kept stays.
-/// Spec: m2-111/3.3#4
+/// Spec: m2-111/3.3#4, m2-103/12.1.1#1
 #[test]
 fn a_refused_body_is_ended_midway_with_a_terminate_nak() {
     let (mut device, checks, _) = Device::new();

@@ -194,7 +194,7 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
 // M2-103 §12.2: the time to a reply is under 3 seconds: the request is over at its
 // deadline, a message arriving at that instant is late, and the NAK 0x42 says so
 // (§12.2.3); the Request ID is free again.
-/// Spec: m2-103/12.2.3#2
+/// Spec: m2-103/12.2.3#2, m2-103/12.2.3#1
 #[test]
 fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     let (mut i, now) = ready(1);
@@ -227,7 +227,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
 // M2-103 §12.1.2: an Initiator that terminates a Get sends the Terminate NAK and
 // concludes the Transaction without waiting for a reply: the chunks that follow are
 // for nothing and draw no answer.
-/// Spec: m2-103/12.1.2#4
+/// Spec: m2-103/12.1.2#4, m2-103/12.1.2#1
 #[test]
 fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let (mut i, now) = ready(1);

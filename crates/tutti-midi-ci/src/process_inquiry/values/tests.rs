@@ -334,7 +334,6 @@ fn a_message_report_inquiry_that_table_43_forbids_is_malformed() {
     assert_eq!(scope.controllers(), ChannelControllerMessages::all());
 }
 
-/// Spec: m2-101/9.6#5
 #[test]
 fn the_message_report_reply_is_table_45_on_the_inquirys_device_id() {
     let scope = ReportScope::Group {

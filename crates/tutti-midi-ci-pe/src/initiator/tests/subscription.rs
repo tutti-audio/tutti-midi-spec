@@ -80,7 +80,7 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
 
 // M2-103 §11.1, §11.4: Start Subscription gets a `subscribeId` from the Responder, the
 // Initiator has the data, and a `full` update replaces it.
-/// Spec: m2-103/11.1#7
+/// Spec: m2-103/11.1#7, m2-103/11.1#2
 #[test]
 fn a_full_update_replaces_the_data_of_a_subscription() {
     let mut link = Link::new(store(), 256);

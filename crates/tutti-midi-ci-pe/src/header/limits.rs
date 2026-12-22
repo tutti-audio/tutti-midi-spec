@@ -348,6 +348,7 @@ mod tests {
 
     /// M2-103 §6.1, §6.1.4: 1 to 20 bytes with the `x-` prefix among them, and
     /// not all digits.
+    /// Spec: m2-103/6.1#1, m2-103/7.1.1#3
     #[test]
     fn a_property_name_refuses_by_its_reason() {
         let text = |e| PropertyNameError::Text(e);
@@ -370,6 +371,9 @@ mod tests {
             PropertyName::try_from(straddling),
             Err(PropertyNameError::Text(TextError::Character { .. }))
         ));
+        for other in ["a b", "a_b", "a.b"] {
+            assert!(PropertyName::new(other).is_none(), "{other}");
+        }
         assert_eq!(
             PropertyName::try_from("").map(drop),
             Err(text(TextError::Empty))

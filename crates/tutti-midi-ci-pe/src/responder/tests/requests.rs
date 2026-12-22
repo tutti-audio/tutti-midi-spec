@@ -1,6 +1,7 @@
 //! Tests of the server requests.
 
 use crate::chunk::FlowControl;
+use crate::encoding::Mutual;
 use crate::header;
 use crate::header::Change;
 use crate::header::PartialUpdate;
@@ -10,6 +11,7 @@ use crate::header::ResourceName;
 use crate::initiator::InquiryError;
 use crate::resource::Defined;
 use crate::resource::resource_list;
+use crate::resource::resource_list::CanSet;
 use crate::responder::Event;
 use crate::responder::PublishError;
 use crate::status;
@@ -222,7 +224,7 @@ fn a_refusal_carries_a_message() {
 
 // M2-103 §14: the ResourceList reply is the list of every Resource the device
 // supports, the standard ones and the manufacturer's, and no other.
-/// Spec: m2-103/14#1, m2-103/14#3
+/// Spec: m2-103/14#1, m2-103/14#3, m2-103/8.4#1
 #[test]
 fn the_resource_list_reply_has_every_declared_resource() {
     let mut raw = Raw::new();
@@ -509,5 +511,34 @@ fn the_resource_list_reply_declares_external_sync() {
             "LocalOn",
             "ExternalSync"
         ]
+    );
+}
+
+// M2-103 §14.2: a Resource that only takes data, as a firmware upload does, sets `canGet` false,
+// and a Get of it is refused.
+/// Spec: m2-103/14.2#1
+#[test]
+fn a_resource_that_sets_can_get_false_refuses_a_get() {
+    let mut raw = Raw::new();
+    let entry = custom_entry("X-Firmware", r#"{"title":"Firmware"}"#)
+        .can_get(false)
+        .can_set(CanSet::Full)
+        .media_types(vec![octets()])
+        .encodings(vec![Mutual::Mcoded7])
+        .build()
+        .unwrap();
+    raw.store.declare(entry);
+    let list = resource_list_on_the_wire(&mut raw);
+    let listed = list
+        .as_slice()
+        .iter()
+        .find(|e| e.resource().as_str() == "X-Firmware")
+        .unwrap();
+    assert!(!listed.can_get());
+    let mut get = pe_get("X-Firmware");
+    get.mutual_encoding = Mutual::Mcoded7;
+    assert_eq!(
+        raw.status(transaction::Inquiry::Get(get)),
+        status::Code::ResourceNotAllowed
     );
 }

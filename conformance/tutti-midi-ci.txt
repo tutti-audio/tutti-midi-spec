@@ -192,7 +192,7 @@ m2-101/8.13#3 | both | permitted | M2-101 §8.13 | missing | the original Notify
 m2-101/9.2#1 | initiator | required | M2-101 §9.2 | covered | Process Inquiry Capabilities is always addressed to 0x7F, the Function Block |
 m2-101/9.3#1 | responder | required | M2-101 §9.3 | covered | a Responder that supports Process Inquiry answers Process Inquiry Capabilities with Reply to Process Inquiry |
 m2-101/9.4#1 | initiator | permitted | M2-101 §9.4 | missing | an Initiator can also use the reported messages as commands, for instance to sync values |
-m2-101/9.5#1 | responder | permitted | M2-101 §9.5 | covered | a device can choose not to reply to every message type requested in a MIDI Message Report |
+m2-101/9.5#1 | responder | permitted | M2-101 §9.5 | missing | a device can choose not to reply to every message type requested in a MIDI Message Report | the Responder side builds no report reply, so nothing chooses what it covers
 m2-101/9.5#2 | initiator | recommended | M2-101 §9.5 | missing | a request for the active Notes is meant for compliance checks only |
 m2-101/9.5#3 | initiator | permitted | M2-101 §9.5 | missing | a request for Channel Controller or Note Data messages can name a Channel in Device ID |
 m2-101/9.5#4 | initiator | required | M2-101 §9.5 | covered | a request for System Messages has Device ID 0x7F |
@@ -202,8 +202,8 @@ m2-101/9.5.1#1 | responder | recommended | M2-101 §9.5.1 | missing | a full not
 m2-101/9.6#1 | responder | required | M2-101 §9.6 | missing | a Responder starts a MIDI Message Report with a Reply to MIDI Message Report |
 m2-101/9.6#2 | responder | required | M2-101 §9.6 | missing | the Responder sets the reply bitmaps to the message types it will send |
 m2-101/9.6#3 | initiator | permitted | M2-101 §9.6 | missing | example: an Initiator can request Channel Pressure |
-m2-101/9.6#4 | responder | required | M2-101 §9.6 | covered | the Responder sets no extra bits and reports no message type that was not requested |
-m2-101/9.6#5 | responder | required | M2-101 §9.6 | covered | the Responder's Device ID equals the request's |
+m2-101/9.6#4 | responder | required | M2-101 §9.6 | missing | the Responder sets no extra bits and reports no message type that was not requested | the Responder side builds no report reply; the app does, from the event
+m2-101/9.6#5 | responder | required | M2-101 §9.6 | missing | the Responder's Device ID equals the request's | the Responder side builds no report reply; the app sets its Device ID
 m2-101/9.6#6 | responder | required | M2-101 §9.6 | missing | for Device ID 0x7E or 0x7F the Responder sends no separate Begin and End messages for each Channel |
 m2-101/9.7#1 | responder | required | M2-101 §9.7 | missing | after declaring message types the Responder sends those messages with their current values |
 m2-101/9.7.1#1 | responder | recommended | M2-101 §9.7.1 | missing | messages are sent in the order given by the rules that follow |
@@ -574,7 +574,7 @@ m2-103/12.2.4#4 | initiator | permitted | M2-103 §12.2.4 | missing | an Initiat
 m2-103/13#1 | responder | permitted | M2-103 §13 | missing | a Resource returning an object or array can link to related Resources |
 m2-103/13#2 | both | required | M2-103 §13 | na-other-side | future specifications define the roles of linked Resources | M2-103 §13: rule on the authors of Resource specifications
 m2-103/13#3 | both | required | M2-103 §13 | na-other-side | role definitions come from the MMA/AMEI, a Resource spec or a manufacturer | M2-103 §13: rule on the authors of Resource specifications
-m2-103/13#4 | both | required | M2-103 §13 | covered | a manufacturer-specific role is prefixed with x- |
+m2-103/13#4 | both | required | M2-103 §13 | missing | a manufacturer-specific role is prefixed with x- | a role name is any text; nothing requires the x- prefix
 m2-103/13#5 | initiator | permitted | M2-103 §13 | missing | an Initiator can show link information to the user |
 m2-103/13.1#1 | responder | permitted | M2-103 §13.1 | missing | a Resource can be closely tied to or depend on another |
 m2-103/13.1#2 | responder | permitted | M2-103 §13.1 | missing | a Resource can declare those ties with an optional links Property |
@@ -628,7 +628,7 @@ m2-103/15.3#1 | initiator | recommended | M2-103 §15.3 | covered | flowControl 
 m2-103/15.3#2 | responder | recommended | M2-103 §15.3 | covered | a Set without flowControl on a Resource with fcOnSet is answered status 407 |
 m2-103/15.3#3 | responder | recommended | M2-103 §15.3 | covered | flowControl on a Resource without Flow Control support is answered status 406 |
 m2-103/15.3#4 | both | recommended | M2-103 §15.3 | missing | a sender keeps transmitted data until its ACK arrives so it can resend |
-m2-103/15.4#1 | both | recommended | M2-103 §15.4 | covered | a receiver asks for the last chunk again if a chunk is lost or corrupted |
+m2-103/15.4#1 | both | recommended | M2-103 §15.4 | missing | a receiver asks for the last chunk again if a chunk is lost or corrupted | the Reassembler can write the resend request; no Initiator or Responder sends it
 m2-103/15.5#1 | both | permitted | M2-103 §15.5 | missing | a sender can time out waiting for an ACK |
 m2-103/15.5#2 | both | recommended | M2-103 §15.5 | covered | with Flow Control a chunk with no ACK in three seconds is sent again |
 m2-103/15.5#3 | both | recommended | M2-103 §15.5 | covered | after three failed resends the sender fails and sends a Terminate NAK |

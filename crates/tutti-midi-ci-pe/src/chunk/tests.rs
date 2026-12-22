@@ -636,7 +636,6 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
 
 // M2-103 §15.2: without `flowControl` the Responder sends the data with no ACK
 // between chunks, so none is sent.
-/// Spec: m2-103/15.2#2
 #[test]
 fn no_flow_control_means_no_acknowledgement() {
     let now = Instant::from_micros(0);
@@ -650,7 +649,6 @@ fn no_flow_control_means_no_acknowledgement() {
 
 // M2-103 §15.4: a receiver that cannot use a chunk asks for the most recent one
 // again, naming the last it received intact.
-/// Spec: m2-103/15.4#1
 #[test]
 fn a_resend_request_names_the_last_good_chunk() {
     let now = Instant::from_micros(0);
