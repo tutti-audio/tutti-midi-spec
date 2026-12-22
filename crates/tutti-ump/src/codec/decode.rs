@@ -33,7 +33,7 @@ use crate::{
     stream::BlockFilter, stream::DiscoveryFilter, stream::EndpointInfo, stream::Stream,
     stream::UmpVersion,
 };
-use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use crate::Form;
 use crate::discovery::Protocols;
@@ -44,10 +44,10 @@ use crate::utility::{DeltaClockstamp, Jr, Ticks, TicksPerQuarterNote, Timestamp,
 use crate::{Address, Group, Message, Ump, Unknown};
 use crate::{midi2::Bank, midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 use core::num::NonZeroU16;
+use tutti_midi1::data_format::parse_exact;
 use tutti_midi1::data_types::U4;
-use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::system::{self, Common, QuarterFrame, RealTime};
-use tutti_midi1::{MidiChannel, U7, U14};
+use tutti_midi1::{Message as Midi1, channel_voice, system};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
     parameter_number::Rpn,
@@ -143,11 +143,6 @@ fn u7(w: u32, n: u32) -> U7 {
     U7::masked(byte(w, n))
 }
 
-/// A data byte drawn as `0ddddddd`: refused when the top bit is set.
-fn data7(w: u32, n: u32) -> Option<U7> {
-    U7::new(byte(w, n))
-}
-
 fn note(w: u32, n: u32) -> NoteNumber {
     NoteNumber::masked(byte(w, n))
 }
@@ -197,52 +192,20 @@ fn utility(w0: u32) -> Option<Utility> {
 // ---- System ----------------------------------------------------------------
 
 fn system(w0: u32) -> Option<system::Message> {
-    match byte(w0, 2) {
-        0xF1 => Some(system::Message::Common(Common::QuarterFrame(
-            QuarterFrame::from_data(data7(w0, 1)?),
-        ))),
-        0xF2 => Some(system::Message::Common(Common::SongPositionPointer(
-            U14::from_msb_lsb(data7(w0, 0)?, data7(w0, 1)?),
-        ))),
-        0xF3 => Some(system::Message::Common(Common::SongSelect(data7(w0, 1)?))),
-        0xF6 => Some(system::Message::Common(Common::TuneRequest)),
-        0xF8 => Some(system::Message::RealTime(RealTime::TimingClock)),
-        0xFA => Some(system::Message::RealTime(RealTime::Start)),
-        0xFB => Some(system::Message::RealTime(RealTime::Continue)),
-        0xFC => Some(system::Message::RealTime(RealTime::Stop)),
-        0xFE => Some(system::Message::RealTime(RealTime::ActiveSensing)),
-        0xFF => Some(system::Message::RealTime(RealTime::Reset)),
+    let [_, bytes @ ..] = w0.to_be_bytes();
+    match parse_exact(&bytes)? {
+        Midi1::System(message) => Some(message),
         _ => None,
     }
 }
 
 // ---- MIDI 1.0 channel voice ------------------------------------------------
 
-fn voice1(w0: u32) -> Option<tutti_midi1::channel_voice::Message> {
-    let d1 = u7(w0, 1);
-    let d2 = u7(w0, 0);
-    match (w0 >> 20) & 0xf {
-        0x8 => Some(tutti_midi1::channel_voice::Message::NoteOff {
-            note: note(w0, 1),
-            velocity: d2,
-        }),
-        0x9 => Some(tutti_midi1::channel_voice::Message::NoteOn {
-            note: note(w0, 1),
-            velocity: d2,
-        }),
-        0xA => Some(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
-            note: note(w0, 1),
-            pressure: d2,
-        }),
-        0xB => Some(tutti_midi1::channel_voice::Message::ControlChange {
-            controller: ControllerNumber::masked(d1.get()),
-            value: d2,
-        }),
-        0xC => Some(tutti_midi1::channel_voice::Message::ProgramChange(d1)),
-        0xD => Some(tutti_midi1::channel_voice::Message::ChannelPressure(d1)),
-        0xE => Some(tutti_midi1::channel_voice::Message::PitchBend(
-            U14::from_msb_lsb(d2, d1),
-        )),
+fn voice1(w0: u32) -> Option<channel_voice::Message> {
+    // The top bit of a data byte is drawn as reserved here, so it is dropped.
+    let [_, status, d1, d2] = w0.to_be_bytes();
+    match parse_exact(&[status, U7::masked(d1).get(), U7::masked(d2).get()])? {
+        Midi1::ChannelVoice(_, message) => Some(message),
         _ => None,
     }
 }
@@ -545,17 +508,12 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
             rx_jr: flag(w[1], 1),
             tx_jr: flag(w[1], 0),
         })),
-        0x02 if complete => Some(Stream::DeviceIdentity(IdentityReply {
-            manufacturer: ManufacturerId::try_from([u7(w[1], 2), u7(w[1], 1), u7(w[1], 0)]).ok()?,
-            family_code: U14::from_msb_lsb(u7(w[2], 2), u7(w[2], 3)),
-            family_member_code: U14::from_msb_lsb(u7(w[2], 0), u7(w[2], 1)),
-            software_revision_level: SoftwareRevisionLevel::from([
-                u7(w[3], 3),
-                u7(w[3], 2),
-                u7(w[3], 1),
-                u7(w[3], 0),
-            ]),
-        })),
+        // The top bit of each byte is drawn as reserved, so it is dropped.
+        0x02 if complete => {
+            let bytes: [u8; IdentityReply::BYTES] = bytes_at(w, 5);
+            IdentityReply::from_bytes(bytes.map(|byte| U7::masked(byte).get()))
+                .map(Stream::DeviceIdentity)
+        }
         0x03 => Some(Stream::EndpointName(stream::Packet {
             form: form(w0, 26),
             bytes: bytes_at(w, 2),

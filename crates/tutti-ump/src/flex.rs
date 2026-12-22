@@ -18,7 +18,7 @@ mod types;
 pub use bar_accents::DefinedAccentsError;
 pub use bar_accents::{BarAccents, ReservedAccents};
 pub use flex_tempo::SetTempo;
-pub use reader::{Text, TextAssembler};
+pub use reader::{Text, TextAssembler, text_interrupted};
 pub use types::{
     Address, Alteration, AlterationType, ChordBass, ChordPitch, ChordType, Data, KeySharpsFlats,
     MetadataStatus, NoMeterError, NoWholeClocksError, Note, Packet, PerformanceStatus,

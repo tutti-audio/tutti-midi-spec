@@ -133,12 +133,8 @@ fn meta_parts(meta: &meta::Event) -> (u8, Vec<u8>) {
             manufacturer,
             data,
         }) => {
-            let id = manufacturer.to_bytes().map(tutti_midi1::U7::get);
-            let id_len = if manufacturer.is_extended() { 3 } else { 1 };
-            (
-                MetaType::SequencerSpecific.get(),
-                with_extra(&id[..id_len], data),
-            )
+            let id: Vec<u8> = manufacturer.wire_bytes().iter().map(|b| b.get()).collect();
+            (MetaType::SequencerSpecific.get(), with_extra(&id, data))
         }
         meta::Event::Unknown(crate::smf::meta::Unknown {
             event_type: kind,

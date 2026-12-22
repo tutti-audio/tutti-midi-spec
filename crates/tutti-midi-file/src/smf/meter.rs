@@ -1,4 +1,4 @@
-use tutti_music::{MeterChange, MeterMap, TimeSignature};
+use tutti_music::{MeterChange, MeterMap, NoteValue, TimeSignature};
 use tutti_ump::flex::SetTimeSignature;
 use tutti_units::Beat;
 
@@ -31,7 +31,7 @@ pub struct InvalidTimeSignature {
 pub(crate) struct Stated {
     numerator: u8,
     denominator_power: u8,
-    denominator: Option<u32>,
+    signature: Option<TimeSignature>,
 }
 
 impl Stated {
@@ -41,7 +41,8 @@ impl Stated {
         Self {
             numerator,
             denominator_power,
-            denominator: 1u32.checked_shl(u32::from(denominator_power)),
+            signature: NoteValue::from_smf_exponent(denominator_power)
+                .and_then(|value| TimeSignature::from_numbers(u32::from(numerator), value.get())),
         }
     }
 
@@ -52,9 +53,7 @@ impl Stated {
         Self {
             numerator: field.numerator,
             denominator_power: field.denominator,
-            denominator: (field.denominator != 0)
-                .then(|| 1u32.checked_shl(u32::from(field.denominator)))
-                .flatten(),
+            signature: TimeSignature::try_from(*field).ok(),
         }
     }
 }
@@ -80,10 +79,7 @@ pub(crate) fn meter_change_at(
     stated: Stated,
 ) -> Result<MeterChange, InvalidTimeSignature> {
     stated
-        .denominator
-        .and_then(|denominator| {
-            TimeSignature::from_numbers(u32::from(stated.numerator), denominator)
-        })
+        .signature
         .map(|signature| MeterChange::new(beat, signature))
         .ok_or(InvalidTimeSignature {
             beat,

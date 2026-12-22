@@ -1,8 +1,8 @@
 //! The chunks of a Property Exchange message (M2-101 §8.3, M2-103 §5.2): the
 //! numbers that label them and the chunk itself.
 
+use tutti_midi1::data_format::first_non_seven_bit;
 use tutti_midi1::{U7, U14};
-use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::Unit;
 
 /// The most bytes a Header Data field holds, 16383: its length is a 14-bit value

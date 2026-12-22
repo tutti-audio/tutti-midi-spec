@@ -1,7 +1,8 @@
 //! System Exclusive messages (MIDI 1.0 Detailed Specification, System Exclusive Messages, Table
 //! VII, Distribution of ID Numbers): the one- and three-byte [`ManufacturerId`] and the Universal
-//! ids.
+//! ids, and [`eight_bit`] data in 7-bit bytes.
 
+pub mod eight_bit;
 mod manufacturer;
 
 pub use manufacturer::{ManufacturerId, ManufacturerIdError};

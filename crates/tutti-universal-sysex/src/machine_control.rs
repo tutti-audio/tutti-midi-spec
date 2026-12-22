@@ -58,7 +58,7 @@ use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
 use tutti_midi1::U7;
-use tutti_ump::sysex7::first_non_seven_bit;
+use tutti_midi1::data_format::first_non_seven_bit;
 
 use crate::device_id::{DeviceId, Recipient};
 

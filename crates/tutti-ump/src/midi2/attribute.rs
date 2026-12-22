@@ -25,7 +25,8 @@ pub enum Attribute {
 
 impl Attribute {
     /// The attribute type and data as they lie on the wire (M2-104 section 7.4.1).
-    pub(crate) const fn wire_parts(self) -> (u8, u16) {
+    #[must_use]
+    pub const fn wire_parts(self) -> (u8, u16) {
         match self {
             Self::NoAttributeData => (0x00, 0),
             Self::ManufacturerSpecific(data) => (0x01, data),

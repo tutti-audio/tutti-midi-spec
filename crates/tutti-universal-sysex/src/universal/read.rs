@@ -35,20 +35,20 @@ use crate::mtc;
 
 use crate::tuning;
 use winnow::Parser;
-use winnow::combinator::{alt, fail, peek, preceded, seq};
+use winnow::combinator::{alt, fail, peek, preceded};
 use winnow::error::{AddContext, ContextError, ErrMode, StrContext};
 use winnow::stream::Stream;
-use winnow::token::{any, literal, rest, take};
+use winnow::token::{any, rest, take};
 
 use crate::grammar::{Parsed, committed, family, unrecognised};
 use crate::machine_control;
 use crate::read::{ENDED, Res, u7, u14};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7, U14, data_types::U21};
 
-use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
+use tutti_midi1::device_inquiry::IdentityReply;
+use tutti_midi1::sysex::ManufacturerId;
 
 use crate::{
     controller_destination_setting, dls, file_dump, file_reference, key_based_instrument_control,
@@ -72,27 +72,18 @@ fn device(input: &mut &[u8]) -> Res<Recipient> {
     u7.map(Recipient::from).parse_next(input)
 }
 
-/// The manufacturer id of an Identity Reply: one byte, or `00` and two more
-/// (M1 p.40: an id beginning with 00H extends the message by two bytes).
-fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
-    alt((
-        preceded(literal(0x00_u8), (u7, u7))
-            .verify_map(|(a, b)| ManufacturerId::try_from([U7::new(0).unwrap(), a, b]).ok()),
-        u7.verify_map(ManufacturerId::one_byte),
-    ))
-    .parse_next(input)
-}
-
 /// The Identity Reply's fields after its sub-ids (M1 p.40).
 fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
-    seq!(IdentityReply {
-        manufacturer: manufacturer,
-        family_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
-        family_member_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
-        software_revision_level: (u7, u7, u7, u7)
-            .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
-    })
-    .parse_next(input)
+    let id = input
+        .first()
+        .map_or(1, |&first| ManufacturerId::wire_len(first));
+    let len = IdentityReply::BYTES - 3 + id;
+    if input.len() < len {
+        return Err(crate::read::ended_error());
+    }
+    take(len)
+        .verify_map(|bytes: &[u8]| IdentityReply::split_wire(bytes).map(|(reply, _)| reply))
+        .parse_next(input)
 }
 
 /// `06`, General Information (M1 p.40).

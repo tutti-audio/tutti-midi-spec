@@ -8,6 +8,7 @@ use crate::flex;
 use crate::flex::{BYTES_PER_PACKET, Packet};
 use crate::unicode::BoundedText;
 use crate::{Group, Message, Ump};
+use tutti_midi1::system;
 use tutti_units::Losses;
 
 /// A message in `lane`, `len` bytes so far, of the text `of`.
@@ -21,10 +22,63 @@ struct Open {
 /// The message a packet belongs to: its address and kind. A message that was
 /// dropped or found invalid skips the remaining packets of the same message
 /// up to its `End`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Of {
     address: flex::Address,
     kind: flex::Status,
+}
+
+/// Where `umps` breaks the rule on interrupting a Flex Data message (M2-104 section 7.5.2: within a
+/// Group, only the message's own Continue packets and System Real Time messages go between its
+/// Start and End), or `None` where it keeps it: the index of the first UMP of a Group with a text
+/// message open that is not one of those, or of a Continue or End with no message of its own open;
+/// of the last UMP when a message is left open.
+///
+/// For checking a sequence before it is written; [`TextAssembler`] reads one that breaks the rule.
+///
+/// ```
+/// use tutti_ump::Group;
+/// use tutti_ump::flex::{self, MetadataText};
+///
+/// let name = MetadataText::CompositionName("a name of two packets".parse().unwrap());
+/// let packets: Vec<_> = name.packets(Group::MIN, flex::Address::Group).collect();
+/// assert_eq!(flex::text_interrupted(packets.iter().copied()), None);
+/// assert_eq!(flex::text_interrupted(packets[..1].iter().copied()), Some(0));
+/// ```
+#[must_use]
+pub fn text_interrupted(umps: impl IntoIterator<Item = Ump>) -> Option<usize> {
+    let mut open: [Option<Of>; 16] = [None; 16];
+    let mut last = None;
+    for (index, ump) in umps.into_iter().enumerate() {
+        last = Some(index);
+        let Some(group) = ump.group() else {
+            continue;
+        };
+        let slot = &mut open[group.index()];
+        let text = match ump.decode() {
+            Ok(Message::FlexData(_, data)) => data.text(),
+            Ok(Message::System(_, system::Message::RealTime(_))) => continue,
+            _ => None,
+        };
+        let Some(packet) = text else {
+            if slot.is_some() {
+                return Some(index);
+            }
+            continue;
+        };
+        let of = Of {
+            address: packet.address,
+            kind: packet.status,
+        };
+        match (packet.form, *slot) {
+            (Form::Complete, None) => {}
+            (Form::Start, None) => *slot = Some(of),
+            (Form::Continue, Some(own)) if own == of => {}
+            (Form::End, Some(own)) if own == of => *slot = None,
+            _ => return Some(index),
+        }
+    }
+    last.filter(|_| open.iter().any(Option::is_some))
 }
 
 /// A text message the [`TextAssembler`] completed: where it came from and

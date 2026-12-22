@@ -1,6 +1,6 @@
 //! The reader of a MIDI 1.0 byte stream on a Group.
 
-use tutti_midi1::data_format::Parser;
+use tutti_midi1::data_format::{Parser, cuts_system_exclusive};
 use tutti_midi1::sysex::Byte;
 use tutti_midi1::{Message as Midi1, U7};
 
@@ -121,7 +121,7 @@ impl Reader {
     /// ```
     pub fn push(&mut self, byte: u8, out: &mut impl Extend<Message>) {
         let group = self.group;
-        if ends_sysex(byte)
+        if cuts_system_exclusive(byte)
             && let Some(run) = self.open.take()
         {
             out.extend([Message::SysEx7(group, run.finish())]);
@@ -175,12 +175,6 @@ impl Reader {
         self.parser.reset();
         self.open = None;
     }
-}
-
-/// A status byte that ends a System Exclusive message: any but a real-time one, which may sit
-/// inside it, and `0xF7`, which is its own end (MIDI 1.0, System Exclusive).
-const fn ends_sysex(byte: u8) -> bool {
-    matches!(byte, 0x80..=0xF6)
 }
 
 /// Reads a single MIDI 1.0 message from the start of `bytes` and places it on `group`.

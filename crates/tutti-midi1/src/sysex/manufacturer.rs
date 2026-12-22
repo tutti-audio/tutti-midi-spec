@@ -129,6 +129,45 @@ impl ManufacturerId {
         self.0
     }
 
+    /// The bytes that open a System Exclusive message of this manufacturer: one for a one-byte id,
+    /// `00 xx yy` for a three-byte one.
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_midi1::sysex::ManufacturerId;
+    ///
+    /// let roland = ManufacturerId::new([0x41, 0, 0]).unwrap();
+    /// assert!(roland.wire_bytes().iter().copied().map(U7::get).eq([0x41]));
+    /// ```
+    #[must_use]
+    pub const fn wire_bytes(&self) -> &[U7] {
+        if self.is_extended() {
+            &self.0
+        } else {
+            self.0.split_at(1).0
+        }
+    }
+
+    /// How many bytes the id takes in a System Exclusive message whose first id byte is `first`:
+    /// three after a `00`, which opens a longer id, else one.
+    #[must_use]
+    pub const fn wire_len(first: u8) -> usize {
+        if first == 0 { 3 } else { 1 }
+    }
+
+    /// Reads the id that opens `bytes`, one byte or `00` and two more, and returns it with the
+    /// bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes). `None` when `bytes` ends
+    /// inside the id, a byte of it is 128 or more, or it is `00 00 00`.
+    #[must_use]
+    pub fn split_wire(bytes: &[u8]) -> Option<(Self, &[u8])> {
+        let (&first, rest) = bytes.split_first()?;
+        if first != 0 {
+            return Some((Self::one_byte(U7::new(first)?)?, rest));
+        }
+        let (&[high, low], rest) = rest.split_first_chunk()?;
+        Some((Self::three_byte(U7::new(high)?, U7::new(low)?)?, rest))
+    }
+
     /// Whether this is a three-byte id.
     #[inline]
     #[must_use]
@@ -193,6 +232,45 @@ mod tests {
             ManufacturerId::NON_COMMERCIAL.to_bytes(),
             bytes([0x7D, 0, 0])
         );
+    }
+
+    /// The wire form is one byte for a one-byte id and three for the others, and reads back with
+    /// what follows it.
+    #[test]
+    fn the_wire_form_is_one_byte_or_three_and_reads_back() {
+        for (raw, wire) in [
+            ([0x41, 0, 0], &[0x41][..]),
+            ([0x7D, 0, 0], &[0x7D]),
+            ([0x00, 0x21, 0x09], &[0x00, 0x21, 0x09]),
+            ([0x00, 0x00, 0x01], &[0x00, 0x00, 0x01]),
+        ] {
+            let id = ManufacturerId::new(raw).unwrap();
+            assert!(
+                id.wire_bytes()
+                    .iter()
+                    .map(|byte| byte.get())
+                    .eq(wire.iter().copied())
+            );
+            let followed = [wire, &[0x55, 0x00]].concat();
+            assert_eq!(
+                ManufacturerId::split_wire(&followed),
+                Some((id, &[0x55, 0x00][..]))
+            );
+        }
+    }
+
+    #[test]
+    fn a_wire_form_that_is_no_id_is_refused() {
+        for bytes in [
+            &[][..],
+            &[0x00],
+            &[0x00, 0x21],
+            &[0x00; 3],
+            &[0x80],
+            &[0x00, 0x80, 0x01],
+        ] {
+            assert_eq!(ManufacturerId::split_wire(bytes), None, "{bytes:02x?}");
+        }
     }
 
     /// A three-byte id is `00 xx yy`.

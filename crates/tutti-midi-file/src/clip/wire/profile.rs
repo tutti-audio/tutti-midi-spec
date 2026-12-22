@@ -6,8 +6,8 @@ use tutti_midi_ci::profile_configuration::clip_file;
 use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 use tutti_ump::sysex7;
 
-use tutti_ump::Form;
-use tutti_ump::{Message, Ump};
+use tutti_ump::Ump;
+use tutti_ump::assembler::Step;
 
 /// The Set Profile On messages in `packets`, the leading packets of a header
 /// (as [`leading_profile_len`](super::leading_profile_len) counts them), each
@@ -16,22 +16,13 @@ use tutti_ump::{Message, Ump};
 pub(crate) fn profiles(
     packets: impl Iterator<Item = Ump>,
 ) -> impl Iterator<Item = Result<SetProfileOn, clip_file::Error>> {
+    let packets: Vec<Ump> = packets.collect();
+    // No message is longer than all of them.
+    let mut assembler = sysex7::Assembler::one_lane(vec![0; packets.len() * 6]);
     packets
-        .scan(Vec::new(), |payload: &mut Vec<u8>, ump| {
-            let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
-                return Some(None);
-            };
-            if matches!(packet.form(), Form::Complete | Form::Start) {
-                payload.clear();
-            }
-            payload.extend_from_slice(packet.bytes());
-            let done = matches!(packet.form(), Form::Complete | Form::End);
-            Some(done.then(|| {
-                SetProfileOn::try_from(
-                    sysex7::Payload::try_from(payload.as_slice())
-                        .expect("a SysEx7 packet holds 7-bit bytes"),
-                )
-            }))
+        .into_iter()
+        .filter_map(move |ump| match assembler.push(ump) {
+            Step::Complete(payload) => Some(SetProfileOn::try_from(payload)),
+            Step::Consumed | Step::Ignored => None,
         })
-        .flatten()
 }

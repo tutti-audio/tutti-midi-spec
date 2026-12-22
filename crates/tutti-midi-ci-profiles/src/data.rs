@@ -4,7 +4,8 @@
 //! (M2-121 Table 5, M2-123 Table 21, M2-125 Table 11), so a bitmap of `N` bytes is a number of
 //! `7 * N` bits. [`Bitmap`] is the one place a bit position becomes a byte and a shift.
 
-use tutti_ump::sysex7::first_non_seven_bit;
+use tutti_midi1::data_format::first_non_seven_bit;
+use tutti_midi1::data_types::DataBytes;
 
 /// The data bits of one byte of a Details bitmap.
 const BITS_PER_BYTE: u32 = 7;
@@ -70,11 +71,7 @@ impl Bitmap {
     /// The `N` data bytes of the bitmap; it has no bit past them.
     pub(crate) fn to_bytes<const N: usize>(self) -> [u8; N] {
         const { assert!(N <= MAX_BYTES) };
-        let mut shifts = (0..).map(|at| BITS_PER_BYTE * at);
-        [(); N].map(|()| {
-            let shift = shifts.next().unwrap_or(0);
-            u8::try_from(self.0 >> shift & 0x7F).unwrap_or(0)
-        })
+        DataBytes::to_le_bytes_masked(self.0)
     }
 
     /// The bitmap of the `N` data bytes `bytes`, whose defined bits are `defined`.

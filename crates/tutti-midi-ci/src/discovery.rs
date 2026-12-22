@@ -246,15 +246,7 @@ fn encode_device(
     receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize,
     out: &mut impl Extend<u8>,
 ) {
-    out.extend(
-        id.manufacturer
-            .to_bytes()
-            .map(U7::get)
-            .into_iter()
-            .chain(id.family_code.to_le_bytes())
-            .chain(id.family_member_code.to_le_bytes())
-            .chain(id.software_revision_level.get().map(U7::get)),
-    );
+    out.extend(id.to_bytes());
     out.extend(categories.bits().to_le_bytes());
     out.extend(receivable_maximum_sysex_message_size.to_le_bytes());
 }

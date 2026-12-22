@@ -1,6 +1,7 @@
 //! [`Cursor`]: a message's payload bytes read field by field, for the grammars whose bodies are
 //! counted lists and bounded text rather than a fixed run of `winnow` parsers.
 
+use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{U7, U14};
 
 use crate::read::{Res, ended_error};
@@ -43,6 +44,15 @@ impl<'a> Cursor<'a> {
         let msb = self.u7()?;
         let lsb = self.u7()?;
         Some(U14::from_msb_lsb(msb, lsb))
+    }
+
+    /// A manufacturer id of one byte or three.
+    pub(crate) fn manufacturer(&mut self) -> Option<ManufacturerId> {
+        let len = self
+            .bytes
+            .first()
+            .map_or(1, |&first| ManufacturerId::wire_len(first));
+        ManufacturerId::split_wire(self.take(len)?).map(|(id, _)| id)
     }
 
     /// The next `count` bytes.

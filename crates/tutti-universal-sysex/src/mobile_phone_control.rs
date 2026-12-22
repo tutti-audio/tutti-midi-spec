@@ -196,15 +196,6 @@ pub struct Message {
     pub command: Command,
 }
 
-fn manufacturer(c: &mut Cursor<'_>) -> Option<ManufacturerId> {
-    let first = c.u7()?;
-    if first.get() == 0 {
-        ManufacturerId::try_from([first, c.u7()?, c.u7()?]).ok()
-    } else {
-        ManufacturerId::one_byte(first)
-    }
-}
-
 fn bytes(c: &mut Cursor<'_>) -> Option<DataBytes> {
     let mut list = InlineList::with_filler(U7::MIN);
     while !c.is_empty() {
@@ -242,7 +233,7 @@ fn command(c: &mut Cursor<'_>) -> Option<Command> {
         }),
         7 => Command::SetLevel(c.u7()?),
         1 => Command::Manufacturer {
-            manufacturer: manufacturer(c)?,
+            manufacturer: c.manufacturer()?,
             data: bytes(c)?,
         },
         _ => Command::Reserved {
@@ -262,7 +253,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
             let class = c.u7()?;
             let class = if class.get() == 1 {
                 DeviceClassId::Manufacturer {
-                    manufacturer: manufacturer(c)?,
+                    manufacturer: c.manufacturer()?,
                     class: c.u7()?,
                 }
             } else {
@@ -281,15 +272,6 @@ pub(crate) fn parse(input: &mut &[u8]) -> Res<Parsed<Message>> {
 }
 
 impl universal::Payload {
-    fn put_manufacturer(&mut self, manufacturer: ManufacturerId) {
-        let [a, b, c] = manufacturer.to_bytes();
-        if manufacturer.is_extended() {
-            self.put_u7s([a, b, c]);
-        } else {
-            self.put_u7(a);
-        }
-    }
-
     /// `0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
     pub(crate) fn put_mobile_phone(&mut self, message: &Message) {
         self.put_all([0x0C, 0x00]);
@@ -300,7 +282,7 @@ impl universal::Payload {
                 class,
             } => {
                 self.put_all([0x01]);
-                self.put_manufacturer(manufacturer);
+                self.put_u7s(manufacturer.wire_bytes().iter().copied());
                 self.put_u7(class);
             }
         }
@@ -329,7 +311,7 @@ impl universal::Payload {
             }
             Command::Manufacturer { manufacturer, data } => {
                 self.put_all([0x01]);
-                self.put_manufacturer(*manufacturer);
+                self.put_u7s(manufacturer.wire_bytes().iter().copied());
                 self.put_u7s(data.as_slice().iter().copied());
             }
             Command::Reserved { code, data } => {

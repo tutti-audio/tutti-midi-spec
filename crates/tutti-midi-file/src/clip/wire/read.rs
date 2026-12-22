@@ -566,11 +566,11 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
             error: ParseError::Unaligned,
         });
     };
-    // `packets` ends at a truncated packet without saying so: the words
-    // it left are what the packets fall short of.
-    let packets: Vec<Packet> = packets(&words).map(classify).collect();
-    let taken: usize = packets.iter().map(|p| p.ump.words().len()).sum();
-    let torn = taken < words.len();
+    let mut whole = packets(&words);
+    let packets: Vec<Packet> = whole.by_ref().map(classify).collect();
+    // The words of a packet the file ends inside of.
+    let rest = whole.remainder().len();
+    let torn = rest != 0;
 
     let mut input = &packets[..];
     let clip = clip.parse_next(&mut input).map_err(|e| {
@@ -585,7 +585,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
     })?;
     if torn {
         return Err(ReadError::Parse {
-            word: taken,
+            word: words.len() - rest,
             error: ParseError::DataAfterEndOfClip,
         });
     }

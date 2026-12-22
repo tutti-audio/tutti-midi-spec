@@ -8,7 +8,7 @@ use core::num::NonZeroU8;
 
 use tutti_units::Unit;
 
-use tutti_music::TimeSignature;
+use tutti_music::{NoteValue, TimeSignature};
 
 use crate::Form;
 use crate::flex::{BarAccents, SetTempo};
@@ -144,7 +144,7 @@ pub struct SetTimeSignature {
 /// A Set Time Signature message that declares no meter: the numerator is 0 or
 /// above 64 ([`BeatsPerBar`](tutti_music::BeatsPerBar)'s ceiling), the
 /// denominator field is 0 (non-standard, M2-104 section 7.5.4), or it names a
-/// note shorter than a 64th note ([`NoteValue`](tutti_music::NoteValue)'s
+/// note shorter than a 64th note ([`NoteValue`]'s
 /// ceiling).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("a numerator of {} over a denominator field of {} is no meter", .0.numerator, .0.denominator)]
@@ -164,7 +164,7 @@ pub struct WholeNoteDenominatorError(pub TimeSignature);
 /// What the meter holds is what [`TimeSignature`] holds, not what the field's
 /// bytes could: a numerator over 64 or a note shorter than a 64th note is
 /// [`NoMeterError`], and those limits are `tutti-music`'s
-/// ([`BeatsPerBar`](tutti_music::BeatsPerBar), [`NoteValue`](tutti_music::NoteValue)).
+/// ([`BeatsPerBar`](tutti_music::BeatsPerBar), [`NoteValue`]).
 ///
 /// The message's third field, the number of 1/32 notes in 24 MIDI Clocks, is
 /// how the sender relates a quarter note to its notation and does not change
@@ -185,12 +185,10 @@ impl TryFrom<SetTimeSignature> for TimeSignature {
 
     /// Refuses what the meter cannot hold, never clamps it: see [`NoMeterError`].
     fn try_from(wire: SetTimeSignature) -> Result<Self, NoMeterError> {
-        // The field is an exponent, so a shift past the word is no note value.
-        let value = 1u32
-            .checked_shl(u32::from(wire.denominator))
-            .filter(|_| wire.denominator != 0);
-        value
-            .and_then(|value| Self::from_numbers(u32::from(wire.numerator), value))
+        // The field 0 would be a whole note, which section 7.5.4 calls non-standard.
+        NoteValue::from_smf_exponent(wire.denominator)
+            .filter(|&value| value != NoteValue::WHOLE)
+            .and_then(|value| Self::from_numbers(u32::from(wire.numerator), value.get()))
             .ok_or(NoMeterError(wire))
     }
 }
@@ -215,7 +213,7 @@ impl TryFrom<TimeSignature> for SetTimeSignature {
 
     /// Refuses a whole-note denominator: see [`WholeNoteDenominatorError`].
     fn try_from(signature: TimeSignature) -> Result<Self, WholeNoteDenominatorError> {
-        let denominator = signature.note_value().get().trailing_zeros() as u8;
+        let denominator = signature.note_value().to_smf_exponent();
         if denominator == 0 {
             return Err(WholeNoteDenominatorError(signature));
         }
@@ -272,7 +270,7 @@ impl TryFrom<TimeSignature> for SetMetronome {
     /// Refuses a note value whose beat is not a whole number of clocks: see
     /// [`NoWholeClocksError`].
     fn try_from(signature: TimeSignature) -> Result<Self, NoWholeClocksError> {
-        let clocks = 4 * system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE;
+        let clocks = 4 * u32::from(system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE);
         let value = signature.note_value().get();
         if !clocks.is_multiple_of(value) {
             return Err(NoWholeClocksError(signature));

@@ -15,8 +15,8 @@ use winnow::combinator::fail;
 use winnow::token::{any, take_while};
 
 use tutti_midi1::U7;
+use tutti_midi1::sysex::eight_bit;
 
-use super::group;
 use super::{DataPacket, Header, Message, NAME_MAX_BYTES, Name, PACKET_MAX_BYTES, Request, Type};
 use crate::DeviceId;
 use crate::grammar::{Parsed, family};
@@ -61,21 +61,11 @@ fn request(input: &mut &[u8]) -> Res<Request> {
     })
 }
 
-/// The stored bytes of `encoded`: each group of up to eight is a byte of sign bits (the first
-/// file byte's in bit 6) and the low seven bits of up to seven bytes. A group of the sign byte
-/// alone holds no byte and is no group.
+/// The stored bytes of `encoded`.
 fn decode(encoded: &[u8]) -> Option<InlineList<u8, PACKET_MAX_BYTES>> {
     let mut data = InlineList::new();
-    for group in encoded.chunks(8) {
-        let (&signs, low) = group.split_first()?;
-        if low.is_empty() {
-            return None;
-        }
-        let signs = U7::new(signs)?;
-        for (place, &byte) in low.iter().enumerate() {
-            data.push_within_capacity(group::file_byte(signs, place, U7::new(byte)?))
-                .ok()?;
-        }
+    for byte in eight_bit::decode(encoded)? {
+        data.push_within_capacity(byte).ok()?;
     }
     Some(data)
 }

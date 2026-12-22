@@ -524,3 +524,39 @@ fn a_quarter_frame_is_the_piece_over_the_nibble_of_its_data_byte() {
     }
     assert_eq!(tutti_midi1::data_types::U4::new(16), None);
 }
+
+/// The index of the first byte with its top bit set, or `None` when every byte is a
+/// 7-bit data byte.
+#[test]
+fn the_first_byte_with_its_top_bit_set_is_found() {
+    assert_eq!(
+        tutti_midi1::data_format::first_non_seven_bit(&[0, 0x7F, 0x80, 0xFF]),
+        Some(2)
+    );
+    assert_eq!(
+        tutti_midi1::data_format::first_non_seven_bit(&[0, 0x7F]),
+        None
+    );
+    assert_eq!(tutti_midi1::data_format::first_non_seven_bit(&[]), None);
+}
+
+/// The parser and the predicate agree on what drops an open System Exclusive message: a data byte
+/// after it is data only where the message is still open.
+#[test]
+fn a_byte_cuts_system_exclusive_exactly_when_the_parser_drops_the_message() {
+    use tutti_midi1::sysex::Byte;
+    for byte in 0..=0xFF_u8 {
+        let mut parser = Parser::new();
+        assert_eq!(parser.push_all(&[0xF0, 1]).count(), 2);
+        let _ = parser.push(byte);
+        // A new System Exclusive message is open after `0xF0`, and the old one was cut.
+        let open = byte != 0xF0
+            && parser.push(0x01) == Some(Message::SysEx(Byte::Data(U7::new(1).unwrap())));
+        let ended = byte == 0xF7;
+        assert_eq!(
+            tutti_midi1::data_format::cuts_system_exclusive(byte),
+            !open && !ended,
+            "{byte:#04x}"
+        );
+    }
+}

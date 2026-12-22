@@ -4,17 +4,13 @@
 //! receiver, a [`SequenceData`] of timed messages, and the number of ticks per
 //! quarter note (the DCTPQ) that gives the ticks their length.
 
-use std::collections::HashMap;
 use std::sync::Arc;
-use tutti_ump::flex;
 
 use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 use tutti_tempo::TempoMap;
 
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_midi1::system::{self, RealTime};
-use tutti_ump::Form;
 use tutti_ump::flex::{Data, Setup};
 use tutti_ump::stream::Stream;
 use tutti_ump::utility::TicksPerQuarterNote;
@@ -439,53 +435,4 @@ fn tempo_map(
         ticks_per_quarter,
         from_header.chain(from_sequence).collect(),
     )
-}
-
-/// Where a Flex Data message is interrupted (M2-104 section 7.5.2: within a
-/// Group, only Continue packets of the message and System Real Time messages
-/// go between its Start and End): the tick of the first message of a Group
-/// with a message open that is not one of those, or a Continue or End with no
-/// message of its own open, or of the last event if a message is left open.
-fn text_interrupted(events: &[(Tick, Ump)]) -> Option<Tick> {
-    let mut open: HashMap<Group, (flex::Address, flex::Status)> = HashMap::new();
-    for &(tick, ump) in events {
-        let Some(group) = ump.group() else {
-            continue;
-        };
-        match ump.decode() {
-            Ok(Message::FlexData(_, data)) if data.text().is_some() => {
-                let Some(packet) = data.text() else {
-                    continue;
-                };
-                let (form, key) = (packet.form, (packet.address, packet.status));
-                match (form, open.get(&group).copied()) {
-                    (Form::Complete, None) => {}
-                    (Form::Start, None) => {
-                        open.insert(group, key);
-                    }
-                    (Form::Continue, Some(of)) if of == key => {}
-                    (Form::End, Some(of)) if of == key => {
-                        open.remove(&group);
-                    }
-                    _ => return Some(tick),
-                }
-            }
-            Ok(Message::System(
-                _,
-                system::Message::RealTime(RealTime::TimingClock)
-                | system::Message::RealTime(RealTime::Start)
-                | system::Message::RealTime(RealTime::Continue)
-                | system::Message::RealTime(RealTime::Stop)
-                | system::Message::RealTime(RealTime::ActiveSensing)
-                | system::Message::RealTime(RealTime::Reset),
-            )) => {}
-            _ if open.contains_key(&group) => return Some(tick),
-            _ => {}
-        }
-    }
-    if open.is_empty() {
-        None
-    } else {
-        events.last().map(|&(tick, _)| tick)
-    }
 }

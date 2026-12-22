@@ -115,7 +115,7 @@ pub enum RealTime {
 impl Message {
     /// How many Timing Clock messages make a quarter note (MIDI 1.0
     /// Detailed Specification, System Real Time Messages).
-    pub const TIMING_CLOCKS_PER_QUARTER_NOTE: u32 = 24;
+    pub const TIMING_CLOCKS_PER_QUARTER_NOTE: u8 = 24;
 
     /// MIDI beats in one quarter-note beat: a MIDI beat is a sixteenth note, 6 Timing Clocks
     /// of the 24 in a quarter (MIDI 1.0 Detailed Specification, Song Position Pointer).

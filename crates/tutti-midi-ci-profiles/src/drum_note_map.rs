@@ -13,10 +13,10 @@
 
 use tutti_midi_set::{Set, Slot};
 use tutti_midi1::U7;
+use tutti_midi1::data_format::first_non_seven_bit;
 use tutti_midi1::{channel_voice::NoteNumber, control_change::ControllerNumber};
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::midi2::RegisteredPerNoteController;
-use tutti_ump::sysex7::first_non_seven_bit;
 use tutti_units::{Amplitude, Db, Normalized, Pan, RoundFrom, Unit};
 
 use crate::channel_mode::{self, common_response};

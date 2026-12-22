@@ -57,8 +57,8 @@ use winnow::error::ContextError;
 use winnow::token::{literal, take};
 
 use tutti_midi1::Message;
+use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{MidiChannel, U7};
 
 use tutti_midi1::data_format::parse_exact;
 
@@ -309,22 +309,12 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
 /// The Sequencer-Specific event of `data`: `None` when there is no
 /// manufacturer id.
 fn sequencer_specific(data: &[u8]) -> Option<meta::Event> {
-    // One id byte, or a `00` and two.
-    let id_len = if data.first() == Some(&0) { 3 } else { 1 };
-    let (id, rest) = data.split_at_checked(id_len)?;
-    let mut bytes = [0u8; 3];
-    bytes[..id_len].copy_from_slice(id);
-    let [Some(a), Some(b), Some(c)] = bytes.map(U7::new) else {
-        return None;
-    };
-    ManufacturerId::try_from([a, b, c])
-        .ok()
-        .map(|manufacturer| {
-            meta::Event::SequencerSpecific(crate::smf::meta::SequencerSpecific {
-                manufacturer,
-                data: rest.into(),
-            })
+    ManufacturerId::split_wire(data).map(|(manufacturer, rest)| {
+        meta::Event::SequencerSpecific(crate::smf::meta::SequencerSpecific {
+            manufacturer,
+            data: rest.into(),
         })
+    })
 }
 
 /// A meta event after its `FF`: type, length, data.

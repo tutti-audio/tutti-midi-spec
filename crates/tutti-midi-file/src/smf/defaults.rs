@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use tutti_midi1::system;
 use tutti_tempo::{TempoMap, TempoPoint, Transition};
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Bpm;
@@ -82,7 +83,7 @@ fn default_time_signature() -> meta::Event {
     meta::Event::TimeSignature(crate::smf::meta::TimeSignature {
         numerator: 4,
         denominator_power: 2,
-        midi_clocks_per_metronome_click: 24,
+        midi_clocks_per_metronome_click: system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE,
         thirty_second_notes_per_midi_quarter_note: 8,
         extra: Box::default(),
     })

@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;
+use tutti_ump::flex;
 use tutti_ump::utility::TicksPerQuarterNote;
 use tutti_units::Seconds;
 
 use super::{
     BuildError, ConfigurationHeader, ParseError, Part, ReadError, SequenceData, Timeline,
-    check_part, stated, tempo_map, text_interrupted, wire,
+    check_part, stated, tempo_map, wire,
 };
 use crate::Tick;
 use crate::smf::meta::InvalidTimeSignature;
@@ -95,7 +96,8 @@ impl Clip {
             (Part::ConfigurationHeader, header.messages()),
             (Part::SequenceData, sequence.events()),
         ] {
-            if let Some(at) = text_interrupted(messages) {
+            let umps = messages.iter().map(|&(_, ump)| ump);
+            if let Some(at) = flex::text_interrupted(umps).map(|index| messages[index].0) {
                 return Err(BuildError::TextInterrupted { part, at });
             }
         }

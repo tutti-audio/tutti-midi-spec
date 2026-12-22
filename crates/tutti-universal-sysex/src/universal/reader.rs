@@ -1,6 +1,7 @@
 //! [`Reader`]: receives the Universal System Exclusive messages for one device from a UMP stream.
 
 use alloc::boxed::Box;
+use alloc::vec;
 use tutti_ump::sysex7;
 
 use tutti_ump::assembler::Step;
@@ -62,15 +63,11 @@ pub struct Reader {
 impl Reader {
     /// Creates a reader of the System Exclusive messages of `group` for the device `device`.
     #[must_use]
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "tutti_ump has no assembler constructor that cannot fail; one lane is within its limit"
-    )]
     pub fn new(group: Group, device: DeviceId) -> Self {
         Self {
             group,
             device,
-            assembler: sysex7::Assembler::boxed(MAX_MESSAGE, 1).expect("one lane"),
+            assembler: sysex7::Assembler::one_lane(vec![0; MAX_MESSAGE].into_boxed_slice()),
             undelivered: Losses::ZERO,
         }
     }

@@ -10,7 +10,7 @@ To read and write a device's Resources, use a `initiator::Initiator`: it makes c
 
 Neither type sends or receives anything, and neither reads the system clock. You pass in each incoming message and the current time, and send the messages they return.
 
-It builds on the Property Exchange core of [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci) (the header, the chunks, the reassembly and the `transaction::Initiator`).
+It builds on [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci), whose messages carry one chunk of an Inquiry or Reply each. This crate owns the transaction: the header, the reassembly of the chunks and the `transaction::Initiator`.
 
 ## Features
 

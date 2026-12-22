@@ -20,10 +20,9 @@
 //! assert_eq!(mcoded7::decode_vec(&wire), Ok(vec![0x80, 0x01, 0xFF]));
 //! ```
 
-use tutti_ump::sysex7::first_non_seven_bit;
-
-/// The data bytes in a full group.
-const GROUP: usize = 7;
+use tutti_midi1::U7;
+use tutti_midi1::data_format::first_non_seven_bit;
+use tutti_midi1::sysex::eight_bit;
 
 /// Why a buffer could not be encoded or decoded (M2-103 §6.1.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
@@ -51,20 +50,14 @@ pub enum Error {
 /// The bytes `data_len` data bytes take once encoded.
 #[must_use]
 pub const fn encoded_len(data_len: usize) -> usize {
-    let rest = data_len % GROUP;
-    data_len / GROUP * (GROUP + 1) + if rest == 0 { 0 } else { rest + 1 }
+    eight_bit::encoded_len(data_len)
 }
 
 /// The data bytes an encoded input of `encoded_len` bytes holds, or `None`
 /// when no data encodes to that length.
 #[must_use]
 pub const fn decoded_len(encoded_len: usize) -> Option<usize> {
-    let rest = encoded_len % (GROUP + 1);
-    if rest == 1 {
-        None
-    } else {
-        Some(encoded_len / (GROUP + 1) * GROUP + rest.saturating_sub(1))
-    }
+    eight_bit::decoded_len(encoded_len)
 }
 
 /// Encodes `data` into `out`, and returns the bytes written.
@@ -81,22 +74,10 @@ pub fn encode(data: &[u8], out: &mut [u8]) -> Result<usize, Error> {
             have: out.len(),
         });
     }
-    write_groups(data, &mut out[..need]);
-    Ok(need)
-}
-
-/// The Mcoded7 groups of `data` written over `out`, which is
-/// [`encoded_len`]`(data.len())` bytes.
-fn write_groups(data: &[u8], out: &mut [u8]) {
-    for (group, wire) in data.chunks(GROUP).zip(out.chunks_mut(GROUP + 1)) {
-        if let Some((sign, lows)) = wire.split_first_mut() {
-            *sign = 0;
-            for (i, (&byte, low)) in group.iter().zip(lows).enumerate() {
-                *sign |= (byte >> 7) << (GROUP - 1 - i);
-                *low = byte & 0x7F;
-            }
-        }
+    for (slot, byte) in out.iter_mut().zip(eight_bit::encode(data)) {
+        *slot = byte.get();
     }
+    Ok(need)
 }
 
 /// Decodes the Mcoded7 bytes `wire` into `out`, and returns the bytes written.
@@ -120,12 +101,9 @@ pub fn decode(wire: &[u8], out: &mut [u8]) -> Result<usize, Error> {
             have: out.len(),
         });
     }
-    for (group, data) in wire.chunks(GROUP + 1).zip(out[..need].chunks_mut(GROUP)) {
-        if let Some((&sign, lows)) = group.split_first() {
-            for (i, (&low, byte)) in lows.iter().zip(data).enumerate() {
-                *byte = low | ((sign >> (GROUP - 1 - i)) & 1) << 7;
-            }
-        }
+    let data = eight_bit::decode(wire).ok_or(Error::Truncated)?;
+    for (slot, byte) in out.iter_mut().zip(data) {
+        *slot = byte;
     }
     Ok(need)
 }
@@ -133,9 +111,7 @@ pub fn decode(wire: &[u8], out: &mut [u8]) -> Result<usize, Error> {
 /// [`encode`] into a new `Vec`.
 #[must_use]
 pub fn encode_vec(data: &[u8]) -> Vec<u8> {
-    let mut out = vec![0; encoded_len(data.len())];
-    write_groups(data, &mut out);
-    out
+    eight_bit::encode(data).map(U7::get).collect()
 }
 
 /// [`decode`] into a new `Vec`.

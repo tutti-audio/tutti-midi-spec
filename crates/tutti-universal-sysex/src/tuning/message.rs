@@ -32,7 +32,7 @@ impl Offsets<U7> {
 
 impl Offsets<U14> {
     /// No offset: equal temperament.
-    pub const ZERO: Self = Self([U14::new(0x2000).unwrap(); 12]);
+    pub const ZERO: Self = Self([U14::CENTER; 12]);
 
     /// The offset of `class`, in cents: `00 00` is -100 cents, `40 00` is 0, `7F 7F` is +100 (200
     /// cents divided by 16,384, 0.012207 cents a step).

@@ -1,5 +1,5 @@
 use super::*;
-use tutti_midi1::{channel_voice::NoteNumber, parameter_number::Rpn};
+use tutti_midi1::{U7, channel_voice::NoteNumber, parameter_number::Rpn};
 use tutti_mpe::{profile, zone::MemberCount};
 use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;

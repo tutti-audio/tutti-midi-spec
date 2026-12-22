@@ -101,11 +101,15 @@ impl IgnoredInMidi2Error {
     /// controller it takes as a Control Change (M2-104 section 7.4.6).
     #[must_use]
     pub const fn from_controller(controller: ControllerNumber) -> Option<Self> {
-        match controller.get() {
-            0 | 32 => Some(Self::BankSelect(controller)),
-            6 | 38 => Some(Self::DataEntry(controller)),
-            100 | 101 => Some(Self::Rpn(controller)),
-            98 | 99 => Some(Self::Nrpn(controller)),
+        match controller {
+            ControllerNumber::BANK_SELECT | ControllerNumber::BANK_SELECT_LSB => {
+                Some(Self::BankSelect(controller))
+            }
+            ControllerNumber::DATA_ENTRY_MSB | ControllerNumber::DATA_ENTRY_LSB => {
+                Some(Self::DataEntry(controller))
+            }
+            ControllerNumber::RPN_LSB | ControllerNumber::RPN_MSB => Some(Self::Rpn(controller)),
+            ControllerNumber::NRPN_LSB | ControllerNumber::NRPN_MSB => Some(Self::Nrpn(controller)),
             _ => None,
         }
     }

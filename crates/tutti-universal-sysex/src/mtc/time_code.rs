@@ -145,10 +145,7 @@ impl TimeCode {
             self.timecode.frames(),
         );
         let hr = self.hours_byte().get();
-        let [f, s, m, hr] = [f, s, m, hr].map(|field| {
-            let bits = Bits::new(U7::masked(field));
-            [bits.field(0, 4), bits.field(4, 3)].map(U4::masked)
-        });
+        let [f, s, m, hr] = [f, s, m, hr].map(U4::nibbles_of);
         QuarterFrameCycle([f[0], f[1], s[0], s[1], m[0], m[1], hr[0], hr[1]])
     }
 

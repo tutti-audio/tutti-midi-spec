@@ -149,15 +149,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> LanePool<B, R> {
         if room < need {
             return Err(CapacityError::TooLittleRoom { have: room, need });
         }
-        Ok(Self {
+        Ok(Self::over(buf, room - need, lane_len, simultaneous, lost))
+    }
+
+    /// A pool of one lane, all of `buf`.
+    pub(crate) fn one_lane(buf: B, lost: fn(&R) -> Option<R>) -> Self {
+        let room = buf.as_ref().len();
+        Self::over(buf, 0, room, 1, lost)
+    }
+
+    fn over(
+        buf: B,
+        base: usize,
+        lane_len: usize,
+        simultaneous: usize,
+        lost: fn(&R) -> Option<R>,
+    ) -> Self {
+        Self {
             buf,
-            base: room - need,
+            base,
             lane_len,
             simultaneous,
             slots: [None; MAX_LANES],
             lost,
             dropped: Losses::ZERO,
-        })
+        }
     }
 
     /// Slot `i`'s run.

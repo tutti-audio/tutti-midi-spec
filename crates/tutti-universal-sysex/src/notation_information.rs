@@ -18,7 +18,8 @@
 mod read;
 mod write;
 
-use tutti_midi1::{U7, U14};
+use tutti_midi1::{U7, U14, system};
+use tutti_music::NoteValue;
 use tutti_units::Unit;
 
 use crate::bits::count_byte;
@@ -102,8 +103,8 @@ impl TryFrom<MeterPair> for tutti_music::TimeSignature {
     /// The signature of a pair whose numerator is `1` to `64` and whose denominator is `0` to
     /// `6` (a whole note to a 64th); the pair itself otherwise.
     fn try_from(pair: MeterPair) -> Result<Self, MeterPair> {
-        1u32.checked_shl(u32::from(pair.denominator.get()))
-            .and_then(|value| Self::from_numbers(u32::from(pair.numerator.get()), value))
+        NoteValue::from_smf_exponent(pair.denominator.get())
+            .and_then(|value| Self::from_numbers(u32::from(pair.numerator.get()), value.get()))
             .ok_or(pair)
     }
 }
@@ -114,7 +115,7 @@ impl From<tutti_music::TimeSignature> for MeterPair {
     fn from(signature: tutti_music::TimeSignature) -> Self {
         Self {
             numerator: count_byte(signature.beats_per_bar().get() as usize),
-            denominator: count_byte(signature.note_value().get().trailing_zeros() as usize),
+            denominator: count_byte(signature.note_value().to_smf_exponent().into()),
         }
     }
 }
@@ -144,7 +145,7 @@ impl TimeSignature {
     pub fn new(meter: MeterPair) -> Self {
         Self {
             meter,
-            clocks_per_click: U7::masked(24),
+            clocks_per_click: U7::masked(system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE),
             thirty_seconds_per_quarter: U7::masked(8),
             additional: InlineList::with_filler(meter),
         }

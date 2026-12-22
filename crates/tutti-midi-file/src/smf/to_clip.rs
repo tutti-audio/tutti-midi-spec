@@ -1,11 +1,11 @@
 //! Converting a Standard MIDI File to a MIDI 2.0 Clip File: see [`Smf::to_clip`].
 
 use core::num::NonZeroU8;
+use tutti_midi1::system;
 use tutti_ump::flex;
 use tutti_ump::sysex7;
 
 use tutti_midi_ci::message::is_property_exchange;
-use tutti_midi1::data_format::system_exclusive;
 use tutti_ump::flex::{
     BarAccents, Data, KeySharpsFlats, Note, SetKeySignature, SetMetronome, SetTempo,
     SetTimeSignature, Setup,
@@ -425,10 +425,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
             if is_property_exchange(payload) {
                 return Err(Reason::PropertyExchange);
             }
-            let whole: Vec<u8> = system_exclusive(&body).collect();
-            let message =
-                sysex7::Message::try_from(&whole[..]).map_err(|_| Reason::SysExNotComplete)?;
-            other(message.packets(Group::MIN).collect())
+            other(sysex7::Packets::from_payload(Group::MIN, payload).collect())
         }
         Event::SysEx(sysex::Event::Escape(_)) => Err(Reason::NoReplacement),
         Event::Meta(meta) => match meta {
@@ -745,7 +742,12 @@ impl Smf {
                 meta::Event::TimeSignature(crate::smf::meta::TimeSignature { .. })
             )
         }) {
-            for ev in signature(FOUR_BEATS, 2, 8, 24) {
+            for ev in signature(
+                FOUR_BEATS,
+                2,
+                8,
+                system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE,
+            ) {
                 placed.push((Tick::new(0), Rank::Signature, ev));
             }
         }

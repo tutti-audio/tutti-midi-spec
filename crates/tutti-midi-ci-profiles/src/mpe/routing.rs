@@ -4,7 +4,7 @@
 //! a [`Requirement`]. [`MessagesUsed`] is the zone's table of them, and [`Reach`] is which notes
 //! a message applies to when it arrives at a receiver.
 
-use tutti_midi1::{MidiChannel, U7};
+use tutti_midi1::MidiChannel;
 use tutti_midi1::{control_change::ControllerNumber, parameter_number::Rpn};
 use tutti_mpe::profile;
 use tutti_ump::midi2;
@@ -92,13 +92,10 @@ impl From<midi2::ChannelVoice> for Message {
 impl From<Rpn> for Message {
     /// The row of the Table the Registered Controller `controller` is.
     fn from(controller: Rpn) -> Self {
-        if controller.bank() != U7::MIN {
-            return Self::Other;
-        }
-        match controller.index().get() {
-            0 => Self::PitchBendSensitivity,
-            1 => Self::FineTuning,
-            2 => Self::CoarseTuning,
+        match controller {
+            Rpn::PITCH_BEND_SENSITIVITY => Self::PitchBendSensitivity,
+            Rpn::CHANNEL_FINE_TUNING => Self::FineTuning,
+            Rpn::CHANNEL_COARSE_TUNING => Self::CoarseTuning,
             _ => Self::Other,
         }
     }

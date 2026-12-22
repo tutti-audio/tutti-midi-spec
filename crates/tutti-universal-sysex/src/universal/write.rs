@@ -141,15 +141,7 @@ impl Payload {
     }
 
     fn put_identity(&mut self, identity: &IdentityReply) {
-        let [a, b, c] = identity.manufacturer.to_bytes();
-        if identity.manufacturer.is_extended() {
-            self.put_u7s([a, b, c]);
-        } else {
-            self.put_u7(a);
-        }
-        self.put_u14_lsb_first(identity.family_code);
-        self.put_u14_lsb_first(identity.family_member_code);
-        self.put_u7s(identity.software_revision_level.get());
+        self.put_u7s(identity.wire_bytes().map(U7::masked));
     }
 
     fn put_tuning_non_real_time(&mut self, message: &tuning::NonRealTime) {

@@ -35,19 +35,6 @@ const fn other_attribute(kind: u8, data: u16) -> Attribute {
     }
 }
 
-/// The attribute type and data of an attribute. A type below `0x04` is one M2-104
-/// defines, whose data no articulation reads: it is `0`, so the type alone is
-/// refused.
-const fn wire_parts(attribute: Attribute) -> (u8, u16) {
-    match attribute {
-        Attribute::Other(other) => (other.kind(), other.data()),
-        Attribute::NoAttributeData => (0x00, 0),
-        Attribute::ManufacturerSpecific(_) => (0x01, 0),
-        Attribute::ProfileSpecific(_) => (0x02, 0),
-        Attribute::Pitch7_9(_) => (0x03, 0),
-    }
-}
-
 /// One of the six Classifications `0x1A` to `0x1F` for custom, library or device
 /// specific sounds (M2-123 §4.1, Attribute Classifications 11 to 16), whose Subclass the manufacturer indexes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
@@ -548,7 +535,7 @@ impl TryFrom<Attribute> for NoteOn {
     /// or names a reserved Classification or Subclass, or sets a reserved bit; a
     /// reserved stroke is kept in [`NoteOn::direction`].
     fn try_from(attribute: Attribute) -> Result<Self, Error> {
-        let (kind, data) = wire_parts(attribute);
+        let (kind, data) = attribute.wire_parts();
         let classification = Classification::try_from(kind)?;
         let data = AttributeData(data);
         let articulation = Articulation::from_parts(classification, data.subclass())?;
@@ -666,7 +653,7 @@ impl TryFrom<Attribute> for NoteOff {
     /// [`Error`] when the attribute type is not `0x10`, the Subclass
     /// is reserved, or a reserved bit is set.
     fn try_from(attribute: Attribute) -> Result<Self, Error> {
-        let (kind, data) = wire_parts(attribute);
+        let (kind, data) = attribute.wire_parts();
         if kind != NoteOff::ATTRIBUTE_TYPE {
             return Err(Error::NotAnArticulation(kind));
         }

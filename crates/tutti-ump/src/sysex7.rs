@@ -10,6 +10,7 @@ use crate::assembler::{CapacityError, LanePool, Slot, Step};
 
 use crate::{Form, Group, MessageType, Ump};
 use tutti_midi1::U7;
+use tutti_midi1::data_format::first_non_seven_bit;
 use tutti_units::Losses;
 
 /// One System Exclusive (7-bit) packet: up to 6 data bytes.
@@ -153,20 +154,6 @@ impl Packet {
     }
 }
 
-/// Returns the index of the first byte of `bytes` that is not a 7-bit value (its top bit
-/// is set), or `None` if every byte is 7-bit.
-#[must_use]
-pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] & 0x80 != 0 {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
 /// A MIDI 1.0 System Exclusive message: bytes that start with `0xF0`, end with `0xF7`,
 /// and contain only 7-bit bytes in between.
 ///
@@ -231,6 +218,12 @@ impl<'a> Payload<'a> {
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
         self.0
+    }
+
+    /// The payload's bytes as the data bytes they are.
+    pub fn data(self) -> impl ExactSizeIterator<Item = U7> + 'a {
+        // Checked when the payload was made, so the mask changes none.
+        self.0.iter().copied().map(U7::masked)
     }
 }
 
@@ -615,6 +608,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
             })?,
             single: [0; 6],
         })
+    }
+
+    /// Creates an assembler of one open message over all of `buf`, whose length is the longest
+    /// payload it hands on: for a source of one Group, such as a MIDI 1.0 byte stream. It cannot
+    /// fail, since one message always has the room it asks for.
+    ///
+    /// ```
+    /// let assembler = tutti_ump::sysex7::Assembler::one_lane([0; 128]);
+    /// assert_eq!(assembler.max_payload(), 128);
+    /// ```
+    pub fn one_lane(buf: B) -> Self {
+        Self {
+            pool: LanePool::one_lane(buf, |s: &Slot<Open>| s.lost(|_| ())),
+            single: [0; 6],
+        }
     }
 
     /// The longest payload this assembler hands on, in bytes.

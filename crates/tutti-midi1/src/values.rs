@@ -201,6 +201,29 @@ impl U21 {
 }
 
 impl U7 {
+    /// The data bytes of `bytes`, or `None` when one has its top bit set: where a fixed field of
+    /// bytes from outside becomes data.
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    ///
+    /// assert_eq!(U7::array([1, 0x7F]).map(|data| data.map(U7::get)), Some([1, 0x7F]));
+    /// assert_eq!(U7::array([1, 0x80]), None);
+    /// ```
+    #[must_use]
+    pub const fn array<const N: usize>(bytes: [u8; N]) -> Option<[Self; N]> {
+        let mut data = [Self::MIN; N];
+        let mut at = 0;
+        while at < N {
+            match Self::new(bytes[at]) {
+                Some(byte) => data[at] = byte,
+                None => return None,
+            }
+            at += 1;
+        }
+        Some(data)
+    }
+
     /// The byte of this value in its seven low bits and `top` as its top bit: how a File Dump
     /// data byte carries its sign (M1, File Dump).
     #[must_use]

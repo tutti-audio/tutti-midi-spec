@@ -200,6 +200,29 @@ enum State {
     Sysex,
 }
 
+/// Returns the index of the first byte of `bytes` that is not a data byte (its top bit is set), or
+/// `None` if every byte is 7-bit.
+#[must_use]
+pub const fn first_non_seven_bit(bytes: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    while at < bytes.len() {
+        if U7::has_top_bit(bytes[at]) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Whether `byte` cuts short a System Exclusive message that is open: every status byte but a
+/// System Real Time one, which may sit inside the message, and `0xF7`, which is its proper end
+/// (MIDI 1.0 Detailed Specification, System Exclusive). [`Parser`] then drops the message without
+/// a [`Byte::End`].
+#[must_use]
+pub const fn cuts_system_exclusive(byte: u8) -> bool {
+    matches!(byte, 0x80..=0xF6)
+}
+
 /// Reads MIDI 1.0 bytes, one at a time, into [`Message`]s.
 ///
 /// - **Running status** survives data and real-time bytes and ends at any other

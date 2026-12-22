@@ -68,7 +68,7 @@ pub fn split_message(
     body: &[u8],
     max: ReceivableMaximumSysExMessageSize,
 ) -> Result<Vec<Chunk>, SplitError> {
-    if let Some(at) = tutti_ump::sysex7::first_non_seven_bit(body) {
+    if let Some(at) = tutti_midi1::data_format::first_non_seven_bit(body) {
         return Err(ChunkError::NotSevenBit { at }.into());
     }
     let header = header.encode(max)?;

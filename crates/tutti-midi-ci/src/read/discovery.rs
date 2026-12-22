@@ -5,12 +5,11 @@ use winnow::Parser;
 use winnow::combinator::{alt, cut_err, eof, seq};
 use winnow::token::{any, literal, take};
 
+use tutti_midi1::U7;
 use tutti_midi1::data_types::U28;
-use tutti_midi1::sysex::ManufacturerId;
-use tutti_midi1::{U7, U14};
 
 use super::field::{Res, u7, u14};
-use tutti_midi1::{device_inquiry::IdentityReply, device_inquiry::SoftwareRevisionLevel};
+use tutti_midi1::device_inquiry::IdentityReply;
 
 use super::{u7_or_default, u7_or_none, wire4};
 use crate::discovery::{
@@ -24,22 +23,10 @@ use crate::management::MessageText;
 /// byte stream). [`ReplyVersion2::function_block`] is `None` for it.
 pub(crate) const NO_FUNCTION_BLOCK_WIRE: u8 = 0x7F;
 
-/// The three-byte manufacturer id.
-fn manufacturer(input: &mut &[u8]) -> Res<ManufacturerId> {
-    (u7, u7, u7)
-        .verify_map(|(a, b, c)| ManufacturerId::try_from([a, b, c]).ok())
-        .parse_next(input)
-}
-
 fn identity(input: &mut &[u8]) -> Res<IdentityReply> {
-    seq!(IdentityReply {
-        manufacturer: manufacturer,
-        family_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
-        family_member_code: (u7, u7).map(|(lsb, msb)| U14::from_msb_lsb(msb, lsb)),
-        software_revision_level: (u7, u7, u7, u7)
-            .map(|(a, b, c, d)| SoftwareRevisionLevel::from([a, b, c, d])),
-    })
-    .parse_next(input)
+    take(IdentityReply::BYTES)
+        .verify_map(|bytes: &[u8]| IdentityReply::from_bytes(bytes.try_into().ok()?))
+        .parse_next(input)
 }
 
 /// The Receivable Maximum SysEx Message Size: four 7-bit bytes, least
