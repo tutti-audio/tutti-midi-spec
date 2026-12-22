@@ -786,7 +786,7 @@ mod file_reference_tests {
     /// Spec: ca-028/1#1
     #[test]
     fn a_zero_count_selection_with_the_bank_offset_extension() {
-        let selection = InstrumentSelection::offset_by(BankOffset {
+        let selection = InstrumentSelection::from_bank_offset(BankOffset {
             bank: u14(0x0002),
             drum: true,
         });

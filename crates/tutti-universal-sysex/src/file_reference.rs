@@ -236,7 +236,7 @@ impl InstrumentSelection {
 
     /// The selection of the whole file mapped at `offset` (CA-028).
     #[must_use]
-    pub fn offset_by(offset: BankOffset) -> Self {
+    pub fn from_bank_offset(offset: BankOffset) -> Self {
         Self {
             offset: Some(offset),
             ..Self::from_file()
@@ -409,7 +409,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
             let mut data = Cursor::new(data);
             let bank = bank(&mut data)?;
             let flags = data.u7()?;
-            selection = InstrumentSelection::offset_by(BankOffset {
+            selection = InstrumentSelection::from_bank_offset(BankOffset {
                 bank,
                 drum: Bits::new(flags).is_set(0),
             });
