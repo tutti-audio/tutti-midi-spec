@@ -257,6 +257,10 @@ impl Values {
 struct Entry<Id> {
     id: Id,
     told: Option<Pitch>,
+    /// How far its key sounds from equal temperament: the caller's tuning.
+    tuning: Semitones,
+    /// The Per-Note Pitch Bend it sounds with, in semitones (`None`: never bent, or reset).
+    bend: Option<Semitones>,
     /// It has had its Note Off.
     released: bool,
     /// A Detach: it takes no more per-note values.
@@ -274,13 +278,21 @@ impl<Id: Copy + Eq> Live<Id> {
         notes: [None; LIVE_NOTES],
     };
 
-    /// The notes that still respond with the pitch each was told, oldest first.
-    fn responding(&self) -> impl Iterator<Item = (Id, Option<Pitch>)> + use<Id> {
+    /// The notes that still respond, oldest first.
+    fn responding(&self) -> impl Iterator<Item = Id> + use<Id> {
         self.notes
             .into_iter()
             .flatten()
             .filter(|e| !e.detached)
-            .map(|e| (e.id, e.told))
+            .map(|e| e.id)
+    }
+
+    fn responding_mut(&mut self) -> impl Iterator<Item = &mut Entry<Id>> {
+        self.notes.iter_mut().flatten().filter(|e| !e.detached)
+    }
+
+    fn entry(&mut self, id: Id) -> Option<&mut Entry<Id>> {
+        self.notes.iter_mut().flatten().find(|e| e.id == id)
     }
 
     /// Removes the note at `at`; the later ones move up.
@@ -291,7 +303,7 @@ impl<Id: Copy + Eq> Live<Id> {
 
     /// `id` is the newest. If the list is full the oldest detached note goes,
     /// else the oldest.
-    fn push(&mut self, id: Id, told: Option<Pitch>) {
+    fn push(&mut self, entry: Entry<Id>) {
         if self.notes.iter().all(Option::is_some) {
             let at = self
                 .notes
@@ -300,12 +312,7 @@ impl<Id: Copy + Eq> Live<Id> {
             self.remove_at(at.unwrap_or(0));
         }
         if let Some(free) = self.notes.iter_mut().find(|e| e.is_none()) {
-            *free = Some(Entry {
-                id,
-                told,
-                released: false,
-                detached: false,
-            });
+            *free = Some(entry);
         }
     }
 
@@ -333,11 +340,35 @@ impl<Id: Copy + Eq> Live<Id> {
     }
 
     /// Every responding note is told `pitch`.
-    fn tell_all(&mut self, pitch: Option<Pitch>) {
-        for entry in self.notes.iter_mut().flatten().filter(|e| !e.detached) {
-            entry.told = pitch;
+    fn tell_all(&mut self, pitch: Pitch) {
+        for entry in self.responding_mut() {
+            entry.told = Some(pitch);
         }
     }
+
+    /// Every responding note forgets the pitch and the bend it was told.
+    fn reset(&mut self) {
+        for entry in self.responding_mut() {
+            entry.told = None;
+            entry.bend = None;
+        }
+    }
+}
+
+/// The pitch a note of `key` sounds at: `told`, else its key moved by `tuning`, offset by
+/// `bend` (M2-104 section 7.4.15).
+fn sounding(
+    key: NoteNumber,
+    told: Option<Pitch>,
+    tuning: Semitones,
+    bend: Option<Semitones>,
+) -> Pitch {
+    let base = told.map_or_else(
+        || (f64::from(key.get()) + tuning.get()) * Q7_25_ONE,
+        |p| f64::from(p.q7_25()),
+    );
+    let q = base + bend.map_or(0.0, Semitones::get) * Q7_25_ONE;
+    Pitch::from_q7_25(libm::round(q).clamp(0.0, f64::from(u32::MAX)) as u32)
 }
 
 /// The per-note state, over the caller's note id `Id`. See the module docs.
@@ -481,12 +512,29 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// and returns [`NoteEvent::Started`] and the values the number has (then
     /// the `attribute`'s pitch, if it has one, for this note alone). Called for
     /// a Note On, and by an instrument that moves a sounding voice to a key
-    /// (legato) for the key it moves to.
+    /// (legato) for the key it moves to. The note's key is in equal temperament;
+    /// [`start_tuned`](Self::start_tuned) says otherwise.
     pub fn start(
         &mut self,
         address: Address,
         note: NoteNumber,
         attribute: Attribute,
+        id: Id,
+    ) -> &[NoteEvent<Id>] {
+        self.start_tuned(address, note, attribute, Semitones::new(0.0), id)
+    }
+
+    /// [`start`](Self::start) for a note whose key sounds `tuning` from equal
+    /// temperament (a tuning program or a Scale/Octave Tuning). A Per-Note Pitch
+    /// Bend is an offset from that pitch (M2-104 section 7.4.15), so a
+    /// [`NoteControl::Pitch`] of a bent note includes it; a told pitch replaces
+    /// it.
+    pub fn start_tuned(
+        &mut self,
+        address: Address,
+        note: NoteNumber,
+        attribute: Attribute,
+        tuning: Semitones,
         id: Id,
     ) -> &[NoteEvent<Id>] {
         self.out.clear();
@@ -496,17 +544,52 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         let values = self.values[at];
         // The attribute overrides what the number has, for this note alone.
         let told = attribute.pitch().or_else(|| values.pitch());
-        self.live[at].push(id, told);
+        let bend = self.bend_of(at, address);
+        self.live[at].push(Entry {
+            id,
+            told,
+            tuning,
+            bend,
+            released: false,
+            detached: false,
+        });
         self.out.push(NoteEvent::Started { id, address, note });
         for control in values.told().iter().filter_map(|t| t.control()) {
             self.out.push(NoteEvent::Control { id, note, control });
         }
-        // A note told nothing sounds at its key, which is the instrument's
-        // default: no event.
-        let sounding = self.sounding(at, address, told);
-        if sounding != Pitch::from(Self::key(at)) {
-            let control = NoteControl::Pitch(sounding);
+        // A note told nothing sounds at its tuned key, which is the
+        // instrument's own default: no event.
+        let now = sounding(note, told, tuning, bend);
+        if now != sounding(note, None, tuning, None) {
+            let control = NoteControl::Pitch(now);
             self.out.push(NoteEvent::Control { id, note, control });
+        }
+        &self.out
+    }
+
+    /// The tuning of note `id` of `note` on `address` became `tuning`. A note
+    /// sounding a bent pitch is told its new one; a note with no bend, or told a
+    /// pitch, needs no event: its instrument's own tuning, or the told pitch,
+    /// stands.
+    pub fn retune(
+        &mut self,
+        address: Address,
+        note: NoteNumber,
+        id: Id,
+        tuning: Semitones,
+    ) -> &[NoteEvent<Id>] {
+        self.out.clear();
+        let Some(at) = self.slot(address, note) else {
+            return &self.out;
+        };
+        if let Some(entry) = self.live[at].entry(id)
+            && entry.tuning != tuning
+        {
+            entry.tuning = tuning;
+            if entry.told.is_none() && entry.bend.is_some() {
+                let control = NoteControl::Pitch(sounding(note, None, tuning, entry.bend));
+                self.out.push(NoteEvent::Control { id, note, control });
+            }
         }
         &self.out
     }
@@ -519,19 +602,14 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         self.live[at].note_off()
     }
 
-    /// The sounding pitch of a note of slot `at` that was told `told`: that
-    /// pitch (the key's if none) offset by the number's stored bend, scaled by
-    /// the channel's sensitivity.
-    fn sounding(&self, at: usize, address: Address, told: Option<Pitch>) -> Pitch {
-        let told = told.unwrap_or_else(|| Pitch::from(Self::key(at)));
+    /// The number's stored Per-Note Pitch Bend over the channel's sensitivity.
+    fn bend_of(&self, at: usize, address: Address) -> Option<Semitones> {
         let range = self
             .channel_index(address)
             .map_or(self.default_range, |c| self.ranges[c]);
-        let bend = self.values[at]
+        self.values[at]
             .bend()
-            .map_or(0.0, |v| Bipolar::round_from(v).get() * range.get());
-        let q = f64::from(told.q7_25()) + bend * f64::from(1u32 << 25);
-        Pitch::from_q7_25(libm::round(q).clamp(0.0, f64::from(u32::MAX)) as u32)
+            .map(|v| range * Bipolar::round_from(v).get())
     }
 
     /// The Note Number of slot `at`.
@@ -550,13 +628,13 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         };
         self.values[at].set(told);
         match told {
-            Told::Pitch(pitch) => self.live[at].tell_all(Some(pitch)),
+            Told::Pitch(pitch) => self.live[at].tell_all(pitch),
             Told::Bend(_) => {}
             _ => {
                 let Some(control) = told.control() else {
                     return;
                 };
-                for (id, _) in self.live[at].responding() {
+                for id in self.live[at].responding() {
                     self.out.push(NoteEvent::Control { id, note, control });
                 }
                 return;
@@ -568,8 +646,11 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Each live note of slot `at` is told its sounding pitch.
     fn sound_all(&mut self, at: usize, address: Address) {
         let note = Self::key(at);
-        for (id, told) in self.live[at].responding() {
-            let control = NoteControl::Pitch(self.sounding(at, address, told));
+        let bend = self.bend_of(at, address);
+        for entry in self.live[at].responding_mut() {
+            entry.bend = bend;
+            let control = NoteControl::Pitch(sounding(note, entry.told, entry.tuning, bend));
+            let id = entry.id;
             self.out.push(NoteEvent::Control { id, note, control });
         }
     }
@@ -583,8 +664,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         }
         if management.resets() {
             self.values[at] = Values::NONE;
-            self.live[at].tell_all(None);
-            for (id, _) in self.live[at].responding() {
+            self.live[at].reset();
+            for id in self.live[at].responding() {
                 self.out.push(NoteEvent::Reset { id });
             }
         }

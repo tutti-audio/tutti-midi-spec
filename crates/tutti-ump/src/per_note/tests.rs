@@ -650,3 +650,64 @@ fn step_never_grows_its_buffer() {
     assert_eq!(s.out.capacity(), cap);
     assert_eq!(s.clone().out.capacity(), cap);
 }
+
+fn start_tuned(s: &mut PerNoteState<u32>, a: Address, n: u8, tuning: f64) -> Vec<NoteEvent<u32>> {
+    let tuning = Semitones::new(tuning);
+    s.start_tuned(a, key(n), Attribute::NoAttributeData, tuning, id())
+        .to_vec()
+}
+
+/// M2-104 section 7.4.15: Per-Note Pitch Bend is an offset from the note's current pitch,
+/// which a tuning may have set. A quarter of the word above centre over 48 semitones is +24.
+///
+/// Spec: m2-104/rx/pitch-offsets
+#[test]
+fn a_per_note_bend_is_an_offset_from_the_tuned_pitch() {
+    let mut s = state();
+    let a = at(0, 0);
+    let e = start_tuned(&mut s, a, 60, 0.5);
+    let id = started(&e);
+    assert_eq!(
+        e.len(),
+        1,
+        "a tuned note with nothing told is sent no pitch"
+    );
+    let e = bend(&mut s, a, 60, 0xC000_0000);
+    assert!((sounding(&e[0]) - 84.5).abs() < 1e-6, "{e:?}");
+
+    let e = s.retune(a, key(60), id, Semitones::new(-0.25)).to_vec();
+    assert!((sounding(&e[0]) - 83.75).abs() < 1e-6, "{e:?}");
+    assert_eq!(s.retune(a, key(60), id, Semitones::new(-0.25)), []);
+}
+
+/// M2-104 section 7.4.15: a Pitch 7.25 overrides the tuning, so a later tuning moves
+/// nothing; a note with no bend follows its own tuning with no event.
+///
+/// Spec: m2-104/rx/pitch-precedence
+#[test]
+fn a_told_pitch_overrides_the_tuning_and_an_unbent_note_needs_no_event() {
+    let mut s = state();
+    let a = at(0, 0);
+    pitch_of(&mut s, a, 60, PITCH_60);
+    let e = start_tuned(&mut s, a, 60, 0.5);
+    let told = started(&e);
+    assert_eq!(e[1], pitch_event(told, 60, 60), "told over the tuning");
+    assert_eq!(s.retune(a, key(60), told, Semitones::new(0.25)), []);
+    let plain = started(&start_tuned(&mut s, a, 61, 0.5));
+    assert_eq!(s.retune(a, key(61), plain, Semitones::new(0.25)), []);
+}
+
+/// A detached note keeps the bend it had (section 7.4.5) and still follows its tuning.
+///
+/// Spec: m2-104/rx/pitch-offsets
+#[test]
+fn a_detached_note_follows_its_tuning_with_the_bend_it_had() {
+    let mut s = state();
+    let a = at(0, 0);
+    let id = started(&start(&mut s, a, 60));
+    bend(&mut s, a, 60, 0xC000_0000);
+    management(&mut s, a, 60, PerNoteManagement::Detach);
+    bend(&mut s, a, 60, 0x8000_0000);
+    let e = s.retune(a, key(60), id, Semitones::new(0.5)).to_vec();
+    assert!((sounding(&e[0]) - 84.5).abs() < 1e-6, "{e:?}");
+}
