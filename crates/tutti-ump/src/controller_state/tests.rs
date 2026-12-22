@@ -1,0 +1,153 @@
+use tutti_units::{Cents, Normalized, Pan, Semitones};
+
+use super::*;
+
+fn state() -> ControllerState {
+    ControllerState::new(Semitones::new(2.0))
+}
+
+fn u7(value: u8) -> U7 {
+    U7::new(value).unwrap()
+}
+
+fn told(state: &ControllerState) -> Vec<ChannelVoice> {
+    let mut sent = Vec::new();
+    state.chase(&self::state(), |voice| sent.push(voice));
+    sent
+}
+
+fn play(state: &mut ControllerState, voice: ChannelVoice) {
+    match voice {
+        ChannelVoice::ControlChange { controller, value } => {
+            state.control(controller, value.to_u7());
+        }
+        ChannelVoice::ChannelPressure(value) => {
+            state.set_pressure(Normalized::round_from(value));
+        }
+        ChannelVoice::PitchBend(value) => state.set_wheel(Bipolar::round_from(value)),
+        ChannelVoice::RegisteredController { controller, value } => {
+            let data = DataEntry::from(value);
+            match controller {
+                Rpn::TUNING_PROGRAM_SELECT => state.set_tuning_program(data.msb()),
+                Rpn::TUNING_BANK_SELECT => state.set_tuning_bank(data.msb()),
+                _ => {
+                    state.set_registered(controller, data).unwrap();
+                }
+            }
+        }
+        other => panic!("not channel state: {other:?}"),
+    }
+}
+
+/// A state that holds a value of every kind.
+fn touched() -> ControllerState {
+    let mut s = state();
+    for (controller, value) in [
+        (ControllerNumber::MODULATION_WHEEL, 20),
+        (MOD_WHEEL_LSB, 1),
+        (ControllerNumber::CHANNEL_VOLUME, 3),
+        (ControllerNumber::PAN, 4),
+        (ControllerNumber::EXPRESSION, 5),
+        (ControllerNumber::PORTAMENTO_TIME, 6),
+        (ControllerNumber::PORTAMENTO_ON_OFF, 127),
+        (ControllerNumber::LEGATO_FOOTSWITCH, 127),
+        (ControllerNumber::PORTAMENTO_CONTROL, 60),
+    ] {
+        s.control(controller, u7(value));
+    }
+    s.set_pressure(Normalized::round_from(ControlValue::from(u7(9))));
+    s.set_wheel(Bipolar::round_from(BendValue::new(0xC000_0000)));
+    for (rpn, msb, lsb) in [
+        (Rpn::PITCH_BEND_SENSITIVITY, 12, 0),
+        (Rpn::CHANNEL_FINE_TUNING, 70, 0),
+        (Rpn::CHANNEL_COARSE_TUNING, 65, 0),
+        (Rpn::MODULATION_DEPTH_RANGE, 1, 0),
+    ] {
+        s.set_registered(rpn, DataEntry::new(u7(msb), u7(lsb)))
+            .unwrap();
+    }
+    s.set_tuning_program(u7(3));
+    s.set_tuning_bank(u7(1));
+    s
+}
+
+/// A receiver sets its concept of the LSB to zero when an MSB is received: after MSB 100, LSB
+/// 64, MSB 100 the 14-bit value is 100 * 128, not 100 * 128 + 64.
+///
+/// Spec: m1/msb-zeroes-lsb
+#[test]
+fn an_msb_sets_the_lsb_to_zero() {
+    let mut c = state();
+    c.control(ControllerNumber::CHANNEL_VOLUME, u7(100));
+    c.control(VOLUME_LSB, u7(64));
+    c.control(ControllerNumber::CHANNEL_VOLUME, u7(100));
+    assert_eq!(c.volume(), position(U14::new(100 * 128).unwrap()));
+}
+
+/// An untouched channel writes nothing.
+///
+/// Spec: gm2/3.3
+#[test]
+fn a_fresh_state_chases_nothing() {
+    assert_eq!(told(&state()), []);
+}
+
+/// The messages a chase writes make a fresh channel equal to the one chased, but for the key
+/// last struck, and there are at most [`ControllerState::CHASE_MESSAGES`].
+///
+/// Spec: m2-104/7.4.7
+#[test]
+fn a_fresh_state_fed_the_chase_is_equal() {
+    let from = touched();
+    let sent = told(&from);
+    assert!(sent.len() <= ControllerState::CHASE_MESSAGES, "{sent:?}");
+    let mut heir = state();
+    for voice in sent {
+        play(&mut heir, voice);
+    }
+    assert_eq!(heir, from);
+}
+
+/// RP-015: Expression goes to 127, Modulation and Portamento On to 0, the pressure to 0 and
+/// the wheel to the centre; volume, pan, the parameters, the tunings and the Legato Footswitch
+/// stay.
+///
+/// Spec: rp-015/details
+#[test]
+fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
+    let before = touched();
+    let mut c = before;
+    c.reset_all_controllers();
+    assert_eq!(c.expression(), state().expression());
+    assert_eq!(c.modulation(), Normalized::MIN);
+    assert_eq!(c.pressure(), Normalized::MIN);
+    assert!(!c.portamento());
+    assert_eq!(c.pitch(), Semitones::new(1.0) + before.fine);
+    assert_eq!(
+        (c.volume(), c.pan(), c.modulation_range(), c.legato()),
+        (before.volume(), before.pan(), Cents::new(100.0), true)
+    );
+    assert_eq!((c.tuning_bank(), c.tuning_program()), (u7(1), u7(3)));
+    assert_ne!(c.pan(), Pan::NEUTRAL);
+}
+
+/// M2-104 section 7.4.8: a delta is added to the value held, and past either end of the word
+/// it stays there.
+///
+/// Spec: m2-104/7.4.8
+#[test]
+fn a_relative_change_saturates_at_the_ends_of_the_word() {
+    let s = touched();
+    let now = ControlValue::from(s.registered_data(Rpn::PITCH_BEND_SENSITIVITY).unwrap());
+    let rpn = Rpn::PITCH_BEND_SENSITIVITY;
+    assert_eq!(
+        s.relative(rpn, 2 << 25),
+        Some(ControlValue::new(now.get() + (2 << 25)))
+    );
+    assert_eq!(s.relative(rpn, i32::MIN), Some(ControlValue::MIN));
+    assert_eq!(
+        ControlValue::MAX.saturating_add_signed(1),
+        ControlValue::MAX
+    );
+    assert_eq!(s.relative(Rpn::MPE_CONFIGURATION_MESSAGE, 1), None);
+}

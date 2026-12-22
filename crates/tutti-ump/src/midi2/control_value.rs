@@ -88,6 +88,15 @@ impl ControlValue {
         }
     }
 
+    /// The word a change of `delta` makes of this one, as a Relative Controller's two's
+    /// complement data does (M2-104 section 7.4.8). The specification says nothing of the
+    /// ends of the range, so the sum stays at the end it passes instead of wrapping.
+    #[inline]
+    #[must_use]
+    pub const fn saturating_add_signed(self, delta: i32) -> Self {
+        Self(self.0.saturating_add_signed(delta))
+    }
+
     /// Returns `true` if this value means *on* for a switch controller: at or above the
     /// centre, which is 64 or more on a MIDI 1.0 scale (the MIDI 1.0 Detailed Specification
     /// recognizes 0 to 63 as off and 64 to 127 as on; M2-115 section 4.1 keeps that rule when a

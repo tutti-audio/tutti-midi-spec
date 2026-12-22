@@ -26,6 +26,8 @@
 //! part of M2-104; [`reserved`], [`unicode`] and [`assembler`] hold types shared by
 //! several messages.
 //!
+//! - [`controller_state`]: what a receiver keeps of a channel's controllers, wheel,
+//!   pressure and registered parameters, and how Reset All Controllers returns them.
 //! - [`utility`]: Utility messages such as Jitter Reduction timestamps and Delta
 //!   Clockstamps (M2-104 section 7.2).
 //! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
@@ -195,6 +197,7 @@ mod address;
 pub mod assembler;
 pub mod byte_stream;
 mod codec;
+pub mod controller_state;
 pub mod discovery;
 pub mod flex;
 mod form;
