@@ -2,6 +2,7 @@
 //! body, an original sub-ID#2, a status code and data, five bytes of detail and
 //! a text.
 
+use alloc::vec::Vec;
 use tutti_midi1::{U7, U14};
 
 use super::MessageText;
@@ -122,8 +123,8 @@ impl From<[U7; 5]> for StatusDetails {
     }
 }
 
-impl<S: StatusCode> ::std::fmt::Display for StatusMessage<S> {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+impl<S: StatusCode> ::core::fmt::Display for StatusMessage<S> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         write!(
             f,
             "{} with status {:#04x}",

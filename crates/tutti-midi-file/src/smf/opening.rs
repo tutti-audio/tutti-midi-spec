@@ -3,6 +3,8 @@ use super::Tick;
 use crate::Smf;
 use crate::smf::MetaType;
 use crate::smf::meta::SmpteOffset;
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 /// One of the four meta events that must open an SMF track: Sequence Number,
 /// Track Name, SMPTE Offset or copyright notice (SMF 1.0 section 3.3).

@@ -1,6 +1,9 @@
 //! Converting a Standard MIDI File to a MIDI 2.0 Clip File: see [`Smf::to_clip`].
 
 use crate::smf::{default_tempo, default_time_signature};
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::num::NonZeroU8;
 use tutti_ump::flex;
 use tutti_ump::sysex7;
@@ -361,11 +364,11 @@ fn key_signature(sharps: i8, minor: bool) -> Option<SetKeySignature> {
 /// Message text is NFC-normalized UTF-8 with no Byte Order Mark (M2-104
 /// section 1.8): a leading BOM goes and the rest is
 /// composed to NFC, which changes how the text is spelled, never what it says.
-fn message_text(bytes: &[u8]) -> std::result::Result<String, Reason> {
+fn message_text(bytes: &[u8]) -> core::result::Result<String, Reason> {
     if bytes.is_empty() {
         return Err(Reason::EmptyText);
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| Reason::TextNotUtf8)?;
+    let text = core::str::from_utf8(bytes).map_err(|_| Reason::TextNotUtf8)?;
     Ok(text
         .strip_prefix('\u{FEFF}')
         .unwrap_or(text)
@@ -377,7 +380,7 @@ fn message_text(bytes: &[u8]) -> std::result::Result<String, Reason> {
 fn text(
     message: fn(BoundedText<0, { flex::TEXT_MAX_LEN }>) -> MetadataText,
     bytes: &[u8],
-) -> std::result::Result<Vec<Ump>, Reason> {
+) -> core::result::Result<Vec<Ump>, Reason> {
     let text = message_text(bytes)?
         .parse::<BoundedText<0, { flex::TEXT_MAX_LEN }>>()
         .map_err(|e| Reason::Text(e.into()))?;
@@ -387,7 +390,10 @@ fn text(
 
 /// What one of a track's [`meta::Opening`]s becomes: its clip events, or the reason it
 /// has none.
-fn convert_opening(track: usize, opening: &meta::Opening) -> std::result::Result<Vec<Ump>, Reason> {
+fn convert_opening(
+    track: usize,
+    opening: &meta::Opening,
+) -> core::result::Result<Vec<Ump>, Reason> {
     match opening {
         // SMF 1.0 section 3.3: in a format 0 track, or the first track of a
         // format 1 file, the name is the sequence's, otherwise the track's. The
@@ -410,7 +416,7 @@ fn place_default(placed: &mut Vec<(Tick, Rank, Ump)>, event: meta::Event) {
 
 /// What one SMF event becomes: its clip events (in order) and where among its
 /// tick's they go, or the reason it has none.
-fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
+fn convert(ev: &Event) -> core::result::Result<(Rank, Vec<Ump>), Reason> {
     let other = |events| Ok((Rank::Other, events));
     match ev {
         // A MIDI 1.0 channel message on the first Group.
@@ -501,7 +507,7 @@ fn convert(ev: &Event) -> std::result::Result<(Rank, Vec<Ump>), Reason> {
 /// clip events read with the lyrics around it.
 enum Source {
     Event,
-    Lyric(std::result::Result<Vec<Ump>, Reason>, Vec<LyricChange>),
+    Lyric(core::result::Result<Vec<Ump>, Reason>, Vec<LyricChange>),
 }
 
 impl Smf {

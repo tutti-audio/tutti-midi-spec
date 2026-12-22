@@ -1,6 +1,7 @@
 //! 7-bit data behind a length field: the data of the Profile Details and Profile
 //! Specific Data messages.
 
+use alloc::vec::Vec;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 
@@ -20,7 +21,7 @@ pub enum DataError {
     TooLong,
 }
 
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 mod sealed {
     pub trait Sealed {}

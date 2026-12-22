@@ -1,5 +1,6 @@
 //! The Set Profile On message as a MIDI Clip File stores it (M2-116 §6.2).
 
+use alloc::vec::Vec;
 use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::sysex7;
 

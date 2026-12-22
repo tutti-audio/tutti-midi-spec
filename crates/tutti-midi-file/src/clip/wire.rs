@@ -43,7 +43,7 @@
 //! absolute ticks and packets, with no decoding past the structure: [`Clip`](crate::Clip) is the model
 //! over it.
 
-use std::vec::Vec;
+use alloc::vec::Vec;
 use tutti_ump::flex;
 
 use crate::Tick;

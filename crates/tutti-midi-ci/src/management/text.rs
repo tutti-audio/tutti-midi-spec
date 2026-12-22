@@ -1,8 +1,11 @@
 //! The Message Text of an ACK or a NAK (M2-101 §5.10.4, §5.11.4): ASCII on the
 //! wire, with everything else a JSON `\u` escape.
 
-use std::fmt;
-use std::str::FromStr;
+use alloc::borrow::ToOwned;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt;
+use core::str::FromStr;
 
 use crate::escape::{hex_digits, is_plain, push_utf16_escapes, simple_escape};
 use tutti_ump::unicode::BoundedTextError;
@@ -178,7 +181,7 @@ impl FromStr for MessageText {
 
 /// Consumes the one-letter escape that follows a backslash and pushes what it
 /// stands for, or leaves the text alone and answers `false`.
-fn let_simple(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &mut String) -> bool {
+fn let_simple(chars: &mut core::iter::Peekable<core::str::Chars<'_>>, out: &mut String) -> bool {
     let Some(c) = chars
         .peek()
         .and_then(|letter| u8::try_from(*letter).ok())
@@ -193,7 +196,7 @@ fn let_simple(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &mut St
 
 /// Four hex digits as a UTF-16 unit, consuming them only when all four are
 /// there.
-fn read_unit(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<u16> {
+fn read_unit(chars: &mut core::iter::Peekable<core::str::Chars<'_>>) -> Option<u16> {
     let mut ahead = chars.clone();
     let mut digits = [0u8; 4];
     for digit in &mut digits {

@@ -48,7 +48,10 @@
 // not the track's last event is refused (SMF 1.0 section 3.3: it is the last
 // event in the track).
 
-use std::iter::successors;
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::iter::successors;
 
 use winnow::Parser;
 use winnow::binary::{be_u16, be_u32, length_take, u8 as byte};
@@ -72,7 +75,7 @@ use crate::smf::track::{Event, Track};
 use crate::smf::{Kind, OpeningFields, Tick, meta, sysex};
 use crate::smf::{RunPart, SysexRun, split_extra};
 
-type Res<T> = std::result::Result<T, ContextError<ParseError>>;
+type Res<T> = core::result::Result<T, ContextError<ParseError>>;
 
 /// A parser that always refuses, for `what`.
 fn refuse<'a, T>(what: ParseError) -> impl Parser<&'a [u8], T, ContextError<ParseError>> {
@@ -412,7 +415,7 @@ fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
             _ => None,
         },
     )
-    .map_while(std::result::Result::transpose)
+    .map_while(core::result::Result::transpose)
 }
 
 /// The opening metas a track's chunk kept, before the file's format says which
@@ -480,7 +483,7 @@ fn close_sysex(
         };
         let (at, event) = &mut events[first];
         if let Event::SysEx(sysex::Event::FirstPacket(data)) = event {
-            *event = Event::SysEx(sysex::Event::Complete(std::mem::take(data)));
+            *event = Event::SysEx(sysex::Event::Complete(core::mem::take(data)));
             changes.push(Change::SysExClosed { track, at: *at });
         }
     };
@@ -534,7 +537,7 @@ fn track(index: usize, body: &[u8]) -> Result<(Track, TrackOpenings, Vec<Change>
             Item::EightBitSysEx(data) => {
                 leading = false;
                 raw.push(events.len());
-                let bytes = std::iter::once(SYSEX_STATUS)
+                let bytes = core::iter::once(SYSEX_STATUS)
                     .chain(data.iter().copied())
                     .collect();
                 events.push((tick, Event::SysEx(sysex::Event::Escape(bytes))));

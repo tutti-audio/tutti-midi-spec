@@ -4,7 +4,8 @@
 //! receiver, a [`SequenceData`] of timed messages, and the number of ticks per
 //! quarter note (the DCTPQ) that gives the ticks their length.
 
-use std::sync::Arc;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 use tutti_tempo::TempoMap;

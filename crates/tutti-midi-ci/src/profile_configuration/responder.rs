@@ -41,8 +41,9 @@ use crate::device::Event;
 use crate::header::{DeviceId, Header, Muid};
 use crate::message::{self, MESSAGE_FORMAT_VERSION, nak_message};
 use crate::{Action, nak, profile_configuration};
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 
 /// Whether a peer's Set Profile On or Off may switch an offered Profile.
@@ -435,7 +436,7 @@ impl ProfileResponder {
         if *offer == self.offer {
             return;
         }
-        let before = std::mem::replace(&mut self.offer, offer.clone());
+        let before = core::mem::replace(&mut self.offer, offer.clone());
         for (&(address, profile), _) in before
             .entries
             .iter()

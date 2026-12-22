@@ -1,10 +1,12 @@
 //! The meta events of a Standard MIDI File (SMF 1.0 section 3.3, "Meta-Events"):
 //! the [`Event`] enum and the types of its variants and fields.
 
+use alloc::boxed::Box;
+use alloc::string::String;
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::sysex::ManufacturerId;
-use tutti_units::Bpm;
+use tutti_units::{Bpm, Real};
 
 pub use super::meta_kind::{Malformed, MicrosecondsPerQuarterNote, SmpteOffset, Type};
 pub use super::meter::InvalidTimeSignature;
@@ -196,7 +198,7 @@ impl Event {
     /// ```
     #[must_use]
     pub fn tempo(bpm: Bpm) -> Option<Self> {
-        let micros = (bpm.to_beat_period().get() * MICROS_PER_SECOND).round();
+        let micros = Real::round(bpm.to_beat_period().get() * MICROS_PER_SECOND);
         // `as` saturates, and a value past the field fails `new` below.
         let micros = MicrosecondsPerQuarterNote::new(micros as u32).filter(|m| m.get() != 0)?;
         Some(Self::SetTempo(SetTempo {

@@ -1,6 +1,7 @@
 //! [`Ordered`]: the run of `(Tick, event)` pairs every file part holds, in tick
 //! order, with the tick it ends at.
 
+use alloc::vec::Vec;
 use thiserror::Error;
 
 use crate::Tick;

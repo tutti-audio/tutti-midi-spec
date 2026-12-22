@@ -1,7 +1,7 @@
 #[cfg(doc)]
 use super::Metrical;
 use tutti_ump::utility::TicksPerQuarterNote;
-use tutti_units::Beat;
+use tutti_units::{Beat, Real};
 
 /// A time in a MIDI file, counted in whole ticks from the start.
 ///
@@ -121,7 +121,7 @@ impl Tick {
     pub fn from_beat(beat: Beat, ticks_per_quarter: TicksPerQuarterNote) -> Option<Self> {
         // `round` takes a tie away from zero, which is later for a beat at or
         // after 0. A beat in (-0.5 tick, 0) is before 0 and is refused.
-        let ticks = (beat.get() * f64::from(ticks_per_quarter.get())).round();
+        let ticks = Real::round(beat.get() * f64::from(ticks_per_quarter.get()));
         // `u64::MAX as f64` is 2^64, the first value out of range.
         (beat.get() >= 0.0 && ticks < u64::MAX as f64).then_some(Self(ticks as u64))
     }

@@ -2,6 +2,8 @@
 //! (M2-116 section 6.2) as SysEx7 packets: the framing only, the message is
 //! [`SetProfileOn`]'s.
 
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi_ci::profile_configuration::clip_file;
 use tutti_midi_ci::profile_configuration::clip_file::SetProfileOn;
 use tutti_ump::sysex7;

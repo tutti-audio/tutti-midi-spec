@@ -1,3 +1,4 @@
+use alloc::vec::Vec;
 use tutti_music::{MeterChange, MeterMap, NoteValue, TimeSignature};
 use tutti_ump::flex::SetTimeSignature;
 use tutti_units::Beat;

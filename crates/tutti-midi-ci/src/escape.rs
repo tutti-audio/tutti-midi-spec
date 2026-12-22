@@ -7,7 +7,8 @@
 //! control character is ignored), while a Property Exchange string value is one (a
 //! quote, a backslash and every control character are escaped).
 
-use std::fmt::Write as _;
+use alloc::string::String;
+use core::fmt::Write as _;
 
 /// Returns `true` if `c` is 7-bit ASCII from space to DEL (`0x20..=0x7F`), which both
 /// dialects send as it is. A dialect may still escape some of these itself, such as a
@@ -49,7 +50,7 @@ pub fn hex_digits(digits: &[u8]) -> Option<u16> {
     if digits.len() != 4 || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;
     }
-    u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    u16::from_str_radix(core::str::from_utf8(digits).ok()?, 16).ok()
 }
 
 #[cfg(test)]

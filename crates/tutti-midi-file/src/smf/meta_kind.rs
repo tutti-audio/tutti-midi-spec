@@ -1,5 +1,7 @@
 //! Types for the meta event fields that are more than a plain number.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_music::SmpteTimecode;
 use tutti_universal_sysex::machine_control::Subframes;

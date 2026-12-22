@@ -22,6 +22,7 @@
 //! per list, the most two 7-bit bytes can count, so a Reply it builds is always
 //! writable.
 
+use alloc::vec::Vec;
 use tutti_units::Unit;
 
 use tutti_midi1::data_types::U28;

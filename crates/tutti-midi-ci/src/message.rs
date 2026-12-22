@@ -5,6 +5,7 @@ use crate::header::{Destination, DeviceId, Header};
 use crate::management::{self, StatusMessage, endpoint};
 use crate::profile_configuration::{self, SpecificData};
 use crate::{ack, nak, process_inquiry, property_exchange, read};
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_ump::function_block::MidiCiVersion;
 use tutti_ump::stream::ProductInstanceId;

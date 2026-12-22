@@ -1,6 +1,7 @@
 //! The events of a sequence as UMP packets with their positions in beats: a
 //! [`Timeline`] and the [`Dropped`] reasons for the events that have no packet.
 
+use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_ump::Form;
 use tutti_ump::sysex7;

@@ -4,6 +4,7 @@
 use super::{Kind, ReadError};
 use crate::Clip;
 use crate::Smf;
+use alloc::vec::Vec;
 
 /// A MIDI file that is either a Standard MIDI File or a MIDI 2.0 Clip File.
 ///

@@ -101,8 +101,8 @@ use crate::profile_configuration::responder::ProfileResponder;
 use crate::profile_configuration::{self, id};
 use crate::timeout::has_passed;
 use crate::{Action, discovery, nak, property_exchange};
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::sync::Arc;
 use tutti_midi1::U7;
 use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_ump::Instant;
@@ -262,8 +262,8 @@ pub struct Device<R> {
     profiles: ProfileResponder,
 }
 
-impl<R> std::fmt::Debug for Device<R> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<R> core::fmt::Debug for Device<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Device")
             .field("muid", &self.muid)
             .field("peers", &self.peers)
@@ -286,8 +286,8 @@ pub struct Builder {
     rule: Option<Arc<dyn profile_configuration::rule::Rule>>,
 }
 
-impl std::fmt::Debug for Builder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for Builder {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Builder")
             .field("identity", &self.identity)
             .field("categories", &self.categories)
@@ -821,7 +821,7 @@ impl<R: FnMut() -> u32> Device<R> {
             old,
             new: self.muid,
         })]);
-        for (peer, _) in std::mem::take(&mut self.peers) {
+        for (peer, _) in core::mem::take(&mut self.peers) {
             out.extend([Action::Event(Event::Invalidated(peer))]);
         }
         if let Some(target) = invalidate {

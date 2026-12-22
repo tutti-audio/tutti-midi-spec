@@ -2,6 +2,7 @@
 //! "&lt;sysex event&gt;"): the [`Event`] of a complete message, a first packet or an
 //! escape.
 
+use alloc::boxed::Box;
 use tutti_midi1::U7;
 
 #[cfg(doc)]

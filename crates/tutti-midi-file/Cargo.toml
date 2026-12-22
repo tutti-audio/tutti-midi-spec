@@ -8,14 +8,14 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 keywords = ["midi", "smf", "audio", "codec"]
-categories = ["multimedia::audio", "parser-implementations"]
+categories = ["multimedia::audio", "parser-implementations", "no-std"]
 exclude = ["tests/", "benches/", "fuzz/"]
 
 [lints]
 workspace = true
 
 [dependencies]
-thiserror = { workspace = true, features = ["std"] }
+thiserror = { workspace = true }
 
 tutti-midi-ci = { workspace = true }
 tutti-midi-derive = { workspace = true }

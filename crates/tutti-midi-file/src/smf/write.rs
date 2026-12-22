@@ -10,6 +10,7 @@
 //! runs the same encoding and the same fold as [`write()`] and keeps only the
 //! lengths.
 
+use alloc::vec::Vec;
 use tutti_midi1::data_format::system_exclusive;
 
 use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, VLQ_MAX};
@@ -29,7 +30,7 @@ fn vlq(n: u64) -> impl Iterator<Item = u8> {
     (1..4u32)
         .rev()
         .filter(move |i| n >> (7 * i) != 0)
-        .chain(std::iter::once(0))
+        .chain(core::iter::once(0))
         .map(move |i| (n >> (7 * i)) as u8 & 0x7F | if i > 0 { 0x80 } else { 0 })
 }
 
@@ -190,7 +191,7 @@ fn append((mut out, running): Fold, delta: u64, event: &Event) -> Fold {
 fn opening(openings: &[meta::Opening]) -> Vec<u8> {
     openings
         .iter()
-        .flat_map(|opening| std::iter::once(0).chain(opening_event(opening).bytes().to_vec()))
+        .flat_map(|opening| core::iter::once(0).chain(opening_event(opening).bytes().to_vec()))
         .collect()
 }
 

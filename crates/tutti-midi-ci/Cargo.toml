@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 keywords = ["midi", "midi-ci", "audio", "property-exchange"]
-categories = ["multimedia::audio"]
+categories = ["multimedia::audio", "no-std"]
 exclude = ["tests/", "benches/", "fuzz/"]
 
 [lints]
@@ -22,7 +22,7 @@ testing = []
 
 [dependencies]
 bitflags = "2.9"
-thiserror = { workspace = true, features = ["std"] }
+thiserror = { workspace = true }
 tutti-midi-derive = { workspace = true }
 tutti-midi-set = { workspace = true }
 tutti-units = { workspace = true, default-features = false }

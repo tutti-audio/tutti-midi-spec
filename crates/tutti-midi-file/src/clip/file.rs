@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use tutti_music::MeterMap;
 use tutti_tempo::TempoMap;

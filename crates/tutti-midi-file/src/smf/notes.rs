@@ -1,3 +1,4 @@
+use alloc::vec::Vec;
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_ump::midi2;
@@ -53,7 +54,7 @@ pub(crate) fn note_edge(ump: Ump) -> Option<(Address, NoteEdge)> {
 pub(crate) fn pair_notes(
     packets: impl Iterator<Item = (Tick, Ump)>,
 ) -> impl ExactSizeIterator<Item = Note> {
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
 
     let mut kept: BTreeMap<(Group, MidiChannel, NoteNumber), Vec<(Tick, Velocity)>> =
         BTreeMap::new();

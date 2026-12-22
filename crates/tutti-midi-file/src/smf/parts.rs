@@ -2,6 +2,8 @@ use super::read::Change;
 use super::{Kind, OpeningFields};
 use crate::smf::header::Division;
 use crate::smf::track::Track;
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 /// What an SMF holds, read or authored: the header's format and division and the tracks.
 pub(crate) struct SmfParts {

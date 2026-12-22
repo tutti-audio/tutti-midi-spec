@@ -7,7 +7,7 @@ use tutti_mpe::profile;
 use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::BendValue;
-use tutti_units::Semitones;
+use tutti_units::{Real, Semitones};
 
 use crate::common::Profile;
 use crate::common::level_one;
@@ -138,7 +138,7 @@ impl Zone {
             return BendValue::CENTER;
         }
         let half = f64::from(BendValue::CENTER.get());
-        let raw = (bend.get() * half / range + half).round();
+        let raw = Real::round(bend.get() * half / range + half);
         // A negative or NaN `raw` is 0 and an overlarge one saturates the cast, so the word is
         // on `0..=u32::MAX` whatever the bend.
         BendValue::new(u32::try_from(raw as u64).unwrap_or(u32::MAX))

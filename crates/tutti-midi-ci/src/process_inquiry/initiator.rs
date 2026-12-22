@@ -50,8 +50,8 @@ use crate::management::{self, InquiryError, StatusMessage};
 use crate::message::{self, Decoded};
 use crate::timeout::{self, earlier, has_passed};
 use crate::{Action, ack, nak, process_inquiry};
-use std::iter;
-use std::time::Duration;
+use core::iter;
+use core::time::Duration;
 use tutti_midi1::U7;
 use tutti_ump::Instant;
 

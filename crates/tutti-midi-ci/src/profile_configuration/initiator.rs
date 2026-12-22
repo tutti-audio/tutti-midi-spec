@@ -73,9 +73,10 @@ use crate::message::{self, Decoded};
 use crate::seven_bit::SevenBitData;
 use crate::timeout::{self, earlier, has_passed};
 use crate::{Action, ack, nak, profile_configuration};
-use std::collections::{BTreeMap, BTreeSet};
-use std::iter;
-use std::time::Duration;
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec::Vec;
+use core::iter;
+use core::time::Duration;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14};
 use tutti_ump::Instant;
@@ -662,7 +663,7 @@ impl Initiator {
         self.table.replace(address, lists);
         if address == DeviceId::FunctionBlock {
             // The final reply, with no Profiles, shows that no further replies will follow (M2-102 §2.4).
-            let replied = std::mem::take(replied);
+            let replied = core::mem::take(replied);
             self.inquiry = Handshake::Reply(());
             self.table.addresses.retain(|at, _| replied.contains(at));
             out.extend([Action::Event(Event::Inquiry(Ok(())))]);
@@ -951,7 +952,7 @@ impl Initiator {
         if self.inquiry.time_out(now) {
             out.extend([Action::Event(Event::Inquiry(Err(InquiryError::Timeout)))]);
         }
-        let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+        let (expired, waiting): (Vec<_>, Vec<_>) = core::mem::take(&mut self.pending)
             .into_iter()
             .partition(|pending| has_passed(pending.wait, now));
         self.pending = waiting;

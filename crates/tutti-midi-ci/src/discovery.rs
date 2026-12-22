@@ -6,7 +6,7 @@
 //! categories it supports, and each Responder replies in kind. The messages are
 //! [`crate::management::Discovery`] and [`crate::management::ReplyToDiscovery`].
 
-use std::time::Duration;
+use core::time::Duration;
 
 use bitflags::bitflags;
 use tutti_midi1::U7;

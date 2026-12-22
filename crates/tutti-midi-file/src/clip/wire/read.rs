@@ -32,7 +32,8 @@
 //! where another rule could still match is a [`Fault`] that cuts, so the error
 //! names the rule broken rather than the first rule that did not match.
 
-use std::vec::Vec;
+use alloc::vec;
+use alloc::vec::Vec;
 
 use winnow::Parser;
 use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};

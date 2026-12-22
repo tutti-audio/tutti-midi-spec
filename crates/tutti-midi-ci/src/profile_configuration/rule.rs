@@ -6,7 +6,7 @@
 //! no. The rules of the Profiles defined by the MIDI specifications are in the
 //! `tutti-midi-ci-profiles` crate.
 
-use std::fmt;
+use core::fmt;
 
 use super::id;
 use crate::header::DeviceId;

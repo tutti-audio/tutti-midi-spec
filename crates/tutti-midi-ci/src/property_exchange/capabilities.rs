@@ -5,7 +5,7 @@
 //! version of the Common Rules for Property Exchange it follows. The reply
 //! to the Inquiry holds the same two fields as the Inquiry.
 
-use std::fmt;
+use core::fmt;
 use tutti_units::Unit;
 
 use tutti_midi1::U7;

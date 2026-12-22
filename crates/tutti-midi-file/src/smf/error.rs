@@ -14,7 +14,7 @@ use crate::smf::read::ParseError;
 pub enum ReadError {
     /// The bytes are not a valid SMF or end too soon. `error` says which rule
     /// was broken; `track` and `offset` say where.
-    #[error("SMF{} at byte {offset}: {error}", std::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
+    #[error("SMF{} at byte {offset}: {error}", core::fmt::from_fn(|f| track.map_or(Ok(()), |t| write!(f, " track {t}"))))]
     Parse {
         /// The track number (from 0) the problem is in, or `None` for the file
         /// header or chunk structure. Chunks of an unknown type are not

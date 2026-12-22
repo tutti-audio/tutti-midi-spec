@@ -1,5 +1,6 @@
 //! [`Payload`]: the bytes of one encoded CI message, seven-bit by construction.
 
+use alloc::vec::Vec;
 use core::ops::Deref;
 use tutti_ump::sysex7;
 

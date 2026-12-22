@@ -1,7 +1,7 @@
 //! The Timeout Wait ACK (M2-101 §5.10, Table 14): how long it asks to wait and how it
 //! extends a deadline.
 
-use std::time::Duration;
+use core::time::Duration;
 use tutti_ump::Instant;
 use tutti_units::Unit;
 

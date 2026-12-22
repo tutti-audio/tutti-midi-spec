@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use alloc::boxed::Box;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use tutti_midi1::system;
 use tutti_tempo::{TempoMap, TempoPoint, Transition};
@@ -20,8 +22,8 @@ use crate::smf::{meta, read};
 /// quarter), so the file plays as it did. In an SMPTE division they are as
 /// inert as any other tempo. Returns what it added.
 pub(crate) fn specify_tempo_and_meter(kind: Kind, tracks: &mut [Track]) -> Vec<read::Change> {
-    let timelines: Vec<std::ops::Range<usize>> = if kind.shares_timeline() {
-        std::iter::once(0..tracks.len()).collect()
+    let timelines: Vec<core::ops::Range<usize>> = if kind.shares_timeline() {
+        core::iter::once(0..tracks.len()).collect()
     } else {
         (0..tracks.len()).map(|i| i..i + 1).collect()
     };

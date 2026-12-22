@@ -6,7 +6,7 @@
 
 This crate holds MIDI-CI, the MIDI 2.0 way for devices to discover each other, agree on profiles and exchange properties.
 
-It is the message codec, the state machines for both ends of a conversation (Discovery, Profile Configuration, Process Inquiry and Property Exchange). The individual Profiles are [`tutti-midi-ci-profiles`](https://docs.rs/tutti-midi-ci-profiles)' and the standard Property Exchange Resources [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe)'. It does no input or output: you hand it the bytes you received and the current time, and it says what to send and when it next needs to hear from you. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own.
+It is the message codec, the state machines for both ends of a conversation (Discovery, Profile Configuration, Process Inquiry and Property Exchange). The individual Profiles are [`tutti-midi-ci-profiles`](https://docs.rs/tutti-midi-ci-profiles)' and the standard Property Exchange Resources [`tutti-midi-ci-pe`](https://docs.rs/tutti-midi-ci-pe)'. It does no input or output: you hand it the bytes you received and the current time, and it says what to send and when it next needs to hear from you. It builds on [`tutti-ump`](https://docs.rs/tutti-ump) and [`tutti-units`](https://docs.rs/tutti-units), so you can use it on its own. `no_std` with `alloc`.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

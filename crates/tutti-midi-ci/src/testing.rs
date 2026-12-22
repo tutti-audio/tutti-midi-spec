@@ -24,12 +24,14 @@ use crate::nak;
 use crate::profile_configuration;
 use crate::profile_configuration::id;
 use crate::timeout;
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::{Instant, sysex7};
 
 /// The reply timeout the helpers here give an initiator: 3 seconds. M2-101 gives no value, so
 /// this one is the tests' choice.
-pub const REPLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+pub const REPLY_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(3);
 
 /// The number of peers a test device holds: 256. M2-101 gives no limit, so this one is the
 /// tests' choice.

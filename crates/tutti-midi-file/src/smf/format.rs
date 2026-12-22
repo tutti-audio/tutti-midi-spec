@@ -9,6 +9,9 @@ use crate::smf::meta::SmpteOffset;
 use crate::smf::read::BuildError;
 use crate::smf::track::Track;
 use crate::smf::{SmfParts, Source};
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// The first track of a format 0 or 1 file together with the file-wide
 /// information SMF 1.0 stores in it: copyright notice, Sequence Number and SMPTE
@@ -184,8 +187,8 @@ impl Format {
                 let openings = vec![OpeningFields::default(); tracks.len()];
                 (
                     Kind::Format1,
-                    std::iter::once(first.track).chain(tracks).collect(),
-                    std::iter::once(first.opening).chain(openings).collect(),
+                    core::iter::once(first.track).chain(tracks).collect(),
+                    core::iter::once(first.opening).chain(openings).collect(),
                     first.copyright,
                 )
             }

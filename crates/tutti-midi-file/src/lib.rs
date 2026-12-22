@@ -262,6 +262,9 @@
 //! ```
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
 
 pub mod clip;
 pub mod events;

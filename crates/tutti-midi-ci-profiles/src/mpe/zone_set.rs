@@ -1,6 +1,7 @@
 //! The MPE Profile zones of one Group, sharing no channel (M2-120 §3.4).
 
 use crate::mpe::Zone;
+use alloc::vec::Vec;
 use tutti_midi1::MidiChannel;
 use tutti_mpe::profile;
 

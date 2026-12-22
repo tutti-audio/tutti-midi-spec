@@ -8,6 +8,8 @@
 use crate::smf::ESCAPE_STATUS;
 use crate::smf::sysex;
 use crate::smf::track::Event;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// What an event is to a divided message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,11 +89,11 @@ impl<P> SysexRun<P> {
                 then: Then::Outside,
             },
             RunPart::Whole | RunPart::Raw | RunPart::Channel => Fed {
-                interrupted: std::mem::take(&mut self.parts),
+                interrupted: core::mem::take(&mut self.parts),
                 then: Then::Outside,
             },
             RunPart::Start => {
-                let interrupted = std::mem::replace(&mut self.parts, vec![part]);
+                let interrupted = core::mem::replace(&mut self.parts, vec![part]);
                 Fed {
                     interrupted,
                     then: Then::Continues,
@@ -104,7 +106,7 @@ impl<P> SysexRun<P> {
             RunPart::Escape { ends } => {
                 self.parts.push(part);
                 let then = if ends {
-                    Then::Closed(std::mem::take(&mut self.parts))
+                    Then::Closed(core::mem::take(&mut self.parts))
                 } else {
                     Then::Continues
                 };

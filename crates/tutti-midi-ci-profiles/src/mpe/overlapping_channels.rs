@@ -6,6 +6,7 @@
 //! returns an error for it. Use the first for live input, and the second when you must refuse a
 //! peer you cannot interpret.
 
+use alloc::vec::Vec;
 use tutti_midi_ci::header::DeviceId;
 use tutti_midi_ci::profile_configuration as ci_profile;
 use tutti_midi_ci::profile_configuration::id;

@@ -1,6 +1,6 @@
 //! [`Handshake`]: the state of the first inquiry an initiator sends to a peer.
 
-use std::time::Duration;
+use core::time::Duration;
 
 use crate::timeout::{self, has_passed};
 use tutti_ump::Instant;
@@ -34,7 +34,7 @@ pub enum Handshake<K, A = ()> {
 impl<K, A> Handshake<K, A> {
     /// Starts an inquiry sent at `now` that waits `wait` for its answer.
     pub fn inquire(&mut self, now: Instant, wait: Duration, progress: A) {
-        let previous = match std::mem::replace(self, Self::Idle) {
+        let previous = match core::mem::replace(self, Self::Idle) {
             Self::Reply(reply) => Some(reply),
             Self::Inquiring { previous, .. } => previous,
             Self::Idle => None,

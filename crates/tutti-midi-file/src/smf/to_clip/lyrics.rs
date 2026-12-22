@@ -22,6 +22,8 @@
 //!   be told from the mark and is lost with it.
 //! - An event of several words is several messages at its tick, one a word.
 
+use alloc::string::String;
+use alloc::vec::Vec;
 use tutti_ump::flex;
 use tutti_ump::{Group, Ump};
 
@@ -159,7 +161,7 @@ fn split(
             end = end.max(separator);
         } else {
             if end != SyllableEnd::None {
-                push(&std::mem::take(&mut body), end);
+                push(&core::mem::take(&mut body), end);
                 end = SyllableEnd::None;
             }
             body.push(c);

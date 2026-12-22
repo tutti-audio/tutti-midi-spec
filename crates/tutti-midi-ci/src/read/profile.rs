@@ -1,5 +1,6 @@
 //! The bodies of the Profile Configuration messages.
 
+use alloc::vec::Vec;
 use winnow::Parser;
 use winnow::combinator::{alt, eof};
 use winnow::token::take;

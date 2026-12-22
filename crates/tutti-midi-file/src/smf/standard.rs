@@ -12,6 +12,9 @@ use crate::smf::track::Event;
 use crate::smf::track::Track;
 use crate::smf::{Measured, SmfParts, Source};
 use crate::smf::{meta, read};
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
@@ -170,7 +173,7 @@ impl Smf {
         } else {
             tracks
                 .iter()
-                .map(|t| Time::new(division, std::slice::from_ref(t)))
+                .map(|t| Time::new(division, core::slice::from_ref(t)))
                 .collect::<Result<_, _>>()?
         };
         Ok(Self {

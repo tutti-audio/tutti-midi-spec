@@ -30,9 +30,9 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       # Every crate builds for the web.
       - run: cargo check --target wasm32-unknown-unknown --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-derive -p tutti-midi-set -p tutti-universal-sysex -p tutti-mpe -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-network-midi -p tutti-midi-file
-      # tutti-midi1 and tutti-ump are no_std: build it for a target with no std (alloc comes with it).
-      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump
-      - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump
+      # The no_std crates named here (and the crates under them) build for a target with no std (alloc comes with it).
+      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-file
+      - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-file
 
   # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump and tutti-midi1; elsewhere a file needs a row
   # in .github/bitwork-allow.txt, and the counts only go down.

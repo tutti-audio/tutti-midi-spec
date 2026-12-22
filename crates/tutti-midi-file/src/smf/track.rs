@@ -1,6 +1,8 @@
 //! A track chunk of a Standard MIDI File (SMF 1.0 section 2.2, "Track Chunks"):
 //! a [`Track`] of timed [`Event`]s.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::utility::TicksPerQuarterNote;
@@ -239,7 +241,7 @@ impl Track {
         mut self,
         tick: Tick,
         event: impl Into<Event>,
-    ) -> std::result::Result<Self, OutOfOrderError> {
+    ) -> core::result::Result<Self, OutOfOrderError> {
         self.run.push(tick, event.into())?;
         Ok(self)
     }
@@ -373,7 +375,7 @@ impl Track {
     /// gives the raw bytes.
     #[must_use]
     pub fn track_name(&self) -> Option<&str> {
-        std::str::from_utf8(self.name.as_deref()?).ok()
+        core::str::from_utf8(self.name.as_deref()?).ok()
     }
 
     /// Returns the track's notes, each a Note On with the Note Off that ends

@@ -100,6 +100,9 @@
 //! assert!(initiator.table().is_empty());
 //! ```
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
 
 pub mod ack;
 pub mod action;
