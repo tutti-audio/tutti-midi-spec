@@ -12,7 +12,7 @@ pub fn read(data: DataEntry) -> Cents {
     Cents::new(semitones * 100.0 + steps * 100.0 / 128.0)
 }
 
-/// The data nearest `range`, held to what the data carries.
+/// The data nearest `range`, clamped to what the data carries.
 #[must_use]
 pub fn data(range: Cents) -> DataEntry {
     let cents = range.get().clamp(0.0, 12_700.0);

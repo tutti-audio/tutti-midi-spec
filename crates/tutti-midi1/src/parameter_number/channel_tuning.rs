@@ -13,7 +13,7 @@ pub fn fine(data: DataEntry) -> Semitones {
     Semitones::new(f64::from(data.to_u14().get()) / 8192.0 - 1.0)
 }
 
-/// The Channel Fine Tuning data nearest `tuning`, held to the data's range.
+/// The Channel Fine Tuning data nearest `tuning`, clamped to the data's range.
 #[must_use]
 pub fn fine_data(tuning: Semitones) -> DataEntry {
     let fourteen = libm::round((tuning.get() + 1.0) * 8192.0).clamp(0.0, 16_383.0);
@@ -27,7 +27,7 @@ pub fn coarse(data: DataEntry) -> Semitones {
     Semitones::new(f64::from(data.msb().get()) - 64.0)
 }
 
-/// The Channel Coarse Tuning data nearest `tuning`, held to the data's range.
+/// The Channel Coarse Tuning data nearest `tuning`, clamped to the data's range.
 #[must_use]
 pub fn coarse_data(tuning: Semitones) -> DataEntry {
     let msb = libm::round(tuning.get() + 64.0).clamp(0.0, 127.0);

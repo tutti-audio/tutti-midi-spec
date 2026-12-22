@@ -125,7 +125,7 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
     assert_ne!(c.pan(), Pan::NEUTRAL);
 }
 
-/// M2-104 section 7.4.8: a delta is added to the value held, and past either end of the word
+/// M2-104 section 7.4.8: a delta is added to the current value, and past either end of the word
 /// it stays there.
 /// Spec: m2-104/rx/relative-registered
 #[test]
