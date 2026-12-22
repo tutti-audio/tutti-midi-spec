@@ -1193,7 +1193,7 @@ mod mmc {
             (23, 59, 59, 29)
         );
         assert!(
-            p.label.color_frame()
+            p.label.is_color_frame()
                 && p.label.sign() == machine_control::Sign::Negative
                 && !p.label.is_blank()
         );
@@ -2131,7 +2131,7 @@ mod mmc {
             machine_control::Command::Locate(machine_control::Locate::Target(_))
         ));
         assert_eq!(commands[2], machine_control::Command::Stop);
-        assert!(!r.in_progress());
+        assert!(!r.is_in_progress());
     }
 
     /// A one-segment string is first and last, and the reassembler takes the
@@ -2174,7 +2174,7 @@ mod mmc {
                 got: machine_control::SegmentCount::new(0).unwrap()
             })
         );
-        assert!(!r.in_progress());
+        assert!(!r.is_in_progress());
         // Out of order: the third before the second.
         r.push(first).unwrap();
         assert_eq!(
@@ -2206,13 +2206,13 @@ mod mmc {
             machine_control::SegmentError::MissingFirst
         );
         r.push(segment(First, 1, &[0x02])).unwrap();
-        assert!(r.in_progress());
+        assert!(r.is_in_progress());
         let restart = segment(First, 1, &[0x01]);
         assert_eq!(
             r.push(restart).unwrap_err(),
             machine_control::SegmentError::FirstInsideString
         );
-        assert!(!r.in_progress());
+        assert!(!r.is_in_progress());
         // The new string is whole from the refused first, with none of the old.
         assert!(r.push(restart).unwrap().is_none());
         let done = r.push(segment(Later, 0, &[0x02])).unwrap().unwrap();
@@ -2357,7 +2357,7 @@ mod mmc {
             ),
             Err(machine_control::SegmentError::Malformed)
         );
-        assert!(!r.in_progress());
+        assert!(!r.is_in_progress());
     }
 
     /// RESPONSE SEGMENT (RP-013 p.73) strings are fields: a Motion Control
@@ -2458,7 +2458,7 @@ mod mmc {
             }
         });
         assert_eq!(commands, 2880);
-        assert!(!r.in_progress());
+        assert!(!r.is_in_progress());
     }
 
     /// RP-013 p.8: a time code whose last byte is status (`0 e v d n xxx`) is no position:

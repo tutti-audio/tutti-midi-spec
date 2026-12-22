@@ -115,10 +115,10 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
     assert_eq!(c.expression(), state().expression());
     assert_eq!(c.modulation(), Normalized::MIN);
     assert_eq!(c.pressure(), Normalized::MIN);
-    assert!(!c.portamento());
+    assert!(!c.is_portamento_on());
     assert_eq!(c.pitch(), Semitones::new(1.0) + before.fine);
     assert_eq!(
-        (c.volume(), c.pan(), c.modulation_range(), c.legato()),
+        (c.volume(), c.pan(), c.modulation_range(), c.is_legato_on()),
         (before.volume(), before.pan(), Cents::new(100.0), true)
     );
     assert_eq!((c.tuning_bank(), c.tuning_program()), (u7(1), u7(3)));

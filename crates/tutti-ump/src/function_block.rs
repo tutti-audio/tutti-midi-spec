@@ -215,7 +215,7 @@ pub enum Error {
 ///     .name(FunctionBlockName::new("Synth").unwrap())
 ///     .build()
 ///     .unwrap();
-/// assert!(block.active());
+/// assert!(block.is_active());
 /// assert_eq!(block.groups(), groups);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -375,7 +375,7 @@ impl Block {
 
     /// Whether it is active.
     #[must_use]
-    pub const fn active(&self) -> bool {
+    pub const fn is_active(&self) -> bool {
         self.active
     }
 

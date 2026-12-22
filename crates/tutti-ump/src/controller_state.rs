@@ -403,13 +403,13 @@ impl ControllerState {
 
     /// Whether the Legato Footswitch (CC 68) is down.
     #[must_use]
-    pub fn legato(&self) -> bool {
+    pub fn is_legato_on(&self) -> bool {
         self.legato
     }
 
     /// Whether Portamento (CC 65) is on.
     #[must_use]
-    pub fn portamento(&self) -> bool {
+    pub fn is_portamento_on(&self) -> bool {
         self.portamento
     }
 

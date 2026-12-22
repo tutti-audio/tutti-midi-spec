@@ -239,7 +239,7 @@ impl<T: Item> Reassembler<T> {
 
     /// Whether a string is in progress.
     #[must_use]
-    pub fn in_progress(&self) -> bool {
+    pub fn is_in_progress(&self) -> bool {
         self.due.is_some()
     }
 

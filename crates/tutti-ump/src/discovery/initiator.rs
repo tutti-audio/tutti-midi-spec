@@ -336,7 +336,7 @@ impl Initiator {
         let (Some(info), Some(active)) = (self.reader.info(), self.reader.configuration()) else {
             return None;
         };
-        let Some(capabilities) = Capabilities::declared(info) else {
+        let Some(capabilities) = Capabilities::from_endpoint_info(info) else {
             return Some(self.end(ExitStatus::NoProtocol));
         };
         let wanted = self.wanted.within(capabilities);

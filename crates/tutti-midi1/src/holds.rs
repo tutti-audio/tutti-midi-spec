@@ -107,25 +107,25 @@ impl Holds {
 
     /// Whether the key is down.
     #[must_use]
-    pub const fn key(self) -> bool {
+    pub const fn is_key_down(self) -> bool {
         self.key
     }
 
     /// Whether a pedal, and not the key, holds the note.
     #[must_use]
-    pub const fn pedal(self) -> bool {
+    pub const fn is_kept_by_pedal(self) -> bool {
         self.sustain || self.sostenuto
     }
 
     /// Whether the sustain pedal holds the note.
     #[must_use]
-    pub const fn sustained(self) -> bool {
+    pub const fn is_sustained(self) -> bool {
         self.sustain
     }
 
     /// Whether sostenuto holds the note.
     #[must_use]
-    pub const fn sostenuto(self) -> bool {
+    pub const fn is_caught_by_sostenuto(self) -> bool {
         self.sostenuto
     }
 }
@@ -163,7 +163,7 @@ mod tests {
     fn the_pedal_holds_a_released_key() {
         let mut h = Holds::struck();
         assert_eq!(h.key_up(true), Release::Kept);
-        assert!(h.pedal() && !h.key());
+        assert!(h.is_kept_by_pedal() && !h.is_key_down());
         assert_eq!(h.sustain_up(), Release::Now);
     }
 
@@ -177,7 +177,7 @@ mod tests {
         assert!(!h.redamp(), "the key keeps it");
         assert_eq!(h.key_up(false), Release::Now);
         assert!(h.redamp());
-        assert!(h.sustained());
+        assert!(h.is_sustained());
         assert!(!h.redamp(), "the pedal already has it");
         assert_eq!(h.sustain_up(), Release::Now);
     }
@@ -202,7 +202,7 @@ mod tests {
         assert!(pedal.turn(true));
         down.sostenuto_down();
         damped.sostenuto_down();
-        assert!(down.sostenuto() && !damped.sostenuto());
+        assert!(down.is_caught_by_sostenuto() && !damped.is_caught_by_sostenuto());
         assert_eq!(damped.sustain_up(), Release::Now);
         assert!(!pedal.turn(true), "a repeated value moves nothing");
         assert!(pedal.is_down());
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(h.sustain_up(), Release::Kept);
         h.sostenuto_down();
         assert_eq!(h.sostenuto_up(), Release::Kept);
-        assert!(h.key());
+        assert!(h.is_key_down());
     }
 
     /// A pedal that never caught the note releases nothing.

@@ -505,7 +505,7 @@ fn the_standard_time_has_flags_subframes_and_status() {
         code.tail,
         machine_control::TimeTail::Subframes(machine_control::Subframes::new(99).unwrap())
     );
-    assert!(code.label.color_frame());
+    assert!(code.label.is_color_frame());
     assert_eq!(
         code.label.time_code(),
         mtc::TimeCode::new(

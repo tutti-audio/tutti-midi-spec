@@ -292,7 +292,8 @@ impl discovery::Reader {
         let configuration = self
             .configuration
             .ok_or(NotComplete::MissingConfiguration)?;
-        let capabilities = Capabilities::declared(&info).ok_or(NotComplete::NoProtocol)?;
+        let capabilities =
+            Capabilities::from_endpoint_info(&info).ok_or(NotComplete::NoProtocol)?;
         let protocol = match configuration.protocol {
             MaybeReserved::Value(protocol) => protocol,
             MaybeReserved::Reserved(reserved) => {

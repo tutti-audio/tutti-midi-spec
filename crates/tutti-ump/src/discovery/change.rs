@@ -110,14 +110,14 @@ impl Endpoint {
                     let before = self.configuration();
                     self.capabilities = capabilities;
                     self.protocol = capabilities.protocols().remaining(self.protocol);
-                    self.rx_jr &= capabilities.receive_jr_timestamps();
-                    self.tx_jr &= capabilities.transmit_jr_timestamps();
+                    self.rx_jr &= capabilities.can_receive_jr_timestamps();
+                    self.tx_jr &= capabilities.can_transmit_jr_timestamps();
                     plan.configuration = self.configuration() != before;
                 }
             }
             discovery::Change::Active(active) => {
-                let rx = active.rx_jr && !self.capabilities.receive_jr_timestamps();
-                let tx = active.tx_jr && !self.capabilities.transmit_jr_timestamps();
+                let rx = active.rx_jr && !self.capabilities.can_receive_jr_timestamps();
+                let tx = active.tx_jr && !self.capabilities.can_transmit_jr_timestamps();
                 let protocol = active
                     .protocol
                     .value()

@@ -88,8 +88,8 @@ impl From<Protocol> for Protocols {
 /// use tutti_ump::discovery::{Capabilities, Protocols};
 ///
 /// let capabilities = Capabilities::builder(Protocols::Both).receive_jr_timestamps(true).build();
-/// assert!(capabilities.receive_jr_timestamps());
-/// assert!(!capabilities.transmit_jr_timestamps());
+/// assert!(capabilities.can_receive_jr_timestamps());
+/// assert!(!capabilities.can_transmit_jr_timestamps());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -139,12 +139,12 @@ impl Capabilities {
     ///     tx_jr: false,
     /// };
     /// assert_eq!(
-    ///     Capabilities::declared(&info),
+    ///     Capabilities::from_endpoint_info(&info),
     ///     Some(Capabilities::builder(Protocols::Both).receive_jr_timestamps(true).build())
     /// );
     /// ```
     #[must_use]
-    pub const fn declared(info: &EndpointInfo) -> Option<Self> {
+    pub const fn from_endpoint_info(info: &EndpointInfo) -> Option<Self> {
         match info.protocols {
             Some(protocols) => Some(Self {
                 protocols,
@@ -163,13 +163,13 @@ impl Capabilities {
 
     /// Whether it supports Receive JR Timestamps (`RXJR`).
     #[must_use]
-    pub const fn receive_jr_timestamps(self) -> bool {
+    pub const fn can_receive_jr_timestamps(self) -> bool {
         self.rx_jr
     }
 
     /// Whether it supports Transmit JR Timestamps (`TXJR`).
     #[must_use]
-    pub const fn transmit_jr_timestamps(self) -> bool {
+    pub const fn can_transmit_jr_timestamps(self) -> bool {
         self.tx_jr
     }
 }

@@ -147,8 +147,8 @@ impl stream::Configuration {
         };
         Self {
             protocol: MaybeReserved::Value(protocol),
-            rx_jr: self.rx_jr && capabilities.receive_jr_timestamps(),
-            tx_jr: self.tx_jr && capabilities.transmit_jr_timestamps(),
+            rx_jr: self.rx_jr && capabilities.can_receive_jr_timestamps(),
+            tx_jr: self.tx_jr && capabilities.can_transmit_jr_timestamps(),
         }
     }
 }

@@ -27,7 +27,7 @@ pub enum DataStep {
 impl DataStep {
     /// The step `controller` asks for, or `None` if it is neither.
     #[must_use]
-    pub fn of(controller: ControllerNumber) -> Option<Self> {
+    pub fn from_controller(controller: ControllerNumber) -> Option<Self> {
         match controller {
             ControllerNumber::DATA_INCREMENT => Some(Self::Increment),
             ControllerNumber::DATA_DECREMENT => Some(Self::Decrement),
@@ -107,10 +107,13 @@ mod tests {
     #[test]
     fn a_step_moves_the_selected_tuning_program_by_one() {
         let program = Rpn::TUNING_PROGRAM_SELECT;
-        let up = DataStep::of(ControllerNumber::DATA_INCREMENT).unwrap();
-        let down = DataStep::of(ControllerNumber::DATA_DECREMENT).unwrap();
+        let up = DataStep::from_controller(ControllerNumber::DATA_INCREMENT).unwrap();
+        let down = DataStep::from_controller(ControllerNumber::DATA_DECREMENT).unwrap();
         assert_eq!(up.apply(program, data(3, 0)), data(4, 0));
         assert_eq!(down.apply(program, data(3, 0)), data(2, 0));
-        assert_eq!(DataStep::of(ControllerNumber::DATA_ENTRY_MSB), None);
+        assert_eq!(
+            DataStep::from_controller(ControllerNumber::DATA_ENTRY_MSB),
+            None
+        );
     }
 }

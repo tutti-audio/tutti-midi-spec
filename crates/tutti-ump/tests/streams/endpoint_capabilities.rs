@@ -33,7 +33,7 @@ fn request(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> stream::Configuratio
 #[test]
 fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
     assert_eq!(
-        Capabilities::declared(&info(true, false, false, true)),
+        Capabilities::from_endpoint_info(&info(true, false, false, true)),
         Some(
             Capabilities::builder(Protocols::Midi1)
                 .transmit_jr_timestamps(true)
@@ -41,7 +41,7 @@ fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
         )
     );
     assert_eq!(
-        Capabilities::declared(&info(false, true, true, false)),
+        Capabilities::from_endpoint_info(&info(false, true, true, false)),
         Some(
             Capabilities::builder(Protocols::Midi2)
                 .receive_jr_timestamps(true)
@@ -49,11 +49,11 @@ fn declared_capabilities_are_the_four_bits_of_endpoint_info() {
         )
     );
     assert_eq!(
-        Capabilities::declared(&info(true, true, false, false)),
+        Capabilities::from_endpoint_info(&info(true, true, false, false)),
         Some(Capabilities::new(Protocols::Both))
     );
     assert_eq!(
-        Capabilities::declared(&info(false, false, true, true)),
+        Capabilities::from_endpoint_info(&info(false, false, true, true)),
         None
     );
 }

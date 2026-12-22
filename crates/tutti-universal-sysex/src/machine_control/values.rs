@@ -101,7 +101,7 @@ impl TimeLabel {
 
     /// Whether the code is colour framed.
     #[must_use]
-    pub const fn color_frame(self) -> bool {
+    pub const fn is_color_frame(self) -> bool {
         self.color_frame
     }
 

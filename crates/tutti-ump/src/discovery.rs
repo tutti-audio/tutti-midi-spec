@@ -168,8 +168,8 @@ impl Endpoint {
             static_function_blocks: self.static_function_blocks,
             number_of_function_blocks: MaybeReserved::Value(self.count),
             protocols: Some(self.capabilities.protocols()),
-            rx_jr: self.capabilities.receive_jr_timestamps(),
-            tx_jr: self.capabilities.transmit_jr_timestamps(),
+            rx_jr: self.capabilities.can_receive_jr_timestamps(),
+            tx_jr: self.capabilities.can_transmit_jr_timestamps(),
         }
     }
 
@@ -201,7 +201,7 @@ impl Endpoint {
     /// Returns `true` if this Endpoint's Function Blocks are static (the `S` bit of
     /// section 7.1.2).
     #[must_use]
-    pub const fn static_function_blocks(&self) -> bool {
+    pub const fn has_static_function_blocks(&self) -> bool {
         self.static_function_blocks
     }
 
@@ -352,8 +352,8 @@ impl Builder {
         if !self.capabilities.protocols().contains(self.protocol) {
             return Err(Error::ProtocolNotSupported(self.protocol));
         }
-        let rx = self.rx_jr && !self.capabilities.receive_jr_timestamps();
-        let tx = self.tx_jr && !self.capabilities.transmit_jr_timestamps();
+        let rx = self.rx_jr && !self.capabilities.can_receive_jr_timestamps();
+        let tx = self.tx_jr && !self.capabilities.can_transmit_jr_timestamps();
         if rx || tx {
             return Err(Error::JrNotSupported { rx, tx });
         }
@@ -367,7 +367,7 @@ impl Builder {
                 block: function_block::Number::new(id).unwrap_or(function_block::Number::MAX),
                 source,
             })?;
-            if self.static_function_blocks && !block.active() {
+            if self.static_function_blocks && !block.is_active() {
                 return Err(Error::InactiveBlock(
                     function_block::Number::new(id).unwrap_or(function_block::Number::MAX),
                 ));
