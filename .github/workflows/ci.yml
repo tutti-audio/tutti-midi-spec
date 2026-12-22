@@ -154,11 +154,14 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [check, conformance, docsrs, min-versions, fuzz, big-endian, package, deny]
+    needs: [check, bitwork, prefixes, value-traits, conformance, docsrs, min-versions, fuzz, big-endian, package, deny]
     runs-on: ubuntu-latest
     steps:
       - run: |
           test "${{ needs.check.result }}" = success
+          test "${{ needs.bitwork.result }}" = success
+          test "${{ needs.prefixes.result }}" = success
+          test "${{ needs.value-traits.result }}" = success
           test "${{ needs.conformance.result }}" = success
           test "${{ needs.docsrs.result }}" = success
           test "${{ needs.min-versions.result }}" = success
