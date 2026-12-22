@@ -191,11 +191,32 @@ impl ControllerNumber {
         self.0 >= 120
     }
 
-    /// Whether the message turns off the channel's sounding notes: All Sound Off (120),
-    /// All Notes Off (123) and the messages that "also function as All Notes Off", Omni
-    /// Off, Omni On, Mono Mode On and Poly Mode On (124 to 127; MIDI 1.0 Detailed
-    /// Specification, Mode Messages as All Notes Off Messages). Reset All Controllers (121)
-    /// and Local Control (122) end no note.
+    /// How the message turns off the channel's sounding notes, or `None` for one that ends
+    /// no note: All Sound Off (120) cuts them; All Notes Off (123) and the messages that
+    /// "also function as All Notes Off", Omni Off, Omni On, Mono Mode On and Poly Mode On
+    /// (124 to 127), release them (MIDI 1.0 Detailed Specification, All Sound Off and Mode
+    /// Messages as All Notes Off Messages). Reset All Controllers (121) and Local Control
+    /// (122) end no note.
+    ///
+    /// ```
+    /// use tutti_midi1::control_change::{ControllerNumber, Stop};
+    ///
+    /// assert_eq!(ControllerNumber::ALL_SOUND_OFF.stop(), Some(Stop::Cut));
+    /// assert_eq!(ControllerNumber::MONO_MODE_ON.stop(), Some(Stop::Release));
+    /// assert_eq!(ControllerNumber::RESET_ALL_CONTROLLERS.stop(), None);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn stop(self) -> Option<Stop> {
+        match self.0 {
+            120 => Some(Stop::Cut),
+            123..=127 => Some(Stop::Release),
+            _ => None,
+        }
+    }
+
+    /// Whether the message turns off the channel's sounding notes: whether
+    /// [`stop`](Self::stop) says how.
     ///
     /// ```
     /// use tutti_midi1::control_change::ControllerNumber;
@@ -207,8 +228,18 @@ impl ControllerNumber {
     #[inline]
     #[must_use]
     pub const fn ends_notes(self) -> bool {
-        matches!(self.0, 120 | 123..=127)
+        self.stop().is_some()
     }
+}
+
+/// How a message that ends a channel's notes ends them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Stop {
+    /// Into the envelope's release, so a pedal that is down still keeps a note (All Notes Off,
+    /// and the mode messages that also function as it).
+    Release,
+    /// Silence at once; nothing keeps a note against it (All Sound Off).
+    Cut,
 }
 
 // Deliberately no infallible `From<u8> for ControllerNumber`, for the same reason `MidiChannel`

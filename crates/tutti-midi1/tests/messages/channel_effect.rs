@@ -3,7 +3,7 @@
 
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{
-    ChannelEffect, ChannelModeSetting, ChannelState, ControllerNumber, StateValue,
+    ChannelEffect, ChannelModeSetting, ChannelState, ControllerNumber, StateValue, Stop,
 };
 use tutti_midi1::{U7, U14};
 
@@ -16,8 +16,8 @@ fn cc(n: u8) -> Option<ChannelEffect> {
 /// notes, Reset All Controllers resets, and Local Control, Omni and Mono/Poly are settings.
 #[test]
 fn the_channel_mode_messages_are_commands() {
-    assert_eq!(cc(120), Some(ChannelEffect::EndsNotes));
-    assert_eq!(cc(123), Some(ChannelEffect::EndsNotes));
+    assert_eq!(cc(120), Some(ChannelEffect::EndsNotes(Stop::Cut)));
+    assert_eq!(cc(123), Some(ChannelEffect::EndsNotes(Stop::Release)));
     assert_eq!(cc(121), Some(ChannelEffect::ResetsControllers));
     for (n, mode) in [
         (122, ChannelModeSetting::LocalControl),
@@ -128,4 +128,56 @@ fn a_note_on_at_velocity_zero_ends_its_note() {
         (pressure.started_note(), pressure.ended_note()),
         (None, None)
     );
+}
+
+/// The mode messages (124 to 127) also function as All Notes Off.
+///
+/// Spec: m1/mode-messages-as-all-notes-off
+#[test]
+fn the_mode_messages_release_like_all_notes_off() {
+    for n in 123..=127 {
+        assert_eq!(
+            ControllerNumber::new(n).unwrap().stop(),
+            Some(Stop::Release),
+            "CC {n}"
+        );
+    }
+}
+
+/// A switch controller, Damper Pedal and Sostenuto among them, is ON from 64.
+///
+/// Spec: m1/control-change-switch
+#[test]
+fn a_pedal_is_down_at_64() {
+    assert!(!U7::new(63).unwrap().is_on());
+    assert!(U7::new(64).unwrap().is_on());
+    assert!(U7::new(127).unwrap().is_on());
+}
+
+/// All Sound Off cuts, All Notes Off releases, Reset All Controllers ends no note.
+///
+/// Spec: m1/all-sound-off, m1/all-notes-off, rp-015/details
+#[test]
+fn the_stops_differ_in_what_they_cut() {
+    assert_eq!(ControllerNumber::ALL_SOUND_OFF.stop(), Some(Stop::Cut));
+    assert_eq!(ControllerNumber::ALL_NOTES_OFF.stop(), Some(Stop::Release));
+    assert_eq!(ControllerNumber::RESET_ALL_CONTROLLERS.stop(), None);
+    assert_eq!(cc(121), Some(ChannelEffect::ResetsControllers));
+}
+
+/// The other controllers are the instrument's own: they end no note and reset nothing.
+///
+/// Spec: m1/control-change
+#[test]
+fn the_rest_ends_no_note_and_resets_nothing() {
+    for n in [0u8, 1, 7, 10, 11, 74, 91, 93, 122] {
+        assert_eq!(ControllerNumber::new(n).unwrap().stop(), None, "CC {n}");
+        assert!(
+            !matches!(
+                cc(n),
+                Some(ChannelEffect::EndsNotes(_) | ChannelEffect::ResetsControllers)
+            ),
+            "CC {n}"
+        );
+    }
 }

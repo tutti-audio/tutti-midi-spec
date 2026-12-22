@@ -8,4 +8,4 @@ mod channel_state;
 mod number;
 
 pub use channel_state::{ChannelEffect, ChannelModeSetting, ChannelState, StateValue};
-pub use number::ControllerNumber;
+pub use number::{ControllerNumber, Stop};

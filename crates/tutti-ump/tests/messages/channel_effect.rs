@@ -5,7 +5,7 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::control_change::StateValue;
-use tutti_midi1::control_change::{ChannelEffect, ChannelModeSetting, ChannelState};
+use tutti_midi1::control_change::{ChannelEffect, ChannelModeSetting, ChannelState, Stop};
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::{MidiChannel, U7, U14, channel_voice};
 use tutti_ump::midi2::{BendValue, ControlValue};
@@ -51,8 +51,8 @@ fn the_controllers_that_are_events_set_nothing() {
 
 #[test]
 fn the_commands_of_the_mode_range_are_not_values() {
-    assert_eq!(cc1(120), Some(ChannelEffect::EndsNotes));
-    assert_eq!(cc1(123), Some(ChannelEffect::EndsNotes));
+    assert_eq!(cc1(120), Some(ChannelEffect::EndsNotes(Stop::Cut)));
+    assert_eq!(cc1(123), Some(ChannelEffect::EndsNotes(Stop::Release)));
     assert_eq!(cc1(121), Some(ChannelEffect::ResetsControllers));
     let modes = [
         (122, ChannelModeSetting::LocalControl),
@@ -259,7 +259,7 @@ fn reading_a_message_as_a_channel_effect_allocates_nothing() {
         )))
     );
     assert_eq!(effects[1], Some(ChannelEffect::ResetsControllers));
-    assert_eq!(effects[2], Some(ChannelEffect::EndsNotes));
+    assert_eq!(effects[2], Some(ChannelEffect::EndsNotes(Stop::Release)));
     assert_eq!(effects[4], Some(ChannelEffect::ResetsControllers));
     assert_eq!(effects[5], bend);
     assert_eq!(effects[7], None);

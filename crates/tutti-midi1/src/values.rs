@@ -208,6 +208,14 @@ impl U21 {
 }
 
 impl U7 {
+    /// A switch controller's position: ON from 64, OFF below (MIDI 1.0 Detailed Specification,
+    /// Control Change: "recognize 0-63 as OFF and 64-127 as ON").
+    #[inline]
+    #[must_use]
+    pub const fn is_on(self) -> bool {
+        self.0 >= 64
+    }
+
     /// The data bytes of `bytes`, or `None` when one has its top bit set: where a fixed field of
     /// bytes from outside becomes data.
     ///

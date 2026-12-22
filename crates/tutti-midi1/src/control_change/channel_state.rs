@@ -4,7 +4,7 @@
 //! (RP-015).
 
 use crate::channel_voice;
-use crate::control_change::ControllerNumber;
+use crate::control_change::{ControllerNumber, Stop};
 use crate::parameter_number::{Nrpn, Rpn};
 use crate::reset_all_controllers;
 use crate::{U7, U14};
@@ -114,9 +114,9 @@ pub enum ChannelEffect {
     /// Mode On): a command, not a value to restore, whose setting a receiver still keeps. Omni,
     /// Mono and Poly also end the channel's notes ([`ControllerNumber::ends_notes`]).
     Mode(ChannelModeSetting),
-    /// All Sound Off (CC 120) or All Notes Off (CC 123): ends the channel's notes and sets
-    /// nothing.
-    EndsNotes,
+    /// All Sound Off (CC 120, [`Stop::Cut`]) or All Notes Off (CC 123, [`Stop::Release`]):
+    /// ends the channel's notes and sets nothing.
+    EndsNotes(Stop),
     /// Reset All Controllers (CC 121): returns what RP-015 lists to its normal position.
     ResetsControllers,
 }
@@ -144,7 +144,8 @@ impl ControllerNumber {
     #[must_use]
     pub fn effect(self) -> Option<ChannelEffect> {
         Some(match self {
-            Self::ALL_SOUND_OFF | Self::ALL_NOTES_OFF => ChannelEffect::EndsNotes,
+            Self::ALL_SOUND_OFF => ChannelEffect::EndsNotes(Stop::Cut),
+            Self::ALL_NOTES_OFF => ChannelEffect::EndsNotes(Stop::Release),
             Self::RESET_ALL_CONTROLLERS => ChannelEffect::ResetsControllers,
             Self::LOCAL_CONTROL => ChannelEffect::Mode(ChannelModeSetting::LocalControl),
             Self::OMNI_MODE_OFF | Self::OMNI_MODE_ON => {
