@@ -28,6 +28,8 @@
 //!
 //! - [`controller_state`]: what a receiver keeps of a channel's controllers, wheel,
 //!   pressure and registered parameters, and how Reset All Controllers returns them.
+//! - [`per_note`]: the per-note controllers' state, and the notes a number's
+//!   messages address.
 //! - [`utility`]: Utility messages such as Jitter Reduction timestamps and Delta
 //!   Clockstamps (M2-104 section 7.2).
 //! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
@@ -206,6 +208,7 @@ mod instant;
 mod message;
 pub mod midi2;
 pub mod mixed_data_set;
+pub mod per_note;
 pub mod reserved;
 pub mod retry;
 mod scale;
