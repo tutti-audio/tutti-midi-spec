@@ -162,7 +162,7 @@ pub struct PropertyName(BoundedText<1, 20>);
 #[checked_text(error = TextError, check = |t| alphabet(t, |b| matches!(b, b' '..=b'~'), "printable ASCII"))]
 pub struct MediaType(BoundedText<1, 75>);
 
-const fn media_type_valid(text: &str) -> bool {
+const fn is_valid_media_type(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.is_empty() || bytes.len() > 75 {
         return false;
@@ -181,7 +181,7 @@ impl MediaType {
     /// The media type of a literal, checked when it is a constant: a compile error unless
     /// `text` is 1 to 75 printable ASCII characters.
     const fn literal(text: &'static str) -> Self {
-        assert!(media_type_valid(text), "not a media type");
+        assert!(is_valid_media_type(text), "not a media type");
         let Ok(text) = BoundedText::new(text) else {
             panic!("a media type fits its bounds");
         };

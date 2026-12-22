@@ -145,7 +145,7 @@ mod serde_tests {
     }
 }
 
-fn near(a: f64, b: f64) -> bool {
+fn is_near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6
 }
 
@@ -160,9 +160,9 @@ fn the_appendix_c_examples_send_and_receive_as_the_specification_computes_them()
     let manager = zone.bend_value(Semitones::new(2.0));
     assert_eq!(member.get(), 0x92AA_AAAB);
     assert_eq!(manager.get(), 0x8555_5555);
-    assert!(near(zone.bend_semitones(member).get(), 7.0));
-    assert!(near(zone.bend_semitones(manager).get(), 2.0));
-    assert!(near(zone.pitch_bend_total(manager, member).get(), 9.0));
+    assert!(is_near(zone.bend_semitones(member).get(), 7.0));
+    assert!(is_near(zone.bend_semitones(manager).get(), 2.0));
+    assert!(is_near(zone.pitch_bend_total(manager, member).get(), 9.0));
 }
 
 /// M2-120 §4.3: Pitch Bend is linear across the sensitivity range, whose centre is no bend and
@@ -173,11 +173,11 @@ fn pitch_bend_is_linear_across_the_range() {
     let zone = pzone(0, 4);
     assert_eq!(zone.bend_semitones(BendValue::CENTER).get(), 0.0);
     assert_eq!(zone.bend_semitones(BendValue::MIN).get(), -48.0);
-    assert!(near(zone.bend_semitones(BendValue::MAX).get(), 48.0));
+    assert!(is_near(zone.bend_semitones(BendValue::MAX).get(), 48.0));
     let quarter = BendValue::new(0xA000_0000);
     let three_quarters = BendValue::new(0xE000_0000);
     let up = zone.bend_semitones(quarter).get();
-    assert!(near(zone.bend_semitones(three_quarters).get(), 3.0 * up));
+    assert!(is_near(zone.bend_semitones(three_quarters).get(), 3.0 * up));
     // The sender equation's ends: the bottom, and the top it caps.
     assert_eq!(zone.bend_value(Semitones::new(-48.0)), BendValue::MIN);
     assert_eq!(zone.bend_value(Semitones::new(-96.0)), BendValue::MIN);

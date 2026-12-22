@@ -30,7 +30,7 @@ pub(crate) const fn level_one(bank: U7, number: U7) -> id::Id {
 }
 
 /// Whether `profile` is enabled at `address` in `table`.
-fn enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: id::Id) -> bool {
+fn is_enabled(table: &ci_profile_initiator::Table, address: DeviceId, profile: id::Id) -> bool {
     table
         .get(address, profile)
         .is_some_and(|entry| entry.state() == ci_profile::State::Enabled)
@@ -85,7 +85,7 @@ pub trait Profile {
     /// Returns `true` if the peer that `table` describes has the Profile enabled at `address`.
     #[must_use]
     fn is_enabled_at(table: &ci_profile_initiator::Table, address: DeviceId) -> bool {
-        enabled(table, address, Self::PROFILE_ID)
+        is_enabled(table, address, Self::PROFILE_ID)
     }
 
     /// Returns `true` if the peer that `table` describes has the Profile enabled on `channel`.
@@ -177,10 +177,10 @@ pub trait Levels: Copy + Sized + 'static {
     #[must_use]
     fn enabled_level_at(table: &ci_profile_initiator::Table, address: DeviceId) -> Option<Self> {
         Self::LEVELS.iter().copied().find(|level| {
-            enabled(table, address, level.profile_id())
+            is_enabled(table, address, level.profile_id())
                 || level
                     .highest_possible_profile_id()
-                    .is_some_and(|id| enabled(table, address, id))
+                    .is_some_and(|id| is_enabled(table, address, id))
         })
     }
 

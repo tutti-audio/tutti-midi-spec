@@ -22,13 +22,13 @@ impl EventFlags {
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
         let bits = Bits::new(byte);
-        if bits.any(2, 2) || bits.flag(5) {
+        if bits.any(2, 2) || bits.is_set(5) {
             return None;
         }
         Some(Self {
             direction: EventDirection::new(bits.field(0, 2))?,
-            all_speeds: bits.flag(4),
-            keep: bits.flag(6),
+            all_speeds: bits.is_set(4),
+            keep: bits.is_set(6),
         })
     }
 }
@@ -47,15 +47,15 @@ impl ErrorFlags {
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
         let bits = Bits::new(byte);
-        if bits.flag(3) || bits.flag(6) {
+        if bits.is_set(3) || bits.is_set(6) {
             return None;
         }
         Some(Self {
-            halted: bits.flag(0),
-            procedure_error: bits.flag(1),
-            event_error: bits.flag(2),
-            unsolicited: bits.flag(4),
-            sent_before: bits.flag(5),
+            halted: bits.is_set(0),
+            procedure_error: bits.is_set(1),
+            event_error: bits.is_set(2),
+            unsolicited: bits.is_set(4),
+            sent_before: bits.is_set(5),
         })
     }
 }
@@ -72,7 +72,7 @@ impl MotionControlTally {
     /// The successes of a status byte, `None` when a reserved bit is set or one is undefined.
     pub(super) fn successes(byte: U7) -> Option<(McsSuccess, McpSuccess)> {
         let bits = Bits::new(byte);
-        if bits.flag(3) || bits.flag(7) {
+        if bits.is_set(3) || bits.is_set(7) {
             return None;
         }
         Some((
@@ -97,9 +97,9 @@ impl RecordStatus {
         let bits = Bits::new(byte);
         Some(Self {
             activity: RecordActivity::new(bits.field(0, 4))?,
-            record_inhibited: bits.flag(4),
-            rehearse_inhibited: bits.flag(5),
-            no_tracks_active: bits.flag(6),
+            record_inhibited: bits.is_set(4),
+            rehearse_inhibited: bits.is_set(5),
+            no_tracks_active: bits.is_set(6),
         })
     }
 }
@@ -120,9 +120,9 @@ impl UserBitFlags {
             return None;
         }
         Some(Self {
-            secondary_time_code: bits.flag(2),
-            group_flag_1: bits.flag(1),
-            group_flag_0: bits.flag(0),
+            secondary_time_code: bits.is_set(2),
+            group_flag_1: bits.is_set(1),
+            group_flag_0: bits.is_set(0),
         })
     }
 }
@@ -138,7 +138,7 @@ impl Segment {
 
     pub(super) fn from_id(id: U7, bytes: SegmentBytes) -> Self {
         let bits = Bits::new(id);
-        let place = if bits.flag(6) {
+        let place = if bits.is_set(6) {
             SegmentPlace::First
         } else {
             SegmentPlace::Later

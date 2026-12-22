@@ -947,11 +947,11 @@ impl Zoned {
                             }
                         }
                     }
-                    row if !manager || prohibited(row) => return false,
+                    row if !manager || is_prohibited(row) => return false,
                     _ => send(source, voice),
                 }
             }
-            _ if manager && !prohibited(Row::from(voice)) => send(source, voice),
+            _ if manager && !is_prohibited(Row::from(voice)) => send(source, voice),
             _ => return false,
         }
         true
@@ -1063,7 +1063,7 @@ fn take(notes: &mut [Note], event: NoteEvent<u32>) {
 }
 
 /// Whether Table 1 prohibits the Manager to send `row`.
-fn prohibited(row: Row) -> bool {
+fn is_prohibited(row: Row) -> bool {
     routing::requirement(Role::Manager, Direction::Transmit, row) == Requirement::Prohibited
 }
 

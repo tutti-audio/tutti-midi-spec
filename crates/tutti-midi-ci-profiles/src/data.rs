@@ -64,7 +64,7 @@ impl Bitmap {
     }
 
     /// Whether bit `n` is set.
-    pub(crate) const fn flag(self, n: u32) -> bool {
+    pub(crate) const fn is_set(self, n: u32) -> bool {
         self.0 >> n & 1 == 1
     }
 

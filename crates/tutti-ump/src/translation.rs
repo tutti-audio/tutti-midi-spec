@@ -214,7 +214,7 @@ impl Translation {
     #[inline]
     #[must_use]
     pub fn registered(self, index: U7, value: ControlValue) -> U14 {
-        if scale::zero_extended(index) {
+        if scale::is_zero_extended(index) {
             // `rounded_u14` clamps to 14 bits.
             U14::masked(scale::rounded_u14(value.get()))
         } else {

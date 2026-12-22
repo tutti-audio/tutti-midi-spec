@@ -159,7 +159,7 @@ fn bytes_at<const N: usize>(w: [u32; 4], at: usize) -> [u8; N] {
     bytes
 }
 
-fn flag(w: u32, bit: u32) -> bool {
+fn is_bit_set(w: u32, bit: u32) -> bool {
     (w >> bit) & 1 == 1
 }
 
@@ -352,7 +352,7 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
         }),
         0xC => Some(midi2::ChannelVoice::ProgramChange {
             program: u7(data, 3),
-            bank: flag(w0, 0).then(|| Bank {
+            bank: is_bit_set(w0, 0).then(|| Bank {
                 msb: u7(data, 1),
                 lsb: u7(data, 0),
             }),
@@ -362,12 +362,14 @@ fn voice2(w: [u32; 4]) -> Option<midi2::ChannelVoice> {
         ))),
         0xE => Some(midi2::ChannelVoice::PitchBend(BendValue::new(data))),
         // D=0 and S=0 has no defined function: it is not a message.
-        0xF => PerNoteManagement::from_flags(flag(w0, 1), flag(w0, 0)).map(|management| {
-            midi2::ChannelVoice::PerNoteManagement {
-                note: note(w0, 1),
-                management,
-            }
-        }),
+        0xF => {
+            PerNoteManagement::from_flags(is_bit_set(w0, 1), is_bit_set(w0, 0)).map(|management| {
+                midi2::ChannelVoice::PerNoteManagement {
+                    note: note(w0, 1),
+                    management,
+                }
+            })
+        }
         _ => None,
     }
 }
@@ -490,20 +492,20 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x00 if complete => Some(Stream::EndpointDiscovery(EndpointDiscovery {
             version,
             filter: DiscoveryFilter {
-                endpoint_info: flag(w[1], 0),
-                device_identity: flag(w[1], 1),
-                endpoint_name: flag(w[1], 2),
-                product_instance_id: flag(w[1], 3),
-                stream_configuration: flag(w[1], 4),
+                endpoint_info: is_bit_set(w[1], 0),
+                device_identity: is_bit_set(w[1], 1),
+                endpoint_name: is_bit_set(w[1], 2),
+                product_instance_id: is_bit_set(w[1], 3),
+                stream_configuration: is_bit_set(w[1], 4),
             },
         })),
         0x01 if complete => Some(Stream::EndpointInfo(EndpointInfo {
             version,
-            static_function_blocks: flag(w[1], 31),
+            static_function_blocks: is_bit_set(w[1], 31),
             number_of_function_blocks: MaybeReserved::from_raw(byte(w[1], 3) & 0x7f),
-            protocols: Protocols::from_bits(flag(w[1], 8), flag(w[1], 9)),
-            rx_jr: flag(w[1], 1),
-            tx_jr: flag(w[1], 0),
+            protocols: Protocols::from_bits(is_bit_set(w[1], 8), is_bit_set(w[1], 9)),
+            rx_jr: is_bit_set(w[1], 1),
+            tx_jr: is_bit_set(w[1], 0),
         })),
         // The top bit of each byte is drawn as reserved, so it is dropped.
         0x02 if complete => {
@@ -524,8 +526,8 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
         0x10 if complete => Some(Stream::FunctionBlockDiscovery(FunctionBlockDiscovery {
             block: MaybeReserved::from_raw(byte(w0, 1)),
             filter: BlockFilter {
-                info: flag(w0, 0),
-                name: flag(w0, 1),
+                info: is_bit_set(w0, 0),
+                name: is_bit_set(w0, 1),
             },
         })),
         0x11 if complete => Some(Stream::FunctionBlockInfo(function_block_info(w0, w[1]))),
@@ -543,7 +545,7 @@ fn stream(w: [u32; 4]) -> Option<Stream> {
 /// The Function Block Info Notification words `w0` and `w1` carry.
 pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
     function_block::Info {
-        active: flag(w0, 15),
+        active: is_bit_set(w0, 15),
         number: MaybeReserved::from_raw(byte(w0, 1) & 0x7f),
         direction: MaybeReserved::from_raw((w0 & 0x3) as u8),
         user_interface_hint: UserInterfaceHint::masked(w0 >> 4),
@@ -558,7 +560,7 @@ pub(crate) fn function_block_info(w0: u32, w1: u32) -> function_block::Info {
 pub(crate) fn stream_config(w0: u32) -> stream::Configuration {
     stream::Configuration {
         protocol: MaybeReserved::from_raw(byte(w0, 1)),
-        rx_jr: flag(w0, 1),
-        tx_jr: flag(w0, 0),
+        rx_jr: is_bit_set(w0, 1),
+        tx_jr: is_bit_set(w0, 0),
     }
 }

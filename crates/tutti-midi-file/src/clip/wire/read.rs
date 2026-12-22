@@ -48,7 +48,7 @@ use tutti_ump::flex::{Data, Setup};
 
 use tutti_ump::stream::Stream;
 
-use super::{ParseError, ParsedClip, property_exchange};
+use super::{ParseError, ParsedClip, starts_property_exchange};
 use crate::Tick;
 use crate::clip::ReadError;
 use tutti_midi_ci::message::is_set_profile_on;
@@ -285,7 +285,7 @@ fn preamble_item(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
 fn fault_before_dctpq(input: Input<'_>) -> Fault {
     for packet in input {
         match packet.kind {
-            Kind::Message(m) if property_exchange(&m) => return Fault::PropertyExchange,
+            Kind::Message(m) if starts_property_exchange(&m) => return Fault::PropertyExchange,
             Kind::Dctpq(_) => return Fault::DctpqNotFirst,
             _ => {}
         }
@@ -360,7 +360,7 @@ fn message(input: &mut Input<'_>) -> ReadResult<(Timed, Kind, usize)> {
         ump: p.ump,
     };
     match p.kind {
-        Kind::Message(m) if property_exchange(&m) => {
+        Kind::Message(m) if starts_property_exchange(&m) => {
             halt(Fault::PropertyExchange, start).parse_next(input)
         }
         Kind::Message(_) | Kind::Raw => Ok((timed, p.kind, start)),

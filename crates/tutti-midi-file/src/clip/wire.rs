@@ -196,7 +196,7 @@ pub enum ParseError {
 /// sub-ID#2 of `30` to `3F` (M2-101 Table 5, Property Exchange Messages). The
 /// packets after the first are not told apart, as they say nothing of what the
 /// message is; refusing the first refuses the message.
-pub(crate) fn property_exchange(message: &Message) -> bool {
+pub(crate) fn starts_property_exchange(message: &Message) -> bool {
     let Message::SysEx7(_, packet) = message else {
         return false;
     };

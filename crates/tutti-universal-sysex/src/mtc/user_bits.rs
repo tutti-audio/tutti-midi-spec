@@ -77,8 +77,8 @@ pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<UserBits> {
     )
         .map(|((a, b, c, d, e, f, g, h), flags)| UserBits {
             groups: [a, b, c, d, e, f, g, h],
-            binary_group_flag_j: Bits::new(flags).flag(1),
-            binary_group_flag_i: Bits::new(flags).flag(0),
+            binary_group_flag_j: Bits::new(flags).is_set(1),
+            binary_group_flag_i: Bits::new(flags).is_set(0),
         })
         .parse_next(input)
 }

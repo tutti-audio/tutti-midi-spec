@@ -483,7 +483,7 @@ pub(super) fn channel_text(channel: &Option<channels::Channel>) -> String {
 }
 
 /// Whether `a` and `b` are the one controller seen as sent and as recognized.
-pub(super) fn complementary(a: &ActiveControllerMessage, b: &ActiveControllerMessage) -> bool {
+pub(super) fn are_complementary(a: &ActiveControllerMessage, b: &ActiveControllerMessage) -> bool {
     (a.transmit == CtrlValueKind::None && b.recognize == CtrlValueKind::None)
         || (b.transmit == CtrlValueKind::None && a.recognize == CtrlValueKind::None)
 }
@@ -501,7 +501,7 @@ pub(super) fn check_unique<'a>(
     for (at, &(controller, channel, ctrl)) in seen.iter().enumerate() {
         for &(other_controller, other_channel, other) in &seen[..at] {
             if (controller, channel) == (other_controller, other_channel)
-                && !complementary(ctrl, other)
+                && !are_complementary(ctrl, other)
             {
                 return Err(ControllerListError {
                     controller,

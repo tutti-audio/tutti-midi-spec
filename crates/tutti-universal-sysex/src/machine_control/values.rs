@@ -145,7 +145,7 @@ impl TimeLabel {
         let (rate, h) = mtc::Rate::from_hours_byte(hr);
         let [mn, sc, fr] = [mn, sc, fr].map(Bits::new);
         let (m, s, f) = (mn.field(0, 6), sc.field(0, 6), fr.field(0, 5));
-        let label = if sc.flag(FLAG_BIT) {
+        let label = if sc.is_set(FLAG_BIT) {
             if h | m | s | f != 0 {
                 return None;
             }
@@ -155,9 +155,9 @@ impl TimeLabel {
             Self::new(mtc::TimeCode::from_hours_byte(hr, m, s, f)?)
         };
         let label = label
-            .with_color_frame(mn.flag(FLAG_BIT))
+            .with_color_frame(mn.is_set(FLAG_BIT))
             .with_sign(sign_of(fr));
-        Some((label, fr.flag(STATUS_BIT)))
+        Some((label, fr.is_set(STATUS_BIT)))
     }
 }
 
@@ -199,10 +199,10 @@ impl CodeStatus {
             return None;
         }
         Some(Self {
-            estimated: bits.flag(6),
-            invalid: bits.flag(5),
-            field_one: bits.flag(4),
-            no_time_code: bits.flag(3),
+            estimated: bits.is_set(6),
+            invalid: bits.is_set(5),
+            field_one: bits.is_set(4),
+            no_time_code: bits.is_set(3),
         })
     }
 }
@@ -236,7 +236,7 @@ impl TimeTail {
 
 /// The direction in bit 6 of `bits`.
 pub(super) const fn direction_of(bits: Bits) -> Direction {
-    if bits.flag(SIGN_BIT) {
+    if bits.is_set(SIGN_BIT) {
         Direction::Reverse
     } else {
         Direction::Forward
@@ -245,7 +245,7 @@ pub(super) const fn direction_of(bits: Bits) -> Direction {
 
 /// The sign in bit 6 of `bits`.
 pub(super) const fn sign_of(bits: Bits) -> Sign {
-    if bits.flag(SIGN_BIT) {
+    if bits.is_set(SIGN_BIT) {
         Sign::Negative
     } else {
         Sign::Positive
@@ -403,7 +403,7 @@ impl StandardShortTimeCode {
         Some(Self::new(
             ShortFrames::new(bits.field(0, 5))?,
             sign_of(bits),
-            TimeTail::from_wire(bits.flag(STATUS_BIT), last)?,
+            TimeTail::from_wire(bits.is_set(STATUS_BIT), last)?,
         ))
     }
 }
@@ -593,7 +593,7 @@ impl StandardTrackBitmap {
         let reserved = bitmap
             .as_slice()
             .first()
-            .is_some_and(|&b| Bits::new(b).flag(1));
+            .is_some_and(|&b| Bits::new(b).is_set(1));
         (!reserved).then_some(Self(bitmap))
     }
 
@@ -628,7 +628,7 @@ impl StandardTrackBitmap {
         let (byte, bit) = Self::place(track);
         self.as_slice()
             .get(byte)
-            .is_some_and(|&b| Bits::new(b).flag(bit))
+            .is_some_and(|&b| Bits::new(b).is_set(bit))
     }
 
     /// This bitmap with `track` set.

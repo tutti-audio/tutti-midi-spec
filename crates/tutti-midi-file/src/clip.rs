@@ -375,7 +375,7 @@ fn check_part(part: Part, messages: &[(Tick, Ump)]) -> Result<(), BuildError> {
             Ok(Message::Stream(Stream::StartOfClip | Stream::EndOfClip)) => {
                 Unsupported::StartOrEndOfClip
             }
-            Ok(message) if wire::property_exchange(&message) => {
+            Ok(message) if wire::starts_property_exchange(&message) => {
                 return Err(ParseError::PropertyExchange.into());
             }
             _ => continue,

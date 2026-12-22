@@ -70,16 +70,16 @@ impl Flags {
 
     pub(super) fn from_wire(byte: U7) -> Option<Self> {
         let bits = Bits::new(byte);
-        if bits.flag(6) {
+        if bits.is_set(6) {
             return None;
         }
         Some(Self {
-            send_while_stopped: bits.flag(0),
-            full_messages_stopped: bits.flag(1),
-            send_while_fast: bits.flag(2),
-            full_messages_fast: bits.flag(3),
-            send_user_bits: bits.flag(4),
-            mute_response_cable: bits.flag(5),
+            send_while_stopped: bits.is_set(0),
+            full_messages_stopped: bits.is_set(1),
+            send_while_fast: bits.is_set(2),
+            full_messages_fast: bits.is_set(3),
+            send_user_bits: bits.is_set(4),
+            mute_response_cable: bits.is_set(5),
         })
     }
 }

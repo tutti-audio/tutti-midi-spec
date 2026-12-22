@@ -108,12 +108,12 @@ impl Tally {
     /// The flags and success of a status byte, `None` when a reserved bit is set.
     pub(super) fn flags(byte: U7) -> Option<(bool, bool, CommandSuccess)> {
         let bits = Bits::new(byte);
-        if bits.flag(3) || bits.flag(6) {
+        if bits.is_set(3) || bits.is_set(6) {
             return None;
         }
         Some((
-            bits.flag(5),
-            bits.flag(4),
+            bits.is_set(5),
+            bits.is_set(4),
             CommandSuccess::new(bits.field(0, 3))?,
         ))
     }
@@ -131,7 +131,7 @@ impl SetUp {
     /// The sequence and jam references of a byte, `None` when a reserved bit is set or one is undefined.
     pub(super) fn references(byte: U7) -> Option<(RunReference, JamReference)> {
         let bits = Bits::new(byte);
-        if bits.flag(3) || bits.flag(7) {
+        if bits.is_set(3) || bits.is_set(7) {
             return None;
         }
         Some((

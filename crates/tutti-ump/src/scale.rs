@@ -33,7 +33,7 @@ pub(crate) const fn upscale(value: u32, src: u32, dst: u32) -> u32 {
 /// Controller (RPN) Messages where the index (RPN LSB) is 0-31") rather than
 /// scaled Min-Center-Max (section 3.1, index 32 to 127), whatever the bank.
 #[inline]
-pub(crate) const fn zero_extended(index: tutti_midi1::U7) -> bool {
+pub(crate) const fn is_zero_extended(index: tutti_midi1::U7) -> bool {
     index.get() < 32
 }
 

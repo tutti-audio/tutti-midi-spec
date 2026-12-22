@@ -14,7 +14,7 @@ fn a_bit_is_d_of_n_mod_7_in_byte_n_div_7() {
         let bitmap = Bitmap::new(1 << bit);
         assert_eq!(bitmap.to_bytes::<3>(), bytes, "bit {bit}");
         assert_eq!(Bitmap::read::<3>(&bytes, u64::MAX), Ok(bitmap), "bit {bit}");
-        assert!(bitmap.flag(bit));
+        assert!(bitmap.is_set(bit));
     }
 }
 

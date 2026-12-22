@@ -394,8 +394,8 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
             source_bank,
             source_program,
             flags: MapFlags {
-                source_drum: bits.flag(0),
-                destination_drum: bits.flag(1),
+                source_drum: bits.is_set(0),
+                destination_drum: bits.is_set(1),
             },
             volume,
         })?;
@@ -411,7 +411,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
             let flags = data.u7()?;
             selection = InstrumentSelection::offset_by(BankOffset {
                 bank,
-                drum: Bits::new(flags).flag(0),
+                drum: Bits::new(flags).is_set(0),
             });
         }
     }

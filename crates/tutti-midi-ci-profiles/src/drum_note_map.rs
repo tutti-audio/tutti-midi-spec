@@ -648,8 +648,8 @@ impl Features {
         let features = Bitmap::read::<1>(&[*features], Self::FEATURE_BITS)?;
         let sounds = Bitmap::read::<{ Self::SOUND_BYTES }>(sounds, Sound::SLOTS)?;
         Ok(Self {
-            per_note_controllers: features.flag(0),
-            key_based_controllers: features.flag(1),
+            per_note_controllers: features.is_set(0),
+            key_based_controllers: features.is_set(1),
             sounds: Set::masked(sounds.bits()),
         })
     }

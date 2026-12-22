@@ -374,7 +374,7 @@ impl AttributeData {
         MaybeReserved::from_raw((self.0 >> 6 & 0x3) as u8)
     }
 
-    const fn reset_round_robin(self) -> bool {
+    const fn resets_round_robin(self) -> bool {
         self.0 >> 3 & 1 == 1
     }
 
@@ -545,7 +545,7 @@ impl TryFrom<Attribute> for NoteOn {
                 articulation,
                 variation: data.variation(),
                 direction: stroke,
-                reset_round_robin: data.reset_round_robin(),
+                reset_round_robin: data.resets_round_robin(),
                 string_assignment: data.string(),
             }),
             bits => Err(Error::ReservedBits(bits)),

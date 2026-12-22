@@ -166,11 +166,11 @@ impl Features {
 impl From<Bitmap> for Features {
     fn from(bitmap: Bitmap) -> Self {
         Self {
-            mute_type: bitmap.flag(0),
-            mute_amount: bitmap.flag(1),
-            playing_position: bitmap.flag(2),
-            note_off_velocity: bitmap.flag(3),
-            manufacturer_specific_sounds_discovery: bitmap.flag(4),
+            mute_type: bitmap.is_set(0),
+            mute_amount: bitmap.is_set(1),
+            playing_position: bitmap.is_set(2),
+            note_off_velocity: bitmap.is_set(3),
+            manufacturer_specific_sounds_discovery: bitmap.is_set(4),
         }
     }
 }

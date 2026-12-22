@@ -387,7 +387,7 @@ fn resolve<'s>(
 
 /// Whether one pointer is a proper prefix of the other, by tokens, so the order of
 /// two changes decides the result.
-pub(super) fn nested(a: &JsonPointer, b: &JsonPointer) -> bool {
+pub(super) fn is_nested(a: &JsonPointer, b: &JsonPointer) -> bool {
     let (a, b): (Vec<String>, Vec<String>) = (a.tokens().collect(), b.tokens().collect());
     let short = a.len().min(b.len());
     a != b && a[..short] == b[..short]
@@ -398,7 +398,7 @@ pub(super) fn nested(a: &JsonPointer, b: &JsonPointer) -> bool {
 pub(super) fn merged(old: &PartialUpdate, new: &PartialUpdate) -> Option<PartialUpdate> {
     let clash = old
         .iter()
-        .any(|(a, _)| new.iter().any(|(b, _)| nested(a, b)));
+        .any(|(a, _)| new.iter().any(|(b, _)| is_nested(a, b)));
     if clash {
         return None;
     }

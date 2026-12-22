@@ -16,7 +16,7 @@ pub(crate) fn is_date_with_optional_time(text: &str) -> bool {
     let Some((end, to_the_day)) = date(b, at, extended, year) else {
         return false;
     };
-    end == b.len() || (to_the_day && time(&b[end..], extended))
+    end == b.len() || (to_the_day && is_time(&b[end..], extended))
 }
 
 /// The date after the year, from `at`: where it ends, and whether it is to
@@ -53,17 +53,17 @@ fn date(b: &[u8], at: usize, extended: bool, year: u32) -> Option<(usize, bool)>
         }
         (true, 2) => {
             let (month, day) = (digits(b, at, 2)?, digits(b, at + 3, 2)?);
-            day_in_month(leap, month, day).then_some((at + 5, true))
+            is_day_in_month(leap, month, day).then_some((at + 5, true))
         }
         (false, 4) => {
             let (month, day) = (digits(b, at, 2)?, digits(b, at + 2, 2)?);
-            day_in_month(leap, month, day).then_some((at + 4, true))
+            is_day_in_month(leap, month, day).then_some((at + 4, true))
         }
         _ => None,
     }
 }
 
-fn day_in_month(leap: bool, month: u32, day: u32) -> bool {
+fn is_day_in_month(leap: bool, month: u32, day: u32) -> bool {
     let days = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
@@ -95,7 +95,7 @@ fn digits(b: &[u8], at: usize, n: usize) -> Option<u32> {
 
 /// `T` then a time of day and an optional offset, to the end of `b`. Hour 24
 /// is the end of the day, with nothing after it but zeros.
-fn time(b: &[u8], extended: bool) -> bool {
+fn is_time(b: &[u8], extended: bool) -> bool {
     let [b'T', b @ ..] = b else {
         return false;
     };
@@ -122,7 +122,7 @@ fn time(b: &[u8], extended: bool) -> bool {
         rest_is_zero &= fraction[..count].iter().all(|&d| d == b'0');
         at += 1 + count;
     }
-    (hour < 24 || rest_is_zero) && offset(&b[at..], extended)
+    (hour < 24 || rest_is_zero) && is_offset(&b[at..], extended)
 }
 
 /// The two-digit component of `b` at `at` (behind a colon in the extended
@@ -138,7 +138,7 @@ fn component(b: &[u8], at: usize, extended: bool, max: u32) -> Option<(usize, u3
 }
 
 /// Nothing, `Z`, or `+hh`, `+hh:mm`, `+hhmm` (or `-`), to the end.
-fn offset(b: &[u8], extended: bool) -> bool {
+fn is_offset(b: &[u8], extended: bool) -> bool {
     match b {
         [] | [b'Z'] => true,
         [b'+' | b'-', rest @ ..] => {

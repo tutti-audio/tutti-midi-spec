@@ -39,7 +39,7 @@ impl Bits {
     }
 
     /// Bit `bit`.
-    pub(crate) const fn flag(self, bit: u8) -> bool {
+    pub(crate) const fn is_set(self, bit: u8) -> bool {
         self.0 >> bit & 1 != 0
     }
 

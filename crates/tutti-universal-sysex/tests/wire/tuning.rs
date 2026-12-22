@@ -465,7 +465,7 @@ fn a_message_of_127_changes_is_read() {
     assert_eq!(changes.as_slice()[126].frequency.get(), 126 << 14);
 }
 
-/// M1 MTS: frequency data is 21 bits, so `new`, `of`, `TryFrom` and `Into`
+/// M1 MTS: frequency data is 21 bits, so `new`, `TryFrom` and `Into`
 /// agree on `0..=0x1F_FFFF` and refuse the first raw with a 22nd bit.
 ///
 /// Spec: mts/tuning#4

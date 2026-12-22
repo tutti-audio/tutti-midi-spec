@@ -81,7 +81,7 @@ impl ControlValue {
     #[inline]
     #[must_use]
     pub fn from_registered(index: U7, data: U14) -> Self {
-        if scale::zero_extended(index) {
+        if scale::is_zero_extended(index) {
             Self(u32::from(data.get()) << 18)
         } else {
             Self::from(data)

@@ -524,11 +524,11 @@ impl Features {
     pub fn from_data(data: &[u8]) -> Result<Self, DataError> {
         let bitmap = Bitmap::read::<1>(data, Self::DEFINED)?;
         Ok(Self {
-            soft_pedal: bitmap.flag(0),
-            vibrato_chorus: bitmap.flag(1),
-            percussion: bitmap.flag(2),
-            amount_of_key_click: bitmap.flag(3),
-            amount_of_crosstalk_leakage: bitmap.flag(4),
+            soft_pedal: bitmap.is_set(0),
+            vibrato_chorus: bitmap.is_set(1),
+            percussion: bitmap.is_set(2),
+            amount_of_key_click: bitmap.is_set(3),
+            amount_of_crosstalk_leakage: bitmap.is_set(4),
         })
     }
 }

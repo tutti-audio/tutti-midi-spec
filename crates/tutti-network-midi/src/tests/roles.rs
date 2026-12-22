@@ -271,7 +271,7 @@ fn sent(host: &mut Host) -> Vec<Command> {
 }
 
 /// Whether the Host reported a Session Established since it was last asked.
-fn established(host: &mut Host) -> bool {
+fn is_established(host: &mut Host) -> bool {
     let mut seen = false;
     while let Some(arrival) = host.next_event() {
         seen |= matches!(arrival.event, Event::Established { .. });
@@ -312,14 +312,14 @@ fn a_host_that_stopped_inviting_ends_a_pending_authentication_and_its_answer_ope
     assert_eq!(sent(&mut host), [power_down_bye()]);
     host.on_udp_packet(PEER, &answer, now);
     assert_eq!(sent(&mut host), []);
-    assert!(!established(&mut host));
+    assert!(!is_established(&mut host));
     assert_eq!(host.state(PEER), session::State::PendingBye);
 
     host.on_udp_packet(PEER, &udp_packet(&Command::ByeReply), now);
     assert_eq!(host.session_count(), 0);
     host.on_udp_packet(PEER, &answer, now);
     assert_eq!(sent(&mut host), []);
-    assert!(!established(&mut host));
+    assert!(!is_established(&mut host));
 }
 
 /// Spec: m2-124/6.16#1
@@ -338,7 +338,7 @@ fn a_host_that_stopped_inviting_ends_an_unanswered_invitation_and_accept_opens_n
     host.stop_inviting(now);
     host.accept(now, addr);
     assert_eq!(host.state(addr), session::State::PendingBye);
-    assert!(!established(&mut host));
+    assert!(!is_established(&mut host));
     pump(&mut host, &mut peers, now);
     assert_eq!(peers[0].client.state(), session::State::Idle);
     assert_eq!(host.session_count(), 0);
@@ -380,14 +380,14 @@ fn a_host_that_stopped_inviting_takes_no_invitation_after_its_peer_s_bye() {
         host.on_udp_packet(PEER, &udp_packet(&invitation), now);
         host.stop_inviting(now);
         sent(&mut host);
-        established(&mut host);
+        is_established(&mut host);
 
         host.on_udp_packet(PEER, &again, now);
         assert_eq!(sent(&mut host), [Command::ByeReply]);
         host.on_udp_packet(PEER, &udp_packet(&invitation), now);
         assert_eq!(sent(&mut host), []);
         assert_eq!(host.session_count(), 0);
-        assert!(!established(&mut host));
+        assert!(!is_established(&mut host));
     }
 }
 

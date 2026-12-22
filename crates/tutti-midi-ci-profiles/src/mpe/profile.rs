@@ -111,7 +111,7 @@ impl Features {
         let flags = Bitmap::read::<1>(&[flags], Self::FLAG_BITS)?;
         let undefined = |index, value| DataError::Undefined { index, value };
         Ok(Self {
-            channel_response_type_notification: flags.flag(0),
+            channel_response_type_notification: flags.is_set(0),
             pitch_bend: PitchBendSupport::new(pitch_bend).ok_or(undefined(1, pitch_bend))?,
             channel_pressure: ControllerSupport::new(pressure).ok_or(undefined(2, pressure))?,
             third_dimension_of_control: ControllerSupport::new(third).ok_or(undefined(3, third))?,

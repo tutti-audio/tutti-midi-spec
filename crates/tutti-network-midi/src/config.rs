@@ -22,7 +22,7 @@ pub(crate) const TIMER_MAX: Duration = Duration::from_secs(60 * 60);
 ///
 /// The bounds are this crate's, not the specification's (M2-124 section 6.13 and the other
 /// timers give no bound): no timer is zero, so a caller waiting until the deadline never spins, and none is past an hour, so an `Instant` plus a timer never overflows.
-const fn timer_in_range(raw: Duration) -> bool {
+const fn is_timer_in_range(raw: Duration) -> bool {
     raw.as_nanos() >= TIMER_MIN.as_nanos() && raw.as_nanos() <= TIMER_MAX.as_nanos()
 }
 
@@ -33,7 +33,7 @@ const fn timer_in_range(raw: Duration) -> bool {
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RetransmitRequestDelay(Duration);
 
 /// How long a peer is silent before a Ping is sent (M2-124 section 6.13, "Ping": the peers
@@ -42,7 +42,7 @@ pub struct RetransmitRequestDelay(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PingInterval(Duration);
 
 /// How long a peer is silent, its Pings unanswered, before the Session is considered
@@ -54,7 +54,7 @@ pub struct PingInterval(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PingTimeout(Duration);
 
 /// The delay between the repeats of an Invitation, Session Reset or Bye (M2-124 section
@@ -63,7 +63,7 @@ pub struct PingTimeout(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RepeatDelay(Duration);
 
 /// How long an Invitation, Session Reset or Bye is repeated before the endpoint gives up and
@@ -75,7 +75,7 @@ pub struct RepeatDelay(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RepeatTimeout(Duration);
 
 /// How long a Client waits for an Invitation Reply: Accepted after the Host said it was
@@ -84,7 +84,7 @@ pub struct RepeatTimeout(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PendingTimeout(Duration);
 
 /// The interval past which the Zero Length UMP Data Commands of an idle period stop, each
@@ -96,7 +96,7 @@ pub struct PendingTimeout(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct IdleIntervalLimit(Duration);
 
 /// How long a Host waits before answering the first failed authentication; each later failure
@@ -107,7 +107,7 @@ pub struct IdleIntervalLimit(Duration);
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Unit)]
-#[unit(range(what = "within 1 ms..=1 h", valid = |raw| timer_in_range(raw)))]
+#[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct AuthFailureDelay(Duration);
 
 /// What a Host does with a Client that keeps answering an Invitation Reply: Authentication
