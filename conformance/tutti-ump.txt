@@ -462,6 +462,7 @@ m2-104/rx/reserved-per-note-numbers | receiver |  | M2-104 §7.4.4 | missing | r
 m2-104/rx/per-note-detach | receiver |  | M2-104 §7.4.5 | covered | Detach: notes on the number stop responding and keep their values |
 m2-104/rx/per-note-reset | receiver |  | M2-104 §7.4.5 | covered | Reset returns the per-note controllers to their defaults |
 m2-104/rx/per-note-detach-and-reset | receiver |  | M2-104 §7.4.5 | covered | Detach with Reset applies in order, and neither flag does nothing |
+m2-104/rx/control-change-resolution | receiver |  | M2-104 §7.4.6 p.52 | covered | a receiver keeps the whole 32-bit value of a Control Change |
 m2-104/rx/ignored-control-changes | receiver |  | M2-104 §7.4.6 | covered | Control Changes 0, 6, 32, 38 and 98 to 101 are ignored in the MIDI 2.0 Protocol |
 m2-104/rx/no-velocity-prefix | receiver |  | M2-104 §7.4.6 | missing | Control Change 88 is no velocity prefix in the MIDI 2.0 Protocol | voicing ignores it with no test
 m2-104/rx/portamento-source-note | receiver |  | M2-104 §7.4.6.1 | missing | the Portamento Control source note is the top 7 bits of the value | voicing: coarse_tuning_and_portamento_control_ignore_the_low_25_bits

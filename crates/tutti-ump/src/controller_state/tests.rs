@@ -6,6 +6,10 @@ fn state() -> ControllerState {
     ControllerState::new(Semitones::new(2.0))
 }
 
+fn note(number: u8) -> NoteNumber {
+    NoteNumber::new(number).unwrap()
+}
+
 fn u7(value: u8) -> U7 {
     U7::new(value).unwrap()
 }
@@ -19,7 +23,7 @@ fn told(state: &ControllerState) -> Vec<ChannelVoice> {
 fn play(state: &mut ControllerState, voice: ChannelVoice) {
     match voice {
         ChannelVoice::ControlChange { controller, value } => {
-            state.control(controller, value.to_u7());
+            state.control(controller, value);
         }
         ChannelVoice::ChannelPressure(value) => {
             state.set_pressure(Normalized::round_from(value));
@@ -53,7 +57,7 @@ fn touched() -> ControllerState {
         (ControllerNumber::LEGATO_FOOTSWITCH, 127),
         (ControllerNumber::PORTAMENTO_CONTROL, 60),
     ] {
-        s.control(controller, u7(value));
+        s.control_midi1(controller, u7(value));
     }
     s.set_pressure(Normalized::round_from(ControlValue::from(u7(9))));
     s.set_wheel(Bipolar::round_from(BendValue::new(0xC000_0000)));
@@ -77,10 +81,127 @@ fn touched() -> ControllerState {
 #[test]
 fn an_msb_sets_the_lsb_to_zero() {
     let mut c = state();
-    c.control(ControllerNumber::CHANNEL_VOLUME, u7(100));
-    c.control(VOLUME_LSB, u7(64));
-    c.control(ControllerNumber::CHANNEL_VOLUME, u7(100));
-    assert_eq!(c.volume(), position(U14::new(100 * 128).unwrap()));
+    c.control_midi1(ControllerNumber::CHANNEL_VOLUME, u7(100));
+    c.control_midi1(VOLUME_LSB, u7(64));
+    c.control_midi1(ControllerNumber::CHANNEL_VOLUME, u7(100));
+    assert_eq!(c.volume(), position(100 * 128));
+}
+
+/// The position a 14-bit MIDI 1.0 value stands for.
+fn position(value: u16) -> Normalized {
+    Normalized::clamped(f64::from(value) / 16383.0)
+}
+
+/// MIDI 1.0 Detailed Specification 4.2.1 p.11: CC 0 to 31 are the MSB and CC 32 to 63 the LSB
+/// of the same controller, so MSB 100 then LSB 64 is the 14-bit value 100 * 128 + 64.
+#[test]
+fn a_midi1_msb_then_lsb_pair_is_one_14_bit_value() {
+    let mut c = state();
+    for (msb, lsb) in [
+        (ControllerNumber::MODULATION_WHEEL, MOD_WHEEL_LSB),
+        (ControllerNumber::CHANNEL_VOLUME, VOLUME_LSB),
+        (ControllerNumber::EXPRESSION, EXPRESSION_LSB),
+    ] {
+        c.control_midi1(msb, u7(100));
+        c.control_midi1(lsb, u7(64));
+    }
+    let want = position(100 * 128 + 64);
+    assert_eq!(
+        (c.modulation(), c.volume(), c.expression()),
+        (want, want, want)
+    );
+}
+
+/// M2-104 section 7.4.6 p.52: a MIDI 2.0 Control Change has a 32-bit value, and a receiver
+/// keeps all of it.
+///
+/// Spec: m2-104/rx/control-change-resolution
+#[test]
+fn a_midi2_control_change_keeps_its_32_bits() {
+    let mut c = state();
+    for controller in [
+        ControllerNumber::MODULATION_WHEEL,
+        ControllerNumber::CHANNEL_VOLUME,
+        ControllerNumber::EXPRESSION,
+    ] {
+        c.control(controller, ControlValue::MAX);
+    }
+    assert_eq!(
+        (c.modulation(), c.volume(), c.expression()),
+        (Normalized::MAX, Normalized::MAX, Normalized::MAX)
+    );
+    c.control(ControllerNumber::PAN, ControlValue::MAX);
+    assert_eq!(c.pan(), Pan::RIGHT);
+    c.control(ControllerNumber::PAN, ControlValue::CENTER);
+    assert_eq!(c.pan(), Pan::NEUTRAL);
+    // Two words that share their top 14 bits are still two values.
+    let word = ControlValue::new(0x4000_0001);
+    c.control(ControllerNumber::CHANNEL_VOLUME, word);
+    assert_eq!(c.volume(), Normalized::round_from(word));
+    c.control(ControllerNumber::PAN, ControlValue::new(0x4000_0000));
+    let pan = c.pan();
+    c.control(ControllerNumber::PAN, word);
+    assert!(c.pan() > pan);
+    let (low, high) = (note(48), note(60));
+    c.control(
+        ControllerNumber::PORTAMENTO_TIME,
+        ControlValue::new(0x4000_0000),
+    );
+    let glide = c.glide_time(low, high);
+    c.control(ControllerNumber::PORTAMENTO_TIME, word);
+    assert!(c.glide_time(low, high) > glide);
+}
+
+/// M2-104 appendix D.3.3 p.104: the translator leaves a MIDI 1.0 MSB and LSB as two Control
+/// Changes, each value scaled up (M2-115 section 3), so a receiver of the translated stream
+/// reads the pair as the 14-bit value, and an MSB alone as its scaled value.
+#[test]
+fn a_translated_midi1_pair_is_read_as_the_14_bit_value() {
+    let mut c = state();
+    c.control(
+        ControllerNumber::CHANNEL_VOLUME,
+        ControlValue::from(u7(127)),
+    );
+    assert_eq!(c.volume(), Normalized::MAX);
+    c.control(
+        ControllerNumber::CHANNEL_VOLUME,
+        ControlValue::from(u7(100)),
+    );
+    c.control(VOLUME_LSB, ControlValue::from(u7(64)));
+    assert_eq!(c.volume(), position(100 * 128 + 64));
+}
+
+/// MIDI 1.0 Detailed Specification 4.2.1 p.11: an MSB sets the receiver's LSB to zero, so an
+/// LSB sent before it has no part in the value the next LSB makes.
+#[test]
+fn a_midi2_msb_drops_the_earlier_lsb() {
+    let mut c = state();
+    c.control(
+        ControllerNumber::CHANNEL_VOLUME,
+        ControlValue::from(u7(100)),
+    );
+    c.control(VOLUME_LSB, ControlValue::from(u7(64)));
+    c.control(
+        ControllerNumber::CHANNEL_VOLUME,
+        ControlValue::from(u7(127)),
+    );
+    assert_eq!(c.volume(), Normalized::MAX);
+}
+
+/// A chase of a full-resolution value makes the same value, not its top 14 bits.
+#[test]
+fn a_chase_carries_all_32_bits() {
+    let mut from = state();
+    from.control(
+        ControllerNumber::MODULATION_WHEEL,
+        ControlValue::new(0x1234_5678),
+    );
+    from.control_midi1(ControllerNumber::CHANNEL_VOLUME, u7(3));
+    let mut heir = state();
+    for voice in told(&from) {
+        play(&mut heir, voice);
+    }
+    assert_eq!(heir, from);
 }
 
 /// An untouched channel writes nothing.
@@ -168,7 +289,7 @@ fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
     s.set_registered(Rpn::CHANNEL_FINE_TUNING, data(96));
     assert_eq!(s.pitch(), Semitones::new(2.5));
     s.set_registered(Rpn::MODULATION_DEPTH_RANGE, data(2));
-    s.control(ControllerNumber::MODULATION_WHEEL, U7::MAX);
+    s.control_midi1(ControllerNumber::MODULATION_WHEEL, U7::MAX);
     assert_eq!(s.modulation_range(), Cents::new(200.0));
 }
 
@@ -179,7 +300,7 @@ fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
 fn a_data_step_moves_the_selected_parameter() {
     let mut s = state();
     let before = s;
-    s.control(ControllerNumber::DATA_INCREMENT, u7(0));
+    s.control_midi1(ControllerNumber::DATA_INCREMENT, u7(0));
     assert_eq!(s, before);
     let data = s
         .step_data(Rpn::PITCH_BEND_SENSITIVITY, DataStep::Increment)

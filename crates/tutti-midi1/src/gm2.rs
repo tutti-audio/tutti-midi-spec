@@ -50,8 +50,15 @@ pub fn modulation_depth(wheel: Normalized, range: Cents) -> Cents {
 /// `cos (Pi/2 * max(0,CC#10 - 1)/126)` and the `sin`. Constant power.
 #[must_use]
 pub fn pan(value: U14) -> Pan {
-    const STEPS: f64 = 126.0 * 128.0;
-    let along = (f64::from(value.get().saturating_sub(128)) / STEPS).min(1.0);
+    pan_from_steps(f64::from(value.get()))
+}
+
+/// [`pan`] at a position on the scale of its 14 bits, `0.0..=16383.0`, which a value of more
+/// than 14 bits reaches between the steps.
+#[must_use]
+pub fn pan_from_steps(steps: f64) -> Pan {
+    const SPAN: f64 = 126.0 * 128.0;
+    let along = ((steps - 128.0) / SPAN).clamp(0.0, 1.0);
     Pan::clamped(2.0 * along - 1.0)
 }
 
@@ -74,7 +81,12 @@ pub const PORTAMENTO_RATE: [(f64, f64); 7] = [
 /// fastest.
 #[must_use]
 pub fn portamento_rate(time: U14) -> f64 {
-    let at = (f64::from(time.get()) / 128.0).min(127.0);
+    rate_from_steps(f64::from(time.get()))
+}
+
+/// [`portamento_rate`] at a position on the scale of 14 bits, `0.0..=16383.0`.
+fn rate_from_steps(steps: f64) -> f64 {
+    let at = (steps / 128.0).min(127.0);
     let i = PORTAMENTO_RATE
         .iter()
         .rposition(|&(v, _)| v <= at)
@@ -89,7 +101,14 @@ pub fn portamento_rate(time: U14) -> f64 {
 /// [`portamento_rate`].
 #[must_use]
 pub fn glide_time(interval: Cents, time: U14) -> Seconds {
-    Seconds::new(libm::fabs(interval.get()) / (portamento_rate(time) * 1000.0))
+    glide_time_from_steps(interval, f64::from(time.get()))
+}
+
+/// [`glide_time`] at a Portamento Time on the scale of its 14 bits, `0.0..=16383.0`, which a
+/// value of more than 14 bits reaches between the steps.
+#[must_use]
+pub fn glide_time_from_steps(interval: Cents, steps: f64) -> Seconds {
+    Seconds::new(libm::fabs(interval.get()) / (rate_from_steps(steps) * 1000.0))
 }
 
 #[cfg(test)]

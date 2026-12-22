@@ -1,6 +1,6 @@
 //! What a channel has been told that outlives its notes, as a receiver keeps it.
 //!
-//! [`ControllerState`] holds the 14-bit controllers (modulation, volume, pan, expression),
+//! [`ControllerState`] keeps the continuous controllers (modulation, volume, pan, expression),
 //! channel pressure, the pitch wheel with its sensitivity and the Channel Tuning, the
 //! Modulation Depth Range, the portamento and legato switches with the pending Portamento
 //! Control, and the selected tuning bank and program. A receiver feeds it its Control
@@ -8,6 +8,16 @@
 //! Controllers ([`set_registered`](ControllerState::set_registered)), and reads what it
 //! renders from it. One value is one channel's, so it can be handed on whole, or told to a
 //! successor as messages ([`chase`](ControllerState::chase)).
+//!
+//! # Resolution
+//!
+//! A continuous controller keeps what its message carried: the 32-bit value of a MIDI 2.0
+//! Control Change ([`control`](ControllerState::control); M2-104 section 7.4.6, p.52), or the
+//! 14 bits of a MIDI 1.0 MSB (CC 0 to 31) and LSB (CC 32 to 63) pair
+//! ([`control_midi1`](ControllerState::control_midi1); MIDI 1.0 Detailed Specification 4.2.1
+//! p.11). An MSB sets the LSB to zero. The LSB of a pair stays a controller of its own on the
+//! wire, translated or not (M2-104 appendix D.3.3, p.104), so an LSB that follows a 32-bit
+//! value makes the 14-bit pair of the top 7 bits of each.
 //!
 //! Which messages a receiver acts on, and what it does with the notes, is the receiver's: a
 //! Damper or Sostenuto pedal keeps notes, not channel state ([`crate::midi1::holds`]).
@@ -27,21 +37,56 @@ const VOLUME_LSB: ControllerNumber = ControllerNumber::CHANNEL_VOLUME.lsb().unwr
 const PAN_LSB: ControllerNumber = ControllerNumber::PAN.lsb().unwrap();
 const EXPRESSION_LSB: ControllerNumber = ControllerNumber::EXPRESSION.lsb().unwrap();
 
-/// A 14-bit controller with its most significant 7 bits replaced (CC 0 to 31). The least
-/// significant 7 bits go to zero: MIDI 1.0 Detailed Specification, a receiver sets its
-/// concept of the LSB to zero when an MSB is received.
-fn with_msb(msb: U7) -> U14 {
-    U14::from_msb_lsb(msb, U7::MIN)
+/// The value of a continuous controller, at the resolution it was given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Continuous {
+    /// The 32 bits of a MIDI 2.0 Control Change.
+    Word(ControlValue),
+    /// The 14 bits of an MSB and LSB pair of the MIDI 1.0 controllers.
+    Pair(U14),
 }
 
-/// A 14-bit controller with its least significant 7 bits replaced (CC 32 to 63).
-fn with_lsb(current: U14, lsb: U7) -> U14 {
-    U14::from_msb_lsb(current.msb(), lsb)
-}
+impl Continuous {
+    /// A MIDI 1.0 MSB: the LSB goes to zero (MIDI 1.0 Detailed Specification 4.2.1 p.11: a
+    /// receiver sets its concept of the LSB to zero when an MSB is received).
+    fn from_msb(msb: U7) -> Self {
+        Self::Pair(U14::from_msb_lsb(msb, U7::MIN))
+    }
 
-/// The reading of a 14-bit controller, `0.0..=1.0`.
-fn position(value: U14) -> Normalized {
-    Normalized::clamped(f64::from(value.get()) / f64::from(U14::MAX.get()))
+    /// The most significant 7 bits.
+    fn msb(self) -> U7 {
+        match self {
+            Self::Word(word) => word.to_u7(),
+            Self::Pair(pair) => pair.msb(),
+        }
+    }
+
+    /// The pair with the least significant 7 bits replaced (CC 32 to 63).
+    fn with_lsb(self, lsb: U7) -> Self {
+        Self::Pair(U14::from_msb_lsb(self.msb(), lsb))
+    }
+
+    /// The reading, `0.0..=1.0`.
+    fn position(self) -> Normalized {
+        match self {
+            Self::Word(word) => Normalized::round_from(word),
+            Self::Pair(pair) => {
+                Normalized::clamped(f64::from(pair.get()) / f64::from(U14::MAX.get()))
+            }
+        }
+    }
+
+    /// The position on the scale of 14 bits, `0.0..=16383.0`, where the laws of MIDI 1.0 are
+    /// given: a word's top 14 bits, with the rest as the fraction (M2-115 section 3.4
+    /// downscales by the shift).
+    fn steps(self) -> f64 {
+        match self {
+            Self::Word(word) => {
+                (f64::from(word.get()) / f64::from(1_u32 << 18)).min(f64::from(U14::MAX.get()))
+            }
+            Self::Pair(pair) => f64::from(pair.get()),
+        }
+    }
 }
 
 /// What a Registered Controller changed in a [`ControllerState`].
@@ -56,10 +101,10 @@ pub enum Changed {
 /// What a channel has been told, apart from its notes. See the module docs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControllerState {
-    modulation: U14,
-    volume: U14,
-    pan: U14,
-    expression: U14,
+    modulation: Continuous,
+    volume: Continuous,
+    pan: Continuous,
+    expression: Continuous,
     /// Channel Pressure.
     pressure: Normalized,
     modulation_range: Cents,
@@ -73,7 +118,7 @@ pub struct ControllerState {
     /// Portamento On/Off (CC 65).
     portamento: bool,
     /// Portamento Time (CC 5 and 37).
-    portamento_time: U14,
+    portamento_time: Continuous,
     /// Legato Footswitch (CC 68).
     legato: bool,
     /// The source key of the next note's glide (CC 84), until a Note On uses it.
@@ -96,7 +141,7 @@ impl ControllerState {
         Rpn::MODULATION_DEPTH_RANGE,
     ];
 
-    /// The most messages [`chase`](Self::chase) writes: ten 14-bit halves, two switches, a
+    /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, two switches, a
     /// Portamento Control, pressure, the wheel and six registered controllers.
     pub const CHASE_MESSAGES: usize = 21;
 
@@ -106,10 +151,10 @@ impl ControllerState {
     #[must_use]
     pub fn new(bend_range: Semitones) -> Self {
         Self {
-            modulation: U14::MIN,
-            volume: with_msb(gm2::DEFAULT_VOLUME),
-            pan: with_msb(gm2::DEFAULT_PAN),
-            expression: with_msb(gm2::DEFAULT_EXPRESSION),
+            modulation: Continuous::from_msb(U7::MIN),
+            volume: Continuous::from_msb(gm2::DEFAULT_VOLUME),
+            pan: Continuous::from_msb(gm2::DEFAULT_PAN),
+            expression: Continuous::from_msb(gm2::DEFAULT_EXPRESSION),
             pressure: Normalized::MIN,
             modulation_range: gm2::DEFAULT_MODULATION_RANGE,
             wheel: Bipolar::NEUTRAL,
@@ -117,7 +162,7 @@ impl ControllerState {
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
             portamento: false,
-            portamento_time: U14::MIN,
+            portamento_time: Continuous::from_msb(U7::MIN),
             legato: false,
             glide_from: None,
             last_key: None,
@@ -126,24 +171,53 @@ impl ControllerState {
         }
     }
 
-    /// Reads Control Change `controller` at `value`, if it is one this state keeps: the 14-bit
-    /// controllers, Portamento On/Off and Time, the Legato Footswitch and Portamento Control.
-    /// Any other changes nothing.
-    pub fn control(&mut self, controller: ControllerNumber, value: U7) {
+    /// Reads the MIDI 2.0 Control Change `controller` at `value`, if it is one this state keeps:
+    /// modulation, volume, pan, expression and Portamento Time (all at 32 bits), Portamento
+    /// On/Off and the Legato Footswitch (on from the centre), and Portamento Control (the note in
+    /// the top 7 bits, M2-104 section 7.4.6.1). The LSB controllers 33, 37, 39, 42 and 43 put the
+    /// top 7 bits of `value` under the top 7 bits of their MSB's value. Any other changes
+    /// nothing.
+    ///
+    /// A MIDI 1.0 input translated by M2-104 appendix D.3 goes here too.
+    pub fn control(&mut self, controller: ControllerNumber, value: ControlValue) {
         match controller {
-            ControllerNumber::MODULATION_WHEEL => self.modulation = with_msb(value),
-            MOD_WHEEL_LSB => self.modulation = with_lsb(self.modulation, value),
-            ControllerNumber::CHANNEL_VOLUME => self.volume = with_msb(value),
-            VOLUME_LSB => self.volume = with_lsb(self.volume, value),
-            ControllerNumber::PAN => self.pan = with_msb(value),
-            PAN_LSB => self.pan = with_lsb(self.pan, value),
-            ControllerNumber::EXPRESSION => self.expression = with_msb(value),
-            EXPRESSION_LSB => self.expression = with_lsb(self.expression, value),
-            ControllerNumber::PORTAMENTO_ON_OFF => self.portamento = value.is_on(),
-            ControllerNumber::PORTAMENTO_TIME => self.portamento_time = with_msb(value),
-            PORTAMENTO_TIME_LSB => {
-                self.portamento_time = with_lsb(self.portamento_time, value);
+            ControllerNumber::MODULATION_WHEEL => self.modulation = Continuous::Word(value),
+            ControllerNumber::CHANNEL_VOLUME => self.volume = Continuous::Word(value),
+            ControllerNumber::PAN => self.pan = Continuous::Word(value),
+            ControllerNumber::EXPRESSION => self.expression = Continuous::Word(value),
+            ControllerNumber::PORTAMENTO_TIME => self.portamento_time = Continuous::Word(value),
+            _ => self.control_7_bit(controller, value.to_u7()),
+        }
+    }
+
+    /// Reads the MIDI 1.0 Control Change `controller` at `value`, if it is one this state keeps:
+    /// as [`control`](Self::control), but the MSB of a 14-bit controller and its LSB are read as
+    /// the 14 bits they are, not as scaled values. An MSB sets the LSB to zero (MIDI 1.0 Detailed
+    /// Specification 4.2.1 p.11).
+    pub fn control_midi1(&mut self, controller: ControllerNumber, value: U7) {
+        match controller {
+            ControllerNumber::MODULATION_WHEEL => self.modulation = Continuous::from_msb(value),
+            ControllerNumber::CHANNEL_VOLUME => self.volume = Continuous::from_msb(value),
+            ControllerNumber::PAN => self.pan = Continuous::from_msb(value),
+            ControllerNumber::EXPRESSION => self.expression = Continuous::from_msb(value),
+            ControllerNumber::PORTAMENTO_TIME => {
+                self.portamento_time = Continuous::from_msb(value);
             }
+            _ => self.control_7_bit(controller, value),
+        }
+    }
+
+    /// The controllers whose value is 7 bits under either protocol: the LSBs and the switches.
+    fn control_7_bit(&mut self, controller: ControllerNumber, value: U7) {
+        match controller {
+            MOD_WHEEL_LSB => self.modulation = self.modulation.with_lsb(value),
+            VOLUME_LSB => self.volume = self.volume.with_lsb(value),
+            PAN_LSB => self.pan = self.pan.with_lsb(value),
+            EXPRESSION_LSB => self.expression = self.expression.with_lsb(value),
+            PORTAMENTO_TIME_LSB => {
+                self.portamento_time = self.portamento_time.with_lsb(value);
+            }
+            ControllerNumber::PORTAMENTO_ON_OFF => self.portamento = value.is_on(),
             ControllerNumber::LEGATO_FOOTSWITCH => self.legato = value.is_on(),
             ControllerNumber::PORTAMENTO_CONTROL => {
                 self.glide_from = NoteNumber::new(value.get());
@@ -250,7 +324,7 @@ impl ControllerState {
         for state in ResetState::RESET_ALL_CONTROLLERS {
             match state.reset_value() {
                 Some(StateValue::Controller { controller, value }) => {
-                    self.control(controller, value);
+                    self.control_midi1(controller, value);
                 }
                 Some(StateValue::ChannelPressure(value)) => {
                     self.set_pressure(Normalized::round_from(ControlValue::from(value)));
@@ -264,8 +338,8 @@ impl ControllerState {
     }
 
     /// Writes what this value keeps that `fresh` does not, as the messages that set it: each
-    /// 14-bit controller as its MSB then, when nonzero, its LSB (an MSB zeroes the LSB),
-    /// Portamento On and the Legato Footswitch as switches, the pending Portamento Control,
+    /// continuous controller as one Control Change with its 32 bits, or, for a MIDI 1.0 pair, its
+    /// MSB and then its LSB, Portamento On and the Legato Footswitch as switches, the pending Portamento Control,
     /// Channel Pressure, the pitch wheel, and RPN 0 to 5 as MIDI 2.0 Registered Controllers.
     /// A value equal to `fresh`'s is left out, so a channel nobody touched writes nothing. At
     /// most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
@@ -277,30 +351,37 @@ impl ControllerState {
                 controller,
                 value: ControlValue::from(value),
             };
-        let mut fourteen = |msb: ControllerNumber, now: U14, then: U14| {
+        let mut continuous = |msb: ControllerNumber, now: Continuous, then: Continuous| {
             if now == then {
                 return;
             }
-            emit(control_change(msb, now.msb()));
-            if let (Some(lsb), low) = (msb.lsb(), now.lsb())
-                && low.get() != 0
-            {
-                emit(control_change(lsb, low));
+            match now {
+                Continuous::Word(value) => emit(ChannelVoice::ControlChange {
+                    controller: msb,
+                    value,
+                }),
+                // The LSB goes even when zero: an MSB alone is read as a scaled 7-bit value.
+                Continuous::Pair(pair) => {
+                    emit(control_change(msb, pair.msb()));
+                    if let Some(lsb) = msb.lsb() {
+                        emit(control_change(lsb, pair.lsb()));
+                    }
+                }
             }
         };
-        fourteen(
+        continuous(
             ControllerNumber::MODULATION_WHEEL,
             self.modulation,
             fresh.modulation,
         );
-        fourteen(ControllerNumber::CHANNEL_VOLUME, self.volume, fresh.volume);
-        fourteen(ControllerNumber::PAN, self.pan, fresh.pan);
-        fourteen(
+        continuous(ControllerNumber::CHANNEL_VOLUME, self.volume, fresh.volume);
+        continuous(ControllerNumber::PAN, self.pan, fresh.pan);
+        continuous(
             ControllerNumber::EXPRESSION,
             self.expression,
             fresh.expression,
         );
-        fourteen(
+        continuous(
             ControllerNumber::PORTAMENTO_TIME,
             self.portamento_time,
             fresh.portamento_time,
@@ -358,7 +439,7 @@ impl ControllerState {
     /// The Modulation Wheel's position, `0.0..=1.0` (CC 1 and 33).
     #[must_use]
     pub fn modulation(&self) -> Normalized {
-        position(self.modulation)
+        self.modulation.position()
     }
 
     /// What a full Modulation Wheel spans: the Modulation Depth Range (RPN 5).
@@ -377,13 +458,13 @@ impl ControllerState {
     /// is the instrument's.
     #[must_use]
     pub fn volume(&self) -> Normalized {
-        position(self.volume)
+        self.volume.position()
     }
 
     /// Expression's position, `0.0..=1.0` (CC 11 and 43).
     #[must_use]
     pub fn expression(&self) -> Normalized {
-        position(self.expression)
+        self.expression.position()
     }
 
     /// Channel Pressure.
@@ -395,7 +476,7 @@ impl ControllerState {
     /// The stereo position of CC 10 and 42 by RP-036 ([`gm2::pan`]).
     #[must_use]
     pub fn pan(&self) -> Pan {
-        gm2::pan(self.pan)
+        gm2::pan_from_steps(self.pan.steps())
     }
 
     /// Where the channel's pitch stands: the wheel over its sensitivity, and the Channel
@@ -435,11 +516,11 @@ impl ControllerState {
     }
 
     /// How long a glide from key `from` to key `to` takes at the channel's Portamento Time
-    /// ([`gm2::glide_time`] of the interval, 100 cents to the key).
+    /// ([`gm2::glide_time_from_steps`] of the interval, 100 cents to the key).
     #[must_use]
     pub fn glide_time(&self, from: NoteNumber, to: NoteNumber) -> Seconds {
         let interval = Semitones::new(f64::from(from.get().abs_diff(to.get()))).to_cents();
-        gm2::glide_time(interval, self.portamento_time)
+        gm2::glide_time_from_steps(interval, self.portamento_time.steps())
     }
 }
 
