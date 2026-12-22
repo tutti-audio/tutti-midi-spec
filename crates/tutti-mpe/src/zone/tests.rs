@@ -35,11 +35,11 @@ fn zone_configuration_places_manager_and_members_per_rp053() {
         let label = format!("{z:?} x{n}");
         assert_eq!(
             config.configuration().manager_channel(),
-            ch(manager),
+            channel(manager),
             "manager of {label}"
         );
         assert!(
-            config.configuration().is_manager_channel(ch(manager)),
+            config.configuration().is_manager_channel(channel(manager)),
             "{label}"
         );
 
@@ -55,7 +55,7 @@ fn zone_configuration_places_manager_and_members_per_rp053() {
         );
         assert_eq!(
             config.configuration().lowest_member_channel(),
-            ch(first),
+            channel(first),
             "first member of {label}"
         );
         // Every channel has exactly the role the span says, and the manager is
@@ -63,17 +63,17 @@ fn zone_configuration_places_manager_and_members_per_rp053() {
         for c in 0..16 {
             let is_member = (first..=last).contains(&c);
             assert_eq!(
-                config.configuration().is_member_channel(ch(c)),
+                config.configuration().is_member_channel(channel(c)),
                 is_member,
                 "{label} ch {c}"
             );
             assert_eq!(
-                config.configuration().is_manager_channel(ch(c)),
+                config.configuration().is_manager_channel(channel(c)),
                 c == manager,
                 "{label} ch {c}"
             );
             assert_eq!(
-                config.configuration().contains(ch(c)),
+                config.configuration().contains(channel(c)),
                 is_member || c == manager,
                 "{label} ch {c}"
             );
@@ -90,7 +90,7 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
     for n in 1..=15u8 {
         let count = MemberCount::new(n).unwrap();
         let lower = Configuration::new(Kind::Lower, count);
-        assert_eq!(lower.manager_channel(), ch(0));
+        assert_eq!(lower.manager_channel(), channel(0));
         assert_eq!(
             lower
                 .member_channels()
@@ -99,7 +99,7 @@ fn a_zone_occupies_its_end_of_the_sixteen_channels() {
             (1..=n).collect::<Vec<_>>()
         );
         let upper = Configuration::new(Kind::Upper, count);
-        assert_eq!(upper.manager_channel(), ch(15));
+        assert_eq!(upper.manager_channel(), channel(15));
         assert_eq!(
             upper
                 .member_channels()

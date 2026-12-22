@@ -14,7 +14,7 @@ use tutti_ump::utility::{Jr, Timestamp, Utility};
 use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
-const G0: Group = Group::new(0).unwrap();
+const GROUP_0: Group = Group::new(0).unwrap();
 
 fn packet(group: Group, status: flex::Status, form: Form, bytes: &[u8]) -> Ump {
     let mut padded = [0u8; 12];
@@ -61,7 +61,8 @@ fn a_written_text_reads_back_whole() {
         // 'é' is two bytes: odd offsets put a character across a packet edge.
         let original: String = std::iter::repeat_n("é", len).collect::<String>() + "x";
         let text = BoundedText::from_str(&original).unwrap();
-        let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
+        let packets =
+            flex::MetadataText::CopyrightNotice(text).packets(GROUP_0, flex::Address::Group);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
     assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
@@ -100,7 +101,7 @@ fn a_message_names_where_it_came_from() {
 fn an_all_zero_complete_packet_is_an_empty_text() {
     let mut a = assembler(1);
     assert_eq!(
-        text(&mut a, packet(G0, LYRICS, Form::Complete, b"")),
+        text(&mut a, packet(GROUP_0, LYRICS, Form::Complete, b"")),
         Some(String::new())
     );
     assert_eq!(a.invalid(), Losses::ZERO);
@@ -116,17 +117,17 @@ fn a_zero_in_a_start_or_continue_refuses_the_message() {
         let mut a = assembler(1);
         let mut umps = vec![];
         if bad_form == Form::Continue {
-            umps.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
+            umps.push(packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl"));
         }
-        umps.push(packet(G0, LYRICS, bad_form, b"abcdef"));
-        umps.push(packet(G0, LYRICS, Form::End, b"tail"));
+        umps.push(packet(GROUP_0, LYRICS, bad_form, b"abcdef"));
+        umps.push(packet(GROUP_0, LYRICS, Form::End, b"tail"));
         assert_eq!(feed(&mut a, umps), Vec::<String>::new(), "{bad_form:?}");
         assert_eq!(
             (a.invalid(), a.dropped()),
             (Losses::lost(1), Losses::ZERO),
             "{bad_form:?}"
         );
-        let ok = packet(G0, LYRICS, Form::Complete, b"fine");
+        let ok = packet(GROUP_0, LYRICS, Form::Complete, b"fine");
         assert_eq!(text(&mut a, ok).as_deref(), Some("fine"));
     }
 }
@@ -141,7 +142,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     bytes[..2].copy_from_slice(b"ab");
     bytes[5] = b'z';
     let complete = Ump::from(Message::FlexData(
-        G0,
+        GROUP_0,
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: LYRICS,
@@ -151,7 +152,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     ));
     assert_eq!(text(&mut a, complete), None);
     let end = Ump::from(Message::FlexData(
-        G0,
+        GROUP_0,
         Data::from(flex::Packet {
             address: flex::Address::Group,
             status: LYRICS,
@@ -159,7 +160,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
             bytes,
         }),
     ));
-    let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
+    let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
     assert_eq!((a.invalid(), a.dropped()), (Losses::lost(2), Losses::ZERO));
 }
@@ -176,15 +177,15 @@ fn text_must_be_utf8_without_a_bom() {
         &[0xEF, 0xBB, 0xBF, b'a'][..],
     ] {
         assert_eq!(
-            text(&mut a, packet(G0, LYRICS, Form::Complete, bad)),
+            text(&mut a, packet(GROUP_0, LYRICS, Form::Complete, bad)),
             None,
             "{bad:?}"
         );
     }
     assert_eq!(a.invalid(), Losses::lost(3));
     // A character split over the join is valid.
-    let start = packet(G0, LYRICS, Form::Start, b"abcdefghijk\xC3");
-    let end = packet(G0, LYRICS, Form::End, b"\xA9z");
+    let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijk\xC3");
+    let end = packet(GROUP_0, LYRICS, Form::End, b"\xA9z");
     assert_eq!(
         feed(&mut a, [start, end]),
         ["abcdefghijké"[..].to_owned() + "z"]
@@ -197,13 +198,13 @@ fn text_must_be_utf8_without_a_bom() {
 #[test]
 fn real_time_and_jr_clock_do_not_interrupt() {
     let mut a = assembler(1);
-    let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
+    let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
     let clock = Ump::from(Message::System(
-        G0,
+        GROUP_0,
         system::Message::RealTime(RealTime::TimingClock),
     ));
     let jr = Ump::from(Message::Utility(Utility::Jr(Jr::Clock(Timestamp::new(7)))));
-    let end = packet(G0, LYRICS, Form::End, b"mn");
+    let end = packet(GROUP_0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, clock, jr, end]), ["abcdefghijklmn"]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
@@ -217,21 +218,21 @@ fn another_message_of_the_group_drops_the_open_one() {
     for (other, counted) in [
         (
             Ump::from(Message::System(
-                G0,
+                GROUP_0,
                 system::Message::Common(Common::TuneRequest),
             )),
             1,
         ),
         (
             Ump::from(Message::FlexData(
-                G0,
+                GROUP_0,
                 Data::Setup(Setup::SetTempo(SetTempo::new(500_000))),
             )),
             1,
         ),
         (
             packet(
-                G0,
+                GROUP_0,
                 flex::Status::Metadata(flex::MetadataStatus::ComposerName),
                 Form::Complete,
                 b"x",
@@ -240,8 +241,8 @@ fn another_message_of_the_group_drops_the_open_one() {
         ),
     ] {
         let mut a = assembler(1);
-        let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
-        let end = packet(G0, LYRICS, Form::End, b"mn");
+        let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
+        let end = packet(GROUP_0, LYRICS, Form::End, b"mn");
         let got = feed(&mut a, [start, other, end]);
         // Only the interrupting Complete text can be delivered.
         assert!(got.is_empty() || got == ["x"], "{got:?}");
@@ -249,12 +250,12 @@ fn another_message_of_the_group_drops_the_open_one() {
     }
     let mut a = assembler(1);
     let g1 = Group::new(1).unwrap();
-    let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
+    let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
     let other = Ump::from(Message::System(
         g1,
         system::Message::Common(Common::TuneRequest),
     ));
-    let end = packet(G0, LYRICS, Form::End, b"mn");
+    let end = packet(GROUP_0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, other, end]), ["abcdefghijklmn"]);
 }
 
@@ -264,9 +265,9 @@ fn another_message_of_the_group_drops_the_open_one() {
 #[test]
 fn a_packet_of_another_kind_is_not_spliced_on() {
     let mut a = assembler(1);
-    let start = packet(G0, LYRICS, Form::Start, b"abcdefghijkl");
+    let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
     let end = packet(
-        G0,
+        GROUP_0,
         flex::Status::Performance(flex::PerformanceStatus::Ruby),
         Form::End,
         b"mn",
@@ -287,7 +288,7 @@ fn groups_assemble_apart_up_to_the_regions() {
         ]
     };
     let (x, y) = (
-        umps(G0, b"aaaaaaaaaaaa", b"1"),
+        umps(GROUP_0, b"aaaaaaaaaaaa", b"1"),
         umps(g1, b"bbbbbbbbbbbb", b"2"),
     );
     let mut a = assembler(2);
@@ -307,7 +308,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     let mut a = TextAssembler::<_, 24>::new(vec![0; 24], 1).unwrap();
     let long = "x".repeat(25);
     let text = BoundedText::from_str(&long).unwrap();
-    let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
+    let packets = flex::MetadataText::CopyrightNotice(text).packets(GROUP_0, flex::Address::Group);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -318,7 +319,7 @@ fn a_text_over_capacity_is_dropped_whole() {
     assert_eq!(a.dropped(), Losses::lost(1));
     let exact = "y".repeat(24);
     let text = BoundedText::from_str(&exact).unwrap();
-    let packets = flex::MetadataText::CopyrightNotice(text).packets(G0, flex::Address::Group);
+    let packets = flex::MetadataText::CopyrightNotice(text).packets(GROUP_0, flex::Address::Group);
     let mut got = vec![];
     for u in packets {
         if let Step::Complete(t) = a.push(u) {
@@ -336,15 +337,15 @@ fn a_text_over_capacity_is_dropped_whole() {
 fn orphans_are_counted_and_other_umps_pass() {
     let mut a = assembler(1);
     for form in [Form::Continue, Form::End] {
-        let step = a.push(packet(G0, LYRICS, form, b"abcdefghijkl"));
+        let step = a.push(packet(GROUP_0, LYRICS, form, b"abcdefghijkl"));
         assert_eq!(step, Step::Consumed);
     }
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
-    let step = a.push(packet(G0, LYRICS, Form::End, b"mn"));
+    let step = a.push(packet(GROUP_0, LYRICS, Form::End, b"mn"));
     assert_eq!(step, Step::Consumed);
     assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
     let tempo = Ump::from(Message::FlexData(
-        G0,
+        GROUP_0,
         Data::Setup(Setup::SetTempo(SetTempo::new(1))),
     ));
     assert_eq!(a.push(tempo), Step::Ignored);
@@ -355,13 +356,16 @@ fn orphans_are_counted_and_other_umps_pass() {
 #[test]
 fn a_gap_or_reset_drops_the_open_message() {
     let mut a = assembler(1);
-    a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
+    a.push(packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(1));
     // Its End arrives after the loss: skipped, not counted again.
-    assert_eq!(text(&mut a, packet(G0, LYRICS, Form::End, b"mn")), None);
+    assert_eq!(
+        text(&mut a, packet(GROUP_0, LYRICS, Form::End, b"mn")),
+        None
+    );
     assert_eq!(a.dropped(), Losses::lost(1));
-    a.push(packet(G0, LYRICS, Form::Start, b"abcdefghijkl"));
+    a.push(packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
 }
@@ -377,7 +381,7 @@ mod counted_once {
     fn umps() -> Vec<Ump> {
         let text = BoundedText::from_str(WORDS).unwrap();
         flex::MetadataText::CopyrightNotice(text)
-            .packets(G0, flex::Address::Group)
+            .packets(GROUP_0, flex::Address::Group)
             .collect()
     }
 
@@ -404,7 +408,7 @@ mod counted_once {
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         let tempo = Ump::from(Message::FlexData(
-            G0,
+            GROUP_0,
             Data::Setup(Setup::SetTempo(SetTempo::new(1))),
         ));
         assert_eq!(a.push(tempo), Step::Ignored);
@@ -426,7 +430,7 @@ mod counted_once {
         assert!(feed(&mut a, umps()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         assert_eq!(
-            feed(&mut a, [packet(G0, LYRICS, Form::Complete, b"ok")]),
+            feed(&mut a, [packet(GROUP_0, LYRICS, Form::Complete, b"ok")]),
             ["ok"]
         );
         assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
@@ -466,7 +470,7 @@ mod counted_once {
         let all = umps();
         let mut a = long();
         let copyright = flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice);
-        assert!(feed(&mut a, [packet(G0, copyright, Form::Start, b"ab")]).is_empty());
+        assert!(feed(&mut a, [packet(GROUP_0, copyright, Form::Start, b"ab")]).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         a.reset();
         assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
@@ -480,7 +484,7 @@ mod counted_once {
         let mut a = long();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         let whole = packet(
-            G0,
+            GROUP_0,
             flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice),
             Form::Complete,
             b"x",

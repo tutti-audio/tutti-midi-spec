@@ -11,23 +11,23 @@ use tutti_midi1::{MidiChannel, U7, U14, channel_voice};
 use tutti_ump::midi2::{BendValue, ControlValue};
 use tutti_ump::{Message, midi2};
 
-fn of_midi1(voice: channel_voice::Message) -> Option<ChannelEffect> {
+fn midi1_effect(voice: channel_voice::Message) -> Option<ChannelEffect> {
     Message::midi1(MidiChannel::MIN, voice).effect()
 }
 
-fn of_midi2(voice: midi2::ChannelVoice) -> Option<ChannelEffect> {
+fn midi2_effect(voice: midi2::ChannelVoice) -> Option<ChannelEffect> {
     Message::midi2(MidiChannel::MIN, voice).effect()
 }
 
-fn cc1(n: u8) -> Option<ChannelEffect> {
-    of_midi1(channel_voice::Message::control_change(
+fn midi1_controller_effect(n: u8) -> Option<ChannelEffect> {
+    midi1_effect(channel_voice::Message::control_change(
         ControllerNumber::new(n).unwrap(),
         U7::new(1).unwrap(),
     ))
 }
 
-fn cc2(n: u8) -> Option<ChannelEffect> {
-    of_midi2(midi2::ChannelVoice::control_change(
+fn midi2_controller_effect(n: u8) -> Option<ChannelEffect> {
+    midi2_effect(midi2::ChannelVoice::control_change(
         ControllerNumber::new(n).unwrap(),
         ControlValue::new(1),
     ))
@@ -36,24 +36,33 @@ fn cc2(n: u8) -> Option<ChannelEffect> {
 #[test]
 fn a_value_controller_sets_its_own_state_in_both_protocols() {
     let state = ChannelState::Controller(ControllerNumber::CHANNEL_VOLUME);
-    assert_eq!(cc1(7), Some(ChannelEffect::Sets(state)));
-    assert_eq!(cc2(7), Some(ChannelEffect::Sets(state)));
+    assert_eq!(midi1_controller_effect(7), Some(ChannelEffect::Sets(state)));
+    assert_eq!(midi2_controller_effect(7), Some(ChannelEffect::Sets(state)));
 }
 
 #[test]
 fn the_controllers_that_are_events_set_nothing() {
     // Portamento Control, Velocity Prefix, Data Increment, Data Decrement.
     for n in [84, 88, 96, 97] {
-        assert_eq!(cc1(n), None, "CC {n}");
-        assert_eq!(cc2(n), None, "CC {n}");
+        assert_eq!(midi1_controller_effect(n), None, "CC {n}");
+        assert_eq!(midi2_controller_effect(n), None, "CC {n}");
     }
 }
 
 #[test]
 fn the_commands_of_the_mode_range_are_not_values() {
-    assert_eq!(cc1(120), Some(ChannelEffect::EndsNotes(Stop::Cut)));
-    assert_eq!(cc1(123), Some(ChannelEffect::EndsNotes(Stop::Release)));
-    assert_eq!(cc1(121), Some(ChannelEffect::ResetsControllers));
+    assert_eq!(
+        midi1_controller_effect(120),
+        Some(ChannelEffect::EndsNotes(Stop::Cut))
+    );
+    assert_eq!(
+        midi1_controller_effect(123),
+        Some(ChannelEffect::EndsNotes(Stop::Release))
+    );
+    assert_eq!(
+        midi1_controller_effect(121),
+        Some(ChannelEffect::ResetsControllers)
+    );
     let modes = [
         (122, ChannelModeSetting::LocalControl),
         (124, ChannelModeSetting::Omni),
@@ -62,7 +71,11 @@ fn the_commands_of_the_mode_range_are_not_values() {
         (127, ChannelModeSetting::MonoPoly),
     ];
     for (n, mode) in modes {
-        assert_eq!(cc1(n), Some(ChannelEffect::Mode(mode)), "CC {n}");
+        assert_eq!(
+            midi1_controller_effect(n),
+            Some(ChannelEffect::Mode(mode)),
+            "CC {n}"
+        );
     }
 }
 
@@ -71,8 +84,8 @@ fn midi2_ignores_the_controllers_it_carries_as_other_messages() {
     // Bank select, data entry and the parameter selects have their own MIDI 2.0
     // messages (M2-104 section 7.4.2).
     for n in [0, 6, 32, 38, 98, 99, 100, 101] {
-        assert_eq!(cc2(n), None, "CC {n}");
-        assert!(cc1(n).is_some(), "CC {n}");
+        assert_eq!(midi2_controller_effect(n), None, "CC {n}");
+        assert!(midi1_controller_effect(n).is_some(), "CC {n}");
     }
 }
 
@@ -80,22 +93,22 @@ fn midi2_ignores_the_controllers_it_carries_as_other_messages() {
 fn program_pressure_and_bend_set_their_state_in_both_protocols() {
     use ChannelEffect::Sets;
     assert_eq!(
-        of_midi1(channel_voice::Message::ProgramChange(U7::new(3).unwrap())),
+        midi1_effect(channel_voice::Message::ProgramChange(U7::new(3).unwrap())),
         Some(Sets(ChannelState::Program))
     );
     assert_eq!(
-        of_midi2(midi2::ChannelVoice::ProgramChange {
+        midi2_effect(midi2::ChannelVoice::ProgramChange {
             program: U7::new(3).unwrap(),
             bank: None
         }),
         Some(Sets(ChannelState::Program))
     );
     assert_eq!(
-        of_midi1(channel_voice::Message::ChannelPressure(U7::new(3).unwrap())),
+        midi1_effect(channel_voice::Message::ChannelPressure(U7::new(3).unwrap())),
         Some(Sets(ChannelState::ChannelPressure))
     );
     assert_eq!(
-        of_midi1(channel_voice::Message::PitchBend(U14::new(3).unwrap())),
+        midi1_effect(channel_voice::Message::PitchBend(U14::new(3).unwrap())),
         Some(Sets(ChannelState::PitchBend))
     );
 }
@@ -111,14 +124,14 @@ fn a_registered_and_an_assignable_controller_are_distinct_parameters() {
         value: ControlValue::new(0),
     };
     assert_eq!(
-        of_midi2(registered),
+        midi2_effect(registered),
         Some(ChannelEffect::Sets(ChannelState::Registered(Rpn::new(
             U7::new(0).unwrap(),
             U7::new(2).unwrap()
         ))))
     );
     assert_eq!(
-        of_midi2(assignable),
+        midi2_effect(assignable),
         Some(ChannelEffect::Sets(ChannelState::NonRegistered(Nrpn::new(
             U7::new(0).unwrap(),
             U7::new(2).unwrap()
@@ -130,15 +143,15 @@ fn a_registered_and_an_assignable_controller_are_distinct_parameters() {
 fn notes_and_polyphonic_pressure_are_not_channel_state() {
     let note = NoteNumber::new(60).unwrap();
     assert_eq!(
-        of_midi1(channel_voice::Message::note_on(note, U7::new(9).unwrap())),
+        midi1_effect(channel_voice::Message::note_on(note, U7::new(9).unwrap())),
         None
     );
     assert_eq!(
-        of_midi1(channel_voice::Message::note_off(note, U7::new(0).unwrap())),
+        midi1_effect(channel_voice::Message::note_off(note, U7::new(0).unwrap())),
         None
     );
     assert_eq!(
-        of_midi1(channel_voice::Message::PolyphonicKeyPressure {
+        midi1_effect(channel_voice::Message::PolyphonicKeyPressure {
             note,
             pressure: U7::new(1).unwrap()
         }),
@@ -221,13 +234,13 @@ fn reset_all_controllers_resets_exactly_the_rp015_states_to_their_values() {
 /// controller, a mode message, Reset All Controllers and the messages that are no state.
 #[test]
 fn reading_a_message_as_a_channel_effect_allocates_nothing() {
-    let cc1 = |n| {
+    let midi1_controller_effect = |n| {
         channel_voice::Message::control_change(
             ControllerNumber::new(n).unwrap(),
             U7::new(1).unwrap(),
         )
     };
-    let cc2 = |n| {
+    let midi2_controller_effect = |n| {
         midi2::ChannelVoice::control_change(ControllerNumber::new(n).unwrap(), ControlValue::MAX)
     };
     let key = NoteNumber::new(60).unwrap();
@@ -235,23 +248,27 @@ fn reading_a_message_as_a_channel_effect_allocates_nothing() {
     let mut effects = Vec::with_capacity(12);
     assert_no_alloc(|| {
         for n in 0..=127 {
-            let _ = of_midi1(cc1(n));
-            let _ = of_midi2(cc2(n));
+            let _ = midi1_effect(midi1_controller_effect(n));
+            let _ = midi2_effect(midi2_controller_effect(n));
         }
-        effects.push(of_midi1(cc1(7)));
-        effects.push(of_midi1(cc1(121)));
-        effects.push(of_midi1(cc1(123)));
-        effects.push(of_midi2(cc2(7)));
-        effects.push(of_midi2(cc2(121)));
-        effects.push(of_midi2(midi2::ChannelVoice::PitchBend(BendValue::CENTER)));
-        effects.push(of_midi2(midi2::ChannelVoice::RegisteredController {
+        effects.push(midi1_effect(midi1_controller_effect(7)));
+        effects.push(midi1_effect(midi1_controller_effect(121)));
+        effects.push(midi1_effect(midi1_controller_effect(123)));
+        effects.push(midi2_effect(midi2_controller_effect(7)));
+        effects.push(midi2_effect(midi2_controller_effect(121)));
+        effects.push(midi2_effect(midi2::ChannelVoice::PitchBend(
+            BendValue::CENTER,
+        )));
+        effects.push(midi2_effect(midi2::ChannelVoice::RegisteredController {
             controller: rpn,
             value: ControlValue::MIN,
         }));
-        effects.push(of_midi1(channel_voice::Message::PolyphonicKeyPressure {
-            note: key,
-            pressure: U7::new(1).unwrap(),
-        }));
+        effects.push(midi1_effect(
+            channel_voice::Message::PolyphonicKeyPressure {
+                note: key,
+                pressure: U7::new(1).unwrap(),
+            },
+        ));
     });
     let bend = Some(ChannelEffect::Sets(ChannelState::PitchBend));
     assert_eq!(

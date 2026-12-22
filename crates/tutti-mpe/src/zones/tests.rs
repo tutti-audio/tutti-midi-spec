@@ -17,7 +17,7 @@ fn the_bend_ranges_are_set_independently() {
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap())
     );
     assert_eq!(
-        config.pitch_bend_sensitivity(ch(1)),
+        config.pitch_bend_sensitivity(channel(1)),
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap()),
         "member range untouched"
     );
@@ -30,7 +30,7 @@ fn the_bend_ranges_are_set_independently() {
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap()),
     );
     assert_eq!(
-        config.pitch_bend_sensitivity(ch(1)),
+        config.pitch_bend_sensitivity(channel(1)),
         PitchBendSensitivity::from_semitones(U7::new(12).unwrap())
     );
     assert_eq!(
@@ -84,7 +84,7 @@ fn two_zones_may_not_share_a_member_channel() {
 fn mcm(n: u8, mm: u8) -> mcm::Message {
     mcm::Message::try_from(
         triple_of(&registered(
-            ch(n),
+            channel(n),
             Rpn::MPE_CONFIGURATION_MESSAGE,
             u32::from(mm) << 25,
         ))
@@ -340,15 +340,15 @@ fn zones_answer_which_one_owns_a_channel() {
     assert_eq!(zones.zone(Kind::Lower), Some(&l));
     assert_eq!(zones.zone(Kind::Upper), Some(&u));
     assert_eq!(zones.zones().count(), 2);
-    assert_eq!(zones.zone_of(ch(0)), Some(&l));
-    assert_eq!(zones.zone_of(ch(5)), Some(&l));
-    assert_eq!(zones.zone_of(ch(6)), None, "between the zones");
-    assert_eq!(zones.zone_of(ch(11)), Some(&u));
-    assert_eq!(zones.zone_of(ch(15)), Some(&u));
+    assert_eq!(zones.zone_of(channel(0)), Some(&l));
+    assert_eq!(zones.zone_of(channel(5)), Some(&l));
+    assert_eq!(zones.zone_of(channel(6)), None, "between the zones");
+    assert_eq!(zones.zone_of(channel(11)), Some(&u));
+    assert_eq!(zones.zone_of(channel(15)), Some(&u));
 
     let one = Zones::from_zone(l);
     assert_eq!(one.zone(Kind::Upper), None);
-    assert_eq!(one.zone_of(ch(15)), None);
+    assert_eq!(one.zone_of(channel(15)), None);
 }
 
 #[cfg(feature = "serde")]
@@ -378,7 +378,7 @@ mod serde_tests {
         let fractional = PitchBendSensitivity::new(U7::new(2).unwrap(), Cents::new(50).unwrap());
         let config = ranged(Kind::Lower, 4, MANAGER, fractional);
         let back: Zone = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
-        let (manager, member) = (ch(0), ch(1));
+        let (manager, member) = (channel(0), channel(1));
         assert_eq!(back.pitch_bend_sensitivity(member), fractional);
         assert_eq!(back, config);
         assert_ne!(

@@ -8,7 +8,7 @@ use Function as F;
 use tutti_midi_ci::testing::channel;
 use tutti_midi_ci::testing::profile_table;
 
-fn cc(n: u8) -> Destination {
+fn destination_of(n: u8) -> Destination {
     Destination::from(ControllerNumber::new(n).unwrap())
 }
 
@@ -68,7 +68,7 @@ fn a_group_wide_enable_is_not_a_channel_enable() {
 fn a_number_32_above_a_fine_control_is_its_lsb_with_the_same_function_and_reset() {
     // Appendix A rows 32 to 63: the LSB for Control 0 to 31.
     for n in 0..32 {
-        let (msb, lsb) = (cc(n), cc(n + 32));
+        let (msb, lsb) = (destination_of(n), destination_of(n + 32));
         assert_eq!(msb.used_as(), UsedAs::Msb, "CC {n}");
         assert_eq!(lsb.used_as(), UsedAs::Lsb, "CC {}", n + 32);
         assert_eq!(
@@ -980,7 +980,7 @@ const APPENDIX_A: [(F, Value, UsedAs, InitialValue); 128] = [
 fn every_row_is_the_one_appendix_a_gives() {
     // Swapping any two rows of the table fails here.
     for (n, (function, value, part, reset)) in APPENDIX_A.into_iter().enumerate() {
-        let row = cc(u8::try_from(n).unwrap());
+        let row = destination_of(u8::try_from(n).unwrap());
         assert_eq!(row.controller().get() as usize, n);
         assert_eq!(
             (

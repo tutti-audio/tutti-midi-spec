@@ -17,12 +17,12 @@ fn key(n: u8) -> Key {
     Key {
         peer: Muid::new(1).unwrap(),
         kind: KIND,
-        request_id: id(n),
+        request_id: request_id(n),
     }
 }
 const SECOND: Duration = Duration::from_secs(1);
 
-fn id(n: u8) -> RequestId {
+fn request_id(n: u8) -> RequestId {
     RequestId::new(n).unwrap()
 }
 
@@ -47,14 +47,14 @@ fn request_bytes() -> Vec<u8> {
         .unwrap()
 }
 
-fn chunk(request_id: u8, total: u16, position: u16, data: &[u8]) -> Chunk {
+fn chunk(request: u8, total: u16, position: u16, data: &[u8]) -> Chunk {
     let header = if position == 1 {
         request_bytes()
     } else {
         vec![]
     };
     Chunk::new(
-        id(request_id),
+        request_id(request),
         ChunkNumber::total_from_wire(U14::new(total).unwrap()),
         NumberOfThisChunk::from(U14::new(position).unwrap()),
         header,
@@ -103,7 +103,7 @@ fn the_chunks_of_a_message_reassemble_in_order() {
     let now = Instant::from_micros(0);
     let data = body(1000);
     let chunks = split_message(
-        id(3),
+        request_id(3),
         &request(),
         &data,
         ReceivableMaximumSysExMessageSize::new(128).unwrap(),
@@ -119,7 +119,7 @@ fn the_chunks_of_a_message_reassemble_in_order() {
             assert_eq!(got.body, data);
             assert_eq!(
                 (got.peer, got.kind, got.request_id),
-                (Muid::new(1).unwrap(), KIND, id(3))
+                (Muid::new(1).unwrap(), KIND, request_id(3))
             );
         } else {
             assert_eq!(pending(step), None);
@@ -202,7 +202,7 @@ fn an_abandoning_chunk_with_no_message_is_refused() {
         chunk(1, 2, 0, b""),
         Instant::from_micros(0),
     ));
-    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
+    assert_eq!(e.error, ReassemblyError::NoMessage(request_id(1)));
 }
 
 // M2-101 §8.3: the count of Number of This Chunk starts from 1, so a message
@@ -218,8 +218,13 @@ fn a_later_chunk_with_no_first_is_out_of_sequence() {
         chunk(1, 3, 2, b"ab"),
         Instant::from_micros(0),
     ));
-    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
-    assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
+    assert_eq!(e.error, ReassemblyError::NoMessage(request_id(1)));
+    assert_eq!(
+        e.send,
+        Some(Signal::OutOfSequence {
+            request_id: request_id(1)
+        })
+    );
 }
 
 // M2-101 §8.3: the chunks are numbered in sequence; a skipped number ends the
@@ -238,7 +243,12 @@ fn a_skipped_chunk_ends_the_message() {
             got: ChunkNumber::new(3).unwrap()
         }
     );
-    assert_eq!(e.send, Some(Signal::OutOfSequence { request_id: id(1) }));
+    assert_eq!(
+        e.send,
+        Some(Signal::OutOfSequence {
+            request_id: request_id(1)
+        })
+    );
     assert_eq!(r.buffered(), Buffered::default());
 }
 
@@ -282,7 +292,7 @@ fn a_repeated_chunk_is_acknowledged_again_under_flow_control() {
     assert_eq!(
         again,
         Some(Signal::SendNextChunks {
-            request_id: id(1),
+            request_id: request_id(1),
             chunk: ChunkNumber::FIRST
         })
     );
@@ -302,7 +312,7 @@ fn a_first_chunk_for_an_id_in_use_is_refused() {
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), now));
     pending(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), now));
     let e = refused(push(&mut r, KIND, chunk(1, 2, 1, b"xy"), now));
-    assert_eq!(e.error, ReassemblyError::RequestIdInUse(id(1)));
+    assert_eq!(e.error, ReassemblyError::RequestIdInUse(request_id(1)));
     let got = complete(push(&mut r, KIND, chunk(1, 3, 3, b"ef"), now));
     assert_eq!(got.body, b"abcdef");
 }
@@ -391,7 +401,9 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
         vec![Expired {
             peer: Muid::new(1).unwrap(),
             kind: KIND,
-            send: Signal::TimeoutHasOccurred { request_id: id(1) },
+            send: Signal::TimeoutHasOccurred {
+                request_id: request_id(1)
+            },
         }]
     );
     assert_eq!(r.buffered(), Buffered::default());
@@ -410,7 +422,7 @@ fn a_chunk_at_the_deadline_is_late() {
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     let e = refused(push(&mut r, KIND, chunk(1, 3, 2, b"cd"), t0 + 3 * SECOND));
-    assert_eq!(e.error, ReassemblyError::NoMessage(id(1)));
+    assert_eq!(e.error, ReassemblyError::NoMessage(request_id(1)));
 }
 
 // M2-103 §5.3: a request that times out frees its ID.
@@ -498,7 +510,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
     assert_eq!(
         e.send,
         Some(Signal::Terminate {
-            request_id: id(1),
+            request_id: request_id(1),
             ended_by: Role::Responder
         })
     );
@@ -510,7 +522,7 @@ fn the_buffer_cap_counts_headers_and_data_and_is_exact() {
     assert_eq!(
         e.send,
         Some(Signal::Terminate {
-            request_id: id(1),
+            request_id: request_id(1),
             ended_by: Role::Initiator
         })
     );
@@ -541,7 +553,7 @@ fn flow_request(flow: FlowControl) -> Vec<u8> {
 
 fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk {
     Chunk::new(
-        id(1),
+        request_id(1),
         ChunkNumber::total_from_wire(U14::new(total).unwrap()),
         NumberOfThisChunk::from(U14::new(position).unwrap()),
         if position == 1 { header } else { vec![] },
@@ -552,7 +564,7 @@ fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk
 
 fn next(chunk: u16) -> Option<Signal> {
     Some(Signal::SendNextChunks {
-        request_id: id(1),
+        request_id: request_id(1),
         chunk: ChunkNumber::new(chunk).unwrap(),
     })
 }
@@ -633,7 +645,7 @@ fn a_resend_request_names_the_last_good_chunk() {
     assert_eq!(
         r.resend_request(key(1)),
         Some(Signal::ResendMostRecentChunk {
-            request_id: id(1),
+            request_id: request_id(1),
             last_good: Some(ChunkNumber::new(2).unwrap())
         })
     );
@@ -645,7 +657,7 @@ fn a_resend_request_names_the_last_good_chunk() {
 fn a_first_chunk_with_a_bad_header_is_malformed() {
     let mut r = reassembler();
     let bad = Chunk::new(
-        id(1),
+        request_id(1),
         Some(ChunkNumber::new(2).unwrap()),
         NumberOfThisChunk::Number(ChunkNumber::FIRST),
         b"{oops".to_vec(),
@@ -654,7 +666,12 @@ fn a_first_chunk_with_a_bad_header_is_malformed() {
     .unwrap();
     let e = refused(push(&mut r, KIND, bad, Instant::from_micros(0)));
     assert!(matches!(e.error, ReassemblyError::Header(_)));
-    assert_eq!(e.send, Some(Signal::Malformed { request_id: id(1) }));
+    assert_eq!(
+        e.send,
+        Some(Signal::Malformed {
+            request_id: request_id(1)
+        })
+    );
     assert_eq!(r.buffered(), Buffered::default());
 }
 

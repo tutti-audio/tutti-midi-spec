@@ -1,7 +1,7 @@
 //! The tutti_ump::discovery::Reader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
 //! Endpoint that wrote them, and counts what it refuses.
 
-use crate::common::endpoint::{blocks, caps, fixture, id, identity, named, stream};
+use crate::common::endpoint::{block_number, blocks, caps, fixture, identity, named, stream};
 use tutti_ump::discovery;
 use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
 use tutti_ump::function_block;
@@ -146,7 +146,7 @@ fn a_block_past_the_declared_count_is_refused_and_counted() {
     assert_eq!(reader.dropped(), Losses::lost(3));
     // Block 2 is one the Endpoint has.
     feed_words(&mut reader, [0xF011_8201, 0x0802_0000, 0, 0]);
-    assert!(reader.block_info(id(2)).is_some());
+    assert!(reader.block_info(block_number(2)).is_some());
     assert_eq!(reader.dropped(), Losses::lost(3));
 }
 
@@ -159,17 +159,17 @@ fn an_info_heard_late_discards_the_blocks_past_its_count() {
     for number in 0..5u32 {
         let info = [0xF011_8001 | (number << 8), 0x0001_0000, 0, 0];
         feed_words(&mut reader, info);
-        assert!(reader.block_info(id(number as u8)).is_some());
+        assert!(reader.block_info(block_number(number as u8)).is_some());
     }
     // A name of block 4 as well.
     feed_words(&mut reader, [0xF012_0461, 0, 0, 0]);
-    assert!(reader.block_name(id(4)).is_some());
+    assert!(reader.block_name(block_number(4)).is_some());
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Blocks 3 and 4, each once, whatever it kept.
     assert_eq!(reader.dropped(), Losses::lost(2));
-    assert!(reader.block_info(id(2)).is_some());
-    assert!(reader.block_info(id(3)).is_none());
-    assert!(reader.block_name(id(4)).is_none());
+    assert!(reader.block_info(block_number(2)).is_some());
+    assert!(reader.block_info(block_number(3)).is_none());
+    assert!(reader.block_name(block_number(4)).is_none());
 }
 
 /// "the reply shall be one Function Block Name Notification message per Function Block" (7.1.9),
@@ -189,11 +189,11 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
         feed_words(&mut reader, words);
     }
     assert_eq!(
-        reader.block_name(id(0)).unwrap().as_str(),
+        reader.block_name(block_number(0)).unwrap().as_str(),
         "aaaaaaaaaaaaacd"
     );
     assert_eq!(
-        reader.block_name(id(1)).unwrap().as_str(),
+        reader.block_name(block_number(1)).unwrap().as_str(),
         "wwwwwwwwwwwwwyz"
     );
 }
@@ -237,7 +237,7 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     feed_words(&mut reader, configuration);
     assert_eq!(
         reader.endpoint().unwrap_err(),
-        NotComplete::MissingBlock(id(0))
+        NotComplete::MissingBlock(block_number(0))
     );
     feed_words(&mut reader, block);
     assert_eq!(
@@ -261,16 +261,16 @@ fn an_endpoint_that_is_not_complete_names_what_is_missing() {
     feed_words(&mut reader, [0xF011_8000, 0x0004_0000, 0, 0]);
     assert!(matches!(
         reader.endpoint().unwrap_err(),
-        NotComplete::InvalidBlock { id: bad, .. } if bad == id(0)
+        NotComplete::InvalidBlock { id: bad, .. } if bad == block_number(0)
     ));
-    assert!(reader.block_info(id(0)).is_some());
+    assert!(reader.block_info(block_number(0)).is_some());
 
     // A static Endpoint with an inactive block, and an active Protocol beyond the Capabilities.
     let mut reader = read([0xF001_0101, 0x8100_0303, 0, 0], configuration);
     feed_words(&mut reader, [0xF011_0003, 0x0004_0000, 0, 0]);
     assert_eq!(
         reader.endpoint().unwrap_err(),
-        NotComplete::Invalid(discovery::Error::InactiveBlock(id(0)))
+        NotComplete::Invalid(discovery::Error::InactiveBlock(block_number(0)))
     );
     let reader = read([0xF001_0101, 0x0000_0100, 0, 0], [0xF006_0200, 0, 0, 0]);
     assert_eq!(
@@ -286,10 +286,10 @@ fn a_block_read_back_is_the_block_written() {
     let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     feed_words(&mut reader, [0xF011_812A, 0x0501_0204, 0, 0]);
-    let kept = reader.block_info(id(1)).unwrap();
+    let kept = reader.block_info(block_number(1)).unwrap();
     let (number, block) =
         <(function_block::Number, function_block::Block)>::try_from(*kept).unwrap();
-    assert_eq!(number, id(1));
+    assert_eq!(number, block_number(1));
     assert_eq!(block.direction(), function_block::Direction::Output);
     assert_eq!(block, named(blocks()[1], stream::FunctionBlockName::EMPTY));
     assert_eq!(Replies::MAX, 256);

@@ -112,7 +112,7 @@ fn a_selector_action_link_reads_table_73() {
     };
     assert_eq!(link.resource, custom("X-AudioOutList"));
     assert_eq!(action.action_resource, custom("X-Output"));
-    assert_eq!(action.action_res_id, Some(id("ch1")));
+    assert_eq!(action.action_res_id, Some(resource_id("ch1")));
     assert_eq!(action.selected_property.as_str(), "output");
     assert_eq!(data.to_json(), Ok(json(selector_channels())));
 }

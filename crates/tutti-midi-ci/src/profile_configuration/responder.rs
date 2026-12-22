@@ -390,7 +390,7 @@ fn report(
     profile: id::Id,
     entry: &profile_configuration::initiator::Entry,
 ) -> Action<Event> {
-    let target = profile_configuration::Destination::at(
+    let target = profile_configuration::Destination::from_parts(
         address,
         entry
             .channels()
@@ -712,7 +712,7 @@ impl ProfileResponder {
             out.extend([Action::Event(Event::SetProfile {
                 peer,
                 profile,
-                destination: profile_configuration::Destination::at(
+                destination: profile_configuration::Destination::from_parts(
                     address,
                     now.channels()
                         .unwrap_or(profile_configuration::NumberOfChannels::BY_ADDRESS),

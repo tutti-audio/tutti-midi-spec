@@ -29,7 +29,7 @@ fn process_device() -> (Device<impl FnMut() -> u32>, Instant) {
 }
 
 fn report_inquiry(scope: ReportScope, control: MessageDataControl, destination: u32) -> Decoded {
-    on(
+    decoded_from(
         scope.device_id(),
         PEER,
         destination,
@@ -52,7 +52,7 @@ fn report_inquiry(scope: ReportScope, control: MessageDataControl, destination: 
 fn a_device_declaring_process_inquiry_reports_midi_message_report_supported() {
     // §9.3, Table 42: D0, MIDI Message Report, which the empty report below is.
     let (mut device, now) = process_device();
-    let inquiry = on(
+    let inquiry = decoded_from(
         DeviceId::FunctionBlock,
         PEER,
         OURS,
@@ -133,7 +133,7 @@ fn a_process_inquiry_for_another_muid_is_not_answered() {
 #[test]
 fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
     let (mut device, _, now) = device([OURS]);
-    let capabilities = on(
+    let capabilities = decoded_from(
         DeviceId::FunctionBlock,
         PEER,
         OURS,
@@ -175,7 +175,7 @@ fn a_device_not_declaring_process_inquiry_nakks_both_inquiries_0x01() {
 #[test]
 fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
     let (mut device, now) = process_device();
-    let reply = on(
+    let reply = decoded_from(
         DeviceId::FunctionBlock,
         PEER,
         OURS,
@@ -189,7 +189,7 @@ fn a_process_reply_or_end_is_the_initiators_and_is_not_answered() {
             ))
         },
     );
-    let end = on(DeviceId::Group, PEER, OURS, |header, destination| {
+    let end = decoded_from(DeviceId::Group, PEER, OURS, |header, destination| {
         message::Message::ProcessInquiry(process_inquiry::Message::EndOfMidiMessageReport(
             process_inquiry::EndOfMidiMessageReport {
                 header,

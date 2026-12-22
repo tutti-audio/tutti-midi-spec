@@ -352,7 +352,7 @@ const fn row(function: Function, value: Value, part: UsedAs, reset: InitialValue
     }
 }
 
-const fn to(value: u8) -> InitialValue {
+const fn resets_to(value: u8) -> InitialValue {
     InitialValue::To(U7::new(value).unwrap())
 }
 
@@ -362,17 +362,17 @@ const fn msb_row(n: u8) -> Destination {
     use Function as F;
     let (function, reset) = match n {
         0 => (F::BankSelect, InitialValue::DoNotSet),
-        1 => (F::ModulationWheel, to(0)),
-        2 => (F::BreathController, to(0)),
-        4 => (F::FootController, to(0)),
-        5 => (F::PortamentoTime, to(0)),
+        1 => (F::ModulationWheel, resets_to(0)),
+        2 => (F::BreathController, resets_to(0)),
+        4 => (F::FootController, resets_to(0)),
+        5 => (F::PortamentoTime, resets_to(0)),
         6 => (F::DataEntry, InitialValue::DoNotSet),
         7 => (F::ChannelVolume, InitialValue::DoNotSet),
-        8 => (F::Balance, to(64)),
+        8 => (F::Balance, resets_to(64)),
         10 => (F::Pan, InitialValue::DoNotSet),
-        11 => (F::Expression, to(127)),
-        12 => (F::EffectControl1, to(0)),
-        13 => (F::EffectControl2, to(0)),
+        11 => (F::Expression, resets_to(127)),
+        12 => (F::EffectControl1, resets_to(0)),
+        13 => (F::EffectControl2, resets_to(0)),
         16 => (F::GeneralPurposeController1, InitialValue::DeviceSpecific),
         17 => (F::GeneralPurposeController2, InitialValue::DeviceSpecific),
         18 => (F::GeneralPurposeController3, InitialValue::DeviceSpecific),
@@ -388,12 +388,12 @@ const fn single_row(n: u8) -> Destination {
     use UsedAs::{Lsb, Msb, Neither};
     use Value as V;
     match n {
-        64 => row(F::DamperPedal, V::Switch, Neither, to(0)),
-        65 => row(F::PortamentoOnOff, V::Switch, Neither, to(0)),
-        66 => row(F::Sostenuto, V::Switch, Neither, to(0)),
-        67 => row(F::SoftPedal, V::Switch, Neither, to(0)),
-        68 => row(F::LegatoFootswitch, V::LegatoSwitch, Neither, to(0)),
-        69 => row(F::Hold2, V::Switch, Neither, to(0)),
+        64 => row(F::DamperPedal, V::Switch, Neither, resets_to(0)),
+        65 => row(F::PortamentoOnOff, V::Switch, Neither, resets_to(0)),
+        66 => row(F::Sostenuto, V::Switch, Neither, resets_to(0)),
+        67 => row(F::SoftPedal, V::Switch, Neither, resets_to(0)),
+        68 => row(F::LegatoFootswitch, V::LegatoSwitch, Neither, resets_to(0)),
+        69 => row(F::Hold2, V::Switch, Neither, resets_to(0)),
         70 => row(F::SoundVariation, V::Range, Lsb, InitialValue::DoNotSet),
         71 => row(F::Resonance, V::Range, Lsb, InitialValue::DoNotSet),
         72 => row(F::ReleaseTime, V::Range, Lsb, InitialValue::DoNotSet),
@@ -452,10 +452,20 @@ const fn single_row(n: u8) -> Destination {
             Neither,
             InitialValue::DoNotSet,
         ),
-        98 => row(F::NonRegisteredParameterNumber, V::Range, Lsb, to(127)),
-        99 => row(F::NonRegisteredParameterNumber, V::Range, Msb, to(127)),
-        100 => row(F::RegisteredParameterNumber, V::Range, Lsb, to(127)),
-        101 => row(F::RegisteredParameterNumber, V::Range, Msb, to(127)),
+        98 => row(
+            F::NonRegisteredParameterNumber,
+            V::Range,
+            Lsb,
+            resets_to(127),
+        ),
+        99 => row(
+            F::NonRegisteredParameterNumber,
+            V::Range,
+            Msb,
+            resets_to(127),
+        ),
+        100 => row(F::RegisteredParameterNumber, V::Range, Lsb, resets_to(127)),
+        101 => row(F::RegisteredParameterNumber, V::Range, Msb, resets_to(127)),
         120 => row(F::AllSoundOff, V::Zero, Neither, InitialValue::DoNotSet),
         121 => row(
             F::ResetAllControllers,

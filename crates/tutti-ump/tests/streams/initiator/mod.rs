@@ -46,7 +46,7 @@ fn wanted() -> stream::Configuration {
 }
 
 /// Function Block number `n`.
-fn id(n: u8) -> function_block::Number {
+fn block_number(n: u8) -> function_block::Number {
     function_block::Number::new(n).unwrap()
 }
 
@@ -137,7 +137,7 @@ fn answers(peer: &mut discovery::Endpoint, packet: Ump) -> Vec<Ump> {
     peer.respond(stream).into_iter().flatten().collect()
 }
 
-fn at(base: Instant, ms: u64) -> Instant {
+fn after_millis(base: Instant, ms: u64) -> Instant {
     base + Duration::from_millis(ms)
 }
 
@@ -315,7 +315,7 @@ fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
 fn info_of(n: u8) -> Message {
     stream(Stream::FunctionBlockInfo(function_block::Info {
         active: true,
-        number: id(n).into(),
+        number: block_number(n).into(),
         direction: MaybeReserved::Value(function_block::Direction::Input),
         user_interface_hint: function_block::UserInterfaceHint::Receiver,
         midi1: None,
@@ -330,7 +330,7 @@ fn block_name_packet(n: u8, form: Form, text: &[u8]) -> Message {
     let mut bytes = [0u8; 13];
     bytes[..text.len()].copy_from_slice(text);
     stream(Stream::FunctionBlockName(stream::FunctionBlockNamePacket {
-        block: id(n).into(),
+        block: block_number(n).into(),
         form,
         bytes,
     }))

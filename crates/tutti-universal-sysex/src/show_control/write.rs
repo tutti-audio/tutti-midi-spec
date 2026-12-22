@@ -133,7 +133,7 @@ impl universal::Payload {
     fn put_two_phase_checksum(&mut self, body: usize) {
         let sent = self.as_slice();
         let checksum = Checksum::new(sent[1], sent[body..].iter().map(|byte| byte.get()));
-        self.overwrite(body + Checksum::AT.start, &checksum.to_bytes());
+        self.overwrite(body + Checksum::POSITION.start, &checksum.to_bytes());
     }
 
     fn put_command(&mut self, code: u8, cue: Option<&Cue>) {

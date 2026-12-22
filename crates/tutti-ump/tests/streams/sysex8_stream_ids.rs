@@ -9,7 +9,7 @@ use tutti_ump::sysex8::{self, StreamIds};
 use tutti_ump::{Group, Ump};
 use tutti_units::Losses;
 
-const G0: Group = Group::new(0).unwrap();
+const GROUP_0: Group = Group::new(0).unwrap();
 
 /// The Stream ID in the first word of a packet (Figure 85, byte 3).
 fn wire_id(ump: Ump) -> u8 {
@@ -19,7 +19,7 @@ fn wire_id(ump: Ump) -> u8 {
 /// The first packet of `payload` on a freshly opened stream of `ids`, the
 /// message left open.
 fn start<'a>(ids: &'a StreamIds, payload: &'a [u8]) -> Option<(Ump, sysex8::Packets<'a>)> {
-    let mut packets = ids.open()?.packets(G0, payload);
+    let mut packets = ids.open()?.packets(GROUP_0, payload);
     Some((packets.next().unwrap(), packets))
 }
 
@@ -33,7 +33,7 @@ fn a_one_stream_device_uses_stream_id_0() {
         StreamIds::new(sysex8::MaxStreams::new(1)),
     ] {
         assert_eq!(ids.count(), sysex8::MaxStreams::new(1));
-        for ump in ids.open().unwrap().packets(G0, &[0x80; 40]) {
+        for ump in ids.open().unwrap().packets(GROUP_0, &[0x80; 40]) {
             assert_eq!(wire_id(ump), 0);
         }
     }
@@ -116,7 +116,7 @@ fn an_unused_stream_frees_its_id() {
     let ids = StreamIds::default();
     drop(ids.open().unwrap());
     assert_eq!(wire_id(start(&ids, &[1]).unwrap().0), 0);
-    drop(ids.open().unwrap().packets(G0, &[1]));
+    drop(ids.open().unwrap().packets(GROUP_0, &[1]));
     assert!(ids.open().is_some());
 }
 
@@ -237,14 +237,14 @@ fn the_allocator_and_its_packets_allocate_nothing() {
     let payload = [0x80; 40];
     let mut written = 0;
     assert_no_alloc(|| {
-        for ump in ids.open().unwrap().packets(G0, &payload) {
+        for ump in ids.open().unwrap().packets(GROUP_0, &payload) {
             written += usize::from(wire_id(ump) == 0);
         }
-        let mut open = ids.open().unwrap().packets(G0, &payload);
+        let mut open = ids.open().unwrap().packets(GROUP_0, &payload);
         open.next();
         drop(open);
         let _ = ids.take_abort();
-        let packets = ids.open().unwrap().packets(G0, &payload);
+        let packets = ids.open().unwrap().packets(GROUP_0, &payload);
         let _ = packets.end();
     });
     assert_eq!(written, 4);

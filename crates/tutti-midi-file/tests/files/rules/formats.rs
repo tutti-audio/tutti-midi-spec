@@ -10,7 +10,7 @@ use tutti_midi_file::smf;
 /// Spec: smf/formats#7, smf/formats#9, smf/formats#14
 #[test]
 fn a_format_1_tempo_map_is_the_first_track() {
-    let time = ev(meta::Event::TimeSignature(smf::meta::TimeSignature {
+    let time = meta_event(meta::Event::TimeSignature(smf::meta::TimeSignature {
         numerator: 3,
         denominator_power: 2,
         midi_clocks_per_metronome_click: 24,

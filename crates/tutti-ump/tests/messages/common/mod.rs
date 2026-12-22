@@ -10,7 +10,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::{Address, Group, Message, Ump};
 
 /// Group 0, channel 0.
-pub(crate) const A: Address = Address {
+pub(crate) const ADDRESS: Address = Address {
     group: Group::MIN,
     channel: MidiChannel::MIN,
 };
@@ -24,9 +24,9 @@ pub(crate) fn cc_on(address: Address, controller: ControllerNumber, value: u8) -
     .into()
 }
 
-/// [`cc_on`] at [`A`].
-pub(crate) fn cc(controller: ControllerNumber, value: u8) -> Ump {
-    cc_on(A, controller, value)
+/// [`cc_on`] at [`ADDRESS`].
+pub(crate) fn control_change(controller: ControllerNumber, value: u8) -> Ump {
+    cc_on(ADDRESS, controller, value)
 }
 
 /// `w` pushed into the valid range of the family `sel` selects.
@@ -36,8 +36,12 @@ pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {
     match sel % 12 {
         0 => w[0] = ((w[0] >> 20) % 5) << 20 | (w[0] & 0xffff), // utility
         1 => {
-            const S: [u32; 10] = [0xF1, 0xF2, 0xF3, 0xF6, 0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF];
-            w[0] = 0x1000_0000 | g << 24 | S[(w[0] >> 20) as usize % 10] << 16 | (w[0] & 0xffff);
+            const STATUSES: [u32; 10] =
+                [0xF1, 0xF2, 0xF3, 0xF6, 0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF];
+            w[0] = 0x1000_0000
+                | g << 24
+                | STATUSES[(w[0] >> 20) as usize % 10] << 16
+                | (w[0] & 0xffff);
         }
         2 => {
             w[0] = 0x2000_0000 | g << 24 | (8 + (w[0] >> 20) % 7) << 20 | ch << 16 | (w[0] & 0xffff)
@@ -87,8 +91,8 @@ pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {
         }
         9 => {
             // Key signature and chord name with valid nibbles.
-            const ACC: [u32; 5] = [0, 1, 2, 0xF, 0xE];
-            let n = |x: u32| ACC[(x >> 3) as usize % 5];
+            const ACCIDENTALS: [u32; 5] = [0, 1, 2, 0xF, 0xE];
+            let n = |x: u32| ACCIDENTALS[(x >> 3) as usize % 5];
             let alt = |x: u32| ((x >> 8) % 5) << 4 | (x & 0xf);
             if sel & 0x10 == 0 {
                 w[0] = 0xD010_0005 | g << 24;
@@ -110,8 +114,9 @@ pub(crate) fn shape(mut w: [u32; 4], sel: u8) -> [u32; 4] {
             }
         }
         10 => {
-            const S: [u32; 10] = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x10, 0x20, 0x21];
-            let status = S[(w[0] >> 20) as usize % 10];
+            const STATUSES: [u32; 10] =
+                [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x10, 0x20, 0x21];
+            let status = STATUSES[(w[0] >> 20) as usize % 10];
             w[0] = 0xF000_0000
                 | (u32::from(matches!(status, 3 | 4)) * (w[0] & 0x0C00_0000))
                 | status << 16

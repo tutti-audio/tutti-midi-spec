@@ -17,11 +17,11 @@ use tutti_ump::assembler::message_len;
 use tutti_ump::assembler::messages;
 use tutti_ump::{Group, Message, Ump};
 
-const G: Group = Group::MIN;
+const GROUP: Group = Group::MIN;
 
 fn sysex7(status: Form) -> Ump {
     Ump::from(Message::SysEx7(
-        G,
+        GROUP,
         sysex7::Packet::new(status, &[1, 2]).unwrap(),
     ))
 }
@@ -172,7 +172,7 @@ fn a_ninth_open_sequence_ends_the_message_before_it() {
 fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
     let text = |form| {
         Ump::from(Message::FlexData(
-            G,
+            GROUP,
             Data::from(flex::Packet {
                 address: flex::Address::Group,
                 status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
@@ -219,7 +219,7 @@ fn a_stream_text_is_one_message_from_start_to_end() {
 fn a_flex_text_is_one_message_from_start_to_end() {
     let text = |form| {
         Ump::from(Message::FlexData(
-            G,
+            GROUP,
             Data::from(flex::Packet {
                 address: flex::Address::Group,
                 status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),
@@ -237,7 +237,7 @@ fn a_flex_text_is_one_message_from_start_to_end() {
 #[test]
 fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
     let header = Ump::from(Message::MixedDataSet(
-        G,
+        GROUP,
         Packet::Header(Header {
             mds_id: U4::new(3).unwrap(),
             number_of_valid_bytes: ValidBytes::from_data_len(30).unwrap(),
@@ -250,7 +250,7 @@ fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
         }),
     ));
     let payload = Ump::from(Message::MixedDataSet(
-        G,
+        GROUP,
         Packet::Payload(Payload {
             mds_id: U4::new(3).unwrap(),
             bytes: [0; 14],

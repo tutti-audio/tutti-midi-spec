@@ -12,7 +12,7 @@ fn is_dcs(ump: Ump) -> bool {
 }
 
 /// A MIDI-CI message `7E 7F 0D <sub_id2> ...` as one System Exclusive packet.
-fn ci(sub_id2: u8, status: tutti_ump::Form) -> Ump {
+fn ci_status_packet(sub_id2: u8, status: tutti_ump::Form) -> Ump {
     sysex7(status, &[0x7E, 0x7F, 0x0D, sub_id2, 0, 0])
 }
 
@@ -21,26 +21,32 @@ fn ci(sub_id2: u8, status: tutti_ump::Form) -> Ump {
 /// Spec: m2-116/3.2.1#2, m2-116/6#6
 #[test]
 fn the_dctpq_has_a_zero_delta_clockstamp_before_it() {
-    let tail = [dcs(0), start(), dcs(0), end()];
+    let tail = [delta_clockstamp(0), start(), delta_clockstamp(0), end()];
     let with = |before: &[Ump]| -> Vec<Ump> {
         let mut parts = before.to_vec();
         parts.push(dctpq(TPQ));
         parts.extend_from_slice(&tail);
         parts
     };
-    assert!(read_clip(clip(&with(&[dcs(0)]))).is_ok());
+    assert!(read_clip(clip(&with(&[delta_clockstamp(0)]))).is_ok());
     assert_eq!(
         clip_error(&with(&[])),
         (0, clip::ParseError::DctpqDeltaClockstamp)
     );
     assert_eq!(
-        clip_error(&with(&[dcs(5)])),
+        clip_error(&with(&[delta_clockstamp(5)])),
         (0, clip::ParseError::DctpqDeltaClockstamp)
     );
     // It follows the Set Profile On messages, and its DCS is the one after them.
-    assert!(read_clip(clip(&with(&then(&[&set_profile_on(), &[dcs(0)]])))).is_ok());
+    assert!(
+        read_clip(clip(&with(&then(&[
+            &set_profile_on(),
+            &[delta_clockstamp(0)]
+        ]))))
+        .is_ok()
+    );
     assert_eq!(
-        clip_error(&with(&then(&[&set_profile_on(), &[dcs(2)]]))),
+        clip_error(&with(&then(&[&set_profile_on(), &[delta_clockstamp(2)]]))),
         (
             set_profile_on().len(),
             clip::ParseError::DctpqDeltaClockstamp
@@ -53,7 +59,14 @@ fn the_dctpq_has_a_zero_delta_clockstamp_before_it() {
 /// Spec: m2-116/6#4
 #[test]
 fn a_set_profile_on_has_no_delta_clockstamp_before_it() {
-    let after = [dcs(0), dctpq(TPQ), dcs(0), start(), dcs(0), end()];
+    let after = [
+        delta_clockstamp(0),
+        dctpq(TPQ),
+        delta_clockstamp(0),
+        start(),
+        delta_clockstamp(0),
+        end(),
+    ];
     let with = |before: &[Ump]| -> Vec<Ump> {
         let mut parts = before.to_vec();
         parts.extend_from_slice(&after);
@@ -61,12 +74,12 @@ fn a_set_profile_on_has_no_delta_clockstamp_before_it() {
     };
     assert!(read_clip(clip(&with(&set_profile_on()))).is_ok());
     assert_eq!(
-        clip_error(&with(&then(&[&[dcs(0)], &set_profile_on()]))),
+        clip_error(&with(&then(&[&[delta_clockstamp(0)], &set_profile_on()]))),
         (1, clip::ParseError::SetProfileOnDeltaClockstamp)
     );
     // Nor before a later packet of one message.
     let parts = set_profile_on();
-    let cut = then(&[&parts[..1], &[dcs(0)], &parts[1..]]);
+    let cut = then(&[&parts[..1], &[delta_clockstamp(0)], &parts[1..]]);
     assert_eq!(
         clip_error(&with(&cut)),
         (0, clip::ParseError::SetProfileOnDeltaClockstamp)
@@ -80,8 +93,16 @@ fn a_set_profile_on_has_no_delta_clockstamp_before_it() {
 #[test]
 fn the_header_time_signature_is_at_delta_zero() {
     for (header, packet) in [
-        (vec![dcs(5), time_signature()], 2),
-        (vec![dcs(0), set_tempo(100.0), dcs(5), time_signature()], 4),
+        (vec![delta_clockstamp(5), time_signature()], 2),
+        (
+            vec![
+                delta_clockstamp(0),
+                set_tempo(100.0),
+                delta_clockstamp(5),
+                time_signature(),
+            ],
+            4,
+        ),
     ] {
         assert_eq!(
             clip_error(&with_header(&header)),
@@ -104,16 +125,16 @@ fn property_exchange_is_refused_everywhere() {
     use tutti_ump::Form::{Complete, Start};
     for sub_id2 in [0x30, 0x34, 0x3F] {
         for status in [Complete, Start] {
-            let pe = ci(sub_id2, status);
+            let pe = ci_status_packet(sub_id2, status);
             // In the sequence data...
             let in_sequence = [
-                dcs(0),
+                delta_clockstamp(0),
                 dctpq(TPQ),
-                dcs(0),
+                delta_clockstamp(0),
                 start(),
-                dcs(0),
+                delta_clockstamp(0),
                 pe,
-                dcs(0),
+                delta_clockstamp(0),
                 end(),
             ];
             assert_eq!(
@@ -123,7 +144,7 @@ fn property_exchange_is_refused_everywhere() {
             );
             // ...and in the header.
             assert_eq!(
-                clip_error(&with_header(&[dcs(0), pe])),
+                clip_error(&with_header(&[delta_clockstamp(0), pe])),
                 (2, clip::ParseError::PropertyExchange)
             );
             // The writer's gate refuses it too.
@@ -140,15 +161,15 @@ fn property_exchange_is_refused_everywhere() {
     }
     // Profile Configuration (0x2F) and Process Inquiry (0x40) are not it.
     for sub_id2 in [0x22, 0x2F, 0x40] {
-        let other = ci(sub_id2, Complete);
+        let other = ci_status_packet(sub_id2, Complete);
         let parts = [
-            dcs(0),
+            delta_clockstamp(0),
             dctpq(TPQ),
-            dcs(0),
+            delta_clockstamp(0),
             start(),
-            dcs(0),
+            delta_clockstamp(0),
             other,
-            dcs(0),
+            delta_clockstamp(0),
             end(),
         ];
         assert!(read_clip(clip(&parts)).is_ok(), "{sub_id2:#x}");
@@ -163,13 +184,13 @@ fn property_exchange_is_refused_everywhere() {
 fn the_header_keeps_its_duration() {
     // A header message at 4, then 26 more ticks to Start of Clip: it ends at 30.
     let parts = [
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(4),
+        delta_clockstamp(4),
         program_change(),
-        dcs(26),
+        delta_clockstamp(26),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
@@ -181,10 +202,17 @@ fn the_header_keeps_its_duration() {
     let bytes = encoded_clip(&file);
     let written = packets_of(&bytes);
     let at = written.iter().position(|&u| u == start()).unwrap();
-    assert_eq!(written[at - 1], dcs(26));
+    assert_eq!(written[at - 1], delta_clockstamp(26));
     assert_eq!(read_clip(&bytes).unwrap(), file);
     // A header with no message has its duration too.
-    let empty = [dcs(0), dctpq(TPQ), dcs(12), start(), dcs(0), end()];
+    let empty = [
+        delta_clockstamp(0),
+        dctpq(TPQ),
+        delta_clockstamp(12),
+        start(),
+        delta_clockstamp(0),
+        end(),
+    ];
     let file = read_clip(clip(&empty)).unwrap();
     assert_eq!(file.configuration_header().start_of_clip(), Tick::new(12));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
@@ -307,7 +335,7 @@ fn an_unfinished_set_profile_on_is_refused() {
 fn half_a_packet_after_end_of_clip_is_trailing_data() {
     let mut bytes = clip(&valid());
     // The first word of a 64-bit Note On.
-    bytes.extend_from_slice(&on(60, 1).words()[0].to_be_bytes());
+    bytes.extend_from_slice(&clip_note_on(60, 1).words()[0].to_be_bytes());
     assert!(matches!(
         read_clip(&bytes),
         // The first word of the Note On, after the clip's words.
@@ -328,9 +356,9 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
 fn a_written_clip_stamps_every_message_and_ends_the_header_at_start_of_clip() {
     let sysex = sysex7(tutti_ump::Form::Complete, &[0x7D, 1, 2, 3]);
     let file = read_clip(clip(&with_header(&[
-        dcs(0),
+        delta_clockstamp(0),
         program_change(),
-        dcs(10),
+        delta_clockstamp(10),
         sysex,
     ])))
     .unwrap();
@@ -372,10 +400,26 @@ fn is_note(packet: &Ump) -> bool {
 /// Spec: m2-116/3.2.2#2, m2-116/3.2.2#3, m2-104/7.2.3.2#1, m2-104/7.2.3.2#2
 #[test]
 fn simultaneous_events_share_a_delta_clockstamp_in_presentation_order() {
-    let at_zero = [on(60, 1), on(64, 2), off(60), on(67, 3)];
-    let mut parts = vec![dcs(0), dctpq(TPQ), dcs(0), start(), dcs(0)];
+    let at_zero = [
+        clip_note_on(60, 1),
+        clip_note_on(64, 2),
+        clip_note_off(60),
+        clip_note_on(67, 3),
+    ];
+    let mut parts = vec![
+        delta_clockstamp(0),
+        dctpq(TPQ),
+        delta_clockstamp(0),
+        start(),
+        delta_clockstamp(0),
+    ];
     parts.extend(at_zero);
-    parts.extend([dcs(u32::from(TPQ)), off(64), dcs(0), end()]);
+    parts.extend([
+        delta_clockstamp(u32::from(TPQ)),
+        clip_note_off(64),
+        delta_clockstamp(0),
+        end(),
+    ]);
     let file = read_clip(clip(&parts)).unwrap();
     let events = &file.sequence_data().events();
     assert_eq!(events.len(), 5);
@@ -442,7 +486,7 @@ fn a_flex_message_is_not_interrupted_in_a_clip() {
         Err(other) => panic!("{other:?}"),
     };
     let composer = parts(composer);
-    let note = (Tick::new(15), on(60, 1));
+    let note = (Tick::new(15), clip_note_on(60, 1));
     let real_time = |system, tick| {
         (
             Tick::new(tick),

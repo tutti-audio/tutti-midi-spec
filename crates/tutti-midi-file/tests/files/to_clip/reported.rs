@@ -270,11 +270,12 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
 #[test]
 fn property_exchange_and_empty_text_are_reported() {
     // F0 7E 7F 0D <sub-ID#2> ... F7, the bytes after the F0.
-    let ci = |sub_id2: u8| Event::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
+    let ci_status_packet =
+        |sub_id2: u8| Event::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
     let smf = format0(vec![
-        (0, ci(0x34)), // Inquiry: Get Property Data
-        (1, ci(0x3F)), // Notify
-        (2, ci(0x70)), // Discovery: not PE
+        (0, ci_status_packet(0x34)), // Inquiry: Get Property Data
+        (1, ci_status_packet(0x3F)), // Notify
+        (2, ci_status_packet(0x70)), // Discovery: not PE
         (3, text(TextType::Lyric, "")),
     ]);
     let converted = smf.to_clip().unwrap();

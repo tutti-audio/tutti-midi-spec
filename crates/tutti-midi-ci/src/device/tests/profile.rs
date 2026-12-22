@@ -23,7 +23,7 @@ fn a_profile_inquiry_to_us_is_answered_on_its_address_with_both_lists_empty() {
         DeviceId::Channel(tutti_midi1::MidiChannel::new(5).unwrap()),
     ] {
         let (mut device, _, now) = device([OURS]);
-        let inquiry = on(address, PEER, OURS, |header, destination| {
+        let inquiry = decoded_from(address, PEER, OURS, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry {
                     header,
@@ -54,7 +54,7 @@ fn a_profile_inquiry_to_us_is_answered_on_its_address_with_both_lists_empty() {
 #[test]
 fn a_profile_inquiry_for_another_muid_is_not_answered() {
     let (mut device, _, now) = device([OURS]);
-    let inquiry = on(
+    let inquiry = decoded_from(
         DeviceId::FunctionBlock,
         PEER,
         OTHER,
@@ -78,7 +78,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
     let messages = [
         (
             0x22u8,
-            on(channel, PEER, OURS, |header, destination| {
+            decoded_from(channel, PEER, OURS, |header, destination| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn {
@@ -96,7 +96,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         ),
         (
             0x23,
-            on(channel, PEER, OURS, |header, destination| {
+            decoded_from(channel, PEER, OURS, |header, destination| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::SetProfileOff(
                         profile_configuration::SetProfileOff {
@@ -110,7 +110,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
         ),
         (
             0x28,
-            on(channel, PEER, OURS, |header, destination| {
+            decoded_from(channel, PEER, OURS, |header, destination| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::DetailsInquiry(
                         profile_configuration::DetailsInquiry {
@@ -148,7 +148,7 @@ fn a_set_on_set_off_or_details_inquiry_to_us_is_nakked_0x04_with_the_profile_id(
 #[test]
 fn a_set_on_for_another_muid_is_not_nakked() {
     let (mut device, _, now) = device([OURS]);
-    let set = on(DeviceId::Group, PEER, OTHER, |header, destination| {
+    let set = decoded_from(DeviceId::Group, PEER, OTHER, |header, destination| {
         message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
             profile_configuration::SetProfileOn {
                 header: Header {
@@ -170,7 +170,7 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
     // Initiator's; answering a reply would trade messages for ever.
     let (mut device, _, now) = device([OURS]);
     let messages = [
-        on(
+        decoded_from(
             DeviceId::FunctionBlock,
             PEER,
             OURS,
@@ -202,7 +202,7 @@ fn what_an_initiator_reads_is_not_answered_by_the_management_core() {
                 profile: piano(),
             }),
         )),
-        on(DeviceId::Group, PEER, OURS, |header, destination| {
+        decoded_from(DeviceId::Group, PEER, OURS, |header, destination| {
             message::Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
                 profile_configuration::DetailsReply {
                     header,

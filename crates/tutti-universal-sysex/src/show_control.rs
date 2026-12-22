@@ -559,7 +559,7 @@ pub struct Checksum([U7; 2]);
 impl Checksum {
     /// Where the checksum's two bytes sit in `<command_format> <command> <data>`: after the
     /// two bytes that precede the data.
-    pub(crate) const AT: core::ops::Range<usize> = 2..4;
+    pub(crate) const POSITION: core::ops::Range<usize> = 2..4;
 
     /// The checksum of the bytes `first` (the low one) and `second`.
     #[must_use]
@@ -576,10 +576,13 @@ impl Checksum {
     /// The checksum of `body`, the bytes `<command_format> <command> <data>` of a message to
     /// `device` (its own two checksum bytes counted as zero, whatever they hold).
     pub(crate) fn new(device: U7, body: impl IntoIterator<Item = u8>) -> Self {
-        let mut bytes = body
-            .into_iter()
-            .enumerate()
-            .map(|(at, byte)| if Self::AT.contains(&at) { 0 } else { byte });
+        let mut bytes = body.into_iter().enumerate().map(|(at, byte)| {
+            if Self::POSITION.contains(&at) {
+                0
+            } else {
+                byte
+            }
+        });
         let mut sum = u16::from(device.get());
         while let Some(low) = bytes.next() {
             let high = bytes.next().unwrap_or(0);

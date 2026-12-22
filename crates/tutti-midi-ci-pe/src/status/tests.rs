@@ -13,7 +13,7 @@ use tutti_midi_ci::nak;
 use tutti_midi_ci::property_exchange as ci_property_exchange;
 use tutti_midi1::U7;
 
-fn id() -> RequestId {
+fn request_id() -> RequestId {
     RequestId::new(0x2A).unwrap()
 }
 
@@ -50,7 +50,7 @@ fn raw(details: &StatusDetails) -> [u8; 5] {
 #[test]
 fn a_timeout_wait_ack_lays_out_table_61() {
     let wait = ack(Signal::TimeoutWait {
-        request_id: id(),
+        request_id: request_id(),
         wait: timeout::Wait::new(0x1E).unwrap(),
         chunk: Some(ChunkNumber::new(0x81).unwrap()),
     });
@@ -77,7 +77,7 @@ fn a_timeout_wait_ack_lays_out_table_61() {
 #[test]
 fn a_timeout_wait_without_a_chunk_writes_zero() {
     let wait = ack(Signal::TimeoutWait {
-        request_id: id(),
+        request_id: request_id(),
         wait: timeout::Wait::new(1).unwrap(),
         chunk: None,
     });
@@ -89,7 +89,7 @@ fn a_timeout_wait_without_a_chunk_writes_zero() {
 #[test]
 fn a_flow_control_ack_lays_out_table_94() {
     let next = ack(Signal::SendNextChunks {
-        request_id: id(),
+        request_id: request_id(),
         chunk: ChunkNumber::new(300).unwrap(),
     });
     assert_eq!(next.status.code().get(), 0x11);
@@ -104,7 +104,7 @@ fn a_flow_control_ack_lays_out_table_94() {
 fn a_resend_nak_lays_out_table_97() {
     let resend = nak(
         Signal::ResendMostRecentChunk {
-            request_id: id(),
+            request_id: request_id(),
             last_good: Some(ChunkNumber::new(7).unwrap()),
         },
         ci_property_exchange::Transaction::Set,
@@ -122,7 +122,7 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
     let by = |by| {
         nak(
             Signal::Terminate {
-                request_id: id(),
+                request_id: request_id(),
                 ended_by: by,
             },
             ci_property_exchange::Transaction::Get,
@@ -139,9 +139,24 @@ fn a_terminate_nak_says_who_ends_the_transaction() {
 #[test]
 fn the_failure_naks_carry_their_codes() {
     for (signal, code) in [
-        (Signal::OutOfSequence { request_id: id() }, 0x21),
-        (Signal::Malformed { request_id: id() }, 0x41),
-        (Signal::TimeoutHasOccurred { request_id: id() }, 0x42),
+        (
+            Signal::OutOfSequence {
+                request_id: request_id(),
+            },
+            0x21,
+        ),
+        (
+            Signal::Malformed {
+                request_id: request_id(),
+            },
+            0x41,
+        ),
+        (
+            Signal::TimeoutHasOccurred {
+                request_id: request_id(),
+            },
+            0x42,
+        ),
     ] {
         let n = nak(signal, ci_property_exchange::Transaction::Subscription);
         assert_eq!(n.original_transaction_sub_id2.get(), 0x38);
@@ -161,25 +176,31 @@ fn every_signal_reads_back_from_its_message() {
     ] {
         for signal in [
             Signal::TimeoutWait {
-                request_id: id(),
+                request_id: request_id(),
                 wait: timeout::Wait::new(60).unwrap(),
                 chunk: Some(ChunkNumber::new(2).unwrap()),
             },
             Signal::SendNextChunks {
-                request_id: id(),
+                request_id: request_id(),
                 chunk: ChunkNumber::new(16383).unwrap(),
             },
             Signal::ResendMostRecentChunk {
-                request_id: id(),
+                request_id: request_id(),
                 last_good: None,
             },
             Signal::Terminate {
-                request_id: id(),
+                request_id: request_id(),
                 ended_by: Role::Initiator,
             },
-            Signal::OutOfSequence { request_id: id() },
-            Signal::Malformed { request_id: id() },
-            Signal::TimeoutHasOccurred { request_id: id() },
+            Signal::OutOfSequence {
+                request_id: request_id(),
+            },
+            Signal::Malformed {
+                request_id: request_id(),
+            },
+            Signal::TimeoutHasOccurred {
+                request_id: request_id(),
+            },
         ] {
             let read = match message(signal, transaction) {
                 ci_message::Message::Management(management::Message::Ack(a)) => {

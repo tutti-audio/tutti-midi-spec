@@ -136,7 +136,7 @@ pub fn controller_value(number: ControllerNumber) -> Option<U7> {
 mod tests {
     use super::*;
 
-    fn cc(raw: u8) -> ControllerNumber {
+    fn controller_number(raw: u8) -> ControllerNumber {
         ControllerNumber::new(raw).unwrap()
     }
 
@@ -147,12 +147,12 @@ mod tests {
     #[test]
     fn the_controllers_it_sets_are_rp015_s() {
         let sets: Vec<u8> = (0..=127u8)
-            .filter(|&raw| controller_value(cc(raw)).is_some())
+            .filter(|&raw| controller_value(controller_number(raw)).is_some())
             .collect();
         assert_eq!(sets, [1, 11, 33, 43, 64, 65, 66, 67, 69]);
         for raw in sets {
             let want = if raw == 11 { U7::MAX } else { U7::MIN };
-            assert_eq!(controller_value(cc(raw)), Some(want));
+            assert_eq!(controller_value(controller_number(raw)), Some(want));
         }
     }
 
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn the_controllers_it_keeps_are_rp015_s() {
         let keeps: Vec<u8> = (0..=127u8)
-            .filter(|&raw| controller(cc(raw)) == Reset::NotReset)
+            .filter(|&raw| controller(controller_number(raw)) == Reset::NotReset)
             .collect();
         let mut want = vec![0, 7, 10, 32];
         want.extend(70..=79);
@@ -187,8 +187,15 @@ mod tests {
             .collect();
         assert_eq!(named.len(), NOT_RESET.len());
         for raw in named {
-            assert!(NOT_RESET.contains(&cc(raw)), "CC {raw} is in NOT_RESET");
-            assert_eq!(controller(cc(raw)), Reset::NotReset, "CC {raw} is kept");
+            assert!(
+                NOT_RESET.contains(&controller_number(raw)),
+                "CC {raw} is in NOT_RESET"
+            );
+            assert_eq!(
+                controller(controller_number(raw)),
+                Reset::NotReset,
+                "CC {raw} is kept"
+            );
         }
     }
 
@@ -199,7 +206,7 @@ mod tests {
     #[test]
     fn the_parameter_number_selectors_are_not_in_not_reset() {
         for raw in 98..=101 {
-            assert!(!NOT_RESET.contains(&cc(raw)), "CC {raw}");
+            assert!(!NOT_RESET.contains(&controller_number(raw)), "CC {raw}");
         }
     }
 
@@ -222,7 +229,7 @@ mod tests {
     /// Spec: rp-015/details#1
     #[test]
     fn a_controller_no_line_names_is_the_devices() {
-        assert_eq!(controller(cc(16)), Reset::Other);
+        assert_eq!(controller(controller_number(16)), Reset::Other);
         assert_eq!(controller(ControllerNumber::DATA_ENTRY_MSB), Reset::Other);
     }
 }

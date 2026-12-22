@@ -18,7 +18,7 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
     // The write puts them before the DCTPQ again, with no DCS between.
     let written = encoded_clip(&file);
     let mut expected = MAGIC.to_vec();
-    for ump in then(&[&messages, &[dcs(0), dctpq(TPQ)]]) {
+    for ump in then(&[&messages, &[delta_clockstamp(0), dctpq(TPQ)]]) {
         for w in ump.words() {
             expected.extend_from_slice(&w.to_be_bytes());
         }
@@ -32,7 +32,7 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
 /// Spec: m2-116/3.2.1#1, m2-116/6#5
 #[test]
 fn a_message_before_the_dctpq_is_refused() {
-    let mut note_first = vec![dcs(0), on(60, 1)];
+    let mut note_first = vec![delta_clockstamp(0), clip_note_on(60, 1)];
     note_first.extend(with_header(&[]));
     assert_eq!(
         clip_error(&note_first),
@@ -59,11 +59,11 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
     ));
     let sysex = sysex7(tutti_ump::Form::Complete, &[0x7D, 1, 2, 3]);
     let file = read_clip(clip(&with_header(&[
-        dcs(0),
+        delta_clockstamp(0),
         program_change(),
-        dcs(10),
+        delta_clockstamp(10),
         control,
-        dcs(5),
+        delta_clockstamp(5),
         sysex,
     ])))
     .unwrap();
@@ -84,7 +84,12 @@ fn a_header_with_program_change_cc_and_sysex_round_trips() {
 /// Spec: m2-116/6.1#3, m2-116/6.1.1#3
 #[test]
 fn two_header_set_tempos_are_refused() {
-    let parts = with_header(&[dcs(0), set_tempo(100.0), dcs(0), set_tempo(90.0)]);
+    let parts = with_header(&[
+        delta_clockstamp(0),
+        set_tempo(100.0),
+        delta_clockstamp(0),
+        set_tempo(90.0),
+    ]);
     assert_eq!(
         clip_error(&parts),
         (4, clip::ParseError::DuplicateConfigurationHeaderSetTempo)
@@ -96,12 +101,17 @@ fn two_header_set_tempos_are_refused() {
 /// Spec: m2-116/6.1.1#1, m2-116/6.1.1#2
 #[test]
 fn a_header_set_tempo_not_first_or_not_at_delta_zero_is_misplaced() {
-    let after_other = with_header(&[dcs(0), program_change(), dcs(0), set_tempo(100.0)]);
+    let after_other = with_header(&[
+        delta_clockstamp(0),
+        program_change(),
+        delta_clockstamp(0),
+        set_tempo(100.0),
+    ]);
     assert_eq!(
         clip_error(&after_other),
         (4, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
     );
-    let late = with_header(&[dcs(7), set_tempo(100.0)]);
+    let late = with_header(&[delta_clockstamp(7), set_tempo(100.0)]);
     assert_eq!(
         clip_error(&late),
         (2, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
@@ -114,7 +124,12 @@ fn a_header_set_tempo_not_first_or_not_at_delta_zero_is_misplaced() {
 /// Spec: m2-116/6.1#3, m2-116/6.1.2#3
 #[test]
 fn two_header_time_signatures_are_refused() {
-    let parts = with_header(&[dcs(0), time_signature(), dcs(0), time_signature()]);
+    let parts = with_header(&[
+        delta_clockstamp(0),
+        time_signature(),
+        delta_clockstamp(0),
+        time_signature(),
+    ]);
     assert_eq!(
         clip_error(&parts),
         (
@@ -130,11 +145,11 @@ fn two_header_time_signatures_are_refused() {
 #[test]
 fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
     let behind_other = with_header(&[
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(100.0),
-        dcs(0),
+        delta_clockstamp(0),
         program_change(),
-        dcs(0),
+        delta_clockstamp(0),
         time_signature(),
     ]);
     assert_eq!(
@@ -144,13 +159,23 @@ fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
             clip::ParseError::MisplacedConfigurationHeaderSetTimeSignature
         )
     );
-    let before_tempo = with_header(&[dcs(0), time_signature(), dcs(0), set_tempo(100.0)]);
+    let before_tempo = with_header(&[
+        delta_clockstamp(0),
+        time_signature(),
+        delta_clockstamp(0),
+        set_tempo(100.0),
+    ]);
     // The tempo is then not first.
     assert_eq!(
         clip_error(&before_tempo),
         (4, clip::ParseError::MisplacedConfigurationHeaderSetTempo)
     );
-    let after_other_no_tempo = with_header(&[dcs(0), program_change(), dcs(0), time_signature()]);
+    let after_other_no_tempo = with_header(&[
+        delta_clockstamp(0),
+        program_change(),
+        delta_clockstamp(0),
+        time_signature(),
+    ]);
     assert_eq!(
         clip_error(&after_other_no_tempo),
         (
@@ -159,8 +184,13 @@ fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
         )
     );
     for ok in [
-        with_header(&[dcs(0), set_tempo(100.0), dcs(0), time_signature()]),
-        with_header(&[dcs(0), time_signature()]),
+        with_header(&[
+            delta_clockstamp(0),
+            set_tempo(100.0),
+            delta_clockstamp(0),
+            time_signature(),
+        ]),
+        with_header(&[delta_clockstamp(0), time_signature()]),
     ] {
         assert!(read_clip(clip(&ok)).is_ok());
     }
@@ -174,14 +204,21 @@ fn a_header_time_signature_must_follow_the_set_tempo_immediately() {
 fn the_header_set_tempo_is_the_tempo_from_the_start_of_the_sequence() {
     let q = u32::from(TPQ);
     let mut parts = vec![
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(100.0),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
     ];
-    parts.extend([dcs(q), set_tempo(50.0), dcs(q), on(60, 1), dcs(0), end()]);
+    parts.extend([
+        delta_clockstamp(q),
+        set_tempo(50.0),
+        delta_clockstamp(q),
+        clip_note_on(60, 1),
+        delta_clockstamp(0),
+        end(),
+    ]);
     let file = read_clip(clip(&parts)).unwrap();
     let map = file.tempo_map();
     assert_eq!(map.tempo_at(Beat::new(0.5)), Bpm::new(100.0).unwrap());
@@ -198,14 +235,17 @@ fn the_header_set_tempo_is_the_tempo_from_the_start_of_the_sequence() {
 #[test]
 fn a_long_gap_is_written_as_dcs_then_a_null() {
     let gap: u32 = 2 * 0x000F_FFFF + 3;
-    let sequence = sequence(vec![(0, on(60, 1)), (u64::from(gap), off(60))]);
+    let sequence = sequence(vec![
+        (0, clip_note_on(60, 1)),
+        (u64::from(gap), clip_note_off(60)),
+    ]);
     let bytes = encoded_clip(&Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap());
     let words: Vec<u32> = bytes[8..]
         .chunks(4)
         .map(|c| u32::from_be_bytes(c.try_into().unwrap()))
         .collect();
-    let (max, noop) = (dcs(0x000F_FFFF).words()[0], 0u32);
-    let expect = [max, noop, max, noop, dcs(3).words()[0]];
+    let (max, noop) = (delta_clockstamp(0x000F_FFFF).words()[0], 0u32);
+    let expect = [max, noop, max, noop, delta_clockstamp(3).words()[0]];
     assert!(
         words.windows(5).any(|w| w == expect),
         "no DCS, Null, DCS, Null, DCS run in {words:08x?}"

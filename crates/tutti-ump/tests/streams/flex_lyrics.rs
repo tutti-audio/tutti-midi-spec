@@ -16,7 +16,7 @@ use tutti_ump::unicode::BoundedTextError;
 use tutti_ump::{Group, Message, Ump};
 use tutti_units::Losses;
 
-const G0: Group = Group::new(0).unwrap();
+const GROUP_0: Group = Group::new(0).unwrap();
 
 /// Which of the two lyric texts.
 #[derive(Clone, Copy, Debug)]
@@ -44,14 +44,14 @@ impl LyricKind {
 
     /// The melisma, then the message that ends the word after it.
     fn melisma_end(self, end: WordEnd) -> impl Iterator<Item = Ump> {
-        let (group, address) = (G0, flex::Address::Group);
+        let (group, address) = (GROUP_0, flex::Address::Group);
         let melisma = self.text(Lyric::Melisma).packets(group, address);
         melisma.chain(self.text(Lyric::WordEnd(end)).packets(group, address))
     }
 
     fn packets(self, syllable: &Syllable) -> impl ExactSizeIterator<Item = Ump> + use<> {
         self.text(Lyric::Syllable(*syllable))
-            .packets(G0, flex::Address::Group)
+            .packets(GROUP_0, flex::Address::Group)
     }
 }
 
@@ -82,7 +82,7 @@ fn parts(kind: LyricKind, text: &str) -> Vec<(Form, [u8; 12])> {
 
 fn packet(kind: LyricKind, form: Form, bytes: [u8; 12]) -> Ump {
     Ump::from(Message::FlexData(
-        G0,
+        GROUP_0,
         Data::PerformanceText(Packet {
             address: flex::Address::Group,
             status: kind.status(),

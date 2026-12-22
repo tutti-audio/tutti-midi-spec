@@ -29,7 +29,7 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
     assert_eq!((header.device_id, *profile), (channel, piano()));
     assert!(collected(|out| device.supported_profiles(&offer, out)).is_empty());
 
-    let inquiry = on(
+    let inquiry = decoded_from(
         DeviceId::FunctionBlock,
         PEER,
         OURS,
@@ -49,7 +49,7 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
         "Channel 2, then the Function Block"
     );
 
-    let set = on(channel, PEER, OURS, |header, destination| {
+    let set = decoded_from(channel, PEER, OURS, |header, destination| {
         message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOn(
             profile_configuration::SetProfileOn {
                 header: Header {

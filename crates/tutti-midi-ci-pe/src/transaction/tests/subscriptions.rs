@@ -23,7 +23,7 @@ pub(super) fn update_chunks(
     wire: &[u8],
 ) -> Vec<(MessageKind, Chunk)> {
     split_message(
-        id(request),
+        request_id(request),
         &header::Data::Subscription(header),
         wire,
         ReceivableMaximumSysExMessageSize::new(MAX).unwrap(),
@@ -144,7 +144,7 @@ fn a_full_and_a_partial_update_are_answered_and_handed_out() {
         );
         let actions = deliver(&mut i, chunks, now);
         let (answered, reply) = reply_status(&actions);
-        assert_eq!(answered, id(request));
+        assert_eq!(answered, request_id(request));
         assert_eq!(reply.status, status::Code::Ok);
         let notes: Vec<_> = actions
             .iter()
@@ -219,7 +219,7 @@ fn an_update_for_an_unknown_subscription_is_refused() {
     let chunks = update_chunks(9, update(Change::Full(()), "ghost", None), b"1");
     let actions = deliver(&mut i, chunks, now);
     let (answered, reply) = reply_status(&actions);
-    assert_eq!(answered, id(9));
+    assert_eq!(answered, request_id(9));
     assert_eq!(reply.status, status::Code::BadRequest);
     assert!(
         !actions

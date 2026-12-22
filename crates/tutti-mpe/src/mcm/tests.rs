@@ -99,7 +99,7 @@ fn a_message_on_another_channel_than_a_manager_is_refused() {
         let messages = [[0xB0 | c, 0x65, 0], [0xB0 | c, 0x64, 6], [0xB0 | c, 6, 3]];
         assert_eq!(
             read_midi1(&messages),
-            Err(Error::NotManagerChannel(ch(c))),
+            Err(Error::NotManagerChannel(channel(c))),
             "channel {c}"
         );
     }
@@ -111,17 +111,17 @@ fn a_triple_that_is_no_mcm_is_refused_by_name() {
     let data = DataEntry::new(U7::new(3).unwrap(), U7::MIN);
     // An RPN with a different address is not an MCM.
     assert_eq!(
-        Message::try_from((ch(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
+        Message::try_from((channel(0), Rpn::PITCH_BEND_SENSITIVITY, data)),
         Err(Error::NotMpeConfigurationRpn(Rpn::PITCH_BEND_SENSITIVITY))
     );
     // The check of the address comes before the channel's.
     assert_eq!(
-        Message::try_from((ch(4), Rpn::PITCH_BEND_SENSITIVITY, data)),
+        Message::try_from((channel(4), Rpn::PITCH_BEND_SENSITIVITY, data)),
         Err(Error::NotMpeConfigurationRpn(Rpn::PITCH_BEND_SENSITIVITY))
     );
     assert_eq!(
-        Message::try_from((ch(4), Rpn::MPE_CONFIGURATION_MESSAGE, data)),
-        Err(Error::NotManagerChannel(ch(4)))
+        Message::try_from((channel(4), Rpn::MPE_CONFIGURATION_MESSAGE, data)),
+        Err(Error::NotManagerChannel(channel(4)))
     );
 }
 
@@ -132,7 +132,7 @@ fn a_triple_that_is_no_mcm_is_refused_by_name() {
 fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
     for count in [16, 100, 127] {
         let too_many = registered(
-            ch(0),
+            channel(0),
             Rpn::MPE_CONFIGURATION_MESSAGE,
             u32::from(count) << 25,
         );
@@ -149,9 +149,9 @@ fn a_count_of_more_than_fifteen_is_refused_not_clamped() {
 #[test]
 fn an_mcm_ignores_the_low_25_bits_of_its_data() {
     for below in [0, 1, 0x00FF_FFFF, 0x01FF_FFFF] {
-        let mcm = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 7 << 25 | below);
+        let mcm = registered(channel(0), Rpn::MPE_CONFIGURATION_MESSAGE, 7 << 25 | below);
         assert_eq!(read_ump(&mcm), Ok(configure(Kind::Lower, 7)));
-        let upper = registered(ch(15), Rpn::MPE_CONFIGURATION_MESSAGE, 4 << 25 | below);
+        let upper = registered(channel(15), Rpn::MPE_CONFIGURATION_MESSAGE, 4 << 25 | below);
         assert_eq!(read_ump(&upper), Ok(configure(Kind::Upper, 4)));
     }
 }
@@ -179,7 +179,7 @@ fn an_mcm_round_trips_and_zero_deactivates() {
         ump_of(Message::Deactivate(Kind::Upper)),
         Ump::masked([0x402F_0006, 0, 0, 0])
     );
-    let off = registered(ch(0), Rpn::MPE_CONFIGURATION_MESSAGE, 0);
+    let off = registered(channel(0), Rpn::MPE_CONFIGURATION_MESSAGE, 0);
     assert_eq!(read_ump(&off), Ok(Message::Deactivate(Kind::Lower)));
     assert_eq!(Message::Deactivate(Kind::Upper).kind(), Kind::Upper);
     assert_eq!(configure(Kind::Lower, 3).kind(), Kind::Lower);

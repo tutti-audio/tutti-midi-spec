@@ -17,7 +17,7 @@ pub(crate) fn json(text: &str) -> header::Json {
     header::Json::try_from(text.as_bytes()).unwrap()
 }
 
-pub(crate) fn id(text: &str) -> ResourceId {
+pub(crate) fn resource_id(text: &str) -> ResourceId {
     ResourceId::new(text).unwrap()
 }
 
@@ -46,7 +46,7 @@ pub(crate) fn entry_target(
     resource: impl Into<resource::Resource>,
     res_id: &str,
 ) -> inquiry::Target {
-    inquiry::Target::entry(resource, id(res_id)).unwrap()
+    inquiry::Target::entry(resource, resource_id(res_id)).unwrap()
 }
 
 pub(crate) fn get(resource: impl Into<resource::Resource>) -> inquiry::Get {
@@ -138,7 +138,7 @@ pub(crate) fn store() -> store::Store {
     );
     store
         .put(
-            Some(id("general")),
+            Some(resource_id("general")),
             property::Data::ProgramList(EntryList::new((0..7).map(program).collect())),
         )
         .unwrap();
@@ -170,7 +170,9 @@ pub(crate) fn store() -> store::Store {
         .build()
         .unwrap(),
     );
-    store.put(Some(id("abcd")), program_edit()).unwrap();
+    store
+        .put(Some(resource_id("abcd")), program_edit())
+        .unwrap();
     for (name, flow) in [("X-Blob", false), ("X-BigBlob", true)] {
         let blob = custom_entry(name, r#"{"title":"Blob"}"#)
             .can_set(CanSet::Full)

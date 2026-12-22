@@ -46,23 +46,23 @@ use tutti_ump::utility::{DeltaClockstamp, Jr, Ticks, Timestamp, Utility};
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
 
-fn g(n: u8) -> Group {
+fn numbered_group(n: u8) -> Group {
     Group::new(n).unwrap()
 }
 fn addr(group: u8, channel: u8) -> Address {
     Address {
-        group: g(group),
+        group: numbered_group(group),
         channel: MidiChannel::new(channel).unwrap(),
     }
 }
-fn alt(kind: AlterationType, degree: u8) -> Alteration {
+fn alteration(kind: AlterationType, degree: u8) -> Alteration {
     Alteration {
         alteration_type: kind.into(),
         degree: U4::new(degree).unwrap(),
     }
 }
 fn none() -> Alteration {
-    alt(AlterationType::None, 0)
+    alteration(AlterationType::None, 0)
 }
 
 /// Decode gives the message, and encode gives the words back.
@@ -116,7 +116,7 @@ fn utility() {
 /// Spec: m2-104/msg/1/f1, m2-104/msg/1/f2, m2-104/msg/1/f3, m2-104/msg/1/f6, m2-104/msg/1/f8, m2-104/msg/1/fa, m2-104/msg/1/fb, m2-104/msg/1/fc, m2-104/msg/1/fe, m2-104/msg/1/ff
 #[test]
 fn system() {
-    let sys = |s| Message::System(g(5), s);
+    let sys = |s| Message::System(numbered_group(5), s);
     // MTC: status F1, 0nnndddd = 0101_1010.
     pin(
         [0x15F1_5A00, 0, 0, 0],
@@ -242,7 +242,12 @@ fn midi1_channel_voice() {
 /// Spec: m2-104/msg/3/0, m2-104/msg/3/1, m2-104/msg/3/2, m2-104/msg/3/3
 #[test]
 fn sysex7() {
-    let p = |status, data: &[u8]| Message::SysEx7(g(2), sysex7::Packet::new(status, data).unwrap());
+    let p = |status, data: &[u8]| {
+        Message::SysEx7(
+            numbered_group(2),
+            sysex7::Packet::new(status, data).unwrap(),
+        )
+    };
     pin(
         [0x3203_7E7F, 0x0900_0000, 0, 0],
         p(Form::Complete, &[0x7E, 0x7F, 0x09]),
@@ -270,7 +275,7 @@ fn sysex8() {
         let Ok(Message::SysEx8(group, packet)) = Ump::masked(words).decode() else {
             panic!("{words:08x?} is not a SysEx8 packet");
         };
-        assert_eq!(group, g(4), "{words:08x?}");
+        assert_eq!(group, numbered_group(4), "{words:08x?}");
         assert_eq!(
             (packet.form(), packet.stream_id().get(), packet.bytes()),
             (status, stream, data),
@@ -307,7 +312,10 @@ fn sysex8() {
     // §7.8.1: an End with `# of bytes` 0xF aborts the stream.
     pin(
         [0x543F_0700, 0, 0, 0],
-        Message::SysEx8(g(4), sysex8::Packet::abort(sysex8::StreamId::new(7))),
+        Message::SysEx8(
+            numbered_group(4),
+            sysex8::Packet::abort(sysex8::StreamId::new(7)),
+        ),
     );
 }
 
@@ -320,7 +328,7 @@ fn mixed_data_set() {
         // word 3: manufacturer 0x8213, device 0xFFFF; word 4: sub ids.
         [0x5485_0020, 0x0002_0001, 0x8213_FFFF, 0x0102_0304],
         Message::MixedDataSet(
-            g(4),
+            numbered_group(4),
             Packet::Header(Header {
                 mds_id: U4::new(5).unwrap(),
                 number_of_valid_bytes: ValidBytes::new(0x20).unwrap(),
@@ -337,7 +345,7 @@ fn mixed_data_set() {
         // id 5, fourteen payload bytes: two in word 1, then three words.
         [0x5495_0102, 0x0304_0506, 0x0708_090A, 0x0B0C_0D0E],
         Message::MixedDataSet(
-            g(4),
+            numbered_group(4),
             Packet::Payload(Payload {
                 mds_id: U4::new(5).unwrap(),
                 bytes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
@@ -588,7 +596,7 @@ fn midi2_program_change() {
 /// Spec: m2-104/msg/d/00.00, m2-104/msg/d/00.01, m2-104/msg/d/00.02
 #[test]
 fn flex_setup() {
-    let f = |f| Message::FlexData(g(6), f);
+    let f = |f| Message::FlexData(numbered_group(6), f);
     // Set Tempo, 120 bpm: 0.5 s per quarter = 50,000,000 units of 10 ns.
     pin(
         [0xD610_0000, 0x02FA_F080, 0, 0],
@@ -619,7 +627,7 @@ fn flex_setup() {
 /// Spec: m2-104/msg/d/00.05, m2-104/msg/d/00.06
 #[test]
 fn flex_key_and_chord() {
-    let f = |f| Message::FlexData(g(6), f);
+    let f = |f| Message::FlexData(numbered_group(6), f);
     let key = |sf: i8, tonic| SetKeySignature {
         sharps_flats: KeySharpsFlats::new(sf),
         tonic,
@@ -660,7 +668,7 @@ fn flex_key_and_chord() {
                 tonic_sharps_flats: SharpsFlats::Natural.into(),
                 chord_tonic_note: Some(Note::C.into()),
                 chord_type: ChordType::new(0x01).unwrap().into(),
-                alterations: [alt(AlterationType::Add, 9), none(), none(), none()],
+                alterations: [alteration(AlterationType::Add, 9), none(), none(), none()],
                 bass: ChordBass {
                     pitch: None,
                     chord_type: ChordType::new(0).unwrap().into(),
@@ -682,8 +690,8 @@ fn flex_key_and_chord() {
                 alterations: [
                     none(),
                     none(),
-                    alt(AlterationType::Raise, 5),
-                    alt(AlterationType::Lower, 7),
+                    alteration(AlterationType::Raise, 5),
+                    alteration(AlterationType::Lower, 7),
                 ],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
@@ -691,7 +699,7 @@ fn flex_key_and_chord() {
                         note: Note::B.into(),
                     }),
                     chord_type: ChordType::new(0x01).unwrap().into(),
-                    alterations: [alt(AlterationType::Subtract, 3), none()],
+                    alterations: [alteration(AlterationType::Subtract, 3), none()],
                 },
             },
         ))),
@@ -703,7 +711,7 @@ fn flex_key_and_chord() {
 fn flex_text() {
     let t = |address, kind, form, bytes| {
         Message::FlexData(
-            g(6),
+            numbered_group(6),
             Data::from(flex::Packet {
                 address,
                 status: kind,
@@ -1050,7 +1058,7 @@ fn stream_function_blocks() {
 // bytes it was sent. Each is pinned with words from the figures and tables.
 #[test]
 fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
-    let f = |f| Message::FlexData(g(6), f);
+    let f = |f| Message::FlexData(numbered_group(6), f);
     // Table 14 defines chord type 0x1B (7 Suspended 4th), as a chord type and
     // as a bass chord type.
     pin(
@@ -1078,7 +1086,7 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
     // begin with its last byte.
     let text = |form, bytes| {
         Message::FlexData(
-            g(6),
+            numbered_group(6),
             Data::from(flex::Packet {
                 address: flex::Address::Group,
                 status: flex::Status::Performance(flex::PerformanceStatus::Lyrics),

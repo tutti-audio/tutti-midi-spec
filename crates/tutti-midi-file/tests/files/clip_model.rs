@@ -44,7 +44,7 @@ const MAGIC: &[u8; 8] = b"SMF2CLIP";
 fn utility(u: Utility) -> Ump {
     Message::Utility(u).into()
 }
-fn dcs(ticks: u32) -> Ump {
+fn delta_clockstamp(ticks: u32) -> Ump {
     utility(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
         Ticks::masked(ticks),
     )))
@@ -60,10 +60,10 @@ fn start() -> Ump {
 fn end() -> Ump {
     Message::Stream(Stream::EndOfClip).into()
 }
-fn on(note: u8, velocity: u16) -> Ump {
+fn clip_note_on(note: u8, velocity: u16) -> Ump {
     note_on(MidiChannel::MIN, note, velocity)
 }
-fn off(note: u8) -> Ump {
+fn clip_note_off(note: u8) -> Ump {
     note_off(MidiChannel::MIN, note, 0)
 }
 fn set_tempo(bpm: f64) -> Ump {
@@ -89,15 +89,15 @@ fn clip(parts: &[Ump]) -> Vec<u8> {
 /// after it.
 fn valid() -> Vec<Ump> {
     vec![
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
-        on(60, 0xABCD),
-        dcs(u32::from(TPQ)),
-        off(60),
-        dcs(u32::from(TPQ)),
+        delta_clockstamp(0),
+        clip_note_on(60, 0xABCD),
+        delta_clockstamp(u32::from(TPQ)),
+        clip_note_off(60),
+        delta_clockstamp(u32::from(TPQ)),
         end(),
     ]
 }
@@ -142,7 +142,7 @@ fn a_clip_reads_at_absolute_ticks() {
     assert_eq!(events.len(), 2, "structure is not an event");
     assert_eq!(events[0].0, Tick::new(0));
     assert_eq!(events[1].0, Tick::new(96));
-    assert_eq!(events[0].1, on(60, 0xABCD));
+    assert_eq!(events[0].1, clip_note_on(60, 0xABCD));
     assert_eq!(events[1].0.to_beats(file.dctpq()), Beat::new(1.0));
     // The clip's length is the delta before End of Clip.
     assert_eq!(file.end_of_clip().to_beats(file.dctpq()), Beat::new(2.0));
@@ -164,7 +164,7 @@ fn a_clip_reads_at_absolute_ticks() {
 fn the_clip_length_is_the_delta_before_end_of_clip() {
     let mut parts = valid();
     let n = parts.len();
-    parts[n - 2] = dcs(4 * u32::from(TPQ));
+    parts[n - 2] = delta_clockstamp(4 * u32::from(TPQ));
     let file = read_clip(clip(&parts)).unwrap();
     assert_eq!(file.end_of_clip(), Tick::new(5 * u64::from(TPQ)));
     let again = read_clip(encoded_clip(&file)).unwrap();
@@ -178,24 +178,24 @@ fn the_clip_length_is_the_delta_before_end_of_clip() {
 fn a_gap_past_the_dcs_field_round_trips() {
     let gap: u32 = 3 * 0x000F_FFFF + 17; // three restarts and a remainder
     let parts = [
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(480),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(120.0),
-        dcs(0),
-        on(60, 1),
+        delta_clockstamp(0),
+        clip_note_on(60, 1),
         // A DCS is 20 bits: this gap is NOOP restarts, then a count.
-        dcs(0x000F_FFFF),
+        delta_clockstamp(0x000F_FFFF),
         utility(Utility::Noop),
-        dcs(0x000F_FFFF),
+        delta_clockstamp(0x000F_FFFF),
         utility(Utility::Noop),
-        dcs(0x000F_FFFF),
+        delta_clockstamp(0x000F_FFFF),
         utility(Utility::Noop),
-        dcs(17),
-        off(60),
-        dcs(0),
+        delta_clockstamp(17),
+        clip_note_off(60),
+        delta_clockstamp(0),
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
@@ -213,7 +213,7 @@ fn a_packet_no_definition_covers_survives() {
     let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
     let mut parts = valid();
     parts.insert(6, reserved);
-    parts.insert(6, dcs(0));
+    parts.insert(6, delta_clockstamp(0));
     let file = read_clip(clip(&parts)).unwrap();
     let kept = file
         .sequence_data()
@@ -232,15 +232,15 @@ fn a_packet_no_definition_covers_survives() {
 fn the_tempo_map_is_the_set_tempo_messages() {
     let q = u32::from(TPQ);
     let file = read_clip(clip(&[
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(120.0),
-        dcs(4 * q),
+        delta_clockstamp(4 * q),
         set_tempo(60.0),
-        dcs(4 * q),
+        delta_clockstamp(4 * q),
         end(),
     ]))
     .unwrap();
@@ -270,15 +270,15 @@ fn the_tempo_map_is_the_set_tempo_messages() {
 fn the_meter_map_is_the_set_time_signature_messages() {
     let q = u32::from(TPQ);
     let file = read_clip(clip(&[
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         signature(3, 2),
-        dcs(3 * q),
+        delta_clockstamp(3 * q),
         signature(6, 3),
-        dcs(3 * q),
+        delta_clockstamp(3 * q),
         end(),
     ]))
     .unwrap();
@@ -311,16 +311,28 @@ fn the_meter_map_is_the_set_time_signature_messages() {
 /// Spec: m2-116/6.1.2#1
 #[test]
 fn a_header_set_time_signature_is_the_meter_from_beat_zero() {
-    let header = [dcs(0), set_tempo(100.0), dcs(0), time_signature()];
+    let header = [
+        delta_clockstamp(0),
+        set_tempo(100.0),
+        delta_clockstamp(0),
+        time_signature(),
+    ];
     let kept = read_clip(clip(&with_header(&header))).unwrap();
     assert_eq!(
         kept.meter_map().signature_at(Beat::ZERO),
         TimeSignature::from_numbers(3, 4).unwrap()
     );
 
-    let mut parts = vec![dcs(0), dctpq(TPQ)];
+    let mut parts = vec![delta_clockstamp(0), dctpq(TPQ)];
     parts.extend(header);
-    parts.extend([dcs(0), start(), dcs(0), signature(6, 3), dcs(0), end()]);
+    parts.extend([
+        delta_clockstamp(0),
+        start(),
+        delta_clockstamp(0),
+        signature(6, 3),
+        delta_clockstamp(0),
+        end(),
+    ]);
     let replaced = read_clip(clip(&parts)).unwrap();
     let map = replaced.meter_map();
     assert_eq!(map.changes().len(), 1);
@@ -335,13 +347,13 @@ fn a_header_set_time_signature_is_the_meter_from_beat_zero() {
 #[test]
 fn a_flex_time_signature_denominator_of_zero_is_refused() {
     let file = read_clip(clip(&[
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         signature(3, 0),
-        dcs(0),
+        delta_clockstamp(0),
         end(),
     ]))
     .unwrap();
@@ -373,7 +385,7 @@ fn a_flex_time_signature_denominator_of_zero_is_refused() {
 #[test]
 fn a_clip_of_one_note_is_these_bytes() {
     let sequence = clip::SequenceData::new()
-        .push(Tick::new(0), on(60, 0xC000))
+        .push(Tick::new(0), clip_note_on(60, 0xC000))
         .unwrap()
         .end_of_clip_at_least(Tick::new(96));
     let file = Clip::new(DIVISION, ConfigurationHeader::new(), sequence).unwrap();
@@ -470,16 +482,16 @@ fn time_signature() -> Ump {
 /// A clip whose header after the DCTPQ is `header` (each behind a DCS of 0
 /// unless it is a `dcs`), then Start of Clip, a note and End of Clip.
 fn with_header(header: &[Ump]) -> Vec<Ump> {
-    let mut parts = vec![dcs(0), dctpq(TPQ)];
+    let mut parts = vec![delta_clockstamp(0), dctpq(TPQ)];
     parts.extend_from_slice(header);
     parts.extend([
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
-        on(60, 1),
-        dcs(10),
-        off(60),
-        dcs(0),
+        delta_clockstamp(0),
+        clip_note_on(60, 1),
+        delta_clockstamp(10),
+        clip_note_off(60),
+        delta_clockstamp(0),
         end(),
     ]);
     parts

@@ -1,12 +1,12 @@
 use super::*;
 use tutti_mpe::{profile, zone::MemberCount};
 
-fn ch(n: u8) -> MidiChannel {
+fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 fn span(manager: u8, channels: u8) -> profile::Zone {
-    profile::Zone::new(ch(manager), MemberCount::new(channels - 1).unwrap())
+    profile::Zone::new(channel(manager), MemberCount::new(channels - 1).unwrap())
         .expect("a layout that fits")
 }
 
@@ -42,8 +42,8 @@ fn zones_never_share_a_channel_and_a_set_has_no_order() {
         a.zones().map(|z| z.manager().get()).collect::<Vec<_>>(),
         [0, 4, 8]
     );
-    assert_eq!(a.zone_of(ch(6)), Some(mid));
-    assert_eq!(a.zone_of(ch(8)), Some(high));
+    assert_eq!(a.zone_of(channel(6)), Some(mid));
+    assert_eq!(a.zone_of(channel(8)), Some(high));
 }
 
 /// Two channels is the least a zone has, so eight zones fill the sixteen channels and a ninth

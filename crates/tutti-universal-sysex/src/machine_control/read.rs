@@ -156,7 +156,7 @@ fn user_bits(bytes: &[u8]) -> Option<UserBits> {
     })
 }
 
-fn one<T>(bytes: &[u8], from_wire: fn(u8) -> Option<T>) -> Option<T> {
+fn single_byte<T>(bytes: &[u8], from_wire: fn(u8) -> Option<T>) -> Option<T> {
     match *bytes {
         [byte] => from_wire(byte),
         _ => None,
@@ -382,27 +382,27 @@ fn field_data(code: u8, d: &[u8]) -> Option<InformationField> {
             },
             _ => return None,
         }),
-        0x46 => InformationField::SelectedTimeCodeSource(one(d, TimeCodeSource::new)?),
+        0x46 => InformationField::SelectedTimeCodeSource(single_byte(d, TimeCodeSource::new)?),
         0x47 => InformationField::SelectedTimeCodeUserbits(user_bits(d)?),
         0x48 => InformationField::MotionControlTally(motion_tally(d)?),
         0x49 => InformationField::VelocityTally(speed(d)?),
-        0x4A => InformationField::StopMode(one(d, StopMode::new)?),
-        0x4B => InformationField::FastMode(one(d, FastMode::new)?),
-        0x4C => InformationField::RecordMode(one(d, RecordMode::new)?),
+        0x4A => InformationField::StopMode(single_byte(d, StopMode::new)?),
+        0x4B => InformationField::FastMode(single_byte(d, FastMode::new)?),
+        0x4C => InformationField::RecordMode(single_byte(d, RecordMode::new)?),
         0x4D => InformationField::RecordStatus(record_status(d)?),
         0x4E => InformationField::TrackRecordStatus(tracks(d)?),
         0x4F => InformationField::TrackRecordReady(tracks(d)?),
-        0x50 => InformationField::GlobalMonitor(one(d, GlobalMonitor::new)?),
-        0x51 => InformationField::RecordMonitor(one(d, RecordMonitor::new)?),
+        0x50 => InformationField::GlobalMonitor(single_byte(d, GlobalMonitor::new)?),
+        0x51 => InformationField::RecordMonitor(single_byte(d, RecordMonitor::new)?),
         0x52 => InformationField::TrackSyncMonitor(tracks(d)?),
         0x53 => InformationField::TrackInputMonitor(tracks(d)?),
         0x54 => InformationField::StepLength(one_u7(d)?),
-        0x55 => InformationField::PlaySpeedReference(one(d, PlaySpeedReference::new)?),
+        0x55 => InformationField::PlaySpeedReference(single_byte(d, PlaySpeedReference::new)?),
         0x56 => InformationField::FixedSpeed(one_u7(d)?),
-        0x57 => InformationField::LifterDefeat(one(d, LifterDefeat::new)?),
-        0x58 => InformationField::ControlDisable(one(d, ControlDisable::new)?),
-        0x59 => InformationField::ResolvedPlayMode(one(d, ResolvedPlayMode::new)?),
-        0x5A => InformationField::ChaseMode(one(d, ChaseMode::new)?),
+        0x57 => InformationField::LifterDefeat(single_byte(d, LifterDefeat::new)?),
+        0x58 => InformationField::ControlDisable(single_byte(d, ControlDisable::new)?),
+        0x59 => InformationField::ResolvedPlayMode(single_byte(d, ResolvedPlayMode::new)?),
+        0x5A => InformationField::ChaseMode(single_byte(d, ChaseMode::new)?),
         0x5B => InformationField::GeneratorCommandTally(generator_tally(d)?),
         0x5C => InformationField::GeneratorSetUp(generator_set_up(d)?),
         0x5D => InformationField::GeneratorUserBits(user_bits(d)?),
@@ -573,8 +573,8 @@ fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
             [id] => SystemMaster::Device(DeviceId::new(id)?),
             _ => return None,
         }),
-        0x4A => Command::GeneratorCommand(one(d, generator::Action::new)?),
-        0x4B => Command::MidiTimeCodeCommand(one(d, mtc::Action::new)?),
+        0x4A => Command::GeneratorCommand(single_byte(d, generator::Action::new)?),
+        0x4B => Command::MidiTimeCodeCommand(single_byte(d, mtc::Action::new)?),
         0x4C => {
             let (destination, source) = names_pair(d)?;
             Command::Move(Move {

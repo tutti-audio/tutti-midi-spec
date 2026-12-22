@@ -18,7 +18,7 @@ use tutti_midi_ci::seven_bit::SevenBitData;
 use tutti_midi_ci::testing::channel;
 use tutti_midi_ci::testing::profile_table;
 
-fn rc(index: u8) -> Rpn {
+fn registered_controller(index: u8) -> Rpn {
     Rpn::new(U7::new(0x40).unwrap(), U7::new(index).unwrap())
 }
 
@@ -54,11 +54,18 @@ fn the_nine_drawbars_are_the_registered_controllers_of_table_7() {
     ];
     assert_eq!(rows.map(|r| r.0), Drawbar::ALL);
     for (drawbar, index) in rows {
-        assert_eq!(drawbar.controller(), rc(index), "{drawbar:?}");
-        assert_eq!(Drawbar::from_controller(rc(index)), Some(drawbar));
+        assert_eq!(
+            drawbar.controller(),
+            registered_controller(index),
+            "{drawbar:?}"
+        );
+        assert_eq!(
+            Drawbar::from_controller(registered_controller(index)),
+            Some(drawbar)
+        );
     }
-    assert_eq!(Drawbar::from_controller(rc(0x2F)), None);
-    assert_eq!(Drawbar::from_controller(rc(0x39)), None);
+    assert_eq!(Drawbar::from_controller(registered_controller(0x2F)), None);
+    assert_eq!(Drawbar::from_controller(registered_controller(0x39)), None);
     assert_eq!(
         Drawbar::from_controller(Rpn::new(U7::new(0x41).unwrap(), U7::new(0x30).unwrap())),
         None
@@ -191,11 +198,21 @@ fn the_optional_controllers_are_table_10_and_3f_is_reserved() {
     ];
     assert_eq!(rows.map(|r| r.0), OptionalParameter::ALL);
     for (option, index, kind) in rows {
-        assert_eq!(option.controller(), rc(index), "{option:?}");
-        assert_eq!(OptionalParameter::from_controller(rc(index)), Some(option));
+        assert_eq!(
+            option.controller(),
+            registered_controller(index),
+            "{option:?}"
+        );
+        assert_eq!(
+            OptionalParameter::from_controller(registered_controller(index)),
+            Some(option)
+        );
         assert_eq!(option.value_kind(), kind, "{option:?}");
     }
-    assert_eq!(OptionalParameter::from_controller(rc(0x3F)), None);
+    assert_eq!(
+        OptionalParameter::from_controller(registered_controller(0x3F)),
+        None
+    );
 }
 
 #[test]

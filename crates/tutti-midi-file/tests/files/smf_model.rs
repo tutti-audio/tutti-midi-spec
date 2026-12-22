@@ -43,7 +43,7 @@ fn voice(channel: u8, voice: tutti_midi1::channel_voice::Message) -> Event {
     }
 }
 
-fn on(channel: u8, key: u8, velocity: u8) -> Event {
+fn note_on(channel: u8, key: u8, velocity: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::Message::note_on(
@@ -53,7 +53,7 @@ fn on(channel: u8, key: u8, velocity: u8) -> Event {
     )
 }
 
-fn off(channel: u8, key: u8, velocity: u8) -> Event {
+fn note_off(channel: u8, key: u8, velocity: u8) -> Event {
     voice(
         channel,
         tutti_midi1::channel_voice::Message::note_off(
@@ -199,9 +199,9 @@ fn every_event_kind_survives_a_read_and_a_write() {
                 extra: Box::default(),
             }))
         );
-        assert_eq!(at(14).1, on(0, 60, 100));
+        assert_eq!(at(14).1, note_on(0, 60, 100));
         // Running status read as the message it stands for.
-        assert_eq!(at(15).1, on(0, 62, 90));
+        assert_eq!(at(15).1, note_on(0, 62, 90));
         assert_eq!(
             at(16),
             &(
@@ -447,7 +447,7 @@ fn merged_events_are_in_time_order_ties_in_track_order() {
         .filter(|(b, _)| *b == Beat::new(4.0))
         .map(|(_, e)| *e)
         .collect();
-    let (a, b) = (off(0, 60, 0), on(1, 69, 100));
+    let (a, b) = (note_off(0, 60, 0), note_on(1, 69, 100));
     assert_eq!(at4, [&a, &b]);
 }
 
@@ -881,7 +881,7 @@ fn a_velocity_zero_note_on_closes_the_note() {
 #[test]
 fn a_velocity_zero_note_on_stays_a_note_on_in_the_file() {
     let file = read(&smf(0, &[vec![RawEvent::note_on(0, 0, 60, 0)]]));
-    assert_eq!(unspecified(&file, 0)[0].1, on(0, 60, 0));
+    assert_eq!(unspecified(&file, 0)[0].1, note_on(0, 60, 0));
     assert_eq!(read(&encoded(&file)), file);
 }
 
@@ -901,8 +901,8 @@ fn the_writer_frames_a_file_as_the_spec_bytes() {
                 Event::Meta(meta::Event::tempo(Bpm::new(90.0).unwrap()).unwrap()),
             )]),
             track(vec![
-                (0, on(0, 60, 100)),
-                (4 * u64::from(BEAT), off(0, 60, 0)),
+                (0, note_on(0, 60, 100)),
+                (4 * u64::from(BEAT), note_off(0, 60, 0)),
             ]),
         ],
     )
@@ -991,7 +991,7 @@ fn an_other_meta_event_of_every_allowed_kind_writes_and_reads_back_equal() {
 /// (SMF 1.0 section 1.1: a delta-time is a variable-length quantity).
 #[test]
 fn a_gap_over_28_bits_is_refused() {
-    let gap = crate::common::format0(SMF_DIVISION, track(vec![(0x1000_0000, on(0, 60, 1))]));
+    let gap = crate::common::format0(SMF_DIVISION, track(vec![(0x1000_0000, note_on(0, 60, 1))]));
     assert_eq!(
         gap.map(drop),
         Err(smf::read::BuildError::DeltaTimeTooLarge {
@@ -1009,8 +1009,8 @@ fn a_gap_in_a_later_track_names_that_track() {
         crate::common::format1(
             SMF_DIVISION,
             vec![
-                track(vec![(0, on(0, 60, 1))]),
-                track(vec![(5, on(0, 60, 1)), (5 + tick, on(0, 62, 1))]),
+                track(vec![(0, note_on(0, 60, 1))]),
+                track(vec![(5, note_on(0, 60, 1)), (5 + tick, note_on(0, 62, 1))]),
             ],
         )
         .map(drop)
@@ -1062,8 +1062,8 @@ fn an_event_longer_than_28_bits_is_too_large() {
 /// Spec: smf/conventions#7
 #[test]
 fn the_widest_delta_round_trips() {
-    let file =
-        crate::common::format0(SMF_DIVISION, track(vec![(0x0FFF_FFFF, on(0, 60, 1))])).unwrap();
+    let file = crate::common::format0(SMF_DIVISION, track(vec![(0x0FFF_FFFF, note_on(0, 60, 1))]))
+        .unwrap();
     assert_eq!(read(&encoded(&file)), file);
 }
 
@@ -1085,7 +1085,7 @@ fn bytes_of_neither_container_are_named_as_such() {
 #[test]
 fn an_end_over_28_bits_after_the_last_event_is_refused() {
     let end = Tick::new(5 + 0x1000_0000);
-    let late = track(vec![(5, on(0, 60, 1))]).end_of_track_at_least(end);
+    let late = track(vec![(5, note_on(0, 60, 1))]).end_of_track_at_least(end);
     assert_eq!(
         crate::common::format0(SMF_DIVISION, late).map(drop),
         Err(smf::read::BuildError::EndOfTrackDeltaTimeTooLarge { track: 0, end })

@@ -7,7 +7,7 @@ use tutti_midi1::control_change::{
 };
 use tutti_midi1::{U7, U14};
 
-fn cc(n: u8) -> Option<ChannelEffect> {
+fn controller_effect(n: u8) -> Option<ChannelEffect> {
     channel_voice::Message::control_change(ControllerNumber::new(n).unwrap(), U7::new(1).unwrap())
         .effect()
 }
@@ -16,9 +16,18 @@ fn cc(n: u8) -> Option<ChannelEffect> {
 /// notes, Reset All Controllers resets, and Local Control, Omni and Mono/Poly are settings.
 #[test]
 fn the_channel_mode_messages_are_commands() {
-    assert_eq!(cc(120), Some(ChannelEffect::EndsNotes(Stop::Cut)));
-    assert_eq!(cc(123), Some(ChannelEffect::EndsNotes(Stop::Release)));
-    assert_eq!(cc(121), Some(ChannelEffect::ResetsControllers));
+    assert_eq!(
+        controller_effect(120),
+        Some(ChannelEffect::EndsNotes(Stop::Cut))
+    );
+    assert_eq!(
+        controller_effect(123),
+        Some(ChannelEffect::EndsNotes(Stop::Release))
+    );
+    assert_eq!(
+        controller_effect(121),
+        Some(ChannelEffect::ResetsControllers)
+    );
     for (n, mode) in [
         (122, ChannelModeSetting::LocalControl),
         (124, ChannelModeSetting::Omni),
@@ -26,7 +35,11 @@ fn the_channel_mode_messages_are_commands() {
         (126, ChannelModeSetting::MonoPoly),
         (127, ChannelModeSetting::MonoPoly),
     ] {
-        assert_eq!(cc(n), Some(ChannelEffect::Mode(mode)), "CC {n}");
+        assert_eq!(
+            controller_effect(n),
+            Some(ChannelEffect::Mode(mode)),
+            "CC {n}"
+        );
     }
 }
 
@@ -34,7 +47,7 @@ fn the_channel_mode_messages_are_commands() {
 #[test]
 fn the_controllers_that_are_events_set_nothing() {
     for n in [84, 88, 96, 97] {
-        assert_eq!(cc(n), None, "CC {n}");
+        assert_eq!(controller_effect(n), None, "CC {n}");
     }
 }
 
@@ -161,7 +174,10 @@ fn the_stops_differ_in_what_they_cut() {
     assert_eq!(ControllerNumber::ALL_SOUND_OFF.stop(), Some(Stop::Cut));
     assert_eq!(ControllerNumber::ALL_NOTES_OFF.stop(), Some(Stop::Release));
     assert_eq!(ControllerNumber::RESET_ALL_CONTROLLERS.stop(), None);
-    assert_eq!(cc(121), Some(ChannelEffect::ResetsControllers));
+    assert_eq!(
+        controller_effect(121),
+        Some(ChannelEffect::ResetsControllers)
+    );
 }
 
 /// The other controllers are the instrument's own: they end no note and reset nothing.
@@ -172,7 +188,7 @@ fn the_rest_ends_no_note_and_resets_nothing() {
         assert_eq!(ControllerNumber::new(n).unwrap().stop(), None, "CC {n}");
         assert!(
             !matches!(
-                cc(n),
+                controller_effect(n),
                 Some(ChannelEffect::EndsNotes(_) | ChannelEffect::ResetsControllers)
             ),
             "CC {n}"

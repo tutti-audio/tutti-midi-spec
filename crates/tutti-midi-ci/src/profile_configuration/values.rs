@@ -314,13 +314,13 @@ impl Destination {
             DeviceId::Group | DeviceId::FunctionBlock if !channels.is_by_address() => {
                 Err(channels.get())
             }
-            _ => Ok(Self::at(address, channels)),
+            _ => Ok(Self::from_parts(address, channels)),
         }
     }
 
     /// The target at `address`; `channels` is the count of a Channel and is
     /// dropped for a Group or Function Block, which have none.
-    pub(crate) const fn at(address: DeviceId, channels: NumberOfChannels) -> Self {
+    pub(crate) const fn from_parts(address: DeviceId, channels: NumberOfChannels) -> Self {
         match address {
             DeviceId::Channel(channel) => Self::Channel { channel, channels },
             DeviceId::Group => Self::Group,
@@ -358,7 +358,8 @@ pub(crate) fn encode_counted_body(
     out.extend(profile.to_bytes());
     if has_channels(message_format_version) {
         let count =
-            Destination::at(device_id, channels.unwrap_or(NumberOfChannels::BY_ADDRESS)).channels();
+            Destination::from_parts(device_id, channels.unwrap_or(NumberOfChannels::BY_ADDRESS))
+                .channels();
         out.extend(U14::from(count).to_le_bytes());
     }
 }

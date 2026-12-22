@@ -1,7 +1,7 @@
 use super::*;
 use tutti_ump::midi2;
 
-fn rc(expression: ExpressionController, data: u32) -> midi2::ChannelVoice {
+fn registered_controller(expression: ExpressionController, data: u32) -> midi2::ChannelVoice {
     midi2::ChannelVoice::RegisteredController {
         controller: expression.bipolar_rpn(),
         value: ControlValue::new(data),
@@ -47,21 +47,24 @@ fn pressure_is_the_upper_half_and_the_third_dimension_is_as_it_is() {
     let pressure = ExpressionController::Pressure;
     assert_eq!(
         pressure.bipolar(ControlValue::MIN),
-        rc(pressure, 0x8000_0000)
+        registered_controller(pressure, 0x8000_0000)
     );
     assert_eq!(
         pressure.bipolar(ControlValue::MAX),
-        rc(pressure, 0xFFFF_FFFF)
+        registered_controller(pressure, 0xFFFF_FFFF)
     );
     assert_eq!(
         pressure.bipolar(ControlValue::CENTER),
-        rc(pressure, 0xC000_0000)
+        registered_controller(pressure, 0xC000_0000)
     );
     let third = ExpressionController::ThirdDimensionOfControl;
     for data in [0, 0x4000_0000, 0x8000_0000, 0xFFFF_FFFF] {
-        assert_eq!(third.bipolar(ControlValue::new(data)), rc(third, data));
         assert_eq!(
-            ExpressionController::read(rc(third, data)),
+            third.bipolar(ControlValue::new(data)),
+            registered_controller(third, data)
+        );
+        assert_eq!(
+            ExpressionController::read(registered_controller(third, data)),
             Some((third, ControlValue::new(data)))
         );
     }
@@ -71,7 +74,9 @@ fn pressure_is_the_upper_half_and_the_third_dimension_is_as_it_is() {
 /// is 0; above it, the upper half is the whole range.
 #[test]
 fn a_bipolar_pressure_below_the_centre_is_zero() {
-    let read = |data| ExpressionController::read(rc(ExpressionController::Pressure, data));
+    let read = |data| {
+        ExpressionController::read(registered_controller(ExpressionController::Pressure, data))
+    };
     let at = |value| Some((ExpressionController::Pressure, ControlValue::new(value)));
     assert_eq!(read(0), at(0));
     assert_eq!(read(0x7FFF_FFFF), at(0));

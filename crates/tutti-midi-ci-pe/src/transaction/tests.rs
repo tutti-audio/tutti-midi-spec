@@ -39,7 +39,7 @@ use tutti_midi_ci::timeout;
 const SECOND: Duration = Duration::from_secs(1);
 const MAX: u32 = 128;
 
-fn id(n: u8) -> RequestId {
+fn request_id(n: u8) -> RequestId {
     RequestId::new(n).unwrap()
 }
 

@@ -7,7 +7,7 @@
 //! MIDI 2.0 packet it drops is the Control Change of a controller the Protocol
 //! ignores.
 
-use crate::common::{A, cc, cc_on};
+use crate::common::{ADDRESS, cc_on, control_change};
 use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
 use tutti_ump::translation;
@@ -38,7 +38,7 @@ fn run(t: &mut translation::Translator, input: &[Ump]) -> Vec<Vec<Message>> {
 
 fn registered(bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
-        A,
+        ADDRESS,
         midi2::ChannelVoice::RegisteredController {
             controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
@@ -48,7 +48,7 @@ fn registered(bank: u8, index: u8, value: u32) -> Message {
 
 fn assignable(bank: u8, index: u8, value: u32) -> Message {
     Message::Midi2ChannelVoice(
-        A,
+        ADDRESS,
         midi2::ChannelVoice::AssignableController {
             controller: Nrpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
             value: ControlValue::new(value),
@@ -57,7 +57,7 @@ fn assignable(bank: u8, index: u8, value: u32) -> Message {
 }
 
 /// RPN 0/0 data zero-extended: `MSB << 7 | LSB` in the top 14 bits.
-fn zx(msb: u8, lsb: u8) -> u32 {
+fn zero_extended(msb: u8, lsb: u8) -> u32 {
     // M2-115 §3: a 14-bit value is left-justified in the 32-bit field (shift 18).
     ((u32::from(msb) << 7) | u32::from(lsb)) << 18
 }
@@ -71,15 +71,20 @@ fn cc_6_then_cc_38_is_one_controller() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 50),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
         ],
     );
     assert_eq!(
         out,
-        vec![vec![], vec![], vec![], vec![registered(0, 0, zx(12, 50))]]
+        vec![
+            vec![],
+            vec![],
+            vec![],
+            vec![registered(0, 0, zero_extended(12, 50))]
+        ]
     );
 }
 
@@ -92,11 +97,11 @@ fn a_cc_6_alone_waits_for_a_trigger() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::RPN_MSB, 127),
-            cc(ControllerNumber::RPN_LSB, 127),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::RPN_MSB, 127),
+            control_change(ControllerNumber::RPN_LSB, 127),
         ],
     );
     assert_eq!(
@@ -105,7 +110,7 @@ fn a_cc_6_alone_waits_for_a_trigger() {
             vec![],
             vec![],
             vec![],
-            vec![registered(0, 0, zx(12, 0))],
+            vec![registered(0, 0, zero_extended(12, 0))],
             vec![]
         ]
     );
@@ -118,15 +123,20 @@ fn cc_38_then_cc_6_is_one_controller() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 50),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
         ],
     );
     assert_eq!(
         out,
-        vec![vec![], vec![], vec![], vec![registered(0, 0, zx(12, 50))]]
+        vec![
+            vec![],
+            vec![],
+            vec![],
+            vec![registered(0, 0, zero_extended(12, 50))]
+        ]
     );
 }
 
@@ -136,17 +146,17 @@ fn a_later_cc_6_ends_the_sequence_before_it() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 24),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 24),
         ],
     );
-    assert_eq!(out[3], vec![registered(0, 0, zx(12, 0))]);
+    assert_eq!(out[3], vec![registered(0, 0, zero_extended(12, 0))]);
     // And the second is pending: the next select sends it.
     assert_eq!(
-        run(&mut t, &[cc(ControllerNumber::RPN_LSB, 1)]),
-        vec![vec![registered(0, 0, zx(24, 0))]]
+        run(&mut t, &[control_change(ControllerNumber::RPN_LSB, 1)]),
+        vec![vec![registered(0, 0, zero_extended(24, 0))]]
     );
 }
 
@@ -156,17 +166,17 @@ fn a_new_cc_6_never_reuses_an_old_lsb() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 50),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 3),
-            cc(ControllerNumber::RPN_LSB, 1),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 3),
+            control_change(ControllerNumber::RPN_LSB, 1),
         ],
     );
-    assert_eq!(out[3], vec![registered(0, 0, zx(12, 50))]);
+    assert_eq!(out[3], vec![registered(0, 0, zero_extended(12, 50))]);
     assert!(out[4].is_empty(), "a CC 6 waits for its own LSB");
-    assert_eq!(out[5], vec![registered(0, 0, zx(3, 0))]);
+    assert_eq!(out[5], vec![registered(0, 0, zero_extended(3, 0))]);
 }
 
 #[test]
@@ -175,14 +185,14 @@ fn a_cc_38_after_a_sent_sequence_refines_it() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 50),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 51),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 51),
         ],
     );
-    assert_eq!(out[4], vec![registered(0, 0, zx(12, 51))]);
+    assert_eq!(out[4], vec![registered(0, 0, zero_extended(12, 51))]);
 }
 
 /// Spec: m1/rx/parameter-selection
@@ -192,17 +202,17 @@ fn the_null_function_ends_a_sequence_and_drops_data_entry_after_it() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 9),
-            cc(ControllerNumber::RPN_MSB, 127),
-            cc(ControllerNumber::RPN_LSB, 127),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 1),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 2),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 9),
+            control_change(ControllerNumber::RPN_MSB, 127),
+            control_change(ControllerNumber::RPN_LSB, 127),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 1),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 2),
         ],
     );
     // A CC 38 with no CC 6 is sent at the select that ends it, MSB 0.
-    assert_eq!(out[3], vec![registered(0, 0, zx(0, 9))]);
+    assert_eq!(out[3], vec![registered(0, 0, zero_extended(0, 9))]);
     assert!(out[4..].iter().all(Vec::is_empty), "{out:?}");
 }
 
@@ -213,8 +223,8 @@ fn data_entry_with_nothing_selected_is_dropped() {
         run(
             &mut t,
             &[
-                cc(ControllerNumber::DATA_ENTRY_MSB, 1),
-                cc(ControllerNumber::DATA_ENTRY_LSB, 2)
+                control_change(ControllerNumber::DATA_ENTRY_MSB, 1),
+                control_change(ControllerNumber::DATA_ENTRY_LSB, 2)
             ]
         ),
         vec![vec![], vec![]]
@@ -229,13 +239,13 @@ fn a_select_of_one_half_keeps_the_other() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 1),
-            cc(ControllerNumber::RPN_LSB, 2),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
-            cc(ControllerNumber::RPN_LSB, 5),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 7),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::RPN_MSB, 1),
+            control_change(ControllerNumber::RPN_LSB, 2),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 5),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 7),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
         ],
     );
     // M2-115 §3: a 7-bit value is left-justified in the 32-bit field (shift 25).
@@ -246,13 +256,13 @@ fn a_select_of_one_half_keeps_the_other() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::NRPN_MSB, 3),
-            cc(ControllerNumber::NRPN_LSB, 4),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
-            cc(ControllerNumber::NRPN_MSB, 6),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 7),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::NRPN_MSB, 3),
+            control_change(ControllerNumber::NRPN_LSB, 4),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::NRPN_MSB, 6),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 7),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
         ],
     );
     assert_eq!(out[3], vec![assignable(3, 4, 0)]);
@@ -267,11 +277,11 @@ fn rpn_and_nrpn_keep_their_own_numbers() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 3),
-            cc(ControllerNumber::RPN_LSB, 4),
-            cc(ControllerNumber::NRPN_LSB, 9),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::RPN_MSB, 3),
+            control_change(ControllerNumber::RPN_LSB, 4),
+            control_change(ControllerNumber::NRPN_LSB, 9),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
         ],
     );
     assert_eq!(out[4], vec![assignable(0, 9, 0)]);
@@ -293,10 +303,10 @@ fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
         let out = run(
             &mut t,
             &[
-                cc(ControllerNumber::RPN_MSB, bank),
-                cc(ControllerNumber::RPN_LSB, index),
-                cc(ControllerNumber::DATA_ENTRY_MSB, 127),
-                cc(ControllerNumber::DATA_ENTRY_LSB, 127),
+                control_change(ControllerNumber::RPN_MSB, bank),
+                control_change(ControllerNumber::RPN_LSB, index),
+                control_change(ControllerNumber::DATA_ENTRY_MSB, 127),
+                control_change(ControllerNumber::DATA_ENTRY_LSB, 127),
             ],
         );
         assert_eq!(
@@ -315,29 +325,29 @@ fn other_controllers_are_scaled_min_center_max() {
     for (selects, make) in [
         (
             [
-                cc(ControllerNumber::RPN_MSB, 0),
-                cc(ControllerNumber::RPN_LSB, 32),
+                control_change(ControllerNumber::RPN_MSB, 0),
+                control_change(ControllerNumber::RPN_LSB, 32),
             ],
             registered as fn(u8, u8, u32) -> Message,
         ),
         (
             [
-                cc(ControllerNumber::RPN_MSB, 1),
-                cc(ControllerNumber::RPN_LSB, 32),
+                control_change(ControllerNumber::RPN_MSB, 1),
+                control_change(ControllerNumber::RPN_LSB, 32),
             ],
             registered,
         ),
         (
             [
-                cc(ControllerNumber::RPN_MSB, 1),
-                cc(ControllerNumber::RPN_LSB, 127),
+                control_change(ControllerNumber::RPN_MSB, 1),
+                control_change(ControllerNumber::RPN_LSB, 127),
             ],
             registered,
         ),
         (
             [
-                cc(ControllerNumber::NRPN_MSB, 0),
-                cc(ControllerNumber::NRPN_LSB, 0),
+                control_change(ControllerNumber::NRPN_MSB, 0),
+                control_change(ControllerNumber::NRPN_LSB, 0),
             ],
             assignable,
         ),
@@ -367,8 +377,8 @@ fn other_controllers_are_scaled_min_center_max() {
             let out = run(
                 &mut t,
                 &[
-                    cc(ControllerNumber::DATA_ENTRY_MSB, msb),
-                    cc(ControllerNumber::DATA_ENTRY_LSB, lsb),
+                    control_change(ControllerNumber::DATA_ENTRY_MSB, msb),
+                    control_change(ControllerNumber::DATA_ENTRY_LSB, lsb),
                 ],
             );
             assert_eq!(out[1], vec![make(bank, index, want)], "{msb}/{lsb}");
@@ -398,7 +408,7 @@ fn the_group_and_channel_are_kept() {
             a,
             midi2::ChannelVoice::RegisteredController {
                 controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
-                value: ControlValue::new(zx(2, 0)),
+                value: ControlValue::new(zero_extended(2, 0)),
             }
         )]
     );
@@ -439,7 +449,7 @@ fn groups_keep_their_own_sequences() {
                 g0,
                 midi2::ChannelVoice::RegisteredController {
                     controller: Rpn::new(U7::new(0).unwrap(), U7::new(0).unwrap()),
-                    value: ControlValue::new(zx(4, 0)),
+                    value: ControlValue::new(zero_extended(4, 0)),
                 }
             ),
             Message::Midi2ChannelVoice(
@@ -466,14 +476,14 @@ fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
     let mut t = translation::Translator::new();
     let pc = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
-            A,
+            ADDRESS,
             tutti_midi1::channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
         )
         .into()
     };
     let program = |p: u8, bank: Option<(u8, u8)>| {
         Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::ProgramChange {
                 program: U7::new(p).unwrap(),
                 bank: bank.map(|(msb, lsb)| Bank {
@@ -487,11 +497,11 @@ fn the_valid_bank_select_rides_on_every_program_change_until_changed() {
         &mut t,
         &[
             pc(4),
-            cc(ControllerNumber::BANK_SELECT, 1),
-            cc(ControllerNumber::BANK_SELECT_LSB, 2),
+            control_change(ControllerNumber::BANK_SELECT, 1),
+            control_change(ControllerNumber::BANK_SELECT_LSB, 2),
             pc(5),
             pc(6),
-            cc(ControllerNumber::BANK_SELECT_LSB, 3),
+            control_change(ControllerNumber::BANK_SELECT_LSB, 3),
             pc(7),
             pc(8),
         ],
@@ -534,7 +544,7 @@ fn an_unrelated_control_change_leaves_the_bank_valid() {
     let mut t = translation::Translator::new();
     let pc = |p: u8| -> Ump {
         Message::Midi1ChannelVoice(
-            A,
+            ADDRESS,
             tutti_midi1::channel_voice::Message::ProgramChange(U7::new(p).unwrap()),
         )
         .into()
@@ -542,16 +552,16 @@ fn an_unrelated_control_change_leaves_the_bank_valid() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::BANK_SELECT, 1),
-            cc(ControllerNumber::BANK_SELECT_LSB, 2),
+            control_change(ControllerNumber::BANK_SELECT, 1),
+            control_change(ControllerNumber::BANK_SELECT_LSB, 2),
             pc(5),
-            cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
-            cc(ControllerNumber::new(7).unwrap(), 100),
+            control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
+            control_change(ControllerNumber::new(7).unwrap(), 100),
             pc(6),
         ],
     );
-    assert_eq!(out[2], vec![program_change(A, 5, Some((1, 2)))]);
-    assert_eq!(out[5], vec![program_change(A, 6, Some((1, 2)))]);
+    assert_eq!(out[2], vec![program_change(ADDRESS, 5, Some((1, 2)))]);
+    assert_eq!(out[5], vec![program_change(ADDRESS, 6, Some((1, 2)))]);
 }
 
 /// **A Bank Select is valid for its own channel and Group** (D.3.4: "If there
@@ -579,16 +589,16 @@ fn the_valid_bank_is_per_channel_and_group() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::BANK_SELECT, 1),
-            cc(ControllerNumber::BANK_SELECT_LSB, 2),
+            control_change(ControllerNumber::BANK_SELECT, 1),
+            control_change(ControllerNumber::BANK_SELECT_LSB, 2),
             pc(other_channel, 3),
             pc(other_group, 4),
-            pc(A, 5),
+            pc(ADDRESS, 5),
         ],
     );
     assert_eq!(out[2], vec![program_change(other_channel, 3, None)]);
     assert_eq!(out[3], vec![program_change(other_group, 4, None)]);
-    assert_eq!(out[4], vec![program_change(A, 5, Some((1, 2)))]);
+    assert_eq!(out[4], vec![program_change(ADDRESS, 5, Some((1, 2)))]);
 }
 
 /// Spec: m2-104/d.3.1#1, m2-104/d.3.1#2, m2-115/3.1#1, m2-104/6.2#4
@@ -597,7 +607,7 @@ fn stateless_messages_are_translated() {
     let mut t = translation::Translator::new();
     let note = NoteNumber::new(60).unwrap();
     let on0: Ump = Message::Midi1ChannelVoice(
-        A,
+        ADDRESS,
         tutti_midi1::channel_voice::Message::NoteOn {
             note,
             velocity: U7::new(0).unwrap(),
@@ -608,7 +618,7 @@ fn stateless_messages_are_translated() {
     assert_eq!(
         run(&mut t, &[on0]),
         vec![vec![Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::NoteOff {
                 note,
                 velocity: Velocity::new(0x8000),
@@ -618,9 +628,12 @@ fn stateless_messages_are_translated() {
     );
     // Data Increment stays a Control Change, upscaled (M2-115: 127 to max).
     assert_eq!(
-        run(&mut t, &[cc(ControllerNumber::new(96).unwrap(), 127)]),
+        run(
+            &mut t,
+            &[control_change(ControllerNumber::new(96).unwrap(), 127)]
+        ),
         vec![vec![Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::new(96).unwrap(),
                 value: ControlValue::new(0xFFFF_FFFF),
@@ -664,7 +677,7 @@ fn midi_2_packets_pass_through_unchanged() {
 fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
     let native = |controller: u8| -> Ump {
         Message::midi2(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::control_change(
                 ControllerNumber::new(controller).unwrap(),
                 ControlValue::new(0x1234_5678),
@@ -689,7 +702,7 @@ fn a_midi_2_control_change_the_protocol_ignores_is_dropped() {
         .into_iter()
         .map(|(controller, value)| {
             let ump: Ump = Message::midi2(
-                A,
+                ADDRESS,
                 midi2::ChannelVoice::control_change(
                     ControllerNumber::new(controller).unwrap(),
                     ControlValue::new(value << 25),
@@ -710,12 +723,12 @@ fn reset_all_controllers_nulls_the_selection() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 3),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 3),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
         ],
     );
     assert_eq!(
@@ -725,7 +738,7 @@ fn reset_all_controllers_nulls_the_selection() {
             vec![],
             vec![],
             vec![Message::Midi2ChannelVoice(
-                A,
+                ADDRESS,
                 midi2::ChannelVoice::ControlChange {
                     controller: ControllerNumber::RESET_ALL_CONTROLLERS,
                     value: ControlValue::new(0),
@@ -748,15 +761,15 @@ fn reset_all_controllers_nulls_both_halves_of_the_number() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 0),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 0),
         ],
     );
-    assert_eq!(out[5], vec![registered(127, 0, zx(12, 0))]);
+    assert_eq!(out[5], vec![registered(127, 0, zero_extended(12, 0))]);
 }
 
 /// **CA-031: `Bn 58 vv` carries the lower 7 bits of the following Note On or
@@ -770,7 +783,7 @@ fn reset_all_controllers_nulls_both_halves_of_the_number() {
 fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let note_on = |v: u8| -> Ump {
         Message::Midi1ChannelVoice(
-            A,
+            ADDRESS,
             tutti_midi1::channel_voice::Message::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(v).unwrap(),
@@ -780,7 +793,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     };
     let on = |velocity: u16| {
         Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: Velocity::new(velocity),
@@ -792,9 +805,9 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 127),
+            control_change(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 127),
             note_on(127),
-            cc(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 1),
+            control_change(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 1),
             note_on(64),
             // The prefix was cleared after the first parse: this is 7-bit.
             note_on(64),
@@ -809,7 +822,7 @@ fn a_velocity_prefix_is_the_low_seven_bits_of_the_next_note_on() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 1),
+            control_change(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 1),
             note_on(127),
         ],
     );
@@ -878,7 +891,7 @@ fn a_velocity_prefix_waits_across_other_messages_on_its_channel_only() {
 fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     let note = |v: u8| -> Ump {
         Message::Midi1ChannelVoice(
-            A,
+            ADDRESS,
             tutti_midi1::channel_voice::Message::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: U7::new(v).unwrap(),
@@ -890,7 +903,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 0x55),
+            control_change(ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 0x55),
             note(0),
             note(64),
         ],
@@ -898,7 +911,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     assert_eq!(
         out[1],
         vec![Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::NoteOff {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: Velocity::new(0x8000),
@@ -909,7 +922,7 @@ fn a_velocity_prefix_has_no_effect_on_a_note_on_at_zero() {
     assert_eq!(
         out[2],
         vec![Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::NoteOn {
                 note: NoteNumber::new(60).unwrap(),
                 velocity: Velocity::new(0x8000),
@@ -930,15 +943,15 @@ fn flush_sends_a_lone_cc_6_once() {
     run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
         ],
     );
     let mut flushed: Vec<Ump> = Vec::new();
     t.flush(&mut flushed);
     let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
-    assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
+    assert_eq!(sent, [registered(0, 0, zero_extended(12, 0))]);
     let mut again: Vec<Ump> = Vec::new();
     t.flush(&mut again);
     assert!(again.is_empty());
@@ -992,10 +1005,10 @@ fn increment_and_decrement_stay_control_changes() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::new(96).unwrap(), 1),
-            cc(ControllerNumber::new(97).unwrap(), 1),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::new(96).unwrap(), 1),
+            control_change(ControllerNumber::new(97).unwrap(), 1),
         ],
     );
     for sent in &out[2..] {
@@ -1072,7 +1085,7 @@ fn a_14_bit_controller_pair_stays_two_control_changes() {
     let mut t = translation::Translator::new();
     let control = |number: u8, value: u32| {
         Message::Midi2ChannelVoice(
-            A,
+            ADDRESS,
             midi2::ChannelVoice::ControlChange {
                 controller: ControllerNumber::new(number).unwrap(),
                 value: ControlValue::new(value),
@@ -1082,10 +1095,10 @@ fn a_14_bit_controller_pair_stays_two_control_changes() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::new(1).unwrap(), 64),
-            cc(ControllerNumber::new(33).unwrap(), 127),
-            cc(ControllerNumber::new(31).unwrap(), 0),
-            cc(ControllerNumber::new(63).unwrap(), 64),
+            control_change(ControllerNumber::new(1).unwrap(), 64),
+            control_change(ControllerNumber::new(33).unwrap(), 127),
+            control_change(ControllerNumber::new(31).unwrap(), 0),
+            control_change(ControllerNumber::new(63).unwrap(), 64),
         ],
     );
     assert_eq!(
@@ -1109,7 +1122,7 @@ fn near_extreme_midi_1_values_translate_off_the_extremes() {
     let mut t = translation::Translator::new();
     for (velocity, wide) in [(1, 0x0200), (126, 0xFDF7), (127, 0xFFFF)] {
         let on = Message::midi1(
-            A,
+            ADDRESS,
             tutti_midi1::channel_voice::Message::note_on(
                 NoteNumber::new(60).unwrap(),
                 U7::new(velocity).unwrap(),
@@ -1133,17 +1146,17 @@ fn the_latest_cc_6_is_kept_across_a_select() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 50),
-            cc(ControllerNumber::RPN_LSB, 1),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 7),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 50),
+            control_change(ControllerNumber::RPN_LSB, 1),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 7),
         ],
     );
-    assert_eq!(out[3], vec![registered(0, 0, zx(12, 50))]);
+    assert_eq!(out[3], vec![registered(0, 0, zero_extended(12, 50))]);
     assert_eq!(out[4], vec![]);
-    assert_eq!(out[5], vec![registered(0, 1, zx(12, 7))]);
+    assert_eq!(out[5], vec![registered(0, 1, zero_extended(12, 7))]);
 }
 
 /// A CC 38 with no CC 6 ever received has no MSB to pair with, so it waits for the CC 6 (the
@@ -1155,10 +1168,10 @@ fn a_cc_38_with_no_cc_6_yet_waits_for_one() {
     let out = run(
         &mut t,
         &[
-            cc(ControllerNumber::NRPN_MSB, 3),
-            cc(ControllerNumber::NRPN_LSB, 4),
-            cc(ControllerNumber::DATA_ENTRY_LSB, 9),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 2),
+            control_change(ControllerNumber::NRPN_MSB, 3),
+            control_change(ControllerNumber::NRPN_LSB, 4),
+            control_change(ControllerNumber::DATA_ENTRY_LSB, 9),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 2),
         ],
     );
     assert_eq!(out[2], vec![]);
@@ -1176,9 +1189,9 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
     };
     let feed = |t: &mut translation::Translator| {
         for ump in [
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 0),
-            cc(ControllerNumber::DATA_ENTRY_MSB, 12),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 0),
+            control_change(ControllerNumber::DATA_ENTRY_MSB, 12),
             cc_on(other, ControllerNumber::BANK_SELECT, 1),
         ] {
             assert_eq!(t.push(ump), None);
@@ -1212,7 +1225,7 @@ fn reset_forgets_every_group_and_flush_sends_what_waits() {
     let mut flushed: Vec<Ump> = Vec::new();
     t.flush(&mut flushed);
     let sent: Vec<Message> = flushed.iter().map(|ump| ump.decode().unwrap()).collect();
-    assert_eq!(sent, [registered(0, 0, zx(12, 0))]);
+    assert_eq!(sent, [registered(0, 0, zero_extended(12, 0))]);
 }
 
 /// **A call sends at most one packet, and a Control Change the translation does not absorb
@@ -1254,16 +1267,16 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
             for value in [0, 63, 64, 127] {
                 let mut t = translation::Translator::new();
                 for &(c, v) in state {
-                    let _ = t.push(cc(c, v));
+                    let _ = t.push(control_change(c, v));
                 }
                 let controller = ControllerNumber::new(controller).unwrap();
-                let sent = t.push(cc(controller, value));
+                let sent = t.push(control_change(controller, value));
                 // A controller no sequence, bank or prefix absorbs comes out as the Control Change
                 // of the same controller; an absorbed one is a Control Change in no state.
                 let absorbed = [0, 6, 32, 38, 88, 98, 99, 100, 101].contains(&controller.get());
                 let expected = (!absorbed).then(|| {
                     Message::Midi2ChannelVoice(
-                        A,
+                        ADDRESS,
                         midi2::ChannelVoice::control_change(
                             controller,
                             ControlValue::from(U7::new(value).unwrap()),
@@ -1312,20 +1325,26 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     assert_eq!(t.dropped(), Losses::ZERO);
 
     // A select alone, and a Data Entry the Null Function leaves untranslated.
-    select(&mut t, A);
+    select(&mut t, ADDRESS);
     for (controller, value) in [
         (ControllerNumber::RPN_MSB, 127),
         (ControllerNumber::RPN_LSB, 127),
     ] {
-        assert_eq!(t.push(cc_on(A, controller, value)), None);
+        assert_eq!(t.push(cc_on(ADDRESS, controller, value)), None);
     }
-    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY_MSB, 5)), None);
+    assert_eq!(
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        None
+    );
     t.reset();
     assert_eq!(t.dropped(), Losses::ZERO);
 
     // A CC 6 waiting on one channel and a CC 38 waiting on another.
-    select(&mut t, A);
-    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY_MSB, 5)), None);
+    select(&mut t, ADDRESS);
+    assert_eq!(
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        None
+    );
     select(&mut t, other);
     assert_eq!(
         t.push(cc_on(other, ControllerNumber::DATA_ENTRY_LSB, 5)),
@@ -1337,17 +1356,26 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
     assert_eq!(t.dropped(), Losses::lost(2), "reset keeps the count");
 
     // A sequence already sent is not waiting.
-    select(&mut t, A);
-    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY_MSB, 5)), None);
-    assert!(t.push(cc(ControllerNumber::DATA_ENTRY_LSB, 5)).is_some());
+    select(&mut t, ADDRESS);
+    assert_eq!(
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        None
+    );
+    assert!(
+        t.push(control_change(ControllerNumber::DATA_ENTRY_LSB, 5))
+            .is_some()
+    );
     t.reset();
     assert_eq!(t.dropped(), Losses::lost(2));
 
     // Reset All Controllers discards the waiting CC 6 and passes on as a Control Change.
-    select(&mut t, A);
-    assert_eq!(t.push(cc(ControllerNumber::DATA_ENTRY_MSB, 5)), None);
+    select(&mut t, ADDRESS);
+    assert_eq!(
+        t.push(control_change(ControllerNumber::DATA_ENTRY_MSB, 5)),
+        None
+    );
     let passed = t
-        .push(cc(ControllerNumber::RESET_ALL_CONTROLLERS, 0))
+        .push(control_change(ControllerNumber::RESET_ALL_CONTROLLERS, 0))
         .unwrap();
     assert!(matches!(
         passed.decode(),
@@ -1368,24 +1396,27 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
 #[test]
 fn the_selected_registered_parameter_is_read_from_the_translator() {
     let mut t = translation::Translator::new();
-    assert_eq!(t.selected_registered(A), None);
+    assert_eq!(t.selected_registered(ADDRESS), None);
     run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 0),
-            cc(ControllerNumber::RPN_LSB, 3),
-            cc(ControllerNumber::DATA_INCREMENT, 0),
+            control_change(ControllerNumber::RPN_MSB, 0),
+            control_change(ControllerNumber::RPN_LSB, 3),
+            control_change(ControllerNumber::DATA_INCREMENT, 0),
         ],
     );
-    assert_eq!(t.selected_registered(A), Some(Rpn::TUNING_PROGRAM_SELECT));
-    run(&mut t, &[cc(ControllerNumber::NRPN_MSB, 1)]);
-    assert_eq!(t.selected_registered(A), None);
+    assert_eq!(
+        t.selected_registered(ADDRESS),
+        Some(Rpn::TUNING_PROGRAM_SELECT)
+    );
+    run(&mut t, &[control_change(ControllerNumber::NRPN_MSB, 1)]);
+    assert_eq!(t.selected_registered(ADDRESS), None);
     run(
         &mut t,
         &[
-            cc(ControllerNumber::RPN_MSB, 127),
-            cc(ControllerNumber::RPN_LSB, 127),
+            control_change(ControllerNumber::RPN_MSB, 127),
+            control_change(ControllerNumber::RPN_LSB, 127),
         ],
     );
-    assert_eq!(t.selected_registered(A), None);
+    assert_eq!(t.selected_registered(ADDRESS), None);
 }

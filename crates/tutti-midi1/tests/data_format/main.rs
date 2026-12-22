@@ -14,7 +14,7 @@ fn parse(bytes: &[u8]) -> Vec<Message> {
     Parser::new().push_all(bytes).collect()
 }
 
-fn on(ch: u8, note: u8, velocity: u8) -> Message {
+fn note_on(ch: u8, note: u8, velocity: u8) -> Message {
     Message::ChannelVoice(
         MidiChannel::new(ch).unwrap(),
         channel_voice::Message::note_on(NoteNumber::new(note).unwrap(), U7::new(velocity).unwrap()),
@@ -167,7 +167,7 @@ fn u14_from_msb_lsb_inverts_msb_and_lsb() {
 fn running_status_repeats_the_status() {
     assert_eq!(
         parse(&[0x93, 60, 100, 61, 90, 62, 80]),
-        [on(3, 60, 100), on(3, 61, 90), on(3, 62, 80)]
+        [note_on(3, 60, 100), note_on(3, 61, 90), note_on(3, 62, 80)]
     );
 }
 
@@ -176,7 +176,7 @@ fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
     let clock = system(system::Message::RealTime(RealTime::TimingClock));
     assert_eq!(
         parse(&[0x90, 60, 0xF8, 100, 61, 0xF8, 90]),
-        [clock, on(0, 60, 100), clock, on(0, 61, 90)]
+        [clock, note_on(0, 60, 100), clock, note_on(0, 61, 90)]
     );
 }
 
@@ -185,14 +185,14 @@ fn system_common_cancels_running_status() {
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF6, 61, 90]),
         [
-            on(0, 60, 100),
+            note_on(0, 60, 100),
             system(system::Message::Common(Common::TuneRequest))
         ]
     );
     assert_eq!(
         parse(&[0x90, 60, 100, 0xF1, 5, 61, 90]),
         [
-            on(0, 60, 100),
+            note_on(0, 60, 100),
             system(system::Message::Common(Common::QuarterFrame(
                 QuarterFrame::from_data(U7::new(5).unwrap())
             )))
@@ -213,7 +213,7 @@ fn a_system_common_message_is_not_running_status() {
 
 #[test]
 fn a_lone_eox_produces_nothing_and_cancels_running_status() {
-    assert_eq!(parse(&[0x90, 60, 100, 0xF7, 61, 90]), [on(0, 60, 100)]);
+    assert_eq!(parse(&[0x90, 60, 100, 0xF7, 61, 90]), [note_on(0, 60, 100)]);
 }
 
 #[test]
@@ -222,20 +222,20 @@ fn stray_data_and_undefined_statuses_produce_nothing() {
     assert!(parse(&[0xF7]).is_empty());
     // Data bytes with no SysEx in flight are not payload, and a late `0xF7`
     // after a note ends nothing.
-    assert_eq!(parse(&[0x90, 0x3C, 0x40, 0xF7]), [on(0, 0x3C, 0x40)]);
+    assert_eq!(parse(&[0x90, 0x3C, 0x40, 0xF7]), [note_on(0, 0x3C, 0x40)]);
     assert!(parse(&[0xF7, 0x12, 0x34]).is_empty());
 }
 
 /// A status byte inside a message drops it and starts the next.
 #[test]
 fn a_status_byte_cuts_a_message_unfinished() {
-    assert_eq!(parse(&[0x90, 60, 0x91, 61, 90]), [on(1, 61, 90)]);
+    assert_eq!(parse(&[0x90, 60, 0x91, 61, 90]), [note_on(1, 61, 90)]);
 }
 
 /// A Note On at velocity 0 is a Note On here.
 #[test]
 fn note_on_with_velocity_zero_stays_a_note_on() {
-    assert_eq!(parse(&[0x90, 60, 0]), [on(0, 60, 0)]);
+    assert_eq!(parse(&[0x90, 60, 0]), [note_on(0, 60, 0)]);
 }
 
 /// A message is `Start`, a `Data` per byte and `End`, of any length: the reader keeps no sequence.
@@ -276,7 +276,7 @@ fn a_sysex_carries_across_calls_and_two_share_a_call() {
     out.extend(p.push_all(&[3, 0xF7, 0x90, 60]));
     out.extend(p.push_all(&[100]));
     let mut want = sysex(&[1, 2, 3]);
-    want.push(on(0, 60, 100));
+    want.push(note_on(0, 60, 100));
     assert_eq!(out, want);
     // A real-time byte that is a call of its own does not end the message.
     let mut p = Parser::new();
@@ -313,7 +313,7 @@ fn end_of_message_keeps_a_sysex_open() {
     out.extend(p.push_all(&[61, 90]));
     assert_eq!(
         out,
-        [on(0, 60, 100)],
+        [note_on(0, 60, 100)],
         "running status ends at the delimiter"
     );
 }
@@ -333,13 +333,13 @@ fn a_second_f0_is_another_start() {
 fn a_status_byte_ends_a_sysex_without_an_end_byte() {
     assert_eq!(
         parse(&[0xF0, 1, 0x90, 60, 100]),
-        [Message::SysEx(Byte::Start), data(1), on(0, 60, 100)]
+        [Message::SysEx(Byte::Start), data(1), note_on(0, 60, 100)]
     );
     let mut want = vec![
         Message::SysEx(Byte::Start),
         data(1),
         data(2),
-        on(0, 60, 100),
+        note_on(0, 60, 100),
     ];
     want.extend(sysex(&[5]));
     assert_eq!(
@@ -371,7 +371,7 @@ fn message_reads_one_message_and_ignores_the_padding() {
     assert_eq!(read(&[0xC0, 5, 0]), Some(program(5)));
     assert_eq!(read(&[0xC0, 5, 9]), Some(program(5)));
     assert_eq!(read(&[0xC0, 5]), Some(program(5)));
-    assert_eq!(read(&[0x90, 60, 100, 7]), Some(on(0, 60, 100)));
+    assert_eq!(read(&[0x90, 60, 100, 7]), Some(note_on(0, 60, 100)));
     assert_eq!(
         read(&[0xF8, 1, 2]),
         Some(system(system::Message::RealTime(RealTime::TimingClock)))

@@ -26,7 +26,7 @@ fn data(bytes: &[u8]) -> SevenBitData<U14> {
 }
 
 /// M2-121 Table 4 / M2-125 Table 4 / M2-123 Table 4 / M2-120 Table 4, typed out.
-fn id(bank: u8, number: u8, version: u8, level: u8) -> ci_id::Id {
+fn profile_id(bank: u8, number: u8, version: u8, level: u8) -> ci_id::Id {
     ci_id::Id::Standard(ci_id::StandardDefined::new(
         U7::new(bank).unwrap(),
         U7::new(number).unwrap(),
@@ -55,7 +55,7 @@ fn number_of_channels_is_read_for_any_profile_by_the_registered_target() {
     }));
     assert_eq!(
         reply.decode(
-            id(0x31, 0x00, 0x01, 0x01),
+            profile_id(0x31, 0x00, 0x01, 0x01),
             InquiryTarget::NUMBER_OF_CHANNELS
         ),
         want
@@ -76,7 +76,7 @@ fn an_organ_reply_is_the_one_byte_bitmap_of_m2_121_table_5() {
     });
     for level in [0x00, 0x01, 0x02] {
         assert_eq!(
-            reply.decode(id(0x20, 0x01, 0x01, level), FEATURES),
+            reply.decode(profile_id(0x20, 0x01, 0x01, level), FEATURES),
             Ok(want.clone())
         );
     }
@@ -89,7 +89,7 @@ fn a_drum_reply_is_the_ten_bytes_of_m2_125_table_11() {
     let mut bytes = [0u8; 10];
     bytes[0] = 0b11;
     bytes[1] = 0b1;
-    let got = data(&bytes).decode(id(0x20, 0x03, 0x01, 0x01), FEATURES);
+    let got = data(&bytes).decode(profile_id(0x20, 0x03, 0x01, 0x01), FEATURES);
     let Ok(Reply::DefaultDrumNoteMap(features)) = got else {
         panic!("not a drum reply: {got:?}");
     };
@@ -161,9 +161,9 @@ fn the_profile_id_and_target_decide_never_the_length() {
     // The same one byte under the drum Profile, the MPE Profile, an unknown
     // Version of the organ Profile, an unknown target or the articulation
     // Profile is not an organ reply.
-    let drum = id(0x20, 0x03, 0x01, 0x01);
-    let mpe = id(0x31, 0x00, 0x01, 0x01);
-    let version_2 = id(0x20, 0x01, 0x02, 0x01);
+    let drum = profile_id(0x20, 0x03, 0x01, 0x01);
+    let mpe = profile_id(0x31, 0x00, 0x01, 0x01);
+    let version_2 = profile_id(0x20, 0x01, 0x02, 0x01);
     assert_eq!(
         organ.decode(drum, FEATURES),
         Err(DataError::Length {
@@ -209,7 +209,7 @@ fn the_profile_id_and_target_decide_never_the_length() {
     );
     assert!(
         drum_reply
-            .decode(id(0x20, 0x03, 0x01, 0x00), FEATURES)
+            .decode(profile_id(0x20, 0x03, 0x01, 0x00), FEATURES)
             .is_ok()
     );
 
@@ -252,7 +252,7 @@ fn a_reply_of_the_wrong_length_is_refused_whatever_the_profile() {
 fn a_drum_reply_under_an_unknown_target_is_untyped() {
     let mut drum = [0u8; 10];
     drum[0] = 1;
-    let profile = id(0x20, 0x03, 0x01, 0x01);
+    let profile = profile_id(0x20, 0x03, 0x01, 0x01);
     assert_eq!(
         data(&drum).decode(profile, CUSTOM),
         untyped(profile, CUSTOM)
@@ -269,6 +269,6 @@ fn the_mpe_features_are_read_for_the_mpe_profile_by_the_features_target() {
     };
     assert!(features.channel_response_type_notification);
     // Another Profile on the same target is not the MPE Profile's reply.
-    let other = id(0x31, 0x01, 0x01, 0x01);
+    let other = profile_id(0x31, 0x01, 0x01, 0x01);
     assert_eq!(reply.decode(other, FEATURES), untyped(other, FEATURES));
 }

@@ -112,7 +112,7 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(meta::Event::midi_channel_prefix(
+        meta_event(meta::Event::midi_channel_prefix(
             MidiChannel::new(15).unwrap()
         ))
     );
@@ -129,9 +129,9 @@ fn a_channel_prefix_is_one_byte_0_to_15() {
 /// Spec: smf/channel-prefix#2, smf/instrument-name#1
 #[test]
 fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
-    let text = |kind, s| ev(meta::Event::text(kind, s));
+    let text = |kind, s| meta_event(meta::Event::text(kind, s));
     let prefix = |c| {
-        ev(meta::Event::midi_channel_prefix(
+        meta_event(meta::Event::midi_channel_prefix(
             MidiChannel::new(c).unwrap(),
         ))
     };
@@ -160,12 +160,12 @@ fn a_prefix_holds_until_the_next_channel_message_or_prefix() {
 #[test]
 fn prefixes_keep_the_tracks_of_a_format_0_file_apart() {
     let prefix = |c| {
-        ev(meta::Event::midi_channel_prefix(
+        meta_event(meta::Event::midi_channel_prefix(
             MidiChannel::new(c).unwrap(),
         ))
     };
-    let name = |s| ev(meta::Event::text(TextType::InstrumentName, s));
-    let file = one(vec![
+    let name = |s| meta_event(meta::Event::text(TextType::InstrumentName, s));
+    let file = single_track(vec![
         (0, prefix(0)),
         (0, name("bass")),
         (0, note(0, 40)),
@@ -363,7 +363,7 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     let events = file.tracks()[0].events();
     assert_eq!(
         events[0].1,
-        ev(meta::Event::SequencerSpecific(
+        meta_event(meta::Event::SequencerSpecific(
             smf::meta::SequencerSpecific {
                 manufacturer: ManufacturerId::new([0x7D, 0, 0]).unwrap(),
                 data: Box::new([1, 2])
@@ -372,7 +372,7 @@ fn a_sequencer_specific_event_starts_with_its_manufacturer_id() {
     );
     assert_eq!(
         events[1].1,
-        ev(meta::Event::SequencerSpecific(
+        meta_event(meta::Event::SequencerSpecific(
             smf::meta::SequencerSpecific {
                 manufacturer: ManufacturerId::new([0, 0x00, 0x41]).unwrap(),
                 data: Box::new([9, 8])

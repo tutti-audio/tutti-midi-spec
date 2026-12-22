@@ -50,7 +50,7 @@ fn u7(raw: u8) -> U7 {
     U7::new(raw).unwrap()
 }
 
-fn id(raw: u8) -> DeviceId {
+fn device_id(raw: u8) -> DeviceId {
     DeviceId::new(raw).unwrap()
 }
 
@@ -84,7 +84,7 @@ fn a_header_is_source_type_length_and_name() {
         &bytes,
         DEVICE,
         file_dump::Message::Header(file_dump::Header {
-            source: id(2),
+            source: device_id(2),
             file_type: file_dump::Type::MIDI,
             length: U28::new(300).unwrap(),
             name: file_dump::Name::new("song.mid").unwrap(),
@@ -98,7 +98,7 @@ fn a_header_is_source_type_length_and_name() {
         &bare,
         Recipient::AllCall,
         file_dump::Message::Header(file_dump::Header {
-            source: id(0),
+            source: device_id(0),
             file_type: file_dump::Type::BINARY,
             length: U28::new(0).unwrap(),
             name: file_dump::Name::default(),
@@ -112,7 +112,7 @@ fn a_header_is_source_type_length_and_name() {
         &largest,
         DEVICE,
         file_dump::Message::Header(file_dump::Header {
-            source: id(1),
+            source: device_id(1),
             file_type: file_dump::Type::TEXT,
             length: U28::new((1 << 28) - 1).unwrap(),
             name: file_dump::Name::default(),
@@ -160,7 +160,7 @@ fn a_request_is_source_type_and_name() {
         ],
         DEVICE,
         file_dump::Message::Request(file_dump::Request {
-            source: id(2),
+            source: device_id(2),
             file_type: file_dump::Type::TEXT,
             name: file_dump::Name::default(),
         }),
@@ -171,7 +171,7 @@ fn a_request_is_source_type_and_name() {
         ],
         DEVICE,
         file_dump::Message::Request(file_dump::Request {
-            source: id(2),
+            source: device_id(2),
             file_type: file_dump::Type::MACINTOSH,
             name: file_dump::Name::new("a:b").unwrap(),
         }),
@@ -483,7 +483,7 @@ mod properties {
     }
 
     fn source() -> impl Strategy<Value = DeviceId> {
-        (0u8..0x7F).prop_map(id)
+        (0u8..0x7F).prop_map(device_id)
     }
 
     fn file_type() -> impl Strategy<Value = file_dump::Type> {

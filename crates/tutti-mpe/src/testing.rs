@@ -55,7 +55,7 @@ pub(crate) fn triple_of(ump: &Ump) -> Option<(MidiChannel, Rpn, DataEntry)> {
 pub(crate) const MANAGER: PitchBendSensitivity = Zone::MANAGER_CHANNEL_DEFAULT;
 pub(crate) const MEMBER: PitchBendSensitivity = Zone::MEMBER_CHANNEL_DEFAULT;
 
-pub(crate) fn ch(n: u8) -> MidiChannel {
+pub(crate) fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 

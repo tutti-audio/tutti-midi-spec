@@ -19,10 +19,10 @@ fn the_happy_path_reaches_midi2_with_jr() {
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
     assert_eq!(first.words(), discovery_words());
-    assert_eq!(c.deadline(), Some(at(t0, 1000)));
+    assert_eq!(c.deadline(), Some(after_millis(t0, 1000)));
 
     let mut peer = device();
-    let (end, sent) = run(&mut c, &mut peer, first, at(t0, 10));
+    let (end, sent) = run(&mut c, &mut peer, first, after_millis(t0, 10));
     assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[1].words(), [0xF005_0203, 0, 0, 0]);
@@ -46,11 +46,11 @@ fn the_happy_path_reaches_midi2_with_jr() {
         "A long endpoint name of 40 characters!"
     );
     assert_eq!(
-        learned(&c).block(id(1)).unwrap().name().as_str(),
+        learned(&c).block(block_number(1)).unwrap().name().as_str(),
         "A function block name past thirteen bytes"
     );
     assert_eq!(
-        learned(&c).block(id(1)).unwrap().midi_ci(),
+        learned(&c).block(block_number(1)).unwrap().midi_ci(),
         Some(MidiCiVersion::new(2).unwrap())
     );
 }
@@ -170,7 +170,10 @@ fn a_peer_already_configured_is_not_asked() {
 fn a_notification_of_another_protocol_is_reported_as_it_is() {
     let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
-    let a = c.receives(notification(Protocol::Midi1, false, true), at(t0, 5));
+    let a = c.receives(
+        notification(Protocol::Midi1, false, true),
+        after_millis(t0, 5),
+    );
     assert_eq!(a, Some(Event::Ended(ExitStatus::Finished)));
     assert_eq!(
         learned(&c).configuration(),

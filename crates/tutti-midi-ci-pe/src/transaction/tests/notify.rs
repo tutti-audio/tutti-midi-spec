@@ -25,7 +25,7 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     }
     assert_eq!(i.in_flight(), 1);
     // A reply to an ID nothing waits on is ignored too.
-    let (kind, stray) = reply_chunks(id(100), ok(status::Code::Ok), b"").remove(0);
+    let (kind, stray) = reply_chunks(request_id(100), ok(status::Code::Ok), b"").remove(0);
     assert!(collected(|out| i.on_message(&chunk_from_peer(kind, stray), now, out)).is_empty());
     assert_eq!(i.in_flight(), 1);
 }
@@ -149,7 +149,7 @@ fn a_notify_timeout_wait_holds_the_request_and_a_reply_that_has_begun() {
 fn a_notify_that_is_not_for_a_request_in_flight_changes_nothing() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let other = id(request.get() ^ 1);
+    let other = request_id(request.get() ^ 1);
     for status in [
         status::Code::TerminateInquiry,
         status::Code::TimeoutHasOccurred,
@@ -192,8 +192,12 @@ fn a_notify_terminate_drops_a_subscription_message_the_peer_was_sending() {
     assert!(chunks.len() >= 3);
     assert!(deliver(&mut i, chunks[..1].to_vec(), now).is_empty());
     assert!(
-        collected(|out| i.on_message(&notify(id(40), status::Code::TerminateInquiry), now, out))
-            .is_empty()
+        collected(|out| i.on_message(
+            &notify(request_id(40), status::Code::TerminateInquiry),
+            now,
+            out
+        ))
+        .is_empty()
     );
     // The rest of the message continues nothing: no update is handed out, and
     // the stray chunk is refused as out of sequence.

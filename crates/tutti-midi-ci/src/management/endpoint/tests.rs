@@ -8,7 +8,7 @@ use crate::nak;
 use tutti_midi_testing::payload;
 use tutti_ump::stream::ProductInstanceId;
 
-fn id(text: &str) -> ProductInstanceId {
+fn product_instance_id(text: &str) -> ProductInstanceId {
     ProductInstanceId::new(text).unwrap()
 }
 
@@ -27,7 +27,7 @@ fn reply(text: &str) -> message::Message {
         management::ReplyToEndpointInformation {
             header: Header::new(Muid::new(0x0007_7777).unwrap()),
             destination: Muid::new(0x0123_4567).unwrap(),
-            information_data: endpoint::Information::ProductInstanceId(id(text)),
+            information_data: endpoint::Information::ProductInstanceId(product_instance_id(text)),
         },
     ))
 }

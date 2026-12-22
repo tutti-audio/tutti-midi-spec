@@ -101,7 +101,8 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         destination: ci_profile::Destination::Group,
         profile: mpe_profile(),
     };
-    let with_program = read_clip(clip(&with_header(&[dcs(0), program_change()]))).unwrap();
+    let with_program =
+        read_clip(clip(&with_header(&[delta_clockstamp(0), program_change()]))).unwrap();
     let header = with_program
         .configuration_header()
         .clone()
@@ -112,7 +113,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
     let bytes = encoded_clip(&file);
     let want = clip(&then(&[
         &set_profile_on_of(MPE),
-        &[dcs(0), dctpq(TPQ), dcs(0)],
+        &[delta_clockstamp(0), dctpq(TPQ), delta_clockstamp(0)],
     ]));
     assert!(bytes.starts_with(&want));
     assert_eq!(read_clip(&bytes).unwrap(), file);
@@ -128,11 +129,16 @@ fn a_profile_is_written_at_the_start_of_the_header() {
 
 /// The events at tick 0 of a clip of `header_end`, as the file writes them.
 fn written_after_start(events: Vec<Ump>, header_end: u32) -> (Vec<Ump>, Clip) {
-    let mut parts = vec![dcs(0), dctpq(TPQ), dcs(header_end), start()];
+    let mut parts = vec![
+        delta_clockstamp(0),
+        dctpq(TPQ),
+        delta_clockstamp(header_end),
+        start(),
+    ];
     for event in events {
-        parts.extend([dcs(0), event]);
+        parts.extend([delta_clockstamp(0), event]);
     }
-    parts.extend([dcs(0), end()]);
+    parts.extend([delta_clockstamp(0), end()]);
     let file = read_clip(clip(&parts)).unwrap();
     let packets = packets_of(&encoded_clip(&file));
     let s = packets.iter().position(|p| *p == start()).unwrap();
@@ -148,17 +154,19 @@ fn written_after_start(events: Vec<Ump>, header_end: u32) -> (Vec<Ump>, Clip) {
 /// Spec: m2-116/7.1.1#2, m2-116/7.1.1#3, m2-116/7.1.2#2, m2-116/7.1#2, m2-116/3.2.2#1, m2-104/7.1.10#2
 #[test]
 fn the_first_tempo_and_signature_use_the_delta_clockstamp_before_start_of_clip() {
-    let (packets, file) =
-        written_after_start(vec![set_tempo(100.0), time_signature(), on(60, 1)], 5);
+    let (packets, file) = written_after_start(
+        vec![set_tempo(100.0), time_signature(), clip_note_on(60, 1)],
+        5,
+    );
     assert_eq!(
         packets[..6],
         [
-            dcs(5),
+            delta_clockstamp(5),
             start(),
             set_tempo(100.0),
             time_signature(),
-            dcs(0),
-            on(60, 1)
+            delta_clockstamp(0),
+            clip_note_on(60, 1)
         ]
     );
     let events = &file.sequence_data().events();
@@ -172,12 +180,27 @@ fn the_first_tempo_and_signature_use_the_delta_clockstamp_before_start_of_clip()
 /// Spec: m2-116/7.1.2#2
 #[test]
 fn a_signature_with_no_tempo_before_it_uses_the_delta_clockstamp_before_start_of_clip() {
-    let (packets, _) = written_after_start(vec![time_signature(), on(60, 1)], 5);
-    assert_eq!(packets[..4], [dcs(5), start(), time_signature(), dcs(0)]);
-    let (packets, _) = written_after_start(vec![on(60, 1), set_tempo(100.0)], 5);
+    let (packets, _) = written_after_start(vec![time_signature(), clip_note_on(60, 1)], 5);
+    assert_eq!(
+        packets[..4],
+        [
+            delta_clockstamp(5),
+            start(),
+            time_signature(),
+            delta_clockstamp(0)
+        ]
+    );
+    let (packets, _) = written_after_start(vec![clip_note_on(60, 1), set_tempo(100.0)], 5);
     assert_eq!(
         packets[..6],
-        [dcs(5), start(), dcs(0), on(60, 1), dcs(0), set_tempo(100.0)]
+        [
+            delta_clockstamp(5),
+            start(),
+            delta_clockstamp(0),
+            clip_note_on(60, 1),
+            delta_clockstamp(0),
+            set_tempo(100.0)
+        ]
     );
 }
 
@@ -188,15 +211,15 @@ fn a_signature_with_no_tempo_before_it_uses_the_delta_clockstamp_before_start_of
 #[test]
 fn a_set_tempo_with_its_own_zero_delta_clockstamp_reads_at_tick_zero() {
     let parts = [
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(TPQ),
-        dcs(5),
+        delta_clockstamp(5),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(100.0),
-        dcs(0),
-        on(60, 1),
-        dcs(0),
+        delta_clockstamp(0),
+        clip_note_on(60, 1),
+        delta_clockstamp(0),
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();

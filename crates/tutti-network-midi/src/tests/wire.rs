@@ -20,7 +20,7 @@ use tutti_ump::reserved::Reserved;
 
 use crate::tests::sim::identity;
 
-const SIG: [u8; 4] = *b"MIDI";
+const SIGNATURE_BYTES: [u8; 4] = *b"MIDI";
 
 /// The reserved raw a Command Code that is not in Table 8 reads as.
 fn reserved_code(raw: u8) -> Reserved {
@@ -38,8 +38,8 @@ fn udp_packet(commands: &[Command]) -> Vec<u8> {
     b.finish()
 }
 
-fn one(bytes: &[u8]) -> Result<Command, crate::udp_payload::Refused> {
-    let mut all: Vec<u8> = SIG.to_vec();
+fn single_command(bytes: &[u8]) -> Result<Command, crate::udp_payload::Refused> {
+    let mut all: Vec<u8> = SIGNATURE_BYTES.to_vec();
     all.extend_from_slice(bytes);
     let mut it = Commands::new(&all).unwrap();
     let first = it.next().unwrap();
@@ -76,7 +76,7 @@ fn invitation_matches_the_specification_example_byte_for_byte() {
     ]
     .concat();
     assert_eq!(udp_packet(std::slice::from_ref(&inv)), expected);
-    assert_eq!(one(&expected[4..]).unwrap(), inv);
+    assert_eq!(single_command(&expected[4..]).unwrap(), inv);
 }
 
 /// Spec: m2-124/A.1.2
@@ -132,7 +132,7 @@ fn a_udp_packet_carries_several_ump_data_commands() {
 fn zero_length_ump_data_is_a_header_alone() {
     let idle = Command::UmpData(UmpData::idle(SequenceNumber::new(7)));
     assert_eq!(command_bytes(&idle), [0xFF, 0x00, 0x00, 0x07]);
-    let Command::UmpData(d) = one(&command_bytes(&idle)).unwrap() else {
+    let Command::UmpData(d) = single_command(&command_bytes(&idle)).unwrap() else {
         panic!()
     };
     assert_eq!(d.word_count(), 0);
@@ -170,7 +170,7 @@ fn retransmit_request_puts_the_sequence_in_the_header_and_the_count_in_the_paylo
         command_bytes(&req),
         [0x80, 0x01, 0xFF, 0xFE, 0x00, 0x03, 0, 0]
     );
-    assert_eq!(one(&command_bytes(&req)).unwrap(), req);
+    assert_eq!(single_command(&command_bytes(&req)).unwrap(), req);
 }
 
 /// Spec: m2-124/7.2.3#5, m2-124/7.2.4#1
@@ -184,7 +184,7 @@ fn retransmit_error_puts_the_reason_in_the_header_and_the_sequence_in_the_payloa
         command_bytes(&err),
         [0x81, 0x01, 0x01, 0x00, 0x12, 0x34, 0, 0]
     );
-    assert_eq!(one(&command_bytes(&err)).unwrap(), err);
+    assert_eq!(single_command(&command_bytes(&err)).unwrap(), err);
 }
 
 /// Spec: m2-124/5.3#2, m2-124/6.15#3
@@ -201,7 +201,7 @@ fn nak_carries_the_refused_header_then_padded_text() {
             0x8F, 0x03, 0x01, 0x00, 0xAB, 0, 0, 0, b'h', b'e', b'l', b'l', b'o', 0, 0, 0
         ]
     );
-    assert_eq!(one(&command_bytes(&nak)).unwrap(), nak);
+    assert_eq!(single_command(&command_bytes(&nak)).unwrap(), nak);
     let bare = Command::Nak(Box::new(Nak {
         reason: MaybeReserved::Value(nak::Reason::CommandMalformed),
         refused: Header::from_word(0x2001_0000),
@@ -227,7 +227,7 @@ fn bye_carries_the_reason_in_the_header_and_optional_text() {
         command_bytes(&worded),
         [0xF0, 0x01, 0x01, 0x00, b'b', b'y', b'e', 0]
     );
-    assert_eq!(one(&command_bytes(&worded)).unwrap(), worded);
+    assert_eq!(single_command(&command_bytes(&worded)).unwrap(), worded);
 }
 
 /// Spec: m2-124/6.16#9
@@ -325,7 +325,7 @@ fn accepted_and_pending_carry_the_host_identity_like_an_invitation() {
         ]
     );
     assert_eq!(command_bytes(&Command::InvitationReplyPending(id))[0], 0x11);
-    assert_eq!(one(&command_bytes(&accepted)).unwrap(), accepted);
+    assert_eq!(single_command(&command_bytes(&accepted)).unwrap(), accepted);
 }
 
 /// Spec: m2-124/6.7#1, m2-124/6.7#12, m2-124/6.7#14
@@ -342,7 +342,7 @@ fn authentication_required_puts_the_state_in_data_two_and_the_nonce_before_the_n
     assert_eq!(&bytes[..4], [0x12, 0x08, 0x02, 0x01]);
     assert_eq!(&bytes[4..20], b"nUWrn*@#$hjfwnkL");
     assert_eq!(&bytes[20..28], b"Studio\0\0");
-    assert_eq!(one(&bytes).unwrap(), c);
+    assert_eq!(single_command(&bytes).unwrap(), c);
 }
 
 /// Spec: m2-124/6.8#1, m2-124/6.8#10
@@ -361,7 +361,7 @@ fn user_authentication_required_has_three_states() {
         let bytes = command_bytes(&c);
         assert_eq!(bytes[0], 0x13);
         assert_eq!(bytes[3], byte);
-        assert_eq!(one(&bytes).unwrap(), c);
+        assert_eq!(single_command(&bytes).unwrap(), c);
     }
 }
 
@@ -384,7 +384,7 @@ fn invitation_with_user_authentication_appends_the_padded_username() {
     let bytes = command_bytes(&auth);
     assert_eq!(&bytes[..4], [0x03, 0x09, 0x00, 0x00]);
     assert_eq!(&bytes[36..], b"Rosa");
-    assert_eq!(one(&bytes).unwrap(), auth);
+    assert_eq!(single_command(&bytes).unwrap(), auth);
 }
 
 /// Spec: m2-124/6.4#10, m2-124/6.4#11, m2-124/5.3#6
@@ -397,7 +397,7 @@ fn invitation_capabilities_are_data_two_and_reserved_bits_are_ignored() {
     assert_eq!(command_bytes(&both)[3], 0b11);
     let mut bytes = command_bytes(&both);
     bytes[3] = 0xFF;
-    let Command::Invitation(inv) = one(&bytes).unwrap() else {
+    let Command::Invitation(inv) = single_command(&bytes).unwrap() else {
         panic!()
     };
     assert_eq!(inv.capabilities.bits(), 0b11);
@@ -414,7 +414,7 @@ fn the_longest_invitation_is_thirty_six_words_with_a_twenty_five_word_name() {
     });
     let bytes = command_bytes(&inv);
     assert_eq!((bytes[1], bytes[2]), (36, 25));
-    assert_eq!(one(&bytes).unwrap(), inv);
+    assert_eq!(single_command(&bytes).unwrap(), inv);
 }
 
 #[test]
@@ -500,7 +500,7 @@ fn a_udp_packet_without_the_signature_is_ignored_whole() {
 #[test]
 fn a_command_longer_than_the_udp_packet_ends_the_udp_packet() {
     // Header claims a 2-word payload; one word is present.
-    let mut all = SIG.to_vec();
+    let mut all = SIGNATURE_BYTES.to_vec();
     all.extend_from_slice(&[0x20, 0x02, 0, 0, 0, 0, 0, 1]);
     let mut it = Commands::new(&all).unwrap();
     assert_eq!(it.next().unwrap().unwrap_err().error, ParseError::Truncated);
@@ -523,7 +523,7 @@ fn trailing_bytes_short_of_a_header_are_truncated() {
 /// Spec: m2-124/5.5#1
 #[test]
 fn an_unknown_command_code_is_refused_and_the_next_command_still_reads() {
-    let mut all = SIG.to_vec();
+    let mut all = SIGNATURE_BYTES.to_vec();
     all.extend_from_slice(&[0x55, 0x01, 0x00, 0x00, 1, 2, 3, 4]);
     all.extend_from_slice(&command_bytes(&Command::ByeReply));
     let results: Vec<_> = Commands::new(&all).unwrap().collect();
@@ -536,7 +536,7 @@ fn an_unknown_command_code_is_refused_and_the_next_command_still_reads() {
 #[test]
 fn a_ping_without_its_payload_word_is_refused_for_length() {
     assert_eq!(
-        one(&[0x20, 0x00, 0, 0]).unwrap_err().error,
+        single_command(&[0x20, 0x00, 0, 0]).unwrap_err().error,
         ParseError::Length {
             code: CommandCode::Ping,
             words: 0
@@ -547,7 +547,7 @@ fn a_ping_without_its_payload_word_is_refused_for_length() {
 /// Spec: m2-124/5.3#7
 #[test]
 fn payload_words_past_the_defined_fields_are_ignored() {
-    let c = one(&[0x20, 0x02, 0xAB, 0xCD, 0, 0, 0, 5, 9, 9, 9, 9]).unwrap();
+    let c = single_command(&[0x20, 0x02, 0xAB, 0xCD, 0, 0, 0, 5, 9, 9, 9, 9]).unwrap();
     assert_eq!(
         c,
         Command::Ping(PingId::new(5)),
@@ -559,7 +559,7 @@ fn payload_words_past_the_defined_fields_are_ignored() {
 #[test]
 fn an_invitation_with_no_product_instance_id_is_refused() {
     // Name 1 word, id none: payload length 1.
-    let e = one(&[0x01, 0x01, 0x01, 0x00, b'a', 0, 0, 0]).unwrap_err();
+    let e = single_command(&[0x01, 0x01, 0x01, 0x00, b'a', 0, 0, 0]).unwrap_err();
     assert_eq!(
         e.error,
         ParseError::Length {
@@ -573,7 +573,7 @@ fn an_invitation_with_no_product_instance_id_is_refused() {
 /// Spec: m2-124/6.4#16
 #[test]
 fn an_invitation_with_an_all_zero_name_is_refused_as_empty() {
-    let e = one(&[0x01, 0x02, 0x01, 0x00, 0, 0, 0, 0, b'i', 0, 0, 0]).unwrap_err();
+    let e = single_command(&[0x01, 0x02, 0x01, 0x00, 0, 0, 0, 0, b'i', 0, 0, 0]).unwrap_err();
     assert_eq!(
         e.error,
         ParseError::Identity(IdentityError::EmptyEndpointName)
@@ -585,7 +585,7 @@ fn an_invitation_with_an_all_zero_name_is_refused_as_empty() {
 /// Spec: m2-124/6.4#18
 #[test]
 fn an_invitation_with_an_all_zero_instance_id_is_refused_as_empty() {
-    let e = one(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0, 0, 0, 0]).unwrap_err();
+    let e = single_command(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0, 0, 0, 0]).unwrap_err();
     assert_eq!(
         e.error,
         ParseError::Identity(IdentityError::EmptyProductInstanceId)
@@ -643,7 +643,7 @@ fn an_identity_with_an_invalid_character_is_refused_naming_its_half() {
 /// Spec: m2-124/5.3#1, m2-124/6.4#14
 #[test]
 fn an_invitation_name_that_is_not_utf8_is_refused() {
-    let e = one(&[0x01, 0x02, 0x01, 0x00, 0xFF, 0xFE, 0, 0, b'i', 0, 0, 0]).unwrap_err();
+    let e = single_command(&[0x01, 0x02, 0x01, 0x00, 0xFF, 0xFE, 0, 0, b'i', 0, 0, 0]).unwrap_err();
     assert!(matches!(e.error, ParseError::Utf8(_)));
 }
 
@@ -656,7 +656,7 @@ fn an_invitation_name_over_98_bytes_in_its_25_words_is_refused_as_a_name() {
     bytes.extend(std::iter::repeat_n(b'n', 100));
     bytes.extend_from_slice(b"id\0\0");
     assert!(matches!(
-        one(&bytes).unwrap_err().error,
+        single_command(&bytes).unwrap_err().error,
         ParseError::Name(_)
     ));
 }
@@ -674,7 +674,7 @@ fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
     let at = bytes.windows(4).position(|w| w == b"Rosa").unwrap();
     bytes[at..at + 4].fill(0);
     assert!(matches!(
-        one(&bytes).unwrap_err().error,
+        single_command(&bytes).unwrap_err().error,
         ParseError::Text(_)
     ));
 }
@@ -682,7 +682,7 @@ fn a_user_authentication_with_an_empty_user_name_is_refused_as_text() {
 /// Spec: m2-124/4.4#8
 #[test]
 fn a_product_instance_id_outside_printable_ascii_is_refused() {
-    let e = one(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0x07, 0, 0, 0]).unwrap_err();
+    let e = single_command(&[0x01, 0x02, 0x01, 0x00, b'n', 0, 0, 0, 0x07, 0, 0, 0]).unwrap_err();
     assert!(matches!(e.error, ParseError::InstanceId(_)));
 }
 
@@ -693,7 +693,7 @@ fn an_invitation_name_over_twenty_five_words_is_refused() {
     bytes.extend(std::iter::repeat_n(b'n', 26 * 4));
     bytes.extend_from_slice(b"id\0\0");
     assert_eq!(
-        one(&bytes).unwrap_err().error,
+        single_command(&bytes).unwrap_err().error,
         ParseError::Length {
             code: CommandCode::Invitation,
             words: 27
@@ -714,7 +714,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
     }));
     let mut bytes = command_bytes(&auth);
     bytes[3] = 2;
-    let read = one(&bytes).unwrap();
+    let read = single_command(&bytes).unwrap();
     let Command::InvitationReplyAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
@@ -728,7 +728,7 @@ fn a_reserved_authentication_state_is_kept_as_read() {
     }));
     let mut bytes = command_bytes(&user);
     bytes[3] = 3;
-    let read = one(&bytes).unwrap();
+    let read = single_command(&bytes).unwrap();
     let Command::InvitationReplyUserAuthenticationRequired(challenge) = &read else {
         panic!("{read:?}")
     };
@@ -747,7 +747,10 @@ fn a_non_ascii_nonce_is_refused() {
     }));
     let mut bytes = command_bytes(&c);
     bytes[4] = 0xC3;
-    assert_eq!(one(&bytes).unwrap_err().error, ParseError::NonceNotAscii);
+    assert_eq!(
+        single_command(&bytes).unwrap_err().error,
+        ParseError::NonceNotAscii
+    );
 }
 
 /// The sender's nonce is ASCII 32-126; a received one is only hashed, so any ASCII is read.
@@ -762,7 +765,8 @@ fn a_received_nonce_outside_the_senders_range_is_read_but_never_issued() {
         },
     )));
     bytes[4] = 0x01;
-    let Ok(Command::InvitationReplyAuthenticationRequired(challenge)) = one(&bytes) else {
+    let Ok(Command::InvitationReplyAuthenticationRequired(challenge)) = single_command(&bytes)
+    else {
         panic!("a nonce holding 0x01 is read")
     };
     assert_eq!(challenge.nonce.get()[0], 0x01);
@@ -796,7 +800,7 @@ fn ump_data_over_sixty_four_words_is_refused() {
     let mut bytes = vec![0xFF, 65, 0, 0];
     bytes.extend(std::iter::repeat_n(0u8, 65 * 4));
     assert_eq!(
-        one(&bytes).unwrap_err().error,
+        single_command(&bytes).unwrap_err().error,
         ParseError::Length {
             code: CommandCode::UmpData,
             words: 65
@@ -808,7 +812,7 @@ fn ump_data_over_sixty_four_words_is_refused() {
 #[test]
 fn ump_data_that_ends_inside_a_packet_is_refused() {
     // A MIDI 2.0 channel voice packet is two words; one is present.
-    let e = one(&[0xFF, 0x01, 0, 0, 0x40, 0x90, 0x3C, 0x00]).unwrap_err();
+    let e = single_command(&[0xFF, 0x01, 0, 0, 0x40, 0x90, 0x3C, 0x00]).unwrap_err();
     assert_eq!(e.error, ParseError::UmpData(UmpDataError::EndsInsidePacket));
 }
 
@@ -853,7 +857,7 @@ fn texts_refuse_a_nul_and_overlong_input() {
 /// Spec: m2-124/6.15#2, m2-124/6.16#5
 #[test]
 fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
-    let Ok(Command::Bye(bye)) = one(&[
+    let Ok(Command::Bye(bye)) = single_command(&[
         0xF0, 0x02, 0x01, 0x00, b'o', b'k', 0xFF, 0xFE, b't', b'a', b'i', b'l',
     ]) else {
         panic!("a Bye")
@@ -867,7 +871,8 @@ fn advisory_text_that_is_not_utf8_is_cut_before_the_bad_byte() {
         ("ok", NonZeroUsize::new(6))
     );
     // A multi-byte character cut in half is dropped whole.
-    let Ok(Command::Nak(nak)) = one(&[0x8F, 0x02, 0x03, 0x00, 0x20, 1, 0, 0, b'a', 0xC3, 0, 0])
+    let Ok(Command::Nak(nak)) =
+        single_command(&[0x8F, 0x02, 0x03, 0x00, 0x20, 1, 0, 0, b'a', 0xC3, 0, 0])
     else {
         panic!("a NAK")
     };
@@ -930,14 +935,14 @@ fn a_command_stays_small() {
 fn a_string_that_fills_its_command_to_the_last_byte_is_read_whole() {
     let mut bye = vec![0xF0, 255, 0x01, 0x00];
     bye.extend_from_slice(&[b'x'; 1020]);
-    let Ok(Command::Bye(bye)) = one(&bye) else {
+    let Ok(Command::Bye(bye)) = single_command(&bye) else {
         panic!("a Bye of 255 words")
     };
     assert_eq!(bye.text.as_str(), "x".repeat(1020));
 
     let mut nak = vec![0x8F, 255, 0x00, 0x00, 0xF1, 0x00, 0x00, 0x00];
     nak.extend_from_slice(&[b'y'; 1016]);
-    let Ok(Command::Nak(nak)) = one(&nak) else {
+    let Ok(Command::Nak(nak)) = single_command(&nak) else {
         panic!("a NAK of 255 words")
     };
     assert_eq!(nak.text.as_str(), "y".repeat(1016));

@@ -7,7 +7,7 @@ use tutti_ump::ump::WordsError;
 use tutti_ump::{Ump, packets};
 
 /// A JR Timestamp (type 0, 1 word, Table 4).
-const JR: u32 = 0x0020_1234;
+const JR_CLOCK_WORD: u32 = 0x0020_1234;
 /// A MIDI 2.0 Note On, group 0 channel 3 note 60 (type 4, 2 words).
 const NOTE: [u32; 2] = [0x4093_3C00, 0x8000_0000];
 /// A System Timing Clock (type 1, 1 word).
@@ -16,12 +16,12 @@ const CLOCK: u32 = 0x10F8_0000;
 /// Spec: m2-104/2.1#2
 #[test]
 fn mixed_lengths_are_walked_by_type() {
-    let words = [JR, NOTE[0], NOTE[1], CLOCK];
+    let words = [JR_CLOCK_WORD, NOTE[0], NOTE[1], CLOCK];
     let split: Vec<Ump> = packets(&words).collect();
     assert_eq!(
         split,
         vec![
-            Ump::masked([JR, 0, 0, 0]),
+            Ump::masked([JR_CLOCK_WORD, 0, 0, 0]),
             Ump::masked([NOTE[0], NOTE[1], 0, 0]),
             Ump::masked([CLOCK, 0, 0, 0]),
         ]
@@ -49,7 +49,7 @@ fn a_truncated_tail_is_reported_as_the_remainder() {
 /// no packet was cut short, so a caller can tell a whole buffer from a split one.
 #[test]
 fn a_whole_stream_leaves_no_remainder() {
-    let words = [JR, NOTE[0], NOTE[1], CLOCK];
+    let words = [JR_CLOCK_WORD, NOTE[0], NOTE[1], CLOCK];
     let mut walk = packets(&words);
     assert_eq!(walk.by_ref().count(), 3);
     assert!(walk.remainder().is_empty());
@@ -159,7 +159,7 @@ fn from_words_reads_one_packet_of_the_size_its_type_gives() {
 /// `from_words` applied to what is left.
 #[test]
 fn packets_is_from_words_walked_along_the_slice() {
-    let words = [JR, NOTE[0], NOTE[1], CLOCK];
+    let words = [JR_CLOCK_WORD, NOTE[0], NOTE[1], CLOCK];
     let mut rest = &words[..];
     let mut walked = Vec::new();
     while let Ok(packet) = Ump::from_words(rest) {
@@ -173,7 +173,7 @@ fn packets_is_from_words_walked_along_the_slice() {
 /// digits a word, the meaningful words only, a space between.
 #[test]
 fn a_packet_displays_its_meaningful_words_in_hex() {
-    let one = Ump::masked([JR, 0xFFFF_FFFF, 0, 0]);
+    let one = Ump::masked([JR_CLOCK_WORD, 0xFFFF_FFFF, 0, 0]);
     assert_eq!(one.to_string(), "00201234");
     let two = Ump::masked([NOTE[0], NOTE[1], 0, 0]);
     assert_eq!(format!("{two}"), "40933C00 80000000");

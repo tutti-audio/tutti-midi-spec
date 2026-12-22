@@ -9,16 +9,16 @@ use super::*;
 fn missing_function_blocks_end_the_connection_with_what_came() {
     let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 2);
-    assert_eq!(c.receives(info_of(0), at(t0, 20)), None);
+    assert_eq!(c.receives(info_of(0), after_millis(t0, 20)), None);
     // The Info of block 1 is missing: no grace, the step retries.
-    assert_eq!(c.deadline(), Some(at(t0, 1000)));
+    assert_eq!(c.deadline(), Some(after_millis(t0, 1000)));
     assert_eq!(
-        c.elapsed(at(t0, 1000)),
+        c.elapsed(after_millis(t0, 1000)),
         Some(Event::Send(Ump::masked([0xF010_FF03, 0, 0, 0])))
     );
-    c.elapsed(at(t0, 2000));
+    c.elapsed(after_millis(t0, 2000));
     assert_eq!(
-        c.elapsed(at(t0, 3000)),
+        c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Finished))
     );
     let heard = c.reader();
@@ -26,11 +26,11 @@ fn missing_function_blocks_end_the_connection_with_what_came() {
         heard.configuration().unwrap().protocol,
         MaybeReserved::Value(Protocol::Midi1)
     );
-    assert!(heard.block_info(id(0)).is_some());
-    assert!(heard.block_info(id(1)).is_none());
+    assert!(heard.block_info(block_number(0)).is_some());
+    assert!(heard.block_info(block_number(1)).is_none());
     assert_eq!(
         heard.endpoint().unwrap_err(),
-        discovery::NotComplete::MissingBlock(id(1))
+        discovery::NotComplete::MissingBlock(block_number(1))
     );
 }
 
@@ -40,15 +40,15 @@ fn missing_function_blocks_end_the_connection_with_what_came() {
 fn a_peer_that_sends_no_name_ends_after_the_grace() {
     let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 1);
-    assert_eq!(c.receives(info_of(0), at(t0, 20)), None);
-    assert_eq!(c.deadline(), Some(at(t0, 120)));
-    assert_eq!(c.elapsed(at(t0, 119)), None);
+    assert_eq!(c.receives(info_of(0), after_millis(t0, 20)), None);
+    assert_eq!(c.deadline(), Some(after_millis(t0, 120)));
+    assert_eq!(c.elapsed(after_millis(t0, 119)), None);
     assert_eq!(
-        c.elapsed(at(t0, 120)),
+        c.elapsed(after_millis(t0, 120)),
         Some(Event::Ended(ExitStatus::Finished))
     );
-    assert!(c.reader().block_info(id(0)).is_some());
-    assert_eq!(c.reader().block_name(id(0)), None);
+    assert!(c.reader().block_info(block_number(0)).is_some());
+    assert_eq!(c.reader().block_name(block_number(0)), None);
     assert_eq!(c.deadline(), None);
 }
 
@@ -59,15 +59,28 @@ fn a_name_within_the_grace_is_kept() {
     let t0 = Instant::from_micros(0);
     let mut c = in_blocks(t0, 2);
     c.receives(info_of(0), t0);
-    c.receives(info_of(1), at(t0, 5));
-    assert_eq!(c.deadline(), Some(at(t0, 105)));
+    c.receives(info_of(1), after_millis(t0, 5));
+    assert_eq!(c.deadline(), Some(after_millis(t0, 105)));
     assert_eq!(
-        c.receives(block_name_packet(0, Form::Complete, b"zero"), at(t0, 10)),
+        c.receives(
+            block_name_packet(0, Form::Complete, b"zero"),
+            after_millis(t0, 10)
+        ),
         None
     );
-    let a = c.receives(block_name_packet(1, Form::Complete, b"one"), at(t0, 20));
+    let a = c.receives(
+        block_name_packet(1, Form::Complete, b"one"),
+        after_millis(t0, 20),
+    );
     assert_eq!(a, Some(Event::Ended(ExitStatus::Finished)));
-    let name = |n| learned(&c).block(id(n)).unwrap().name().as_str().to_owned();
+    let name = |n| {
+        learned(&c)
+            .block(block_number(n))
+            .unwrap()
+            .name()
+            .as_str()
+            .to_owned()
+    };
     assert_eq!(name(0), "zero");
     assert_eq!(name(1), "one");
 }
@@ -88,10 +101,10 @@ fn a_block_outside_the_declared_count_is_not_read() {
         c.receives(block_name_packet(1, Form::Complete, b"b"), t0),
         Some(Event::Ended(ExitStatus::Finished))
     );
-    assert_eq!(c.receives(info_of(6), at(t0, 10)), None);
+    assert_eq!(c.receives(info_of(6), after_millis(t0, 10)), None);
     assert_eq!(c.dropped(), Losses::lost(2));
     assert_eq!(learned(&c).blocks().len(), 2);
-    assert_eq!(c.reader().block_info(id(5)), None);
+    assert_eq!(c.reader().block_info(block_number(5)), None);
 }
 
 // §7.1.7: Function Block numbers are 0 to 31, so an Endpoint Info that declares
@@ -114,10 +127,10 @@ fn a_declared_count_above_32_is_refused() {
         None
     );
     assert_eq!(c.dropped(), Losses::lost(1));
-    c.elapsed(at(t0, 1000));
-    c.elapsed(at(t0, 2000));
+    c.elapsed(after_millis(t0, 1000));
+    c.elapsed(after_millis(t0, 2000));
     assert_eq!(
-        c.elapsed(at(t0, 3000)),
+        c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Unanswered))
     );
     // 32 is the most there are, and is heard: with the Notification it is asked for MIDI 2.0.
@@ -159,7 +172,14 @@ fn block_names_of_two_blocks_do_not_mix() {
         Some(Event::Ended(ExitStatus::Finished))
     );
     let endpoint = learned(&c);
-    let name = |n| endpoint.block(id(n)).unwrap().name().as_str().to_owned();
+    let name = |n| {
+        endpoint
+            .block(block_number(n))
+            .unwrap()
+            .name()
+            .as_str()
+            .to_owned()
+    };
     assert_eq!(name(0), "0123456789abcdef");
     assert_eq!(name(1), "ABCDEFGHIJKLMend");
 }
@@ -185,6 +205,6 @@ fn a_malformed_declaration_is_reported_as_received() {
         c.receives(block_name_packet(0, Form::Complete, b""), t0),
         Some(Event::Ended(ExitStatus::Finished))
     );
-    assert_eq!(c.reader().block_info(id(0)), Some(&sent));
+    assert_eq!(c.reader().block_info(block_number(0)), Some(&sent));
     assert!(c.reader().info().unwrap().static_function_blocks);
 }

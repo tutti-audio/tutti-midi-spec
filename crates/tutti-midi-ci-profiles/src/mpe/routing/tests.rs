@@ -5,28 +5,28 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
-fn ch(n: u8) -> MidiChannel {
+fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 /// Channels 1 to 4 of a zone: the Manager on Channel 1 and Members on 2 to 4.
 fn routing(response: ChannelResponse) -> MessagesUsed {
     MessagesUsed::new(
-        profile::Zone::new(ch(0), MemberCount::new(3).unwrap()).unwrap(),
+        profile::Zone::new(channel(0), MemberCount::new(3).unwrap()).unwrap(),
         response,
     )
 }
 
-const M: Requirement = Requirement::Mandatory;
-const O: Requirement = Requirement::Optional;
-const P: Requirement = Requirement::Prohibited;
-const U: Requirement = Requirement::Undefined;
+const MANDATORY: Requirement = Requirement::Mandatory;
+const OPTIONAL: Requirement = Requirement::Optional;
+const PROHIBITED: Requirement = Requirement::Prohibited;
+const UNDEFINED: Requirement = Requirement::Undefined;
 
-fn cc(controller: ControllerNumber) -> midi2::ChannelVoice {
+fn control_change(controller: ControllerNumber) -> midi2::ChannelVoice {
     midi2::ChannelVoice::control_change(controller, ControlValue::MIN)
 }
 
-fn rpn(bank: u8, index: u8) -> midi2::ChannelVoice {
+fn registered_controller(bank: u8, index: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::RegisteredController {
         controller: Rpn::new(U7::new(bank).unwrap(), U7::new(index).unwrap()),
         value: ControlValue::MIN,
@@ -45,29 +45,64 @@ fn note_on() -> midi2::ChannelVoice {
 #[test]
 fn table_15_is_the_requirement_of_each_message_on_each_channel() {
     let rows: [(midi2::ChannelVoice, [Requirement; 4]); 14] = [
-        (rpn(0, 0), [O, M, P, P]),
+        (
+            registered_controller(0, 0),
+            [OPTIONAL, MANDATORY, PROHIBITED, PROHIBITED],
+        ),
         (
             midi2::ChannelVoice::PitchBend(BendValue::CENTER),
-            [O, M, O, M],
+            [OPTIONAL, MANDATORY, OPTIONAL, MANDATORY],
         ),
         (
             midi2::ChannelVoice::ChannelPressure(ControlValue::MIN),
-            [O, M, O, M],
+            [OPTIONAL, MANDATORY, OPTIONAL, MANDATORY],
         ),
-        (rpn(0x20, 0x20), [O, M, O, M]),
-        (cc(ControllerNumber::SOUND_CONTROLLER_5), [O, M, O, M]),
-        (rpn(0x20, 0x21), [O, M, O, M]),
         (
-            cc(ControllerNumber::ALL_SOUND_OFF),
-            [O, Requirement::Recommended, O, Requirement::Recommended],
+            registered_controller(0x20, 0x20),
+            [OPTIONAL, MANDATORY, OPTIONAL, MANDATORY],
         ),
-        (cc(ControllerNumber::RESET_ALL_CONTROLLERS), [O, M, P, P]),
-        (cc(ControllerNumber::ALL_NOTES_OFF), [O, M, P, P]),
-        (cc(ControllerNumber::OMNI_MODE_OFF), [P, P, P, P]),
-        (cc(ControllerNumber::OMNI_MODE_ON), [P, P, P, P]),
-        (cc(ControllerNumber::MONO_MODE_ON), [P, P, P, P]),
-        (cc(ControllerNumber::POLY_MODE_ON), [P, P, P, P]),
-        (note_on(), [U, U, M, M]),
+        (
+            control_change(ControllerNumber::SOUND_CONTROLLER_5),
+            [OPTIONAL, MANDATORY, OPTIONAL, MANDATORY],
+        ),
+        (
+            registered_controller(0x20, 0x21),
+            [OPTIONAL, MANDATORY, OPTIONAL, MANDATORY],
+        ),
+        (
+            control_change(ControllerNumber::ALL_SOUND_OFF),
+            [
+                OPTIONAL,
+                Requirement::Recommended,
+                OPTIONAL,
+                Requirement::Recommended,
+            ],
+        ),
+        (
+            control_change(ControllerNumber::RESET_ALL_CONTROLLERS),
+            [OPTIONAL, MANDATORY, PROHIBITED, PROHIBITED],
+        ),
+        (
+            control_change(ControllerNumber::ALL_NOTES_OFF),
+            [OPTIONAL, MANDATORY, PROHIBITED, PROHIBITED],
+        ),
+        (
+            control_change(ControllerNumber::OMNI_MODE_OFF),
+            [PROHIBITED, PROHIBITED, PROHIBITED, PROHIBITED],
+        ),
+        (
+            control_change(ControllerNumber::OMNI_MODE_ON),
+            [PROHIBITED, PROHIBITED, PROHIBITED, PROHIBITED],
+        ),
+        (
+            control_change(ControllerNumber::MONO_MODE_ON),
+            [PROHIBITED, PROHIBITED, PROHIBITED, PROHIBITED],
+        ),
+        (
+            control_change(ControllerNumber::POLY_MODE_ON),
+            [PROHIBITED, PROHIBITED, PROHIBITED, PROHIBITED],
+        ),
+        (note_on(), [UNDEFINED, UNDEFINED, MANDATORY, MANDATORY]),
     ];
     let routing = routing(ChannelResponse::Polyphonic);
     for (voice, [mgr_tx, mgr_rx, mem_tx, mem_rx]) in rows {
@@ -92,23 +127,29 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
     };
     for voice in [
         program,
-        cc(ControllerNumber::BANK_SELECT),
-        cc(ControllerNumber::BANK_SELECT_LSB),
+        control_change(ControllerNumber::BANK_SELECT),
+        control_change(ControllerNumber::BANK_SELECT_LSB),
     ] {
         let poly = routing(ChannelResponse::Polyphonic);
         let mono = routing(ChannelResponse::Monophonic);
-        assert_eq!(poly.sender_requirement(ch(0), voice), Some(O));
-        assert_eq!(poly.sender_requirement(ch(1), voice), Some(P));
-        assert_eq!(poly.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
-        assert_eq!(poly.receiver_reach(ch(1), voice), None);
-        assert_eq!(mono.sender_requirement(ch(1), voice), Some(O));
-        assert_eq!(mono.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
+        assert_eq!(poly.sender_requirement(channel(0), voice), Some(OPTIONAL));
+        assert_eq!(poly.sender_requirement(channel(1), voice), Some(PROHIBITED));
         assert_eq!(
-            mono.receiver_reach(ch(1), voice),
-            Some(Reach::MemberNotes(ch(1)))
+            poly.receiver_reach(channel(0), voice),
+            Some(Reach::AllNotes)
+        );
+        assert_eq!(poly.receiver_reach(channel(1), voice), None);
+        assert_eq!(mono.sender_requirement(channel(1), voice), Some(OPTIONAL));
+        assert_eq!(
+            mono.receiver_reach(channel(0), voice),
+            Some(Reach::AllNotes)
+        );
+        assert_eq!(
+            mono.receiver_reach(channel(1), voice),
+            Some(Reach::MemberNotes(channel(1)))
         );
         let manager = poly.requirement(Role::Manager, Direction::Receive, Message::from(voice));
-        assert_eq!(manager, M);
+        assert_eq!(manager, MANDATORY);
     }
 }
 
@@ -118,24 +159,37 @@ fn program_change_and_bank_select_on_a_member_depend_on_the_channel_response() {
 #[test]
 fn manager_only_messages_are_sent_on_the_manager_and_ignored_on_a_member() {
     let routing = routing(ChannelResponse::Polyphonic);
-    for voice in [cc(ControllerNumber::DAMPER_PEDAL), rpn(0, 1), rpn(0, 2)] {
+    for voice in [
+        control_change(ControllerNumber::DAMPER_PEDAL),
+        registered_controller(0, 1),
+        registered_controller(0, 2),
+    ] {
         assert_eq!(
-            routing.sender_requirement(ch(0), voice),
+            routing.sender_requirement(channel(0), voice),
             Some(Requirement::Recommended)
         );
         assert_eq!(
-            routing.sender_requirement(ch(2), voice),
+            routing.sender_requirement(channel(2), voice),
             Some(Requirement::Discouraged)
         );
-        assert_eq!(routing.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
-        assert_eq!(routing.receiver_reach(ch(2), voice), None, "{voice:?}");
+        assert_eq!(
+            routing.receiver_reach(channel(0), voice),
+            Some(Reach::AllNotes)
+        );
+        assert_eq!(routing.receiver_reach(channel(2), voice), None, "{voice:?}");
     }
     assert_eq!(
-        Message::from(cc(ControllerNumber::DAMPER_PEDAL)),
+        Message::from(control_change(ControllerNumber::DAMPER_PEDAL)),
         Message::DamperPedal
     );
-    assert_eq!(Message::from(rpn(0, 1)), Message::FineTuning);
-    assert_eq!(Message::from(rpn(0, 2)), Message::CoarseTuning);
+    assert_eq!(
+        Message::from(registered_controller(0, 1)),
+        Message::FineTuning
+    );
+    assert_eq!(
+        Message::from(registered_controller(0, 2)),
+        Message::CoarseTuning
+    );
 }
 
 /// M2-120 §4.2, §4.3: Pitch Bend, Channel Pressure and Control Change 74 (and the bipolar
@@ -148,18 +202,21 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
     for voice in [
         midi2::ChannelVoice::PitchBend(BendValue::CENTER),
         midi2::ChannelVoice::ChannelPressure(ControlValue::MIN),
-        cc(ControllerNumber::SOUND_CONTROLLER_5),
-        rpn(0x20, 0x20),
-        rpn(0x20, 0x21),
+        control_change(ControllerNumber::SOUND_CONTROLLER_5),
+        registered_controller(0x20, 0x20),
+        registered_controller(0x20, 0x21),
     ] {
-        assert_eq!(routing.receiver_reach(ch(0), voice), Some(Reach::AllNotes));
         assert_eq!(
-            routing.receiver_reach(ch(3), voice),
-            Some(Reach::MemberNotes(ch(3)))
+            routing.receiver_reach(channel(0), voice),
+            Some(Reach::AllNotes)
+        );
+        assert_eq!(
+            routing.receiver_reach(channel(3), voice),
+            Some(Reach::MemberNotes(channel(3)))
         );
     }
     assert!(Reach::AllNotes.affects_released_notes());
-    assert!(!Reach::MemberNotes(ch(3)).affects_released_notes());
+    assert!(!Reach::MemberNotes(channel(3)).affects_released_notes());
 }
 
 /// M2-120 §4.7: All Sounds Off is answered on both kinds of Channel, and Reset All Controllers
@@ -168,27 +225,27 @@ fn a_manager_message_reaches_all_notes_and_a_member_message_its_channels_notes()
 #[test]
 fn mode_messages_are_answered_where_section_4_7_says() {
     let routing = routing(ChannelResponse::Polyphonic);
-    let sounds_off = cc(ControllerNumber::ALL_SOUND_OFF);
-    assert!(routing.receiver_reach(ch(0), sounds_off).is_some());
-    assert!(routing.receiver_reach(ch(1), sounds_off).is_some());
+    let sounds_off = control_change(ControllerNumber::ALL_SOUND_OFF);
+    assert!(routing.receiver_reach(channel(0), sounds_off).is_some());
+    assert!(routing.receiver_reach(channel(1), sounds_off).is_some());
     for voice in [
-        cc(ControllerNumber::RESET_ALL_CONTROLLERS),
-        cc(ControllerNumber::ALL_NOTES_OFF),
+        control_change(ControllerNumber::RESET_ALL_CONTROLLERS),
+        control_change(ControllerNumber::ALL_NOTES_OFF),
     ] {
-        assert!(routing.receiver_reach(ch(0), voice).is_some());
-        assert_eq!(routing.receiver_reach(ch(1), voice), None);
+        assert!(routing.receiver_reach(channel(0), voice).is_some());
+        assert_eq!(routing.receiver_reach(channel(1), voice), None);
     }
     for mode in [124, 125, 126, 127] {
-        let voice = cc(ControllerNumber::new(mode).unwrap());
-        for channel in 0..4 {
+        let voice = control_change(ControllerNumber::new(mode).unwrap());
+        for number in 0..4 {
             assert_eq!(
-                routing.receiver_reach(ch(channel), voice),
+                routing.receiver_reach(channel(number), voice),
                 None,
                 "CC#{mode}"
             );
             assert_eq!(
-                routing.sender_requirement(ch(channel), voice),
-                Some(P),
+                routing.sender_requirement(channel(number), voice),
+                Some(PROHIBITED),
                 "CC#{mode}"
             );
         }
@@ -214,16 +271,16 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
     for voice in [
         key_pressure,
         per_note,
-        cc(ControllerNumber::MODULATION_WHEEL),
+        control_change(ControllerNumber::MODULATION_WHEEL),
     ] {
-        for channel in [0, 1] {
+        for number in [0, 1] {
             assert_eq!(
-                routing.sender_requirement(ch(channel), voice),
-                Some(U),
+                routing.sender_requirement(channel(number), voice),
+                Some(UNDEFINED),
                 "{voice:?}"
             );
             assert_eq!(
-                routing.receiver_reach(ch(channel), voice),
+                routing.receiver_reach(channel(number), voice),
                 None,
                 "{voice:?}"
             );
@@ -234,20 +291,20 @@ fn key_pressure_and_per_note_controllers_are_undefined() {
 #[test]
 fn a_channel_outside_the_zone_has_no_role() {
     let routing = routing(ChannelResponse::Polyphonic);
-    assert_eq!(routing.role(ch(0)), Some(Role::Manager));
-    assert_eq!(routing.role(ch(3)), Some(Role::Member));
-    assert_eq!(routing.role(ch(4)), None);
+    assert_eq!(routing.role(channel(0)), Some(Role::Manager));
+    assert_eq!(routing.role(channel(3)), Some(Role::Member));
+    assert_eq!(routing.role(channel(4)), None);
     let voice = midi2::ChannelVoice::PitchBend(BendValue::CENTER);
-    assert_eq!(routing.sender_requirement(ch(4), voice), None);
-    assert_eq!(routing.receiver_reach(ch(4), voice), None);
+    assert_eq!(routing.sender_requirement(channel(4), voice), None);
+    assert_eq!(routing.receiver_reach(channel(4), voice), None);
     let on = midi2::ChannelVoice::NoteOn {
         note: NoteNumber::new(60).unwrap(),
         velocity: Velocity::new(1),
         attribute: Attribute::NoAttributeData,
     };
     assert_eq!(
-        routing.receiver_reach(ch(1), on),
-        Some(Reach::MemberNotes(ch(1)))
+        routing.receiver_reach(channel(1), on),
+        Some(Reach::MemberNotes(channel(1)))
     );
-    assert_eq!(routing.receiver_reach(ch(0), on), None);
+    assert_eq!(routing.receiver_reach(channel(0), on), None);
 }

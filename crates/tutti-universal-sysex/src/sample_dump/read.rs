@@ -37,7 +37,7 @@ use crate::read::{ReadResult, u7, u14, u21};
 use crate::universal::Checksum;
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
-fn le<const N: usize>(input: &mut &[u8]) -> ReadResult<u64> {
+fn little_endian<const N: usize>(input: &mut &[u8]) -> ReadResult<u64> {
     let mut bytes = [U7::MIN; N];
     for byte in &mut bytes {
         *byte = u7.parse_next(input)?;
@@ -56,7 +56,7 @@ fn index(input: &mut &[u8]) -> ReadResult<WordNumber> {
 }
 
 fn long_index(input: &mut &[u8]) -> ReadResult<ExtendedWordNumber> {
-    le::<5>
+    little_endian::<5>
         .verify_map(ExtendedWordNumber::new)
         .parse_next(input)
 }
@@ -78,7 +78,7 @@ fn target(input: &mut &[u8]) -> ReadResult<LoopTarget> {
 }
 
 fn rate_part(input: &mut &[u8]) -> ReadResult<U28> {
-    le::<4>
+    little_endian::<4>
         .verify_map(|value| U28::new(u32::try_from(value).ok()?))
         .parse_next(input)
 }

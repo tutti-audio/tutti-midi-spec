@@ -15,7 +15,7 @@ use tutti_ump::mixed_data_set::{
 use tutti_midi1::data_types::U4;
 use tutti_ump::{Group, Message, Ump};
 
-const G0: Group = Group::new(0).unwrap();
+const GROUP_0: Group = Group::new(0).unwrap();
 /// The Manufacturer ID, Device ID and Sub IDs of a header (section 7.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Identity {
@@ -26,7 +26,7 @@ struct Identity {
 }
 
 impl Identity {
-    fn of(h: &Header) -> Self {
+    fn from_header(h: &Header) -> Self {
         Self {
             manufacturer_id: h.manufacturer_id,
             device_id: h.device_id,
@@ -36,7 +36,7 @@ impl Identity {
     }
 }
 
-const ID: Identity = Identity {
+const IDENTITY: Identity = Identity {
     manufacturer_id: MfrId::new(0x007D).unwrap(),
     device_id: 0xFFFF,
     sub_id_1: 0x0102,
@@ -60,10 +60,10 @@ fn header(group: Group, mds: u8, size: u16, chunks: u16, chunk: u16) -> Ump {
             number_of_valid_bytes: ValidBytes::new(size).unwrap(),
             chunks: NonZeroU16::new(chunks),
             number_of_this_chunk: NonZeroU16::new(chunk),
-            manufacturer_id: ID.manufacturer_id,
-            device_id: ID.device_id,
-            sub_id_1: ID.sub_id_1,
-            sub_id_2: ID.sub_id_2,
+            manufacturer_id: IDENTITY.manufacturer_id,
+            device_id: IDENTITY.device_id,
+            sub_id_1: IDENTITY.sub_id_1,
+            sub_id_2: IDENTITY.sub_id_2,
         }),
     ))
 }
@@ -106,10 +106,10 @@ fn set(group: Group, mds: u8, data: &[u8]) -> Set<'_> {
     Set {
         group,
         mds_id: U4::new(mds).unwrap(),
-        manufacturer_id: ID.manufacturer_id,
-        device_id: ID.device_id,
-        sub_id_1: ID.sub_id_1,
-        sub_id_2: ID.sub_id_2,
+        manufacturer_id: IDENTITY.manufacturer_id,
+        device_id: IDENTITY.device_id,
+        sub_id_1: IDENTITY.sub_id_1,
+        sub_id_2: IDENTITY.sub_id_2,
         data,
     }
 }
@@ -166,7 +166,7 @@ fn chunk_counts_and_numbers_keep_their_special_zero() {
 #[test]
 fn headers_carry_numbers_counts_and_sizes() {
     let bytes = data(30);
-    let s = set(G0, 6, &bytes);
+    let s = set(GROUP_0, 6, &bytes);
     let umps: Vec<Ump> = s.packets(ChunkUmps::new(1).unwrap()).unwrap().collect();
     // Three chunks of a header and a payload UMP, the last holding two bytes.
     assert_eq!(umps.len(), 6);
@@ -189,7 +189,7 @@ fn headers_carry_numbers_counts_and_sizes() {
             .iter()
             .all(|h| h.chunks.map(NonZeroU16::get) == Some(3) && h.mds_id == U4::new(6).unwrap())
     );
-    assert!(headers.iter().all(|h| Identity::of(h) == ID));
+    assert!(headers.iter().all(|h| Identity::from_header(h) == IDENTITY));
     assert_eq!(
         headers
             .iter()
@@ -198,9 +198,9 @@ fn headers_carry_numbers_counts_and_sizes() {
         [32, 32, 16 + 2 + 2]
     );
 
-    let empty = set(G0, 0, &[]);
+    let empty = set(GROUP_0, 0, &[]);
     let umps: Vec<Ump> = empty.packets(ChunkUmps::new(4).unwrap()).unwrap().collect();
-    assert_eq!(umps, [header(G0, 0, 16, 1, 1)]);
+    assert_eq!(umps, [header(GROUP_0, 0, 16, 1, 1)]);
 }
 
 /// A written set reads back whole at the boundary sizes (none, one byte,
@@ -220,7 +220,7 @@ fn a_written_set_reads_back_whole() {
             assert_eq!(umps.len(), expected, "{per_chunk} {len}");
             assert_eq!(
                 feed(&mut a, umps),
-                [(9, 15, ID, bytes)],
+                [(9, 15, IDENTITY, bytes)],
                 "{per_chunk} {len}"
             );
         }
@@ -236,8 +236,12 @@ fn mds_ids_and_groups_are_independent() {
     let (d1, d2, d3) = (data(20), data(21), data(22));
     let g1 = Group::new(1).unwrap();
     let streams = [
-        set(G0, 1, &d1).packets(ChunkUmps::new(1).unwrap()).unwrap(),
-        set(G0, 2, &d2).packets(ChunkUmps::new(1).unwrap()).unwrap(),
+        set(GROUP_0, 1, &d1)
+            .packets(ChunkUmps::new(1).unwrap())
+            .unwrap(),
+        set(GROUP_0, 2, &d2)
+            .packets(ChunkUmps::new(1).unwrap())
+            .unwrap(),
         set(g1, 1, &d3).packets(ChunkUmps::new(1).unwrap()).unwrap(),
     ];
     // Round-robin one UMP from each.
@@ -250,7 +254,14 @@ fn mds_ids_and_groups_are_independent() {
     }
     let mut done = feed(&mut a, umps);
     done.sort_by_key(|d| (d.0, d.1));
-    assert_eq!(done, [(0, 1, ID, d1), (0, 2, ID, d2), (1, 1, ID, d3)]);
+    assert_eq!(
+        done,
+        [
+            (0, 1, IDENTITY, d1),
+            (0, 2, IDENTITY, d2),
+            (1, 1, IDENTITY, d3)
+        ]
+    );
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
@@ -260,16 +271,16 @@ fn mds_ids_and_groups_are_independent() {
 fn other_messages_inside_a_set_end_nothing() {
     let mut a = assembler(1);
     let bytes = data(20);
-    let sx8 = sysex8::Packets::new(G0, sysex8::StreamId::new(0), &[1])
+    let sx8 = sysex8::Packets::new(GROUP_0, sysex8::StreamId::new(0), &[1])
         .next()
         .unwrap();
-    let mut umps: Vec<Ump> = set(G0, 0, &bytes)
+    let mut umps: Vec<Ump> = set(GROUP_0, 0, &bytes)
         .packets(ChunkUmps::new(1).unwrap())
         .unwrap()
         .collect();
     umps.insert(1, sx8);
     umps.insert(3, Ump::masked([0x2090_3C40, 0, 0, 0]));
-    assert_eq!(feed(&mut a, umps), [(0, 0, ID, bytes)]);
+    assert_eq!(feed(&mut a, umps), [(0, 0, IDENTITY, bytes)]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
@@ -282,10 +293,10 @@ fn a_chunk_out_of_order_drops_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 3, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 32, 3, 3),
-            payload(G0, 0, &[2; 14]),
+            header(GROUP_0, 0, 32, 3, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 32, 3, 3),
+            payload(GROUP_0, 0, &[2; 14]),
         ],
     );
     assert!(done.is_empty());
@@ -294,12 +305,12 @@ fn a_chunk_out_of_order_drops_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 1, 32, 3, 1),
-            payload(G0, 1, &[1; 14]),
-            header(G0, 1, 32, 3, 2),
-            payload(G0, 1, &[1; 14]),
-            header(G0, 1, 32, 3, 2),
-            payload(G0, 1, &[1; 14]),
+            header(GROUP_0, 1, 32, 3, 1),
+            payload(GROUP_0, 1, &[1; 14]),
+            header(GROUP_0, 1, 32, 3, 2),
+            payload(GROUP_0, 1, &[1; 14]),
+            header(GROUP_0, 1, 32, 3, 2),
+            payload(GROUP_0, 1, &[1; 14]),
         ],
     );
     assert!(done.is_empty());
@@ -314,15 +325,18 @@ fn a_set_that_does_not_begin_with_chunk_one_is_dropped_once() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 48, 2, 2),
-            payload(G0, 0, &[1; 14]),
-            payload(G0, 0, &[2; 14]),
+            header(GROUP_0, 0, 48, 2, 2),
+            payload(GROUP_0, 0, &[1; 14]),
+            payload(GROUP_0, 0, &[2; 14]),
         ],
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
     // A payload UMP with no header before it is one dropped set as well.
-    feed(&mut a, [payload(G0, 3, &[1]), payload(G0, 3, &[2])]);
+    feed(
+        &mut a,
+        [payload(GROUP_0, 3, &[1]), payload(GROUP_0, 3, &[2])],
+    );
     assert_eq!(a.dropped(), Losses::lost(2));
 }
 
@@ -334,13 +348,13 @@ fn chunk_one_again_restarts_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 2, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 32, 1, 1),
-            payload(G0, 0, &[2; 14]),
+            header(GROUP_0, 0, 32, 2, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 32, 1, 1),
+            payload(GROUP_0, 0, &[2; 14]),
         ],
     );
-    assert_eq!(done, [(0, 0, ID, vec![2; 14])]);
+    assert_eq!(done, [(0, 0, IDENTITY, vec![2; 14])]);
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
@@ -354,11 +368,11 @@ fn a_chunk_with_too_few_or_too_many_payload_umps_drops_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 48, 2, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 48, 2, 2),
-            payload(G0, 0, &[1; 14]),
-            payload(G0, 0, &[1; 14]),
+            header(GROUP_0, 0, 48, 2, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 48, 2, 2),
+            payload(GROUP_0, 0, &[1; 14]),
+            payload(GROUP_0, 0, &[1; 14]),
         ],
     );
     assert!(done.is_empty());
@@ -367,16 +381,16 @@ fn a_chunk_with_too_few_or_too_many_payload_umps_drops_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 1, 32, 2, 1),
-            payload(G0, 1, &[1; 14]),
-            payload(G0, 1, &[1; 14]),
+            header(GROUP_0, 1, 32, 2, 1),
+            payload(GROUP_0, 1, &[1; 14]),
+            payload(GROUP_0, 1, &[1; 14]),
         ],
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(2));
     // A header-only chunk promises none.
-    let done = feed(&mut a, [header(G0, 2, 16, 1, 1)]);
-    assert_eq!(done, [(0, 2, ID, vec![])]);
+    let done = feed(&mut a, [header(GROUP_0, 2, 16, 1, 1)]);
+    assert_eq!(done, [(0, 2, IDENTITY, vec![])]);
 }
 
 /// Section 7.9, Number of Chunks (zero is unknown): chunks go on until one
@@ -388,18 +402,18 @@ fn an_unknown_count_ends_at_the_chunk_that_declares_it() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 0, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 32, 0, 2),
-            payload(G0, 0, &[2; 14]),
-            header(G0, 0, 32, 3, 3),
-            payload(G0, 0, &[3; 14]),
+            header(GROUP_0, 0, 32, 0, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 32, 0, 2),
+            payload(GROUP_0, 0, &[2; 14]),
+            header(GROUP_0, 0, 32, 3, 3),
+            payload(GROUP_0, 0, &[3; 14]),
         ],
     );
     let mut want = vec![1; 14];
     want.extend([2; 14]);
     want.extend([3; 14]);
-    assert_eq!(done, [(0, 0, ID, want)]);
+    assert_eq!(done, [(0, 0, IDENTITY, want)]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
@@ -413,12 +427,12 @@ fn a_header_only_chunk_that_declares_its_number_closes_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 0, 1),
-            payload(G0, 0, &[5; 14]),
-            header(G0, 0, 16, 2, 2),
+            header(GROUP_0, 0, 32, 0, 1),
+            payload(GROUP_0, 0, &[5; 14]),
+            header(GROUP_0, 0, 16, 2, 2),
         ],
     );
-    assert_eq!(done, [(0, 0, ID, vec![5; 14])]);
+    assert_eq!(done, [(0, 0, IDENTITY, vec![5; 14])]);
     assert_eq!(a.dropped(), Losses::ZERO);
 }
 
@@ -427,16 +441,19 @@ fn a_header_only_chunk_that_declares_its_number_closes_the_set() {
 #[test]
 fn a_chunk_numbered_past_the_count_drops_the_set() {
     let mut a = assembler(1);
-    let done = feed(&mut a, [header(G0, 0, 32, 1, 1), payload(G0, 0, &[1; 14])]);
+    let done = feed(
+        &mut a,
+        [header(GROUP_0, 0, 32, 1, 1), payload(GROUP_0, 0, &[1; 14])],
+    );
     assert_eq!(done.len(), 1);
     // Count 1, chunk 2 follows a chunk 1 that declared 2 and is not the last.
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 2, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 32, 1, 2),
-            payload(G0, 0, &[1; 14]),
+            header(GROUP_0, 0, 32, 2, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 32, 1, 2),
+            payload(GROUP_0, 0, &[1; 14]),
         ],
     );
     assert!(done.is_empty());
@@ -453,20 +470,23 @@ fn an_unverified_end_drops_the_set() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 0, 1),
-            payload(G0, 0, &[1; 14]),
-            header(G0, 0, 16, 0, 0),
+            header(GROUP_0, 0, 32, 0, 1),
+            payload(GROUP_0, 0, &[1; 14]),
+            header(GROUP_0, 0, 16, 0, 0),
         ],
     );
     assert!(done.is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
     // The id and the region are free again: another id's set is taken.
-    let done = feed(&mut a, [header(G0, 7, 16, 1, 1)]);
+    let done = feed(&mut a, [header(GROUP_0, 7, 16, 1, 1)]);
     assert_eq!(done.len(), 1);
     // With nothing open: no drop, and the payload of the chunk is skipped.
-    feed(&mut a, [header(G0, 5, 32, 0, 0), payload(G0, 5, &[1; 14])]);
+    feed(
+        &mut a,
+        [header(GROUP_0, 5, 32, 0, 0), payload(GROUP_0, 5, &[1; 14])],
+    );
     assert_eq!(a.dropped(), Losses::lost(1));
-    let done = feed(&mut a, [header(G0, 5, 16, 1, 1)]);
+    let done = feed(&mut a, [header(GROUP_0, 5, 16, 1, 1)]);
     assert_eq!(done.len(), 1);
 }
 
@@ -476,14 +496,14 @@ fn an_unverified_end_drops_the_set() {
 fn an_over_long_set_is_dropped_whole_and_counted_once() {
     let mut a = Assembler::new(vec![0; 40], 40, 1).unwrap();
     let bytes = data(41);
-    let s = set(G0, 0, &bytes);
+    let s = set(GROUP_0, 0, &bytes);
     assert!(feed(&mut a, s.packets(ChunkUmps::new(1).unwrap()).unwrap()).is_empty());
     assert_eq!(a.dropped(), Losses::lost(1));
     let fits = data(40);
-    let s = set(G0, 0, &fits);
+    let s = set(GROUP_0, 0, &fits);
     assert_eq!(
         feed(&mut a, s.packets(ChunkUmps::new(2).unwrap()).unwrap()),
-        [(0, 0, ID, fits)]
+        [(0, 0, IDENTITY, fits)]
     );
     assert_eq!(a.dropped(), Losses::lost(1));
 }
@@ -495,12 +515,12 @@ fn a_set_with_no_free_region_is_dropped_and_counted() {
     let done = feed(
         &mut a,
         [
-            header(G0, 0, 32, 1, 1),
-            header(G0, 1, 16, 1, 1),
-            payload(G0, 0, &[4; 14]),
+            header(GROUP_0, 0, 32, 1, 1),
+            header(GROUP_0, 1, 16, 1, 1),
+            payload(GROUP_0, 0, &[4; 14]),
         ],
     );
-    assert_eq!(done, [(0, 0, ID, vec![4; 14])]);
+    assert_eq!(done, [(0, 0, IDENTITY, vec![4; 14])]);
     assert_eq!(a.dropped(), Losses::lost(1));
 }
 
@@ -508,10 +528,13 @@ fn a_set_with_no_free_region_is_dropped_and_counted() {
 #[test]
 fn reset_drops_open_sets() {
     let mut a = assembler(2);
-    feed(&mut a, [header(G0, 0, 32, 2, 1), header(G0, 1, 32, 2, 1)]);
+    feed(
+        &mut a,
+        [header(GROUP_0, 0, 32, 2, 1), header(GROUP_0, 1, 32, 2, 1)],
+    );
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(2));
-    feed(&mut a, [header(G0, 0, 32, 2, 1)]);
+    feed(&mut a, [header(GROUP_0, 0, 32, 2, 1)]);
     a.reset();
     assert_eq!(a.dropped(), Losses::lost(3));
 }
@@ -522,7 +545,7 @@ fn only_mixed_data_umps_are_taken() {
     let mut a = assembler(1);
     assert_eq!(a.push(Ump::masked([0; 4])), Step::Ignored);
     assert_eq!(a.push(Ump::masked([0x5003_0100, 0, 0, 0])), Step::Ignored);
-    assert_eq!(a.push(header(G0, 0, 32, 1, 1)), Step::Consumed);
+    assert_eq!(a.push(header(GROUP_0, 0, 32, 1, 1)), Step::Consumed);
 }
 
 /// Section 7.9, Number of Valid Bytes: when the data does not fill the last
@@ -532,7 +555,7 @@ fn only_mixed_data_umps_are_taken() {
 fn the_last_payload_ump_is_padded_with_zero() {
     for len in 1..=42usize {
         let bytes = data(len);
-        let last = set(G0, 6, &bytes)
+        let last = set(GROUP_0, 6, &bytes)
             .packets(ChunkUmps::new(4094).unwrap())
             .unwrap()
             .filter_map(|u| match u.decode() {
@@ -573,7 +596,7 @@ fn the_header_carries_device_and_sub_ids_as_written() {
             sub_id_2,
         };
         let ump = Ump::from(Message::MixedDataSet(
-            G0,
+            GROUP_0,
             Packet::Header(Header {
                 mds_id: U4::new(1).unwrap(),
                 number_of_valid_bytes: ValidBytes::HEADER_ONLY,
@@ -597,7 +620,7 @@ fn the_header_carries_device_and_sub_ids_as_written() {
         let Ok(Message::MixedDataSet(_, Packet::Header(h))) = ump.decode() else {
             panic!("not a header");
         };
-        assert_eq!(Identity::of(&h), identity);
+        assert_eq!(Identity::from_header(&h), identity);
     }
 }
 
@@ -608,7 +631,7 @@ mod counted_once {
     /// 42 bytes in three chunks of one payload UMP: six UMPs, a header then a
     /// payload UMP, three times.
     fn umps(bytes: &[u8]) -> Vec<Ump> {
-        set(G0, 0, bytes)
+        set(GROUP_0, 0, bytes)
             .packets(ChunkUmps::new(1).unwrap())
             .unwrap()
             .collect()
@@ -616,7 +639,7 @@ mod counted_once {
 
     fn then_the_next_set_is_whole(a: &mut Assembler<Vec<u8>>) {
         let bytes = data(42);
-        assert_eq!(feed(a, umps(&bytes)), [(0, 0, ID, bytes)]);
+        assert_eq!(feed(a, umps(&bytes)), [(0, 0, IDENTITY, bytes)]);
         assert_eq!(a.dropped(), Losses::lost(1), "the next set adds nothing");
     }
 
@@ -643,10 +666,10 @@ mod counted_once {
         assert!(feed(&mut a, umps(&data(42))).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         let fits = data(28);
-        let again = set(G0, 0, &fits)
+        let again = set(GROUP_0, 0, &fits)
             .packets(ChunkUmps::new(1).unwrap())
             .unwrap();
-        assert_eq!(feed(&mut a, again), [(0, 0, ID, fits)]);
+        assert_eq!(feed(&mut a, again), [(0, 0, IDENTITY, fits)]);
         assert_eq!(a.dropped(), Losses::lost(1));
     }
 
@@ -667,8 +690,8 @@ mod counted_once {
         let mut a = assembler(1);
         assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
         a.reset();
-        let other = [header(G0, 1, 32, 1, 1), payload(G0, 1, &[5; 14])];
-        assert_eq!(feed(&mut a, other), [(0, 1, ID, vec![5; 14])]);
+        let other = [header(GROUP_0, 1, 32, 1, 1), payload(GROUP_0, 1, &[5; 14])];
+        assert_eq!(feed(&mut a, other), [(0, 1, IDENTITY, vec![5; 14])]);
         assert_eq!(a.dropped(), Losses::lost(1));
     }
 

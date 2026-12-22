@@ -6,7 +6,7 @@ use tutti_ump::midi2::BendValue;
 use tutti_units::{Bipolar, RoundFrom};
 
 const DOWN: f64 = 2_147_483_648.0;
-const UP: f64 = 2_147_483_647.0;
+const UPPER_SPAN: f64 = 2_147_483_647.0;
 
 fn samples() -> impl Iterator<Item = u32> {
     let edges = [
@@ -31,7 +31,7 @@ fn the_bend_ends_and_centre_are_minus_one_zero_and_plus_one() {
     assert_eq!(Bipolar::round_from(BendValue::MAX), Bipolar::MAX);
     assert_eq!(
         Bipolar::round_from(BendValue::new(0x8000_0001)).get(),
-        1.0 / UP
+        1.0 / UPPER_SPAN
     );
     assert_eq!(
         Bipolar::round_from(BendValue::new(0x7FFF_FFFF)).get(),
@@ -44,7 +44,7 @@ fn the_bend_ends_and_centre_are_minus_one_zero_and_plus_one() {
 fn a_bend_is_its_distance_from_the_centre_over_the_size_of_its_side() {
     for raw in samples() {
         let k = f64::from(raw) - DOWN;
-        let want = if k < 0.0 { k / DOWN } else { k / UP };
+        let want = if k < 0.0 { k / DOWN } else { k / UPPER_SPAN };
         assert_eq!(
             Bipolar::round_from(BendValue::new(raw)).get(),
             want,
@@ -71,7 +71,7 @@ fn half_either_way_is_a_quarter_of_the_wire_range_from_the_centre() {
     // Up the range is `2^31 - 1` words, so `2^30` words above the centre is a hair over half.
     assert_eq!(
         Bipolar::round_from(BendValue::new(0xC000_0000)).get(),
-        1_073_741_824.0 / UP
+        1_073_741_824.0 / UPPER_SPAN
     );
 }
 
@@ -94,7 +94,7 @@ fn a_position_lands_on_the_nearest_bend_word() {
     for i in -10_000..=10_000i32 {
         let x = f64::from(i) / 10_000.0;
         let word = BendValue::round_from(Bipolar::new(x).unwrap()).get();
-        let exact = DOWN + x * if x < 0.0 { DOWN } else { UP };
+        let exact = DOWN + x * if x < 0.0 { DOWN } else { UPPER_SPAN };
         let error = (f64::from(word) - exact).abs();
         assert!(error <= 0.5, "{x}: {word:#x} is {error} steps away");
     }

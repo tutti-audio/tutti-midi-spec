@@ -3,8 +3,8 @@
 //! code for an expected value.
 
 use tutti_midi_ci_profiles::note_on_orchestral_articulation::{
-    self, Articulation, Classification, CustomClassification as Cc, Direction, NoteOff,
-    NoteOffSubclass, NoteOn, StringAssignment, subclass,
+    self, Articulation, Classification, CustomClassification, Direction, NoteOff, NoteOffSubclass,
+    NoteOn, StringAssignment, subclass,
 };
 use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -319,12 +319,12 @@ fn table_7_classifications_by_attribute_type() {
         (0x15, Gestures),
         (0x16, Runs),
         (0x17, Effects),
-        (0x1A, Custom(Cc::Number11)),
-        (0x1B, Custom(Cc::Number12)),
-        (0x1C, Custom(Cc::Number13)),
-        (0x1D, Custom(Cc::Number14)),
-        (0x1E, Custom(Cc::Number15)),
-        (0x1F, Custom(Cc::Number16)),
+        (0x1A, Custom(CustomClassification::Number11)),
+        (0x1B, Custom(CustomClassification::Number12)),
+        (0x1C, Custom(CustomClassification::Number13)),
+        (0x1D, Custom(CustomClassification::Number14)),
+        (0x1E, Custom(CustomClassification::Number15)),
+        (0x1F, Custom(CustomClassification::Number16)),
     ];
     for kind in 0..=255u8 {
         let expected = rows.iter().find(|(k, _)| *k == kind).map(|(_, c)| *c);
@@ -512,7 +512,7 @@ fn note_on_words_follow_figure_1() {
         // 1111_1111_1000_0111.
         (
             NoteOn {
-                articulation: Articulation::Custom(Cc::Number16, u4(0xF)),
+                articulation: Articulation::Custom(CustomClassification::Number16, u4(0xF)),
                 variation: u4(0xF),
                 direction: Direction::Up.into(),
                 reset_round_robin: false,
@@ -702,11 +702,12 @@ fn a_reserved_bit_of_the_data_is_refused() {
 /// Spec: m2-123/4.1#1
 #[test]
 fn every_value_the_types_hold_round_trips_through_the_attribute() {
-    for class in Classification::STANDARD
-        .iter()
-        .copied()
-        .chain(Cc::ALL.iter().copied().map(Classification::Custom))
-    {
+    for class in Classification::STANDARD.iter().copied().chain(
+        CustomClassification::ALL
+            .iter()
+            .copied()
+            .map(Classification::Custom),
+    ) {
         for subclass in 0..16 {
             let Ok(articulation) = Articulation::from_parts(class, u4(subclass)) else {
                 continue;

@@ -27,17 +27,17 @@ fn notify(request_id: RequestId, status: u16) -> Chunk {
     .unwrap()
 }
 
-const TO: u32 = 2;
+const PEER: u32 = 2;
 
-fn to() -> Muid {
-    Muid::new(TO).unwrap()
+fn peer() -> Muid {
+    Muid::new(PEER).unwrap()
 }
 
 fn caps_inquiry(header: Header, capabilities: Capabilities) -> message::Message {
     message::Message::PropertyExchange(property_exchange::Message::CapabilitiesInquiry(
         property_exchange::CapabilitiesInquiry {
             header,
-            destination: to(),
+            destination: peer(),
             capabilities,
         },
     ))
@@ -47,7 +47,7 @@ fn caps_reply(header: Header, capabilities: Capabilities) -> message::Message {
     message::Message::PropertyExchange(property_exchange::Message::CapabilitiesReply(
         property_exchange::CapabilitiesReply {
             header,
-            destination: to(),
+            destination: peer(),
             capabilities,
         },
     ))
@@ -57,7 +57,7 @@ fn chunked(header: Header, kind: MessageKind, chunk: Chunk) -> message::Message 
     message::Message::PropertyExchange(property_exchange::Message::from_kind(
         kind,
         header,
-        to(),
+        peer(),
         chunk,
     ))
 }
@@ -66,7 +66,7 @@ fn notify_row(header: Header, chunk: Chunk) -> message::Message {
     message::Message::PropertyExchange(property_exchange::Message::Notify(
         property_exchange::Notify {
             header,
-            destination: to(),
+            destination: peer(),
             chunk,
         },
     ))

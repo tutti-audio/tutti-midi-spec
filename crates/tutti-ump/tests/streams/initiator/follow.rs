@@ -8,12 +8,12 @@ fn a_reply_after_settling_is_ignored() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
-    c.elapsed(at(t0, 1000));
-    c.elapsed(at(t0, 2000));
-    c.elapsed(at(t0, 3000));
+    c.elapsed(after_millis(t0, 1000));
+    c.elapsed(after_millis(t0, 2000));
+    c.elapsed(after_millis(t0, 3000));
     let mut peer = device();
     for r in answers(&mut peer, first) {
-        assert_eq!(c.receives(decoded_message(r), at(t0, 3100)), None);
+        assert_eq!(c.receives(decoded_message(r), after_millis(t0, 3100)), None);
     }
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
@@ -78,9 +78,12 @@ fn static_function_blocks_ignore_a_later_info_and_name() {
     let t0 = Instant::from_micros(0);
     let mut c = ended_with_blocks(t0, 2, true);
     let before = learned(&c);
-    assert_eq!(c.receives(info_moved(1, 9), at(t0, 50)), None);
+    assert_eq!(c.receives(info_moved(1, 9), after_millis(t0, 50)), None);
     assert_eq!(
-        c.receives(block_name_packet(1, Form::Complete, b"new"), at(t0, 50)),
+        c.receives(
+            block_name_packet(1, Form::Complete, b"new"),
+            after_millis(t0, 50)
+        ),
         None
     );
     assert_eq!(learned(&c), before);
@@ -94,21 +97,35 @@ fn function_blocks_that_are_not_static_follow_a_later_info_and_name() {
     let t0 = Instant::from_micros(0);
     let mut c = ended_with_blocks(t0, 2, false);
     assert_eq!(
-        c.receives(info_moved(1, 9), at(t0, 50)),
+        c.receives(info_moved(1, 9), after_millis(t0, 50)),
         Some(Event::Changed)
     );
     let endpoint = learned(&c);
-    let moved = endpoint.block(id(1)).unwrap();
+    let moved = endpoint.block(block_number(1)).unwrap();
     assert_eq!(moved.groups().first().get(), 9);
     // The Info carries no name: the one kept stays.
     assert_eq!(moved.name().as_str(), "old");
     // The same Info again changes nothing.
-    assert_eq!(c.receives(info_moved(1, 9), at(t0, 60)), None);
+    assert_eq!(c.receives(info_moved(1, 9), after_millis(t0, 60)), None);
     assert_eq!(
-        c.receives(block_name_packet(1, Form::Complete, b"new"), at(t0, 70)),
+        c.receives(
+            block_name_packet(1, Form::Complete, b"new"),
+            after_millis(t0, 70)
+        ),
         Some(Event::Changed)
     );
     let endpoint = learned(&c);
-    assert_eq!(endpoint.block(id(1)).unwrap().name().as_str(), "new");
-    assert_eq!(endpoint.block(id(0)).unwrap().groups().first().get(), 0);
+    assert_eq!(
+        endpoint.block(block_number(1)).unwrap().name().as_str(),
+        "new"
+    );
+    assert_eq!(
+        endpoint
+            .block(block_number(0))
+            .unwrap()
+            .groups()
+            .first()
+            .get(),
+        0
+    );
 }

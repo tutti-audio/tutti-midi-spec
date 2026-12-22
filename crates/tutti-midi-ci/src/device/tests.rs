@@ -136,7 +136,7 @@ fn invalidate(from: u32, target: u32) -> Decoded {
     ))
 }
 
-fn on(
+fn decoded_from(
     device_id: DeviceId,
     source: u32,
     destination: u32,

@@ -30,7 +30,7 @@ const TPQ: u16 = 480;
 const DIVISION: TicksPerQuarterNote = TicksPerQuarterNote::new(TPQ).unwrap();
 const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
-fn on(tick: u64, key: u8) -> (Tick, Event) {
+fn note_on(tick: u64, key: u8) -> (Tick, Event) {
     (
         Tick::new(tick),
         Event::Midi {
@@ -245,7 +245,7 @@ fn push_refuses_an_event_before_the_last() {
 /// the order they were given in, so a Note Off before a Note On stays so.
 #[test]
 fn collecting_events_sorts_them_by_tick_keeping_ties_in_order() {
-    let (a, b, c) = (on(480, 1), on(0, 2), on(480, 3));
+    let (a, b, c) = (note_on(480, 1), note_on(0, 2), note_on(480, 3));
     let track: Track = [a.clone(), b.clone(), c.clone()].into_iter().collect();
     assert_eq!(track.events(), [b.clone(), a.clone(), c.clone()]);
     assert_eq!(track.end_of_track(), Tick::new(480));

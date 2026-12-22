@@ -24,21 +24,21 @@ pub struct Bytes {
 }
 
 impl Bytes {
-    const fn one(status: u8) -> Self {
+    const fn one_byte(status: u8) -> Self {
         Self {
             bytes: [status, 0, 0],
             len: 1,
         }
     }
 
-    const fn two(status: u8, d1: u8) -> Self {
+    const fn two_bytes(status: u8, d1: u8) -> Self {
         Self {
             bytes: [status, d1, 0],
             len: 2,
         }
     }
 
-    const fn three(status: u8, d1: u8, d2: u8) -> Self {
+    const fn three_bytes(status: u8, d1: u8, d2: u8) -> Self {
         Self {
             bytes: [status, d1, d2],
             len: 3,
@@ -77,17 +77,23 @@ impl channel_voice::Message {
     pub fn to_bytes(self, channel: MidiChannel) -> Bytes {
         let c = channel.get();
         match self {
-            Self::NoteOff { note, velocity } => Bytes::three(0x80 | c, note.get(), velocity.get()),
-            Self::NoteOn { note, velocity } => Bytes::three(0x90 | c, note.get(), velocity.get()),
+            Self::NoteOff { note, velocity } => {
+                Bytes::three_bytes(0x80 | c, note.get(), velocity.get())
+            }
+            Self::NoteOn { note, velocity } => {
+                Bytes::three_bytes(0x90 | c, note.get(), velocity.get())
+            }
             Self::PolyphonicKeyPressure { note, pressure } => {
-                Bytes::three(0xA0 | c, note.get(), pressure.get())
+                Bytes::three_bytes(0xA0 | c, note.get(), pressure.get())
             }
             Self::ControlChange { controller, value } => {
-                Bytes::three(0xB0 | c, controller.get(), value.get())
+                Bytes::three_bytes(0xB0 | c, controller.get(), value.get())
             }
-            Self::ProgramChange(program) => Bytes::two(0xC0 | c, program.get()),
-            Self::ChannelPressure(pressure) => Bytes::two(0xD0 | c, pressure.get()),
-            Self::PitchBend(bend) => Bytes::three(0xE0 | c, bend.lsb().get(), bend.msb().get()),
+            Self::ProgramChange(program) => Bytes::two_bytes(0xC0 | c, program.get()),
+            Self::ChannelPressure(pressure) => Bytes::two_bytes(0xD0 | c, pressure.get()),
+            Self::PitchBend(bend) => {
+                Bytes::three_bytes(0xE0 | c, bend.lsb().get(), bend.msb().get())
+            }
         }
     }
 }
@@ -97,18 +103,18 @@ impl system::Message {
     #[must_use]
     pub fn to_bytes(self) -> Bytes {
         match self {
-            Self::Common(Common::QuarterFrame(frame)) => Bytes::two(0xF1, frame.data().get()),
+            Self::Common(Common::QuarterFrame(frame)) => Bytes::two_bytes(0xF1, frame.data().get()),
             Self::Common(Common::SongPositionPointer(p)) => {
-                Bytes::three(0xF2, p.lsb().get(), p.msb().get())
+                Bytes::three_bytes(0xF2, p.lsb().get(), p.msb().get())
             }
-            Self::Common(Common::SongSelect(song)) => Bytes::two(0xF3, song.get()),
-            Self::Common(Common::TuneRequest) => Bytes::one(0xF6),
-            Self::RealTime(RealTime::TimingClock) => Bytes::one(0xF8),
-            Self::RealTime(RealTime::Start) => Bytes::one(0xFA),
-            Self::RealTime(RealTime::Continue) => Bytes::one(0xFB),
-            Self::RealTime(RealTime::Stop) => Bytes::one(0xFC),
-            Self::RealTime(RealTime::ActiveSensing) => Bytes::one(0xFE),
-            Self::RealTime(RealTime::Reset) => Bytes::one(0xFF),
+            Self::Common(Common::SongSelect(song)) => Bytes::two_bytes(0xF3, song.get()),
+            Self::Common(Common::TuneRequest) => Bytes::one_byte(0xF6),
+            Self::RealTime(RealTime::TimingClock) => Bytes::one_byte(0xF8),
+            Self::RealTime(RealTime::Start) => Bytes::one_byte(0xFA),
+            Self::RealTime(RealTime::Continue) => Bytes::one_byte(0xFB),
+            Self::RealTime(RealTime::Stop) => Bytes::one_byte(0xFC),
+            Self::RealTime(RealTime::ActiveSensing) => Bytes::one_byte(0xFE),
+            Self::RealTime(RealTime::Reset) => Bytes::one_byte(0xFF),
         }
     }
 }

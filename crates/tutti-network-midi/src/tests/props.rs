@@ -151,7 +151,7 @@ fn padding(start: usize, len: usize, required: bool) -> (std::ops::Range<usize>,
 }
 
 /// One reserved range.
-fn at(range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+fn one_range(range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
     vec![range]
 }
 
@@ -176,16 +176,16 @@ fn reserved_bytes(command: &Command) -> Vec<std::ops::Range<usize>> {
         | Command::PingReply(_)
         | Command::SessionReset
         | Command::SessionResetReply
-        | Command::ByeReply => at(2..4),
+        | Command::ByeReply => one_range(2..4),
         // Table 19: Command Specific Data 1 and 2, and the user name padding.
         Command::InvitationWithUserAuthentication(auth) => {
-            let mut ranges = at(2..4);
+            let mut ranges = one_range(2..4);
             ranges.push(padding(4 + 32, auth.username.as_str().len(), true).0);
             ranges
         }
         // Tables 12 and 13: Command Specific Data 2, and the field padding.
         Command::InvitationReplyAccepted(identity) | Command::InvitationReplyPending(identity) => {
-            let mut ranges = at(3..4);
+            let mut ranges = one_range(3..4);
             ranges.extend(identity_padding(4, identity));
             ranges
         }
@@ -195,7 +195,7 @@ fn reserved_bytes(command: &Command) -> Vec<std::ops::Range<usize>> {
             identity_padding(4 + 16, &c.identity)
         }
         // Table 30: the payload word is the count and 16 reserved bits.
-        Command::RetransmitRequest(_) => at(6..8),
+        Command::RetransmitRequest(_) => one_range(6..8),
         // Table 31: Command Specific Data 2, and the low half of the payload word.
         Command::RetransmitError(_) => vec![3..4, 6..8],
         // Table 24: Command Specific Data 2, and the text padding.

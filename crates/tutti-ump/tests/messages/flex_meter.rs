@@ -8,7 +8,7 @@ use tutti_ump::flex::{
 };
 use tutti_units::Bpm;
 
-fn sig(beats: u32, value: u32) -> TimeSignature {
+fn time_signature(beats: u32, value: u32) -> TimeSignature {
     TimeSignature::from_numbers(beats, value).unwrap()
 }
 
@@ -48,10 +48,22 @@ fn the_field_has_a_slowest_tempo_and_zero_is_none() {
 /// Spec: m2-104/msg/d/00.01
 #[test]
 fn the_denominator_is_a_power_of_two_exponent() {
-    assert_eq!(TimeSignature::try_from(wire(4, 2)), Ok(sig(4, 4)));
-    assert_eq!(TimeSignature::try_from(wire(7, 3)), Ok(sig(7, 8)));
-    assert_eq!(TimeSignature::try_from(wire(3, 1)), Ok(sig(3, 2)));
-    assert_eq!(TimeSignature::try_from(wire(6, 6)), Ok(sig(6, 64)));
+    assert_eq!(
+        TimeSignature::try_from(wire(4, 2)),
+        Ok(time_signature(4, 4))
+    );
+    assert_eq!(
+        TimeSignature::try_from(wire(7, 3)),
+        Ok(time_signature(7, 8))
+    );
+    assert_eq!(
+        TimeSignature::try_from(wire(3, 1)),
+        Ok(time_signature(3, 2))
+    );
+    assert_eq!(
+        TimeSignature::try_from(wire(6, 6)),
+        Ok(time_signature(6, 64))
+    );
 }
 
 /// What the meter cannot hold is refused, never clamped: a zero denominator is
@@ -66,7 +78,10 @@ fn what_the_meter_cannot_hold_is_refused() {
             "{n}/{d}"
         );
     }
-    assert_eq!(TimeSignature::try_from(wire(64, 2)), Ok(sig(64, 4)));
+    assert_eq!(
+        TimeSignature::try_from(wire(64, 2)),
+        Ok(time_signature(64, 4))
+    );
 }
 
 /// Section 7.5.3: the field written for a tempo is its beat period in 10 ns units, 120 bpm
@@ -120,14 +135,14 @@ fn the_tempo_field_is_read_to_the_unit() {
 /// Spec: m2-104/msg/d/00.01
 #[test]
 fn a_time_signature_writes_its_numerator_and_exponent() {
-    let wire = Wire::try_from(sig(7, 8)).unwrap();
+    let wire = Wire::try_from(time_signature(7, 8)).unwrap();
     assert_eq!(
         (wire.numerator, wire.denominator, wire.number_of_32nd_notes),
         (7, 3, 8)
     );
     for beats in 1..=64 {
         for exponent in 1..=6 {
-            let signature = sig(beats, 1 << exponent);
+            let signature = time_signature(beats, 1 << exponent);
             let wire = Wire::try_from(signature).unwrap();
             assert_eq!(u32::from(wire.numerator), beats);
             assert_eq!(u32::from(wire.denominator), exponent);
@@ -136,8 +151,8 @@ fn a_time_signature_writes_its_numerator_and_exponent() {
     }
     // A whole-note denominator would be exponent 0, non-standard: no message.
     assert_eq!(
-        Wire::try_from(sig(4, 1)),
-        Err(WholeNoteDenominatorError(sig(4, 1)))
+        Wire::try_from(time_signature(4, 1)),
+        Err(WholeNoteDenominatorError(time_signature(4, 1)))
     );
 }
 
@@ -161,7 +176,7 @@ fn a_midi_file_tempo_is_a_hundred_units_per_microsecond_and_is_refused_out_of_ra
 #[test]
 fn a_metronome_clicks_each_beat_with_an_undivided_bar() {
     for (beats, value, clocks) in [(4, 4, 24), (6, 8, 12), (3, 2, 48), (1, 1, 96), (5, 16, 6)] {
-        let m = SetMetronome::try_from(sig(beats, value)).unwrap();
+        let m = SetMetronome::try_from(time_signature(beats, value)).unwrap();
         assert_eq!(u32::from(m.clocks_per_click), clocks, "{beats}/{value}");
         assert_eq!(m.accents.parts(), [beats as u8, 0, 0]);
         assert!(matches!(m.accents, BarAccents::Undivided(_)));
@@ -169,7 +184,7 @@ fn a_metronome_clicks_each_beat_with_an_undivided_bar() {
         assert_eq!((m.subdivision_clicks_1, m.subdivision_clicks_2), (0, 0));
     }
     assert_eq!(
-        SetMetronome::try_from(sig(4, 64)),
-        Err(NoWholeClocksError(sig(4, 64)))
+        SetMetronome::try_from(time_signature(4, 64)),
+        Err(NoWholeClocksError(time_signature(4, 64)))
     );
 }

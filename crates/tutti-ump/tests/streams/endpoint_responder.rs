@@ -3,7 +3,7 @@
 //! expected value: the expected words are literals.
 
 use crate::common::endpoint::{
-    blocks, caps, fixture, group, id, identity, named, range, span, stream,
+    block_number, blocks, caps, fixture, group, identity, named, range, span, stream,
 };
 use tutti_midi1::U14;
 use tutti_midi1::device_inquiry::IdentityReply;
@@ -37,11 +37,11 @@ fn discovery(bits: u32) -> [u32; 4] {
     [0xF000_0101, bits, 0, 0]
 }
 
-const E: u32 = 0x01;
-const D: u32 = 0x02;
-const N: u32 = 0x04;
-const I: u32 = 0x08;
-const S: u32 = 0x10;
+const ASK_INFO: u32 = 0x01;
+const ASK_IDENTITY: u32 = 0x02;
+const ASK_NAME: u32 = 0x04;
+const ASK_INSTANCE_ID: u32 = 0x08;
+const ASK_CONFIGURATION: u32 = 0x10;
 
 /// The Function Block Discovery of block `number` with the Filter bits `bits` (`i`: 1, `n`: 2).
 fn block_discovery(number: u32, bits: u32) -> [u32; 4] {
@@ -71,7 +71,7 @@ fn name_heads(packets: &[Ump]) -> Vec<u32> {
         .collect()
 }
 
-fn res<T>(field: MaybeReserved<T>) -> Reserved {
+fn reserved_field<T>(field: MaybeReserved<T>) -> Reserved {
     match field {
         MaybeReserved::Reserved(reserved) => reserved,
         MaybeReserved::Value(_) => panic!("a defined value"),
@@ -99,11 +99,11 @@ fn heads(packets: &[Ump]) -> Vec<u32> {
 fn each_filter_bit_set_has_its_own_reply() {
     let mut endpoint = fixture();
     assert_eq!(
-        ask(&mut endpoint, discovery(E)),
+        ask(&mut endpoint, discovery(ASK_INFO)),
         [Ump::masked([0xF001_0101, 0x0300_0303, 0, 0])]
     );
     assert_eq!(
-        ask(&mut endpoint, discovery(D)),
+        ask(&mut endpoint, discovery(ASK_IDENTITY)),
         [Ump::masked([
             0xF002_0000,
             0x0000_206B,
@@ -112,15 +112,15 @@ fn each_filter_bit_set_has_its_own_reply() {
         ])]
     );
     assert_eq!(
-        ask(&mut endpoint, discovery(N)),
+        ask(&mut endpoint, discovery(ASK_NAME)),
         [Ump::masked([0xF003_5069, 0x616E_6F00, 0, 0])]
     );
     assert_eq!(
-        ask(&mut endpoint, discovery(I)),
+        ask(&mut endpoint, discovery(ASK_INSTANCE_ID)),
         [Ump::masked([0xF004_4142, 0x3132_0000, 0, 0])]
     );
     assert_eq!(
-        ask(&mut endpoint, discovery(S)),
+        ask(&mut endpoint, discovery(ASK_CONFIGURATION)),
         [Ump::masked([0xF006_0100, 0, 0, 0])]
     );
 }
@@ -133,7 +133,7 @@ fn each_filter_bit_set_has_its_own_reply() {
 fn endpoint_info_precedes_stream_configuration() {
     let mut endpoint = fixture();
     assert_eq!(
-        ask(&mut endpoint, discovery(S | E)),
+        ask(&mut endpoint, discovery(ASK_CONFIGURATION | ASK_INFO)),
         [
             Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]),
             Ump::masked([0xF006_0100, 0, 0, 0])
@@ -158,7 +158,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
     }
     let mut endpoint = builder.build().unwrap();
     assert_eq!(
-        ask(&mut endpoint, discovery(E)),
+        ask(&mut endpoint, discovery(ASK_INFO)),
         [Ump::masked([0xF001_0101, 0x8300_0303, 0, 0])]
     );
 
@@ -168,7 +168,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
         .build();
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi2).build().unwrap();
     assert_eq!(
-        ask(&mut endpoint, discovery(E)),
+        ask(&mut endpoint, discovery(ASK_INFO)),
         [Ump::masked([0xF001_0101, 0x0000_0202, 0, 0])]
     );
 
@@ -178,7 +178,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
         .build();
     let mut endpoint = Endpoint::builder(caps, Protocol::Midi1).build().unwrap();
     assert_eq!(
-        ask(&mut endpoint, discovery(E)),
+        ask(&mut endpoint, discovery(ASK_INFO)),
         [Ump::masked([0xF001_0101, 0x0000_0101, 0, 0])]
     );
 }
@@ -199,18 +199,18 @@ fn name_endpoint(name: &str) -> Endpoint {
 fn an_endpoint_name_is_complete_or_start_continue_end() {
     let name = |bytes: usize| "n".repeat(bytes);
 
-    let packets = ask(&mut name_endpoint(&name(14)), discovery(N));
+    let packets = ask(&mut name_endpoint(&name(14)), discovery(ASK_NAME));
     assert_eq!(heads(&packets)[0] >> 16, 0xF003);
     assert_eq!(packets.len(), 1);
 
-    let packets = ask(&mut name_endpoint(&name(15)), discovery(N));
+    let packets = ask(&mut name_endpoint(&name(15)), discovery(ASK_NAME));
     assert_eq!(
         heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
         [0xF403, 0xFC03]
     );
     assert_eq!(text(&packets, 2), padded(name(15).as_bytes(), 28));
 
-    let packets = ask(&mut name_endpoint(&name(98)), discovery(N));
+    let packets = ask(&mut name_endpoint(&name(98)), discovery(ASK_NAME));
     assert_eq!(
         heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
         [0xF403, 0xF803, 0xF803, 0xF803, 0xF803, 0xF803, 0xFC03]
@@ -219,7 +219,7 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
     assert_eq!(text(&packets, 2), name(98).as_bytes());
 
     // An empty name is a name: one Complete of zeros.
-    let packets = ask(&mut name_endpoint(""), discovery(N));
+    let packets = ask(&mut name_endpoint(""), discovery(ASK_NAME));
     assert_eq!(packets, [Ump::masked([0xF003_0000, 0, 0, 0])]);
 }
 
@@ -234,7 +234,7 @@ fn a_product_instance_id_is_complete_or_start_continue_end() {
         .product_instance_id(ProductInstanceId::new(&id).unwrap())
         .build()
         .unwrap();
-    let packets = ask(&mut endpoint, discovery(I));
+    let packets = ask(&mut endpoint, discovery(ASK_INSTANCE_ID));
     assert_eq!(
         heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
         [0xF404, 0xF804, 0xFC04]
@@ -282,7 +282,10 @@ fn a_block_name_is_complete_or_start_continue_end() {
 fn a_part_the_endpoint_does_not_declare_is_not_sent() {
     let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1).build().unwrap();
     assert_eq!(
-        ask(&mut endpoint, discovery(E | D | N | I | S)),
+        ask(
+            &mut endpoint,
+            discovery(ASK_INFO | ASK_IDENTITY | ASK_NAME | ASK_INSTANCE_ID | ASK_CONFIGURATION)
+        ),
         [
             Ump::masked([0xF001_0101, 0x0000_0303, 0, 0]),
             Ump::masked([0xF006_0100, 0, 0, 0])
@@ -301,11 +304,11 @@ fn a_part_the_endpoint_does_not_declare_is_not_sent() {
 fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
     let mut endpoint = fixture();
     for version in [0x0101, 0x0200, 0x0201, 0x0301] {
-        let words = [0xF000_0000 | version, E | S, 0, 0];
+        let words = [0xF000_0000 | version, ASK_INFO | ASK_CONFIGURATION, 0, 0];
         assert_eq!(ask(&mut endpoint, words).len(), 2, "{version:#x}");
     }
     for version in [0x0100, 0x0000, 0x0001] {
-        let words = [0xF000_0000 | version, E | S, 0, 0];
+        let words = [0xF000_0000 | version, ASK_INFO | ASK_CONFIGURATION, 0, 0];
         assert!(endpoint.respond(stream(words)).is_none(), "{version:#x}");
     }
 }
@@ -337,7 +340,7 @@ fn the_endpoints_own_info_says_version_1_1() {
     assert_eq!(Endpoint::VERSION, UmpVersion::V1_1);
     let mut endpoint = fixture();
     for version in [0x0101, 0x0200, 0x0903] {
-        let words = [0xF000_0000 | version, E, 0, 0];
+        let words = [0xF000_0000 | version, ASK_INFO, 0, 0];
         assert_eq!(heads(&ask(&mut endpoint, words)), [0xF001_0101]);
     }
 }
@@ -440,7 +443,7 @@ fn a_later_discovery_reports_the_configuration_a_request_left() {
     let mut endpoint = fixture();
     let _ = ask(&mut endpoint, [0xF005_0202, 0, 0, 0]);
     assert_eq!(
-        ask(&mut endpoint, discovery(S)),
+        ask(&mut endpoint, discovery(ASK_CONFIGURATION)),
         [Ump::masked([0xF006_0202, 0, 0, 0])]
     );
 }
@@ -559,9 +562,9 @@ fn the_largest_answer_is_256_packets() {
 #[test]
 fn the_length_of_the_replies_is_what_remains() {
     let mut endpoint = fixture();
-    let Some(Response::Discovery(mut replies)) =
-        endpoint.respond(stream(discovery(E | D | N | I | S)))
-    else {
+    let Some(Response::Discovery(mut replies)) = endpoint.respond(stream(discovery(
+        ASK_INFO | ASK_IDENTITY | ASK_NAME | ASK_INSTANCE_ID | ASK_CONFIGURATION,
+    ))) else {
         panic!("not answered");
     };
     assert_eq!(replies.len(), 5);
@@ -624,7 +627,10 @@ fn a_static_endpoint_has_only_active_blocks() {
         .block(blocks()[0])
         .block(inactive)
         .build();
-    assert_eq!(built.unwrap_err(), discovery::Error::InactiveBlock(id(1)));
+    assert_eq!(
+        built.unwrap_err(),
+        discovery::Error::InactiveBlock(block_number(1))
+    );
 }
 
 /// "A UMP Endpoint may declare up to 32 Function Blocks." (6.1.1) The 33rd is refused.
@@ -708,7 +714,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
     assert_eq!(
         built.unwrap_err(),
         discovery::Error::UserInterfaceHint {
-            block: id(1),
+            block: block_number(1),
             source: refused
         }
     );
@@ -721,12 +727,12 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
 #[test]
 fn a_block_info_with_a_reserved_field_is_no_block() {
     let (_, block) = <(function_block::Number, function_block::Block)>::try_from(
-        function_block::Info::from((id(1), &blocks()[1])),
+        function_block::Info::from((block_number(1), &blocks()[1])),
     )
     .unwrap();
     assert_eq!(block, named(blocks()[1], FunctionBlockName::EMPTY));
 
-    let valid = function_block::Info::from((id(1), &blocks()[1]));
+    let valid = function_block::Info::from((block_number(1), &blocks()[1]));
     let bad_id = function_block::Info {
         number: MaybeReserved::from_raw(40),
         ..valid
@@ -764,27 +770,29 @@ fn a_block_info_with_a_reserved_field_is_no_block() {
     let cases = [
         (
             bad_id,
-            function_block::Error::ReservedNumber(res(bad_id.number)),
+            function_block::Error::ReservedNumber(reserved_field(bad_id.number)),
         ),
         (
             bad_direction,
-            function_block::Error::ReservedDirection(res(bad_direction.direction)),
+            function_block::Error::ReservedDirection(reserved_field(bad_direction.direction)),
         ),
         (
             bad_midi1,
-            function_block::Error::ReservedMidi1(res(bad_midi1.midi1.unwrap())),
+            function_block::Error::ReservedMidi1(reserved_field(bad_midi1.midi1.unwrap())),
         ),
         (
             bad_first,
-            function_block::Error::ReservedFirstGroup(res(bad_first.first_group)),
+            function_block::Error::ReservedFirstGroup(reserved_field(bad_first.first_group)),
         ),
         (
             bad_span,
-            function_block::Error::ReservedGroupsSpanned(res(bad_span.groups_spanned)),
+            function_block::Error::ReservedGroupsSpanned(reserved_field(bad_span.groups_spanned)),
         ),
         (
             bad_ci,
-            function_block::Error::ReservedCiVersion(res(bad_ci.midi_ci_version.unwrap())),
+            function_block::Error::ReservedCiVersion(reserved_field(
+                bad_ci.midi_ci_version.unwrap(),
+            )),
         ),
         (past, function_block::Error::OutOfRange),
         (wide_port, function_block::Error::PortSpansGroups(2)),
@@ -920,7 +928,13 @@ fn a_change_to_the_stored_value_notifies_nothing() {
         )
         .is_empty()
     );
-    assert!(changed(&mut endpoint, discovery::Change::Block(id(1), blocks()[1])).is_empty());
+    assert!(
+        changed(
+            &mut endpoint,
+            discovery::Change::Block(block_number(1), blocks()[1])
+        )
+        .is_empty()
+    );
 }
 
 fn active(protocol: Protocol, rx_jr: bool, tx_jr: bool) -> tutti_ump::stream::Configuration {
@@ -1037,13 +1051,19 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
         .build()
         .unwrap();
     assert_eq!(
-        changed(&mut endpoint, discovery::Change::Block(id(1), both)),
+        changed(
+            &mut endpoint,
+            discovery::Change::Block(block_number(1), both)
+        ),
         [Ump::masked([0xF011_813A, 0x0501_0204, 0, 0])]
     );
     // The name changes: Name only.
     let renamed = named(both, FunctionBlockName::new("In").unwrap());
     assert_eq!(
-        changed(&mut endpoint, discovery::Change::Block(id(1), renamed)),
+        changed(
+            &mut endpoint,
+            discovery::Change::Block(block_number(1), renamed)
+        ),
         [Ump::masked([0xF012_0149, 0x6E00_0000, 0, 0])]
     );
     // The block goes inactive: Info with the active bit low.
@@ -1051,7 +1071,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
         changed(
             &mut endpoint,
             discovery::Change::Block(
-                id(1),
+                block_number(1),
                 function_block::Builder::from(renamed)
                     .active(false)
                     .build()
@@ -1063,9 +1083,9 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     // A block that is not there.
     assert_eq!(
         endpoint
-            .change(discovery::Change::Block(id(3), blocks()[0]))
+            .change(discovery::Change::Block(block_number(3), blocks()[0]))
             .unwrap_err(),
-        ChangeError::NoSuchBlock(id(3))
+        ChangeError::NoSuchBlock(block_number(3))
     );
     assert_eq!(
         endpoint.number_of_function_blocks(),
@@ -1087,12 +1107,18 @@ fn a_static_endpoint_refuses_a_block_change() {
     let before = endpoint.clone();
     assert_eq!(
         endpoint
-            .change(discovery::Change::Block(id(0), blocks()[2]))
+            .change(discovery::Change::Block(block_number(0), blocks()[2]))
             .unwrap_err(),
         ChangeError::StaticBlocks
     );
     assert_eq!(endpoint, before);
-    assert!(changed(&mut endpoint, discovery::Change::Block(id(2), blocks()[2])).is_empty());
+    assert!(
+        changed(
+            &mut endpoint,
+            discovery::Change::Block(block_number(2), blocks()[2])
+        )
+        .is_empty()
+    );
 }
 
 /// Announcing sends what a Discovery would ask for without one: the Function Block Info "at any
@@ -1109,7 +1135,7 @@ fn an_announcement_sends_the_asked_parts_without_a_discovery() {
         stream_configuration: false,
     };
     let blocks = Some((
-        BlockSelect::One(id(2)),
+        BlockSelect::One(block_number(2)),
         BlockFilter {
             info: true,
             name: false,

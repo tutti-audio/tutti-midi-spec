@@ -27,7 +27,7 @@ fn strings() -> id::Id {
     id::Id::from_bytes([0x7E, 9, 2, 3, 4]).unwrap()
 }
 
-fn one() -> SupportedProfile {
+fn one_profile() -> SupportedProfile {
     SupportedProfile::new(profile_configuration::NumberOfChannels::new(1).unwrap())
 }
 
@@ -133,19 +133,19 @@ fn lists_of(message: &message::Message) -> (DeviceId, Vec<id::Id>, Vec<id::Id>) 
 fn an_inquiry_on_the_function_block_is_answered_with_channels_then_the_group_then_the_function_block()
  {
     let offer = SupportedProfiles::try_from(vec![
-        (DeviceId::FunctionBlock, strings(), one()),
+        (DeviceId::FunctionBlock, strings(), one_profile()),
         (
             DeviceId::Group,
             piano(),
-            one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+            one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
         ),
-        (channel(5), piano(), one()),
+        (channel(5), piano(), one_profile()),
         (
             channel(2),
             piano(),
-            one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+            one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
         ),
-        (channel(2), strings(), one()),
+        (channel(2), strings(), one_profile()),
     ])
     .unwrap();
     let mut responder = responder(&offer);
@@ -172,7 +172,7 @@ fn an_inquiry_on_the_function_block_is_answered_with_channels_then_the_group_the
 
 #[test]
 fn an_inquiry_ends_with_an_empty_function_block_reply_when_it_has_no_profiles_there() {
-    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one())]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one_profile())]).unwrap();
     let mut responder = responder(&offer);
     let actions =
         collected(|out| responder.on_message(own(), &inquiry(DeviceId::FunctionBlock), out));
@@ -189,8 +189,8 @@ fn an_inquiry_ends_with_an_empty_function_block_reply_when_it_has_no_profiles_th
 #[test]
 fn an_inquiry_on_one_channel_is_answered_with_that_channel_only() {
     let offer = SupportedProfiles::try_from(vec![
-        (channel(0), piano(), one()),
-        (channel(1), strings(), one()),
+        (channel(0), piano(), one_profile()),
+        (channel(1), strings(), one_profile()),
     ])
     .unwrap();
     let mut responder = responder(&offer);
@@ -207,10 +207,10 @@ fn an_inquiry_on_one_channel_is_answered_with_that_channel_only() {
 fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one() {
     let level = |level| id::Id::from_bytes([0x7E, 1, 2, 3, level]).unwrap();
     let offer = SupportedProfiles::try_from(vec![
-        (channel(3), level(0x01), one()),
-        (channel(3), level(0x03), one()),
-        (channel(3), level(0x02), one()),
-        (channel(3), strings(), one()),
+        (channel(3), level(0x01), one_profile()),
+        (channel(3), level(0x03), one_profile()),
+        (channel(3), level(0x02), one_profile()),
+        (channel(3), strings(), one_profile()),
     ])
     .unwrap();
     let mut responder = responder(&offer);
@@ -318,11 +318,11 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
 #[test]
 fn a_fixed_profile_answers_with_the_state_it_keeps_and_tells_no_one() {
     let offer = SupportedProfiles::try_from(vec![
-        (channel(0), piano(), one().fixed()),
+        (channel(0), piano(), one_profile().fixed()),
         (
             channel(1),
             strings(),
-            one()
+            one_profile()
                 .enabled(profile_configuration::NumberOfChannels::new(1).unwrap())
                 .fixed(),
         ),
@@ -364,7 +364,7 @@ fn a_fixed_profile_answers_with_the_state_it_keeps_and_tells_no_one() {
 /// Spec: m2-102/2.6#6, m2-102/2.7#7
 #[test]
 fn a_profile_not_offered_at_that_address_is_nakked_with_its_id() {
-    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one())]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one_profile())]).unwrap();
     let mut responder = responder(&offer);
     for (sub, message) in [
         (0x22u8, set_on(channel(1), 1, piano())),
@@ -479,7 +479,7 @@ fn details_name_the_channels_in_use_and_the_maximum() {
 
 #[test]
 fn a_message_for_another_device_is_not_answered() {
-    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one())]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one_profile())]).unwrap();
     let mut responder = responder(&offer);
     let to_other = message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
@@ -500,9 +500,9 @@ fn an_added_profile_that_is_enabled_is_followed_at_once_by_its_enabled_report() 
         (
             channel(1),
             piano(),
-            one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+            one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
         ),
-        (channel(2), strings(), one()),
+        (channel(2), strings(), one_profile()),
     ])
     .unwrap();
     let actions = collected(|out| responder.offer(own(), &offer, out));
@@ -532,9 +532,9 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
         (
             channel(1),
             piano(),
-            one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+            one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
         ),
-        (channel(2), strings(), one()),
+        (channel(2), strings(), one_profile()),
     ])
     .unwrap();
     let mut responder = responder(&offer);
@@ -557,7 +557,7 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
 /// Spec: m2-102/2.6#3, m2-102/2.7#4
 #[test]
 fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
-    let offer = SupportedProfiles::try_from(vec![(channel(1), piano(), one())]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(channel(1), piano(), one_profile())]).unwrap();
     let mut responder = responder(&offer);
     let on = collected(|out| {
         responder.offer(
@@ -565,7 +565,7 @@ fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
             &SupportedProfiles::try_from(vec![(
                 channel(1),
                 piano(),
-                one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+                one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
             )])
             .unwrap(),
             out,
@@ -597,7 +597,7 @@ fn an_equal_offer_sends_nothing() {
     let offer = SupportedProfiles::try_from(vec![(
         channel(1),
         piano(),
-        one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
+        one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap()),
     )])
     .unwrap();
     let mut responder = responder(&offer);
@@ -607,8 +607,8 @@ fn an_equal_offer_sends_nothing() {
 #[test]
 fn an_entry_left_equal_keeps_the_peers_switch_and_a_changed_one_drops_it() {
     let offer = SupportedProfiles::try_from(vec![
-        (channel(1), piano(), one()),
-        (channel(2), strings(), one()),
+        (channel(1), piano(), one_profile()),
+        (channel(2), strings(), one_profile()),
     ])
     .unwrap();
     let mut responder = responder(&offer);
@@ -617,7 +617,7 @@ fn an_entry_left_equal_keeps_the_peers_switch_and_a_changed_one_drops_it() {
 
     // Strings changes its cap; piano is left as it was.
     let changed = SupportedProfiles::try_from(vec![
-        (channel(1), piano(), one()),
+        (channel(1), piano(), one_profile()),
         (
             channel(2),
             strings(),
@@ -761,7 +761,7 @@ fn an_inquiry_target_that_is_not_the_number_of_channels_is_nakked() {
     // M2-102 §2.5 defines one Registered target, and the Profile Specific ones belong to the
     // Profile's own specification, which defines none for an offered Profile: the spec says
     // nothing of an undefined target, so it is a generic NAK with the Profile Id.
-    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one())]).unwrap();
+    let offer = SupportedProfiles::try_from(vec![(channel(0), piano(), one_profile())]).unwrap();
     let mut responder = responder(&offer);
     for target in [
         InquiryTarget::new(tutti_midi1::U7::new(0x01).unwrap()),
@@ -815,7 +815,7 @@ fn a_channel_entry_needs_at_least_one_channel_but_a_group_entry_has_none() {
     assert!(
         offer(
             channel(0),
-            one().enabled(profile_configuration::NumberOfChannels::new(1).unwrap())
+            one_profile().enabled(profile_configuration::NumberOfChannels::new(1).unwrap())
         )
         .is_ok()
     );

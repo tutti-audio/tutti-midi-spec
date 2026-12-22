@@ -556,7 +556,7 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
     use tutti_ump::translation::Translation;
     use tutti_ump::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
-    let cc = |value: u32| midi2::ChannelVoice::ControlChange {
+    let modulation = |value: u32| midi2::ChannelVoice::ControlChange {
         controller: ControllerNumber::MODULATION_WHEEL,
         value: ControlValue::new(value),
     };
@@ -571,12 +571,21 @@ fn to_midi1_keeps_values_off_the_extremes_only_when_avoided() {
         (0, 0, 0),
         (u32::MAX, 127, 127),
     ] {
-        assert_eq!(cc_of(voice1(Translation::Default, cc(value))), scaled);
         assert_eq!(
-            cc_of(voice1(Translation::SpecialConsiderations, cc(value))),
+            cc_of(voice1(Translation::Default, modulation(value))),
+            scaled
+        );
+        assert_eq!(
+            cc_of(voice1(
+                Translation::SpecialConsiderations,
+                modulation(value)
+            )),
             avoided
         );
-        assert_eq!(cc_of(voice1(Translation::Default, cc(value))), scaled);
+        assert_eq!(
+            cc_of(voice1(Translation::Default, modulation(value))),
+            scaled
+        );
     }
 
     let note = NoteNumber::new(60).unwrap();

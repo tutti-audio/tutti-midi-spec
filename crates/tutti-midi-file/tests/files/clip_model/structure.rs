@@ -6,7 +6,14 @@ use super::*;
 #[test]
 fn a_dctpq_after_a_message_is_refused() {
     // Start of Clip, then the DCTPQ: the DCTPQ is not first.
-    let parts = [dcs(0), start(), dcs(0), dctpq(TPQ), dcs(0), end()];
+    let parts = [
+        delta_clockstamp(0),
+        start(),
+        delta_clockstamp(0),
+        dctpq(TPQ),
+        delta_clockstamp(0),
+        end(),
+    ];
     assert_eq!(clip_error(&parts), (0, clip::ParseError::DctpqNotFirst));
 }
 
@@ -14,7 +21,7 @@ fn a_dctpq_after_a_message_is_refused() {
 #[test]
 fn a_second_dctpq_is_refused() {
     let mut parts = valid();
-    parts.splice(2..2, [dcs(0), dctpq(TPQ)]);
+    parts.splice(2..2, [delta_clockstamp(0), dctpq(TPQ)]);
     // The second DCTPQ, behind its Delta Clockstamp.
     assert_eq!(clip_error(&parts), (2, clip::ParseError::DuplicateDctpq));
 }
@@ -23,7 +30,7 @@ fn a_second_dctpq_is_refused() {
 #[test]
 fn a_second_start_of_clip_is_refused() {
     let mut parts = valid();
-    parts.splice(4..4, [dcs(0), start()]);
+    parts.splice(4..4, [delta_clockstamp(0), start()]);
     assert_eq!(
         clip_error(&parts),
         (4, clip::ParseError::DuplicateStartOfClip)
@@ -34,7 +41,7 @@ fn a_second_start_of_clip_is_refused() {
 #[test]
 fn data_after_end_of_clip_is_refused() {
     let mut parts = valid();
-    parts.extend([dcs(0), on(61, 1)]);
+    parts.extend([delta_clockstamp(0), clip_note_on(61, 1)]);
     // The Delta Clockstamp after the ten packets of the clip.
     assert_eq!(
         clip_error(&parts),
@@ -45,7 +52,7 @@ fn data_after_end_of_clip_is_refused() {
 /// Spec: m2-116/3.2.1#1, m2-116/6#5
 #[test]
 fn a_clip_without_a_dctpq_is_refused() {
-    let parts = [dcs(0), start(), dcs(0), end()];
+    let parts = [delta_clockstamp(0), start(), delta_clockstamp(0), end()];
     assert_eq!(clip_error(&parts), (0, clip::ParseError::MissingDctpq));
 }
 
@@ -72,17 +79,17 @@ fn a_dctpq_is_1_to_65535_and_zero_is_refused() {
 #[test]
 fn a_wall_clock_clip_has_a_millisecond_tick() {
     let parts = [
-        dcs(0),
+        delta_clockstamp(0),
         dctpq(1000),
-        dcs(0),
+        delta_clockstamp(0),
         start(),
-        dcs(0),
+        delta_clockstamp(0),
         set_tempo(60.0),
-        dcs(2500),
-        on(60, 0x8000),
-        dcs(500),
-        off(60),
-        dcs(0),
+        delta_clockstamp(2500),
+        clip_note_on(60, 0x8000),
+        delta_clockstamp(500),
+        clip_note_off(60),
+        delta_clockstamp(0),
         end(),
     ];
     let file = read_clip(clip(&parts)).unwrap();
@@ -99,7 +106,7 @@ fn a_wall_clock_clip_has_a_millisecond_tick() {
 /// Spec: m2-116/7#3, m2-116/7.1#1
 #[test]
 fn a_clip_without_start_of_clip_is_refused() {
-    let parts = [dcs(0), dctpq(TPQ), dcs(0), end()];
+    let parts = [delta_clockstamp(0), dctpq(TPQ), delta_clockstamp(0), end()];
     assert_eq!(
         clip_error(&parts),
         (2, clip::ParseError::MissingStartOfClip)
@@ -122,7 +129,7 @@ fn clockstamps_and_jr_messages_do_not_count_as_content() {
     let mut parts = vec![
         utility(Utility::Noop),
         utility(Utility::Jr(Jr::Clock(Timestamp::new(7)))),
-        dcs(5),
+        delta_clockstamp(5),
     ];
     parts.extend(valid());
     assert!(read_clip(clip(&parts)).is_ok());

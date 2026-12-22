@@ -419,7 +419,7 @@ impl Zones {
         Self(by_channel)
     }
 
-    fn of(&self, channel: MidiChannel) -> Option<&Zone> {
+    fn zone_of(&self, channel: MidiChannel) -> Option<&Zone> {
         self.0[channel.index()].as_ref()
     }
 }
@@ -546,7 +546,7 @@ impl Told {
 
 impl Note {
     /// The source channel and key, which no other sounding note has.
-    fn at(&self) -> (MidiChannel, NoteNumber) {
+    fn source_key(&self) -> (MidiChannel, NoteNumber) {
         (self.source, self.key)
     }
 
@@ -719,14 +719,14 @@ impl Zoned {
         let had = core::mem::replace(&mut self.zones, zones);
         // A zone is the same while it has its channels: another range or set of
         // features does not stop its notes.
-        let channels = |zones: &Zones, channel| zones.of(channel).map(Zone::channels);
+        let channels = |zones: &Zones, channel| zones.zone_of(channel).map(Zone::channels);
         let changed = |channel| channels(&had, channel) != channels(&zones, channel);
         while self.end(|n| changed(n.source)).is_some() {}
         for channel in MidiChannel::all() {
             if changed(channel) {
                 self.ranges[channel.index()] = None;
                 self.members[channel.index()] = Member::IDLE;
-            } else if had.of(channel) != zones.of(channel) {
+            } else if had.zone_of(channel) != zones.zone_of(channel) {
                 // Another range or other forms: the zone's notes are told again in
                 // them at its next event.
                 self.ranges[channel.index()] = None;
@@ -756,7 +756,7 @@ impl Zoned {
 
     /// The zone `channel` is in.
     fn zone_of(&self, channel: MidiChannel) -> Option<Zone> {
-        self.zones.of(channel).copied()
+        self.zones.zone_of(channel).copied()
     }
 
     /// The bend range of `zone`, which its sources need, sent on the channels
@@ -794,7 +794,7 @@ impl Zoned {
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) {
         let zones = self.zones;
-        let told = |note: &Note| zones.of(note.source) == Some(zone) && changed(note);
+        let told = |note: &Note| zones.zone_of(note.source) == Some(zone) && changed(note);
         if !self.notes.iter().any(told) {
             return;
         }
@@ -802,7 +802,7 @@ impl Zoned {
         let range = self.fit_range(zone, sources, send);
         // A range the receiver did not have moves every note of the zone.
         let moved = sent != Some(range);
-        let told = |note: &Note| told(note) || (moved && zones.of(note.source) == Some(zone));
+        let told = |note: &Note| told(note) || (moved && zones.zone_of(note.source) == Some(zone));
         for note in &self.notes {
             if told(note) {
                 let expression = note.expression(&sources[note.source.index()], range);
@@ -880,7 +880,7 @@ impl Zoned {
                 send(member, voice);
             }
             ChannelVoice::NoteOff { note: key, .. } => {
-                if let Some(ended) = self.end(|n| n.at() == (source, key)) {
+                if let Some(ended) = self.end(|n| n.source_key() == (source, key)) {
                     send(ended.member, voice);
                 }
             }
@@ -906,7 +906,7 @@ impl Zoned {
             | ChannelVoice::RegisteredPerNoteController { note: key, .. }
             | ChannelVoice::PerNoteManagement { note: key, .. } => {
                 self.step(source, voice);
-                self.tell(zone, sources, |n| n.at() == (source, key), send);
+                self.tell(zone, sources, |n| n.source_key() == (source, key), send);
             }
             ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => {
                 self.tell(zone, sources, |n| n.source == source, send);
@@ -937,10 +937,13 @@ impl Zoned {
                             // The receiver ends the notes of the whole zone.
                             send(source, voice);
                             let zones = self.zones;
-                            while self.end(|n| zones.of(n.source) == Some(zone)).is_some() {}
+                            while self
+                                .end(|n| zones.zone_of(n.source) == Some(zone))
+                                .is_some()
+                            {}
                         } else {
                             while let Some(note) = self.end(|n| n.source == source) {
-                                send(note.member, off(note.key));
+                                send(note.member, note_off(note.key));
                             }
                         }
                     }
@@ -969,9 +972,9 @@ impl Zoned {
         let (source, key) = at;
         // The same key struck again ends its earlier note, and stays on its
         // Member.
-        let again = self.end(|n| n.at() == at);
+        let again = self.end(|n| n.source_key() == at);
         if let Some(note) = again {
-            send(note.member, off(key));
+            send(note.member, note_off(key));
         }
         let member = again.map_or_else(|| self.pick(zone, key, choice), |note| note.member);
         let id = self.next;
@@ -997,7 +1000,7 @@ impl Zoned {
         slot.started = self.tick;
         // On a channel that plays a note the values are that note's too.
         if first {
-            self.tell(zone, sources, |n| n.at() == at, send);
+            self.tell(zone, sources, |n| n.source_key() == at, send);
         }
         member
     }
@@ -1065,6 +1068,6 @@ fn prohibited(row: Row) -> bool {
 }
 
 /// The Note Off of `key` at no velocity.
-fn off(key: NoteNumber) -> ChannelVoice {
+fn note_off(key: NoteNumber) -> ChannelVoice {
     ChannelVoice::note_off(key, Velocity::MIN)
 }

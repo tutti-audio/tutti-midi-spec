@@ -24,7 +24,7 @@ pub(crate) fn span(n: u8) -> GroupsSpanned {
     GroupsSpanned::new(n).unwrap()
 }
 
-pub(crate) fn id(n: u8) -> function_block::Number {
+pub(crate) fn block_number(n: u8) -> function_block::Number {
     function_block::Number::new(n).unwrap()
 }
 

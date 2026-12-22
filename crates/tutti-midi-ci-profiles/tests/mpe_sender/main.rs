@@ -104,7 +104,7 @@ fn note_pressure(key: u8, value: u32) -> ChannelVoice {
     }
 }
 
-fn cc(controller: u8, value: u32) -> ChannelVoice {
+fn control_change(controller: u8, value: u32) -> ChannelVoice {
     ChannelVoice::ControlChange {
         controller: ControllerNumber::new(controller).unwrap(),
         value: ControlValue::new(value),
@@ -112,7 +112,7 @@ fn cc(controller: u8, value: u32) -> ChannelVoice {
 }
 
 fn slide(value: u32) -> ChannelVoice {
-    cc(74, value)
+    control_change(74, value)
 }
 
 fn note_slide(key: u8, value: u32) -> ChannelVoice {
@@ -475,7 +475,11 @@ fn channel_messages_are_the_managers_only() {
             lsb: U7::new(3).unwrap(),
         }),
     };
-    for voice in [program, cc(7, 0xFFFF_FFFF), cc(64, 0xFFFF_FFFF)] {
+    for voice in [
+        program,
+        control_change(7, 0xFFFF_FFFF),
+        control_change(64, 0xFFFF_FFFF),
+    ] {
         assert_eq!(feed(&mut s, 0, voice), [(0, voice)]);
         assert!(feed(&mut s, 1, voice).is_empty(), "{voice:?}");
     }
@@ -492,11 +496,14 @@ fn channel_mode_selects_are_never_sent() {
         for channel in [0, 1] {
             let message = Message::Midi2ChannelVoice(
                 Address::from(MidiChannel::new(channel).unwrap()),
-                cc(controller, 0),
+                control_change(controller, 0),
             );
             assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
         }
-        assert_eq!(feed(&mut s, 5, cc(controller, 0)), [(5, cc(controller, 0))]);
+        assert_eq!(
+            feed(&mut s, 5, control_change(controller, 0)),
+            [(5, control_change(controller, 0))]
+        );
     }
 }
 
@@ -511,11 +518,11 @@ fn reset_all_controllers_is_the_managers_and_keeps_the_notes_bend() {
     feed(&mut s, 0, note_bend(60, 0xC000_0000));
     feed(&mut s, 0, pressure(0x4000_0000));
     assert_eq!(
-        feed(&mut s, 0, cc(121, 0)),
-        [(0, cc(121, 0)), (2, bend(0xC000_0000))],
+        feed(&mut s, 0, control_change(121, 0)),
+        [(0, control_change(121, 0)), (2, bend(0xC000_0000))],
         "its pressure is 0 with the channel's"
     );
-    assert!(feed(&mut s, 1, cc(121, 0)).is_empty());
+    assert!(feed(&mut s, 1, control_change(121, 0)).is_empty());
 }
 
 /// **The Manager's All Notes Off and All Sound Off end the zone's notes**: they
@@ -528,8 +535,14 @@ fn all_notes_off_is_the_managers_and_note_offs_for_a_members() {
         let mut s = started(2);
         feed(&mut s, 0, note_on(60)); // Ch3
         feed(&mut s, 1, note_on(64)); // Ch2
-        assert_eq!(feed(&mut s, 1, cc(controller, 0)), [(1, note_off(64))]);
-        assert_eq!(feed(&mut s, 0, cc(controller, 0)), [(0, cc(controller, 0))]);
+        assert_eq!(
+            feed(&mut s, 1, control_change(controller, 0)),
+            [(1, note_off(64))]
+        );
+        assert_eq!(
+            feed(&mut s, 0, control_change(controller, 0)),
+            [(0, control_change(controller, 0))]
+        );
         assert!(feed(&mut s, 0, note_off(60)).is_empty(), "it is ended");
     }
 }
@@ -941,11 +954,11 @@ fn upper(members: u8, range: u8) -> Mpe11Zone {
     mpe11(Kind::Upper, members, range)
 }
 
-fn one(zone: Mpe11Zone) -> Option<Mpe11Zones> {
+fn one_zone(zone: Mpe11Zone) -> Option<Mpe11Zones> {
     Some(Mpe11Zones::from_zone(zone))
 }
 
-fn two(first: Mpe11Zone, second: Mpe11Zone) -> Option<Mpe11Zones> {
+fn two_zones(first: Mpe11Zone, second: Mpe11Zone) -> Option<Mpe11Zones> {
     Some(Mpe11Zones::from_zone(first).with(second).unwrap())
 }
 
@@ -971,7 +984,7 @@ fn mcm(group: u32, channel: u32, members: u32) -> Ump {
 /// A sender whose group 1 has one MPE 1.1 lower zone.
 fn sender11(members: u8, range: u8) -> Sender {
     let mut sender = Sender::new();
-    configure(&mut sender, Group::MIN, one(lower(members, range)));
+    configure(&mut sender, Group::MIN, one_zone(lower(members, range)));
     sender
 }
 
@@ -984,18 +997,21 @@ fn sender11(members: u8, range: u8) -> Sender {
 fn an_mpe11_zone_is_one_mcm_on_its_master() {
     let mut s = Sender::new();
     assert_eq!(
-        configure(&mut s, Group::MIN, one(lower(7, 48))),
+        configure(&mut s, Group::MIN, one_zone(lower(7, 48))),
         [mcm(0, 0, 7)]
     );
-    let both = two(lower(7, 48), upper(5, 48));
+    let both = two_zones(lower(7, 48), upper(5, 48));
     assert_eq!(
         configure(&mut s, Group::MIN, both),
         [mcm(0, 15, 5)],
         "only the zone that starts"
     );
     let other = Group::new(3).unwrap();
-    assert_eq!(configure(&mut s, other, one(upper(4, 48))), [mcm(3, 15, 4)]);
-    assert_eq!(configure(&mut s, other, one(upper(4, 48))), []);
+    assert_eq!(
+        configure(&mut s, other, one_zone(upper(4, 48))),
+        [mcm(3, 15, 4)]
+    );
+    assert_eq!(configure(&mut s, other, one_zone(upper(4, 48))), []);
 }
 
 /// **A zone that goes is an MCM with no Member Channels** (section 2.2.1), a
@@ -1004,17 +1020,17 @@ fn an_mpe11_zone_is_one_mcm_on_its_master() {
 #[test]
 fn an_mpe11_zone_that_goes_is_an_mcm_of_no_members() {
     let mut s = Sender::new();
-    let both = two(lower(7, 48), upper(5, 48));
+    let both = two_zones(lower(7, 48), upper(5, 48));
     assert_eq!(
         configure(&mut s, Group::MIN, both),
         [mcm(0, 0, 7), mcm(0, 15, 5)]
     );
     assert_eq!(
-        configure(&mut s, Group::MIN, one(lower(7, 60))),
+        configure(&mut s, Group::MIN, one_zone(lower(7, 60))),
         [mcm(0, 15, 0)]
     );
     assert_eq!(
-        configure(&mut s, Group::MIN, one(lower(4, 60))),
+        configure(&mut s, Group::MIN, one_zone(lower(4, 60))),
         [mcm(0, 0, 4)]
     );
     assert_eq!(configure(&mut s, Group::MIN, None), [mcm(0, 0, 0)]);
@@ -1070,7 +1086,7 @@ fn notes_take_mpe11_members_as_a_profile_zone_does() {
     }
     // The upper zone's Members are the channels below its Master.
     let mut s = Sender::new();
-    configure(&mut s, Group::MIN, one(upper(2, 48)));
+    configure(&mut s, Group::MIN, one_zone(upper(2, 48)));
     let played: Vec<u8> = [60, 64, 67]
         .map(|key| notes(&feed(&mut s, 15, note_on(key)))[0].0)
         .to_vec();
@@ -1084,7 +1100,7 @@ fn notes_take_mpe11_members_as_a_profile_zone_does() {
 fn profile_zones_take_precedence_over_mpe11_zones() {
     let mut s = Sender::new();
     s.set_profile(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
-    assert_eq!(configure(&mut s, Group::MIN, one(lower(3, 60))), []);
+    assert_eq!(configure(&mut s, Group::MIN, one_zone(lower(3, 60))), []);
     // The Profile's range, on its Manager, and its two Members.
     let sent = feed(&mut s, 0, note_on(60));
     assert_eq!(sent[0], (0, bend_range(48)));
@@ -1105,11 +1121,11 @@ fn profile_zones_take_precedence_over_mpe11_zones() {
 fn an_mpe11_zone_with_other_channels_ends_its_notes() {
     let mut s = sender11(3, 48);
     feed(&mut s, 0, note_on(60));
-    assert_eq!(configure(&mut s, Group::MIN, one(lower(3, 60))), []);
+    assert_eq!(configure(&mut s, Group::MIN, one_zone(lower(3, 60))), []);
     assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
     feed(&mut s, 0, note_on(60));
     assert_eq!(
-        configure(&mut s, Group::MIN, one(lower(2, 60))),
+        configure(&mut s, Group::MIN, one_zone(lower(2, 60))),
         [mcm(0, 0, 2)]
     );
     assert_eq!(feed(&mut s, 0, note_off(60)), []);
@@ -1130,9 +1146,9 @@ fn mcm_voice(members: u32) -> ChannelVoice {
 #[test]
 fn a_zone_that_goes_is_turned_off_before_the_zone_that_takes_its_channels() {
     let mut s = Sender::new();
-    configure(&mut s, Group::MIN, one(upper(15, 48)));
+    configure(&mut s, Group::MIN, one_zone(upper(15, 48)));
     assert_eq!(
-        configure(&mut s, Group::MIN, one(lower(15, 48))),
+        configure(&mut s, Group::MIN, one_zone(lower(15, 48))),
         [mcm(0, 15, 0), mcm(0, 0, 15)]
     );
 }

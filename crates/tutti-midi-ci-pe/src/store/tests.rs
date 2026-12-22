@@ -73,8 +73,8 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
     store.declare(edit);
     store.declare(entry_of(Defined::LocalOn));
     let edit_data = || property::Data::decode(custom("X-Edit"), &json(r#"{"a":1}"#)).unwrap();
-    assert!(store.put(Some(id("a")), programs(1)).is_ok());
-    assert!(store.put(Some(id("a")), edit_data()).is_ok());
+    assert!(store.put(Some(resource_id("a")), programs(1)).is_ok());
+    assert!(store.put(Some(resource_id("a")), edit_data()).is_ok());
     assert_eq!(
         store.put(None, programs(1)),
         Err(Error::ResIdDisagrees {
@@ -90,7 +90,7 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
         })
     );
     assert_eq!(
-        store.put(Some(id("a")), property::Data::LocalOn(true)),
+        store.put(Some(resource_id("a")), property::Data::LocalOn(true)),
         Err(Error::ResIdDisagrees {
             resource: Defined::LocalOn.into(),
             required: false
@@ -117,10 +117,11 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
 fn a_store_keeps_one_entry_for_each_res_id() {
     let mut store = Store::new();
     store.declare(entry_of(Defined::ProgramList));
-    let target = |name: &str| inquiry::Target::entry(Defined::ProgramList, id(name)).unwrap();
-    store.put(Some(id("a")), programs(1)).unwrap();
-    store.put(Some(id("b")), programs(2)).unwrap();
-    store.put(Some(id("a")), programs(3)).unwrap();
+    let target =
+        |name: &str| inquiry::Target::entry(Defined::ProgramList, resource_id(name)).unwrap();
+    store.put(Some(resource_id("a")), programs(1)).unwrap();
+    store.put(Some(resource_id("b")), programs(2)).unwrap();
+    store.put(Some(resource_id("a")), programs(3)).unwrap();
     assert_eq!(store.get(&target("a")), Some(&programs(3)));
     assert_eq!(store.get(&target("b")), Some(&programs(2)));
     assert_eq!(store.get(&target("c")), None);

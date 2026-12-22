@@ -10,20 +10,20 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
-    assert_eq!(c.elapsed(at(t0, 999)), None);
-    assert_eq!(c.elapsed(at(t0, 1000)), Some(Event::Send(first)));
-    assert_eq!(c.deadline(), Some(at(t0, 2000)));
-    assert_eq!(c.elapsed(at(t0, 1500)), None);
-    assert_eq!(c.elapsed(at(t0, 2000)), Some(Event::Send(first)));
-    assert_eq!(c.elapsed(at(t0, 2999)), None);
+    assert_eq!(c.elapsed(after_millis(t0, 999)), None);
+    assert_eq!(c.elapsed(after_millis(t0, 1000)), Some(Event::Send(first)));
+    assert_eq!(c.deadline(), Some(after_millis(t0, 2000)));
+    assert_eq!(c.elapsed(after_millis(t0, 1500)), None);
+    assert_eq!(c.elapsed(after_millis(t0, 2000)), Some(Event::Send(first)));
+    assert_eq!(c.elapsed(after_millis(t0, 2999)), None);
     assert_eq!(
-        c.elapsed(at(t0, 3000)),
+        c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Unanswered))
     );
     assert_eq!(c.ending(), Some(ExitStatus::Unanswered));
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
-    assert_eq!(c.elapsed(at(t0, 9000)), None);
+    assert_eq!(c.elapsed(after_millis(t0, 9000)), None);
 }
 
 // A reply to a retry is as good as to the first send.
@@ -32,12 +32,12 @@ fn a_retry_that_is_answered_goes_on() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
     let first = discovery_of(first);
-    let Some(Event::Send(again)) = c.elapsed(at(t0, 1000)) else {
+    let Some(Event::Send(again)) = c.elapsed(after_millis(t0, 1000)) else {
         panic!()
     };
     assert_eq!(again, first);
     let mut peer = device();
-    let (end, _) = run(&mut c, &mut peer, again, at(t0, 1100));
+    let (end, _) = run(&mut c, &mut peer, again, after_millis(t0, 1100));
     assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
 }
 
@@ -53,10 +53,10 @@ fn a_peer_that_never_notifies_its_configuration_ends_unanswered() {
     for r in replies {
         assert_eq!(c.receives(decoded_message(r), t0), None);
     }
-    c.elapsed(at(t0, 1000));
-    c.elapsed(at(t0, 2000));
+    c.elapsed(after_millis(t0, 1000));
+    c.elapsed(after_millis(t0, 2000));
     assert_eq!(
-        c.elapsed(at(t0, 3000)),
+        c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Unanswered))
     );
     assert_eq!(c.reader().configuration(), None);
@@ -73,12 +73,12 @@ fn an_unanswered_request_ends_unanswered() {
     let t0 = Instant::from_micros(0);
     let mut c = requested(t0);
     assert_eq!(
-        c.elapsed(at(t0, 1000)),
+        c.elapsed(after_millis(t0, 1000)),
         Some(Event::Send(Ump::masked([0xF005_0203, 0, 0, 0])))
     );
-    c.elapsed(at(t0, 2000));
+    c.elapsed(after_millis(t0, 2000));
     assert_eq!(
-        c.elapsed(at(t0, 3000)),
+        c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Unanswered))
     );
     let info = c.reader().info().unwrap();

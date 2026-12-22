@@ -74,7 +74,7 @@ fn a_timeout_wait_adds_its_period_to_the_deadline() {
 fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    collected(|out| i.on_message(&timeout_wait(id(request.get() ^ 1), 0x7F), now, out));
+    collected(|out| i.on_message(&timeout_wait(request_id(request.get() ^ 1), 0x7F), now, out));
     let set_wait = signal_message(
         ci_property_exchange::Transaction::Set,
         Signal::TimeoutWait {
@@ -150,13 +150,19 @@ fn a_terminate_nak_ends_the_request() {
 #[test]
 fn the_other_chunk_naks_end_the_request_with_their_signal() {
     for signal in [
-        Signal::OutOfSequence { request_id: id(0) },
-        Signal::Malformed { request_id: id(0) },
-        Signal::TimeoutHasOccurred { request_id: id(0) },
+        Signal::OutOfSequence {
+            request_id: request_id(0),
+        },
+        Signal::Malformed {
+            request_id: request_id(0),
+        },
+        Signal::TimeoutHasOccurred {
+            request_id: request_id(0),
+        },
     ] {
         let (mut i, now) = ready(1);
         let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-        assert_eq!(request, id(0));
+        assert_eq!(request, request_id(0));
         let actions = collected(|out| {
             i.on_message(
                 &signal_message(ci_property_exchange::Transaction::Get, signal),

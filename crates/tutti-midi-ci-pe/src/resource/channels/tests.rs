@@ -112,7 +112,7 @@ fn channel_links_name_program_collections() {
     };
     let links = &list.as_slice()[0].links;
     assert_eq!(links[0].resource, Defined::ProgramList);
-    assert_eq!(links[0].res_id, Some(id("presets")));
+    assert_eq!(links[0].res_id, Some(resource_id("presets")));
     assert_eq!(links[1].title.as_deref(), Some("User Programs"));
 }
 

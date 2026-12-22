@@ -47,9 +47,9 @@ fn a_track_chunk_always_has_an_event() {
 #[test]
 fn a_sysex_message_ends_in_f7() {
     let escape = |d: &[u8]| Event::SysEx(sysex::Event::Escape(d.into()));
-    let marker = ev(meta::Event::text(TextType::Marker, "m"));
-    let check = |events| one(events).map(drop);
-    let file = one(vec![(0, complete(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
+    let marker = meta_event(meta::Event::text(TextType::Marker, "m"));
+    let check = |events| single_track(events).map(drop);
+    let file = single_track(vec![(0, complete(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
     assert_eq!(
         body(&file)[..8],
         [0x00, 0xF0, 0x05, 0x43, 0x12, 0x00, 0x07, 0xF7]

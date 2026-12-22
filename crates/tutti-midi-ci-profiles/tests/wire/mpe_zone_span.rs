@@ -6,13 +6,14 @@ use tutti_midi_ci_profiles::mpe::{self, ZoneSet};
 use tutti_midi1::MidiChannel;
 use tutti_mpe::{profile, zone::MemberCount};
 
-fn ch(n: u8) -> MidiChannel {
+fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 /// The zone of `channels` Number of NumberOfChannels from `manager`.
 fn span(manager: u8, channels: u16) -> profile::Zone {
-    mpe::from_number_of_channels(ch(manager), NumberOfChannels::new(channels).unwrap()).unwrap()
+    mpe::from_number_of_channels(channel(manager), NumberOfChannels::new(channels).unwrap())
+        .unwrap()
 }
 
 /// Spec: m2-120/2.1#1
@@ -21,7 +22,7 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
     // §2.1: a Manager Channel and one or more Member NumberOfChannels; the Number of NumberOfChannels counts both.
     for count in [0, 1, 17] {
         assert_eq!(
-            mpe::from_number_of_channels(ch(0), NumberOfChannels::new(count).unwrap()),
+            mpe::from_number_of_channels(channel(0), NumberOfChannels::new(count).unwrap()),
             None,
             "{count}"
         );
@@ -39,14 +40,15 @@ fn a_zone_has_a_manager_and_one_to_fifteen_members() {
 #[test]
 fn a_zone_past_channel_16_is_refused() {
     let members = MemberCount::new(1).unwrap();
-    assert_eq!(profile::Zone::new(ch(15), members), None);
-    assert_eq!(profile::Zone::new(ch(14), members), Some(span(14, 2)));
+    assert_eq!(profile::Zone::new(channel(15), members), None);
+    assert_eq!(profile::Zone::new(channel(14), members), Some(span(14, 2)));
 }
 
 #[test]
 fn a_zone_ends_by_channel_16() {
     for (manager, count, fits) in [(0, 16, true), (14, 2, true), (15, 2, false), (4, 13, false)] {
-        let zone = mpe::from_number_of_channels(ch(manager), NumberOfChannels::new(count).unwrap());
+        let zone =
+            mpe::from_number_of_channels(channel(manager), NumberOfChannels::new(count).unwrap());
         assert_eq!(zone.is_some(), fits, "{count} channels from {manager}");
     }
 }
@@ -54,9 +56,9 @@ fn a_zone_ends_by_channel_16() {
 #[test]
 fn the_members_are_the_channels_above_the_manager() {
     let zone = span(2, 6);
-    assert!(zone.member_channels().eq((3..8).map(ch)));
-    assert!(zone.contains(ch(2)) && zone.contains(ch(7)));
-    assert!(!zone.contains(ch(1)) && !zone.contains(ch(8)));
+    assert!(zone.member_channels().eq((3..8).map(channel)));
+    assert!(zone.contains(channel(2)) && zone.contains(channel(7)));
+    assert!(!zone.contains(channel(1)) && !zone.contains(channel(8)));
 }
 
 #[test]
@@ -73,8 +75,8 @@ fn a_set_is_ordered_by_manager_whatever_the_order_added() {
     let set = ZoneSet::single(span(8, 8)).with(span(0, 8)).unwrap();
     let managers: Vec<u8> = set.zones().map(|z| z.manager_channel().get()).collect();
     assert_eq!(managers, [0, 8]);
-    assert_eq!(set.zone_of(ch(7)), Some(span(0, 8)));
-    assert_eq!(set.zone_of(ch(8)), Some(span(8, 8)));
+    assert_eq!(set.zone_of(channel(7)), Some(span(0, 8)));
+    assert_eq!(set.zone_of(channel(8)), Some(span(8, 8)));
 }
 
 #[test]

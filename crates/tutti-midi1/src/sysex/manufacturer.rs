@@ -52,7 +52,7 @@ pub enum ManufacturerIdError {
 impl ManufacturerId {
     /// Non-Commercial / Research, No Public Release: `7D`. A product that carries it is not
     /// released to the public.
-    pub const NON_COMMERCIAL: Self = Self::one(0x7D);
+    pub const NON_COMMERCIAL: Self = Self::universal(0x7D);
 
     /// The MIDI 2.0 non-commercial id: `7C` (M2-101 Appendix D).
     ///
@@ -65,21 +65,21 @@ impl ManufacturerId {
     /// Exclusive 8, a UMP Mixed Data Set or System Exclusive with custom data.
     /// Those limits fall on the application: the id is a value like any other
     /// here.
-    pub const MIDI2_NON_COMMERCIAL: Self = Self::one(0x7C);
+    pub const MIDI2_NON_COMMERCIAL: Self = Self::universal(0x7C);
 
     /// Universal System Exclusive, Non-Real Time: `7E` (MIDI 1.0 Detailed Specification, "Special
     /// IDs 7E and 7F are the Universal System Exclusive IDs"). The id that opens
     /// the Universal messages of General Information, General MIDI, Sample Dump,
     /// File Dump and MIDI Tuning, and every MIDI-CI message (M2-101 section
     /// 5.2.1).
-    pub const UNIVERSAL_NON_REAL_TIME: Self = Self::one(0x7E);
+    pub const UNIVERSAL_NON_REAL_TIME: Self = Self::universal(0x7E);
 
     /// Universal System Exclusive, Real Time: `7F`: the id that opens the Universal messages of
     /// MTC, Show Control, Notation Information, Device Control, MIDI Machine Control and
     /// real-time MIDI Tuning.
-    pub const UNIVERSAL_REAL_TIME: Self = Self::one(0x7F);
+    pub const UNIVERSAL_REAL_TIME: Self = Self::universal(0x7F);
 
-    const fn one(byte: u8) -> Self {
+    const fn universal(byte: u8) -> Self {
         Self([U7::masked(byte), U7::MIN, U7::MIN])
     }
 

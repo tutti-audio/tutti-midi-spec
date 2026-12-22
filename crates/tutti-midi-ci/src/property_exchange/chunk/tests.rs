@@ -7,7 +7,7 @@ use crate::property_exchange::ChunkNumberError;
 use crate::property_exchange::NumberOfThisChunk;
 use tutti_midi1::U14;
 
-fn id() -> RequestId {
+fn request_id() -> RequestId {
     RequestId::new(5).unwrap()
 }
 
@@ -62,7 +62,7 @@ fn zero_is_the_unknown_count_and_the_abandoning_number() {
 #[test]
 fn a_later_chunk_with_a_header_cannot_be_made_or_read() {
     let made = Chunk::new(
-        id(),
+        request_id(),
         None,
         NumberOfThisChunk::Number(ChunkNumber::new(2).unwrap()),
         b"{}".to_vec(),
@@ -82,7 +82,7 @@ fn a_later_chunk_with_a_header_cannot_be_made_or_read() {
 #[test]
 fn a_chunk_whose_lengths_do_not_fill_its_bytes_is_refused() {
     let good = Chunk::new(
-        id(),
+        request_id(),
         Some(ChunkNumber::FIRST),
         NumberOfThisChunk::Number(ChunkNumber::FIRST),
         b"{}".to_vec(),

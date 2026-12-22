@@ -9,7 +9,7 @@ use crate::midi2::Velocity;
 
 const PITCH_60: u32 = 60 << 25;
 
-fn at(group: u8, channel: u8) -> Address {
+fn address(group: u8, channel: u8) -> Address {
     Address {
         group: Group::new(group).unwrap(),
         channel: MidiChannel::new(channel).unwrap(),
@@ -71,7 +71,7 @@ fn sensitivity(s: &mut PerNoteState<u32>, a: Address, semitones: u32) -> Vec<Not
 }
 
 /// The next id a test hands out.
-fn id() -> u32 {
+fn next_id() -> u32 {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -82,7 +82,7 @@ fn start_with(
     n: u8,
     attribute: Attribute,
 ) -> Vec<NoteEvent<u32>> {
-    s.start(a, key(n), attribute, id()).to_vec()
+    s.start(a, key(n), attribute, next_id()).to_vec()
 }
 
 fn start(s: &mut PerNoteState<u32>, a: Address, n: u8) -> Vec<NoteEvent<u32>> {
@@ -126,8 +126,8 @@ fn sounding(e: &NoteEvent<u32>) -> f64 {
 #[test]
 fn a_value_told_before_the_note_on_starts_the_note() {
     let mut s = state();
-    assert_eq!(pitch_of(&mut s, at(0, 0), 0, PITCH_60), vec![]);
-    let e = start(&mut s, at(0, 0), 0);
+    assert_eq!(pitch_of(&mut s, address(0, 0), 0, PITCH_60), vec![]);
+    let e = start(&mut s, address(0, 0), 0);
     let id = started(&e);
     assert_eq!(e.len(), 2, "{e:?}");
     assert_eq!(e[1], pitch_event(id, 0, 60));
@@ -140,7 +140,7 @@ fn a_value_told_before_the_note_on_starts_the_note() {
 #[test]
 fn a_detach_ends_the_notes_values_and_the_next_note_has_its_own() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let old = started(&start(&mut s, a, 5));
     assert_eq!(management(&mut s, a, 5, PerNoteManagement::Detach), vec![]);
     assert_eq!(
@@ -167,7 +167,7 @@ fn a_detach_ends_the_notes_values_and_the_next_note_has_its_own() {
 #[test]
 fn a_number_moves_every_live_note_until_a_detach() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let first = started(&start(&mut s, a, 5));
     let second = started(&start(&mut s, a, 5));
     let e = bend(&mut s, a, 5, 0xC000_0000);
@@ -197,7 +197,7 @@ fn a_number_moves_every_live_note_until_a_detach() {
 #[test]
 fn an_ended_note_stops_responding_and_a_note_off_does_not_end_it() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let first = started(&start(&mut s, a, 5));
     let second = started(&start(&mut s, a, 5));
     s.step(
@@ -222,7 +222,7 @@ fn an_ended_note_stops_responding_and_a_note_off_does_not_end_it() {
 #[test]
 fn a_number_keeps_a_bounded_set_of_live_notes() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let ids: Vec<u32> = (0..=LIVE_NOTES)
         .map(|_| started(&start(&mut s, a, 5)))
         .collect();
@@ -240,7 +240,7 @@ fn a_number_keeps_a_bounded_set_of_live_notes() {
 #[test]
 fn detach_and_reset_together_leave_the_note_and_default_the_next() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     bend(&mut s, a, 5, 0xC000_0000);
     assert_eq!(
@@ -256,7 +256,7 @@ fn detach_and_reset_together_leave_the_note_and_default_the_next() {
 #[test]
 fn a_reset_resets_the_note_and_defaults_the_next() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
     bend(&mut s, a, 5, 0xC000_0000);
     assert_eq!(
@@ -272,11 +272,11 @@ fn a_reset_resets_the_note_and_defaults_the_next() {
 #[test]
 fn the_bend_sensitivity_is_one_channels() {
     let mut s = state();
-    sensitivity(&mut s, at(0, 0), 12);
-    start(&mut s, at(0, 0), 5);
-    start(&mut s, at(0, 1), 5);
-    let on_0 = sounding(&bend(&mut s, at(0, 0), 5, 0xC000_0000)[0]);
-    let on_1 = sounding(&bend(&mut s, at(0, 1), 5, 0xC000_0000)[0]);
+    sensitivity(&mut s, address(0, 0), 12);
+    start(&mut s, address(0, 0), 5);
+    start(&mut s, address(0, 1), 5);
+    let on_0 = sounding(&bend(&mut s, address(0, 0), 5, 0xC000_0000)[0]);
+    let on_1 = sounding(&bend(&mut s, address(0, 1), 5, 0xC000_0000)[0]);
     assert!((on_0 - 11.0).abs() < 1e-3, "{on_0}");
     assert!((on_1 - 29.0).abs() < 1e-3, "{on_1}");
 }
@@ -287,7 +287,7 @@ fn the_bend_sensitivity_is_one_channels() {
 #[test]
 fn a_new_sensitivity_resizes_the_stored_bends() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
     bend(&mut s, a, 5, 0xC000_0000);
     let e = sensitivity(&mut s, a, 2);
@@ -306,7 +306,7 @@ fn a_new_sensitivity_resizes_the_stored_bends() {
 #[test]
 fn a_relative_sensitivity_resizes_the_stored_bends() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
     bend(&mut s, a, 5, 0xC000_0000);
     let relative = |s: &mut PerNoteState<u32>, data| {
@@ -336,7 +336,7 @@ fn a_relative_sensitivity_resizes_the_stored_bends() {
 #[test]
 fn an_attribute_pitch_is_for_that_note_alone() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let e = start_with(&mut s, a, 0, Attribute::Pitch7_9(Pitch::from_q7_9(60 << 9)));
     let id = started(&e);
     assert_eq!(e.last(), Some(&pitch_event(id, 0, 60)));
@@ -350,7 +350,7 @@ fn an_attribute_pitch_is_for_that_note_alone() {
 #[test]
 fn a_profile_attribute_is_ignored() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let e = start_with(&mut s, a, 5, Attribute::ProfileSpecific(60 << 9));
     assert_eq!(e.len(), 1, "a start and no pitch: {e:?}");
     started(&e);
@@ -362,14 +362,14 @@ fn a_profile_attribute_is_ignored() {
 #[test]
 fn a_controller_addresses_one_channel_and_key() {
     let mut s = state();
-    let ids = [(0, 5), (0, 6), (1, 5)].map(|(c, n)| started(&start(&mut s, at(0, c), n)));
-    let e = bend(&mut s, at(0, 0), 5, 0xC000_0000);
+    let ids = [(0, 5), (0, 6), (1, 5)].map(|(c, n)| started(&start(&mut s, address(0, c), n)));
+    let e = bend(&mut s, address(0, 0), 5, 0xC000_0000);
     assert!(
         matches!(e[..], [NoteEvent::Control { id, .. }] if id == ids[0]),
         "{e:?}"
     );
     for (c, n) in [(0, 6), (1, 5), (1, 6)] {
-        assert_eq!(start(&mut s, at(0, c), n).len(), 1, "({c}, {n})");
+        assert_eq!(start(&mut s, address(0, c), n).len(), 1, "({c}, {n})");
     }
 }
 
@@ -380,22 +380,22 @@ fn a_controller_addresses_one_channel_and_key() {
 fn two_groups_are_independent() {
     let mut s = state();
     // The value is stored in Group 1 only.
-    pitch_of(&mut s, at(1, 0), 5, PITCH_60);
-    assert_eq!(start(&mut s, at(0, 0), 5).len(), 1);
-    assert_eq!(sounding(&start(&mut s, at(1, 0), 5)[1]), 60.0);
+    pitch_of(&mut s, address(1, 0), 5, PITCH_60);
+    assert_eq!(start(&mut s, address(0, 0), 5).len(), 1);
+    assert_eq!(sounding(&start(&mut s, address(1, 0), 5)[1]), 60.0);
     // A sensitivity of one Group leaves the other's.
-    sensitivity(&mut s, at(1, 0), 12);
-    let on_0 = sounding(&bend(&mut s, at(0, 0), 5, 0xC000_0000)[0]);
-    let on_1 = sounding(&bend(&mut s, at(1, 0), 5, 0xC000_0000)[0]);
+    sensitivity(&mut s, address(1, 0), 12);
+    let on_0 = sounding(&bend(&mut s, address(0, 0), 5, 0xC000_0000)[0]);
+    let on_1 = sounding(&bend(&mut s, address(1, 0), 5, 0xC000_0000)[0]);
     assert!(
         (on_0 - 29.0).abs() < 1e-3 && (on_1 - 66.0).abs() < 1e-3,
         "{on_0} {on_1}"
     );
     // A Detach in Group 1 leaves Group 0's note answering.
-    let g0 = started(&start(&mut s, at(0, 0), 7));
-    start(&mut s, at(1, 0), 7);
-    management(&mut s, at(1, 0), 7, PerNoteManagement::Detach);
-    let e = bend(&mut s, at(0, 0), 7, 0xC000_0000);
+    let g0 = started(&start(&mut s, address(0, 0), 7));
+    start(&mut s, address(1, 0), 7);
+    management(&mut s, address(1, 0), 7, PerNoteManagement::Detach);
+    let e = bend(&mut s, address(0, 0), 7, 0xC000_0000);
     assert!(
         matches!(e[..], [NoteEvent::Control { id, .. }] if id == g0),
         "{e:?}"
@@ -406,7 +406,7 @@ fn two_groups_are_independent() {
 #[test]
 fn a_note_has_the_id_it_was_started_with() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     for wanted in [u32::MAX, 0, 1 << 31] {
         let e = s
             .start(a, key(5), Attribute::NoAttributeData, wanted)
@@ -414,7 +414,7 @@ fn a_note_has_the_id_it_was_started_with() {
         assert_eq!(started(&e), wanted);
     }
     let e = bend(&mut s, a, 5, 0xC000_0000);
-    let ids: Vec<u32> = e.iter().map(of).collect();
+    let ids: Vec<u32> = e.iter().map(control_id).collect();
     assert_eq!(ids, vec![u32::MAX, 0, 1 << 31]);
 }
 
@@ -423,9 +423,9 @@ fn a_note_has_the_id_it_was_started_with() {
 #[test]
 fn a_note_off_is_for_the_oldest_note_without_one() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let ids = [0; 3].map(|_| started(&start(&mut s, a, 5)));
-    let other = started(&start(&mut s, at(0, 1), 5));
+    let other = started(&start(&mut s, address(0, 1), 5));
     assert_eq!(s.note_off(a, key(5)), Some(ids[0]));
     assert_eq!(s.note_off(a, key(5)), Some(ids[1]));
     // A new note does not come before an older one still without its Note Off.
@@ -433,7 +433,7 @@ fn a_note_off_is_for_the_oldest_note_without_one() {
     s.end(a, key(5), ids[2]);
     assert_eq!(s.note_off(a, key(5)), Some(late));
     assert_eq!(s.note_off(a, key(5)), None);
-    assert_eq!(s.note_off(at(0, 1), key(5)), Some(other));
+    assert_eq!(s.note_off(address(0, 1), key(5)), Some(other));
     assert_eq!(s.note_off(a, key(6)), None);
 }
 
@@ -443,7 +443,7 @@ fn a_note_off_is_for_the_oldest_note_without_one() {
 #[test]
 fn a_detached_note_still_takes_its_note_off() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let old = started(&start(&mut s, a, 5));
     management(&mut s, a, 5, PerNoteManagement::Detach);
     let new = started(&start(&mut s, a, 5));
@@ -452,12 +452,15 @@ fn a_detached_note_still_takes_its_note_off() {
     let more: Vec<u32> = (1..LIVE_NOTES)
         .map(|_| started(&start(&mut s, a, 5)))
         .collect();
-    let heard: Vec<u32> = bend(&mut s, a, 5, 0xC000_0000).iter().map(of).collect();
+    let heard: Vec<u32> = bend(&mut s, a, 5, 0xC000_0000)
+        .iter()
+        .map(control_id)
+        .collect();
     assert_eq!(heard, [&[new][..], &more[..]].concat());
 }
 
 /// The id of a controller's event.
-fn of(e: &NoteEvent<u32>) -> u32 {
+fn control_id(e: &NoteEvent<u32>) -> u32 {
     match e {
         NoteEvent::Control { id, .. } => *id,
         other => panic!("not a control: {other:?}"),
@@ -470,7 +473,7 @@ fn of(e: &NoteEvent<u32>) -> u32 {
 #[test]
 fn messages_that_are_not_per_note_change_nothing() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     pitch_of(&mut s, a, 5, PITCH_60);
     for m in [
         ChannelVoice::ControlChange {
@@ -494,7 +497,7 @@ fn messages_that_are_not_per_note_change_nothing() {
 #[test]
 fn clear_drops_values_notes_and_sensitivities() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     pitch_of(&mut s, a, 5, PITCH_60);
     sensitivity(&mut s, a, 12);
     start(&mut s, a, 6);
@@ -514,7 +517,7 @@ fn clear_drops_values_notes_and_sensitivities() {
 #[test]
 fn a_pitch_then_a_bend_sounds_as_the_sum() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
     let e = pitch_of(&mut s, a, 5, PITCH_60 + (1 << 24));
     assert_eq!(e.len(), 1);
@@ -531,7 +534,7 @@ fn a_pitch_then_a_bend_sounds_as_the_sum() {
 #[test]
 fn a_pitch_keeps_nine_fractional_bits() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     for step in (1..512u32).step_by(7) {
         let e = pitch_of(&mut s, a, 5, PITCH_60 + (step << 16));
@@ -545,7 +548,7 @@ fn a_pitch_keeps_nine_fractional_bits() {
 #[test]
 fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     let e = bend(&mut s, a, 5, 0xC000_0000);
     assert!((sounding(&e[0]) - 29.0).abs() < 1e-4, "key 5 plus 24");
@@ -562,7 +565,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
 #[test]
 fn an_attribute_pitch_plus_a_later_bend() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     pitch_of(&mut s, a, 5, PITCH_60);
     let e = start_with(&mut s, a, 5, Attribute::Pitch7_9(Pitch::from_q7_9(70 << 9)));
     assert!((sounding(e.last().unwrap()) - 70.0).abs() < 1e-4, "{e:?}");
@@ -575,7 +578,7 @@ fn an_attribute_pitch_plus_a_later_bend() {
 #[test]
 fn a_new_sensitivity_resends_the_rescaled_sum() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     pitch_of(&mut s, a, 5, PITCH_60);
     bend(&mut s, a, 5, 0xC000_0000);
@@ -595,7 +598,7 @@ fn a_new_sensitivity_resends_the_rescaled_sum() {
 #[test]
 fn a_reset_returns_the_sounding_pitch_to_the_key() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
     pitch_of(&mut s, a, 5, PITCH_60);
     bend(&mut s, a, 5, 0xC000_0000);
@@ -616,7 +619,7 @@ fn a_reset_returns_the_sounding_pitch_to_the_key() {
 #[test]
 fn a_detached_note_hears_no_pitch_bend_or_sensitivity() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     management(&mut s, a, 5, PerNoteManagement::Detach);
     assert_eq!(pitch_of(&mut s, a, 5, PITCH_60), vec![]);
@@ -629,7 +632,7 @@ fn a_detached_note_hears_no_pitch_bend_or_sensitivity() {
 #[test]
 fn a_sum_past_the_range_saturates() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     start(&mut s, a, 5);
     let e = bend(&mut s, a, 5, 0);
     assert_eq!(sounding(&e[0]), 0.0);
@@ -640,7 +643,7 @@ fn a_sum_past_the_range_saturates() {
 #[test]
 fn step_never_grows_its_buffer() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let cap = s.out.capacity();
     for n in 0..128u8 {
         start(&mut s, a, n);
@@ -653,7 +656,7 @@ fn step_never_grows_its_buffer() {
 
 fn start_tuned(s: &mut PerNoteState<u32>, a: Address, n: u8, tuning: f64) -> Vec<NoteEvent<u32>> {
     let tuning = Semitones::new(tuning);
-    s.start_tuned(a, key(n), Attribute::NoAttributeData, tuning, id())
+    s.start_tuned(a, key(n), Attribute::NoAttributeData, tuning, next_id())
         .to_vec()
 }
 
@@ -664,7 +667,7 @@ fn start_tuned(s: &mut PerNoteState<u32>, a: Address, n: u8, tuning: f64) -> Vec
 #[test]
 fn a_per_note_bend_is_an_offset_from_the_tuned_pitch() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let e = start_tuned(&mut s, a, 60, 0.5);
     let id = started(&e);
     assert_eq!(
@@ -687,7 +690,7 @@ fn a_per_note_bend_is_an_offset_from_the_tuned_pitch() {
 #[test]
 fn a_told_pitch_overrides_the_tuning_and_an_unbent_note_needs_no_event() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     pitch_of(&mut s, a, 60, PITCH_60);
     let e = start_tuned(&mut s, a, 60, 0.5);
     let told = started(&e);
@@ -703,7 +706,7 @@ fn a_told_pitch_overrides_the_tuning_and_an_unbent_note_needs_no_event() {
 #[test]
 fn a_detached_note_follows_its_tuning_with_the_bend_it_had() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let id = started(&start(&mut s, a, 60));
     bend(&mut s, a, 60, 0xC000_0000);
     management(&mut s, a, 60, PerNoteManagement::Detach);
@@ -717,7 +720,7 @@ fn a_detached_note_follows_its_tuning_with_the_bend_it_had() {
 #[test]
 fn what_a_full_table_pushes_out_is_counted() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     for controller in 0..=NOTE_CONTROLS as u8 {
         assert_eq!(s.losses(), Losses::ZERO);
         let message = ChannelVoice::AssignablePerNoteController {
@@ -742,7 +745,7 @@ fn what_a_full_table_pushes_out_is_counted() {
 #[test]
 fn a_full_number_pushes_out_a_released_note_uncounted() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let ids: Vec<u32> = (0..LIVE_NOTES)
         .map(|_| started(&start(&mut s, a, 5)))
         .collect();
@@ -751,7 +754,10 @@ fn a_full_number_pushes_out_a_released_note_uncounted() {
     }
     let newest = started(&start(&mut s, a, 5));
     assert_eq!(s.losses(), Losses::ZERO);
-    let heard: Vec<u32> = bend(&mut s, a, 5, 0xC000_0000).iter().map(of).collect();
+    let heard: Vec<u32> = bend(&mut s, a, 5, 0xC000_0000)
+        .iter()
+        .map(control_id)
+        .collect();
     assert_eq!(heard, [&ids[1..][..], &[newest][..]].concat());
     assert_eq!(s.note_off(a, key(5)), Some(ids[LIVE_NOTES - 1]));
     assert_eq!(s.note_off(a, key(5)), Some(newest));
@@ -762,7 +768,7 @@ fn a_full_number_pushes_out_a_released_note_uncounted() {
 #[test]
 fn a_full_number_of_notes_still_down_counts_the_one_it_pushes_out() {
     let mut s = state();
-    let a = at(0, 0);
+    let a = address(0, 0);
     let ids: Vec<u32> = (0..LIVE_NOTES)
         .map(|_| started(&start(&mut s, a, 5)))
         .collect();

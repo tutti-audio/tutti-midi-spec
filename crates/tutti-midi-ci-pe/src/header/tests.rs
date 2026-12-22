@@ -846,9 +846,9 @@ fn header_data_is_property_data_under_the_extra_header_rules() {
 /// Spec: m2-103/11.1#2
 #[test]
 fn a_subscription_header_writes_one_of_the_five_commands_of_table_39() {
-    let id = || SubscribeId::new("sub1").unwrap();
+    let subscribe_id = || SubscribeId::new("sub1").unwrap();
     let update = || Update {
-        subscribe_id: id(),
+        subscribe_id: subscribe_id(),
         mutual_encoding: None,
         media_type: None,
         extra: Extra::default(),
@@ -871,14 +871,14 @@ fn a_subscription_header_writes_one_of_the_five_commands_of_table_39() {
     assert_eq!(command(Subscription::Full(update())), "full");
     assert_eq!(
         command(Subscription::Notify {
-            subscribe_id: id(),
+            subscribe_id: subscribe_id(),
             extra: Extra::default()
         }),
         "notify"
     );
     assert_eq!(
         command(Subscription::End {
-            subscribe_id: id(),
+            subscribe_id: subscribe_id(),
             ended_by: None,
             extra: Extra::default()
         }),

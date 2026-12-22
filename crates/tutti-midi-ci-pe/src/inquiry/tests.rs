@@ -69,7 +69,7 @@ fn a_selection_is_a_set_of_the_selected_property() {
     };
     let set = Set::from_selection(link, &chosen).unwrap();
     assert_eq!(set.target().resource(), &custom("X-Output"));
-    assert_eq!(set.target().res_id(), Some(&id("ch1")));
+    assert_eq!(set.target().res_id(), Some(&resource_id("ch1")));
     let SetBody::Full(data) = set.body() else {
         panic!("not a full set");
     };
@@ -142,7 +142,7 @@ fn an_action_is_made_only_of_the_role_the_link_declares() {
 #[test]
 fn an_action_sets_the_entry_its_link_names() {
     let action = |res_id: Option<&str>| links::Link {
-        res_id: res_id.map(id),
+        res_id: res_id.map(resource_id),
         role: Some(LinkRole::SimpleAction(SimpleAction {
             prop_data: json("[]"),
             confirmation: None,
@@ -151,7 +151,7 @@ fn an_action_sets_the_entry_its_link_names() {
     };
     // ProgramList has entries, so its Set names one.
     let set = Set::try_from(&action(Some("general"))).unwrap();
-    assert_eq!(set.target().res_id(), Some(&id("general")));
+    assert_eq!(set.target().res_id(), Some(&resource_id("general")));
     assert_eq!(
         Set::try_from(&action(None)),
         Err(ActionError::Refused(RefusedError::ResIdRequired(
@@ -162,7 +162,7 @@ fn an_action_sets_the_entry_its_link_names() {
     let selector = |action_res_id: Option<&str>| links::Link {
         role: Some(LinkRole::SelectorAction(SelectorAction {
             action_resource: Defined::ProgramList.into(),
-            action_res_id: action_res_id.map(id),
+            action_res_id: action_res_id.map(resource_id),
             selected_property: crate::header::PropertyName::new("output").unwrap(),
         })),
         ..links::Link::new(custom("X-AudioOutList"))
@@ -172,7 +172,7 @@ fn an_action_sets_the_entry_its_link_names() {
         _ => panic!("not an object"),
     };
     let set = Set::from_selection(&selector(Some("ch1")), &chosen).unwrap();
-    assert_eq!(set.target().res_id(), Some(&id("ch1")));
+    assert_eq!(set.target().res_id(), Some(&resource_id("ch1")));
     assert_eq!(
         Set::from_selection(&selector(None), &chosen),
         Err(ActionError::Refused(RefusedError::ResIdRequired(
@@ -185,7 +185,7 @@ fn an_action_sets_the_entry_its_link_names() {
     else {
         panic!("not ChannelList");
     };
-    assert_eq!(list.as_slice()[0].links[0].res_id, Some(id("ch1")));
+    assert_eq!(list.as_slice()[0].links[0].res_id, Some(resource_id("ch1")));
 }
 
 // M2-103 §13.1.1: a simple action's `propData` is the data of its Resource.
@@ -214,9 +214,9 @@ fn a_target_has_a_res_id_when_the_resource_has_entries() {
             Defined::ProgramList
         )))
     ));
-    assert!(Target::entry(Defined::ProgramList, id("general")).is_ok());
+    assert!(Target::entry(Defined::ProgramList, resource_id("general")).is_ok());
     assert!(matches!(
-        Target::entry(Defined::LocalOn, id("x")),
+        Target::entry(Defined::LocalOn, resource_id("x")),
         Err(RefusedError::ResIdUnused(resource::Resource::Defined(
             Defined::LocalOn
         )))
@@ -224,7 +224,7 @@ fn a_target_has_a_res_id_when_the_resource_has_entries() {
     assert!(Target::try_from(Defined::LocalOn).is_ok());
     // A manufacturer Resource is either, as its entry says.
     assert!(Target::try_from(custom("X-A")).is_ok());
-    assert!(Target::entry(custom("X-A"), id("one")).is_ok());
+    assert!(Target::entry(custom("X-A"), resource_id("one")).is_ok());
 }
 
 // M2-103 §8.6.2: only a List Resource takes `offset` and `limit`.
@@ -242,7 +242,7 @@ fn only_a_list_resource_is_asked_for_a_page() {
             .check_get(&entry_of(Defined::LocalOn)),
         Err(RefusedError::NotPaginable(_))
     ));
-    let list = Target::entry(Defined::ProgramList, id("g")).unwrap();
+    let list = Target::entry(Defined::ProgramList, resource_id("g")).unwrap();
     assert_eq!(
         Get::new(list)
             .with_page(page)
@@ -358,7 +358,8 @@ fn a_get_is_checked_against_its_entry() {
         Ok(())
     );
     // ProgramList paginates by default, and wants its resId.
-    let programs = Get::new(Target::entry(Defined::ProgramList, id("g")).unwrap()).with_page(page);
+    let programs =
+        Get::new(Target::entry(Defined::ProgramList, resource_id("g")).unwrap()).with_page(page);
     assert_eq!(programs.check_get(&entry_of(Defined::ProgramList)), Ok(()));
     assert!(matches!(
         Get::new(Target::try_from(custom("X-A")).unwrap()).check_get(
@@ -371,7 +372,7 @@ fn a_get_is_checked_against_its_entry() {
     ));
     // An entry that does not require a resId refuses an inquiry that names one.
     assert!(matches!(
-        Get::new(Target::entry(custom("X-A"), id("a")).unwrap()).check_get(
+        Get::new(Target::entry(custom("X-A"), resource_id("a")).unwrap()).check_get(
             &custom_entry("X-A", r#"{"title":"A","type":"string"}"#)
                 .build()
                 .unwrap()

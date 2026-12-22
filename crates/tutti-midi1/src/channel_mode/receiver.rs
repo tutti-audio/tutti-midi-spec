@@ -106,7 +106,7 @@ mod tests {
     use super::*;
     use crate::control_change::Stop;
 
-    fn on(receiver: &mut Receiver, controller: ControllerNumber, value: u8) -> bool {
+    fn receive(receiver: &mut Receiver, controller: ControllerNumber, value: u8) -> bool {
         let channel = receiver.basic_channel();
         receiver.receive(channel, controller, U7::new(value).unwrap())
     }
@@ -122,14 +122,17 @@ mod tests {
         let other = MidiChannel::new(4).unwrap();
         assert!(!r.receive(other, ControllerNumber::OMNI_MODE_OFF, U7::MIN));
         assert_eq!(r.mode(), Mode::OmniOnPoly);
-        assert!(on(&mut r, ControllerNumber::MONO_MODE_ON, 4));
+        assert!(receive(&mut r, ControllerNumber::MONO_MODE_ON, 4));
         assert_eq!(r.mode(), Mode::OmniOnMono);
         assert_eq!(r.channels().get(), 4);
-        assert!(on(&mut r, ControllerNumber::OMNI_MODE_OFF, 0));
+        assert!(receive(&mut r, ControllerNumber::OMNI_MODE_OFF, 0));
         assert_eq!(r.mode(), Mode::OmniOffMono);
-        assert!(!on(&mut r, ControllerNumber::OMNI_MODE_OFF, 0), "repeated");
-        assert!(!on(&mut r, ControllerNumber::MONO_MODE_ON, 17));
-        assert!(on(&mut r, ControllerNumber::POLY_MODE_ON, 0));
+        assert!(
+            !receive(&mut r, ControllerNumber::OMNI_MODE_OFF, 0),
+            "repeated"
+        );
+        assert!(!receive(&mut r, ControllerNumber::MONO_MODE_ON, 17));
+        assert!(receive(&mut r, ControllerNumber::POLY_MODE_ON, 0));
         assert_eq!(r.mode(), Mode::OmniOffPoly);
     }
 
@@ -145,7 +148,7 @@ mod tests {
             (ControllerNumber::POLY_MODE_ON, Mode::OmniOffPoly),
         ] {
             assert_eq!(controller.stop(), Some(Stop::Release));
-            assert!(on(&mut r, controller, 1));
+            assert!(receive(&mut r, controller, 1));
             assert_eq!(r.mode(), mode);
         }
     }

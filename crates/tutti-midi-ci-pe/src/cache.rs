@@ -42,7 +42,7 @@ pub enum Scope {
 }
 
 impl Kept {
-    fn is(&self, target: &inquiry::Target, page: Option<header::Page>) -> bool {
+    fn matches(&self, target: &inquiry::Target, page: Option<header::Page>) -> bool {
         self.target == *target && self.page == page
     }
 }
@@ -83,7 +83,7 @@ impl GetCache {
     ) -> Option<&Cached> {
         self.kept
             .iter()
-            .find(|h| h.is(target, page) && !has_passed(h.life, now))
+            .find(|h| h.matches(target, page) && !has_passed(h.life, now))
             .map(|h| &h.cached)
     }
 
@@ -116,7 +116,7 @@ impl GetCache {
             }
         });
         self.kept.retain_mut(|h| {
-            if has_passed(h.life, now) || h.is(target, page) {
+            if has_passed(h.life, now) || h.matches(target, page) {
                 return false;
             }
             if let Some(life) = life

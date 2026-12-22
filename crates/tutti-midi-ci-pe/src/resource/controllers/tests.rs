@@ -59,7 +59,7 @@ fn all_ctrl_list_reads_table_6() {
     assert_eq!(hold.ctrl.type_hint, Some(TypeHint::Momentary));
     assert_eq!(hold.ctrl.ctrl_map_id, None);
     assert_eq!(wave.ctrl.type_hint, Some(TypeHint::ValueSelect));
-    assert_eq!(wave.ctrl.ctrl_map_id, Some(id("lfoWaveType")));
+    assert_eq!(wave.ctrl.ctrl_map_id, Some(resource_id("lfoWaveType")));
     assert_eq!(
         wave.ctrl.param_path.as_ref().unwrap().as_str(),
         "/lfo/waveType"
@@ -403,7 +403,7 @@ fn midi2(group: u8, channel: u8, voice: midi2::ChannelVoice) -> tutti_ump::Messa
     )
 }
 
-fn cc2(number: u8) -> midi2::ChannelVoice {
+fn full_control_change(number: u8) -> midi2::ChannelVoice {
     midi2::ChannelVoice::control_change(ControllerNumber::new(number).unwrap(), ControlValue::MAX)
 }
 
@@ -423,21 +423,25 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
     let first = tutti_ump::Group::new(0).unwrap();
     // Channel 1 is group 0, channel 0.
     assert_eq!(
-        titles(list.matching(first, &midi2(0, 0, cc2(7)))),
+        titles(list.matching(first, &midi2(0, 0, full_control_change(7)))),
         ["Volume"]
     );
     assert_eq!(
-        titles(list.matching(first, &midi2(0, 0, cc2(39)))),
+        titles(list.matching(first, &midi2(0, 0, full_control_change(39)))),
         ["Volume"]
     );
     assert_eq!(
-        titles(list.matching(first, &midi2(0, 0, cc2(67)))),
+        titles(list.matching(first, &midi2(0, 0, full_control_change(67)))),
         ["Hold Pedal"]
     );
     // The same number on Channel 2 is no entry of Channel 1, and Channel 2's is LFO's.
-    assert!(list.matching(first, &midi2(0, 1, cc2(7))).next().is_none());
+    assert!(
+        list.matching(first, &midi2(0, 1, full_control_change(7)))
+            .next()
+            .is_none()
+    );
     assert_eq!(
-        titles(list.matching(first, &midi2(0, 1, cc2(14)))),
+        titles(list.matching(first, &midi2(0, 1, full_control_change(14)))),
         ["LFO AudioBuf type"]
     );
     // Another type of the same numbers: Filter Cutoff is the NRPN of bank 0, index 55
@@ -455,7 +459,11 @@ fn a_report_message_matches_all_ctrl_list_by_type_index_and_channel() {
             .next()
             .is_none()
     );
-    assert!(list.matching(first, &midi2(0, 1, cc2(55))).next().is_none());
+    assert!(
+        list.matching(first, &midi2(0, 1, full_control_change(55)))
+            .next()
+            .is_none()
+    );
 }
 
 // M2-105 Table 10: the Channels of a Function Block count on across its Groups, so a
@@ -470,17 +478,17 @@ fn a_report_message_channel_counts_across_the_groups_of_the_block() {
     let group = |n| tutti_ump::Group::new(n).unwrap();
     // The block starts on Group 3, so its second Group is Group 4.
     assert_eq!(
-        titles(list.matching(group(2), &midi2(3, 0, cc2(1)))),
+        titles(list.matching(group(2), &midi2(3, 0, full_control_change(1)))),
         ["Far"]
     );
     assert!(
-        list.matching(group(2), &midi2(2, 0, cc2(1)))
+        list.matching(group(2), &midi2(2, 0, full_control_change(1)))
             .next()
             .is_none()
     );
     // A message of a Group before the block's is no Channel of it.
     assert!(
-        list.matching(group(2), &midi2(1, 0, cc2(1)))
+        list.matching(group(2), &midi2(1, 0, full_control_change(1)))
             .next()
             .is_none()
     );
@@ -513,7 +521,7 @@ fn a_report_message_matches_ch_ctrl_list_by_type_and_index() {
             .map(|e| e.ctrl().title.as_str().to_owned())
             .collect::<Vec<_>>()
     };
-    assert_eq!(titles(&midi2(0, 5, cc2(39))), ["Volume"]);
+    assert_eq!(titles(&midi2(0, 5, full_control_change(39))), ["Volume"]);
     assert_eq!(
         titles(&midi2(
             0,

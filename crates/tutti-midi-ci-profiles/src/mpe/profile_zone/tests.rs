@@ -7,13 +7,13 @@ use tutti_mpe::{profile, zone::MemberCount};
 use tutti_ump::midi2::BendValue;
 use tutti_units::Semitones;
 
-fn ch(n: u8) -> MidiChannel {
+fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
 fn pzone(manager: u8, channels: u8) -> Zone {
     Zone::new(
-        profile::Zone::new(ch(manager), MemberCount::new(channels - 1).unwrap())
+        profile::Zone::new(channel(manager), MemberCount::new(channels - 1).unwrap())
             .expect("a layout that fits"),
         Zone::DEFAULT_RANGE,
     )
@@ -59,7 +59,7 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
 #[test]
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
     let z = pzone(4, 5);
-    assert_eq!(z.manager(), ch(4));
+    assert_eq!(z.manager(), channel(4));
     assert_eq!(z.span().member_count().get(), 4);
     assert_eq!(
         z.span()
@@ -110,14 +110,14 @@ mod serde_tests {
                 .with_features(bipolar),
         )
         .with(Zone::new(
-            profile::Zone::new(ch(8), MemberCount::new(7).unwrap()).unwrap(),
+            profile::Zone::new(channel(8), MemberCount::new(7).unwrap()).unwrap(),
             PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
         ))
         .unwrap();
         let json = serde_json::to_string(&set).unwrap();
         let back = serde_json::from_str::<ZoneSet<Zone>>(&json).unwrap();
         assert_eq!(back, set);
-        assert_eq!(back.zone_of(ch(0)).unwrap().features(), bipolar);
+        assert_eq!(back.zone_of(channel(0)).unwrap().features(), bipolar);
 
         let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([0, 0]);

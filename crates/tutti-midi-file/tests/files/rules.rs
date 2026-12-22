@@ -64,11 +64,11 @@ fn lead(lead: FirstTrack) -> Smf {
     Smf::new(DIVISION, Format::Format0(lead)).unwrap()
 }
 
-fn one(events: Vec<(u64, Event)>) -> Result<Smf, smf::read::BuildError> {
+fn single_track(events: Vec<(u64, Event)>) -> Result<Smf, smf::read::BuildError> {
     smf(Which::Zero, vec![track(events)])
 }
 
-fn ev(meta: meta::Event) -> Event {
+fn meta_event(meta: meta::Event) -> Event {
     Event::Meta(meta)
 }
 
@@ -109,7 +109,7 @@ fn kept(event: &Event) -> (u8, Vec<u8>) {
 }
 
 fn tempo(bpm: f64) -> Event {
-    ev(meta::Event::tempo(Bpm::new(bpm).unwrap()).unwrap())
+    meta_event(meta::Event::tempo(Bpm::new(bpm).unwrap()).unwrap())
 }
 
 fn played() -> Track {

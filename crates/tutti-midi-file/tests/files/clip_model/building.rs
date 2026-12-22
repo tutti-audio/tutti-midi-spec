@@ -45,7 +45,7 @@ fn a_gap_past_a_u32_round_trips() {
         DIVISION,
         ConfigurationHeader::new(),
         clip::SequenceData::new()
-            .push(Tick::new(at), on(60, 1))
+            .push(Tick::new(at), clip_note_on(60, 1))
             .unwrap()
             .end_of_clip_at_least(Tick::new(at + 7)),
     )
@@ -84,7 +84,7 @@ fn notes_of(events: Vec<(u64, Ump)>) -> Vec<tutti_midi_file::events::Note> {
 fn a_note_off_only_closes_its_own_group() {
     let g1 = Group::new(1).unwrap();
     let notes = notes_of(vec![
-        (0, on(60, 100)),
+        (0, clip_note_on(60, 100)),
         (
             10,
             note_off(
@@ -96,7 +96,7 @@ fn a_note_off_only_closes_its_own_group() {
                 0,
             ),
         ),
-        (20, off(60)),
+        (20, clip_note_off(60)),
     ]);
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].end, Tick::new(20));
@@ -106,7 +106,11 @@ fn a_note_off_only_closes_its_own_group() {
 /// neither starts nor ends one here.
 #[test]
 fn a_midi2_note_on_at_velocity_zero_is_neither_start_nor_end() {
-    let notes = notes_of(vec![(0, on(60, 100)), (10, on(60, 0)), (20, off(60))]);
+    let notes = notes_of(vec![
+        (0, clip_note_on(60, 100)),
+        (10, clip_note_on(60, 0)),
+        (20, clip_note_off(60)),
+    ]);
     assert_eq!(notes.len(), 1);
     assert_eq!(
         (notes[0].start, notes[0].end),
