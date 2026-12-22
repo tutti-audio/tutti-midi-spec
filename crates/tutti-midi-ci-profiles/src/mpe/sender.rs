@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState, ControllerNumber, StateValue};
-use tutti_midi1::parameter_number::{DataEntry, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::zone::{Configuration, Kind as Side, MemberCount};
 use tutti_mpe::{Zones as Mpe11Zones, mcm};
@@ -442,16 +442,6 @@ struct Source {
     brightness: Option<ControlValue>,
 }
 
-/// A Pitch Bend Sensitivity's data with its cents under 100, the excess
-/// carried into the semitones.
-fn normalized_range(data: DataEntry) -> DataEntry {
-    let cents = u16::from(data.msb().get()) * 100 + u16::from(data.lsb().get());
-    let cents = cents.min(12_799);
-    let semitones = u8::try_from(cents / 100).unwrap_or(127);
-    let rest = u8::try_from(cents % 100).unwrap_or(99);
-    DataEntry::new(U7::masked(semitones), U7::masked(rest))
-}
-
 fn semitones_of(data: DataEntry) -> Semitones {
     Semitones::new(f64::from(data.msb().get()) + f64::from(data.lsb().get()) / 100.0)
 }
@@ -512,7 +502,11 @@ impl Source {
             }
             ChannelVoice::RegisteredController { controller, value } => {
                 if controller == Rpn::PITCH_BEND_SENSITIVITY {
-                    self.bend_range = normalized_range(DataEntry::from(value));
+                    // Cents of 100 or more are no cents: the entry is refused.
+                    let data = DataEntry::from(value);
+                    if PitchBendSensitivity::try_from(data).is_ok() {
+                        self.bend_range = data;
+                    }
                 } else if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND {
                     self.note_range = Some(value);
                 }

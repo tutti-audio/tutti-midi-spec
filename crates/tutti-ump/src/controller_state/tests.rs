@@ -187,3 +187,24 @@ fn a_data_step_moves_the_held_parameter() {
     assert_eq!((data.msb().get(), data.lsb().get()), (2, 1));
     assert_eq!(s.step_data(Rpn::NULL, DataStep::Increment), None);
 }
+
+/// Pitch Bend Sensitivity is semitones and cents (M2-104 section 7.4.7.1); 100 cents or more
+/// are no cents, so the entry is refused and the range stays.
+///
+/// Spec: m2-104/rx/bend-sensitivity
+#[test]
+fn a_bend_sensitivity_of_100_cents_is_refused() {
+    let mut s = state();
+    s.set_wheel(Bipolar::MAX);
+    let entry = |cents| DataEntry::new(u7(4), u7(cents));
+    assert_eq!(
+        s.set_registered(Rpn::PITCH_BEND_SENSITIVITY, entry(100)),
+        None
+    );
+    assert_eq!(s.pitch(), Semitones::new(2.0));
+    assert_eq!(
+        s.set_registered(Rpn::PITCH_BEND_SENSITIVITY, entry(50)),
+        Some(Changed::Pitch)
+    );
+    assert_eq!(s.pitch(), Semitones::new(4.5));
+}

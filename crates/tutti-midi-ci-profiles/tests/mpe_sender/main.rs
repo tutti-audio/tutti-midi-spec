@@ -202,6 +202,20 @@ fn a_bend_range_is_changed_by_a_delta() {
     assert_bend(&sent, 1, bend_of(60.0, 60.0));
 }
 
+/// **A sensitivity of 100 cents or more is no range** and is ignored: the source keeps its
+/// 2 semitones.
+///
+/// Spec: m2-104/rx/bend-sensitivity
+#[test]
+fn a_bend_range_with_100_cents_is_ignored() {
+    let mut s = started(1);
+    feed(&mut s, 0, note_on(60));
+    let data = ControlValue::new((12 << 25) | (100 << 18));
+    feed(&mut s, 0, registered(Rpn::PITCH_BEND_SENSITIVITY, data));
+    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
+    assert_bend(&sent, 1, bend_of(2.0, 48.0));
+}
+
 /// **A note that joins a Member leaves what the Member holds where it is**, which
 /// the note there is playing with (section 3.6.1), and a later change of either
 /// note is the Member's.

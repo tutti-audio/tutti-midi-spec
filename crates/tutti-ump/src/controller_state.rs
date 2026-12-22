@@ -16,7 +16,7 @@ use crate::midi2::{BendValue, ChannelVoice, ControlValue};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
-    DataEntry, DataStep, Rpn, channel_tuning, modulation_depth_range,
+    DataEntry, DataStep, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
 };
 use tutti_midi1::{U7, U14, gm2};
 use tutti_units::{Bipolar, Cents, Normalized, Pan, RoundFrom, Seconds, Semitones};
@@ -42,12 +42,6 @@ fn with_lsb(current: U14, lsb: U7) -> U14 {
 /// The reading of a 14-bit controller, `0.0..=1.0`.
 fn position(value: U14) -> Normalized {
     Normalized::clamped(f64::from(value.get()) / f64::from(U14::MAX.get()))
-}
-
-/// A channel's Pitch Bend Sensitivity from the data of RPN 0: the semitones in the MSB and the
-/// cents in the LSB.
-fn bend_sensitivity(data: DataEntry) -> Semitones {
-    Semitones::new(f64::from(data.msb().get()) + f64::from(data.lsb().get()) / 100.0)
 }
 
 /// What a Registered Controller changed in a [`ControllerState`].
@@ -176,7 +170,10 @@ impl ControllerState {
     /// [`set_tuning_bank`](Self::set_tuning_bank)).
     pub fn set_registered(&mut self, rpn: Rpn, data: DataEntry) -> Option<Changed> {
         match rpn {
-            Rpn::PITCH_BEND_SENSITIVITY => self.bend_range = bend_sensitivity(data),
+            // Cents of 100 or more are no cents: the entry is refused.
+            Rpn::PITCH_BEND_SENSITIVITY => {
+                self.bend_range = PitchBendSensitivity::try_from(data).ok()?.range();
+            }
             Rpn::CHANNEL_FINE_TUNING => self.fine = channel_tuning::fine(data),
             Rpn::CHANNEL_COARSE_TUNING => self.coarse = channel_tuning::coarse(data),
             Rpn::MODULATION_DEPTH_RANGE => {
