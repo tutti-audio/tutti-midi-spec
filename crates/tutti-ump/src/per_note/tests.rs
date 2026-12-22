@@ -527,7 +527,7 @@ fn a_pitch_then_a_bend_sounds_as_the_sum() {
 
 /// A Pitch 7.25 keeps at least nine fractional bits: each of the 512
 /// steps of a semitone's fraction sounds as itself.
-/// Spec: m2-104/7.4.15.2#2
+/// Spec: m2-104/7.4.15.2#2, m2-104/rx/default-temperament
 #[test]
 fn a_pitch_keeps_nine_fractional_bits() {
     let mut s = state();

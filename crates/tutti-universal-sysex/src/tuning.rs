@@ -4,7 +4,8 @@
 //!
 //! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::universal::RealTime::MidiTuningStandard) of each class
 //! holds. The messages carry tuning data only; applying it to notes is up
-//! to the instrument. This module defines the values and messages.
+//! to the instrument. This module defines the values and messages, and [`Store`], what a
+//! receiver keeps of them.
 //!
 //! # The frequency data word
 //!
@@ -21,12 +22,14 @@ mod frequency;
 mod key_change;
 mod key_table;
 mod message;
+mod store;
 
 pub use error::ListError;
 pub use frequency::FrequencyData;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, Name};
 pub use message::{NonRealTime, Offsets, RealTime, ScaleOctave, SingleNoteTuningChangeBank};
+pub use store::{Capacity, Changed, Count, NoSuchTuning, Store};
 
 #[cfg(test)]
 mod tests;

@@ -483,7 +483,7 @@ m2-104/rx/attribute-unknown | receiver |  | M2-104 §7.4.14 | covered | attribut
 m2-104/rx/attribute-pitch | receiver |  | M2-104 §7.4.14 | covered | the Pitch 7.9 attribute pitches that note alone, its number being an index |
 m2-104/rx/pitch-precedence | receiver |  | M2-104 §7.4.15 | missing | a per-note tuning persists per key and the per-note pitch controller overrides it | voicing covers the override; a later tuning change is untested
 m2-104/rx/pitch-offsets | receiver |  | M2-104 §7.4.15 | missing | channel tuning, bend and per-note bend are offsets on the current pitch | per-note bend over a tuning program is missing
-m2-104/rx/default-temperament | receiver |  | M2-104 §7.4.15.2 | missing | the default pitch is 12 tone equal temperament at A440 with 9 or more fraction bits | voicing: a_pitch_keeps_nine_fractional_bits, every_program_starts_in_equal_temperament
+m2-104/rx/default-temperament | receiver |  | M2-104 §7.4.15.2 | covered | the default pitch is 12 tone equal temperament at A440 with 9 or more fraction bits |
 m2-104/rx/mode-messages-basic-channel | receiver |  | M2-104 Appendix B.1 | missing | Channel Mode messages apply per Group on the Basic Channel |
 m2-104/rx/reset-all-controllers-per-note | receiver |  | M2-104 Appendix B.2 | covered | Reset All Controllers acts as in MIDI 1.0 and leaves per-note controllers |
 m2-104/rx/both-per-note-pitch-methods | receiver |  | M2-104 Appendix C.3 | covered | a receiver responds to both per-note pitch methods and to Per-Note Management |

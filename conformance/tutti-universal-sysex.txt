@@ -167,7 +167,7 @@ gm2/rx/sixteen-channels | receiver |  | GM2 §2.3 | missing | 16 channels respon
 gm2/rx/rhythm-channels | receiver |  | GM2 §2.4 | missing | channel 10 is rhythm, and 10 and 11 by Bank 78H | voicing has one percussion channel; no bank selection
 gm2/rx/initial-mode | receiver |  | GM2 §2.5 | missing | Mode 3 at the start |
 gm2/rx/mode-4 | receiver |  | GM2 §2.5 | missing | Mode 4 with M of 1 |
-gm2/rx/temperament | receiver |  | GM2 §2.7 | missing | 12 tone equal temperament at A440 |
+gm2/rx/temperament | receiver |  | GM2 §2.7 | covered | 12 tone equal temperament at A440 |
 gm2/rx/rhythm-note-off | receiver |  | GM2 §2.8.1 | missing | rhythm channels ignore Note Off, with the listed exceptions |
 gm2/rx/exclusive-percussion | receiver |  | GM2 §2.8.1 | missing | notes of an exclusive percussion set cut each other | voicing: an_exclusive_group
 gm2/rx/program-change | receiver |  | GM2 §3.2 | missing | Program Change releases and resets nothing |
@@ -206,11 +206,11 @@ mts/rx/real-time-note-change | receiver |  | MTS single note tuning change | mis
 mts/rx/non-real-time-change | receiver |  | MTS single note tuning change | missing | a non-real-time change leaves sounding notes | voicing: a_non_real_time_change
 mts/rx/program-select | receiver |  | MTS tuning program and bank select | missing | an RPN 00/03 or 00/04 selection retunes sounding notes | voicing: rpn_3_and_4_select
 mts/rx/program-step | receiver |  | MTS tuning program and bank select | missing | data increment and decrement step the selection | MIDI 1.0 form missing; voicing covers the relative MIDI 2.0 form
-mts/rx/program-count | receiver |  | MTS tuning programs | missing | a program the device lacks is ignored, of up to 128 | voicing: a_program_or_bank_is_ignored_and_counted
-mts/rx/no-change | receiver |  | MTS frequency data | missing | the frequency 7F 7F 7F leaves a key as it is | voicing: a_key_dump_stores
+mts/rx/program-count | receiver |  | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
+mts/rx/no-change | receiver |  | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
 mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | missing | a Bulk Dump Request is answered with a dump | it is ignored, there is no output
 mts/rx/bulk-dump-checksum | receiver |  | MTS bulk tuning dump | missing | a receiver may ignore the checksum of the original bulk dump and drop low bits | a permission, the reader part
 mts/rx/scale-octave-real-time | receiver |  | CA-021 and RP-020 | missing | a real-time scale or octave tuning moves sounding notes on the channels of its mask | voicing: the_channel_mask
-mts/rx/offsets-from-preset | receiver |  | CA-021 and RP-020 | missing | each scale or octave message offsets the preset, not the last offset | voicing: scale_octave_offsets_repeat
-mts/rx/offsets-over-program | receiver |  | CA-021 and RP-020 | missing | offsets add to the selected tuning program | voicing: the_programs_tuning_and_the_channels_octave_offset_add
-mts/rx/dumps-stored | receiver |  | CA-020 and CA-021 | missing | key-based and scale or octave dumps are stored | voicing: a_key_dump, an_octave_dump, a_bulk_dump_reply
+mts/rx/offsets-from-preset | receiver |  | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
+mts/rx/offsets-over-program | receiver |  | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
+mts/rx/dumps-stored | receiver |  | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |
