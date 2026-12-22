@@ -2,7 +2,7 @@
 //! [`ByeText`] and [`NakText`] (a Bye's and a NAK's message, an [`AdvisoryText`]). Each holds a
 //! [`tutti_ump::unicode::BoundedText`], whose bounds are in bytes.
 
-use std::num::NonZeroUsize;
+use core::num::NonZeroUsize;
 
 use core::fmt;
 use core::str::FromStr;

@@ -133,6 +133,9 @@
 //! [`Event::Ump`].
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
 
 pub mod authentication;
 pub mod bye;

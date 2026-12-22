@@ -1,6 +1,7 @@
 //! The Client role: it invites a Host and answers what the Host replies.
 
-use std::net::SocketAddr;
+use alloc::boxed::Box;
+use core::net::SocketAddr;
 use tutti_ump::Instant;
 
 use tutti_ump::reserved::MaybeReserved;

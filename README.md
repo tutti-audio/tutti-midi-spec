@@ -27,9 +27,9 @@ These crates depend only on [tutti-units](https://github.com/tutti-audio/tutti-u
 | [`tutti-mpe`](crates/tutti-mpe) | M1-100 (MIDI Polyphonic Expression) | The Zones, the Configuration Message and the Pitch Bend Sensitivities. |
 | [`tutti-midi-ci`](crates/tutti-midi-ci) | M2-101, M2-102, M2-103 (MIDI-CI) | The message codec and the state machines of both ends of Discovery, Profile Configuration, Process Inquiry and Property Exchange. `no_std`. |
 | [`tutti-midi-ci-profiles`](crates/tutti-midi-ci-profiles) | M2-113, M2-118 to M2-123 and M2-125 (Profile specifications) | The individual MIDI-CI Profiles: Default Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral Articulation and MPE. `no_std`. |
-| [`tutti-midi-ci-pe`](crates/tutti-midi-ci-pe) | M2-105 to M2-109, M2-111, M2-112 and M2-117 (Property Exchange Resources) | The standard Property Exchange Resources, typed, with a checked initiator and a responder over `tutti-midi-ci`. |
+| [`tutti-midi-ci-pe`](crates/tutti-midi-ci-pe) | M2-105 to M2-109, M2-111, M2-112 and M2-117 (Property Exchange Resources) | The standard Property Exchange Resources, typed, with a checked initiator and a responder over `tutti-midi-ci`. `no_std`. |
 | [`tutti-midi-file`](crates/tutti-midi-file) | Standard MIDI Files, M2-116 (MIDI Clip File) | Reads and writes Standard MIDI Files and MIDI 2.0 Clip Files. `no_std`. |
-| [`tutti-network-midi`](crates/tutti-network-midi) | M2-124 (Network MIDI 2.0) | The wire format and the Client and Host session machines, sans-IO. |
+| [`tutti-network-midi`](crates/tutti-network-midi) | M2-124 (Network MIDI 2.0) | The wire format and the Client and Host session machines, sans-IO. `no_std`. |
 | [`tutti-midi-derive`](crates/tutti-midi-derive) | none | Derive macros the other crates use; depend on them, not on this. |
 
 `tutti-midi-testing` (in `testing/`) holds the test helpers the crates share and is not published.

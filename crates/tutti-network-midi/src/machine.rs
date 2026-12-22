@@ -6,12 +6,14 @@
 //! [`Role`] holds what only one role has: its data, the states before a Session
 //! is established and the commands addressed to it.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 mod client;
 mod host;
 
-use std::collections::VecDeque;
-use std::net::SocketAddr;
-use std::num::NonZeroUsize;
+use alloc::collections::VecDeque;
+use core::net::SocketAddr;
+use core::num::NonZeroUsize;
 use tutti_ump::Instant;
 
 use tutti_ump::Ump;
@@ -89,7 +91,7 @@ enum Phase<Opening> {
 /// Not Expected (M2-124 sections 6.4 to 6.10).
 pub(crate) trait Role: Sized {
     /// The states before the Session is established.
-    type Opening: std::fmt::Debug;
+    type Opening: core::fmt::Debug;
 
     fn opening_state(opening: &Self::Opening) -> session::State;
 
@@ -225,9 +227,9 @@ impl<R: Role> Session<R> {
     pub(crate) fn take_output(&mut self) -> Output {
         let core = &mut self.core;
         Output {
-            commands: std::mem::take(&mut core.out),
-            events: std::mem::take(&mut core.events),
-            losses: std::mem::take(&mut core.losses),
+            commands: core::mem::take(&mut core.out),
+            events: core::mem::take(&mut core.events),
+            losses: core::mem::take(&mut core.losses),
         }
     }
 

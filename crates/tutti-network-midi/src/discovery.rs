@@ -2,7 +2,10 @@
 //! TXT keys, the Service Instance Name and the TTL. Publishing and finding them over mDNS is
 //! `tutti-network-midi-udp`'s.
 
-use std::time::Duration;
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::String;
+use core::time::Duration;
 
 use tutti_ump::stream::{InstanceIdError, NameError};
 use tutti_ump::unicode::BoundedText;
@@ -47,7 +50,7 @@ pub enum Error {
         key: &'static str,
         /// What is wrong with the bytes.
         #[source]
-        source: std::str::Utf8Error,
+        source: core::str::Utf8Error,
     },
 }
 
@@ -112,7 +115,7 @@ pub fn read_txt<'a>(
 ) -> Result<EndpointIdentity, Error> {
     let text = |key: &'static str| {
         let value = lookup(key).ok_or(Error::MissingKey(key))?;
-        std::str::from_utf8(value).map_err(|source| Error::NotUtf8 { key, source })
+        core::str::from_utf8(value).map_err(|source| Error::NotUtf8 { key, source })
     };
     identity_from_txt(
         text(TXT_KEY_UMP_ENDPOINT_NAME)?,

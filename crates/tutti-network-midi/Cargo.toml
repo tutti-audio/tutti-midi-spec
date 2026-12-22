@@ -16,7 +16,7 @@ workspace = true
 
 [dependencies]
 bitflags = "2.9"
-thiserror = { workspace = true, features = ["std"] }
+thiserror = { workspace = true }
 sha2 = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }

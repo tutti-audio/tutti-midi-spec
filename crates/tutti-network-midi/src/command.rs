@@ -1,7 +1,9 @@
 //! [`Command`]: one Command Packet (M2-124 section 5.4) as a value, with the
 //! one writer and the one reader of its bytes.
 
-use std::num::NonZeroU16;
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+use core::num::NonZeroU16;
 
 use tutti_ump::stream::{
     ENDPOINT_NAME_BYTES, InstanceIdError, NameError, PRODUCT_INSTANCE_ID_BYTES,
@@ -223,7 +225,7 @@ pub(crate) enum ParseError {
     Identity(#[from] IdentityError),
     /// A text is not UTF-8.
     #[error("a text is not UTF-8")]
-    Utf8(#[source] std::str::Utf8Error),
+    Utf8(#[source] core::str::Utf8Error),
     /// The Endpoint Name is not a valid name.
     #[error("the Endpoint Name is invalid")]
     Name(#[source] NameError),
@@ -309,8 +311,8 @@ fn read_identity(
 ) -> Result<EndpointIdentity, ParseError> {
     let (name, id) = split_identity(name_words, payload).ok_or_else(bad_length)?;
     let (name, id) = (text_bytes(name), text_bytes(id));
-    let name = std::str::from_utf8(&name).map_err(ParseError::Utf8)?;
-    let id = std::str::from_utf8(&id).map_err(ParseError::Utf8)?;
+    let name = core::str::from_utf8(&name).map_err(ParseError::Utf8)?;
+    let id = core::str::from_utf8(&id).map_err(ParseError::Utf8)?;
     let name = name.parse().map_err(ParseError::Name)?;
     let id = id.parse().map_err(ParseError::InstanceId)?;
     Ok(EndpointIdentity::from_parts(name, id)?)
@@ -324,9 +326,9 @@ fn read_identity(
 /// The bytes after the cut are counted, so a receiver knows the text is partial.
 fn read_advisory_text<const MAX: usize>(words: &[u32]) -> AdvisoryText<MAX> {
     let field = text_bytes(words);
-    let valid = match std::str::from_utf8(&field) {
+    let valid = match core::str::from_utf8(&field) {
         Ok(text) => text,
-        Err(e) => std::str::from_utf8(&field[..e.valid_up_to()]).unwrap_or_default(),
+        Err(e) => core::str::from_utf8(&field[..e.valid_up_to()]).unwrap_or_default(),
     };
     AdvisoryText::read(
         BoundedText::new(valid).unwrap_or_default(),
@@ -503,7 +505,7 @@ impl Command {
             CommandCode::InvitationWithUserAuthentication => {
                 let (digest, name) = payload.split_first_chunk::<8>().ok_or_else(bad_length)?;
                 let name = text_bytes(name);
-                let name = std::str::from_utf8(&name).map_err(ParseError::Utf8)?;
+                let name = core::str::from_utf8(&name).map_err(ParseError::Utf8)?;
                 let username = name.parse::<Username>().map_err(ParseError::Text)?;
                 Ok(Self::InvitationWithUserAuthentication(Box::new(
                     UserAuthentication {

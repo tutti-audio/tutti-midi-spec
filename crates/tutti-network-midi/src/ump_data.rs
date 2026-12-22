@@ -5,6 +5,7 @@
 //! the [`Fec`] repeats (section 7.2.2) and the [`RetransmitBuffer`] and
 //! [`RetransmitRequestLimit`] of retransmission (section 7.2.3).
 
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use tutti_midi_derive::WireEnum;
@@ -152,7 +153,7 @@ impl UmpData {
             if used + words > MAX_UMP_DATA_WORDS {
                 out.push(Self {
                     sequence,
-                    packets: std::mem::take(&mut current),
+                    packets: core::mem::take(&mut current),
                 });
                 sequence = sequence.next();
                 used = 0;

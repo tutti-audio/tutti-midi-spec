@@ -545,3 +545,30 @@ const PEER: SocketAddr = SocketAddr::new(
     std::net::IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 5)),
     5000,
 );
+
+#[test]
+fn a_host_takes_its_peers_in_ascending_address_order() {
+    let now = Instant::from_micros(0);
+    let mut host = host_taking(16);
+    let mut peers: Vec<Peer> = [5, 2, 7, 0, 3, 6, 1, 4]
+        .into_iter()
+        .map(|i| {
+            let tag = format!("C-{i}");
+            peer(50_000 + i, &tag, &tag, now)
+        })
+        .collect();
+    for p in &mut peers {
+        p.client.connect(now);
+    }
+    pump(&mut host, &mut peers, now);
+    let ascending: Vec<SocketAddr> = (0..8)
+        .map(|i| SocketAddr::from(([10, 0, 0, 9], 50_000 + i)))
+        .collect();
+    assert_eq!(host.sessions().collect::<Vec<_>>(), ascending);
+    // Every Session is due at once: one call sends to the peers in that order.
+    let later = host.deadline().unwrap();
+    host.on_timeout(later);
+    let sent: Vec<SocketAddr> =
+        std::iter::from_fn(|| host.next_transmit().map(|t| t.destination)).collect();
+    assert_eq!(sent, ascending);
+}

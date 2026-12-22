@@ -4,6 +4,8 @@
 //! Packet (section 5.5), the [`SequenceNumber`] of a UMP Data Command (section 5.6) and the
 //! [`MAX_PACKET_SIZE`] of a UDP packet (section 5.1.1).
 
+use alloc::vec;
+use alloc::vec::Vec;
 use tutti_midi_derive::WireEnum;
 
 use crate::{Command, Header, ParseError};
@@ -273,7 +275,7 @@ pub(crate) fn pack(commands: &[Command]) -> Vec<Vec<u8>> {
         scratch.clear();
         command.encode(&mut scratch);
         if !current.is_empty() && current.len() + scratch.len() * 4 > MAX_PACKET_SIZE {
-            out.push(std::mem::take(&mut current).finish());
+            out.push(core::mem::take(&mut current).finish());
         }
         current.words.extend_from_slice(&scratch);
     }

@@ -1,9 +1,10 @@
 //! The data path of an Established Session: sequence numbers, forward error
 //! correction, the retransmit buffer, reordering and the idle declaration.
 
-use std::collections::VecDeque;
-use std::num::NonZeroU16;
-use std::time::Duration;
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
+use core::num::NonZeroU16;
+use core::time::Duration;
 use tutti_ump::Instant;
 
 use tutti_ump::Ump;

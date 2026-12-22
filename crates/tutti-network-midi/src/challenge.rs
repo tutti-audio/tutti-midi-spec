@@ -1,8 +1,10 @@
 //! What a Host's [`Admission`](crate::authentication::Admission) asks of a Client, and how it
 //! authenticates the Invitation that follows.
 
-use std::fmt;
-use std::sync::Arc;
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::sync::Arc;
+use core::fmt;
 
 use crate::authentication::{CryptoNonce, Digest, SecretState, State, UserState, Username};
 use crate::invitation::Capabilities;

@@ -6,8 +6,8 @@
 //! failures (section 6.7), the [`AuthThrottle`] built on the last, and the [`EventCapacity`] of
 //! an endpoint's event queue. A [`SessionConfig`](crate::SessionConfig) gathers them.
 
-use std::num::NonZeroU8;
-use std::time::Duration;
+use core::num::NonZeroU8;
+use core::time::Duration;
 use tutti_units::Unit;
 
 /// The shortest a timer is set: no interval or timeout is zero, so a caller

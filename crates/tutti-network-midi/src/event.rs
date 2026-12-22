@@ -1,7 +1,8 @@
 //! What a session machine reports to its application: the [`Event`]s it queues and the
 //! [`Transmit`]s it asks the program to send.
 
-use std::net::SocketAddr;
+use alloc::vec::Vec;
+use core::net::SocketAddr;
 
 use tutti_ump::Ump;
 use tutti_ump::reserved::MaybeReserved;

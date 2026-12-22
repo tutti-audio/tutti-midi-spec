@@ -7,8 +7,9 @@
 //! [`Credentials`] to answer with; a Host's [`Admission`] says what it demands. The
 //! [`State`] of an Invitation Reply says why a Host asks again (Tables 15 and 17).
 
-use std::fmt;
-use std::sync::Arc;
+use alloc::string::String;
+use alloc::sync::Arc;
+use core::fmt;
 
 use sha2::{Digest as _, Sha256};
 use tutti_midi_derive::WireEnum;
@@ -119,7 +120,7 @@ pub struct CryptoNonceError;
 ///
 /// A Host shares one source among its sessions, so it takes `&self`; a source that keeps state
 /// holds it behind interior mutability.
-pub trait CryptoNonceSource: std::fmt::Debug + Send + Sync {
+pub trait CryptoNonceSource: core::fmt::Debug + Send + Sync {
     /// Returns a CryptoNonce for an Invitation.
     ///
     /// # Errors

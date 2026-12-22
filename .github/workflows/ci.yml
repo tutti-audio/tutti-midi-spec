@@ -33,6 +33,9 @@ jobs:
       # The no_std crates named here (and the crates under them) build for a target with no std (alloc comes with it).
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-midi-file
       - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-midi-file
+      # sha2's x86 backend does not compile for x86_64-unknown-none (no SSE there), so the crate that hashes builds for
+      # the 64-bit ARM bare-metal target.
+      - run: cargo build --target aarch64-unknown-none --locked -p tutti-network-midi
 
   # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump and tutti-midi1; elsewhere a file needs a row
   # in .github/bitwork-allow.txt, and the counts only go down.

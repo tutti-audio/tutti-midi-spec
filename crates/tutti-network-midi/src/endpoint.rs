@@ -3,10 +3,11 @@
 //! time it wants the clock; neither blocks, reads a clock or touches the
 //! network.
 
-use std::collections::{HashMap, VecDeque};
-use std::net::SocketAddr;
-use std::num::NonZeroUsize;
-use std::sync::Arc;
+use alloc::collections::{BTreeMap, VecDeque};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::net::SocketAddr;
+use core::num::NonZeroUsize;
 use tutti_ump::Instant;
 
 use tutti_ump::Ump;
@@ -431,7 +432,7 @@ pub struct Host {
     session_config: SessionConfig,
     auth_throttle: AuthThrottle,
     nonce_source: Arc<dyn CryptoNonceSource>,
-    sessions: HashMap<SocketAddr, Session<HostRole>>,
+    sessions: BTreeMap<SocketAddr, Session<HostRole>>,
     /// Whether an Invitation from a peer with no Session can open one.
     inviting: bool,
     outbox: Outbox,
@@ -457,7 +458,7 @@ impl Host {
             session_config: session,
             auth_throttle,
             nonce_source: Arc::new(nonce_source),
-            sessions: HashMap::new(),
+            sessions: BTreeMap::new(),
             inviting: true,
             outbox: Outbox::new(events),
         }
@@ -593,7 +594,8 @@ impl Host {
     ///
     /// A Host holds one Session per Client (M2-124 3.2, 8). Ending one is
     /// [`close`](Self::close) with its peer; M2-124 6.16 defines a Bye for one Session and no
-    /// operation that ends all of them. The order is unspecified.
+    /// operation that ends all of them. The addresses come in ascending order, as [`SocketAddr`]
+    /// orders them: IPv4 before IPv6, then by address, then by port.
     pub fn sessions(&self) -> impl Iterator<Item = SocketAddr> + '_ {
         self.sessions.keys().copied()
     }
@@ -650,7 +652,8 @@ impl Host {
     /// Handles the passing of time. Call it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It resends commands that were not answered, sends a Ping when the peer has
     /// been silent, asks for missing UMPs, and ends the Session if the peer does not respond.
-    /// Calling it early is harmless.
+    /// Calling it early is harmless. The peers are taken in the order of
+    /// [`sessions`](Self::sessions), so their UDP packets and events are queued in that order.
     ///
     /// # Panics
     ///

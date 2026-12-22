@@ -1,6 +1,6 @@
 //! [`SessionConfig`]: the timing and data-integrity choices of a Session.
 
-use std::num::{NonZeroU16, NonZeroUsize};
+use core::num::{NonZeroU16, NonZeroUsize};
 
 use crate::config::{
     IdleIntervalLimit, PendingTimeout, PingInterval, PingTimeout, RepeatDelay, RepeatTimeout,
@@ -209,7 +209,7 @@ impl SessionConfig {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use core::time::Duration;
 
     use super::*;
     use crate::config::TIMER_MAX;
