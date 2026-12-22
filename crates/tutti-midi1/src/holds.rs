@@ -75,9 +75,11 @@ impl Holds {
         )
     }
 
-    /// The sostenuto pedal went down: it holds the note as it sounds now.
+    /// The sostenuto pedal went down ([`SostenutoPedal::turn`]): it holds the note if its key
+    /// is down. A note that has had its Note Off, kept by the sustain pedal or releasing, is
+    /// not latched (GM2 section 3.3.9).
     pub fn sostenuto_down(&mut self) {
-        self.sostenuto = true;
+        self.sostenuto |= self.key;
     }
 
     /// The sostenuto pedal came up. Returns whether the note is released now:
@@ -116,6 +118,30 @@ impl Holds {
     }
 }
 
+/// A channel's Sostenuto pedal (CC 66). It acts on the change from off to on and back (GM2
+/// section 3.3.9), so a value that repeats the position latches no further note.
+///
+/// On [`turn`](Self::turn) answering `true`, tell every sounding note of the channel
+/// [`Holds::sostenuto_down`] or [`Holds::sostenuto_up`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct SostenutoPedal {
+    down: bool,
+}
+
+impl SostenutoPedal {
+    /// The pedal reads `down`: whether that moved it.
+    #[must_use]
+    pub fn turn(&mut self, down: bool) -> bool {
+        core::mem::replace(&mut self.down, down) != down
+    }
+
+    /// Whether it is down.
+    #[must_use]
+    pub const fn is_down(self) -> bool {
+        self.down
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +159,28 @@ mod tests {
     #[test]
     fn no_pedal_releases_at_key_up() {
         assert_eq!(Holds::struck().key_up(false), Release::Now);
+    }
+
+    /// M1 Sostenuto and GM2 section 3.3.9: the pedal keeps only the notes with no Note Off
+    /// when it goes from off to on; a note the damper keeps, and one struck while it stays
+    /// down, are not its.
+    ///
+    /// Spec: m1/rx/sostenuto, gm2/rx/sostenuto
+    #[test]
+    fn sostenuto_keeps_only_the_keys_down_when_it_goes_down() {
+        let mut pedal = SostenutoPedal::default();
+        let mut down = Holds::struck();
+        let mut damped = Holds::struck();
+        assert_eq!(damped.key_up(true), Release::Kept);
+        assert!(pedal.turn(true));
+        down.sostenuto_down();
+        damped.sostenuto_down();
+        assert!(down.sostenuto() && !damped.sostenuto());
+        assert_eq!(damped.sustain_up(), Release::Now);
+        assert!(!pedal.turn(true), "a repeated value moves nothing");
+        assert!(pedal.is_down());
+        assert!(pedal.turn(false));
+        assert!(!pedal.turn(false));
     }
 
     /// Spec: m1/rx/damper-pedal

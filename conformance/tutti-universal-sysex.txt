@@ -180,7 +180,7 @@ gm2/rx/damper | receiver |  | GM2 §3.3.7 | covered | the damper switches at 64 
 gm2/rx/re-damper | receiver |  | GM2 §3.3.7 | missing | the damper catches notes still releasing |
 gm2/rx/rhythm-damper | receiver |  | GM2 §3.3.7 | missing | rhythm channels ignore the damper |
 gm2/rx/portamento-switch | receiver |  | GM2 §3.3.8 | missing | portamento switches on and off | voicing covers it
-gm2/rx/sostenuto | receiver |  | GM2 §3.3.9 | missing | sostenuto latches the notes down at its press |
+gm2/rx/sostenuto | receiver |  | GM2 §3.3.9 | covered | sostenuto latches the notes down at its press |
 gm2/rx/soft-pedal | receiver |  | GM2 §3.3.10 | missing | the soft pedal softens notes | instrument part
 gm2/rx/sound-controllers | receiver |  | GM2 §3.3.11 | missing | sound controllers shape the sound | instrument part, 3.3.11 to 3.3.18
 gm2/rx/effect-sends | receiver |  | GM2 §3.3.19 | missing | the reverb and chorus sends are set | instrument part
