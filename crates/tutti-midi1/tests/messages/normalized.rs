@@ -1,7 +1,7 @@
 //! A data byte and a 14-bit value as a position on `0..=1`: `get / MAX`.
 
 use tutti_midi1::{U7, U14};
-use tutti_units::{Normalized, RoundFrom};
+use tutti_units::{Normalized, RoundFrom, Velocity};
 
 /// A wire value is its field over the field's largest value.
 #[test]
@@ -96,4 +96,17 @@ fn a_half_step_rounds_up() {
     assert_eq!(at14(1.6 / 16383.0), 2);
     // 8191.5 / 16383 is exactly 0.5: a tie between 8191 and 8192.
     assert_eq!(at14(0.5), 8192);
+}
+
+#[test]
+fn a_velocity_is_the_nearest_of_128_and_every_byte_round_trips() {
+    for raw in 0..=127 {
+        let byte = U7::new(raw).unwrap();
+        assert_eq!(Velocity::round_from(byte).get(), f64::from(raw) / 127.0);
+        assert_eq!(U7::round_from(Velocity::round_from(byte)), byte);
+    }
+    // 0.5 is 63.5 of 127, and a half rounds away from zero.
+    let half = Velocity::new(0.5).unwrap();
+    assert_eq!(U7::round_from(half).get(), 64);
+    assert_eq!(U7::round_from(Velocity::new(0.49).unwrap()).get(), 62);
 }

@@ -5,7 +5,7 @@
 //!
 //! The public constructor refuses a value out of range, and no constructor stores one.
 
-use tutti_units::{Normalized, RoundFrom, Unit};
+use tutti_units::{Normalized, RoundFrom, Unit, Velocity};
 
 use crate::data_types::DataBytes;
 
@@ -283,6 +283,43 @@ impl RoundFrom<U7> for Normalized {
 impl RoundFrom<Normalized> for U7 {
     #[inline]
     fn round_from(value: Normalized) -> Self {
+        // On `0..=1`, so the rounded product is on `0..=127` and fits the type.
+        Self::masked(libm::round(value.get() * 127.0) as u8)
+    }
+}
+
+/// The 7-bit velocity on `0..=1`: `get() / 127`, as for a [`Normalized`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_units::{RoundFrom, Velocity};
+///
+/// assert_eq!(Velocity::round_from(U7::new(64).unwrap()).get(), 64.0 / 127.0);
+/// ```
+impl RoundFrom<U7> for Velocity {
+    #[inline]
+    fn round_from(value: U7) -> Self {
+        Velocity::clamped(f64::from(value.get()) / 127.0)
+    }
+}
+
+/// A velocity as 7-bit data byte `round(v * 127)`, as for a [`Normalized`]. A velocity below
+/// `0.5 / 127` is byte 0, which in a Note On means Note Off (MIDI 1.0 Detailed Specification, Note On).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_units::{RoundFrom, Velocity};
+///
+/// assert_eq!(U7::round_from(Velocity::MAX), U7::MAX);
+/// assert_eq!(U7::round_from(Velocity::SILENT), U7::MIN);
+/// ```
+impl RoundFrom<Velocity> for U7 {
+    #[inline]
+    fn round_from(value: Velocity) -> Self {
         // On `0..=1`, so the rounded product is on `0..=127` and fits the type.
         Self::masked(libm::round(value.get() * 127.0) as u8)
     }
