@@ -294,3 +294,48 @@ fn a_per_note_bend_is_added_to_the_keys_tuning() {
         "{events:?}"
     );
 }
+
+/// M2-104 section 7.4.5 (p. 51): only a Detach stops the notes of a number responding, so the
+/// sound a Mono Channel moved away from follows its number while it fades: until the caller
+/// ends it, or a Detach.
+///
+/// Spec: m2-104/7.4.5#1
+#[test]
+fn a_note_moved_away_from_follows_its_number_until_it_is_ended_or_detached() {
+    for (attack, legato) in [(false, 127), (true, 0)] {
+        let config = Config {
+            channel_notes: POLY
+                .channel_notes
+                .with_basic_channels(midi1::BasicChannels::Each { mono: true })
+                .with_mono_overlap(midi1::Overlap::Retrigger),
+            ..POLY
+        };
+        let mut rig = Rig::new(config);
+        rig.send(0, control_change(68, legato));
+        rig.send(0, note_on(60));
+        let events = rig.send(0, note_on(62));
+        let retriggered = matches!(events[..], [Event::Note(midi1::Event::Retrigger { .. })]);
+        assert_eq!(retriggered, attack, "{events:?}");
+        let events = rig.send(0, per_note_bend(60, 0xC000_0000));
+        assert_eq!(controlled(&events), [1], "{attack}");
+        // The key returns: its note starts again, and is told a value once.
+        rig.send(0, note_off(62));
+        let events = rig.send(0, per_note_bend(60, 0x4000_0000));
+        assert_eq!(controlled(&events), [1], "{attack}");
+
+        rig.send(0, note_on(64));
+        rig.receiver.end(1);
+        let events = rig.send(0, per_note_bend(60, 0xC000_0000));
+        assert_eq!(controlled(&events), [], "{attack}");
+
+        rig.send(0, note_on(65));
+        assert_eq!(
+            controlled(&rig.send(0, per_note_bend(64, 0xC000_0000))),
+            [3],
+            "{attack}"
+        );
+        rig.send(0, management(64, PerNoteManagement::Detach));
+        let events = rig.send(0, per_note_bend(64, 0x4000_0000));
+        assert_eq!(controlled(&events), [], "{attack}");
+    }
+}

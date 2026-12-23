@@ -135,6 +135,9 @@ fn a_portamento_control_moves_the_per_note_values_to_the_new_number() {
     rig.send(0, pressure(64));
     rig.send(0, control_change(84, 60));
     assert_eq!(controlled(&rig.send(0, note_on(64))), [2]);
+    // The old number reaches what is left of the old note until it is ended, never the new.
+    assert_eq!(controlled(&rig.send(0, pressure(60))), [1]);
+    rig.receiver.end(1);
     assert_eq!(controlled(&rig.send(0, pressure(60))), []);
     assert_eq!(controlled(&rig.send(0, pressure(64))), [2]);
 }
@@ -169,7 +172,7 @@ fn mono_mode_on_reads_the_top_seven_bits_and_makes_the_channel_mono() {
 }
 
 /// A Mono channel's returning key starts with its number's per-note values again, and the
-/// note it replaces hears none.
+/// note it replaces hears none of the other number's.
 #[test]
 fn a_key_that_returns_to_a_mono_channel_takes_its_numbers_values() {
     let mono = Config {
@@ -186,7 +189,7 @@ fn a_key_that_returns_to_a_mono_channel_takes_its_numbers_values() {
     rig.send(0, pressure(60));
     assert_eq!(controlled(&rig.send(0, note_on(60))), [1]);
     assert_eq!(controlled(&rig.send(0, note_on(62))), []);
-    assert_eq!(controlled(&rig.send(0, pressure(60))), []);
+    assert_eq!(controlled(&rig.send(0, pressure(60))), [1]);
     assert_eq!(controlled(&rig.send(0, note_off(62))), [1]);
 }
 

@@ -41,6 +41,9 @@
 //!   Poly Pressure (section 7.4.3), the per-note controllers, of which a number the
 //!   specification reserves moves no note (section 7.4.4), and Per-Note Management (section
 //!   7.4.5).
+//! - **A note whose sound moved away** (the `from` of a Retarget or Retrigger) follows its
+//!   number's per-note values as a tail does, until [`end`](Receiver::end) or a Detach
+//!   (section 7.4.5). The caller ends it when nothing of it sounds.
 //! - **Reset All Controllers** (RP-015; Appendix B.2) lifts the pedals, returns the channel's
 //!   state and sets each stored Poly Pressure to 0, and leaves the other per-note values.
 //!
@@ -232,8 +235,10 @@ impl<Id: Copy + Eq> Output<Id> {
             self.out.push(Event::Note(event));
             let note = match event {
                 midi1::Event::Start(note) => note,
+                // What `from` sounded may still be fading: it follows its number until the
+                // caller ends it (section 7.4.5). It has no sound to lose track of.
                 midi1::Event::Retarget { from, to } | midi1::Event::Retrigger { from, to } => {
-                    self.end(channel, from);
+                    self.per_note.release(address, from);
                     to
                 }
                 midi1::Event::Release { id, .. } => {
@@ -251,6 +256,8 @@ impl<Id: Copy + Eq> Output<Id> {
             };
             if started != Some(note.id) {
                 started = Some(note.id);
+                // A key that returns is the same strike: it is kept once.
+                self.per_note.end(address, note.key, note.id);
                 let offset = tuning(note.channel, note.key);
                 self.per_note(|state| {
                     state.start_tuned(address, note.key, note.velocity.attribute, offset, note.id)
@@ -435,7 +442,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// The sound of note `id` has ended: its voices are gone, and nothing reaches it from
-    /// here. A key that is still down stays down, with no sound.
+    /// here. A key that is still down stays down, with no sound. Call it for the `from` of a
+    /// Retarget or Retrigger too, once nothing of it sounds.
     pub fn end(&mut self, id: Id) {
         if let Some((address, number)) = self.locate(id) {
             self.output.per_note.end(address, number, id);
@@ -479,9 +487,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[channel.index()].pitch()
     }
 
-    /// The pitch the sounding note `id` sounds at, as a note number: its own and its
-    /// channel's (see the module docs). `None` for a note that has no sound, or that its
-    /// number no longer keeps.
+    /// The pitch note `id` sounds at, as a note number: its own and its channel's (see the
+    /// module docs). `None` for a note that was ended, or that its number no longer keeps.
     #[must_use]
     pub fn pitch(&self, id: Id) -> Option<Semitones> {
         let (address, number) = self.locate(id)?;
