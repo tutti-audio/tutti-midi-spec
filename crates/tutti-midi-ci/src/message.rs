@@ -769,7 +769,7 @@ impl Message {
             (profile_configuration::SpecificData::SUB_ID_2, _) => read::specific_data_body(body)
                 .map(|(profile, data)| {
                     Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
-                        SpecificData::read(header, destination, profile, data),
+                        SpecificData::new_unchecked(header, destination, profile, data),
                     ))
                 }),
             (id, Some(destination)) if property_exchange::Message::is_sub_id2(id) => {

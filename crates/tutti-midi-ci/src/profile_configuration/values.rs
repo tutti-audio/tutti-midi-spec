@@ -222,11 +222,11 @@ impl SpecificData {
         {
             return None;
         }
-        Some(Self::read(header, destination, profile, data))
+        Some(Self::new_unchecked(header, destination, profile, data))
     }
 
     /// The message as it was received, whatever its size.
-    pub(crate) fn read(
+    pub(crate) fn new_unchecked(
         header: Header,
         destination: header::Destination,
         profile: id::Id,
