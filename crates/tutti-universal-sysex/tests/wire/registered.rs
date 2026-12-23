@@ -521,6 +521,14 @@ mod global_parameter_tests {
         );
     }
 
+    /// The reverb's slot path, slot `01 01`.
+    fn reverb_path() -> SlotPath {
+        let one = U7::new(1).unwrap();
+        SlotPath::top()
+            .then(SlotNumber(U14::from_msb_lsb(one, one)))
+            .unwrap()
+    }
+
     /// CA-024's General MIDI Level 2 reverb slot `01 01`, with a two-byte id sent most
     /// significant byte first.
     ///
@@ -528,7 +536,7 @@ mod global_parameter_tests {
     #[test]
     fn the_reverb_slot_with_a_two_byte_id_is_most_significant_first() {
         let message = global_parameter_control::Message::new(
-            SlotPath::gm2_reverb(),
+            reverb_path(),
             ParameterIdWidth::new(2).unwrap(),
             ValueWidth::new(1).unwrap(),
         )

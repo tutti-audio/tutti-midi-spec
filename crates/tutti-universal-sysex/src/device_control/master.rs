@@ -10,9 +10,11 @@
 //! individual levels. The own-ID scalars start at full volume and centre (the power-up
 //! default is full volume), and so do the all-call ones (GM2 section 4.1, default 7F/7F).
 //!
-//! **The volume's curve** is GM2 section 4.1's ([`volume_gain`]). **The balance's curve** is
-//! the receiver's: the specification names it (the effect of a balance control on a stereo
-//! amplifier) and does not give it, so [`Master::balances`] hands the values as received.
+//! **Neither curve is here.** M1 names the effect (that of the volume and balance controls on a
+//! stereo amplifier) and gives no curve, so [`Master::volumes`] and [`Master::balances`] hand
+//! the values as received. General MIDI 2 section 4.1 gives the volume's:
+//! `tutti-general-midi`'s `master::gain`. No specification gives the balance's, which is the
+//! instrument's.
 //!
 //! # Tuning
 //!
@@ -22,20 +24,12 @@
 //! Fine Tuning using RPN.
 
 use tutti_midi1::{U7, U14};
-use tutti_units::{Amplitude, Semitones};
+use tutti_units::Semitones;
 
 use crate::Recipient;
 
 /// The centre of Master Coarse Tuning's MSB (`0x40`).
 const COARSE_CENTRE: U7 = U7::new(0x40).unwrap();
-
-/// The amplitude of a Master Volume: the volume is proportional to the square of the value, as
-/// for CC 7 and CC 11, so `(value / 16383)^2`, and `0` is off (GM2 section 4.1).
-#[must_use]
-pub fn volume_gain(value: U14) -> Amplitude {
-    let x = f64::from(value.get()) / f64::from(U14::MAX.get());
-    Amplitude::clamped(x * x)
-}
 
 /// The device's Master Volume, Balance and Tuning. See the module docs.
 ///
@@ -43,11 +37,10 @@ pub fn volume_gain(value: U14) -> Amplitude {
 /// use tutti_midi1::U14;
 /// use tutti_universal_sysex::Recipient;
 /// use tutti_universal_sysex::device_control::master::Master;
-/// use tutti_units::Amplitude;
 ///
 /// let mut master = Master::new();
 /// master.set_volume(Recipient::AllCall, U14::MIN);
-/// assert_eq!(master.volume_gain(), Amplitude::SILENT);
+/// assert_eq!(master.volumes(), [U14::MIN, U14::MAX]);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Master {
@@ -107,10 +100,10 @@ impl Master {
         self.coarse = value;
     }
 
-    /// The gain of both volumes: the product of their [`volume_gain`]s.
+    /// The volumes as received, `[all-call, own]`: `0` is off and `0x3FFF` full.
     #[must_use]
-    pub fn volume_gain(&self) -> Amplitude {
-        Amplitude::clamped(self.volume.iter().map(|&v| volume_gain(v).get()).product())
+    pub fn volumes(&self) -> [U14; 2] {
+        self.volume
     }
 
     /// The balances as received, `[all-call, own]`: `0` is hard left, `0x2000` the centre and

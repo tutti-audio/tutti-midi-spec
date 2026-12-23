@@ -2,7 +2,6 @@
 //! Volume and Balance the receiver keeps.
 
 use tutti_ump::midi2::BendValue;
-use tutti_units::Amplitude;
 
 use super::*;
 
@@ -128,7 +127,7 @@ fn a_reset_returns_every_master_setting_to_its_default() {
     rig.receiver.reset();
     let master = rig.receiver.master();
     assert_eq!(master.tuning().get(), 0.0);
-    assert_eq!(master.volume_gain(), Amplitude::UNITY);
+    assert_eq!(master.volumes(), [U14::MAX; 2]);
     assert_eq!(master.balances(), [U14::CENTER; 2]);
     let channel_pitch = rig
         .receiver
@@ -162,5 +161,5 @@ fn the_master_volume_and_balance_are_kept_by_their_recipient() {
             .events
             .is_empty()
     );
-    assert_eq!(rig.receiver.master().volume_gain(), Amplitude::SILENT);
+    assert_eq!(rig.receiver.master().volumes(), [U14::MIN, U14::MAX]);
 }

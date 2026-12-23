@@ -6,8 +6,8 @@
 //! entries of the slot path (`sw`, which may be `0`), the byte widths of a parameter id (`pw`)
 //! and of a value (`vw`), the slot path, and parameter and value pairs to the end. A parameter
 //! id is sent most significant byte first and a value least significant byte first. A slot path
-//! of one entry whose MSB is `1` is reserved for General MIDI Level 2:
-//! [`SlotPath::gm2_reverb`] and [`SlotPath::gm2_chorus`] are its two effects.
+//! of one entry whose MSB is `1` is reserved for General MIDI Level 2, whose two effects'
+//! paths are `tutti-general-midi`'s `slot_path`.
 //!
 //! The specification bounds no width or length. A parameter id and a value are kept as
 //! [`U28`], so a width is `1` to `4` bytes ([`ParameterIdWidth`], [`ValueWidth`]: the septets of
@@ -84,22 +84,6 @@ impl SlotPath {
     #[must_use]
     pub fn as_slice(&self) -> &[SlotNumber] {
         self.0.as_slice()
-    }
-
-    /// General MIDI Level 2's Reverb, slot `01 01` (CA-024's example).
-    #[must_use]
-    pub fn gm2_reverb() -> Self {
-        Self::top()
-            .then(SlotNumber(U14::from_msb_lsb(U7::masked(1), U7::masked(1))))
-            .unwrap_or_else(Self::top)
-    }
-
-    /// General MIDI Level 2's Chorus, slot `01 02` (CA-024's example).
-    #[must_use]
-    pub fn gm2_chorus() -> Self {
-        Self::top()
-            .then(SlotNumber(U14::from_msb_lsb(U7::masked(1), U7::masked(2))))
-            .unwrap_or_else(Self::top)
     }
 }
 

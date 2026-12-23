@@ -178,7 +178,7 @@ fn every_universal_message_is_written_and_read_back() {
         Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(
                 crate::device_control::global_parameter_control::Message::new(
-                    crate::device_control::global_parameter_control::SlotPath::gm2_reverb(),
+                    crate::device_control::global_parameter_control::SlotPath::top(),
                     crate::device_control::global_parameter_control::ParameterIdWidth::new(1)
                         .unwrap(),
                     crate::device_control::global_parameter_control::ValueWidth::new(1).unwrap(),

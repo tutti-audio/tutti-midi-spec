@@ -14,7 +14,10 @@
 //! - [`portamento_time`] (CC 5, section 3.3.3).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
-//! - [`master`]: the initial status of the Master Volume and Tuning (sections 4.1 to 4.3).
+//! - [`master`]: the Master Volume's curve and the initial status of the Master Volume and
+//!   Tuning (sections 4.1 to 4.3).
+//! - [`slot_path`]: where Global Parameter Control finds the Reverb and the Chorus (sections
+//!   4.4 and 4.5).
 //! - [`system_message`]: what GM System On and Off ask of a device (section 4.9).
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -33,6 +36,7 @@ pub mod modulation_depth_range;
 pub mod pan;
 pub mod pitch_bend_sensitivity;
 pub mod portamento_time;
+pub mod slot_path;
 pub mod system_message;
 
 /// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
