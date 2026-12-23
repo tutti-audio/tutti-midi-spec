@@ -54,19 +54,19 @@ trait Int: Copy + Eq + Hash + Debug {
     const BITS: u32;
 
     /// The integer as a `u128`.
-    fn wide(self) -> u128;
+    fn to_u128(self) -> u128;
     /// The low bits of `wide` that the integer holds.
-    fn narrow(wide: u128) -> Self;
+    fn from_u128_masked(wide: u128) -> Self;
 }
 
 impl Int for u16 {
     const ZERO: Self = 0;
     const BITS: u32 = u16::BITS;
 
-    fn wide(self) -> u128 {
+    fn to_u128(self) -> u128 {
         u128::from(self)
     }
-    fn narrow(wide: u128) -> Self {
+    fn from_u128_masked(wide: u128) -> Self {
         Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
     }
 }
@@ -75,10 +75,10 @@ impl Int for u32 {
     const ZERO: Self = 0;
     const BITS: u32 = u32::BITS;
 
-    fn wide(self) -> u128 {
+    fn to_u128(self) -> u128 {
         u128::from(self)
     }
-    fn narrow(wide: u128) -> Self {
+    fn from_u128_masked(wide: u128) -> Self {
         Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
     }
 }
@@ -87,10 +87,10 @@ impl Int for u64 {
     const ZERO: Self = 0;
     const BITS: u32 = u64::BITS;
 
-    fn wide(self) -> u128 {
+    fn to_u128(self) -> u128 {
         u128::from(self)
     }
-    fn narrow(wide: u128) -> Self {
+    fn from_u128_masked(wide: u128) -> Self {
         Self::try_from(wide & u128::from(Self::MAX)).unwrap_or(0)
     }
 }
@@ -99,10 +99,10 @@ impl Int for u128 {
     const ZERO: Self = 0;
     const BITS: u32 = u128::BITS;
 
-    fn wide(self) -> u128 {
+    fn to_u128(self) -> u128 {
         self
     }
-    fn narrow(wide: u128) -> Self {
+    fn from_u128_masked(wide: u128) -> Self {
         wide
     }
 }
@@ -117,40 +117,40 @@ impl<I: Int> sealed::Ops for I {
     const BITS: u32 = <I as Int>::BITS;
 
     fn set(&mut self, slot: u8) {
-        *self = I::narrow(self.wide() | 1 << slot);
+        *self = I::from_u128_masked(self.to_u128() | 1 << slot);
     }
     fn clear(&mut self, slot: u8) {
-        *self = I::narrow(self.wide() & !(1 << slot));
+        *self = I::from_u128_masked(self.to_u128() & !(1 << slot));
     }
     fn has(&self, slot: u8) -> bool {
-        self.wide() >> slot & 1 != 0
+        self.to_u128() >> slot & 1 != 0
     }
     fn count(&self) -> u32 {
-        self.wide().count_ones()
+        self.to_u128().count_ones()
     }
     fn lowest(&self) -> Option<u8> {
-        (self.wide() != 0).then(|| slot_of(self.wide().trailing_zeros()))
+        (self.to_u128() != 0).then(|| slot_of(self.to_u128().trailing_zeros()))
     }
     fn highest(&self) -> Option<u8> {
-        (self.wide() != 0).then(|| slot_of(127 - self.wide().leading_zeros()))
+        (self.to_u128() != 0).then(|| slot_of(127 - self.to_u128().leading_zeros()))
     }
     fn at_or_above(self, slot: u8) -> Self {
-        I::narrow(self.wide() & (u128::MAX << slot))
+        I::from_u128_masked(self.to_u128() & (u128::MAX << slot))
     }
     fn below(n: u32) -> Self {
-        I::narrow(match n {
+        I::from_u128_masked(match n {
             0 => 0,
             n => u128::MAX >> (128 - n.min(128)),
         })
     }
     fn or(self, other: Self) -> Self {
-        I::narrow(self.wide() | other.wide())
+        I::from_u128_masked(self.to_u128() | other.to_u128())
     }
     fn and(self, other: Self) -> Self {
-        I::narrow(self.wide() & other.wide())
+        I::from_u128_masked(self.to_u128() & other.to_u128())
     }
     fn and_not(self, other: Self) -> Self {
-        I::narrow(self.wide() & !other.wide())
+        I::from_u128_masked(self.to_u128() & !other.to_u128())
     }
 }
 

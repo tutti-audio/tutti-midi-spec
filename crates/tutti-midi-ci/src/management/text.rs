@@ -103,7 +103,7 @@ impl MessageText {
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
             match c {
-                '\\' if let_simple(&mut chars, &mut out) => {}
+                '\\' if push_simple_escape(&mut chars, &mut out) => {}
                 '\\' => match chars.peek().copied() {
                     Some('u') => {
                         chars.next();
@@ -181,7 +181,10 @@ impl FromStr for MessageText {
 
 /// Consumes the one-letter escape that follows a backslash and pushes what it
 /// stands for, or leaves the text alone and answers `false`.
-fn let_simple(chars: &mut core::iter::Peekable<core::str::Chars<'_>>, out: &mut String) -> bool {
+fn push_simple_escape(
+    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
+    out: &mut String,
+) -> bool {
     let Some(c) = chars
         .peek()
         .and_then(|letter| u8::try_from(*letter).ok())

@@ -126,7 +126,7 @@ impl TryFrom<u8> for RegisteredPerNoteController {
         Self::NAMED
             .into_iter()
             .find(|controller| controller.number() == number)
-            .ok_or(Reserved::wire(number))
+            .ok_or(Reserved::from_wire(number))
     }
 }
 

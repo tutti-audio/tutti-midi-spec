@@ -89,7 +89,7 @@ fn set_on_a_group_or_function_block_asks_for_zero_channels() {
 
 #[test]
 fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     let target = profile_configuration::Destination::Channel {
         channel: MidiChannel::new(0).unwrap(),
         channels: profile_configuration::NumberOfChannels::new(2).unwrap(),
@@ -131,7 +131,7 @@ fn set_on_resolves_on_the_enabled_report_of_that_profile_at_that_address() {
 /// Spec: m2-102/3.2#1
 #[test]
 fn a_set_on_at_the_highest_level_resolves_on_the_report_of_any_level_of_that_profile() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     let target = profile_configuration::Destination::Channel {
         channel: MidiChannel::new(0).unwrap(),
         channels: profile_configuration::NumberOfChannels::new(2).unwrap(),
@@ -272,7 +272,7 @@ fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
         nak::Status::ProfileNotSupported,
         nak::Status::Busy(timeout::Wait::new(30).unwrap()),
     ] {
-        let (mut i, now) = known();
+        let (mut i, now) = initiator_with_profiles();
         collected(|out| {
             i.set_profile_on(
                 profile_configuration::Destination::FunctionBlock,

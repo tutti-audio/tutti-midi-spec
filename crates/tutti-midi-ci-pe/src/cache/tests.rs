@@ -527,13 +527,13 @@ fn a_walk_from_the_cache_keeps_a_manufacturer_property() {
     script.take(actions);
     pages(&mut script);
     answer_page(&mut script, 3, Some(100));
-    let fresh = got(&script, call);
+    let fresh = got_data(&script, call);
     script.events.clear();
     let (call, actions) =
         collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), 2, "the second walk asked for nothing");
-    assert_eq!(got(&script, call), fresh);
+    assert_eq!(got_data(&script, call), fresh);
     let property::Data::ProgramList(list) = fresh else {
         panic!("a ProgramList")
     };
@@ -648,17 +648,17 @@ fn a_walk_of_a_custom_list_is_answered_from_the_cache() {
     assert_eq!(sent_gets(&script), 2);
     let sent_json = json(r#"[{"n":1,"x":[1.5]},"a",{"n":2},null]"#);
     let want = property::Data::Other(OtherData::new(custom_name("X-ScoreList"), sent_json));
-    assert_eq!(got(&script, call), want);
+    assert_eq!(got_data(&script, call), want);
     script.events.clear();
     let (call, actions) =
         collected(|out| script.init.get_list(&get, size, script.now, out)).unwrap();
     script.take(actions);
     assert_eq!(sent_gets(&script), 2, "the second walk asked for nothing");
-    assert_eq!(got(&script, call), want);
+    assert_eq!(got_data(&script, call), want);
 }
 
 /// The data the call ended with.
-fn got(script: &Script, inquiry: InquiryId) -> property::Data {
+fn got_data(script: &Script, inquiry: InquiryId) -> property::Data {
     script
         .events
         .iter()

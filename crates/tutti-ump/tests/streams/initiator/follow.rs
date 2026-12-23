@@ -7,7 +7,7 @@ use super::*;
 fn a_reply_after_settling_is_ignored() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     c.elapsed(after_millis(t0, 1000));
     c.elapsed(after_millis(t0, 2000));
     c.elapsed(after_millis(t0, 3000));
@@ -27,7 +27,7 @@ fn a_reply_after_settling_is_ignored() {
 fn a_notification_after_a_negotiated_ending_is_followed() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = midi1_device(None);
     let (end, _) = run(&mut c, &mut peer, first, t0);
     assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
@@ -53,7 +53,7 @@ fn a_notification_after_a_negotiated_ending_is_followed() {
 fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
     let mut c = in_blocks_declaring(t0, n, is_static);
     for i in 0..n {
-        c.receives(info_of(i), t0);
+        c.receives(block_info_message(i), t0);
     }
     for i in 0..n {
         c.receives(block_name_packet(i, Form::Complete, b"old"), t0);
@@ -63,7 +63,7 @@ fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
 }
 
 fn info_moved(n: u8, first_group: u8) -> Message {
-    let Message::Stream(Stream::FunctionBlockInfo(mut info)) = info_of(n) else {
+    let Message::Stream(Stream::FunctionBlockInfo(mut info)) = block_info_message(n) else {
         unreachable!()
     };
     info.first_group = Group::new(first_group).unwrap().into();

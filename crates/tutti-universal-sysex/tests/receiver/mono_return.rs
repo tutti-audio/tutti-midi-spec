@@ -7,7 +7,7 @@ use super::*;
 
 /// Key 60 struck as note 1 and key 62 as note 2 on a Mono Channel whose overlaps attack anew:
 /// note 1 is left fading.
-fn moved_on() -> Rig {
+fn rig_with_fading_note() -> Rig {
     let notes = poly(16)
         .with_basic_channels(BasicChannels::Each { mono: true })
         .with_mono_overlap(Overlap::Retrigger);
@@ -18,7 +18,7 @@ fn moved_on() -> Rig {
 }
 
 /// Lets key 62 up, which returns to key 60 with a new attack of note 1.
-fn let_go_of_62(rig: &mut Rig) {
+fn release_key_62(rig: &mut Rig) {
     let events = rig.send(0, ChannelVoice::note_off(key(62), Velocity::CENTER));
     assert!(
         events.iter().any(|event| matches!(
@@ -31,7 +31,7 @@ fn let_go_of_62(rig: &mut Rig) {
     );
 }
 
-fn key_60_to(timing: Timing, note: u8) -> Universal {
+fn retune_key_60(timing: Timing, note: u8) -> Universal {
     let change = key_change(60, frequency_data(note, 0));
     note_change(timing, Some(0), 0, &[change])
 }
@@ -42,9 +42,9 @@ fn key_60_to(timing: Timing, note: u8) -> Universal {
 /// Spec: mts/rx/real-time-note-change
 #[test]
 fn a_change_after_a_return_retunes_the_note() {
-    let mut rig = moved_on();
-    let_go_of_62(&mut rig);
-    let events = rig.universal(key_60_to(Timing::RealTime, 61));
+    let mut rig = rig_with_fading_note();
+    release_key_62(&mut rig);
+    let events = rig.universal(retune_key_60(Timing::RealTime, 61));
     assert_eq!(retunes(&events), [(1, 1.0)]);
 }
 
@@ -55,24 +55,24 @@ fn a_change_after_a_return_retunes_the_note() {
 /// Spec: mts/rx/real-time-note-change
 #[test]
 fn a_change_reaches_a_tail_tuned_apart_from_the_return() {
-    let mut rig = moved_on();
-    rig.universal(key_60_to(Timing::NonRealTime, 61));
-    let_go_of_62(&mut rig);
+    let mut rig = rig_with_fading_note();
+    rig.universal(retune_key_60(Timing::NonRealTime, 61));
+    release_key_62(&mut rig);
     assert_eq!(rig.tuning_of(1), Some(1.0));
-    let events = rig.universal(key_60_to(Timing::RealTime, 61));
+    let events = rig.universal(retune_key_60(Timing::RealTime, 61));
     assert_eq!(retunes(&events), [(1, 1.0)]);
-    let again = rig.universal(key_60_to(Timing::RealTime, 61));
+    let again = rig.universal(retune_key_60(Timing::RealTime, 61));
     assert_eq!(retunes(&again), [], "both are there now");
 }
 
 /// The same after the returned note has itself been left fading, and returned to once more.
 #[test]
 fn a_tail_tuned_apart_is_remembered_through_a_second_return() {
-    let mut rig = moved_on();
-    rig.universal(key_60_to(Timing::NonRealTime, 61));
-    let_go_of_62(&mut rig);
+    let mut rig = rig_with_fading_note();
+    rig.universal(retune_key_60(Timing::NonRealTime, 61));
+    release_key_62(&mut rig);
     rig.strike(0, 62);
-    let_go_of_62(&mut rig);
-    let events = rig.universal(key_60_to(Timing::RealTime, 61));
+    release_key_62(&mut rig);
+    let events = rig.universal(retune_key_60(Timing::RealTime, 61));
     assert_eq!(retunes(&events), [(1, 1.0)]);
 }

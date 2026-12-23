@@ -68,7 +68,7 @@ impl TryFrom<u8> for Note {
             5 => Ok(Self::E),
             6 => Ok(Self::F),
             7 => Ok(Self::G),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }
@@ -342,7 +342,7 @@ impl TryFrom<u8> for SharpsFlats {
             0x2 => Ok(Self::DoubleSharp),
             0xF => Ok(Self::Flat),
             0xE => Ok(Self::DoubleFlat),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }
@@ -384,7 +384,7 @@ impl TryFrom<u8> for AlterationType {
             2 => Ok(Self::Subtract),
             3 => Ok(Self::Raise),
             4 => Ok(Self::Lower),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }

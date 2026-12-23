@@ -21,28 +21,28 @@ use crate::udp_payload::{Commands, pack};
 use crate::{Arrival, Command, EndpointIdentity, Event, SessionConfig, Transmit, bye, session};
 
 /// The events an endpoint holds for the application, each with the time it was queued, at most
-/// as many as its cap: an application that never polls costs the endpoint a bounded amount of
+/// as many as its capacity: an application that never polls costs the endpoint a bounded amount of
 /// memory. Every event lost is counted ([`losses`](Host::losses)).
 ///
 /// The overflow rule is [`EventCapacity`]'s.
 #[derive(Debug)]
 struct EventQueue {
     events: VecDeque<Arrival>,
-    cap: usize,
+    capacity: usize,
 }
 
 impl EventQueue {
-    fn new(cap: usize) -> Self {
+    fn new(capacity: usize) -> Self {
         Self {
-            events: VecDeque::with_capacity(cap),
-            cap,
+            events: VecDeque::with_capacity(capacity),
+            capacity,
         }
     }
 
     /// Queues `arrival`, and returns what the queue lost to make room for it or
     /// for want of room.
     fn push(&mut self, arrival: Arrival) -> Losses {
-        if self.events.len() < self.cap {
+        if self.events.len() < self.capacity {
             self.events.push_back(arrival);
             Losses::ZERO
         } else {
@@ -762,7 +762,7 @@ mod tests {
         }
     }
 
-    /// The queue takes its room when it is built: pushing past the cap never grows it.
+    /// The queue takes its room when it is built: pushing past the capacity never grows it.
     #[test]
     fn the_queue_takes_its_room_when_built_and_never_grows_past_it() {
         let mut queue = EventQueue::new(4);

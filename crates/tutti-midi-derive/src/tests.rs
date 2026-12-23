@@ -2,7 +2,7 @@ use quote::quote;
 
 use crate::{checked_text, valued_enum};
 
-fn wire_out(input: proc_macro2::TokenStream) -> String {
+fn wire_expansion(input: proc_macro2::TokenStream) -> String {
     valued_enum::expand_wire(input)
         .expect("expands")
         .to_string()
@@ -14,7 +14,7 @@ fn wire_refusal(input: proc_macro2::TokenStream) -> String {
         .to_string()
 }
 
-fn text_out(input: proc_macro2::TokenStream) -> String {
+fn text_expansion(input: proc_macro2::TokenStream) -> String {
     valued_enum::expand_text(input)
         .expect("expands")
         .to_string()
@@ -237,7 +237,7 @@ fn a_wire_enum_refuses_a_suffix_that_is_not_its_repr() {
             && message.contains("repr is `u8`"),
         "{message}"
     );
-    let ok = wire_out(quote! {
+    let ok = wire_expansion(quote! {
         enum E { #[wire(1u8)] A }
     });
     assert!(ok.contains("1u8 =>"), "{ok}");
@@ -260,16 +260,16 @@ fn an_enum_refuses_an_explicit_discriminant() {
 /// so the expansion's tokens are read.
 #[test]
 fn the_wire_and_text_expansions_name_no_std_path() {
-    let wire = wire_out(quote! {
+    let wire = wire_expansion(quote! {
         #[wire_enum(repr = u16)]
         enum Code { #[wire(1)] A, #[wire(0x0101)] B }
     });
-    let text = text_out(quote! {
+    let text = text_expansion(quote! {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         #[text_enum(error = UnlistedText)]
         enum Kind { #[text("cc")] ControlChange }
     });
-    let own_error = text_out(quote! {
+    let own_error = text_expansion(quote! {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         enum Kind { #[text("cc")] ControlChange }
     });

@@ -15,7 +15,7 @@ fn read_with_leading(leading: &[Ump]) -> Result<Clip, clip::ReadError> {
 /// Spec: m2-116/6.2#2
 #[test]
 fn the_headers_profile_is_read_typed() {
-    let file = read_with_leading(&then(&[
+    let file = read_with_leading(&concat(&[
         &set_profile_on(),
         &profile_payload(0x02, 2, MPE, &[0x0F, 0x00]),
         &profile_payload(0x7F, 1, GM2, &[]),
@@ -108,11 +108,11 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         .clone()
         .set_profile_on(on);
     assert_eq!(header.profiles(), vec![on]);
-    assert_eq!(header.messages().len(), set_profile_on_of(MPE).len() + 1);
+    assert_eq!(header.messages().len(), set_profile_on_for(MPE).len() + 1);
     let file = Clip::new(DIVISION, header, with_program.sequence_data().clone()).unwrap();
     let bytes = encoded_clip(&file);
-    let want = clip(&then(&[
-        &set_profile_on_of(MPE),
+    let want = clip(&concat(&[
+        &set_profile_on_for(MPE),
         &[delta_clockstamp(0), dctpq(TPQ), delta_clockstamp(0)],
     ]));
     assert!(bytes.starts_with(&want));

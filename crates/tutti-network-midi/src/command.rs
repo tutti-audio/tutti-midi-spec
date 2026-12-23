@@ -330,7 +330,7 @@ fn read_advisory_text<const MAX: usize>(words: &[u32]) -> AdvisoryText<MAX> {
         Ok(text) => text,
         Err(e) => core::str::from_utf8(&field[..e.valid_up_to()]).unwrap_or_default(),
     };
-    AdvisoryText::read(
+    AdvisoryText::from_wire(
         BoundedText::new(valid).unwrap_or_default(),
         field.len() - valid.len(),
     )
@@ -603,6 +603,6 @@ fn read_challenge(
 ) -> Result<(CryptoNonce, EndpointIdentity), ParseError> {
     let (nonce, rest) = payload.split_first_chunk::<4>().ok_or_else(&bad_length)?;
     let identity = read_identity(usize::from(header.data1()), rest, bad_length)?;
-    let nonce = CryptoNonce::received(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
+    let nonce = CryptoNonce::from_wire(bytes_of(nonce)).ok_or(ParseError::NonceNotAscii)?;
     Ok((nonce, identity))
 }

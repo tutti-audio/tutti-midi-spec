@@ -7,7 +7,7 @@
 
 use crate::common::{self, metrical, sequences, timeline};
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, smf_bytes};
 use std::sync::Arc;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::sysex;
@@ -309,7 +309,7 @@ fn a_sysex_event_is_its_sysex7_packets_at_its_beat() {
     let mut whole = vec![0xF0, 11];
     whole.extend(1..=10u8);
     whole.push(0xF7);
-    let f = read_bytes(build_smf(
+    let f = read_bytes(smf_bytes(
         0,
         Division::Metrical(TPQ),
         &[vec![
@@ -366,7 +366,7 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
     let track = Track::new()
         .push(
             Tick::new(0),
-            Event::SysEx(common::start(&[0x43, 0x12, 0x00])),
+            Event::SysEx(common::first_packet(&[0x43, 0x12, 0x00])),
         )
         .unwrap()
         .push(
@@ -405,7 +405,10 @@ fn a_divided_sysex_is_a_start_continues_and_an_end_each_at_its_events_beat() {
 fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_intervene() {
     let part: Vec<u8> = (1..=8).collect();
     let track = Track::new()
-        .push(Tick::new(0), Event::SysEx(common::start(&part.clone())))
+        .push(
+            Tick::new(0),
+            Event::SysEx(common::first_packet(&part.clone())),
+        )
         .unwrap()
         .push(Tick::new(10), meta::Event::text(TextType::Marker, "m"))
         .unwrap()
@@ -434,9 +437,9 @@ fn a_divided_sysex_part_over_six_bytes_is_several_packets_and_a_meta_event_may_i
 #[test]
 fn a_bare_escape_and_an_unfinished_divided_message_are_dropped_and_listed() {
     let escape = Event::SysEx(sysex::Event::Escape(vec![0xF3, 0x01].into()));
-    let first = Event::SysEx(common::start(&[1, 2]));
+    let first = Event::SysEx(common::first_packet(&[1, 2]));
     let second = Event::SysEx(sysex::Event::Escape(vec![3, 0xF7].into()));
-    let f = read_bytes(build_smf(
+    let f = read_bytes(smf_bytes(
         1,
         Division::Metrical(TPQ),
         &[
@@ -492,7 +495,7 @@ fn a_format_2_file_has_no_metrical_view_but_each_track_has_a_timeline() {
 /// listed as `NotSevenBit`.
 #[test]
 fn an_eight_bit_divided_message_is_listed() {
-    let part = Event::SysEx(common::start(&[1]));
+    let part = Event::SysEx(common::first_packet(&[1]));
     let end = Event::SysEx(sysex::Event::Escape(vec![0x90, 0xF7].into()));
     let track = Track::new()
         .push(Tick::new(0), part.clone())
@@ -624,14 +627,14 @@ fn a_files_format_rebuilds_the_file() {
             vec![Track::new(), Track::new()],
         )
         .unwrap(),
-        read_bytes(build_smf(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
+        read_bytes(smf_bytes(3, Division::Metrical(96), &[vec![], vec![]])).unwrap(),
     ];
     for file in built {
         let rebuilt = Smf::new(file.division(), file.format()).unwrap();
         assert_eq!(rebuilt, file);
         assert_eq!(encoded(&rebuilt), encoded(&file));
     }
-    let undefined = read_bytes(build_smf(7, Division::Metrical(96), &[vec![]])).unwrap();
+    let undefined = read_bytes(smf_bytes(7, Division::Metrical(96), &[vec![]])).unwrap();
     let Format::Format2 { unknown, .. } = undefined.format() else {
         panic!("a format word above 2 is read as format 2");
     };

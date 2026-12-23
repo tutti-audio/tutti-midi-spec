@@ -2,7 +2,7 @@ use super::*;
 use tutti_midi_ci::Action;
 
 fn subscribe_reply(request: RequestId, id_text: &str) -> Vec<(MessageKind, Chunk)> {
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.subscribe_id = SubscribeId::new(id_text);
     with_kind(
         reply_chunks(request, reply, b""),
@@ -108,7 +108,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
     let (request, _) =
         collected(|out| i.send(Inquiry::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let no_id = with_kind(
-        reply_chunks(request, ok(status::Code::Ok), b""),
+        reply_chunks(request, ok_reply(status::Code::Ok), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
     let result = one_finished(&deliver(&mut i, no_id, now)).1;
@@ -119,7 +119,7 @@ fn a_start_that_gives_no_id_or_fails_holds_no_subscription() {
     let (request, _) =
         collected(|out| i.send(Inquiry::Subscribe(Get::new(name("X"))), now, out)).unwrap();
     let refused = with_kind(
-        reply_chunks(request, ok(status::Code::ResourceNotFound), b""),
+        reply_chunks(request, ok_reply(status::Code::ResourceNotFound), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
     let result = one_finished(&deliver(&mut i, refused, now)).1;
@@ -282,7 +282,7 @@ fn the_initiator_ends_a_subscription() {
     );
     assert_eq!(i.subscriptions().count(), 0);
     let reply = with_kind(
-        reply_chunks(request, ok(status::Code::Ok), b""),
+        reply_chunks(request, ok_reply(status::Code::Ok), b""),
         MessageKind::SUBSCRIPTION_REPLY,
     );
     let (finished_id, result) = one_finished(&deliver(&mut i, reply, now));

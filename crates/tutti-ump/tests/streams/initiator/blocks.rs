@@ -8,8 +8,11 @@ use super::*;
 #[test]
 fn missing_function_blocks_end_the_connection_with_what_came() {
     let t0 = Instant::from_micros(0);
-    let mut c = in_blocks(t0, 2);
-    assert_eq!(c.receives(info_of(0), after_millis(t0, 20)), None);
+    let mut c = initiator_reading_blocks(t0, 2);
+    assert_eq!(
+        c.receives(block_info_message(0), after_millis(t0, 20)),
+        None
+    );
     // The Info of block 1 is missing: no grace, the step retries.
     assert_eq!(c.deadline(), Some(after_millis(t0, 1000)));
     assert_eq!(
@@ -39,8 +42,11 @@ fn missing_function_blocks_end_the_connection_with_what_came() {
 #[test]
 fn a_peer_that_sends_no_name_ends_after_the_grace() {
     let t0 = Instant::from_micros(0);
-    let mut c = in_blocks(t0, 1);
-    assert_eq!(c.receives(info_of(0), after_millis(t0, 20)), None);
+    let mut c = initiator_reading_blocks(t0, 1);
+    assert_eq!(
+        c.receives(block_info_message(0), after_millis(t0, 20)),
+        None
+    );
     assert_eq!(c.deadline(), Some(after_millis(t0, 120)));
     assert_eq!(c.elapsed(after_millis(t0, 119)), None);
     assert_eq!(
@@ -57,9 +63,9 @@ fn a_peer_that_sends_no_name_ends_after_the_grace() {
 #[test]
 fn a_name_within_the_grace_is_kept() {
     let t0 = Instant::from_micros(0);
-    let mut c = in_blocks(t0, 2);
-    c.receives(info_of(0), t0);
-    c.receives(info_of(1), after_millis(t0, 5));
+    let mut c = initiator_reading_blocks(t0, 2);
+    c.receives(block_info_message(0), t0);
+    c.receives(block_info_message(1), after_millis(t0, 5));
     assert_eq!(c.deadline(), Some(after_millis(t0, 105)));
     assert_eq!(
         c.receives(
@@ -92,16 +98,19 @@ fn a_name_within_the_grace_is_kept() {
 fn a_block_outside_the_declared_count_is_not_read() {
     let t0 = Instant::from_micros(0);
     let mut c = in_blocks_declaring(t0, 2, false);
-    c.receives(info_of(5), t0);
+    c.receives(block_info_message(5), t0);
     assert_eq!(c.dropped(), Losses::lost(1));
-    c.receives(info_of(0), t0);
-    c.receives(info_of(1), t0);
+    c.receives(block_info_message(0), t0);
+    c.receives(block_info_message(1), t0);
     c.receives(block_name_packet(0, Form::Complete, b"a"), t0);
     assert_eq!(
         c.receives(block_name_packet(1, Form::Complete, b"b"), t0),
         Some(Event::Ended(ExitStatus::Finished))
     );
-    assert_eq!(c.receives(info_of(6), after_millis(t0, 10)), None);
+    assert_eq!(
+        c.receives(block_info_message(6), after_millis(t0, 10)),
+        None
+    );
     assert_eq!(c.dropped(), Losses::lost(2));
     assert_eq!(learned(&c).blocks().len(), 2);
     assert_eq!(c.reader().block_info(block_number(5)), None);
@@ -160,9 +169,9 @@ fn a_name_packet_that_lost_its_start_is_counted() {
 #[test]
 fn block_names_of_two_blocks_do_not_mix() {
     let t0 = Instant::from_micros(0);
-    let mut c = in_blocks(t0, 2);
-    c.receives(info_of(0), t0);
-    c.receives(info_of(1), t0);
+    let mut c = initiator_reading_blocks(t0, 2);
+    c.receives(block_info_message(0), t0);
+    c.receives(block_info_message(1), t0);
     c.receives(block_name_packet(0, Form::Start, b"0123456789abc"), t0);
     c.receives(block_name_packet(1, Form::Start, b"ABCDEFGHIJKLM"), t0);
     c.receives(block_name_packet(0, Form::End, b"def"), t0);
@@ -189,7 +198,7 @@ fn block_names_of_two_blocks_do_not_mix() {
 #[test]
 fn a_malformed_declaration_is_reported_as_received() {
     let t0 = Instant::from_micros(0);
-    let Message::Stream(Stream::FunctionBlockInfo(mut sent)) = info_of(0) else {
+    let Message::Stream(Stream::FunctionBlockInfo(mut sent)) = block_info_message(0) else {
         unreachable!()
     };
     sent.active = false;

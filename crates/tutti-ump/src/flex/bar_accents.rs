@@ -71,10 +71,10 @@ impl BarAccents {
 
     /// The accents of the three fields as the wire carried them: a shape
     /// section 7.5.5 does not have is kept as [`Reserved`](Self::Reserved).
-    pub(crate) const fn wire(parts: [u8; 3]) -> Self {
+    pub(crate) const fn from_wire(parts: [u8; 3]) -> Self {
         match Self::from_parts(parts) {
             Some(accents) => accents,
-            None => Self::Reserved(ReservedAccents::wire(parts)),
+            None => Self::Reserved(ReservedAccents::from_wire(parts)),
         }
     }
 }
@@ -122,7 +122,7 @@ impl From<ReservedAccents> for [u8; 3] {
 }
 
 impl ReservedAccents {
-    pub(crate) const fn wire(parts: [u8; 3]) -> Self {
+    pub(crate) const fn from_wire(parts: [u8; 3]) -> Self {
         Self(parts)
     }
 

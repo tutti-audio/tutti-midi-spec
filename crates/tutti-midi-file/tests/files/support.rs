@@ -135,7 +135,7 @@ pub(crate) fn frame_smf(format: u16, division: Division, bodies: &[Vec<u8>]) -> 
 /// Build a complete SMF byte stream. `format` is 0, 1 or 2. Each track ends
 /// with End of Track, which is mandatory and tells a reader the chunk is
 /// whole; omitting it is a different (also interesting) test.
-pub(crate) fn build_smf(format: u16, division: Division, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
+pub(crate) fn smf_bytes(format: u16, division: Division, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
     let bodies: Vec<Vec<u8>> = tracks
         .iter()
         .map(|events| {

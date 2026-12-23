@@ -338,7 +338,7 @@ impl<R: Role> Session<R> {
                 Some(core.last_heard + config.ping_timeout.get()),
                 Some(core.next_ping()),
                 core.link.idle_deadline(),
-                core.link.rx_deadline(),
+                core.link.gap_deadline(),
             ]),
         }
     }
@@ -451,10 +451,10 @@ impl<R: Role> Core<R> {
         let peer = self.peer;
         self.losses += received.dropped();
         self.events
-            .extend(received.lost.into_iter().map(|run| Event::UmpDataLost {
+            .extend(received.lost.into_iter().map(|gap| Event::UmpDataLost {
                 peer,
-                first: run.first,
-                count: run.count,
+                first: gap.first,
+                count: gap.count,
             }));
         self.events.extend(
             received
@@ -594,7 +594,7 @@ impl<R: Role> Core<R> {
             self.out.push(Command::Ping(id));
         }
         self.link.on_idle(now, &config, &mut self.out);
-        let received = self.link.on_rx_timeout(now, &config, &mut self.out);
+        let received = self.link.on_gap_timeout(now, &config, &mut self.out);
         self.report(received);
     }
 }

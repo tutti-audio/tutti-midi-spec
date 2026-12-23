@@ -3,7 +3,7 @@
 //! expected value: the expected words are literals.
 
 use crate::common::endpoint::{
-    block_number, blocks, caps, fixture, group, identity, named, range, span, stream,
+    block_number, blocks, capabilities, fixture, group, identity, named, range, span, stream,
 };
 use tutti_midi1::U14;
 use tutti_midi1::device_inquiry::IdentityReply;
@@ -65,7 +65,7 @@ fn text(packets: &[Ump], offset: usize) -> Vec<u8> {
 /// The reserved raw of a field.
 /// The first word of each Function Block Name packet without its first text byte.
 fn name_heads(packets: &[Ump]) -> Vec<u32> {
-    heads(packets)
+    first_words(packets)
         .iter()
         .map(|head| head & 0xFFFF_FF00)
         .collect()
@@ -85,7 +85,7 @@ fn padded(bytes: &[u8], len: usize) -> Vec<u8> {
 }
 
 /// The first word of each packet.
-fn heads(packets: &[Ump]) -> Vec<u32> {
+fn first_words(packets: &[Ump]) -> Vec<u32> {
     packets.iter().map(|packet| packet.words()[0]).collect()
 }
 
@@ -152,7 +152,7 @@ fn endpoint_info_precedes_stream_configuration() {
 #[test]
 fn endpoint_info_holds_the_declared_capabilities_and_count() {
     // Static, 3 blocks, M2 and M1 and both JR directions.
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }
@@ -184,7 +184,7 @@ fn endpoint_info_holds_the_declared_capabilities_and_count() {
 }
 
 fn name_endpoint(name: &str) -> Endpoint {
-    Endpoint::builder(caps(), Protocol::Midi1)
+    Endpoint::builder(capabilities(), Protocol::Midi1)
         .name(EndpointName::new(name).unwrap())
         .build()
         .unwrap()
@@ -200,19 +200,25 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
     let name = |bytes: usize| "n".repeat(bytes);
 
     let packets = ask(&mut name_endpoint(&name(14)), discovery(ASK_NAME));
-    assert_eq!(heads(&packets)[0] >> 16, 0xF003);
+    assert_eq!(first_words(&packets)[0] >> 16, 0xF003);
     assert_eq!(packets.len(), 1);
 
     let packets = ask(&mut name_endpoint(&name(15)), discovery(ASK_NAME));
     assert_eq!(
-        heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
+        first_words(&packets)
+            .iter()
+            .map(|w| w >> 16)
+            .collect::<Vec<_>>(),
         [0xF403, 0xFC03]
     );
     assert_eq!(text(&packets, 2), padded(name(15).as_bytes(), 28));
 
     let packets = ask(&mut name_endpoint(&name(98)), discovery(ASK_NAME));
     assert_eq!(
-        heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
+        first_words(&packets)
+            .iter()
+            .map(|w| w >> 16)
+            .collect::<Vec<_>>(),
         [0xF403, 0xF803, 0xF803, 0xF803, 0xF803, 0xF803, 0xFC03]
     );
     // 98 bytes fill 7 packets of 14 bytes: the End has no padding.
@@ -230,13 +236,16 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
 #[test]
 fn a_product_instance_id_is_complete_or_start_continue_end() {
     let id = "7".repeat(42);
-    let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
+    let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
         .product_instance_id(ProductInstanceId::new(&id).unwrap())
         .build()
         .unwrap();
     let packets = ask(&mut endpoint, discovery(ASK_INSTANCE_ID));
     assert_eq!(
-        heads(&packets).iter().map(|w| w >> 16).collect::<Vec<_>>(),
+        first_words(&packets)
+            .iter()
+            .map(|w| w >> 16)
+            .collect::<Vec<_>>(),
         [0xF404, 0xF804, 0xFC04]
     );
     assert_eq!(text(&packets, 2), id.as_bytes());
@@ -253,7 +262,7 @@ fn a_block_name_is_complete_or_start_continue_end() {
         function_block::Block::new(function_block::Direction::Input, range(0, 1)),
         FunctionBlockName::new(&name).unwrap(),
     );
-    let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1)
+    let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
         .block(block)
         .build()
         .unwrap();
@@ -280,7 +289,9 @@ fn a_block_name_is_complete_or_start_continue_end() {
 /// Spec: m2-104/7.1.3#1
 #[test]
 fn a_part_the_endpoint_does_not_declare_is_not_sent() {
-    let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1).build().unwrap();
+    let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
+        .build()
+        .unwrap();
     assert_eq!(
         ask(
             &mut endpoint,
@@ -340,7 +351,7 @@ fn the_endpoints_own_info_says_version_1_1() {
     let mut endpoint = fixture();
     for version in [0x0101, 0x0200, 0x0903] {
         let words = [0xF000_0000 | version, ASK_INFO, 0, 0];
-        assert_eq!(heads(&ask(&mut endpoint, words)), [0xF001_0101]);
+        assert_eq!(first_words(&ask(&mut endpoint, words)), [0xF001_0101]);
     }
 }
 
@@ -500,7 +511,7 @@ fn a_discovery_of_all_names_answers_one_name_per_block() {
     );
     // Both: every Info, then every Name.
     assert_eq!(
-        heads(&ask(&mut endpoint, block_discovery(0xFF, 3))),
+        first_words(&ask(&mut endpoint, block_discovery(0xFF, 3))),
         [
             0xF011_8003,
             0xF011_812A,
@@ -518,7 +529,7 @@ fn a_discovery_of_all_names_answers_one_name_per_block() {
 #[test]
 fn the_largest_answer_is_256_packets() {
     let name = FunctionBlockName::new(&"k".repeat(91)).unwrap();
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(
             function_block::Block::new(function_block::Direction::Input, range(0, 1)),
@@ -597,7 +608,9 @@ fn a_block_the_endpoint_does_not_have_is_answered_with_nothing() {
 /// Spec: m2-104/7.1.8#1
 #[test]
 fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
-    let mut endpoint = Endpoint::builder(caps(), Protocol::Midi1).build().unwrap();
+    let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi1)
+        .build()
+        .unwrap();
     assert!(ask(&mut endpoint, block_discovery(0xFF, 3)).is_empty());
     assert!(ask(&mut endpoint, block_discovery(0, 3)).is_empty());
 }
@@ -609,19 +622,19 @@ fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
 /// Spec: m2-104/7.1.8#4
 #[test]
 fn a_static_endpoint_has_only_active_blocks() {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }
     let mut endpoint = builder.build().unwrap();
     assert_eq!(
-        heads(&ask(&mut endpoint, block_discovery(0xFF, 1))),
+        first_words(&ask(&mut endpoint, block_discovery(0xFF, 1))),
         [0xF011_8003, 0xF011_812A, 0xF011_8201]
     );
 
     let inactive =
         function_block::Builder::new(function_block::Direction::Input, range(0, 1)).active(false);
-    let built = Endpoint::builder(caps(), Protocol::Midi1)
+    let built = Endpoint::builder(capabilities(), Protocol::Midi1)
         .static_function_blocks()
         .block(blocks()[0])
         .block(inactive)
@@ -637,7 +650,7 @@ fn a_static_endpoint_has_only_active_blocks() {
 #[test]
 fn a_33rd_block_is_refused() {
     let block = blocks()[0];
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(block);
     }
@@ -706,7 +719,7 @@ fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
             .is_ok()
     );
     // An Endpoint refuses the conflicting block when it is built, naming it.
-    let built = Endpoint::builder(caps(), Protocol::Midi1)
+    let built = Endpoint::builder(capabilities(), Protocol::Midi1)
         .block(blocks()[0])
         .block(output.user_interface_hint(UserInterfaceHint::Receiver))
         .build();
@@ -903,7 +916,13 @@ fn losing_the_active_protocol_notifies_info_then_configuration() {
 #[test]
 fn a_change_to_the_stored_value_notifies_nothing() {
     let mut endpoint = fixture();
-    assert!(changed(&mut endpoint, discovery::Change::Capabilities(caps())).is_empty());
+    assert!(
+        changed(
+            &mut endpoint,
+            discovery::Change::Capabilities(capabilities())
+        )
+        .is_empty()
+    );
     assert!(
         changed(
             &mut endpoint,
@@ -1097,7 +1116,7 @@ fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
 /// Spec: m2-104/7.1.2#3
 #[test]
 fn a_static_endpoint_refuses_a_block_change() {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1).static_function_blocks();
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1).static_function_blocks();
     for block in blocks() {
         builder = builder.block(block);
     }

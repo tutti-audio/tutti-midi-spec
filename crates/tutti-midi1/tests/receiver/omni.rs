@@ -5,7 +5,7 @@ use tutti_midi1::channel_mode::Mode;
 use super::*;
 
 /// One instrument on Basic Channel 2, starting in `mode`.
-fn one(mode: Mode) -> Config {
+fn one_channel_config(mode: Mode) -> Config {
     POLY.with_basic_channels(BasicChannels::One {
         channel: channel(2),
         mode,
@@ -18,11 +18,11 @@ fn one(mode: Mode) -> Config {
 /// Spec: m1/rx/channel-modes
 #[test]
 fn omni_on_reads_every_channel_as_the_basic_channels() {
-    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
     assert_eq!(rig.note_on(5, 60), [start(1, 2, 60)]);
     assert_eq!(rig.note_off(9, 60), [release(1)]);
 
-    let mut rig = Rig::new(one(Mode::OmniOffPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOffPoly));
     assert_eq!(rig.note_on(5, 60), []);
     assert_eq!(rig.receiver.sounding_notes().next(), None);
     assert_eq!(rig.note_on(2, 60), [start(2, 2, 60)]);
@@ -34,7 +34,7 @@ fn omni_on_reads_every_channel_as_the_basic_channels() {
 /// Spec: m1/rx/channel-modes
 #[test]
 fn a_mode_message_is_read_on_the_basic_channel_alone() {
-    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
     rig.note_on(2, 60);
     assert_eq!(rig.control_change(5, 124, 0), []);
     assert_eq!(rig.receiver.mode(channel(2)), Mode::OmniOnPoly);
@@ -48,7 +48,7 @@ fn a_mode_message_is_read_on_the_basic_channel_alone() {
 /// Spec: m1/rx/all-notes-off-omni-on
 #[test]
 fn all_notes_off_is_ignored_while_omni_is_on() {
-    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
     rig.note_on(2, 60);
     assert_eq!(rig.control_change(2, 123, 0), []);
     assert_eq!(rig.note_off(2, 60), [release(1)]);
@@ -60,7 +60,7 @@ fn all_notes_off_is_ignored_while_omni_is_on() {
 /// Spec: m1/rx/reset-all-controllers-omni-on
 #[test]
 fn reset_all_controllers_is_ignored_while_omni_is_on() {
-    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
     rig.control_change(2, 64, 127);
     rig.note_on(2, 60);
     rig.note_off(2, 60);
@@ -74,7 +74,7 @@ fn reset_all_controllers_is_ignored_while_omni_is_on() {
 #[test]
 fn a_mono_mode_on_with_omni_on_takes_any_channel_count() {
     for count in [0, 2, 100] {
-        let mut rig = Rig::new(one(Mode::OmniOnPoly));
+        let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
         rig.control_change(2, 126, count);
         assert_eq!(
             rig.receiver.mode(channel(2)),
@@ -108,7 +108,7 @@ fn omni_mode_on_leaves_all_notes_off_obeyed_and_the_channel_polyphonic() {
 /// and each Channel is read as itself.
 #[test]
 fn a_voice_channel_is_the_channel_a_message_is_read_as() {
-    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    let mut rig = Rig::new(one_channel_config(Mode::OmniOnPoly));
     assert!(rig.receiver.is_omni_on(channel(2)));
     assert_eq!(rig.receiver.voice_channel(channel(9)), Some(channel(2)));
     rig.control_change(2, 124, 0);

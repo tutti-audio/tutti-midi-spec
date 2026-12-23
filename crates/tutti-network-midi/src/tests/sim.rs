@@ -103,7 +103,7 @@ pub(crate) fn fixed_nonce_source() -> Result<CryptoNonce, CryptoNonceError> {
 pub(crate) type NonceFn = fn() -> Result<CryptoNonce, CryptoNonceError>;
 
 /// A Host that issues [`fixed_nonce`] every time.
-pub(crate) fn host_of(config: HostConfig) -> Host {
+pub(crate) fn host_with_fixed_nonce(config: HostConfig) -> Host {
     Host::new(config, fixed_nonce_source as NonceFn)
 }
 

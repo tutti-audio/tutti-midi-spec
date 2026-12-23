@@ -17,7 +17,7 @@ fn discovery_words() -> [u32; 4] {
 fn the_happy_path_reaches_midi2_with_jr() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     assert_eq!(first.words(), discovery_words());
     assert_eq!(c.deadline(), Some(after_millis(t0, 1000)));
 
@@ -62,7 +62,7 @@ fn the_happy_path_reaches_midi2_with_jr() {
 fn a_midi1_peer_is_not_asked_to_change() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = midi1_device(EndpointName::new("Keystep").ok());
     let (end, sent) = run(&mut c, &mut peer, first, t0);
     assert_eq!(end, Some(Event::Ended(ExitStatus::Finished)));
@@ -85,7 +85,7 @@ fn a_midi1_peer_is_not_asked_to_change() {
 fn the_request_asks_only_for_what_the_peer_supports() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = discovery::Endpoint::builder(
         discovery::Capabilities::builder(discovery::Protocols::Both)
             .receive_jr_timestamps(true)
@@ -99,7 +99,7 @@ fn the_request_asks_only_for_what_the_peer_supports() {
     assert_eq!(learned(&c).configuration(), peer.configuration());
     // And the other direction.
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = discovery::Endpoint::builder(
         discovery::Capabilities::builder(discovery::Protocols::Both)
             .transmit_jr_timestamps(true)
@@ -122,14 +122,14 @@ fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
         tx_jr: false,
     };
     let (mut c, first) = begin_wanted(wanted, t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = device();
     // The device starts in MIDI 1.0 without JR, which is what is wanted.
     let (_, sent) = run(&mut c, &mut peer, first, t0);
     assert!(sent.iter().all(|p| (p.words()[0] >> 16) & 0x3FF != 0x05));
     // From MIDI 2.0 it is a request.
     let (mut c, first) = begin_wanted(wanted, t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = device();
     let _ = ask(
         &mut peer,
@@ -150,7 +150,7 @@ fn a_wanted_midi1_is_requested_of_a_midi2_peer() {
 fn a_peer_already_configured_is_not_asked() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let mut peer = device();
     let configured = stream::Configuration {
         protocol: MaybeReserved::Value(Protocol::Midi2),

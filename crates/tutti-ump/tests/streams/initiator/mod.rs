@@ -83,7 +83,7 @@ fn identity() -> IdentityReply {
 }
 
 /// Both Protocols and JR Timestamps both ways.
-fn full() -> discovery::Capabilities {
+fn full_capabilities() -> discovery::Capabilities {
     discovery::Capabilities::builder(discovery::Protocols::Both)
         .receive_jr_timestamps(true)
         .transmit_jr_timestamps(true)
@@ -92,7 +92,7 @@ fn full() -> discovery::Capabilities {
 
 /// A MIDI 2.0 device with every optional part and two static blocks, in MIDI 1.0 with JR off.
 fn device() -> discovery::Endpoint {
-    discovery::Endpoint::builder(full(), Protocol::Midi1)
+    discovery::Endpoint::builder(full_capabilities(), Protocol::Midi1)
         .identity(identity())
         .name(EndpointName::new("A long endpoint name of 40 characters!").unwrap())
         .product_instance_id(ProductInstanceId::new("SERIAL-0123456789-ABCDEFGHIJ").unwrap())
@@ -167,17 +167,17 @@ fn learned(discovery: &Initiator) -> discovery::Endpoint {
 fn begin(now: Instant) -> (Initiator, Event) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted(), TIMING, now, &mut out);
-    (discovery, only(out))
+    (discovery, only_event(out))
 }
 
 /// As [`begin`], for a discovery that asks for `wanted`.
 fn begin_wanted(wanted: stream::Configuration, now: Instant) -> (Initiator, Event) {
     let mut out = Vec::new();
     let discovery = Initiator::new(wanted, TIMING, now, &mut out);
-    (discovery, only(out))
+    (discovery, only_event(out))
 }
 
-fn only(mut out: Vec<Event>) -> Event {
+fn only_event(mut out: Vec<Event>) -> Event {
     assert_eq!(out.len(), 1, "one action: {out:?}");
     out.remove(0)
 }
@@ -205,7 +205,7 @@ impl Drive for Initiator {
 }
 
 /// The Endpoint Discovery a new connection says to send.
-fn discovery_of(first: Event) -> Ump {
+fn sent_discovery(first: Event) -> Ump {
     let Event::Send(discovery) = first else {
         panic!("a new connection sends its Discovery first, not {first:?}")
     };
@@ -272,7 +272,7 @@ fn notification(protocol: impl Into<MaybeReserved<Protocol>>, rx_jr: bool, tx_jr
 /// replies by hand, so it has sent its Stream Configuration Request.
 fn requested(t0: Instant) -> Initiator {
     let (mut c, _) = begin(t0);
-    let mut peer = discovery::Endpoint::builder(full(), Protocol::Midi1)
+    let mut peer = discovery::Endpoint::builder(full_capabilities(), Protocol::Midi1)
         .build()
         .unwrap();
     let replies = ask(&mut peer, discovery_asking(false, true));
@@ -289,7 +289,7 @@ fn requested(t0: Instant) -> Initiator {
 
 /// A connection that wants MIDI 1.0 from a peer that declares `n` blocks and
 /// is in MIDI 1.0: it has gone straight to Function Block discovery.
-fn in_blocks(t0: Instant, n: u8) -> Initiator {
+fn initiator_reading_blocks(t0: Instant, n: u8) -> Initiator {
     in_blocks_declaring(t0, n, true)
 }
 
@@ -317,7 +317,7 @@ fn in_blocks_declaring(t0: Instant, n: u8, is_static: bool) -> Initiator {
     c
 }
 
-fn info_of(n: u8) -> Message {
+fn block_info_message(n: u8) -> Message {
     stream(Stream::FunctionBlockInfo(function_block::Info {
         active: true,
         number: block_number(n).into(),

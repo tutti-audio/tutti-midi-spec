@@ -47,7 +47,7 @@ fn a_set_sends_every_chunk_at_once_without_flow_control() {
         set_body()
     );
     // The reply is the whole answer: the status of a Set (§7.4).
-    let reply = reply_chunks(request, ok(status::Code::Accepted), b"");
+    let reply = reply_chunks(request, ok_reply(status::Code::Accepted), b"");
     let actions = deliver(&mut i, with_kind(reply, MessageKind::SET_REPLY), now);
     let (_, result) = one_finished(&actions);
     assert_eq!(success(result).status(), status::Code::Accepted);
@@ -133,7 +133,7 @@ fn a_set_under_flow_control_sends_a_chunk_per_ack_and_needs_none_for_the_last() 
         .unwrap(),
         set_body()
     );
-    let reply = reply_chunks(request, ok(status::Code::Ok), b"");
+    let reply = reply_chunks(request, ok_reply(status::Code::Ok), b"");
     let actions = deliver(&mut i, with_kind(reply, MessageKind::SET_REPLY), now);
     assert_eq!(success(one_finished(&actions).1).status(), status::Code::Ok);
 }

@@ -87,7 +87,7 @@ fn packets(rig: &Rig) -> Vec<Ump> {
 
 /// A successor of `writer`, built with `config` and fed its chase: the Channel Voice messages,
 /// and the System Exclusive ones as its device reads them.
-fn succeed(writer: &Rig, config: Config) -> Rig {
+fn successor_of(writer: &Rig, config: Config) -> Rig {
     let mut successor = Rig::new(config);
     let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
     for ump in packets(writer) {
@@ -221,7 +221,7 @@ fn a_chase_starts_with_the_system_on_that_the_writer_read() {
         let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
         let heard = reader.push(packets(&rig)[0]).expect("one packet");
         assert_eq!(heard.message, general_midi(on));
-        let successor = succeed(&rig, config);
+        let successor = successor_of(&rig, config);
         assert_eq!(successor.receiver.role(channel(0)), Role::Melody);
         assert_eq!(successor.receiver.role(channel(9)), Role::Rhythm);
         assert_same_channels(&successor, &rig, &|| format!("{on:?}"));
@@ -238,7 +238,7 @@ fn a_chase_after_system_on_compares_with_general_midi() {
     rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
     rig.send(0, registered(Rpn::PITCH_BEND_SENSITIVITY, 12 << 25));
     rig.send(0, bend(u32::MAX));
-    let successor = succeed(&rig, own_mode(false));
+    let successor = successor_of(&rig, own_mode(false));
     assert_eq!(successor.channel_pitch(0), 12.0);
     assert_same_channels(&successor, &rig, &String::new);
 }
@@ -247,7 +247,7 @@ fn a_chase_after_system_on_compares_with_general_midi() {
 /// Channels and mode and up to three messages that switch a role, a mode or a controller, sent
 /// after the GM System messages `status`. The messages go to Channels 1, 10 and 11: one that
 /// cannot switch and two that can.
-fn reproduces_every_state_after(status: &[gm::Mode]) {
+fn assert_chase_reproduces_every_state_after(status: &[gm::Mode]) {
     // Room for one tuning program: the states are many and no message here tunes.
     let one = Count::new(1).unwrap();
     let small = Config {
@@ -295,7 +295,7 @@ fn reproduces_every_state_after(status: &[gm::Mode]) {
                     rig.send(on, messages[index]);
                 }
             }
-            let successor = succeed(&rig, config);
+            let successor = successor_of(&rig, config);
             assert_same_channels(&successor, &rig, &|| {
                 format!("{:?}, {status:?}, {list:?}", config.initialized_mode)
             });
@@ -305,22 +305,22 @@ fn reproduces_every_state_after(status: &[gm::Mode]) {
 
 #[test]
 fn a_chase_reproduces_every_state_with_no_system_message() {
-    reproduces_every_state_after(&[]);
+    assert_chase_reproduces_every_state_after(&[]);
 }
 
 #[test]
 fn a_chase_reproduces_every_state_after_gm1_system_on() {
-    reproduces_every_state_after(&[gm::Mode::SystemOn]);
+    assert_chase_reproduces_every_state_after(&[gm::Mode::SystemOn]);
 }
 
 #[test]
 fn a_chase_reproduces_every_state_after_gm2_system_on() {
-    reproduces_every_state_after(&[gm::Mode::Level2SystemOn]);
+    assert_chase_reproduces_every_state_after(&[gm::Mode::Level2SystemOn]);
 }
 
 #[test]
 fn a_chase_reproduces_every_state_after_system_off() {
-    reproduces_every_state_after(&[gm::Mode::Level2SystemOn, gm::Mode::SystemOff]);
+    assert_chase_reproduces_every_state_after(&[gm::Mode::Level2SystemOn, gm::Mode::SystemOff]);
 }
 
 /// What a message of the second sweep is: a Channel Voice message, sent to Channels 1, 10 and
@@ -400,7 +400,7 @@ fn a_chase_reproduces_every_controller_and_setting() {
                     }
                 }
             }
-            let successor = succeed(&rig, small);
+            let successor = successor_of(&rig, small);
             assert_same_channels(&successor, &rig, &|| format!("{status:?}, {list:?}"));
         }
     }

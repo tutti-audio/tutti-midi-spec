@@ -76,7 +76,7 @@ impl TryFrom<u8> for Protocol {
         match raw {
             0x01 => Ok(Self::Midi1),
             0x02 => Ok(Self::Midi2),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }

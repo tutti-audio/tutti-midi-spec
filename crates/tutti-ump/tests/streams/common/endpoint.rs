@@ -36,7 +36,7 @@ pub(crate) fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
     bytes.map(|byte| U7::new(byte).unwrap())
 }
 
-pub(crate) fn caps() -> Capabilities {
+pub(crate) fn capabilities() -> Capabilities {
     Capabilities::builder(Protocols::Both)
         .receive_jr_timestamps(true)
         .transmit_jr_timestamps(true)
@@ -87,7 +87,7 @@ pub(crate) fn identity() -> IdentityReply {
 /// M1 and M2, RXJR and TXJR, starting in Protocol 1 with JR off, an identity, the name
 /// "Piano", the instance id "AB12" and the three blocks.
 pub(crate) fn fixture() -> Endpoint {
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1)
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1)
         .identity(identity())
         .name(EndpointName::new("Piano").unwrap())
         .product_instance_id(ProductInstanceId::new("AB12").unwrap());

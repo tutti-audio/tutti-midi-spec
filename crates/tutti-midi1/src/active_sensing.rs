@@ -60,7 +60,7 @@ impl Monitor {
     #[must_use = "a timed out input turns off all voices"]
     pub fn receive_active_sensing(&mut self, now: Instant) -> bool {
         let timed_out = self.on_timeout(now);
-        self.deadline = Some(after(now));
+        self.deadline = Some(deadline_after(now));
         timed_out
     }
 
@@ -69,7 +69,7 @@ impl Monitor {
     pub fn receive_other(&mut self, now: Instant) -> bool {
         let timed_out = self.on_timeout(now);
         if self.deadline.is_some() {
-            self.deadline = Some(after(now));
+            self.deadline = Some(deadline_after(now));
         }
         timed_out
     }
@@ -93,7 +93,7 @@ impl Monitor {
 }
 
 /// The first instant more than [`TIMEOUT`] after `now`, or the last there is.
-fn after(now: Instant) -> Instant {
+fn deadline_after(now: Instant) -> Instant {
     const OVER: Duration = TIMEOUT.saturating_add(Duration::from_micros(1));
     now.checked_add(OVER)
         .unwrap_or(Instant::from_micros(u64::MAX))

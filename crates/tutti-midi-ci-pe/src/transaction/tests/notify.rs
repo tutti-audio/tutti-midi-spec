@@ -11,7 +11,7 @@ use tutti_midi_ci::property_exchange;
 fn messages_from_another_device_or_to_another_are_not_this_peers() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let (kind, chunk) = reply_chunks(request, ok(status::Code::Ok), b"").remove(0);
+    let (kind, chunk) = reply_chunks(request, ok_reply(status::Code::Ok), b"").remove(0);
     for (source, destination) in [(OTHER, OURS), (PEER, OTHER)] {
         let message = Decoded::Message(ci_message::Message::PropertyExchange(
             property_exchange::Message::from_kind(
@@ -25,7 +25,7 @@ fn messages_from_another_device_or_to_another_are_not_this_peers() {
     }
     assert_eq!(i.in_flight(), 1);
     // A reply to an ID nothing waits on is ignored too.
-    let (kind, stray) = reply_chunks(request_id(100), ok(status::Code::Ok), b"").remove(0);
+    let (kind, stray) = reply_chunks(request_id(100), ok_reply(status::Code::Ok), b"").remove(0);
     assert!(collected(|out| i.on_message(&chunk_from_peer(kind, stray), now, out)).is_empty());
     assert_eq!(i.in_flight(), 1);
 }
@@ -125,7 +125,7 @@ fn a_notify_timeout_wait_holds_the_request_and_a_reply_that_has_begun() {
         collected(|out| i.on_timeout(now + 6 * SECOND - Duration::from_micros(1), out)).is_empty()
     );
 
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     let wire = encode_body(Mutual::Mcoded7, &[1u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);

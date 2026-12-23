@@ -177,7 +177,7 @@ fn acks(actions: &[Action<Event>]) -> Vec<&StatusMessage<ack::Status>> {
         .collect()
 }
 
-fn raw(details: &StatusDetails) -> [u8; 5] {
+fn detail_bytes(details: &StatusDetails) -> [u8; 5] {
     details.get().map(U7::get)
 }
 
@@ -209,7 +209,7 @@ fn with_kind(chunks: Vec<(MessageKind, Chunk)>, kind: MessageKind) -> Vec<(Messa
     chunks.into_iter().map(|(_, c)| (kind, c)).collect()
 }
 
-fn ok(status: status::Code) -> header::Reply {
+fn ok_reply(status: status::Code) -> header::Reply {
     header::Reply::new(status)
 }
 

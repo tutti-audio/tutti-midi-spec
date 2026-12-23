@@ -48,7 +48,7 @@ fn note() -> Ump {
     Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0])
 }
 
-fn lens(batch: &[Ump]) -> Vec<usize> {
+fn span_lengths(batch: &[Ump]) -> Vec<usize> {
     messages(batch, |ump| *ump).map(<[Ump]>::len).collect()
 }
 
@@ -62,19 +62,22 @@ fn a_sysex7_sequence_from_start_to_end_is_one_message() {
         sysex7(End),
         note(),
     ];
-    assert_eq!(lens(&batch), [4, 1]);
+    assert_eq!(span_lengths(&batch), [4, 1]);
 }
 
 #[test]
 fn a_complete_packet_is_a_message_of_one() {
     let batch = [sysex7(Form::Complete), note(), note()];
-    assert_eq!(lens(&batch), [1, 1, 1]);
+    assert_eq!(span_lengths(&batch), [1, 1, 1]);
 }
 
 #[test]
 fn a_sequence_the_batch_ends_inside_ends_with_the_batch() {
     use Form::{Continue, Start};
-    assert_eq!(lens(&[note(), sysex7(Start), sysex7(Continue)]), [1, 2]);
+    assert_eq!(
+        span_lengths(&[note(), sysex7(Start), sysex7(Continue)]),
+        [1, 2]
+    );
 }
 
 /// Spec: m2-104/7.7.1#3
@@ -82,13 +85,13 @@ fn a_sequence_the_batch_ends_inside_ends_with_the_batch() {
 fn a_sequence_another_message_interrupts_ends_before_it() {
     use Form::{Continue, Start};
     let batch = [sysex7(Start), sysex7(Continue), note(), sysex7(Continue)];
-    assert_eq!(lens(&batch), [2, 1, 1]);
+    assert_eq!(span_lengths(&batch), [2, 1, 1]);
 }
 
 #[test]
 fn a_continuation_or_end_with_no_start_is_a_message_of_one() {
     use Form::{Continue, End};
-    assert_eq!(lens(&[sysex7(Continue), sysex7(End)]), [1, 1]);
+    assert_eq!(span_lengths(&[sysex7(Continue), sysex7(End)]), [1, 1]);
 }
 
 /// Spec: m2-104/7.8#1
@@ -102,9 +105,13 @@ fn interleaved_sysex8_streams_are_one_message_until_both_close() {
         sysex8(End, 1),
         note(),
     ];
-    assert_eq!(lens(&batch), [4, 1]);
+    assert_eq!(span_lengths(&batch), [4, 1]);
     let one_left_open = [sysex8(Start, 1), sysex8(Start, 2), sysex8(End, 2)];
-    assert_eq!(lens(&one_left_open), [3], "the batch ends inside stream 1");
+    assert_eq!(
+        span_lengths(&one_left_open),
+        [3],
+        "the batch ends inside stream 1"
+    );
 }
 
 #[test]
@@ -127,7 +134,7 @@ fn a_real_time_message_inside_a_sysex7_sequence_belongs_to_it() {
         system::Message::RealTime(system::RealTime::TimingClock),
     ));
     let batch = [sysex7(Start), clock, sysex7(End), clock];
-    assert_eq!(lens(&batch), [3, 1]);
+    assert_eq!(span_lengths(&batch), [3, 1]);
 }
 
 /// Spec: m2-104/7.7.1#4
@@ -136,9 +143,12 @@ fn a_packet_of_another_group_inside_a_sequence_belongs_to_it() {
     use Form::{End, Start};
     let elsewhere = Ump::masked([0x4191_3C00, 0x8000_0000, 0, 0]);
     let batch = [sysex7(Start), elsewhere, sysex7(End)];
-    assert_eq!(lens(&batch), [3]);
+    assert_eq!(span_lengths(&batch), [3]);
     let same_group = note();
-    assert_eq!(lens(&[sysex7(Start), same_group, sysex7(End)]), [1, 1, 1]);
+    assert_eq!(
+        span_lengths(&[sysex7(Start), same_group, sysex7(End)]),
+        [1, 1, 1]
+    );
 }
 
 /// Spec: m2-104/7.7.1#3
@@ -151,21 +161,21 @@ fn midi_time_code_on_the_sequences_group_ends_it_but_real_time_does_not() {
             system::QuarterFrame::from_data(tutti_midi1::U7::new(0x21).unwrap()),
         )),
     ));
-    assert_eq!(lens(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);
+    assert_eq!(span_lengths(&[sysex7(Start), mtc, sysex7(End)]), [1, 1, 1]);
 }
 
 #[test]
 fn a_ump_stream_message_inside_a_sequence_belongs_to_it() {
     use Form::{End, Start};
     let stream = Ump::from(Message::Stream(Stream::StartOfClip));
-    assert_eq!(lens(&[sysex7(Start), stream, sysex7(End)]), [3]);
+    assert_eq!(span_lengths(&[sysex7(Start), stream, sysex7(End)]), [3]);
 }
 
 #[test]
 fn a_ninth_open_sequence_ends_the_message_before_it() {
     use Form::Start;
     let batch: Vec<_> = (0..9).map(|stream| sysex8(Start, stream)).collect();
-    assert_eq!(lens(&batch), [8, 1]);
+    assert_eq!(span_lengths(&batch), [8, 1]);
 }
 
 #[test]
@@ -184,14 +194,17 @@ fn a_jr_clock_inside_a_flex_text_belongs_to_it() {
     let clock = Ump::from(Message::Utility(utility::Utility::Jr(utility::Jr::Clock(
         utility::Timestamp::new(9),
     ))));
-    assert_eq!(lens(&[text(Form::Start), clock, text(Form::End)]), [3]);
+    assert_eq!(
+        span_lengths(&[text(Form::Start), clock, text(Form::End)]),
+        [3]
+    );
 }
 
 #[test]
 fn a_sysex8_sequence_is_closed_by_its_own_stream() {
     use Form::{Continue, End, Start};
     let batch = [sysex8(Start, 7), sysex8(Continue, 7), sysex8(End, 7)];
-    assert_eq!(lens(&batch), [3]);
+    assert_eq!(span_lengths(&batch), [3]);
 }
 
 #[test]
@@ -201,7 +214,7 @@ fn a_utility_packet_inside_a_sequence_belongs_to_it_and_one_after_it_does_not() 
         utility::Jr::Timestamp(utility::Timestamp::new(5)),
     )));
     let batch = [sysex7(Start), stamp, sysex7(End), stamp, note()];
-    assert_eq!(lens(&batch), [3, 1, 1]);
+    assert_eq!(span_lengths(&batch), [3, 1, 1]);
 }
 
 #[test]
@@ -212,7 +225,7 @@ fn a_stream_text_is_one_message_from_start_to_end() {
         name(Form::End),
         name(Form::Complete),
     ];
-    assert_eq!(lens(&batch), [3, 1]);
+    assert_eq!(span_lengths(&batch), [3, 1]);
 }
 
 #[test]
@@ -229,7 +242,7 @@ fn a_flex_text_is_one_message_from_start_to_end() {
         ))
     };
     assert_eq!(
-        lens(&[text(Form::Start), text(Form::End), text(Form::Complete)]),
+        span_lengths(&[text(Form::Start), text(Form::End), text(Form::Complete)]),
         [2, 1]
     );
 }
@@ -258,9 +271,9 @@ fn a_mixed_data_chunk_is_its_header_and_the_payloads_it_declares() {
     ));
     // 30 data bytes are 3 payload packets.
     let batch = [header, payload, payload, payload, payload, note()];
-    assert_eq!(lens(&batch), [4, 1, 1]);
+    assert_eq!(span_lengths(&batch), [4, 1, 1]);
     assert_eq!(
-        lens(&batch[..3]),
+        span_lengths(&batch[..3]),
         [3],
         "a chunk the batch ends inside ends with it"
     );

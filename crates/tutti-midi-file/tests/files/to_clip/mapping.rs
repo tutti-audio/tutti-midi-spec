@@ -226,7 +226,7 @@ fn the_first_set_tempo_has_the_delta_clockstamp_of_start_of_clip() {
 fn a_complete_sysex_is_sysex7_packets() {
     let smf = format0(vec![(
         5,
-        Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6])),
+        Event::SysEx(common::complete_sysex(&[0x7E, 1, 2, 3, 4, 5, 6])),
     )]);
     let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
@@ -248,11 +248,11 @@ fn a_complete_sysex_is_sysex7_packets() {
 
 #[test]
 fn a_sysex_that_is_not_one_complete_message_is_reported() {
-    let divided = Event::SysEx(common::start(&[0x7E, 1, 2]));
+    let divided = Event::SysEx(common::first_packet(&[0x7E, 1, 2]));
     let rest = Event::SysEx(sysex::Event::Escape(vec![3, 0xF7].into()));
     // An `F0` event with an 8-bit byte is read as the escape of the bytes it sends.
     let eight_bit = Event::SysEx(sysex::Event::Escape(vec![0xF0, 0x7E, 0x80, 0xF7].into()));
-    let smf = read_bytes(build_smf(
+    let smf = read_bytes(smf_bytes(
         0,
         Division::Metrical(TPQ),
         &[vec![

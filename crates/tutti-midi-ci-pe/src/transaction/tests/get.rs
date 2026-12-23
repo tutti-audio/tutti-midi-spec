@@ -50,7 +50,7 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
     call.mutual_encoding = Mutual::Mcoded7;
     let (request, _) = collected(|out| i.send(Inquiry::Get(call), now, out)).unwrap();
     let body: Vec<u8> = (0..=255).cycle().take(300).collect();
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     reply.cache_time = Some(CacheTime::from_secs(30));
     let wire = encode_body(Mutual::Mcoded7, &body).unwrap();
@@ -78,13 +78,13 @@ fn a_get_reply_of_many_chunks_is_decoded_by_its_mutual_encoding() {
 fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let chunks = reply_chunks(request, ok(status::Code::Ok), br#"{"a":1}"#);
+    let chunks = reply_chunks(request, ok_reply(status::Code::Ok), br#"{"a":1}"#);
     let result = one_finished(&deliver(&mut i, chunks, now)).1;
     assert_eq!(success(result).body, br#"{"a":1}"#);
 
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let body = vec![b'x'; 2000];
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
     let wire = encode_body(Mutual::ZlibMcoded7, &body).unwrap();
     let result = one_finished(&deliver(&mut i, reply_chunks(request, reply, &wire), now)).1;
@@ -96,7 +96,7 @@ fn a_reply_without_an_encoding_is_ascii_and_a_zlib_reply_inflates() {
 fn a_body_that_does_not_decode_is_unreadable() {
     let (mut i, now) = ready(2);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::ZlibMcoded7);
     let result = one_finished(&deliver(
         &mut i,
@@ -127,7 +127,7 @@ fn every_status_ends_the_request_with_its_status_and_nothing_is_retried() {
     ] {
         let (mut i, now) = ready(2);
         let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-        let mut reply = ok(status);
+        let mut reply = ok_reply(status);
         reply.message = header::Message::new("why");
         let actions = deliver(&mut i, reply_chunks(request, reply.clone(), b""), now);
         assert_eq!(sent(&actions).len(), 0, "{status:?} is not retried");
@@ -151,7 +151,7 @@ fn a_notify_status_is_not_a_reply_status() {
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
     let result = one_finished(&deliver(
         &mut i,
-        reply_chunks(request, ok(status::Code::TimeoutHasOccurred), b""),
+        reply_chunks(request, ok_reply(status::Code::TimeoutHasOccurred), b""),
         now,
     ))
     .1;
@@ -173,7 +173,7 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
     call.mutual_encoding = Mutual::Mcoded7;
     call.flow_control = FlowControl::On;
     let (request, _) = collected(|out| i.send(Inquiry::Get(call), now, out)).unwrap();
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     let wire = encode_body(Mutual::Mcoded7, &[7u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);
@@ -186,7 +186,10 @@ fn a_get_under_flow_control_acknowledges_every_chunk_including_the_last() {
         };
         assert_eq!(ack.original_transaction_sub_id2.get(), 0x34);
         assert_eq!(ack.status.code().get(), 0x11);
-        assert_eq!(raw(&ack.details), [request.get(), (n + 1) as u8, 0, 0, 0]);
+        assert_eq!(
+            detail_bytes(&ack.details),
+            [request.get(), (n + 1) as u8, 0, 0, 0]
+        );
         assert_eq!(finished(&actions).len(), usize::from(n + 1 == count));
     }
 }
@@ -209,7 +212,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     };
     assert_eq!(nak.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(nak.status, nak::Status::Timeout);
-    assert_eq!(raw(&nak.details)[0], request.get());
+    assert_eq!(detail_bytes(&nak.details)[0], request.get());
     assert_eq!(
         one_finished(&actions),
         (request, Err(TransactionError::TimedOut))
@@ -218,7 +221,7 @@ fn a_request_times_out_at_three_seconds_and_its_id_is_free() {
     assert_eq!(i.deadline(), None);
     // The Transaction is concluded: a reply that comes after it is for nothing, and
     // draws no answer.
-    let late = reply_chunks(request, ok(status::Code::Ok), b"{}");
+    let late = reply_chunks(request, ok_reply(status::Code::Ok), b"{}");
     assert!(deliver(&mut i, late, now + 3 * SECOND).is_empty());
     // The one request the peer takes can be made again.
     assert!(collected(|out| i.send(get("State"), now + 3 * SECOND, out)).is_ok());
@@ -234,7 +237,7 @@ fn a_get_the_initiator_terminates_is_concluded_without_a_reply() {
     let mut get = Get::new(name("State"));
     get.body_limit = Some(BodyLimit::new(20).unwrap());
     let (request, _) = collected(|out| i.send(Inquiry::Get(get), now, out)).unwrap();
-    let chunks = reply_chunks(request, ok(status::Code::Ok), &[b'1'; 300]);
+    let chunks = reply_chunks(request, ok_reply(status::Code::Ok), &[b'1'; 300]);
     assert!(chunks.len() >= 3, "{} chunks", chunks.len());
     let mut at = 0;
     let ended = loop {

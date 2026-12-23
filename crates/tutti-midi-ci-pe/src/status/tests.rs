@@ -39,7 +39,7 @@ fn nak(
     }
 }
 
-fn raw(details: &StatusDetails) -> [u8; 5] {
+fn detail_bytes(details: &StatusDetails) -> [u8; 5] {
     details.get().map(U7::get)
 }
 
@@ -57,7 +57,7 @@ fn a_timeout_wait_ack_lays_out_table_61() {
     assert_eq!(wait.original_transaction_sub_id2.get(), 0x34);
     assert_eq!(wait.status.code().get(), 0x10);
     assert_eq!(wait.status.data().get(), 0x1E);
-    assert_eq!(raw(&wait.details), [0x2A, 0x01, 0x01, 0, 0]);
+    assert_eq!(detail_bytes(&wait.details), [0x2A, 0x01, 0x01, 0, 0]);
     assert_eq!(
         timeout::Wait::new(0x1E).unwrap().duration(),
         Duration::from_secs(3)
@@ -81,7 +81,7 @@ fn a_timeout_wait_without_a_chunk_writes_zero() {
         wait: timeout::Wait::new(1).unwrap(),
         chunk: None,
     });
-    assert_eq!(raw(&wait.details), [0x2A, 0, 0, 0, 0]);
+    assert_eq!(detail_bytes(&wait.details), [0x2A, 0, 0, 0, 0]);
 }
 
 // M2-103 §15.1, Table 94: ACK 0x11, status data 0, the Request ID and the number
@@ -95,7 +95,7 @@ fn a_flow_control_ack_lays_out_table_94() {
     assert_eq!(next.status.code().get(), 0x11);
     assert_eq!(next.status.data().get(), 0);
     // 300 is 0b10_0101100: low seven bits 0x2C, then 2.
-    assert_eq!(raw(&next.details), [0x2A, 0x2C, 0x02, 0, 0]);
+    assert_eq!(detail_bytes(&next.details), [0x2A, 0x2C, 0x02, 0, 0]);
 }
 
 // M2-103 §15.4, Table 97: NAK 0x12, the Request ID and the last successful chunk.
@@ -110,7 +110,7 @@ fn a_resend_nak_lays_out_table_97() {
     );
     assert_eq!(resend.original_transaction_sub_id2.get(), 0x36);
     assert_eq!(resend.status.code().get(), 0x12);
-    assert_eq!(raw(&resend.details), [0x2A, 7, 0, 0, 0]);
+    assert_eq!(detail_bytes(&resend.details), [0x2A, 7, 0, 0, 0]);
 }
 
 // M2-103 §12.1.1, §12.1.2: NAK 0x20, the status data 0 when the Responder ends
@@ -159,7 +159,7 @@ fn the_failure_naks_carry_their_codes() {
         assert_eq!(n.original_transaction_sub_id2.get(), 0x38);
         assert_eq!(n.status.code().get(), code);
         assert_eq!(n.status.data().get(), 0);
-        assert_eq!(raw(&n.details)[0], 0x2A);
+        assert_eq!(detail_bytes(&n.details)[0], 0x2A);
     }
 }
 

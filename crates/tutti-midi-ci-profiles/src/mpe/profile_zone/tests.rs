@@ -11,7 +11,7 @@ fn channel(n: u8) -> MidiChannel {
     MidiChannel::new(n).unwrap()
 }
 
-fn pzone(manager: u8, channels: u8) -> Zone {
+fn profile_zone(manager: u8, channels: u8) -> Zone {
     Zone::new(
         profile::Zone::new(channel(manager), MemberCount::new(channels - 1).unwrap())
             .expect("a layout that fits"),
@@ -24,7 +24,7 @@ fn pzone(manager: u8, channels: u8) -> Zone {
 /// Spec: m2-120/4.8#1
 #[test]
 fn a_zone_starts_with_the_default_features_and_takes_others() {
-    let default = pzone(0, 4).features();
+    let default = profile_zone(0, 4).features();
     assert_eq!(default.pitch_bend, PitchBendSupport::PitchBendSupported);
     assert_eq!(default.channel_pressure, ControllerSupport::CcOnlySupported);
     assert_eq!(
@@ -35,8 +35,14 @@ fn a_zone_starts_with_the_default_features_and_takes_others() {
         channel_pressure: ControllerSupport::BipolarControllerSupported,
         ..default
     };
-    assert_eq!(pzone(0, 4).with_features(features).features(), features);
-    assert_ne!(pzone(0, 4).with_features(features), pzone(0, 4));
+    assert_eq!(
+        profile_zone(0, 4).with_features(features).features(),
+        features
+    );
+    assert_ne!(
+        profile_zone(0, 4).with_features(features),
+        profile_zone(0, 4)
+    );
 }
 
 /// M2-120 section 3.5: a Profile starts at 48 for the Manager and for every Member.
@@ -46,7 +52,7 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
         Zone::DEFAULT_RANGE,
         PitchBendSensitivity::from_semitones(U7::new(48).unwrap())
     );
-    assert_eq!(pzone(0, 4).range(), Zone::DEFAULT_RANGE);
+    assert_eq!(profile_zone(0, 4).range(), Zone::DEFAULT_RANGE);
 }
 
 /// M2-120 appendix A: the Number of Channels counts the Manager and the
@@ -57,7 +63,7 @@ fn the_profile_defaults_the_manager_and_members_to_48() {
 /// Spec: m2-120/2.2#1
 #[test]
 fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
-    let z = pzone(4, 5);
+    let z = profile_zone(4, 5);
     assert_eq!(z.manager(), channel(4));
     assert_eq!(z.span().member_count().get(), 4);
     assert_eq!(
@@ -81,7 +87,7 @@ fn the_manager_is_the_lowest_channel_and_the_members_follow_it() {
 /// A Profile zone starts with a polyphonic Channel Response and keeps the one it is given.
 #[test]
 fn a_zone_keeps_its_channel_response() {
-    let profile = pzone(0, 4);
+    let profile = profile_zone(0, 4);
     assert_eq!(profile.response(), ChannelResponse::Polyphonic);
     assert_eq!(
         profile
@@ -104,7 +110,7 @@ mod serde_tests {
             ..Features::default()
         };
         let set = ZoneSet::single(
-            pzone(0, 4)
+            profile_zone(0, 4)
                 .with_response(ChannelResponse::Monophonic)
                 .with_features(bipolar),
         )
@@ -118,17 +124,17 @@ mod serde_tests {
         assert_eq!(back, set);
         assert_eq!(back.zone_of(channel(0)).unwrap().features(), bipolar);
 
-        let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
+        let mut bad = serde_json::to_value(profile_zone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([0, 0]);
         assert!(serde_json::from_value::<Zone>(bad).is_err());
-        let mut bad = serde_json::to_value(pzone(0, 4)).unwrap();
+        let mut bad = serde_json::to_value(profile_zone(0, 4)).unwrap();
         bad["span"] = serde_json::json!([15, 4]);
         assert!(serde_json::from_value::<Zone>(bad).is_err());
         assert_eq!(
-            serde_json::to_value(pzone(0, 4)).unwrap()["span"],
+            serde_json::to_value(profile_zone(0, 4)).unwrap()["span"],
             serde_json::json!([0, 3])
         );
-        let overlapping = serde_json::to_value([pzone(0, 4), pzone(3, 2)]).unwrap();
+        let overlapping = serde_json::to_value([profile_zone(0, 4), profile_zone(3, 2)]).unwrap();
         assert!(serde_json::from_value::<ZoneSet<Zone>>(overlapping).is_err());
     }
 
@@ -136,10 +142,10 @@ mod serde_tests {
     /// receiver that answered nothing.
     #[test]
     fn a_persisted_zone_without_features_has_the_default() {
-        let mut old = serde_json::to_value(pzone(0, 4)).unwrap();
+        let mut old = serde_json::to_value(profile_zone(0, 4)).unwrap();
         old.as_object_mut().unwrap().remove("features");
         let zone = serde_json::from_value::<Zone>(old).unwrap();
-        assert_eq!(zone, pzone(0, 4));
+        assert_eq!(zone, profile_zone(0, 4));
         assert_eq!(zone.features(), Features::default());
     }
 }
@@ -154,7 +160,7 @@ fn is_near(a: f64, b: f64) -> bool {
 /// Spec: m2-120/c.3#1
 #[test]
 fn the_appendix_c_examples_send_and_receive_as_the_specification_computes_them() {
-    let zone = pzone(0, 4);
+    let zone = profile_zone(0, 4);
     let member = zone.bend_value(Semitones::new(7.0));
     let manager = zone.bend_value(Semitones::new(2.0));
     assert_eq!(member.get(), 0x92AA_AAAB);
@@ -169,7 +175,7 @@ fn the_appendix_c_examples_send_and_receive_as_the_specification_computes_them()
 /// Spec: m2-120/4.3#5
 #[test]
 fn pitch_bend_is_linear_across_the_range() {
-    let zone = pzone(0, 4);
+    let zone = profile_zone(0, 4);
     assert_eq!(zone.bend_semitones(BendValue::CENTER).get(), 0.0);
     assert_eq!(zone.bend_semitones(BendValue::MIN).get(), -48.0);
     assert!(is_near(zone.bend_semitones(BendValue::MAX).get(), 48.0));
@@ -189,7 +195,7 @@ fn pitch_bend_is_linear_across_the_range() {
 #[test]
 fn entering_or_leaving_the_profile_stops_notes_and_resets_controls_on_every_channel() {
     let reset: Vec<(u8, channel_mode::Message)> =
-        crate::mpe::reset_on_enter_or_leave(pzone(2, 3).span())
+        crate::mpe::reset_on_enter_or_leave(profile_zone(2, 3).span())
             .map(|(channel, effect)| (channel.get(), effect))
             .collect();
     assert_eq!(

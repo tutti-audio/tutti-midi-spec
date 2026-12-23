@@ -9,7 +9,7 @@ use super::*;
 fn a_silent_peer_ends_unanswered_after_the_retries() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     assert_eq!(c.elapsed(after_millis(t0, 999)), None);
     assert_eq!(c.elapsed(after_millis(t0, 1000)), Some(Event::Send(first)));
     assert_eq!(c.deadline(), Some(after_millis(t0, 2000)));
@@ -31,7 +31,7 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
 fn a_retry_that_is_answered_goes_on() {
     let t0 = Instant::from_micros(0);
     let (mut c, first) = begin(t0);
-    let first = discovery_of(first);
+    let first = sent_discovery(first);
     let Some(Event::Send(again)) = c.elapsed(after_millis(t0, 1000)) else {
         panic!()
     };

@@ -68,7 +68,7 @@ use tutti_midi1::data_format::parse_exact;
 pub use super::error::{BuildError, ReadError};
 pub use super::fault::ParseError;
 pub use super::opening::{Change, Placement};
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, SmfParts, Source};
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, RunningStatus, SYSEX_STATUS, SmfParts, Source};
 use crate::smf::header::Division;
 use crate::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
 use crate::smf::track::{Event, Track};
@@ -341,25 +341,25 @@ fn sysex(data: &[u8]) -> Option<sysex::Event> {
 /// status after it. A status byte is read when the next byte has its top bit
 /// set; otherwise the running one stands in and the byte is data.
 fn event<'a>(
-    running: Running,
-) -> impl Parser<&'a [u8], (u32, Item, Running), ContextError<ParseError>> {
+    running: RunningStatus,
+) -> impl Parser<&'a [u8], (u32, Item, RunningStatus), ContextError<ParseError>> {
     let status = alt((
-        byte.verify(|&b| Running::is_status(b)),
+        byte.verify(|&b| RunningStatus::is_status(b)),
         peek(byte).verify_map(move |data| running.status_of(data)),
     ))
     .context(ParseError::NoRunningStatus);
     (vlq, status).flat_map(|(delta, status)| {
         dispatch! { move |_: &mut &'a [u8]| Ok::<u8, ContextError<ParseError>>(status);
-            META_STATUS => meta.map(|e| (e, Running::CANCELLED)),
+            META_STATUS => meta.map(|e| (e, RunningStatus::CANCELLED)),
             SYSEX_STATUS => counted(vlq).map(|d| {
                 let item = sysex(d).map_or_else(
                     || Item::EightBitSysEx(d.into()),
                     |sysex| Item::Event(Event::SysEx(sysex)),
                 );
-                (item, Running::CANCELLED)
+                (item, RunningStatus::CANCELLED)
             }),
-            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(Event::SysEx(sysex::Event::Escape(d.into()))), Running::CANCELLED)),
-            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), Running::after_channel(status))),
+            ESCAPE_STATUS => counted(vlq).map(|d| (Item::Event(Event::SysEx(sysex::Event::Escape(d.into()))), RunningStatus::CANCELLED)),
+            0x80..=0xEF => channel(status).map(move |e| (Item::Event(e), RunningStatus::after_channel(status))),
             _ => refuse(ParseError::SystemStatus),
         }
         .map(move |(event, status)| (delta, event, status))
@@ -373,7 +373,7 @@ struct Step<'a> {
     delta: u32,
     event: Item,
     rest: &'a [u8],
-    running: Running,
+    running: RunningStatus,
 }
 
 /// A refusal inside a track body: where the event that was refused starts, and
@@ -386,7 +386,7 @@ struct Failure {
 fn step<'a>(
     body: &'a [u8],
     input: &'a [u8],
-    running: Running,
+    running: RunningStatus,
 ) -> Result<Option<Step<'a>>, Failure> {
     let at = body.len() - input.len();
     alt((eof.value(None), event(running).map(Some)))
@@ -409,7 +409,7 @@ fn step<'a>(
 /// Every step of a track body, an error ending the sequence.
 fn steps(body: &[u8]) -> impl Iterator<Item = Result<Step<'_>, Failure>> {
     successors(
-        Some(step(body, body, Running::default())),
+        Some(step(body, body, RunningStatus::default())),
         |prev| match prev {
             Ok(Some(s)) => Some(step(body, s.rest, s.running)),
             _ => None,

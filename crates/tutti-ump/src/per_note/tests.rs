@@ -20,7 +20,12 @@ fn state() -> PerNoteState<u32> {
     PerNoteState::new(GroupsSpanned::new(2).unwrap(), Semitones::new(48.0))
 }
 
-fn pitch_of(s: &mut PerNoteState<u32>, a: Address, n: u8, value: u32) -> Vec<NoteEvent<u32>> {
+fn send_note_pitch(
+    s: &mut PerNoteState<u32>,
+    a: Address,
+    n: u8,
+    value: u32,
+) -> Vec<NoteEvent<u32>> {
     s.receive(
         a,
         ChannelVoice::RegisteredPerNoteController {
@@ -126,7 +131,7 @@ fn sounding(e: &NoteEvent<u32>) -> f64 {
 #[test]
 fn a_value_told_before_the_note_on_starts_the_note() {
     let mut s = state();
-    assert_eq!(pitch_of(&mut s, address(0, 0), 0, PITCH_60), vec![]);
+    assert_eq!(send_note_pitch(&mut s, address(0, 0), 0, PITCH_60), vec![]);
     let e = start(&mut s, address(0, 0), 0);
     let id = started(&e);
     assert_eq!(e.len(), 2, "{e:?}");
@@ -144,7 +149,7 @@ fn a_detach_ends_the_notes_values_and_the_next_note_has_its_own() {
     let old = started(&start(&mut s, a, 5));
     assert_eq!(management(&mut s, a, 5, PerNoteManagement::Detach), vec![]);
     assert_eq!(
-        pitch_of(&mut s, a, 5, PITCH_60),
+        send_note_pitch(&mut s, a, 5, PITCH_60),
         vec![],
         "the old note is deaf"
     );
@@ -380,7 +385,7 @@ fn a_controller_addresses_one_channel_and_key() {
 fn two_groups_are_independent() {
     let mut s = state();
     // The value is stored in Group 1 only.
-    pitch_of(&mut s, address(1, 0), 5, PITCH_60);
+    send_note_pitch(&mut s, address(1, 0), 5, PITCH_60);
     assert_eq!(start(&mut s, address(0, 0), 5).len(), 1);
     assert_eq!(sounding(&start(&mut s, address(1, 0), 5)[1]), 60.0);
     // A sensitivity of one Group leaves the other's.
@@ -474,7 +479,7 @@ fn control_id(e: &NoteEvent<u32>) -> u32 {
 fn messages_that_are_not_per_note_change_nothing() {
     let mut s = state();
     let a = address(0, 0);
-    pitch_of(&mut s, a, 5, PITCH_60);
+    send_note_pitch(&mut s, a, 5, PITCH_60);
     for m in [
         ChannelVoice::ControlChange {
             controller: ControllerNumber::RESET_ALL_CONTROLLERS,
@@ -498,7 +503,7 @@ fn messages_that_are_not_per_note_change_nothing() {
 fn clear_drops_values_notes_and_sensitivities() {
     let mut s = state();
     let a = address(0, 0);
-    pitch_of(&mut s, a, 5, PITCH_60);
+    send_note_pitch(&mut s, a, 5, PITCH_60);
     sensitivity(&mut s, a, 12);
     start(&mut s, a, 6);
     s.clear();
@@ -519,7 +524,7 @@ fn a_pitch_then_a_bend_sounds_as_the_sum() {
     let mut s = state();
     let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
-    let e = pitch_of(&mut s, a, 5, PITCH_60 + (1 << 24));
+    let e = send_note_pitch(&mut s, a, 5, PITCH_60 + (1 << 24));
     assert_eq!(e.len(), 1);
     assert_eq!(sounding(&e[0]), 60.5);
     // Half the wheel up over 48 semitones: +24.
@@ -537,7 +542,7 @@ fn a_pitch_keeps_nine_fractional_bits() {
     let a = address(0, 0);
     start(&mut s, a, 5);
     for step in (1..512u32).step_by(7) {
-        let e = pitch_of(&mut s, a, 5, PITCH_60 + (step << 16));
+        let e = send_note_pitch(&mut s, a, 5, PITCH_60 + (step << 16));
         let want = 60.0 + f64::from(step) / 512.0;
         assert_eq!(sounding(&e[0]), want, "{step}: {e:?}");
     }
@@ -552,7 +557,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
     start(&mut s, a, 5);
     let e = bend(&mut s, a, 5, 0xC000_0000);
     assert!((sounding(&e[0]) - 29.0).abs() < 1e-4, "key 5 plus 24");
-    let e = pitch_of(&mut s, a, 5, PITCH_60 + (1 << 24));
+    let e = send_note_pitch(&mut s, a, 5, PITCH_60 + (1 << 24));
     assert_eq!(sounding(&e[0]), 84.5, "{e:?}");
     // And a note that starts after both is handed the sum at once.
     let e = start(&mut s, a, 5);
@@ -566,7 +571,7 @@ fn a_bend_then_a_pitch_sounds_as_the_sum_too() {
 fn a_later_bend_offsets_from_the_attribute_pitch() {
     let mut s = state();
     let a = address(0, 0);
-    pitch_of(&mut s, a, 5, PITCH_60);
+    send_note_pitch(&mut s, a, 5, PITCH_60);
     let e = start_with(&mut s, a, 5, Attribute::Pitch7_9(Pitch::from_q7_9(70 << 9)));
     assert!((sounding(e.last().unwrap()) - 70.0).abs() < 1e-4, "{e:?}");
     let e = bend(&mut s, a, 5, 0xC000_0000);
@@ -580,7 +585,7 @@ fn a_new_sensitivity_resends_the_rescaled_sum() {
     let mut s = state();
     let a = address(0, 0);
     start(&mut s, a, 5);
-    pitch_of(&mut s, a, 5, PITCH_60);
+    send_note_pitch(&mut s, a, 5, PITCH_60);
     bend(&mut s, a, 5, 0xC000_0000);
     let e = sensitivity(&mut s, a, 4);
     assert_eq!(e.len(), 1);
@@ -600,7 +605,7 @@ fn a_reset_returns_the_sounding_pitch_to_the_key() {
     let mut s = state();
     let a = address(0, 0);
     let id = started(&start(&mut s, a, 5));
-    pitch_of(&mut s, a, 5, PITCH_60);
+    send_note_pitch(&mut s, a, 5, PITCH_60);
     bend(&mut s, a, 5, 0xC000_0000);
     assert_eq!(
         management(&mut s, a, 5, PerNoteManagement::Reset),
@@ -622,7 +627,7 @@ fn a_detached_note_hears_no_pitch_bend_or_sensitivity() {
     let a = address(0, 0);
     start(&mut s, a, 5);
     management(&mut s, a, 5, PerNoteManagement::Detach);
-    assert_eq!(pitch_of(&mut s, a, 5, PITCH_60), vec![]);
+    assert_eq!(send_note_pitch(&mut s, a, 5, PITCH_60), vec![]);
     assert_eq!(bend(&mut s, a, 5, 0xC000_0000), vec![]);
     assert_eq!(sensitivity(&mut s, a, 12), vec![]);
 }
@@ -691,7 +696,7 @@ fn a_per_note_bend_is_an_offset_from_the_tuned_pitch() {
 fn a_told_pitch_overrides_the_tuning_and_an_unbent_note_needs_no_event() {
     let mut s = state();
     let a = address(0, 0);
-    pitch_of(&mut s, a, 60, PITCH_60);
+    send_note_pitch(&mut s, a, 60, PITCH_60);
     let e = start_tuned(&mut s, a, 60, 0.5);
     let told = started(&e);
     assert_eq!(e[1], pitch_event(told, 60, 60), "told over the tuning");

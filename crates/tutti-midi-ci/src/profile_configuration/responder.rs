@@ -123,8 +123,8 @@ impl SupportedProfile {
     /// maximum and count are the width of the address and carry no other value.
     fn normalised(self, address: DeviceId) -> Self {
         Self {
-            enabled: self.enabled.map(|count| counted(address, count)),
-            max: counted(address, self.max),
+            enabled: self.enabled.map(|count| channels_at(address, count)),
+            max: channels_at(address, self.max),
             ..self
         }
     }
@@ -151,7 +151,7 @@ impl SupportedProfile {
 }
 
 /// `count` as the Number of NumberOfChannels of `address`: 0 for a Group or Function Block.
-const fn counted(
+const fn channels_at(
     address: DeviceId,
     count: profile_configuration::NumberOfChannels,
 ) -> profile_configuration::NumberOfChannels {
@@ -709,7 +709,7 @@ impl ProfileResponder {
             );
         };
         // A count of 0, or none from a Version 1 sender, takes the Channels the Profile last used.
-        let count = counted(
+        let count = channels_at(
             address,
             channels
                 .filter(|count| !count.is_by_address())

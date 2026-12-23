@@ -9,8 +9,8 @@ use crate::authentication::{Admission, Credentials, Digest, Username};
 use crate::discovery::{identity_from_txt, txt_properties};
 use crate::invitation::Capabilities;
 use crate::tests::sim::{
-    host_addr, host_config, host_config_admitting, host_of, identity, max_queued_events,
-    session_config,
+    host_addr, host_config, host_config_admitting, host_with_fixed_nonce, identity,
+    max_queued_events, session_config,
 };
 use crate::udp_payload::{Commands, UdpPayloadBuilder};
 use crate::{Bye, Client, Command, Event, Host, Invitation, PingId, bye, session};
@@ -60,7 +60,7 @@ fn pump(host: &mut Host, peers: &mut [Peer], now: Instant) {
 fn host_taking(sessions: usize) -> Host {
     let mut config = host_config(identity("Studio", "HOST-1"));
     config = config.max_sessions(NonZeroUsize::new(sessions).unwrap());
-    host_of(config)
+    host_with_fixed_nonce(config)
 }
 
 fn udp_packet(command: &Command) -> Vec<u8> {
@@ -114,7 +114,7 @@ fn several_clients_hold_sessions_with_one_host_each_known_by_its_address() {
 fn a_host_lists_the_peers_of_its_pending_and_established_sessions_and_drops_a_closed_one() {
     let now = Instant::from_micros(0);
     let config = host_config_admitting(identity("Studio", "HOST-1"), Admission::Invitation);
-    let mut host = host_of(config);
+    let mut host = host_with_fixed_nonce(config);
     let mut peers = vec![peer(50_000, "A", "A-1", now), peer(50_001, "B", "B-1", now)];
     for p in &mut peers {
         p.client.connect(now);
@@ -287,7 +287,7 @@ fn power_down_bye() -> Command {
 #[test]
 fn a_host_that_stopped_inviting_ends_a_pending_authentication_and_its_answer_opens_nothing() {
     let now = Instant::from_micros(0);
-    let mut host = host_of(host_config_admitting(
+    let mut host = host_with_fixed_nonce(host_config_admitting(
         identity("Studio", "HOST-1"),
         Admission::SharedSecret("pw".into()),
     ));
@@ -326,7 +326,7 @@ fn a_host_that_stopped_inviting_ends_a_pending_authentication_and_its_answer_ope
 #[test]
 fn a_host_that_stopped_inviting_ends_an_unanswered_invitation_and_accept_opens_nothing() {
     let now = Instant::from_micros(0);
-    let mut host = host_of(host_config_admitting(
+    let mut host = host_with_fixed_nonce(host_config_admitting(
         identity("Studio", "HOST-1"),
         Admission::Invitation,
     ));
@@ -373,7 +373,7 @@ fn a_host_that_stopped_inviting_takes_no_invitation_after_its_peer_s_bye() {
     again.extend_from_slice(&[0x01, 0, 0, 0]);
 
     for admission in [Admission::Open, Admission::Invitation] {
-        let mut host = host_of(host_config_admitting(
+        let mut host = host_with_fixed_nonce(host_config_admitting(
             identity("Studio", "HOST-1"),
             admission,
         ));
@@ -396,7 +396,7 @@ fn a_host_that_stopped_inviting_takes_no_invitation_after_its_peer_s_bye() {
 fn a_host_that_stopped_inviting_keeps_an_established_session_working() {
     let now = Instant::from_micros(0);
     let device = identity("Studio", "HOST-1");
-    let mut host = host_of(host_config(device));
+    let mut host = host_with_fixed_nonce(host_config(device));
     let mut peers = vec![peer(50_000, "A", "A-1", now)];
     peers[0].client.connect(now);
     pump(&mut host, &mut peers, now);
@@ -475,7 +475,7 @@ fn a_device_in_both_roles_presents_one_identity_in_the_txt_record_and_every_comm
     let asker: SocketAddr = "10.0.0.5:5000".parse().unwrap();
     for admission in admissions {
         let config = host_config_admitting(device, admission);
-        let mut host = host_of(config);
+        let mut host = host_with_fixed_nonce(config);
         let secret_methods = Capabilities::AUTHENTICATION | Capabilities::USER_AUTHENTICATION;
         let invite = Command::Invitation(Invitation {
             capabilities: secret_methods,
@@ -518,7 +518,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
         last
     };
 
-    let mut open = host_of(host_config(device));
+    let mut open = host_with_fixed_nonce(host_config(device));
     open.on_udp_packet(PEER, &invite, now);
     while open.next_transmit().is_some() {}
     assert_eq!(
@@ -532,7 +532,7 @@ fn a_repeated_invitation_is_answered_with_the_hosts_own_identity() {
     );
 
     let config = host_config_admitting(device, Admission::Invitation);
-    let mut confirming = host_of(config);
+    let mut confirming = host_with_fixed_nonce(config);
     confirming.on_udp_packet(PEER, &invite, now);
     while confirming.next_transmit().is_some() {}
     assert_eq!(

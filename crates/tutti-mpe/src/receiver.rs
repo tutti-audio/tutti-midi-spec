@@ -154,7 +154,7 @@ struct Channels<L> {
 
 /// A Pitch Bend over `sensitivity`, linear and no further than the sensitivity either way
 /// (M2-120 Appendix C.3).
-fn semitones(sensitivity: Option<PitchBendSensitivity>, bend: BendValue) -> Semitones {
+fn bend_in_semitones(sensitivity: Option<PitchBendSensitivity>, bend: BendValue) -> Semitones {
     sensitivity.map_or(Semitones::new(0.0), |sensitivity| {
         sensitivity.range() * Bipolar::round_from(bend).get()
     })
@@ -174,7 +174,7 @@ impl<L: Layout> Channels<L> {
             .layout
             .as_ref()
             .and_then(|layout| layout.pitch_bend_sensitivity(channel));
-        semitones(sensitivity, self.controls(channel).bend)
+        bend_in_semitones(sensitivity, self.controls(channel).bend)
     }
 
     /// A note's Member Channel part: what it was at the Note Off, else what the channel is
@@ -415,7 +415,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         id: Id,
     ) -> Received<'_, Id> {
         self.out.clear();
-        let scope = self.begin(channel, note, attribute, id);
+        let scope = self.start_note(channel, note, attribute, id);
         Received {
             scope,
             events: &self.out,
@@ -687,18 +687,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             ChannelVoice::RegisteredController { controller, value }
                 if controller == Rpn::PITCH_BEND_SENSITIVITY =>
             {
-                self.sensitivity(channel, DataEntry::from(value));
+                self.set_sensitivity(channel, DataEntry::from(value));
             }
             ChannelVoice::RelativeRegisteredController { controller, data }
                 if controller == Rpn::PITCH_BEND_SENSITIVITY =>
             {
                 if let Some(now) = layout.pitch_bend_sensitivity(channel) {
                     let word = ControlValue::from(now.to_data_entry()).saturating_add_signed(data);
-                    self.sensitivity(channel, DataEntry::from(word));
+                    self.set_sensitivity(channel, DataEntry::from(word));
                 }
             }
             ChannelVoice::ControlChange { controller, .. } => {
-                self.mode_message(channel, scope, controller);
+                self.apply_mode_message(channel, scope, controller);
             }
             _ => {}
         }
@@ -706,7 +706,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Takes the data of RPN 0 on `channel`; data whose cents are no cents is refused.
-    fn sensitivity(&mut self, channel: MidiChannel, data: DataEntry) {
+    fn set_sensitivity(&mut self, channel: MidiChannel, data: DataEntry) {
         let Ok(sensitivity) = PitchBendSensitivity::try_from(data) else {
             return;
         };
@@ -719,7 +719,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// The Channel Mode messages (M1-100 Appendix E, M2-120 section 4.7), which the layout has
     /// accepted on `channel`. Any other Control Change changes no note.
-    fn mode_message(&mut self, channel: MidiChannel, scope: Scope, controller: ControllerNumber) {
+    fn apply_mode_message(
+        &mut self,
+        channel: MidiChannel,
+        scope: Scope,
+        controller: ControllerNumber,
+    ) {
         match controller {
             ControllerNumber::ALL_SOUND_OFF => match scope {
                 // Every note that sounds, released ones too.
@@ -796,7 +801,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         });
     }
 
-    fn begin(
+    fn start_note(
         &mut self,
         channel: MidiChannel,
         key: NoteNumber,

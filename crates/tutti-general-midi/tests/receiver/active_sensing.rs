@@ -6,7 +6,7 @@ use tutti_midi1::active_sensing::{Monitor, TIMEOUT};
 use super::*;
 
 /// GM2 section 5.1: an input that had Active Sensing and falls silent turns off every voice,
-/// pedal held ones and a Rhythm Channel's, which ignores Note Off, too.
+/// pedal damped ones and a Rhythm Channel's, which ignores Note Off, too.
 ///
 /// Spec: gm2/rx/active-sensing
 #[test]
@@ -16,13 +16,13 @@ fn a_silent_input_turns_off_every_voice() {
     let start = Instant::from_micros(0);
     assert!(!input.receive_active_sensing(start));
     rig.send(0, control_change(64, 127));
-    let held = rig.strike(0, 60);
+    let damped = rig.strike(0, 60);
     rig.lift(0, 60);
     let down = rig.strike(1, 62);
     let drum = rig.strike(9, 38);
     assert!(!input.on_timeout(start + TIMEOUT));
     assert!(input.on_timeout(input.deadline().unwrap()));
     let events = rig.receiver.turn_voices_off().to_vec();
-    assert_eq!(released(&events), [held, down, drum]);
+    assert_eq!(released(&events), [damped, down, drum]);
     assert!(rig.receiver.turn_voices_off().is_empty(), "once");
 }

@@ -1,7 +1,9 @@
 //! The tutti_ump::discovery::Reader reads the notifications of M2-104 section 7.1.2 to 7.1.9 back into the
 //! Endpoint that wrote them, and counts what it refuses.
 
-use crate::common::endpoint::{block_number, blocks, caps, fixture, identity, named, stream};
+use crate::common::endpoint::{
+    block_number, blocks, capabilities, fixture, identity, named, stream,
+};
 use tutti_ump::discovery;
 use tutti_ump::discovery::{Endpoint, NotComplete, Replies};
 use tutti_ump::function_block;
@@ -57,7 +59,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
     assert_eq!(reader.dropped(), Losses::ZERO);
 
     // After a Request: Protocol 2 with JR, and a static Endpoint of long names.
-    let mut endpoint = Endpoint::builder(caps(), Protocol::Midi2)
+    let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi2)
         .rx_jr(true)
         .tx_jr(true)
         .static_function_blocks()
@@ -81,7 +83,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
 #[test]
 fn an_endpoint_of_32_named_blocks_reads_back() {
     let name = stream::FunctionBlockName::new(&"k".repeat(91)).unwrap();
-    let mut builder = Endpoint::builder(caps(), Protocol::Midi1);
+    let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1);
     for _ in 0..32 {
         builder = builder.block(named(blocks()[0], name));
     }

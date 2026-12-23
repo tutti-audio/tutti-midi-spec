@@ -417,12 +417,12 @@ impl Initiator {
     /// Asks for the peer's Capabilities again, which replace what it reported
     /// before and, once they arrive, the ResourceList.
     pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action>) {
-        self.through(now, out, transaction::Initiator::inquire_capabilities);
+        self.run_transaction(now, out, transaction::Initiator::inquire_capabilities);
     }
 
     /// Runs `inquiry` on the transaction layer and maps what it made, through the queue kept to
     /// reuse its room.
-    fn through<R>(
+    fn run_transaction<R>(
         &mut self,
         now: Instant,
         out: &mut impl Extend<Action>,
@@ -520,7 +520,7 @@ impl Initiator {
     /// Handles a MIDI-CI message received from the device. Messages from other devices are ignored.
     /// Actions to take are added to `out`.
     pub fn on_message(&mut self, decoded: &Decoded, now: Instant, out: &mut impl Extend<Action>) {
-        self.through(now, out, |pe, now, queue| {
+        self.run_transaction(now, out, |pe, now, queue| {
             pe.on_message(decoded, now, queue)
         });
     }
@@ -528,7 +528,7 @@ impl Initiator {
     /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action>) {
-        self.through(now, out, transaction::Initiator::on_timeout);
+        self.run_transaction(now, out, transaction::Initiator::on_timeout);
     }
 }
 

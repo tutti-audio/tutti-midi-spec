@@ -18,7 +18,7 @@ pub enum Release {
 
 impl Release {
     /// `Now` when `released`, else `Kept`.
-    const fn when(released: bool) -> Self {
+    const fn from_released(released: bool) -> Self {
         if released { Self::Now } else { Self::Kept }
     }
 
@@ -60,14 +60,14 @@ impl Holds {
             self.sustain = true;
             Release::Kept
         } else {
-            Release::when(!self.sostenuto)
+            Release::from_released(!self.sostenuto)
         }
     }
 
     /// The sustain pedal came up. Returns whether the note is released now:
     /// only a note the pedal holds, with no other hold left.
     pub fn sustain_up(&mut self) -> Release {
-        Release::when(
+        Release::from_released(
             self.sustain && {
                 self.sustain = false;
                 !self.sostenuto && !self.key
@@ -97,7 +97,7 @@ impl Holds {
     /// The sostenuto pedal came up. Returns whether the note is released now:
     /// only a note it holds, with no other hold left.
     pub fn sostenuto_up(&mut self) -> Release {
-        Release::when(
+        Release::from_released(
             self.sostenuto && {
                 self.sostenuto = false;
                 !self.sustain && !self.key

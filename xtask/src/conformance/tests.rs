@@ -6,7 +6,7 @@ const SOURCE: &str = "crates/a/src/lib.rs";
 const LIST: &str = "conformance/a.txt";
 
 /// A tree with one crate, one list and one source file.
-fn run(list: &str, source: &str) -> Report {
+fn check_lists(list: &str, source: &str) -> Report {
     check(&Memory(
         [("crates/a/Cargo.toml", ""), (LIST, list), (SOURCE, source)]
             .map(|(path, text)| (path.to_owned(), text.to_owned()))
@@ -44,7 +44,7 @@ fn every_status_in_its_place_passes_and_is_counted() {
         row("m9/1#6", "instrument", "M9 §1: about the sound"),
     ]
     .concat();
-    let report = run(&list, &test("m9/1#1, m9/1#4"));
+    let report = check_lists(&list, &test("m9/1#1, m9/1#4"));
     assert_eq!(report.findings, Vec::<String>::new());
     assert_eq!(
         report.summary,
@@ -58,14 +58,14 @@ fn every_status_in_its_place_passes_and_is_counted() {
 
 #[test]
 fn a_tag_naming_no_clause_fails() {
-    let report = run(&row("m9/1#1", "covered", ""), &test("m9/1#1, m9/2#1"));
+    let report = check_lists(&row("m9/1#1", "covered", ""), &test("m9/1#1, m9/2#1"));
     one_finding(&report, "names no listed clause `m9/2#1`");
 }
 
 #[test]
 fn a_tested_status_with_no_test_fails() {
     for status in ["covered", "unverified"] {
-        let report = run(&row("m9/1#1", status, "why"), "fn t() {}\n");
+        let report = check_lists(&row("m9/1#1", status, "why"), "fn t() {}\n");
         one_finding(&report, "no test is tagged with it");
     }
 }
@@ -73,23 +73,23 @@ fn a_tested_status_with_no_test_fails() {
 #[test]
 fn a_test_of_an_untested_status_fails() {
     for status in ["missing", "informative", "instrument", "na-deprecated"] {
-        let report = run(&row("m9/1#1", status, "M9 §1"), &test("m9/1#1"));
+        let report = check_lists(&row("m9/1#1", status, "M9 §1"), &test("m9/1#1"));
         one_finding(&report, "lists as");
     }
 }
 
 #[test]
 fn not_applicable_and_unverified_need_a_note() {
-    let report = run(&row("m9/1#1", "na-forbidden-for-side", ""), "");
+    let report = check_lists(&row("m9/1#1", "na-forbidden-for-side", ""), "");
     one_finding(&report, "no citation");
-    let report = run(&row("m9/1#1", "unverified", ""), "");
+    let report = check_lists(&row("m9/1#1", "unverified", ""), "");
     one_finding(&report, "no reason");
 }
 
 #[test]
 fn informative_and_instrument_need_a_note() {
     for status in ["informative", "instrument"] {
-        let report = run(&row("m9/1#1", status, ""), "");
+        let report = check_lists(&row("m9/1#1", status, ""), "");
         one_finding(&report, &format!("{status} with no citation"));
     }
 }
@@ -126,7 +126,7 @@ fn a_malformed_row_names_its_line() {
             "status `done`",
         ),
     ] {
-        let report = run(&format!("# head\n{bad}"), "");
+        let report = check_lists(&format!("# head\n{bad}"), "");
         one_finding(&report, part);
         assert!(report.findings[0].starts_with("conformance/a.txt:2: "));
     }
@@ -135,7 +135,10 @@ fn a_malformed_row_names_its_line() {
 #[test]
 fn an_id_is_a_row_once() {
     let list = row("m9/1#1", "missing", "").repeat(2);
-    one_finding(&run(&list, ""), "already a row at conformance/a.txt:1");
+    one_finding(
+        &check_lists(&list, ""),
+        "already a row at conformance/a.txt:1",
+    );
 }
 
 #[test]
@@ -153,7 +156,7 @@ fn a_list_belongs_to_a_crate_and_there_is_one() {
 #[test]
 fn a_tag_goes_on_over_lines_that_end_with_a_comma() {
     let list = [row("m9/1#1", "covered", ""), row("m9/1#2", "covered", "")].concat();
-    let report = run(&list, &test("m9/1#1,\n    /// m9/1#2"));
+    let report = check_lists(&list, &test("m9/1#1,\n    /// m9/1#2"));
     assert_eq!(report.findings, Vec::<String>::new());
 }
 
@@ -166,11 +169,11 @@ fn a_tag_is_ids_only_and_the_last_doc_line() {
         (test("m9/1#1,"), "empty id"),
         (test("m9/1#1\n/// more"), "not the last doc line"),
     ] {
-        let report = run(&list, &format!("{good}{tag}"));
+        let report = check_lists(&list, &format!("{good}{tag}"));
         one_finding(&report, part);
     }
     one_finding(
-        &run(&list, &format!("{good}// Spec: m9/1#1\n")),
+        &check_lists(&list, &format!("{good}// Spec: m9/1#1\n")),
         "a `///` line",
     );
 }
@@ -185,10 +188,10 @@ fn a_tag_documents_a_test_that_runs() {
         ("#[test]\n#[ignore = \"slow\"]\nfn t() {}", "is ignored"),
         ("", "documents nothing"),
     ] {
-        let report = run(&list, &format!("{good}/// Spec: m9/1#1\n{item}\n"));
+        let report = check_lists(&list, &format!("{good}/// Spec: m9/1#1\n{item}\n"));
         one_finding(&report, part);
     }
     let attributes = "#[cfg_attr(\n    miri,\n    ignore\n)]\n#[test]\nfn t() {}";
-    let report = run(&list, &format!("/// Spec: m9/1#1\n{attributes}\n"));
+    let report = check_lists(&list, &format!("/// Spec: m9/1#1\n{attributes}\n"));
     assert_eq!(report.findings, Vec::<String>::new());
 }

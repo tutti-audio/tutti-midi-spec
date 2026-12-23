@@ -111,7 +111,7 @@ impl TryFrom<u8> for function_block::Direction {
             0b01 => Ok(Self::Input),
             0b10 => Ok(Self::Output),
             0b11 => Ok(Self::Bidirectional),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }
@@ -173,7 +173,7 @@ impl TryFrom<u8> for UserInterfaceHint {
             1 => Ok(Self::Receiver),
             2 => Ok(Self::Sender),
             3 => Ok(Self::Both),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }
@@ -241,7 +241,7 @@ impl TryFrom<u8> for Midi1Bandwidth {
         match raw {
             1 => Ok(Self::Unrestricted),
             2 => Ok(Self::Restricted),
-            n => Err(Reserved::wire(n)),
+            n => Err(Reserved::from_wire(n)),
         }
     }
 }

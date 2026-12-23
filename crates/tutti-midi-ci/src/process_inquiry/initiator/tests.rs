@@ -61,7 +61,7 @@ fn begin(scope: ReportScope) -> Decoded {
     ))
 }
 
-fn end(address: DeviceId) -> Decoded {
+fn end_of_report(address: DeviceId) -> Decoded {
     Decoded::Message(message::Message::ProcessInquiry(
         process_inquiry::Message::EndOfMidiMessageReport(process_inquiry::EndOfMidiMessageReport {
             header: header_from(PEER, address),
@@ -94,7 +94,9 @@ fn function_block() -> ReportRequest {
 }
 
 /// An Initiator whose capabilities are known, and so nothing waits.
-fn known(features: SupportedFeatures) -> (process_inquiry::Initiator, Instant) {
+fn initiator_with_capabilities(
+    features: SupportedFeatures,
+) -> (process_inquiry::Initiator, Instant) {
     let (mut initiator, _, now) = start();
     collected(|out| initiator.on_message(&features_reply(features), now, out));
     assert_eq!(initiator.deadline(), None);
@@ -200,7 +202,8 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
         DeviceId::Group,
         DeviceId::Channel(MidiChannel::new(6).unwrap()),
     ] {
-        let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+        let (mut initiator, now) =
+            initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
         let request = ReportRequest::new(MessageDataControl::NonDefault, everything(address));
         let actions = collected(|out| initiator.request_midi_message_report(request, now, out))
             .map(|((), v)| v)
@@ -235,7 +238,7 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
         );
         assert!(initiator.is_pending());
         assert_eq!(
-            collected(|out| initiator.on_message(&end(address), now, out)),
+            collected(|out| initiator.on_message(&end_of_report(address), now, out)),
             [Action::Event(process_inquiry::Event::Report(Ok(
                 ReportEvent::End
             )))]
@@ -248,7 +251,7 @@ fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
 #[test]
 fn a_reply_declares_only_the_kinds_that_were_asked() {
     // §9.6: a Responder sets no bit that was not requested.
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     let requested = ReportScope::Group {
         controllers: ChannelControllerMessages::PITCHBEND,
         notes: NoteDataMessages::empty(),
@@ -276,24 +279,25 @@ fn a_reply_declares_only_the_kinds_that_were_asked() {
 
 #[test]
 fn a_reply_or_end_on_another_device_id_is_not_the_reports() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
     let other = DeviceId::Group;
     assert!(collected(|out| initiator.on_message(&begin(everything(other)), now, out)).is_empty());
-    assert!(collected(|out| initiator.on_message(&end(other), now, out)).is_empty());
+    assert!(collected(|out| initiator.on_message(&end_of_report(other), now, out)).is_empty());
     assert!(initiator.is_pending());
 }
 
 #[test]
 fn an_end_before_the_reply_does_not_end_the_report() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
     assert!(
-        collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out)).is_empty()
+        collected(|out| initiator.on_message(&end_of_report(DeviceId::FunctionBlock), now, out))
+            .is_empty()
     );
     assert!(initiator.is_pending());
 }
@@ -306,7 +310,8 @@ fn a_nak_ends_the_report_without_an_end() {
         nak::Status::TerminatesTransaction(Role::Responder),
         nak::Status::Error,
     ] {
-        let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+        let (mut initiator, now) =
+            initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
         collected(|out| initiator.request_midi_message_report(function_block(), now, out))
             .map(|((), v)| v)
             .unwrap();
@@ -337,7 +342,7 @@ fn a_nak_ends_the_report_without_an_end() {
 
 #[test]
 fn a_nak_of_the_report_before_the_reply_ends_it_too() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     let channel = DeviceId::Channel(MidiChannel::new(2).unwrap());
     let request = ReportRequest::new(MessageDataControl::Full, everything(channel));
     collected(|out| initiator.request_midi_message_report(request, now, out))
@@ -365,7 +370,7 @@ fn a_nak_of_the_report_before_the_reply_ends_it_too() {
 
 #[test]
 fn a_nak_of_the_capabilities_does_not_end_a_report() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -380,7 +385,7 @@ fn a_nak_of_the_capabilities_does_not_end_a_report() {
 
 #[test]
 fn a_report_waits_for_the_reply_and_the_reply_starts_the_wait_for_the_end() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -444,7 +449,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
         Some(now + REPLY_TIMEOUT + Duration::from_secs(10))
     );
 
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -494,7 +499,7 @@ fn a_timeout_wait_ack_adds_its_time_to_the_named_transaction() {
 
 #[test]
 fn a_peer_without_midi_message_report_cannot_be_asked_for_one() {
-    let (mut initiator, now) = known(SupportedFeatures::empty());
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::empty());
     assert_eq!(
         collected(|out| initiator.request_midi_message_report(function_block(), now, out))
             .map(|((), v)| v),
@@ -516,7 +521,7 @@ fn a_report_is_sent_before_the_capabilities_are_known() {
 
 #[test]
 fn a_second_report_is_refused_while_one_is_in_flight() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -526,7 +531,7 @@ fn a_second_report_is_refused_while_one_is_in_flight() {
         Err(process_inquiry::Error::AlreadyPending)
     );
     collected(|out| initiator.on_message(&begin(everything(DeviceId::FunctionBlock)), now, out));
-    collected(|out| initiator.on_message(&end(DeviceId::FunctionBlock), now, out));
+    collected(|out| initiator.on_message(&end_of_report(DeviceId::FunctionBlock), now, out));
     assert!(
         collected(|out| initiator.request_midi_message_report(function_block(), now, out))
             .map(|((), v)| v)
@@ -536,7 +541,7 @@ fn a_second_report_is_refused_while_one_is_in_flight() {
 
 #[test]
 fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     collected(|out| initiator.request_midi_message_report(function_block(), now, out))
         .map(|((), v)| v)
         .unwrap();
@@ -564,7 +569,7 @@ fn a_message_from_another_source_or_to_another_muid_is_not_this_peers() {
 
 #[test]
 fn asking_again_for_the_capabilities_starts_the_wait_over_and_keeps_the_features_until_the_reply() {
-    let (mut initiator, now) = known(SupportedFeatures::MIDI_MESSAGE_REPORT);
+    let (mut initiator, now) = initiator_with_capabilities(SupportedFeatures::MIDI_MESSAGE_REPORT);
     let later = now + Duration::from_secs(60);
     let actions = collected(|out| initiator.inquire_capabilities(later, out));
     assert_eq!(sent(&actions).len(), 1);

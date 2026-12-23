@@ -4,7 +4,7 @@
 
 use crate::common::{self, metrical, note, sequence, track, unspecified, without_defaults};
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf, chunk, chunk_bodies, frame_smf};
+use crate::support::{Division, RawEvent, chunk, chunk_bodies, frame_smf, smf_bytes};
 use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
@@ -20,7 +20,7 @@ const TPQ: u16 = 96;
 const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_note(TPQ);
 
 fn file(events: Vec<RawEvent>) -> Vec<u8> {
-    build_smf(0, Division::Metrical(TPQ), &[events])
+    smf_bytes(0, Division::Metrical(TPQ), &[events])
 }
 
 /// A format 0 file whose one track body is exactly `body` (no End of Track
@@ -260,7 +260,7 @@ fn an_alien_chunk_is_skipped() {
 /// Spec: smf/header-chunk#9
 #[test]
 fn more_tracks_than_declared_is_malformed() {
-    let two = build_smf(1, Division::Metrical(TPQ), &[vec![], vec![]]);
+    let two = smf_bytes(1, Division::Metrical(TPQ), &[vec![], vec![]]);
     let mut bytes = two.clone();
     // The header declares two (bytes 10..12); say one.
     bytes[10..12].copy_from_slice(&1u16.to_be_bytes());
@@ -420,7 +420,10 @@ fn the_writer_restates_a_status_after_a_meta_event() {
 fn a_sysex_and_an_escape_are_written_as_their_spec_bytes() {
     assert_eq!(
         track_body(vec![
-            (0, Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))),
+            (
+                0,
+                Event::SysEx(common::complete_sysex(&[0x7E, 0x7F, 0x09, 0x01]))
+            ),
             (0, Event::SysEx(sysex::Event::Escape(Box::new([1, 2, 3])))),
         ]),
         [
@@ -458,7 +461,7 @@ fn a_length_of_128_or_more_is_a_multi_byte_quantity() {
     ]
     .concat();
     assert_eq!(
-        track_body(vec![(0, Event::SysEx(common::complete(&data)))]),
+        track_body(vec![(0, Event::SysEx(common::complete_sysex(&data)))]),
         want
     );
 }
@@ -477,7 +480,7 @@ fn a_written_file_reads_back_equal() {
         ),
         (0, note(0, 60)),
         (5, note(0, 62)),
-        (200, Event::SysEx(common::complete(&[0x7E, 0x7F]))),
+        (200, Event::SysEx(common::complete_sysex(&[0x7E, 0x7F]))),
         (200, Event::SysEx(sysex::Event::Escape(Box::new([1, 2])))),
         (300, note(0, 64)),
         (0x0FFF_FFFF, note(0, 65)),
@@ -579,7 +582,7 @@ fn a_header_shorter_than_six_bytes_is_refused() {
 /// Spec: smf/formats#1, smf/header-chunk#6, smf/header-chunk#10
 #[test]
 fn a_format_0_header_with_two_tracks_is_refused_at_the_header() {
-    let two = build_smf(0, Division::Metrical(TPQ), &[vec![], vec![]]);
+    let two = smf_bytes(0, Division::Metrical(TPQ), &[vec![], vec![]]);
     assert!(matches!(
         read_bytes(&two),
         Err(smf::read::ReadError::Parse {
@@ -640,7 +643,7 @@ fn every_format_word_reads_and_writes_back() {
         } else {
             vec![vec![], vec![]]
         };
-        let bytes = build_smf(word, Division::Metrical(TPQ), &tracks);
+        let bytes = smf_bytes(word, Division::Metrical(TPQ), &tracks);
         let read = read_bytes(&bytes).unwrap();
         assert_eq!(encoded(&read)[8..10], word.to_be_bytes(), "format {word}");
     }
@@ -655,7 +658,7 @@ fn each_track_chunk_length_is_the_length_of_its_body() {
     let busy = track(vec![
         (0, note(0, 60)),
         (0, note(0, 62)),
-        (5, Event::SysEx(common::complete(&[0x7E; 129]))),
+        (5, Event::SysEx(common::complete_sysex(&[0x7E; 129]))),
         (
             5,
             Event::Meta(meta::Event::text(TextType::Lyric, &"l".repeat(300))),
@@ -794,7 +797,7 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
         unspecified(&read, 0),
         [(
             Tick::new(0),
-            Event::SysEx(common::complete(&[0x43, 0x12, 0x00, 0x07]))
+            Event::SysEx(common::complete_sysex(&[0x43, 0x12, 0x00, 0x07]))
         )]
     );
     assert_eq!(without_defaults(&encoded(&read)), whole);
@@ -811,7 +814,7 @@ fn the_spec_sysex_examples_read_as_their_events_and_write_back() {
         [
             (
                 Tick::new(0),
-                Event::SysEx(common::start(&[0x43, 0x12, 0x00]))
+                Event::SysEx(common::first_packet(&[0x43, 0x12, 0x00]))
             ),
             (
                 Tick::new(200),
@@ -892,7 +895,7 @@ fn a_key_signature_is_seven_flats_to_seven_sharps_and_a_mode() {
 /// Spec: smf/delta-times#2, smf/delta-times#3
 #[test]
 fn the_spec_delta_time_example_6144_ticks_at_96_and_500000_is_32_seconds() {
-    let bytes = build_smf(
+    let bytes = smf_bytes(
         0,
         Division::Metrical(TPQ),
         &[vec![

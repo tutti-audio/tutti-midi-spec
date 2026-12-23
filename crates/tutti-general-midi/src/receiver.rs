@@ -335,7 +335,7 @@ impl Config {
     #[must_use]
     pub const fn max_events(&self) -> usize {
         // The bound is the capacity's, not the mode's.
-        let under = self.universal(INITIAL_VALUES, false).max_events();
+        let under = self.universal_config(INITIAL_VALUES, false).max_events();
         // One more for a Pitch Control that moved.
         if under > CHANNELS + 1 {
             under + 1
@@ -358,7 +358,7 @@ impl Config {
     }
 
     /// The universal receiver's configuration for a mode of `initial_values` and `mono`.
-    const fn universal(
+    const fn universal_config(
         &self,
         initial_values: InitialValues,
         mono: bool,
@@ -454,7 +454,7 @@ type Positions = [ControlValue; ROUTABLE as usize];
 /// [`ControllerState`](tutti_ump::controller_state::ControllerState) carries, Sostenuto,
 /// which the chase of the pedals leaves out, and Portamento Control, which is a note's source
 /// and no position.
-const fn chased_elsewhere(controller: u8) -> bool {
+const fn is_chased_elsewhere(controller: u8) -> bool {
     matches!(
         controller,
         1 | 5 | 7 | 10 | 11 | 66 | 70..=79 | 84 | 91 | 93
@@ -549,7 +549,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn new(group: Group, config: Config) -> Self {
         let mode = config.mode();
-        let universal = config.universal(mode.initial_values, mode.mono);
+        let universal = config.universal_config(mode.initial_values, mode.mono);
         let mut receiver = Self {
             group,
             config,
@@ -600,7 +600,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.out.clear();
         let rhythm = self.rhythm.contains(channel);
         let message = if rhythm {
-            self.on_rhythm_channel(channel, message)
+            self.filter_for_rhythm_channel(channel, message)
         } else {
             Some(message)
         };
@@ -614,7 +614,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.program_change(channel, program, bank);
         }
         if let ChannelVoice::ControlChange { controller, value } = message {
-            self.position_controller(channel, controller, value);
+            self.track_controller_position(channel, controller, value);
         }
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let was_down = notes.is_damper_down(channel);
@@ -659,7 +659,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Keeps where `controller` of `channel` is, and on Reset All Controllers returns those it
     /// sets.
-    fn position_controller(
+    fn track_controller_position(
         &mut self,
         channel: MidiChannel,
         controller: ControllerNumber,
@@ -709,7 +709,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Takes a Key-Based Instrument Control (section 4.8).
-    fn key_based(&mut self, message: &key_based_instrument_control::Message) {
+    fn apply_key_based_control(&mut self, message: &key_based_instrument_control::Message) {
         if self.is_keyed(message.channel) {
             let keys = &mut self.keys[message.channel.index()];
             let controls = &mut keys[usize::from(message.key.get())];
@@ -721,7 +721,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Takes a Controller Destination Setting (section 4.6).
-    fn route(&mut self, message: &controller_destination_setting::Message) {
+    fn apply_controller_destinations(&mut self, message: &controller_destination_setting::Message) {
         let channel = message.channel;
         if !self.is_routable(channel) {
             return;
@@ -802,11 +802,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             message,
         )) = heard.message
         {
-            self.route(&message);
+            self.apply_controller_destinations(&message);
         } else if let Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message)) =
             heard.message
         {
-            self.key_based(&message);
+            self.apply_key_based_control(&message);
         } else {
             let response = self.universal.receive_universal(heard);
             reply = response.reply;
@@ -925,7 +925,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let all = ControllerNumber::RESET_ALL_CONTROLLERS;
-        self.position_controller(channel, all, ControlValue::MIN);
+        self.track_controller_position(channel, all, ControlValue::MIN);
         let events = self.universal.reset_controllers(channel);
         self.out
             .extend(events.iter().map(|&event| Event::Universal(event)));
@@ -1286,7 +1286,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let positions = &self.positions[channel.index()];
         (1..ROUTABLE)
-            .filter(|&number| !chased_elsewhere(number))
+            .filter(|&number| !is_chased_elsewhere(number))
             .filter_map(move |number| {
                 let index = usize::from(number);
                 let (now, then) = (positions[index], fresh[index]);
@@ -1433,7 +1433,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// What a Rhythm Channel reads of `message`.
-    fn on_rhythm_channel(
+    fn filter_for_rhythm_channel(
         &self,
         channel: MidiChannel,
         message: ChannelVoice,

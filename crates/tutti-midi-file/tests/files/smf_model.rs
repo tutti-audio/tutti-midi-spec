@@ -11,7 +11,7 @@ use crate::common::{
     self, beat_events, metrical, metrical_of, sequence, sequences, track, unspecified,
 };
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf, chunk, frame_smf};
+use crate::support::{Division, RawEvent, chunk, frame_smf, smf_bytes};
 use tutti_midi_file::smf;
 use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_universal_sysex::machine_control::Subframes;
@@ -33,7 +33,7 @@ const SMF_DIVISION: smf::header::Division = smf::header::Division::per_quarter_n
 const BEAT: u32 = TPQ as u32;
 
 fn smf(format: u16, tracks: &[Vec<RawEvent>]) -> Vec<u8> {
-    build_smf(format, Division::Metrical(TPQ), tracks)
+    smf_bytes(format, Division::Metrical(TPQ), tracks)
 }
 
 fn voice(channel: u8, voice: tutti_midi1::channel_voice::Message) -> Event {
@@ -224,7 +224,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
         );
         assert_eq!(
             event_at(21).1,
-            Event::SysEx(common::complete(&[0x7E, 0x7F, 0x09, 0x01]))
+            Event::SysEx(common::complete_sysex(&[0x7E, 0x7F, 0x09, 0x01]))
         );
         // The `F7` ends it and the writer adds it, so the model holds 300 bytes.
         let Event::SysEx(sysex::Event::Complete(long)) = &event_at(22).1 else {
@@ -249,7 +249,7 @@ fn every_event_kind_survives_a_read_and_a_write() {
 /// Spec: smf/end-of-track#2, smf/meta-events#11
 #[test]
 fn the_end_of_a_track_is_kept() {
-    // `build_smf` appends an End of Track at delta 0; this one is a bar late.
+    // `smf_bytes` appends an End of Track at delta 0; this one is a bar late.
     let mut bytes = smf(0, &[vec![RawEvent::note_on(0, 0, 60, 100)]]);
     let n = bytes.len();
     // The last event is `00 FF 2F 00`; its delta becomes 4 beats (0x8F 0x00 is
@@ -679,7 +679,7 @@ fn a_tempo_is_microseconds_per_quarter() {
 
 #[test]
 fn a_zero_division_is_refused() {
-    let bytes = build_smf(0, Division::Metrical(0), &[vec![]]);
+    let bytes = smf_bytes(0, Division::Metrical(0), &[vec![]]);
     assert!(matches!(
         read_bytes(&bytes),
         Err(smf::read::ReadError::Parse {
@@ -811,7 +811,7 @@ fn a_meta_event_longer_than_its_chunk_is_an_event_cut_off() {
 /// A track chunk past the header's count is named at its own chunk.
 #[test]
 fn a_chunk_past_the_declared_tracks_is_named_where_it_starts() {
-    let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
+    let mut bytes = smf_bytes(0, Division::Metrical(TPQ), &[vec![]]);
     let second = bytes.len();
     bytes.extend(chunk(b"MTrk", &[0x00, 0xFF, 0x2F, 0x00]));
     assert!(matches!(
@@ -1062,7 +1062,7 @@ fn an_event_longer_than_28_bits_is_too_large() {
         let data = vec![0; len - 1];
         crate::common::format0(
             SMF_DIVISION,
-            track(vec![(0, Event::SysEx(common::complete(&data)))]),
+            track(vec![(0, Event::SysEx(common::complete_sysex(&data)))]),
         )
         .map(drop)
     };

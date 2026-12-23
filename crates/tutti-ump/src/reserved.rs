@@ -20,7 +20,7 @@
 pub struct Reserved(u8);
 
 impl Reserved {
-    pub(crate) const fn wire(raw: u8) -> Self {
+    pub(crate) const fn from_wire(raw: u8) -> Self {
         Self(raw)
     }
 
@@ -85,7 +85,7 @@ impl<T: Copy> MaybeReserved<T> {
     pub(crate) const fn read(value: Option<T>, raw: u8) -> Self {
         match value {
             Some(value) => Self::Value(value),
-            None => Self::Reserved(Reserved::wire(raw)),
+            None => Self::Reserved(Reserved::from_wire(raw)),
         }
     }
 
@@ -115,7 +115,7 @@ impl<T: Copy + TryFrom<u8>> MaybeReserved<T> {
     pub fn from_raw(raw: u8) -> Self {
         match T::try_from(raw) {
             Ok(value) => Self::Value(value),
-            Err(_) => Self::Reserved(Reserved::wire(raw)),
+            Err(_) => Self::Reserved(Reserved::from_wire(raw)),
         }
     }
 }

@@ -42,7 +42,7 @@ fn start() -> (Initiator, Vec<Action<Event>>, Instant) {
 }
 
 /// An Initiator whose inquiry is over: nothing waits but what a test asks for.
-fn known() -> (Initiator, Instant) {
+fn initiator_with_profiles() -> (Initiator, Instant) {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     assert_eq!(i.deadline(), None);

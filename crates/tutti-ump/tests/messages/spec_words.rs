@@ -61,7 +61,7 @@ fn alteration(kind: AlterationType, degree: u8) -> Alteration {
         degree: U4::new(degree).unwrap(),
     }
 }
-fn none() -> Alteration {
+fn no_alteration() -> Alteration {
     alteration(AlterationType::None, 0)
 }
 
@@ -668,11 +668,16 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
                 tonic_sharps_flats: SharpsFlats::Natural.into(),
                 chord_tonic_note: Some(Note::C.into()),
                 chord_type: ChordType::new(0x01).unwrap().into(),
-                alterations: [alteration(AlterationType::Add, 9), none(), none(), none()],
+                alterations: [
+                    alteration(AlterationType::Add, 9),
+                    no_alteration(),
+                    no_alteration(),
+                    no_alteration(),
+                ],
                 bass: ChordBass {
                     pitch: None,
                     chord_type: ChordType::new(0).unwrap().into(),
-                    alterations: [none(), none()],
+                    alterations: [no_alteration(), no_alteration()],
                 },
             },
         ))),
@@ -688,8 +693,8 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
                 chord_tonic_note: Some(Note::E.into()),
                 chord_type: ChordType::new(0x09).unwrap().into(),
                 alterations: [
-                    none(),
-                    none(),
+                    no_alteration(),
+                    no_alteration(),
                     alteration(AlterationType::Raise, 5),
                     alteration(AlterationType::Lower, 7),
                 ],
@@ -699,7 +704,7 @@ fn flex_key_and_chord_messages_have_the_spec_words() {
                         note: Note::B.into(),
                     }),
                     chord_type: ChordType::new(0x01).unwrap().into(),
-                    alterations: [alteration(AlterationType::Subtract, 3), none()],
+                    alterations: [alteration(AlterationType::Subtract, 3), no_alteration()],
                 },
             },
         ))),
@@ -1069,14 +1074,19 @@ fn chord_type_0x1b_is_defined_and_text_packets_keep_their_bytes_whole() {
                 tonic_sharps_flats: SharpsFlats::Natural.into(),
                 chord_tonic_note: Some(Note::C.into()),
                 chord_type: ChordType::new(0x1B).unwrap().into(),
-                alterations: [none(), none(), none(), none()],
+                alterations: [
+                    no_alteration(),
+                    no_alteration(),
+                    no_alteration(),
+                    no_alteration(),
+                ],
                 bass: ChordBass {
                     pitch: Some(ChordPitch {
                         sharps_flats: SharpsFlats::Natural.into(),
                         note: Note::G.into(),
                     }),
                     chord_type: ChordType::new(0x1B).unwrap().into(),
-                    alterations: [none(), none()],
+                    alterations: [no_alteration(), no_alteration()],
                 },
             },
         ))),

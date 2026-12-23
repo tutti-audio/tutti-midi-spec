@@ -20,7 +20,7 @@ use tutti_ump::Instant;
 
 #[test]
 fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
     let actions =
         collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
@@ -92,7 +92,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
 
 #[test]
 fn details_is_refused_by_a_nak_0x04_and_times_out() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
     collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)

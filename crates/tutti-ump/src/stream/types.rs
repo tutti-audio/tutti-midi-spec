@@ -173,7 +173,7 @@ impl TryFrom<u8> for BlockSelect {
         match (raw, function_block::Number::new(raw)) {
             (0xFF, _) => Ok(Self::All),
             (_, Some(id)) => Ok(Self::One(id)),
-            (n, None) => Err(Reserved::wire(n)),
+            (n, None) => Err(Reserved::from_wire(n)),
         }
     }
 }

@@ -20,9 +20,9 @@ fn a_sequence_number_is_two_bytes_most_significant_first() {
 /// Spec: smf/sequence-number#1, smf/meta-events#10
 #[test]
 fn a_sequence_number_and_a_track_name_are_written_first_at_time_0() {
-    let track = FirstTrack::new(played().named("n")).sequence_number(9);
+    let track = FirstTrack::new(one_note_track().named("n")).sequence_number(9);
     assert_eq!(
-        body(&lead(track)),
+        body(&format0_smf(track)),
         [
             0x00, 0xFF, 0x00, 0x02, 0x00, 0x09, // the Sequence Number
             0x00, 0xFF, 0x03, 0x01, b'n', // the Track Name
@@ -44,9 +44,9 @@ fn a_format_2_pattern_is_its_number_or_its_place() {
             copyright_notice: None,
             unknown: None,
             patterns: vec![
-                Pattern::new(played()).sequence_number(7),
-                Pattern::new(played()),
-                Pattern::new(played()).sequence_number(0xFFFF),
+                Pattern::new(one_note_track()).sequence_number(7),
+                Pattern::new(one_note_track()),
+                Pattern::new(one_note_track()).sequence_number(0xFFFF),
             ],
         },
     )
@@ -71,8 +71,8 @@ fn a_format_1_file_has_one_sequence_number_in_its_first_track() {
     let written = Smf::new(
         DIVISION,
         Format::Format1 {
-            first: FirstTrack::new(played()).sequence_number(5),
-            tracks: vec![played()],
+            first: FirstTrack::new(one_note_track()).sequence_number(5),
+            tracks: vec![one_note_track()],
         },
     )
     .unwrap();
@@ -206,7 +206,7 @@ fn an_smpte_offset_is_the_mtc_hour_byte_and_hundredths_of_a_frame() {
         let file = read(0, &[vec![meta(0, 0x54, &data)]]);
         assert_eq!(
             file.smpte_offset(0),
-            Some(offset(23, 59, 58, last_frame, rate, 99))
+            Some(smpte_offset(23, 59, 58, last_frame, rate, 99))
         );
         assert_eq!(body(&file)[..4], [0, 0xFF, 0x54, 5]);
         assert_eq!(body(&file)[4..9], data);
@@ -259,10 +259,10 @@ fn an_smpte_offset_out_of_range_is_kept_as_read() {
 /// Spec: smf/smpte-offset#2
 #[test]
 fn an_smpte_offset_is_at_the_start_of_the_track() {
-    let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
+    let at = smpte_offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let wire = [1 << 5 | 1, 0, 0, 0, 0];
-    let written = lead(
-        FirstTrack::new(played())
+    let written = format0_smf(
+        FirstTrack::new(one_note_track())
             .smpte_offset(at)
             .copyright_notice("(C)"),
     );
@@ -309,12 +309,12 @@ fn an_smpte_offset_is_at_the_start_of_the_track() {
 /// Spec: smf/smpte-offset#4
 #[test]
 fn a_format_1_smpte_offset_is_the_first_tracks() {
-    let at = offset(1, 2, 3, 4, SmpteFrameRate::Fps25, 5);
+    let at = smpte_offset(1, 2, 3, 4, SmpteFrameRate::Fps25, 5);
     let written = Smf::new(
         DIVISION,
         Format::Format1 {
-            first: FirstTrack::new(played()).smpte_offset(at),
-            tracks: vec![played()],
+            first: FirstTrack::new(one_note_track()).smpte_offset(at),
+            tracks: vec![one_note_track()],
         },
     )
     .unwrap();
@@ -418,8 +418,8 @@ fn the_ascii_view_of_a_text_event_leaves_out_non_ascii_bytes() {
 /// puts the others at the start.
 #[test]
 fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
-    let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
-    let file = lead(
+    let at = smpte_offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
+    let file = format0_smf(
         FirstTrack::new(Track::new().named("N"))
             .smpte_offset(at)
             .sequence_number(1)
@@ -471,10 +471,10 @@ fn a_track_opens_with_copyright_number_name_and_smpte_offset() {
 /// Spec: smf/copyright-notice#3, smf/copyright-notice#4, smf/meta-events#9
 #[test]
 fn all_copyright_notices_are_one_event_first_in_the_first_track() {
-    let t = FirstTrack::new(played())
+    let t = FirstTrack::new(one_note_track())
         .copyright_notice("(C) A")
         .copyright_notice("(C) B");
-    let file = lead(t);
+    let file = format0_smf(t);
     assert_eq!(file.copyright_notice(), Some(&b"(C) A\n(C) B"[..]));
     assert_eq!(
         body(&file)[..14],
@@ -485,13 +485,16 @@ fn all_copyright_notices_are_one_event_first_in_the_first_track() {
     assert_eq!(body(&file)[14..19], [b'B', 0x00, 0x90, 60, 100]);
     let layouts = [
         Format::Format1 {
-            first: FirstTrack::new(played()).copyright_notice("(C)"),
-            tracks: vec![played()],
+            first: FirstTrack::new(one_note_track()).copyright_notice("(C)"),
+            tracks: vec![one_note_track()],
         },
         Format::Format2 {
             copyright_notice: Some(Box::from(&b"(C)"[..])),
             unknown: None,
-            patterns: vec![Pattern::new(played()), Pattern::new(played())],
+            patterns: vec![
+                Pattern::new(one_note_track()),
+                Pattern::new(one_note_track()),
+            ],
         },
     ];
     for layout in layouts {
@@ -558,8 +561,8 @@ fn a_cloned_read_track_carries_no_opening_metas() {
 #[test]
 fn a_format_2_pattern_writes_its_own_smpte_offset() {
     let (a, b) = (
-        offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0),
-        offset(2, 0, 0, 0, SmpteFrameRate::Fps25, 0),
+        smpte_offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0),
+        smpte_offset(2, 0, 0, 0, SmpteFrameRate::Fps25, 0),
     );
     let file = Smf::new(
         DIVISION,
@@ -567,9 +570,9 @@ fn a_format_2_pattern_writes_its_own_smpte_offset() {
             copyright_notice: None,
             unknown: None,
             patterns: vec![
-                Pattern::new(played()).smpte_offset(a),
-                Pattern::new(played()),
-                Pattern::new(played()).smpte_offset(b),
+                Pattern::new(one_note_track()).smpte_offset(a),
+                Pattern::new(one_note_track()),
+                Pattern::new(one_note_track()).smpte_offset(b),
             ],
         },
     )

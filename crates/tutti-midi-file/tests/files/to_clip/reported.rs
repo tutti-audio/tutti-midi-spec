@@ -275,7 +275,7 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
 fn property_exchange_and_empty_text_are_reported() {
     // F0 7E 7F 0D <sub-ID#2> ... F7, the bytes after the F0.
     let ci_status_packet =
-        |sub_id2: u8| Event::SysEx(common::complete(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
+        |sub_id2: u8| Event::SysEx(common::complete_sysex(&[0x7E, 0x7F, 0x0D, sub_id2, 0x02]));
     let smf = format0(vec![
         (0, ci_status_packet(0x34)), // Inquiry: Get Property Data
         (1, ci_status_packet(0x3F)), // Notify
@@ -323,7 +323,7 @@ fn the_clip_round_trips_through_its_bytes() {
                 (480, note(0, 62)),
                 (
                     960,
-                    Event::SysEx(common::complete(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
+                    Event::SysEx(common::complete_sysex(&[0x7E, 1, 2, 3, 4, 5, 6, 7])),
                 ),
             ]))
             .copyright_notice("a rather long copyright notice"),

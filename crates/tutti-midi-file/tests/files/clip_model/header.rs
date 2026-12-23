@@ -8,7 +8,7 @@ use tutti_ump::midi2;
 /// Spec: m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2, m2-116/5#3, m2-116/6#1, m2-116/6#3, m2-116/6#4, m2-116/6#5, m2-116/6#6, m2-116/3.2.1#1, m2-116/3.2.1#2, m2-116/6.2#1
 #[test]
 fn set_profile_on_before_the_dctpq_is_accepted() {
-    let messages = then(&[&set_profile_on(), &set_profile_on_of(MPE)]);
+    let messages = concat(&[&set_profile_on(), &set_profile_on_for(MPE)]);
     let mut parts = messages.clone();
     parts.extend(with_header(&[]));
     let file = read_clip(clip(&parts)).unwrap();
@@ -18,7 +18,7 @@ fn set_profile_on_before_the_dctpq_is_accepted() {
     // The write puts them before the DCTPQ again, with no DCS between.
     let written = encoded_clip(&file);
     let mut expected = MAGIC.to_vec();
-    for ump in then(&[&messages, &[delta_clockstamp(0), dctpq(TPQ)]]) {
+    for ump in concat(&[&messages, &[delta_clockstamp(0), dctpq(TPQ)]]) {
         for w in ump.words() {
             expected.extend_from_slice(&w.to_be_bytes());
         }

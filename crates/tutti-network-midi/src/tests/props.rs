@@ -24,7 +24,7 @@ use tutti_ump::Ump;
 use tutti_ump::reserved::MaybeReserved;
 
 use crate::tests::sim::{
-    host_config_admitting, host_of, identity, max_queued_events, session_config,
+    host_config_admitting, host_with_fixed_nonce, identity, max_queued_events, session_config,
 };
 
 fn identity_strategy() -> impl Strategy<Value = EndpointIdentity> {
@@ -353,7 +353,7 @@ proptest! {
             2 => Admission::SharedSecret("1234".into()),
             _ => Admission::Users(vec![(Username::new("Rosa").unwrap(), "pw".to_owned())].into()),
         });
-        let mut host = host_of(config);
+        let mut host = host_with_fixed_nonce(config);
         let mut now = Instant::from_micros(0);
         for (from, bytes, advance_ms) in steps {
             host.on_udp_packet(peer(from), &bytes, now);

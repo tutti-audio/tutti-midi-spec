@@ -20,7 +20,7 @@ fn a_dctpq_after_a_message_is_refused() {
 /// Spec: m2-116/3.2.1#1
 #[test]
 fn a_second_dctpq_is_refused() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts.splice(2..2, [delta_clockstamp(0), dctpq(TPQ)]);
     // The second DCTPQ, behind its Delta Clockstamp.
     assert_eq!(clip_error(&parts), (2, clip::ParseError::DuplicateDctpq));
@@ -29,7 +29,7 @@ fn a_second_dctpq_is_refused() {
 /// Spec: m2-116/7#3
 #[test]
 fn a_second_start_of_clip_is_refused() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts.splice(4..4, [delta_clockstamp(0), start()]);
     assert_eq!(
         clip_error(&parts),
@@ -40,7 +40,7 @@ fn a_second_start_of_clip_is_refused() {
 /// Spec: m2-116/7.3#2
 #[test]
 fn data_after_end_of_clip_is_refused() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts.extend([delta_clockstamp(0), clip_note_on(61, 1)]);
     // The Delta Clockstamp after the ten packets of the clip.
     assert_eq!(
@@ -61,7 +61,7 @@ fn a_clip_without_a_dctpq_is_refused() {
 /// Spec: m2-104/7.2.3.1#1
 #[test]
 fn a_dctpq_is_1_to_65535_and_zero_is_refused() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts[1] = dctpq(0);
     assert_eq!(clip_error(&parts), (0, clip::ParseError::ZeroDctpq));
     for ticks in [1, u16::MAX] {
@@ -116,7 +116,7 @@ fn a_clip_without_start_of_clip_is_refused() {
 /// Spec: m2-116/7#4, m2-116/7.3#1
 #[test]
 fn a_clip_without_end_of_clip_is_refused() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts.truncate(parts.len() - 2);
     // Where the eight packets end.
     assert_eq!(clip_error(&parts), (8, clip::ParseError::MissingEndOfClip));
@@ -131,14 +131,14 @@ fn clockstamps_and_jr_messages_do_not_count_as_content() {
         utility(Utility::Jr(Jr::Clock(Timestamp::new(7)))),
         delta_clockstamp(5),
     ];
-    parts.extend(valid());
+    parts.extend(valid_clip_packets());
     assert!(read_clip(clip(&parts)).is_ok());
 }
 
 /// Spec: m2-116/5#1
 #[test]
 fn the_magic_alignment_and_a_cut_packet_are_refused() {
-    let good = clip(&valid());
+    let good = clip(&valid_clip_packets());
     assert!(matches!(
         MidiFile::from_bytes(b"SMF2CLI"),
         Err(midi_file::ReadError::Unrecognized)
@@ -193,7 +193,7 @@ fn the_magic_alignment_and_a_cut_packet_are_refused() {
 /// **No strict prefix of a valid clip is itself a clip, and none panics.**
 #[test]
 fn no_prefix_of_a_valid_clip_is_accepted() {
-    let bytes = clip(&valid());
+    let bytes = clip(&valid_clip_packets());
     assert!(read_clip(&bytes).is_ok());
     for n in 0..bytes.len() {
         assert!(

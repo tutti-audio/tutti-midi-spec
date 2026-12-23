@@ -71,12 +71,12 @@ pub(crate) fn sequences(file: &Smf) -> Vec<smf::Sequence<'_>> {
 }
 
 /// A whole SysEx message of the 7-bit `bytes`.
-pub(crate) fn complete(bytes: &[u8]) -> sysex::Event {
+pub(crate) fn complete_sysex(bytes: &[u8]) -> sysex::Event {
     sysex::Event::complete(bytes).expect("7-bit data")
 }
 
 /// The first packet of a divided SysEx message, of the 7-bit `bytes`.
-pub(crate) fn start(bytes: &[u8]) -> sysex::Event {
+pub(crate) fn first_packet(bytes: &[u8]) -> sysex::Event {
     sysex::Event::first_packet(bytes).expect("7-bit data")
 }
 

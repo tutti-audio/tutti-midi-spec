@@ -159,7 +159,7 @@ fn defined(w: [u32; 4]) -> [u32; 4] {
     m
 }
 
-fn either() -> impl Strategy<Value = [u32; 4]> {
+fn raw_or_shaped_words() -> impl Strategy<Value = [u32; 4]> {
     prop_oneof![any_words(), shaped(), shaped()]
 }
 
@@ -167,14 +167,14 @@ proptest! {
     #![proptest_config(common::config(20_000))]
 
     #[test]
-    fn decode_never_panics_and_an_encode_never_panics(w in either()) {
+    fn decode_never_panics_and_an_encode_never_panics(w in raw_or_shaped_words()) {
         if let Ok(m) = Ump::masked(w).decode() {
             let _ = Ump::from(m);
         }
     }
 
     #[test]
-    fn unknown_keeps_the_words(w in either()) {
+    fn unknown_keeps_the_words(w in raw_or_shaped_words()) {
         if let Err(unknown) = Ump::masked(w).decode() {
             prop_assert_eq!(unknown.ump(), Ump::masked(w));
         }
@@ -184,7 +184,7 @@ proptest! {
     /// no message is written reserved.
     /// Spec: m2-104/2.1.4#1
     #[test]
-    fn decoded_messages_round_trip(w in either()) {
+    fn decoded_messages_round_trip(w in raw_or_shaped_words()) {
         if let Ok(m) = Ump::masked(w).decode() {
             let canonical = Ump::from(m);
             prop_assert_eq!(canonical.decode(), Ok(m));
@@ -204,7 +204,7 @@ proptest! {
     /// any of them leaves the message alone. A packet whose reserved bits are
     /// already zero is its own canonical form.
     #[test]
-    fn ignored_bits_are_ignored(w in either()) {
+    fn ignored_bits_are_ignored(w in raw_or_shaped_words()) {
         if let Ok(m) = Ump::masked(w).decode() {
             let canonical = Ump::from(m);
             for i in 0..canonical.words().len() {
@@ -228,7 +228,7 @@ proptest! {
     /// shows the bits it keeps are the figures' own, and so that a packet with
     /// every undefined bit zero is its own canonical form.
     #[test]
-    fn only_undefined_bits_are_cleared(w in either()) {
+    fn only_undefined_bits_are_cleared(w in raw_or_shaped_words()) {
         if let Ok(m) = Ump::masked(w).decode() {
             let canonical = <[u32; 4]>::from(Ump::from(m));
             let defined = defined(w);
@@ -242,7 +242,7 @@ proptest! {
     /// Set Chord Name whose bass note is 0: its canonical accidental is the
     /// field's `-8` (Table 15), not zero.
     #[test]
-    fn a_packet_without_undefined_bits_is_canonical(w in either()) {
+    fn a_packet_without_undefined_bits_is_canonical(w in raw_or_shaped_words()) {
         let mask = defined(w);
         let clean = [w[0] & mask[0], w[1] & mask[1], w[2] & mask[2], w[3] & mask[3]];
         let chord_with_bass_tonic = clean[0] >> 28 == 0xD
@@ -316,7 +316,7 @@ proptest! {
     /// packet, and with `decode` on every packet that decodes.
     #[test]
     fn the_packet_readers_agree_with_the_table_and_with_decode(
-        w in either(),
+        w in raw_or_shaped_words(),
         force in 0u8..16,
         forced in any::<bool>(),
     ) {

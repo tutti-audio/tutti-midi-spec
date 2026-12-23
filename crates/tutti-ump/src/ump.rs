@@ -45,7 +45,7 @@ impl MessageType {
             0x5 => Self::Data,
             0xD => Self::FlexData,
             0xF => Self::Stream,
-            reserved => Self::Reserved(Reserved::wire(reserved)),
+            reserved => Self::Reserved(Reserved::from_wire(reserved)),
         }
     }
 

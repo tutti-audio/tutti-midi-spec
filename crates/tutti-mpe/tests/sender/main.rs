@@ -195,23 +195,24 @@ fn assert_bend(sent: &[(u8, ChannelVoice)], channel: u8, want: f64) {
     assert!(off < 4.0, "{:#x} is {off} from {want}", value.get());
 }
 
-fn count(members: u8) -> MemberCount {
+fn member_count(members: u8) -> MemberCount {
     MemberCount::new(members).unwrap()
 }
 
 fn zone(kind: Kind, members: u8, range: u8) -> Zone {
-    Zone::from(Configuration::new(kind, count(members))).with_member_channel_pitch_bend_sensitivity(
-        PitchBendSensitivity::from_semitones(U7::new(range).unwrap()),
-    )
+    Zone::from(Configuration::new(kind, member_count(members)))
+        .with_member_channel_pitch_bend_sensitivity(PitchBendSensitivity::from_semitones(
+            U7::new(range).unwrap(),
+        ))
 }
 
-/// An MPE 1.1 lower zone of `members` Members (the Master is Ch1) whose Members
+/// An MPE 1.1 lower zone of `members` Members (the Manager is Ch1) whose Members
 /// have `range` semitones.
 fn lower(members: u8, range: u8) -> Zone {
     zone(Kind::Lower, members, range)
 }
 
-/// The upper zone (the Master is Ch16).
+/// The upper zone (the Manager is Ch16).
 fn upper(members: u8, range: u8) -> Zone {
     zone(Kind::Upper, members, range)
 }
@@ -583,12 +584,12 @@ fn a_zone_that_changes_forgets_a_note_of_a_higher_source() {
 }
 
 /// **An MPE 1.1 zone an app chose is one MPE Configuration Message on its
-/// Master**: Ch1 for the lower zone and Ch16 for the upper (M1-100 section
+/// Manager**: Ch1 for the lower zone and Ch16 for the upper (M1-100 section
 /// 2.2.1), in the Group it is chosen for. A zone that is already configured is
 /// not sent again.
 /// Spec: m2-104/d.4.2#1, m1-100/tx/one-configuration-message-per-zone
 #[test]
-fn a_zone_is_one_mcm_on_its_master() {
+fn a_zone_is_one_mcm_on_its_manager() {
     let mut s = Sender::<Zones>::new();
     assert_eq!(
         configure(&mut s, Group::MIN, one_zone(lower(7, 48))),
@@ -632,11 +633,11 @@ fn a_zone_that_goes_is_an_mcm_of_no_members() {
 }
 
 /// **A Member range other than the receiver's default is sent to every Member
-/// Channel of the zone**, not to the Master (section 2.2.5), before the first
+/// Channel of the zone**, not to the Manager (section 2.2.5), before the first
 /// note.
 /// Spec: m1-100/tx/member-sensitivity
 #[test]
-fn a_member_range_goes_to_every_member_and_not_the_master() {
+fn a_member_range_goes_to_every_member_and_not_the_manager() {
     let mut s = sender_with_range(3, 60);
     assert_eq!(
         feed(&mut s, 0, note_on(60)),
@@ -680,7 +681,7 @@ fn a_zone_with_other_channels_ends_its_notes() {
 
 /// **A zone that goes is turned off before another one takes its channels**:
 /// going from an upper zone of 15 Members to a lower one of 15, the upper
-/// Master's message comes first, while Ch16 is still its own (M1-100 section
+/// Manager's message comes first, while Ch16 is still its own (M1-100 section
 /// 2.2.1: the most recent message takes precedence).
 #[test]
 fn a_zone_that_goes_is_turned_off_before_the_zone_that_takes_its_channels() {

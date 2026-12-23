@@ -8,7 +8,7 @@ use tutti_ump::{Group, Message, Ump};
 
 /// The first word of a Complete, Group-addressed Flex Data message of Status
 /// Bank 0: message type 0xD, Format 0 in bits 23-22, Address 1 in bits 21-20.
-fn head(group: u32, status: u32) -> u32 {
+fn flex_head_word(group: u32, status: u32) -> u32 {
     0xD010_0000 | group << 24 | status
 }
 
@@ -24,7 +24,7 @@ fn setup_messages_are_complete_and_group_addressed() {
     let tempo = setup(Data::Setup(Setup::SetTempo(SetTempo::new(0x0262_5A00))));
     assert_eq!(
         <[u32; 4]>::from(tempo),
-        [head(2, 0x0000), 0x0262_5A00, 0, 0]
+        [flex_head_word(2, 0x0000), 0x0262_5A00, 0, 0]
     );
     let signature = setup(Data::Setup(Setup::SetTimeSignature(SetTimeSignature {
         numerator: 7,
@@ -33,7 +33,7 @@ fn setup_messages_are_complete_and_group_addressed() {
     })));
     assert_eq!(
         <[u32; 4]>::from(signature),
-        [head(2, 0x0001), 0x0703_0800, 0, 0]
+        [flex_head_word(2, 0x0001), 0x0703_0800, 0, 0]
     );
     let metronome = setup(Data::Setup(Setup::SetMetronome(SetMetronome {
         clocks_per_click: 24,
@@ -43,7 +43,7 @@ fn setup_messages_are_complete_and_group_addressed() {
     })));
     assert_eq!(
         <[u32; 4]>::from(metronome),
-        [head(2, 0x0002), 0x1803_0200, 0x0200_0000, 0]
+        [flex_head_word(2, 0x0002), 0x1803_0200, 0x0200_0000, 0]
     );
 }
 
@@ -53,7 +53,7 @@ fn setup_messages_are_complete_and_group_addressed() {
 #[test]
 fn other_formats_and_addresses_are_not_setup_messages() {
     for status in [0x0000, 0x0001, 0x0002] {
-        let valid = Ump::masked([head(0, status), 0x0102_0304, 0, 0]);
+        let valid = Ump::masked([flex_head_word(0, status), 0x0102_0304, 0, 0]);
         assert!(matches!(
             valid.decode(),
             Ok(Message::FlexData(
@@ -64,13 +64,13 @@ fn other_formats_and_addresses_are_not_setup_messages() {
             ))
         ));
         for form in 1..=3u32 {
-            let bad = Ump::masked([head(0, status) | form << 22, 0x0102_0304, 0, 0]);
+            let bad = Ump::masked([flex_head_word(0, status) | form << 22, 0x0102_0304, 0, 0]);
             assert!(bad.decode().is_err(), "{status:#x} form {form}");
         }
         // Address 0 is a Channel; 2 and 3 are reserved.
         for address in [0u32, 2, 3] {
             let bad = Ump::masked([
-                head(0, status) & !(3 << 20) | address << 20,
+                flex_head_word(0, status) & !(3 << 20) | address << 20,
                 0x0102_0304,
                 0,
                 0,
@@ -91,7 +91,7 @@ fn other_formats_and_addresses_are_not_setup_messages() {
     }
 }
 
-fn part(n: u8) -> NonZeroU8 {
+fn nonzero(n: u8) -> NonZeroU8 {
     NonZeroU8::new(n).unwrap()
 }
 
@@ -104,7 +104,14 @@ fn part(n: u8) -> NonZeroU8 {
 /// Spec: m2-104/7.5.5#5, m2-104/7.5.5#6, m2-104/7.5.5#7, m2-104/7.5.5#8
 #[test]
 fn the_bar_accents_are_the_parts_of_the_bar() {
-    let word = |a: u8, b: u8, c: u8| [head(2, 0x0002), u32::from_be_bytes([24, a, b, c]), 0, 0];
+    let word = |a: u8, b: u8, c: u8| {
+        [
+            flex_head_word(2, 0x0002),
+            u32::from_be_bytes([24, a, b, c]),
+            0,
+            0,
+        ]
+    };
     let accents = |a: u8, b: u8, c: u8| match Ump::masked(word(a, b, c)).decode() {
         Ok(Message::FlexData(_, Data::Setup(Setup::SetMetronome(m)))) => {
             assert_eq!(m.clocks_per_click, 24);
@@ -113,14 +120,22 @@ fn the_bar_accents_are_the_parts_of_the_bar() {
         other => panic!("{other:?}"),
     };
     // 6/8 undivided: Part 1 is the six beats, Parts 2 and 3 zero.
-    let undivided = BarAccents::Undivided(part(6));
+    let undivided = BarAccents::Undivided(nonzero(6));
     assert_eq!(accents(6, 0, 0), undivided);
     assert_eq!((undivided.parts(), undivided.beats()), ([6, 0, 0], 6));
     // 5/4 as 3 + 2; 9/4 as 3 + 3 + 3 and as 4 + 4 + 1.
     for (parts, accent, beats) in [
-        ([3, 2, 0], BarAccents::Two(part(3), part(2)), 5),
-        ([3, 3, 3], BarAccents::Three(part(3), part(3), part(3)), 9),
-        ([4, 4, 1], BarAccents::Three(part(4), part(4), part(1)), 9),
+        ([3, 2, 0], BarAccents::Two(nonzero(3), nonzero(2)), 5),
+        (
+            [3, 3, 3],
+            BarAccents::Three(nonzero(3), nonzero(3), nonzero(3)),
+            9,
+        ),
+        (
+            [4, 4, 1],
+            BarAccents::Three(nonzero(4), nonzero(4), nonzero(1)),
+            9,
+        ),
     ] {
         let [a, b, c] = parts;
         assert_eq!(accents(a, b, c), accent);

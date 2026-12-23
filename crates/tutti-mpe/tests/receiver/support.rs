@@ -47,12 +47,12 @@ pub(crate) fn feed(
     message: channel_voice::Message,
 ) -> (Option<Scope>, Vec<Event<u32>>) {
     match receiver.translate(channel(on), message) {
-        Some(voice) => take(receiver, on, voice),
+        Some(voice) => feed_voice(receiver, on, voice),
         None => (None, Vec::new()),
     }
 }
 
-pub(crate) fn take(
+pub(crate) fn feed_voice(
     receiver: &mut Mpe,
     on: u8,
     voice: ChannelVoice,

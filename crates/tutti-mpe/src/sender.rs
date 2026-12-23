@@ -37,7 +37,7 @@ pub use member_choice::{Candidate, IdleLongest, LeastActive, MemberChoice};
 const CHANNELS: usize = 16;
 const GROUPS: usize = 16;
 /// The most Member Channels a zone has.
-const MEMBERS: usize = 15;
+const MAX_MEMBERS: usize = 15;
 
 /// The per-note controller of MPE's third dimension of control (M2-120 section
 /// 4.5), the one a receiver makes of Control Change 74 on a Member.
@@ -207,10 +207,10 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         match state.active() {
             None => state.playing = None,
             Some(active) => match &mut state.playing {
-                Some(playing) => playing.set(active, sources),
+                Some(playing) => playing.set_active(active, sources),
                 none => none
                     .insert(Box::new(Playing::new(active)))
-                    .set(active, sources),
+                    .set_active(active, sources),
             },
         }
     }
@@ -268,11 +268,11 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
             out(packet);
             return true;
         };
-        let meant = self.meant(packet, address);
+        let meant = self.midi2_meaning(packet, address);
         self.send_configuration(address.group, &mut out);
         let sources = &mut self.sources[address.group.index()];
         let source = &mut sources[address.channel.index()];
-        let meant = meant.map(|voice| L::control_change_form(source.absolute(voice)));
+        let meant = meant.map(|voice| L::control_change_form(source.resolve_relative(voice)));
         if let Some(voice) = meant {
             source.observe(voice);
         }
@@ -291,7 +291,7 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
             out(packet);
             return true;
         };
-        let mut send = sender(address.group, &mut out);
+        let mut send = send_on_group(address.group, &mut out);
         let choice = &mut self.choice;
         meant.is_none_or(|voice| {
             playing.route(&zone, sources, address.channel, voice, choice, &mut send)
@@ -301,7 +301,7 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// What `packet` of `address` means in MIDI 2.0, or `None` while it is part of a sequence
     /// not yet complete. An MPE Configuration Message is complete at its Data Entry MSB, since
     /// the LSB has no function (M1-100 section 2.2.1).
-    fn meant(&mut self, packet: Ump, address: Address) -> Option<ChannelVoice> {
+    fn midi2_meaning(&mut self, packet: Ump, address: Address) -> Option<ChannelVoice> {
         let mut meant = self.translator.push(packet);
         let data_entry = matches!(
             packet.decode(),
@@ -437,14 +437,14 @@ impl<L: Layout> Active<L> {
         [
             ChannelVoice::PitchBend(BendValue::CENTER),
             ChannelVoice::ChannelPressure(ControlValue::MIN),
-            timbre(ControlValue::CENTER),
+            timbre_message(ControlValue::CENTER),
         ]
         .map(|voice| self.filter_transmitted(channel, voice))
     }
 }
 
 /// Control Change 74, the third dimension of control.
-const fn timbre(value: ControlValue) -> ChannelVoice {
+const fn timbre_message(value: ControlValue) -> ChannelVoice {
     ChannelVoice::ControlChange {
         controller: ControllerNumber::SOUND_CONTROLLER_5,
         value,
@@ -453,7 +453,7 @@ const fn timbre(value: ControlValue) -> ChannelVoice {
 
 /// A zone as the sender plays in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Zone {
+struct PlayedZone {
     /// Whether [`Sender::set_layout`] gave it, and not [`Sender::configure`].
     from_layout: bool,
     manager: MidiChannel,
@@ -464,7 +464,7 @@ struct Zone {
     range_channels: Set<MidiChannel>,
 }
 
-impl Zone {
+impl PlayedZone {
     /// The zone of `manager` in `active`, or `None` when it has no Member Channel.
     fn new<L: Layout>(active: &Active<L>, manager: MidiChannel) -> Option<Self> {
         let members: Set<MidiChannel> = MidiChannel::all()
@@ -493,7 +493,7 @@ impl Zone {
 
     /// What a zone keeps its notes by: another range or other forms do not
     /// stop them (M1-100 section 2.2.3, M2-120 section 3.3).
-    fn channels(&self) -> (bool, MidiChannel, Set<MidiChannel>) {
+    fn identity(&self) -> (bool, MidiChannel, Set<MidiChannel>) {
         (self.from_layout, self.manager, self.members)
     }
 }
@@ -543,13 +543,13 @@ fn configuration_messages(
 
 /// The zone each channel of a Group is in.
 #[derive(Clone, Copy, Debug)]
-struct ByChannel([Option<Zone>; CHANNELS]);
+struct ByChannel([Option<PlayedZone>; CHANNELS]);
 
 impl ByChannel {
     fn new<L: Layout>(active: &Active<L>) -> Self {
         let mut by_channel = [None; CHANNELS];
         for manager in MidiChannel::all().filter(|&c| active.manager_of(c) == Some(c)) {
-            if let Some(zone) = Zone::new(active, manager) {
+            if let Some(zone) = PlayedZone::new(active, manager) {
                 for channel in core::iter::once(manager).chain(zone.members) {
                     by_channel[channel.index()] = Some(zone);
                 }
@@ -558,13 +558,16 @@ impl ByChannel {
         Self(by_channel)
     }
 
-    fn zone_of(&self, channel: MidiChannel) -> Option<&Zone> {
+    fn zone_of(&self, channel: MidiChannel) -> Option<&PlayedZone> {
         self.0[channel.index()].as_ref()
     }
 }
 
 /// Sends a MIDI 2.0 message on a channel of `group` through `out`.
-fn sender(group: UmpGroup, out: &mut impl FnMut(Ump)) -> impl FnMut(MidiChannel, ChannelVoice) {
+fn send_on_group(
+    group: UmpGroup,
+    out: &mut impl FnMut(Ump),
+) -> impl FnMut(MidiChannel, ChannelVoice) {
     move |channel, voice| out(Message::midi2(Address { group, channel }, voice).into())
 }
 
@@ -609,7 +612,7 @@ impl Source {
 
     /// `voice`, a change of a bend range by a delta as the range it makes
     /// (M2-104 section 7.4.8), which stops at either end.
-    fn absolute(&self, voice: ChannelVoice) -> ChannelVoice {
+    fn resolve_relative(&self, voice: ChannelVoice) -> ChannelVoice {
         let ChannelVoice::RelativeRegisteredController { controller, data } = voice else {
             return voice;
         };
@@ -689,7 +692,7 @@ impl Note {
         (self.source, self.key)
     }
 
-    fn take(&mut self, control: NoteControl) {
+    fn apply_control(&mut self, control: NoteControl) {
         match control {
             NoteControl::Pitch(pitch) => {
                 let from_key = pitch.to_semitones().get() - f64::from(self.key.get());
@@ -705,7 +708,7 @@ impl Note {
     }
 
     /// What the Member that plays this note of `source` is told, in a zone of `range`.
-    fn expression(&self, source: &Source, range: Range) -> Expression {
+    fn expression(&self, source: &Source, range: BendRange) -> Expression {
         let Told {
             pitch,
             pressure,
@@ -733,9 +736,9 @@ struct Expression {
 
 /// A zone's bend range: whole semitones, 1 to 96 (M1-100 section 2.2.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Range(u8);
+struct BendRange(u8);
 
-impl Range {
+impl BendRange {
     /// The narrowest range that spans `range`.
     fn covering(range: Semitones) -> Self {
         let whole = (1..96).find(|&n| f64::from(n) >= range.get());
@@ -794,7 +797,7 @@ impl Member {
         {
             send(channel, voice);
         }
-        if let Some(voice) = form(timbre(brightness))
+        if let Some(voice) = form(timbre_message(brightness))
             && self.brightness.replace(brightness) != Some(brightness)
         {
             send(channel, voice);
@@ -813,7 +816,7 @@ struct Playing<L> {
     active: Active<L>,
     zones: ByChannel,
     /// The bend range each zone's receiver was sent, by Manager Channel.
-    ranges: [Option<Range>; CHANNELS],
+    ranges: [Option<BendRange>; CHANNELS],
     members: [Member; CHANNELS],
     notes: Vec<Note>,
     per_note: PerNoteState<u32>,
@@ -841,13 +844,14 @@ impl<L: Layout> Playing<L> {
 
     /// Takes the zones of `active`, and what the channels were told outside a zone. The
     /// notes of a zone whose channels changed are forgotten.
-    fn set(&mut self, active: Active<L>, sources: &[Source; CHANNELS]) {
+    fn set_active(&mut self, active: Active<L>, sources: &[Source; CHANNELS]) {
         let zones = ByChannel::new(&active);
         let had = core::mem::replace(&mut self.zones, zones);
         let before = core::mem::replace(&mut self.active, active);
         // A zone is the same while it has its channels: another range or other
         // forms do not stop its notes.
-        let channels = |zones: &ByChannel, channel| zones.zone_of(channel).map(Zone::channels);
+        let channels =
+            |zones: &ByChannel, channel| zones.zone_of(channel).map(PlayedZone::identity);
         let changed = |channel| channels(&had, channel) != channels(&zones, channel);
         while self.end(|n| changed(n.source)).is_some() {}
         for channel in MidiChannel::all() {
@@ -867,7 +871,7 @@ impl<L: Layout> Playing<L> {
             }
             let value = sources[channel.index()].note_range_word();
             let controller = Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND;
-            self.step(
+            self.apply_per_note(
                 channel,
                 ChannelVoice::RegisteredController { controller, value },
             );
@@ -885,7 +889,7 @@ impl<L: Layout> Playing<L> {
     }
 
     /// The zone `channel` is in.
-    fn zone_of(&self, channel: MidiChannel) -> Option<Zone> {
+    fn zone_of(&self, channel: MidiChannel) -> Option<PlayedZone> {
         self.zones.zone_of(channel).copied()
     }
 
@@ -893,14 +897,14 @@ impl<L: Layout> Playing<L> {
     /// that take it when the receiver has another.
     fn fit_range(
         &mut self,
-        zone: &Zone,
+        zone: &PlayedZone,
         sources: &[Source; CHANNELS],
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
-    ) -> Range {
+    ) -> BendRange {
         let range = MidiChannel::all()
             .filter(|c| self.zone_of(*c) == Some(*zone))
-            .map(|c| Range::covering(sources[c.index()].note_semitones()))
-            .fold(Range::covering(zone.range), Range::max);
+            .map(|c| BendRange::covering(sources[c.index()].note_semitones()))
+            .fold(BendRange::covering(zone.range), BendRange::max);
         let sent = &mut self.ranges[zone.manager.index()];
         if sent.replace(range) != Some(range) {
             let voice = ChannelVoice::RegisteredController {
@@ -918,7 +922,7 @@ impl<L: Layout> Playing<L> {
     /// like, where it is not what they hold.
     fn tell(
         &mut self,
-        zone: &Zone,
+        zone: &PlayedZone,
         sources: &[Source; CHANNELS],
         changed: impl Fn(&Note) -> bool,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
@@ -957,8 +961,13 @@ impl<L: Layout> Playing<L> {
     }
 
     /// The Member of `zone` that `choice` gives a new note of `key`.
-    fn pick(&self, zone: &Zone, key: NoteNumber, choice: &mut impl MemberChoice) -> MidiChannel {
-        let mut candidates = [Candidate::NONE; MEMBERS];
+    fn pick(
+        &self,
+        zone: &PlayedZone,
+        key: NoteNumber,
+        choice: &mut impl MemberChoice,
+    ) -> MidiChannel {
+        let mut candidates = [Candidate::NONE; MAX_MEMBERS];
         let mut len = 0;
         for (slot, channel) in candidates.iter_mut().zip(zone.members) {
             let member = &self.members[channel.index()];
@@ -984,7 +993,7 @@ impl<L: Layout> Playing<L> {
     /// Sends what `voice` of `source` becomes, and returns whether MPE carries it.
     fn route(
         &mut self,
-        zone: &Zone,
+        zone: &PlayedZone,
         sources: &[Source; CHANNELS],
         source: MidiChannel,
         voice: ChannelVoice,
@@ -1037,7 +1046,7 @@ impl<L: Layout> Playing<L> {
             | ChannelVoice::AssignablePerNoteController { note: key, .. }
             | ChannelVoice::RegisteredPerNoteController { note: key, .. }
             | ChannelVoice::PerNoteManagement { note: key, .. } => {
-                self.step(source, voice);
+                self.apply_per_note(source, voice);
                 self.tell(zone, sources, |n| n.source_key() == (source, key), send);
             }
             ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => {
@@ -1050,7 +1059,7 @@ impl<L: Layout> Playing<L> {
                 ]
                 .contains(&controller) =>
             {
-                self.step(source, voice);
+                self.apply_per_note(source, voice);
                 // Its range may have changed, for every note.
                 self.tell(zone, sources, |_| true, send);
             }
@@ -1090,7 +1099,7 @@ impl<L: Layout> Playing<L> {
     /// channel was sent it.
     fn send_to_zone(
         &self,
-        zone: &Zone,
+        zone: &PlayedZone,
         voice: ChannelVoice,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) -> bool {
@@ -1111,7 +1120,7 @@ impl<L: Layout> Playing<L> {
     /// source and the layout lets it, and returns whether it did.
     fn forward(
         &self,
-        zone: &Zone,
+        zone: &PlayedZone,
         source: MidiChannel,
         voice: ChannelVoice,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
@@ -1130,7 +1139,7 @@ impl<L: Layout> Playing<L> {
     /// sent ahead of it, and returns the Member.
     fn start(
         &mut self,
-        zone: &Zone,
+        zone: &PlayedZone,
         sources: &[Source; CHANNELS],
         source_key: (MidiChannel, NoteNumber),
         attribute: Attribute,
@@ -1160,7 +1169,7 @@ impl<L: Layout> Playing<L> {
                     member,
                     told: Told::DEFAULT,
                 }),
-                event => take(&mut self.notes, event),
+                event => apply_note_event(&mut self.notes, event),
             }
         }
         let slot = &mut self.members[member.index()];
@@ -1175,23 +1184,23 @@ impl<L: Layout> Playing<L> {
     }
 
     /// Reads a per-note message of `source`.
-    fn step(&mut self, source: MidiChannel, voice: ChannelVoice) {
+    fn apply_per_note(&mut self, source: MidiChannel, voice: ChannelVoice) {
         for event in self.per_note.receive(Address::from(source), voice) {
-            take(&mut self.notes, *event);
+            apply_note_event(&mut self.notes, *event);
         }
     }
 
     /// Reset All Controllers (RP-015) of `source`, which [`Source`] has read.
     fn reset_controllers(
         &mut self,
-        zone: &Zone,
+        zone: &PlayedZone,
         sources: &[Source; CHANNELS],
         source: MidiChannel,
         voice: ChannelVoice,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) {
         for event in self.per_note.reset_pressure(Address::from(source)) {
-            take(&mut self.notes, *event);
+            apply_note_event(&mut self.notes, *event);
         }
         if source == zone.manager {
             send(source, voice);
@@ -1218,7 +1227,7 @@ impl<L: Layout> Playing<L> {
 }
 
 /// What `event` tells the note it names.
-fn take(notes: &mut [Note], event: NoteEvent<u32>) {
+fn apply_note_event(notes: &mut [Note], event: NoteEvent<u32>) {
     let (NoteEvent::Started { id, .. } | NoteEvent::Control { id, .. } | NoteEvent::Reset { id }) =
         event;
     let Some(note) = notes.iter_mut().find(|n| n.id == id) else {
@@ -1226,7 +1235,7 @@ fn take(notes: &mut [Note], event: NoteEvent<u32>) {
     };
     match event {
         NoteEvent::Started { .. } => {}
-        NoteEvent::Control { control, .. } => note.take(control),
+        NoteEvent::Control { control, .. } => note.apply_control(control),
         NoteEvent::Reset { .. } => note.told = Told::DEFAULT,
     }
 }

@@ -472,7 +472,7 @@ fn a_packet_converts_to_a_message_or_is_unknown() {
 }
 
 /// One Control Change on its own, translated through `TryFrom`.
-fn alone(controller: u8) -> Result<midi2::ChannelVoice, IgnoredInMidi2Error> {
+fn convert_lone_control_change(controller: u8) -> Result<midi2::ChannelVoice, IgnoredInMidi2Error> {
     midi2::ChannelVoice::try_from(tutti_midi1::channel_voice::Message::ControlChange {
         controller: ControllerNumber::new(controller).unwrap(),
         value: U7::new(64).unwrap(),
@@ -485,15 +485,30 @@ fn alone(controller: u8) -> Result<midi2::ChannelVoice, IgnoredInMidi2Error> {
 #[test]
 fn d33_rpn_nrpn_controllers_alone_do_not_translate() {
     let controller = |c| ControllerNumber::new(c).unwrap();
-    assert_eq!(alone(6), Err(IgnoredInMidi2Error::DataEntry(controller(6))));
     assert_eq!(
-        alone(38),
+        convert_lone_control_change(6),
+        Err(IgnoredInMidi2Error::DataEntry(controller(6)))
+    );
+    assert_eq!(
+        convert_lone_control_change(38),
         Err(IgnoredInMidi2Error::DataEntry(controller(38)))
     );
-    assert_eq!(alone(98), Err(IgnoredInMidi2Error::Nrpn(controller(98))));
-    assert_eq!(alone(99), Err(IgnoredInMidi2Error::Nrpn(controller(99))));
-    assert_eq!(alone(100), Err(IgnoredInMidi2Error::Rpn(controller(100))));
-    assert_eq!(alone(101), Err(IgnoredInMidi2Error::Rpn(controller(101))));
+    assert_eq!(
+        convert_lone_control_change(98),
+        Err(IgnoredInMidi2Error::Nrpn(controller(98)))
+    );
+    assert_eq!(
+        convert_lone_control_change(99),
+        Err(IgnoredInMidi2Error::Nrpn(controller(99)))
+    );
+    assert_eq!(
+        convert_lone_control_change(100),
+        Err(IgnoredInMidi2Error::Rpn(controller(100)))
+    );
+    assert_eq!(
+        convert_lone_control_change(101),
+        Err(IgnoredInMidi2Error::Rpn(controller(101)))
+    );
 }
 
 /// M2-104 Appendix D.3.3: "Individual use of controllers CC 0 and CC 32 shall not translate
@@ -503,11 +518,11 @@ fn d33_rpn_nrpn_controllers_alone_do_not_translate() {
 fn d33_bank_select_controllers_alone_do_not_translate() {
     let controller = |c| ControllerNumber::new(c).unwrap();
     assert_eq!(
-        alone(0),
+        convert_lone_control_change(0),
         Err(IgnoredInMidi2Error::BankSelect(controller(0)))
     );
     assert_eq!(
-        alone(32),
+        convert_lone_control_change(32),
         Err(IgnoredInMidi2Error::BankSelect(controller(32)))
     );
 }
@@ -517,7 +532,7 @@ fn d33_bank_select_controllers_alone_do_not_translate() {
 #[test]
 fn d33_an_ordinary_control_change_translates() {
     assert_eq!(
-        alone(7),
+        convert_lone_control_change(7),
         Ok(midi2::ChannelVoice::control_change(
             ControllerNumber::new(7).unwrap(),
             ControlValue::new(value(64)),

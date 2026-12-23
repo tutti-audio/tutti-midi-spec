@@ -47,7 +47,7 @@ impl From<&Event> for SysexRole {
 
 /// What a [`DividedSysex`] did with an event, beyond the parts it cut short.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Then<P> {
+pub(crate) enum Step<P> {
     /// The event is no part of a message: a channel message, a meta event, an
     /// `F0` event of its own (a whole or a raw one).
     Outside,
@@ -67,7 +67,7 @@ pub(crate) struct Fed<P> {
     /// The open message's parts, when this event is a channel message or an
     /// `F0` event: that message is never ended. Empty when none was open.
     pub(crate) interrupted: Vec<P>,
-    pub(crate) then: Then<P>,
+    pub(crate) then: Step<P>,
 }
 
 /// The divided message open on a track so far, as its parts `P`.
@@ -86,29 +86,29 @@ impl<P> DividedSysex<P> {
         match kind {
             SysexRole::Meta => Fed {
                 interrupted: Vec::new(),
-                then: Then::Outside,
+                then: Step::Outside,
             },
             SysexRole::Whole | SysexRole::Raw | SysexRole::Channel => Fed {
                 interrupted: core::mem::take(&mut self.parts),
-                then: Then::Outside,
+                then: Step::Outside,
             },
             SysexRole::Start => {
                 let interrupted = core::mem::replace(&mut self.parts, vec![part]);
                 Fed {
                     interrupted,
-                    then: Then::Continues,
+                    then: Step::Continues,
                 }
             }
             SysexRole::Escape { .. } if self.parts.is_empty() => Fed {
                 interrupted: Vec::new(),
-                then: Then::Bare,
+                then: Step::Bare,
             },
             SysexRole::Escape { ends } => {
                 self.parts.push(part);
                 let then = if ends {
-                    Then::Closed(core::mem::take(&mut self.parts))
+                    Step::Closed(core::mem::take(&mut self.parts))
                 } else {
-                    Then::Continues
+                    Step::Continues
                 };
                 Fed {
                     interrupted: Vec::new(),

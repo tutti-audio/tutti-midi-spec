@@ -25,7 +25,7 @@ fn reply(text: &str) -> Reply {
     }
 }
 
-fn big() -> ReceivableMaximumSysExMessageSize {
+fn largest_sysex_size() -> ReceivableMaximumSysExMessageSize {
     ReceivableMaximumSysExMessageSize::new(ReceivableMaximumSysExMessageSize::MAX).unwrap()
 }
 
@@ -340,7 +340,7 @@ fn escapes_read_as_json_reads_them() {
 fn the_writer_escapes_everything_outside_printable_ascii() {
     let mut reply = Reply::new(status::Code::BadRequest);
     reply.message = Message::new("Beats\u{266a} \u{1f3b9} \"q\" \\ \n\t a/b");
-    let bytes = Data::Reply(reply).encode(big()).unwrap();
+    let bytes = Data::Reply(reply).encode(largest_sysex_size()).unwrap();
     assert_eq!(
         bytes,
         br#"{"status":400,"message":"Beats\u266a \ud83c\udfb9 \"q\" \\ \n\t a/b"}"#
@@ -354,7 +354,7 @@ fn unknown_properties_are_kept_in_order() {
     let got = request(r#"{"resource":"DeviceInfo","x-uniqueKey":"v","future":7}"#);
     let names: Vec<_> = got.extra.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["x-uniqueKey", "future"]);
-    let bytes = Data::Request(got).encode(big()).unwrap();
+    let bytes = Data::Request(got).encode(largest_sysex_size()).unwrap();
     assert_eq!(
         bytes,
         br#"{"resource":"DeviceInfo","x-uniqueKey":"v","future":7}"#
@@ -463,14 +463,14 @@ fn the_writer_puts_the_required_property_first() {
     start.res_id = ResourceId::new("m1");
     assert_eq!(
         Data::Subscription(Subscription::Start(start))
-            .encode(big())
+            .encode(largest_sysex_size())
             .unwrap(),
         br#"{"command":"start","resource":"Mode","resId":"m1"}"#
     );
     let mut reply = Reply::new(status::Code::Ok);
     reply.total_count = Some(128);
     assert_eq!(
-        Data::Reply(reply).encode(big()).unwrap(),
+        Data::Reply(reply).encode(largest_sysex_size()).unwrap(),
         br#"{"status":200,"totalCount":128}"#
     );
 }
@@ -545,7 +545,7 @@ fn everything() -> Vec<Data> {
 #[test]
 fn what_the_writer_writes_the_reader_reads() {
     for header in everything() {
-        let bytes = header.encode(big()).unwrap();
+        let bytes = header.encode(largest_sysex_size()).unwrap();
         assert!(bytes.is_ascii());
         assert_eq!(Data::try_from(bytes.as_slice()), Ok(header));
     }
@@ -564,7 +564,7 @@ fn a_header_is_limited_to_the_receivable_sysex_size() {
             .unwrap();
         Data::Request(request)
     };
-    let base = with(0).encode(big()).unwrap().len();
+    let base = with(0).encode(largest_sysex_size()).unwrap().len();
     let small = ReceivableMaximumSysExMessageSize::new(128).unwrap();
     let fits = with(128 - 24 - base).encode(small).unwrap();
     assert_eq!(fits.len(), 104);
@@ -576,10 +576,12 @@ fn a_header_is_limited_to_the_receivable_sysex_size() {
         })
     );
     // The 14-bit length is the other bound.
-    let top = with(MAX_HEADER_DATA_LEN - base).encode(big()).unwrap();
+    let top = with(MAX_HEADER_DATA_LEN - base)
+        .encode(largest_sysex_size())
+        .unwrap();
     assert_eq!(top.len(), MAX_HEADER_DATA_LEN);
     assert_eq!(
-        with(MAX_HEADER_DATA_LEN - base + 1).encode(big()),
+        with(MAX_HEADER_DATA_LEN - base + 1).encode(largest_sysex_size()),
         Err(SizeError {
             len: MAX_HEADER_DATA_LEN + 1,
             limit: MAX_HEADER_DATA_LEN
@@ -788,7 +790,7 @@ fn a_header_number_is_written_and_read_in_decimal() {
         offset: 0xFF,
         limit: NonZeroU32::new(0x10).unwrap(),
     });
-    let bytes = Data::Request(request).encode(big()).unwrap();
+    let bytes = Data::Request(request).encode(largest_sysex_size()).unwrap();
     let text = String::from_utf8(bytes).unwrap();
     assert!(text.contains(r#""x-a":125"#), "{text}");
     assert!(text.contains(r#""x-b":-16"#), "{text}");
@@ -834,7 +836,7 @@ fn header_data_is_property_data_under_the_extra_header_rules() {
     );
     // Everything the writer writes meets both.
     for header in everything() {
-        let bytes = header.encode(big()).unwrap();
+        let bytes = header.encode(largest_sysex_size()).unwrap();
         assert!(bytes.is_ascii() && !bytes.contains(&b'\n'));
         assert!(Json::try_from(bytes.as_slice()).is_ok());
         assert!(Data::try_from(bytes.as_slice()).is_ok());

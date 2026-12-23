@@ -60,7 +60,7 @@ impl CryptoNonce {
 
     /// A CryptoNonce a peer sent, any ASCII bytes, or `None` for a byte past ASCII. The range is a
     /// requirement on the sender; the Client answers with the digest of the bytes it was given.
-    pub(crate) fn received(bytes: [u8; 16]) -> Option<Self> {
+    pub(crate) fn from_wire(bytes: [u8; 16]) -> Option<Self> {
         bytes.is_ascii().then_some(Self(bytes))
     }
 

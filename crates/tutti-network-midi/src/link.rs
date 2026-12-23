@@ -34,7 +34,7 @@ pub(crate) struct Received {
 impl Received {
     /// The commands the sequences give up.
     pub(crate) fn dropped(&self) -> Losses {
-        self.lost.iter().map(|run| run.count).sum()
+        self.lost.iter().map(|gap| gap.count).sum()
     }
 }
 
@@ -311,13 +311,13 @@ impl Link {
         self.drain(received);
     }
 
-    pub(crate) fn rx_deadline(&self) -> Option<Instant> {
+    pub(crate) fn gap_deadline(&self) -> Option<Instant> {
         self.gap.map(|g| g.next_request)
     }
 
     /// Asks for the missing commands again, or gives them up when the peer
     /// cannot send them or the requests are spent.
-    pub(crate) fn on_rx_timeout(
+    pub(crate) fn on_gap_timeout(
         &mut self,
         now: Instant,
         config: &SessionConfig,

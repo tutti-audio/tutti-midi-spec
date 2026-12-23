@@ -272,16 +272,16 @@ struct Tunings<'a> {
     selected: [(U7, U7); 16],
     tuned: Set<MidiChannel>,
     /// The channels a reset left in equal temperament, whatever their program holds.
-    equal: Set<MidiChannel>,
+    equal_tempered: Set<MidiChannel>,
 }
 
 impl Tunings<'_> {
-    fn of_key(&self, channel: MidiChannel, key: NoteNumber) -> KeyTuning {
+    fn key_tuning(&self, channel: MidiChannel, key: NoteNumber) -> KeyTuning {
         if !self.tuned.contains(channel) {
             return KeyTuning::EQUAL_TEMPERAMENT;
         }
         let (bank, program) = self.selected[channel.index()];
-        let program = if self.equal.contains(channel) {
+        let program = if self.equal_tempered.contains(channel) {
             Semitones::new(0.0)
         } else {
             self.store.program_offset(bank, program, key)
@@ -295,7 +295,7 @@ impl Tunings<'_> {
 
 /// The part of the sounding notes' tuning a message moves.
 #[derive(Clone, Copy)]
-enum Part {
+enum TuningPart {
     Program,
     ScaleOctave,
 }
@@ -310,7 +310,7 @@ pub struct Receiver<Id> {
     tuned: Set<MidiChannel>,
     /// The channels on program 0 of bank 0 by a [`reset`](Receiver::reset), which has not been
     /// stored into since: they play equal temperament.
-    equal: Set<MidiChannel>,
+    equal_tempered: Set<MidiChannel>,
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -333,7 +333,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             store: self.store.clone(),
             master: self.master,
             tuned: self.tuned,
-            equal: self.equal,
+            equal_tempered: self.equal_tempered,
             sounding,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -353,7 +353,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: Store::new(config.tuning),
             master: Master::new(),
             tuned: MidiChannel::all().collect(),
-            equal: Set::masked(0),
+            equal_tempered: Set::masked(0),
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(config.max_events()),
         }
@@ -390,9 +390,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.out.clear();
         let read = self.channel_voice.channel_notes().voice_channel(channel);
         let selected = match read {
-            Some(read) => match self.selection(read, message) {
+            Some(read) => match self.apply_selection(read, message) {
                 Some(Ok(())) => {
-                    self.equal.remove(read);
+                    self.equal_tempered.remove(read);
                     Some(read)
                 }
                 // MTS: a number there is no program or bank for is ignored.
@@ -410,13 +410,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
-            equal: self.equal,
+            equal_tempered: self.equal_tempered,
         };
         let received = self.channel_voice.receive_tuned(
             channel,
             message,
             id,
-            |channel, key| tunings.of_key(channel, key).total(),
+            |channel, key| tunings.key_tuning(channel, key).total(),
             choose,
         );
         for &event in received.events {
@@ -427,7 +427,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         let note = received.note;
         if let Some(read) = selected {
-            self.retune(Part::Program, |note, _| note == read);
+            self.retune(TuningPart::Program, |note, _| note == read);
         }
         Received {
             note,
@@ -451,7 +451,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mut reply = None;
         match heard.message {
             Universal::RealTime(universal::RealTime::DeviceControl(message)) => {
-                self.device_control(heard.device_id, message);
+                self.apply_device_control(heard.device_id, message);
             }
             Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(message)) => {
                 // A request is answered; anything else is a setup message, which moves no
@@ -471,12 +471,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
                             }
                             _ => None,
                         };
-                        self.stored_into(changed, change);
+                        self.end_equal_temperament_after_store(changed, change);
                     }
                 }
             }
             Universal::RealTime(universal::RealTime::MidiTuningStandard(message)) => {
-                self.real_time_tuning(&message);
+                self.apply_real_time_tuning(&message);
             }
             _ => {}
         }
@@ -646,7 +646,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.sounding.clear();
         self.store.clear_offsets();
         self.master = Master::new();
-        self.equal = MidiChannel::all().collect();
+        self.equal_tempered = MidiChannel::all().collect();
     }
 
     /// The receiver of the Channel Voice messages: the keys and pedals, each channel's
@@ -675,7 +675,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         table: KeyTable,
     ) -> Result<(), NoSuchTuning> {
         self.store.set_table(bank, program, table)?;
-        self.stored_into(Some(Changed::Program { bank, program }), None);
+        self.end_equal_temperament_after_store(Some(Changed::Program { bank, program }), None);
         Ok(())
     }
 
@@ -713,9 +713,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
-            equal: self.equal,
+            equal_tempered: self.equal_tempered,
         }
-        .of_key(channel, key)
+        .key_tuning(channel, key)
         .total()
     }
 
@@ -732,7 +732,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Whether `message`, read on `channel`, is a Tuning Program or Bank Select that the store
     /// takes (`Ok`) or refuses (`Err`, counted); `None` for any other message.
-    fn selection(&mut self, channel: MidiChannel, message: ChannelVoice) -> Option<Result<(), ()>> {
+    fn apply_selection(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+    ) -> Option<Result<(), ()>> {
         let (controller, value) = match message {
             ChannelVoice::RegisteredController { controller, value } => (controller, value),
             ChannelVoice::RelativeRegisteredController { controller, data } => (
@@ -780,7 +784,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         })
     }
 
-    fn device_control(&mut self, recipient: Recipient, message: device_control::Message) {
+    fn apply_device_control(&mut self, recipient: Recipient, message: device_control::Message) {
         match message {
             device_control::Message::MasterVolume(volume) => {
                 self.master.set_volume(recipient, volume);
@@ -812,7 +816,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A store into program 0 of bank 0 ends the equal temperament a reset gave the channels on
     /// it. `changes` are a Single Note Tuning Change's: one that names no frequency stores
     /// nothing.
-    fn stored_into(&mut self, changed: Option<Changed>, changes: Option<&KeyChanges>) {
+    fn end_equal_temperament_after_store(
+        &mut self,
+        changed: Option<Changed>,
+        changes: Option<&KeyChanges>,
+    ) {
         let first = Changed::Program {
             bank: U7::MIN,
             program: U7::MIN,
@@ -824,21 +832,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 .all(|change| change.frequency.is_no_change())
         });
         if changed == Some(first) && !names_none {
-            self.equal.clear();
+            self.equal_tempered.clear();
         }
     }
 
     /// Stores what a real-time message carries, and moves the sounding notes it names.
-    fn real_time_tuning(&mut self, message: &RealTime) {
+    fn apply_real_time_tuning(&mut self, message: &RealTime) {
         let changed = self.store.apply_real_time(message);
-        self.stored_into(changed, key_changes(message));
+        self.end_equal_temperament_after_store(changed, key_changes(message));
         match changed {
             Some(Changed::Program { bank, program }) => {
                 let Some(changes) = key_changes(message) else {
                     return;
                 };
                 let selected = selections(&self.channel_voice);
-                self.retune(Part::Program, |channel, key| {
+                self.retune(TuningPart::Program, |channel, key| {
                     selected[channel.index()] == (bank, program)
                         && changes
                             .as_slice()
@@ -847,7 +855,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 });
             }
             Some(Changed::Channels(channels)) => {
-                self.retune(Part::ScaleOctave, |channel, _| channels.contains(channel));
+                self.retune(TuningPart::ScaleOctave, |channel, _| {
+                    channels.contains(channel)
+                });
             }
             None => {}
         }
@@ -855,22 +865,22 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Moves `part` of the tuning of the sounding notes `which` picks to what the store now
     /// has for their keys, and says each that moved.
-    fn retune(&mut self, part: Part, which: impl Fn(MidiChannel, NoteNumber) -> bool) {
+    fn retune(&mut self, part: TuningPart, which: impl Fn(MidiChannel, NoteNumber) -> bool) {
         let tunings = Tunings {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
-            equal: self.equal,
+            equal_tempered: self.equal_tempered,
         };
         for note in &mut self.sounding {
             if !which(note.channel, note.key) {
                 continue;
             }
             let before = note.tuning.total();
-            let now = tunings.of_key(note.channel, note.key);
+            let now = tunings.key_tuning(note.channel, note.key);
             match part {
-                Part::Program => note.tuning.program = now.program,
-                Part::ScaleOctave => note.tuning.scale_octave = now.scale_octave,
+                TuningPart::Program => note.tuning.program = now.program,
+                TuningPart::ScaleOctave => note.tuning.scale_octave = now.scale_octave,
             }
             let tuning = note.tuning.total();
             if tuning != before || note.apart {
@@ -927,7 +937,7 @@ fn track<Id: Copy + Eq>(
         }
         midi1::Event::Release { .. } | midi1::Event::Recapture(_) => return,
     };
-    let tuning = tunings.of_key(note.channel, note.key);
+    let tuning = tunings.key_tuning(note.channel, note.key);
     // A key returned to is the same strike: its tail keeps the tuning it sounded at, and
     // the id the two share is told of the next message that names it, whatever that leaves
     // of the new attack's.

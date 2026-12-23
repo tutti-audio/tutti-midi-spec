@@ -179,7 +179,7 @@ fn utility(w0: u32) -> Option<Utility> {
         0x3 => Some(match TicksPerQuarterNote::new(low16) {
             Some(ticks) => Utility::DeltaClockstamp(DeltaClockstamp::TicksPerQuarterNote(ticks)),
             None => Utility::DeltaClockstamp(DeltaClockstamp::ReservedTicksPerQuarterNote(
-                Reserved::wire(0),
+                Reserved::from_wire(0),
             )),
         }),
         0x4 => Some(Utility::DeltaClockstamp(DeltaClockstamp::Ticks(
@@ -402,7 +402,7 @@ fn flex(w: [u32; 4]) -> Option<Data> {
     let address = match (w0 >> 20) & 0x3 {
         0 => flex::Address::Channel(MidiChannel::masked(((w0 >> 16) & 0xf) as u8)),
         1 => flex::Address::Group,
-        n => flex::Address::Reserved(Reserved::wire(n as u8)),
+        n => flex::Address::Reserved(Reserved::from_wire(n as u8)),
     };
     // The setup messages are Complete, and the first three Group messages.
     let complete = form(w0, 22) == Form::Complete;
@@ -418,7 +418,7 @@ fn flex(w: [u32; 4]) -> Option<Data> {
             })))
         }
         (0x00, 0x02) if complete && address == flex::Address::Group => {
-            let accents = BarAccents::wire([byte(w[1], 2), byte(w[1], 1), byte(w[1], 0)]);
+            let accents = BarAccents::from_wire([byte(w[1], 2), byte(w[1], 1), byte(w[1], 0)]);
             Some(Data::Setup(Setup::SetMetronome(SetMetronome {
                 clocks_per_click: byte(w[1], 3),
                 accents,

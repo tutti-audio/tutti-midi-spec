@@ -28,7 +28,7 @@ fn parse(bytes: &[u8]) -> universal::Read {
     read(sysex7::Message::try_from(bytes).expect("a framed message"))
 }
 
-fn heard(bytes: &[u8]) -> Addressed {
+fn read_universal(bytes: &[u8]) -> Addressed {
     match parse(bytes) {
         universal::Read::Universal(a) => a,
         other => panic!("{other:?}"),
@@ -49,7 +49,7 @@ fn u7s<const N: usize>(bytes: [u8; N]) -> [U7; N] {
 /// Spec: m1/p.40#5
 #[test]
 fn an_identity_request_is_the_inquiry_of_p40() {
-    let a = heard(&[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]);
+    let a = read_universal(&[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]);
     assert_eq!(
         a.message,
         Universal::NonRealTime(NonRealTime::GeneralInformation(
@@ -57,7 +57,7 @@ fn an_identity_request_is_the_inquiry_of_p40() {
         ))
     );
     assert_eq!(a.device_id, Recipient::AllCall);
-    let a = heard(&[0xF0, 0x7E, 0x05, 0x06, 0x01, 0xF7]);
+    let a = read_universal(&[0xF0, 0x7E, 0x05, 0x06, 0x01, 0xF7]);
     assert_eq!(a.device_id, Recipient::Device(DeviceId::new(5).unwrap()));
 }
 
@@ -68,7 +68,7 @@ fn an_identity_request_is_the_inquiry_of_p40() {
 /// Spec: m1/p.40#6
 #[test]
 fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
-    let one = heard(&[
+    let one = read_universal(&[
         0xF0, 0x7E, 0x00, 0x06, 0x02, 0x41, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xF7,
     ]);
     assert_eq!(
@@ -82,7 +82,7 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
             })
         ))
     );
-    let three = heard(&[
+    let three = read_universal(&[
         0xF0, 0x7E, 0x00, 0x06, 0x02, 0x00, 0x21, 0x09, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
         0x08, 0xF7,
     ]);
@@ -105,16 +105,16 @@ fn an_identity_reply_has_a_one_or_three_byte_manufacturer() {
 #[test]
 fn general_midi_on_and_off_are_09_01_and_09_02() {
     assert_eq!(
-        heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7]).message,
+        read_universal(&[0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7]).message,
         Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOn))
     );
     assert_eq!(
-        heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x02, 0xF7]).message,
+        read_universal(&[0xF0, 0x7E, 0x7F, 0x09, 0x02, 0xF7]).message,
         Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::SystemOff))
     );
     // GM2 section 4.9.1: `F0 7E <device ID> 09 03 F7` is General MIDI 2 System On.
     assert_eq!(
-        heard(&[0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7]).message,
+        read_universal(&[0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7]).message,
         Universal::NonRealTime(NonRealTime::GeneralMidi(gm::Mode::Level2SystemOn))
     );
 }
@@ -139,7 +139,7 @@ fn value(message: Universal) -> u16 {
 /// Spec: m1/p.57#1
 #[test]
 fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
-    let volume = |lsb, msb| heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, lsb, msb, 0xF7]).message;
+    let volume = |lsb, msb| read_universal(&[0xF0, 0x7F, 0x7F, 0x04, 0x01, lsb, msb, 0xF7]).message;
     assert!(matches!(
         volume(0, 0),
         Universal::RealTime(RealTime::DeviceControl(
@@ -150,7 +150,7 @@ fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
     assert_eq!(value(volume(0x7F, 0x7F)), 0x3FFF);
     // lsb 0x01, msb 0x02 is 2 * 128 + 1: the lsb comes first.
     assert_eq!(value(volume(0x01, 0x02)), 0x0101);
-    let balance = heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x02, 0x00, 0x40, 0xF7]).message;
+    let balance = read_universal(&[0xF0, 0x7F, 0x7F, 0x04, 0x02, 0x00, 0x40, 0xF7]).message;
     assert!(matches!(
         balance,
         Universal::RealTime(RealTime::DeviceControl(
@@ -166,7 +166,7 @@ fn master_volume_and_balance_are_fourteen_bits_lsb_first() {
 /// Spec: ca-025#1
 #[test]
 fn master_fine_and_coarse_tuning_follow_ca25() {
-    let fine = heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x40, 0xF7]).message;
+    let fine = read_universal(&[0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x40, 0xF7]).message;
     assert!(matches!(
         fine,
         Universal::RealTime(RealTime::DeviceControl(
@@ -174,7 +174,7 @@ fn master_fine_and_coarse_tuning_follow_ca25() {
         ))
     ));
     assert_eq!(value(fine), 0x2000);
-    let coarse = |msb| heard(&[0xF0, 0x7F, 0x7F, 0x04, 0x04, 0x00, msb, 0xF7]).message;
+    let coarse = |msb| read_universal(&[0xF0, 0x7F, 0x7F, 0x04, 0x04, 0x00, msb, 0xF7]).message;
     assert!(matches!(
         coarse(0),
         Universal::RealTime(RealTime::DeviceControl(
@@ -191,7 +191,8 @@ fn master_fine_and_coarse_tuning_follow_ca25() {
 /// Spec: m1/p.53#2
 #[test]
 fn an_mtc_full_message_reads_its_position_and_rate_code() {
-    let full = |hr, mn, sc, fr| heard(&[0xF0, 0x7F, 0x7F, 0x01, 0x01, hr, mn, sc, fr, 0xF7]);
+    let full =
+        |hr, mn, sc, fr| read_universal(&[0xF0, 0x7F, 0x7F, 0x01, 0x01, hr, mn, sc, fr, 0xF7]);
     for (code, rate) in [
         (0u8, mtc::Rate::Fps24),
         (1, mtc::Rate::Fps25),
@@ -254,7 +255,7 @@ fn an_mtc_full_message_writes_the_bytes_of_t9_and_reads_back() {
         framed.extend(full_message_payload(time));
         framed.push(0xF7);
         assert_eq!(
-            heard(&framed).message,
+            read_universal(&framed).message,
             Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time)))
         );
     }
@@ -992,7 +993,7 @@ mod mmc {
     };
 
     /// The data bytes `wire`, each of which is below 128.
-    fn seven(wire: &[u8]) -> Vec<U7> {
+    fn u7_vec(wire: &[u8]) -> Vec<U7> {
         wire.iter().map(|&b| U7::new(b).unwrap()).collect()
     }
 
@@ -1004,7 +1005,7 @@ mod mmc {
     }
 
     fn to_commands(device: u8, data: &[u8]) -> (Recipient, Vec<machine_control::Command>) {
-        match heard(&framed(device, 0x06, data)) {
+        match read_universal(&framed(device, 0x06, data)) {
             Addressed {
                 device_id,
                 message: Universal::RealTime(RealTime::MachineControl(commands)),
@@ -1095,7 +1096,7 @@ mod mmc {
             assert_eq!(one_command(&[code]), command, "{code:02X}");
             let mut list = machine_control::Sequence::<machine_control::Command>::new();
             list.push(&command).unwrap();
-            assert_eq!(list.as_slice(), seven(&[code]), "{command:?} encodes");
+            assert_eq!(list.as_slice(), u7_vec(&[code]), "{command:?} encodes");
         }
     }
 
@@ -1161,7 +1162,7 @@ mod mmc {
         list.push(&review).unwrap();
         assert_eq!(
             list.as_slice(),
-            seven(&[0x44, 0x06, 0x01, 0x61, 0x02, 0x08, 0x14, 0x00])
+            u7_vec(&[0x44, 0x06, 0x01, 0x61, 0x02, 0x08, 0x14, 0x00])
         );
     }
 
@@ -1315,7 +1316,7 @@ mod mmc {
             .unwrap();
         assert_eq!(
             list.as_slice(),
-            seven(&[0x54, 0x03, 0x01, 0, 0, 0x55, 0x03, 0x41, 0, 0])
+            u7_vec(&[0x54, 0x03, 0x01, 0, 0, 0x55, 0x03, 0x41, 0, 0])
         );
     }
 
@@ -1484,7 +1485,7 @@ mod mmc {
         };
         assert_eq!(segment.place(), machine_control::SegmentPlace::First);
         assert_eq!(segment.remaining().get(), 2);
-        assert_eq!(segment.bytes().as_slice(), seven(&[1, 2, 3, 4]));
+        assert_eq!(segment.bytes().as_slice(), u7_vec(&[1, 2, 3, 4]));
         let machine_control::Command::CommandSegment(last) =
             one_command(&[0x53, 0x04, 0x00, 0x0A, 0x0B, 0x0C])
         else {
@@ -1507,7 +1508,7 @@ mod mmc {
             matches!(commands[0], machine_control::Command::Reserved(r) if r.name == name(0x0E))
         );
         assert!(
-            matches!(commands[1], machine_control::Command::Reserved(r) if r.data.as_slice() == seven(&[1, 2]))
+            matches!(commands[1], machine_control::Command::Reserved(r) if r.data.as_slice() == u7_vec(&[1, 2]))
         );
         assert!(matches!(commands[2], machine_control::Command::Reserved(r)
             if r.name.extension() == tutti_universal_sysex::machine_control::Extension::First));
@@ -1719,7 +1720,7 @@ mod mmc {
         let mut list = machine_control::Sequence::<machine_control::InformationField>::new();
         list.push(&machine_control::InformationField::Signature(s))
             .unwrap();
-        assert_eq!(list.as_slice(), seven(&data));
+        assert_eq!(list.as_slice(), u7_vec(&data));
     }
 
     /// RP-013 p.50: RESPONSE ERROR names the fields a READ asked for and the
@@ -1893,7 +1894,7 @@ mod mmc {
         let built = machine_control::StandardTrackBitmap::NONE
             .with(audio(1))
             .with(audio(10));
-        assert_eq!(built.as_slice(), seven(&[0b0100000, 0, 1]));
+        assert_eq!(built.as_slice(), u7_vec(&[0b0100000, 0, 1]));
         // The last audio track fills the last byte.
         assert_eq!(
             machine_control::StandardTrackBitmap::NONE
@@ -1903,7 +1904,7 @@ mod mmc {
             46
         );
         assert!(
-            machine_control::StandardTrackBitmap::new(&seven(&[0b10])).is_none(),
+            machine_control::StandardTrackBitmap::new(&u7_vec(&[0b10])).is_none(),
             "the reserved bit"
         );
     }
@@ -2014,7 +2015,7 @@ mod mmc {
         assert_eq!(speed.direction(), machine_control::Direction::Reverse);
         assert_eq!(
             list.as_slice(),
-            seven(&[
+            u7_vec(&[
                 0x47, 0x03, 0x01, 0, 0, 0x48, 0x01, 0x03, 0x47, 0x03, 0x41, 0, 0, 0x48, 0x01, 0x43
             ])
         );
@@ -2065,7 +2066,7 @@ mod mmc {
         machine_control::Segment::new(
             place,
             machine_control::SegmentCount::new(remaining).unwrap(),
-            machine_control::SegmentBytes::new(&seven(bytes)).unwrap(),
+            machine_control::SegmentBytes::new(&u7_vec(bytes)).unwrap(),
         )
     }
 
@@ -2263,7 +2264,7 @@ mod mmc {
             Err(machine_control::BytesError::TooLong { max: 45 })
         );
         let fragment = machine_control::Fragment::try_from(&[0x01, 0x7F][..]).unwrap();
-        assert_eq!(fragment.as_slice(), seven(&[0x01, 0x7F]));
+        assert_eq!(fragment.as_slice(), u7_vec(&[0x01, 0x7F]));
         let segment = machine_control::SegmentBytes::try_from(&[0x02; 45][..]).unwrap();
         assert_eq!(segment.as_slice(), [U7::new(2).unwrap(); 45]);
         assert!(machine_control::SupportBitmap::try_from(&[0x7F; 3][..]).is_ok());
@@ -2326,7 +2327,7 @@ mod mmc {
         // A segment alone and whole, and a cut-short command that is not a
         // segment, are not this.
         assert!(matches!(
-            heard(&framed(0x7F, 0x06, &[0x53, 0x02, 0x00, 0x02])).message,
+            read_universal(&framed(0x7F, 0x06, &[0x53, 0x02, 0x00, 0x02])).message,
             Universal::RealTime(RealTime::MachineControl(_))
         ));
         assert!(!matches!(
@@ -2425,7 +2426,7 @@ mod mmc {
     /// Spec: rp-013/p.5#7
     #[test]
     fn a_long_string_splits_into_counted_segments_that_join_back() {
-        let string = seven(&(0..100u8).map(|i| i & 0x7F).collect::<Vec<u8>>());
+        let string = u7_vec(&(0..100u8).map(|i| i & 0x7F).collect::<Vec<u8>>());
         let segments: Vec<machine_control::Segment> =
             machine_control::Segments::new(&string).unwrap().collect();
         let shape: Vec<_> = segments
@@ -2711,7 +2712,7 @@ mod write {
         let mut framed = vec![0xF0];
         framed.extend(payload(device_id, message));
         framed.push(0xF7);
-        assert_eq!(heard(&framed), Addressed { device_id, message });
+        assert_eq!(read_universal(&framed), Addressed { device_id, message });
     }
 
     /// M1 p.57: Master Volume is `04 01` and a 14-bit value, least significant byte

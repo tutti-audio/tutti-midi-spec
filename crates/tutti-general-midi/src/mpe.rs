@@ -172,7 +172,7 @@ const CHANNELS: usize = 16;
 
 /// What the two receivers said during one call, copied out of them before it is read.
 #[derive(Debug)]
-struct Said<Id> {
+struct InnerEvents<Id> {
     general_midi: Vec<general_midi::Event<Id>>,
     zones: Vec<mpe::Event<Id>>,
 }
@@ -185,7 +185,7 @@ pub struct Receiver<Id, L = Zones> {
     zones: mpe::Receiver<Id, L>,
     /// The zones the instrument configured, which [`reset`](Self::reset) returns to.
     initialized_layout: Option<L>,
-    said: Said<Id>,
+    inner_events: InnerEvents<Id>,
     out: Vec<Event<Id>>,
 }
 
@@ -211,7 +211,7 @@ fn is_mode_message(controller: ControllerNumber) -> bool {
 /// Whether `voice` is a message of a zone that only the zone reads: what both its Manager and
 /// its Member Channels have (M1-100 section 2.3.2), its configuration, what is by note, and the
 /// Legato Footswitch.
-fn is_zones_alone(voice: ChannelVoice) -> bool {
+fn is_for_zone_only(voice: ChannelVoice) -> bool {
     match voice {
         ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => true,
         ChannelVoice::ControlChange { controller, .. } => [
@@ -236,8 +236,8 @@ fn is_zones_alone(voice: ChannelVoice) -> bool {
 
 /// `voice` as the General MIDI 2 receiver reads it on a Channel of a zone, or `None` when it
 /// does not.
-fn under_a_zone(voice: ChannelVoice) -> Option<ChannelVoice> {
-    if is_zones_alone(voice) {
+fn general_midi_voice_under_zone(voice: ChannelVoice) -> Option<ChannelVoice> {
+    if is_for_zone_only(voice) {
         return None;
     }
     Some(match voice {
@@ -290,7 +290,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             general_midi: general_midi::Receiver::new(group, config),
             zones: mpe::Receiver::new(group, kept),
             initialized_layout: None,
-            said: Said {
+            inner_events: InnerEvents {
                 general_midi: Vec::with_capacity(Self::max_events(&config)),
                 zones: Vec::with_capacity(mpe::Receiver::<Id, L>::max_events(kept)),
             },
@@ -326,7 +326,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     pub fn set_layout(&mut self, layout: Option<L>) -> &[Event<Id>] {
         self.begin();
         let events = self.zones.set_layout(layout);
-        self.said.zones.extend_from_slice(events);
+        self.inner_events.zones.extend_from_slice(events);
         self.apply_zone_events();
         &self.out
     }
@@ -386,15 +386,20 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             ChannelVoice::NoteOff { note, .. } if in_a_zone => {
                 // The zone keeps the Member Channel's values from here, pedal or no pedal.
                 self.zones.note_off(channel, note);
-                (self.pass(channel, message, id, choose), of_a_zone)
+                (
+                    self.receive_general_midi(channel, message, id, choose),
+                    of_a_zone,
+                )
             }
             _ => {
                 let received = self.zones.receive(channel, message);
                 let scope = received.scope;
-                self.said.zones.extend_from_slice(received.events);
+                self.inner_events.zones.extend_from_slice(received.events);
                 self.apply_zone_events();
                 let note = match scope {
-                    Some(Scope::Conventional) => self.pass(channel, message, id, choose),
+                    Some(Scope::Conventional) => {
+                        self.receive_general_midi(channel, message, id, choose)
+                    }
                     Some(scope) => {
                         self.fan_out(scope, channel, message, id);
                         None
@@ -418,13 +423,15 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.begin();
         let response = self.general_midi.receive_universal(heard);
         let reply = response.reply;
-        self.said.general_midi.extend_from_slice(response.events);
+        self.inner_events
+            .general_midi
+            .extend_from_slice(response.events);
         let reset = self
-            .said
+            .inner_events
             .general_midi
             .iter()
             .any(|event| matches!(event, general_midi::Event::Reset(_)));
-        self.forward();
+        self.report_general_midi_events();
         if reset {
             self.zones.reset_controls();
             for channel in MidiChannel::all() {
@@ -503,8 +510,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.begin();
         self.zones.turn_voices_off();
         let events = self.general_midi.turn_voices_off();
-        self.said.general_midi.extend_from_slice(events);
-        self.forward();
+        self.inner_events.general_midi.extend_from_slice(events);
+        self.report_general_midi_events();
         &self.out
     }
 
@@ -623,7 +630,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             return !members;
         };
         // A mode under a zone is the zone's, which its own chase writes.
-        let of_the_zone = is_zones_alone(voice)
+        let of_the_zone = is_for_zone_only(voice)
             || matches!(voice, ChannelVoice::ControlChange { controller, .. }
                 if is_mode_message(controller));
         !of_the_zone && members == (manager != address.channel)
@@ -635,8 +642,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     fn begin(&mut self) {
         self.out.clear();
-        self.said.general_midi.clear();
-        self.said.zones.clear();
+        self.inner_events.general_midi.clear();
+        self.inner_events.zones.clear();
     }
 
     /// A Note On of a Channel of a zone: the zone says whether it takes the note, and stops
@@ -654,10 +661,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.end(id);
         let received = self.zones.start(channel, key, attribute, id);
         received.scope?;
-        self.said.zones.extend_from_slice(received.events);
+        self.inner_events.zones.extend_from_slice(received.events);
         self.stop_zone_notes();
-        let note = self.pass(channel, message, id, choose);
-        let moved = self.said.zones.iter().any(|event| {
+        let note = self.receive_general_midi(channel, message, id, choose);
+        let moved = self.inner_events.zones.iter().any(|event| {
             matches!(event, mpe::Event::Note(NoteEvent::Control {
                 id: told,
                 control: NoteControl::Pitch(_),
@@ -673,7 +680,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Gives the General MIDI 2 receiver `message` on `channel` and reports what it says.
-    fn pass(
+    fn receive_general_midi(
         &mut self,
         channel: MidiChannel,
         message: ChannelVoice,
@@ -682,16 +689,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     ) -> Option<Id> {
         let received = self.general_midi.receive(channel, message, id, choose);
         let note = received.note;
-        self.said.general_midi.clear();
-        self.said.general_midi.extend_from_slice(received.events);
-        self.forward();
+        self.inner_events.general_midi.clear();
+        self.inner_events
+            .general_midi
+            .extend_from_slice(received.events);
+        self.report_general_midi_events();
         note
     }
 
     /// Reads a message the zone takes with `scope` on the Channels of the General MIDI 2
     /// receiver it is for.
     fn fan_out(&mut self, scope: Scope, channel: MidiChannel, message: ChannelVoice, id: Id) {
-        let Some(voice) = under_a_zone(message) else {
+        let Some(voice) = general_midi_voice_under_zone(message) else {
             return;
         };
         let controller = match voice {
@@ -704,19 +713,19 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             Scope::Zone(manager) if controller != Some(ControllerNumber::PORTAMENTO_CONTROL) => {
                 for each in MidiChannel::all() {
                     if self.manager_of(each) == Some(manager) {
-                        self.pass(each, voice, id, |_| None);
+                        self.receive_general_midi(each, voice, id, |_| None);
                     }
                 }
             }
             // The pedals of a Member Channel are its Manager's.
             Scope::Member(member) if reset => {
-                self.said.general_midi.clear();
+                self.inner_events.general_midi.clear();
                 let events = self.general_midi.reset_controllers(member);
-                self.said.general_midi.extend_from_slice(events);
-                self.forward();
+                self.inner_events.general_midi.extend_from_slice(events);
+                self.report_general_midi_events();
             }
             _ => {
-                self.pass(channel, voice, id, |_| None);
+                self.receive_general_midi(channel, voice, id, |_| None);
             }
         }
     }
@@ -725,12 +734,12 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     fn apply_zone_events(&mut self) {
         self.stop_zone_notes();
         let mut index = 0;
-        while index < self.said.zones.len() {
-            if let mpe::Event::ResetControls(channel) = self.said.zones[index] {
-                self.said.general_midi.clear();
+        while index < self.inner_events.zones.len() {
+            if let mpe::Event::ResetControls(channel) = self.inner_events.zones[index] {
+                self.inner_events.general_midi.clear();
                 let events = self.general_midi.clear_channel(channel);
-                self.said.general_midi.extend_from_slice(events);
-                self.forward();
+                self.inner_events.general_midi.extend_from_slice(events);
+                self.report_general_midi_events();
                 if self.manager_of(channel).is_some() {
                     self.make_zone_channel(channel);
                 }
@@ -742,16 +751,16 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// A Channel of a zone is a Melody Channel, polyphonic under the zone's own mode.
     fn make_zone_channel(&mut self, channel: MidiChannel) {
-        self.said.general_midi.clear();
+        self.inner_events.general_midi.clear();
         let events = self.general_midi.set_role(channel, Role::Melody);
-        self.said.general_midi.extend_from_slice(events);
-        self.forward();
+        self.inner_events.general_midi.extend_from_slice(events);
+        self.report_general_midi_events();
         self.general_midi.set_mono(channel, false);
     }
 
     /// The notes the zones stopped go in the General MIDI 2 receiver too.
     fn stop_zone_notes(&mut self) {
-        for &event in &self.said.zones {
+        for &event in &self.inner_events.zones {
             if let mpe::Event::Stop(id) = event {
                 // Both, so that nothing of it is left: its key counts as up.
                 self.general_midi.release(id);
@@ -766,8 +775,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Reports the values the zones gave their notes.
     fn report_zone_events(&mut self) {
-        for index in 0..self.said.zones.len() {
-            let mpe::Event::Note(NoteEvent::Control { id, note, control }) = self.said.zones[index]
+        for index in 0..self.inner_events.zones.len() {
+            let mpe::Event::Note(NoteEvent::Control { id, note, control }) =
+                self.inner_events.zones[index]
             else {
                 continue;
             };
@@ -790,9 +800,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Reports what the General MIDI 2 receiver said, with what it says of the pitch of a
     /// zone's Channels and notes as each note's own, and takes note of the sounds it ended.
-    fn forward(&mut self) {
-        for index in 0..self.said.general_midi.len() {
-            let event = self.said.general_midi[index];
+    fn report_general_midi_events(&mut self) {
+        for index in 0..self.inner_events.general_midi.len() {
+            let event = self.inner_events.general_midi[index];
             let general_midi::Event::Universal(universal) = event else {
                 self.out.push(Event::GeneralMidi(event));
                 continue;
@@ -821,7 +831,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 _ => self.out.push(Event::GeneralMidi(event)),
             }
         }
-        self.said.general_midi.clear();
+        self.inner_events.general_midi.clear();
     }
 
     fn is_zone_note(&self, id: Id) -> bool {
@@ -872,9 +882,9 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
             general_midi: self.general_midi.clone(),
             zones: self.zones.clone(),
             initialized_layout: self.initialized_layout,
-            said: Said {
-                general_midi: Vec::with_capacity(self.said.general_midi.capacity()),
-                zones: Vec::with_capacity(self.said.zones.capacity()),
+            inner_events: InnerEvents {
+                general_midi: Vec::with_capacity(self.inner_events.general_midi.capacity()),
+                zones: Vec::with_capacity(self.inner_events.zones.capacity()),
             },
             out: Vec::with_capacity(self.out.capacity()),
         }

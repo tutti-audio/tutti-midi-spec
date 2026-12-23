@@ -18,7 +18,11 @@ fn requests_use_distinct_ids_up_to_the_peers_count_and_ids_come_free() {
     );
     assert_eq!(i.in_flight(), 2);
     // A reply to `a` ends it: another can be made, under an ID not in use.
-    let actions = deliver(&mut i, reply_chunks(a, ok(status::Code::Ok), b""), now);
+    let actions = deliver(
+        &mut i,
+        reply_chunks(a, ok_reply(status::Code::Ok), b""),
+        now,
+    );
     assert_eq!(finished(&actions).len(), 1);
     let (c, _) = collected(|out| i.send(get("C"), now, out)).unwrap();
     assert_ne!(c, b);

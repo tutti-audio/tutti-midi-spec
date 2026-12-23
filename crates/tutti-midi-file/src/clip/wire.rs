@@ -328,22 +328,24 @@ impl Lead {
 /// is a part of: the same kind, Group and address, `previous` a Start or a
 /// Continue and `next` a Continue or an End.
 fn continues_text(previous: Ump, next: Ump) -> bool {
-    let (Ok(Message::FlexData(group_p, data_p)), Ok(Message::FlexData(group_n, data_n))) =
-        (previous.decode(), next.decode())
+    let (
+        Ok(Message::FlexData(previous_group, previous_data)),
+        Ok(Message::FlexData(group_n, data_n)),
+    ) = (previous.decode(), next.decode())
     else {
         return false;
     };
-    let (Some(p), Some(n)) = (data_p.text(), data_n.text()) else {
+    let (Some(p), Some(n)) = (previous_data.text(), data_n.text()) else {
         return false;
     };
-    let ((addr_p, kind_p, form_p), (addr_n, kind_n, form_n)) =
+    let ((addr_p, previous_kind, form_p), (next_address, kind_n, next_form)) =
         ((p.address, p.status, p.form), (n.address, n.status, n.form));
     matches!(
-        kind_p,
+        previous_kind,
         flex::Status::Performance(flex::PerformanceStatus::Lyrics | flex::PerformanceStatus::Ruby)
-    ) && (group_p, addr_p, kind_p) == (group_n, addr_n, kind_n)
+    ) && (previous_group, addr_p, previous_kind) == (group_n, next_address, kind_n)
         && !form_p.closes()
-        && !form_n.opens()
+        && !next_form.opens()
 }
 
 // --- helpers ---------------------------------------------------------------

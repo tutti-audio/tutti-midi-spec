@@ -10,9 +10,9 @@
 /// The status byte a channel message may be left out for: that of the last
 /// event when it was a channel message.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Running(Option<u8>);
+pub(crate) struct RunningStatus(Option<u8>);
 
-impl Running {
+impl RunningStatus {
     /// The running status after a channel event of `status`.
     pub(crate) const fn after_channel(status: u8) -> Self {
         Self(Some(status))

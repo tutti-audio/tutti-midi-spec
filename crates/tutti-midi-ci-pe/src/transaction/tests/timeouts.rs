@@ -9,7 +9,7 @@ use tutti_midi_ci::property_exchange as ci_property_exchange;
 fn the_time_between_chunks_counts_from_each_chunk() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     let wire = encode_body(Mutual::Mcoded7, &[1u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);
@@ -108,7 +108,7 @@ fn a_timeout_wait_for_nothing_in_flight_extends_nothing() {
 fn a_timeout_wait_holds_a_reply_that_has_begun() {
     let (mut i, now) = ready(1);
     let (request, _) = collected(|out| i.send(get("State"), now, out)).unwrap();
-    let mut reply = ok(status::Code::Ok);
+    let mut reply = ok_reply(status::Code::Ok);
     reply.mutual_encoding = Some(Mutual::Mcoded7);
     let wire = encode_body(Mutual::Mcoded7, &[1u8; 200]).unwrap();
     let chunks = reply_chunks(request, reply, &wire);

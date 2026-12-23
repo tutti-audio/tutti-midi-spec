@@ -351,14 +351,14 @@ fn stroke_direction_follows_table_5() {
         (1, Direction::Down),
         (2, Direction::Up),
     ] {
-        let attribute = attr(0x10, bits << 6);
+        let attribute = attribute(0x10, bits << 6);
         assert_eq!(
             NoteOn::try_from(attribute).unwrap().direction,
             MaybeReserved::Value(stroke)
         );
     }
     // The reserved direction is kept as read and written back as it was.
-    let reserved = attr(0x10, 3 << 6);
+    let reserved = attribute(0x10, 3 << 6);
     let read = NoteOn::try_from(reserved).unwrap();
     assert!(matches!(read.direction, MaybeReserved::Reserved(raw) if raw.get() == 3));
     assert_eq!(read.to_attribute(), reserved);
@@ -382,7 +382,7 @@ fn a_note_on_string_assignment_follows_table_6() {
     ];
     for (bits, string) in rows {
         // Bit 3 is the reset flag, set here.
-        let attribute = attr(0x10, bits | 0x0008);
+        let attribute = attribute(0x10, bits | 0x0008);
         let read = NoteOn::try_from(attribute).unwrap();
         assert_eq!(
             (read.string_assignment, read.reset_round_robin),
@@ -409,7 +409,7 @@ fn a_note_off_string_assignment_follows_table_18() {
     ];
     for (bits, string) in rows {
         // Subclass 1 (Soft Ending) in bits 15-12.
-        let attribute = attr(0x10, bits | 0x1000);
+        let attribute = attribute(0x10, bits | 0x1000);
         let read = NoteOff::try_from(attribute).unwrap();
         assert_eq!(
             (read.string_assignment, read.subclass),
@@ -433,7 +433,7 @@ fn note_off_subclasses_follow_table_17() {
     for raw in 0..16u8 {
         let expected = rows.iter().find(|(n, _)| *n == raw).map(|(_, e)| *e);
         assert_eq!(NoteOffSubclass::new(raw), expected, "{raw:#x}");
-        let attribute = attr(0x10, u16::from(raw) << 12);
+        let attribute = attribute(0x10, u16::from(raw) << 12);
         match expected {
             Some(ending) => {
                 assert_eq!(NoteOff::try_from(attribute).unwrap().subclass, ending);
@@ -545,7 +545,7 @@ fn note_off_words_follow_figure_2() {
     };
     let voice = off.note_off(NoteNumber::new(60).unwrap(), NoteOff::DEFAULT_RELEASE);
     assert_eq!(word_of(voice), [0x4080_3C10, 0x8000_2503, 0, 0]);
-    assert_eq!(NoteOff::try_from(attr(0x10, 0x2503)), Ok(off));
+    assert_eq!(NoteOff::try_from(attribute(0x10, 0x2503)), Ok(off));
 }
 
 /// M2-123 7.1: the release time is the Note Off's 16-bit velocity, with the
@@ -610,7 +610,7 @@ fn a_reserved_subclass_is_refused_with_its_classification() {
     ];
     for (kind, subclasses) in reserved {
         for &subclass in subclasses {
-            let attribute = attr(kind, u16::from(subclass) << 12);
+            let attribute = attribute(kind, u16::from(subclass) << 12);
             assert_eq!(
                 NoteOn::try_from(attribute),
                 Err(note_on_orchestral_articulation::Error::ReservedSubclass {
@@ -629,7 +629,7 @@ fn a_reserved_subclass_is_refused_with_its_classification() {
 fn an_attribute_that_is_not_an_articulation_is_refused() {
     for kind in [0x18, 0x19] {
         assert_eq!(
-            NoteOn::try_from(attr(kind, 0)),
+            NoteOn::try_from(attribute(kind, 0)),
             Err(note_on_orchestral_articulation::Error::ReservedClassification(kind))
         );
     }
@@ -652,7 +652,7 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
         ))
     );
     assert_eq!(
-        NoteOn::try_from(attr(0x20, 0)),
+        NoteOn::try_from(attribute(0x20, 0)),
         Err(note_on_orchestral_articulation::Error::NotAnArticulation(
             0x20
         ))
@@ -669,7 +669,7 @@ fn an_attribute_that_is_not_an_articulation_is_refused() {
     );
     // A Note Off carries only type 0x10 of the Profile (Table 16).
     assert_eq!(
-        NoteOff::try_from(attr(0x11, 0)),
+        NoteOff::try_from(attribute(0x11, 0)),
         Err(note_on_orchestral_articulation::Error::NotAnArticulation(
             0x11
         ))
@@ -683,14 +683,14 @@ fn a_reserved_bit_of_the_data_is_refused() {
     // Note On: bits 5 and 4 (Figure 1).
     for bit in [0x0020, 0x0010] {
         assert_eq!(
-            NoteOn::try_from(attr(0x10, bit)),
+            NoteOn::try_from(attribute(0x10, bit)),
             Err(note_on_orchestral_articulation::Error::ReservedBits(bit))
         );
     }
     // Note Off: bits 7 to 3 (Figure 2).
     for bit in [0x0080, 0x0040, 0x0020, 0x0010, 0x0008] {
         assert_eq!(
-            NoteOff::try_from(attr(0x10, bit)),
+            NoteOff::try_from(attribute(0x10, bit)),
             Err(note_on_orchestral_articulation::Error::ReservedBits(bit))
         );
     }
@@ -730,7 +730,7 @@ fn every_value_the_types_hold_round_trips_through_the_attribute() {
 
 /// An attribute of type `kind` as a receiver reads it from the wire: no sender
 /// can name a reserved type, so the test takes it from a Note On packet.
-fn attr(kind: u8, data: u16) -> Attribute {
+fn attribute(kind: u8, data: u16) -> Attribute {
     let packet = Ump::masked([
         0x4090_3C00 | u32::from(kind),
         0x8000_0000 | u32::from(data),
@@ -754,7 +754,7 @@ fn an_articulation_is_an_other_attribute_of_its_type_range() {
     let written = NoteOn::new(Articulation::NORMAL).to_attribute();
     assert!(matches!(written, Attribute::Other(o) if o.kind() == 0x10));
     for kind in 0..=255u8 {
-        let read = attr(kind, 0x1234);
+        let read = attribute(kind, 0x1234);
         match kind {
             0x04..=0xFF => assert!(
                 matches!(read, Attribute::Other(o) if o.kind() == kind && o.data() == 0x1234),

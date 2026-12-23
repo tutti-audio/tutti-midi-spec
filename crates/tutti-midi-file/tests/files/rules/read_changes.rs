@@ -16,7 +16,7 @@ fn a_track_carries_16_channels() {
             U7::new(100).unwrap(),
         );
     }
-    let file = smf(Which::Zero, vec![t]).unwrap();
+    let file = smf(FileFormat::Zero, vec![t]).unwrap();
     let back = read_bytes(encoded(&file)).unwrap();
     let channels: Vec<u8> = back.tracks()[0].notes().map(|n| n.channel.get()).collect();
     assert_eq!(channels, (0..16).collect::<Vec<u8>>());
@@ -28,9 +28,9 @@ fn a_track_carries_16_channels() {
 /// Spec: smf/track-chunks#2
 #[test]
 fn a_track_chunk_always_has_an_event() {
-    let written = smf(Which::Zero, vec![Track::new()]).unwrap();
+    let written = smf(FileFormat::Zero, vec![Track::new()]).unwrap();
     assert_eq!(body(&written), [0x00, 0xFF, 0x2F, 0x00]);
-    let mut bytes = build_smf(0, Division::Metrical(TPQ), &[vec![]]);
+    let mut bytes = smf_bytes(0, Division::Metrical(TPQ), &[vec![]]);
     bytes.truncate(bytes.len() - 4);
     bytes[18..22].copy_from_slice(&0u32.to_be_bytes());
     let read = read_bytes(&bytes).unwrap();
@@ -49,7 +49,7 @@ fn a_sysex_message_ends_in_f7() {
     let escape = |d: &[u8]| Event::SysEx(sysex::Event::Escape(d.into()));
     let marker = meta_event(meta::Event::text(TextType::Marker, "m"));
     let check = |events| single_track(events).map(drop);
-    let file = single_track(vec![(0, complete(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
+    let file = single_track(vec![(0, complete_sysex(&[0x43, 0x12, 0x00, 0x07]))]).unwrap();
     assert_eq!(
         body(&file)[..8],
         [0x00, 0xF0, 0x05, 0x43, 0x12, 0x00, 0x07, 0xF7]
@@ -66,12 +66,12 @@ fn a_sysex_message_ends_in_f7() {
             tick: Tick::new(t),
         })
     };
-    assert_eq!(check(vec![(5, start(&[0x43, 0x12]))]), ended(5));
-    assert_eq!(check(vec![(5, start(&[]))]), ended(5));
+    assert_eq!(check(vec![(5, first_packet(&[0x43, 0x12]))]), ended(5));
+    assert_eq!(check(vec![(5, first_packet(&[]))]), ended(5));
     // Divided: the last packet ends it.
     let divided = |last: &[u8]| {
         vec![
-            (0, start(&[0x43])),
+            (0, first_packet(&[0x43])),
             (1, escape(&[0x12])),
             (2, marker.clone()),
             (3, escape(last)),
@@ -81,17 +81,17 @@ fn a_sysex_message_ends_in_f7() {
     assert_eq!(check(divided(&[0x00])), ended(0));
     // A channel message or another `F0` inside it.
     assert_eq!(
-        check(vec![(0, start(&[1])), (2, note(0, 60))]),
+        check(vec![(0, first_packet(&[1])), (2, note(0, 60))]),
         interrupted(2)
     );
     assert_eq!(
-        check(vec![(0, start(&[1])), (2, complete(&[2]))]),
+        check(vec![(0, first_packet(&[1])), (2, complete_sysex(&[2]))]),
         interrupted(2)
     );
     // An escape with no open message needs no `F7`.
     let lone = vec![
         (0, escape(&[0xF3, 1])),
-        (0, complete(&[0x43])),
+        (0, complete_sysex(&[0x43])),
         (1, escape(&[9])),
     ];
     assert_eq!(check(lone), Ok(()));
@@ -105,7 +105,7 @@ fn a_sysex_message_ends_in_f7() {
 /// writes and reads back with nothing to change.
 #[test]
 fn a_late_opening_meta_is_dropped_and_listed() {
-    let at = offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
+    let at = smpte_offset(1, 0, 0, 0, SmpteFrameRate::Fps25, 0);
     let file = read(
         0,
         &[vec![
@@ -259,7 +259,7 @@ fn a_second_opening_meta_is_a_listed_duplicate() {
 /// for an event it drops as late.
 #[test]
 fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
-    let at = offset(1, 2, 3, 4, SmpteFrameRate::Fps25, 5);
+    let at = smpte_offset(1, 2, 3, 4, SmpteFrameRate::Fps25, 5);
     let file = read(
         0,
         &[vec![
@@ -307,7 +307,7 @@ fn bytes_past_a_sequence_number_or_an_smpte_offset_are_dropped_and_listed() {
 /// included: dropping it does not move the end.
 #[test]
 fn a_dropped_late_event_does_not_move_the_end_of_a_track_with_no_end_of_track() {
-    let mut bytes = build_smf(
+    let mut bytes = smf_bytes(
         0,
         Division::Metrical(TPQ),
         &[vec![
@@ -359,7 +359,7 @@ fn an_f0_event_with_an_8_bit_byte_is_read_as_an_escape() {
         ]],
     );
     let events: Vec<_> = unspecified(&file, 0).into_iter().map(|(_, e)| e).collect();
-    assert_eq!(events[0], complete(&[1, 2]));
+    assert_eq!(events[0], complete_sysex(&[1, 2]));
     assert_eq!(
         events[1],
         Event::SysEx(sysex::Event::Escape(vec![0xF0, 0x90, 5, 0xF7].into()))
@@ -413,7 +413,10 @@ fn an_unended_divided_sysex_is_closed_and_listed() {
     };
     // Never ended.
     let file = read(0, &[vec![RawEvent::new(7, [0xF0, 2, 1, 2])]]);
-    assert_eq!(unspecified(&file, 0), [(Tick::new(7), complete(&[1, 2]))]);
+    assert_eq!(
+        unspecified(&file, 0),
+        [(Tick::new(7), complete_sysex(&[1, 2]))]
+    );
     assert_eq!(placed(&file), [closed(7)]);
     assert_eq!(body(&file)[..6], [7, 0xF0, 3, 1, 2, 0xF7]);
     // Interrupted by a channel message, and by another `F0`.
@@ -427,9 +430,9 @@ fn an_unended_divided_sysex_is_closed_and_listed() {
         ]],
     );
     let events: Vec<_> = unspecified(&file, 0).into_iter().map(|(_, e)| e).collect();
-    assert_eq!(events[0], complete(&[1, 2]));
-    assert_eq!(events[2], complete(&[3, 4]));
-    assert_eq!(events[3], complete(&[5]));
+    assert_eq!(events[0], complete_sysex(&[1, 2]));
+    assert_eq!(events[2], complete_sysex(&[3, 4]));
+    assert_eq!(events[3], complete_sysex(&[5]));
     assert_eq!(placed(&file), [closed(0), closed(3)]);
     let again = read_bytes(encoded(&file)).unwrap();
     assert_eq!((&again, again.read_changes()), (&file, [].as_slice()));
@@ -441,6 +444,6 @@ fn an_unended_divided_sysex_is_closed_and_listed() {
             RawEvent::new(1, [0xF7, 2, 3, 0xF7]),
         ]],
     );
-    assert_eq!(unspecified(&ended, 0)[0].1, start(&[1, 2]));
+    assert_eq!(unspecified(&ended, 0)[0].1, first_packet(&[1, 2]));
     assert_eq!(placed(&ended), []);
 }

@@ -52,7 +52,7 @@ pub(crate) use check::{check_smf, check_track};
 pub(crate) use defaults::{
     default_tempo, default_time_signature, specify_tempo_and_meter, tempo_map, tempo_map_of,
 };
-pub(crate) use divided_sysex::{DividedSysex, SysexRole, Then};
+pub(crate) use divided_sysex::{DividedSysex, Step, SysexRole};
 pub(crate) use format::opening_events;
 pub(crate) use kind::Kind;
 pub(crate) use meta_kind::{split_extra, with_extra};
@@ -61,7 +61,7 @@ pub(crate) use meter::{Stated, meter_of, stated_of};
 pub(crate) use notes::pair_notes;
 pub(crate) use opening::OpeningFields;
 pub(crate) use parts::{SmfParts, Source};
-pub(crate) use running::Running;
+pub(crate) use running::RunningStatus;
 pub(crate) use tick::Tick;
 pub(crate) use track::{RELEASE_VELOCITY, channel_packet};
 

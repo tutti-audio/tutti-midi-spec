@@ -20,8 +20,8 @@ use crate::invitation::Capabilities;
 use crate::session::{EndedBy, SendError};
 use crate::tests::sim::{
     Delivery, Direction, Sim, client_addr, fixed_nonce, host_addr, host_config,
-    host_config_admitting, host_of, identity, max_queued_events, note_on, session_config,
-    session_config_with,
+    host_config_admitting, host_with_fixed_nonce, identity, max_queued_events, note_on,
+    session_config, session_config_with,
 };
 use crate::udp_payload::{CommandCode, Commands, SequenceNumber, UdpPayloadBuilder};
 use crate::ump_data::{
@@ -316,7 +316,7 @@ fn an_accepted_reply_with_no_invitation_gets_a_bye_for_no_pending_invitation() {
 
 /// Spec: m2-124/6.4#9, m2-124/6.15#1
 #[test]
-fn a_client_without_a_host_naks_an_invitation_as_not_expected() {
+fn a_client_naks_an_invitation_as_not_expected() {
     let mut sim = Sim::open();
     let invitation = Command::Invitation(Invitation {
         capabilities: Capabilities::empty(),
@@ -644,7 +644,7 @@ fn a_repeated_invitation_gets_the_same_nonce_and_a_new_session_a_new_one() {
 
 /// Spec: m2-124/6.9#5
 #[test]
-fn an_authenticated_invitation_without_an_invitation_is_rejected_for_no_prior_invitation() {
+fn an_invitation_with_authentication_without_a_prior_invitation_is_rejected() {
     let mut sim = secret_sim("5483");
     let auth = udp_packet(&Command::InvitationWithAuthentication(Digest::new([0; 32])));
     sim.host.on_udp_packet(client_addr(), &auth, sim.now);
@@ -1350,7 +1350,7 @@ fn the_host_sends_to_the_client_too() {
 fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
     // A Client whose events nobody polls: UDP packets cross by hand.
     let now = Instant::from_micros(0);
-    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::default(),
@@ -1433,7 +1433,7 @@ fn a_full_event_queue_keeps_what_it_holds_and_counts_the_rest() {
 #[test]
 fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
     let now = Instant::from_micros(0);
-    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::default(),
@@ -1479,7 +1479,7 @@ fn a_session_reset_at_a_full_queue_evicts_a_ump_and_is_delivered() {
 /// is queued by the call that fed it the Host's reply, a later UMP by the call that fed it the data.
 #[test]
 fn an_event_comes_with_the_time_of_the_call_that_queued_it() {
-    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::default(),
@@ -1520,7 +1520,7 @@ fn an_event_comes_with_the_time_of_the_call_that_queued_it() {
 #[test]
 fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
     let now = Instant::from_micros(0);
-    let mut host = host_of(host_config(identity("Studio", "HOST-1")));
+    let mut host = host_with_fixed_nonce(host_config(identity("Studio", "HOST-1")));
     let mut client = Client::new(
         identity("Laptop", "CLIENT-1"),
         Credentials::default(),
@@ -1570,7 +1570,7 @@ fn a_queue_of_session_events_evicts_its_oldest_for_the_newest() {
 
 // ---- Idle periods ----
 
-fn zero_length(sim: &Sim) -> usize {
+fn count_zero_length_commands(sim: &Sim) -> usize {
     data_commands(sim, Direction::ClientToHost)
         .iter()
         .filter(|d| d.word_count() == 0)
@@ -1585,12 +1585,12 @@ fn an_idle_period_is_declared_with_zero_length_commands_that_use_sequence_number
     let mut sim = established();
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
-    assert_eq!(zero_length(&sim), 0);
+    assert_eq!(count_zero_length_commands(&sim), 0);
     sim.advance(millis(10));
-    assert_eq!(zero_length(&sim), 1);
+    assert_eq!(count_zero_length_commands(&sim), 1);
     // The two FEC repeats follow at the same interval.
     sim.advance(millis(20));
-    assert_eq!(zero_length(&sim), 3);
+    assert_eq!(count_zero_length_commands(&sim), 3);
     let mut idle: Vec<_> = data_commands(&sim, Direction::ClientToHost)
         .iter()
         .filter(|d| d.word_count() == 0)
@@ -1619,11 +1619,11 @@ fn zero_length_commands_slow_down_and_then_stop() {
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
     sim.advance(Duration::from_secs(10));
-    let after_ten = zero_length(&sim);
+    let after_ten = count_zero_length_commands(&sim);
     assert!(after_ten > 3 && after_ten < 20, "{after_ten}");
     sim.advance(Duration::from_secs(10));
     assert_eq!(
-        zero_length(&sim),
+        count_zero_length_commands(&sim),
         after_ten,
         "no more once the interval is long"
     );
@@ -1642,9 +1642,9 @@ fn the_first_zero_length_command_comes_within_300_ms_at_the_longest_idle_interva
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
     sim.advance(millis(299));
-    assert_eq!(zero_length(&sim), 0);
+    assert_eq!(count_zero_length_commands(&sim), 0);
     sim.advance(millis(1));
-    assert_eq!(zero_length(&sim), 1);
+    assert_eq!(count_zero_length_commands(&sim), 1);
 }
 
 // ---- Keep-alive ----
@@ -2533,7 +2533,7 @@ fn the_zero_length_commands_stop_at_the_idle_interval_limit_the_application_chos
     sim.flush();
     sim.advance(Duration::from_secs(10));
     // At 10, 20 and 30 ms (the first and its two repeats), then at 50 and 90.
-    assert_eq!(zero_length(&sim), 5);
+    assert_eq!(count_zero_length_commands(&sim), 5);
 }
 
 /// How many Pings stay matchable is the application's figure.

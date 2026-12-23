@@ -3,7 +3,7 @@
 
 use crate::common::{encoded, read_bytes};
 use crate::common::{sequence, sequences};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, smf_bytes};
 use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
@@ -32,7 +32,7 @@ fn smpte(file: &Smf) -> smf::Sequence<'_> {
 
 /// A format 0 file of one note at `division`.
 fn one_note(division: Division) -> Vec<u8> {
-    build_smf(0, division, &[vec![RawEvent::note_on(0, 0, 60, 100)]])
+    smf_bytes(0, division, &[vec![RawEvent::note_on(0, 0, 60, 100)]])
 }
 
 /// The two division bytes of a header (offset 12 of the file).
@@ -180,7 +180,7 @@ fn the_drop_frame_rate_is_30000_over_1001() {
 /// Spec: smf/header-chunk#14
 #[test]
 fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
-    let bytes = build_smf(
+    let bytes = smf_bytes(
         0,
         Division::Smpte {
             fps: -25,
@@ -245,7 +245,7 @@ fn an_smpte_files_events_are_at_seconds_and_no_tempo_applies() {
 /// Spec: smf/header-chunk#8
 #[test]
 fn a_format_2_file_in_smpte_time_has_sequences() {
-    let bytes = build_smf(
+    let bytes = smf_bytes(
         2,
         Division::Smpte {
             fps: -25,
@@ -283,7 +283,7 @@ fn a_format_2_file_in_smpte_time_has_sequences() {
 /// Spec: smf/formats#17
 #[test]
 fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
-    let bytes = build_smf(
+    let bytes = smf_bytes(
         3,
         Division::Metrical(96),
         &[
@@ -317,7 +317,7 @@ fn a_format_3_file_reads_as_its_tracks_and_writes_back_exactly() {
 #[test]
 fn a_format_word_is_kept_whatever_it_is() {
     for word in [0u16, 1, 2, 3, 4, 0x0100, u16::MAX] {
-        let bytes = build_smf(word, Division::Metrical(96), &[vec![]]);
+        let bytes = smf_bytes(word, Division::Metrical(96), &[vec![]]);
         let file = read(&bytes);
         assert_eq!(encoded(&file)[8..10], word.to_be_bytes());
         assert_eq!(
@@ -372,7 +372,7 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
             .collect()
     };
 
-    let format_1 = read(&build_smf(1, division, &[track(), track()]));
+    let format_1 = read(&smf_bytes(1, division, &[track(), track()]));
     let view = smpte(&format_1);
     let (at_120, at_60) = (constant_tempo(120.0), constant_tempo(60.0));
     let timelines = view.timelines(&at_120);
@@ -383,7 +383,7 @@ fn an_smpte_files_tracks_are_placed_in_beats_over_the_given_tempo_map() {
         [Beat::new(1.0); 2]
     );
 
-    let format_2 = read(&build_smf(2, division, &[track(), track()]));
+    let format_2 = read(&smf_bytes(2, division, &[track(), track()]));
     let beats: Vec<_> = sequences(&format_2)
         .into_iter()
         .flat_map(|s| s.timelines(&at_120).collect::<Vec<_>>())

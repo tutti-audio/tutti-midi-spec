@@ -24,7 +24,7 @@ use tutti_ump::Instant;
 // the time left (M2-103 §12.2.1).
 #[test]
 fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     collected(|out| {
         i.set_profile_on(
             profile_configuration::Destination::Group,
@@ -69,7 +69,7 @@ fn a_timeout_wait_adds_its_time_to_a_sets_deadline() {
 
 #[test]
 fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     collected(|out| {
         i.set_profile_on(
             profile_configuration::Destination::Group,
@@ -133,7 +133,7 @@ fn a_timeout_wait_that_is_not_for_the_set_extends_nothing() {
 fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
     // Table 14: the time to wait is 0 to 12.7 seconds, added to the time left
     // (M2-103 §12.2.1): more time, never less.
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     collected(|out| {
         i.set_profile_on(
             profile_configuration::Destination::Group,
@@ -178,7 +178,7 @@ fn a_zero_wait_changes_nothing_and_each_wait_adds_its_own() {
 #[test]
 fn a_success_ack_does_not_end_a_set() {
     // The answer to a Set is the Report (§7.10, M2-102 §2.6), not an ACK 0x00.
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     collected(|out| {
         i.set_profile_on(
             profile_configuration::Destination::Group,
@@ -203,7 +203,7 @@ fn a_success_ack_does_not_end_a_set() {
 
 #[test]
 fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
-    let (mut i, _) = known();
+    let (mut i, _) = initiator_with_profiles();
     assert!(
         collected(|out| i.on_message(
             &wait_with(
@@ -234,7 +234,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
 
 #[test]
 fn a_timeout_wait_extends_a_details_request() {
-    let (mut i, now) = known();
+    let (mut i, now) = initiator_with_profiles();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
     collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)

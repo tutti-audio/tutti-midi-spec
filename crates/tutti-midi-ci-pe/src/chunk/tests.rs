@@ -574,7 +574,7 @@ fn with_header(header: Vec<u8>, total: u16, position: u16, data: &[u8]) -> Chunk
     .unwrap()
 }
 
-fn next(chunk: u16) -> Option<Signal> {
+fn send_next(chunk: u16) -> Option<Signal> {
     Some(Signal::SendNextChunks {
         request_id: request_id(1),
         chunk: ChunkNumber::new(chunk).unwrap(),
@@ -589,7 +589,7 @@ fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
     let mut r = reassembler();
     let header = flow_request(FlowControl::On);
     let first = with_header(header.clone(), 3, 1, b"ab");
-    assert_eq!(pending(push(&mut r, KIND, first, now)), next(1));
+    assert_eq!(pending(push(&mut r, KIND, first, now)), send_next(1));
     assert_eq!(
         pending(push(
             &mut r,
@@ -597,7 +597,7 @@ fn flow_control_acknowledges_each_chunk_of_a_set_but_the_last() {
             with_header(header.clone(), 3, 2, b"cd"),
             now
         )),
-        next(2)
+        send_next(2)
     );
     match push(&mut r, KIND, with_header(header, 3, 3, b"ef"), now) {
         Ok(Step::Complete { send, .. }) => assert_eq!(send, None),
@@ -623,11 +623,11 @@ fn flow_control_acknowledges_every_chunk_of_a_get_reply() {
             &mut r,
             with_header(reply.clone(), 2, 1, b"ab")
         )),
-        next(1)
+        send_next(1)
     );
     match push_with_flow_control(&mut r, with_header(reply, 2, 2, b"cd")) {
         Ok(Step::Complete { send, message }) => {
-            assert_eq!(send, next(2));
+            assert_eq!(send, send_next(2));
             assert_eq!(message.body, b"abcd");
         }
         other => panic!("{other:?}"),

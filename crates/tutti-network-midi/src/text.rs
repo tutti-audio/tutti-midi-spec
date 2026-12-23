@@ -46,7 +46,7 @@ impl<const MAX: usize> AdvisoryText<MAX> {
 
     /// The message a peer sent: `text` is what was read and `cut` the bytes of
     /// the field that were not.
-    pub(crate) fn read(text: BoundedText<0, MAX>, cut: usize) -> Self {
+    pub(crate) fn from_wire(text: BoundedText<0, MAX>, cut: usize) -> Self {
         Self {
             text,
             cut: NonZeroUsize::new(cut),

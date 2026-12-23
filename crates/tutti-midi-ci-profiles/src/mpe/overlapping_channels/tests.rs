@@ -54,7 +54,7 @@ fn zone(manager: u8, channels: u8) -> profile::Zone {
 }
 
 /// An Initiator whose inquiry is over.
-fn known() -> ci_profile_initiator::Initiator {
+fn initiator_with_profiles() -> ci_profile_initiator::Initiator {
     let mut i = ci_profile_initiator::Initiator::new(
         Muid::new(OURS).unwrap(),
         Muid::new(PEER).unwrap(),
@@ -116,7 +116,7 @@ fn disabled(address: DeviceId, p: id::Id, channels: u16) -> Decoded {
 /// Spec: m2-120/3.4#1
 #[test]
 fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
-    let mut i = known();
+    let mut i = initiator_with_profiles();
     collected(|out| {
         i.on_message(
             &enabled(channel(8), mpe::Zone::PROFILE_ID, 3),
@@ -142,7 +142,7 @@ fn the_enabled_mpe_zones_are_those_of_the_reported_channel_counts() {
 /// Spec: m2-120/3.4#1
 #[test]
 fn an_mpe_zone_over_an_existing_zone_is_refused_with_the_overlap() {
-    let mut i = known();
+    let mut i = initiator_with_profiles();
     collected(|out| {
         i.on_message(
             &enabled(channel(0), mpe::Zone::PROFILE_ID, 4),
@@ -174,7 +174,7 @@ fn an_mpe_zone_over_an_existing_zone_is_refused_with_the_overlap() {
 /// a Version 1 peer lists with no count.
 #[test]
 fn an_mpe_profile_that_makes_no_zone_is_not_one() {
-    let mut i = known();
+    let mut i = initiator_with_profiles();
     collected(|out| {
         i.on_message(
             &enabled(channel(0), mpe::Zone::PROFILE_ID, 1),
@@ -213,7 +213,7 @@ fn an_mpe_profile_that_makes_no_zone_is_not_one() {
 #[test]
 fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     let table_with = |messages: &[Decoded]| {
-        let mut i = known();
+        let mut i = initiator_with_profiles();
         for message in messages {
             collected(|out| i.on_message(message, Instant::from_micros(0), out));
         }
@@ -225,7 +225,10 @@ fn the_strict_reading_refuses_what_the_lenient_one_skips() {
     ]);
     let zones = strict_enabled_zones(kept.table()).unwrap().unwrap();
     assert_eq!(zones.zones().collect::<Vec<_>>(), [zone(0, 4), zone(8, 3)]);
-    assert_eq!(strict_enabled_zones(known().table()), Ok(None));
+    assert_eq!(
+        strict_enabled_zones(initiator_with_profiles().table()),
+        Ok(None)
+    );
 
     let one = table_with(&[enabled(channel(0), mpe::Zone::PROFILE_ID, 1)]);
     assert_eq!(

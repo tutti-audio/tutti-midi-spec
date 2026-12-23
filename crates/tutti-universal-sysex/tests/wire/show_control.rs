@@ -975,7 +975,7 @@ fn a_standby_checksum_is_the_spec_sum_of_two_byte_values() {
         0xF0, 0x7F, 0x05, 0x02, 0x7F, 0x20, 0x69, 0x44, 0x34, 0x24, 0, 0, 0, 0, 0x31, 0xF7,
     ];
     assert_eq!(framed(device_id, message), expected);
-    assert_eq!(message_of_to(&expected), (device_id, message));
+    assert_eq!(addressed_message(&expected), (device_id, message));
     // The test's own arithmetic is the same.
     assert_eq!(
         msc_checksum(5, &expected[4..expected.len() - 1]),
@@ -1053,7 +1053,7 @@ fn message_of(bytes: &[u8]) -> show_control::Message {
     message(bytes).1
 }
 
-fn message_of_to(bytes: &[u8]) -> (Recipient, show_control::Message) {
+fn addressed_message(bytes: &[u8]) -> (Recipient, show_control::Message) {
     message(bytes)
 }
 

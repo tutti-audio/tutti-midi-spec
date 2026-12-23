@@ -87,7 +87,7 @@ fn clip(parts: &[Ump]) -> Vec<u8> {
 
 /// A valid clip: DCTPQ, Start of Clip, a note a beat long, End of Clip a beat
 /// after it.
-fn valid() -> Vec<Ump> {
+fn valid_clip_packets() -> Vec<Ump> {
     vec![
         delta_clockstamp(0),
         dctpq(TPQ),
@@ -132,7 +132,7 @@ fn sequence(events: Vec<(u64, Ump)>) -> clip::SequenceData {
 /// Spec: m2-116/3.2.2#1, m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2
 #[test]
 fn a_clip_reads_at_absolute_ticks() {
-    let file = read_clip(clip(&valid())).unwrap();
+    let file = read_clip(clip(&valid_clip_packets())).unwrap();
     assert_eq!(
         midi_file::Kind::from_bytes(&encoded_clip(&file)),
         Some(midi_file::Kind::Clip)
@@ -162,7 +162,7 @@ fn a_clip_reads_at_absolute_ticks() {
 /// Spec: m2-116/7.3#1
 #[test]
 fn the_clip_length_is_the_delta_before_end_of_clip() {
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     let n = parts.len();
     parts[n - 2] = delta_clockstamp(4 * u32::from(TPQ));
     let file = read_clip(clip(&parts)).unwrap();
@@ -211,7 +211,7 @@ fn a_gap_past_the_dcs_field_round_trips() {
 fn a_packet_no_definition_covers_survives() {
     // Message type 0x6 is reserved: a 32-bit packet nothing decodes.
     let reserved = Ump::masked([0x6001_2345, 0, 0, 0]);
-    let mut parts = valid();
+    let mut parts = valid_clip_packets();
     parts.insert(6, reserved);
     parts.insert(6, delta_clockstamp(0));
     let file = read_clip(clip(&parts)).unwrap();
@@ -254,7 +254,7 @@ fn the_tempo_map_is_the_set_tempo_messages() {
     // The messages are events, kept.
     assert_eq!(file.sequence_data().events().len(), 2);
 
-    let bare = read_clip(clip(&valid())).unwrap();
+    let bare = read_clip(clip(&valid_clip_packets())).unwrap();
     assert_eq!(
         bare.tempo_map().constant_tempo(),
         Some(Bpm::new(120.0).unwrap())
@@ -298,7 +298,7 @@ fn the_meter_map_is_the_set_time_signature_messages() {
     assert_eq!(map.bar_start(BarNumber::new(2)), Beat::new(3.0));
     assert!(file.invalid_time_signatures().is_empty());
 
-    let bare = read_clip(clip(&valid())).unwrap();
+    let bare = read_clip(clip(&valid_clip_packets())).unwrap();
     assert_eq!(
         bare.meter_map().signature_at(Beat::ZERO),
         TimeSignature::from_numbers(4, 4).unwrap()
@@ -425,7 +425,7 @@ fn profile_payload(device: u8, version: u8, profile: [u8; 5], channels: &[u8]) -
         .collect()
 }
 
-fn set_profile_on_of(id: [u8; 5]) -> Vec<Ump> {
+fn set_profile_on_for(id: [u8; 5]) -> Vec<Ump> {
     profile_payload(0x7E, 2, id, &[0, 0])
 }
 
@@ -444,11 +444,11 @@ fn gm2_function_block_profile() -> id::Id {
 }
 
 fn set_profile_on() -> Vec<Ump> {
-    set_profile_on_of(GM2)
+    set_profile_on_for(GM2)
 }
 
 /// `parts` one after another.
-fn then(parts: &[&[Ump]]) -> Vec<Ump> {
+fn concat(parts: &[&[Ump]]) -> Vec<Ump> {
     parts.concat()
 }
 

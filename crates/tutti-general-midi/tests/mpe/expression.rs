@@ -9,7 +9,7 @@ use tutti_universal_sysex::{Universal, device_control, universal};
 use crate::support::*;
 
 /// A pitch within the resolution of Pitch 7.9.
-fn near(pitch: Option<f64>, semitones: f64) {
+fn assert_near(pitch: Option<f64>, semitones: f64) {
     let pitch = pitch.unwrap();
     assert!((pitch - semitones).abs() < 0.001, "{pitch} for {semitones}");
 }
@@ -59,7 +59,7 @@ fn a_zone_note_is_tuned_as_any_note_and_bent_on_top() {
     let mut rig = Rig::lower_zone(7);
     rig.universal(scale);
     let id = rig.strike(1, 60);
-    near(rig.pitch(id), 60.05);
+    assert_near(rig.pitch(id), 60.05);
     let plus_two = ChannelVoice::RegisteredController {
         controller: Rpn::CHANNEL_COARSE_TUNING,
         value: ControlValue::new(0x42 << 25),
@@ -69,15 +69,15 @@ fn a_zone_note_is_tuned_as_any_note_and_bent_on_top() {
         .receive(channel(0), plus_two, 99, |_| None)
         .events
         .to_vec();
-    near(pitches(&events).first().map(|told| told.1), 62.05);
+    assert_near(pitches(&events).first().map(|told| told.1), 62.05);
     let events = rig.universal(real_time(device_control::Message::MasterCoarseTuning(u7(
         0x41,
     ))));
-    near(pitches(&events).first().map(|told| told.1), 63.05);
+    assert_near(pitches(&events).first().map(|told| told.1), 63.05);
     rig.send(1, bend(0x3FFF));
-    near(rig.pitch(id), 111.05);
+    assert_near(rig.pitch(id), 111.05);
     let values = rig.receiver.expression(id).unwrap();
-    near(Some(values.pitch.to_semitones().get()), 111.05);
+    assert_near(Some(values.pitch.to_semitones().get()), 111.05);
 }
 
 /// Mode 4, switched on the lowest Member Channel, has a new note stop the older one of its

@@ -10,7 +10,7 @@
 
 use crate::common::{self, note, track};
 use crate::common::{encoded_clip, read_bytes, read_clip};
-use crate::support::{Division, RawEvent, build_smf};
+use crate::support::{Division, RawEvent, smf_bytes};
 use core::num::NonZeroU8;
 use tutti_midi_file::Clip;
 use tutti_midi_file::Smf;

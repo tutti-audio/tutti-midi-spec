@@ -790,7 +790,7 @@ fn any_data() -> impl Strategy<Value = Vec<u8>> {
     proptest::collection::vec(0u8..0x80, 0..40)
 }
 
-fn head() -> impl Strategy<Value = Header> {
+fn any_header() -> impl Strategy<Value = Header> {
     any_address().prop_map(header_on)
 }
 
@@ -805,7 +805,7 @@ fn any_message() -> impl Strategy<Value = message::Message> {
     )
         .prop_map(|(e, d)| Lists::new(List::try_from(e).unwrap(), List::try_from(d).unwrap()));
     prop_oneof![
-        (head(), destination()).prop_map(|(header, destination)| {
+        (any_header(), destination()).prop_map(|(header, destination)| {
             message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
                 profile_configuration::Inquiry {
                     header,
@@ -813,7 +813,7 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                 },
             ))
         }),
-        (head(), destination(), lists).prop_map(|(header, destination, profiles)| {
+        (any_header(), destination(), lists).prop_map(|(header, destination, profiles)| {
             message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
                 profile_configuration::Reply {
                     header,
@@ -836,7 +836,7 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                 )
             }
         ),
-        (head(), destination(), any_profile()).prop_map(|(header, destination, profile)| {
+        (any_header(), destination(), any_profile()).prop_map(|(header, destination, profile)| {
             message::Message::ProfileConfiguration(profile_configuration::Message::SetProfileOff(
                 profile_configuration::SetProfileOff {
                     header,
@@ -863,17 +863,17 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                 },
             ))
         }),
-        (head(), any_profile()).prop_map(|(header, profile)| {
+        (any_header(), any_profile()).prop_map(|(header, profile)| {
             message::Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
                 profile_configuration::AddedReport { header, profile },
             ))
         }),
-        (head(), any_profile()).prop_map(|(header, profile)| {
+        (any_header(), any_profile()).prop_map(|(header, profile)| {
             message::Message::ProfileConfiguration(profile_configuration::Message::RemovedReport(
                 profile_configuration::RemovedReport { header, profile },
             ))
         }),
-        (head(), destination(), any_profile(), 0u8..0x80).prop_map(
+        (any_header(), destination(), any_profile(), 0u8..0x80).prop_map(
             |(header, destination, profile, target)| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::DetailsInquiry(
@@ -887,8 +887,14 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                 )
             }
         ),
-        (head(), destination(), any_profile(), 0u8..0x80, any_data()).prop_map(
-            |(header, destination, profile, target, data)| {
+        (
+            any_header(),
+            destination(),
+            any_profile(),
+            0u8..0x80,
+            any_data()
+        )
+            .prop_map(|(header, destination, profile, target, data)| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::DetailsReply(
                         profile_configuration::DetailsReply {
@@ -900,9 +906,8 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                         },
                     ),
                 )
-            }
-        ),
-        (head(), any::<bool>(), any_profile(), any_data()).prop_map(
+            }),
+        (any_header(), any::<bool>(), any_profile(), any_data()).prop_map(
             |(header, broadcast, profile, data)| {
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::SpecificData(

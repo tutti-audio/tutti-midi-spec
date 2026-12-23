@@ -7,7 +7,7 @@ fn limit(bytes: usize) -> BodyLimit {
     BodyLimit::new(bytes).unwrap()
 }
 
-fn big() -> BodyLimit {
+fn large_body_limit() -> BodyLimit {
     limit(1 << 24)
 }
 
@@ -24,13 +24,16 @@ fn sample(len: usize) -> Vec<u8> {
 fn ascii_is_the_body_unchanged_and_seven_bit() {
     let text = br#"{"a":1}"#;
     assert_eq!(encode_body(Mutual::Ascii, text).unwrap(), text);
-    assert_eq!(decode_body(Mutual::Ascii, text, big()).unwrap(), text);
+    assert_eq!(
+        decode_body(Mutual::Ascii, text, large_body_limit()).unwrap(),
+        text
+    );
     assert_eq!(
         encode_body(Mutual::Ascii, &[b'a', 0x80]),
         Err(BodyError::NotAscii { offset: 1 })
     );
     assert_eq!(
-        decode_body(Mutual::Ascii, &[0xFF], big()),
+        decode_body(Mutual::Ascii, &[0xFF], large_body_limit()),
         Err(BodyError::NotAscii { offset: 0 })
     );
 }
@@ -58,7 +61,10 @@ fn mcoded7_round_trips_every_byte_value() {
     let data: Vec<u8> = (0..=255).collect();
     let wire = encode_body(Mutual::Mcoded7, &data).unwrap();
     assert!(wire.iter().all(|b| b & 0x80 == 0));
-    assert_eq!(decode_body(Mutual::Mcoded7, &wire, big()).unwrap(), data);
+    assert_eq!(
+        decode_body(Mutual::Mcoded7, &wire, large_body_limit()).unwrap(),
+        data
+    );
 }
 
 // Table 12: zlib+Mcoded7 is zlib compression, then Mcoded7.
@@ -70,7 +76,7 @@ fn zlib_mcoded7_round_trips() {
         let wire = encode_body(Mutual::ZlibMcoded7, &data).unwrap();
         assert!(wire.iter().all(|b| b & 0x80 == 0));
         assert_eq!(
-            decode_body(Mutual::ZlibMcoded7, &wire, big()).unwrap(),
+            decode_body(Mutual::ZlibMcoded7, &wire, large_body_limit()).unwrap(),
             data
         );
     }
@@ -97,7 +103,7 @@ const STORED_ABC: [u8; 14] = [
 fn a_known_zlib_stream_decodes_to_its_body() {
     let wire = mcoded7::encode_vec(&STORED_ABC);
     assert_eq!(
-        decode_body(Mutual::ZlibMcoded7, &wire, big()).unwrap(),
+        decode_body(Mutual::ZlibMcoded7, &wire, large_body_limit()).unwrap(),
         b"abc"
     );
 }
@@ -110,7 +116,7 @@ fn a_wrong_adler_checksum_is_refused() {
         stream[at] ^= 1;
         let wire = mcoded7::encode_vec(&stream);
         assert_eq!(
-            decode_body(Mutual::ZlibMcoded7, &wire, big()),
+            decode_body(Mutual::ZlibMcoded7, &wire, large_body_limit()),
             Err(BodyError::BadChecksum),
             "byte {at}"
         );
@@ -122,7 +128,7 @@ fn a_wrong_adler_checksum_is_refused() {
 fn a_truncated_zlib_stream_is_refused() {
     let wire = mcoded7::encode_vec(&STORED_ABC[..11]);
     assert_eq!(
-        decode_body(Mutual::ZlibMcoded7, &wire, big()),
+        decode_body(Mutual::ZlibMcoded7, &wire, large_body_limit()),
         Err(BodyError::Truncated)
     );
 }
@@ -134,7 +140,7 @@ fn a_bad_zlib_header_is_refused() {
     stream[1] = 0x02;
     let wire = mcoded7::encode_vec(&stream);
     assert_eq!(
-        decode_body(Mutual::ZlibMcoded7, &wire, big()),
+        decode_body(Mutual::ZlibMcoded7, &wire, large_body_limit()),
         Err(BodyError::BadStream)
     );
 }
@@ -143,7 +149,7 @@ fn a_bad_zlib_header_is_refused() {
 #[test]
 fn a_zlib_body_that_is_not_seven_bit_is_refused() {
     assert_eq!(
-        decode_body(Mutual::ZlibMcoded7, &[0x7F, 0x80], big()),
+        decode_body(Mutual::ZlibMcoded7, &[0x7F, 0x80], large_body_limit()),
         Err(BodyError::Mcoded7(mcoded7::Error::NotSevenBit {
             offset: 1
         }))

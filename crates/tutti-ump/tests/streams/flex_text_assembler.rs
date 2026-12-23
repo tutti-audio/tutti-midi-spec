@@ -397,7 +397,7 @@ mod counted_once {
         );
     }
 
-    fn long() -> TextAssembler<Vec<u8>, 64> {
+    fn long_assembler() -> TextAssembler<Vec<u8>, 64> {
         assembler(1)
     }
 
@@ -405,7 +405,7 @@ mod counted_once {
     fn a_message_interrupted_by_another_packet_of_its_group_counts_once() {
         let all = umps();
         assert_eq!(all.len(), 3);
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         let tempo = Ump::from(Message::FlexData(
             GROUP_0,
@@ -419,7 +419,7 @@ mod counted_once {
 
     #[test]
     fn a_message_interrupted_by_a_new_start_counts_once() {
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, umps()[..2].iter().copied()).is_empty());
         then_the_next_message_is_whole(&mut a, 1);
     }
@@ -439,7 +439,7 @@ mod counted_once {
     #[test]
     fn a_message_ended_by_reset_counts_once_and_its_tail_is_skipped() {
         let all = umps();
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         a.reset();
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
@@ -449,7 +449,7 @@ mod counted_once {
 
     #[test]
     fn an_orphan_continue_and_its_end_count_one_lost_message() {
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, umps()[1..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
@@ -457,7 +457,7 @@ mod counted_once {
 
     #[test]
     fn an_orphan_end_alone_counts_one_lost_message() {
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, umps()[2..].iter().copied()).is_empty());
         assert_eq!(a.dropped(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
@@ -468,7 +468,7 @@ mod counted_once {
     #[test]
     fn an_invalid_message_is_never_also_counted_as_dropped() {
         let all = umps();
-        let mut a = long();
+        let mut a = long_assembler();
         let copyright = flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice);
         assert!(feed(&mut a, [packet(GROUP_0, copyright, Form::Start, b"ab")]).is_empty());
         assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
@@ -481,7 +481,7 @@ mod counted_once {
     #[test]
     fn a_complete_of_the_group_is_delivered_and_the_lost_messages_end_is_skipped() {
         let all = umps();
-        let mut a = long();
+        let mut a = long_assembler();
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         let whole = packet(
             GROUP_0,

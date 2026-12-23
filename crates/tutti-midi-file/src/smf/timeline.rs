@@ -10,7 +10,7 @@ use tutti_units::Beat;
 
 #[cfg(doc)]
 use super::Sequence;
-use super::{DividedSysex, SysexRole, Then, channel_packet};
+use super::{DividedSysex, Step, SysexRole, channel_packet};
 use crate::smf::sysex;
 use crate::smf::track::Event;
 
@@ -60,8 +60,8 @@ impl Timeline {
             timeline.abandon(fed.interrupted);
             match (event, fed.then) {
                 (Event::SysEx(sysex::Event::Complete(_)), _) => timeline.complete(&[(beat, event)]),
-                (_, Then::Closed(parts)) => timeline.complete(&parts),
-                (_, Then::Bare) => timeline.discard(beat, event, Dropped::BareEscape),
+                (_, Step::Closed(parts)) => timeline.complete(&parts),
+                (_, Step::Bare) => timeline.discard(beat, event, Dropped::BareEscape),
                 (Event::Midi { channel, message }, _) => timeline
                     .packets
                     .push((beat, channel_packet(*channel, *message))),

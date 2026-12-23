@@ -99,14 +99,14 @@ impl Configuration {
     /// [`member_channels`](Self::member_channels). A zone has at least one, so it always exists.
     #[must_use]
     pub const fn lowest_member_channel(self) -> MidiChannel {
-        MidiChannel::masked(self.members().start)
+        MidiChannel::masked(self.member_numbers().start)
     }
 
     /// The Member Channels, in ascending order.
     pub fn member_channels(
         self,
     ) -> impl ExactSizeIterator<Item = MidiChannel> + DoubleEndedIterator + Clone {
-        self.members().map(MidiChannel::masked)
+        self.member_numbers().map(MidiChannel::masked)
     }
 
     /// Whether `channel` is the zone's Manager Channel.
@@ -119,7 +119,7 @@ impl Configuration {
     /// Whether `channel` is one of the zone's Member Channels (never the Manager Channel).
     #[must_use]
     pub fn is_member_channel(self, channel: MidiChannel) -> bool {
-        self.members().contains(&channel.get())
+        self.member_numbers().contains(&channel.get())
     }
 
     /// Whether `channel` belongs to the zone in either role.
@@ -137,7 +137,7 @@ impl Configuration {
     }
 
     /// The Member Channel numbers: the one place the channel arithmetic is written.
-    const fn members(self) -> Range<u8> {
+    const fn member_numbers(self) -> Range<u8> {
         let count = self.member_count.get();
         match self.kind {
             Kind::Lower => 1..count + 1,

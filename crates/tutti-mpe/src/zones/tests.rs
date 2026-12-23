@@ -81,7 +81,7 @@ fn two_zones_may_not_share_a_member_channel() {
 
 /// The MPE Configuration Message `[0xBn 0x65 0x00] [0xBn 0x64 0x06] [0xBn 0x06 <mm>]` of
 /// M1-100 section 2.2.1 as a MIDI 2.0 Registered Controller, `mm` in the top 7 bits.
-fn mcm(n: u8, mm: u8) -> mcm::Message {
+fn configuration_message(n: u8, mm: u8) -> mcm::Message {
     mcm::Message::try_from(
         triple_of(&registered(
             channel(n),
@@ -115,21 +115,21 @@ fn members_of(zone: &Zone) -> Vec<u8> {
 /// Spec: m1-100/b.1, m1-100/b.2, m1-100/b.3, m1-100/b.4
 #[test]
 fn messages_that_share_no_channel_configure_each_zone_as_stated() {
-    let zones = receive(&[mcm(0, 15)]).unwrap();
+    let zones = receive(&[configuration_message(0, 15)]).unwrap();
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
         (2..=16).collect::<Vec<_>>()
     );
     assert!(zones.zone(Kind::Upper).is_none());
 
-    let zones = receive(&[mcm(0, 7), mcm(15, 0)]).unwrap();
+    let zones = receive(&[configuration_message(0, 7), configuration_message(15, 0)]).unwrap();
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
         (2..=8).collect::<Vec<_>>()
     );
     assert!(zones.zone(Kind::Upper).is_none());
 
-    let zones = receive(&[mcm(0, 7), mcm(15, 7)]).unwrap();
+    let zones = receive(&[configuration_message(0, 7), configuration_message(15, 7)]).unwrap();
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
         (2..=8).collect::<Vec<_>>()
@@ -139,7 +139,7 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
         (9..=15).collect::<Vec<_>>()
     );
 
-    let zones = receive(&[mcm(15, 15)]).unwrap();
+    let zones = receive(&[configuration_message(15, 15)]).unwrap();
     assert!(zones.zone(Kind::Lower).is_none());
     assert_eq!(
         members_of(zones.zone(Kind::Upper).unwrap()),
@@ -155,7 +155,7 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
 /// Spec: m1-100/b.5, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
 fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
-    let zones = receive(&[mcm(0, 7), mcm(15, 11)]).unwrap();
+    let zones = receive(&[configuration_message(0, 7), configuration_message(15, 11)]).unwrap();
     assert_eq!(members_of(zones.zone(Kind::Lower).unwrap()), vec![2, 3, 4]);
     assert_eq!(
         members_of(zones.zone(Kind::Upper).unwrap()),
@@ -163,7 +163,7 @@ fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     );
 
     // The same rule from the other kind: the upper zone first, the lower one newer.
-    let zones = receive(&[mcm(15, 7), mcm(0, 11)]).unwrap();
+    let zones = receive(&[configuration_message(15, 7), configuration_message(0, 11)]).unwrap();
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
         (2..=12).collect::<Vec<_>>()
@@ -182,7 +182,7 @@ fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
 /// Spec: m1-100/2.2.1
 #[test]
 fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
-    let zones = receive(&[mcm(0, 7), mcm(15, 10)]).unwrap();
+    let zones = receive(&[configuration_message(0, 7), configuration_message(15, 10)]).unwrap();
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
         vec![2, 3, 4, 5]
@@ -201,14 +201,14 @@ fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
 /// Spec: m1-100/b.6, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
 fn a_zone_left_with_no_members_is_deactivated() {
-    let zones = receive(&[mcm(0, 7), mcm(15, 14)]).unwrap();
+    let zones = receive(&[configuration_message(0, 7), configuration_message(15, 14)]).unwrap();
     assert!(zones.zone(Kind::Lower).is_none());
     assert_eq!(
         members_of(zones.zone(Kind::Upper).unwrap()),
         (2..=15).collect::<Vec<_>>()
     );
 
-    let zones = receive(&[mcm(15, 7), mcm(0, 14)]).unwrap();
+    let zones = receive(&[configuration_message(15, 7), configuration_message(0, 14)]).unwrap();
     assert!(zones.zone(Kind::Upper).is_none());
     assert_eq!(
         members_of(zones.zone(Kind::Lower).unwrap()),
@@ -217,7 +217,7 @@ fn a_zone_left_with_no_members_is_deactivated() {
 
     // A zone that takes the other's manager channel (a lower zone of 15 members reaches
     // channel 16) leaves it no zone either.
-    let zones = receive(&[mcm(15, 3), mcm(0, 15)]).unwrap();
+    let zones = receive(&[configuration_message(15, 3), configuration_message(0, 15)]).unwrap();
     assert!(zones.zone(Kind::Upper).is_none());
 }
 
@@ -228,14 +228,25 @@ fn a_zone_left_with_no_members_is_deactivated() {
 /// Spec: m1-100/2.2.1
 #[test]
 fn disabling_the_last_zone_leaves_no_zones() {
-    assert_eq!(receive(&[mcm(0, 7), mcm(0, 0)]), None);
     assert_eq!(
-        receive(&[mcm(0, 7), mcm(15, 7), mcm(0, 0), mcm(15, 0)]),
+        receive(&[configuration_message(0, 7), configuration_message(0, 0)]),
         None
     );
-    assert_eq!(receive(&[mcm(15, 0)]), None);
-    let lower = receive(&[mcm(0, 7)]);
-    assert_eq!(receive(&[mcm(0, 7), mcm(15, 0)]), lower);
+    assert_eq!(
+        receive(&[
+            configuration_message(0, 7),
+            configuration_message(15, 7),
+            configuration_message(0, 0),
+            configuration_message(15, 0)
+        ]),
+        None
+    );
+    assert_eq!(receive(&[configuration_message(15, 0)]), None);
+    let lower = receive(&[configuration_message(0, 7)]);
+    assert_eq!(
+        receive(&[configuration_message(0, 7), configuration_message(15, 0)]),
+        lower
+    );
 }
 
 /// A zone that keeps channels keeps its ranges; the zone a message configures
@@ -247,13 +258,13 @@ fn disabling_the_last_zone_leaves_no_zones() {
 fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
     let wide = PitchBendSensitivity::from_semitones(U7::new(24).unwrap());
     let old = ranged(Kind::Lower, 7, wide, wide);
-    let zones = Zones::apply(Some(Zones::from_zone(old)), mcm(15, 11)).unwrap();
+    let zones = Zones::apply(Some(Zones::from_zone(old)), configuration_message(15, 11)).unwrap();
     let lower = zones.zone(Kind::Lower).unwrap();
     assert_eq!(sensitivities(*lower), (wide, wide));
     let upper = zones.zone(Kind::Upper).unwrap();
     assert_eq!(sensitivities(*upper), (MANAGER, MEMBER));
 
-    let zones = Zones::apply(Some(Zones::from_zone(old)), mcm(0, 7)).unwrap();
+    let zones = Zones::apply(Some(Zones::from_zone(old)), configuration_message(0, 7)).unwrap();
     let lower = zones.zone(Kind::Lower).unwrap();
     assert_eq!(sensitivities(*lower), (MANAGER, MEMBER));
 }
@@ -267,7 +278,8 @@ fn a_shrunk_zone_keeps_its_ranges_and_a_configured_one_takes_the_defaults() {
 fn the_older_zone_keeps_the_channels_the_newer_leaves_for_every_count() {
     for l in 1..=15u8 {
         for u in 1..=15u8 {
-            let zones = receive(&[mcm(0, l), mcm(15, u)]).unwrap();
+            let zones =
+                receive(&[configuration_message(0, l), configuration_message(15, u)]).unwrap();
             let kept = i16::from(l).min(14 - i16::from(u));
             assert_eq!(
                 zones

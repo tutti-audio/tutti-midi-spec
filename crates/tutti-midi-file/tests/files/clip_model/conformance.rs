@@ -39,14 +39,14 @@ fn the_dctpq_has_a_zero_delta_clockstamp_before_it() {
     );
     // It follows the Set Profile On messages, and its DCS is the one after them.
     assert!(
-        read_clip(clip(&with(&then(&[
+        read_clip(clip(&with(&concat(&[
             &set_profile_on(),
             &[delta_clockstamp(0)]
         ]))))
         .is_ok()
     );
     assert_eq!(
-        clip_error(&with(&then(&[&set_profile_on(), &[delta_clockstamp(2)]]))),
+        clip_error(&with(&concat(&[&set_profile_on(), &[delta_clockstamp(2)]]))),
         (
             set_profile_on().len(),
             clip::ParseError::DctpqDeltaClockstamp
@@ -74,12 +74,12 @@ fn a_set_profile_on_has_no_delta_clockstamp_before_it() {
     };
     assert!(read_clip(clip(&with(&set_profile_on()))).is_ok());
     assert_eq!(
-        clip_error(&with(&then(&[&[delta_clockstamp(0)], &set_profile_on()]))),
+        clip_error(&with(&concat(&[&[delta_clockstamp(0)], &set_profile_on()]))),
         (1, clip::ParseError::SetProfileOnDeltaClockstamp)
     );
     // Nor before a later packet of one message.
     let parts = set_profile_on();
-    let cut = then(&[&parts[..1], &[delta_clockstamp(0)], &parts[1..]]);
+    let cut = concat(&[&parts[..1], &[delta_clockstamp(0)], &parts[1..]]);
     assert_eq!(
         clip_error(&with(&cut)),
         (0, clip::ParseError::SetProfileOnDeltaClockstamp)
@@ -217,7 +217,7 @@ fn the_header_keeps_its_duration() {
     assert_eq!(file.configuration_header().start_of_clip(), Tick::new(12));
     assert_eq!(read_clip(encoded_clip(&file)).unwrap(), file);
     // None, as in `valid`, is zero.
-    let file = read_clip(clip(&valid())).unwrap();
+    let file = read_clip(clip(&valid_clip_packets())).unwrap();
     assert_eq!(file.configuration_header().start_of_clip(), Tick::new(0));
 }
 
@@ -333,7 +333,7 @@ fn an_unfinished_set_profile_on_is_refused() {
 /// Spec: m2-116/7.3#2
 #[test]
 fn half_a_packet_after_end_of_clip_is_trailing_data() {
-    let mut bytes = clip(&valid());
+    let mut bytes = clip(&valid_clip_packets());
     // The first word of a 64-bit Note On.
     bytes.extend_from_slice(&clip_note_on(60, 1).words()[0].to_be_bytes());
     assert!(matches!(
@@ -342,7 +342,7 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
         Err(clip::ReadError::Parse {
             word,
             error: clip::ParseError::DataAfterEndOfClip,
-        }) if word == (clip(&valid()).len() - 8) / 4
+        }) if word == (clip(&valid_clip_packets()).len() - 8) / 4
     ));
 }
 

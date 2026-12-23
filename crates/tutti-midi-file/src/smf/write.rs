@@ -3,7 +3,7 @@
 //! [`measure`] is the length of the file [`write()`] produces and what its
 //! length fields hold, run when a file is built; [`write()`] is then
 //! infallible. An event is a pure function to its bytes ([`encode`]); a track
-//! body is a fold of events over the running status ([`Running`]), which
+//! body is a fold of events over the running status ([`RunningStatus`]), which
 //! elides a channel status byte equal to the one before it (SMF 1.0 section 3:
 //! running status; sysex and meta cancel it); a chunk's length is computed from
 //! the body it frames ([`chunk`]), never patched in afterwards. [`measure`]
@@ -13,7 +13,7 @@
 use alloc::vec::Vec;
 use tutti_midi1::data_format::system_exclusive;
 
-use super::{ESCAPE_STATUS, META_STATUS, MetaType, Running, SYSEX_STATUS, VLQ_MAX};
+use super::{ESCAPE_STATUS, META_STATUS, MetaType, RunningStatus, SYSEX_STATUS, VLQ_MAX};
 use crate::limit::TooLarge;
 use crate::smf::header::Division;
 use crate::smf::read::BuildError;
@@ -78,10 +78,10 @@ impl Encoded {
     /// The bytes of this event the file holds after `running`, and the running
     /// status after them: a channel message is the only event running status
     /// applies to, and any other cancels it.
-    fn emit(&self, running: Running) -> (&[u8], Running) {
+    fn emit(&self, running: RunningStatus) -> (&[u8], RunningStatus) {
         match self {
             Self::Channel(bytes) => running.elide(bytes.as_slice()),
-            Self::Other { bytes, .. } => (bytes, Running::CANCELLED),
+            Self::Other { bytes, .. } => (bytes, RunningStatus::CANCELLED),
         }
     }
 }
@@ -167,7 +167,7 @@ fn encode(event: &Event) -> Encoded {
 }
 
 /// A track body's fold state: the bytes so far and the running status.
-type Fold = (Vec<u8>, Running);
+type Fold = (Vec<u8>, RunningStatus);
 
 /// A opening as the meta event at delta 0 that it is.
 fn opening_event(opening: &meta::Opening) -> Encoded {
@@ -198,7 +198,7 @@ fn opening(openings: &[meta::Opening]) -> Vec<u8> {
 /// A track's body: its events, then End of Track at its `end`.
 fn body(track: &Track, openings: &[meta::Opening]) -> Vec<u8> {
     let (out, _) = track.ordered.deltas().fold(
-        (opening(openings), Running::default()),
+        (opening(openings), RunningStatus::default()),
         |fold, (delta, _, event)| append(fold, delta, event),
     );
     out.into_iter()
@@ -258,7 +258,7 @@ pub(crate) fn measure(
     let mut file = (HEADER_CHUNK_LEN + CHUNK_FRAME_LEN) as u64;
     let mut bodies = Vec::with_capacity(tracks.len());
     for (index, (track, track_openings)) in tracks.iter().zip(openings).enumerate() {
-        let mut running = Running::default();
+        let mut running = RunningStatus::default();
         let mut total = 0u64;
         for opening in track_openings {
             let encoded = opening_event(opening);

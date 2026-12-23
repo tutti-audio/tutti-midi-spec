@@ -9,7 +9,7 @@ use crate::common::{
     self, DEFAULTS, metrical, note, placed, sequences, track, unspecified, without_defaults,
 };
 use crate::common::{encoded, read_bytes};
-use crate::support::{Division, RawEvent, build_smf, chunk_bodies};
+use crate::support::{Division, RawEvent, chunk_bodies, smf_bytes};
 use tutti_midi_file::Smf;
 use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
@@ -40,32 +40,32 @@ fn meta(delta: u32, kind: u8, data: &[u8]) -> RawEvent {
 }
 
 fn read(format: u16, tracks: &[Vec<RawEvent>]) -> Smf {
-    read_bytes(build_smf(format, Division::Metrical(TPQ), tracks)).unwrap()
+    read_bytes(smf_bytes(format, Division::Metrical(TPQ), tracks)).unwrap()
 }
 
 /// The three formats a file can be authored in.
 #[derive(Clone, Copy)]
-enum Which {
+enum FileFormat {
     Zero,
     One,
     Two,
 }
 
-fn smf(format: Which, mut tracks: Vec<Track>) -> Result<Smf, smf::read::BuildError> {
+fn smf(format: FileFormat, mut tracks: Vec<Track>) -> Result<Smf, smf::read::BuildError> {
     match format {
-        Which::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
-        Which::One => crate::common::format1(DIVISION, tracks),
-        Which::Two => crate::common::format2(DIVISION, tracks),
+        FileFormat::Zero => crate::common::format0(DIVISION, tracks.remove(0)),
+        FileFormat::One => crate::common::format1(DIVISION, tracks),
+        FileFormat::Two => crate::common::format2(DIVISION, tracks),
     }
 }
 
 /// A format 0 file whose only track is `lead`.
-fn lead(lead: FirstTrack) -> Smf {
+fn format0_smf(lead: FirstTrack) -> Smf {
     Smf::new(DIVISION, Format::Format0(lead)).unwrap()
 }
 
 fn single_track(events: Vec<(u64, Event)>) -> Result<Smf, smf::read::BuildError> {
-    smf(Which::Zero, vec![track(events)])
+    smf(FileFormat::Zero, vec![track(events)])
 }
 
 fn meta_event(meta: meta::Event) -> Event {
@@ -73,12 +73,12 @@ fn meta_event(meta: meta::Event) -> Event {
 }
 
 /// A whole SysEx message and the first packet of a divided one.
-fn complete(data: &[u8]) -> Event {
-    Event::SysEx(common::complete(data))
+fn complete_sysex(data: &[u8]) -> Event {
+    Event::SysEx(common::complete_sysex(data))
 }
 
-fn start(data: &[u8]) -> Event {
-    Event::SysEx(common::start(data))
+fn first_packet(data: &[u8]) -> Event {
+    Event::SysEx(common::first_packet(data))
 }
 
 /// What a read changed: a `meta::Opening` event of `track` at `at`, and what was done.
@@ -112,7 +112,7 @@ fn tempo(bpm: f64) -> Event {
     meta_event(meta::Event::tempo(Bpm::new(bpm).unwrap()).unwrap())
 }
 
-fn played() -> Track {
+fn one_note_track() -> Track {
     Track::new().note(
         Tick::new(0),
         Tick::new(10),
@@ -128,7 +128,7 @@ fn body(file: &Smf) -> Vec<u8> {
     without_defaults(&encoded(file)[22..])
 }
 
-fn offset(h: u8, m: u8, s: u8, f: u8, rate: SmpteFrameRate, ff: u8) -> SmpteOffset {
+fn smpte_offset(h: u8, m: u8, s: u8, f: u8, rate: SmpteFrameRate, ff: u8) -> SmpteOffset {
     SmpteOffset::new(
         SmpteTimecode::new(h, m, s, f, rate).unwrap(),
         Subframes::new(ff).unwrap(),

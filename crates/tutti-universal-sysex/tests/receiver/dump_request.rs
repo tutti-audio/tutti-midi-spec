@@ -11,7 +11,7 @@ fn device(id: u8) -> DeviceId {
     DeviceId::new(id).unwrap()
 }
 
-fn rig_as(id: u8) -> Rig {
+fn rig_for_device(id: u8) -> Rig {
     Rig::new(config(poly(16)).with_device(device(id)))
 }
 
@@ -58,7 +58,7 @@ fn equal_words() -> Vec<u8> {
 /// Spec: mts/rx/bulk-dump-request
 #[test]
 fn a_request_is_answered_with_the_programs_dump() {
-    let mut rig = rig_as(5);
+    let mut rig = rig_for_device(5);
     let mut table = KeyTable::equal_temperament();
     table.set(key(60), frequency_data(0x3D, 0x2001));
     let program = U7::new(3).unwrap();
@@ -101,7 +101,7 @@ fn a_request_with_a_bank_is_answered_with_a_key_based_dump() {
 /// Spec: mts/rx/bulk-dump-request, mts/rx/bulk-dump-checksum
 #[test]
 fn a_stored_dumps_name_and_words_come_back() {
-    let mut rig = rig_as(0);
+    let mut rig = rig_for_device(0);
     let mut dump = vec![0x7E, 0x7F, 0x08, 0x01, 0x07];
     dump.extend(*b"Werckmeister III");
     let mut words = equal_words();
@@ -123,7 +123,7 @@ fn a_stored_dumps_name_and_words_come_back() {
 /// Spec: mts/rx/bulk-dump-request
 #[test]
 fn a_request_for_another_device_is_not_answered() {
-    let mut rig = rig_as(5);
+    let mut rig = rig_for_device(5);
     for to in [0x05, 0x7F] {
         let sent = reply(&mut rig, &[0x7E, to, 0x08, 0x00, 0x00]).expect("a reply");
         assert_eq!(sent[1], 0x05, "to {to:#x}");
@@ -139,7 +139,7 @@ fn a_request_for_another_device_is_not_answered() {
 /// Spec: mts/rx/bulk-dump-request
 #[test]
 fn a_program_nothing_was_stored_in_is_equal_temperament() {
-    let mut rig = rig_as(0);
+    let mut rig = rig_for_device(0);
     let sent = reply(&mut rig, &[0x7E, 0x00, 0x08, 0x00, 0x09]).expect("a reply");
     assert_eq!(&sent[5..21], &[b' '; 16]);
     assert_eq!(&sent[21..405], equal_words());

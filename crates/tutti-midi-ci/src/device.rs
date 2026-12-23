@@ -395,7 +395,7 @@ impl Builder {
         now: Instant,
         out: &mut impl Extend<Action<Event>>,
     ) -> Device<R> {
-        let muid = draw(&mut entropy, |_| false);
+        let muid = draw_muid(&mut entropy, |_| false);
         let mut profiles = ProfileResponder::default();
         if let Some(rule) = self.rule {
             profiles.set_rule(rule);
@@ -872,7 +872,7 @@ impl<R: FnMut() -> u32> Device<R> {
     ) {
         let old = self.muid;
         let peers = &self.peers;
-        self.muid = draw(&mut self.entropy, |m| m == old || peers.contains_key(&m));
+        self.muid = draw_muid(&mut self.entropy, |m| m == old || peers.contains_key(&m));
         out.extend([Action::Event(Event::MuidChanged {
             old,
             new: self.muid,
@@ -988,7 +988,7 @@ fn is_property_inquiry(message: &property_exchange::Message) -> bool {
 }
 
 /// A MUID from `entropy` that `taken` does not refuse.
-fn draw(entropy: &mut impl FnMut() -> u32, taken: impl Fn(Muid) -> bool) -> Muid {
+fn draw_muid(entropy: &mut impl FnMut() -> u32, taken: impl Fn(Muid) -> bool) -> Muid {
     loop {
         if let Some(muid) = Muid::from_entropy(entropy())
             && !taken(muid)
