@@ -140,13 +140,8 @@ impl Lyrics {
             undefined,
             utf8_as_ansi,
             invalid,
-            unread,
         } = charset::decode(bytes, &mut self.set);
         let entry = &mut self.entries[at];
-        if unread {
-            entry.refused = Some(Reason::CharacterSetNotRead);
-            return;
-        }
         if invalid {
             entry.refused = Some(Reason::LyricNotInCharacterSet);
             return;

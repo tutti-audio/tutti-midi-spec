@@ -66,6 +66,8 @@ libm = "0.2.15"
 thiserror = { version = "2", default-features = false }
 # M2-104 section 1.8: a name is kept in NFC. Pure Rust, no `std`.
 unicode-normalization = { version = "0.1.19", default-features = false }
+# RP-026 section 5: lyric text may be MS-Kanji (Shift-JIS). Pure Rust, no `std`.
+encoding_rs = { version = "0.8.35", default-features = false, features = ["alloc"] }
 serde = { version = "1.0.200", default-features = false, features = ["derive", "alloc"] }
 serde_json = "1.0.100"
 assert_no_alloc = { version = "1.1.2", default-features = false }

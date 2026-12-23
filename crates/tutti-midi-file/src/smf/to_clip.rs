@@ -98,8 +98,6 @@ pub enum Reason {
     /// A lyric with bytes that are no character of the character code set in
     /// effect (RP-026 section 5).
     LyricNotInCharacterSet,
-    /// A lyric in Shift-JIS (`{@JP}`, RP-026 section 5), which is not read.
-    CharacterSetNotRead,
     /// A lyric in a character code set RP-026 does not define: such lyrics are
     /// ignored until a defined set (section 5).
     UndefinedCharacterSet,
@@ -620,7 +618,7 @@ impl Smf {
     /// | `[..]` | Ruby Data (section 4; M2-104 section 7.5.12) |
     /// | `{@LATIN}`, no tag | Windows code page 1252, written as UTF-8 (section 5) |
     /// | a byte order mark | UTF-8 or UTF-16, written as UTF-8 (section 5) |
-    /// | `{@JP}` | not read: [`Reason::CharacterSetNotRead`] |
+    /// | `{@JP}` | MS-Kanji (Shift-JIS), written as UTF-8 (section 5) |
     /// | any other code set | ignored until a defined one (section 5) |
     /// | `{#Title=..}` | Flex Composition Name |
     /// | `{#Composer=..}` | Flex Composer Name |

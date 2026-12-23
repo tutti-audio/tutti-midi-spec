@@ -39,8 +39,6 @@ pub(super) struct Decoded {
     pub(super) utf8_as_ansi: bool,
     /// Some bytes are no character of their set.
     pub(super) invalid: bool,
-    /// Some of the event is Shift-JIS, which is not read.
-    pub(super) unread: bool,
 }
 
 /// Reads the bytes of a lyric event, starting in `set` and leaving `set` as the
@@ -156,7 +154,14 @@ fn read(bytes: &[u8], set: CodeSet, out: &mut Decoded) {
                 }
             }
         }
-        CodeSet::Japanese => out.unread = true,
+        // MS-Kanji is the Encoding Standard's Shift_JIS, Windows code page 932.
+        CodeSet::Japanese => {
+            match encoding_rs::SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)
+            {
+                Some(text) => out.text.push_str(&text),
+                None => out.invalid = true,
+            }
+        }
         CodeSet::Utf8 => match str::from_utf8(bytes) {
             Ok(text) => out.text.push_str(text),
             Err(_) => out.invalid = true,

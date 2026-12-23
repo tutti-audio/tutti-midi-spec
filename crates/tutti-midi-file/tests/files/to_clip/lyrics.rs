@@ -408,11 +408,40 @@ fn an_undefined_code_set_hides_lyrics_until_a_defined_one() {
     );
 }
 
-/// Shift-JIS text is reported, not converted.
+/// RP-026 section 5: `{@JP}`, however it is capitalised, is MS-Kanji
+/// (Shift-JIS). The second byte of a character may be that of `\`, `[`, `{` or
+/// `}`, and marks nothing. Bytes that are no character are reported.
+/// Spec: rp-026/5#6
 #[test]
-fn japanese_code_set_is_reported_as_not_read() {
-    let done = convert([&b"{@JP}\x82\xA0"[..]]);
-    assert_eq!(dropped(&done), [(0, Reason::CharacterSetNotRead)]);
+fn japanese_lyrics_are_read_as_shift_jis() {
+    for tag in ["{@JP}", "{@Jp}", "{@jp}"] {
+        let done = convert([
+            tag.as_bytes(),
+            // 表 (95 5C) before `r`, ー (81 5B) before `]`, ボ (83 7B) before
+            // `@`, マ (83 7D).
+            b"\x95\x5Cr ",
+            b"\x81\x5B] ",
+            b"\x83\x7B@x} ",
+            b"{#Title=\x83\x7D}",
+            // あ with the Ruby い.
+            b"\x82\xA0[\x82\xA2]",
+            b"\x82",
+        ]);
+        let expected = [
+            (LYRIC, "表r "),
+            (LYRIC, "ー] "),
+            (LYRIC, "ボ@x} "),
+            (TITLE, "マ"),
+            (LYRIC, "あ"),
+            (RUBY, "い"),
+        ];
+        assert_eq!(
+            texts(&done),
+            expected.map(|(s, t)| (s, t.to_owned())),
+            "{tag}"
+        );
+        assert_eq!(dropped(&done), [(60, Reason::LyricNotInCharacterSet)]);
+    }
 }
 
 /// RP-026 section 5's example of song information: each item is the Flex

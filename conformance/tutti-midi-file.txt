@@ -263,7 +263,7 @@ rp-026/5#2 | writer | recommended | RP-026 §5 | na-other-side | the code set ta
 rp-026/5#3 | reader | required | RP-026 §5 | covered | a code set holds until another one, and a file may use several |
 rp-026/5#4 | reader | required | RP-026 §5 | covered | with no tag the set is ANSI |
 rp-026/5#5 | reader | required | RP-026 §5 | covered | LATIN, Latin and latin name the ANSI set of western European languages |
-rp-026/5#6 | reader | required | RP-026 §5 | missing | JP, Jp and jp name MS-Kanji (Shift-JIS) |
+rp-026/5#6 | reader | required | RP-026 §5 | covered | JP, Jp and jp name MS-Kanji (Shift-JIS) |
 rp-026/5#7 | reader | recommended | RP-026 §5 | covered | after an undefined code set, lyrics are ignored until a defined one |
 rp-026/5#8 | reader | recommended | RP-026 §5 | covered | a byte order mark makes the set Unicode |
 rp-026/5#9 | both | required | RP-026 §5 | covered | {#Item=text} is song information |
