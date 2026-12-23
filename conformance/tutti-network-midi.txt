@@ -258,5 +258,5 @@ m2-124/10#2 | host | required | M2-124 §10 | missing | each exposed Endpoint is
 m2-124/A.1.1 | sender |  | M2-124 App. A.1.1 | covered | example Invitation packet |
 m2-124/A.1.2 | sender |  | M2-124 App. A.1.2 | covered | example UMP Data packet with one Timing Clock, sequence 16 |
 m2-124/A.1.3 | sender |  | M2-124 App. A.1.3 | covered | example UMP Data command with a Note On and a Note Off, sequence 17 |
-m2-124/a.3#1 | both | permitted | M2-124 §A.3 | missing | example: a Sender can send further packets with Zero Length UMP Data while idle |
+m2-124/a.3#1 | both | permitted | M2-124 §A.3 | covered | example: a Sender can send further packets with Zero Length UMP Data while idle |
 rfc6763/4.1.1 | sender | required | RFC 6763 §4.1.1 | covered | an instance name is one DNS label of at most 63 octets |

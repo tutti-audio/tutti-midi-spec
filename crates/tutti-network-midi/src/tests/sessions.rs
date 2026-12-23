@@ -1610,7 +1610,9 @@ fn an_idle_period_is_declared_with_zero_length_commands_that_use_sequence_number
     );
 }
 
-/// Spec: m2-124/7.2.1#6
+/// The first three Zero Length commands carry the two FEC repeats of the note; the ones past
+/// them are the further packets an idle Sender may send (M2-124 §A.3 p.54).
+/// Spec: m2-124/7.2.1#6, m2-124/a.3#1
 #[test]
 fn zero_length_commands_slow_down_and_then_stop() {
     let mut sim = established();
