@@ -4,9 +4,9 @@
 use tutti_midi1::U7;
 use tutti_ump::{Group, sysex7};
 use tutti_universal_sysex::machine_control::{
-    Command, CommandError, ErrorCode, ErrorFlags, ErrorKind, ErrorReport, Extension,
-    InformationField, InformationFieldName, Reassembler, Segment, SegmentBytes, SegmentCount,
-    SegmentPlace, Sequence,
+    BytesError, Command, CommandError, ErrorCode, ErrorFlags, ErrorKind, ErrorReport, Event,
+    EventDirection, EventFlags, Extension, InformationField, InformationFieldName, Procedure,
+    Reassembler, Segment, SegmentBytes, SegmentCount, SegmentPlace, Sequence, Slot,
 };
 use tutti_universal_sysex::universal::{Read, Reader, RealTime, Received};
 use tutti_universal_sysex::{DeviceId, Universal, read};
@@ -599,4 +599,88 @@ fn the_offset_inside_a_definition_counts_from_the_definition() {
             6,
         ),
     ]);
+}
+
+/// The list of `command`, checked.
+fn listed(command: Command) -> Sequence<Command> {
+    let mut list = Sequence::new();
+    list.push(&command).unwrap();
+    list
+}
+
+/// The code a push of `command` is refused with.
+fn refusal(command: &Command) -> Option<ErrorKind> {
+    let mut list = listed(Command::Play);
+    let refused = list.push(command);
+    assert_eq!(
+        refused.is_err(),
+        list == listed(Command::Play),
+        "a refused push changes nothing"
+    );
+    match refused {
+        Err(BytesError::CommandInError(error)) => Some(error),
+        _ => None,
+    }
+}
+
+/// RP-013 pp.34 and 37: a PROCEDURE holds no PROCEDURE [ASSEMBLE] and no EXECUTE of itself;
+/// an EVENT holds one command, no EVENT [DEFINE] and no PROCEDURE [ASSEMBLE]. A sender
+/// cannot write what they forbid.
+///
+/// Spec: rp-013/p.34#2, rp-013/p.36#1
+#[test]
+fn a_definition_holding_what_it_may_not_cannot_be_written() {
+    let slot = |number| Slot::new(number).unwrap();
+    let assemble = |number, commands| {
+        Command::Procedure(Procedure::Assemble {
+            procedure: slot(number),
+            commands,
+        })
+    };
+    let execute = |number| Command::Procedure(Procedure::Execute(slot(number)));
+    let define = |command| {
+        let extension = Extension::Base;
+        let name = |code| InformationFieldName::new(extension, U7::new(code).unwrap()).unwrap();
+        Command::Event(Event::Define {
+            event: slot(1),
+            flags: EventFlags {
+                direction: EventDirection::Forward,
+                all_speeds: false,
+                keep: false,
+            },
+            trigger_source: name(0x01),
+            time: name(0x08),
+            command,
+        })
+    };
+    let inner = assemble(2, listed(Command::Stop));
+    let event = define(listed(Command::Play));
+    let mut two = listed(Command::Play);
+    two.push(&Command::Stop).unwrap();
+
+    use ErrorKind::{
+        NestedEventDefine, NestedProcedureAssemble, ProcedureAssembleInEventDefine,
+        RecursiveProcedureExecute, UnrecognizedCommandData,
+    };
+    assert_eq!(
+        refusal(&assemble(1, listed(inner))),
+        Some(NestedProcedureAssemble)
+    );
+    assert_eq!(
+        refusal(&assemble(1, listed(execute(1)))),
+        Some(RecursiveProcedureExecute)
+    );
+    assert_eq!(refusal(&define(listed(event))), Some(NestedEventDefine));
+    assert_eq!(
+        refusal(&define(listed(inner))),
+        Some(ProcedureAssembleInEventDefine)
+    );
+    assert_eq!(refusal(&define(two)), Some(UnrecognizedCommandData));
+    assert_eq!(
+        refusal(&define(Sequence::new())),
+        Some(UnrecognizedCommandData)
+    );
+    // Another procedure may be executed, and an EVENT defined, inside a PROCEDURE.
+    assert_eq!(refusal(&assemble(1, listed(execute(2)))), None);
+    assert_eq!(refusal(&assemble(1, listed(event))), None);
 }

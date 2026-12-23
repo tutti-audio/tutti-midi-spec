@@ -128,6 +128,8 @@ rp-013/p.26#1 | both |  | RP-013 pp.26-28 | covered | READ and UPDATE list names
 rp-013/p.28#1 | both |  | RP-013 p.29 | covered | a LOCATE target is 44 06 01 and a time code with subframes |
 rp-013/p.28#2 | both |  | RP-013 p.28 LOCATE [I/F] | covered | LOCATE 00 names a general purpose register 08-0F |
 rp-013/p.34#1 | both |  | RP-013 p.34-38 PROCEDURE and EVENT | covered | Sub-commands, reserved 7F names and the loop example |
+rp-013/p.34#2 | sender | required | RP-013 p.34 PROCEDURE [ASSEMBLE] | covered | A PROCEDURE holds no PROCEDURE [ASSEMBLE] and no EXECUTE of its own name |
+rp-013/p.36#1 | sender | required | RP-013 pp.36-37 EVENT [DEFINE] | covered | An EVENT holds one command, which is no EVENT [DEFINE] or PROCEDURE [ASSEMBLE] |
 rp-013/p.39#1 | both |  | RP-013 p.39 GROUP | covered | GROUP assigns devices; 7F 7F removes every device from every group |
 rp-013/p.40#1 | receiver |  | RP-013 p.40 | covered | a segment message in error is not delivered as commands |
 rp-013/p.40#2 | receiver | required | RP-013 p.40 COMMAND SEGMENT | covered | Segments act as one sysex and may split a command |

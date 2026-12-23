@@ -146,6 +146,12 @@ pub enum BytesError {
     /// (RP-013 p.40).
     #[error("a command segment is the only command of its message")]
     SegmentNotAlone,
+    /// A command that a receiver would read as in error: a PROCEDURE or EVENT definition
+    /// holding what it may not (`46` to `49`), an EVENT without exactly one command (`42`),
+    /// or a COMMAND SEGMENT inside a definition (`09`) (RP-013 pp.34 to 40). It holds the
+    /// code a receiver would give.
+    #[error("a command a receiver would read as in error: {0:?}")]
+    CommandInError(ErrorKind),
 }
 
 /// Up to [`MAX_DATA`] data bytes, each a [`U7`].
@@ -236,6 +242,10 @@ mod sealed {
     pub trait Sealed: Sized {
         fn parse(input: &mut &[u8]) -> read::ReadResult<Self>;
         fn write(&self, out: &mut Bytes) -> Result<(), BytesError>;
+        /// The error a receiver would read in `written`, the bytes of one item.
+        fn refusal(_written: &[u8]) -> Option<super::ErrorKind> {
+            None
+        }
         /// Whether this is a COMMAND SEGMENT, which shares a message with nothing.
         fn is_command_segment(&self) -> bool {
             false
@@ -255,6 +265,11 @@ impl sealed::Sealed for Command {
     }
     fn write(&self, out: &mut Bytes) -> Result<(), BytesError> {
         write::command(self, out)
+    }
+    fn refusal(written: &[u8]) -> Option<ErrorKind> {
+        Commands::over(written)
+            .find_map(Result::err)
+            .map(|error| error.error)
     }
     fn is_command_segment(&self) -> bool {
         matches!(self, Self::CommandSegment(_))
@@ -362,8 +377,10 @@ impl<T: Item> Sequence<T> {
     /// # Errors
     ///
     /// [`BytesError`] when it does not fit in [`MAX_DATA`] bytes, holds a
-    /// byte above 127, or would put a COMMAND SEGMENT beside another command;
-    /// the list is unchanged.
+    /// byte above 127, would put a COMMAND SEGMENT beside another command, or is a
+    /// command a receiver would read as in error
+    /// ([`CommandInError`](BytesError::CommandInError): a definition that nests,
+    /// RP-013 pp.34 to 37); the list is unchanged.
     pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
         // A list that starts with a segment holds only that segment.
         let starts_with_segment = self
@@ -375,6 +392,10 @@ impl<T: Item> Sequence<T> {
         }
         let mut grown = self.bytes;
         item.write(&mut grown)?;
+        let written = grown.wire().get(self.bytes.wire().len()..);
+        if let Some(error) = written.and_then(T::refusal) {
+            return Err(BytesError::CommandInError(error));
+        }
         self.bytes = grown;
         Ok(())
     }
