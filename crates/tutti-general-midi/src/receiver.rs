@@ -50,10 +50,15 @@
 //!
 //! # The instrument's
 //!
-//! This receiver keeps nothing of the Soft pedal or the Sound Controllers (CC 67 and 71 to 78),
-//! of the Controller Destination Setting or the Key-Based Instrument Controllers, or of the
-//! effects. [`ignores`](Receiver::ignores) says which of the first two a Rhythm Channel does
-//! not respond to (sections 3.3.10 to 3.3.18); it does not respond to the Controller
+//! The Soft pedal (CC 67, section 3.3.10) is kept as a position, on from 64 and off at first
+//! ([`midi1::Receiver::is_soft_down`](tutti_midi1::receiver::Receiver::is_soft_down)); how a new
+//! note sounds softer is the instrument's. Reset All Controllers and System On lift it, and a
+//! Rhythm Channel does not respond to it.
+//!
+//! This receiver keeps nothing of the Sound Controllers (CC 71 to 78), of the Controller
+//! Destination Setting or the Key-Based Instrument Controllers, or of the effects.
+//! [`ignores`](Receiver::ignores) says which of the first a Rhythm Channel does not respond to
+//! (sections 3.3.11 to 3.3.18); it does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!
@@ -623,7 +628,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ignored.
     ///
     /// [`receive`](Self::receive) drops these itself. An instrument that applies a message
-    /// this receiver keeps nothing of, the Soft pedal or a Sound Controller, asks here first.
+    /// this receiver keeps nothing of, a Sound Controller, asks here first.
     #[must_use]
     pub fn ignores(&self, channel: MidiChannel, message: &ChannelVoice) -> bool {
         if !self.config.recommended_ignores || !self.rhythm.contains(channel) {

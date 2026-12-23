@@ -112,6 +112,28 @@ fn reset_all_controllers_turns_portamento_and_hold_2_off() {
     assert!(rig.receiver.is_legato_on(channel));
 }
 
+/// GM2 section 3.3.10: the Soft pedal is off at first, on from 64, moves no note, and RP-015
+/// sets it to 0 on Reset All Controllers.
+///
+/// Spec: m1/rx/soft-pedal, rp-015/rx/resets
+#[test]
+fn the_soft_pedal_is_a_position_that_reset_all_controllers_lifts() {
+    let mut rig = Rig::new(POLY);
+    let channel = channel(0);
+    assert!(!rig.receiver.is_soft_down(channel));
+    rig.note_on(0, 60);
+    assert_eq!(rig.control_change(0, 67, 64), []);
+    assert!(rig.receiver.is_soft_down(channel));
+    assert_eq!(rig.control_change(0, 67, 63), []);
+    assert!(!rig.receiver.is_soft_down(channel));
+    rig.control_change(0, 67, 127);
+    rig.control_change(0, 121, 0);
+    assert!(!rig.receiver.is_soft_down(channel));
+    rig.control_change(0, 67, 127);
+    rig.receiver.forget_notes();
+    assert!(!rig.receiver.is_soft_down(channel));
+}
+
 /// M1 Sostenuto: it keeps the notes down when it goes down, and no other; an instrument may
 /// not have it.
 ///

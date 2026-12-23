@@ -80,7 +80,7 @@ m1/rx/switches | receiver |  | M1 Control Changes | covered | a switch is off fr
 m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
 m1/rx/portamento-switch | receiver |  | M1 Portamento | covered | Control Change 65 turns portamento on and off |
 m1/rx/sostenuto | receiver |  | M1 Sostenuto | covered | sostenuto keeps only the notes down when the pedal went down |
-m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | missing | the soft pedal softens notes | timbre, the instrument part
+m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | covered | the soft pedal softens notes | the receiver keeps the position; how much softer a note sounds is the instrument part
 m1/rx/legato-footswitch | receiver |  | M1 Legato Footswitch | covered | Control Change 68 makes the channel legato |
 m1/rx/hold-2 | receiver |  | M1 Hold 2 | missing | Hold 2 lengthens the release | the receiver keeps its position and Reset All Controllers clears it; what it does to a sound is the instrument's
 m1/rx/portamento-control | receiver |  | M1 Portamento Control | covered | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato |

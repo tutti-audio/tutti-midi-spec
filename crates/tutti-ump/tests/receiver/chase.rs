@@ -33,6 +33,7 @@ fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
         (0, 33, 17),
         (0, 5, 40),
         (0, 65, 127),
+        (0, 67, 127),
         (0, 68, 127),
         (0, 69, 127),
         (0, 64, 127),
@@ -69,6 +70,7 @@ fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
             (
                 b.mode(on),
                 b.is_damper_down(on),
+                b.is_soft_down(on),
                 b.is_portamento_on(on),
                 b.is_hold_2_down(on),
                 b.is_legato_on(on),
@@ -77,6 +79,7 @@ fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
             (
                 a.mode(on),
                 a.is_damper_down(on),
+                a.is_soft_down(on),
                 a.is_portamento_on(on),
                 a.is_hold_2_down(on),
                 a.is_legato_on(on),

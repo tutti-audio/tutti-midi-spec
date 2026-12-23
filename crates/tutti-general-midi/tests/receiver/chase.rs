@@ -107,6 +107,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
                 successor.receiver.role(on),
                 b.mode(on),
                 b.is_damper_down(on),
+                b.is_soft_down(on),
                 b.is_portamento_on(on),
                 b.is_hold_2_down(on),
                 b.is_legato_on(on),
@@ -116,6 +117,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
                 writer.receiver.role(on),
                 a.mode(on),
                 a.is_damper_down(on),
+                a.is_soft_down(on),
                 a.is_portamento_on(on),
                 a.is_hold_2_down(on),
                 a.is_legato_on(on),
@@ -270,4 +272,62 @@ fn a_chase_reproduces_every_state_after_gm2_system_on() {
 #[test]
 fn a_chase_reproduces_every_state_after_system_off() {
     reproduces_every_state_after(&[gm::Mode::Level2SystemOn, gm::Mode::SystemOff]);
+}
+
+/// What a message of the second sweep is: a Channel Voice message, sent to Channels 1, 10 and
+/// 11.
+#[derive(Clone, Copy, Debug)]
+enum Input {
+    Voice(ChannelVoice),
+}
+
+/// The messages that set what a receiver keeps for the instrument, and those that change what
+/// becomes of it: a Rhythm Channel and back, Reset All Controllers.
+fn inputs() -> Vec<Input> {
+    use Input::Voice;
+    vec![
+        Voice(program_change(48, Some(PERCUSSION_BANK))),
+        Voice(program_change(5, Some(SOUND_SET_BANK))),
+        Voice(control_change(121, 0)),
+        Voice(control_change(67, 127)),
+    ]
+}
+
+/// Asserts that the chase reproduces every Channel from every list of at most two of
+/// [`inputs`], with and without System On before them.
+#[test]
+fn a_chase_reproduces_every_controller_and_setting() {
+    let one = Count::new(1).unwrap();
+    let small = Config {
+        tuning: Capacity::new(one, one),
+        ..config()
+    };
+    let inputs = inputs();
+    let lists: Vec<Vec<Input>> = core::iter::once(Vec::new())
+        .chain(inputs.iter().map(|&first| vec![first]))
+        .chain(
+            inputs
+                .iter()
+                .flat_map(|&first| inputs.iter().map(move |&second| vec![first, second])),
+        )
+        .collect();
+    for status in [None, Some(gm::Mode::Level2SystemOn)] {
+        for list in &lists {
+            let mut rig = Rig::new(small);
+            if let Some(mode) = status {
+                rig.universal(ALL, general_midi(mode));
+            }
+            for &input in list {
+                match input {
+                    Input::Voice(voice) => {
+                        for on in [0, 9, 10] {
+                            rig.send(on, voice);
+                        }
+                    }
+                }
+            }
+            let successor = succeed(&rig, small);
+            assert_same_channels(&successor, &rig, &|| format!("{status:?}, {list:?}"));
+        }
+    }
 }

@@ -21,12 +21,14 @@
 //!   message also does All Notes Off (p. 20).
 //! - Legato Footswitch (CC 68, p. 14), Portamento On/Off (CC 65) and Portamento Control
 //!   (CC 84, p. 16).
-//! - Reset All Controllers (CC 121, RP-015): the damper, Sostenuto, Hold 2 and Portamento
-//!   On/Off return to off. The keys that are down stay down. The Legato Footswitch and a
+//! - Reset All Controllers (CC 121, RP-015): the damper, Sostenuto, Soft, Hold 2 and
+//!   Portamento On/Off return to off. The keys that are down stay down. The Legato Footswitch and a
 //!   pending Portamento Control, which RP-015 names in no line, stay as they are.
 //!
-//! Hold 2 (CC 69) is kept as a position ([`is_hold_2_down`](Receiver::is_hold_2_down)) and
-//! changes no note: what it does to a sound is the instrument's (p. A-5).
+//! Hold 2 (CC 69) and the Soft pedal (CC 67) are kept as positions
+//! ([`is_hold_2_down`](Receiver::is_hold_2_down), [`is_soft_down`](Receiver::is_soft_down)) and
+//! change no note: what they do to a sound is the instrument's (p. A-5). The Soft pedal is read
+//! as on from 64 (General MIDI 2 section 3.3.10), and starts off.
 //!
 //! # Mono
 //!
@@ -356,6 +358,7 @@ struct Channel<Id> {
     mode: channel_mode::Receiver,
     damper: bool,
     sostenuto: SostenutoPedal,
+    soft: bool,
     hold_2: bool,
     portamento: bool,
     legato: bool,
@@ -382,6 +385,7 @@ impl<Id> Channel<Id> {
             mode,
             damper: false,
             sostenuto: SostenutoPedal::default(),
+            soft: false,
             hold_2: false,
             portamento: false,
             legato: false,
@@ -589,6 +593,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         for state in &mut self.channels {
             state.damper = false;
             state.sostenuto = SostenutoPedal::default();
+            state.soft = false;
             state.current = None;
         }
     }
@@ -684,6 +689,13 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     #[must_use]
     pub fn is_sostenuto_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).sostenuto.is_down()
+    }
+
+    /// Whether the Soft pedal (CC 67) of `channel` is down: a new note is then to be played
+    /// softer, as the instrument does it (General MIDI 2 section 3.3.10).
+    #[must_use]
+    pub fn is_soft_down(&self, channel: MidiChannel) -> bool {
+        self.state(channel).soft
     }
 
     /// Whether Hold 2 of `channel` is on.
@@ -943,6 +955,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         match controller {
             ControllerNumber::DAMPER_PEDAL => self.set_damper(channel, value.is_on()),
             ControllerNumber::SOSTENUTO => self.set_sostenuto(channel, value.is_on()),
+            ControllerNumber::SOFT_PEDAL => self.state_mut(channel).soft = value.is_on(),
             ControllerNumber::HOLD_2 => self.state_mut(channel).hold_2 = value.is_on(),
             ControllerNumber::PORTAMENTO_ON_OFF => {
                 self.state_mut(channel).portamento = value.is_on();
@@ -955,6 +968,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
                 self.set_damper(channel, false);
                 self.set_sostenuto(channel, false);
                 let state = self.state_mut(channel);
+                state.soft = false;
                 state.hold_2 = false;
                 state.portamento = false;
             }

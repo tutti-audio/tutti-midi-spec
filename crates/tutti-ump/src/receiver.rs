@@ -318,9 +318,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most messages [`chase`](Self::chase) writes: for each channel its
-    /// [`ControllerState`]'s, two Mode messages, the damper, Portamento On/Off, Hold 2, the
-    /// Legato Footswitch and a Portamento Control.
-    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 7);
+    /// [`ControllerState`]'s, two Mode messages, the damper, Portamento On/Off, the Soft
+    /// pedal, Hold 2, the Legato Footswitch and a Portamento Control.
+    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 8);
 
     /// A receiver of `group`'s channels built with `config`. Allocates; nothing else does.
     #[must_use]
@@ -602,7 +602,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes what the channels have been told, as the MIDI 2.0 messages that tell a fresh
     /// receiver of the same configuration: a Mode message for a mode that moved, each
     /// [`ControllerState`]'s ([`ControllerState::chase`]), and the damper, Portamento On/Off,
-    /// Hold 2, the Legato Footswitch and a waiting Portamento Control. At most
+    /// the Soft pedal, Hold 2, the Legato Footswitch and a waiting Portamento Control. At most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the per-note values, the key a
@@ -658,6 +658,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 (
                     self.notes.is_portamento_on(channel),
                     ControllerNumber::PORTAMENTO_ON_OFF,
+                ),
+                (
+                    self.notes.is_soft_down(channel),
+                    ControllerNumber::SOFT_PEDAL,
                 ),
                 (self.notes.is_hold_2_down(channel), ControllerNumber::HOLD_2),
                 (

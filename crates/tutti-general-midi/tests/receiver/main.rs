@@ -5,6 +5,7 @@
 //! Inert outside `assert_no_alloc`, so every test but the allocation one runs as usual.
 
 mod chase;
+mod controllers;
 mod exclusive;
 mod modes;
 mod no_alloc;
