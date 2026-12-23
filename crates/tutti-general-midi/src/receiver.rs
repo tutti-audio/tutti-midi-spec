@@ -898,6 +898,77 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.end(id);
     }
 
+    /// Makes `channel` a `role` Channel, as the instrument marks it: what a Program Change with
+    /// Bank 78H or 79H does on a [switchable Channel](Config::switchable_channels), with no
+    /// program and for any Channel. No note is released and no controller reset. Says the
+    /// [`Event::Role`] when the role moved. A GM System message returns every Channel to its
+    /// status's role.
+    pub fn set_role(&mut self, channel: MidiChannel, role: Role) -> &[Event<Id>] {
+        self.out.clear();
+        if role != self.role(channel) {
+            self.switch_role(channel, role);
+            self.keys[channel.index()] = [Controls::PRESET; KEYS];
+        }
+        &self.out
+    }
+
+    /// Puts `channel` in Mono or in Poly with no All Notes Off
+    /// ([`universal_receiver::Receiver::set_mono`]). A Rhythm Channel stays polyphonic.
+    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        let mono = mono && !self.rhythm.contains(channel);
+        self.universal.set_mono(channel, mono);
+    }
+
+    /// Returns the controllers of `channel` as Reset All Controllers does, leaving its pedals
+    /// ([`universal_receiver::Receiver::reset_controllers`]): what a Member Channel of an MPE
+    /// zone does, whose pedals are the Manager Channel's.
+    pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let all = ControllerNumber::RESET_ALL_CONTROLLERS;
+        self.position_controller(channel, all, ControlValue::MIN);
+        let events = self.universal.reset_controllers(channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.apply_pitch_control(channel);
+        &self.out
+    }
+
+    /// Stops every note of `channel` and returns it to what the device's status gives it: its
+    /// role, mode, program, pedals, controllers, Controller Destination Settings and
+    /// Key-Based Instrument Controls
+    /// ([`universal_receiver::Receiver::clear_channel`]). For a Channel whose use changes, as
+    /// an MPE zone taking or leaving it does.
+    pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let mode = self.mode_of(self.status);
+        let events = self.universal.clear_channel(channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+        let index = channel.index();
+        self.programs[index] = Program::INITIAL;
+        self.routes[index] = Route::default();
+        self.positions[index] = initial_positions(mode.initial_values);
+        self.keys[index] = [Controls::PRESET; KEYS];
+        let role = if mode.rhythm_channels.contains(channel) {
+            Role::Rhythm
+        } else {
+            Role::Melody
+        };
+        if role != self.role(channel) {
+            self.switch_role(channel, role);
+        }
+        self.universal.reset_channel(channel, mode.initial_values);
+        self.set_mono(channel, mode.mono);
+        &self.out
+    }
+
+    /// The registered parameter the MIDI 1.0 input of `channel` has selected
+    /// ([`universal_receiver::Receiver::selected_registered`]).
+    #[must_use]
+    pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
+        self.universal.selected_registered(channel)
+    }
+
     /// Turns off every voice of every Channel, a Rhythm Channel's too
     /// ([`universal_receiver::Receiver::turn_voices_off`]): how a GM2 device responds to
     /// Active Sensing (section 5.1), when its
@@ -1329,16 +1400,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             && self.config.switchable_channels.contains(channel)
             && role != self.role(channel)
         {
-            match role {
-                Role::Rhythm => {
-                    self.rhythm.insert(channel);
-                }
-                Role::Melody => {
-                    self.rhythm.remove(channel);
-                }
-            }
-            self.out.push(Event::Role { channel, role });
-            self.tune_melody_channels();
+            self.switch_role(channel, role);
         }
         // A Sound Set bank on a Channel that stays a Rhythm Channel names no Drum Set.
         if !(self.rhythm.contains(channel) && asked == Some(Role::Melody)) {
@@ -1354,6 +1416,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if role != had.0 || new_set {
             self.keys[channel.index()] = [Controls::PRESET; KEYS];
         }
+    }
+
+    /// `channel` becomes a `role` Channel: said, and tuned or not as it now is.
+    fn switch_role(&mut self, channel: MidiChannel, role: Role) {
+        match role {
+            Role::Rhythm => {
+                self.rhythm.insert(channel);
+            }
+            Role::Melody => {
+                self.rhythm.remove(channel);
+            }
+        }
+        self.out.push(Event::Role { channel, role });
+        self.tune_melody_channels();
     }
 
     /// What a Rhythm Channel reads of `message`.
