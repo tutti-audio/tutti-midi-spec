@@ -1,11 +1,13 @@
 //! The `sender::Sender` over MPE 1.1 zones, against M1-100 sections 2 and Appendix A, with
 //! figures written here from the spec. Channels are indices: Ch1 is 0.
 
+mod idle_longest;
+
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_mpe::sender::Sender;
+use tutti_mpe::sender::{MemberChoice, Sender};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_mpe::{Zone, Zones};
 use tutti_ump::midi2::{
@@ -40,7 +42,10 @@ fn started(members: u8) -> Sender {
     sender
 }
 
-fn feed_message(sender: &mut Sender, message: Message) -> Vec<(u8, ChannelVoice)> {
+fn feed_message<C: MemberChoice>(
+    sender: &mut Sender<Zones, C>,
+    message: Message,
+) -> Vec<(u8, ChannelVoice)> {
     let mut out = Vec::new();
     sender.feed(message.into(), |ump| match ump.decode() {
         Ok(Message::Midi2ChannelVoice(address, voice)) => out.push((address.channel.get(), voice)),
@@ -49,7 +54,11 @@ fn feed_message(sender: &mut Sender, message: Message) -> Vec<(u8, ChannelVoice)
     out
 }
 
-fn feed(sender: &mut Sender, channel: u8, voice: ChannelVoice) -> Vec<(u8, ChannelVoice)> {
+fn feed<C: MemberChoice>(
+    sender: &mut Sender<Zones, C>,
+    channel: u8,
+    voice: ChannelVoice,
+) -> Vec<(u8, ChannelVoice)> {
     feed_message(
         sender,
         Message::Midi2ChannelVoice(Address::from(MidiChannel::new(channel).unwrap()), voice),
@@ -216,7 +225,11 @@ fn two_zones(first: Zone, second: Zone) -> Option<Zones> {
 }
 
 /// What `sender` sends at once when its `group` is configured with `zones`.
-fn configure(sender: &mut Sender, group: Group, zones: Option<Zones>) -> Vec<Ump> {
+fn configure<C: MemberChoice>(
+    sender: &mut Sender<Zones, C>,
+    group: Group,
+    zones: Option<Zones>,
+) -> Vec<Ump> {
     let mut out = Vec::new();
     sender.configure(group, zones, |ump| out.push(ump));
     out

@@ -83,6 +83,40 @@ impl MemberChoice for LeastActive {
     }
 }
 
+/// The choice that keeps a key off a Member Channel that already plays it: the note takes the
+/// unoccupied Member Channel with the oldest last Note Off; with none unoccupied, it shares a
+/// Member Channel that does not play its key, if there is one, and of those the one with the
+/// fewest Active Notes, then the one given a note longest ago. The lowest Channel takes a tie.
+///
+/// Neither specification names a policy: the Sender determines the allocation (M1-100 Appendix
+/// A.3, page 17; M2-120 Appendix B, page 27).
+///
+/// - **An unoccupied Channel first**, and a shared one only when there is none, is what both
+///   require of a controller (M1-100 section 2.2.4.1, page 13; M2-120 section 3.6.1, page 26).
+///   Which of them, by the oldest last Note Off, is A.3's and Appendix B's simplest
+///   implementation, as [`LeastActive`] has it.
+/// - **Keeping identical Note Numbers apart** is A.3's aim when it prefers the Channel that
+///   last played a Note Number for that number again: stacked identical notes sound bad. Both
+///   also say two Channels may rightly play one number, which this choice leaves to happen.
+/// - **The oldest Note On** as the last rule between shared Channels is this choice's own.
+///
+/// A.3 and Appendix B also permit preferring, for a Note Number, the Channel that last played
+/// it. That is not done here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct IdleLongest;
+
+impl MemberChoice for IdleLongest {
+    fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate {
+        members
+            .iter()
+            .min_by_key(|m| match m.notes {
+                0 => (false, 0, Reverse(m.since_note_off)),
+                notes => (m.plays_key, notes, Reverse(m.since_note_on)),
+            })
+            .unwrap_or(&members[0])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

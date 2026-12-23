@@ -30,7 +30,7 @@
 //!
 //! With the `sender` feature, which brings in `tutti-ump`, [`sender::Sender`] makes MPE of MIDI
 //! 2.0 input: it gives each note a Member Channel ([`sender::MemberChoice`], by default
-//! [`sender::LeastActive`]) and sends that note's pitch, pressure and third dimension there.
+//! [`sender::LeastActive`], or [`sender::IdleLongest`]) and sends that note's pitch, pressure and third dimension there.
 //!
 //! Both work over a `Layout`, the zones and the rules of their specification. Without either
 //! feature the crate takes only `tutti-midi1` and `tutti-units`.

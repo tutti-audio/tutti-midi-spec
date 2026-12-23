@@ -32,7 +32,7 @@ use crate::{Layout, Zones, mcm};
 
 mod member_choice;
 
-pub use member_choice::{Candidate, LeastActive, MemberChoice};
+pub use member_choice::{Candidate, IdleLongest, LeastActive, MemberChoice};
 
 const CHANNELS: usize = 16;
 const GROUPS: usize = 16;
@@ -65,7 +65,7 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 ///
 /// - **A note takes the Member Channel the [`MemberChoice`] picks** (M1-100 Appendix A.3
 ///   leaves the allocation to the sender): [`LeastActive`] unless
-///   [`with_choice`](Self::with_choice) names another. A key struck again stays on its Member.
+///   [`with_choice`](Self::with_choice) names another, such as [`IdleLongest`]. A key struck again stays on its Member.
 ///   Any channel of the zone is a source of notes, the Manager too.
 /// - **A Member's Pitch Bend is the whole bend of its note**: the source channel's Pitch Bend
 ///   over its Pitch Bend Sensitivity (RPN 0/0), the Per-Note Pitch Bend over its (RPN 0/7), and
