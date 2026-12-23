@@ -46,6 +46,13 @@ pub enum Untranslatable {
     /// Per-Note Management: MIDI 1.0 has no per-note state to manage.
     #[error("per-note management has no MIDI 1.0 message")]
     PerNoteManagement,
+    /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101
+    /// ([`is_ignored_by_midi2_receivers`]): a receiver of the MIDI 2.0 Protocol ignores it
+    /// (M2-104 section 7.4.6), so it is not the MIDI 1.0 controller of that number. Bank
+    /// Select and the parameters come from Program Change and the Registered and
+    /// Assignable Controllers (D.2.3, D.2.4).
+    #[error("a Control Change a MIDI 2.0 receiver ignores has no MIDI 1.0 message")]
+    Ignored(#[source] IgnoredInMidi2Error),
     /// A Utility message: Utility messages exist only in UMP (D.2.9).
     #[error("a Utility message has no MIDI 1.0 message")]
     Utility,
@@ -289,6 +296,9 @@ impl Translation {
                 })
             }
             midi2::ChannelVoice::ControlChange { controller, value } => {
+                if let Some(ignored) = IgnoredInMidi2Error::from_controller(controller) {
+                    return Err(Untranslatable::Ignored(ignored));
+                }
                 one(tutti_midi1::channel_voice::Message::ControlChange {
                     controller,
                     value: self.seven(value.to_u7(), value.get(), 32),
@@ -555,6 +565,9 @@ impl Message {
     ///   Note On whose velocity translates to 0 is velocity 1, because a MIDI 1.0
     ///   Note On at velocity 0 is a Note Off (M2-104 section 7.4.2); the MIDI 2.0
     ///   attribute is not written, MIDI 1.0 having none.
+    /// - A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is refused: a MIDI
+    ///   2.0 receiver ignores it (M2-104 section 7.4.6), and as MIDI 1.0 it would select
+    ///   a bank or a parameter, or set one.
     /// - A message with no MIDI 1.0 form (a per-note controller, a relative
     ///   controller, per-note management, and every Utility, SysEx7, Data 128,
     ///   Flex and Stream message) is refused: a SysEx7 payload goes out through

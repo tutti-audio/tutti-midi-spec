@@ -777,3 +777,35 @@ fn a_control_change_a_midi2_receiver_ignores_is_refused_not_converted() {
     }
     assert_eq!(refused, [0, 6, 32, 38, 98, 99, 100, 101]);
 }
+
+/// A MIDI 2.0 receiver ignores a Control Change of CC 0, 6, 32, 38 or 98 to 101 (M2-104
+/// section 7.4.6), so D.2 sends no MIDI 1.0 controller for it, in either mode, and says so.
+/// Every other number is sent.
+/// Spec: m2-104/7.4.6#5, m2-104/rx/ignored-control-changes
+#[test]
+fn a_control_change_a_midi2_receiver_ignores_is_not_sent_as_midi1() {
+    for number in 0..128u8 {
+        let controller = ControllerNumber::new(number).unwrap();
+        let change = Message::Midi2ChannelVoice(
+            address(0),
+            midi2::ChannelVoice::ControlChange {
+                controller,
+                value: ControlValue::new(0x8000_0000),
+            },
+        );
+        let ignored = [0, 6, 32, 38, 98, 99, 100, 101].contains(&number);
+        for mode in [Translation::Default, Translation::SpecialConsiderations] {
+            let sent: Result<Vec<Vec<u8>>, Untranslatable> = change
+                .to_midi1(mode)
+                .map(|sent| sent.map(|bytes| bytes.as_slice().to_vec()).collect());
+            let want = if ignored {
+                Err(Untranslatable::Ignored(
+                    IgnoredInMidi2Error::from_controller(controller).unwrap(),
+                ))
+            } else {
+                Ok(vec![vec![0xB0, number, 64]])
+            };
+            assert_eq!(sent, want, "CC {number}, {mode:?}");
+        }
+    }
+}
