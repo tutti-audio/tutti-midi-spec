@@ -78,12 +78,14 @@ m1/rx/velocity-zero-is-a-note-off | receiver |  | M1 Note On | covered | a MIDI 
 m1/rx/msb-zeroes-lsb | receiver |  | M1 Control Changes | covered | receiving an MSB sets its LSB to zero |
 m1/rx/switches | receiver |  | M1 Control Changes | covered | a switch is off from 0 to 63 and on from 64 to 127 |
 m1/rx/damper-pedal | receiver |  | M1 Damper Pedal | covered | the damper pedal keeps released notes sounding |
-m1/rx/portamento-switch | receiver |  | M1 Portamento | missing | Control Change 65 turns portamento on and off | voicing: portamento_on_glides
+m1/rx/portamento-switch | receiver |  | M1 Portamento | covered | Control Change 65 turns portamento on and off |
 m1/rx/sostenuto | receiver |  | M1 Sostenuto | covered | sostenuto keeps only the notes down when the pedal went down |
 m1/rx/soft-pedal | receiver |  | M1 Soft Pedal | missing | the soft pedal softens notes | timbre, the instrument part
-m1/rx/legato-footswitch | receiver |  | M1 Legato Footswitch | missing | Control Change 68 makes the channel legato | voicing: the_legato_footswitch_makes_a_channel_legato
-m1/rx/hold-2 | receiver |  | M1 Hold 2 | missing | Hold 2 lengthens the release | only Reset All Controllers resets it
-m1/rx/portamento-control | receiver |  | M1 Portamento Control | missing | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato | voicing: a_portamento_control_glides, a_legato_move_with_a_portamento_control
+m1/rx/legato-footswitch | receiver |  | M1 Legato Footswitch | covered | Control Change 68 makes the channel legato |
+m1/rx/hold-2 | receiver |  | M1 Hold 2 | missing | Hold 2 lengthens the release | the receiver keeps its position and Reset All Controllers clears it; what it does to a sound is the instrument's
+m1/rx/portamento-control | receiver |  | M1 Portamento Control | covered | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato |
+m1/rx/portamento-control-note-off | receiver |  | M1 p.16 | covered | a note a Portamento Control glides to is ended by its own key, not the source key |
+m1/rx/portamento-control-ignores-switch | receiver |  | M1 p.16 | covered | a Portamento Control glides whether or not Portamento is on |
 rp-021/rx/sound-controllers | receiver |  | RP-021 and RP-023 | missing | Control Changes 70 to 79, 91 and 93 shape the sound | instrument timbre
 ca-031/rx/velocity-prefix | receiver |  | CA-031 | covered | Control Change 88 adds the low velocity bits to the next note for a MIDI 1.0 receiver |
 m1/rx/parameter-selection | receiver |  | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
@@ -92,14 +94,14 @@ m1/rx/parameter-values-persist | receiver |  | M1 Registered Parameter Numbers |
 rp-018/rx/increment-and-decrement | receiver |  | RP-018 | covered | Control Changes 96 and 97 step the selected parameter, the LSB wrapping at 100 |
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
 rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
-m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | missing | Reset All Controllers is ignored while Omni is on | no Omni mode yet
+m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | covered | Reset All Controllers is ignored while Omni is on |
 m1/rx/all-sound-off | receiver |  | M1 All Sound Off | covered | All Sound Off silences at once |
 m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
-m1/rx/all-notes-off | receiver |  | M1 All Notes Off | missing | All Notes Off releases MIDI notes and respects the damper | voicing: all_notes_off_releases_its_own_channels_notes_only
-m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | missing | All Notes Off is ignored while Omni is on | no Omni mode yet
+m1/rx/all-notes-off | receiver |  | M1 All Notes Off | covered | All Notes Off releases MIDI notes and respects the damper |
+m1/rx/all-notes-off-omni-on | receiver |  | M1 All Notes Off | covered | All Notes Off is ignored while Omni is on |
 m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered | Control Changes 124 to 127 also act as All Notes Off |
 m1/rx/channel-modes | receiver |  | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
-m1/rx/mono-mode | receiver |  | M1 Mono Mode | missing | in Mono a channel sounds one note, legato on overlap | voicing: mono_is_one_voice_for_each_channel
+m1/rx/mono-mode | receiver |  | M1 Mono Mode | covered | in Mono a channel sounds one note, legato on overlap |
 m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
 m1/rx/identity-request | receiver |  | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
 m1/rx/device-id-addressing | receiver |  | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `receiver::Receiver`: which notes of the sixteen channels sound and how each moves (keys down, damper and Sostenuto, All Notes Off and All Sound Off, the Omni, Poly and Mono modes, the Legato Footswitch, Portamento On/Off and Portamento Control, Reset All Controllers). It allocates in `new` and in a clone only; the crate now needs `alloc`.
 - Breaking: the `gm2` module is now in the `tutti-general-midi` crate. `PitchBendSensitivity::range` is a `const fn`.
 - `U7` from a `tutti_units::Velocity` and back, through `RoundFrom`.
 - `MidiChannel::one_based`, `channel_mode::Mode::is_omni_on`, `sysex::eight_bit::{whole_groups, decoded_so_far}`, and `U7` from a `U4` or a `NoteNumber` (which is one from any `U7`).

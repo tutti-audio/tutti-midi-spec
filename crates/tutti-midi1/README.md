@@ -2,9 +2,15 @@
 
 The MIDI 1.0 Detailed Specification as Rust values: the 7-, 14- and 21-bit data values, the
 channel, Channel Voice, Channel Mode and System messages, System Exclusive framing, the Device Inquiry Identity Reply and
-the byte-stream parser. It holds no UMP; [tutti-ump](https://crates.io/crates/tutti-ump) carries these values in packets.
+the byte-stream parser,
+and a receiver of the channel notes. It holds no UMP; [tutti-ump](https://crates.io/crates/tutti-ump) carries these values in packets.
 
-It is `no_std`, allocates nothing and does no I/O.
+It is `no_std` (it needs `alloc`) and does no I/O. Only the receiver allocates, when it is
+built or cloned.
+
+`receiver::Receiver` says which notes of the sixteen channels sound and how each moves: keys
+down, the damper and Sostenuto, the all-off messages, the Omni, Poly and Mono modes, legato
+and Portamento Control. Voices are the caller's.
 
 Reading a Note On from bytes, and writing it back:
 

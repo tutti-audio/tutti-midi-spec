@@ -1,0 +1,343 @@
+//! Note Off, the pedals, the all-off messages and Reset All Controllers.
+
+use tutti_midi1::channel_voice;
+use tutti_midi1::receiver::{Event, Receiver};
+
+use super::*;
+
+/// M1 p.A-5: a Note Off while the damper is down is acted on when it comes up; each Channel
+/// has its own.
+///
+/// Spec: m1/rx/damper-pedal
+#[test]
+fn the_pedal_holds_until_it_comes_up() {
+    let mut rig = Rig::new(POLY);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 60);
+    assert_eq!(rig.note_off(0, 60), []);
+    let holds = rig.receiver.holds(1).unwrap();
+    assert!(holds.is_kept_by_pedal() && !holds.is_key_down());
+    assert_eq!(rig.control_change(0, 64, 0), [release(1)]);
+    // Another channel's pedal keeps nothing.
+    let mut rig = Rig::new(POLY);
+    rig.control_change(1, 64, 127);
+    rig.note_on(0, 60);
+    assert_eq!(rig.note_off(0, 60), [release(1)]);
+}
+
+/// M1 p.A-5 and p.25: the damper has priority over All Notes Off; All Sound Off silences at
+/// once.
+///
+/// Spec: m1/rx/all-notes-off, m1/rx/all-sound-off, m1/rx/damper-pedal
+#[test]
+fn all_notes_off_respects_the_pedal_and_all_sound_off_does_not() {
+    let mut rig = Rig::new(POLY);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 60);
+    rig.note_on(0, 62);
+    rig.note_off(0, 62);
+    assert_eq!(rig.control_change(0, 123, 0), [], "the pedal keeps it");
+    assert_eq!(
+        rig.control_change(0, 120, 0),
+        [Event::Stop(1), Event::Stop(2)]
+    );
+    assert_eq!(rig.sounding(), 0);
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    assert_eq!(rig.control_change(0, 123, 0), [release_without_note_off(1)]);
+}
+
+/// M1 p.20: Control Changes 124 to 127 also function as All Notes Off.
+///
+/// Spec: m1/rx/mode-messages-end-notes, m1/channel-mode-messages
+#[test]
+fn the_mode_messages_also_release_what_a_pedal_keeps() {
+    for controller in 124..=127 {
+        // A Mono Mode On is read with M = 1 alone.
+        let value = u8::from(controller == 126);
+        let mut rig = Rig::new(POLY);
+        rig.note_on(0, 60);
+        assert_eq!(
+            rig.control_change(0, controller, value),
+            [release_without_note_off(1)],
+            "CC {controller}"
+        );
+        let mut rig = Rig::new(POLY);
+        rig.control_change(0, 64, 127);
+        rig.note_on(0, 60);
+        assert_eq!(
+            rig.control_change(0, controller, value),
+            [],
+            "CC {controller} with the pedal down"
+        );
+        assert_eq!(rig.control_change(0, 64, 0), [release_without_note_off(1)]);
+    }
+}
+
+/// RP-015: Reset All Controllers puts the pedals up, so a note either kept goes.
+///
+/// Spec: rp-015/rx/resets
+#[test]
+fn reset_all_controllers_lifts_the_pedal() {
+    let mut rig = Rig::new(POLY);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 60);
+    rig.note_off(0, 60);
+    assert_eq!(rig.control_change(0, 121, 0), [release(1)]);
+    rig.note_on(0, 62);
+    assert_eq!(rig.note_off(0, 62), [release(2)], "the pedal is up now");
+    // The Sostenuto pedal goes up too: a note it keeps is released.
+    rig.note_on(0, 64);
+    rig.control_change(0, 66, 127);
+    assert_eq!(rig.note_off(0, 64), []);
+    assert_eq!(rig.control_change(0, 121, 0), [release(3)]);
+    assert!(!rig.receiver.is_sostenuto_down(channel(0)));
+}
+
+/// RP-015: Portamento On/Off (65) is set to 0 and Hold 2 with it; the Legato Footswitch,
+/// which it names in no line, stays.
+///
+/// Spec: rp-015/rx/resets
+#[test]
+fn reset_all_controllers_turns_portamento_and_hold_2_off() {
+    let mut rig = Rig::new(POLY);
+    for controller in [65, 68, 69] {
+        rig.control_change(0, controller, 127);
+    }
+    let channel = channel(0);
+    assert!(rig.receiver.is_hold_2_down(channel));
+    rig.control_change(0, 121, 0);
+    assert!(!rig.receiver.is_portamento_on(channel));
+    assert!(!rig.receiver.is_hold_2_down(channel));
+    assert!(rig.receiver.is_legato_on(channel));
+}
+
+/// M1 Sostenuto: it keeps the notes down when it goes down, and no other; an instrument may
+/// not have it.
+///
+/// Spec: m1/rx/sostenuto, gm2/rx/sostenuto
+#[test]
+fn sostenuto_holds_what_sounds_when_it_goes_down() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.control_change(0, 66, 127);
+    rig.note_on(0, 62);
+    assert_eq!(rig.note_off(0, 60), []);
+    assert_eq!(rig.note_off(0, 62), [release(2)], "struck after the pedal");
+    assert_eq!(rig.control_change(0, 66, 0), [release(1)]);
+    let mut rig = Rig::new(POLY.with_sostenuto(false));
+    rig.note_on(0, 60);
+    rig.control_change(0, 66, 127);
+    assert_eq!(rig.note_off(0, 60), [release(1)]);
+}
+
+/// GM2 section 3.3.7: with re-damper, the damper pressed after the Note Off takes the
+/// releasing note again; without it the press leaves the note to its release.
+///
+/// Spec: gm2/rx/re-damper
+#[test]
+fn a_damper_pressed_after_the_release_catches_the_voice_with_redamper() {
+    let mut rig = Rig::new(POLY.with_redamper(true));
+    rig.note_on(0, 60);
+    assert_eq!(rig.note_off(0, 60), [release(1)]);
+    assert_eq!(rig.control_change(0, 64, 127), [Event::Recapture(1)]);
+    assert_eq!(rig.control_change(0, 64, 127), [], "already down");
+    assert_eq!(rig.control_change(0, 64, 0), [release(1)]);
+
+    let mut plain = Rig::new(POLY);
+    plain.note_on(0, 60);
+    plain.note_off(0, 60);
+    assert_eq!(plain.control_change(0, 64, 127), []);
+}
+
+/// GM2 section 3.3.9: a note the damper keeps has had its Note Off, so a Sostenuto pressed
+/// then does not latch it.
+///
+/// Spec: m1/rx/sostenuto, gm2/rx/sostenuto
+#[test]
+fn sostenuto_does_not_latch_a_note_the_damper_keeps() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.control_change(0, 64, 127);
+    assert_eq!(rig.note_off(0, 60), []);
+    rig.control_change(0, 66, 127);
+    assert_eq!(rig.control_change(0, 64, 0), [release(1)]);
+}
+
+/// GM2 section 3.3.9: the latch is on the change from off to on, so a repeated value latches
+/// no note struck since.
+///
+/// Spec: m1/rx/sostenuto, gm2/rx/sostenuto
+#[test]
+fn a_repeated_sostenuto_value_latches_no_later_note() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.control_change(0, 66, 127);
+    rig.note_on(0, 62);
+    rig.control_change(0, 66, 100);
+    assert_eq!(rig.note_off(0, 62), [release(2)]);
+}
+
+/// The release carries the Note Off's velocity, also when a pedal lets it through later; a
+/// release with no Note Off carries none. The velocity is the caller's type, so a MIDI 2.0
+/// one is carried whole.
+#[test]
+fn a_release_carries_its_velocity() {
+    let released = |velocity| Event::Release {
+        id: 1_u32,
+        velocity,
+    };
+    let struck = || {
+        let mut receiver = Receiver::<u32, u16>::new(POLY);
+        receiver.note_on(channel(0), key(60), 0x8000, 1);
+        receiver
+    };
+    let mut receiver = struck();
+    let ended = receiver.note_off(channel(0), key(60), 0x1234, |_| None);
+    assert_eq!(ended.events, [released(Some(0x1234))]);
+
+    let mut receiver = struck();
+    let damper = tutti_midi1::control_change::ControllerNumber::DAMPER_PEDAL;
+    receiver.control_change(channel(0), damper, U7::MAX);
+    receiver.note_off(channel(0), key(60), 0x4321, |_| None);
+    assert_eq!(
+        receiver.control_change(channel(0), damper, U7::MIN),
+        [released(Some(0x4321))]
+    );
+
+    let mut receiver = struck();
+    let all_notes_off = tutti_midi1::control_change::ControllerNumber::ALL_NOTES_OFF;
+    assert_eq!(
+        receiver.control_change(channel(0), all_notes_off, U7::MIN),
+        [released(None)]
+    );
+}
+
+/// M1 p.10: a Note On with velocity 0 is a Note Off, with velocity 64. A wider velocity is a
+/// MIDI 2.0 caller's, for whom 0 is a Note On (M2-104 section 7.4.2).
+///
+/// Spec: m1/rx/velocity-zero-is-a-note-off
+#[test]
+fn velocity_zero_is_an_off_in_midi1_and_an_on_in_midi2() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    let off = channel_voice::Message::NoteOn {
+        note: key(60),
+        velocity: U7::MIN,
+    };
+    let received = rig.receiver.receive(channel(0), off, 2, last);
+    assert_eq!(received.note, Some(1));
+    assert_eq!(received.events, [release(1)]);
+
+    let mut receiver = Receiver::<u32, u16>::new(POLY);
+    let received = receiver.note_on(channel(0), key(62), 0, 1);
+    assert!(matches!(received.events, [Event::Start(note)] if note.velocity == 0));
+}
+
+/// A whole MIDI 1.0 message: a Note On starts, a Control Change is the pedal's, and a Pitch
+/// Bend is no note's.
+#[test]
+fn a_midi1_message_is_read_by_its_kind() {
+    let mut receiver = Receiver::<u32>::new(POLY);
+    let mut read = |message, id| {
+        let received = receiver.receive(channel(0), message, id, last);
+        (received.note, received.events.to_vec())
+    };
+    let on = channel_voice::Message::note_on(key(60), VELOCITY);
+    assert_eq!(read(on, 1), (Some(1), vec![start(1, 0, 60)]));
+    let bend = channel_voice::Message::PitchBend(tutti_midi1::U14::MAX);
+    assert_eq!(read(bend, 2), (None, vec![]));
+    let damper = channel_voice::Message::control_change(
+        tutti_midi1::control_change::ControllerNumber::DAMPER_PEDAL,
+        U7::MAX,
+    );
+    assert_eq!(read(damper, 3), (None, vec![]));
+    let off = channel_voice::Message::note_off(key(60), VELOCITY);
+    assert_eq!(read(off, 4), (Some(1), vec![]));
+}
+
+/// M1 p.A-5: a pedal is its Channel's.
+///
+/// Spec: m1/rx/damper-pedal
+#[test]
+fn a_pedal_holds_its_own_channels_notes_only() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(1, 60);
+    rig.note_on(2, 64);
+    rig.control_change(0, 64, 127);
+    assert_eq!(rig.note_off(1, 60), [release(1)]);
+    rig.control_change(1, 64, 127);
+    assert_eq!(
+        rig.note_off(2, 64),
+        [release(2)],
+        "channel 1's pedal is not 2's"
+    );
+}
+
+/// M1 p.24: All Notes Off is for the Channel it arrives on.
+///
+/// Spec: m1/rx/all-notes-off
+#[test]
+fn all_notes_off_releases_its_own_channels_notes_only() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(1, 60);
+    rig.note_on(2, 64);
+    rig.note_on(3, 67);
+    assert_eq!(rig.control_change(2, 123, 0), [release_without_note_off(2)]);
+    assert_eq!(rig.control_change(0, 123, 0), []);
+}
+
+/// RP-015: Reset All Controllers puts its own Channel's pedal up and no other's.
+///
+/// Spec: rp-015/rx/resets
+#[test]
+fn reset_all_controllers_lifts_its_own_channels_pedal_only() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(1, 60);
+    rig.note_on(2, 62);
+    rig.control_change(1, 64, 127);
+    rig.control_change(2, 64, 127);
+    rig.note_off(1, 60);
+    rig.note_off(2, 62);
+    assert_eq!(rig.control_change(1, 121, 0), [release(1)]);
+    assert!(rig.receiver.is_damper_down(channel(2)));
+}
+
+/// M1 p.A-4: a transmitter sends a Note Off for every Note On, and a receiver may sound two
+/// Note Ons of a key at once. So each Note Off ends one strike, the oldest first.
+#[test]
+fn each_note_off_ends_the_oldest_layered_strike() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.note_on(0, 60);
+    assert_eq!(rig.note_off(0, 60), [release(1)]);
+    assert_eq!(rig.note_off(0, 60), [release(2)]);
+    let none = rig.receiver.note_off(channel(0), key(60), VELOCITY, last);
+    assert_eq!(none.note, None);
+    // A strike the damper keeps has had its Note Off: the next one is for the strike whose
+    // key is down.
+    let mut rig = Rig::new(POLY);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 60);
+    rig.note_off(0, 60);
+    rig.note_on(0, 60);
+    rig.note_off(0, 60);
+    assert_eq!(rig.control_change(0, 64, 0), [release(1), release(2)]);
+}
+
+/// A note the caller released by its own rule is kept by no pedal, takes no Note Off and is
+/// not taken again by the damper.
+#[test]
+fn a_note_the_caller_released_is_kept_by_nothing() {
+    let mut rig = Rig::new(POLY.with_redamper(true));
+    rig.note_on(0, 60);
+    rig.note_on(0, 60);
+    rig.receiver.release(1);
+    assert_eq!(rig.receiver.holds(1), None);
+    assert_eq!(
+        rig.note_off(0, 60),
+        [release(2)],
+        "the Note Off is the second's"
+    );
+    assert_eq!(rig.control_change(0, 64, 127), [Event::Recapture(2)]);
+}

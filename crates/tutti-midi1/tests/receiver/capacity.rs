@@ -1,0 +1,44 @@
+//! A full receiver.
+
+use core::num::NonZeroUsize;
+
+use tutti_midi1::receiver::Event;
+use tutti_units::Losses;
+
+use super::*;
+
+fn room_for_two() -> Config {
+    Config::new(NonZeroUsize::new(2).unwrap())
+}
+
+/// The oldest released note gives way first, and is no loss; then the oldest note, which is
+/// told to stop and counted.
+#[test]
+fn a_full_receiver_gives_up_a_released_note_then_the_oldest() {
+    let mut rig = Rig::new(room_for_two());
+    rig.note_on(0, 60);
+    rig.note_on(0, 61);
+    rig.note_off(0, 61);
+    assert_eq!(rig.note_on(0, 62), [start(3, 0, 62)]);
+    assert_eq!(rig.receiver.losses(), Losses::ZERO);
+    assert_eq!(rig.note_on(0, 63), [Event::Stop(1), start(4, 0, 63)]);
+    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+    assert_eq!(rig.note_off(0, 60), [], "its key is forgotten");
+}
+
+/// A key with no sound that gives way is counted and has nothing to stop.
+#[test]
+fn a_key_with_no_sound_is_given_up_without_a_stop() {
+    let mut rig = Rig::new(room_for_two());
+    rig.control_change(0, 126, 1);
+    rig.note_on(0, 60);
+    rig.note_on(0, 61);
+    let events = rig.note_on(0, 62);
+    assert!(
+        matches!(events[..], [Event::Retarget { from: 2, .. }]),
+        "{events:?}"
+    );
+    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+    let down: Vec<u32> = rig.receiver.keys_down(channel(0)).map(|k| k.id).collect();
+    assert_eq!(down, [2, 3]);
+}

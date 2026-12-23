@@ -2,7 +2,8 @@
 //! the channel, and the messages built from them.
 //!
 //! For MIDI 2.0 packets (Universal MIDI Packets), see the `tutti-ump` crate, which builds on this one.
-//! The crate is `no_std`, allocates nothing and does no I/O.
+//! The crate is `no_std` and does no I/O. Only [`receiver::Receiver::new`] and a clone of a
+//! receiver allocate.
 //!
 //! # Examples
 //!
@@ -31,6 +32,7 @@
 //! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
 //! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
 //! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
+//! - [`receiver`]: which notes of the channels sound, and how each moves.
 //! - [`system`]: System Common and System Real Time.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
@@ -43,6 +45,8 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
+extern crate alloc;
+
 pub mod channel_mode;
 pub mod channel_voice;
 pub mod control_change;
@@ -54,6 +58,7 @@ pub mod holds;
 mod message;
 mod midi_channel;
 pub mod parameter_number;
+pub mod receiver;
 pub mod reset_all_controllers;
 pub mod sysex;
 pub mod system;
