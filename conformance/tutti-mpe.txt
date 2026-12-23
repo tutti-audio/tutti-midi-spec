@@ -33,6 +33,7 @@ m1-100/rx/notes-on-manager | receiver |  | M1-100 Appendix E | covered | a recei
 m1-100/rx/unzoned-channels | receiver |  | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
 
 # Sender behaviour: what a sender does, where the clauses above name a message or its form.
+m1/tx/system-reset | sender | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns a sender to power-up, with no zone, note, channel value or unfinished controller sequence, and is passed on | M1-100 has no clause on System Reset, so no MPE Configuration Message follows it
 m1-100/tx/one-configuration-message-per-zone | sender | recommended | M1-100 §2.2.1 | covered | a sender using one Zone sends one MPE Configuration Message, not two |
 m1-100/tx/member-sensitivity | sender | recommended | M1-100 §2.2.5 | covered | a sender sets the Member Channels' Pitch Bend Sensitivity by RPN 0 on every Member Channel |
 m1-100/tx/own-channel | sender | required | M1-100 §2.2.4.1 | covered | a controller gives every new note its own Channel until none is unoccupied |

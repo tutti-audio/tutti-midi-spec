@@ -16,6 +16,7 @@ use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
+use tutti_midi1::system::{self, RealTime};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::midi2::{
@@ -51,6 +52,15 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 ///
 /// A Group with no zone, and a channel in none, passes unchanged, the MPE Configuration Message
 /// apart.
+///
+/// **A System Reset** (`FF`) puts its Group back where a new sender has it, and is sent on. It
+/// returns a device to its power-up condition (MIDI 1.0 Detailed Specification, System Reset),
+/// and a sender powers up with no zone: the zones of [`configure`](Self::configure) and of
+/// [`set_layout`](Self::set_layout) go, and no MPE Configuration Message is sent, since M1-100
+/// has no rule by which a reset configures zones. The sounding notes are forgotten with no Note
+/// Off, as are what the source channels were told and any MIDI 1.0 controller sequence not yet
+/// complete. An application that wants the zones again gives them again. Other Groups keep
+/// theirs.
 ///
 /// **An MPE Configuration Message fed from a source** (RPN 0/6 on Channel 1 or 16, M1-100
 /// section 2.2.1) reconfigures the receiver it reaches, so the sender takes it too: the zones of
@@ -257,16 +267,25 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// them, and returns whether MPE carries it: `false` for a message of a
     /// zone that is never sent, which calls `out` with nothing. One that is
     /// carried may call it with nothing too, when it changes no sounding
-    /// note. A packet that is not channel voice, or is of a channel in no
-    /// zone, is itself; in a zone a MIDI 1.0 message takes the rules of the
+    /// note. A System Reset is itself, after the sender has taken its Group
+    /// back to power-up (see [`Sender`]). Any other packet that is not channel
+    /// voice, or is of a channel in no zone, is itself too; in a zone a MIDI 1.0 message takes the rules of the
     /// MIDI 2.0 one it means ([`Translator`]). An MPE Configuration Message
     /// changes the sender's zones, or is `false` (see [`Sender`]).
     pub fn feed(&mut self, packet: Ump, mut out: impl FnMut(Ump)) -> bool {
-        let Ok(Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _)) =
-            packet.decode()
-        else {
-            out(packet);
-            return true;
+        let address = match packet.decode() {
+            Ok(Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _)) => {
+                address
+            }
+            Ok(Message::System(group, system::Message::RealTime(RealTime::Reset))) => {
+                self.power_up(group);
+                out(packet);
+                return true;
+            }
+            _ => {
+                out(packet);
+                return true;
+            }
         };
         let meant = self.midi2_meaning(packet, address);
         self.send_configuration(address.group, &mut out);
@@ -296,6 +315,13 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         meant.is_none_or(|voice| {
             playing.route(&zone, sources, address.channel, voice, choice, &mut send)
         })
+    }
+
+    /// Takes everything kept of `group` to what a new sender has.
+    fn power_up(&mut self, group: UmpGroup) {
+        self.translator.reset_group(group);
+        self.sources[group.index()] = [Source::DEFAULT; CHANNELS];
+        self.groups[group.index()] = GroupState::NONE;
     }
 
     /// What `packet` of `address` means in MIDI 2.0, or `None` while it is part of a sequence

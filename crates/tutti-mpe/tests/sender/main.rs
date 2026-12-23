@@ -6,6 +6,7 @@ mod idle_longest;
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
+use tutti_midi1::system::{self, RealTime};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::sender::{MemberChoice, Sender};
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
@@ -711,6 +712,98 @@ fn a_refused_configuration_is_sent_again_ahead_of_the_next_packet() {
         feed(&mut s, 0, note_on(60)),
         [(0, mcm_voice(0)), (15, mcm_voice(0)), (0, note_on(60))]
     );
+}
+
+/// Every packet `packet` becomes.
+fn fed(sender: &mut Sender, packet: Ump) -> Vec<Ump> {
+    let mut out = Vec::new();
+    assert!(sender.feed(packet, |ump| out.push(ump)));
+    out
+}
+
+fn system_reset(group: Group) -> Ump {
+    Message::System(group, system::Message::RealTime(RealTime::Reset)).into()
+}
+
+fn voice_on(group: Group, channel: u8, voice: ChannelVoice) -> Ump {
+    let channel = MidiChannel::new(channel).unwrap();
+    Message::Midi2ChannelVoice(Address { group, channel }, voice).into()
+}
+
+fn midi1_cc(channel: u8, controller: ControllerNumber, value: u8) -> Ump {
+    let address = Address::from(MidiChannel::new(channel).unwrap());
+    let change = Midi1::ControlChange {
+        controller,
+        value: U7::new(value).unwrap(),
+    };
+    Message::Midi1ChannelVoice(address, change).into()
+}
+
+/// **A System Reset returns its Group to power-up** (MIDI 1.0, System Reset), where a sender has
+/// no zone, and is passed on: no zone of either kind stays, no Configuration Message still to be
+/// sent goes out, and what was in a zone passes unchanged. Another Group keeps its zone.
+/// Spec: m1/tx/system-reset
+#[test]
+fn a_system_reset_leaves_its_group_with_no_zone_and_no_message_to_send() {
+    let other = Group::new(1).unwrap();
+    let mut s = sender(3);
+    configure(&mut s, other, one_zone(lower(3, 48)));
+    s.set_layout(Group::MIN, one_zone(lower(5, 48)));
+    feed(&mut s, 0, note_on(60));
+    s.resend_configuration(Group::MIN);
+
+    let reset = system_reset(Group::MIN);
+    assert_eq!(fed(&mut s, reset), [reset]);
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+    for voice in [note_off(60), note_on(62), bend(0)] {
+        let packet = voice_on(Group::MIN, 0, voice);
+        assert_eq!(fed(&mut s, packet), [packet]);
+    }
+    assert!(s.is_alternate_translation_active(other));
+}
+
+/// **Nothing from before a System Reset reaches a zone configured after it**: the zone is one
+/// Configuration Message, as a new sender's is; the first note takes the first Member with the
+/// default range, bend, third dimension and pressure; and a Data Entry finds no parameter
+/// selected, so the source's sensitivity stays 2 semitones.
+/// Spec: m1/tx/system-reset
+#[test]
+fn a_zone_configured_after_a_system_reset_starts_as_a_new_senders() {
+    let mut s = sender(3);
+    for voice in [
+        note_bend_range(96),
+        bend(0xFFFF_FFFF),
+        pressure(0x4000_0000),
+        slide(0x2000_0000),
+        note_on(60),
+    ] {
+        feed(&mut s, 0, voice);
+    }
+    // RPN 0/0 is selected on Ch1.
+    fed(&mut s, midi1_cc(0, ControllerNumber::RPN_MSB, 0));
+    fed(&mut s, midi1_cc(0, ControllerNumber::RPN_LSB, 0));
+    s.resend_configuration(Group::MIN);
+    fed(&mut s, system_reset(Group::MIN));
+
+    assert_eq!(
+        configure(&mut s, Group::MIN, one_zone(lower(3, 48))),
+        [mcm(0, 0, 3)]
+    );
+    assert_eq!(
+        feed(&mut s, 0, note_on(62)),
+        [
+            (1, bend_range(48)),
+            (2, bend_range(48)),
+            (3, bend_range(48)),
+            (1, bend(CENTER)),
+            (1, slide(CENTER)),
+            (1, pressure(0)),
+            (1, note_on(62)),
+        ]
+    );
+    fed(&mut s, midi1_cc(0, ControllerNumber::DATA_ENTRY_MSB, 12));
+    fed(&mut s, midi1_cc(0, ControllerNumber::DATA_ENTRY_LSB, 0));
+    assert_bend(&feed(&mut s, 0, bend(0xFFFF_FFFF)), 1, bend_of(2.0, 48.0));
 }
 
 /// The channel each Note On of `keys`, played on `source`, is sent on.
