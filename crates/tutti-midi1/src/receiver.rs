@@ -463,7 +463,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         id: Id,
     ) -> Received<'_, Id, V> {
         self.out.clear();
-        let taken = self.channel_read(channel).map(|channel| {
+        let taken = self.voice_channel(channel).map(|channel| {
             self.strike(channel, key, velocity, id);
             id
         });
@@ -489,7 +489,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     ) -> Received<'_, Id, V> {
         self.out.clear();
         let ended = self
-            .channel_read(channel)
+            .voice_channel(channel)
             .and_then(|channel| self.lift(channel, key, velocity, choose));
         Received {
             note: ended,
@@ -512,7 +512,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         let read = if controller.is_channel_mode() {
             self.is_basic(channel).then_some(channel)
         } else {
-            self.channel_read(channel)
+            self.voice_channel(channel)
         };
         if let Some(channel) = read {
             self.control(channel, controller, value);
@@ -595,6 +595,36 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         self.state(basic).mode.mode()
     }
 
+    /// Whether Omni is on for the Basic Channel of `channel`, so that its voice messages are
+    /// read from every Channel (p. 21), and All Notes Off and Reset All Controllers are
+    /// ignored (pp. 24 and 25). Never with [`BasicChannels::Each`], which has no Omni.
+    #[must_use]
+    pub fn is_omni_on(&self, channel: MidiChannel) -> bool {
+        self.mode(channel).is_omni_on()
+            && matches!(self.config.basic_channels, BasicChannels::One { .. })
+    }
+
+    /// The Channel a Channel Voice message on `channel` is read as, or `None` when it is not
+    /// read: with [`BasicChannels::One`] the Basic Channel while Omni is on or the message is
+    /// on it, else `channel` itself. A layer that keeps state for each Channel beside the
+    /// receiver keeps it for this one.
+    #[must_use]
+    pub fn voice_channel(&self, channel: MidiChannel) -> Option<MidiChannel> {
+        match self.config.basic_channels {
+            BasicChannels::Each { .. } => Some(channel),
+            BasicChannels::One { channel: basic, .. } => {
+                (self.is_omni_on(basic) || channel == basic).then_some(basic)
+            }
+        }
+    }
+
+    /// The source note of the Portamento Control (CC 84) that waits for the next Note On of
+    /// `channel`, or `None` when none does.
+    #[must_use]
+    pub fn portamento_source(&self, channel: MidiChannel) -> Option<NoteNumber> {
+        self.state(channel).source
+    }
+
     /// Whether `channel` sounds one note: its mode is Mono, or the Legato Footswitch is down.
     #[must_use]
     pub fn is_mono(&self, channel: MidiChannel) -> bool {
@@ -650,22 +680,6 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         match self.config.basic_channels {
             BasicChannels::Each { .. } => true,
             BasicChannels::One { channel: basic, .. } => channel == basic,
-        }
-    }
-
-    /// Whether Omni is on for the Basic Channel of `channel`.
-    fn is_omni_on(&self, channel: MidiChannel) -> bool {
-        self.mode(channel).is_omni_on()
-            && matches!(self.config.basic_channels, BasicChannels::One { .. })
-    }
-
-    /// The Channel a voice message on `channel` is read as, if it is read at all.
-    fn channel_read(&self, channel: MidiChannel) -> Option<MidiChannel> {
-        match self.config.basic_channels {
-            BasicChannels::Each { .. } => Some(channel),
-            BasicChannels::One { channel: basic, .. } => {
-                (self.is_omni_on(basic) || channel == basic).then_some(basic)
-            }
         }
     }
 

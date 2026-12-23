@@ -102,3 +102,21 @@ fn omni_mode_on_leaves_all_notes_off_obeyed_and_the_channel_polyphonic() {
         [release_without_note_off(2), release_without_note_off(3)]
     );
 }
+
+/// M1 p.21: a voice message is read as the Basic Channel's while Omni is on, and on the Basic
+/// Channel alone while it is off. Without Basic Channels of its own an instrument has no Omni,
+/// and each Channel is read as itself.
+#[test]
+fn a_voice_channel_is_the_channel_a_message_is_read_as() {
+    let mut rig = Rig::new(one(Mode::OmniOnPoly));
+    assert!(rig.receiver.is_omni_on(channel(2)));
+    assert_eq!(rig.receiver.voice_channel(channel(9)), Some(channel(2)));
+    rig.control_change(2, 124, 0);
+    assert!(!rig.receiver.is_omni_on(channel(2)));
+    assert_eq!(rig.receiver.voice_channel(channel(9)), None);
+    assert_eq!(rig.receiver.voice_channel(channel(2)), Some(channel(2)));
+
+    let rig = Rig::new(POLY);
+    assert!(!rig.receiver.is_omni_on(channel(9)));
+    assert_eq!(rig.receiver.voice_channel(channel(9)), Some(channel(9)));
+}

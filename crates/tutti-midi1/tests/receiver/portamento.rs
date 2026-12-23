@@ -138,3 +138,15 @@ fn a_portamento_control_moves_every_sounding_strike_of_its_source() {
         [glide_to(1, 3, 64, 60), glide_to(2, 3, 64, 60)]
     );
 }
+
+/// M1 p.16: a Portamento Control names the source of the next Note On, and only of that one.
+#[test]
+fn a_portamento_source_waits_for_the_next_note_on() {
+    let mut rig = Rig::new(POLY);
+    assert_eq!(rig.receiver.portamento_source(channel(0)), None);
+    rig.control_change(0, 84, 60);
+    assert_eq!(rig.receiver.portamento_source(channel(0)), Some(key(60)));
+    assert_eq!(rig.receiver.portamento_source(channel(1)), None);
+    rig.note_on(0, 64);
+    assert_eq!(rig.receiver.portamento_source(channel(0)), None);
+}
