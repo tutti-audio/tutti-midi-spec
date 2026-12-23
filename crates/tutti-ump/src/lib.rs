@@ -50,8 +50,8 @@
 //! - [`byte_stream`]: a MIDI 1.0 byte stream into UMPs (section 6.2). [`translation`]:
 //!   converting between MIDI 1.0 and MIDI 2.0 messages (Appendix D, M2-115): the stateless
 //!   conversions ([`Message::to_midi2`]), the stateful [`translation::Translator`] (D.3:
-//!   RPN/NRPN sequences, Bank Select, the High Resolution Velocity Prefix and Reset All
-//!   Controllers) and [`Message::to_midi1`] (D.2, with the sequence of four Control Changes of a
+//!   RPN/NRPN sequences, Bank Select, the High Resolution Velocity Prefix, Reset All
+//!   Controllers and System Reset) and [`Message::to_midi1`] (D.2, with the sequence of four Control Changes of a
 //!   Registered or Assignable Controller).
 //!
 //! # Re-exported crates

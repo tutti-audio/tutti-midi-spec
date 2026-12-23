@@ -95,6 +95,7 @@ rp-018/rx/increment-and-decrement | receiver |  | RP-018 | covered | Control Cha
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
 rp-015/rx/keeps | receiver | recommended | RP-015 | covered | Reset All Controllers keeps bank, volume, pan, program, effects, sound controllers, modes and parameter values |
 m1/rx/reset-all-controllers-omni-on | receiver |  | M1 Channel Mode Messages | covered | Reset All Controllers is ignored while Omni is on |
+m1/rx/system-reset-parameters | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns to power-up: no parameter selected, and no Data Entry, bank or velocity prefix from before it is applied |
 m1/rx/all-sound-off | receiver |  | M1 All Sound Off | covered | All Sound Off silences at once |
 m1/rx/local-control | receiver |  | M1 Local Control | missing | Local Control cuts the local controller from the sound generator |
 m1/rx/all-notes-off | receiver |  | M1 All Notes Off | covered | All Notes Off releases MIDI notes and respects the damper |

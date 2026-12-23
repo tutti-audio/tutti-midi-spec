@@ -10,7 +10,8 @@ use crate::{Address, Group, Message, Ump};
 use crate::{midi2::Bank, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_midi1::{
-    control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn,
+    control_change::ControllerNumber, parameter_number::Nrpn, parameter_number::Rpn, system,
+    system::RealTime,
 };
 
 /// Which parameter number a channel's Data Entry belongs to.
@@ -252,7 +253,13 @@ impl Channel {
 ///   (D.3.4).
 /// - Note On and Note Off: a High Resolution Velocity Prefix (CC 88, CA-031) gives
 ///   the low 7 bits of the velocity (D.2.1).
-/// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter.
+/// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter. It keeps
+///   the Bank Select, as RP-015 has it, and a pending High Resolution Velocity Prefix.
+/// - System Reset (`FF`) returns the sixteen channels of its Group to the state of
+///   [`new`](Self::new), as it returns a MIDI 1.0 device to its power-up condition (MIDI
+///   1.0, System Real Time): nothing selected, no Data Entry, Bank Select or velocity
+///   prefix. It passes through, and a Data Entry it discards is counted in
+///   [`dropped`](Self::dropped).
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
 /// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)), and every other packet
@@ -349,8 +356,8 @@ impl translation::Translator {
     /// Returns the number of kept Data Entry messages that were discarded.
     ///
     /// A CC 6 or a CC 38 still waiting for its completion is discarded by
-    /// [`reset`](Self::reset), [`reset_group`](Self::reset_group) or a Reset All
-    /// Controllers, and counted once. The count is never reset. A Data Entry after the
+    /// [`reset`](Self::reset), [`reset_group`](Self::reset_group), a System Reset or a
+    /// Reset All Controllers, and counted once. The count is never reset. A Data Entry after the
     /// Null Function or with nothing selected is not a loss: D.3.3 does not translate it.
     #[must_use]
     pub const fn dropped(&self) -> Losses {
@@ -401,6 +408,11 @@ impl translation::Translator {
                 midi2::ChannelVoice::ControlChange { controller, .. },
             )) if crate::translation::is_ignored_by_midi2_receivers(controller) => {
                 return None;
+            }
+            // Every channel of the Group goes back to its power-up state.
+            Ok(Message::System(group, system::Message::RealTime(RealTime::Reset))) => {
+                self.reset_group(group);
+                return Some(ump);
             }
             _ => return Some(ump),
         };

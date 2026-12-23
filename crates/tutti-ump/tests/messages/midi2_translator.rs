@@ -17,6 +17,7 @@ use tutti_midi1::{
     channel_voice::NoteNumber, control_change::ControllerNumber, parameter_number::Nrpn,
     parameter_number::Rpn,
 };
+use tutti_midi1::{system, system::RealTime};
 use tutti_ump::midi2::Attribute;
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_ump::{midi2::Bank, midi2::Velocity};
@@ -1477,4 +1478,95 @@ fn the_null_function_and_the_data_entry_after_it_translate_to_nothing() {
         );
         assert_eq!(out, vec![vec![]; 4]);
     }
+}
+
+/// MIDI 1.0 System Reset returns a device to its power-up condition, where no parameter is
+/// selected and no bank or velocity prefix has arrived. On every channel of its Group, what
+/// follows it takes nothing from before it; another Group keeps what it had.
+/// Spec: m1/rx/system-reset-parameters
+#[test]
+fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
+    let on = |group: u8, channel: u8| Address {
+        group: Group::new(group).unwrap(),
+        channel: MidiChannel::new(channel).unwrap(),
+    };
+    let (here, waiting, elsewhere) = (on(0, 0), on(0, 15), on(1, 0));
+    let note = NoteNumber::new(60).unwrap();
+    let midi1 = |at, voice| Ump::from(Message::Midi1ChannelVoice(at, voice));
+    let program = tutti_midi1::channel_voice::Message::ProgramChange(U7::new(9).unwrap());
+    let note_on = tutti_midi1::channel_voice::Message::note_on(note, U7::new(64).unwrap());
+    let reset: Ump = Message::System(
+        Group::new(0).unwrap(),
+        system::Message::RealTime(RealTime::Reset),
+    )
+    .into();
+
+    let mut t = translation::Translator::new();
+    for at in [here, elsewhere] {
+        for (controller, value) in [
+            (ControllerNumber::RPN_MSB, 0),
+            (ControllerNumber::RPN_LSB, 0),
+            (ControllerNumber::DATA_ENTRY_MSB, 12),
+            (ControllerNumber::DATA_ENTRY_LSB, 0),
+            (ControllerNumber::BANK_SELECT, 3),
+            (ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX, 127),
+        ] {
+            let _ = t.push(cc_on(at, controller, value));
+        }
+    }
+    // A CC 6 with no CC 38 yet, on the last channel of the Group.
+    for (controller, value) in [
+        (ControllerNumber::NRPN_MSB, 1),
+        (ControllerNumber::NRPN_LSB, 2),
+        (ControllerNumber::DATA_ENTRY_MSB, 5),
+    ] {
+        assert_eq!(t.push(cc_on(waiting, controller, value)), None);
+    }
+
+    assert_eq!(t.push(reset), Some(reset), "the Reset passes through");
+    assert_eq!(t.dropped(), Losses::lost(1), "the waiting CC 6");
+    assert_eq!(t.selected_registered(here), None);
+
+    let mut kept = Vec::new();
+    t.flush(&mut kept);
+    assert_eq!(kept, [], "nothing waits");
+    let out = run(
+        &mut t,
+        &[
+            cc_on(here, ControllerNumber::DATA_ENTRY_MSB, 7),
+            cc_on(here, ControllerNumber::DATA_ENTRY_LSB, 0),
+            midi1(here, program),
+            midi1(here, note_on),
+        ],
+    );
+    let expected_on = |at, velocity| {
+        Message::Midi2ChannelVoice(
+            at,
+            midi2::ChannelVoice::NoteOn {
+                note,
+                velocity: Velocity::new(velocity),
+                attribute: Attribute::NoAttributeData,
+            },
+        )
+    };
+    // M2-115 §3: velocity 64 is the centre, 0x8000.
+    assert_eq!(
+        out,
+        vec![
+            vec![],
+            vec![],
+            vec![program_change(here, 9, None)],
+            vec![expected_on(here, 0x8000)],
+        ]
+    );
+
+    // Group 1 still has its selection and its bank.
+    assert_eq!(
+        t.selected_registered(elsewhere),
+        Some(Rpn::PITCH_BEND_SENSITIVITY)
+    );
+    assert_eq!(
+        run(&mut t, &[midi1(elsewhere, program)]),
+        vec![vec![program_change(elsewhere, 9, Some((3, 0)))]]
+    );
 }
