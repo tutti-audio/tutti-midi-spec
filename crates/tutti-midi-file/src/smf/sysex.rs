@@ -20,7 +20,7 @@ use super::read::{BuildError, Change};
 /// [`first_packet`](Self::first_packet) return `None` if any byte is 128 or more, and `F0`
 /// and `F7` are not part of the data. A file whose `F0` event holds a byte of
 /// 128 or more is read as an [`Escape`](Self::Escape) of the bytes it transmits
-/// ([`ReadChange::SysExEscaped`](super::read::Change::SysExEscaped)).
+/// ([`read::Change::SysExEscaped`](super::read::Change::SysExEscaped)).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// A whole message: the bytes between the `F0` and the `F7`, which is not

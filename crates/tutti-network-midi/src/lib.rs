@@ -1,5 +1,5 @@
 #![doc = include_str!("../README.md")]
-//! The words follow M2-124: a *UDP packet* is a UDP packet (it starts with the signature, section 5),
+//! The words follow M2-124: a *UDP packet* starts with the signature (section 5),
 //! a *command* is a Command Packet (a header word and its Command Payload of words), and a
 //! *packet* is one UMP.
 //!

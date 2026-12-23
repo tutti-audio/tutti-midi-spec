@@ -24,7 +24,7 @@ pub(crate) struct Loss {
 }
 
 /// What the link hands up from a received command or a timeout: the UMPs it
-/// delivers in order and the sequences of commands it gives up.
+/// delivers in order and the gaps in the commands it gives up on.
 #[derive(Debug, Default)]
 pub(crate) struct Received {
     pub(crate) delivered: Vec<Ump>,
@@ -32,7 +32,7 @@ pub(crate) struct Received {
 }
 
 impl Received {
-    /// The commands the sequences give up.
+    /// The gaps given up on.
     pub(crate) fn dropped(&self) -> Losses {
         self.lost.iter().map(|gap| gap.count).sum()
     }

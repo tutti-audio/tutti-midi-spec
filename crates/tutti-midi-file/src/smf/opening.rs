@@ -42,7 +42,7 @@ impl Opening {
     }
 }
 
-/// What a read did to a [`Opening`] event that was not placed as SMF 1.0 section
+/// What a read did to an [`Opening`] event that was not placed as SMF 1.0 section
 /// 3.3 requires ([`Change::Opening`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

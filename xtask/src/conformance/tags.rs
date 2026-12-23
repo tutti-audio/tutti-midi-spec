@@ -56,7 +56,7 @@ pub(super) fn tags(text: &str) -> (Vec<Tag>, Vec<(usize, String)>) {
     (tags, problems)
 }
 
-/// Whether the lines after a tag are the attributes and signature of a test that sequences.
+/// Whether the lines after a tag are the attributes and signature of a test that runs.
 fn documents_a_test(lines: &[&str]) -> Result<(), &'static str> {
     let (mut test, mut open) = (false, 0_i32);
     for line in lines {

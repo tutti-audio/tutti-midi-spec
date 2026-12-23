@@ -12,7 +12,7 @@ pub(crate) struct InlineList<T: Copy, const N: usize> {
 }
 
 impl<T: Copy, const N: usize> InlineList<T, N> {
-    /// The length is kept in a byte.
+    /// The length is kept in a `u16`.
     const FITS: () = assert!(
         N <= u16::MAX as usize,
         "an InlineList holds at most 65535 items"

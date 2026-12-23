@@ -147,7 +147,7 @@ const fn is_typed(kind: u8) -> bool {
 }
 
 /// The type byte (0 to 127) of a meta event this crate has no named variant for
-/// ([`Event::Other`](crate::smf::meta::Event::Unknown)).
+/// ([`Event::Unknown`](crate::smf::meta::Event::Unknown)).
 ///
 /// Type bytes that have a variant are refused, so the same event never has two
 /// representations.

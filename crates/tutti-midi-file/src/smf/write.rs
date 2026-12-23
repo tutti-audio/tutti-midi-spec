@@ -169,7 +169,7 @@ fn encode(event: &Event) -> Encoded {
 /// A track body's fold state: the bytes so far and the running status.
 type Fold = (Vec<u8>, RunningStatus);
 
-/// A opening as the meta event at delta 0 that it is.
+/// An opening as the meta event at delta 0 that it is.
 fn opening_event(opening: &meta::Opening) -> Encoded {
     let (kind, data) = opening.wire();
     counted(&[META_STATUS, kind], &data)

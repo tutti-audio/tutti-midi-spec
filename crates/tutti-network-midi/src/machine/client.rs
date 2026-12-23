@@ -16,7 +16,7 @@ use crate::{
 /// The states of a Client before the Session is established.
 #[derive(Clone, Debug)]
 pub(crate) enum ClientOpening {
-    /// The Invitation, or the invitation to a challenge, is repeated.
+    /// The Invitation, or the answer to a challenge, is repeated.
     Inviting(Repeat),
     /// A Host said Pending: the Client waits, repeating nothing.
     AwaitingAcceptance { until: Instant },
@@ -179,7 +179,7 @@ impl Role for ClientRole {
         let Some(invitation) = invitation else {
             return core.nak(nak::Reason::CommandNotExpected, header);
         };
-        // A state the table reserves still carries a challenge to invitation.
+        // A state the table reserves still carries a challenge to answer.
         match challenge.state {
             MaybeReserved::Value(
                 state @ (UserState::DigestNotCorrect | UserState::UsernameNotFound),
