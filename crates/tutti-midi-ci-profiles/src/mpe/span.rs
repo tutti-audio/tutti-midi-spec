@@ -29,17 +29,6 @@ pub fn number_of_channels(span: profile::Zone) -> NumberOfChannels {
     NumberOfChannels::from(U14::masked(u16::from(span.member_count().get()) + 1))
 }
 
-/// Returns the Member Channel a sender gives a new note: the one with the fewest active notes, the
-/// lowest on a tie. It calls `active` once for each Member Channel of `span` to count the notes
-/// that Channel has active. A note takes a Channel of its own
-/// while one is unoccupied, and shares one when none is (M2-120 §3.6.1, Appendix B).
-#[must_use]
-pub fn assign_member(span: profile::Zone, active: impl Fn(MidiChannel) -> usize) -> MidiChannel {
-    span.member_channels()
-        .min_by_key(|channel| active(*channel))
-        .unwrap_or(span.manager_channel())
-}
-
 /// Returns what a receiver does on every Channel of `span` when the Profile is enabled or
 /// disabled: the notes stop (as All Sound Off does) and the controls return to reasonable
 /// defaults (as Reset All Controllers does) (M2-120 §3.3). The Mode messages name the two

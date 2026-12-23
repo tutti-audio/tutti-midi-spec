@@ -184,31 +184,6 @@ fn pitch_bend_is_linear_across_the_range() {
     assert_eq!(zone.bend_value(Semitones::new(0.0)), BendValue::CENTER);
 }
 
-/// M2-120 §3.6.1 and Appendix B: a note takes an unoccupied Member Channel, and when none is
-/// free it shares the one with the fewest active notes.
-/// Spec: m2-120/3.6.1#1, m2-120/3.6.1#2
-#[test]
-fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
-    let span = pzone(0, 4).span();
-    let pick = |counts: [usize; 16]| {
-        crate::mpe::assign_member(span, |c| counts[usize::from(c.get())]).get()
-    };
-    let mut counts = [0; 16];
-    assert_eq!(pick(counts), 1);
-    counts[1] = 1;
-    assert_eq!(pick(counts), 2);
-    counts[2] = 1;
-    assert_eq!(pick(counts), 3);
-    counts[3] = 1;
-    // None is free: the lowest of the least busy.
-    assert_eq!(pick(counts), 1);
-    counts[1] = 2;
-    assert_eq!(pick(counts), 2);
-    // A zone elsewhere stays in its own Channels.
-    let high = pzone(12, 4).span();
-    assert_eq!(crate::mpe::assign_member(high, |_| 0).get(), 13);
-}
-
 /// M2-120 §3.3: entering or leaving MPE stops the notes and resets the controls on each Channel
 /// of the zone, Manager and Members.
 #[test]

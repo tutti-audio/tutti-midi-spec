@@ -184,6 +184,40 @@ fn initial_values_are_sent_before_the_note_on_and_once() {
     assert_eq!(feed(&mut s, 0, note_on(62)), [(1, note_on(62))]);
 }
 
+/// M2-120 section 3.6.1 and Appendix B over the Profile's zones: a note takes an unoccupied
+/// Member Channel, and when none is free it shares the one with the fewest active notes. A zone
+/// elsewhere stays in its own Channels.
+///
+/// Spec: m2-120/3.6.1#1, m2-120/3.6.1#2
+#[test]
+fn a_new_note_takes_a_free_member_channel_and_otherwise_the_least_busy_one() {
+    let mut s = sender(3);
+    let taken: Vec<u8> = (60..65)
+        .map(|key| notes(&feed(&mut s, 0, note_on(key)))[0].0)
+        .collect();
+    assert_eq!(taken, [1, 2, 3, 1, 2]);
+
+    let mut high = Sender::new();
+    high.set_layout(Group::MIN, Some(ZoneSet::single(zone(12, 3))));
+    assert_eq!(notes(&feed(&mut high, 12, note_on(60)))[0].0, 13);
+}
+
+/// Appendix B (page 27): of the Channels with the fewest active notes, the one with the oldest
+/// last Note Off takes the note, whatever its number.
+///
+/// Spec: m2-120/3.6.1#1
+#[test]
+fn of_two_free_member_channels_the_one_released_longest_ago_takes_the_note() {
+    let mut s = sender(3);
+    feed(&mut s, 0, note_on(60)); // Ch2
+    feed(&mut s, 0, note_on(61)); // Ch3
+    feed(&mut s, 0, note_off(61));
+    feed(&mut s, 0, note_on(62)); // Ch4, which no note has left
+    feed(&mut s, 0, note_off(60));
+    // Ch2 and Ch3 are free, and Ch3 was left first.
+    assert_eq!(notes(&feed(&mut s, 0, note_on(63)))[0].0, 2);
+}
+
 /// **A note that joins a Member leaves what the Member holds where it is**, which
 /// the note there is playing with (section 3.6.1), and a later change of either
 /// note is the Member's.
