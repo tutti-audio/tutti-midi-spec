@@ -1089,7 +1089,6 @@ dependencies = [
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
- "winnow",
 ]
 
 [[package]]

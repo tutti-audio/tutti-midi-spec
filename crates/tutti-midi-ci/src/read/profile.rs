@@ -1,16 +1,12 @@
 //! The bodies of the Profile Configuration messages.
 
 use alloc::vec::Vec;
-use winnow::Parser;
-use winnow::combinator::{alt, eof};
-use winnow::token::take;
 
 use tutti_midi1::U14;
 use tutti_midi1::data_types::U28;
 
-use super::field::{ReadResult, u7, u14};
+use super::field::{array, counted, take, u7, u14};
 
-use super::wire4;
 use crate::header::Header;
 use crate::profile_configuration::details::InquiryTarget;
 use crate::profile_configuration::id;
@@ -19,50 +15,43 @@ use crate::seven_bit::SevenBitData;
 
 /// A Profile Id: five bytes (Table 19), each 7-bit, a one-byte manufacturer id
 /// followed by two zeroes.
-fn profile_id(input: &mut &[u8]) -> ReadResult<id::Id> {
-    take(5usize)
-        .verify_map(|bytes: &[u8]| id::Id::from_bytes(bytes.try_into().ok()?))
-        .parse_next(input)
+fn profile_id(input: &mut &[u8]) -> Option<id::Id> {
+    id::Id::from_bytes(array(input)?)
 }
 
 /// A count of Channels, a 14-bit field.
-fn channels(input: &mut &[u8]) -> ReadResult<profile_configuration::NumberOfChannels> {
-    u14.map(profile_configuration::NumberOfChannels::from)
-        .parse_next(input)
+fn channels(input: &mut &[u8]) -> Option<profile_configuration::NumberOfChannels> {
+    u14(input).map(profile_configuration::NumberOfChannels::from)
 }
 
 /// A count of Profile Ids and that many.
-fn profile_list(input: &mut &[u8]) -> ReadResult<Vec<id::Id>> {
-    u14.flat_map(|count| take(usize::from(count.get()) * 5))
-        .verify_map(|bytes: &[u8]| {
-            // `take` gave exactly `count * 5` bytes.
-            bytes
-                .as_chunks::<5>()
-                .0
-                .iter()
-                .map(|id| id::Id::from_bytes(*id))
-                .collect::<Option<Vec<_>>>()
-        })
-        .parse_next(input)
+fn profile_list(input: &mut &[u8]) -> Option<Vec<id::Id>> {
+    let count = u14(input)?;
+    let bytes = take(input, usize::from(count.get()).checked_mul(5)?)?;
+    // `take` gave exactly `count * 5` bytes, so there is no remainder.
+    bytes
+        .as_chunks::<5>()
+        .0
+        .iter()
+        .map(|id| id::Id::from_bytes(*id))
+        .collect()
 }
 
 /// The two lists of a Reply to Profile Inquiry, or `None` when malformed.
 pub(crate) fn profile_reply_body(mut body: &[u8]) -> Option<Lists> {
-    (profile_list, profile_list)
-        .verify_map(|(enabled, disabled)| {
-            Some(Lists::new(
-                profile_configuration::List::new(enabled)?,
-                profile_configuration::List::new(disabled)?,
-            ))
-        })
-        .parse_next(&mut body)
-        .ok()
+    let input = &mut body;
+    let enabled = profile_list(input)?;
+    let disabled = profile_list(input)?;
+    Some(Lists::new(
+        profile_configuration::List::new(enabled)?,
+        profile_configuration::List::new(disabled)?,
+    ))
 }
 
 /// A Profile Id alone (Added, Removed, and Set Off, whose reserved field is
 /// ignored), or `None` when malformed.
 pub(crate) fn profile_body(mut body: &[u8]) -> Option<id::Id> {
-    profile_id.parse_next(&mut body).ok()
+    profile_id(&mut body)
 }
 
 /// A Profile Id and the Channel count after it: 0 where the body ends at the
@@ -71,15 +60,14 @@ pub(crate) fn profile_body(mut body: &[u8]) -> Option<id::Id> {
 pub(crate) fn profile_with_count_body(
     mut body: &[u8],
 ) -> Option<(id::Id, profile_configuration::NumberOfChannels)> {
-    (
-        profile_id,
-        alt((
-            eof.value(profile_configuration::NumberOfChannels::BY_ADDRESS),
-            channels,
-        )),
-    )
-        .parse_next(&mut body)
-        .ok()
+    let input = &mut body;
+    let profile = profile_id(input)?;
+    let count = if input.is_empty() {
+        profile_configuration::NumberOfChannels::BY_ADDRESS
+    } else {
+        channels(input)?
+    };
+    Some((profile, count))
 }
 
 /// A Profile Id and its Number of Channels as `header`'s version has it, or `None`
@@ -101,36 +89,27 @@ pub(crate) fn counted_body(
 
 /// The Profile Id and Inquiry Target of a Profile Details Inquiry.
 pub(crate) fn details_inquiry_body(mut body: &[u8]) -> Option<(id::Id, InquiryTarget)> {
-    (profile_id, u7.map(InquiryTarget::new))
-        .parse_next(&mut body)
-        .ok()
+    let input = &mut body;
+    Some((profile_id(input)?, InquiryTarget::new(u7(input)?)))
 }
 
 /// The Profile Id, target and data of a Reply to Profile Details Inquiry.
 pub(crate) fn details_reply_body(
     mut body: &[u8],
 ) -> Option<(id::Id, InquiryTarget, SevenBitData<U14>)> {
-    (
-        profile_id,
-        u7.map(InquiryTarget::new),
-        u14.flat_map(|len| take(usize::from(len.get())))
-            .verify_map(|data: &[u8]| SevenBitData::<U14>::try_from(data.to_vec()).ok()),
-    )
-        .map(|(profile, target, data)| (profile, target, data))
-        .parse_next(&mut body)
-        .ok()
+    let input = &mut body;
+    let profile = profile_id(input)?;
+    let target = InquiryTarget::new(u7(input)?);
+    let data = SevenBitData::<U14>::try_from(counted(input)?.to_vec()).ok()?;
+    Some((profile, target, data))
 }
 
 /// The Profile Id and data of Profile Specific Data: a 28-bit length, four 7-bit
 /// bytes, least significant first.
 pub(crate) fn specific_data_body(mut body: &[u8]) -> Option<(id::Id, SevenBitData<U28>)> {
-    (
-        profile_id,
-        wire4
-            .verify_map(|b| usize::try_from(U28::from_le_bytes(b)?.get()).ok())
-            .flat_map(take)
-            .verify_map(|data: &[u8]| SevenBitData::<U28>::try_from(data.to_vec()).ok()),
-    )
-        .parse_next(&mut body)
-        .ok()
+    let input = &mut body;
+    let profile = profile_id(input)?;
+    let len = usize::try_from(U28::from_le_bytes(array(input)?)?.get()).ok()?;
+    let data = SevenBitData::<U28>::try_from(take(input, len)?.to_vec()).ok()?;
+    Some((profile, data))
 }

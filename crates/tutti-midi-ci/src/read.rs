@@ -1,8 +1,7 @@
 //! The MIDI-CI grammar: the preamble of a message (M2-101 §3.3, Table 1) and the
-//! bodies of Discovery, its reply, Inquiry: Endpoint and its reply, ACK and NAK (§5.5 to §5.8, §5.10, §5.11) and the Process Inquiry messages (§9), built
-//! from `winnow` combinators. This is the one module of the crate that names
-//! `winnow`, and no `winnow` type leaves it: a body is read through
-//! [`discovery_body`] and [`status_body`], which answer `Option`.
+//! bodies of Discovery, its reply, Inquiry: Endpoint and its reply, ACK and NAK (§5.5 to §5.8, §5.10, §5.11) and the Process Inquiry messages (§9).
+//! Each field and rule is a function over `&mut &[u8]` that reads it from the front and answers
+//! `Option`; a body is read through [`discovery_body`], [`status_body`] and their siblings.
 //!
 //! ```text
 //! preamble  := 7E device_id 0D sub_id2 version muid muid          -- source, destination
@@ -39,13 +38,10 @@
 //! the message, is malformed. Bytes after the last field are ignored.
 
 use tutti_ump::sysex7;
-use winnow::Parser;
-use winnow::combinator::{alt, eof, seq};
-use winnow::token::{any, literal};
 
 use tutti_midi1::U7;
 
-use field::{ReadResult, u7};
+use field::{array, byte, u7};
 
 use crate::header::{Destination, Muid};
 use crate::message::{SUB_ID_1, class_of, is_universal_non_real_time};
@@ -60,41 +56,40 @@ pub(super) struct Preamble {
     pub(super) destination: Option<Destination>,
 }
 
-pub(super) fn wire4(input: &mut &[u8]) -> ReadResult<[u8; 4]> {
-    (any, any, any, any)
-        .map(|(a, b, c, d)| [a, b, c, d])
-        .parse_next(input)
-}
-
 /// A [`U7`], or `None` when the message ended before it.
-pub(super) fn u7_or_none(input: &mut &[u8]) -> ReadResult<Option<U7>> {
-    alt((eof.value(None), u7.map(Some))).parse_next(input)
+pub(super) fn u7_or_none(input: &mut &[u8]) -> Option<Option<U7>> {
+    if input.is_empty() {
+        return Some(None);
+    }
+    u7(input).map(Some)
 }
 
 /// A [`U7`], or its default when the message ended before it.
-pub(super) fn u7_or_default(input: &mut &[u8]) -> ReadResult<U7> {
-    alt((eof.value(U7::MIN), u7)).parse_next(input)
+pub(super) fn u7_or_default(input: &mut &[u8]) -> Option<U7> {
+    Some(u7_or_none(input)?.unwrap_or(U7::MIN))
 }
 
 /// `7E device_id 0D sub_id2 version source destination`: `None` for a message
 /// that is not MIDI-CI, or too short to hold the preamble.
 pub(super) fn preamble(payload: sysex7::Payload<'_>) -> Option<(Preamble, &[u8])> {
     let mut input = payload.bytes();
-    let preamble = preamble_fields(&mut input).ok()?;
+    let preamble = preamble_fields(&mut input)?;
     Some((preamble, input))
 }
 
-fn preamble_fields(input: &mut &[u8]) -> ReadResult<Preamble> {
-    seq!(Preamble {
-        _: any.verify_map(class_of).verify(|&class| is_universal_non_real_time(class)),
-        device_id: any,
-        _: literal(SUB_ID_1.get()),
-        sub_id2: u7,
-        version: any,
-        source: wire4.map(Muid::from_le_bytes),
-        destination: wire4.map(Destination::from_le_bytes),
+fn preamble_fields(input: &mut &[u8]) -> Option<Preamble> {
+    class_of(byte(input)?).filter(|&class| is_universal_non_real_time(class))?;
+    let device_id = byte(input)?;
+    if byte(input)? != SUB_ID_1.get() {
+        return None;
+    }
+    Some(Preamble {
+        device_id,
+        sub_id2: u7(input)?,
+        version: byte(input)?,
+        source: Muid::from_le_bytes(array(input)?),
+        destination: Destination::from_le_bytes(array(input)?),
     })
-    .parse_next(input)
 }
 
 mod discovery;

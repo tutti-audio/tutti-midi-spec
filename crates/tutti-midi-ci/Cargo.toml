@@ -28,7 +28,6 @@ tutti-midi-set = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
-winnow = { workspace = true }
 
 [dev-dependencies]
 proptest = "1.9.0"
