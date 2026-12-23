@@ -17,7 +17,7 @@ workspace = true
 [features]
 default = []
 # `Serialize`/`Deserialize` on the values a project saves.
-serde = ["tutti-midi1/serde", "tutti-ump/serde", "tutti-universal-sysex/serde"]
+serde = ["dep:serde", "tutti-midi1/serde", "tutti-ump/serde", "tutti-universal-sysex/serde"]
 
 [dependencies]
 libm = { workspace = true }
@@ -25,6 +25,10 @@ tutti-units = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 tutti-universal-sysex = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

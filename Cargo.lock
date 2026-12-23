@@ -1054,6 +1054,8 @@ name = "tutti-general-midi"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "serde",
+ "serde_json",
  "tutti-midi1",
  "tutti-ump",
  "tutti-units",
@@ -1104,6 +1106,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tutti-general-midi",
  "tutti-midi-ci",
  "tutti-midi-ci-profiles",
  "tutti-midi-derive",

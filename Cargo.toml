@@ -57,6 +57,7 @@ tutti-midi-set = { path = "crates/tutti-midi-set", version = "0.1.0" }
 tutti-universal-sysex = { path = "crates/tutti-universal-sysex", version = "0.1.0" }
 tutti-midi-ci = { path = "crates/tutti-midi-ci", version = "0.1.0" }
 tutti-mpe = { path = "crates/tutti-mpe", version = "0.1.0", default-features = false }
+tutti-general-midi = { path = "crates/tutti-general-midi", version = "0.1.0" }
 tutti-midi-testing = { path = "testing" }
 bytemuck = { version = "1.16", features = ["derive"] }
 # `Normalized`'s scaling and `FlexTempo::from_bpm` round with `libm`'s pure-Rust `round`, so the result does not depend on the platform's C math library.

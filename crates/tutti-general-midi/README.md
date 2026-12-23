@@ -23,7 +23,7 @@ It is `no_std`, allocates nothing and does no I/O.
 
 ## Features
 
-- `serde`: the `serde` features of the crates under it.
+- `serde`: `Serialize` and `Deserialize` on `channel::Role`, and the `serde` features of the crates under it.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 

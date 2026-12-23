@@ -1,7 +1,7 @@
 use crate::common::Profile as _;
 use crate::gm2::FunctionBlock;
-use crate::gm2::Role;
 use crate::gm2::SingleChannel;
+use tutti_general_midi::channel::Role;
 use tutti_midi_ci::Action;
 use tutti_midi_ci::device;
 use tutti_midi_ci::header::DeviceId;
@@ -40,17 +40,8 @@ fn the_function_block_profile_is_addressed_to_7f() {
 }
 
 #[test]
-fn channel_10_of_each_group_starts_as_rhythm_and_the_rest_as_melody() {
-    // M2-118 §3.3: Channel 10 of every Group is a Rhythm Channel.
-    for n in 0..16 {
-        let role = FunctionBlock::default_role(MidiChannel::new(n).unwrap());
-        assert_eq!(
-            role,
-            if n == 9 { Role::Rhythm } else { Role::Melody },
-            "channel {}",
-            n + 1
-        );
-    }
+fn the_single_channel_profile_is_of_a_melody_channel() {
+    // M2-119 §3: the Profile is of a Melody Channel.
     assert_eq!(SingleChannel::ROLE, Role::Melody);
 }
 

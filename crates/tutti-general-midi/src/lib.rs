@@ -5,8 +5,10 @@
 //! The values here are a receiver's. A channel's values are kept by `tutti-ump`'s
 //! [`ControllerState`](tutti_ump::controller_state::ControllerState), which starts with
 //! [`INITIAL_VALUES`] on a General MIDI 2 receiver. The root holds what spans controllers,
-//! and the rest is in modules named for what General MIDI 2 sections 3.3, 3.4 and 4 name:
+//! and the rest is in modules named for what General MIDI 2 sections 2.4, 3.3, 3.4 and 4
+//! name:
 //!
+//! - [`channel`]: Melody Channels and Rhythm Channels (section 2.4).
 //! - [`channel_volume`] (CC 7, section 3.3.4), [`expression`] (CC 11, section 3.3.6) and
 //!   [`pan`] (CC 10, section 3.3.5).
 //! - [`portamento_time`] (CC 5, section 3.3.3).
@@ -23,6 +25,7 @@ use tutti_midi1::U14;
 use tutti_ump::controller_state::InitialValues;
 use tutti_units::Normalized;
 
+pub mod channel;
 pub mod channel_volume;
 pub mod expression;
 pub mod master;
