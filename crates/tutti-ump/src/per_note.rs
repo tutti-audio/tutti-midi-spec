@@ -746,6 +746,17 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 /// number too.
 #[cfg(feature = "receiver")]
 impl<Id: Copy + Eq> PerNoteState<Id> {
+    /// Drops what is stored of one channel: its values, its notes and its sensitivity back to
+    /// the default.
+    pub(crate) fn clear_channel(&mut self, address: Address) {
+        let Some(channel) = self.channel_index(address) else {
+            return;
+        };
+        self.channel_slots(address).fill(Live::NONE);
+        self.values[channel * KEYS..(channel + 1) * KEYS].fill(Values::NONE);
+        self.ranges[channel] = self.default_range;
+    }
+
     /// The numbers of `address`'s channel, or none for a Group the state is not sized for.
     fn channel_slots(&mut self, address: Address) -> &mut [Live<Id>] {
         match self.channel_index(address) {

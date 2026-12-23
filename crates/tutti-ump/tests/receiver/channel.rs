@@ -370,3 +370,64 @@ fn a_pitch_control_is_part_of_the_channels_pitch() {
     rig.receiver.reset();
     assert_eq!(rig.receiver.pitch_control(channel(0)), Semitones::new(0.0));
 }
+
+/// Returning a channel's controllers is Reset All Controllers without the pedals: the bend goes
+/// and the damper stays down, so a released key goes on sounding.
+#[test]
+fn resetting_the_controllers_alone_leaves_the_pedals() {
+    let mut rig = Rig::new(POLY);
+    rig.send(1, control_change(64, 127));
+    rig.send(1, note_on(60));
+    rig.send(1, bend(u32::MAX));
+    let events = rig.receiver.reset_controllers(channel(1)).to_vec();
+    assert_eq!(channel_pitches(&events), [(1, 0.0)]);
+    assert!(rig.receiver.channel_notes().is_damper_down(channel(1)));
+    assert_eq!(rig.send(1, note_off(60)), []);
+}
+
+/// Clearing a channel stops its notes, returns its controllers to the initial values, forgets
+/// the per-note values of its numbers and lifts its pedals.
+#[test]
+fn a_cleared_channel_forgets_its_notes_controllers_and_per_note_values() {
+    let mut rig = Rig::new(POLY);
+    rig.send(1, control_change(64, 127));
+    rig.send(1, control_change(7, 10));
+    rig.send(
+        1,
+        ChannelVoice::PerNotePitchBend {
+            note: key(60),
+            value: BendValue::MAX,
+        },
+    );
+    rig.send(1, note_on(60));
+    let events = rig.receiver.clear_channel(channel(1)).to_vec();
+    assert!(
+        events.contains(&Event::Note(midi1::Event::Stop(1))),
+        "{events:?}"
+    );
+    assert_eq!(
+        rig.receiver.channel(channel(1)).volume(),
+        ControllerState::new(INITIAL).volume()
+    );
+    assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
+    rig.send(1, note_on(60));
+    assert_eq!(rig.pitch(2), Some(60.0));
+}
+
+/// A MIDI 1.0 parameter selection is the channel's until another one.
+#[test]
+fn the_selected_registered_parameter_is_the_channels() {
+    let mut rig = Rig::new(POLY);
+    for (controller, value) in [(101, 0), (100, 0)] {
+        let message = tutti_midi1::channel_voice::Message::ControlChange {
+            controller: ControllerNumber::new(controller).unwrap(),
+            value: U7::new(value).unwrap(),
+        };
+        rig.receiver.translate(channel(3), message);
+    }
+    assert_eq!(
+        rig.receiver.selected_registered(channel(3)),
+        Some(Rpn::PITCH_BEND_SENSITIVITY)
+    );
+    assert_eq!(rig.receiver.selected_registered(channel(4)), None);
+}

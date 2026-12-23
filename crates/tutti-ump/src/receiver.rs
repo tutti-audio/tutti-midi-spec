@@ -576,6 +576,45 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[channel.index()] = ControllerState::new(initial_values);
     }
 
+    /// Returns the controllers of `channel` as Reset All Controllers does (RP-015), and sets
+    /// each stored Poly Pressure to 0, leaving the pedals, the switches and the notes: for a
+    /// Channel whose pedals are another's to lift, as a Member Channel of an MPE zone is.
+    pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.output.out.clear();
+        self.reset_values(channel);
+        &self.output.out
+    }
+
+    /// Stops every note of `channel` and returns everything the channel was told to what
+    /// [`new`](Self::new) gave, its pedals, mode, controllers and per-note values, as
+    /// [`midi1::receiver::Receiver::clear_channel`](crate::midi1::receiver::Receiver::clear_channel)
+    /// does of the notes. Each sounding note is a
+    /// [`Stop`](crate::midi1::receiver::Event::Stop), and the channel's pitch follows. The
+    /// Master Tuning, which is the device's, stays.
+    pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.output.out.clear();
+        let address = Address::from(channel);
+        let events = self.notes.clear_channel(channel);
+        self.output
+            .notes(channel, events, &|_, _| Semitones::new(0.0));
+        self.output.per_note.clear_channel(address);
+        self.channels[channel.index()] = ControllerState::new(self.config.initial_values);
+        self.pitch_control[channel.index()] = Semitones::new(0.0);
+        self.channel_pitch_moved(channel);
+        &self.output.out
+    }
+
+    /// The registered parameter the MIDI 1.0 input of `channel` has selected, for a layer that
+    /// keeps a parameter's value itself and so makes a Data Increment or Decrement of it
+    /// before [`translate`](Self::translate) would.
+    #[must_use]
+    pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
+        self.translator.selected_registered(Address {
+            group: self.group,
+            channel,
+        })
+    }
+
     /// Turns off every voice of every channel, as
     /// [`midi1::receiver::Receiver::turn_voices_off`](crate::midi1::receiver::Receiver::turn_voices_off)
     /// does of one: what a port whose Active Sensing stopped asks.
@@ -814,10 +853,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
             None => {}
         }
         if controller == ControllerNumber::RESET_ALL_CONTROLLERS && !omni {
-            self.channels[channel.index()].reset_all_controllers();
-            self.channel_pitch_moved(channel);
-            self.output.per_note(|state| state.reset_pressure(address));
+            self.reset_values(channel);
         }
+    }
+
+    /// The part of Reset All Controllers that is the channel's state and not its notes'.
+    fn reset_values(&mut self, channel: MidiChannel) {
+        self.channels[channel.index()].reset_all_controllers();
+        self.channel_pitch_moved(channel);
+        self.output
+            .per_note(|state| state.reset_pressure(Address::from(channel)));
     }
 
     /// A Channel Voice message on `channel` that is read as `read`'s.
