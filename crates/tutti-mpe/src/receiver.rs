@@ -80,7 +80,7 @@ pub enum Event<Id> {
 }
 
 /// What a message did.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Received<'a, Id> {
     /// The notes the message reaches, or `None` when the zone ignores it.
     pub scope: Option<Scope>,

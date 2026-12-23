@@ -579,3 +579,24 @@ impl universal::Payload {
         self.overwrite(at, &[len.lsb(), len.msb()]);
     }
 }
+
+impl AsRef<str> for Url {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl core::fmt::Display for Url {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl core::str::FromStr for Url {
+    type Err = UrlError;
+
+    /// As [`new`](Url::new).
+    fn from_str(text: &str) -> Result<Self, UrlError> {
+        Self::new(text)
+    }
+}

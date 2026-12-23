@@ -203,7 +203,7 @@ pub enum State {
 /// let credentials = Credentials::default().secret("1234");
 /// assert_eq!(credentials.capabilities(), Capabilities::AUTHENTICATION);
 /// ```
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub struct Credentials {
     pub(crate) secret: Option<String>,
     pub(crate) user: Option<(Username, String)>,
@@ -255,7 +255,7 @@ impl fmt::Debug for Credentials {
 /// the Host accepts, or falls back to asking the user, and sections 6.9 and 6.10 for the
 /// authenticated Invitations): it accepts every one, asks the application, or checks a secret or
 /// a user's password.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Admission {
     /// Every Invitation is accepted (Invitation Reply: Accepted, section 6.5).
     Open,

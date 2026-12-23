@@ -132,3 +132,15 @@ impl core::fmt::Display for Name {
             .try_for_each(|c| core::fmt::Write::write_char(f, c))
     }
 }
+
+impl Default for KeyTable {
+    fn default() -> Self {
+        Self::equal_temperament()
+    }
+}
+
+impl Default for Name {
+    fn default() -> Self {
+        Self::BLANK
+    }
+}

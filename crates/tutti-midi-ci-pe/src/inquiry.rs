@@ -23,7 +23,7 @@ use crate::resource::resource_list::CanSet;
 use crate::resource::resource_list::ResIdUse;
 
 /// An inquiry that the rules of Property Exchange refuse (M2-103 §8).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum RefusedError {
     /// The Resource has entries, or its ResourceList entry says `requireResId`,

@@ -32,7 +32,7 @@ const fn is_timer_in_range(raw: Duration) -> bool {
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RetransmitRequestDelay(Duration);
 
@@ -41,7 +41,7 @@ pub struct RetransmitRequestDelay(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PingInterval(Duration);
 
@@ -53,7 +53,7 @@ pub struct PingInterval(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PingTimeout(Duration);
 
@@ -62,7 +62,7 @@ pub struct PingTimeout(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RepeatDelay(Duration);
 
@@ -74,7 +74,7 @@ pub struct RepeatDelay(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct RepeatTimeout(Duration);
 
@@ -83,7 +83,7 @@ pub struct RepeatTimeout(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct PendingTimeout(Duration);
 
@@ -95,7 +95,7 @@ pub struct PendingTimeout(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct IdleIntervalLimit(Duration);
 
@@ -106,7 +106,7 @@ pub struct IdleIntervalLimit(Duration);
 ///
 /// The length of time is at least 1 millisecond and at most 1 hour; `new` returns `None` for
 /// anything else.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(what = "within 1 ms..=1 h", valid = |raw| is_timer_in_range(raw)))]
 pub struct AuthFailureDelay(Duration);
 
@@ -116,7 +116,7 @@ pub struct AuthFailureDelay(Duration);
 /// M2-124 section 6.7 suggests a delay that starts short (for example 100 ms)
 /// and doubles for every failure; the first delay and the count that ends the
 /// Invitation are the application's.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AuthThrottle {
     pub(crate) max_failures: NonZeroU8,
     pub(crate) first_delay: AuthFailureDelay,

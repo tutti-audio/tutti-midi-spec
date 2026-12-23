@@ -61,7 +61,7 @@ impl JsonPointer {
 }
 
 /// A change that cannot be made to the Property Data (M2-103 §10).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum PartialError {
     /// The pointer names a place the Property Data does not have: a container on

@@ -166,7 +166,7 @@ const fn channels_at(
 /// Why an entry cannot be part of a [`SupportedProfiles`].
 ///
 /// See M2-101 §7.3 and M2-102 §2.5.1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum SupportedProfilesError {
     /// The entry is enabled with more NumberOfChannels than its maximum: a Responder never

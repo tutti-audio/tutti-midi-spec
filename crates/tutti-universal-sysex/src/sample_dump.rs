@@ -459,3 +459,9 @@ pub enum Message {
     /// Extended Loop Point Request (`05 07`, CA-019).
     ExtendedLoopRequest(LoopPointsRequest),
 }
+
+impl Default for Text {
+    fn default() -> Self {
+        Self::empty()
+    }
+}

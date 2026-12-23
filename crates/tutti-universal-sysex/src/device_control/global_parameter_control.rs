@@ -247,3 +247,9 @@ impl universal::Payload {
         }
     }
 }
+
+impl Default for SlotPath {
+    fn default() -> Self {
+        Self::top()
+    }
+}

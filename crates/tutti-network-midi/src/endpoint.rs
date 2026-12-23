@@ -348,7 +348,7 @@ impl Client {
 /// Settings for a [`Host`]: its identity (M2-124 section 4.4), how it admits Clients (sections
 /// 6.4 to 6.10), how many Sessions it serves (section 6.16, Table 27: "too many opened
 /// sessions") and the timers of each Session.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HostConfig {
     identity: EndpointIdentity,
     admission: Admission,

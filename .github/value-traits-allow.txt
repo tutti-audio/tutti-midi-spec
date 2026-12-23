@@ -1,27 +1,13 @@
 # A public Eq type of another crate that has no Hash yet: fixed in that crate's API round, then its row goes.
 # Row: Type reason
-Admission pending the API round of its crate
-Arrival holds an Event, which has no Hash yet
+Arrival holds an Event, which has no Hash (tutti_units::Losses)
+Event holds tutti_units::Losses, which has no Hash
 Changed pending the API round of its crate
-InquiryError pending the API round of its crate
-ClusterRuleError pending the API round of its crate
 Output pending the API round of its crate
-Credentials pending the API round of its crate
 Dropped pending the API round of its crate
-EnabledZones pending the API round of its crate
-Event pending the API round of its crate
-GetStateError pending the API round of its crate
 InvalidValueError pending the API round of its crate
 Moved pending the API round of its crate
-SupportedProfilesError pending the API round of its crate
-PaginationError pending the API round of its crate
 Note pending the API round of its crate
-PartialError pending the API round of its crate
-RefusedError pending the API round of its crate
-RestoreError pending the API round of its crate
-SavedStateError pending the API round of its crate
-StateDeviceError pending the API round of its crate
-Error pending the API round of its crate
-Transmit pending the API round of its crate
+SavedStateError holds property::Error, whose std TryFromIntError has no Hash
 Error holds std TryFromIntError, which has no Hash
 ValueError holds InvalidValueError, whose std TryFromIntError has no Hash

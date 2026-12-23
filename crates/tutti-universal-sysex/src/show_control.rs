@@ -851,3 +851,24 @@ impl Command {
         }
     }
 }
+
+impl AsRef<str> for CueField {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl core::fmt::Display for CueField {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl core::str::FromStr for CueField {
+    type Err = CueError;
+
+    /// As [`new`](CueField::new).
+    fn from_str(text: &str) -> Result<Self, CueError> {
+        Self::new(text)
+    }
+}

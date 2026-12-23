@@ -173,3 +173,15 @@ impl Id {
         )?))
     }
 }
+
+impl From<StandardDefined> for Id {
+    fn from(profile: StandardDefined) -> Self {
+        Self::Standard(profile)
+    }
+}
+
+impl From<ManufacturerSpecific> for Id {
+    fn from(profile: ManufacturerSpecific) -> Self {
+        Self::Manufacturer(profile)
+    }
+}

@@ -286,5 +286,17 @@ impl Zones {
     }
 }
 
+impl<'a> IntoIterator for &'a Zones {
+    type Item = &'a Zone;
+    type IntoIter = core::iter::Flatten<core::array::IntoIter<Option<&'a Zone>, 2>>;
+
+    /// The zones there are, the lower first, as [`zones`](Zones::zones).
+    fn into_iter(self) -> Self::IntoIter {
+        [self.zone(Kind::Lower), self.zone(Kind::Upper)]
+            .into_iter()
+            .flatten()
+    }
+}
+
 #[cfg(test)]
 mod tests;

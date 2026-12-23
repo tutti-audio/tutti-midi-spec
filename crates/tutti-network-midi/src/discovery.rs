@@ -29,7 +29,7 @@ const LABEL_MAX: usize = 63;
 /// Why the values of a TXT record are not a Host's identity (M2-124 section 4.4, "DNS Text (TXT)
 /// Record").
 #[non_exhaustive]
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     /// The Endpoint Name in the TXT record is not a valid name.
     #[error("the UMPEndpointName is invalid")]

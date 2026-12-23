@@ -364,5 +364,11 @@ pub(crate) fn encode_counted_body(
     }
 }
 
+impl AsRef<[id::Id]> for List {
+    fn as_ref(&self) -> &[id::Id] {
+        self.as_slice()
+    }
+}
+
 #[cfg(test)]
 mod tests;

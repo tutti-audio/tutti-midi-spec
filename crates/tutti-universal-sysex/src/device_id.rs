@@ -51,3 +51,10 @@ impl From<U7> for Recipient {
         }
     }
 }
+
+impl From<DeviceId> for Recipient {
+    /// The one device `id` names.
+    fn from(id: DeviceId) -> Self {
+        Self::Device(id)
+    }
+}

@@ -122,3 +122,9 @@ impl From<[U7; 4]> for SevenBitData<U14> {
         Self(bytes.map(U7::get).to_vec(), PhantomData)
     }
 }
+
+impl<L: LengthField> AsRef<[u8]> for SevenBitData<L> {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}

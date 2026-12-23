@@ -112,3 +112,9 @@ impl Unchecked for mode_list::Entry {}
 impl Unchecked for program_list::Entry {}
 impl Unchecked for CtrlMapEntry {}
 impl Unchecked for state::Entry {}
+
+impl<T> AsRef<[T]> for EntryList<T> {
+    fn as_ref(&self) -> &[T] {
+        &self.0
+    }
+}

@@ -241,6 +241,20 @@ impl DataEntry {
     }
 }
 
+impl From<U14> for DataEntry {
+    /// The entry of a 14-bit value, as [`from_u14`](DataEntry::from_u14).
+    fn from(value: U14) -> Self {
+        Self::from_u14(value)
+    }
+}
+
+impl From<DataEntry> for U14 {
+    /// The entry as one 14-bit value, as [`to_u14`](DataEntry::to_u14).
+    fn from(entry: DataEntry) -> Self {
+        entry.to_u14()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

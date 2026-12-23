@@ -87,7 +87,7 @@ pub enum ChannelPlacement {
 }
 
 /// A ChannelList entry whose Cluster breaks a rule of M2-105 §4.4 or Table 10.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum ClusterRuleError {
     /// The Cluster runs past Channel 256 (Table 10: `clusterChannelStart` and

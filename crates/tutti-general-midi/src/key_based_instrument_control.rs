@@ -75,5 +75,12 @@ pub fn volume_ratio(volume: U7) -> Amplitude {
     Amplitude::clamped(f64::from(volume.get()) / 64.0)
 }
 
+impl Extend<Control> for Controls {
+    /// Sets each control in turn, as [`set`](Controls::set).
+    fn extend<I: IntoIterator<Item = Control>>(&mut self, controls: I) {
+        controls.into_iter().for_each(|control| self.set(control));
+    }
+}
+
 #[cfg(test)]
 mod tests;

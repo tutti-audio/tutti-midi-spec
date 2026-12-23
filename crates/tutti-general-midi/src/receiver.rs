@@ -394,7 +394,7 @@ pub enum Event<Id> {
 }
 
 /// What a message did.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Received<'a, Id> {
     /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
     /// note.
@@ -404,7 +404,7 @@ pub struct Received<'a, Id> {
 }
 
 /// What a Universal message did.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Response<'a, Id> {
     /// What to do, in order.
     pub events: &'a [Event<Id>],

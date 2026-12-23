@@ -54,7 +54,7 @@ impl InquiryId {
 }
 
 /// An inquiry that cannot be made (M2-103 §8).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum InquiryError {
     /// The inquiry breaks a rule of the Resource or of its ResourceList entry.
@@ -69,7 +69,7 @@ pub enum InquiryError {
 }
 
 /// A pagination that cannot be completed (M2-103 §8.6.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum PaginationError {
     /// A reply to a paginated Get has no `totalCount`, which the spec has it

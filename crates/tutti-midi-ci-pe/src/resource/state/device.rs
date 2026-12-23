@@ -131,7 +131,7 @@ impl store::Store {
 
 /// The error returned when a saved state is restored to a different device from the one it was
 /// saved from (M2-111 §3.1.1).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[error("the state was saved from another device than the one it is restored to")]
 #[non_exhaustive]
 pub struct StateDeviceError {

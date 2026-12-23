@@ -22,7 +22,7 @@ const IDLE_INTERVAL_MAX: Duration = Duration::from_millis(300);
 /// The interval of the Zero Length UMP Data Commands that declare an idle
 /// period, from 1 ms to the 300 ms M2-124 section 7.2.1 requires of the
 /// first.
-#[derive(Clone, Copy, Debug, PartialEq, Unit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[unit(range(
     what = "within 1 ms..=300 ms",
     valid = |raw| raw.as_nanos() >= TIMER_MIN.as_nanos() && raw.as_nanos() <= IDLE_INTERVAL_MAX.as_nanos()

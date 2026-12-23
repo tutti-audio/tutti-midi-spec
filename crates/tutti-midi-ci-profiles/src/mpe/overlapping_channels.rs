@@ -19,7 +19,7 @@ use crate::common::Profile;
 use crate::mpe::{self, ZoneSet};
 
 /// The MPE Profile zones that a [`tutti_midi_ci::profile_configuration::initiator::Table`] has enabled, and the ones left out.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct EnabledZones {
     /// The zones kept together, or `None` with no zone.
     pub zones: Option<ZoneSet<profile::Zone>>,

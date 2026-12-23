@@ -38,9 +38,22 @@ pub enum EndedBy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum SendError {
     /// No Session is Established with the peer.
-    #[error("no Session is established with the peer (state {state:?})")]
+    #[error("no Session is established with the peer (state {state})")]
     SessionNotEstablished {
         /// The state the peer is in.
         state: State,
     },
+}
+
+impl core::fmt::Display for State {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Idle => "idle",
+            Self::PendingInvitation => "pending invitation",
+            Self::AuthenticationRequired => "authentication required",
+            Self::EstablishedSession => "established session",
+            Self::PendingSessionReset => "pending session reset",
+            Self::PendingBye => "pending bye",
+        })
+    }
 }

@@ -14,7 +14,7 @@ use crate::ump_data::{Fec, IdleInterval, RetransmitBuffer, RetransmitRequestLimi
 /// 300 ms, a repeat delay of 300 ms to 2 s, two forward error correction repeats, a Retransmit
 /// Request after a delay of about 10 ms), so there is no `Default`: [`new`](Self::new) takes
 /// the settings with no such figure, and a method of each other setting's name changes it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SessionConfig {
     pub(crate) fec: Option<Fec>,
     pub(crate) retransmit_buffer: Option<RetransmitBuffer>,

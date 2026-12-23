@@ -139,7 +139,7 @@ impl Arrival {
 }
 
 /// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Transmit {
     /// Where to send it.
     pub destination: SocketAddr,

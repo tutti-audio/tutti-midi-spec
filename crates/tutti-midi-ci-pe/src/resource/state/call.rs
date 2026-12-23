@@ -15,7 +15,7 @@ use crate::initiator::InquiryId;
 use crate::resource::Defined;
 
 /// A fetch of a state that cannot be made (M2-111 §3).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum GetStateError {
     /// The StateList says the state is bigger than the caller takes.
@@ -32,7 +32,7 @@ pub enum GetStateError {
 }
 
 /// A restore that cannot be made (M2-111 §3).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum RestoreError {
     /// The state belongs to another device.

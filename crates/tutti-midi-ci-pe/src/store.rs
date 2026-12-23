@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use crate::resource::links::LinkRole;
 
 /// The error returned when the store cannot accept the data or entry (M2-103 §8).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Hash)]
 #[non_exhaustive]
 pub enum Error {
     /// No entry was declared for the Resource.

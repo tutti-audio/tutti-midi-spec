@@ -357,6 +357,8 @@ impl<Id: Copy, V: Copy> Iterator for KeysDown<'_, Id, V> {
     }
 }
 
+impl<Id: Copy, V: Copy> core::iter::FusedIterator for KeysDown<'_, Id, V> {}
+
 impl<Id: Copy, V: Copy> DoubleEndedIterator for KeysDown<'_, Id, V> {
     fn next_back(&mut self) -> Option<Self::Item> {
         let (channel, silent) = (self.channel, self.silent);

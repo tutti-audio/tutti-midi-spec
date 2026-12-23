@@ -205,3 +205,9 @@ pub enum Message {
     /// An event.
     Event(Event),
 }
+
+impl Default for AdditionalInformation {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
