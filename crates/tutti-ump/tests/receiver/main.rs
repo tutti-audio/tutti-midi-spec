@@ -5,6 +5,7 @@
 
 mod channel;
 mod chase;
+mod master_tuning;
 mod no_alloc;
 mod notes;
 mod per_note;

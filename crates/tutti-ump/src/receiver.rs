@@ -50,8 +50,8 @@
 //! # Pitch
 //!
 //! A sounding note's pitch ([`pitch`](Receiver::pitch)) is its own pitch plus its channel's
-//! ([`channel_pitch`](Receiver::channel_pitch): the Pitch Bend over its sensitivity and the
-//! Channel Tuning). Its own pitch is the Attribute Pitch 7.9 of its Note On, else the Pitch
+//! ([`channel_pitch`](Receiver::channel_pitch): the Pitch Bend over its sensitivity, the
+//! Channel Tuning and the Master Tuning). Its own pitch is the Attribute Pitch 7.9 of its Note On, else the Pitch
 //! 7.25 its number was told, else its key moved by its tuning, offset by the Per-Note Pitch
 //! Bend (section 7.4.15). An [`Event::PerNote`] says when a note's own pitch moves, and an
 //! [`Event::ChannelPitch`] when its channel's does.
@@ -62,8 +62,10 @@
 //!   [`receive_tuned`](Receiver::receive_tuned) takes how far each key sounds from equal
 //!   temperament, asked when a note starts, and [`retune`](Receiver::retune) moves a sounding
 //!   one. The tuning program and bank are in the channel's [`ControllerState`].
-//! - **Master tuning** is added to every [`channel_pitch`](Receiver::channel_pitch) by
-//!   whatever keeps the Master settings.
+//! - **Master Tuning** (CA-025) is a device's, and arrives by no channel message: whatever
+//!   keeps the Master settings gives it with [`set_master_tuning`](Receiver::set_master_tuning),
+//!   with the channels it moves, and it is part of their
+//!   [`channel_pitch`](Receiver::channel_pitch).
 //! - **A Channel that ignores a message** (a General MIDI Rhythm Channel): its layer does not
 //!   pass the message here, and says so of a Note Off
 //!   ([`note_off_ignored`](Receiver::note_off_ignored)). For a note that takes no Note Off,
@@ -112,6 +114,7 @@
 
 use alloc::vec::Vec;
 
+use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
@@ -178,7 +181,7 @@ pub enum Event<Id> {
     ChannelPitch {
         /// The channel.
         channel: MidiChannel,
-        /// The Pitch Bend over its sensitivity, and the Channel Tuning.
+        /// The Pitch Bend over its sensitivity, the Channel Tuning and the Master Tuning.
         pitch: Semitones,
     },
 }
@@ -282,6 +285,9 @@ pub struct Receiver<Id> {
     config: Config,
     notes: midi1::Receiver<Id, NoteData>,
     channels: [ControllerState; 16],
+    /// The Master Tuning, and the channels it moves.
+    master_tuning: Semitones,
+    master_tuned: Set<MidiChannel>,
     /// The RPN sequences and velocity prefixes of MIDI 1.0 input.
     translator: Translator,
     output: Output<Id>,
@@ -296,6 +302,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             config: self.config,
             notes: self.notes.clone(),
             channels: self.channels,
+            master_tuning: self.master_tuning,
+            master_tuned: self.master_tuned,
             translator: self.translator.clone(),
             output: Output {
                 per_note: self.output.per_note.clone(),
@@ -319,6 +327,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             config,
             notes: midi1::Receiver::new(config.channel_notes),
             channels: [ControllerState::new(config.initial_values); 16],
+            master_tuning: Semitones::new(0.0),
+            master_tuned: Set::from_iter(MidiChannel::all()),
             translator: Translator::new(),
             output: Output {
                 per_note: PerNoteState::new(GroupsSpanned::MIN, config.per_note_bend_range),
@@ -432,6 +442,41 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
+    /// The Master Tuning is now `tuning` from A440 (CA-025: the sum of Master Fine and Coarse
+    /// Tuning) and moves the notes of `channels`. A Channel of a key-based instrument is left
+    /// out, for its keys are not pitches (CA-025 asks that the message not shift MIDI notes
+    /// there). Says the [`Event::ChannelPitch`] of each channel of `channels`, and of each
+    /// that a tuning no longer moves.
+    pub fn set_master_tuning(
+        &mut self,
+        tuning: Semitones,
+        channels: Set<MidiChannel>,
+    ) -> &[Event<Id>] {
+        self.output.out.clear();
+        let (before, tuned) = (self.master_tuning, self.master_tuned);
+        self.master_tuning = tuning;
+        self.master_tuned = channels;
+        for channel in MidiChannel::all() {
+            let left = tuned.contains(channel) && before != Semitones::new(0.0);
+            if channels.contains(channel) || left {
+                self.channel_pitch_moved(channel);
+            }
+        }
+        &self.output.out
+    }
+
+    /// The Master Tuning that moves the notes of `channel`
+    /// ([`set_master_tuning`](Self::set_master_tuning)): 0 until it is set, and on a channel it
+    /// does not move.
+    #[must_use]
+    pub fn master_tuning(&self, channel: MidiChannel) -> Semitones {
+        if self.master_tuned.contains(channel) {
+            self.master_tuning
+        } else {
+            Semitones::new(0.0)
+        }
+    }
+
     /// The caller ends note `id` by a rule of its own, as
     /// [`midi1::receiver::Receiver::release`](crate::midi1::receiver::Receiver::release): no
     /// pedal keeps it and its key counts as up. It still sounds until [`end`](Self::end).
@@ -487,6 +532,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels = [ControllerState::new(self.config.initial_values); 16];
         self.output.per_note.clear();
         self.translator.reset();
+        self.master_tuning = Semitones::new(0.0);
+        self.master_tuned = Set::from_iter(MidiChannel::all());
     }
 
     /// The channel note receiver: the keys that are down, the notes that sound, what keeps
@@ -504,10 +551,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// How far the notes of `channel` sound from their own pitches: its Pitch Bend over its
-    /// sensitivity, and its Channel Tuning.
+    /// sensitivity, its Channel Tuning and the [Master Tuning](Self::master_tuning).
     #[must_use]
     pub fn channel_pitch(&self, channel: MidiChannel) -> Semitones {
-        self.channels[channel.index()].pitch()
+        self.channels[channel.index()].pitch() + self.master_tuning(channel)
     }
 
     /// The pitch note `id` sounds at, as a note number: its own and its channel's (see the
@@ -525,8 +572,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Hold 2, the Legato Footswitch and a waiting Portamento Control. At most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
-    /// Not carried: the notes, the keys Sostenuto caught, the per-note values and the key a
-    /// portamento glides from.
+    /// Not carried: the notes, the keys Sostenuto caught, the per-note values, the key a
+    /// portamento glides from and the Master Tuning, which is no channel message.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         let fresh = ControllerState::new(self.config.initial_values);
         for (state, channel) in self.channels.iter().zip(MidiChannel::all()) {
