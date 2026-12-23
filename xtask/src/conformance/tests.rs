@@ -40,6 +40,8 @@ fn every_status_in_its_place_passes_and_is_counted() {
         row("m9/1#2", "missing", ""),
         row("m9/1#3", "na-other-side", "M9 §1: about the sender"),
         row("m9/1#4", "unverified", "text not on disk"),
+        row("m9/1#5", "informative", "M9 §1: an example"),
+        row("m9/1#6", "instrument", "M9 §1: about the sound"),
     ]
     .concat();
     let report = run(&list, &test("m9/1#1, m9/1#4"));
@@ -47,8 +49,9 @@ fn every_status_in_its_place_passes_and_is_counted() {
     assert_eq!(
         report.summary,
         [
-            "a: 1 covered, 1 unverified, 1 missing, 1 not applicable",
-            "check-conformance: 1 covered, 1 unverified, 1 missing, 1 not applicable",
+            "a: 1 covered, 1 unverified, 1 missing, 1 informative, 1 instrument, 1 not applicable",
+            "check-conformance: 1 covered, 1 unverified, 1 missing, 1 informative, 1 instrument, \
+             1 not applicable",
         ]
     );
 }
@@ -68,8 +71,8 @@ fn a_tested_status_with_no_test_fails() {
 }
 
 #[test]
-fn a_test_of_a_missing_or_inapplicable_clause_fails() {
-    for status in ["missing", "na-deprecated"] {
+fn a_test_of_an_untested_status_fails() {
+    for status in ["missing", "informative", "instrument", "na-deprecated"] {
         let report = run(&row("m9/1#1", status, "M9 §1"), &test("m9/1#1"));
         one_finding(&report, "lists as");
     }
@@ -81,6 +84,14 @@ fn not_applicable_and_unverified_need_a_note() {
     one_finding(&report, "no citation");
     let report = run(&row("m9/1#1", "unverified", ""), "");
     one_finding(&report, "no reason");
+}
+
+#[test]
+fn informative_and_instrument_need_a_note() {
+    for status in ["informative", "instrument"] {
+        let report = run(&row("m9/1#1", status, ""), "");
+        one_finding(&report, &format!("{status} with no citation"));
+    }
 }
 
 #[test]

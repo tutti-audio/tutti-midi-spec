@@ -22,6 +22,8 @@ struct Counts {
     covered: usize,
     unverified: usize,
     missing: usize,
+    informative: usize,
+    instrument: usize,
     not_applicable: usize,
 }
 
@@ -31,14 +33,22 @@ impl Counts {
             Status::Covered => &mut self.covered,
             Status::Unverified => &mut self.unverified,
             Status::Missing => &mut self.missing,
+            Status::Informative => &mut self.informative,
+            Status::Instrument => &mut self.instrument,
             Status::NotApplicable => &mut self.not_applicable,
         } += 1;
     }
 
     fn line(self, name: &str) -> String {
         format!(
-            "{name}: {} covered, {} unverified, {} missing, {} not applicable",
-            self.covered, self.unverified, self.missing, self.not_applicable
+            "{name}: {} covered, {} unverified, {} missing, {} informative, {} instrument, \
+             {} not applicable",
+            self.covered,
+            self.unverified,
+            self.missing,
+            self.informative,
+            self.instrument,
+            self.not_applicable
         )
     }
 }

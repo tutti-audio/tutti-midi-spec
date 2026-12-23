@@ -6,6 +6,8 @@ pub(super) enum Status {
     Covered,
     Unverified,
     Missing,
+    Informative,
+    Instrument,
     NotApplicable,
 }
 
@@ -15,6 +17,8 @@ impl Status {
             "covered" => Some(Self::Covered),
             "unverified" => Some(Self::Unverified),
             "missing" => Some(Self::Missing),
+            "informative" => Some(Self::Informative),
+            "instrument" => Some(Self::Instrument),
             "na-deprecated" | "na-forbidden-for-side" | "na-other-side" => {
                 Some(Self::NotApplicable)
             }
@@ -32,6 +36,8 @@ impl Status {
             Self::Covered => "covered",
             Self::Unverified => "unverified",
             Self::Missing => "missing",
+            Self::Informative => "informative",
+            Self::Instrument => "instrument",
             Self::NotApplicable => "not applicable",
         }
     }
@@ -80,7 +86,10 @@ pub(super) fn parse(line: &str) -> Result<Row, String> {
         return Err(format!("`{id}`: the paraphrase is empty"));
     }
     let status = Status::parse(status).ok_or_else(|| {
-        format!("`{id}`: status `{status}` is not covered, unverified, missing or na-*")
+        format!(
+            "`{id}`: status `{status}` is not covered, unverified, missing, informative, \
+             instrument or na-*"
+        )
     })?;
     if note.is_empty() {
         match status {
@@ -92,6 +101,12 @@ pub(super) fn parse(line: &str) -> Result<Row, String> {
             Status::Unverified => {
                 return Err(format!(
                     "`{id}`: unverified with no reason in the note column"
+                ));
+            }
+            Status::Informative | Status::Instrument => {
+                return Err(format!(
+                    "`{id}`: {} with no citation in the note column",
+                    status.name()
                 ));
             }
             Status::Covered | Status::Missing => {}
