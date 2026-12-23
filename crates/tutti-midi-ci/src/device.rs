@@ -26,6 +26,12 @@
 //!   device sends a Discovery from its MUID to the Broadcast MUID with Output Path ID 0,
 //!   because it has one MIDI Out (§4.1, §5.5, §5.5.4). The round lasts [`discovery::TIMEOUT`]
 //!   (§5.5.5), and [`Event::DiscoveryTimeout`] is reported once when it ends.
+//! - **Discovering again.** [`Device::discover`] begins a new round under the same MUID, for
+//!   when the user selects MIDI-CI Start or the application has another reason to look for
+//!   devices (§5.5). The peers already found are kept, and one that answers again is
+//!   reported as [`Event::Discovered`] again, with its entry made anew from that Reply. One
+//!   that does not answer stays until something else drops it. The `max_peers` bound counts
+//!   the kept peers. While a round's window is open the call is refused.
 //! - **A Reply to its Discovery arrives.** A Reply addressed to the device records the
 //!   peer and reports [`Event::Discovered`] (§5.6). Replies for another MUID are
 //!   ignored. The device holds at most the `max_peers` of [`Device::builder`]: a Reply past
@@ -109,6 +115,14 @@ use tutti_ump::Instant;
 use tutti_ump::function_block;
 use tutti_ump::stream::ProductInstanceId;
 use tutti_units::Losses;
+
+/// The refusal of [`Device::discover`] while the Discovery already sent is still waiting for
+/// its Replies (M2-101 §5.5.5). A Reply does not say which Discovery it answers, so a second
+/// round inside the first would read two Replies of one device as two devices with one MUID
+/// (§5.9.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("a Discovery is still waiting for its replies")]
+pub struct DiscoveryPendingError;
 
 /// Something that happened to a [`Device`], such as a peer being
 /// found or lost.
@@ -481,6 +495,31 @@ impl<R: FnMut() -> u32> Device<R> {
         }
     }
 
+    /// Sends Discovery again, from the same MUID, and begins a new round at `now`: what a
+    /// device does when the user selects MIDI-CI Start or a similar button, or on any other
+    /// event of the application's (M2-101 §5.5). [`Builder::start`] sends the first one.
+    ///
+    /// The peers already found are kept (see the [module documentation](self)). A round
+    /// whose window has passed at `now` with no [`on_timeout`](Self::on_timeout) call is
+    /// ended first, and reports its [`Event::DiscoveryTimeout`].
+    ///
+    /// # Errors
+    ///
+    /// [`DiscoveryPendingError`] while the window of the round in progress is open: nothing
+    /// is pushed into `out`, and [`deadline`](Self::deadline) says when to call again.
+    pub fn discover(
+        &mut self,
+        now: Instant,
+        out: &mut impl Extend<Action<Event>>,
+    ) -> Result<(), DiscoveryPendingError> {
+        self.on_timeout(now, out);
+        if !self.round.closed {
+            return Err(DiscoveryPendingError);
+        }
+        self.start_round(now, out);
+        Ok(())
+    }
+
     /// Call this when the time returned by [`deadline`](Self::deadline) is reached. It
     /// ends the Discovery round, and reports [`Event::DiscoveryTimeout`], once
     /// [`discovery::TIMEOUT`] has passed. Calling it earlier does nothing.
@@ -774,9 +813,12 @@ impl<R: FnMut() -> u32> Device<R> {
     }
 
     fn on_reply(&mut self, source: Muid, data: ReplyData, out: &mut impl Extend<Action<Event>>) {
-        // `replied` holds every source of the round, found or in collision, so
-        // bounding it bounds the peers too.
-        if self.round.replied.len() >= self.max_peers && !self.round.replied.contains(&source) {
+        // `replied` holds every source of the round, found or in collision. The peers
+        // of an earlier round are kept across `discover`, so they are bounded too.
+        let past_round =
+            self.round.replied.len() >= self.max_peers && !self.round.replied.contains(&source);
+        let past_peers = self.peers.len() >= self.max_peers && !self.peers.contains_key(&source);
+        if past_round || past_peers {
             self.refused += Losses::lost(1);
             return;
         }

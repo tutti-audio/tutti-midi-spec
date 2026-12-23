@@ -12,7 +12,7 @@ use crate::management;
 use crate::message;
 use std::time::Duration;
 
-/// Spec: m2-101/4.1#1, m2-101/5.5#1, m2-101/5.5.4#3
+/// Spec: m2-101/4.1#1, m2-101/5.5#1, m2-101/5.5#3, m2-101/5.5.4#3
 #[test]
 fn a_new_device_sends_a_discovery_from_its_muid_to_everyone_on_output_path_0() {
     // §4.1, §5.5, §5.5.4.
@@ -238,4 +238,73 @@ fn an_invalidate_of_a_peer_discards_it_and_sends_nothing() {
         collected(|out| device.on_message(&invalidate(OTHER, 0x0600_0006), now, out)).is_empty()
     );
     assert_eq!(device.muid(), Muid::new(OURS).unwrap());
+}
+
+/// M2-101 §5.5 p.27: Discovery may be sent on various events, among them the user selecting
+/// MIDI-CI Start.
+///
+/// Spec: m2-101/5.5#2, m2-101/5.5#4
+#[test]
+fn discovery_is_sent_again_when_the_application_asks() {
+    let (mut device, first, now) = device([OURS]);
+    device.on_message(&reply(PEER, OURS, None), now, &mut Vec::new());
+    let later = now + discovery::TIMEOUT;
+    device.on_timeout(later, &mut Vec::new());
+
+    let mut actions = Vec::new();
+    assert_eq!(device.discover(later, &mut actions), Ok(()));
+    assert_eq!(
+        sent(&actions),
+        sent(&first),
+        "the same Discovery, same MUID"
+    );
+    assert_eq!(actions.len(), 1, "{actions:?}");
+    assert_eq!(device.deadline(), Some(later + discovery::TIMEOUT));
+    assert_eq!(device.peers().count(), 1, "a found peer is kept");
+
+    // Its Reply to the new Discovery is not a second one of the first: no collision.
+    let actions = collected(|out| device.on_message(&reply(PEER, OURS, None), later, out));
+    assert_eq!(
+        actions,
+        vec![Action::Event(device::Event::Discovered(
+            Muid::new(PEER).unwrap()
+        ))]
+    );
+}
+
+#[test]
+fn discovery_is_not_sent_again_while_its_window_is_open() {
+    let (mut device, _, now) = device([OURS]);
+    let early = now + discovery::TIMEOUT - Duration::from_millis(1);
+    let mut actions = Vec::new();
+    assert_eq!(
+        device.discover(early, &mut actions),
+        Err(DiscoveryPendingError)
+    );
+    assert!(actions.is_empty(), "{actions:?}");
+    assert_eq!(device.deadline(), Some(now + discovery::TIMEOUT));
+    // At the end of the window the old round ends, whether or not `on_timeout` was
+    // called, and the new one begins.
+    assert_eq!(
+        device.discover(now + discovery::TIMEOUT, &mut actions),
+        Ok(())
+    );
+    assert_eq!(
+        actions[0],
+        Action::Event(device::Event::DiscoveryTimeout),
+        "{actions:?}"
+    );
+    assert_eq!(sent(&actions).len(), 1);
+}
+
+#[test]
+fn the_peers_of_an_earlier_round_count_towards_the_bound() {
+    let (mut device, _, now) = device_with([OURS], 1, |builder| builder);
+    device.on_message(&reply(PEER, OURS, None), now, &mut Vec::new());
+    let later = now + discovery::TIMEOUT;
+    device.discover(later, &mut Vec::new()).unwrap();
+    let actions = collected(|out| device.on_message(&reply(OTHER, OURS, None), later, out));
+    assert!(actions.is_empty(), "{actions:?}");
+    assert_eq!(device.peers().count(), 1);
+    assert_eq!(device.losses(), Losses::lost(1));
 }

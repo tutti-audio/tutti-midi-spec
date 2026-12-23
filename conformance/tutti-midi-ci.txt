@@ -63,9 +63,9 @@ m2-101/5.4.1#1 | both | required | M2-101 §5.4.1 | covered | example: a receive
 m2-101/5.4.1#2 | both | required | M2-101 §5.4.1 | covered | example: the receiver ignores Properties 5 and 6 |
 m2-101/5.4.1#3 | both | required | M2-101 §5.4.1 | missing | example: the same reading of Properties 1 to 4 applies in the other direction |
 m2-101/5.5#1 | initiator | required | M2-101 §5.5 | covered | an Initiator connects to Responders by sending Discovery |
-m2-101/5.5#2 | initiator | permitted | M2-101 §5.5 | missing | Discovery can be sent for various events on the Initiator |
-m2-101/5.5#3 | initiator | recommended | M2-101 §5.5 | missing | a device sends Discovery after power-on and boot are complete |
-m2-101/5.5#4 | initiator | recommended | M2-101 §5.5 | missing | a device sends Discovery when the user presses a MIDI-CI Start or similar button |
+m2-101/5.5#2 | initiator | permitted | M2-101 §5.5 | covered | Discovery can be sent for various events on the Initiator |
+m2-101/5.5#3 | initiator | recommended | M2-101 §5.5 | covered | a device sends Discovery after power-on and boot are complete |
+m2-101/5.5#4 | initiator | recommended | M2-101 §5.5 | covered | a device sends Discovery when the user presses a MIDI-CI Start or similar button |
 m2-101/5.5#5 | initiator | recommended | M2-101 §5.5 | missing | a device sends Discovery after invalidating its MUID to reconnect under a new one |
 m2-101/5.5.1#1 | both | permitted | M2-101 §5.5.1 | instrument | the Software Revision Level is typically the software or firmware version, or the hardware version | the value is the maker's own version number (M2-101 l.1182-1184 p.28)
 m2-101/5.5.1#2 | both | required | M2-101 §5.5.1 | instrument | a model update that changes its discoverable MIDI implementation changes the Software Revision Level | it is how the maker versions its product (M2-101 l.1184-1186 p.28)
