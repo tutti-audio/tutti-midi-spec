@@ -97,6 +97,8 @@
 //!         volume: U7::new(100).unwrap(),
 //!         pan: U7::new(64).unwrap(),
 //!         expression: U7::MAX,
+//!         reverb_send: U7::new(40).unwrap(),
+//!         chorus_send: U7::MIN,
 //!         bend_range: Semitones::new(2.0),
 //!         modulation_range: Cents::new(50.0),
 //!     },

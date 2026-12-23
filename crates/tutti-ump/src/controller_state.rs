@@ -1,7 +1,7 @@
 //! What a channel has been told that outlives its notes, as a receiver keeps it.
 //!
 //! [`ControllerState`] keeps the continuous controllers (modulation, volume, pan, expression,
-//! Portamento Time), the Sound Controllers, channel pressure, the pitch wheel with its sensitivity and the Channel
+//! Portamento Time), the Sound Controllers, the Reverb and Chorus Send Levels, channel pressure, the pitch wheel with its sensitivity and the Channel
 //! Tuning, the Modulation Depth Range, and the selected tuning bank and program. A receiver feeds it its Control
 //! Changes ([`control`](ControllerState::control)), pressure, wheel and Registered
 //! Controllers ([`set_registered`](ControllerState::set_registered)), and reads what it
@@ -117,6 +117,10 @@ pub struct InitialValues {
     pub pan: U7,
     /// Expression (CC 11).
     pub expression: U7,
+    /// Reverb Send Level (CC 91).
+    pub reverb_send: U7,
+    /// Chorus Send Level (CC 93).
+    pub chorus_send: U7,
     /// How far the pitch wheel reaches either way: the Pitch Bend Sensitivity (RPN 0).
     pub bend_range: Semitones,
     /// The Modulation Depth Range (RPN 5).
@@ -153,6 +157,10 @@ pub struct ControllerState {
     portamento_time: Continuous,
     /// The Sound Controllers, CC 70 to 79: relative to the sound's preset, the centre for none.
     sound: [ControlValue; SOUND_CONTROLLER_COUNT],
+    /// Reverb Send Level (CC 91).
+    reverb_send: ControlValue,
+    /// Chorus Send Level (CC 93).
+    chorus_send: ControlValue,
     /// The tuning bank (RPN 4) and program (RPN 3) the channel plays by.
     tuning_bank: U7,
     tuning_program: U7,
@@ -170,8 +178,8 @@ impl ControllerState {
     ];
 
     /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, ten Sound
-    /// Controllers, pressure, the wheel and six registered controllers.
-    pub const CHASE_MESSAGES: usize = 28;
+    /// Controllers, two sends, pressure, the wheel and six registered controllers.
+    pub const CHASE_MESSAGES: usize = 30;
 
     /// A channel that nothing has been told, with the receiver's `initial` values.
     #[must_use]
@@ -189,14 +197,16 @@ impl ControllerState {
             fine: Semitones::new(0.0),
             portamento_time: Continuous::from_msb(U7::MIN),
             sound: [ControlValue::CENTER; SOUND_CONTROLLER_COUNT],
+            reverb_send: ControlValue::from(initial.reverb_send),
+            chorus_send: ControlValue::from(initial.chorus_send),
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
         }
     }
 
     /// Reads the MIDI 2.0 Control Change `controller` at `value`, if it is one this state keeps:
-    /// modulation, volume, pan, expression, Portamento Time and the Sound Controllers, CC 70 to
-    /// 79 (all at 32 bits). The LSB
+    /// modulation, volume, pan, expression, Portamento Time, the Sound Controllers, CC 70 to
+    /// 79, and the Reverb and Chorus Send Levels, CC 91 and 93 (all at 32 bits). The LSB
     /// controllers 33, 37, 39, 42 and 43 put the top 7 bits of `value` under the top 7 bits of
     /// their MSB's value. Any other changes nothing.
     ///
@@ -208,6 +218,8 @@ impl ControllerState {
             ControllerNumber::PAN => self.pan = Continuous::Word(value),
             ControllerNumber::EXPRESSION => self.expression = Continuous::Word(value),
             ControllerNumber::PORTAMENTO_TIME => self.portamento_time = Continuous::Word(value),
+            ControllerNumber::EFFECTS_1_DEPTH => self.reverb_send = value,
+            ControllerNumber::EFFECTS_3_DEPTH => self.chorus_send = value,
             _ => match sound_index(controller) {
                 Some(index) => self.sound[index] = value,
                 None => self.control_7_bit(controller, value.to_u7()),
@@ -228,6 +240,8 @@ impl ControllerState {
             ControllerNumber::PORTAMENTO_TIME => {
                 self.portamento_time = Continuous::from_msb(value);
             }
+            ControllerNumber::EFFECTS_1_DEPTH => self.reverb_send = ControlValue::from(value),
+            ControllerNumber::EFFECTS_3_DEPTH => self.chorus_send = ControlValue::from(value),
             _ => match sound_index(controller) {
                 Some(index) => self.sound[index] = ControlValue::from(value),
                 None => self.control_7_bit(controller, value),
@@ -257,6 +271,18 @@ impl ControllerState {
     pub fn sound_controller(&self, controller: ControllerNumber) -> Option<Bipolar> {
         sound_index(controller)
             .map(|index| Bipolar::round_from(BendValue::new(self.sound[index].get())))
+    }
+
+    /// The Reverb Send Level (CC 91). The law that turns it into a level is the instrument's.
+    #[must_use]
+    pub fn reverb_send(&self) -> ControlValue {
+        self.reverb_send
+    }
+
+    /// The Chorus Send Level (CC 93).
+    #[must_use]
+    pub fn chorus_send(&self) -> ControlValue {
+        self.chorus_send
     }
 
     /// Channel Pressure.
@@ -374,7 +400,7 @@ impl ControllerState {
     /// Writes what this value keeps that `fresh` does not, as the messages that set it: each
     /// continuous controller as one Control Change with its 32 bits, or, for a MIDI 1.0 pair, its
     /// MSB and then its LSB, Channel Pressure, the pitch wheel, and RPN 0 to 5 as MIDI 2.0
-    /// Registered Controllers. Each Sound Controller is one Control Change.
+    /// Registered Controllers. Each Sound Controller and send level is one Control Change.
     /// A value equal to `fresh`'s is left out, so a channel nobody touched writes nothing. At
     /// most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     pub fn chase(&self, fresh: &Self, mut emit: impl FnMut(ChannelVoice)) {
@@ -420,6 +446,25 @@ impl ControllerState {
         );
         for ((number, now), then) in SOUND_CONTROLLERS.zip(self.sound).zip(fresh.sound) {
             if let (Some(controller), true) = (ControllerNumber::new(number), now != then) {
+                emit(ChannelVoice::ControlChange {
+                    controller,
+                    value: now,
+                });
+            }
+        }
+        for (controller, now, then) in [
+            (
+                ControllerNumber::EFFECTS_1_DEPTH,
+                self.reverb_send,
+                fresh.reverb_send,
+            ),
+            (
+                ControllerNumber::EFFECTS_3_DEPTH,
+                self.chorus_send,
+                fresh.chorus_send,
+            ),
+        ] {
+            if now != then {
                 emit(ChannelVoice::ControlChange {
                     controller,
                     value: now,

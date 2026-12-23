@@ -7,6 +7,8 @@ fn state() -> ControllerState {
         volume: u7(100),
         pan: u7(64),
         expression: u7(127),
+        reverb_send: U7::MIN,
+        chorus_send: U7::MIN,
         bend_range: Semitones::new(2.0),
         modulation_range: Cents::new(50.0),
     })
@@ -352,4 +354,30 @@ fn a_sound_controller_keeps_its_32_bits_and_is_chased() {
         );
     }
     assert_eq!(fresh.sound_controller(ControllerNumber::PAN), None);
+}
+
+/// The send levels keep their 32 bits, stay through Reset All Controllers (RP-015) and are
+/// chased; the MIDI 1.0 value scales to the 32-bit one.
+#[test]
+fn the_send_levels_are_kept_and_chased() {
+    let mut state = state();
+    let value = ControlValue::new(0x1234_5678);
+    state.control(ControllerNumber::EFFECTS_1_DEPTH, value);
+    state.control_midi1(ControllerNumber::EFFECTS_3_DEPTH, u7(64));
+    state.reset_all_controllers();
+    assert_eq!(state.reverb_send(), value);
+    assert_eq!(state.chorus_send(), ControlValue::CENTER);
+    assert_eq!(
+        told(&state),
+        [
+            ChannelVoice::ControlChange {
+                controller: ControllerNumber::EFFECTS_1_DEPTH,
+                value,
+            },
+            ChannelVoice::ControlChange {
+                controller: ControllerNumber::EFFECTS_3_DEPTH,
+                value: ControlValue::CENTER,
+            },
+        ]
+    );
 }

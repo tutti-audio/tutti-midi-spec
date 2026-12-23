@@ -132,6 +132,30 @@ impl ControlValue {
         // `>> 25` leaves 7 bits: the mask removes nothing.
         U7::masked((self.0 >> 25) as u8)
     }
+
+    /// The value on the scale of 7 bits, `0.0..=127.0`, where the laws of MIDI 1.0 are given:
+    /// the Min-Center-Max scaling of M2-115 section 3 undone without its truncation, so a
+    /// 7-bit value that was scaled up reads as itself and a word between two of them reads
+    /// between them. Up to the centre a step is `1 << 25`; from the centre to the top, 63
+    /// steps.
+    ///
+    /// ```
+    /// use tutti_ump::midi2::ControlValue;
+    /// use tutti_ump::midi1::U7;
+    ///
+    /// let steps = ControlValue::from(U7::new(100).unwrap()).to_u7_steps();
+    /// assert!((steps - 100.0).abs() < 1e-6);
+    /// ```
+    #[must_use]
+    pub fn to_u7_steps(self) -> f64 {
+        let center = f64::from(Self::CENTER.0);
+        let word = f64::from(self.0);
+        if self.0 <= Self::CENTER.0 {
+            word / center * 64.0
+        } else {
+            64.0 + (word - center) / f64::from(u32::MAX - Self::CENTER.0) * 63.0
+        }
+    }
 }
 
 /// A 7-bit controller or pressure value as the 32-bit word of a MIDI 2.0

@@ -214,3 +214,27 @@ fn rpn_0_widens_the_wheel_to_12_semitones() {
     c.set_wheel(Bipolar::MIN);
     assert_eq!(c.pitch(), Semitones::new(-12.0));
 }
+
+/// General MIDI 2 sections 3.3.19 and 3.3.20: a send is linear in amplitude and 100 % at 127,
+/// and a channel starts with a Reverb Send of 40 and no Chorus Send.
+///
+/// Spec: gm2/rx/effect-sends
+#[test]
+fn a_send_level_is_the_value_over_127() {
+    for value in 0..=127u8 {
+        let word = ControlValue::from(U7::new(value).unwrap());
+        let level = effect_send::level(word).get();
+        assert!(
+            (level - f64::from(value) / 127.0).abs() < 1e-6,
+            "{value}: {level}"
+        );
+    }
+    assert_eq!(
+        effect_send::level(ControlValue::MAX),
+        Amplitude::clamped(1.0)
+    );
+    assert_eq!(effect_send::level(ControlValue::MIN), Amplitude::SILENT);
+    let c = general_midi_channel();
+    assert!((effect_send::level(c.reverb_send()).get() - 40.0 / 127.0).abs() < 1e-6);
+    assert_eq!(effect_send::level(c.chorus_send()), Amplitude::SILENT);
+}

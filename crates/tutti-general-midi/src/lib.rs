@@ -12,6 +12,7 @@
 //! - [`channel_volume`] (CC 7, section 3.3.4), [`expression`] (CC 11, section 3.3.6) and
 //!   [`pan`] (CC 10, section 3.3.5).
 //! - [`portamento_time`] (CC 5, section 3.3.3).
+//! - [`effect_send`] (CC 91 and 93, sections 3.3.19 and 3.3.20).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
 //! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
@@ -35,6 +36,7 @@ use tutti_units::Normalized;
 
 pub mod channel;
 pub mod channel_volume;
+pub mod effect_send;
 pub mod expression;
 pub mod master;
 pub mod modulation_depth_range;
@@ -52,7 +54,8 @@ pub mod system_message;
 pub const POLYPHONY: usize = 32;
 
 /// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
-/// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Pitch Bend Sensitivity of 2
+/// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Reverb Send Level of 40 and a
+/// Chorus Send Level of 0 (sections 3.3.19 and 3.3.20), a Pitch Bend Sensitivity of 2
 /// semitones (section 3.4.1) and a Modulation Depth Range of 50 cents (section 3.4.4). The
 /// values a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at zero,
 /// off or centre are General MIDI 2's defaults for them too (sections 3.3, 3.6 and 3.7).
@@ -62,6 +65,8 @@ pub const INITIAL_VALUES: InitialValues = InitialValues {
     volume: channel_volume::DEFAULT,
     pan: pan::DEFAULT,
     expression: expression::DEFAULT,
+    reverb_send: effect_send::DEFAULT_REVERB,
+    chorus_send: effect_send::DEFAULT_CHORUS,
     bend_range: pitch_bend_sensitivity::DEFAULT.range(),
     modulation_range: modulation_depth_range::DEFAULT,
 };

@@ -65,3 +65,31 @@ fn the_sound_controllers_start_at_no_change_and_only_system_on_returns_them() {
     rig.send(9, control_change(74, 127));
     assert_eq!(sound(&rig, 9, 74), 0.0, "a Rhythm Channel");
 }
+
+/// The Reverb and Chorus Send Levels of channel `on`, as 7-bit values.
+fn sends(rig: &Rig, on: u8) -> [u8; 2] {
+    let state = rig.state(on);
+    [state.reverb_send(), state.chorus_send()].map(|value| value.to_u7().get())
+}
+
+/// GM2 sections 3.3.19 and 3.3.20: 40 and 0 at first, on every channel. Section 3.5.2: Reset
+/// All Controllers does not reset them; System On returns the initial status (section 4.9).
+///
+/// Spec: gm2/rx/effect-sends
+#[test]
+fn the_effect_sends_are_kept_until_system_on() {
+    let mut rig = Rig::new(config());
+    for on in [0, 9] {
+        assert_eq!(sends(&rig, on), [40, 0]);
+        rig.send(on, translated(91, 100));
+        rig.send(on, translated(93, 7));
+        rig.send(on, translated(121, 0));
+        assert_eq!(
+            sends(&rig, on),
+            [100, 7],
+            "Reset All Controllers, channel {on}"
+        );
+    }
+    rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
+    assert_eq!([sends(&rig, 0), sends(&rig, 9)], [[40, 0]; 2]);
+}

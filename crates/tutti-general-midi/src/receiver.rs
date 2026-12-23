@@ -61,8 +61,12 @@
 //! them (RP-015), System On returns them to no change, and a Rhythm Channel does not respond to
 //! them.
 //!
+//! The Reverb and Chorus Send Levels (CC 91 and 93) are each Channel's too, 40 and 0 at first;
+//! [`effect_send::level`](crate::effect_send::level) gives the amplitude of one (sections
+//! 3.3.19 and 3.3.20). Reset All Controllers leaves them.
+//!
 //! This receiver keeps nothing of the Controller Destination Setting or the Key-Based
-//! Instrument Controllers, or of the effects. It does not respond to the Controller
+//! Instrument Controllers, or of the parameters of the effects. It does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!

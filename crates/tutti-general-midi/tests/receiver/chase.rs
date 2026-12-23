@@ -162,6 +162,12 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
+        assert_eq!(
+            (state.reverb_send(), state.chorus_send()),
+            (expected.reverb_send(), expected.chorus_send()),
+            "channel {number}, {}",
+            case()
+        );
     }
     assert_eq!(packets(successor), packets(writer), "{}", case());
 }
@@ -303,6 +309,8 @@ fn inputs() -> Vec<Input> {
         Voice(control_change(67, 127)),
         Voice(control_change(70, 1)),
         Voice(control_change(74, 100)),
+        Voice(control_change(91, 100)),
+        Voice(control_change(93, 3)),
     ]
 }
 
