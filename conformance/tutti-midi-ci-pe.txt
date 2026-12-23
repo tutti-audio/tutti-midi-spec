@@ -3,7 +3,7 @@
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
 m2-105/1.4.1#1 | both | permitted | M2-105 §1.4.1 | missing | the Initiator and Responder roles can swap between two devices |
 m2-105/1.4.1#2 | both | permitted | M2-105 §1.4.1 | missing | either device can start a Transaction at any time |
-m2-105/1.4.1#3 | both | permitted | M2-105 §1.4.1 | missing | glossary: a Profile can list mandatory and optional messages and features, definition only |
+m2-105/1.4.1#3 | both | permitted | M2-105 §1.4.1 | informative | glossary: a Profile can list mandatory and optional messages and features, definition only | a glossary definition of a Profile, with no requirement (M2-105 l.318-327 p.10)
 m2-105/1.4.1#4 | both | permitted | M2-105 §1.4.1 | missing | glossary: Property Exchange lets one device read another's properties, definition only |
 m2-105/1.4.1#5 | both | permitted | M2-105 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-105/1.4.1#6 | both | permitted | M2-105 §1.4.1 | missing | glossary: a Transaction can be a longer exchange of inquiries and replies, definition only |
@@ -28,8 +28,8 @@ m2-105/4.4#5 | responder | required | M2-105 §4.4 | covered | a Mode 1 or 2 dev
 m2-105/4.4#6 | responder | required | M2-105 §4.4 | covered | that single entry is on the Basic Channel |
 m2-105/4.5#1 | responder | recommended | M2-105 §4.5 | missing | an entry's links point to its ProgramList Resource |
 m2-105/4.5#2 | responder | permitted | M2-105 §4.5 | missing | other linked Resources can be CtrlList or manufacturer Resources |
-m2-105/4.5.1#1 | responder | permitted | M2-105 §4.5.1 | missing | example: a Channel can offer many Resource operations, standard and manufacturer |
-m2-105/4.5.2#1 | initiator | permitted | M2-105 §4.5.2 | missing | an Initiator can offer the Program Collections of a Channel for the user to pick |
+m2-105/4.5.1#1 | responder | permitted | M2-105 §4.5.1 | informative | example: a Channel can offer many Resource operations, standard and manufacturer | the text is marked as an example (M2-105 l.679-681 p.17)
+m2-105/4.5.2#1 | initiator | permitted | M2-105 §4.5.2 | informative | an Initiator can offer the Program Collections of a Channel for the user to pick | the sentence comments on the example above (M2-105 l.759-761 p.18)
 m2-105/5#1 | responder | required | M2-105 §5 | missing | a device whose manufacturer Resources reference a midi+jsonschema id implements the JSONSchema Resource |
 m2-105/5.1#1 | initiator | permitted | M2-105 §5.1 | missing | an Initiator can read JSONSchema with a Get |
 m2-106/1.1#1 | responder | recommended | M2-106 §1.1 | missing | a device with Modes supports the ModeList and CurrentMode Resources |
@@ -65,7 +65,7 @@ m2-108/4.1#2 | responder | recommended | M2-108 §4.1 | missing | a device with 
 m2-108/4.2#1 | initiator | permitted | M2-108 §4.2 | covered | an Initiator can read BasicChannelTx with a Get |
 m2-108/4.3#1 | initiator | permitted | M2-108 §4.3 | covered | an Initiator can write BasicChannelTx with a Set |
 m2-109/1.3#1 | both | permitted | M2-109 §1.3 | missing | glossary: Property Exchange lets one device read another's properties, definition only |
-m2-109/2.1#1 | responder | permitted | M2-109 §2.1 | missing | a device can have a Local On/Off switch joining its local input to its tone generator |
+m2-109/2.1#1 | responder | permitted | M2-109 §2.1 | instrument | a device can have a Local On/Off switch joining its local input to its tone generator | it is a hardware switch on the product (M2-109 l.168-169 p.3)
 m2-109/2.2#1 | initiator | permitted | M2-109 §2.2 | covered | an Initiator can read LocalOn with a Get |
 m2-109/2.3#1 | initiator | permitted | M2-109 §2.3 | covered | an Initiator can write LocalOn with a Set |
 m2-111/1.1.1#1 | responder | permitted | M2-111 §1.1.1 | missing | StateList lists the memory regions an Initiator can capture |
@@ -74,7 +74,7 @@ m2-111/1.3#2 | responder | permitted | M2-111 §1.3 | missing | a device can hav
 m2-111/1.5#1 | responder | required | M2-111 §1.5 | missing | a Responder answers a ResourceList Get with all the Resources it supports |
 m2-111/1.5#2 | responder | required | M2-111 §1.5 | missing | a Responder with StateList and State declares both in its ResourceList reply |
 m2-111/2.1#1 | initiator | permitted | M2-111 §2.1 | covered | the captured Property Data can be sent back to put the device in that State |
-m2-111/2.1#2 | initiator | permitted | M2-111 §2.1 | missing | example: an Initiator restores a device's State when a project opens |
+m2-111/2.1#2 | initiator | permitted | M2-111 §2.1 | informative | example: an Initiator restores a device's State when a project opens | the text is marked "For example" (M2-111 l.258-259 p.8)
 m2-111/2.1#3 | responder | required | M2-111 §2.1 | missing | a device with several Groups serves StateList on one Group only |
 m2-111/2.1#4 | responder | recommended | M2-111 §2.1 | missing | that Group's State definition holds the state of the other Groups |
 m2-111/2.2#1 | initiator | permitted | M2-111 §2.2 | covered | an Initiator can read StateList with a Get |
@@ -99,10 +99,10 @@ m2-112/2.1#1 | initiator | permitted | M2-112 §2.1 | covered | an Initiator can
 m2-112/2.2#1 | initiator | permitted | M2-112 §2.2 | covered | an Initiator can write ExternalSync with a Set |
 m2-112/2.3#1 | responder | required | M2-112 §2.3 | covered | a Responder answers a ResourceList Get with all the Resources it supports |
 m2-112/2.3#2 | responder | required | M2-112 §2.3 | covered | a Responder with ExternalSync declares it in its ResourceList reply |
-m2-117/1.1#1 | both | permitted | M2-117 §1.1 | missing | introduction: examples of use, no requirement |
+m2-117/1.1#1 | both | permitted | M2-117 §1.1 | informative | introduction: examples of use, no requirement | the text is a list of examples (M2-117 l.181-185 p.6)
 m2-117/1.4.1#1 | both | permitted | M2-117 §1.4.1 | missing | the Initiator and Responder roles can swap between two devices |
 m2-117/1.4.1#2 | both | permitted | M2-117 §1.4.1 | missing | either device can start a Transaction at any time |
-m2-117/1.4.1#3 | both | permitted | M2-117 §1.4.1 | missing | glossary: a Profile can list mandatory and optional messages and features, definition only |
+m2-117/1.4.1#3 | both | permitted | M2-117 §1.4.1 | informative | glossary: a Profile can list mandatory and optional messages and features, definition only | a glossary definition of a Profile, with no requirement (M2-117 l.297-306 p.9)
 m2-117/1.4.1#4 | both | permitted | M2-117 §1.4.1 | missing | glossary: Property Exchange lets one device read another's properties, definition only |
 m2-117/1.4.1#5 | both | permitted | M2-117 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-117/1.4.1#6 | both | permitted | M2-117 §1.4.1 | missing | glossary: a Transaction can be a longer exchange of inquiries and replies, definition only |
@@ -114,7 +114,7 @@ m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | missing | an entry's t
 m2-117/2.1.1#5 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's description can be shown to the user |
 m2-117/2.1.1#6 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlList entries are ordered by priority |
 m2-117/2.1.1#7 | initiator | recommended | M2-117 §2.1.1 | missing | an Initiator uses the list order to refine the priority |
-m2-117/2.1.1#8 | initiator | permitted | M2-117 §2.1.1 | missing | an Initiator chooses how to show or handle entries by priority |
+m2-117/2.1.1#8 | initiator | permitted | M2-117 §2.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.480-482 p.13)
 m2-117/2.1.1#9 | initiator | recommended | M2-117 §2.1.1 | missing | the typeHint says which control mechanism an Initiator uses |
 m2-117/2.1.1#10 | responder | required | M2-117 §2.1.1 | missing | ctrlMapId gives the resId to use with CtrlMapList |
 m2-117/2.1.1#11 | responder | permitted | M2-117 §2.1.1 | covered | an entry can declare the minimum and maximum it recognizes |
@@ -123,8 +123,8 @@ m2-117/2.1.1.1#2 | initiator | recommended | M2-117 §2.1.1.1 | missing | priori
 m2-117/2.1.1.1#3 | initiator | permitted | M2-117 §2.1.1.1 | missing | priority 3 entries may or may not be shown by default |
 m2-117/2.1.1.1#4 | initiator | recommended | M2-117 §2.1.1.1 | missing | priority 4 entries are usually not shown by default |
 m2-117/2.1.1.1#5 | initiator | recommended | M2-117 §2.1.1.1 | missing | priority 5 entries are not shown to end users |
-m2-117/2.1.1.1#6 | responder | permitted | M2-117 §2.1.1.1 | missing | a device has limited room for priority 1 entries |
-m2-117/2.1.1.1#7 | responder | recommended | M2-117 §2.1.1.1 | missing | the priority 1 list is kept as short as possible |
+m2-117/2.1.1.1#6 | responder | permitted | M2-117 §2.1.1.1 | instrument | a device has limited room for priority 1 entries | it states a limit of the hardware, not a message (M2-117 l.543 p.14)
+m2-117/2.1.1.1#7 | responder | recommended | M2-117 §2.1.1.1 | instrument | the priority 1 list is kept as short as possible | it is how the maker authors the list (M2-117 l.543-545 p.14)
 m2-117/2.1.1.1#8 | initiator | permitted | M2-117 §2.1.1.1 | missing | when a priority class does not fit, earlier entries are shown first |
 m2-117/2.1.1.2#1 | initiator | recommended | M2-117 §2.1.1.2 | missing | momentary and toggle controls send two values | the typeHint is read and written; nothing gives a momentary or toggle control two values
 m2-117/2.1.1.2#2 | responder | required | M2-117 §2.1.1.2 | covered | a valueSelect entry has a ctrlMapId |
@@ -144,7 +144,7 @@ m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | missing | an entry's t
 m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | missing | an entry's description can be shown to the user |
 m2-117/3.1.1#6 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList entries are ordered by priority |
 m2-117/3.1.1#7 | initiator | recommended | M2-117 §3.1.1 | missing | an Initiator uses the list order to refine the priority |
-m2-117/3.1.1#8 | initiator | permitted | M2-117 §3.1.1 | missing | an Initiator chooses how to show or handle entries by priority |
+m2-117/3.1.1#8 | initiator | permitted | M2-117 §3.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.798-800 p.19)
 m2-117/3.1.1#9 | initiator | recommended | M2-117 §3.1.1 | missing | the typeHint says which control mechanism an Initiator uses |
 m2-117/3.1.1#10 | responder | required | M2-117 §3.1.1 | missing | ctrlMapId gives the resId to use with CtrlMapList |
 m2-117/3.1.1#11 | responder | permitted | M2-117 §3.1.1 | missing | an entry can declare the minimum and maximum it recognizes |
