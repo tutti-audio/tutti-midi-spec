@@ -11,7 +11,7 @@ use tutti_midi1::U7;
 
 use super::command::Command;
 use super::field::{ErrorCommand, ErrorKind};
-use super::read;
+use super::read::{self, Reject};
 use super::values::{Extension, Fragment, InformationFieldName, Slot};
 use super::{Bytes, MAX_DATA};
 use crate::universal::MalformedError;
@@ -20,11 +20,18 @@ use crate::universal::MalformedError;
 /// them, the COMMAND ERROR field fills one message (RP-013 p.52 allows the cut).
 const MAX_ERROR_COMMAND: usize = MAX_DATA - 7;
 
-/// The offset of an error whose byte is not known (RP-013 p.52).
-const UNKNOWN: usize = 0x7F;
-
 /// A command of a received command string that is in error: what COMMAND ERROR (`43`) says of
 /// it. The command is not to be executed (RP-013 pp.52 and 53).
+///
+/// The offset in [`command`](Self::command) is that of the byte which caused the error,
+/// counted from the command's first byte (p.52):
+///
+/// - a value no reading allows: the first byte after which nothing that follows could make
+///   the data read;
+/// - data that ends before its layout is complete: the count byte that cut it there;
+/// - data past its layout: the first byte past it;
+/// - a count that runs past what holds it, a sub-command, a reserved name: that byte;
+/// - a command a definition may not hold: that command's first byte.
 ///
 /// The reader finds what the bytes alone show: errors `01` to `09`, `41`, `42`, `46` to `49`
 /// and `62`. The others (`20` to `26`, `40`, `43` to `45`, `60`, `61` and `63`) depend on what
@@ -213,12 +220,10 @@ impl Found {
 
     /// The same error, `by` bytes further into an outer command.
     fn shifted(self, by: usize) -> Self {
-        let offset = if self.offset == UNKNOWN {
-            UNKNOWN
-        } else {
-            self.offset + by
-        };
-        Self { offset, ..self }
+        Self {
+            offset: self.offset + by,
+            ..self
+        }
     }
 
     /// The error of `command`, the bytes of the command at fault.
@@ -234,6 +239,8 @@ impl Found {
                 *slot = U7::masked(byte);
             }
             ErrorCommand {
+                // A command that is read has at most 48 data bytes before the one at fault,
+                // so the offset is below `7F`.
                 offset: u8::try_from(self.offset)
                     .ok()
                     .and_then(U7::new)
@@ -302,7 +309,7 @@ fn step(bytes: &[u8], at_start: bool, within: Within) -> Step {
     if read::is_counted(code) {
         let after = bytes.get(named..).unwrap_or_default();
         let Some((&count, after)) = after.split_first() else {
-            return Step::failed(bytes.len(), ErrorKind::CommandSysexLength, UNKNOWN);
+            return Step::failed(bytes.len(), ErrorKind::CommandSysexLength, 0);
         };
         // COMMAND SEGMENT: the first command of its sysex, its count all that is left (p.40).
         if base && code == 0x53 {
@@ -320,20 +327,19 @@ fn step(bytes: &[u8], at_start: bool, within: Within) -> Step {
         len = header + counted.len();
         data = counted;
     }
-    let mut input = bytes.get(..len).unwrap_or(bytes);
-    let parsed = read::command(&mut input);
+    let parsed = read::command_at(bytes.get(..len).unwrap_or(bytes));
     if let Some(error) = nesting(code, data, within).filter(|_| base) {
         return Step::failed(len, error, 0);
     }
     // What a definition holds is checked before the definition itself (pp.34, 36 and 53).
-    let inner = pre_check(code, data).filter(|_| base);
+    let inner = pre_check(code, data, header).filter(|_| base);
     let command = match (inner, parsed) {
-        (Some(found), _) => Err(found.shifted(header)),
+        (Some(found), _) => Err(found),
         (None, Ok(command)) => Ok(command),
         (None, Err(_)) if !base || !(0x40..=0x55).contains(&code) => {
             Err(Found::new(ErrorKind::UnsupportedCommand, 0))
         }
-        (None, Err(_)) => Err(diagnose(code, data).shifted(header)),
+        (None, Err(reject)) => Err(diagnose(code, data, header, len, reject)),
     };
     Step { len, command }
 }
@@ -354,103 +360,66 @@ fn nesting(code: u8, data: &[u8], within: Within) -> Option<ErrorKind> {
 }
 
 /// The first error in the commands a PROCEDURE \[ASSEMBLE\] or EVENT \[DEFINE\] carries, offset
-/// from the start of the command's data.
-fn pre_check(code: u8, data: &[u8]) -> Option<Found> {
-    match (code, data) {
-        (0x50, [0, id, body @ ..]) => {
-            let within = Within {
-                procedure: Some(Slot::new(*id)?),
+/// from the start of that command, whose data starts at `header`.
+fn pre_check(code: u8, data: &[u8], header: usize) -> Option<Found> {
+    // Where the commands start in the data, and what they are inside of.
+    let (start, within) = match (code, data) {
+        (0x50, &[0, id, ..]) => (
+            2,
+            Within {
+                procedure: Some(Slot::new(id)?),
                 event: false,
-            };
-            let (found, at) = first_error(body, within)?;
-            Some(Found {
-                procedure_error: true,
-                ..found.shifted(2 + at)
-            })
-        }
-        (0x51, [0, id, _, body @ ..]) => {
+            },
+        ),
+        (0x51, [0, id, _, rest @ ..]) => {
             Slot::new(*id)?;
             // The trigger source and time names come before the command.
-            let (_, source) = name_at(body).ok()?;
-            let (_, time) = name_at(body.get(source..)?).ok()?;
-            let at = source + time;
-            let within = Within {
-                procedure: None,
-                event: true,
-            };
-            let (found, inner) = first_error(body.get(at..)?, within)?;
-            Some(Found {
-                event_error: true,
-                ..found.shifted(3 + at + inner)
-            })
+            let (_, source) = name_at(rest).ok()?;
+            let (_, time) = name_at(rest.get(source..)?).ok()?;
+            (
+                3 + source + time,
+                Within {
+                    procedure: None,
+                    event: true,
+                },
+            )
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    let (found, at) = first_error(data.get(start..)?, within)?;
+    let found = match at {
+        Some(at) => found.shifted(header + start + at),
+        // The definition's count ends it inside a command.
+        None => Found::new(ErrorKind::UnrecognizedCommandData, header - 1),
+    };
+    Some(Found {
+        procedure_error: code == 0x50,
+        event_error: code == 0x51,
+        ..found
+    })
 }
 
-/// The first error of a definition's commands and where its command starts in them.
-fn first_error(body: &[u8], within: Within) -> Option<(Found, usize)> {
+/// The first error of a definition's commands and where its command starts in them, `None`
+/// for a command the definition's end cuts.
+fn first_error(body: &[u8], within: Within) -> Option<(Found, Option<usize>)> {
     let mut at = 0;
     while let Some(rest) = body.get(at..).filter(|rest| !rest.is_empty()) {
         let step = step(rest, false, within);
-        if let Err(mut found) = step.command {
+        if let Err(found) = step.command {
             // The sysex does not end here, the definition does.
-            if found.error == ErrorKind::CommandSysexLength {
-                found = Found::new(ErrorKind::UnrecognizedCommandData, UNKNOWN);
-            }
-            return Some((found, at));
+            let cut = found.error == ErrorKind::CommandSysexLength;
+            return Some((found, (!cut).then_some(at)));
         }
         at += step.len;
     }
     None
 }
 
-/// The error of names that are due at the front of `data`, `count` of them.
-fn bad_name(data: &[u8], count: usize) -> Option<Found> {
-    let mut at = 0;
-    for _ in 0..count {
-        match name_at(data.get(at..)?) {
-            Ok((_, len)) => at += len,
-            Err((ErrorKind::IllegalNameExtension, len)) => {
-                return Some(Found::new(ErrorKind::IllegalNameExtension, at + len - 1));
-            }
-            Err(_) => return None,
-        }
-    }
-    None
-}
-
-/// The error of a WRITE whose data does not read (`04`, `08` or `62`).
-fn write_error(data: &[u8]) -> Found {
-    let mut at = 0;
-    while let Some(rest) = data.get(at..).filter(|rest| !rest.is_empty()) {
-        let (name, named) = match name_at(rest) {
-            Ok(name) => name,
-            Err((ErrorKind::IllegalNameExtension, len)) => {
-                return Found::new(ErrorKind::IllegalNameExtension, at + len - 1);
-            }
-            Err(_) => break,
-        };
-        if read::is_counted(name.code().get()) {
-            let count = rest.get(named).map(|&count| usize::from(count));
-            if count.is_none_or(|count| count > rest.len() - named - 1) {
-                return Found::new(ErrorKind::FieldCountDuringWrite, at + named);
-            }
-        }
-        let mut input = rest;
-        if read::info_field(&mut input).is_err() {
-            break;
-        }
-        at = data.len() - input.len();
-    }
-    Found::new(ErrorKind::UnrecognizedFieldData, UNKNOWN)
-}
-
 /// The error of a command of this crate's table whose data does not read, offset from the
-/// start of the data.
-fn diagnose(code: u8, data: &[u8]) -> Found {
+/// start of the command, which is `len` bytes with its data at `header`; `reject` is where
+/// its reading stopped, counted the same way.
+fn diagnose(code: u8, data: &[u8], header: usize, len: usize, reject: Reject) -> Found {
     use ErrorKind as E;
-    let unrecognized = Found::new(E::UnrecognizedCommandData, UNKNOWN);
     // The commands with a sub-command, and the last one each defines.
     let last_sub = match code {
         0x43 | 0x44 | 0x52 => Some(1),
@@ -460,28 +429,30 @@ fn diagnose(code: u8, data: &[u8]) -> Found {
     if let (Some(last), Some(&sub)) = (last_sub, data.first())
         && sub > last
     {
-        return Found::new(E::UnrecognizedSubCommand, 0);
+        return Found::new(E::UnrecognizedSubCommand, header);
     }
-    let names = |skip: usize, count: usize| {
-        data.get(skip..)
-            .and_then(|rest| bad_name(rest, count))
-            .map(|found| found.shifted(skip))
-    };
-    let found = match (code, data) {
-        (0x40, _) => Some(write_error(data)),
-        // Names to the end of the data.
-        (0x42, _) => names(0, data.len()),
-        (0x43, _) => names(1, data.len()),
-        (0x41 | 0x4F, _) => names(0, 1),
-        (0x4C, _) => names(0, 2),
-        (0x4D | 0x4E, _) => names(0, 3),
-        (0x44, [0, ..]) => names(1, 1),
-        // `7F` where one procedure, event or group is named (pp.34, 36, 38 and 39).
-        (0x50, [0 | 3, 0x7F, ..]) => Some(Found::new(E::IllegalProcedureName, 1)),
-        (0x51, [0 | 3, 0x7F, ..]) => Some(Found::new(E::IllegalEventName, 1)),
-        (0x51, [0, _, _, ..]) => names(3, 2),
-        (0x52, [0, 0x7F, ..]) => Some(Found::new(E::IllegalGroupName, 1)),
+    // `7F` where one procedure, event or group is named (pp.34, 36, 38 and 39).
+    let reserved_name = match (code, data) {
+        (0x50, [0 | 3, 0x7F, ..]) => Some(E::IllegalProcedureName),
+        (0x51, [0 | 3, 0x7F, ..]) => Some(E::IllegalEventName),
+        (0x52, [0, 0x7F, ..]) => Some(E::IllegalGroupName),
         _ => None,
     };
-    found.unwrap_or(unrecognized)
+    if let Some(error) = reserved_name {
+        return Found::new(error, header + 1);
+    }
+    let unrecognized = if code == 0x40 {
+        E::UnrecognizedFieldData
+    } else {
+        E::UnrecognizedCommandData
+    };
+    let (error, at) = match reject {
+        // The count byte is the one before the data.
+        Reject::Short => (unrecognized, header - 1),
+        Reject::Value(at) => (unrecognized, at),
+        Reject::Name(at) => (E::IllegalNameExtension, at),
+        Reject::FieldCount(at) => (E::FieldCountDuringWrite, at),
+    };
+    // A count that is missing would be past the command: the command's own count cut it.
+    Found::new(error, if at < len { at } else { header - 1 })
 }

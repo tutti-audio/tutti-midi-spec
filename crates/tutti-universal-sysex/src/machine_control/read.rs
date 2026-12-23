@@ -31,13 +31,13 @@ use super::command::{
 use super::command_string::{CommandString, Commands};
 use super::field::*;
 use super::values::{
-    Extension, Fragment, InformationFieldName, Position, SegmentBytes, Selection, Slot, Speed,
-    StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags, UserBits,
+    Extension, Fragment, InformationFieldName, Position, SEGMENT_BYTES, SegmentBytes, Selection,
+    Slot, Speed, StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags,
+    UserBits,
 };
 use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 pub(crate) use crate::read::ReadResult;
-use crate::read::{byte, field, take, u7};
 use crate::universal::MalformedError;
 
 fn bad<T>() -> ReadResult<T> {
@@ -46,33 +46,11 @@ fn bad<T>() -> ReadResult<T> {
 
 /// A name of one to three bytes (RP-013 p.5).
 pub(crate) fn name(input: &mut &[u8]) -> ReadResult<InformationFieldName> {
-    for extension in [Extension::Base, Extension::First, Extension::Second] {
-        let byte = u7(input)?;
-        if let Some(name) = InformationFieldName::new(extension, byte) {
-            return Ok(name);
-        }
-    }
-    bad()
+    Ok(front(input, Data::name)?)
 }
 
 pub(crate) fn recipient(input: &mut &[u8]) -> ReadResult<Recipient> {
-    Ok(Recipient::from(u7(input)?))
-}
-
-/// A slice parsed whole: `parser` must use every byte.
-fn within<'a, T>(
-    bytes: &'a [u8],
-    mut parser: impl FnMut(&mut &'a [u8]) -> ReadResult<T>,
-) -> Option<T> {
-    let mut rest = bytes;
-    let value = parser(&mut rest).ok()?;
-    rest.is_empty().then_some(value)
-}
-
-/// The data bytes of one message, `count` and then that many.
-fn counted<'a>(input: &mut &'a [u8]) -> ReadResult<&'a [u8]> {
-    let count = u7(input)?;
-    take(input, usize::from(count.get()))
+    Ok(front(input, recipient_item)?)
 }
 
 /// How a code's data is laid out (RP-013 p.6).
@@ -111,83 +89,231 @@ fn whole<T: super::sealed::Sealed>(bytes: &[u8]) -> ReadResult<Sequence<T>> {
     Ok(Sequence::from_bytes(bytes))
 }
 
-/// A sequence inside a command's or field's data. The data is all there, so an item it ends
-/// inside is a wrong field of the command or field, not a message cut short.
-pub(crate) fn sequence<T: super::sealed::Sealed>(bytes: &[u8]) -> Option<Sequence<T>> {
-    whole(bytes).ok()
+// --- where data stops being readable ---
+
+/// Why the data of a command or field does not read, and at which byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reject {
+    /// It ends before its layout is complete, so what gave its length is at fault.
+    Short,
+    /// The byte here is the first after which nothing that follows could make the data read.
+    Value(usize),
+    /// The byte here ends `00 00 00` where a name is due.
+    Name(usize),
+    /// The count of a field, due here, is missing or runs past the data.
+    FieldCount(usize),
 }
 
-fn fragment(bytes: &[u8]) -> Option<Fragment> {
-    Fragment::try_from(bytes).ok()
+impl Reject {
+    /// The same of data that starts `start` bytes into outer data, and whose count is the
+    /// byte at `count` of it.
+    fn within(self, start: usize, count: usize) -> Self {
+        match self {
+            Self::Short => Self::Value(count),
+            Self::Value(at) => Self::Value(start + at),
+            Self::Name(at) => Self::Name(start + at),
+            Self::FieldCount(at) => Self::FieldCount(start + at),
+        }
+    }
+}
+
+impl From<Reject> for MalformedError {
+    fn from(reject: Reject) -> Self {
+        match reject {
+            Reject::Short | Reject::FieldCount(_) => Self::Truncated,
+            Reject::Value(_) | Reject::Name(_) => Self::Field,
+        }
+    }
+}
+
+type Parsed<T> = Result<T, Reject>;
+
+/// Data read front to back, which knows how far it is.
+struct Data<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Data<'a> {
+    const fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, at: 0 }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.at >= self.bytes.len()
+    }
+
+    fn byte(&mut self) -> Parsed<u8> {
+        let &byte = self.bytes.get(self.at).ok_or(Reject::Short)?;
+        self.at += 1;
+        Ok(byte)
+    }
+
+    /// The next byte, as what `from` gives it to mean.
+    fn value<T>(&mut self, from: impl FnOnce(u8) -> Option<T>) -> Parsed<T> {
+        let at = self.at;
+        from(self.byte()?).ok_or(Reject::Value(at))
+    }
+
+    fn u7(&mut self) -> Parsed<U7> {
+        self.value(U7::new)
+    }
+
+    /// The next byte, a data byte that `from` gives a meaning.
+    fn meaning<T>(&mut self, from: impl FnOnce(U7) -> Option<T>) -> Parsed<T> {
+        self.value(|byte| U7::new(byte).and_then(from))
+    }
+
+    /// A name of one to three bytes (RP-013 p.5).
+    fn name(&mut self) -> Parsed<InformationFieldName> {
+        for extension in [Extension::Base, Extension::First, Extension::Second] {
+            let byte = self.u7()?;
+            if let Some(name) = InformationFieldName::new(extension, byte) {
+                return Ok(name);
+            }
+        }
+        Err(Reject::Name(self.at - 1))
+    }
+
+    fn take(&mut self, count: usize) -> Parsed<&'a [u8]> {
+        let taken = self
+            .bytes
+            .get(self.at..)
+            .and_then(|rest| rest.get(..count))
+            .ok_or(Reject::Short)?;
+        self.at += count;
+        Ok(taken)
+    }
+
+    /// Every byte left.
+    fn rest(&mut self) -> &'a [u8] {
+        let rest = self.bytes.get(self.at..).unwrap_or_default();
+        self.at = self.bytes.len();
+        rest
+    }
+
+    /// `value`, when no byte is left.
+    fn end<T>(&self, value: T) -> Parsed<T> {
+        if self.is_empty() {
+            Ok(value)
+        } else {
+            Err(Reject::Value(self.at))
+        }
+    }
+
+    /// The fragment of every byte left.
+    fn fragment(&mut self) -> Parsed<Fragment> {
+        let past = self.at + Fragment::MAX;
+        Fragment::try_from(self.rest()).map_err(|_| Reject::Value(past))
+    }
+
+    /// The items `item` reads, to the end of the data.
+    fn items<T>(&mut self, item: fn(&mut Self) -> Parsed<T>) -> Parsed<Sequence<T>> {
+        let start = self.at;
+        while !self.is_empty() {
+            item(self)?;
+        }
+        let bytes = self.bytes.get(start..).unwrap_or_default();
+        Bytes::from_wire(bytes)
+            .map(Sequence::from_bytes)
+            .map_err(|_| Reject::Value(start + MAX_DATA))
+    }
+
+    /// One command and no more.
+    fn one_command(&mut self) -> Parsed<Sequence<Command>> {
+        let start = self.at;
+        command_item(self)?;
+        let end = self.at;
+        self.end(())?;
+        let bytes = self.bytes.get(start..end).unwrap_or_default();
+        Bytes::from_wire(bytes)
+            .map(Sequence::from_bytes)
+            .map_err(|_| Reject::Value(start + MAX_DATA))
+    }
+}
+
+/// `item` off the front of `input`, which is left past what was read.
+fn front<'a, T>(input: &mut &'a [u8], item: fn(&mut Data<'a>) -> Parsed<T>) -> Parsed<T> {
+    let mut data = Data::new(input);
+    let read = item(&mut data);
+    *input = data.rest();
+    read
 }
 
 // --- time code, speed, user bits ---
 
-fn time_code_bytes(bytes: &[u8]) -> Option<StandardTimeCode> {
-    StandardTimeCode::from_wire(super::data_bytes(*<&[u8; 5]>::try_from(bytes).ok()?)?)
+/// The first of `bytes` after which even zeros do not make them what `accepts` takes: the
+/// byte at fault in a value whose bytes are read against each other, where zeros can end
+/// any start that can be ended.
+fn first_rejected<const N: usize>(bytes: [u8; N], accepts: impl Fn([u8; N]) -> bool) -> usize {
+    (0..N)
+        .find(|&last| {
+            let mut candidate = [0; N];
+            for (slot, &byte) in candidate.iter_mut().zip(&bytes).take(last + 1) {
+                *slot = byte;
+            }
+            !accepts(candidate)
+        })
+        .unwrap_or(N - 1)
 }
 
-fn position(input: &mut &[u8]) -> ReadResult<Position> {
-    let bytes = take(input, 5)?;
-    time_code_bytes(bytes)
-        .and_then(|code| Position::try_from(code).ok())
-        .map_or_else(bad, Ok)
+fn time_code_of(bytes: [u8; 5]) -> Option<StandardTimeCode> {
+    StandardTimeCode::from_wire(super::data_bytes(bytes)?)
 }
 
-fn short_time_code(bytes: &[u8]) -> Option<StandardShortTimeCode> {
-    let [fr, last] = super::data_bytes(*<&[u8; 2]>::try_from(bytes).ok()?)?;
-    StandardShortTimeCode::from_wire(fr, last)
+fn position_of(bytes: [u8; 5]) -> Option<Position> {
+    Position::try_from(time_code_of(bytes)?).ok()
 }
 
-fn speed(bytes: &[u8]) -> Option<Speed> {
-    Some(Speed::from_wire(super::data_bytes(
-        *<&[u8; 3]>::try_from(bytes).ok()?,
-    )?))
-}
-
-fn user_bits(bytes: &[u8]) -> Option<UserBits> {
-    let [a, b, c, d, e, f, g, h, flags] = *bytes else {
-        return None;
-    };
-    let nibble = |n: u8| U4::new(n);
-    Some(UserBits {
-        groups: [
-            nibble(a)?,
-            nibble(b)?,
-            nibble(c)?,
-            nibble(d)?,
-            nibble(e)?,
-            nibble(f)?,
-            nibble(g)?,
-            nibble(h)?,
-        ],
-        flags: UserBitFlags::from_wire(U7::new(flags)?)?,
+/// Five bytes that `from` reads.
+fn five<T>(data: &mut Data<'_>, from: fn([u8; 5]) -> Option<T>) -> Parsed<T> {
+    let start = data.at;
+    let bytes = *<&[u8; 5]>::try_from(data.take(5)?).map_err(|_| Reject::Short)?;
+    from(bytes).ok_or_else(|| {
+        let at = first_rejected(bytes, |c| from(c).is_some());
+        Reject::Value(start + at)
     })
 }
 
-fn single_byte<T>(bytes: &[u8], from_wire: fn(u8) -> Option<T>) -> Option<T> {
-    match *bytes {
-        [byte] => from_wire(byte),
-        _ => None,
-    }
+fn short_time_code_of(bytes: [u8; 2]) -> Option<StandardShortTimeCode> {
+    let [fr, last] = super::data_bytes(bytes)?;
+    StandardShortTimeCode::from_wire(fr, last)
 }
 
-fn one_u7(bytes: &[u8]) -> Option<U7> {
-    match *bytes {
-        [byte] => U7::new(byte),
-        _ => None,
-    }
+fn short_time_code(data: &mut Data<'_>) -> Parsed<StandardShortTimeCode> {
+    let start = data.at;
+    let bytes = *<&[u8; 2]>::try_from(data.take(2)?).map_err(|_| Reject::Short)?;
+    short_time_code_of(bytes).ok_or_else(|| {
+        let at = first_rejected(bytes, |c| short_time_code_of(c).is_some());
+        Reject::Value(start + at)
+    })
 }
 
-fn slot(byte: u8) -> Option<Slot> {
-    Slot::new(byte)
+fn speed(data: &mut Data<'_>) -> Parsed<Speed> {
+    let speed = Speed::from_wire([data.u7()?, data.u7()?, data.u7()?]);
+    data.end(speed)
+}
+
+fn user_bits(data: &mut Data<'_>) -> Parsed<UserBits> {
+    let mut groups = [U4::MIN; 8];
+    for group in &mut groups {
+        *group = data.value(U4::new)?;
+    }
+    let flags = data.meaning(UserBitFlags::from_wire)?;
+    data.end(UserBits { groups, flags })
+}
+
+/// The one byte of a field or command, as what `from` gives it to mean.
+fn single<T>(data: &mut Data<'_>, from: impl FnOnce(u8) -> Option<T>) -> Parsed<T> {
+    let value = data.value(from)?;
+    data.end(value)
 }
 
 fn selection(byte: u8) -> Option<Selection> {
     if byte == 0x7F {
         Some(Selection::All)
     } else {
-        slot(byte).map(Selection::One)
+        Slot::new(byte).map(Selection::One)
     }
 }
 
@@ -197,413 +323,405 @@ fn event_flags(byte: u8) -> Option<EventFlags> {
 
 // --- information fields ---
 
-fn signature(d: &[u8]) -> Option<Signature> {
-    let [major, minor, 0, 0, rest @ ..] = d else {
-        return None;
-    };
-    let (&n1, rest) = rest.split_first()?;
-    let (commands, rest) = rest.split_at_checked(usize::from(n1))?;
-    let (&n2, rest) = rest.split_first()?;
-    (rest.len() == usize::from(n2)).then_some(())?;
-    Some(Signature {
-        major: U7::new(*major)?,
-        minor: U7::new(*minor)?,
-        commands: SupportBitmap::try_from(commands).ok()?,
-        fields: SupportBitmap::try_from(rest).ok()?,
+fn support_bitmap(data: &mut Data<'_>) -> Parsed<SupportBitmap> {
+    let count = data.u7()?;
+    let past = data.at + Fragment::MAX;
+    SupportBitmap::try_from(data.take(usize::from(count.get()))?).map_err(|_| Reject::Value(past))
+}
+
+fn signature(data: &mut Data<'_>) -> Parsed<Signature> {
+    let zero = |byte| (byte == 0).then_some(());
+    let major = data.u7()?;
+    let minor = data.u7()?;
+    data.value(zero)?;
+    data.value(zero)?;
+    let commands = support_bitmap(data)?;
+    let fields = support_bitmap(data)?;
+    data.end(Signature {
+        major,
+        minor,
+        commands,
+        fields,
     })
 }
 
-/// A data byte that `from` gives a meaning.
-fn field_u7<T>(input: &mut &[u8], from: fn(U7) -> Option<T>) -> ReadResult<T> {
-    from(u7(input)?).ok_or(MalformedError::Field)
-}
-
-fn command_error(d: &[u8]) -> Option<ErrorReport> {
-    within(d, |input: &mut &[u8]| {
-        let flags = field_u7(input, ErrorFlags::from_wire)?;
-        let level = u7(input)?;
-        let error = match name(input)? {
-            code if code.extension() != Extension::Base => ErrorCode::Extended(code),
-            code => match ErrorKind::new(code.code().get()) {
-                Some(kind) => ErrorCode::Kind(kind),
-                None => return bad(),
-            },
-        };
-        let count = u7(input)?.get();
-        let command = if count == 0 {
-            None
-        } else {
-            let offset = u7(input)?;
-            let rest = take(input, usize::from(count) - 1)?;
-            Some(ErrorCommand {
-                offset,
-                command: fragment(rest).map_or_else(bad, Ok)?,
-            })
-        };
-        Ok(ErrorReport {
-            flags,
-            level,
-            error,
-            command,
+fn command_error(data: &mut Data<'_>) -> Parsed<ErrorReport> {
+    let flags = data.meaning(ErrorFlags::from_wire)?;
+    let level = data.u7()?;
+    let start = data.at;
+    let error = match data.name()? {
+        code if code.extension() != Extension::Base => ErrorCode::Extended(code),
+        code => ErrorKind::new(code.code().get())
+            .map(ErrorCode::Kind)
+            .ok_or(Reject::Value(start))?,
+    };
+    let count = data.u7()?.get();
+    let command = if count == 0 {
+        None
+    } else {
+        let offset = data.u7()?;
+        let start = data.at;
+        let command = data.take(usize::from(count) - 1)?;
+        Some(ErrorCommand {
+            offset,
+            command: Fragment::try_from(command)
+                .map_err(|_| Reject::Value(start + Fragment::MAX))?,
         })
+    };
+    data.end(ErrorReport {
+        flags,
+        level,
+        error,
+        command,
     })
 }
 
-fn motion_tally(d: &[u8]) -> Option<MotionControlTally> {
-    let [state, process, status] = *d else {
-        return None;
-    };
-    let (state_success, process_success) = MotionControlTally::successes(U7::new(status)?)?;
-    Some(MotionControlTally {
-        state: MotionControlState::new(state)?,
-        process: MotionControlProcess::new(process)?,
+fn motion_tally(data: &mut Data<'_>) -> Parsed<MotionControlTally> {
+    let state = data.value(MotionControlState::new)?;
+    let process = data.value(MotionControlProcess::new)?;
+    let (state_success, process_success) = data.meaning(MotionControlTally::successes)?;
+    data.end(MotionControlTally {
+        state,
+        process,
         state_success,
         process_success,
     })
 }
 
-fn record_status(d: &[u8]) -> Option<RecordStatus> {
-    let [byte] = *d else {
-        return None;
-    };
-    RecordStatus::from_wire(U7::new(byte)?)
-}
-
-fn generator_tally(d: &[u8]) -> Option<generator::Tally> {
-    let [command, status] = *d else {
-        return None;
-    };
-    let (frame_sync_lost, source_lost, success) = generator::Tally::flags(U7::new(status)?)?;
-    Some(generator::Tally {
-        command: generator::Action::new(command)?,
+fn generator_tally(data: &mut Data<'_>) -> Parsed<generator::Tally> {
+    let command = data.value(generator::Action::new)?;
+    let (frame_sync_lost, source_lost, success) = data.meaning(generator::Tally::flags)?;
+    data.end(generator::Tally {
+        command,
         frame_sync_lost,
         source_lost,
         success,
     })
 }
 
-fn mtc_tally(d: &[u8]) -> Option<mtc::Tally> {
-    let [command, status] = *d else {
-        return None;
+fn mtc_tally(data: &mut Data<'_>) -> Parsed<mtc::Tally> {
+    let command = data.value(mtc::Action::new)?;
+    let success = data.value(CommandSuccess::new)?;
+    data.end(mtc::Tally { command, success })
+}
+
+fn generator_set_up(data: &mut Data<'_>) -> Parsed<generator::SetUp> {
+    let (run, jam) = data.meaning(generator::SetUp::references)?;
+    let source = data.name()?;
+    let mode = data.value(generator::JamMode::new)?;
+    data.end(generator::SetUp {
+        run,
+        jam,
+        source,
+        mode,
+    })
+}
+
+fn mtc_set_up(data: &mut Data<'_>) -> Parsed<mtc::SetUp> {
+    let flags = data.meaning(mtc::Flags::from_wire)?;
+    let source = data.name()?;
+    data.end(mtc::SetUp { flags, source })
+}
+
+fn vitc(data: &mut Data<'_>) -> Parsed<VitcInsertEnable> {
+    let vitc = VitcInsertEnable {
+        control: data.u7()?,
+        first_line: data.u7()?,
+        second_line: data.u7()?,
     };
-    Some(mtc::Tally {
-        command: mtc::Action::new(command)?,
-        success: CommandSuccess::new(status)?,
-    })
+    data.end(vitc)
 }
 
-fn generator_set_up(d: &[u8]) -> Option<generator::SetUp> {
-    within(d, |input: &mut &[u8]| {
-        let reference = u7(input)?;
-        let source = name(input)?;
-        let mode = field(input, generator::JamMode::new)?;
-        let (run, jam) = generator::SetUp::references(reference).ok_or(MalformedError::Field)?;
-        Ok(generator::SetUp {
-            run,
-            jam,
-            source,
-            mode,
-        })
-    })
+fn segment(data: &mut Data<'_>) -> Parsed<Segment> {
+    let id = data.u7()?;
+    let past = data.at + SEGMENT_BYTES;
+    let bytes = SegmentBytes::try_from(data.rest()).map_err(|_| Reject::Value(past))?;
+    Ok(Segment::from_id(id, bytes))
 }
 
-fn mtc_set_up(d: &[u8]) -> Option<mtc::SetUp> {
-    within(d, |input: &mut &[u8]| {
-        let flags = field_u7(input, mtc::Flags::from_wire)?;
-        Ok(mtc::SetUp {
-            flags,
-            source: name(input)?,
-        })
-    })
-}
-
-fn vitc(d: &[u8]) -> Option<VitcInsertEnable> {
-    let [control, first_line, second_line] = *d else {
-        return None;
-    };
-    Some(VitcInsertEnable {
-        control: U7::new(control)?,
-        first_line: U7::new(first_line)?,
-        second_line: U7::new(second_line)?,
-    })
-}
-
-fn segment(d: &[u8]) -> Option<Segment> {
-    let (&id, rest) = d.split_first()?;
-    Some(Segment::from_id(
-        U7::new(id)?,
-        SegmentBytes::try_from(rest).ok()?,
-    ))
-}
-
-fn procedure_response(d: &[u8]) -> Option<ProcedureResponse> {
-    if *d == [0x7F] {
-        return Some(ProcedureResponse::Invalid);
+fn procedure_response(data: &mut Data<'_>) -> Parsed<ProcedureResponse> {
+    if data.bytes == [0x7F] {
+        data.rest();
+        return Ok(ProcedureResponse::Invalid);
     }
-    let (&first, rest) = d.split_first()?;
-    Some(ProcedureResponse::Procedure {
-        procedure: slot(first)?,
-        commands: sequence(rest)?,
+    Ok(ProcedureResponse::Procedure {
+        procedure: data.value(Slot::new)?,
+        commands: data.items(command_item)?,
     })
 }
 
-fn one_command(commands: Sequence<Command>) -> Option<Sequence<Command>> {
-    let mut items = commands.iter();
-    items.next()?;
-    items.next().is_none().then_some(commands)
-}
-
-fn event_response(d: &[u8]) -> Option<EventResponse> {
-    if *d == [0x7F] {
-        return Some(EventResponse::Invalid);
+fn event_response(data: &mut Data<'_>) -> Parsed<EventResponse> {
+    if data.bytes == [0x7F] {
+        data.rest();
+        return Ok(EventResponse::Invalid);
     }
-    let mut input = d;
-    let event = slot(byte(&mut input).ok()?)?;
-    let flags = event_flags(byte(&mut input).ok()?)?;
-    let trigger_source = name(&mut input).ok()?;
-    let time = position(&mut input).ok()?;
-    Some(EventResponse::Event {
-        event,
-        flags,
-        trigger_source,
-        time,
-        command: one_command(sequence(input)?)?,
+    Ok(EventResponse::Event {
+        event: data.value(Slot::new)?,
+        flags: data.value(event_flags)?,
+        trigger_source: data.name()?,
+        time: five(data, position_of)?,
+        command: data.one_command()?,
     })
 }
 
-/// The data of the counted field `code`, typed.
-fn field_data(code: u8, d: &[u8]) -> Option<InformationField> {
-    let tracks = |d: &[u8]| StandardTrackBitmap::from_wire(d);
+fn tracks(data: &mut Data<'_>) -> Parsed<StandardTrackBitmap> {
+    let bytes = data.rest();
+    StandardTrackBitmap::from_wire(bytes).ok_or(Reject::Value(if bytes.len() > Fragment::MAX {
+        Fragment::MAX
+    } else {
+        // The reserved bit is in the first byte.
+        0
+    }))
+}
+
+/// The data of the counted field `code`, typed; `None` for a code the table does not list.
+fn field_data(code: u8, data: &mut Data<'_>) -> Option<Parsed<InformationField>> {
+    use InformationField as F;
     Some(match code {
-        0x40 => InformationField::Signature(signature(d)?),
-        0x41 => InformationField::UpdateRate(one_u7(d)?),
-        0x42 => InformationField::ResponseError(sequence(d)?),
-        0x43 => InformationField::CommandError(command_error(d)?),
-        0x44 => InformationField::CommandErrorLevel(one_u7(d)?),
-        0x45 => InformationField::TimeStandard(match *d {
-            [byte] => match crate::mtc::Rate::from_hours_byte(U7::new(byte)?) {
-                (rate, 0) => rate,
-                _ => return None,
-            },
-            _ => return None,
-        }),
-        0x46 => InformationField::SelectedTimeCodeSource(single_byte(d, TimeCodeSource::new)?),
-        0x47 => InformationField::SelectedTimeCodeUserbits(user_bits(d)?),
-        0x48 => InformationField::MotionControlTally(motion_tally(d)?),
-        0x49 => InformationField::VelocityTally(speed(d)?),
-        0x4A => InformationField::StopMode(single_byte(d, StopMode::new)?),
-        0x4B => InformationField::FastMode(single_byte(d, FastMode::new)?),
-        0x4C => InformationField::RecordMode(single_byte(d, RecordMode::new)?),
-        0x4D => InformationField::RecordStatus(record_status(d)?),
-        0x4E => InformationField::TrackRecordStatus(tracks(d)?),
-        0x4F => InformationField::TrackRecordReady(tracks(d)?),
-        0x50 => InformationField::GlobalMonitor(single_byte(d, GlobalMonitor::new)?),
-        0x51 => InformationField::RecordMonitor(single_byte(d, RecordMonitor::new)?),
-        0x52 => InformationField::TrackSyncMonitor(tracks(d)?),
-        0x53 => InformationField::TrackInputMonitor(tracks(d)?),
-        0x54 => InformationField::StepLength(one_u7(d)?),
-        0x55 => InformationField::PlaySpeedReference(single_byte(d, PlaySpeedReference::new)?),
-        0x56 => InformationField::FixedSpeed(one_u7(d)?),
-        0x57 => InformationField::LifterDefeat(single_byte(d, LifterDefeat::new)?),
-        0x58 => InformationField::ControlDisable(single_byte(d, ControlDisable::new)?),
-        0x59 => InformationField::ResolvedPlayMode(single_byte(d, ResolvedPlayMode::new)?),
-        0x5A => InformationField::ChaseMode(single_byte(d, ChaseMode::new)?),
-        0x5B => InformationField::GeneratorCommandTally(generator_tally(d)?),
-        0x5C => InformationField::GeneratorSetUp(generator_set_up(d)?),
-        0x5D => InformationField::GeneratorUserBits(user_bits(d)?),
-        0x5E => InformationField::MtcCommandTally(mtc_tally(d)?),
-        0x5F => InformationField::MtcSetUp(mtc_set_up(d)?),
-        0x60 => InformationField::ProcedureResponse(procedure_response(d)?),
-        0x61 => InformationField::EventResponse(event_response(d)?),
-        0x62 => InformationField::TrackMute(tracks(d)?),
-        0x63 => InformationField::VitcInsertEnable(vitc(d)?),
-        0x64 => InformationField::ResponseSegment(segment(d)?),
-        0x65 => InformationField::Failure(fragment(d)?),
+        0x40 => signature(data).map(F::Signature),
+        0x41 => single(data, U7::new).map(F::UpdateRate),
+        0x42 => data.items(Data::name).map(F::ResponseError),
+        0x43 => command_error(data).map(F::CommandError),
+        0x44 => single(data, U7::new).map(F::CommandErrorLevel),
+        0x45 => single(data, |byte| {
+            match crate::mtc::Rate::from_hours_byte(U7::new(byte)?) {
+                (rate, 0) => Some(rate),
+                _ => None,
+            }
+        })
+        .map(F::TimeStandard),
+        0x46 => single(data, TimeCodeSource::new).map(F::SelectedTimeCodeSource),
+        0x47 => user_bits(data).map(F::SelectedTimeCodeUserbits),
+        0x48 => motion_tally(data).map(F::MotionControlTally),
+        0x49 => speed(data).map(F::VelocityTally),
+        0x4A => single(data, StopMode::new).map(F::StopMode),
+        0x4B => single(data, FastMode::new).map(F::FastMode),
+        0x4C => single(data, RecordMode::new).map(F::RecordMode),
+        0x4D => single(data, |byte| RecordStatus::from_wire(U7::new(byte)?)).map(F::RecordStatus),
+        0x4E => tracks(data).map(F::TrackRecordStatus),
+        0x4F => tracks(data).map(F::TrackRecordReady),
+        0x50 => single(data, GlobalMonitor::new).map(F::GlobalMonitor),
+        0x51 => single(data, RecordMonitor::new).map(F::RecordMonitor),
+        0x52 => tracks(data).map(F::TrackSyncMonitor),
+        0x53 => tracks(data).map(F::TrackInputMonitor),
+        0x54 => single(data, U7::new).map(F::StepLength),
+        0x55 => single(data, PlaySpeedReference::new).map(F::PlaySpeedReference),
+        0x56 => single(data, U7::new).map(F::FixedSpeed),
+        0x57 => single(data, LifterDefeat::new).map(F::LifterDefeat),
+        0x58 => single(data, ControlDisable::new).map(F::ControlDisable),
+        0x59 => single(data, ResolvedPlayMode::new).map(F::ResolvedPlayMode),
+        0x5A => single(data, ChaseMode::new).map(F::ChaseMode),
+        0x5B => generator_tally(data).map(F::GeneratorCommandTally),
+        0x5C => generator_set_up(data).map(F::GeneratorSetUp),
+        0x5D => user_bits(data).map(F::GeneratorUserBits),
+        0x5E => mtc_tally(data).map(F::MtcCommandTally),
+        0x5F => mtc_set_up(data).map(F::MtcSetUp),
+        0x60 => procedure_response(data).map(F::ProcedureResponse),
+        0x61 => event_response(data).map(F::EventResponse),
+        0x62 => tracks(data).map(F::TrackMute),
+        0x63 => vitc(data).map(F::VitcInsertEnable),
+        0x64 => segment(data).map(F::ResponseSegment),
+        0x65 => data.fragment().map(F::Failure),
         _ => return None,
     })
 }
 
-/// One information field.
-pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
-    let name = name(input)?;
+/// One information field, or where it stops reading.
+fn field_item(data: &mut Data<'_>) -> Parsed<InformationField> {
+    let name = data.name()?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
-    let other = |data: &[u8]| {
-        fragment(data).map_or_else(bad, |data| {
-            Ok(InformationField::Other(OtherField { name, data }))
-        })
+    let other = |data: &mut Data<'_>| {
+        Ok(InformationField::Other(OtherField {
+            name,
+            data: data.fragment()?,
+        }))
+    };
+    let start = data.at;
+    // A field of fixed length that this table does not name is kept as its bytes.
+    let fixed = |data: &mut Data<'_>, length: usize| {
+        let mut bytes = Data::new(data.take(length)?);
+        other(&mut bytes)
     };
     match shape(code) {
-        Shape::Time5 => {
-            let bytes = take(input, 5)?;
-            match (base, TimeCodeName::new(code), time_code_bytes(bytes)) {
-                (true, Some(field), Some(time)) => Ok(InformationField::TimeCode(field, time)),
-                (true, None, _) | (false, ..) => other(bytes),
-                _ => bad(),
+        Shape::Time5 => match TimeCodeName::new(code).filter(|_| base) {
+            Some(field) => {
+                five(data, time_code_of).map(|time| InformationField::TimeCode(field, time))
             }
-        }
-        Shape::Time2 => {
-            let bytes = take(input, 2)?;
-            match (
-                base,
-                code.checked_sub(0x20).and_then(TimeCodeName::new),
-                short_time_code(bytes),
-            ) {
-                (true, Some(field), Some(time)) => Ok(InformationField::ShortTimeCode(field, time)),
-                (true, None, _) | (false, ..) => other(bytes),
-                _ => bad(),
+            None => fixed(data, 5),
+        },
+        Shape::Time2 => match code
+            .checked_sub(0x20)
+            .and_then(TimeCodeName::new)
+            .filter(|_| base)
+        {
+            Some(field) => {
+                short_time_code(data).map(|time| InformationField::ShortTimeCode(field, time))
             }
-        }
+            None => fixed(data, 2),
+        },
         Shape::Counted => {
-            let data = counted(input)?;
-            if base {
-                if let Some(field) = field_data(code, data) {
-                    return Ok(field);
-                }
-                if (0x40..=0x65).contains(&code) {
-                    return bad();
-                }
-            }
-            other(data)
+            let count = data.u7().map_err(|_| Reject::FieldCount(start))?;
+            let bytes = data
+                .take(usize::from(count.get()))
+                .map_err(|_| Reject::FieldCount(start))?;
+            let mut inner = Data::new(bytes);
+            let typed = if base {
+                field_data(code, &mut inner)
+            } else {
+                None
+            };
+            typed
+                .unwrap_or_else(|| other(&mut inner))
+                .map_err(|reject| reject.within(start + 1, start))
         }
         Shape::None if base && code == 0x7C => Ok(InformationField::Wait),
         Shape::None if base && code == 0x7F => Ok(InformationField::Resume),
-        Shape::None => other(&[]),
+        Shape::None => other(&mut Data::new(&[])),
     }
+}
+
+/// One information field.
+pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
+    Ok(front(input, field_item)?)
 }
 
 // --- commands ---
 
-fn names_pair(d: &[u8]) -> Option<(InformationFieldName, InformationFieldName)> {
-    within(d, |input: &mut &[u8]| Ok((name(input)?, name(input)?)))
+fn locate(data: &mut Data<'_>) -> Parsed<Locate> {
+    let target = data.value(|sub| (sub <= 1).then_some(sub == 1))?;
+    let locate = if target {
+        Locate::Target(five(data, position_of)?)
+    } else {
+        Locate::Field(data.name()?)
+    };
+    data.end(locate)
 }
 
-fn locate(d: &[u8]) -> Option<Locate> {
-    match d.split_first()? {
-        (0, rest) => within(rest, name).map(Locate::Field),
-        (1, rest) => within(rest, position).map(Locate::Target),
-        _ => None,
-    }
-}
-
-fn update(d: &[u8]) -> Option<Update> {
-    match d.split_first()? {
-        (0, rest) => Some(Update::Begin(sequence(rest)?)),
-        (1, rest) => Some(Update::End(sequence(rest)?)),
-        _ => None,
-    }
-}
-
-fn procedure(d: &[u8]) -> Option<Procedure> {
-    match d.split_first()? {
-        (0, [first, rest @ ..]) => Some(Procedure::Assemble {
-            procedure: slot(*first)?,
-            commands: sequence(rest)?,
-        }),
-        (1, [id]) => Some(Procedure::Delete(selection(*id)?)),
-        (2, [id]) => Some(Procedure::Set(selection(*id)?)),
-        (3, [id]) => Some(Procedure::Execute(slot(*id)?)),
-        _ => None,
-    }
-}
-
-fn event(d: &[u8]) -> Option<Event> {
-    match d.split_first()? {
-        (0, rest) => {
-            let mut input = rest;
-            let event = slot(byte(&mut input).ok()?)?;
-            let flags = event_flags(byte(&mut input).ok()?)?;
-            let trigger_source = name(&mut input).ok()?;
-            let time = name(&mut input).ok()?;
-            Some(Event::Define {
-                event,
-                flags,
-                trigger_source,
-                time,
-                command: one_command(sequence(input)?)?,
-            })
-        }
-        (1, [id]) => Some(Event::Delete(selection(*id)?)),
-        (2, [id]) => Some(Event::Set(selection(*id)?)),
-        (3, [id]) => Some(Event::Test(slot(*id)?)),
-        _ => None,
-    }
-}
-
-fn group(d: &[u8]) -> Option<Group> {
-    match d.split_first()? {
-        (0, [id, rest @ ..]) => Some(Group::Assign {
-            group: DeviceId::new(*id)?,
-            devices: sequence(rest)?,
-        }),
-        (1, [id, rest @ ..]) => Some(Group::DisAssign {
-            group: Recipient::from(U7::new(*id)?),
-            devices: sequence(rest)?,
-        }),
-        _ => None,
-    }
-}
-
-fn masked_write(d: &[u8]) -> Option<MaskedWrite> {
-    within(d, |input: &mut &[u8]| {
-        Ok(MaskedWrite {
-            field: name(input)?,
-            byte: u7(input)?,
-            mask: u7(input)?,
-            data: u7(input)?,
-        })
+fn update(data: &mut Data<'_>) -> Parsed<Update> {
+    let end = data.value(|sub| (sub <= 1).then_some(sub == 1))?;
+    let names = data.items(Data::name)?;
+    Ok(if end {
+        Update::End(names)
+    } else {
+        Update::Begin(names)
     })
 }
 
-fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
+/// The sub-command of PROCEDURE and EVENT, `0` to `3`.
+fn sub_command(data: &mut Data<'_>) -> Parsed<u8> {
+    data.value(|sub| (sub <= 3).then_some(sub))
+}
+
+fn procedure(data: &mut Data<'_>) -> Parsed<Procedure> {
+    let procedure = match sub_command(data)? {
+        0 => Procedure::Assemble {
+            procedure: data.value(Slot::new)?,
+            commands: data.items(command_item)?,
+        },
+        1 => Procedure::Delete(data.value(selection)?),
+        2 => Procedure::Set(data.value(selection)?),
+        _ => Procedure::Execute(data.value(Slot::new)?),
+    };
+    data.end(procedure)
+}
+
+fn event(data: &mut Data<'_>) -> Parsed<Event> {
+    let event = match sub_command(data)? {
+        0 => Event::Define {
+            event: data.value(Slot::new)?,
+            flags: data.value(event_flags)?,
+            trigger_source: data.name()?,
+            time: data.name()?,
+            command: data.one_command()?,
+        },
+        1 => Event::Delete(data.value(selection)?),
+        2 => Event::Set(data.value(selection)?),
+        _ => Event::Test(data.value(Slot::new)?),
+    };
+    data.end(event)
+}
+
+fn recipient_item(data: &mut Data<'_>) -> Parsed<Recipient> {
+    Ok(Recipient::from(data.u7()?))
+}
+
+fn group(data: &mut Data<'_>) -> Parsed<Group> {
+    let dis_assign = data.value(|sub| (sub <= 1).then_some(sub == 1))?;
+    Ok(if dis_assign {
+        Group::DisAssign {
+            group: recipient_item(data)?,
+            devices: data.items(recipient_item)?,
+        }
+    } else {
+        Group::Assign {
+            group: data.value(DeviceId::new)?,
+            devices: data.items(recipient_item)?,
+        }
+    })
+}
+
+fn masked_write(data: &mut Data<'_>) -> Parsed<MaskedWrite> {
+    let write = MaskedWrite {
+        field: data.name()?,
+        byte: data.u7()?,
+        mask: data.u7()?,
+        data: data.u7()?,
+    };
+    data.end(write)
+}
+
+fn arithmetic(data: &mut Data<'_>) -> Parsed<Arithmetic> {
+    let arithmetic = Arithmetic {
+        destination: data.name()?,
+        first: data.name()?,
+        second: data.name()?,
+    };
+    data.end(arithmetic)
+}
+
+/// The data of the counted command `code`; `None` for a code the table does not list.
+fn counted_command(code: u8, data: &mut Data<'_>) -> Option<Parsed<Command>> {
+    use Command as C;
     Some(match code {
-        0x40 => Command::Write(sequence(d)?),
-        0x41 => Command::MaskedWrite(masked_write(d)?),
-        0x42 => Command::Read(sequence::<InformationFieldName>(d)?),
-        0x43 => Command::Update(update(d)?),
-        0x44 => Command::Locate(locate(d)?),
-        0x45 => Command::VariablePlay(speed(d)?),
-        0x46 => Command::Search(speed(d)?),
-        0x47 => Command::Shuttle(speed(d)?),
-        0x48 => Command::Step(match *d {
-            [byte] => Step::from_wire(U7::new(byte)?),
-            _ => return None,
-        }),
-        0x49 => Command::AssignSystemMaster(match *d {
-            [0x7F] => SystemMaster::Nobody,
-            [id] => SystemMaster::Device(DeviceId::new(id)?),
-            _ => return None,
-        }),
-        0x4A => Command::GeneratorCommand(single_byte(d, generator::Action::new)?),
-        0x4B => Command::MidiTimeCodeCommand(single_byte(d, mtc::Action::new)?),
-        0x4C => {
-            let (destination, source) = names_pair(d)?;
-            Command::Move(Move {
-                destination,
-                source,
-            })
-        }
-        0x4D | 0x4E => {
-            let arithmetic = within(d, |input: &mut &[u8]| {
-                Ok(Arithmetic {
-                    destination: name(input)?,
-                    first: name(input)?,
-                    second: name(input)?,
+        0x40 => data.items(field_item).map(C::Write),
+        0x41 => masked_write(data).map(C::MaskedWrite),
+        0x42 => data.items(Data::name).map(C::Read),
+        0x43 => update(data).map(C::Update),
+        0x44 => locate(data).map(C::Locate),
+        0x45 => speed(data).map(C::VariablePlay),
+        0x46 => speed(data).map(C::Search),
+        0x47 => speed(data).map(C::Shuttle),
+        0x48 => single(data, |byte| Some(Step::from_wire(U7::new(byte)?))).map(C::Step),
+        0x49 => single(data, |id| match id {
+            0x7F => Some(SystemMaster::Nobody),
+            id => DeviceId::new(id).map(SystemMaster::Device),
+        })
+        .map(C::AssignSystemMaster),
+        0x4A => single(data, generator::Action::new).map(C::GeneratorCommand),
+        0x4B => single(data, mtc::Action::new).map(C::MidiTimeCodeCommand),
+        0x4C => data
+            .name()
+            .and_then(|destination| {
+                let source = data.name()?;
+                data.end(Move {
+                    destination,
+                    source,
                 })
-            })?;
-            if code == 0x4D {
-                Command::Add(arithmetic)
-            } else {
-                Command::Subtract(arithmetic)
-            }
-        }
-        0x4F => Command::DropFrameAdjust(within(d, name)?),
-        0x50 => Command::Procedure(procedure(d)?),
-        0x51 => Command::Event(event(d)?),
-        0x52 => Command::Group(group(d)?),
-        0x53 => Command::CommandSegment(segment(d)?),
-        0x54 => Command::DeferredVariablePlay(speed(d)?),
-        0x55 => Command::RecordStrobeVariable(speed(d)?),
+            })
+            .map(C::Move),
+        0x4D => arithmetic(data).map(C::Add),
+        0x4E => arithmetic(data).map(C::Subtract),
+        0x4F => data
+            .name()
+            .and_then(|name| data.end(name))
+            .map(C::DropFrameAdjust),
+        0x50 => procedure(data).map(C::Procedure),
+        0x51 => event(data).map(C::Event),
+        0x52 => group(data).map(C::Group),
+        0x53 => segment(data).map(C::CommandSegment),
+        0x54 => speed(data).map(C::DeferredVariablePlay),
+        0x55 => speed(data).map(C::RecordStrobeVariable),
         _ => return None,
     })
 }
@@ -629,27 +747,44 @@ fn unit_command(code: u8) -> Option<Command> {
     })
 }
 
-/// One command.
-pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
-    let name = name(input)?;
+/// One command, or where it stops reading: the offset is from the command's first byte.
+fn command_item(data: &mut Data<'_>) -> Parsed<Command> {
+    let name = data.name()?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
-    let reserved = |data: &[u8]| {
-        fragment(data).map_or_else(bad, |data| {
-            Ok(Command::Reserved(ReservedCommand { name, data }))
-        })
+    let reserved = |data: &mut Data<'_>| {
+        Ok(Command::Reserved(ReservedCommand {
+            name,
+            data: data.fragment()?,
+        }))
     };
-    if let Shape::Counted = shape(code) {
-        let data = counted(input)?;
-        if base && (0x40..=0x55).contains(&code) {
-            return counted_command(code, data).map_or_else(bad, Ok);
-        }
-        return reserved(data);
+    if !is_counted(code) {
+        return match unit_command(code).filter(|_| base) {
+            Some(command) => Ok(command),
+            None => reserved(&mut Data::new(&[])),
+        };
     }
-    match unit_command(code).filter(|_| base) {
-        Some(command) => Ok(command),
-        None => reserved(&[]),
-    }
+    let count_at = data.at;
+    let count = data.u7()?;
+    let mut inner = Data::new(data.take(usize::from(count.get()))?);
+    let typed = if base {
+        counted_command(code, &mut inner)
+    } else {
+        None
+    };
+    typed
+        .unwrap_or_else(|| reserved(&mut inner))
+        .map_err(|reject| reject.within(count_at + 1, count_at))
+}
+
+/// The command that is the whole of `bytes`, or where it stops reading.
+pub(super) fn command_at(bytes: &[u8]) -> Result<Command, Reject> {
+    command_item(&mut Data::new(bytes))
+}
+
+/// One command.
+pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
+    Ok(front(input, command_item)?)
 }
 
 /// The items after a message's sub-ID: one or more, in at most [`MAX_DATA`] bytes.

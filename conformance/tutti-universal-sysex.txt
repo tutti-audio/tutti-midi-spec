@@ -144,7 +144,7 @@ rp-013/p.51#4 | receiver |  | RP-013 p.51 COMMAND ERROR | covered | Flags b and 
 rp-013/p.51#5 | receiver |  | RP-013 p.51 COMMAND ERROR | missing | Flags a, e and f say halted, unsolicited and sent before | device state the application keeps
 rp-013/p.52#1 | both |  | RP-013 p.52-53 COMMAND ERROR CODE LIST | covered | Error code table; extended codes are classed like their final byte |
 rp-013/p.52#2 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | Receive buffer overflow and Sysex length errors name no offset or command |
-rp-013/p.52#3 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The offset counts from the start of the command in error and is 7F when unavailable |
+rp-013/p.52#3 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The offset counts from the start of the command in error to the byte that caused it | data that ends early is in error at the count that ended it; 7F is for a position that does not fit seven bits, which no command the reader takes in reaches
 rp-013/p.52#4 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The command in error is given whole, cut only where too large or of uncertain length |
 rp-013/p.52#6 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | missing | An enabled error sets the Error halt flag, sends COMMAND ERROR and discards every later command until a reset | device state the application keeps; the reader gives commands and errors in order so that it can stop at one
 rp-013/p.52#7 | receiver | required | RP-013 p.52 Major Errors | covered | A disabled major error ends parsing of the sysex and the command with the error is not executed |

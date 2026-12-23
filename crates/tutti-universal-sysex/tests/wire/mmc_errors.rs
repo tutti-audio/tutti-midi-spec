@@ -4,14 +4,12 @@
 use tutti_midi1::U7;
 use tutti_ump::{Group, sysex7};
 use tutti_universal_sysex::machine_control::{
-    Command, CommandError, ErrorCode, ErrorFlags, ErrorKind, ErrorReport, InformationField,
-    InformationFieldName, Reassembler, Segment, SegmentBytes, SegmentCount, SegmentPlace, Sequence,
+    Command, CommandError, ErrorCode, ErrorFlags, ErrorKind, ErrorReport, Extension,
+    InformationField, InformationFieldName, Reassembler, Segment, SegmentBytes, SegmentCount,
+    SegmentPlace, Sequence,
 };
 use tutti_universal_sysex::universal::{Read, Reader, RealTime, Received};
 use tutti_universal_sysex::{DeviceId, Universal, read};
-
-/// The offset of an error whose byte is not known (RP-013 p.52).
-const UNKNOWN: u8 = 0x7F;
 
 /// What a device gets for one command: the command, or the error code, the offset and bytes of
 /// the command it names, and the PROCEDURE and EVENT flags.
@@ -120,7 +118,7 @@ fn a_command_with_unrecognized_data_is_passed_over_and_the_next_is_taken() {
         commands_of(&data),
         [
             Ok(Command::Play),
-            named(ErrorKind::UnrecognizedCommandData, UNKNOWN, &BAD_LOCATE),
+            named(ErrorKind::UnrecognizedCommandData, 4, &BAD_LOCATE),
             Ok(Command::Stop),
         ]
     );
@@ -252,7 +250,7 @@ fn a_write_in_error_is_04_for_a_count_and_62_for_data() {
     assert_eq!(
         commands_of(&[&value[..], &[STOP]].concat()),
         [
-            named(ErrorKind::UnrecognizedFieldData, UNKNOWN, &value),
+            named(ErrorKind::UnrecognizedFieldData, 4, &value),
             Ok(Command::Stop),
         ]
     );
@@ -326,7 +324,7 @@ fn an_error_in_an_embedded_command_is_the_definitions() {
         [
             Err((
                 ErrorKind::UnrecognizedCommandData,
-                Some((UNKNOWN, soft.clone())),
+                Some((8, soft.clone())),
                 true,
                 false
             )),
@@ -452,7 +450,7 @@ fn the_three_command_error_messages_read() {
             Ok(Command::Read({
                 let mut names = Sequence::new();
                 for code in [0x43, 0x44] {
-                    let extension = tutti_universal_sysex::machine_control::Extension::Base;
+                    let extension = Extension::Base;
                     names
                         .push(
                             &InformationFieldName::new(extension, U7::new(code).unwrap()).unwrap(),
@@ -464,4 +462,141 @@ fn the_three_command_error_messages_read() {
             Ok(Command::Write(written)),
         ]
     );
+}
+
+/// Asserts that each command of `cases` alone reads as its error at its offset.
+fn assert_offsets(cases: &[(&[u8], ErrorKind, u8)]) {
+    for &(command, error, offset) in cases {
+        let heard = commands_of(command);
+        let [Err((found, Some((at, _)), _, _))] = &heard[..] else {
+            panic!("{command:02X?}: {heard:?}");
+        };
+        assert_eq!((*found, *at), (error, offset), "{command:02X?}");
+    }
+}
+
+/// RP-013 p.52: the offset is that of the byte which caused the error, from the first byte of
+/// the command: a value out of its range or against the bytes before it.
+///
+/// Spec: rp-013/p.52#3
+#[test]
+fn the_offset_of_a_bad_value_is_its_byte() {
+    use ErrorKind::{UnrecognizedCommandData as Data, UnrecognizedFieldData as Field};
+    assert_offsets(&[
+        // LOCATE (target): hour 24, subframes 100, a blank code with a frame, and status
+        // where subframes are due.
+        (&[0x44, 0x06, 0x01, 0x18, 0x00, 0x00, 0x00, 0x00], Data, 3),
+        (&[0x44, 0x06, 0x01, 0x00, 0x00, 0x00, 0x00, 0x64], Data, 7),
+        (&[0x44, 0x06, 0x01, 0x00, 0x00, 0x40, 0x01, 0x00], Data, 6),
+        (&[0x44, 0x06, 0x01, 0x00, 0x00, 0x00, 0x20, 0x00], Data, 6),
+        // GENERATOR COMMAND 03.
+        (&[0x4A, 0x01, 0x03], Data, 2),
+        // EVENT [DEFINE] with a reserved flag bit.
+        (
+            &[0x51, 0x07, 0x00, 0x01, 0x08, 0x01, 0x08, PLAY, PLAY],
+            Data,
+            4,
+        ),
+        // WRITE: the third group of the user bits, and a short time code's frame 30.
+        (
+            &[
+                0x40, 0x0B, 0x47, 0x09, 0x01, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            ],
+            Field,
+            6,
+        ),
+        (&[0x40, 0x03, 0x21, 0x1E, 0x00], Field, 3),
+    ]);
+}
+
+/// RP-013 p.52: data past its layout is in error at its first byte past it; data that ends
+/// before its layout is complete at the count that ended it.
+///
+/// Spec: rp-013/p.52#3
+#[test]
+fn the_offset_of_a_wrong_length_is_the_byte_past_it_or_the_count() {
+    use ErrorKind::{UnrecognizedCommandData as Data, UnrecognizedFieldData as Field};
+    assert_offsets(&[
+        (
+            &[0x44, 0x07, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01],
+            Data,
+            8,
+        ),
+        (&[0x45, 0x04, 0x00, 0x00, 0x00, 0x00], Data, 5),
+        (&[0x44, 0x02, 0x01, 0x61], Data, 1),
+        (&[0x48, 0x00], Data, 1),
+        // An EVENT of two commands, and of none.
+        (
+            &[0x51, 0x07, 0x00, 0x01, 0x00, 0x01, 0x08, PLAY, STOP],
+            Data,
+            8,
+        ),
+        (&[0x51, 0x05, 0x00, 0x01, 0x00, 0x01, 0x08], Data, 1),
+        // WRITE ends inside a time code, and a MOTION CONTROL TALLY's own count is short.
+        (&[0x40, 0x03, 0x01, 0x00, 0x00], Field, 1),
+        (&[0x40, 0x03, 0x48, 0x01, 0x01], Field, 3),
+    ]);
+}
+
+/// RP-013 p.52: the offset counts every byte of the command, the extension prefix of a name
+/// (p.5) among them.
+///
+/// Spec: rp-013/p.52#3
+#[test]
+fn the_offset_counts_the_extension_prefix_of_a_name() {
+    use ErrorKind::{UnrecognizedCommandData as Data, UnrecognizedFieldData as Field};
+    assert_offsets(&[
+        // LOCATE to the extended register `00 08`, and a byte after it.
+        (&[0x44, 0x04, 0x00, 0x00, 0x08, 0x05], Data, 5),
+        // MASKED WRITE of the extended field `00 4F`, and a byte after it.
+        (&[0x41, 0x06, 0x00, 0x4F, 0x02, 0x7F, 0x01, 0x05], Data, 7),
+        // WRITE of an extended field, then SELECTED TIME CODE at minute 60.
+        (
+            &[
+                0x40, 0x0B, 0x00, 0x56, 0x02, 0x01, 0x02, 0x01, 0x00, 0x3C, 0x00, 0x00, 0x00,
+            ],
+            Field,
+            9,
+        ),
+    ]);
+}
+
+/// RP-013 p.52: the offset of an error inside a definition counts from the first byte of the
+/// definition, the command COMMAND ERROR names.
+///
+/// Spec: rp-013/p.52#3
+#[test]
+fn the_offset_inside_a_definition_counts_from_the_definition() {
+    use ErrorKind::{
+        NestedProcedureAssemble, UnrecognizedCommandData as Data, UnrecognizedSubCommand,
+    };
+    assert_offsets(&[
+        // A PROCEDURE whose LOCATE has an extended name and a byte too many.
+        (
+            &[0x50, 0x08, 0x00, 0x01, 0x44, 0x04, 0x00, 0x00, 0x08, 0x05],
+            Data,
+            9,
+        ),
+        // An EVENT whose LOCATE is at minute 60.
+        (
+            &[
+                0x51, 0x0D, 0x00, 0x01, 0x00, 0x01, 0x08, 0x44, 0x06, 0x01, 0x00, 0x3C, 0x00, 0x00,
+                0x00,
+            ],
+            Data,
+            11,
+        ),
+        // A PROCEDURE that ends inside its command: its own count.
+        (&[0x50, 0x03, 0x00, 0x01, 0x44], Data, 1),
+        (
+            &[0x50, 0x06, 0x00, 0x01, 0x50, 0x02, 0x00, 0x02],
+            NestedProcedureAssemble,
+            4,
+        ),
+        (
+            &[0x50, 0x06, 0x00, 0x01, 0x44, 0x02, 0x02, 0x08],
+            UnrecognizedSubCommand,
+            6,
+        ),
+    ]);
 }
