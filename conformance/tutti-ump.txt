@@ -1,12 +1,12 @@
 # M2-104 and M2-115: the clauses of the `tutti-ump` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-m2-104/1.3#1 | both | recommended | M2-104 §1.3 | missing | the spec gives the packet payload only; each transport spec defines the wire format |
+m2-104/1.3#1 | both | recommended | M2-104 §1.3 | na-other-side | the spec gives the packet payload only; each transport spec defines the wire format | the subject is other transport specifications (M2-104 l.589-592 p.14)
 m2-104/1.4#1 | both | permitted | M2-104 §1.4 | missing | a device can have one or more Function Blocks |
-m2-104/1.6.1#1 | both | permitted | M2-104 §1.6.1 | na-other-side | glossary remark on a preferred pitch-interval term, no behaviour | M2-104 §1.6.1: subject is the spec's own terminology ("This term is preferred over semitone")
-m2-104/1.6.1#2 | both | permitted | M2-104 §1.6.1 | na-other-side | glossary: a Profile can list mandatory and optional messages, definition only | M2-104 §1.6.1: subject is a Profile, "An MA/AMEI specification" ("A Profile may have a defined minimum set")
+m2-104/1.6.1#1 | both | permitted | M2-104 §1.6.1 | informative | glossary remark on a preferred pitch-interval term, no behaviour | a definition of a term, with no requirement (M2-104 l.672-673 p.16)
+m2-104/1.6.1#2 | both | permitted | M2-104 §1.6.1 | informative | glossary: a Profile can list mandatory and optional messages, definition only | a glossary definition of a Profile, with no requirement (M2-104 l.720-723 p.17)
 m2-104/1.6.1#3 | both | permitted | M2-104 §1.6.1 | covered | glossary: Property Exchange reads another device's properties, definition only |
-m2-104/1.6.1#4 | both | recommended | M2-104 §1.6.1 | na-other-side | glossary: tempo is clocks per time unit, definition only | M2-104 §1.6.1: subject is a passage of music ("The rate at which a passage of music is or should be played")
+m2-104/1.6.1#4 | both | recommended | M2-104 §1.6.1 | informative | glossary: tempo is clocks per time unit, definition only | a definition of tempo, with no requirement (M2-104 l.731-732 p.17)
 m2-104/1.6.1#5 | both | permitted | M2-104 §1.6.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-104/1.6.1#6 | both | permitted | M2-104 §1.6.1 | covered | glossary: a Transaction can be a longer multi-step exchange, definition only |
 m2-104/1.6.1#7 | both | permitted | M2-104 §1.6.1 | missing | glossary: UMP MIDI 1.0 devices can use the extended message types |
@@ -78,7 +78,7 @@ m2-104/7.1.4#4 | sender | required | M2-104 §7.1.4 | covered | name data left o
 m2-104/7.1.4#5 | sender | required | M2-104 §7.1.4 | covered | that zero fill happens only in an End or Complete packet |
 m2-104/7.1.5 | both | required | M2-104 §7.1.5 | covered | Product Instance Id is ASCII 32 to 126 |
 m2-104/7.1.5#1 | sender | recommended | M2-104 §7.1.5 | missing | devices declare a Product Instance Id |
-m2-104/7.1.5#2 | sender | recommended | M2-104 §7.1.5 | missing | the Product Instance Id is preferably the serial number and unique per manufacturer, family and model |
+m2-104/7.1.5#2 | sender | recommended | M2-104 §7.1.5 | instrument | the Product Instance Id is preferably the serial number and unique per manufacturer, family and model | the value is the product's own serial number, chosen by its maker (M2-104 l.1525-1526 p.35)
 m2-104/7.1.5#3 | sender | permitted | M2-104 §7.1.5 | missing | a Product Instance Id can be sent any time or when asked for by the filter |
 m2-104/7.1.5#4 | sender | required | M2-104 §7.1.5 | covered | the Product Instance Id is ASCII text with codes 32 to 126 |
 m2-104/7.1.5#5 | both | permitted | M2-104 §7.1.5 | missing | the Product Instance Id can span several packets |
@@ -113,7 +113,7 @@ m2-104/7.1.9#4 | both | permitted | M2-104 §7.1.9 | covered | a block name can 
 m2-104/7.1.9#5 | sender | required | M2-104 §7.1.9 | covered | a block name is at most 91 bytes: Complete, or Start, up to five Continue, End |
 m2-104/7.1.9#6 | sender | required | M2-104 §7.1.9 | missing | block name data left over in the last packet is zero-filled |
 m2-104/7.1.9#7 | sender | required | M2-104 §7.1.9 | missing | that zero fill happens only in an End or Complete packet |
-m2-104/7.1.9#8 | sender | recommended | M2-104 §7.1.9 | missing | consider small displays and limited character sets when choosing a name |
+m2-104/7.1.9#8 | sender | recommended | M2-104 §7.1.9 | instrument | consider small displays and limited character sets when choosing a name | it is how the maker words a name (M2-104 l.1824-1825 p.42)
 m2-104/7.1.10#1 | sender | required | M2-104 §7.1.10 | covered | in a clip file, Start of Clip is preceded by a Delta Clockstamp |
 m2-104/7.1.10#2 | sender | recommended | M2-104 §7.1.10 | covered | musical clip content starts its first bar at the Start of Clip |
 m2-104/7.1.11#1 | sender | required | M2-104 §7.1.11 | covered | a clip file's last event is an End of Clip preceded by a Delta Clockstamp |
@@ -163,16 +163,16 @@ m2-104/7.4.13.1#1 | receiver | recommended | M2-104 §7.4.13.1 | missing | notes
 m2-104/7.4.13.2#1 | receiver | required | M2-104 §7.4.13.2 | missing | a receiver that knows this controller handles all 7 integer bits within its supported range |
 m2-104/7.4.13.2#2 | receiver | permitted | M2-104 §7.4.13.2 | missing | it can use as many fractional bits as it supports |
 m2-104/7.4.13.3#1 | receiver | permitted | M2-104 §7.4.13.3 | missing | a device can support a subset of the sensitivity range |
-m2-104/7.4.13.4#1 | sender | permitted | M2-104 §7.4.13.4 | missing | a sender can give each note its own bend amount |
-m2-104/7.4.13.4#2 | sender | recommended | M2-104 §7.4.13.4 | missing | set the sensitivity to the widest range any note needs |
-m2-104/7.4.13.4#3 | sender | recommended | M2-104 §7.4.13.4 | missing | narrower notes send per-note bend values from a subset of the range |
+m2-104/7.4.13.4#1 | sender | permitted | M2-104 §7.4.13.4 | informative | a sender can give each note its own bend amount | the section says it defines no rules and is informational only (M2-104 l.2640-2651 p.58)
+m2-104/7.4.13.4#2 | sender | recommended | M2-104 §7.4.13.4 | informative | set the sensitivity to the widest range any note needs | the section says it defines no rules and is informational only (M2-104 l.2640-2651 p.58)
+m2-104/7.4.13.4#3 | sender | recommended | M2-104 §7.4.13.4 | informative | narrower notes send per-note bend values from a subset of the range | the section says it defines no rules and is informational only (M2-104 l.2640-2651 p.58)
 m2-104/7.4.14#1 | sender | required | M2-104 §7.4.14 | covered | attribute type 0 sets the attribute value to zero |
 m2-104/7.4.14#2 | receiver | required | M2-104 §7.4.14 | covered | attribute type 0 attribute value is ignored |
 m2-104/7.4.14#3 | sender | required | M2-104 §7.4.14 | covered | with no attribute data, type and data fields are both zero |
 m2-104/7.4.14#4 | sender | recommended | M2-104 §7.4.14 | covered | attribute data that fits no defined type uses type 1 |
 m2-104/7.4.14#5 | sender | recommended | M2-104 §7.4.14 | covered | attribute data of unknown type uses type 1 |
 m2-104/7.4.14#6 | receiver | recommended | M2-104 §7.4.14 | covered | a device that does not know the active Profile ignores type 2 attribute data |
-m2-104/7.4.14#7 | sender | recommended | M2-104 §7.4.14 | missing | note: profile-defined attribute type 2 is not used for properties shared by several Profiles |
+m2-104/7.4.14#7 | sender | recommended | M2-104 §7.4.14 | na-other-side | note: profile-defined attribute type 2 is not used for properties shared by several Profiles | the subject is Profile specifications and MA/AMEI assignment (M2-104 l.2700-2706 p.59)
 m2-104/7.4.14#8 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give properties shared across Profiles their own attribute types instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
 m2-104/7.4.14#9 | sender | recommended | M2-104 §7.4.14 | covered | attribute type 2 is not used for properties of widely used Profiles |
 m2-104/7.4.14#10 | both | recommended | M2-104 §7.4.14 | na-other-side | standards bodies give widely supported Profile data its own attribute type instead of type 2 | M2-104 §7.4.14: subject is MA/AMEI ("MA/AMEI should define dedicated Attribute Type values")
@@ -323,10 +323,10 @@ m2-104/d.4.1#1 | both | permitted | M2-104 §D.4.1 | covered | a device that und
 m2-104/d.4.2#1 | both | permitted | M2-104 §D.4.2 | covered | a device can enter an alternate translation mode by means other than a Profile |
 m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | missing | the device tells the user an alternate translation mode is in use |
 m2-104/g#1 | both | permitted | M2-104 §G | missing | legend: these messages do not translate to MIDI 1.0 but a UMP MIDI 1.0 device can use them |
-m2-104/i#1 | both | permitted | M2-104 §I | missing | USB devices using blocks and Group Terminal Blocks can have conflicting topology |
-m2-104/i#2 | both | recommended | M2-104 §I | missing | USB devices not using the described strategies should consider the following points |
-m2-104/i#3 | both | permitted | M2-104 §I | missing | a USB endpoint's UMP Stream messages may not be received |
-m2-104/i#4 | both | permitted | M2-104 §I | missing | a USB endpoint receives utility messages only on Group 1 |
+m2-104/i#1 | both | permitted | M2-104 §I | informative | USB devices using blocks and Group Terminal Blocks can have conflicting topology | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
+m2-104/i#2 | both | recommended | M2-104 §I | na-other-side | USB devices not using the described strategies should consider the following points | the subject is USB devices and the USB-MIDI transport (M2-104 l.5522-5534 p.122)
+m2-104/i#3 | both | permitted | M2-104 §I | informative | a USB endpoint's UMP Stream messages may not be received | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
+m2-104/i#4 | both | permitted | M2-104 §I | informative | a USB endpoint receives utility messages only on Group 1 | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
 m2-104/i#5 | both | permitted | M2-104 §I | na-deprecated | MIDI-CI Protocol Negotiation, deprecated, may be needed to change protocols on such devices | M2-104 App. I fourth bullet, §1.4 change list, end of §7.1.6
 m2-104/msg/0/0 | both |  | M2-104 Table 34 | covered | NOOP utility message, no payload |
 m2-104/msg/0/1 | both |  | M2-104 Table 34 | covered | JR Clock utility message with a 16-bit sender time |
@@ -427,7 +427,7 @@ m2-104/mt/d | both |  | M2-104 Table 4 | covered | Flex Data messages are 16 byt
 m2-104/mt/e | both |  | M2-104 Table 4 | covered | Reserved type, 16 bytes long so a receiver can skip it |
 m2-104/mt/f | both |  | M2-104 Table 4 | covered | UMP Stream messages are 16 bytes |
 m2-115/1.3#1 | both | required | M2-115 §1.3 | missing | special per-controller translation rules defined in the MIDI 1.0 spec replace this document's rules for those controllers |
-m2-115/1.4#1 | both | recommended | M2-115 §1.4 | missing | new specifications define values at 16 or 32 bits |
+m2-115/1.4#1 | both | recommended | M2-115 §1.4 | na-other-side | new specifications define values at 16 or 32 bits | the subject is future MIDI specifications (M2-115 l.200 p.6)
 m2-115/1.6.1#1 | both | permitted | M2-115 §1.6.1 | missing | glossary: Property Exchange lets one device read another's data, definition only |
 m2-115/1.6.1#2 | both | permitted | M2-115 §1.6.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-115/1.6.1#3 | both | permitted | M2-115 §1.6.1 | missing | glossary: a Transaction can be a longer multi-step exchange, definition only |
