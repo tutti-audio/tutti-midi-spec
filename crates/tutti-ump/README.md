@@ -14,6 +14,38 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 - `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain, and on `Ump` as its four words. A range-checked field reads back through its own check.
 - `receiver`: `receiver::Receiver`, a receiver of the notes of one Group's channels: which notes sound (over `tutti-midi1`'s receiver, whose `receiver` feature it turns on), what each channel has been told, the per-note controllers, and the pitch of each note.
 
+## Example
+
+Decoding a MIDI 2.0 Note On:
+
+```
+use tutti_ump::{Message, Ump};
+
+// MIDI 2.0 Note On: group 0, channel 0, note 60, 16-bit velocity 0x8000.
+let packet = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+let Ok(Message::Midi2ChannelVoice(address, tutti_ump::midi2::ChannelVoice::NoteOn { note, velocity, .. })) = packet.decode() else {
+    unreachable!()
+};
+assert_eq!((address.channel.get(), note.get(), velocity.get()), (0, 60, 0x8000));
+```
+
+Building the same message and getting its words, then decoding them again:
+
+```
+use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
+use tutti_ump::midi2::ChannelVoice;
+use tutti_ump::midi2::Velocity;
+use tutti_ump::{Message, Ump};
+
+let note_on = Message::midi2(
+    MidiChannel::MIN,
+    ChannelVoice::note_on(NoteNumber::new(60).unwrap(), Velocity::new(0x8000)),
+);
+let packet = Ump::from(note_on);
+assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
+assert_eq!(packet.decode(), Ok(note_on));
+```
+
 ## Fuzzing
 
 `fuzz/` holds the `cargo fuzz` targets, in their own workspace; run one with

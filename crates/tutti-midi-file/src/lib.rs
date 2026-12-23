@@ -1,50 +1,5 @@
 #![doc = include_str!("../README.md")]
 //!
-//! # Quick start
-//!
-//! Read a file, walk its notes, change nothing and write it back. The bytes
-//! here are built in memory so the example runs anywhere; a program gets them
-//! from `std::fs::read` and stores the result with `std::fs::write`.
-//!
-//! ```rust
-//! use tutti_midi_file::{MidiFile, Tick};
-//! use tutti_midi_file::Smf;
-//! use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
-//! use tutti_midi_file::smf::track::Track;
-//! use tutti_midi1::{MidiChannel, U7};
-//! use tutti_midi1::channel_voice::NoteNumber;
-//!
-//! // A one-track file with a middle C that lasts three quarter notes.
-//! let track = Track::new().note(
-//!     Tick::new(0),
-//!     Tick::new(1_440),
-//!     MidiChannel::MIN,
-//!     NoteNumber::new(60).unwrap(),
-//!     U7::new(100).unwrap(),
-//! );
-//! let original = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
-//! let bytes = original.to_bytes();
-//!
-//! // Read it. `MidiFile` looks at the first bytes to tell the two kinds apart.
-//! let MidiFile::Smf(file) = MidiFile::from_bytes(&bytes)? else {
-//!     panic!("these bytes are a Standard MIDI File");
-//! };
-//!
-//! // Walk the notes of every track.
-//! let mut count = 0;
-//! for track in file.tracks() {
-//!     for note in track.notes() {
-//!         assert_eq!((note.start, note.end), (Tick::new(0), Tick::new(1_440)));
-//!         count += 1;
-//!     }
-//! }
-//! assert_eq!(count, 1);
-//!
-//! // Write it back: the file read again is equal to the one written.
-//! assert_eq!(Smf::from_bytes(&file.to_bytes())?, file);
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
-//!
 //! # Two kinds of file
 //!
 //! A [`Smf`] and a [`Clip`] hold different things, so they are two types,

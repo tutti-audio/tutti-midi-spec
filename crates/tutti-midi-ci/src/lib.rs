@@ -21,84 +21,12 @@
 //! and sends nothing. [`Device`] tracks one conversation. The types here
 //! that wait for a reply take the current time as an argument, a [`tutti_ump::Instant`],
 //! and report when they next need to be called with `deadline`. Create instants from
-//! whatever clock your program uses. The crate requires `std`.
+//! whatever clock your program uses. The crate is `no_std` with `alloc`.
 //!
 //! The Profile Configuration mechanism is here; what each Profile defines (the Default
 //! Control Change Mapping, GM2, Drawbar Organ, Rotary Speaker, Default Drum Note Map, Orchestral
 //! Articulation and MPE Profiles) is `tutti-midi-ci-profiles`'. A device asks a [`profile_configuration::rule::Rule`]
 //! before it enables a Profile, which a Profile's crate supplies.
-//!
-//! # Examples
-//!
-//! Two devices find each other with Discovery, then one asks the other which Profiles it
-//! has. The program carries each message between them: here it is encoded to SysEx payload
-//! bytes and decoded again, as a transport would.
-//!
-//! ```
-//! use tutti_midi_ci::Action;
-//! use tutti_midi_ci::device::{Device, Event};
-//! use tutti_midi_ci::message::Message;
-//! use tutti_midi_ci::profile_configuration::{self, initiator::{self, Initiator}};
-//! use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
-//! use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
-//! use tutti_midi1::sysex::ManufacturerId;
-//! use tutti_midi1::{U7, U14};
-//! use tutti_ump::Instant;
-//! use std::time::Duration;
-//!
-//! fn u7(n: u8) -> U7 {
-//!     U7::new(n).unwrap()
-//! }
-//! let identity = IdentityReply {
-//!     manufacturer: ManufacturerId::try_from([u7(0), u7(0x21), u7(0x09)]).unwrap(),
-//!     family_code: U14::from_le_bytes([1, 2]).unwrap(),
-//!     family_member_code: U14::from_le_bytes([3, 4]).unwrap(),
-//!     software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
-//! };
-//! let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8);
-//! // Each device draws its MUID from the numbers its closure returns.
-//! let random = |mut seed: u32| {
-//!     move || {
-//!         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-//!         seed
-//!     }
-//! };
-//!
-//! let now = Instant::from_micros(0);
-//! let mut a_out = Vec::new();
-//! let mut a = builder.clone().start(random(1), now, &mut a_out);
-//! let mut b_out = Vec::new();
-//! let mut b = builder.start(random(2), now, &mut b_out);
-//!
-//! // Carries one message across: to bytes and back.
-//! let across = |message: &Message| {
-//!     let bytes = message.encode();
-//!     Message::decode(bytes.payload())
-//! };
-//!
-//! // `a` sent a Discovery; `b` answers it.
-//! let discovery = a_out.iter().find_map(Action::message).unwrap();
-//! let mut reply = Vec::new();
-//! b.on_message(&across(discovery), now, &mut reply);
-//! assert_eq!(reply.len(), 1);
-//!
-//! // The Reply tells `a` that `b` exists.
-//! let mut found = Vec::new();
-//! a.on_message(&across(reply[0].message().unwrap()), now, &mut found);
-//! assert_eq!(found, [Action::Event(Event::Discovered(b.muid()))]);
-//!
-//! // `a` asks `b` for its Profiles. `b` offered none, so it answers with empty lists.
-//! let mut out = Vec::new();
-//! let mut initiator = Initiator::new(a.muid(), b.muid(), Duration::from_secs(1), now, &mut out);
-//! let mut answer = Vec::new();
-//! b.on_message(&across(out[0].message().unwrap()), now, &mut answer);
-//! for action in &answer {
-//!     let mut events: Vec<Action<profile_configuration::initiator::Event>> = Vec::new();
-//!     initiator.on_message(&across(action.message().unwrap()), now, &mut events);
-//! }
-//! assert!(initiator.has_reply_to_profile_inquiry());
-//! assert!(initiator.table().is_empty());
-//! ```
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 

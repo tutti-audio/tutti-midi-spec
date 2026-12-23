@@ -16,6 +16,47 @@ It builds on [`tutti-midi-ci`](https://docs.rs/tutti-midi-ci), whose messages ca
 
 - `serde`: `Serialize` and `Deserialize` on `SavedState`, read back through its check.
 
+## Example
+
+Starting a `Initiator`: the first action it returns is the Capabilities Inquiry
+to send to the peer.
+
+```
+use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+use tutti_midi_ci::Muid;
+use tutti_midi_ci::property_exchange::SimultaneousRequests;
+use tutti_midi_ci::property_exchange::Capabilities;
+use tutti_midi_ci_pe::chunk::{BufferLimit, ReassemblyLimits, MessageLimit};
+use tutti_midi_ci_pe::encoding::BodyLimit;
+use tutti_midi_ci_pe::transaction::Settings;
+use tutti_midi_ci_pe::{Initiator, initiator};
+use tutti_ump::Instant;
+
+let settings = Settings {
+    capabilities: Capabilities::new(SimultaneousRequests::new(4).unwrap()),
+    receivable_maximum_sysex_message_size: ReceivableMaximumSysExMessageSize::new(512).unwrap(),
+    reassembly: ReassemblyLimits {
+        streams: MessageLimit::new(8).unwrap(),
+        bytes: BufferLimit::new(1 << 16).unwrap(),
+    },
+    body_limit: BodyLimit::new(1 << 16).unwrap(),
+};
+// Instants are measured from an origin you choose, here the moment the program starts.
+let origin = std::time::Instant::now();
+let now = Instant::from_micros(origin.elapsed().as_micros() as u64);
+let mut out: Vec<initiator::Action> = Vec::new();
+let initiator = Initiator::new(
+    Muid::new(1).unwrap(),
+    Muid::new(2).unwrap(),
+    settings,
+    now,
+    &mut out,
+);
+assert!(matches!(out.as_slice(), [initiator::Action::Send(_)]));
+// Nothing is waiting on time yet beyond the Inquiry's reply.
+assert!(initiator.deadline().is_some());
+```
+
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.
 
 ## License

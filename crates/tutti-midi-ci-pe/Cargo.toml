@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 keywords = ["midi", "midi-ci", "property-exchange"]
-categories = ["multimedia::audio"]
+categories = ["multimedia::audio", "no-std"]
 exclude = ["tests/", "benches/", "fuzz/"]
 
 [lints]

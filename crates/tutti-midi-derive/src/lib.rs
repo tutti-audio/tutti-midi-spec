@@ -9,6 +9,11 @@
 //! `extern crate alloc;` at its root.
 #![forbid(unsafe_code)]
 
+// The README's examples compile.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 use proc_macro::TokenStream;
 use syn::{Data, DeriveInput, Fields};
 

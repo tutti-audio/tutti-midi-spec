@@ -50,6 +50,11 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
+// The README's examples compile.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 #[cfg(feature = "receiver")]
 extern crate alloc;
 
