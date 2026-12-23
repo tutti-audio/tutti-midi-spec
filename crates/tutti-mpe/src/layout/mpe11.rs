@@ -1,4 +1,4 @@
-//! MPE 1.1's receive rules over [`Zones`] (M1-100 section 2 and Appendix E).
+//! MPE 1.1's rules over [`Zones`] (M1-100 section 2 and Appendix E).
 
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::{MidiChannel, control_change::ControllerNumber};
@@ -118,5 +118,24 @@ impl Layout for Zones {
 
     fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>> {
         Some(Self::apply(current, message))
+    }
+
+    /// The Manager Channel is sent no Omni or Mono/Poly message (Control Changes 124 to 127).
+    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+        let manager = self.manager_of(channel)? == channel;
+        let prohibited = match voice {
+            ChannelVoice::ControlChange { controller, .. } => {
+                manager
+                    && [
+                        ControllerNumber::OMNI_MODE_OFF,
+                        ControllerNumber::OMNI_MODE_ON,
+                        ControllerNumber::MONO_MODE_ON,
+                        ControllerNumber::POLY_MODE_ON,
+                    ]
+                    .contains(&controller)
+            }
+            _ => false,
+        };
+        (!prohibited).then_some(voice)
     }
 }

@@ -251,7 +251,7 @@ mod tests;
 
 /// Table 1's requirement of `message` on a Channel of `role`, for the rows no response type
 /// changes (a Polyphonic zone's for the one that one does).
-pub(super) const fn requirement(role: Role, direction: Direction, message: Message) -> Requirement {
+const fn requirement(role: Role, direction: Direction, message: Message) -> Requirement {
     use Direction::{Receive, Transmit};
     use Requirement::{Discouraged, Mandatory, Optional, Prohibited, Recommended, Undefined};
     use Role::{Manager, Member};

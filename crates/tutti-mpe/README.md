@@ -8,6 +8,10 @@ MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone configuration (M
 
 With the `receiver` feature, which brings in `tutti-ump`, `receiver::Receiver` is the sans-IO receiver of the notes in the zones: it reads MIDI 1.0 or MIDI 2.0 Channel Voice messages, applies the zone rules, and answers the pitch, pressure and third dimension of every note, known by the caller's id. The MIDI-CI MPE Profile's receive rules are implemented for it in `tutti-midi-ci-profiles`. It allocates when it is built and never after.
 
+With the `sender` feature, which brings in `tutti-ump`, `sender::Sender` makes MPE of MIDI 2.0 input: it gives each note a Member Channel (`sender::LeastActive`, or a `sender::MemberChoice` of the caller's) and sends the note's pitch, pressure and third dimension on it, sends the MPE Configuration Message of the zones it is configured with, and follows the MIDI-CI MPE Profile's rules over that Profile's zones. It is for a control thread and allocates.
+
+The receiver and the sender apply zones through one trait, `Layout`.
+
 The MPE Configuration Message that activates the Lower Zone with 7 Member Channels:
 
 ```
@@ -26,6 +30,8 @@ It builds on [`tutti-midi1`](https://docs.rs/tutti-midi1), [`tutti-ump`](https:/
 
 ## Features
 
+- `receiver`: the receiver of the notes in the zones.
+- `sender`: the sender of MIDI 2.0 input as MPE.
 - `serde`: `Serialize` and `Deserialize` on the values a project saves, each checked as it is read back.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.

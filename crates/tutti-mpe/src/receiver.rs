@@ -51,54 +51,7 @@ use tutti_ump::translation::Translator;
 use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Bipolar, Losses, RoundFrom, Semitones};
 
-use crate::mcm;
-
-mod mpe11;
-
-/// The zones a [`Receiver`] applies, and the receive rules of the specification they are of.
-pub trait Layout: Copy {
-    /// Returns the Manager Channel of the zone `channel` is in, as its Manager or a Member, or
-    /// `None` when it is in no zone.
-    fn manager_of(&self, channel: MidiChannel) -> Option<MidiChannel>;
-
-    /// Returns the Pitch Bend Sensitivity of `channel`, or `None` when it is in no zone.
-    fn pitch_bend_sensitivity(&self, channel: MidiChannel) -> Option<PitchBendSensitivity>;
-
-    /// Takes a Pitch Bend Sensitivity that [`received`](Self::received) accepted on `channel`,
-    /// for every Channel the specification has it set.
-    fn set_pitch_bend_sensitivity(
-        &mut self,
-        channel: MidiChannel,
-        sensitivity: PitchBendSensitivity,
-    );
-
-    /// Whether the Member Channels of the zone of `manager` are configured to play one note
-    /// each.
-    fn is_monophonic(&self, manager: MidiChannel) -> bool;
-
-    /// Returns what a Control Change `controller` on `channel` switches the zone to (`true` for
-    /// one note on each Member Channel), or `None` when it switches nothing.
-    fn mode_switch(&self, channel: MidiChannel, controller: ControllerNumber) -> Option<bool>;
-
-    /// Returns `voice`, received on `channel` of a zone, as the zone takes it, or `None` when a
-    /// receiver ignores it there. `monophonic` is the zone's current mode. A controller that
-    /// stands for another message (M2-120 section 4.8) comes back as that message.
-    fn received(
-        &self,
-        channel: MidiChannel,
-        monophonic: bool,
-        voice: ChannelVoice,
-    ) -> Option<ChannelVoice>;
-
-    /// Takes over from `before`, the zones in force (`None` for none), when the application
-    /// sets these: what of a zone is the receiver's to keep or to start anew, the
-    /// application's value set aside.
-    fn take_over(&mut self, before: Option<&Self>);
-
-    /// Returns the zones an MPE Configuration Message makes of the zones `current` (`None` is no
-    /// zone, before or after), or `None` when these rules have no such message.
-    fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
-}
+use crate::{Layout, mcm};
 
 /// The notes a message reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

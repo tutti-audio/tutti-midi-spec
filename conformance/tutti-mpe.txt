@@ -27,3 +27,10 @@ m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | covered | values sent be
 m1-100/rx/mode-switch | receiver |  | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
 m1-100/rx/notes-on-manager | receiver |  | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
 m1-100/rx/unzoned-channels | receiver |  | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
+
+# Sender behaviour: what a sender does, where the clauses above name a message or its form.
+m1-100/tx/one-configuration-message-per-zone | sender | recommended | M1-100 §2.2.1 | covered | a sender using one Zone sends one MPE Configuration Message, not two |
+m1-100/tx/member-sensitivity | sender | recommended | M1-100 §2.2.5 | covered | a sender sets the Member Channels' Pitch Bend Sensitivity by RPN 0 on every Member Channel |
+m1-100/tx/own-channel | sender | required | M1-100 §2.2.4.1 | covered | a controller gives every new note its own Channel until none is unoccupied |
+m1-100/tx/initial-values | sender | recommended | M1-100 §2.4 | covered | a sender sends Pitch Bend, Channel Pressure and CC 74 before a Note On |
+m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |

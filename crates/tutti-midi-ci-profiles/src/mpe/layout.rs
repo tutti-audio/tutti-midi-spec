@@ -1,14 +1,14 @@
-//! The MPE Profile's receive rules (M2-120) over its zone set, for
-//! [`tutti_mpe::receiver::Receiver`].
+//! The MPE Profile's rules (M2-120) over its zone set, for [`tutti_mpe::receiver::Receiver`]
+//! and [`tutti_mpe::sender::Sender`].
 
 use tutti_midi1::parameter_number::PitchBendSensitivity;
 use tutti_midi1::{MidiChannel, control_change::ControllerNumber};
-use tutti_mpe::mcm;
-use tutti_mpe::receiver::Layout;
+use tutti_mpe::{Layout, mcm};
 use tutti_ump::midi2::ChannelVoice;
 
 use crate::mpe::{
-    ChannelResponse, Direction, ExpressionController, Message, Requirement, Zone, ZoneSet,
+    ChannelResponse, Direction, ExpressionController, Message, PitchBendSupport, Requirement, Zone,
+    ZoneSet,
 };
 
 /// Gives each zone of `zones` the bend range `range` answers for it.
@@ -120,5 +120,41 @@ impl Layout for ZoneSet<Zone> {
 
     fn configured(_current: Option<Self>, _message: mcm::Message) -> Option<Option<Self>> {
         None
+    }
+
+    /// Nothing Table 15 ([`MessagesUsed`](crate::mpe::MessagesUsed)) prohibits a sender on the
+    /// Channel is sent, and the Pitch Bend range so goes to the Manager Channel only (section
+    /// 3.5). Pitch Bend, Channel Pressure and the third dimension take the forms the zone's
+    /// receiver declared ([`Features`](crate::mpe::Features), section 3.7): the bipolar
+    /// Registered Controller of [`ExpressionController`] when it supports that, never together
+    /// with the Control Change form (section 4.9), the Control Change form when it supports only
+    /// that, and nothing when it uses neither.
+    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+        let zone = self.zone_of(channel)?;
+        let routing = zone.routing();
+        let message = Message::from(voice);
+        let asked = routing.requirement(routing.role(channel)?, Direction::Transmit, message);
+        if asked == Requirement::Prohibited {
+            return None;
+        }
+        let features = zone.features();
+        if matches!(voice, ChannelVoice::PitchBend(_)) {
+            let used = features.pitch_bend == PitchBendSupport::PitchBendSupported;
+            return used.then_some(voice);
+        }
+        let Some((control, value)) = ExpressionController::read(voice) else {
+            return Some(voice);
+        };
+        let support = match control {
+            ExpressionController::Pressure => features.channel_pressure,
+            ExpressionController::ThirdDimensionOfControl => features.third_dimension_of_control,
+        };
+        control.form(support, value)
+    }
+
+    /// The bipolar Registered Controllers stand for Channel Pressure and Control Change 74
+    /// (section 4.8).
+    fn control_change_form(voice: ChannelVoice) -> ChannelVoice {
+        ExpressionController::control_change_form(voice)
     }
 }

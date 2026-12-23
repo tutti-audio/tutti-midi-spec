@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 //! Types for MIDI Polyphonic Expression (MPE) 1.1 (M1-100, MIDI Association RP-053): the zones
-//! that divide the 16 MIDI channels among notes, the message that sets them up, and the receiver
-//! of the notes in them.
+//! that divide the 16 MIDI channels among notes, the message that sets them up, the receiver of
+//! the notes in them and the sender that puts notes there.
 //!
 //! In MPE, each sounding note gets its own channel so it can have its own pitch bend, pressure
 //! and timbre, which MIDI 1.0 otherwise only has per *channel*. A zone is a Manager Channel
@@ -26,8 +26,14 @@
 //!
 //! With the `receiver` feature, which brings in `tutti-ump`, [`receiver::Receiver`] applies the
 //! zones to what arrives: which notes each message reaches, and the pitch, pressure and third
-//! dimension of every note. Without it the crate takes only `tutti-midi1` and `tutti-units`.
-//! Assigning notes to Member Channels is the sender's, which this crate has no part in.
+//! dimension of every note.
+//!
+//! With the `sender` feature, which brings in `tutti-ump`, [`sender::Sender`] makes MPE of MIDI
+//! 2.0 input: it gives each note a Member Channel ([`sender::MemberChoice`], by default
+//! [`sender::LeastActive`]) and sends that note's pitch, pressure and third dimension there.
+//!
+//! Both work over a `Layout`, the zones and the rules of their specification. Without either
+//! feature the crate takes only `tutti-midi1` and `tutti-units`.
 //!
 //! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
 //! [`Zone::MANAGER_CHANNEL_DEFAULT`] and [`Zone::MEMBER_CHANNEL_DEFAULT`].
@@ -38,14 +44,22 @@
 
 extern crate alloc;
 
+#[cfg(any(feature = "receiver", feature = "sender"))]
+mod layout;
 pub mod mcm;
 pub mod profile;
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub mod receiver;
+#[cfg(feature = "sender")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sender")))]
+pub mod sender;
 #[cfg(test)]
 mod testing;
 pub mod zone;
 mod zones;
 
+#[cfg(any(feature = "receiver", feature = "sender"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "receiver", feature = "sender"))))]
+pub use layout::Layout;
 pub use zones::{Zone, Zones};

@@ -1,5 +1,5 @@
-//! Which Member Channel a new note takes: the sender's to choose (M2-120 section 3.6.1,
-//! M1-100 Appendix A.3).
+//! Which Member Channel a new note takes: the sender's to choose (M1-100 Appendix A.3,
+//! "Allocation of Notes to Member Channels").
 
 use core::cmp::Reverse;
 
@@ -57,15 +57,16 @@ impl Candidate {
     }
 }
 
-/// How a [`Sender`](super::Sender) gives a new note its Member Channel.
+/// How a [`Sender`](super::Sender) allocates a new note to a Member Channel.
 pub trait MemberChoice {
     /// The one of `members`, a zone's Member Channels (never empty, lowest first), the note
     /// takes.
     fn pick<'m>(&mut self, members: &'m [Candidate]) -> &'m Candidate;
 }
 
-/// M1-100 Appendix A.3's simplest workable choice: the Member with the fewest Active Notes,
-/// and of those the one whose last Note Off is the oldest.
+/// The choice M1-100 Appendix A.3 (page 17) gives as the simplest workable implementation: the
+/// Member Channel with the lowest count of Active Notes, and of those the one with the oldest
+/// last Note Off.
 ///
 /// A.3 also allows a controller to prefer the Member that last played the same Note Number.
 /// That is left out: a note's release still sounds on the channel it was freed from, and this

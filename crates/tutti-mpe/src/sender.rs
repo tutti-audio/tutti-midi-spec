@@ -1,5 +1,12 @@
-//! What an MPE output sends for MIDI 2.0 input: the [`Sender`] an output edge
-//! runs, over the MPE Profile zones (M2-120) or the MPE 1.1 zones (M1-100).
+//! The sender of MPE: MIDI 2.0 input as the Member Channels of MPE zones.
+//!
+//! [`Sender`] is what an output edge runs. It gives each note a Member Channel, chosen by a
+//! [`MemberChoice`] (M1-100 Appendix A.3, "Allocation of Notes to Member Channels"), and sends
+//! there what the note's Pitch Bend, Channel Pressure and third dimension are. Its zones are
+//! those it configures a receiver with by the MPE Configuration Message
+//! ([`configure`](Sender::configure)), or those something else put in force
+//! ([`set_layout`](Sender::set_layout)), such as the MIDI-CI MPE Profile (M2-120); the rules of
+//! each are a [`Layout`].
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -9,8 +16,6 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
 use tutti_midi1::{MidiChannel, U7};
-use tutti_mpe::zone::{Configuration, Kind as Side, MemberCount};
-use tutti_mpe::{Zones as Mpe11Zones, mcm};
 use tutti_ump::function_block::GroupsSpanned;
 use tutti_ump::midi2::{
     Attribute, BendValue, ChannelVoice, ControlValue, Pitch, RegisteredPerNoteController, Velocity,
@@ -21,12 +26,12 @@ use tutti_ump::translation::Translator;
 use tutti_ump::{Address, Group as UmpGroup, Message, Ump};
 use tutti_units::{Bipolar, RoundFrom, Semitones};
 
-use super::member_choice::{Candidate, LeastActive, MemberChoice};
-use super::{
-    ControllerSupport, Direction, ExpressionController, Features, Message as Row, PitchBendSupport,
-    Requirement, Role, ZoneSet, routing,
-};
-use crate::channel_mode;
+use crate::zone::{Configuration, Kind, MemberCount};
+use crate::{Layout, Zones, mcm};
+
+mod member_choice;
+
+pub use member_choice::{Candidate, LeastActive, MemberChoice};
 
 const CHANNELS: usize = 16;
 const GROUPS: usize = 16;
@@ -37,74 +42,85 @@ const MEMBERS: usize = 15;
 /// 4.5), the one a receiver makes of Control Change 74 on a Member.
 const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 
-/// MIDI 2.0 in, MPE out: what an output edge runs for a device that has the
-/// MIDI-CI MPE Profile enabled (M2-120), or that an app configured as MPE 1.1
-/// (M1-100). The inverse of a receiver's MPE
-/// translation, for the MIDI 2.0 and the MIDI 1.0 Protocol alike: its output is
-/// MIDI 2.0 Channel Voice, which [`Message::to_midi1`](tutti_ump::Message::to_midi1)
-/// makes MIDI 1.0.
+/// MIDI 2.0 in, MPE out: what an output edge runs for a receiver configured for MPE 1.1
+/// (M1-100), or for one that has the MIDI-CI MPE Profile enabled (M2-120). The inverse of a
+/// receiver's MPE translation, for the MIDI 2.0 and the MIDI 1.0 Protocol alike: its output is
+/// MIDI 2.0 Channel Voice, which [`Message::to_midi1`](tutti_ump::Message::to_midi1) makes
+/// MIDI 1.0.
 ///
-/// A Group with no zone, and a channel in none, passes unchanged. In a zone
-/// ([`set_profile`](Self::set_profile), [`set_mpe11`](Self::set_mpe11)):
+/// A Group with no zone, and a channel in none, passes unchanged. In a zone:
 ///
-/// - **A note takes the Member Channel the [`MemberChoice`] picks** (section
-///   3.6.1 leaves the choice to the sender): [`LeastActive`] unless
-///   [`with_choice`](Self::with_choice) names another. A key struck again stays
-///   on its Member. Any channel of the zone is a source of notes, the Manager
-///   too.
-/// - **A Member's Pitch Bend is the whole bend of its note**: the source
-///   channel's Pitch Bend over its Pitch Bend Sensitivity (RPN 0/0), the Per-Note
-///   Pitch Bend over its (RPN 0/7), and the pitch a Note On attribute or
-///   Registered Per-Note Controller 3 gives ([`PerNoteState`] has the rules of
-///   those), over the one bend range of the zone (section 3.5). A bend past the
-///   range is sent as the range's end. Nothing is sent as the Manager's Pitch
-///   Bend, which would move the notes of every source channel.
-/// - **A Member's Channel Pressure** is the greater of its note's and its
-///   source channel's; its **Control Change 74** is its note's (Assignable
-///   Per-Note Controller 74, section 4.5), else its source channel's, else the
-///   centre. Each is sent before the Note On (section 5) and as it changes, in
-///   the form the zone's receiver declared ([`Features`], section 3.7): the
-///   bipolar Registered Controller of [`ExpressionController`] when it supports that,
-///   never together with the Control Change form (section 4.9), the Control
-///   Change form when it supports only that, and not at all when it uses
-///   neither. Pitch Bend is sent when the receiver uses it. A source's bipolar
-///   Registered Controller is read as the control it stands for.
-/// - **The bend range** is the widest Per-Note Pitch Bend Sensitivity of the
-///   zone's source channels, at least the range the zone was set with, whole
-///   semitones up to 96. A Profile zone is sent it on the Manager (section 3.5);
-///   an MPE 1.1 zone on every Member Channel (M1-100 section 2.2.5), and the
-///   Manager's own range is never sent.
-/// - **Every other message** is sent on the Manager Channel as it is, when the
-///   Manager is its source (section 4.1). From a Member nothing is sent: it would
-///   act on one source channel of many, and the zone has one Manager. Its All
-///   Sound Off and All Notes Off are the Note Offs of its notes.
-/// - **Never sent**: what Table 1 ([`MessagesUsed`](super::MessagesUsed))
-///   prohibits the Manager to send, Control Changes 124 to 127 among it
-///   (section 4.7), and the per-note controllers MPE has no message for
-///   (section 4.11).
+/// - **A note takes the Member Channel the [`MemberChoice`] picks** (M1-100 Appendix A.3
+///   leaves the allocation to the sender): [`LeastActive`] unless
+///   [`with_choice`](Self::with_choice) names another. A key struck again stays on its Member.
+///   Any channel of the zone is a source of notes, the Manager too.
+/// - **A Member's Pitch Bend is the whole bend of its note**: the source channel's Pitch Bend
+///   over its Pitch Bend Sensitivity (RPN 0/0), the Per-Note Pitch Bend over its (RPN 0/7), and
+///   the pitch a Note On attribute or Registered Per-Note Controller 3 gives ([`PerNoteState`]
+///   has the rules of those), over the one bend range of the zone. A bend past the range is
+///   sent as the range's end. Nothing is sent as the Manager's Pitch Bend, which would move the
+///   notes of every source channel.
+/// - **A Member's Channel Pressure** is the greater of its note's and its source channel's; its
+///   **Control Change 74** is its note's (Assignable Per-Note Controller 74), else its source
+///   channel's, else the centre. Each is sent before the Note On (M1-100 section 2.4) and as it
+///   changes, in the form [`Layout::transmitted`] gives, and not at all when it gives none.
+/// - **The bend range** is the widest Per-Note Pitch Bend Sensitivity of the zone's source
+///   channels, at least the range the zone was set with, whole semitones up to 96. It is sent
+///   on every Member Channel the layout lets take it (M1-100 section 2.2.5), else on the
+///   Manager Channel (the MPE Profile's one range, M2-120 section 3.5). The Manager's own MPE
+///   1.1 range is never sent.
+/// - **Every other message** is sent on the Manager Channel as it is, when the Manager is its
+///   source and the layout lets it. From a Member nothing is sent: it would act on one source
+///   channel of many, and the zone has one Manager. Its All Sound Off and All Notes Off are the
+///   Note Offs of its notes.
+/// - **Never sent**: the per-note controllers MPE has no message for.
 ///
-/// On a Member that plays several notes the last change of any of them is what
-/// the channel holds; a note that joins one changes nothing on it.
+/// On a Member that plays several notes the last change of any of them is what the channel
+/// holds; a note that joins one changes nothing on it.
 ///
-/// For a control thread: it allocates. What was fed and then not sent is undone
-/// by a clone made before.
+/// For a control thread: it allocates. What was fed and then not sent is undone by a clone made
+/// before.
+///
+/// ```
+/// use tutti_midi1::MidiChannel;
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_mpe::Zones;
+/// use tutti_mpe::sender::Sender;
+/// use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+/// use tutti_ump::midi2::{Attribute, ChannelVoice, Velocity};
+/// use tutti_ump::{Address, Group, Message};
+///
+/// let mut sender = Sender::<Zones>::new();
+/// let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+/// let mut out = Vec::new();
+/// sender.configure(Group::MIN, Some(Zones::from_zone(lower.into())), |ump| out.push(ump));
+/// assert_eq!(out.len(), 1); // The MPE Configuration Message.
+///
+/// let note_on = ChannelVoice::NoteOn {
+///     note: NoteNumber::new(60).unwrap(),
+///     velocity: Velocity::CENTER,
+///     attribute: Attribute::NoAttributeData,
+/// };
+/// let message = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), note_on);
+/// assert!(sender.feed(message.into(), |ump| out.push(ump)));
+/// ```
 #[derive(Clone, Debug)]
-pub struct Sender<C = LeastActive> {
+pub struct Sender<L = Zones, C = LeastActive> {
     choice: C,
     /// Reads a source's MIDI 1.0 messages, whose controllers are sequences of several.
     translator: Box<Translator>,
     /// What each channel of each Group was told, in a zone or not.
     sources: Box<[[Source; CHANNELS]; GROUPS]>,
-    groups: [GroupState; GROUPS],
+    groups: [GroupState<L>; GROUPS],
 }
 
-impl<C: MemberChoice + Default> Default for Sender<C> {
+impl<L: Layout, C: MemberChoice + Default> Default for Sender<L, C> {
     fn default() -> Self {
         Self::with_choice(C::default())
     }
 }
 
-impl Sender {
+impl<L: Layout> Sender<L> {
     /// A sender with no zone, which passes everything, and gives a note the
     /// Member [`LeastActive`] picks.
     #[must_use]
@@ -113,7 +129,7 @@ impl Sender {
     }
 }
 
-impl<C: MemberChoice> Sender<C> {
+impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// A sender with no zone, which passes everything, and gives a note the
     /// Member `choice` picks.
     #[must_use]
@@ -126,80 +142,73 @@ impl<C: MemberChoice> Sender<C> {
         }
     }
 
-    /// Takes `zones` as the MPE Profile zones enabled on `group`. The notes of a
-    /// zone that went, or whose channels changed, are forgotten, since the
-    /// receiver stops them (M2-120 section 3.3); a zone that stays keeps its
-    /// notes, whatever its range, response or features. A zone's bend range is
-    /// sent before its first note.
+    /// Takes `layout` as zones in force on `group` by other means than this sender, such as the
+    /// MIDI-CI MPE Profile: they are sent no MPE Configuration Message. The notes of a zone
+    /// that went, or whose channels changed, are forgotten, since the receiver stops them
+    /// (M1-100 section 2.2.3, M2-120 section 3.3); a zone that stays keeps its notes, whatever
+    /// its range or the forms it takes. A zone's bend range is sent before its first note.
     ///
-    /// While a Group has Profile zones the MPE 1.1 zones of
-    /// [`set_mpe11`](Self::set_mpe11) are kept and not used; once the Profile
-    /// zones go they apply, and their Configuration Messages are sent ahead of
-    /// the next packet fed on the Group. The receiver's MPE 1.1 configuration
-    /// is not known once a Profile was enabled, so each zone is sent one.
-    pub fn set_profile(&mut self, group: UmpGroup, zones: Option<ZoneSet<super::Zone>>) {
+    /// While a Group has such a layout the zones of [`configure`](Self::configure) are kept and
+    /// not used; once it goes they apply, and their Configuration Messages are sent ahead of the
+    /// next packet fed on the Group. The receiver's configuration is not known once another
+    /// layout was in force, so each zone is sent one.
+    pub fn set_layout(&mut self, group: UmpGroup, layout: Option<L>) {
         let state = &mut self.groups[group.index()];
-        state.profile = zones;
-        state.unconfirmed |= zones.is_some() && state.configured.is_some();
+        state.layout = layout;
+        state.unconfirmed |= layout.is_some() && state.configured.is_some();
         self.apply(group);
     }
 
-    /// Takes `zones` as the MPE 1.1 zones (M1-100) an app chose for `group`, and
-    /// calls `out` at once with the MPE Configuration Message of each zone that
-    /// starts or changes its Member Channels (section 2.2.1), and with one that
-    /// has no Member Channels for each zone that goes. The notes of a zone that
-    /// went, or whose channels changed, are forgotten, since the receiver ends
-    /// them (section 2.2.3); a zone that stays keeps its notes and is sent no
-    /// message. A zone's Member range is sent before its first note, as a
-    /// Profile zone's is. While the Group has Profile zones
-    /// ([`set_profile`](Self::set_profile)) these zones are kept and nothing is
-    /// sent.
-    pub fn set_mpe11(
-        &mut self,
-        group: UmpGroup,
-        zones: Option<Mpe11Zones>,
-        mut out: impl FnMut(Ump),
-    ) {
-        self.groups[group.index()].mpe11 = zones;
+    /// Takes `zones` as the MPE 1.1 zones (M1-100) an application chose for `group`, and calls
+    /// `out` at once with the MPE Configuration Message of each zone that starts or changes its
+    /// Member Channels (section 2.2.1), and with one that has no Member Channels for each zone
+    /// that goes. The notes of a zone that went, or whose channels changed, are forgotten,
+    /// since the receiver stops them (section 2.2.3); a zone that stays keeps its notes and is
+    /// sent no message. A zone's Member Channel Pitch Bend Sensitivity is sent before its first
+    /// note. While the Group has a layout of [`set_layout`](Self::set_layout) these zones are
+    /// kept and nothing is sent.
+    pub fn configure(&mut self, group: UmpGroup, zones: Option<Zones>, mut out: impl FnMut(Ump)) {
+        self.groups[group.index()].zones = zones;
         self.apply(group);
-        self.configure(group, &mut out);
+        self.send_configuration(group, &mut out);
     }
 
-    /// Takes the zones `group` runs from the zones it was given.
+    /// Takes the zones in use on `group` from what it was given.
     fn apply(&mut self, group: UmpGroup) {
         let sources = &self.sources[group.index()];
         let state = &mut self.groups[group.index()];
-        match state.zones() {
-            None => state.zoned = None,
-            Some(zones) => state
-                .zoned
-                .get_or_insert_with(|| Box::new(Zoned::new(zones)))
-                .set(zones, sources),
+        match state.active() {
+            None => state.playing = None,
+            Some(active) => match &mut state.playing {
+                Some(playing) => playing.set(active, sources),
+                none => none
+                    .insert(Box::new(Playing::new(active)))
+                    .set(active, sources),
+            },
         }
     }
 
-    /// The receiver of `group` may not hold the MPE 1.1 zones it was sent (a
-    /// Configuration Message the device refused): ahead of the next packet fed
-    /// on the Group each side is sent its zone again, or no zone, and the
-    /// notes of the Group's zones are forgotten, since the receiver ends them
-    /// (M1-100 section 2.2.3).
+    /// The receiver of `group` may not hold the zones of [`configure`](Self::configure) it was
+    /// sent (a Configuration Message the device refused): ahead of the next packet fed on the
+    /// Group each side is sent its zone again, or no zone, and the notes of the Group's zones
+    /// are forgotten, since the receiver stops them (M1-100 section 2.2.3).
     pub fn resend_configuration(&mut self, group: UmpGroup) {
         self.groups[group.index()].unconfirmed = true;
     }
 
-    /// Calls `out` with the MPE Configuration Messages that take what the
-    /// receiver of `group` was configured with to the MPE 1.1 zones in use.
-    /// Nothing is sent while the Group has Profile zones.
-    fn configure(&mut self, group: UmpGroup, out: &mut impl FnMut(Ump)) {
+    /// Calls `out` with the MPE Configuration Messages that take what the receiver of `group`
+    /// was configured with to the zones of [`configure`](Self::configure). Nothing is sent
+    /// while the Group has a layout of [`set_layout`](Self::set_layout).
+    fn send_configuration(&mut self, group: UmpGroup, out: &mut impl FnMut(Ump)) {
         let state = &mut self.groups[group.index()];
-        if state.profile.is_some() {
+        if state.layout.is_some() {
             return;
         }
-        let wanted = state.mpe11;
+        let wanted = state.zones;
         let unconfirmed = core::mem::take(&mut state.unconfirmed);
         if unconfirmed {
             configuration_messages(None, wanted, group, out);
-            state.zoned = None;
+            state.playing = None;
         } else {
             configuration_messages(Some(state.configured), wanted, group, out);
         }
@@ -212,8 +221,8 @@ impl<C: MemberChoice> Sender<C> {
     /// The receiver may hold other values than it was told: each Member is told
     /// its own again at its next change or note, and each zone its bend range.
     pub fn resend(&mut self) {
-        for zoned in self.groups.iter_mut().filter_map(|g| g.zoned.as_mut()) {
-            zoned.resend();
+        for playing in self.groups.iter_mut().filter_map(|g| g.playing.as_mut()) {
+            playing.resend();
         }
     }
 
@@ -235,128 +244,154 @@ impl<C: MemberChoice> Sender<C> {
             Some(Ok(Message::Midi2ChannelVoice(_, voice))) => Some(voice),
             _ => None,
         };
-        self.configure(address.group, &mut out);
+        self.send_configuration(address.group, &mut out);
         let sources = &mut self.sources[address.group.index()];
         let source = &mut sources[address.channel.index()];
-        let meant =
-            meant.map(|voice| ExpressionController::control_change_form(source.absolute(voice)));
+        let meant = meant.map(|voice| L::control_change_form(source.absolute(voice)));
         if let Some(voice) = meant {
             source.observe(voice);
         }
-        let zoned = self.groups[address.group.index()].zoned.as_mut();
-        let Some((zone, zoned)) = zoned.and_then(|z| Some((z.zone_of(address.channel)?, z))) else {
+        let playing = self.groups[address.group.index()].playing.as_mut();
+        let found = playing.and_then(|p| Some((p.zone_of(address.channel)?, p)));
+        let Some((zone, playing)) = found else {
             out(packet);
             return true;
         };
         let mut send = sender(address.group, &mut out);
         let choice = &mut self.choice;
         meant.is_none_or(|voice| {
-            zoned.route(&zone, sources, address.channel, voice, choice, &mut send)
+            playing.route(&zone, sources, address.channel, voice, choice, &mut send)
         })
     }
 }
 
-/// What one Group was given and runs.
+/// What one Group was given and uses.
 #[derive(Clone, Debug)]
-struct GroupState {
-    /// The MPE Profile zones a device enabled, which take precedence.
-    profile: Option<ZoneSet<super::Zone>>,
-    /// The MPE 1.1 zones an app chose.
-    mpe11: Option<Mpe11Zones>,
+struct GroupState<L> {
+    /// The layout something else put in force, which takes precedence.
+    layout: Option<L>,
+    /// The MPE 1.1 zones an application chose.
+    zones: Option<Zones>,
     /// The MPE 1.1 zones the receiver was sent Configuration Messages for.
-    configured: Option<Mpe11Zones>,
+    configured: Option<Zones>,
     /// The receiver may not hold `configured`: the next configuration tells
     /// each side what it is.
     unconfirmed: bool,
     /// What plays in the zones in use, if there are any.
-    zoned: Option<Box<Zoned>>,
+    playing: Option<Box<Playing<L>>>,
 }
 
-impl GroupState {
+impl<L: Layout> GroupState<L> {
     const NONE: Self = Self {
-        profile: None,
-        mpe11: None,
+        layout: None,
+        zones: None,
         configured: None,
         unconfirmed: false,
-        zoned: None,
+        playing: None,
     };
 
-    /// The zones in use: the Profile's, else the MPE 1.1 ones.
-    fn zones(&self) -> Option<Zones> {
-        match (self.profile, self.mpe11) {
-            (Some(zones), _) => Some(Zones::new(zones.zones().map(Zone::from))),
-            (None, Some(zones)) => Some(Zones::new(zones.zones().map(Zone::from))),
-            (None, None) => None,
-        }
+    /// The zones in use: the layout's, else the configured ones.
+    fn active(&self) -> Option<Active<L>> {
+        self.layout
+            .map(Active::Layout)
+            .or_else(|| self.zones.map(Active::Zones))
     }
 }
 
-/// How a zone was configured, which decides where its bend range goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    /// By the MPE Profile: the one range of the zone is sent on the Manager
-    /// (M2-120 section 3.5).
-    Profile,
-    /// By an MPE Configuration Message: the range is the Members', sent on
-    /// each Member Channel (M1-100 section 2.2.5).
-    Mpe11,
+/// The zones in use on a Group, with their rules.
+#[derive(Clone, Copy, Debug)]
+enum Active<L> {
+    /// A layout of [`Sender::set_layout`].
+    Layout(L),
+    /// The zones of [`Sender::configure`].
+    Zones(Zones),
 }
 
-/// A zone of either kind, as the sender runs it.
+impl<L: Layout> Active<L> {
+    fn manager_of(&self, channel: MidiChannel) -> Option<MidiChannel> {
+        match self {
+            Self::Layout(layout) => layout.manager_of(channel),
+            Self::Zones(zones) => zones.manager_of(channel),
+        }
+    }
+
+    fn pitch_bend_sensitivity(&self, channel: MidiChannel) -> Option<PitchBendSensitivity> {
+        match self {
+            Self::Layout(layout) => layout.pitch_bend_sensitivity(channel),
+            Self::Zones(zones) => Layout::pitch_bend_sensitivity(zones, channel),
+        }
+    }
+
+    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+        match self {
+            Self::Layout(layout) => layout.transmitted(channel, voice),
+            Self::Zones(zones) => zones.transmitted(channel, voice),
+        }
+    }
+
+    /// The forms `channel` is sent the three controls of a note in.
+    fn forms(&self, channel: MidiChannel) -> [Option<ChannelVoice>; 3] {
+        [
+            ChannelVoice::PitchBend(BendValue::CENTER),
+            ChannelVoice::ChannelPressure(ControlValue::MIN),
+            timbre(ControlValue::CENTER),
+        ]
+        .map(|voice| self.transmitted(channel, voice))
+    }
+}
+
+/// Control Change 74, the third dimension of control.
+const fn timbre(value: ControlValue) -> ChannelVoice {
+    ChannelVoice::ControlChange {
+        controller: ControllerNumber::SOUND_CONTROLLER_5,
+        value,
+    }
+}
+
+/// A zone as the sender plays in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Zone {
-    kind: Kind,
-    /// The Manager Channel (MPE 1.1's Master).
+    /// Whether [`Sender::set_layout`] gave it, and not [`Sender::configure`].
+    from_layout: bool,
     manager: MidiChannel,
     members: Set<MidiChannel>,
     /// The bend range the zone starts with.
     range: Semitones,
-    /// What its receiver declared.
-    features: Features,
-}
-
-impl From<super::Zone> for Zone {
-    fn from(zone: super::Zone) -> Self {
-        Self {
-            kind: Kind::Profile,
-            manager: zone.manager(),
-            members: zone.span().member_channels().collect(),
-            range: zone.range().range(),
-            features: zone.features(),
-        }
-    }
-}
-
-impl From<&tutti_mpe::Zone> for Zone {
-    /// MPE 1.1 has no Pitch Bend, Channel Pressure or third dimension forms
-    /// to declare: the zone has the default features.
-    fn from(zone: &tutti_mpe::Zone) -> Self {
-        let configuration = zone.configuration();
-        let member = configuration.lowest_member_channel();
-        Self {
-            kind: Kind::Mpe11,
-            manager: configuration.manager_channel(),
-            members: configuration.member_channels().collect(),
-            range: zone.pitch_bend_sensitivity(member).range(),
-            features: Features::default(),
-        }
-    }
+    /// The channels the bend range is sent on.
+    range_channels: Set<MidiChannel>,
 }
 
 impl Zone {
-    /// What a zone keeps its notes by: another range or other features do not
-    /// stop them (M2-120 section 3.3, M1-100 section 2.2.3).
-    fn channels(&self) -> (Kind, MidiChannel, Set<MidiChannel>) {
-        (self.kind, self.manager, self.members)
+    /// The zone of `manager` in `active`, or `None` when it has no Member Channel.
+    fn new<L: Layout>(active: &Active<L>, manager: MidiChannel) -> Option<Self> {
+        let members: Set<MidiChannel> = MidiChannel::all()
+            .filter(|&c| c != manager && active.manager_of(c) == Some(manager))
+            .collect();
+        let range = active.pitch_bend_sensitivity(members.first()?)?.range();
+        let sensitivity = ChannelVoice::RegisteredController {
+            controller: Rpn::PITCH_BEND_SENSITIVITY,
+            value: ControlValue::MIN,
+        };
+        let mut range_channels: Set<MidiChannel> = members
+            .into_iter()
+            .filter(|&c| active.transmitted(c, sensitivity).is_some())
+            .collect();
+        if range_channels.is_empty() {
+            range_channels.insert(manager);
+        }
+        Some(Self {
+            from_layout: matches!(active, Active::Layout(_)),
+            manager,
+            members,
+            range,
+            range_channels,
+        })
     }
 
-    /// The channels the zone's bend range is sent on.
-    fn range_channels(&self) -> impl Iterator<Item = MidiChannel> + use<> {
-        let manager = (self.kind == Kind::Profile).then_some(self.manager);
-        let members = (self.kind == Kind::Mpe11).then_some(self.members);
-        manager
-            .into_iter()
-            .chain(members.into_iter().flat_map(Set::into_iter))
+    /// What a zone keeps its notes by: another range or other forms do not
+    /// stop them (M1-100 section 2.2.3, M2-120 section 3.3).
+    fn channels(&self) -> (bool, MidiChannel, Set<MidiChannel>) {
+        (self.from_layout, self.manager, self.members)
     }
 }
 
@@ -366,23 +401,23 @@ impl Zone {
 /// channels of one that goes never overlaps it. `had` is `None` when what the
 /// receiver has is not known, and each side is then told what it is.
 fn configuration_messages(
-    had: Option<Option<Mpe11Zones>>,
-    want: Option<Mpe11Zones>,
+    had: Option<Option<Zones>>,
+    want: Option<Zones>,
     group: UmpGroup,
     out: &mut impl FnMut(Ump),
 ) {
-    let members = |zones: Option<Mpe11Zones>, side| -> Option<MemberCount> {
-        let zone = *zones?.zone(side)?;
+    let members = |zones: Option<Zones>, kind| -> Option<MemberCount> {
+        let zone = *zones?.zone(kind)?;
         Some(zone.configuration().member_count())
     };
-    let messages = [Side::Lower, Side::Upper].map(|side| {
-        let want = members(want, side);
-        if had.is_some_and(|had| members(had, side) == want) {
+    let messages = [Kind::Lower, Kind::Upper].map(|kind| {
+        let want = members(want, kind);
+        if had.is_some_and(|had| members(had, kind) == want) {
             return None;
         }
         Some(match want {
-            Some(count) => mcm::Message::Configure(Configuration::new(side, count)),
-            None => mcm::Message::Deactivate(side),
+            Some(count) => mcm::Message::Configure(Configuration::new(kind, count)),
+            None => mcm::Message::Deactivate(kind),
         })
     });
     let off = messages
@@ -405,15 +440,16 @@ fn configuration_messages(
 
 /// The zone each channel of a Group is in.
 #[derive(Clone, Copy, Debug)]
-struct Zones([Option<Zone>; CHANNELS]);
+struct ByChannel([Option<Zone>; CHANNELS]);
 
-impl Zones {
-    fn new(zones: impl Iterator<Item = Zone>) -> Self {
+impl ByChannel {
+    fn new<L: Layout>(active: &Active<L>) -> Self {
         let mut by_channel = [None; CHANNELS];
-        for zone in zones {
-            let channels = core::iter::once(zone.manager).chain(zone.members);
-            for channel in channels {
-                by_channel[channel.index()] = Some(zone);
+        for manager in MidiChannel::all().filter(|&c| active.manager_of(c) == Some(c)) {
+            if let Some(zone) = Zone::new(active, manager) {
+                for channel in core::iter::once(manager).chain(zone.members) {
+                    by_channel[channel.index()] = Some(zone);
+                }
             }
         }
         Self(by_channel)
@@ -458,7 +494,7 @@ impl Source {
     /// The word of the per-note sensitivity (RPN 0/7).
     fn note_range_word(&self) -> ControlValue {
         self.note_range.unwrap_or_else(|| {
-            let default = tutti_mpe::Zone::MEMBER_CHANNEL_DEFAULT.to_data_entry();
+            let default = crate::Zone::MEMBER_CHANNEL_DEFAULT.to_data_entry();
             ControlValue::from(default)
         })
     }
@@ -592,8 +628,7 @@ struct Expression {
     brightness: ControlValue,
 }
 
-/// A zone's bend range: whole semitones, 1 to 96 (M2-120 section 3.5 has devices
-/// support up to 96, and send whole semitones).
+/// A zone's bend range: whole semitones, 1 to 96 (M1-100 section 2.2.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Range(u8);
 
@@ -636,14 +671,14 @@ impl Member {
         brightness: None,
     };
 
-    /// Sends what of `expression` the channel does not hold yet, in the forms
-    /// `features` says the receiver takes: what it does not use is not sent, and
-    /// not kept either.
+    /// Sends what of `expression` the channel does not hold yet, in the form
+    /// `form` gives each message: what it gives none is not sent, and not kept
+    /// either.
     fn tell(
         &mut self,
         channel: MidiChannel,
         expression: Expression,
-        features: Features,
+        form: impl Fn(ChannelVoice) -> Option<ChannelVoice>,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) {
         let Expression {
@@ -651,33 +686,19 @@ impl Member {
             pressure,
             brightness,
         } = expression;
-        if features.pitch_bend == PitchBendSupport::PitchBendSupported
+        if let Some(voice) = form(ChannelVoice::PitchBend(bend))
             && self.bend.replace(bend) != Some(bend)
         {
-            send(channel, ChannelVoice::PitchBend(bend));
+            send(channel, voice);
         }
-        let third = (
-            ExpressionController::ThirdDimensionOfControl,
-            features.third_dimension_of_control,
-        );
-        Self::carry(&mut self.brightness, brightness, third, channel, send);
-        let pressed = (ExpressionController::Pressure, features.channel_pressure);
-        Self::carry(&mut self.pressure, pressure, pressed, channel, send);
-    }
-
-    /// Sends `value` of `expression` in the form `support` names when `sent` is
-    /// not it already.
-    fn carry(
-        sent: &mut Option<ControlValue>,
-        value: ControlValue,
-        (expression, support): (ExpressionController, ControllerSupport),
-        channel: MidiChannel,
-        send: &mut impl FnMut(MidiChannel, ChannelVoice),
-    ) {
-        let Some(voice) = expression.form(support, value) else {
-            return;
-        };
-        if sent.replace(value) != Some(value) {
+        if let Some(voice) = form(timbre(brightness))
+            && self.brightness.replace(brightness) != Some(brightness)
+        {
+            send(channel, voice);
+        }
+        if let Some(voice) = form(ChannelVoice::ChannelPressure(pressure))
+            && self.pressure.replace(pressure) != Some(pressure)
+        {
             send(channel, voice);
         }
     }
@@ -685,8 +706,9 @@ impl Member {
 
 /// One Group's zones and what plays in them.
 #[derive(Clone, Debug)]
-struct Zoned {
-    zones: Zones,
+struct Playing<L> {
+    active: Active<L>,
+    zones: ByChannel,
     /// The bend range each zone's receiver was sent, by Manager Channel.
     ranges: [Option<Range>; CHANNELS],
     members: [Member; CHANNELS],
@@ -697,36 +719,41 @@ struct Zoned {
     tick: u32,
 }
 
-impl Zoned {
-    fn new(zones: Zones) -> Self {
+impl<L: Layout> Playing<L> {
+    fn new(active: Active<L>) -> Self {
         Self {
-            zones,
+            active,
+            zones: ByChannel::new(&active),
             ranges: [None; CHANNELS],
             members: [Member::IDLE; CHANNELS],
             notes: Vec::new(),
             per_note: PerNoteState::new(
                 GroupsSpanned::MIN,
-                tutti_mpe::Zone::MEMBER_CHANNEL_DEFAULT.range(),
+                crate::Zone::MEMBER_CHANNEL_DEFAULT.range(),
             ),
             next: 0,
             tick: 0,
         }
     }
 
-    /// Takes `zones`, and what the channels were told outside a zone. The notes of a
-    /// zone whose channels changed are forgotten.
-    fn set(&mut self, zones: Zones, sources: &[Source; CHANNELS]) {
+    /// Takes the zones of `active`, and what the channels were told outside a zone. The
+    /// notes of a zone whose channels changed are forgotten.
+    fn set(&mut self, active: Active<L>, sources: &[Source; CHANNELS]) {
+        let zones = ByChannel::new(&active);
         let had = core::mem::replace(&mut self.zones, zones);
-        // A zone is the same while it has its channels: another range or set of
-        // features does not stop its notes.
-        let channels = |zones: &Zones, channel| zones.zone_of(channel).map(Zone::channels);
+        let before = core::mem::replace(&mut self.active, active);
+        // A zone is the same while it has its channels: another range or other
+        // forms do not stop its notes.
+        let channels = |zones: &ByChannel, channel| zones.zone_of(channel).map(Zone::channels);
         let changed = |channel| channels(&had, channel) != channels(&zones, channel);
         while self.end(|n| changed(n.source)).is_some() {}
         for channel in MidiChannel::all() {
             if changed(channel) {
                 self.ranges[channel.index()] = None;
                 self.members[channel.index()] = Member::IDLE;
-            } else if had.zone_of(channel) != zones.zone_of(channel) {
+            } else if had.zone_of(channel) != zones.zone_of(channel)
+                || before.forms(channel) != active.forms(channel)
+            {
                 // Another range or other forms: the zone's notes are told again in
                 // them at its next event.
                 self.ranges[channel.index()] = None;
@@ -777,7 +804,7 @@ impl Zoned {
                 controller: Rpn::PITCH_BEND_SENSITIVITY,
                 value: ControlValue::from(range.data()),
             };
-            for channel in zone.range_channels() {
+            for channel in zone.range_channels {
                 send(channel, voice);
             }
         }
@@ -807,15 +834,17 @@ impl Zoned {
             if told(note) {
                 let expression = note.expression(&sources[note.source.index()], range);
                 let member = &mut self.members[note.member.index()];
-                member.tell(note.member, expression, zone.features, send);
+                let active = &self.active;
+                let form = |voice| active.transmitted(note.member, voice);
+                member.tell(note.member, expression, form, send);
             }
         }
     }
 
     /// Ends the first note that is `ended` and returns it.
     fn end(&mut self, ended: impl Fn(&Note) -> bool) -> Option<Note> {
-        let at = self.notes.iter().position(ended)?;
-        let note = self.notes.remove(at);
+        let index = self.notes.iter().position(ended)?;
+        let note = self.notes.remove(index);
         self.per_note
             .end(Address::from(note.source), note.key, note.id);
         let member = &mut self.members[note.member.index()];
@@ -922,38 +951,51 @@ impl Zoned {
                 // Its range may have changed, for every note.
                 self.tell(zone, sources, |_| true, send);
             }
-            ChannelVoice::ControlChange { controller, .. } => {
-                match Row::from(controller) {
-                    _ if controller == ControllerNumber::SOUND_CONTROLLER_5 => {
-                        self.tell(zone, sources, |n| n.source == source, send);
-                    }
-                    Row::Mode(channel_mode::Message::ResetAllControllers) => {
-                        self.reset_controllers(zone, sources, source, voice, send);
-                    }
-                    Row::Mode(
-                        channel_mode::Message::AllSoundOff | channel_mode::Message::AllNotesOff,
-                    ) => {
-                        if manager {
-                            // The receiver ends the notes of the whole zone.
-                            send(source, voice);
-                            let zones = self.zones;
-                            while self
-                                .end(|n| zones.zone_of(n.source) == Some(zone))
-                                .is_some()
-                            {}
-                        } else {
-                            while let Some(note) = self.end(|n| n.source == source) {
-                                send(note.member, note_off(note.key));
-                            }
+            ChannelVoice::ControlChange { controller, .. } => match controller {
+                ControllerNumber::SOUND_CONTROLLER_5 => {
+                    self.tell(zone, sources, |n| n.source == source, send);
+                }
+                ControllerNumber::RESET_ALL_CONTROLLERS => {
+                    self.reset_controllers(zone, sources, source, voice, send);
+                }
+                ControllerNumber::ALL_SOUND_OFF | ControllerNumber::ALL_NOTES_OFF => {
+                    if manager {
+                        // The receiver ends the notes of the whole zone.
+                        send(source, voice);
+                        let zones = self.zones;
+                        while self
+                            .end(|n| zones.zone_of(n.source) == Some(zone))
+                            .is_some()
+                        {}
+                    } else {
+                        while let Some(note) = self.end(|n| n.source == source) {
+                            send(note.member, note_off(note.key));
                         }
                     }
-                    row if !manager || is_prohibited(row) => return false,
-                    _ => send(source, voice),
                 }
-            }
-            _ if manager && !is_prohibited(Row::from(voice)) => send(source, voice),
-            _ => return false,
+                _ => return self.forward(zone, source, voice, send),
+            },
+            _ => return self.forward(zone, source, voice, send),
         }
+        true
+    }
+
+    /// Sends a message that is no note's on the Manager Channel, when the Manager is its
+    /// source and the layout lets it, and returns whether it did.
+    fn forward(
+        &self,
+        zone: &Zone,
+        source: MidiChannel,
+        voice: ChannelVoice,
+        send: &mut impl FnMut(MidiChannel, ChannelVoice),
+    ) -> bool {
+        if source != zone.manager {
+            return false;
+        }
+        let Some(voice) = self.active.transmitted(source, voice) else {
+            return false;
+        };
+        send(source, voice);
         true
     }
 
@@ -963,16 +1005,16 @@ impl Zoned {
         &mut self,
         zone: &Zone,
         sources: &[Source; CHANNELS],
-        at: (MidiChannel, NoteNumber),
+        source_key: (MidiChannel, NoteNumber),
         attribute: Attribute,
         choice: &mut impl MemberChoice,
         send: &mut impl FnMut(MidiChannel, ChannelVoice),
     ) -> MidiChannel {
         self.tick = self.tick.wrapping_add(1);
-        let (source, key) = at;
+        let (source, key) = source_key;
         // The same key struck again ends its earlier note, and stays on its
         // Member.
-        let again = self.end(|n| n.source_key() == at);
+        let again = self.end(|n| n.source_key() == source_key);
         if let Some(note) = again {
             send(note.member, note_off(key));
         }
@@ -1000,7 +1042,7 @@ impl Zoned {
         slot.started = self.tick;
         // On a channel that plays a note the values are that note's too.
         if first {
-            self.tell(zone, sources, |n| n.source_key() == at, send);
+            self.tell(zone, sources, |n| n.source_key() == source_key, send);
         }
         member
     }
@@ -1060,11 +1102,6 @@ fn take(notes: &mut [Note], event: NoteEvent<u32>) {
         NoteEvent::Control { control, .. } => note.take(control),
         NoteEvent::Reset { .. } => note.told = Told::DEFAULT,
     }
-}
-
-/// Whether Table 1 prohibits the Manager to send `row`.
-fn is_prohibited(row: Row) -> bool {
-    routing::requirement(Role::Manager, Direction::Transmit, row) == Requirement::Prohibited
 }
 
 /// The Note Off of `key` at no velocity.

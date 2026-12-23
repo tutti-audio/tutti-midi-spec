@@ -1,19 +1,19 @@
-//! The `mpe::Sender` against M2-120 sections 3 to 5, with figures written here from
-//! the spec. Channels are indices: Ch1 is 0.
+//! `tutti_mpe`'s `Sender` over the MPE Profile's zones, against M2-120 sections 3 to 5, with
+//! figures written here from the spec. Channels are indices: Ch1 is 0.
 
 use tutti_midi_ci_profiles::mpe::{
-    ControllerSupport, Features, PitchBendSupport, Sender, Zone as ProfileZone, ZoneSet,
+    ControllerSupport, Features, PitchBendSupport, Zone as ProfileZone, ZoneSet,
 };
 use tutti_midi1::channel_voice::{Message as Midi1, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{PitchBendSensitivity, Rpn};
 use tutti_midi1::{MidiChannel, U7, U14};
 use tutti_mpe::profile::Zone as Span;
+use tutti_mpe::sender::Sender;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_mpe::{Zone as Mpe11Zone, Zones as Mpe11Zones};
 use tutti_ump::midi2::{
-    Attribute, Bank, BendValue, ChannelVoice, ControlValue, PerNoteManagement, Pitch,
-    RegisteredPerNoteController, Velocity,
+    Attribute, Bank, BendValue, ChannelVoice, ControlValue, RegisteredPerNoteController, Velocity,
 };
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::translation::Translation;
@@ -29,21 +29,24 @@ fn zone(manager: u8, members: u8) -> ProfileZone {
 }
 
 /// A sender with one zone: the Manager Ch1 and `members` Members from Ch2.
-fn sender(members: u8) -> Sender {
+fn sender(members: u8) -> Sender<ZoneSet<ProfileZone>> {
     let mut sender = Sender::new();
-    sender.set_profile(Group::MIN, Some(ZoneSet::single(zone(0, members))));
+    sender.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, members))));
     sender
 }
 
 /// One with its first note played and ended, so the range is sent.
-fn started(members: u8) -> Sender {
+fn started(members: u8) -> Sender<ZoneSet<ProfileZone>> {
     let mut sender = sender(members);
     feed(&mut sender, 0, note_on(0));
     feed(&mut sender, 0, note_off(0));
     sender
 }
 
-fn feed_message(sender: &mut Sender, message: Message) -> Vec<(u8, ChannelVoice)> {
+fn feed_message(
+    sender: &mut Sender<ZoneSet<ProfileZone>>,
+    message: Message,
+) -> Vec<(u8, ChannelVoice)> {
     let mut out = Vec::new();
     sender.feed(message.into(), |ump| match ump.decode() {
         Ok(Message::Midi2ChannelVoice(address, voice)) => out.push((address.channel.get(), voice)),
@@ -52,7 +55,11 @@ fn feed_message(sender: &mut Sender, message: Message) -> Vec<(u8, ChannelVoice)
     out
 }
 
-fn feed(sender: &mut Sender, channel: u8, voice: ChannelVoice) -> Vec<(u8, ChannelVoice)> {
+fn feed(
+    sender: &mut Sender<ZoneSet<ProfileZone>>,
+    channel: u8,
+    voice: ChannelVoice,
+) -> Vec<(u8, ChannelVoice)> {
     feed_message(
         sender,
         Message::Midi2ChannelVoice(Address::from(MidiChannel::new(channel).unwrap()), voice),
@@ -177,45 +184,6 @@ fn initial_values_are_sent_before_the_note_on_and_once() {
     assert_eq!(feed(&mut s, 0, note_on(62)), [(1, note_on(62))]);
 }
 
-/// **A bend range changed by a delta is the sum** (M2-104 section 7.4.8): 2
-/// semitones of channel bend and 10 more, and 48 of per-note bend and 12 more, for
-/// which the zone is sent 60.
-#[test]
-fn a_bend_range_is_changed_by_a_delta() {
-    let delta = |rpn: Rpn, semitones: i32| ChannelVoice::RelativeRegisteredController {
-        controller: rpn,
-        data: semitones << 25,
-    };
-    let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
-    feed(&mut s, 0, delta(Rpn::PITCH_BEND_SENSITIVITY, 10));
-    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
-    assert_bend(&sent, 1, bend_of(12.0, 48.0));
-    feed(&mut s, 0, bend(CENTER));
-    let sent = feed(
-        &mut s,
-        0,
-        delta(Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND, 12),
-    );
-    assert_eq!(sent[0], (0, bend_range(60)));
-    let sent = feed(&mut s, 0, note_bend(60, 0xFFFF_FFFF));
-    assert_bend(&sent, 1, bend_of(60.0, 60.0));
-}
-
-/// **A sensitivity of 100 cents or more is no range** and is ignored: the source keeps its
-/// 2 semitones.
-///
-/// Spec: m2-104/rx/bend-sensitivity
-#[test]
-fn a_bend_range_with_100_cents_is_ignored() {
-    let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
-    let data = ControlValue::new((12 << 25) | (100 << 18));
-    feed(&mut s, 0, registered(Rpn::PITCH_BEND_SENSITIVITY, data));
-    let sent = feed(&mut s, 0, bend(0xFFFF_FFFF));
-    assert_bend(&sent, 1, bend_of(2.0, 48.0));
-}
-
 /// **A note that joins a Member leaves what the Member holds where it is**, which
 /// the note there is playing with (section 3.6.1), and a later change of either
 /// note is the Member's.
@@ -237,33 +205,6 @@ fn a_note_that_joins_a_member_resets_nothing_on_it() {
         feed(&mut s, 0, note_on(72)),
         [(1, bend(CENTER)), (1, note_on(72))]
     );
-}
-
-/// **The same key struck again ends its earlier note** on the same Member, so one
-/// Note Off later ends the only one sounding.
-#[test]
-fn a_key_struck_again_ends_its_note_and_keeps_its_member() {
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60));
-    assert_eq!(
-        feed(&mut s, 0, note_on(60)),
-        [(2, note_off(60)), (2, note_on(60))]
-    );
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(2, note_off(60))]);
-    assert!(feed(&mut s, 0, note_off(60)).is_empty(), "none sounds");
-}
-
-/// **The same key on two source channels is two notes**, each ended by its own
-/// channel's Note Off; and every channel of the zone is a source, its Members
-/// too.
-#[test]
-fn a_key_of_two_source_channels_is_two_notes() {
-    let mut s = started(3);
-    let first = notes(&feed(&mut s, 0, note_on(60)));
-    let second = notes(&feed(&mut s, 2, note_on(60)));
-    assert_eq!((first[0].0, second[0].0), (2, 3));
-    assert_eq!(feed(&mut s, 2, note_off(60)), [(3, note_off(60))]);
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(2, note_off(60))]);
 }
 
 /// **A note's own bend, pressure and third dimension are its Member's** Pitch
@@ -331,7 +272,7 @@ fn a_new_range_tells_every_note_of_the_zone_its_bend() {
         zone(0, 3).span(),
         PitchBendSensitivity::from_semitones(U7::new(96).unwrap()),
     );
-    s.set_profile(Group::MIN, Some(ZoneSet::single(wider)));
+    s.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
     // Only the Ch4 note is touched; the Ch3 note's octave is half as far now.
     let sent = feed(&mut s, 0, note_pressure(64, CENTER));
     assert!(sent.contains(&(0, bend_range(96))), "{sent:?}");
@@ -341,44 +282,6 @@ fn a_new_range_tells_every_note_of_the_zone_its_bend() {
         .copied()
         .collect();
     assert_bend(&ch3, 2, bend_of(12.0, 96.0));
-}
-
-/// **A source channel's Pitch Bend bends its notes and no other channel's**: an
-/// octave up over its own range of 12 is a quarter of the zone's 48, on the
-/// Members of that channel's notes; it is not sent on the Manager, whose bend
-/// moves every note (section 4.2).
-#[test]
-fn a_source_channels_bend_moves_its_own_notes() {
-    let mut s = started(3);
-    feed(&mut s, 2, bend_range(12));
-    feed(&mut s, 2, note_on(60)); // Ch3
-    feed(&mut s, 0, note_on(64)); // Ch4
-    let sent = feed(&mut s, 2, bend(0xFFFF_FFFF));
-    assert_bend(&sent, 2, bend_of(12.0, 48.0));
-    // The note's own bend adds to it: 12 + 24 semitones.
-    let sent = feed(&mut s, 2, note_bend(60, 0xC000_0000));
-    assert_bend(&sent, 2, bend_of(36.0, 48.0));
-    // Past the range it is the range's end.
-    let sent = feed(&mut s, 2, note_bend(60, 0xFFFF_FFFF));
-    assert_eq!(sent, [(2, bend(0xFFFF_FFFF))]);
-}
-
-/// **A source channel's Pressure and third dimension are its notes'**: the
-/// greater pressure of the two, and the note's own third dimension where it was
-/// told one.
-#[test]
-fn a_source_channels_pressure_and_third_dimension_are_its_notes() {
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60)); // Ch3
-    feed(&mut s, 0, note_on(64)); // Ch2
-    feed(&mut s, 0, note_pressure(60, 0x6000_0000));
-    assert_eq!(
-        feed(&mut s, 0, pressure(0x4000_0000)),
-        [(1, pressure(0x4000_0000))],
-        "the other note holds a greater one"
-    );
-    feed(&mut s, 0, note_slide(60, 1));
-    assert_eq!(feed(&mut s, 0, slide(2)), [(1, slide(2))]);
 }
 
 /// **The zone has one range, sent on the Manager, the widest its sources need**:
@@ -410,56 +313,6 @@ fn a_narrower_source_is_scaled_to_the_zones_range() {
     feed(&mut s, 0, note_on(60));
     let sent = feed(&mut s, 0, note_bend(60, 0xC000_0000));
     assert_bend(&sent, 1, bend_of(12.0, 48.0));
-}
-
-/// **A Note On's pitch is the Member's bend** (M2-104 section 7.4.1's Pitch 7.25
-/// attribute), and the attribute is not sent too; a later Registered Per-Note
-/// Controller 3 moves the note.
-#[test]
-fn a_notes_pitch_is_its_members_bend() {
-    let mut s = started(1);
-    let q7_25 = |semitones: f64| Pitch::from_q7_25((semitones * f64::from(1u32 << 25)) as u32);
-    let on = ChannelVoice::NoteOn {
-        note: NoteNumber::new(60).unwrap(),
-        velocity: Velocity::CENTER,
-        attribute: Attribute::Pitch7_9(q7_25(60.5)),
-    };
-    let sent = feed(&mut s, 0, on);
-    assert_eq!(sent[1], (1, note_on(60)));
-    assert_bend(&sent[..1], 1, bend_of(0.5, 48.0));
-    let moved = ChannelVoice::RegisteredPerNoteController {
-        note: NoteNumber::new(60).unwrap(),
-        controller: MaybeReserved::Value(RegisteredPerNoteController::Pitch7_25),
-        value: ControlValue::new(q7_25(64.0).q7_25()),
-    };
-    let sent = feed(&mut s, 0, moved);
-    assert_bend(&sent, 1, bend_of(4.0, 48.0));
-}
-
-/// **A detached note takes no more changes, and a reset number's controllers are
-/// at their defaults** (M2-104 section 7.4.5): what the number is told next is
-/// for its next note.
-#[test]
-fn per_note_management_detaches_the_note_and_resets_the_number() {
-    let manage = |management| ChannelVoice::PerNoteManagement {
-        note: NoteNumber::new(60).unwrap(),
-        management,
-    };
-    let mut s = started(2);
-    feed(&mut s, 0, note_on(60)); // Ch3
-    feed(&mut s, 0, note_bend(60, 0xC000_0000));
-    assert!(feed(&mut s, 0, manage(PerNoteManagement::DetachAndReset)).is_empty());
-    assert!(
-        feed(&mut s, 0, note_bend(60, 1)).is_empty(),
-        "it is detached"
-    );
-    // A reset of an attached note is heard at once.
-    feed(&mut s, 0, note_off(60));
-    feed(&mut s, 0, note_on(60)); // Ch2, with the bend of 1
-    assert_eq!(
-        feed(&mut s, 0, manage(PerNoteManagement::Reset)),
-        [(1, bend(CENTER))]
-    );
 }
 
 /// **Every other message of the Manager is sent on the Manager, and none of a
@@ -547,29 +400,6 @@ fn all_notes_off_is_the_managers_and_note_offs_for_a_members() {
     }
 }
 
-/// **A per-note controller MPE has no message for is not sent**, and the sender
-/// says so (section 4.11 defines none).
-#[test]
-fn a_per_note_controller_mpe_does_not_carry_is_refused() {
-    let mut s = started(1);
-    feed(&mut s, 0, note_on(60));
-    for voice in [
-        ChannelVoice::RegisteredPerNoteController {
-            note: NoteNumber::new(60).unwrap(),
-            controller: MaybeReserved::Value(RegisteredPerNoteController::Pan),
-            value: ControlValue::new(1),
-        },
-        ChannelVoice::AssignablePerNoteController {
-            note: NoteNumber::new(60).unwrap(),
-            controller: 10,
-            value: ControlValue::new(1),
-        },
-    ] {
-        let message = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), voice);
-        assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
-    }
-}
-
 /// **A MIDI 1.0 source follows the same rules**: its Note On takes a Member, one
 /// at velocity 0 ends it (M2-104 D.3.1), its Pitch Bend is its notes', and the
 /// four Control Changes of RPN 0/0 set that bend's range and are not sent.
@@ -604,33 +434,6 @@ fn a_midi1_source_follows_the_same_rules() {
     );
 }
 
-/// **A Group or channel with no zone passes everything as it is**, a MIDI 1.0
-/// message in its own form.
-#[test]
-fn outside_a_zone_everything_passes_unchanged() {
-    let mut s = started(2);
-    let outside = Address::from(MidiChannel::new(3).unwrap());
-    let other_group = Address {
-        group: Group::new(1).unwrap(),
-        channel: MidiChannel::MIN,
-    };
-    for message in [
-        Message::Midi2ChannelVoice(outside, note_on(60)),
-        Message::Midi2ChannelVoice(other_group, note_bend(60, 1)),
-        Message::Midi1ChannelVoice(
-            other_group,
-            Midi1::ControlChange {
-                controller: ControllerNumber::new(101).unwrap(),
-                value: U7::new(0).unwrap(),
-            },
-        ),
-    ] {
-        let mut sent = Vec::new();
-        assert!(s.feed(message.into(), |ump| sent.push(ump)));
-        assert_eq!(sent, [Ump::from(message)]);
-    }
-}
-
 /// **A zone that stays keeps its notes; one that changes forgets them**, since
 /// the receiver stops what sounds there (section 3.3), and starts again with its
 /// range and values.
@@ -641,57 +444,16 @@ fn a_changed_zone_forgets_its_notes_and_another_keeps_its_own() {
         Some(both.unwrap())
     };
     let mut s = Sender::new();
-    s.set_profile(Group::MIN, zones(2));
+    s.set_layout(Group::MIN, zones(2));
     feed(&mut s, 0, note_on(60));
     feed(&mut s, 8, note_on(60));
-    s.set_profile(Group::MIN, zones(4));
+    s.set_layout(Group::MIN, zones(4));
     assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
     assert!(feed(&mut s, 8, note_off(60)).is_empty());
     assert_eq!(feed(&mut s, 8, note_on(62))[0], (8, bend_range(48)));
     // With no zone left its channels pass.
-    s.set_profile(Group::MIN, None);
+    s.set_layout(Group::MIN, None);
     assert_eq!(feed(&mut s, 8, note_on(62)), [(8, note_on(62))]);
-}
-
-/// **What the receiver holds is not assumed once it may not be what it was
-/// told**: the range and the note's values are sent again at the next note.
-#[test]
-fn values_the_receiver_may_not_hold_are_sent_again() {
-    let mut s = started(1);
-    s.resend();
-    assert_eq!(
-        feed(&mut s, 0, note_on(60)),
-        [
-            (0, bend_range(48)),
-            (1, bend(CENTER)),
-            (1, slide(CENTER)),
-            (1, pressure(0)),
-            (1, note_on(60)),
-        ]
-    );
-}
-
-/// A bend after that is over the range the zone has, not the one it starts with:
-/// 24 semitones of 96, with the range sent ahead of it.
-#[test]
-fn a_bend_after_a_range_to_send_again_is_over_the_zones_range() {
-    let mut s = started(1);
-    feed(&mut s, 0, note_bend_range(96));
-    feed(&mut s, 0, note_on(60));
-    s.resend();
-    let sent = feed(&mut s, 0, note_bend(60, 0xA000_0000));
-    assert_eq!(sent[0], (0, bend_range(96)));
-    assert_bend(&sent[1..2], 1, bend_of(24.0, 96.0));
-}
-
-/// A zone that goes forgets a note its source, a Member, plays on a lower Member.
-#[test]
-fn a_zone_that_changes_forgets_a_note_of_a_higher_source() {
-    let mut s = sender(3);
-    feed(&mut s, 3, note_on(60)); // on Ch2
-    s.set_profile(Group::MIN, Some(ZoneSet::single(zone(0, 5))));
-    assert!(feed(&mut s, 3, note_off(60)).is_empty());
-    assert_eq!(notes(&feed(&mut s, 3, note_on(60))), [(1, note_on(60))]);
 }
 
 /// **To a MIDI 1.0 device the same messages go as MIDI 1.0 bytes** (M2-104
@@ -735,10 +497,10 @@ fn features(
 }
 
 /// A sender with one zone of `members` Members whose receiver declared `features`.
-fn sender_declaring(members: u8, features: Features) -> Sender {
+fn sender_declaring(members: u8, features: Features) -> Sender<ZoneSet<ProfileZone>> {
     let mut sender = Sender::new();
     let zone = zone(0, members).with_features(features);
-    sender.set_profile(Group::MIN, Some(ZoneSet::single(zone)));
+    sender.set_layout(Group::MIN, Some(ZoneSet::single(zone)));
     sender
 }
 
@@ -907,7 +669,7 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
     let mut s = sender(1);
     feed(&mut s, 0, note_on(60));
     let zones = ZoneSet::single(zone(0, 1).with_features(bipolar()));
-    s.set_profile(Group::MIN, Some(zones));
+    s.set_layout(Group::MIN, Some(zones));
     // The zone is told again: its range on the Manager, and the values the
     // Member holds in the Control Change forms in the forms the receiver
     // declared, though none of them changed.
@@ -929,7 +691,7 @@ fn a_features_answer_keeps_the_notes_and_the_next_value_takes_its_form() {
         zone(0, 1).span(),
         PitchBendSensitivity::from_semitones(U7::new(24).unwrap()),
     );
-    s.set_profile(Group::MIN, Some(ZoneSet::single(wider)));
+    s.set_layout(Group::MIN, Some(ZoneSet::single(wider)));
     assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
 }
 
@@ -958,113 +720,22 @@ fn one_zone(zone: Mpe11Zone) -> Option<Mpe11Zones> {
     Some(Mpe11Zones::from_zone(zone))
 }
 
-fn two_zones(first: Mpe11Zone, second: Mpe11Zone) -> Option<Mpe11Zones> {
-    Some(Mpe11Zones::from_zone(first).with(second).unwrap())
-}
-
 /// What `sender` sends at once when its `group` is given `zones` of MPE 1.1.
-fn configure(sender: &mut Sender, group: Group, zones: Option<Mpe11Zones>) -> Vec<Ump> {
+fn configure(
+    sender: &mut Sender<ZoneSet<ProfileZone>>,
+    group: Group,
+    zones: Option<Mpe11Zones>,
+) -> Vec<Ump> {
     let mut out = Vec::new();
-    sender.set_mpe11(group, zones, |ump| out.push(ump));
+    sender.configure(group, zones, |ump| out.push(ump));
     out
 }
 
-/// The MPE Configuration Message of M1-100 section 2.2.1 as a UMP: Registered
-/// Controller 0/6 (M2-104 section 7.4.7) on `channel`, the count in the top
-/// 7 bits of the data.
-fn mcm(group: u32, channel: u32, members: u32) -> Ump {
-    Ump::masked([
-        0x4020_0006 | (group << 24) | (channel << 16),
-        members << 25,
-        0,
-        0,
-    ])
-}
-
 /// A sender whose group 1 has one MPE 1.1 lower zone.
-fn sender11(members: u8, range: u8) -> Sender {
+fn sender11(members: u8, range: u8) -> Sender<ZoneSet<ProfileZone>> {
     let mut sender = Sender::new();
     configure(&mut sender, Group::MIN, one_zone(lower(members, range)));
     sender
-}
-
-/// **An MPE 1.1 zone an app chose is one MPE Configuration Message on its
-/// Master**: Ch1 for the lower zone and Ch16 for the upper (M1-100 section
-/// 2.2.1), in the Group it is chosen for. A zone that is already configured is
-/// not sent again.
-/// Spec: m2-104/d.4.2#1
-#[test]
-fn an_mpe11_zone_is_one_mcm_on_its_master() {
-    let mut s = Sender::new();
-    assert_eq!(
-        configure(&mut s, Group::MIN, one_zone(lower(7, 48))),
-        [mcm(0, 0, 7)]
-    );
-    let both = two_zones(lower(7, 48), upper(5, 48));
-    assert_eq!(
-        configure(&mut s, Group::MIN, both),
-        [mcm(0, 15, 5)],
-        "only the zone that starts"
-    );
-    let other = Group::new(3).unwrap();
-    assert_eq!(
-        configure(&mut s, other, one_zone(upper(4, 48))),
-        [mcm(3, 15, 4)]
-    );
-    assert_eq!(configure(&mut s, other, one_zone(upper(4, 48))), []);
-}
-
-/// **A zone that goes is an MCM with no Member Channels** (section 2.2.1), a
-/// zone with other Member Channels is its new count, and a zone with another
-/// range only is nothing (the Members' range is not in an MCM).
-#[test]
-fn an_mpe11_zone_that_goes_is_an_mcm_of_no_members() {
-    let mut s = Sender::new();
-    let both = two_zones(lower(7, 48), upper(5, 48));
-    assert_eq!(
-        configure(&mut s, Group::MIN, both),
-        [mcm(0, 0, 7), mcm(0, 15, 5)]
-    );
-    assert_eq!(
-        configure(&mut s, Group::MIN, one_zone(lower(7, 60))),
-        [mcm(0, 15, 0)]
-    );
-    assert_eq!(
-        configure(&mut s, Group::MIN, one_zone(lower(4, 60))),
-        [mcm(0, 0, 4)]
-    );
-    assert_eq!(configure(&mut s, Group::MIN, None), [mcm(0, 0, 0)]);
-    assert_eq!(configure(&mut s, Group::MIN, None), []);
-}
-
-/// **A Member range other than the receiver's default is sent to every Member
-/// Channel of the zone**, not to the Master (section 2.2.5), before the first
-/// note.
-#[test]
-fn an_mpe11_member_range_goes_to_every_member_and_not_the_master() {
-    let mut s = sender11(3, 60);
-    assert_eq!(
-        feed(&mut s, 0, note_on(60)),
-        [
-            (1, bend_range(60)),
-            (2, bend_range(60)),
-            (3, bend_range(60)),
-            (1, bend(CENTER)),
-            (1, slide(CENTER)),
-            (1, pressure(0)),
-            (1, note_on(60)),
-        ]
-    );
-    // The range is not sent again to the next Member.
-    assert_eq!(
-        feed(&mut s, 0, note_on(62)),
-        [
-            (2, bend(CENTER)),
-            (2, slide(CENTER)),
-            (2, pressure(0)),
-            (2, note_on(62)),
-        ]
-    );
 }
 
 /// **Notes take the Members of an MPE 1.1 zone as they take those of a Profile
@@ -1099,13 +770,13 @@ fn notes_take_mpe11_members_as_a_profile_zone_does() {
 #[test]
 fn profile_zones_take_precedence_over_mpe11_zones() {
     let mut s = Sender::new();
-    s.set_profile(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
+    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
     assert_eq!(configure(&mut s, Group::MIN, one_zone(lower(3, 60))), []);
     // The Profile's range, on its Manager, and its two Members.
     let sent = feed(&mut s, 0, note_on(60));
     assert_eq!(sent[0], (0, bend_range(48)));
     assert_eq!(notes(&sent), [(1, note_on(60))]);
-    s.set_profile(Group::MIN, None);
+    s.set_layout(Group::MIN, None);
     let sent = feed(&mut s, 0, note_on(62));
     let configuration = registered(Rpn::MPE_CONFIGURATION_MESSAGE, ControlValue::new(3 << 25));
     assert_eq!(sent[0], (0, configuration), "the MCM leads");
@@ -1113,22 +784,6 @@ fn profile_zones_take_precedence_over_mpe11_zones() {
     assert_eq!(sent[1], (1, bend_range(60)));
     assert_eq!(notes(&sent), [(1, note_on(62))]);
     assert_eq!(feed(&mut s, 0, note_off(62)), [(1, note_off(62))]);
-}
-
-/// **A zone whose Member Channels change ends its notes** (section 2.2.3), one
-/// that only has another range keeps them.
-#[test]
-fn an_mpe11_zone_with_other_channels_ends_its_notes() {
-    let mut s = sender11(3, 48);
-    feed(&mut s, 0, note_on(60));
-    assert_eq!(configure(&mut s, Group::MIN, one_zone(lower(3, 60))), []);
-    assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
-    feed(&mut s, 0, note_on(60));
-    assert_eq!(
-        configure(&mut s, Group::MIN, one_zone(lower(2, 60))),
-        [mcm(0, 0, 2)]
-    );
-    assert_eq!(feed(&mut s, 0, note_off(60)), []);
 }
 
 /// An MPE Configuration Message of `members` Member Channels, as fed back.
@@ -1139,53 +794,19 @@ fn mcm_voice(members: u32) -> ChannelVoice {
     )
 }
 
-/// **A zone that goes is turned off before another one takes its channels**:
-/// going from an upper zone of 15 Members to a lower one of 15, the upper
-/// Master's message comes first, while Ch16 is still its own (M1-100 section
-/// 2.2.1: the most recent message takes precedence).
-#[test]
-fn a_zone_that_goes_is_turned_off_before_the_zone_that_takes_its_channels() {
-    let mut s = Sender::new();
-    configure(&mut s, Group::MIN, one_zone(upper(15, 48)));
-    assert_eq!(
-        configure(&mut s, Group::MIN, one_zone(lower(15, 48))),
-        [mcm(0, 15, 0), mcm(0, 0, 15)]
-    );
-}
-
 /// **Once MPE Profile zones went, each side is configured again**: the receiver
 /// left MPE 1.1 with the Profile, so the zone it had is sent once more, and
 /// the side with no zone a message of no Members, ahead of the next note.
 #[test]
 fn mpe11_zones_are_configured_again_after_a_profile() {
     let mut s = sender11(3, 48);
-    s.set_profile(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
-    s.set_profile(Group::MIN, None);
+    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 2))));
+    s.set_layout(Group::MIN, None);
     let sent = feed(&mut s, 0, note_on(60));
     assert_eq!(sent[..2], [(15, mcm_voice(0)), (0, mcm_voice(3))]);
     assert_eq!(notes(&sent), [(1, note_on(60))]);
     // Told once: the next note has no message.
     assert_eq!(notes(&feed(&mut s, 0, note_on(62))), [(2, note_on(62))]);
-}
-
-/// **A Configuration Message the device refused is sent again**: every side is
-/// told what it is ahead of the next packet, and the notes of the zone are
-/// forgotten, since the receiver that takes the message ends them (section
-/// 2.2.3).
-#[test]
-fn a_refused_configuration_is_sent_again_ahead_of_the_next_packet() {
-    let mut s = sender11(3, 48);
-    feed(&mut s, 0, note_on(60));
-    s.resend_configuration(Group::MIN);
-    let sent = feed(&mut s, 0, note_off(60));
-    assert_eq!(sent, [(15, mcm_voice(0)), (0, mcm_voice(3))]);
-    // A turned-off zone is told so again.
-    configure(&mut s, Group::MIN, None);
-    s.resend_configuration(Group::MIN);
-    assert_eq!(
-        feed(&mut s, 0, note_on(60)),
-        [(0, mcm_voice(0)), (15, mcm_voice(0)), (0, note_on(60))]
-    );
 }
 
 /// The MIDI 1.0 bytes of `ump`, as a device that speaks MIDI 1.0 is sent it.
