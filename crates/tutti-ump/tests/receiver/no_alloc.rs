@@ -52,7 +52,9 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             },
             18 => {
                 receiver.release(id.saturating_sub(random(16) as u32));
+                receiver.fade(id.saturating_sub(random(16) as u32));
                 receiver.end(id.saturating_sub(random(16) as u32));
+                receiver.note_off_ignored(on, key(number));
                 events += receiver
                     .retune(id.saturating_sub(1), Semitones::new(0.25))
                     .len();

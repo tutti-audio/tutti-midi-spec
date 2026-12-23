@@ -353,3 +353,42 @@ fn a_note_a_full_receiver_drops_hears_nothing_once_it_is_stopped() {
     assert_eq!(rig.send(0, pressure), []);
     assert_eq!(rig.pitch(1), None);
 }
+
+/// A note the caller fades is one the note rules see no sound of, so no Portamento Control
+/// moves it, and it follows its number until it is ended (M2-104 section 7.4.5, p. 51).
+#[test]
+fn a_fading_note_is_no_portamento_source_and_follows_its_number_until_it_is_ended() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    rig.receiver.release(1);
+    rig.receiver.fade(1);
+    let pressure = ChannelVoice::PolyPressure {
+        note: key(60),
+        value: ControlValue::MAX,
+    };
+    assert_eq!(controlled(&rig.send(0, pressure)), [1]);
+    rig.send(0, control_change(84, 60));
+    let events = rig.send(0, note_on(64));
+    assert!(
+        matches!(events[..], [Event::Note(midi1::Event::Start(_))]),
+        "{events:?}"
+    );
+    rig.receiver.end(1);
+    assert_eq!(controlled(&rig.send(0, pressure)), []);
+    assert_eq!(rig.receiver.losses(), Losses::ZERO);
+}
+
+/// M2-104 section 7.4.5: a Note Off the caller's layer ignores has still come, so a note that
+/// goes on sounding past the bound of its number is no loss, and All Notes Off still releases
+/// it.
+#[test]
+fn a_note_off_that_is_ignored_leaves_the_note_sounding_and_makes_its_eviction_no_loss() {
+    let mut rig = Rig::new(POLY);
+    for _ in 0..=LIVE_NOTES {
+        rig.send(0, note_on(60));
+        rig.receiver.note_off_ignored(channel(0), key(60));
+    }
+    assert_eq!(rig.receiver.losses(), Losses::ZERO);
+    let released = rig.send(0, control_change(123, 0));
+    assert_eq!(released.len(), LIVE_NOTES + 1, "{released:?}");
+}

@@ -65,9 +65,10 @@
 //! - **Master tuning** is added to every [`channel_pitch`](Receiver::channel_pitch) by
 //!   whatever keeps the Master settings.
 //! - **A Channel that ignores a message** (a General MIDI Rhythm Channel): its layer does not
-//!   pass the message here. For a note that takes no Note Off, it calls
-//!   [`release`](Receiver::release) and [`end`](Receiver::end) when its sound is over. A
-//!   System On is [`reset`](Receiver::reset).
+//!   pass the message here, and says so of a Note Off
+//!   ([`note_off_ignored`](Receiver::note_off_ignored)). For a note that takes no Note Off,
+//!   it calls [`release`](Receiver::release) and [`end`](Receiver::end) when its sound is
+//!   over. A System On is [`reset`](Receiver::reset).
 //! - **MPE**: the notes of a zone are started and ended here for their pedals and releases,
 //!   and take their pitch, pressure and timbre from the MPE receiver.
 //!
@@ -438,6 +439,28 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.release(id);
         if let Some((address, _)) = self.locate(id) {
             self.output.per_note.release(address, id);
+        }
+    }
+
+    /// The sound of note `id` is fading by a rule of the caller's own: the note rules see no
+    /// sound of it, as after [`end`](Self::end), so no later note takes it over and no
+    /// Portamento Control moves it, and it follows its number's per-note values until
+    /// [`end`](Self::end) (section 7.4.5). A key that is still down stays down;
+    /// [`release`](Self::release) it first for no pedal to keep it.
+    pub fn fade(&mut self, id: Id) {
+        if let Some((address, _)) = self.locate(id) {
+            self.output.per_note.release(address, id);
+        }
+        self.notes.end(id);
+    }
+
+    /// A Note Off of `key` on `channel` that the caller does not pass to
+    /// [`receive`](Self::receive) (a General MIDI Rhythm Channel ignores it): the note goes on
+    /// as before. Its Note Off has come all the same, so losing the oldest note of the number
+    /// to a later strike's room is no loss (section 7.4.5).
+    pub fn note_off_ignored(&mut self, channel: MidiChannel, key: NoteNumber) {
+        if let Some(read) = self.notes.voice_channel(channel) {
+            self.output.per_note.note_off(Address::from(read), key);
         }
     }
 
