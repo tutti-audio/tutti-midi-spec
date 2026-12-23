@@ -532,11 +532,7 @@ fn configuration_messages(
         .flatten()
         .filter(|m| matches!(m, mcm::Message::Configure(_)));
     for message in off.chain(on) {
-        let (channel, rpn, data) = message.into();
-        let voice = ChannelVoice::RegisteredController {
-            controller: rpn,
-            value: ControlValue::from(data),
-        };
+        let (channel, voice) = message.to_channel_voice();
         out(Message::midi2(Address { group, channel }, voice).into());
     }
 }
@@ -576,7 +572,7 @@ fn send_on_group(
 struct Source {
     bend: BendValue,
     /// Pitch Bend Sensitivity (RPN 0/0): semitones and cents.
-    bend_range: DataEntry,
+    bend_range: PitchBendSensitivity,
     /// Sensitivity of Per-Note Pitch Bend (RPN 0/7), Q7.25 semitones; `None`
     /// until told, which is the MPE Member default.
     note_range: Option<ControlValue>,
@@ -584,14 +580,10 @@ struct Source {
     brightness: Option<ControlValue>,
 }
 
-fn semitones_of(data: DataEntry) -> Semitones {
-    Semitones::new(f64::from(data.msb().get()) + f64::from(data.lsb().get()) / 100.0)
-}
-
 impl Source {
     const DEFAULT: Self = Self {
         bend: BendValue::CENTER,
-        bend_range: DataEntry::new(const { U7::new(2).unwrap() }, U7::MIN),
+        bend_range: PitchBendSensitivity::from_semitones(const { U7::new(2).unwrap() }),
         note_range: None,
         pressure: ControlValue::MIN,
         brightness: None,
@@ -617,7 +609,7 @@ impl Source {
             return voice;
         };
         let now = match controller {
-            Rpn::PITCH_BEND_SENSITIVITY => ControlValue::from(self.bend_range),
+            Rpn::PITCH_BEND_SENSITIVITY => ControlValue::from(self.bend_range.to_data_entry()),
             Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND => self.note_range_word(),
             _ => return voice,
         };
@@ -645,9 +637,8 @@ impl Source {
             ChannelVoice::RegisteredController { controller, value } => {
                 if controller == Rpn::PITCH_BEND_SENSITIVITY {
                     // Cents of 100 or more are no cents: the entry is refused.
-                    let data = DataEntry::from(value);
-                    if PitchBendSensitivity::try_from(data).is_ok() {
-                        self.bend_range = data;
+                    if let Ok(range) = PitchBendSensitivity::try_from(DataEntry::from(value)) {
+                        self.bend_range = range;
                     }
                 } else if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND {
                     self.note_range = Some(value);
@@ -714,7 +705,7 @@ impl Note {
             pressure,
             brightness,
         } = self.told;
-        let channel = semitones_of(source.bend_range) * Bipolar::round_from(source.bend).get();
+        let channel = source.bend_range.range() * Bipolar::round_from(source.bend).get();
         let bend = (pitch + channel).get() / f64::from(range.0);
         Expression {
             bend: BendValue::round_from(Bipolar::clamped(bend)),

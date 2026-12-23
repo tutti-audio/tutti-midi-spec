@@ -239,10 +239,9 @@ impl Entry {
     /// The media types of the Property Data: `application/json` unless the
     /// entry lists others.
     #[must_use]
-    pub fn media_types(&self) -> Vec<MediaType> {
-        self.media_types
-            .clone()
-            .unwrap_or_else(|| vec![MediaType::JSON])
+    pub fn media_types(&self) -> &[MediaType] {
+        const UNLISTED: &[MediaType] = &[MediaType::JSON];
+        self.media_types.as_deref().unwrap_or(UNLISTED)
     }
 
     /// The encodings of the Property Data: ASCII unless the entry lists others.

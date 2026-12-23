@@ -95,7 +95,7 @@ impl ConfigurationHeader {
     ///
     /// let on = SetProfileOn { destination: ci_profile::Destination::Group, profile: id::Id::from_bytes([0x7E, 0x31, 0x00, 0x01, 0x01]).unwrap() };
     /// let header = ConfigurationHeader::new().set_profile_on(on);
-    /// assert_eq!(header.profiles(), vec![on]);
+    /// assert!(header.profiles().eq([on]));
     /// ```
     #[must_use]
     pub fn set_profile_on(mut self, request: SetProfileOn) -> Self {
@@ -114,8 +114,7 @@ impl ConfigurationHeader {
     /// A header holds only messages that can be read: a file whose Set Profile
     /// On cannot be read is refused when it is read, and
     /// [`set_profile_on`](Self::set_profile_on) writes only whole ones.
-    #[must_use]
-    pub fn profiles(&self) -> Vec<SetProfileOn> {
+    pub fn profiles(&self) -> impl Iterator<Item = SetProfileOn> + '_ {
         wire::profiles(self.set_profile_on_messages().iter().map(|&(_, ump)| ump))
             .inspect(|request| {
                 // A header holds only Set Profile On messages that read: a
@@ -124,7 +123,6 @@ impl ConfigurationHeader {
                 debug_assert!(request.is_ok(), "a built header's profiles read");
             })
             .flatten()
-            .collect()
     }
 
     /// Returns the Set Profile On messages as UMP packets, each with its tick;

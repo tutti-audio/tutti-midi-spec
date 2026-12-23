@@ -22,7 +22,7 @@ fn the_headers_profile_is_read_typed() {
     ]))
     .unwrap();
     assert_eq!(
-        file.configuration_header().profiles(),
+        file.configuration_header().profiles().collect::<Vec<_>>(),
         vec![
             SetProfileOn {
                 destination: ci_profile::Destination::Group,
@@ -44,8 +44,8 @@ fn the_headers_profile_is_read_typed() {
     // The write keeps them.
     let back = read_clip(encoded_clip(&file)).unwrap();
     assert_eq!(
-        back.configuration_header().profiles(),
-        file.configuration_header().profiles()
+        back.configuration_header().profiles().collect::<Vec<_>>(),
+        file.configuration_header().profiles().collect::<Vec<_>>()
     );
 }
 
@@ -56,7 +56,7 @@ fn the_headers_profile_is_read_typed() {
 fn a_version_1_set_profile_on_loads_with_no_channels() {
     let file = read_with_leading(&profile_payload(0x03, 1, MPE, &[])).unwrap();
     assert_eq!(
-        file.configuration_header().profiles(),
+        file.configuration_header().profiles().collect::<Vec<_>>(),
         vec![SetProfileOn {
             destination: ci_profile::Destination::Channel {
                 channel: MidiChannel::new(3).unwrap(),
@@ -72,7 +72,7 @@ fn a_version_1_set_profile_on_loads_with_no_channels() {
 #[test]
 fn a_header_without_a_set_profile_on_has_no_profile() {
     let file = read_with_leading(&[]).unwrap();
-    assert!(file.configuration_header().profiles().is_empty());
+    assert!(file.configuration_header().profiles().next().is_none());
 }
 
 /// A Set Profile On that is not one is refused when the file is read, and the
@@ -107,7 +107,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         .configuration_header()
         .clone()
         .set_profile_on(on);
-    assert_eq!(header.profiles(), vec![on]);
+    assert_eq!(header.profiles().collect::<Vec<_>>(), vec![on]);
     assert_eq!(header.messages().len(), set_profile_on_for(MPE).len() + 1);
     let file = Clip::new(DIVISION, header, with_program.sequence_data().clone()).unwrap();
     let bytes = encoded_clip(&file);
@@ -123,7 +123,7 @@ fn a_profile_is_written_at_the_start_of_the_header() {
         profile: gm2_function_block_profile(),
     };
     let both = file.configuration_header().clone().set_profile_on(second);
-    assert_eq!(both.profiles(), vec![on, second]);
+    assert_eq!(both.profiles().collect::<Vec<_>>(), vec![on, second]);
     assert_eq!(both.messages().last().unwrap().1, program_change());
 }
 
@@ -315,7 +315,7 @@ fn a_headers_setup_messages_are_all_but_the_profiles_the_tempo_and_the_meter() {
         |h, m| h.push(Tick::new(0), m).unwrap(),
     );
     // The Set Profile On packets lead; the six pushed messages follow them.
-    assert_eq!(header.profiles(), [profile]);
+    assert_eq!(header.profiles().collect::<Vec<_>>(), [profile]);
     assert!(!header.set_profile_on_messages().is_empty());
     assert_eq!(
         header.set_profile_on_messages().len() + 6,

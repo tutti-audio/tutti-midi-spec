@@ -64,7 +64,7 @@ impl Initiator {
             page: get.page(),
             drops: self.cache.drops(),
         };
-        self.start(transaction::Inquiry::Get(pe_get(get)), operation, now, out)?;
+        self.start(transaction::Inquiry::Get(get.into()), operation, now, out)?;
         Ok(inquiry)
     }
 
@@ -158,7 +158,7 @@ impl Initiator {
             target: set.target().clone(),
         };
         let pe_set = transaction::Set {
-            resource: set.target().resource().to_resource_name(),
+            resource: set.target().resource().into(),
             res_id: set.target().res_id().cloned(),
             scope,
             mutual_encoding: set.encoding(),
@@ -193,7 +193,7 @@ impl Initiator {
             target: get.target().clone(),
         };
         self.start(
-            transaction::Inquiry::Subscribe(pe_get(get)),
+            transaction::Inquiry::Subscribe(get.into()),
             operation,
             now,
             out,

@@ -1,5 +1,6 @@
 //! Tests of the kind.
 
+use crate::header::ResourceName;
 use crate::resource::Custom;
 use crate::resource::Defined;
 use crate::resource::Resource;
@@ -16,7 +17,7 @@ fn a_standard_or_manufacturer_name_is_not_unknown() {
         assert_eq!(Unrecognized::new(name), None, "{name}");
     }
     assert!(Unrecognized::new("TuningList").is_some());
-    let name = crate::header::ResourceName::new("DeviceInfo").unwrap();
+    let name = ResourceName::new("DeviceInfo").unwrap();
     assert_eq!(
         Resource::from_name(&name),
         Resource::Defined(Defined::DeviceInfo)
@@ -70,7 +71,7 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
         (Defined::State, "State"),
     ] {
         assert_eq!(resource.as_str(), name);
-        assert_eq!(Resource::from_name(&resource.to_resource_name()), resource);
+        assert_eq!(Resource::from_name(&ResourceName::from(resource)), resource);
         assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
         assert!(name.chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
     }
@@ -92,8 +93,11 @@ fn the_wire_names_of_the_resources_are_the_specs_and_pascal_case() {
 fn every_standard_name_is_a_valid_resource_name() {
     for standard in Defined::ALL {
         let resource = Resource::from(standard);
-        assert_eq!(resource.to_resource_name().as_str(), standard.as_str());
-        assert_eq!(Resource::from_name(&resource.to_resource_name()), resource);
+        assert_eq!(ResourceName::from(&resource).as_str(), standard.as_str());
+        assert_eq!(
+            Resource::from_name(&ResourceName::from(&resource)),
+            resource
+        );
     }
 }
 

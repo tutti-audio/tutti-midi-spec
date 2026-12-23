@@ -103,11 +103,10 @@
 //! ```
 
 use alloc::vec::Vec;
-use core::num::NonZeroUsize;
 
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
-use tutti_midi1::parameter_number::{DataStep, Rpn};
+use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::receiver::{self as mpe, NoteExpression};
@@ -187,14 +186,6 @@ pub struct Receiver<Id, L = Zones> {
     initialized_layout: Option<L>,
     inner_events: InnerEvents<Id>,
     out: Vec<Event<Id>>,
-}
-
-/// The most notes each of the two receivers keeps: the General MIDI 2 receiver's.
-const fn kept_notes(config: &Config) -> NonZeroUsize {
-    match NonZeroUsize::new(crate::POLYPHONY) {
-        Some(least) if least.get() > config.notes.get() => least,
-        _ => config.notes,
-    }
 }
 
 /// Whether `controller` sets the Channel's mode, which the zone reads.
@@ -284,7 +275,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// with `config`. Allocates; nothing else does.
     #[must_use]
     pub fn new(group: Group, config: Config) -> Self {
-        let kept = kept_notes(&config);
+        let kept = config.kept_notes();
         Self {
             group,
             general_midi: general_midi::Receiver::new(group, config),
@@ -318,7 +309,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// caller that copies the events out can size its buffer with it.
     #[must_use]
     pub const fn max_events(config: &Config) -> usize {
-        config.max_events() + 4 * CHANNELS + 8 * kept_notes(config).get() + 16
+        config.max_events() + 4 * CHANNELS + 8 * config.kept_notes().get() + 16
     }
 
     /// Takes `layout` as the zones, as [`mpe::Receiver::set_layout`] does: what the MPE
@@ -341,18 +332,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
         if let midi1_voice::Message::ControlChange { controller, .. } = message
-            && let Some(step) = DataStep::from_controller(controller)
             && self.general_midi.selected_registered(channel) == Some(Rpn::PITCH_BEND_SENSITIVITY)
-            && let Some(now) = self
-                .zones
-                .layout()
-                .and_then(|layout| layout.pitch_bend_sensitivity(channel))
+            && let Some(voice) = self.zones.sensitivity_after_step(channel, controller)
         {
-            let data = step.apply(Rpn::PITCH_BEND_SENSITIVITY, now.to_data_entry());
-            return Some(ChannelVoice::RegisteredController {
-                controller: Rpn::PITCH_BEND_SENSITIVITY,
-                value: ControlValue::from(data),
-            });
+            return Some(voice);
         }
         self.general_midi.translate(channel, message)
     }
@@ -601,13 +584,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             if now.contains(&Some(kind)) {
                 continue;
             }
-            let (channel, controller, data) = mcm::Message::Deactivate(kind).into();
+            let (channel, voice) = mcm::Message::Deactivate(kind).to_channel_voice();
             let address = Address {
                 group: self.group,
                 channel,
             };
-            let value = ControlValue::from(data);
-            let voice = ChannelVoice::RegisteredController { controller, value };
             emit(Message::Midi2ChannelVoice(address, voice).into());
         }
     }

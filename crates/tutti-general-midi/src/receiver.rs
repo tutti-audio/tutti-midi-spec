@@ -350,7 +350,7 @@ impl Config {
     }
 
     /// [`notes`](Self::notes), raised to [`POLYPHONY`].
-    const fn kept_notes(&self) -> NonZeroUsize {
+    pub(crate) const fn kept_notes(&self) -> NonZeroUsize {
         match NonZeroUsize::new(POLYPHONY) {
             Some(least) if least.get() > self.notes.get() => least,
             _ => self.notes,

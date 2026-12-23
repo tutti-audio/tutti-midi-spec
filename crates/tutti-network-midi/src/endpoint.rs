@@ -47,14 +47,15 @@ impl EventQueue {
             Losses::ZERO
         } else {
             let rank = rank_of(&arrival.event);
+            // The first of the lowest rank is the oldest of it.
             let lowest = self
                 .events
                 .iter()
                 .map(|a| rank_of(&a.event))
-                .min()
-                .unwrap_or(rank);
-            match self.events.iter().position(|a| rank_of(&a.event) == lowest) {
-                Some(oldest) if lowest <= rank && rank > 0 => {
+                .enumerate()
+                .min_by_key(|&(_, lowest)| lowest);
+            match lowest {
+                Some((oldest, lowest)) if lowest <= rank && rank > 0 => {
                     self.events.remove(oldest);
                     self.events.push_back(arrival);
                     Losses::evicted(1)

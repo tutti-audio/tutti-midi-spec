@@ -460,14 +460,16 @@ impl Initiator {
     }
 }
 
-fn pe_get(get: &inquiry::Get) -> transaction::Get {
-    transaction::Get {
-        resource: get.target().resource().to_resource_name(),
-        res_id: get.target().res_id().cloned(),
-        page: get.page(),
-        mutual_encoding: get.encoding(),
-        flow_control: get.flow_control(),
-        body_limit: get.body_limit(),
+impl From<&inquiry::Get> for transaction::Get {
+    fn from(get: &inquiry::Get) -> Self {
+        Self {
+            resource: get.target().resource().into(),
+            res_id: get.target().res_id().cloned(),
+            page: get.page(),
+            mutual_encoding: get.encoding(),
+            flow_control: get.flow_control(),
+            body_limit: get.body_limit(),
+        }
     }
 }
 

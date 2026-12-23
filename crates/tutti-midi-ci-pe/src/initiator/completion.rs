@@ -40,7 +40,7 @@ impl Initiator {
         actions: &mut VecDeque<CiAction<transaction::Event>>,
         out: &mut impl Extend<Action>,
     ) {
-        let get = transaction::Get::new(Defined::ResourceList.to_resource_name());
+        let get = transaction::Get::new(Defined::ResourceList.into());
         match self
             .transactions
             .send(transaction::Inquiry::Get(get), now, actions)
@@ -257,7 +257,7 @@ impl Initiator {
                 .with_mutual_encoding(walk.encoding)
                 .with_page(page);
             self.start(
-                transaction::Inquiry::Get(pe_get(&get)),
+                transaction::Inquiry::Get((&get).into()),
                 Operation::Walk(walk),
                 now,
                 out,
@@ -296,7 +296,12 @@ impl Initiator {
             subscribe_id: id.clone(),
             how,
         };
-        match self.start(transaction::Inquiry::Get(pe_get(&get)), operation, now, out) {
+        match self.start(
+            transaction::Inquiry::Get((&get).into()),
+            operation,
+            now,
+            out,
+        ) {
             Ok(()) => {}
             Err(error) => out.extend([event(Event::SyncFailed {
                 subscribe_id: id.clone(),

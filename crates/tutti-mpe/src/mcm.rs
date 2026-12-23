@@ -2,6 +2,8 @@
 
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::{MidiChannel, U7};
+#[cfg(any(feature = "receiver", feature = "sender"))]
+use tutti_ump::midi2::{ChannelVoice, ControlValue};
 
 use crate::zone::{Configuration, Kind, MemberCount};
 
@@ -78,6 +80,20 @@ impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
         MemberCount::new(count.get())
             .map(|member_count| Self::Configure(Configuration::new(kind, member_count)))
             .ok_or(Error::TooManyMemberChannels(count))
+    }
+}
+
+#[cfg(any(feature = "receiver", feature = "sender"))]
+impl Message {
+    /// Returns the message as a MIDI 2.0 Registered Controller, with the channel it goes on.
+    #[must_use]
+    pub fn to_channel_voice(self) -> (MidiChannel, ChannelVoice) {
+        let (channel, controller, data) = self.into();
+        let value = ControlValue::from(data);
+        (
+            channel,
+            ChannelVoice::RegisteredController { controller, value },
+        )
     }
 }
 

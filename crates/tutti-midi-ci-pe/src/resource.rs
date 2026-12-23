@@ -182,14 +182,6 @@ impl Defined {
         self.row().requires_res_id
     }
 
-    /// Returns the name as a [`ResourceName`], as a header carries it.
-    #[must_use]
-    pub fn to_resource_name(self) -> ResourceName {
-        // Every standard name is a valid name; a test holds it.
-        ResourceName::new(self.as_str())
-            .unwrap_or_else(|| unreachable!("{self} is a resource name"))
-    }
-
     /// What a ResourceList entry says when it names nothing.
     #[must_use]
     pub const fn defaults(self) -> Defaults {
@@ -252,15 +244,6 @@ impl Other {
         match self {
             Self::Custom(custom) => custom.as_str(),
             Self::Unrecognized(name) => name.as_str(),
-        }
-    }
-
-    /// Returns the name as a [`ResourceName`], as a header carries it.
-    #[must_use]
-    pub fn to_resource_name(&self) -> ResourceName {
-        match self {
-            Self::Custom(custom) => custom.0.clone(),
-            Self::Unrecognized(name) => name.0.clone(),
         }
     }
 
@@ -358,15 +341,6 @@ impl Resource {
         }
     }
 
-    /// Returns the name as a [`ResourceName`], as a header carries it.
-    #[must_use]
-    pub fn to_resource_name(&self) -> ResourceName {
-        match self {
-            Self::Other(untyped) => untyped.to_resource_name(),
-            Self::Defined(standard) => standard.to_resource_name(),
-        }
-    }
-
     /// Whether the Resource is a List Resource: a name that ends `List`
     /// (M2-103 §8.6).
     #[must_use]
@@ -394,6 +368,35 @@ impl Resource {
         match self {
             Self::Defined(standard) => standard.defaults(),
             Self::Other(_) => Other::DEFAULTS,
+        }
+    }
+}
+
+/// The name of a standard Resource, as a header carries it.
+impl From<Defined> for ResourceName {
+    fn from(standard: Defined) -> Self {
+        // Every standard name is a valid name; a test holds it.
+        Self::new(standard.as_str())
+            .unwrap_or_else(|| unreachable!("{standard} is a resource name"))
+    }
+}
+
+/// The name of a Resource that is no standard one, as a header carries it.
+impl From<&Other> for ResourceName {
+    fn from(untyped: &Other) -> Self {
+        match untyped {
+            Other::Custom(custom) => custom.0.clone(),
+            Other::Unrecognized(name) => name.0.clone(),
+        }
+    }
+}
+
+/// The Resource's name, as a header carries it.
+impl From<&Resource> for ResourceName {
+    fn from(resource: &Resource) -> Self {
+        match resource {
+            Resource::Other(untyped) => untyped.into(),
+            Resource::Defined(standard) => (*standard).into(),
         }
     }
 }

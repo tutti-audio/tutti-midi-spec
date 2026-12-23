@@ -1,5 +1,6 @@
 //! Types for the meta event fields that are more than a plain number.
 
+use super::meta::MICROS_PER_SECOND;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use tutti_midi1::U7;
@@ -40,7 +41,7 @@ impl MicrosecondsPerQuarterNote {
     #[must_use]
     pub fn bpm(self) -> Option<Bpm> {
         (self.0 != 0)
-            .then(|| Bpm::from_beat_period(Seconds::new(f64::from(self.0) / 1_000_000.0)))
+            .then(|| Bpm::from_beat_period(Seconds::new(f64::from(self.0) / MICROS_PER_SECOND)))
             .flatten()
     }
 

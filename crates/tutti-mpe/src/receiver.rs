@@ -337,6 +337,25 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
+    /// Returns the RPN 0 (Pitch Bend Sensitivity) that a Data Increment or Decrement
+    /// (`controller`, RP-018) makes of the sensitivity the zones give `channel`, for a caller
+    /// that knows RPN 0 is selected there. `None` for another controller or a channel of no
+    /// zone.
+    #[must_use]
+    pub fn sensitivity_after_step(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+    ) -> Option<ChannelVoice> {
+        let step = DataStep::from_controller(controller)?;
+        let now = self.channels.layout?.pitch_bend_sensitivity(channel)?;
+        let data = step.apply(Rpn::PITCH_BEND_SENSITIVITY, now.to_data_entry());
+        Some(ChannelVoice::RegisteredController {
+            controller: Rpn::PITCH_BEND_SENSITIVITY,
+            value: ControlValue::from(data),
+        })
+    }
+
     /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0 by the Default
     /// Translation (M2-104 Appendix D.3), for [`receive`](Self::receive),
     /// [`start`](Self::start) or [`note_off`](Self::note_off): a Note On at velocity 0 is a
@@ -354,18 +373,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let mut entry = false;
         if let channel_voice::Message::ControlChange { controller, .. } = message {
             entry = controller == ControllerNumber::DATA_ENTRY_MSB;
-            if let Some(step) = DataStep::from_controller(controller)
-                && self.translator.selected_registered(address) == Some(Rpn::PITCH_BEND_SENSITIVITY)
-                && let Some(now) = self
-                    .channels
-                    .layout
-                    .and_then(|layout| layout.pitch_bend_sensitivity(channel))
+            if self.translator.selected_registered(address) == Some(Rpn::PITCH_BEND_SENSITIVITY)
+                && let Some(voice) = self.sensitivity_after_step(channel, controller)
             {
-                let data = step.apply(Rpn::PITCH_BEND_SENSITIVITY, now.to_data_entry());
-                return Some(ChannelVoice::RegisteredController {
-                    controller: Rpn::PITCH_BEND_SENSITIVITY,
-                    value: ControlValue::from(data),
-                });
+                return Some(voice);
             }
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
@@ -504,9 +515,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .layout
             .map_or([None, None], |layout| layout.configuration_messages());
         for message in configuration.into_iter().flatten() {
-            let (channel, controller, data) = message.into();
-            let value = ControlValue::from(data);
-            let voice = ChannelVoice::RegisteredController { controller, value };
+            let (channel, voice) = message.to_channel_voice();
             emit(Message::Midi2ChannelVoice(self.address(channel), voice).into());
         }
     }
