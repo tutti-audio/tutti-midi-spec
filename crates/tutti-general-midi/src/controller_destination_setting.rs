@@ -4,7 +4,7 @@
 //!
 //! A range is what the source reaches at its full value; the amount is added to what the
 //! timbre does by itself (section 3.7). The specification gives no law between a source at 0
-//! and at its full value. The [`receiver`](crate::receiver) takes Pitch Control, which it
+//! and at its full value. The receiver (the `receiver` feature) takes Pitch Control, which it
 //! applies, as linear in the source; the others are the instrument's.
 
 use core::ops::RangeInclusive;

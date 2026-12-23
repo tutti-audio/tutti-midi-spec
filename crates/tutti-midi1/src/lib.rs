@@ -32,7 +32,7 @@
 //! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
 //! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
 //! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
-//! - [`receiver`] (the `receiver` feature): which notes of the channels sound, and how each
+//! - `receiver` (the `receiver` feature): which notes of the channels sound, and how each
 //!   moves.
 //! - [`system`]: System Common and System Real Time.
 //! - [`active_sensing`]: how long a receiver waits for the next message.
@@ -43,7 +43,7 @@
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types; a range-checked one reads
 //!   back through its own check.
-//! - `receiver`: [`receiver::Receiver`], which needs `alloc`. Only [`receiver::Receiver::new`]
+//! - `receiver`: `receiver::Receiver`, which needs `alloc`. Only `receiver::Receiver::new`
 //!   and a clone of a receiver allocate.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
