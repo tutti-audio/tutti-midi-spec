@@ -654,7 +654,13 @@ fn real_time_tuning(message: tuning::RealTime) -> Universal {
 }
 
 fn feed(reader: &mut universal::Reader, umps: impl IntoIterator<Item = Ump>) -> Vec<Addressed> {
-    umps.into_iter().filter_map(|u| reader.push(u)).collect()
+    umps.into_iter()
+        .filter_map(|u| reader.push(u))
+        .map(|received| match received {
+            universal::Received::Message(addressed) => addressed,
+            other => panic!("{other:?}"),
+        })
+        .collect()
 }
 
 const VOLUME: [u8; 8] = [0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x40, 0xF7];
@@ -838,13 +844,12 @@ fn the_reader_allocates_nothing_for_a_full_dump_an_overlong_message_and_a_bad_ch
 /// **A message the reader cannot deliver and that is for it is counted once**: a Universal
 /// message of a sub-ID it reads that does not parse (Master Volume with one data byte, where M1 p.57 gives two;
 /// trailing bytes after a whole message; a cut tuning or MTC Full Message), a Universal header
-/// cut before its Device ID, and a Machine Control command segment in error
-/// (RP-013 p.40). One for another device, a manufacturer's message, a sub-ID it does not
+/// cut before its Device ID. One for another device, a manufacturer's message, a sub-ID it does not
 /// recognise (MIDI-CI `0D`, which a receiver ignores, M1; GM System On `09 01` is delivered) and a Machine
 /// Control Response (RP-013 p.2, a device answering its controller, which no `Universal` can
 /// hold) are not losses.
 ///
-/// Spec: rp-013/p.40#1, m1/p.57#2
+/// Spec: m1/p.57#2
 #[test]
 fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() {
     let own = 5;
@@ -886,18 +891,6 @@ fn a_universal_message_the_reader_cannot_deliver_is_counted_when_it_is_for_it() 
         "a cut MTC Full Message"
     );
     assert_eq!(lost(&[0xF0, 0x7F, 0xF7]), Losses::lost(1), "no Device ID");
-
-    let segment = |device: u8| [0xF0, 0x7F, device, 0x06, 0x53, 0x09, 0x01, 0x02, 0xF7];
-    assert!(matches!(
-        parse(&segment(0x7F)),
-        universal::Read::MachineControlSegmentation { .. }
-    ));
-    assert_eq!(
-        lost(&segment(0x7F)),
-        Losses::lost(1),
-        "a COMMAND SEGMENT that is a Segmentation Error"
-    );
-    assert_eq!(lost(&segment(6)), Losses::ZERO);
 
     // Not Universal, and a response from device 1: neither is the reader's to deliver.
     assert_eq!(lost(&[0xF0, 0x41, 0x01, 0x02, 0xF7]), Losses::ZERO);
@@ -1011,6 +1004,18 @@ mod mmc {
                 device_id,
                 message: Universal::RealTime(RealTime::MachineControl(commands)),
             } => (device_id, commands.iter().collect()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The error codes a command message of `data` names.
+    fn errors_of(data: &[u8]) -> Vec<machine_control::ErrorKind> {
+        match parse(&framed(0x7F, 0x06, data)) {
+            universal::Read::MachineControlErrors { commands, .. } => commands
+                .iter()
+                .filter_map(Result::err)
+                .map(|e| e.error)
+                .collect(),
             other => panic!("{other:?}"),
         }
     }
@@ -1209,56 +1214,46 @@ mod mmc {
     fn a_time_code_out_of_range_is_not_read() {
         let locate =
             |h, m, s, f, ff| parse(&framed(0x7F, 0x06, &[0x44, 0x06, 0x01, h, m, s, f, ff]));
+        let unrecognized = |read| match read {
+            universal::Read::MachineControlErrors { commands, .. } => commands
+                .iter()
+                .filter_map(Result::err)
+                .map(|e| e.error)
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
         assert!(matches!(
             locate(0x00, 0, 0, 0, 0),
             universal::Read::Universal(_)
         ));
         assert_eq!(
-            locate(0x18, 0, 0, 0, 0),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x18, 0, 0, 0, 0)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "hour 24"
         );
         assert_eq!(
-            locate(0x00, 60, 0, 0, 0),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x00, 60, 0, 0, 0)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "minute 60"
         );
         assert_eq!(
-            locate(0x00, 0, 0, 24, 0),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x00, 0, 0, 24, 0)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "frame 24 at 24 fps"
         );
         assert_eq!(
-            locate(0x00, 0, 0, 0, 100),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x00, 0, 0, 0, 100)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "subframes 100"
         );
         assert_eq!(
-            locate(0x00, 0, 0x40, 1, 0),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x00, 0, 0x40, 1, 0)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "blank with a frame"
         );
         assert_eq!(
-            locate(0x00, 0, 0, 0x20, 0),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            unrecognized(locate(0x00, 0, 0, 0x20, 0)),
+            [machine_control::ErrorKind::UnrecognizedCommandData],
             "status where subframes are due"
         );
     }
@@ -1344,11 +1339,8 @@ mod mmc {
         };
         assert_eq!(names.iter().collect::<Vec<_>>(), [name(0x7F)]);
         assert_eq!(
-            parse(&framed(0x7F, 0x06, &[0x43, 0x01, 0x02])),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            errors_of(&[0x43, 0x01, 0x02]),
+            [machine_control::ErrorKind::UnrecognizedSubCommand],
             "an UPDATE sub-command other than 00 and 01"
         );
     }
@@ -1408,11 +1400,8 @@ mod mmc {
         assert_eq!(group, Recipient::AllCall);
         assert_eq!(devices.iter().collect::<Vec<_>>(), [Recipient::AllCall]);
         assert_eq!(
-            parse(&framed(0x7F, 0x06, &[0x52, 0x03, 0x00, 0x7F, 0x01])),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            errors_of(&[0x52, 0x03, 0x00, 0x7F, 0x01]),
+            [machine_control::ErrorKind::IllegalGroupName],
             "7F is no group's number"
         );
     }
@@ -1446,11 +1435,8 @@ mod mmc {
             ))
         );
         assert_eq!(
-            parse(&framed(0x7F, 0x06, &[0x50, 0x02, 0x03, 0x7F])),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            errors_of(&[0x50, 0x02, 0x03, 0x7F]),
+            [machine_control::ErrorKind::IllegalProcedureName],
             "7F is reserved, not a name to execute"
         );
         let machine_control::Command::Event(event) = one_command(&[
@@ -1502,7 +1488,8 @@ mod mmc {
     ///
     /// What a Machine Control message of `parts` cut after each of its bytes reads as, beside
     /// what it should: `None` (read) where the cut ends a command or field, and `Truncated`
-    /// everywhere else.
+    /// everywhere else: a response is refused so, and a command message names it as the error
+    /// of the cut command.
     fn assert_cuts_are_truncated(device: u8, sub_id: u8, parts: &[&[u8]]) {
         let data: Vec<u8> = parts.concat();
         let ends: Vec<usize> = parts
@@ -1518,6 +1505,10 @@ mod mmc {
                 universal::Read::Universal(_) | universal::Read::MachineControlResponse { .. } => {
                     (cut, None)
                 }
+                universal::Read::MachineControlErrors { commands, .. } => (
+                    cut,
+                    commands.iter().find_map(Result::err).map(|e| e.cause()),
+                ),
                 other => panic!("cut at {cut}: {other:?}"),
             })
             .collect();
@@ -1579,7 +1570,8 @@ mod mmc {
     }
 
     /// A byte that is there and has no meaning is a wrong field, not a cut: so is a count that
-    /// ends the data of a command or field, all of it there, before its last value.
+    /// ends the data of a command or field, all of it there, before its last value. A command
+    /// message names it as the error of its command.
     #[test]
     fn a_wrong_value_that_is_there_is_a_wrong_field() {
         let cases: [(u8, &[u8]); 7] = [
@@ -1600,6 +1592,11 @@ mod mmc {
             .iter()
             .map(|&(sub_id, data)| match parse(&framed(5, sub_id, data)) {
                 universal::Read::Malformed { error, .. } => (sub_id, data, Some(error)),
+                universal::Read::MachineControlErrors { commands, .. } => (
+                    sub_id,
+                    data,
+                    commands.iter().find_map(Result::err).map(|e| e.cause()),
+                ),
                 _ => (sub_id, data, None),
             })
             .collect();
@@ -1625,11 +1622,8 @@ mod mmc {
             if r.name.extension() == tutti_universal_sysex::machine_control::Extension::First));
         assert_eq!(commands[3], machine_control::Command::Play);
         assert_eq!(
-            parse(&framed(0x7F, 0x06, &[0x00, 0x00, 0x00])),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            },
+            errors_of(&[0x00, 0x00, 0x00]),
+            [machine_control::ErrorKind::IllegalNameExtension],
             "a third extension level"
         );
     }
@@ -1644,11 +1638,8 @@ mod mmc {
         let long = |n: usize| framed(0x7F, 0x06, &vec![0x01; n]);
         assert!(matches!(parse(&long(48)), universal::Read::Universal(_)));
         assert_eq!(
-            parse(&long(49)),
-            universal::Read::Malformed {
-                device_id: Recipient::AllCall,
-                error: MalformedError::Field,
-            }
+            errors_of(&[0x01; 49]),
+            [machine_control::ErrorKind::ReceiveBufferOverflow]
         );
         assert_eq!(
             parse(&framed(0x7F, 0x06, &[])),
@@ -2214,7 +2205,9 @@ mod mmc {
     ) -> Result<Option<Vec<machine_control::Command>>, machine_control::SegmentError> {
         let mut done = None;
         for &segment in segments {
-            done = reassembler.push(segment)?.map(|s| s.iter().collect());
+            done = reassembler
+                .push(segment)?
+                .map(|s| s.map(|command| command.expect("error free")).collect());
         }
         Ok(done)
     }
@@ -2335,10 +2328,10 @@ mod mmc {
         assert!(r.push(restart).unwrap().is_none());
         let done = r.push(segment(Later, 0, &[0x02])).unwrap().unwrap();
         assert_eq!(
-            done.iter().collect::<Vec<_>>(),
+            done.collect::<Vec<_>>(),
             [
-                machine_control::Command::Stop,
-                machine_control::Command::Play
+                Ok(machine_control::Command::Stop),
+                Ok(machine_control::Command::Play)
             ]
         );
     }
@@ -2415,13 +2408,23 @@ mod mmc {
     /// those before it. No writer can name such a message: it is a
     /// `universal::Read`, not a `Universal`.
     ///
-    /// Spec: rp-013/p.40#5
+    /// Spec: rp-013/p.40#1, rp-013/p.40#5
     #[test]
     fn a_segment_that_is_not_the_whole_message_is_a_segmentation_error() {
         let refused = |data: &[u8]| match parse(&framed(0x7F, 0x06, data)) {
-            universal::Read::MachineControlSegmentation { device_id, before } => {
+            universal::Read::MachineControlErrors {
+                device_id,
+                commands,
+            } => {
                 assert_eq!(device_id, Recipient::AllCall);
-                before.iter().collect::<Vec<_>>()
+                let mut heard = commands.iter();
+                let before = heard.by_ref().map_while(Result::ok).collect::<Vec<_>>();
+                assert_eq!(heard.next(), None, "the error is the last item");
+                assert_eq!(
+                    commands.iter().find_map(Result::err).map(|e| e.error),
+                    Some(machine_control::ErrorKind::Segmentation)
+                );
+                before
             }
             other => panic!("{other:?}"),
         };
@@ -2441,10 +2444,10 @@ mod mmc {
             read_universal(&framed(0x7F, 0x06, &[0x53, 0x02, 0x00, 0x02])).message,
             Universal::RealTime(RealTime::MachineControl(_))
         ));
-        assert!(!matches!(
-            parse(&framed(0x7F, 0x06, &[0x44, 0x09, 0x01])),
-            universal::Read::MachineControlSegmentation { .. }
-        ));
+        assert_eq!(
+            errors_of(&[0x44, 0x09, 0x01]),
+            [machine_control::ErrorKind::CommandCount]
+        );
     }
 
     /// RP-013 p.40: COMMAND SEGMENT is the only command of its sysex, so a
@@ -2490,20 +2493,27 @@ mod mmc {
         );
     }
 
-    /// A string that ends inside a command is not a whole number of commands
-    /// (RP-013 p.6): `44 06 01` is a LOCATE without its time.
+    /// A string that ends inside a command (RP-013 p.6): `44 06 01` is a LOCATE without its
+    /// time, a count past the end of the string (`03`, p.52). The command before it is taken.
     ///
     /// Spec: rp-013/p.6#2
     #[test]
-    fn a_string_that_ends_inside_a_command_is_malformed() {
+    fn a_string_that_ends_inside_a_command_names_the_error() {
         use machine_control::SegmentPlace::{First, Later};
         let mut r = machine_control::Reassembler::<machine_control::Command>::new();
+        r.push(segment(First, 1, &[0x02, 0x44, 0x06])).unwrap();
+        let heard: Vec<_> = r
+            .push(segment(Later, 0, &[0x01]))
+            .unwrap()
+            .expect("the last segment")
+            .map(|command| command.map_err(|e| e.error))
+            .collect();
         assert_eq!(
-            reassemble(
-                &mut r,
-                &[segment(First, 1, &[0x44, 0x06]), segment(Later, 0, &[0x01])]
-            ),
-            Err(machine_control::SegmentError::Malformed)
+            heard,
+            [
+                Ok(machine_control::Command::Play),
+                Err(machine_control::ErrorKind::CommandCount)
+            ]
         );
         assert!(!r.is_in_progress());
     }
@@ -2600,7 +2610,7 @@ mod mmc {
         assert_no_alloc::assert_no_alloc(|| {
             for &segment in &segments {
                 if let Ok(Some(string)) = r.push(segment) {
-                    commands = string.iter().count();
+                    commands = string.filter(Result::is_ok).count();
                 }
             }
         });

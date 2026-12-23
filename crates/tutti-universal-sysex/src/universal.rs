@@ -107,7 +107,7 @@ use crate::tuning;
 use crate::visual_control;
 use tutti_ump::sysex7;
 
-pub use reader::Reader;
+pub use reader::{Reader, Received};
 pub use write::{MAX_PAYLOAD, Payload};
 
 use tutti_midi1::U7;
@@ -180,8 +180,8 @@ pub enum RealTime {
 /// Table VIIa). Values are stored as they appear in the message; what they mean for sound or
 /// timing is up to your application.
 ///
-/// Messages that a device only receives, such as a Machine Control Response, and a truncated
-/// Machine Control command, are not variants of this enum: see [`Read`].
+/// Messages that a device only receives, such as a Machine Control Response, and a Machine
+/// Control command in error, are not variants of this enum: see [`Read`].
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Universal {
@@ -297,13 +297,13 @@ pub enum Error {
     /// A message whose checksum does not hold.
     #[error("a message whose checksum does not hold")]
     BadChecksum(BadChecksum),
-    /// A Machine Control COMMAND SEGMENT that is a Segmentation Error.
-    #[error("a Machine Control command segment that is not the whole of its message")]
-    MachineControlSegmentation {
+    /// A Machine Control Command message with a command in error.
+    #[error("a Machine Control command message with a command in error for {device_id:?}")]
+    MachineControlErrors {
         /// Where the message was going.
         device_id: Recipient,
-        /// The commands before the segment.
-        before: machine_control::Sequence<machine_control::Command>,
+        /// The commands and errors.
+        commands: machine_control::CommandString,
     },
     /// A Machine Control Response, which a device sends and no [`Universal`] holds.
     #[error("a Machine Control response from {from:?}, which is no sendable message")]
@@ -326,9 +326,13 @@ impl TryFrom<Read> for Addressed {
             Read::MachineControlResponse { from, fields } => {
                 Err(Error::MachineControlResponse { from, fields })
             }
-            Read::MachineControlSegmentation { device_id, before } => {
-                Err(Error::MachineControlSegmentation { device_id, before })
-            }
+            Read::MachineControlErrors {
+                device_id,
+                commands,
+            } => Err(Error::MachineControlErrors {
+                device_id,
+                commands,
+            }),
             Read::BadChecksum(bad) => Err(Error::BadChecksum(bad)),
             Read::Unrecognized => Err(Error::Unrecognized),
             Read::Malformed { device_id, error } => Err(Error::Malformed { device_id, error }),
@@ -357,17 +361,15 @@ pub enum Read {
         /// The information fields.
         fields: machine_control::Sequence<machine_control::InformationField>,
     },
-    /// A Machine Control Command message with a COMMAND SEGMENT that is not its
-    /// first command (RP-013 p.40 a), or whose count is not exactly the bytes
-    /// left in the message (b): the Segmentation Error of COMMAND ERROR
-    /// ([`ErrorKind::Segmentation`](machine_control::ErrorKind::Segmentation)).
-    /// It cancels de-segmentation. No sender names it.
-    MachineControlSegmentation {
+    /// A Machine Control Command message with a command in error (RP-013 pp.52
+    /// and 53): its commands and errors in order. A Segmentation Error
+    /// ([`ErrorKind::Segmentation`](machine_control::ErrorKind::Segmentation),
+    /// p.40) cancels de-segmentation. No sender names it.
+    MachineControlErrors {
         /// Where the message was going.
         device_id: Recipient,
-        /// The commands before the segment, whole and not yet acted on, and
-        /// none when the segment is first.
-        before: machine_control::Sequence<machine_control::Command>,
+        /// The commands and errors.
+        commands: machine_control::CommandString,
     },
     /// A message whose checksum field does not hold: a tuning dump (MTS, Checksum
     /// Calculation), a Sample Dump or File Dump data packet (M1 pp.37 and 42), or a Show

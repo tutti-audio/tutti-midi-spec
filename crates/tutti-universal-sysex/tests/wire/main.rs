@@ -8,6 +8,7 @@ static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 mod alloc;
 mod file_dump;
 mod inquiry;
+mod mmc_errors;
 mod mtc_cueing;
 mod mtc_user_bits;
 mod notation;

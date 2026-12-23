@@ -93,7 +93,7 @@ fn successor_of(writer: &Rig, config: Config) -> Rig {
     for ump in packets(writer) {
         if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
             successor.send(address.channel.get(), voice);
-        } else if let Some(heard) = reader.push(ump) {
+        } else if let Some(universal::Received::Message(heard)) = reader.push(ump) {
             successor.receiver.receive_universal(heard);
         }
     }
@@ -219,7 +219,9 @@ fn a_chase_starts_with_the_system_on_that_the_writer_read() {
         let mut rig = Rig::new(config);
         rig.universal(ALL, general_midi(on));
         let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
-        let heard = reader.push(packets(&rig)[0]).expect("one packet");
+        let Some(universal::Received::Message(heard)) = reader.push(packets(&rig)[0]) else {
+            panic!("one packet")
+        };
         assert_eq!(heard.message, general_midi(on));
         let successor = successor_of(&rig, config);
         assert_eq!(successor.receiver.role(channel(0)), Role::Melody);

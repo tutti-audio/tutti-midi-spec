@@ -13,9 +13,10 @@
 //!
 //! A message is at most 48 bytes after the sub-ID (RP-013 p.2). A command or
 //! field the specification leaves undefined is kept as reserved, its length
-//! given by its code (RP-013 p.6). A message that ends before its first command
-//! or field, or inside one, is `Truncated`; a byte with no meaning, or a
-//! command's or field's data too short or long for it, is `Field`.
+//! given by its code (RP-013 p.6). A response that ends before its first field,
+//! or inside one, is `Truncated`; a byte with no meaning, or a field's data too
+//! short or long for it, is `Field`. A command message with no command is
+//! `Truncated`; a command in error is named in a `CommandString`.
 
 use crate::machine_control::generator;
 use crate::machine_control::mtc;
@@ -27,6 +28,7 @@ use super::command::{
     Arithmetic, Command, Event, Group, Locate, MaskedWrite, Move, Procedure, ReservedCommand,
     SystemMaster, Update,
 };
+use super::command_string::{CommandString, Commands};
 use super::field::*;
 use super::values::{
     Extension, Fragment, InformationFieldName, Position, SegmentBytes, Selection, Slot, Speed,
@@ -83,6 +85,11 @@ enum Shape {
     Time2,
     /// A count and the data.
     Counted,
+}
+
+/// Whether a count and data follow `code` (RP-013 p.6).
+pub(super) fn is_counted(code: u8) -> bool {
+    matches!(shape(code), Shape::Counted)
 }
 
 fn shape(code: u8) -> Shape {
@@ -654,29 +661,21 @@ fn message<T: super::sealed::Sealed>(rest: &[u8]) -> ReadResult<Sequence<T>> {
     }
 }
 
-/// The bytes after `06`: one or more commands.
-pub(crate) fn commands(rest: &[u8]) -> ReadResult<Sequence<Command>> {
-    message(rest)
-}
-
-/// The commands before a COMMAND SEGMENT that makes its message a Segmentation Error
-/// (RP-013 p.40): one that is not the first command (a), or whose count is not exactly the
-/// bytes left in the message (b). `None` when the message is anything else.
-pub(crate) fn segmentation_error(rest: &[u8]) -> Option<Sequence<Command>> {
-    let mut input = rest;
-    while !input.is_empty() {
-        if let [0x53, count, tail @ ..] = input
-            && *count < 0x80
-        {
-            let before = &rest[..rest.len() - input.len()];
-            if before.is_empty() {
-                return (usize::from(*count) != tail.len()).then(Sequence::<Command>::new);
-            }
-            return sequence(before);
-        }
-        command(&mut input).ok()?;
+/// The bytes after `06`: one or more commands, as a list when every one is error free, and
+/// otherwise as the string that says which are not (RP-013 pp.6 and 52).
+pub(crate) fn commands(rest: &[u8]) -> ReadResult<Result<Sequence<Command>, CommandString>> {
+    if rest.is_empty() {
+        return Err(MalformedError::Truncated);
     }
-    None
+    if rest.len() > MAX_DATA {
+        return Ok(Err(CommandString::overflow()));
+    }
+    let bytes = Bytes::from_wire(rest).map_err(|_| MalformedError::Field)?;
+    Ok(if Commands::over(rest).all(|command| command.is_ok()) {
+        Ok(Sequence::from_bytes(bytes))
+    } else {
+        Err(CommandString::new(bytes))
+    })
 }
 
 /// The bytes after `07`: one or more information fields.

@@ -7,7 +7,9 @@ use core::marker::PhantomData;
 
 use tutti_midi1::U7;
 
-use super::field::{Segment, SegmentCount, SegmentPlace};
+use super::command::Command;
+use super::command_string::Commands;
+use super::field::{InformationField, Segment, SegmentCount, SegmentPlace};
 use super::values::{SEGMENT_BYTES, SegmentBytes};
 use super::{BytesError, Item};
 
@@ -119,7 +121,9 @@ pub enum SegmentError {
         /// The count it carried.
         got: SegmentCount,
     },
-    /// The string is complete but is not a whole number of well-formed items.
+    /// The string of fields is complete but is not a whole number of well-formed
+    /// fields. A string of commands says which are in error instead
+    /// ([`Commands`]).
     #[error("the segments do not make a whole number of well-formed items")]
     Malformed,
 }
@@ -189,8 +193,8 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 ///
 /// A segment is taken in only when it is the first, or the one the last
 /// leaves due: its count is one below the last's. The last (count `0`)
-/// completes the string, which comes back as an [`Text`] of `T` and is
-/// valid until the next call. Any segment that does not belong cancels the
+/// completes the string, which comes back as its [`Commands`] or as a [`Text`]
+/// of fields and is valid until the next call. Any segment that does not belong cancels the
 /// string in progress, as does [`cancel`](Self::cancel), which a message that
 /// is not a segment calls. A reassembler holds the longest string inline
 /// and allocates nothing.
@@ -203,7 +207,7 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
 /// let mut reassembler = Reassembler::<Command>::new();
 /// let mut done = None;
 /// for segment in Segments::new(&string).unwrap() {
-///     done = reassembler.push(segment).unwrap().map(|s| s.iter().count());
+///     done = reassembler.push(segment).unwrap().map(|commands| commands.count());
 /// }
 /// assert_eq!(done, Some(100));
 /// ```
@@ -249,14 +253,8 @@ impl<T: Item> Reassembler<T> {
         self.len = 0;
     }
 
-    /// Takes in `segment`: `Ok(None)` while the string is incomplete, and the
-    /// string with the last.
-    ///
-    /// # Errors
-    ///
-    /// [`SegmentError`] when the segment does not belong, or the finished
-    /// string is not whole; the string in progress is cancelled.
-    pub fn push(&mut self, segment: Segment) -> Result<Option<Text<'_, T>>, SegmentError> {
+    /// Takes in `segment` and says whether it was the last.
+    fn take_in(&mut self, segment: Segment) -> Result<bool, SegmentError> {
         let wrong = match (segment.place(), self.due) {
             (SegmentPlace::First, None) => None,
             (SegmentPlace::First, Some(_)) => Some(SegmentError::FirstInsideString),
@@ -284,14 +282,48 @@ impl<T: Item> Reassembler<T> {
         self.len = end;
         if let Some(due) = segment.remaining().get().checked_sub(1) {
             self.due = SegmentCount::new(due);
-            return Ok(None);
+            return Ok(false);
         }
         self.due = None;
-        let string = &self.bytes[..self.len];
-        if Text::<T>::new(string).is_none() {
+        Ok(true)
+    }
+}
+
+impl Reassembler<Command> {
+    /// Takes in `segment`: `Ok(None)` while the string is incomplete, and with the
+    /// last the string's commands and errors, which are those of the one message
+    /// it stands for (RP-013 p.40).
+    ///
+    /// # Errors
+    ///
+    /// [`SegmentError`] when the segment does not belong; the string in progress
+    /// is cancelled.
+    pub fn push(&mut self, segment: Segment) -> Result<Option<Commands<'_>>, SegmentError> {
+        let last = self.take_in(segment)?;
+        Ok(last.then(|| Commands::over(bytemuck::cast_slice(&self.bytes[..self.len]))))
+    }
+}
+
+impl Reassembler<InformationField> {
+    /// Takes in `segment`: `Ok(None)` while the string is incomplete, and the
+    /// string with the last.
+    ///
+    /// # Errors
+    ///
+    /// [`SegmentError`] when the segment does not belong, or the finished
+    /// string is not whole; the string in progress is cancelled.
+    pub fn push(
+        &mut self,
+        segment: Segment,
+    ) -> Result<Option<Text<'_, InformationField>>, SegmentError> {
+        if !self.take_in(segment)? {
+            return Ok(None);
+        }
+        let string = Text::new(&self.bytes[..self.len]);
+        if string.is_none() {
             self.len = 0;
             return Err(SegmentError::Malformed);
         }
-        Ok(Text::new(string))
+        Ok(string)
     }
 }

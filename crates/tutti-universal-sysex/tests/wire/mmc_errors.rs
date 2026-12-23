@@ -1,0 +1,467 @@
+//! RP-013's handling of command errors (pp.6 and 51 to 54): which commands of a message with
+//! one in error are taken, and what a COMMAND ERROR says of the others.
+
+use tutti_midi1::U7;
+use tutti_ump::{Group, sysex7};
+use tutti_universal_sysex::machine_control::{
+    Command, CommandError, ErrorCode, ErrorFlags, ErrorKind, ErrorReport, InformationField,
+    InformationFieldName, Reassembler, Segment, SegmentBytes, SegmentCount, SegmentPlace, Sequence,
+};
+use tutti_universal_sysex::universal::{Read, Reader, RealTime, Received};
+use tutti_universal_sysex::{DeviceId, Universal, read};
+
+/// The offset of an error whose byte is not known (RP-013 p.52).
+const UNKNOWN: u8 = 0x7F;
+
+/// What a device gets for one command: the command, or the error code, the offset and bytes of
+/// the command it names, and the PROCEDURE and EVENT flags.
+type Got = Result<Command, (ErrorKind, Option<(u8, Vec<u8>)>, bool, bool)>;
+
+fn got(result: Result<Command, CommandError>) -> Got {
+    result.map_err(|e| {
+        let named = e.command.map(|c| {
+            let bytes = c.command.as_slice().iter().map(|b| b.get()).collect();
+            (c.offset.get(), bytes)
+        });
+        (e.error, named, e.procedure_error, e.event_error)
+    })
+}
+
+fn message(data: &[u8]) -> Vec<u8> {
+    [&[0xF0, 0x7F, 0x7F, 0x06][..], data, &[0xF7]].concat()
+}
+
+fn parse(bytes: &[u8]) -> Read {
+    read(sysex7::Message::try_from(bytes).expect("a framed message"))
+}
+
+/// What a device gets from a Command message of `data`.
+fn commands_of(data: &[u8]) -> Vec<Got> {
+    match parse(&message(data)) {
+        Read::Universal(addressed) => match addressed.message {
+            Universal::RealTime(RealTime::MachineControl(commands)) => {
+                commands.iter().map(Ok).collect()
+            }
+            other => panic!("{other:?}"),
+        },
+        Read::MachineControlErrors { commands, .. } => commands.iter().map(got).collect(),
+        other => panic!("{data:02X?}: {other:?}"),
+    }
+}
+
+/// What a device gets from the COMMAND SEGMENTs of `parts`, once the last arrives.
+fn reassembled(parts: &[&[u8]]) -> Vec<Got> {
+    let mut reassembler = Reassembler::<Command>::new();
+    let mut heard = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let place = if index == 0 {
+            SegmentPlace::First
+        } else {
+            SegmentPlace::Later
+        };
+        let left = u8::try_from(parts.len() - 1 - index).unwrap();
+        let bytes: Vec<U7> = part.iter().map(|&b| U7::new(b).unwrap()).collect();
+        let segment = Segment::new(
+            place,
+            SegmentCount::new(left).unwrap(),
+            SegmentBytes::new(&bytes).unwrap(),
+        );
+        if let Ok(Some(commands)) = reassembler.push(segment) {
+            heard = commands.map(got).collect();
+        }
+    }
+    heard
+}
+
+/// What a device behind a [`Reader`] gets from each message of `messages`.
+fn through_a_reader(messages: &[Vec<u8>]) -> Vec<Vec<Got>> {
+    let mut reader = Reader::new(Group::MIN, DeviceId::DEFAULT);
+    messages
+        .iter()
+        .map(|bytes| {
+            let framed = sysex7::Message::try_from(&bytes[..]).unwrap();
+            let mut heard = Vec::new();
+            for packet in framed.packets(Group::MIN) {
+                match reader.push(packet) {
+                    Some(Received::Message(addressed)) => match addressed.message {
+                        Universal::RealTime(RealTime::MachineControl(commands)) => {
+                            heard = commands.iter().map(Ok).collect();
+                        }
+                        other => panic!("{other:?}"),
+                    },
+                    Some(Received::CommandErrors { commands, .. }) => {
+                        heard = commands.iter().map(got).collect();
+                    }
+                    None => {}
+                }
+            }
+            heard
+        })
+        .collect()
+}
+
+fn named(error: ErrorKind, offset: u8, command: &[u8]) -> Got {
+    Err((error, Some((offset, command.to_vec())), false, false))
+}
+
+const PLAY: u8 = 0x02;
+const STOP: u8 = 0x01;
+/// LOCATE (target) at minute 60, which no time code has.
+const BAD_LOCATE: [u8; 8] = [0x44, 0x06, 0x01, 0x00, 0x3C, 0x00, 0x00, 0x00];
+
+/// RP-013 p.53: unrecognized command data (`42`) costs its own command only; the message goes
+/// on at the next boundary. p.6: a device in its default state takes the error-free commands.
+///
+/// Spec: rp-013/p.6#3, rp-013/p.53#3, rp-013/p.53#5
+#[test]
+fn a_command_with_unrecognized_data_is_passed_over_and_the_next_is_taken() {
+    let data = [&[PLAY][..], &BAD_LOCATE, &[STOP]].concat();
+    assert_eq!(
+        commands_of(&data),
+        [
+            Ok(Command::Play),
+            named(ErrorKind::UnrecognizedCommandData, UNKNOWN, &BAD_LOCATE),
+            Ok(Command::Stop),
+        ]
+    );
+}
+
+/// RP-013 pp.28, 35, 38 and 39: a sub-command no table defines is `41`, named at its byte, and
+/// the message goes on.
+///
+/// Spec: rp-013/p.53#4, rp-013/p.52#3
+#[test]
+fn an_unrecognized_sub_command_is_named_at_its_byte() {
+    for command in [
+        [0x43, 0x02, 0x02, 0x01],
+        [0x44, 0x02, 0x02, 0x08],
+        [0x50, 0x02, 0x04, 0x01],
+        [0x51, 0x02, 0x04, 0x01],
+        [0x52, 0x02, 0x02, 0x01],
+    ] {
+        let data = [&command[..], &[PLAY]].concat();
+        assert_eq!(
+            commands_of(&data),
+            [
+                named(ErrorKind::UnrecognizedSubCommand, 2, &command),
+                Ok(Command::Play)
+            ]
+        );
+    }
+}
+
+/// RP-013 p.52: a count that runs past the sysex is `03`, a major error: the commands before
+/// it are taken and nothing after its start is read.
+///
+/// Spec: rp-013/p.52#7, rp-013/p.52#10, rp-013/p.52#4
+#[test]
+fn a_count_past_the_end_of_the_sysex_stops_the_message_at_that_command() {
+    let data = [PLAY, STOP, 0x44, 0x09, 0x01, PLAY];
+    assert_eq!(
+        commands_of(&data),
+        [
+            Ok(Command::Play),
+            Ok(Command::Stop),
+            named(ErrorKind::CommandCount, 1, &[0x44, 0x09, 0x01, PLAY]),
+        ]
+    );
+}
+
+/// RP-013 p.52: a sysex that ends before a command's count or name is whole is `02`, major,
+/// and its COMMAND ERROR names no command.
+///
+/// Spec: rp-013/p.52#2, rp-013/p.52#7, rp-013/p.52#10
+#[test]
+fn a_cut_message_delivers_what_came_before_the_cut() {
+    for tail in [&[0x44][..], &[0x00], &[0x00, 0x00]] {
+        let data = [&[PLAY, STOP][..], tail].concat();
+        assert_eq!(
+            commands_of(&data),
+            [
+                Ok(Command::Play),
+                Ok(Command::Stop),
+                Err((ErrorKind::CommandSysexLength, None, false, false)),
+            ],
+            "{data:02X?}"
+        );
+    }
+}
+
+/// RP-013 p.52: `00 00 00` where a name is due is `08`, major, whether it names a command or
+/// stands in a command's data.
+///
+/// Spec: rp-013/p.52#13, rp-013/p.52#7
+#[test]
+fn a_third_extension_level_is_a_major_error() {
+    assert_eq!(
+        commands_of(&[PLAY, 0x00, 0x00, 0x00, STOP]),
+        [
+            Ok(Command::Play),
+            named(ErrorKind::IllegalNameExtension, 2, &[0x00, 0x00, 0x00]),
+        ]
+    );
+    let read = [0x42, 0x03, 0x00, 0x00, 0x00];
+    assert_eq!(
+        commands_of(&[&read[..], &[STOP]].concat()),
+        [named(ErrorKind::IllegalNameExtension, 4, &read)]
+    );
+}
+
+/// RP-013 p.52: `7F` as the name of a group assigned (`05`), a procedure assembled or
+/// executed (`06`), or an event defined or tested (`07`) is a major error.
+///
+/// Spec: rp-013/p.52#12, rp-013/p.52#7
+#[test]
+fn a_reserved_name_is_a_major_error() {
+    use ErrorKind::{IllegalEventName, IllegalGroupName, IllegalProcedureName};
+    for (command, error) in [
+        (&[0x52, 0x03, 0x00, 0x7F, 0x01][..], IllegalGroupName),
+        (&[0x50, 0x03, 0x00, 0x7F, PLAY], IllegalProcedureName),
+        (&[0x50, 0x02, 0x03, 0x7F], IllegalProcedureName),
+        (
+            &[0x51, 0x07, 0x00, 0x7F, 0x00, 0x01, 0x08, PLAY, PLAY],
+            IllegalEventName,
+        ),
+        (&[0x51, 0x02, 0x03, 0x7F], IllegalEventName),
+    ] {
+        let data = [&[STOP][..], command, &[PLAY]].concat();
+        assert_eq!(
+            commands_of(&data),
+            [Ok(Command::Stop), named(error, 3, command)],
+            "{command:02X?}"
+        );
+    }
+}
+
+/// RP-013 pp.52 and 53: in a WRITE, a field count that runs past the data is `04`, major, and
+/// field data that does not read is `62`, which the message goes on after.
+///
+/// Spec: rp-013/p.52#11, rp-013/p.53#6
+#[test]
+fn a_write_in_error_is_04_for_a_count_and_62_for_data() {
+    let count = [0x40, 0x03, 0x4F, 0x05, 0x01];
+    assert_eq!(
+        commands_of(&[&[PLAY][..], &count, &[STOP]].concat()),
+        [
+            Ok(Command::Play),
+            named(ErrorKind::FieldCountDuringWrite, 3, &count),
+        ]
+    );
+    // SELECTED TIME CODE at minute 60.
+    let value = [0x40, 0x06, 0x01, 0x00, 0x3C, 0x00, 0x00, 0x00];
+    assert_eq!(
+        commands_of(&[&value[..], &[STOP]].concat()),
+        [
+            named(ErrorKind::UnrecognizedFieldData, UNKNOWN, &value),
+            Ok(Command::Stop),
+        ]
+    );
+}
+
+/// RP-013 pp.34, 37 and 53: a definition holding what it may not is in error (`46` to `49`),
+/// the whole definition is passed over, and the message goes on after it. The flags say which
+/// pre-check found it.
+///
+/// Spec: rp-013/p.53#8, rp-013/p.53#9, rp-013/p.51#4
+#[test]
+fn a_definition_that_nests_is_passed_over_whole() {
+    use ErrorKind::{
+        NestedEventDefine, NestedProcedureAssemble, ProcedureAssembleInEventDefine,
+        RecursiveProcedureExecute,
+    };
+    let assemble = [0x50, 0x02, 0x00, 0x02];
+    let define = [0x51, 0x07, 0x00, 0x01, 0x00, 0x01, 0x08, PLAY, PLAY];
+    let cases: [(Vec<u8>, ErrorKind, bool, bool); 4] = [
+        (
+            [&[0x50, 0x06, 0x00, 0x01][..], &assemble].concat(),
+            NestedProcedureAssemble,
+            true,
+            false,
+        ),
+        (
+            vec![0x50, 0x06, 0x00, 0x01, 0x50, 0x02, 0x03, 0x01],
+            RecursiveProcedureExecute,
+            true,
+            false,
+        ),
+        (
+            [&[0x51, 0x0E, 0x00, 0x02, 0x00, 0x01, 0x08][..], &define].concat(),
+            NestedEventDefine,
+            false,
+            true,
+        ),
+        (
+            [&[0x51, 0x09, 0x00, 0x02, 0x00, 0x01, 0x08][..], &assemble].concat(),
+            ProcedureAssembleInEventDefine,
+            false,
+            true,
+        ),
+    ];
+    for (command, error, procedure, event) in cases {
+        let heard = commands_of(&[&command[..], &[STOP]].concat());
+        let [
+            Err((found, Some((_, bytes)), in_procedure, in_event)),
+            Ok(Command::Stop),
+        ] = &heard[..]
+        else {
+            panic!("{command:02X?}: {heard:?}");
+        };
+        assert_eq!(
+            (*found, *in_procedure, *in_event),
+            (error, procedure, event)
+        );
+        assert_eq!(bytes, &command);
+    }
+}
+
+/// RP-013 p.53: an error in a command inside a PROCEDURE costs the whole PROCEDURE; p.54
+/// note 2 (d): a major one, an event named `7F` inside it, ends the message.
+///
+/// Spec: rp-013/p.53#9, rp-013/p.54#1, rp-013/p.51#4
+#[test]
+fn an_error_in_an_embedded_command_is_the_definitions() {
+    let soft = [&[0x50, 0x0A, 0x00, 0x01][..], &BAD_LOCATE].concat();
+    assert_eq!(
+        commands_of(&[&soft[..], &[STOP]].concat()),
+        [
+            Err((
+                ErrorKind::UnrecognizedCommandData,
+                Some((UNKNOWN, soft.clone())),
+                true,
+                false
+            )),
+            Ok(Command::Stop),
+        ]
+    );
+    let major = [
+        0x50, 0x0B, 0x00, 0x01, 0x51, 0x07, 0x00, 0x7F, 0x00, 0x01, 0x08, PLAY, PLAY,
+    ];
+    assert_eq!(
+        commands_of(&[&major[..], &[STOP]].concat()),
+        [Err((
+            ErrorKind::IllegalEventName,
+            Some((7, major.to_vec())),
+            true,
+            false
+        ))]
+    );
+}
+
+/// RP-013 p.53: the immediate operational errors of an embedded command come when it is executed,
+/// not when it is defined: a PROCEDURE that executes a procedure no one defined reads.
+///
+/// Spec: rp-013/p.53#2
+#[test]
+fn an_embedded_command_raises_no_operational_error_when_it_is_defined() {
+    let heard = commands_of(&[0x50, 0x06, 0x00, 0x01, 0x50, 0x02, 0x03, 0x05, STOP]);
+    assert!(
+        matches!(heard[..], [Ok(Command::Procedure(_)), Ok(Command::Stop)]),
+        "{heard:?}"
+    );
+}
+
+/// RP-013 pp.2 and 52: a message longer than a receiver takes is a receive buffer overflow
+/// (`01`), which names no command, and no command of it is taken.
+///
+/// Spec: rp-013/p.52#2, rp-013/p.52#9
+#[test]
+fn a_message_past_48_bytes_is_a_receive_buffer_overflow() {
+    assert_eq!(
+        commands_of(&[STOP; 49]),
+        [Err((ErrorKind::ReceiveBufferOverflow, None, false, false))]
+    );
+}
+
+/// RP-013 p.52: the command goes into COMMAND ERROR in its entirety, cut where the response
+/// could not hold it: the field written from any error fits one message.
+///
+/// Spec: rp-013/p.52#4
+#[test]
+fn a_long_command_in_error_is_cut_to_fit_the_command_error_field() {
+    let mut data = vec![0x40, 0x2D, 0x01, 0x00, 0x3C, 0x00, 0x00, 0x00];
+    data.extend([0x7C; 39]);
+    let Read::MachineControlErrors { commands, .. } = parse(&message(&data)) else {
+        panic!("in error");
+    };
+    let error = commands.iter().next().unwrap().unwrap_err();
+    let command = error.command.unwrap();
+    assert_eq!(command.command.as_slice().len(), 41);
+    let mut response = Sequence::<InformationField>::new();
+    response
+        .push(&InformationField::CommandError(ErrorReport {
+            flags: ErrorFlags {
+                halted: true,
+                procedure_error: error.procedure_error,
+                event_error: error.event_error,
+                unsolicited: true,
+                sent_before: false,
+            },
+            level: U7::MAX,
+            error: ErrorCode::Kind(error.error),
+            command: Some(command),
+        }))
+        .unwrap();
+    assert_eq!(response.as_slice().len(), 48);
+}
+
+/// RP-013 p.52: after a major error a device goes back to normal operation as soon as it
+/// can: the next message is read as any other. A [`Reader`] hands over the message in error.
+///
+/// Spec: rp-013/p.52#8, rp-013/p.6#3
+#[test]
+fn a_reader_delivers_the_commands_of_a_message_in_error_and_reads_the_next() {
+    let bad = message(&[PLAY, 0x44, 0x09]);
+    assert_eq!(
+        through_a_reader(&[bad, message(&[STOP])]),
+        [
+            vec![
+                Ok(Command::Play),
+                named(ErrorKind::CommandCount, 1, &[0x44, 0x09]),
+            ],
+            vec![Ok(Command::Stop)],
+        ]
+    );
+}
+
+/// RP-013 p.40: segmented commands are executed as if they had come in one sysex, so their
+/// errors are handled the same way.
+///
+/// Spec: rp-013/p.40#2
+#[test]
+fn a_reassembled_string_handles_its_errors_as_one_message_does() {
+    let data = [&[PLAY][..], &BAD_LOCATE, &[STOP]].concat();
+    let heard = reassembled(&[&data[..4], &data[4..]]);
+    assert_eq!(heard, commands_of(&data));
+    assert_eq!(heard.len(), 3);
+}
+
+/// RP-013 p.6: a device that handles command errors has all three messages: COMMAND ERROR,
+/// COMMAND ERROR LEVEL (p.54, written by the controller, read back by it) and COMMAND ERROR
+/// RESET.
+///
+/// Spec: rp-013/p.6#4
+#[test]
+fn the_three_command_error_messages_read() {
+    let level = InformationField::CommandErrorLevel(U7::new(0x3F).unwrap());
+    let mut written = Sequence::<InformationField>::new();
+    written.push(&level).unwrap();
+    assert_eq!(
+        commands_of(&[0x0C, 0x42, 0x02, 0x43, 0x44, 0x40, 0x03, 0x44, 0x01, 0x3F]),
+        [
+            Ok(Command::CommandErrorReset),
+            Ok(Command::Read({
+                let mut names = Sequence::new();
+                for code in [0x43, 0x44] {
+                    let extension = tutti_universal_sysex::machine_control::Extension::Base;
+                    names
+                        .push(
+                            &InformationFieldName::new(extension, U7::new(code).unwrap()).unwrap(),
+                        )
+                        .unwrap();
+                }
+                names
+            })),
+            Ok(Command::Write(written)),
+        ]
+    );
+}

@@ -325,14 +325,15 @@ fn machine_control(
 ) -> ReadResult<Parsed<Read>> {
     let bytes = core::mem::take(input);
     let read = match (sub_id, device_id) {
-        (0x06, _) => match machine_control::segmentation_error(bytes) {
-            Some(before) => Read::MachineControlSegmentation { device_id, before },
-            None => Read::Universal(Addressed {
+        (0x06, _) => match machine_control::commands(bytes)? {
+            Ok(commands) => Read::Universal(Addressed {
                 device_id,
-                message: Universal::RealTime(RealTime::MachineControl(machine_control::commands(
-                    bytes,
-                )?)),
+                message: Universal::RealTime(RealTime::MachineControl(commands)),
             }),
+            Err(commands) => Read::MachineControlErrors {
+                device_id,
+                commands,
+            },
         },
         (_, Recipient::Device(from)) => Read::MachineControlResponse {
             from,

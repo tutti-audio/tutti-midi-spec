@@ -25,9 +25,34 @@
 //! information field of pp.16 and 44 to 74 is a variant of [`Command`] or
 //! [`InformationField`]. A code the specification leaves undefined is kept as
 //! [`ReservedCommand`] or [`OtherField`], skipped by the length its code gives
-//! (RP-013 p.6), including the extension sets (`00 nn`, `00 00 nn`). A message
-//! that is not a whole number of well-formed commands or fields, or is longer
-//! than [`MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed).
+//! (RP-013 p.6), including the extension sets (`00 nn`, `00 00 nn`). A response
+//! that is not a whole number of well-formed fields, or is longer than
+//! [`MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed),
+//! and so is a command message with no command.
+//!
+//! # Command errors
+//!
+//! A command message with a command in error is
+//! [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors). Its
+//! [`CommandString`] yields, in order, each command that reads and the
+//! [`CommandError`] of each that does not, as RP-013 pp.52 and 53 handle them: a
+//! major error ends the string, and after any other the string goes on at the next
+//! command. A device in its default state takes every command and passes over the
+//! errors (p.6):
+//!
+//! ```
+//! use tutti_universal_sysex::{Read, read};
+//! use tutti_universal_sysex::machine_control::{Command, ErrorKind};
+//!
+//! // PLAY, a LOCATE with a sub-command no table defines, STOP.
+//! let bytes = [0xF0, 0x7F, 0x7F, 0x06, 0x02, 0x44, 0x01, 0x05, 0x01, 0xF7];
+//! let message = tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap();
+//! let Read::MachineControlErrors { commands, .. } = read(message) else { panic!() };
+//! let taken: Vec<_> = commands.iter().filter_map(Result::ok).collect();
+//! assert_eq!(taken, [Command::Play, Command::Stop]);
+//! let error = commands.iter().find_map(Result::err).unwrap();
+//! assert_eq!(error.error, ErrorKind::UnrecognizedSubCommand);
+//! ```
 //!
 //! # Writing
 //!
@@ -44,6 +69,7 @@
 //! ```
 
 mod command;
+mod command_string;
 mod field;
 mod flags;
 pub mod generator;
@@ -76,6 +102,7 @@ pub use command::{
     Arithmetic, Command, Event, Group, Locate, MaskedWrite, Move, Procedure, ReservedCommand,
     SystemMaster, Update,
 };
+pub use command_string::{CommandError, CommandString, Commands};
 pub use field::{
     ChaseMode, CommandSuccess, ControlDisable, ErrorCode, ErrorCommand, ErrorFlags, ErrorKind,
     ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor,
@@ -94,7 +121,7 @@ pub use values::{
     UserBits,
 };
 
-pub(crate) use read::{commands, fields, segmentation_error};
+pub(crate) use read::{commands, fields};
 
 /// The most bytes a message holds after its sub-ID (RP-013 p.2).
 pub const MAX_DATA: usize = 48;

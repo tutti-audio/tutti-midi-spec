@@ -99,15 +99,13 @@ fn malformed_messages_are_read_allocating_nothing() {
             MalformedError::Truncated,
         ),
         (&[0xF0, 0x7E, 0x7F, 0xF7], MalformedError::Truncated),
-        // A MIDI Time Code whose hours byte is past 23, and a Machine Control command cut short.
+        // A MIDI Time Code whose hours byte is past 23, and a Machine Control message with no
+        // command.
         (
             &[0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x1F, 0x00, 0x00, 0x00, 0xF7],
             MalformedError::Field,
         ),
-        (
-            &[0xF0, 0x7F, 0x7F, 0x06, 0x40, 0x05, 0xF7],
-            MalformedError::Truncated,
-        ),
+        (&[0xF0, 0x7F, 0x7F, 0x06, 0xF7], MalformedError::Truncated),
     ];
     let whole: [&[u8]; 6] = [
         &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7],
@@ -128,6 +126,8 @@ fn malformed_messages_are_read_allocating_nothing() {
         ],
     ];
     let mut inputs: Vec<Vec<u8>> = classified.iter().map(|(bytes, _)| bytes.to_vec()).collect();
+    // A Machine Control command cut short, which is delivered with its error.
+    inputs.push(vec![0xF0, 0x7F, 0x7F, 0x06, 0x40, 0x05, 0xF7]);
     for bytes in whole {
         let body = &bytes[1..bytes.len() - 1];
         for cut in 1..=body.len() {

@@ -10,6 +10,7 @@ use tutti_units::Losses;
 
 use super::{Addressed, BadChecksum, MAX_PAYLOAD, Read, read};
 use crate::device_id::{DeviceId, Recipient};
+use crate::machine_control::CommandString;
 
 /// The longest message the reader takes in, `F0` and `F7` included: a Single
 /// Note Tuning Change of 127 changes with a bank is 517 bytes, a Key-Based
@@ -19,9 +20,30 @@ const MAX_MESSAGE: usize = 528;
 // The longest message the crate writes, `F0` and `F7` around it, fits the reader's room.
 const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 
+/// What a [`Reader`] returns for one message that is for its device.
+///
+/// Specification: M1 p.34, and RP-013 pp.6 and 52 to 53 for the commands in error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned on the audio thread, where boxing would allocate"
+)]
+pub enum Received {
+    /// A message that read.
+    Message(Addressed),
+    /// A Machine Control Command message with a command in error: the device
+    /// takes the commands that read, as RP-013 p.6 says, and answers the errors.
+    CommandErrors {
+        /// Where the message was going.
+        device_id: Recipient,
+        /// The commands and errors.
+        commands: CommandString,
+    },
+}
+
 /// Receives Universal System Exclusive messages for one device from a UMP stream. Feed it each
 /// UMP of one group with [`push`](Self::push); it reassembles the packets of a message and
-/// returns the message if it is addressed to this device or to all devices.
+/// returns the message, as a [`Received`], if it is addressed to this device or to all devices.
 /// [`dropped`](Self::dropped) counts the messages it could not return, and
 /// [`reset`](Self::reset) discards the message being reassembled.
 ///
@@ -29,8 +51,7 @@ const _: () = assert!(MAX_PAYLOAD + 2 <= MAX_MESSAGE);
 /// message longer than the buffer is dropped whole and counted, as
 /// `tutti_ump::sysex7::Assembler` does.
 ///
-/// What [`push`](Self::push) returns is an [`Addressed`] that holds its values and does not
-/// borrow from the buffer.
+/// What [`push`](Self::push) returns holds its values and does not borrow from the buffer.
 ///
 /// # Examples
 ///
@@ -83,21 +104,32 @@ impl Reader {
     /// Takes in one UMP. A packet of another Group is not this reader's and is
     /// skipped; every UMP of its own Group is taken, because a message of the
     /// Group that is not a Continue ends an open SysEx (M2-104 section 7.7.1).
-    /// Returns the Universal message that UMP completed, if it was addressed to
-    /// this device or to all: a sendable [`Universal`](super::Universal) message, never a Machine
-    /// Control Response or a truncated command. A message it cannot deliver is counted
+    /// Returns the message that UMP completed, if it was addressed to this device
+    /// or to all: a sendable [`Universal`](super::Universal) message
+    /// ([`Received::Message`]), or a Machine Control Command message with a command
+    /// in error ([`Received::CommandErrors`]). It never returns a Machine Control
+    /// Response. A message it cannot deliver is counted
     /// ([`dropped`](Self::dropped)).
-    pub fn push(&mut self, ump: Ump) -> Option<Addressed> {
+    pub fn push(&mut self, ump: Ump) -> Option<Received> {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
         }
         let Step::Complete(message) = self.assembler.push(ump) else {
             return None;
         };
-        let addressed = match read(message) {
-            Read::Universal(addressed) => addressed,
+        let (device_id, received) = match read(message) {
+            Read::Universal(addressed) => (addressed.device_id, Received::Message(addressed)),
+            Read::MachineControlErrors {
+                device_id,
+                commands,
+            } => (
+                device_id,
+                Received::CommandErrors {
+                    device_id,
+                    commands,
+                },
+            ),
             Read::BadChecksum(BadChecksum { device_id, .. })
-            | Read::MachineControlSegmentation { device_id, .. }
             | Read::Malformed { device_id, .. } => {
                 self.lose_if_for_us(device_id);
                 return None;
@@ -114,7 +146,7 @@ impl Reader {
                 return None;
             }
         };
-        self.is_for_us(addressed.device_id).then_some(addressed)
+        self.is_for_us(device_id).then_some(received)
     }
 
     /// Counts one loss when `recipient` names this reader's device.
@@ -138,8 +170,7 @@ impl Reader {
     /// - a message dropped whole by the reassembly (too long, cut by another message of
     ///   the Group, or open at a [`reset`](Self::reset));
     /// - a message that completed, is addressed to this device or to all, and is not
-    ///   delivered: a dump that failed its checksum ([`Read::BadChecksum`]), a
-    ///   Machine Control Segmentation Error ([`Read::MachineControlSegmentation`]), and
+    ///   delivered: a dump that failed its checksum ([`Read::BadChecksum`]) and
     ///   a Universal message of a kind the reader reads that does not parse
     ///   ([`Read::Malformed`]; one whose header is cut before its Device ID,
     ///   [`Read::HeaderTruncated`], counts too).

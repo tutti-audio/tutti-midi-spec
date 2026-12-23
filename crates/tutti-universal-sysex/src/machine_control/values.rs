@@ -758,6 +758,11 @@ impl Fragment {
         Bytes::from_seven(bytes).ok().map(Self)
     }
 
+    /// The fragment of no bytes.
+    pub(super) const fn empty() -> Self {
+        Self(Bytes::EMPTY)
+    }
+
     /// The data bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {

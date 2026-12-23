@@ -101,6 +101,11 @@ rp-013/p.5#8 | sender |  | RP-013 p.40 | covered | the segment down counter has 
 rp-013/p.5#9 | receiver |  | RP-013 p.40 | covered | the longest segmented string is rejoined whole |
 rp-013/p.6#1 | receiver |  | RP-013 p.6 Command Message Syntax | covered | Code ranges fix the length: none below 40, counted from 40, 00 for extensions |
 rp-013/p.6#2 | receiver |  | RP-013 p.6 Command Message Syntax | covered | A counted command must carry its count and data |
+rp-013/p.6#3 | receiver |  | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
+rp-013/p.6#4 | both | required | RP-013 p.6 Error Handling | covered | Command error handling has all of COMMAND ERROR, COMMAND ERROR LEVEL and COMMAND ERROR RESET |
+rp-013/p.6#5 | receiver |  | RP-013 p.6 Error Handling | missing | An enabled error halts command processing and sends COMMAND ERROR back | device state the application keeps; no type here keeps it
+rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | missing | The controller sends COMMAND ERROR RESET before normal operation resumes | controller state the application keeps; no type here keeps it
+rp-013/p.6#7 | receiver |  | RP-013 p.6 Error Handling | missing | A READ or UPDATE of an unsupported field is answered with RESPONSE ERROR | which fields a device supports is the application's; the field itself is p.50#1
 rp-013/p.8#1 | both |  | RP-013 p.8 Standard Time Code | covered | Bit layout of hours, minutes, seconds, frames and subframes |
 rp-013/p.8#2 | receiver |  | RP-013 p.8 | covered | Field ranges, blank bit with zero value, and 0-99 subframes |
 rp-013/p.8#3 | both | required | RP-013 p.9 | covered | the status byte reserved bits are zero |
@@ -133,7 +138,34 @@ rp-013/p.40#6 | receiver |  | RP-013 p.40 | covered | A normal sysex arriving mi
 rp-013/p.40#7 | sender | required | RP-013 p.40 COMMAND SEGMENT | covered | A command segment is the only command of its sysex |
 rp-013/p.50#1 | sender |  | RP-013 p.50 RESPONSE ERROR | covered | RESPONSE ERROR names requested fields the device cannot give |
 rp-013/p.51#1 | both |  | RP-013 p.51-52 COMMAND ERROR (p.54 power-up state) | covered | COMMAND ERROR has flags, level, code and the offending command |
+rp-013/p.51#2 | receiver | required | RP-013 p.51 COMMAND ERROR | missing | COMMAND ERROR is sent when read and unsolicited when an enabled error occurs | device behaviour the application keeps
+rp-013/p.51#3 | receiver |  | RP-013 p.51 COMMAND ERROR | missing | An error is enabled when its code is not above the COMMAND ERROR LEVEL | the level is device state the application keeps
+rp-013/p.51#4 | receiver |  | RP-013 p.51 COMMAND ERROR | covered | Flags b and c mark an error found pre-checking a PROCEDURE or EVENT |
+rp-013/p.51#5 | receiver |  | RP-013 p.51 COMMAND ERROR | missing | Flags a, e and f say halted, unsolicited and sent before | device state the application keeps
 rp-013/p.52#1 | both |  | RP-013 p.52-53 COMMAND ERROR CODE LIST | covered | Error code table; extended codes are classed like their final byte |
+rp-013/p.52#2 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | Receive buffer overflow and Sysex length errors name no offset or command |
+rp-013/p.52#3 | receiver |  | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The offset counts from the start of the command in error and is 7F when unavailable |
+rp-013/p.52#4 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | covered | The command in error is given whole, cut only where too large or of uncertain length |
+rp-013/p.52#6 | receiver | required | RP-013 p.52 COMMAND ERROR CODE LIST | missing | An enabled error sets the Error halt flag, sends COMMAND ERROR and discards every later command until a reset | device state the application keeps; the reader gives commands and errors in order so that it can stop at one
+rp-013/p.52#7 | receiver | required | RP-013 p.52 Major Errors | covered | A disabled major error ends parsing of the sysex and the command with the error is not executed |
+rp-013/p.52#8 | receiver | required | RP-013 p.52 Major Errors | covered | Normal operation continues as soon as possible after a major error |
+rp-013/p.52#9 | receiver |  | RP-013 p.52 Major Errors | covered | A message past the receive buffer is error 01 |
+rp-013/p.52#10 | receiver |  | RP-013 p.52 Major Errors | covered | 02 is a sysex that ends off a message boundary and 03 a count inconsistent with its length |
+rp-013/p.52#11 | receiver |  | RP-013 p.52 Major Errors | covered | 04 is a field count inconsistent with the length during WRITE |
+rp-013/p.52#12 | receiver |  | RP-013 p.52 Major Errors | covered | 05, 06 and 07 are a group, procedure or event named 7F |
+rp-013/p.52#13 | receiver |  | RP-013 p.52 Major Errors | covered | 08 is a name extended past the second level |
+rp-013/p.53#1 | receiver | required | RP-013 p.53 Immediate Operational Errors | missing | Errors 20 to 26 skip their command and leave the rest of the sysex to be parsed | they depend on lists, buffers, definitions and time codes a device keeps; the reader gives one command at a time
+rp-013/p.53#2 | receiver |  | RP-013 p.53 Immediate Operational Errors | covered | Commands inside a PROCEDURE or EVENT raise operational errors only when executed |
+rp-013/p.53#3 | receiver | required | RP-013 p.53 Implementation Errors | covered | A disabled implementation error skips its command and parsing goes on at the next message boundary |
+rp-013/p.53#4 | receiver |  | RP-013 p.53 Implementation Errors | covered | 41 is an unrecognized sub-command |
+rp-013/p.53#5 | receiver |  | RP-013 p.53 Implementation Errors | covered | 42 is unrecognized command data |
+rp-013/p.53#6 | receiver |  | RP-013 p.53 Implementation Errors | covered | 62 is unrecognized field data during WRITE |
+rp-013/p.53#7 | receiver |  | RP-013 p.53 Implementation Errors | missing | 40, 43 to 45, 60 and 63 name a command, field or trigger source the device does not support | what a device supports is the application's
+rp-013/p.53#8 | receiver |  | RP-013 p.53 Implementation Errors; pp.34 and 37 | covered | 46 to 49 are a nested or recursive PROCEDURE or EVENT definition |
+rp-013/p.53#9 | receiver | required | RP-013 p.53 Implementation Errors; pp.34 and 36 | covered | An error found pre-checking a definition discards it and parsing goes on after it |
+rp-013/p.53#10 | receiver |  | RP-013 p.53 Implementation Errors | missing | 61 is a WRITE to a field that is read only by definition or implementation | the reader delivers the WRITE; the access column of pp.16 to 18 is not in the crate
+rp-013/p.54#1 | receiver |  | RP-013 p.54 note 2 (d) | covered | A 7F event name inside a PROCEDURE is Illegal Event name with the PROCEDURE error flag |
+rp-013/p.54#2 | receiver |  | RP-013 p.54 COMMAND ERROR LEVEL | missing | A level enables every error code up to it, extended codes by their final byte, and all are disabled at power up | the level is device state the application keeps
 rp-013/p.56#1 | both |  | RP-013 p.56-57 MOTION CONTROL TALLY, p.79 | covered | Tally gives state, process and success levels |
 rp-013/p.71#1 | sender |  | RP-013 p.71 PROCEDURE and EVENT RESPONSE | covered | Name 7F with count 1 reports that nothing valid is set |
 rp-013/p.73#1 | both |  | RP-013 p.73 RESPONSE SEGMENT | covered | Response segments rejoin and need not split between responses |
