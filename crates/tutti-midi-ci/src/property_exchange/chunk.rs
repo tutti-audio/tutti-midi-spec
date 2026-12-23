@@ -324,7 +324,10 @@ impl<'a> Cursor<'a> {
     /// A 14-bit value of two bytes, least significant first.
     fn pair(&mut self) -> Result<U14, ChunkError> {
         let two = self.take(2)?;
-        U14::from_le_bytes([two[0], two[1]]).ok_or(ChunkError::NotSevenBit { offset: 0 })
+        // A low byte that is 7-bit leaves the high one, at offset 1.
+        U14::from_le_bytes([two[0], two[1]]).ok_or_else(|| ChunkError::NotSevenBit {
+            offset: usize::from(two[0] < 0x80),
+        })
     }
 }
 

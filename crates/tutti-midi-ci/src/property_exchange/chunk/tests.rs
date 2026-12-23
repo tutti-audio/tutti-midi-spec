@@ -106,6 +106,35 @@ fn a_chunk_whose_lengths_do_not_fill_its_bytes_is_refused() {
     ));
 }
 
+// M2-101 Table 33: each length and count is two 7-bit bytes, and the error says which of the
+// two has its top bit set.
+#[test]
+fn a_top_bit_in_a_length_or_count_is_reported_at_its_byte() {
+    let good = Chunk::new(
+        request_id(),
+        Some(ChunkNumber::FIRST),
+        NumberOfThisChunk::Number(ChunkNumber::FIRST),
+        b"{}".to_vec(),
+        b"ab".to_vec(),
+    )
+    .unwrap()
+    .encode_fields();
+    // Where the header length, the number of chunks, the number of this chunk and the data
+    // length start.
+    for start in [1, 5, 7, 9] {
+        for offset in [0, 1] {
+            let mut high = good.clone();
+            high[start + offset] |= 0x80;
+            assert_eq!(
+                Chunk::try_from(high.as_slice()),
+                Err(ChunkError::NotSevenBit { offset }),
+                "byte {}",
+                start + offset
+            );
+        }
+    }
+}
+
 #[test]
 fn the_numbers_are_range_checked_values() {
     use tutti_test_support::range_contract::{RangeContract, check_range_contract};
