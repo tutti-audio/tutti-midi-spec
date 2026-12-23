@@ -1,0 +1,124 @@
+//! Nothing allocates after `new`, on the receiver or on its clone, and no call reports more
+//! than [`Config::max_events`].
+
+use assert_no_alloc::assert_no_alloc;
+use tutti_universal_sysex::tuning::{NonRealTime, Offsets, RealTime, ScaleOctave};
+
+use super::*;
+
+fn scale_octave(cents: u8) -> Universal {
+    let mut offsets = [u7(0x40); 12];
+    offsets[0] = u7(0x40 + cents);
+    let tuning = RealTime::ScaleOctaveTuning1Byte(ScaleOctave {
+        channels: Set::masked(0xFFFF),
+        offsets: Offsets(offsets),
+    });
+    Universal::RealTime(universal::RealTime::MidiTuningStandard(tuning))
+}
+
+/// The longest calls: a tuning message that retunes every note whose tuning is kept, and a
+/// role change under a Master Tuning, which tells every channel its pitch.
+#[test]
+fn no_call_reports_more_than_max_events() {
+    let config = config();
+    let max = config.max_events();
+    let mut rig = Rig::new(config);
+    for round in 0..2 {
+        for number in 0..64 {
+            let id = rig.strike(0, 12 * (number % 10));
+            if round == 0 {
+                rig.receiver.fade(id);
+            }
+        }
+    }
+    let events = rig.universal(ALL, scale_octave(5));
+    assert_eq!(events.len(), 128);
+    assert!(events.len() <= max, "{max}");
+    // With no Rhythm Channel before, 15 channels stay tuned and one is left.
+    let mut rig = Rig::new(own_mode(false));
+    rig.universal(ALL, coarse_tuning(0x42));
+    let events = rig.drum_set(10, 0);
+    assert_eq!(events.len(), 17, "a role and 16 pitches");
+    assert!(events.len() <= max, "{max}");
+}
+
+/// Every entry point, past capacity: notes, pedals, modes, role changes, tuning, master and
+/// System messages, ends. A linear congruential generator with a fixed seed picks them.
+fn play(receiver: &mut Receiver<u32>) -> usize {
+    let mut seed = 0x2545_F491_u64;
+    let mut random = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below
+    };
+    let messages = [
+        scale_octave(5),
+        coarse_tuning(0x42),
+        volume(0x2000),
+        general_midi(gm::Mode::Level2SystemOn),
+        general_midi(gm::Mode::SystemOff),
+        Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(
+            NonRealTime::BulkTuningDumpRequest { program: U7::MIN },
+        )),
+    ];
+    let controllers = [64, 65, 66, 68, 71, 84, 120, 121, 123, 126, 127];
+    let max = receiver.config().max_events();
+    let mut events = 0;
+    for id in 0..6_000_u32 {
+        let on = channel(8 + random(3) as u8);
+        let number = 45 + random(8) as u8;
+        let message = match random(40) {
+            0..=14 => note_on(number),
+            15..=20 => note_off(number),
+            21..=26 => {
+                let controller = controllers[random(controllers.len() as u64) as usize];
+                let value = if controller == 126 {
+                    1
+                } else {
+                    random(128) as u8
+                };
+                control_change(controller, value)
+            }
+            27 => bend(random(1 << 32) as u32),
+            28 | 29 => {
+                let bank = [PERCUSSION_BANK, SOUND_SET_BANK][random(2) as usize];
+                program_change([0, 48, 56][random(3) as usize], Some(bank))
+            }
+            30 if random(4) == 0 => {
+                let message = messages[random(messages.len() as u64) as usize];
+                let response = receiver.receive_universal(Addressed {
+                    device_id: ALL,
+                    message,
+                });
+                assert!(response.events.len() <= max);
+                events += response.events.len();
+                continue;
+            }
+            31 => {
+                receiver.fade(id.saturating_sub(random(16) as u32));
+                receiver.release(id.saturating_sub(random(16) as u32));
+                receiver.end(id.saturating_sub(random(16) as u32));
+                continue;
+            }
+            _ => note_on(number),
+        };
+        let received = receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
+        assert!(received.events.len() <= max);
+        events += received.events.len();
+    }
+    receiver.chase(|_| {});
+    receiver.forget_notes();
+    receiver.reset();
+    events
+}
+
+#[test]
+fn no_message_allocates() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, own_mode(false));
+    let mut copy = receiver.clone();
+    let (events, copied) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));
+    assert!(events > 1_000, "the stream does something: {events}");
+    assert_eq!(copied, events);
+    assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");
+}

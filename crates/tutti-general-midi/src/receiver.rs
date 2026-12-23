@@ -1,0 +1,759 @@
+//! A General MIDI 2 receiver of the notes of one Group's channels (RP-024 with RP-036, RP-037
+//! and RP-045): the Melody and Rhythm Channels, the modes and the GM System messages.
+//!
+//! [`Receiver`] is a layer over [`tutti_universal_sysex::receiver::Receiver`]
+//! ([`universal_receiver`](Receiver::universal_receiver)), which decides which notes sound,
+//! reads each channel's messages and applies the tuning. This one adds General MIDI's rules:
+//!
+//! - which channels are Rhythm Channels, and what Bank Select does to that
+//!   ([`role`](Receiver::role));
+//! - what a Rhythm Channel does not respond to;
+//! - the status GM1 System On, GM2 System On and GM System Off leave the device in.
+//!
+//! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0 ones
+//! through [`translate`](Receiver::translate)) and the Universal messages a
+//! [`universal::Reader`] returns for the device
+//! ([`receive_universal`](Receiver::receive_universal)). It owns no voice, starts no thread,
+//! takes no time and never waits.
+//!
+//! # Melody and Rhythm Channels
+//!
+//! A Channel starts as the [`InitializedMode`] says, in General MIDI 2 with Channel 10 alone a
+//! Rhythm Channel (sections 2.4 and 3.3.1). On a [switchable
+//! channel](Config::switchable_channels), by default 10 and 11, a Program Change with Bank
+//! 78H/xxH makes it a Rhythm Channel and one with Bank 79H/xxH a Melody Channel (section
+//! 3.3.1); an [`Event::Role`] says so. The Bank Select changes nothing until the Program Change.
+//! Neither releases or mutes a note, and neither resets a controller (sections 3.2 and 3.3.1).
+//!
+//! # A Rhythm Channel
+//!
+//! - **Note Off** is ignored, but for note 88 of the Orchestra Set and notes 47 to 84 of the SFX
+//!   Set ([`percussion`], section 2.8.1), decided by the Drum Set the Channel
+//!   has when the note is struck. A note that takes none goes on until the caller
+//!   [ends](Receiver::end) it, or an all-off message releases or stops it.
+//! - **It stays polyphonic** (Mode 4 is a Melody Channel's, section 2.5): a Mono Mode On with
+//!   M of 1 is its All Notes Off alone (section 3.5.6), and the Legato Footswitch does nothing.
+//! - **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning
+//!   (CA-025; General MIDI 2 sections 4.2, 4.3 and 4.7).
+//! - With [`Config::recommended_ignores`], on by default, it also does not respond to what
+//!   General MIDI 2 recommends: Modulation Depth, Portamento On/Off, the damper, Sostenuto,
+//!   RPN 0, 1, 2 and 5, Pitch Bend and Channel Pressure (sections 3.3, 3.4, 3.6 and 3.7). A
+//!   pedal or switch still takes the value that lifts it, so none put down while the Channel
+//!   was a Melody Channel stays down.
+//!
+//! Its Channel Volume, Expression and Pan are the kit's (sections 3.3.4 to 3.3.6).
+//!
+//! # The instrument's
+//!
+//! This receiver keeps nothing of the Soft pedal or the Sound Controllers (CC 67 and 71 to 78),
+//! of the Controller Destination Setting or the Key-Based Instrument Controllers, or of the
+//! effects. [`ignores`](Receiver::ignores) says which of the first two a Rhythm Channel does
+//! not respond to (sections 3.3.10 to 3.3.18); it does not respond to the Controller
+//! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
+//! Rhythm Channels' alone (section 4.8). The exclusive percussion sets (section 2.8.1) are the
+//! instrument's too.
+//!
+//! # GM System messages
+//!
+//! GM1 System On and GM2 System On (sections 4.9.1 and 4.9.2) put the device in General MIDI's
+//! initial status: no note, every Channel in Mode 3 (section 2.5) with
+//! [`INITIAL_VALUES`], equal temperament, Channel 10 the Rhythm Channel with the Standard Set,
+//! and the Master settings the All Call ID sets back at their defaults (the device's own stay,
+//! M1 p.57). GM System Off (section 4.9.3) returns it to the [`InitializedMode`]; a device with
+//! none is exclusively General MIDI and ignores it.
+//!
+//! Each is reported as one [`Event::Reset`]: the caller mutes every sound it has, the tails of
+//! released notes too, without a click, and is done within
+//! [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). The receiver's own state is reset
+//! when the call returns.
+//!
+//! # Capacity
+//!
+//! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps at least
+//! [`POLYPHONY`] notes (section 2.2), and [`Config::notes`] where that is
+//! more.
+//!
+//! ```
+//! use core::num::NonZeroUsize;
+//! use tutti_general_midi::channel::Role;
+//! use tutti_general_midi::receiver::{Config, Event, Receiver};
+//! use tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_midi1::{MidiChannel, U7};
+//! use tutti_ump::Group;
+//! use tutti_ump::midi2::{Bank, ChannelVoice};
+//! use tutti_units::Semitones;
+//! use tutti_universal_sysex::tuning::Capacity;
+//!
+//! let config = Config::new(
+//!     NonZeroUsize::new(64).unwrap(),
+//!     Semitones::new(48.0),
+//!     Capacity::DEFAULT,
+//! );
+//! let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+//! let eleven = MidiChannel::new(10).unwrap();
+//! assert_eq!(receiver.role(eleven), Role::Melody);
+//! let program = ChannelVoice::ProgramChange {
+//!     program: U7::MIN,
+//!     bank: Some(Bank { msb: U7::new(0x78).unwrap(), lsb: U7::MIN }),
+//! };
+//! let received = receiver.receive(eleven, program, 1, |_| None);
+//! assert_eq!(received.events, [Event::Role { channel: eleven, role: Role::Rhythm }]);
+//! ```
+
+use alloc::vec::Vec;
+use core::num::NonZeroUsize;
+
+use tutti_midi_set::Set;
+use tutti_midi1::channel_voice as midi1_voice;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::Rpn;
+use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
+use tutti_midi1::{MidiChannel, U7};
+use tutti_ump::controller_state::InitialValues;
+use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
+use tutti_ump::receiver::{self as channel_voice, NoteData};
+use tutti_ump::{Address, Group, Message, Ump};
+use tutti_units::{Losses, Semitones};
+use tutti_universal_sysex::receiver as universal_receiver;
+use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
+use tutti_universal_sysex::{Addressed, DeviceId, Universal, universal};
+
+use crate::channel::{self, PERCUSSION_BANK, Role, SOUND_SET_BANK};
+use crate::system_message::Status;
+use crate::{INITIAL_VALUES, POLYPHONY, master, percussion};
+
+/// The number of MIDI Channels (section 2.3).
+const CHANNELS: usize = 16;
+
+/// The mode a device starts in and GM System Off returns it to (section 4.9.3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InitializedMode {
+    /// What each Channel's controllers start with.
+    pub initial_values: InitialValues,
+    /// Whether each Channel starts in Mono (Mode 4).
+    pub mono: bool,
+    /// The Rhythm Channels it starts with. They start in Poly whatever `mono` says.
+    pub rhythm_channels: Set<MidiChannel>,
+}
+
+impl InitializedMode {
+    /// General MIDI 2's initial status: [`INITIAL_VALUES`], Mode 3 and Channel 10 the Rhythm
+    /// Channel (sections 2.4, 2.5 and 3). What an exclusively General MIDI device starts in.
+    #[must_use]
+    pub fn general_midi_2() -> Self {
+        Self {
+            initial_values: INITIAL_VALUES,
+            mono: false,
+            rhythm_channels: [channel::DEFAULT_RHYTHM_CHANNEL].into_iter().collect(),
+        }
+    }
+}
+
+/// What a [`Receiver`] is built with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Config {
+    /// The most notes it keeps, those whose key is down and those that sound; raised to
+    /// [`POLYPHONY`] when less.
+    pub notes: NonZeroUsize,
+    /// What a Mono Channel does with an overlapped note.
+    pub mono_overlap: Overlap,
+    /// Whether CC 66 keeps notes. General MIDI 2 requires it (section 3.3.9).
+    pub sostenuto: bool,
+    /// Whether the damper pressed after a Note Off takes the releasing note again, an
+    /// [`midi1::Event::Recapture`]. General MIDI 2 requires it of pianos and related timbres
+    /// (section 3.3.7): the caller applies it to those, and to a note whose level is above its
+    /// sustain level.
+    pub redamper: bool,
+    /// The Channels a Program Change with Bank 78H or 79H switches between Rhythm and Melody:
+    /// 10 and 11 (section 3.3.1). Any other may be added (section 2.4, optional).
+    pub switchable_channels: Set<MidiChannel>,
+    /// Whether Rhythm Channels also do not respond to what General MIDI 2 recommends they not
+    /// (see [the module docs](self)).
+    pub recommended_ignores: bool,
+    /// The device's mode apart from General MIDI, or `None` for a device that is exclusively
+    /// General MIDI, which starts in [`InitializedMode::general_midi_2`] and ignores GM System
+    /// Off (section 4.9.3).
+    pub initialized_mode: Option<InitializedMode>,
+    /// How far a full Per-Note Pitch Bend reaches until RPN 00/07 says otherwise.
+    pub per_note_bend_range: Semitones,
+    /// How many tuning banks, and programs a bank, it stores.
+    pub tuning: Capacity,
+    /// The device's own ID, which its replies carry.
+    pub device: DeviceId,
+}
+
+impl Config {
+    /// An exclusively General MIDI 2 device with room for `notes` notes: legato on overlap,
+    /// Sostenuto, re-damper, Channels 10 and 11 switchable, the recommended ignores, and the
+    /// device [`DeviceId::DEFAULT`].
+    #[must_use]
+    pub fn new(notes: NonZeroUsize, per_note_bend_range: Semitones, tuning: Capacity) -> Self {
+        Self {
+            notes,
+            mono_overlap: Overlap::Legato,
+            sostenuto: true,
+            redamper: true,
+            switchable_channels: [
+                channel::DEFAULT_RHYTHM_CHANNEL,
+                channel::SECOND_RHYTHM_CHANNEL,
+            ]
+            .into_iter()
+            .collect(),
+            recommended_ignores: true,
+            initialized_mode: None,
+            per_note_bend_range,
+            tuning,
+            device: DeviceId::DEFAULT,
+        }
+    }
+
+    /// This configuration with `mono_overlap`.
+    #[must_use]
+    pub const fn with_mono_overlap(mut self, mono_overlap: Overlap) -> Self {
+        self.mono_overlap = mono_overlap;
+        self
+    }
+
+    /// This configuration with CC 66 keeping notes, or not.
+    #[must_use]
+    pub const fn with_sostenuto(mut self, sostenuto: bool) -> Self {
+        self.sostenuto = sostenuto;
+        self
+    }
+
+    /// This configuration with re-damper, or without.
+    #[must_use]
+    pub const fn with_redamper(mut self, redamper: bool) -> Self {
+        self.redamper = redamper;
+        self
+    }
+
+    /// This configuration with `channels` switchable by Bank Select.
+    #[must_use]
+    pub const fn with_switchable_channels(mut self, channels: Set<MidiChannel>) -> Self {
+        self.switchable_channels = channels;
+        self
+    }
+
+    /// This configuration with the recommended ignores, or without.
+    #[must_use]
+    pub const fn with_recommended_ignores(mut self, ignores: bool) -> Self {
+        self.recommended_ignores = ignores;
+        self
+    }
+
+    /// This configuration for a device with the initialized mode `mode`.
+    #[must_use]
+    pub const fn with_initialized_mode(mut self, mode: InitializedMode) -> Self {
+        self.initialized_mode = Some(mode);
+        self
+    }
+
+    /// This configuration for the device `device`.
+    #[must_use]
+    pub const fn with_device(mut self, device: DeviceId) -> Self {
+        self.device = device;
+        self
+    }
+
+    /// The most events one call of a [`Receiver`] built with this reports: the universal
+    /// receiver's ([`universal_receiver::Config::max_events`]), or, were it ever more, a role
+    /// and a pitch for every Channel. A caller that copies the events out can size its buffer
+    /// with it.
+    #[must_use]
+    pub const fn max_events(&self) -> usize {
+        // The bound is the capacity's, not the mode's.
+        let under = self.universal(INITIAL_VALUES, false).max_events();
+        if under > CHANNELS + 1 {
+            under
+        } else {
+            CHANNELS + 1
+        }
+    }
+
+    fn mode(&self) -> InitializedMode {
+        self.initialized_mode
+            .unwrap_or_else(InitializedMode::general_midi_2)
+    }
+
+    /// The universal receiver's configuration for a mode of `initial_values` and `mono`.
+    const fn universal(
+        &self,
+        initial_values: InitialValues,
+        mono: bool,
+    ) -> universal_receiver::Config {
+        let notes = match NonZeroUsize::new(POLYPHONY) {
+            Some(least) if least.get() > self.notes.get() => least,
+            _ => self.notes,
+        };
+        let channel_notes = midi1::Config::new(notes)
+            .with_basic_channels(BasicChannels::Each { mono })
+            .with_mono_overlap(self.mono_overlap)
+            .with_sostenuto(self.sostenuto);
+        let channel_voice =
+            channel_voice::Config::new(channel_notes, initial_values, self.per_note_bend_range);
+        universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device)
+    }
+}
+
+/// What the caller is to do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event<Id> {
+    /// What the universal receiver says: start, move, release, retune or stop a note.
+    Universal(universal_receiver::Event<Id>),
+    /// `channel` is now a `role` Channel: its Program Changes select from that role's sound
+    /// set.
+    Role {
+        /// The Channel.
+        channel: MidiChannel,
+        /// Its role.
+        role: Role,
+    },
+    /// A GM System message reset the device to `0`: mute every sound, tails too, without a
+    /// click, within [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). Every note,
+    /// pedal and controller is forgotten here, so every channel's pitch and level is to be read
+    /// again.
+    Reset(Status),
+}
+
+/// What a message did.
+#[derive(Debug, PartialEq)]
+pub struct Received<'a, Id> {
+    /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
+    /// note.
+    pub note: Option<Id>,
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+}
+
+/// What a Universal message did.
+#[derive(Debug, PartialEq)]
+pub struct Response<'a, Id> {
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+    /// The message to send back, or `None` when the one read asks for none.
+    pub reply: Option<Addressed>,
+}
+
+/// The Program a Channel plays and its Bank Select LSB: on a Rhythm Channel, its Drum Set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Program {
+    number: U7,
+    bank_lsb: U7,
+}
+
+impl Program {
+    const INITIAL: Self = Self {
+        number: U7::MIN,
+        bank_lsb: U7::MIN,
+    };
+}
+
+/// The receiver, over the caller's note id `Id`. See the module docs.
+#[derive(Debug)]
+pub struct Receiver<Id> {
+    group: Group,
+    config: Config,
+    universal: universal_receiver::Receiver<Id>,
+    rhythm: Set<MidiChannel>,
+    programs: [Program; CHANNELS],
+    out: Vec<Event<Id>>,
+}
+
+impl<Id: Copy + Eq> Clone for Receiver<Id> {
+    /// A copy with the original's room: a derived clone would shrink it, and a message would
+    /// then allocate.
+    fn clone(&self) -> Self {
+        Self {
+            group: self.group,
+            config: self.config,
+            universal: self.universal.clone(),
+            rhythm: self.rhythm,
+            programs: self.programs,
+            out: Vec::with_capacity(self.out.capacity()),
+        }
+    }
+}
+
+impl<Id: Copy + Eq> Receiver<Id> {
+    /// The most messages [`chase`](Self::chase) writes: the channel voice receiver's and a
+    /// Program Change for each Channel.
+    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES + CHANNELS;
+
+    /// A receiver of `group`'s channels built with `config`, in its initialized mode.
+    /// Allocates; nothing else does.
+    #[must_use]
+    pub fn new(group: Group, config: Config) -> Self {
+        let mode = config.mode();
+        let universal = config.universal(mode.initial_values, mode.mono);
+        let mut receiver = Self {
+            group,
+            config,
+            universal: universal_receiver::Receiver::new(group, universal),
+            rhythm: Set::EMPTY,
+            programs: [Program::INITIAL; CHANNELS],
+            out: Vec::with_capacity(config.max_events()),
+        };
+        receiver.enter(Status::Initialized);
+        receiver
+    }
+
+    /// Returns what it was built with.
+    #[must_use]
+    pub fn config(&self) -> Config {
+        self.config
+    }
+
+    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
+    /// [`receive`](Self::receive)
+    /// ([`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate)): a
+    /// Bank Select comes with the next Program Change.
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.universal.translate(channel, message)
+    }
+
+    /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`, as
+    /// [`universal_receiver::Receiver::receive`] does, by General MIDI's rules (see [the
+    /// module docs](self)).
+    pub fn receive(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+        id: Id,
+        choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
+    ) -> Received<'_, Id> {
+        self.out.clear();
+        let rhythm = self.rhythm.contains(channel);
+        let message = if rhythm {
+            self.on_rhythm_channel(channel, message)
+        } else {
+            Some(message)
+        };
+        let Some(message) = message else {
+            return Received {
+                note: None,
+                events: &self.out,
+            };
+        };
+        if let ChannelVoice::ProgramChange { program, bank } = message {
+            self.program_change(channel, program, bank);
+        }
+        let notes = self.universal.channel_voice_receiver().channel_notes();
+        let was_down = notes.is_damper_down(channel);
+        let received = self.universal.receive(channel, message, id, choose);
+        let note = received.note;
+        self.out
+            .extend(received.events.iter().map(|&event| Event::Universal(event)));
+        match message {
+            ChannelVoice::NoteOn { note: key, .. } if rhythm && note.is_some() => {
+                if !percussion::takes_note_off(self.programs[channel.index()].number, key) {
+                    self.universal.ignore_note_off(id);
+                }
+            }
+            // A Note Off that ended no note has come all the same (M2-104 section 7.4.5).
+            ChannelVoice::NoteOff { note: key, .. } if rhythm && note.is_none() => {
+                self.universal.note_off_ignored(channel, key);
+            }
+            ChannelVoice::ControlChange {
+                controller: ControllerNumber::DAMPER_PEDAL,
+                value,
+            } if self.config.redamper && !was_down && value.to_u7().is_on() => {
+                let events = self.universal.recapture(channel);
+                self.out
+                    .extend(events.iter().map(|&event| Event::Universal(event)));
+            }
+            _ => {}
+        }
+        Received {
+            note,
+            events: &self.out,
+        }
+    }
+
+    /// Reads one Universal System Exclusive message for this device
+    /// ([`universal::Reader`] returns them): a GM System message resets it (see [the module
+    /// docs](self)), and every other is the universal receiver's
+    /// ([`universal_receiver::Receiver::receive_universal`]).
+    pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
+        self.out.clear();
+        let mut reply = None;
+        if let Universal::NonRealTime(universal::NonRealTime::GeneralMidi(message)) = heard.message
+        {
+            let status = Status::from_mode(message);
+            if status != Status::Initialized || self.config.initialized_mode.is_some() {
+                // The device's own Master levels are its knob's, not a status (M1 p.57).
+                let mut kept = *self.universal.master();
+                master::reset_to_initial_status(&mut kept);
+                self.universal.reset();
+                // No tuning is kept, so no pitch moves.
+                let _ = self.universal.set_master(kept);
+                self.enter(status);
+                self.out.push(Event::Reset(status));
+            }
+        } else {
+            let response = self.universal.receive_universal(heard);
+            reply = response.reply;
+            self.out
+                .extend(response.events.iter().map(|&event| Event::Universal(event)));
+        }
+        Response {
+            events: &self.out,
+            reply,
+        }
+    }
+
+    /// The caller ends note `id` by a rule of its own
+    /// ([`universal_receiver::Receiver::release`]).
+    pub fn release(&mut self, id: Id) {
+        self.universal.release(id);
+    }
+
+    /// The sound of note `id` is fading by a rule of the caller's own
+    /// ([`universal_receiver::Receiver::fade`]).
+    pub fn fade(&mut self, id: Id) {
+        self.universal.fade(id);
+    }
+
+    /// The sound of note `id` has ended ([`universal_receiver::Receiver::end`]). A Rhythm
+    /// Channel's note that takes no Note Off is forgotten with it.
+    pub fn end(&mut self, id: Id) {
+        self.universal.end(id);
+    }
+
+    /// Forgets every note, key and pedal position, and keeps everything else.
+    pub fn forget_notes(&mut self) {
+        self.universal.forget_notes();
+    }
+
+    /// Returns to the state [`new`](Self::new) gave, with the Master settings of every ID at
+    /// their defaults; keeps the tuning programs and [`losses`](Self::losses). No message asks
+    /// for this: a GM System message is [`receive_universal`](Self::receive_universal)'s.
+    pub fn reset(&mut self) {
+        self.universal.reset();
+        self.enter(Status::Initialized);
+    }
+
+    /// Whether `channel` is a Melody or a Rhythm Channel now.
+    #[must_use]
+    pub fn role(&self, channel: MidiChannel) -> Role {
+        if self.rhythm.contains(channel) {
+            Role::Rhythm
+        } else {
+            Role::Melody
+        }
+    }
+
+    /// Whether `channel` is a Rhythm Channel that does not respond to `message`, as General
+    /// MIDI 2 recommends and [`Config::recommended_ignores`] asks: Modulation Depth,
+    /// Portamento On/Off, the damper, Sostenuto, Soft, the Sound Controllers, RPN 0, 1, 2 and
+    /// 5, Pitch Bend and Channel Pressure. A pedal or switch at a value that lifts it is not
+    /// ignored.
+    ///
+    /// [`receive`](Self::receive) drops these itself. An instrument that applies a message
+    /// this receiver keeps nothing of, the Soft pedal or a Sound Controller, asks here first.
+    #[must_use]
+    pub fn ignores(&self, channel: MidiChannel, message: &ChannelVoice) -> bool {
+        if !self.config.recommended_ignores || !self.rhythm.contains(channel) {
+            return false;
+        }
+        match *message {
+            ChannelVoice::ControlChange { controller, value } => match controller {
+                ControllerNumber::DAMPER_PEDAL
+                | ControllerNumber::PORTAMENTO_ON_OFF
+                | ControllerNumber::SOSTENUTO
+                | ControllerNumber::SOFT_PEDAL => value.to_u7().is_on(),
+                // Modulation Depth, its LSB, and the Sound Controllers.
+                _ => matches!(controller.get(), 1 | 33 | 71..=78),
+            },
+            ChannelVoice::ChannelPressure(_) | ChannelVoice::PitchBend(_) => true,
+            ChannelVoice::RegisteredController { controller, .. }
+            | ChannelVoice::RelativeRegisteredController { controller, .. } => matches!(
+                controller,
+                Rpn::PITCH_BEND_SENSITIVITY
+                    | Rpn::CHANNEL_FINE_TUNING
+                    | Rpn::CHANNEL_COARSE_TUNING
+                    | Rpn::MODULATION_DEPTH_RANGE
+            ),
+            _ => false,
+        }
+    }
+
+    /// The universal receiver: the tuning, the Master settings, and under it the keys, pedals,
+    /// controllers and every note's pitch.
+    #[must_use]
+    pub fn universal_receiver(&self) -> &universal_receiver::Receiver<Id> {
+        &self.universal
+    }
+
+    /// Stores `table` as tuning program `program` of `bank`, moving no sounding note
+    /// ([`universal_receiver::Receiver::set_table`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_table(
+        &mut self,
+        bank: U7,
+        program: U7,
+        table: KeyTable,
+    ) -> Result<(), NoSuchTuning> {
+        self.universal.set_table(bank, program, table)
+    }
+
+    /// Names tuning program `program` of `bank`
+    /// ([`universal_receiver::Receiver::set_name`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
+        self.universal.set_name(bank, program, name)
+    }
+
+    /// Writes what the channels have been told, as
+    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) does, and a
+    /// Program Change with its bank for each Channel whose role or Drum Set is not the
+    /// initialized mode's. No Mode message is written for a Channel that starts as a Rhythm
+    /// Channel. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    ///
+    /// A Channel that became a Melody Channel is told so before its controllers, and one that
+    /// became a Rhythm Channel after them, so that they are read as they were.
+    pub fn chase(&self, mut emit: impl FnMut(Ump)) {
+        let start = self.config.mode().rhythm_channels;
+        self.chase_programs(Role::Melody, &mut emit);
+        self.universal.channel_voice_receiver().chase(|ump| {
+            let rhythm_mode = matches!(
+                ump.decode(),
+                Ok(Message::Midi2ChannelVoice(
+                    address,
+                    ChannelVoice::ControlChange { controller, .. },
+                )) if controller.is_channel_mode() && start.contains(address.channel)
+            );
+            if !rhythm_mode {
+                emit(ump);
+            }
+        });
+        self.chase_programs(Role::Rhythm, &mut emit);
+    }
+
+    /// What it could not keep, cumulative ([`universal_receiver::Receiver::losses`]).
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        self.universal.losses()
+    }
+
+    /// The Program Changes of the Channels now in `role` that a fresh receiver is not.
+    fn chase_programs(&self, role: Role, emit: &mut impl FnMut(Ump)) {
+        let start = self.config.mode().rhythm_channels;
+        for channel in MidiChannel::all() {
+            let program = self.programs[channel.index()];
+            let moved = self.rhythm.contains(channel) != start.contains(channel)
+                || (role == Role::Rhythm && program != Program::INITIAL);
+            if self.role(channel) != role || !moved {
+                continue;
+            }
+            let msb = match role {
+                Role::Melody => SOUND_SET_BANK,
+                Role::Rhythm => PERCUSSION_BANK,
+            };
+            let message = ChannelVoice::ProgramChange {
+                program: program.number,
+                bank: Some(Bank {
+                    msb,
+                    lsb: program.bank_lsb,
+                }),
+            };
+            let address = Address {
+                group: self.group,
+                channel,
+            };
+            emit(Message::Midi2ChannelVoice(address, message).into());
+        }
+    }
+
+    /// Puts the Channels, their controllers reset by the caller, in `status`.
+    fn enter(&mut self, status: Status) {
+        let initialized = self.config.mode();
+        self.rhythm = match status {
+            Status::Initialized => initialized.rhythm_channels,
+            Status::Level1 | Status::Level2 => InitializedMode::general_midi_2().rhythm_channels,
+        };
+        self.programs = [Program::INITIAL; CHANNELS];
+        for channel in MidiChannel::all() {
+            if status != Status::Initialized {
+                self.universal.reset_channel(channel, INITIAL_VALUES);
+                self.universal.set_mono(channel, false);
+            } else {
+                let mono = initialized.mono && !self.rhythm.contains(channel);
+                self.universal.set_mono(channel, mono);
+            }
+        }
+        self.tune_melody_channels();
+    }
+
+    /// Only a Melody Channel's keys are pitches.
+    fn tune_melody_channels(&mut self) {
+        let rhythm = self.rhythm;
+        let melody = MidiChannel::all().filter(|&channel| !rhythm.contains(channel));
+        let events = self.universal.set_tuned_channels(melody.collect());
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+    }
+
+    /// A Program Change (sections 3.2 and 3.3.1): on a switchable Channel its bank's role is
+    /// taken, and a Rhythm Channel's program is its Drum Set. No note is released and no
+    /// controller reset.
+    fn program_change(&mut self, channel: MidiChannel, program: U7, bank: Option<Bank>) {
+        let asked = bank.and_then(|bank| Role::from_bank_msb(bank.msb));
+        if let Some(role) = asked
+            && self.config.switchable_channels.contains(channel)
+            && role != self.role(channel)
+        {
+            match role {
+                Role::Rhythm => {
+                    self.rhythm.insert(channel);
+                }
+                Role::Melody => {
+                    self.rhythm.remove(channel);
+                }
+            }
+            self.out.push(Event::Role { channel, role });
+            self.tune_melody_channels();
+        }
+        // A Sound Set bank on a Channel that stays a Rhythm Channel names no Drum Set.
+        if !(self.rhythm.contains(channel) && asked == Some(Role::Melody)) {
+            let kept = &mut self.programs[channel.index()];
+            kept.number = program;
+            if let Some(bank) = bank {
+                kept.bank_lsb = bank.lsb;
+            }
+        }
+    }
+
+    /// What a Rhythm Channel reads of `message`.
+    fn on_rhythm_channel(
+        &self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+    ) -> Option<ChannelVoice> {
+        if self.ignores(channel, &message) {
+            return None;
+        }
+        match message {
+            ChannelVoice::ControlChange { controller, value } => match controller {
+                // Section 3.5.6: its notes go off; the mode stays.
+                ControllerNumber::MONO_MODE_ON if value.to_u7().get() == 1 => {
+                    let off = ControllerNumber::ALL_NOTES_OFF;
+                    Some(ChannelVoice::control_change(off, ControlValue::MIN))
+                }
+                ControllerNumber::LEGATO_FOOTSWITCH if value.to_u7().is_on() => None,
+                _ => Some(message),
+            },
+            _ => Some(message),
+        }
+    }
+}

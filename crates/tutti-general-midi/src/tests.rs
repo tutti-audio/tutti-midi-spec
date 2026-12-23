@@ -4,7 +4,7 @@ use tutti_midi1::parameter_number::{DataEntry, Rpn, modulation_depth_range as ra
 use tutti_midi1::{U7, U14};
 use tutti_ump::controller_state::ControllerState;
 use tutti_ump::midi2::ControlValue;
-use tutti_units::{Bipolar, Cents, Pan, Semitones};
+use tutti_units::{Amplitude, Bipolar, Cents, Pan, Semitones};
 
 use super::*;
 
@@ -124,6 +124,41 @@ fn the_laws_read_a_32_bit_value() {
     assert!(glide(&c) > shorter);
 }
 
+/// General MIDI 2 sections 3.3.4 and 3.3.6: the gain in dB is `40 * log10(cc7/127)` and the
+/// same for CC 11, added.
+///
+/// Spec: gm2/rx/volume-pan-expression
+#[test]
+fn channel_volume_and_expression_follow_the_square_law() {
+    let at = |value: u8| Normalized::clamped(f64::from(value) / 127.0);
+    let decibels = |volume, expression| {
+        20.0 * libm::log10(channel_volume::gain(at(volume), at(expression)).get())
+    };
+    assert_eq!(decibels(127, 127), 0.0);
+    // The specification's own examples, to its one decimal.
+    for (volume, expression, expected) in [(96, 127, -4.9), (64, 64, -23.8), (32, 96, -28.8)] {
+        let got = decibels(volume, expression);
+        assert!(
+            (got - expected).abs() < 0.05,
+            "{volume} {expression}: {got}"
+        );
+    }
+    assert_eq!(channel_volume::gain(at(0), at(127)), Amplitude::SILENT);
+}
+
+/// General MIDI 2 sections 3.3.4 to 3.3.6: a channel starts with Volume 100, Pan 64 and
+/// Expression 127.
+///
+/// Spec: gm2/rx/volume-pan-expression
+#[test]
+fn a_fresh_channel_is_at_100_64_and_127() {
+    let c = general_midi_channel();
+    assert_eq!(c.volume().get(), f64::from(100 * 128) / 16383.0);
+    assert_eq!(c.expression().get(), f64::from(127 * 128) / 16383.0);
+    assert_eq!(c.pan_steps(), f64::from(64 * 128));
+    assert_eq!(DEFAULT_LEVEL.get(), c.volume().get() * c.expression().get());
+}
+
 /// A full wheel reaches the Modulation Depth Range, and half of it half the range.
 /// Spec: gm2/rx/modulation-depth
 #[test]
@@ -152,17 +187,6 @@ fn the_default_modulation_depth_range_is_the_data_00h_40h() {
     let data = DataEntry::new(U7::MIN, U7::new(0x40).unwrap());
     assert_eq!(modulation_depth_range::DEFAULT, range_data::read(data));
     assert_eq!(modulation_depth_range::DEFAULT, Cents::new(50.0));
-}
-
-/// General MIDI 2 sections 3.3.4 to 3.3.6: volume 100, pan 64 and expression 127.
-#[test]
-fn a_channel_starts_with_volume_100_pan_64_and_expression_127() {
-    let c = general_midi_channel();
-    let position = |msb: u16| Normalized::clamped(f64::from(msb * 128) / 16383.0);
-    assert_eq!(c.volume(), position(100));
-    assert_eq!(c.expression(), position(127));
-    assert_eq!(c.pan_steps(), 64.0 * 128.0);
-    assert_eq!(DEFAULT_LEVEL.get(), c.volume().get() * c.expression().get());
 }
 
 /// General MIDI 2 sections 3.4.1 and 3.6: the wheel spans 2 semitones either way by default.

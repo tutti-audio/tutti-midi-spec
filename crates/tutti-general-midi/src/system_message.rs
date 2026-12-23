@@ -1,7 +1,11 @@
 //! What the GM System Messages ([`tutti_universal_sysex::gm`]) ask of a device (General MIDI 2
 //! section 4.9).
 
+use tutti_units::Seconds;
 use tutti_universal_sysex::gm;
+
+/// How long after GM2 System On a device completes the reset (section 4.9.1): 100 ms.
+pub const RESET_DEADLINE: Seconds = Seconds::new(0.1);
 
 /// The status a GM System message puts a device in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

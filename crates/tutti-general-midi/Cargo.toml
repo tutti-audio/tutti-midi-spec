@@ -18,6 +18,13 @@ workspace = true
 default = []
 # `Serialize`/`Deserialize` on the values a project saves.
 serde = ["dep:serde", "tutti-midi1/serde", "tutti-ump/serde", "tutti-universal-sysex/serde"]
+# The General MIDI 2 receiver (`receiver::Receiver`), over tutti-universal-sysex's.
+receiver = [
+    "dep:tutti-midi-set",
+    "tutti-midi1/receiver",
+    "tutti-ump/receiver",
+    "tutti-universal-sysex/receiver",
+]
 
 [dependencies]
 libm = { workspace = true }
@@ -25,10 +32,13 @@ tutti-units = { workspace = true }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 tutti-universal-sysex = { workspace = true }
+tutti-midi-set = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+tutti-general-midi = { path = ".", features = ["receiver"] }
+assert_no_alloc = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

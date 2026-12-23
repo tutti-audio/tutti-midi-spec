@@ -14,6 +14,8 @@
 //! - [`portamento_time`] (CC 5, section 3.3.3).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
+//! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
+//! - [`receiver`] (feature `receiver`): a General MIDI 2 receiver of a Group's channels.
 //! - [`master`]: the Master Volume's curve and the initial status of the Master Volume and
 //!   Tuning (sections 4.1 to 4.3).
 //! - [`slot_path`]: where Global Parameter Control finds the Reverb and the Chorus (sections
@@ -23,6 +25,9 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
+
+#[cfg(feature = "receiver")]
+extern crate alloc;
 
 use tutti_midi1::U14;
 use tutti_ump::controller_state::InitialValues;
@@ -34,10 +39,17 @@ pub mod expression;
 pub mod master;
 pub mod modulation_depth_range;
 pub mod pan;
+pub mod percussion;
 pub mod pitch_bend_sensitivity;
 pub mod portamento_time;
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
+pub mod receiver;
 pub mod slot_path;
 pub mod system_message;
+
+/// The fewest notes a General MIDI 2 sound engine plays at once: 32 (section 2.2).
+pub const POLYPHONY: usize = 32;
 
 /// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
 /// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Pitch Bend Sensitivity of 2

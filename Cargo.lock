@@ -1053,9 +1053,12 @@ dependencies = [
 name = "tutti-general-midi"
 version = "0.1.0"
 dependencies = [
+ "assert_no_alloc",
  "libm",
  "serde",
  "serde_json",
+ "tutti-general-midi",
+ "tutti-midi-set",
  "tutti-midi1",
  "tutti-ump",
  "tutti-units",
