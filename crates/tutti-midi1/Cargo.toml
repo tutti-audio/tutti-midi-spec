@@ -3,7 +3,7 @@ name = "tutti-midi1"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "The MIDI 1.0 Detailed Specification as Rust values: Channel Voice, Channel Mode, System, SysEx framing, Device Identity and the byte-stream parser, with no UMP"
+description = "The MIDI 1.0 Detailed Specification as Rust values: Channel Voice, Channel Mode, System, SysEx framing, Device Identity and the byte-stream parser, and, behind the receiver feature, a receiver of the channel notes, with no UMP"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -19,6 +19,8 @@ default = []
 # `Serialize`/`Deserialize` on every public value type: a range-checked one reads back
 # through its own check.
 serde = ["dep:serde", "tutti-music/serde"]
+# The receiver of the channel notes (`receiver::Receiver`), which needs `alloc`.
+receiver = []
 
 [dependencies]
 bytemuck = { workspace = true }
@@ -30,6 +32,7 @@ thiserror = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+tutti-midi1 = { path = ".", features = ["receiver"] }
 serde_json = { workspace = true }
 proptest = { workspace = true }
 tutti-test-support = { workspace = true }

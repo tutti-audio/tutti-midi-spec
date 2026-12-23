@@ -1182,6 +1182,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tutti-midi-set",
+ "tutti-midi1",
  "tutti-music",
  "tutti-test-support",
  "tutti-units",

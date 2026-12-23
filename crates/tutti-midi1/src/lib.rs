@@ -2,8 +2,8 @@
 //! the channel, and the messages built from them.
 //!
 //! For MIDI 2.0 packets (Universal MIDI Packets), see the `tutti-ump` crate, which builds on this one.
-//! The crate is `no_std` and does no I/O. Only [`receiver::Receiver::new`] and a clone of a
-//! receiver allocate.
+//! The crate is `no_std` and does no I/O. Without the `receiver` feature it allocates nothing
+//! and needs no `alloc`.
 //!
 //! # Examples
 //!
@@ -32,7 +32,8 @@
 //! - [`channel_mode`]: the Channel Mode messages' modes and channel count.
 //! - [`reset_all_controllers`]: what Reset All Controllers resets (RP-015).
 //! - [`holds`]: what the Damper pedal and Sostenuto keep sounding.
-//! - [`receiver`]: which notes of the channels sound, and how each moves.
+//! - [`receiver`] (the `receiver` feature): which notes of the channels sound, and how each
+//!   moves.
 //! - [`system`]: System Common and System Real Time.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
@@ -40,11 +41,14 @@
 //!
 //! - `serde`: `Serialize` and `Deserialize` on the value types; a range-checked one reads
 //!   back through its own check.
+//! - `receiver`: [`receiver::Receiver`], which needs `alloc`. Only [`receiver::Receiver::new`]
+//!   and a clone of a receiver allocate.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
 
+#[cfg(feature = "receiver")]
 extern crate alloc;
 
 pub mod channel_mode;
@@ -58,6 +62,8 @@ pub mod holds;
 mod message;
 mod midi_channel;
 pub mod parameter_number;
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub mod receiver;
 pub mod reset_all_controllers;
 pub mod sysex;

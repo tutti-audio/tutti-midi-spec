@@ -33,6 +33,11 @@ jobs:
       # The no_std crates named here (and the crates under them) build for a target with no std (alloc comes with it).
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-general-midi -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-midi-file
       - run: cargo build --all-features --target x86_64-unknown-none --locked -p tutti-midi1 -p tutti-ump -p tutti-general-midi -p tutti-midi-ci -p tutti-midi-ci-profiles -p tutti-midi-ci-pe -p tutti-midi-file
+      # tutti-midi1 without its receiver needs no alloc; with it alone, it still builds for a target with no std.
+      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-midi1
+      - run: cargo build --no-default-features --features receiver --target x86_64-unknown-none --locked -p tutti-midi1
+      - run: cargo clippy -p tutti-midi1 --no-default-features --locked -- -D warnings
+      - run: .github/scripts/check-midi1-alloc.sh
       # tutti-mpe without its receiver and sender builds on its own for a target with no std, and takes no tutti-ump.
       # Each of the two features also builds alone.
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-mpe
