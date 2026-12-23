@@ -347,3 +347,4 @@ m2-120/rx/program-change | receiver |  | M2-120 §4.6 | covered | Program Change
 m2-120/rx/sound-and-notes-off-scope | receiver |  | M2-120 §4.7 | covered | All Sound Off, Reset All Controllers and All Notes Off reach the notes of their scope |
 m2-120/rx/mode-messages | receiver |  | M2-120 §4.7 | covered | mode messages are not answered on MPE Channels |
 m2-120/rx/bipolar-controllers | receiver |  | M2-120 §4.8 | covered | the bipolar controllers replace pressure or the third dimension as a form |
+m2-120/tx/no-configuration-message | sender |  | M2-120 §2.2 | covered | a sender to a Profile zone sends no MPE Configuration Message, which enabling the Profile replaces |

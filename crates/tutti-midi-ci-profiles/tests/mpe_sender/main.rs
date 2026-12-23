@@ -855,3 +855,23 @@ fn midi1_bytes(ump: Ump, out: &mut Vec<Vec<u8>>) {
 fn registered(controller: Rpn, value: ControlValue) -> ChannelVoice {
     ChannelVoice::RegisteredController { controller, value }
 }
+
+/// M2-120 section 2.2: the Profile enables a zone where MPE 1.1 sends the MPE Configuration
+/// Message. A receiver of a Profile zone cannot be resized by one, so the sender does not send
+/// it, on the Manager or outside the zone, and keeps the zone it has.
+///
+/// Spec: m2-120/tx/no-configuration-message
+#[test]
+fn a_configuration_message_is_not_forwarded_to_a_profile_zone() {
+    let mut s = sender(7);
+    let mcm = registered(Rpn::MPE_CONFIGURATION_MESSAGE, ControlValue::new(3 << 25));
+    for channel in [0, 15] {
+        let message =
+            Message::Midi2ChannelVoice(Address::from(MidiChannel::new(channel).unwrap()), mcm);
+        assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
+    }
+    let taken: Vec<u8> = (60..64)
+        .map(|key| notes(&feed(&mut s, 0, note_on(key)))[0].0)
+        .collect();
+    assert_eq!(taken, [1, 2, 3, 4]);
+}

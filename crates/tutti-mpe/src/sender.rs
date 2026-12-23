@@ -12,6 +12,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use tutti_midi_set::Set;
+use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{DataEntry, PitchBendSensitivity, Rpn};
@@ -48,7 +49,19 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// MIDI 2.0 Channel Voice, which [`Message::to_midi1`](tutti_ump::Message::to_midi1) makes
 /// MIDI 1.0.
 ///
-/// A Group with no zone, and a channel in none, passes unchanged. In a zone:
+/// A Group with no zone, and a channel in none, passes unchanged, the MPE Configuration Message
+/// apart.
+///
+/// **An MPE Configuration Message fed from a source** (RPN 0/6 on Channel 1 or 16, M1-100
+/// section 2.2.1) reconfigures the receiver it reaches, so the sender takes it too: the zones of
+/// [`configure`](Self::configure), or those of [`set_layout`](Self::set_layout), become what the
+/// message makes of them ([`Layout::configured`]), and the message is sent on as it is, on
+/// whichever Channel it names, a Member of the other zone included. The notes of a channel that
+/// entered or left a zone are forgotten, and the bend range is sent again (section 2.2.5). While
+/// the Group has a layout whose rules have no such message, such as the MIDI-CI MPE Profile's
+/// (M2-120 section 2.2), it is not sent. A MIDI 1.0 source's is complete at its Data Entry MSB.
+///
+/// In a zone:
 ///
 /// - **A note takes the Member Channel the [`MemberChoice`] picks** (M1-100 Appendix A.3
 ///   leaves the allocation to the sender): [`LeastActive`] unless
@@ -235,7 +248,8 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     /// carried may call it with nothing too, when it changes no sounding
     /// note. A packet that is not channel voice, or is of a channel in no
     /// zone, is itself; in a zone a MIDI 1.0 message takes the rules of the
-    /// MIDI 2.0 one it means ([`Translator`]).
+    /// MIDI 2.0 one it means ([`Translator`]). An MPE Configuration Message
+    /// changes the sender's zones, or is `false` (see [`Sender`]).
     pub fn feed(&mut self, packet: Ump, mut out: impl FnMut(Ump)) -> bool {
         let Ok(Message::Midi1ChannelVoice(address, _) | Message::Midi2ChannelVoice(address, _)) =
             packet.decode()
@@ -243,16 +257,22 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
             out(packet);
             return true;
         };
-        let meant = match self.translator.push(packet).map(Ump::decode) {
-            Some(Ok(Message::Midi2ChannelVoice(_, voice))) => Some(voice),
-            _ => None,
-        };
+        let meant = self.meant(packet, address);
         self.send_configuration(address.group, &mut out);
         let sources = &mut self.sources[address.group.index()];
         let source = &mut sources[address.channel.index()];
         let meant = meant.map(|voice| L::control_change_form(source.absolute(voice)));
         if let Some(voice) = meant {
             source.observe(voice);
+        }
+        if let Some(voice) = meant
+            && let Some(message) = configuration_message(address.channel, voice)
+        {
+            let taken = self.take_configuration(address.group, message);
+            if taken {
+                out(Message::midi2(address, voice).into());
+            }
+            return taken;
         }
         let playing = self.groups[address.group.index()].playing.as_mut();
         let found = playing.and_then(|p| Some((p.zone_of(address.channel)?, p)));
@@ -266,6 +286,71 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
             playing.route(&zone, sources, address.channel, voice, choice, &mut send)
         })
     }
+
+    /// What `packet` of `address` means in MIDI 2.0, or `None` while it is part of a sequence
+    /// not yet complete. An MPE Configuration Message is complete at its Data Entry MSB, since
+    /// the LSB has no function (M1-100 section 2.2.1).
+    fn meant(&mut self, packet: Ump, address: Address) -> Option<ChannelVoice> {
+        let mut meant = self.translator.push(packet);
+        let data_entry = matches!(
+            packet.decode(),
+            Ok(Message::Midi1ChannelVoice(
+                _,
+                Midi1::ControlChange {
+                    controller: ControllerNumber::DATA_ENTRY_MSB,
+                    ..
+                }
+            ))
+        );
+        let manager = [Kind::Lower, Kind::Upper]
+            .map(Kind::manager_channel)
+            .contains(&address.channel);
+        if data_entry
+            && manager
+            && self.translator.selected_registered(address) == Some(Rpn::MPE_CONFIGURATION_MESSAGE)
+        {
+            meant = meant.or_else(|| self.translator.flush_channel(address));
+        }
+        match meant?.decode() {
+            Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
+            _ => None,
+        }
+    }
+
+    /// Takes the zones of `group` to what `message` makes of the receiver's, and returns whether
+    /// the rules in force have such a message.
+    fn take_configuration(&mut self, group: UmpGroup, message: mcm::Message) -> bool {
+        let state = &mut self.groups[group.index()];
+        if let Some(layout) = state.layout {
+            let Some(layout) = L::configured(Some(layout), message) else {
+                return false;
+            };
+            state.layout = layout;
+            // With no zone left, those kept for when the layout goes are not the receiver's.
+            if layout.is_none() {
+                state.zones = None;
+                state.configured = None;
+                state.unconfirmed = false;
+            }
+        } else {
+            state.zones = Zones::apply(state.zones, message);
+            state.configured = state.zones;
+        }
+        self.apply(group);
+        if let Some(playing) = &mut self.groups[group.index()].playing {
+            // The receiver set the sensitivities of the message's zone anew (section 2.2.5).
+            playing.ranges[message.kind().manager_channel().index()] = None;
+        }
+        true
+    }
+}
+
+/// The MPE Configuration Message `voice` is on `channel`, if it is one.
+fn configuration_message(channel: MidiChannel, voice: ChannelVoice) -> Option<mcm::Message> {
+    let ChannelVoice::RegisteredController { controller, value } = voice else {
+        return None;
+    };
+    mcm::Message::try_from((channel, controller, DataEntry::from(value))).ok()
 }
 
 /// What one Group was given and uses.

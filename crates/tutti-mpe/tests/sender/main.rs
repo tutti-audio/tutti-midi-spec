@@ -698,3 +698,128 @@ fn a_refused_configuration_is_sent_again_ahead_of_the_next_packet() {
         [(0, mcm_voice(0)), (15, mcm_voice(0)), (0, note_on(60))]
     );
 }
+
+/// The channel each Note On of `keys`, played on `source`, is sent on.
+fn channels_taken(sender: &mut Sender, source: u8, keys: impl IntoIterator<Item = u8>) -> Vec<u8> {
+    keys.into_iter()
+        .map(|key| notes(&feed(sender, source, note_on(key)))[0].0)
+        .collect()
+}
+
+/// M1-100 section 2.2.1: the receiver takes a forwarded MPE Configuration Message, so the
+/// sender's zone becomes what the receiver's does.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_forwarded_configuration_message_resizes_the_senders_zone() {
+    let mut s = sender(7);
+    assert_eq!(feed(&mut s, 0, mcm_voice(3)), [(0, mcm_voice(3))]);
+    assert_eq!(channels_taken(&mut s, 0, 60..64), [1, 2, 3, 1]);
+}
+
+/// M1-100 section 2.2.1: the newer zone takes the channels it names from the older one. The
+/// message is on Channel 16, in no zone of the sender until it is read.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_forwarded_configuration_of_the_upper_zone_takes_channels_from_the_lower() {
+    let mut s = sender(7);
+    assert_eq!(feed(&mut s, 15, mcm_voice(10)), [(15, mcm_voice(10))]);
+    // Ch2 to Ch5 are left to the lower zone, Ch6 to Ch15 are the upper zone's.
+    assert_eq!(channels_taken(&mut s, 0, 60..65), [1, 2, 3, 4, 1]);
+    assert_eq!(channels_taken(&mut s, 15, 60..62), [5, 6]);
+}
+
+/// M1-100 section 2.2.1: Channel 16 is the Upper Zone's Manager Channel also while the Lower
+/// Zone has it as a Member.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_configuration_message_on_a_channel_16_member_is_read_as_the_upper_zones() {
+    let mut s = sender(15);
+    assert_eq!(feed(&mut s, 15, mcm_voice(5)), [(15, mcm_voice(5))]);
+    assert_eq!(channels_taken(&mut s, 15, [60]), [10]);
+    assert_eq!(channels_taken(&mut s, 0, 61..71).last(), Some(&1));
+}
+
+/// A sender with no zone takes the zone of a message it passes on.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_sender_with_no_zone_takes_the_zone_of_a_forwarded_configuration_message() {
+    let mut s = Sender::new();
+    assert_eq!(feed(&mut s, 0, mcm_voice(2)), [(0, mcm_voice(2))]);
+    assert_eq!(channels_taken(&mut s, 0, 60..63), [1, 2, 1]);
+}
+
+/// M1-100 sections 2.2.1 and 2.2.3: no Member Channels turns the zone off, and the receiver
+/// stops its notes.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_forwarded_configuration_of_no_members_ends_the_senders_zone() {
+    let mut s = sender(7);
+    feed(&mut s, 0, note_on(60));
+    assert_eq!(feed(&mut s, 0, mcm_voice(0)), [(0, mcm_voice(0))]);
+    assert_eq!(feed(&mut s, 0, note_off(60)), [(0, note_off(60))]);
+    assert_eq!(feed(&mut s, 0, note_on(61)), [(0, note_on(61))]);
+}
+
+/// M1-100 section 2.2.5: a receiver sets its sensitivities anew at every Configuration Message,
+/// one that changes no channel too, so the sender sends its range again. The note sounding
+/// stays.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn the_range_is_sent_again_after_a_forwarded_configuration_message() {
+    let mut s = sender(2);
+    feed(&mut s, 0, note_bend_range(96));
+    feed(&mut s, 0, note_on(60));
+    assert_eq!(feed(&mut s, 0, mcm_voice(2)), [(0, mcm_voice(2))]);
+    let sent = feed(&mut s, 0, note_on(61));
+    assert_eq!(sent[..2], [(1, bend_range(96)), (2, bend_range(96))]);
+    assert_eq!(feed(&mut s, 0, note_off(60)), [(1, note_off(60))]);
+}
+
+/// A MIDI 1.0 source's Configuration Message is complete at its Data Entry MSB: M1-100 section
+/// 2.2.1 gives the LSB no function, and its example sends none.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_midi_1_configuration_message_is_read_at_its_data_entry_msb() {
+    for (mut s, passed) in [(sender(7), 0), (Sender::new(), 2)] {
+        let mut sent = Vec::new();
+        for (controller, value) in [(101, 0), (100, 6), (6, 3)] {
+            let message = Message::Midi1ChannelVoice(
+                Address::from(MidiChannel::MIN),
+                Midi1::ControlChange {
+                    controller: ControllerNumber::new(controller).unwrap(),
+                    value: U7::new(value).unwrap(),
+                },
+            );
+            assert!(s.feed(message.into(), |ump| sent.push(ump)));
+        }
+        // In a zone the selects are read and not passed on; outside one they pass.
+        assert_eq!(sent.len(), passed + 1);
+        assert_eq!(
+            sent.last(),
+            Some(&Ump::from(Message::midi2(
+                Address::from(MidiChannel::MIN),
+                mcm_voice(3)
+            )))
+        );
+        assert_eq!(channels_taken(&mut s, 0, 60..64), [1, 2, 3, 1]);
+    }
+}
+
+/// Zones another part of the application put in force are changed by a forwarded message as the
+/// sender's own are.
+///
+/// Spec: m1-100/tx/forwarded-configuration
+#[test]
+fn a_forwarded_configuration_message_resizes_a_layouts_zone() {
+    let mut s = Sender::new();
+    s.set_layout(Group::MIN, one_zone(lower(7, 48)));
+    assert_eq!(feed(&mut s, 0, mcm_voice(3)), [(0, mcm_voice(3))]);
+    assert_eq!(channels_taken(&mut s, 0, 60..64), [1, 2, 3, 1]);
+}
