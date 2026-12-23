@@ -2,9 +2,9 @@
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
 m2-116/1.2#1 | both | permitted | M2-116 §1.2 | na-other-side | background: SMF type 2 lets each track have its own tempo; no Clip File behaviour | M2-116 §1.2: subject is SMF Type 2 files, another format ("each track may have its own tempo")
-m2-116/1.4.1#1 | both | permitted | M2-116 §1.4.1 | na-other-side | glossary: a Profile can list mandatory and optional messages, definition only | M2-116 §1.4.1: subject is a Profile, "An MA/AMEI specification" ("A Profile may have a defined minimum set")
+m2-116/1.4.1#1 | both | permitted | M2-116 §1.4.1 | informative | glossary: a Profile can list mandatory and optional messages, definition only | a glossary definition of a Profile, with no requirement (M2-116 l.292-295 p.8)
 m2-116/1.4.1#2 | both | permitted | M2-116 §1.4.1 | covered | glossary: Property Exchange reads another device's property data, definition only |
-m2-116/1.4.1#3 | both | recommended | M2-116 §1.4.1 | na-other-side | glossary: tempo is clocks per time unit, definition only | M2-116 §1.4.1: subject is a passage of music ("The rate at which a passage of music is or should be played")
+m2-116/1.4.1#3 | both | recommended | M2-116 §1.4.1 | informative | glossary: tempo is clocks per time unit, definition only | a glossary definition of tempo, with no requirement (M2-116 l.312 p.9)
 m2-116/1.4.1#4 | both | permitted | M2-116 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
 m2-116/1.4.1#5 | both | permitted | M2-116 §1.4.1 | covered | glossary: a Transaction can be a longer multi-step exchange, definition only |
 m2-116/2#1 | both | permitted | M2-116 §2 | covered | comparison with SMF type 0: the configuration header can set up a receiver before the sequence plays |
