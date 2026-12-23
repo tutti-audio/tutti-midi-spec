@@ -436,3 +436,51 @@ fn a_cleared_channel_is_as_new_and_the_others_are_not_touched() {
     rig.note_on(1, 65);
     assert_eq!(rig.note_off(1, 65), [release(4)]);
 }
+
+/// All Sound Off stops every sound of its Channel (p. 25): a note the caller fades and the
+/// note a Mono takeover left, until each is ended.
+///
+/// Spec: m1/rx/all-sound-off
+#[test]
+fn all_sound_off_stops_faded_and_taken_over_sounds() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.note_off(0, 60);
+    rig.receiver.fade(1);
+    rig.note_on(0, 62);
+    rig.receiver.fade(2);
+    rig.note_on(0, 64);
+    rig.receiver.fade(3);
+    rig.receiver.end(3);
+    assert_eq!(rig.sounding(), 0);
+    assert_eq!(
+        rig.control_change(0, 120, 0),
+        [Event::Stop(1), Event::Stop(2)]
+    );
+    assert_eq!(rig.control_change(0, 120, 0), []);
+
+    let mut rig = Rig::new(MONO);
+    rig.note_on(0, 60);
+    rig.note_on(0, 62);
+    assert_eq!(
+        rig.control_change(0, 120, 0),
+        [Event::Stop(2), Event::Stop(1)]
+    );
+}
+
+/// With every note sounding and as many faded, one All Sound Off reports them all, within
+/// [`Config::max_events`].
+#[test]
+fn all_sound_off_of_a_full_receiver_names_every_sound() {
+    let mut rig = Rig::new(POLY);
+    for number in 0..16 {
+        rig.note_on(0, number);
+        rig.receiver.fade(u32::from(number) + 1);
+    }
+    for number in 16..32 {
+        rig.note_on(0, number);
+    }
+    let events = rig.control_change(0, 120, 0);
+    assert_eq!(events.len(), 32);
+    assert!(events.len() <= POLY.max_events());
+}

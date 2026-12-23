@@ -227,3 +227,63 @@ fn general_midi_on_returns_the_channels_to_program_zero_and_keeps_the_tables() {
         .table(U7::MIN, u7(3));
     assert_eq!(table.unwrap().get(key(60)), frequency(65));
 }
+
+/// The ids `events` stop, in order.
+fn stops(events: &[Event<u32>]) -> Vec<u32> {
+    notes(events)
+        .into_iter()
+        .filter_map(|event| match event {
+            midi1::Event::Stop(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// All Sound Off stops every sound of its channel (M1 4.2.1 p. 25): a note that fades by the
+/// caller's own rule too, whether its key was still down or not.
+///
+/// Spec: m1/rx/all-sound-off
+#[test]
+fn all_sound_off_stops_a_note_that_fades() {
+    let mut rig = Rig::new(config());
+    let released = rig.strike(0, 60);
+    let down = rig.strike(0, 62);
+    let elsewhere = rig.strike(1, 64);
+    rig.receiver.release(released);
+    rig.receiver.fade(released);
+    rig.receiver.fade(down);
+    rig.receiver.fade(elsewhere);
+    assert_eq!(
+        stops(&rig.send(0, control_change(120, 0))),
+        [released, down]
+    );
+    assert_eq!(stops(&rig.send(0, control_change(120, 0))), [] as [u32; 0]);
+    rig.receiver.end(elsewhere);
+    assert_eq!(stops(&rig.send(1, control_change(120, 0))), [] as [u32; 0]);
+}
+
+/// What a note sounded may still be fading once a Mono Channel's next note took its sound
+/// over: All Sound Off stops it too, until the caller ends it.
+///
+/// Spec: m1/rx/all-sound-off
+#[test]
+fn all_sound_off_stops_what_a_mono_takeover_left() {
+    let mut rig = Rig::new(own_mode(true));
+    let first = rig.strike(0, 60);
+    let second = rig.strike(0, 62);
+    let mut stopped = stops(&rig.send(0, control_change(120, 0)));
+    stopped.sort_unstable();
+    assert_eq!(stopped, [first, second]);
+}
+
+/// General MIDI System On says every sound goes, tails too ([`Event::Reset`]), so an All
+/// Sound Off after it has none of them to stop.
+#[test]
+fn general_midi_on_leaves_no_fading_note_to_stop() {
+    let mut rig = Rig::new(config());
+    let id = rig.strike(0, 60);
+    rig.receiver.fade(id);
+    let events = rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
+    assert!(events.contains(&Event::Reset(Status::Level2)), "{events:?}");
+    assert_eq!(stops(&rig.send(0, control_change(120, 0))), [] as [u32; 0]);
+}

@@ -141,9 +141,8 @@ use alloc::vec::Vec;
 
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
-use tutti_midi1::control_change::Stop;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
-use tutti_midi1::receiver::{self as midi1, BasicChannels};
+use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
 use tutti_ump::controller_state::InitialValues;
@@ -407,14 +406,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
             },
             None => None,
         };
-        // All Sound Off ends every sound of the channel, those that moved away too.
-        if let ChannelVoice::ControlChange { controller, .. } = message
-            && controller.stop() == Some(Stop::Cut)
-            && self.is_basic(channel)
-        {
-            self.sounding
-                .retain(|note| !(note.moved_away && note.channel == channel));
-        }
         let tunings = Tunings {
             store: &self.store,
             selected: selections(&self.channel_voice),
@@ -737,14 +728,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mut losses = self.store.losses();
         losses += self.channel_voice.losses();
         losses
-    }
-
-    /// Whether `channel` is one the Mode messages are read on (M1 p.20).
-    fn is_basic(&self, channel: MidiChannel) -> bool {
-        match self.config.channel_voice.channel_notes.basic_channels {
-            BasicChannels::Each { .. } => true,
-            BasicChannels::One { channel: basic, .. } => channel == basic,
-        }
     }
 
     /// Whether `message`, read on `channel`, is a Tuning Program or Bank Select that the store

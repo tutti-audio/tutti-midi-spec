@@ -167,3 +167,16 @@ fn portamento_control_stays_on_its_own_channel() {
     );
     assert_eq!(rig.channel_notes().portamento_source(channel(1)), None);
 }
+
+/// All Sound Off stops a fading note once, in a zone and out of one.
+#[test]
+fn all_sound_off_stops_a_fading_note_once() {
+    let mut rig = Rig::lower_zone(3);
+    let member = rig.strike(1, 60);
+    let plain = rig.strike(5, 62);
+    rig.receiver.release(member);
+    rig.receiver.fade(member);
+    rig.receiver.fade(plain);
+    assert_eq!(stopped(&rig.send(1, control_change(120, 0))), [member]);
+    assert_eq!(stopped(&rig.send(5, control_change(120, 0))), [plain]);
+}
