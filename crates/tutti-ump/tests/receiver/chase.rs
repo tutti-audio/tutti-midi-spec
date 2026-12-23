@@ -92,7 +92,8 @@ fn a_fresh_receiver_chases_nothing() {
     assert_eq!(chase(&Rig::new(POLY)), []);
 }
 
-/// The mode of the Basic Channel is carried both ways, Omni and Mono.
+/// The mode of the Basic Channel is carried both ways, Omni and Mono, and `reset` returns the
+/// configured one.
 #[test]
 fn a_moved_mode_of_the_basic_channel_is_chased() {
     let one = |mode| Config {
@@ -112,5 +113,10 @@ fn a_moved_mode_of_the_basic_channel_is_chased() {
             b.send(on, voice);
         }
         assert_eq!(b.receiver.channel_notes().mode(channel(2)), mode);
+        b.receiver.reset();
+        assert_eq!(
+            b.receiver.channel_notes().mode(channel(2)),
+            Mode::OmniOffPoly
+        );
     }
 }
