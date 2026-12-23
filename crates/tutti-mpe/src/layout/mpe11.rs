@@ -8,12 +8,17 @@ use super::Layout;
 use crate::{Zone, Zones, mcm};
 
 /// Whether `voice` is one of the messages of the whole zone, which section 2.3.1 has a receiver
-/// ignore on a Member Channel: the pedals that keep notes sounding, and the Channel Tunings.
+/// ignore on a Member Channel: the pedals (CC 64, 66 to 69) and the Channel Tunings.
 fn is_zone_message(voice: ChannelVoice) -> bool {
     match voice {
-        ChannelVoice::ControlChange { controller, .. } => {
-            [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO].contains(&controller)
-        }
+        ChannelVoice::ControlChange { controller, .. } => [
+            ControllerNumber::DAMPER_PEDAL,
+            ControllerNumber::SOSTENUTO,
+            ControllerNumber::SOFT_PEDAL,
+            ControllerNumber::LEGATO_FOOTSWITCH,
+            ControllerNumber::HOLD_2,
+        ]
+        .contains(&controller),
         ChannelVoice::RegisteredController { controller, .. }
         | ChannelVoice::RelativeRegisteredController { controller, .. } => {
             [Rpn::CHANNEL_FINE_TUNING, Rpn::CHANNEL_COARSE_TUNING].contains(&controller)

@@ -240,7 +240,8 @@ fn a_zone_message_reaches_the_zone_from_the_manager_and_is_ignored_on_a_member()
     start(&mut receiver, 2, 60, 1);
     start(&mut receiver, 3, 62, 2);
     release(&mut receiver, 3, 62);
-    for message in [control_change(64, 127), control_change(66, 127)] {
+    for pedal in [64, 66, 67, 68, 69] {
+        let message = control_change(pedal, 127);
         assert_eq!(feed(&mut receiver, 2, message).0, None);
         let (scope, _) = feed(&mut receiver, 1, message);
         assert_eq!(scope, Some(Scope::Zone(channel(1))));
