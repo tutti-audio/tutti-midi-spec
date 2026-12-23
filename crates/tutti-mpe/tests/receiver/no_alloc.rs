@@ -8,7 +8,31 @@ use tutti_ump::Group;
 use tutti_ump::midi2::Attribute;
 use tutti_units::Losses;
 
-use crate::support::{Mpe, channel, control_change, key, pitch_bend, pressure};
+use crate::support::{Mpe, channel, configure, control_change, key, pitch_bend, pressure, start};
+
+/// Turning every voice off, resetting and chasing a full receiver allocate nothing either, and
+/// the longest call, a zone's reset of 16 channels over its notes, stays within
+/// [`Receiver::max_events`].
+#[test]
+fn the_longest_calls_stay_within_max_events() {
+    let capacity = NonZeroUsize::new(4).unwrap();
+    let mut receiver: Mpe = Receiver::new(Group::MIN, capacity);
+    let max = Mpe::max_events(capacity);
+    configure(&mut receiver, 1, 15);
+    for id in 0..4 {
+        start(&mut receiver, 2 + id, 60, u32::from(id));
+    }
+    let mut packets = 0;
+    assert_no_alloc(|| {
+        receiver.chase(|_| packets += 1);
+        assert_eq!(receiver.turn_voices_off().len(), 4);
+        let events = receiver.set_layout(None).len();
+        assert_eq!(events, 4 + 16, "each note stopped and each channel reset");
+        assert!(events <= max, "{max}");
+        receiver.reset_controls();
+        receiver.forget_notes();
+    });
+}
 
 #[test]
 fn a_full_receiver_allocates_nothing() {

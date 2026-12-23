@@ -27,22 +27,24 @@
 //! A value that no [`NoteEvent::Control`] has given a note is the neutral one: the pitch of its
 //! key, no pressure and a timbre of [`ControlValue::CENTER`].
 //!
-//! Everything else in a zone (pedals, Program Change, tuning, other controllers) is the
-//! caller's: [`Received::scope`] says which notes it reaches, or that the zone ignores it.
+//! Everything else in a zone (pedals, Program Change, tuning, other controllers) is not read
+//! here: [`Received::scope`] says which notes it reaches, or that the zone ignores it. The
+//! `tutti-general-midi` crate's `mpe` receiver joins this one with a receiver of those.
 //!
 //! # Capacity
 //!
-//! [`Receiver::new`] sizes it, and nothing allocates after that. A note started when it is full
+//! [`Receiver::new`] sizes it, nothing allocates after that and no call reports more than
+//! [`Receiver::max_events`]. A note started when it is full
 //! takes the place of the oldest released note, else of the oldest note, which is then told to
 //! stop and counted in [`losses`](Receiver::losses).
 
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
-use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, DataStep, PitchBendSensitivity, Rpn};
+use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::{
     Attribute, BendValue, ChannelVoice, ControlValue, Pitch, RegisteredPerNoteController,
 };
@@ -196,20 +198,24 @@ impl<L: Layout> Channels<L> {
         }
     }
 
+    /// The Pitch Bends of a note's Member and Manager Channels together.
+    fn pitch_bend<Id>(&self, note: &Note<Id>) -> Semitones {
+        let manager = self
+            .manager_of(note.channel)
+            .map_or(Semitones::new(0.0), |manager| self.bend(manager));
+        self.member_part(note).bend + manager
+    }
+
     /// A note's values: its Member Channel's part and its Manager Channel's (see the module
     /// docs).
     fn expression<Id>(&self, note: &Note<Id>) -> NoteExpression {
         let member = self.member_part(note);
-        let (bend, manager) = self
+        let manager = self
             .manager_of(note.channel)
-            .map_or((Semitones::new(0.0), NEUTRAL), |manager| {
-                (self.bend(manager), self.controls(manager))
-            });
+            .map_or(NEUTRAL, |manager| self.controls(manager));
         let offset = i64::from(manager.timbre.get()) - i64::from(ControlValue::CENTER.get());
         NoteExpression {
-            pitch: note
-                .base
-                .offset_by(Semitones::new(member.bend.get() + bend.get())),
+            pitch: note.base.offset_by(self.pitch_bend(note)),
             pressure: member.pressure.max(manager.pressure),
             // Two words are less than 2^31 either side of the centre.
             timbre: member
@@ -260,10 +266,22 @@ pub struct Receiver<Id, L> {
 }
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+    /// The most packets [`chase`](Self::chase) writes: two MPE Configuration Messages and, for
+    /// each Channel, its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74.
+    pub const CHASE_MESSAGES: usize = 2 + 16 * 5;
+
+    /// The most events one call of a receiver of `capacity` notes reports: three values of
+    /// every note, or every note stopped and every channel reset, and a start's four.
+    #[must_use]
+    pub const fn max_events(capacity: NonZeroUsize) -> usize {
+        3 * capacity.get() + 16 + 4
+    }
+
     /// A receiver of `group` with no zone, which keeps at most `capacity` notes. Allocates;
     /// nothing else does.
     #[must_use]
     pub fn new(group: Group, capacity: NonZeroUsize) -> Self {
+        let out = Vec::with_capacity(Self::max_events(capacity));
         let capacity = capacity.get();
         Self {
             group,
@@ -276,9 +294,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             capacity,
             losses: Losses::ZERO,
             translator: Translator::new(),
-            // The most one call reports: three values of every note, or every note stopped
-            // and every channel reset, and a start's four.
-            out: Vec::with_capacity(3 * capacity + 16 + 4),
+            out,
         }
     }
 
@@ -398,6 +414,132 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             .find(|n| n.channel == channel && n.key == note && n.released.is_none())?;
         found.released = Some(channels.member_part(found));
         Some(found.id)
+    }
+
+    /// The note `id` is released as at its Note Off, by a rule of the caller's: it keeps its
+    /// Member Channel's values from here. Nothing for a note already released, or not kept.
+    pub fn release(&mut self, id: Id) {
+        let channels = &self.channels;
+        if let Some(note) = self
+            .notes
+            .iter_mut()
+            .find(|note| note.id == id && note.released.is_none())
+        {
+            note.released = Some(channels.member_part(note));
+        }
+    }
+
+    /// Releases every note of every zone, each an [`Event::Release`]: what a port whose
+    /// Active Sensing stopped asks (MIDI 1.0 Detailed Specification, Active Sensing). The
+    /// zones and what the channels were told stay.
+    pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
+        self.out.clear();
+        for manager in MidiChannel::all() {
+            if self.channels.manager_of(manager) == Some(manager) {
+                self.release_all(Scope::Zone(manager));
+            }
+        }
+        &self.out
+    }
+
+    /// Forgets every note, and keeps the zones and what the channels were told.
+    pub fn forget_notes(&mut self) {
+        self.notes.clear();
+    }
+
+    /// Forgets every note and everything the channels were told, their modes too, and keeps
+    /// the zones with their Pitch Bend Sensitivities and the [losses](Self::losses).
+    pub fn reset_controls(&mut self) {
+        self.notes.clear();
+        self.channels.controls = [NEUTRAL; 16];
+        let layout = self.channels.layout;
+        for manager in MidiChannel::all() {
+            self.monophonic[usize::from(manager.get())] =
+                layout.is_some_and(|layout| layout.is_monophonic(manager));
+        }
+        self.translator.reset();
+    }
+
+    /// Returns what the Pitch Bends of note `id`'s Member and Manager Channels add to its own
+    /// pitch, each over its sensitivity, or `None` for a note this receiver does not keep.
+    #[must_use]
+    pub fn pitch_bend(&self, id: Id) -> Option<Semitones> {
+        let note = self.notes.iter().find(|note| note.id == id)?;
+        Some(self.channels.pitch_bend(note))
+    }
+
+    /// Writes what brings a fresh receiver to this one's zones and what their channels were
+    /// told, as MIDI 2.0 messages for [`receive`](Self::receive), at most
+    /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES):
+    /// [`chase_configuration`](Self::chase_configuration), then
+    /// [`chase_controls`](Self::chase_controls). The notes are not carried.
+    pub fn chase(&self, mut emit: impl FnMut(Ump)) {
+        self.chase_configuration(&mut emit);
+        self.chase_controls(&mut emit);
+    }
+
+    /// Writes the MPE Configuration Message of each zone, when the [`Layout`] has one.
+    pub fn chase_configuration(&self, mut emit: impl FnMut(Ump)) {
+        let configuration = self
+            .channels
+            .layout
+            .map_or([None, None], |layout| layout.configuration());
+        for message in configuration.into_iter().flatten() {
+            let (channel, controller, data) = message.into();
+            let value = ControlValue::from(data);
+            let voice = ChannelVoice::RegisteredController { controller, value };
+            emit(Message::Midi2ChannelVoice(self.address(channel), voice).into());
+        }
+    }
+
+    /// Writes what each channel of a zone was told: the Pitch Bend Sensitivity of each Manager
+    /// Channel and, on its lowest Member Channel, that of the Member Channels; a mode the zone
+    /// was switched to; and each Pitch Bend, Channel Pressure and CC 74 that is not neutral.
+    pub fn chase_controls(&self, mut emit: impl FnMut(Ump)) {
+        let Some(layout) = self.channels.layout else {
+            return;
+        };
+        for channel in MidiChannel::all() {
+            let Some(manager) = layout.manager_of(channel) else {
+                continue;
+            };
+            let mut send = |voice: ChannelVoice| {
+                emit(Message::Midi2ChannelVoice(self.address(channel), voice).into());
+            };
+            let lowest = MidiChannel::all()
+                .find(|&each| each != manager && layout.manager_of(each) == Some(manager));
+            if (channel == manager || lowest == Some(channel))
+                && let Some(sensitivity) = layout.pitch_bend_sensitivity(channel)
+            {
+                send(ChannelVoice::RegisteredController {
+                    controller: Rpn::PITCH_BEND_SENSITIVITY,
+                    value: ControlValue::from(sensitivity.to_data_entry()),
+                });
+            }
+            let monophonic = self.monophonic[usize::from(manager.get())];
+            if lowest == Some(channel) && monophonic != layout.is_monophonic(manager) {
+                let (controller, count) = if monophonic {
+                    (
+                        ControllerNumber::MONO_MODE_ON,
+                        const { U7::new(1).unwrap() },
+                    )
+                } else {
+                    (ControllerNumber::POLY_MODE_ON, U7::MIN)
+                };
+                send(ChannelVoice::control_change(controller, count.into()));
+            }
+            let controls = self.channels.controls(channel);
+            if controls.bend != NEUTRAL.bend {
+                send(ChannelVoice::PitchBend(controls.bend));
+            }
+            if controls.pressure != NEUTRAL.pressure {
+                send(ChannelVoice::ChannelPressure(controls.pressure));
+            }
+            if controls.timbre != NEUTRAL.timbre {
+                let controller = ControllerNumber::SOUND_CONTROLLER_5;
+                send(ChannelVoice::control_change(controller, controls.timbre));
+            }
+        }
     }
 
     /// The note `id` has ended: its voice was freed. Nothing reaches it from here.

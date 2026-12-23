@@ -125,6 +125,14 @@ impl Layout for Zones {
         Some(Self::apply(current, message))
     }
 
+    /// One for each zone there is (section 2.2.1).
+    fn configuration(&self) -> [Option<mcm::Message>; 2] {
+        let mut zones = self
+            .zones()
+            .map(|zone| mcm::Message::Configure(zone.configuration()));
+        [zones.next(), zones.next()]
+    }
+
     /// Table 5 of Appendix E, the transmit columns (page 27): the Manager Channel is sent no
     /// All Sound Off, Omni On, Mono Mode On or Poly Mode On, and a Member Channel no Omni On,
     /// Polyphonic Key Pressure or MPE Configuration Message.

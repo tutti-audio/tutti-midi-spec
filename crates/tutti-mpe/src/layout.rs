@@ -56,6 +56,13 @@ pub trait Layout: Copy {
     /// zone, before or after), or `None` when these rules have no such message.
     fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
 
+    /// Returns the MPE Configuration Messages that give a receiver these zones, for a chase:
+    /// none for rules whose zones no such message configures.
+    #[must_use]
+    fn configuration(&self) -> [Option<mcm::Message>; 2] {
+        [None, None]
+    }
+
     /// Returns `voice` as a sender transmits it on `channel` of a zone, or `None` when it does
     /// not send it there: what the specification forbids a sender on that Channel, or a form the
     /// zone's receiver does not use. A receiver that takes one of Channel Pressure or Control

@@ -2,6 +2,7 @@
 
 mod mpe11;
 mod no_alloc;
+mod state;
 mod support;
 
 /// Inert outside `assert_no_alloc`, so every test here runs as usual.
