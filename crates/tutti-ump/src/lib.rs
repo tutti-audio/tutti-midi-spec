@@ -30,6 +30,8 @@
 //!   pressure and registered parameters, and how Reset All Controllers returns them.
 //! - [`per_note`]: the per-note controllers' state, and the notes a number's
 //!   messages address.
+//! - `receiver` (behind the `receiver` feature): a receiver of the notes of a Group's
+//!   channels, which joins the MIDI 1.0 channel note receiver with the two above.
 //! - [`utility`]: Utility messages such as Jitter Reduction timestamps and Delta
 //!   Clockstamps (M2-104 section 7.2).
 //! - [`midi2`]: MIDI 2.0 Channel Voice messages (section 7.4). The MIDI 1.0 System (7.6)
@@ -76,6 +78,8 @@
 //!   when it is deserialized. A [`crate::discovery::Endpoint`] is serialized as the
 //!   arguments of its builder; deserializing it runs the builder, which checks the
 //!   values and allocates once.
+//! - `receiver`: the `receiver` module, a receiver of the channel notes. It turns on
+//!   `tutti-midi1`'s `receiver` feature.
 //!
 //! # Examples
 //!
@@ -209,6 +213,9 @@ mod message;
 pub mod midi2;
 pub mod mixed_data_set;
 pub mod per_note;
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
+pub mod receiver;
 pub mod reserved;
 pub mod retry;
 mod scale;

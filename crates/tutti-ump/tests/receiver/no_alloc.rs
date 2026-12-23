@@ -1,0 +1,97 @@
+//! Nothing allocates after `new`, on the receiver or on its clone.
+
+use core::num::NonZeroUsize;
+
+use assert_no_alloc::assert_no_alloc;
+use tutti_midi1::parameter_number::Rpn;
+use tutti_ump::midi2::PerNoteManagement;
+use tutti_units::Losses;
+
+use super::*;
+
+/// Every entry point, past capacity: notes, pedals, modes, bends, per-note messages, MIDI 1.0
+/// sequences and ends. A linear congruential generator with a fixed seed picks them.
+fn play(receiver: &mut Receiver<u32>) -> usize {
+    let mut seed = 0x2545_F491_u64;
+    let mut random = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below
+    };
+    let controllers = [1, 64, 66, 65, 68, 84, 120, 121, 123, 126, 127];
+    let mut events = 0;
+    for id in 0..5_000_u32 {
+        let on = channel(random(2) as u8);
+        let number = 60 + random(8) as u8;
+        let message = match random(20) {
+            0..=6 => note_on(number),
+            7..=10 => note_off(number),
+            11 | 12 => {
+                let controller = controllers[random(controllers.len() as u64) as usize];
+                let value = if controller == 126 {
+                    1
+                } else {
+                    random(128) as u8
+                };
+                control_change(controller, value)
+            }
+            13 => bend(random(1 << 32) as u32),
+            14 => ChannelVoice::PolyPressure {
+                note: key(number),
+                value: ControlValue::MAX,
+            },
+            15 => ChannelVoice::PerNotePitchBend {
+                note: key(number),
+                value: BendValue::new(random(1 << 32) as u32),
+            },
+            16 => PerNoteManagement::Reset.voice(key(number)),
+            17 => ChannelVoice::RegisteredController {
+                controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                value: ControlValue::new(12 << 25),
+            },
+            18 => {
+                receiver.release(id.saturating_sub(random(16) as u32));
+                receiver.end(id.saturating_sub(random(16) as u32));
+                events += receiver
+                    .retune(id.saturating_sub(1), Semitones::new(0.25))
+                    .len();
+                continue;
+            }
+            _ => {
+                let entry = tutti_midi1::channel_voice::Message::ControlChange {
+                    controller: ControllerNumber::new([101, 100, 6, 96][random(4) as usize])
+                        .unwrap(),
+                    value: U7::MIN,
+                };
+                match receiver.translate(on, entry) {
+                    Some(voice) => voice,
+                    None => continue,
+                }
+            }
+        };
+        events += receiver
+            .receive(on, message, id, |mut keys| keys.next().map(|key| key.id))
+            .events
+            .len();
+        let _: Option<Semitones> = receiver.pitch(id);
+    }
+    receiver.chase(|_| {});
+    receiver.forget_notes();
+    receiver.reset();
+    events
+}
+
+#[test]
+fn no_message_allocates() {
+    let config = Config {
+        channel_notes: midi1::Config::new(NonZeroUsize::new(12).unwrap()).with_redamper(true),
+        ..POLY
+    };
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    let mut copy = receiver.clone();
+    let (events, copied) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));
+    assert!(events > 1_000, "the stream does something: {events}");
+    assert_eq!(copied, events);
+    assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");
+}

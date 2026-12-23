@@ -20,6 +20,8 @@ default = []
 # contain, field newtypes included: a range-checked one reads back through its
 # own check. `Ump` is its four words.
 serde = ["dep:serde", "tutti-music/serde", "tutti-midi1/serde"]
+# The receiver of the channel notes (`receiver::Receiver`), over tutti-midi1's.
+receiver = ["tutti-midi1/receiver"]
 
 [dependencies]
 bytemuck = { workspace = true }
@@ -33,6 +35,7 @@ unicode-normalization = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+tutti-ump = { path = ".", features = ["receiver"] }
 serde_json = { workspace = true }
 assert_no_alloc = { workspace = true }
 criterion = { workspace = true }

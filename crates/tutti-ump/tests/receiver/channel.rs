@@ -1,0 +1,327 @@
+//! What a channel is told: its controllers, pressure, bend and registered parameters.
+
+use tutti_midi1::control_change::ChannelState as ResetState;
+use tutti_midi1::parameter_number::{DataEntry, Nrpn};
+use tutti_units::Normalized;
+
+use super::*;
+
+/// M2-104 section 7.4.11: the bend is a channel's 32 bits, and full travel spans the
+/// sensitivity, here 2 semitones.
+///
+/// Spec: m2-104/rx/pitch-bend
+#[test]
+fn a_bend_is_the_channels_and_spans_its_sensitivity() {
+    let mut rig = Rig::new(POLY);
+    assert_eq!(channel_pitches(&rig.send(3, bend(u32::MAX))), [(3, 2.0)]);
+    assert_eq!(channel_pitches(&rig.send(3, bend(0))), [(3, -2.0)]);
+    assert_eq!(channel_pitches(&rig.send(3, bend(1 << 31))), [(3, 0.0)]);
+    // All 32 bits: one step above the centre is a step, not nothing.
+    let one = channel_pitches(&rig.send(3, bend((1 << 31) + 1)));
+    assert!(one[0].1 > 0.0, "{one:?}");
+}
+
+/// M2-104 section 7.4.7.1: RPN 00/00 sets the range, and the pitch moves with it.
+#[test]
+fn rpn_0_changes_the_range_and_the_pitch_with_it() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, bend(u32::MAX));
+    let events = rig.send(0, registered(0, 12 << 25));
+    assert_eq!(channel_pitches(&events), [(0, 12.0)]);
+    assert_eq!(channel_pitches(&rig.send(1, bend(u32::MAX))), [(1, 2.0)]);
+}
+
+/// M2-104 section 7.4.7.1: semitones in the top 7 bits, cents in the next 7, and the 18 low
+/// bits unused; cents 64 is 0.64, not 0.5.
+#[test]
+fn rpn0_cents_are_hundredths_of_a_semitone() {
+    for (semitones, cents, low, want) in [
+        (12, 50, 0, 12.5f64),
+        (12, 64, 0, 12.64),
+        (2, 0, 0, 2.0),
+        (0, 99, 0x3_FFFF, 0.99),
+    ] {
+        let mut rig = Rig::new(POLY);
+        rig.send(1, registered(0, semitones << 25 | cents << 18 | low));
+        let up = channel_pitches(&rig.send(1, bend(u32::MAX)));
+        assert!((up[0].1 - want).abs() < 1e-12, "{up:?} {want}");
+        assert_eq!(rig.channel_pitch(1), up[0].1);
+    }
+}
+
+/// M2-104 section 7.4.8: a Relative Registered Controller adds its delta to the value the
+/// parameter has.
+#[test]
+fn a_relative_registered_controller_adds_to_the_stored_value() {
+    let mut rig = Rig::new(POLY);
+    rig.send(1, relative(0, 3 << 25));
+    assert_eq!(channel_pitches(&rig.send(1, bend(u32::MAX))), [(1, 5.0)]);
+    rig.send(1, relative(0, -(1 << 25)));
+    assert_eq!(channel_pitches(&rig.send(1, bend(u32::MAX))), [(1, 4.0)]);
+    assert_eq!(channel_pitches(&rig.send(2, bend(u32::MAX))), [(2, 2.0)]);
+}
+
+/// The specification is silent at the ends of the range; the sum saturates.
+#[test]
+fn a_relative_delta_saturates_at_the_ends_of_the_word() {
+    let mut rig = Rig::new(POLY);
+    let coarse = |rig: &Rig| {
+        rig.receiver
+            .channel(channel(0))
+            .registered_data(Rpn::CHANNEL_COARSE_TUNING)
+    };
+    rig.send(0, relative(2, i32::MAX));
+    rig.send(0, relative(2, i32::MAX));
+    assert_eq!(coarse(&rig), Some(DataEntry::new(U7::MAX, U7::MIN)));
+    for _ in 0..3 {
+        rig.send(0, relative(2, i32::MIN));
+    }
+    assert_eq!(coarse(&rig), Some(DataEntry::new(U7::MIN, U7::MIN)));
+}
+
+/// A parameter the channel keeps no value of has nothing to add to, and no assignable one
+/// has a value here.
+#[test]
+fn a_relative_controller_with_nothing_to_change_is_ignored() {
+    let mut rig = Rig::new(POLY);
+    assert_eq!(rig.send(0, relative(9, 1 << 25)), []);
+    let nrpn = ChannelVoice::RelativeAssignableController {
+        controller: Nrpn::new(U7::MIN, U7::MIN),
+        data: 1 << 25,
+    };
+    assert_eq!(rig.send(0, nrpn), []);
+}
+
+/// RP-015: Reset All Controllers centres the wheel and leaves the sensitivity.
+#[test]
+fn reset_all_controllers_centres_the_wheel_and_keeps_the_range() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, registered(0, 12 << 25));
+    rig.send(0, bend(u32::MAX));
+    let events = rig.send(0, control_change(121, 0));
+    assert_eq!(channel_pitches(&events), [(0, 0.0)]);
+    assert_eq!(channel_pitches(&rig.send(0, bend(u32::MAX))), [(0, 12.0)]);
+}
+
+/// A channel's wheel and sensitivity are its own.
+#[test]
+fn a_bend_and_its_range_move_only_their_own_channel() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, bend(u32::MAX));
+    let events = rig.send(2, bend(0x4000_0000));
+    assert_eq!(channel_pitches(&events), [(2, -1.0)]);
+    let events = rig.send(0, registered(0, 12 << 25));
+    assert_eq!(channel_pitches(&events), [(0, 12.0)]);
+    let events = rig.send(1, control_change(121, 0));
+    assert_eq!(channel_pitches(&events), [(1, 0.0)]);
+    assert_eq!(rig.channel_pitch(2), -1.0);
+}
+
+/// `forget_notes` ends the notes and keeps what the channels were told; `reset` returns that
+/// too.
+#[test]
+fn forgetting_the_notes_keeps_the_bends_and_reset_forgets_them() {
+    let mut rig = Rig::new(POLY);
+    rig.send(2, registered(0, 12 << 25));
+    rig.send(2, bend(u32::MAX));
+    rig.send(2, note_on(60));
+    rig.receiver.forget_notes();
+    assert_eq!(rig.channel_pitch(2), 12.0);
+    assert_eq!(rig.receiver.channel_notes().sounding_notes().count(), 0);
+    assert_eq!(rig.pitch(1), None);
+    rig.receiver.reset();
+    assert_eq!(rig.channel_pitch(2), 0.0);
+    assert_eq!(channel_pitches(&rig.send(2, bend(u32::MAX))), [(2, 2.0)]);
+}
+
+/// RPN 00/01 and 00/02 are Channel Fine and Coarse Tuning (RP-022), and a bend adds to them.
+#[test]
+fn channel_tuning_retunes_the_channel() {
+    let mut rig = Rig::new(POLY);
+    let events = rig.send(2, registered(2, 65 << 25));
+    assert_eq!(channel_pitches(&events), [(2, 1.0)]);
+    // Half way between the centre and the top, 50 cents up.
+    let events = rig.send(2, registered(1, 0x3000 << 18));
+    assert_eq!(channel_pitches(&events), [(2, 1.5)]);
+    let events = rig.send(2, bend(u32::MAX));
+    assert_eq!(channel_pitches(&events), [(2, 3.5)]);
+    assert_eq!(rig.channel_pitch(3), 0.0);
+}
+
+/// M2-104 section 7.4.7.1: Coarse Tuning carries its semitones in the top 7 bits and ignores
+/// the 25 below.
+///
+/// Spec: m2-104/7.4.7.1#2
+#[test]
+fn coarse_tuning_ignores_the_low_25_bits() {
+    for below in [0, 1, 0x01FF_FFFF] {
+        let mut rig = Rig::new(POLY);
+        let events = rig.send(2, registered(2, 65 << 25 | below));
+        assert_eq!(channel_pitches(&events), [(2, 1.0)], "{below:#x}");
+    }
+}
+
+/// RP-015: Expression goes to 127, Modulation to 0, the pedals and pressure to 0; volume, pan
+/// and the registered parameters are not reset; and it is the channel's own.
+#[test]
+fn reset_all_controllers_follows_rp_015_on_its_channel() {
+    let mut rig = Rig::new(POLY);
+    for on in [0, 1] {
+        for (controller, value) in [(1, 100), (7, 50), (10, 20), (11, 30), (65, 127)] {
+            rig.send(on, control_change(controller, value));
+        }
+        rig.send(on, ChannelVoice::ChannelPressure(ControlValue::MAX));
+        rig.send(on, registered(5, 1 << 25));
+        rig.send(on, registered(2, 66 << 25));
+    }
+    rig.send(0, control_change(121, 0));
+    // A reset value is the 14 bits of an MSB; a value sent is its 32-bit word.
+    let reset_to = |msb: u8| Normalized::clamped(f64::from(msb) * 128.0 / 16383.0);
+    let sent = |msb: u8| Normalized::clamped(f64::from(u32::from(msb) << 25) / f64::from(u32::MAX));
+    let state = rig.receiver.channel(channel(0));
+    assert_eq!(state.expression(), reset_to(127));
+    assert_eq!(state.modulation(), Normalized::MIN);
+    assert_eq!(state.pressure(), Normalized::MIN);
+    assert_eq!(state.volume(), sent(50));
+    assert_eq!(state.modulation_range(), Cents::new(100.0));
+    assert_eq!(rig.channel_pitch(0), 2.0);
+    assert!(!rig.receiver.channel_notes().is_portamento_on(channel(0)));
+    let other = rig.receiver.channel(channel(1));
+    assert_eq!(other.modulation(), sent(100));
+    assert_eq!(other.expression(), sent(30));
+    assert_eq!(other.pressure(), Normalized::MAX);
+    assert!(rig.receiver.channel_notes().is_portamento_on(channel(1)));
+}
+
+/// RP-015: every state of the Reset All Controllers list returns to a fresh channel's, the
+/// pedals go up, and Volume and Pan, which the list leaves out, stay.
+#[test]
+fn reset_all_controllers_returns_every_listed_state_and_keeps_the_rest() {
+    let mut rig = Rig::new(POLY);
+    let mut untouched = Rig::new(POLY);
+    for rig in [&mut rig, &mut untouched] {
+        rig.send(0, control_change(7, 90));
+        rig.send(0, control_change(10, 30));
+    }
+    let fresh = *Rig::new(POLY).receiver.channel(channel(0));
+    for state in ResetState::RESET_ALL_CONTROLLERS {
+        let disturbed = match state {
+            ResetState::Controller(c) if c == ControllerNumber::EXPRESSION => {
+                ChannelVoice::control_change(c, ControlValue::new(0x4000_0000))
+            }
+            ResetState::Controller(c) => {
+                ChannelVoice::control_change(c, ControlValue::new(0xC000_0000))
+            }
+            ResetState::ChannelPressure => ChannelVoice::ChannelPressure(ControlValue::MAX),
+            ResetState::PitchBend => bend(u32::MAX),
+            other => panic!("{other:?} is not in the list"),
+        };
+        rig.send(0, disturbed);
+    }
+    rig.send(0, note_on(60));
+    assert_eq!(rig.send(0, note_off(60)), [], "a pedal keeps it");
+    assert_ne!(*rig.receiver.channel(channel(0)), fresh);
+    let events = rig.send(0, control_change(121, 0));
+    assert!(
+        events.contains(&release(1)),
+        "the pedal went up: {events:?}"
+    );
+    assert_eq!(
+        rig.receiver.channel(channel(0)),
+        untouched.receiver.channel(channel(0))
+    );
+    let notes = rig.receiver.channel_notes();
+    assert!(!notes.is_damper_down(channel(0)));
+    assert!(!notes.is_sostenuto_down(channel(0)));
+    assert!(!notes.is_portamento_on(channel(0)));
+}
+
+/// M2-104 section 7.4.6: a MIDI 2.0 Control Change has a 32-bit value, and the channel keeps
+/// all of it, so full scale reads 1.
+#[test]
+fn a_midi2_controller_reaches_the_channel_state_at_full_resolution() {
+    let mut rig = Rig::new(POLY);
+    for controller in [
+        ControllerNumber::MODULATION_WHEEL,
+        ControllerNumber::CHANNEL_VOLUME,
+        ControllerNumber::EXPRESSION,
+    ] {
+        rig.send(
+            0,
+            ChannelVoice::control_change(controller, ControlValue::MAX),
+        );
+    }
+    let state = rig.receiver.channel(channel(0));
+    assert_eq!(
+        (state.modulation(), state.volume(), state.expression()),
+        (Normalized::MAX, Normalized::MAX, Normalized::MAX)
+    );
+}
+
+/// M2-104 section 7.4.10: Channel Pressure is the channel's own, at 32 bits.
+///
+/// Spec: m2-104/rx/channel-pressure
+#[test]
+fn channel_pressure_is_per_channel() {
+    let mut rig = Rig::new(POLY);
+    rig.send(3, ChannelVoice::ChannelPressure(ControlValue::new(1 << 31)));
+    assert_eq!(
+        rig.receiver.channel(channel(3)).pressure().get(),
+        f64::from(1_u32 << 31) / f64::from(u32::MAX)
+    );
+    assert_eq!(rig.receiver.channel(channel(0)).pressure(), Normalized::MIN);
+}
+
+/// SplitMix64 from a fixed seed.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (z ^ (z >> 31)) % n
+    }
+}
+
+/// Random bends, ranges and resets against a model of each channel's wheel and sensitivity:
+/// every message moves its own channel's pitch to the model's figure.
+#[test]
+fn random_bend_streams_match_the_model() {
+    for stream in 0..200u64 {
+        let mut rng = SplitMix64(0xA5A5_1234_5678_9ABC ^ (stream + 1));
+        let mut rig = Rig::new(POLY);
+        let mut wheel = [0.0f64; 16];
+        let mut range = [2.0f64; 16];
+        for _ in 0..40 {
+            let on = rng.below(16) as u8;
+            let i = usize::from(on);
+            let events = match rng.below(4) {
+                0 | 1 => {
+                    let raw = rng.below(1 << 32) as u32;
+                    wheel[i] = (f64::from(raw) - 2_147_483_648.0) / 2_147_483_648.0;
+                    rig.send(on, bend(raw))
+                }
+                2 => {
+                    let semitones = rng.below(24) as u32;
+                    range[i] = f64::from(semitones);
+                    rig.send(on, registered(0, semitones << 25))
+                }
+                _ => {
+                    wheel[i] = 0.0;
+                    rig.send(on, control_change(121, 0))
+                }
+            };
+            let moved = channel_pitches(&events);
+            assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
+            let want = wheel[i] * range[i];
+            assert_eq!(moved[0].0, on);
+            assert!(
+                (moved[0].1 - want).abs() < 1e-3,
+                "stream {stream}: channel {on} at {}, the model says {want}",
+                moved[0].1
+            );
+        }
+    }
+}

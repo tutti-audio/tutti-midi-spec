@@ -1277,6 +1277,7 @@ dependencies = [
  "tutti-midi1",
  "tutti-music",
  "tutti-test-support",
+ "tutti-ump",
  "tutti-units",
  "unicode-normalization",
 ]

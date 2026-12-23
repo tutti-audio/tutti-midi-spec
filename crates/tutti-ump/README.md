@@ -12,6 +12,7 @@ It has typed values for groups, channels and controller numbers, decodes and enc
 ## Features
 
 - `serde`: `Serialize` and `Deserialize` on the value types a stored `Message` can contain, and on `Ump` as its four words. A range-checked field reads back through its own check.
+- `receiver`: `receiver::Receiver`, a receiver of the notes of one Group's channels: which notes sound (over `tutti-midi1`'s receiver, whose `receiver` feature it turns on), what each channel has been told, the per-note controllers, and the pitch of each note.
 
 ## Fuzzing
 

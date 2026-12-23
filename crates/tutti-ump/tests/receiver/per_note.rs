@@ -1,0 +1,296 @@
+//! The per-note messages of the notes a receiver keeps.
+
+use tutti_midi1::parameter_number::Rpn;
+use tutti_ump::midi2::{PerNoteManagement, Pitch, RegisteredPerNoteController};
+use tutti_ump::per_note::{LIVE_NOTES, NOTE_CONTROLS};
+use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::{Message, Ump};
+use tutti_units::Losses;
+
+use super::*;
+
+/// 60.0 as a Registered Per-Note Controller #3 word (Q7.25).
+const PITCH_60: u32 = 60 << 25;
+
+fn controller(number: u8, which: RegisteredPerNoteController, value: u32) -> ChannelVoice {
+    ChannelVoice::RegisteredPerNoteController {
+        note: key(number),
+        controller: MaybeReserved::Value(which),
+        value: ControlValue::new(value),
+    }
+}
+
+fn pitch_7_25(number: u8) -> ChannelVoice {
+    controller(number, RegisteredPerNoteController::Pitch7_25, PITCH_60)
+}
+
+fn per_note_bend(number: u8, value: u32) -> ChannelVoice {
+    ChannelVoice::PerNotePitchBend {
+        note: key(number),
+        value: BendValue::new(value),
+    }
+}
+
+fn management(number: u8, management: PerNoteManagement) -> ChannelVoice {
+    management.voice(key(number))
+}
+
+fn pressure(number: u8, value: u32) -> ChannelVoice {
+    ChannelVoice::PolyPressure {
+        note: key(number),
+        value: ControlValue::new(value),
+    }
+}
+
+/// M2-104 section 7.4.3: Poly Pressure reaches the notes of its number on its channel, at 32
+/// bits, and no other.
+///
+/// Spec: m2-104/rx/poly-pressure
+#[test]
+fn poly_pressure_acts_on_the_addressed_note() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    rig.send(0, note_on(62));
+    rig.send(1, note_on(60));
+    let events = rig.send(0, pressure(60, 0x8000_0001));
+    assert_eq!(
+        events,
+        [Event::PerNote(NoteEvent::Control {
+            id: 1,
+            note: key(60),
+            control: NoteControl::Pressure(ControlValue::new(0x8000_0001)),
+        })]
+    );
+}
+
+/// M2-104 section 7.4.4: a Registered Per-Note Controller number Appendix A reserves moves no
+/// note, and a later note is told nothing.
+///
+/// Spec: m2-104/rx/reserved-per-note-numbers
+#[test]
+fn a_reserved_per_note_controller_number_moves_no_note() {
+    let reserved = |number: u8| {
+        let word = 0x4002_0000 | 5 << 8 | u32::from(number);
+        match Ump::masked([word, 1 << 30, 0, 0]).decode() {
+            Ok(Message::Midi2ChannelVoice(_, voice)) => voice,
+            other => panic!("{other:?}"),
+        }
+    };
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(5));
+    for number in [0u8, 4, 9, 13, 69, 80, 96, 255] {
+        assert_eq!(rig.send(0, reserved(number)), [], "{number}");
+    }
+    rig.send(0, note_off(5));
+    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+}
+
+/// M2-104 section 7.4.15.2 and Appendix C.3: a Pitch 7.25 that arrives before its Note On is
+/// what the note starts with, after its start.
+#[test]
+fn a_pitch_sent_before_its_note_on_is_what_the_note_starts_with() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, management(0, PerNoteManagement::DetachAndReset));
+    rig.send(0, pitch_7_25(0));
+    assert_eq!(
+        rig.send(0, note_on(0)),
+        [
+            start(1, 0, 0),
+            Event::PerNote(NoteEvent::Control {
+                id: 1,
+                note: key(0),
+                control: NoteControl::Pitch(Pitch::from_q7_25(PITCH_60)),
+            })
+        ]
+    );
+}
+
+/// M2-104 section 7.4.5: a tail follows a value with the note that replaced it, until a
+/// Detach.
+///
+/// Spec: m2-104/7.4.5#1
+#[test]
+fn a_tail_follows_a_per_note_value_until_a_detach() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(5));
+    rig.send(0, note_off(5));
+    rig.send(0, note_on(5));
+    let events = rig.send(0, per_note_bend(5, 0xC000_0000));
+    assert_eq!(controlled(&events), [1, 2]);
+    rig.send(0, management(5, PerNoteManagement::Detach));
+    assert_eq!(controlled(&rig.send(0, per_note_bend(5, 0x4000_0000))), []);
+}
+
+/// A note the caller ended takes none of its number's room, so a tail still sounding follows
+/// after more strikes than the bound.
+#[test]
+fn ended_notes_leave_room_for_a_tail_that_still_sounds() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(5));
+    rig.send(0, note_off(5));
+    for id in 2..=(LIVE_NOTES as u32 + 2) {
+        rig.send(0, note_on(5));
+        rig.send(0, note_off(5));
+        rig.receiver.end(id);
+    }
+    rig.send(0, note_on(5));
+    let events = rig.send(0, per_note_bend(5, 0xC000_0000));
+    assert!(controlled(&events).contains(&1), "{events:?}");
+}
+
+/// `reset` forgets what a number was told; `forget_notes` keeps it.
+#[test]
+fn reset_forgets_the_per_note_values_and_forgetting_the_notes_keeps_them() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, pitch_7_25(5));
+    rig.receiver.forget_notes();
+    assert_eq!(controlled(&rig.send(0, note_on(5))), [1]);
+    rig.receiver.reset();
+    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+}
+
+/// M2-104 section 7.4.5, Detach: notes of the number stop responding, and later values are
+/// for future notes.
+///
+/// Spec: m2-104/7.4.5#5
+#[test]
+fn after_a_detach_the_next_pitch_is_for_the_next_note_alone() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(5));
+    assert_eq!(rig.send(0, management(5, PerNoteManagement::Detach)), []);
+    assert_eq!(rig.send(0, pitch_7_25(5)), []);
+    let events = rig.send(0, note_on(5));
+    assert_eq!(note_pitches(&events), [(2, 60.0)]);
+    let events = rig.send(0, per_note_bend(5, 0xC000_0000));
+    assert_eq!(controlled(&events), [2]);
+    assert_eq!(rig.pitch(1), Some(5.0));
+}
+
+/// M2-104 section 7.4.5: with D and S the Detach comes first, so the playing note keeps its
+/// values and the defaults are for future notes.
+///
+/// Spec: m2-104/7.4.5#2, m2-104/7.4.5#4
+#[test]
+fn detach_and_reset_together_freeze_the_note_and_default_the_next() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(5));
+    rig.send(0, per_note_bend(5, 0xC000_0000));
+    let bent = rig.pitch(1);
+    let both = management(5, PerNoteManagement::DetachAndReset);
+    assert_eq!(rig.send(0, both), []);
+    assert_eq!(rig.pitch(1), bent);
+    assert_eq!(rig.send(0, note_on(5)), [start(2, 0, 5)]);
+}
+
+/// M2-104 section 7.4.5, Reset: the playing note returns to the defaults, and the next one
+/// starts with them.
+///
+/// Spec: m2-104/7.4.5#3, m2-104/7.4.5#5
+#[test]
+fn a_reset_returns_the_playing_note_and_the_next_one_to_defaults() {
+    let mut rig = Rig::new(POLY);
+    rig.send(
+        0,
+        controller(5, RegisteredPerNoteController::Volume, 1 << 30),
+    );
+    rig.send(0, per_note_bend(5, 0xC000_0000));
+    rig.send(0, note_on(5));
+    assert_eq!(
+        rig.send(0, management(5, PerNoteManagement::Reset)),
+        [Event::PerNote(NoteEvent::Reset { id: 1 })]
+    );
+    assert_eq!(rig.pitch(1), Some(5.0));
+    assert_eq!(controlled(&rig.send(0, note_on(5))), []);
+}
+
+/// M2-104 Appendix B.2: Reset All Controllers does not reset per-note controllers.
+#[test]
+fn reset_all_controllers_leaves_per_note_controllers() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, pitch_7_25(5));
+    rig.send(0, control_change(121, 0));
+    assert_eq!(controlled(&rig.send(0, note_on(5))), [1]);
+}
+
+/// RP-015: polyphonic pressure for all notes resets to 0, and the per-note controllers
+/// M2-104 Appendix B.2 names do not.
+#[test]
+fn reset_all_controllers_zeroes_poly_pressure_and_leaves_the_other_per_note_values() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, pressure(60, 1 << 31));
+    rig.send(
+        0,
+        controller(60, RegisteredPerNoteController::Volume, 1 << 30),
+    );
+    rig.send(0, note_on(60));
+    let events = rig.send(0, control_change(121, 0));
+    let told: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::PerNote(NoteEvent::Control { control, .. }) => Some(*control),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [NoteControl::Pressure(ControlValue::MIN)]);
+}
+
+/// M2-104 sections 7.4.8 and 7.4.13: a relative change of RPN 00/07 moves a bent note.
+#[test]
+fn a_relative_per_note_sensitivity_moves_the_bent_note() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    rig.send(0, per_note_bend(60, 0xC000_0000));
+    let change = ChannelVoice::RelativeRegisteredController {
+        controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+        data: -(24 << 25),
+    };
+    let events = rig.send(0, change);
+    let pitches = note_pitches(&events);
+    assert!((pitches[0].1 - 72.0).abs() < 1e-6, "{events:?}");
+    let absolute = ChannelVoice::RegisteredController {
+        controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+        value: ControlValue::new(12 << 25),
+    };
+    let pitches = note_pitches(&rig.send(0, absolute));
+    assert!((pitches[0].1 - 66.0).abs() < 1e-6, "{pitches:?}");
+}
+
+/// A value a full per-note table pushes out is a loss the receiver reports.
+#[test]
+fn a_per_note_value_pushed_out_is_counted() {
+    let mut rig = Rig::new(POLY);
+    for index in 0..=NOTE_CONTROLS as u8 {
+        assert_eq!(rig.receiver.losses(), Losses::ZERO);
+        let assignable = ChannelVoice::AssignablePerNoteController {
+            note: key(60),
+            controller: index,
+            value: ControlValue::MAX,
+        };
+        rig.send(0, assignable);
+    }
+    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+}
+
+/// M2-104 section 7.4.15: a Per-Note Pitch Bend is an offset from the pitch the key is tuned
+/// to, and follows a later tuning.
+///
+/// Spec: m2-104/rx/pitch-offsets
+#[test]
+fn a_per_note_bend_is_added_to_the_keys_tuning() {
+    let mut rig = Rig::new(POLY);
+    let tuning = |_, _| Semitones::new(0.5);
+    rig.receiver
+        .receive_tuned(channel(0), note_on(60), 1, tuning, |_| None);
+    assert_eq!(rig.pitch(1), Some(60.5));
+    // A quarter of the word above the centre, of 48 semitones: 24.
+    let events = rig.send(0, per_note_bend(60, 0xC000_0000));
+    assert!(
+        (note_pitches(&events)[0].1 - 84.5).abs() < 1e-6,
+        "{events:?}"
+    );
+    let events = rig.receiver.retune(1, Semitones::new(-0.25)).to_vec();
+    assert!(
+        (note_pitches(&events)[0].1 - 83.75).abs() < 1e-6,
+        "{events:?}"
+    );
+}

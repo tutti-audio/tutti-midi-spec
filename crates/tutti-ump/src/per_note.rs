@@ -741,5 +741,68 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     }
 }
 
+/// What the channel note receiver (the `receiver` feature) asks of the state by a note's id:
+/// its receiver knows a strike by its id where a caller of the public functions knows its
+/// number too.
+#[cfg(feature = "receiver")]
+impl<Id: Copy + Eq> PerNoteState<Id> {
+    /// The numbers of `address`'s channel, or none for a Group the state is not sized for.
+    fn channel_slots(&mut self, address: Address) -> &mut [Live<Id>] {
+        match self.channel_index(address) {
+            Some(c) => &mut self.live[c * KEYS..(c + 1) * KEYS],
+            None => &mut [],
+        }
+    }
+
+    /// The Note Number note `id` of `address` was started on.
+    pub(crate) fn note_number(&self, address: Address, id: Id) -> Option<NoteNumber> {
+        let c = self.channel_index(address)?;
+        (c * KEYS..(c + 1) * KEYS)
+            .find(|&at| self.live[at].notes.iter().flatten().any(|e| e.id == id))
+            .map(Self::key)
+    }
+
+    /// The pitch note `id` of `note` on `address` sounds at, without the channel's Pitch Bend
+    /// and Channel Tuning.
+    pub(crate) fn pitch(&self, address: Address, note: NoteNumber, id: Id) -> Option<Pitch> {
+        let at = self.slot(address, note)?;
+        self.live[at]
+            .notes
+            .iter()
+            .flatten()
+            .find(|e| e.id == id)
+            .map(|e| sounding(note, e.told, e.tuning, e.bend))
+    }
+
+    /// Every note of `address`'s channel that `is_down` does not answer for has had its Note
+    /// Off.
+    pub(crate) fn release_unless(&mut self, address: Address, is_down: impl Fn(Id) -> bool) {
+        for live in self.channel_slots(address) {
+            for entry in live.notes.iter_mut().flatten() {
+                entry.released |= !is_down(entry.id);
+            }
+        }
+    }
+
+    /// Note `id` of `address` has had its Note Off.
+    pub(crate) fn release(&mut self, address: Address, id: Id) {
+        for live in self.channel_slots(address) {
+            if let Some(entry) = live.entry(id) {
+                entry.released = true;
+            }
+        }
+    }
+
+    /// Every note of `address`'s channel has ended. The values stay.
+    pub(crate) fn end_channel(&mut self, address: Address) {
+        self.channel_slots(address).fill(Live::NONE);
+    }
+
+    /// Every note has ended. The values and the sensitivities stay.
+    pub(crate) fn end_all(&mut self) {
+        self.live.fill(Live::NONE);
+    }
+}
+
 #[cfg(test)]
 mod tests;
