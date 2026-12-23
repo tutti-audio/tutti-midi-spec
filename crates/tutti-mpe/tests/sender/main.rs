@@ -246,6 +246,49 @@ fn a_new_note_has_its_own_member_until_none_is_unoccupied() {
     assert!((1..=3).contains(&members[3]), "{members:?}");
 }
 
+/// **An MPE 1.1 Manager Channel is sent no All Sound Off** (M1-100 Appendix E, page 27), so
+/// the Manager's goes to every Member Channel, and the zone's notes are ended.
+///
+/// Spec: m1-100/tx/mode-messages
+#[test]
+fn the_managers_all_sound_off_goes_to_every_member() {
+    let mut s = started(2);
+    feed(&mut s, 0, note_on(60));
+    let off = control_change(120, 0);
+    assert_eq!(feed(&mut s, 0, off), [(1, off), (2, off)]);
+    assert!(feed(&mut s, 0, note_off(60)).is_empty(), "it is ended");
+}
+
+/// **The Manager Channel is sent Omni Off and no Omni On, Mono Mode On or Poly Mode On**
+/// (M1-100 Appendix E, page 27), and the sender says what it did not send.
+///
+/// Spec: m1-100/tx/mode-messages
+#[test]
+fn the_manager_is_sent_omni_off_and_no_other_mode_select() {
+    let mut s = started(2);
+    let omni_off = control_change(124, 0);
+    assert_eq!(feed(&mut s, 0, omni_off), [(0, omni_off)]);
+    for controller in 125..=127 {
+        let message = Message::Midi2ChannelVoice(
+            Address::from(MidiChannel::MIN),
+            control_change(controller, 0),
+        );
+        assert!(!s.feed(message.into(), |sent| panic!("{sent:?}")));
+    }
+}
+
+/// **A zone's messages, such as the Damper Pedal, are sent on the Manager Channel only**
+/// (M1-100 section 2.3.1, page 15).
+///
+/// Spec: m1-100/tx/zone-messages-on-manager
+#[test]
+fn a_zone_message_is_sent_on_the_manager_only() {
+    let mut s = started(2);
+    let pedal = control_change(64, 0xFFFF_FFFF);
+    assert_eq!(feed(&mut s, 0, pedal), [(0, pedal)]);
+    assert!(feed(&mut s, 1, pedal).is_empty());
+}
+
 /// **A bend range changed by a delta is the sum** (M2-104 section 7.4.8): 2
 /// semitones of channel bend and 10 more, and 48 of per-note bend and 12 more, for
 /// which the zone is sent 60.

@@ -33,4 +33,6 @@ m1-100/tx/one-configuration-message-per-zone | sender | recommended | M1-100 §2
 m1-100/tx/member-sensitivity | sender | recommended | M1-100 §2.2.5 | covered | a sender sets the Member Channels' Pitch Bend Sensitivity by RPN 0 on every Member Channel |
 m1-100/tx/own-channel | sender | required | M1-100 §2.2.4.1 | covered | a controller gives every new note its own Channel until none is unoccupied |
 m1-100/tx/initial-values | sender | recommended | M1-100 §2.4 | covered | a sender sends Pitch Bend, Channel Pressure and CC 74 before a Note On |
+m1-100/tx/zone-messages-on-manager | sender | recommended | M1-100 §2.3.1 | covered | messages of the whole Zone are sent on the Manager Channel only |
+m1-100/tx/mode-messages | sender | required | M1-100 Appendix E | covered | a Manager Channel is sent no All Sound Off, Omni On, Mono Mode On or Poly Mode On |
 m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |

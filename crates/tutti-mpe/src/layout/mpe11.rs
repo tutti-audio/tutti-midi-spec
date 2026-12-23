@@ -120,19 +120,29 @@ impl Layout for Zones {
         Some(Self::apply(current, message))
     }
 
-    /// The Manager Channel is sent no Omni or Mono/Poly message (Control Changes 124 to 127).
+    /// Table 5 of Appendix E, the transmit columns (page 27): the Manager Channel is sent no
+    /// All Sound Off, Omni On, Mono Mode On or Poly Mode On, and a Member Channel no Omni On,
+    /// Polyphonic Key Pressure or MPE Configuration Message.
     fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
         let manager = self.manager_of(channel)? == channel;
         let prohibited = match voice {
+            ChannelVoice::ControlChange { controller, .. }
+                if controller == ControllerNumber::OMNI_MODE_ON =>
+            {
+                true
+            }
             ChannelVoice::ControlChange { controller, .. } => {
                 manager
                     && [
-                        ControllerNumber::OMNI_MODE_OFF,
-                        ControllerNumber::OMNI_MODE_ON,
+                        ControllerNumber::ALL_SOUND_OFF,
                         ControllerNumber::MONO_MODE_ON,
                         ControllerNumber::POLY_MODE_ON,
                     ]
                     .contains(&controller)
+            }
+            ChannelVoice::PolyPressure { .. } => !manager,
+            ChannelVoice::RegisteredController { controller, .. } => {
+                !manager && controller == Rpn::MPE_CONFIGURATION_MESSAGE
             }
             _ => false,
         };

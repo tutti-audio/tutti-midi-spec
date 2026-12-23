@@ -72,8 +72,11 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// - **Every other message** is sent on the Manager Channel as it is, when the Manager is its
 ///   source and the layout lets it. From a Member nothing is sent: it would act on one source
 ///   channel of many, and the zone has one Manager. Its All Sound Off and All Notes Off are the
-///   Note Offs of its notes.
-/// - **Never sent**: the per-note controllers MPE has no message for.
+///   Note Offs of its notes. The Manager's All Sound Off, which an MPE 1.1 Manager Channel is
+///   not sent (M1-100 Appendix E), goes to every Member Channel.
+/// - **Never sent**: what the layout forbids the Manager Channel (for MPE 1.1, M1-100
+///   Appendix E's Omni On, Mono Mode On and Poly Mode On), and the per-note controllers MPE
+///   has no message for.
 ///
 /// On a Member that plays several notes the last change of any of them is what the channel
 /// holds; a note that joins one changes nothing on it.
@@ -960,8 +963,10 @@ impl<L: Layout> Playing<L> {
                 }
                 ControllerNumber::ALL_SOUND_OFF | ControllerNumber::ALL_NOTES_OFF => {
                     if manager {
+                        if !self.send_to_zone(zone, voice, send) {
+                            return false;
+                        }
                         // The receiver ends the notes of the whole zone.
-                        send(source, voice);
                         let zones = self.zones;
                         while self
                             .end(|n| zones.zone_of(n.source) == Some(zone))
@@ -978,6 +983,28 @@ impl<L: Layout> Playing<L> {
             _ => return self.forward(zone, source, voice, send),
         }
         true
+    }
+
+    /// Sends a message of the whole zone on the Manager Channel, or, when the layout does not
+    /// let the Manager take it, on every Member Channel that does, and returns whether any
+    /// channel was sent it.
+    fn send_to_zone(
+        &self,
+        zone: &Zone,
+        voice: ChannelVoice,
+        send: &mut impl FnMut(MidiChannel, ChannelVoice),
+    ) -> bool {
+        if self.forward(zone, zone.manager, voice, send) {
+            return true;
+        }
+        let mut sent = false;
+        for member in zone.members {
+            if let Some(voice) = self.active.transmitted(member, voice) {
+                send(member, voice);
+                sent = true;
+            }
+        }
+        sent
     }
 
     /// Sends a message that is no note's on the Manager Channel, when the Manager is its
