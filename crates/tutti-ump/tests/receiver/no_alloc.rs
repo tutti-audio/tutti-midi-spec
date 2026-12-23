@@ -112,6 +112,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             .receive(on, message, id, |mut keys| keys.next().map(|key| key.id))
             .events
             .len();
+        events += receiver.recapture(on).len();
         let _: Option<Semitones> = receiver.pitch(id);
     }
     receiver.chase(|_| {});
@@ -123,7 +124,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
 #[test]
 fn no_message_allocates() {
     let config = Config {
-        channel_notes: midi1::Config::new(NonZeroUsize::new(12).unwrap()).with_redamper(true),
+        channel_notes: midi1::Config::new(NonZeroUsize::new(12).unwrap()),
         ..POLY
     };
     let mut receiver = Receiver::<u32>::new(Group::MIN, config);

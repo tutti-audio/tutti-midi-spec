@@ -522,6 +522,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.end(id);
     }
 
+    /// The damper of `channel` takes its releasing notes again, as
+    /// [`midi1::receiver::Receiver::recapture`](crate::midi1::receiver::Receiver::recapture).
+    pub fn recapture(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.output.out.clear();
+        let read = self.notes.voice_channel(channel).unwrap_or(channel);
+        let events = self.notes.recapture(channel);
+        self.output.notes(read, events, &|_, _| Semitones::new(0.0));
+        &self.output.out
+    }
+
     /// No Note Off ends note `id` from here on, as
     /// [`midi1::receiver::Receiver::ignore_note_off`](crate::midi1::receiver::Receiver::ignore_note_off).
     pub fn ignore_note_off(&mut self, id: Id) {

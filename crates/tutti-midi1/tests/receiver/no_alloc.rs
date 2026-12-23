@@ -41,6 +41,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             14 => receiver.release(id.saturating_sub(random(16) as u32)),
             _ => receiver.end(id.saturating_sub(random(16) as u32)),
         }
+        add(receiver.recapture(on).len());
         let _: Option<(u32, MidiChannel, _)> = receiver.sounding_notes().next();
     }
     receiver.forget_notes();
@@ -50,7 +51,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
 
 #[test]
 fn no_message_allocates() {
-    let config = Config::new(NonZeroUsize::new(12).unwrap()).with_redamper(true);
+    let config = Config::new(NonZeroUsize::new(12).unwrap());
     let mut receiver = Receiver::<u32>::new(config);
     let mut copy = receiver.clone();
     let (events, copied) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));

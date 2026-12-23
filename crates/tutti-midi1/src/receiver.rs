@@ -152,14 +152,10 @@ pub struct Config {
     pub mono_overlap: Overlap,
     /// Whether CC 66 keeps notes.
     pub sostenuto: bool,
-    /// Whether the damper pressed after a Note Off takes the releasing note again, as pianos
-    /// do ([`Holds::redamp`]).
-    pub redamper: bool,
 }
 
 impl Config {
-    /// Room for `notes` notes, every Channel in Mode 3, legato on overlap, Sostenuto, and no
-    /// re-damper.
+    /// Room for `notes` notes, every Channel in Mode 3, legato on overlap, and Sostenuto.
     #[must_use]
     pub const fn new(notes: NonZeroUsize) -> Self {
         Self {
@@ -167,7 +163,6 @@ impl Config {
             basic_channels: BasicChannels::Each { mono: false },
             mono_overlap: Overlap::Legato,
             sostenuto: true,
-            redamper: false,
         }
     }
 
@@ -189,13 +184,6 @@ impl Config {
     #[must_use]
     pub const fn with_sostenuto(mut self, sostenuto: bool) -> Self {
         self.sostenuto = sostenuto;
-        self
-    }
-
-    /// This configuration with re-damper, or without.
-    #[must_use]
-    pub const fn with_redamper(mut self, redamper: bool) -> Self {
-        self.redamper = redamper;
         self
     }
 
@@ -256,7 +244,8 @@ pub enum Event<Id, V = U7> {
     /// Silence the note at once (All Sound Off, or a full receiver). The receiver has
     /// forgotten it.
     Stop(Id),
-    /// The damper caught the releasing note ([`Config::redamper`]): it returns to its sustain.
+    /// The damper caught the releasing note ([`Receiver::recapture`]): it returns to its
+    /// sustain.
     Recapture(Id),
 }
 
@@ -543,6 +532,27 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             entry.sounding = false;
         }
         self.notes.retain(|entry| !entry.is_gone());
+    }
+
+    /// The damper of `channel` takes its releasing notes again, each an [`Event::Recapture`]:
+    /// the re-damper of an instrument whose damper, pressed just after the keys are let go,
+    /// catches the notes (General MIDI 2 section 3.3.7; MIDI 1.0 has no such rule, so a
+    /// Control Change does not do it). Call it after the Control Change that put the damper
+    /// down. Nothing while the damper is up, and nothing for a note the caller
+    /// [released](Self::release).
+    pub fn recapture(&mut self, channel: MidiChannel) -> &[Event<Id, V>] {
+        self.out.clear();
+        if let Some(channel) = self.voice_channel(channel)
+            && self.state(channel).damper
+        {
+            for entry in &mut self.notes {
+                if entry.channel == channel && entry.sounding && entry.holds.redamp() {
+                    entry.released = false;
+                    self.out.push(Event::Recapture(entry.id));
+                }
+            }
+        }
+        &self.out
     }
 
     /// No Note Off ends note `id` from here on: one for its key ends another strike, or none.
@@ -977,18 +987,14 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     }
 
     fn set_damper(&mut self, channel: MidiChannel, down: bool) {
-        let was = core::mem::replace(&mut self.state_mut(channel).damper, down);
-        let redamp = down && !was && self.config.redamper;
+        self.state_mut(channel).damper = down;
+        if down {
+            return;
+        }
         for entry in &mut self.notes {
-            if entry.channel != channel {
-                continue;
-            }
-            if !down {
+            if entry.channel == channel {
                 self.out
                     .extend(entry.release_when(|holds| holds.sustain_up().is_now()));
-            } else if redamp && entry.sounding && entry.holds.redamp() {
-                entry.released = false;
-                self.out.push(Event::Recapture(entry.id));
             }
         }
     }

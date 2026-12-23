@@ -144,6 +144,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
         let received = receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
         assert!(received.events.len() <= max);
         retuned += retunes_of(received.events);
+        assert!(receiver.recapture(on).len() <= max);
         let _: Option<Semitones> = receiver.note_tuning(id);
         let _: Semitones = receiver.key_tuning(on, key(number));
     }
@@ -163,7 +164,7 @@ fn retunes_of(events: &[Event<u32>]) -> usize {
 #[test]
 fn no_message_allocates() {
     let messages = messages();
-    let notes = poly(12).with_redamper(true);
+    let notes = poly(12);
     let mut receiver = Receiver::<u32>::new(
         Group::MIN,
         Config {

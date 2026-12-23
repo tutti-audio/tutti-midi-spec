@@ -541,6 +541,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.sounding.retain(|note| note.id != id);
     }
 
+    /// The damper of `channel` takes its releasing notes again
+    /// ([`channel_voice::Receiver::recapture`](tutti_ump::receiver::Receiver::recapture)).
+    pub fn recapture(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.channel_voice.recapture(channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
+    }
+
     /// No Note Off ends note `id` from here on
     /// ([`channel_voice::Receiver::ignore_note_off`](tutti_ump::receiver::Receiver::ignore_note_off)).
     pub fn ignore_note_off(&mut self, id: Id) {

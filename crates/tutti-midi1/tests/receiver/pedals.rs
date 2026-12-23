@@ -131,23 +131,21 @@ fn sostenuto_holds_what_sounds_when_it_goes_down() {
     assert_eq!(rig.note_off(0, 60), [release(1)]);
 }
 
-/// GM2 section 3.3.7: with re-damper, the damper pressed after the Note Off takes the
-/// releasing note again; without it the press leaves the note to its release.
+/// The damper pressed after the Note Off leaves the note to its release, unless its caller
+/// asks for re-damper: then it takes the releasing note again. With the pedal up there is
+/// nothing to take it with.
 ///
 /// Spec: gm2/rx/re-damper
 #[test]
-fn a_damper_pressed_after_the_release_catches_the_voice_with_redamper() {
-    let mut rig = Rig::new(POLY.with_redamper(true));
+fn a_damper_pressed_after_the_release_catches_the_voice_when_asked() {
+    let mut rig = Rig::new(POLY);
     rig.note_on(0, 60);
     assert_eq!(rig.note_off(0, 60), [release(1)]);
-    assert_eq!(rig.control_change(0, 64, 127), [Event::Recapture(1)]);
-    assert_eq!(rig.control_change(0, 64, 127), [], "already down");
+    assert_eq!(rig.receiver.recapture(channel(0)), [], "the pedal is up");
+    assert_eq!(rig.control_change(0, 64, 127), []);
+    assert_eq!(rig.receiver.recapture(channel(0)), [Event::Recapture(1)]);
+    assert_eq!(rig.receiver.recapture(channel(0)), [], "already taken");
     assert_eq!(rig.control_change(0, 64, 0), [release(1)]);
-
-    let mut plain = Rig::new(POLY);
-    plain.note_on(0, 60);
-    plain.note_off(0, 60);
-    assert_eq!(plain.control_change(0, 64, 127), []);
 }
 
 /// GM2 section 3.3.9: a note the damper keeps has had its Note Off, so a Sostenuto pressed
@@ -329,7 +327,7 @@ fn each_note_off_ends_the_oldest_layered_strike() {
 /// not taken again by the damper.
 #[test]
 fn a_note_the_caller_released_is_kept_by_nothing() {
-    let mut rig = Rig::new(POLY.with_redamper(true));
+    let mut rig = Rig::new(POLY);
     rig.note_on(0, 60);
     rig.note_on(0, 60);
     rig.receiver.release(1);
@@ -339,7 +337,8 @@ fn a_note_the_caller_released_is_kept_by_nothing() {
         [release(2)],
         "the Note Off is the second's"
     );
-    assert_eq!(rig.control_change(0, 64, 127), [Event::Recapture(2)]);
+    assert_eq!(rig.control_change(0, 64, 127), []);
+    assert_eq!(rig.receiver.recapture(channel(0)), [Event::Recapture(2)]);
 }
 
 /// A note told to ignore its Note Off takes none, so a Note Off ends another strike of its key,
