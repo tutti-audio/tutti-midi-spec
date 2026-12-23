@@ -166,6 +166,15 @@ impl Config {
             per_note_bend_range,
         }
     }
+
+    /// The most events one call of a [`Receiver`] built with this reports: the channel note
+    /// receiver's ([`midi1::receiver::Config::max_events`](crate::midi1::receiver::Config::max_events)),
+    /// a channel pitch and the per-note state's ([`MAX_EVENTS`]). A caller that copies the
+    /// events out can size its buffer with it.
+    #[must_use]
+    pub const fn max_events(&self) -> usize {
+        self.channel_notes.max_events() + 1 + MAX_EVENTS
+    }
 }
 
 /// What the caller is to do.
@@ -271,12 +280,6 @@ impl<Id: Copy + Eq> Output<Id> {
     }
 }
 
-/// The most events one call reports: the channel note receiver's (one for every note, and a
-/// start and an eviction), a channel pitch, and the most the per-note state says.
-const fn event_capacity(notes: usize) -> usize {
-    notes + 2 + 1 + MAX_EVENTS
-}
-
 /// The receiver of one Group's channel notes, over the caller's note id `Id`. See the module
 /// docs.
 #[derive(Debug)]
@@ -332,7 +335,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             translator: Translator::new(),
             output: Output {
                 per_note: PerNoteState::new(GroupsSpanned::MIN, config.per_note_bend_range),
-                out: Vec::with_capacity(event_capacity(config.channel_notes.notes.get())),
+                out: Vec::with_capacity(config.max_events()),
             },
         }
     }

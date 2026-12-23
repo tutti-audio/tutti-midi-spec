@@ -20,18 +20,23 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
         (seed >> 33) % below
     };
     let controllers = [64, 66, 65, 68, 84, 120, 121, 123, 126, 127];
+    let max = receiver.config().max_events();
     let mut events = 0;
+    let mut add = |count: usize| {
+        assert!(count <= max, "{count} events of at most {max}");
+        events += count;
+    };
     for id in 0..20_000_u32 {
         let on = channel(random(2) as u8);
         let number = key(60 + random(8) as u8);
         match random(16) {
-            0..=6 => events += receiver.note_on(on, number, VELOCITY, id).events.len(),
-            7..=11 => events += receiver.note_off(on, number, VELOCITY, last).events.len(),
+            0..=6 => add(receiver.note_on(on, number, VELOCITY, id).events.len()),
+            7..=11 => add(receiver.note_off(on, number, VELOCITY, last).events.len()),
             12 | 13 => {
                 let number = controllers[random(controllers.len() as u64) as usize];
                 let controller = ControllerNumber::new(number).unwrap();
                 let value = U7::new(if number == 126 { 1 } else { random(128) as u8 }).unwrap();
-                events += receiver.control_change(on, controller, value).len();
+                add(receiver.control_change(on, controller, value).len());
             }
             14 => receiver.release(id.saturating_sub(random(16) as u32)),
             _ => receiver.end(id.saturating_sub(random(16) as u32)),

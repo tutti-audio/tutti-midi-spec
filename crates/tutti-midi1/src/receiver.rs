@@ -198,6 +198,14 @@ impl Config {
         self.redamper = redamper;
         self
     }
+
+    /// The most events one call of a [`Receiver`] built with this reports: one for every note,
+    /// a start and an eviction. A caller that copies the events out can size its buffer with
+    /// it.
+    #[must_use]
+    pub const fn max_events(&self) -> usize {
+        self.notes.get() + 2
+    }
 }
 
 /// A note that is given a sound.
@@ -409,11 +417,6 @@ pub struct Receiver<Id, V = U7> {
     out: Vec<Event<Id, V>>,
 }
 
-/// The most events one message makes: one for every note, and a start and an eviction.
-const fn event_capacity(notes: usize) -> usize {
-    notes + 2
-}
-
 impl<Id: Copy, V: Copy> Clone for Receiver<Id, V> {
     /// A copy with the original's room: a derived clone would shrink it, and a message would
     /// then allocate.
@@ -425,7 +428,7 @@ impl<Id: Copy, V: Copy> Clone for Receiver<Id, V> {
             channels: self.channels,
             notes,
             losses: self.losses,
-            out: Vec::with_capacity(event_capacity(self.config.notes.get())),
+            out: Vec::with_capacity(self.config.max_events()),
         }
     }
 }
@@ -443,7 +446,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             channels,
             notes: Vec::with_capacity(config.notes.get()),
             losses: Losses::ZERO,
-            out: Vec::with_capacity(event_capacity(config.notes.get())),
+            out: Vec::with_capacity(config.max_events()),
         }
     }
 

@@ -34,6 +34,40 @@ fn messages() -> Vec<Universal> {
     ]
 }
 
+/// A real-time change of 64 keys with 1024 notes sounding them, half fading, each with a bent
+/// Per-Note Pitch, retunes and re-pitches every one: the longest call, which
+/// [`Config::max_events`] covers.
+#[test]
+fn no_call_reports_more_than_max_events() {
+    let config = config(poly(512));
+    let mut rig = Rig::new(config);
+    for on in 0..8 {
+        for number in 0..64 {
+            let note = key(number);
+            let value = BendValue::MAX;
+            rig.send(on, ChannelVoice::PerNotePitchBend { note, value });
+        }
+    }
+    for _ in 0..2 {
+        for on in 0..8 {
+            for number in 0..64 {
+                let id = rig.strike(on, number);
+                rig.receiver.fade(id);
+            }
+        }
+    }
+    let changes: Vec<KeyChange> = (0..64)
+        .map(|k| key_change(k, frequency_data(k + 1, 0)))
+        .collect();
+    let events = rig.universal(note_change(Timing::RealTime, None, 0, &changes));
+    assert_eq!(events.len(), 2 * 1024);
+    assert!(
+        events.len() <= config.max_events(),
+        "{}",
+        config.max_events()
+    );
+}
+
 /// Every entry point, past capacity: notes, pedals, modes, selections, per-note bends, tuning
 /// and master messages, MIDI 1.0 sequences and ends. A linear congruential generator with a
 /// fixed seed picks them.
@@ -46,6 +80,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
         (seed >> 33) % below
     };
     let controllers = [64, 65, 84, 120, 121, 123, 126, 127];
+    let max = receiver.config().max_events();
     let mut retuned = 0;
     for id in 0..4_000_u32 {
         let on = channel(random(2) as u8);
@@ -77,6 +112,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
                     device_id: Recipient::AllCall,
                     message,
                 });
+                assert!(response.events.len() <= max);
                 retuned += retunes_of(response.events);
                 if let Some(reply) = response.reply {
                     assert!(!reply.payload().is_empty());
@@ -106,6 +142,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
             _ => note_on(number),
         };
         let received = receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
+        assert!(received.events.len() <= max);
         retuned += retunes_of(received.events);
         let _: Option<Semitones> = receiver.note_tuning(id);
         let _: Semitones = receiver.key_tuning(on, key(number));

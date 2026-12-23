@@ -140,7 +140,6 @@ use tutti_midi1::receiver::{self as midi1, BasicChannels};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
 use tutti_ump::midi2::ChannelVoice;
-use tutti_ump::per_note::MAX_EVENTS;
 use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_units::{Losses, Semitones};
 
@@ -178,6 +177,16 @@ impl Config {
     pub const fn with_device(mut self, device: DeviceId) -> Self {
         self.device = device;
         self
+    }
+
+    /// The most events one call of a [`Receiver`] built with this reports: the channel voice
+    /// receiver's ([`channel_voice::Config::max_events`](tutti_ump::receiver::Config::max_events))
+    /// and, for every note whose tuning is kept, a retune and a per-note pitch. A caller that
+    /// copies the events out can size its buffer with it.
+    #[must_use]
+    pub const fn max_events(&self) -> usize {
+        self.channel_voice.max_events()
+            + 2 * sounding_capacity(self.channel_voice.channel_notes.notes.get())
     }
 }
 
@@ -303,13 +312,6 @@ const fn sounding_capacity(notes: usize) -> usize {
     notes * 2
 }
 
-/// The most events one call reports: the channel voice receiver's (one for every note, a start,
-/// an eviction, a channel pitch for each channel and the per-note state's), and a retune and a
-/// per-note pitch for every note.
-const fn event_capacity(notes: usize) -> usize {
-    notes + 2 + 16 + MAX_EVENTS + 2 * sounding_capacity(notes)
-}
-
 impl<Id: Copy + Eq> Clone for Receiver<Id> {
     /// A copy with the original's room: a derived clone would shrink it, and a message would
     /// then allocate.
@@ -344,7 +346,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             tuned: MidiChannel::all().collect(),
             equal: Set::masked(0),
             sounding: Vec::with_capacity(sounding_capacity(notes)),
-            out: Vec::with_capacity(event_capacity(notes)),
+            out: Vec::with_capacity(config.max_events()),
         }
     }
 

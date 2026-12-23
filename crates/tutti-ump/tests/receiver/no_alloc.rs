@@ -9,6 +9,40 @@ use tutti_units::Losses;
 
 use super::*;
 
+/// With 512 notes, four on each key of a Channel, all kept by the damper pedal and each key
+/// given a Poly Pressure, Reset All Controllers releases every note, moves the channel's pitch
+/// and returns the pressure of every one: the longest call, which
+/// [`Config::max_events`] covers.
+#[test]
+fn no_call_reports_more_than_max_events() {
+    let config = Config {
+        channel_notes: midi1::Config::new(NonZeroUsize::new(512).unwrap()),
+        ..POLY
+    };
+    let mut rig = Rig::new(config);
+    rig.send(0, control_change(64, 127));
+    for _ in 0..4 {
+        for number in 0..128 {
+            rig.send(0, note_on(number));
+        }
+    }
+    for number in 0..128 {
+        for _ in 0..4 {
+            rig.send(0, note_off(number));
+        }
+        let note = key(number);
+        let value = ControlValue::MAX;
+        rig.send(0, ChannelVoice::PolyPressure { note, value });
+    }
+    let events = rig.send(0, control_change(121, 0));
+    assert_eq!(events.len(), 512 + 1 + 512);
+    assert!(
+        events.len() <= config.max_events(),
+        "{}",
+        config.max_events()
+    );
+}
+
 /// Every entry point, past capacity: notes, pedals, modes, bends, per-note messages, MIDI 1.0
 /// sequences and ends. A linear congruential generator with a fixed seed picks them.
 fn play(receiver: &mut Receiver<u32>) -> usize {

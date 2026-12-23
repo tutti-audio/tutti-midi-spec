@@ -42,3 +42,25 @@ fn a_key_with_no_sound_is_given_up_without_a_stop() {
     let down: Vec<u32> = rig.receiver.keys_down(channel(0)).map(|k| k.id).collect();
     assert_eq!(down, [2, 3]);
 }
+
+/// No call reports more than [`Config::max_events`]: with room for one note or sixteen, the
+/// longest calls are a release of every note and a strike that stops one note to start another.
+#[test]
+fn no_call_reports_more_than_max_events() {
+    for notes in [1, 16] {
+        let mut rig = Rig::new(Config::new(NonZeroUsize::new(usize::from(notes)).unwrap()));
+        let max = rig.receiver.config().max_events();
+        for number in 0..notes {
+            rig.note_on(0, number);
+        }
+        let lifted = rig.control_change(0, 123, 0);
+        assert_eq!(lifted.len(), usize::from(notes));
+        assert!(lifted.len() <= max, "{} of {max}", lifted.len());
+        for number in 0..notes {
+            rig.note_on(0, number);
+        }
+        let evicting = rig.note_on(0, 100);
+        assert_eq!(evicting.len(), 2);
+        assert!(evicting.len() <= max, "{} of {max}", evicting.len());
+    }
+}
