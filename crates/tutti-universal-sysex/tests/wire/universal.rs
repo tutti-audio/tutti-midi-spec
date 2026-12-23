@@ -1500,6 +1500,116 @@ mod mmc {
     /// RP-013 p.6: a code the specification leaves undefined is skipped by its
     /// length: none under `40`, a count from `40`, and extension sets `00 nn`.
     ///
+    /// What a Machine Control message of `parts` cut after each of its bytes reads as, beside
+    /// what it should: `None` (read) where the cut ends a command or field, and `Truncated`
+    /// everywhere else.
+    fn assert_cuts_are_truncated(device: u8, sub_id: u8, parts: &[&[u8]]) {
+        let data: Vec<u8> = parts.concat();
+        let ends: Vec<usize> = parts
+            .iter()
+            .scan(0, |end, part| {
+                *end += part.len();
+                Some(*end)
+            })
+            .collect();
+        let got: Vec<_> = (0..=data.len())
+            .map(|cut| match parse(&framed(device, sub_id, &data[..cut])) {
+                universal::Read::Malformed { error, .. } => (cut, Some(error)),
+                universal::Read::Universal(_) | universal::Read::MachineControlResponse { .. } => {
+                    (cut, None)
+                }
+                other => panic!("cut at {cut}: {other:?}"),
+            })
+            .collect();
+        let expected: Vec<_> = (0..=data.len())
+            .map(|cut| {
+                (
+                    cut,
+                    (!ends.contains(&cut)).then_some(MalformedError::Truncated),
+                )
+            })
+            .collect();
+        assert_eq!(got, expected, "{data:02X?}");
+    }
+
+    /// A command string that ends before a command, or inside one (its name's extension
+    /// prefix, its count or its data), is cut short.
+    ///
+    /// Spec: rp-013/p.6#2
+    #[test]
+    fn a_command_string_cut_inside_a_command_is_truncated() {
+        assert_cuts_are_truncated(
+            0x7F,
+            0x06,
+            &[
+                // WRITE, LOCATE (target) and MASKED WRITE.
+                &[0x40, 0x06, 0x01, 0x60, 0x00, 0x00, 0x20, 0x00],
+                &[0x44, 0x06, 0x01, 0x61, 0x01, 0x01, 0x0F, 0x00],
+                &[0x41, 0x04, 0x4F, 0x02, 0x7F, 0x01],
+                // Reserved codes behind one and two extension prefixes.
+                &[0x00, 0x56, 0x02, 0x01, 0x02],
+                &[0x00, 0x00, 0x01],
+                &[0x02],
+            ],
+        );
+    }
+
+    /// A response string that ends before a field, or inside one (a time code, a short time
+    /// code, a count or its data), is cut short.
+    ///
+    /// Spec: rp-013/p.6#1
+    #[test]
+    fn a_response_string_cut_inside_a_field_is_truncated() {
+        assert_cuts_are_truncated(
+            5,
+            0x07,
+            &[
+                // SELECTED TIME CODE and its short form.
+                &[0x01, 0x61, 0x01, 0x01, 0x0F, 0x00],
+                &[0x21, 0x0F, 0x00],
+                // UPDATE RATE and VELOCITY TALLY.
+                &[0x41, 0x01, 0x05],
+                &[0x49, 0x03, 0x00, 0x00, 0x00],
+                // Reserved codes behind one and two extension prefixes.
+                &[0x00, 0x56, 0x02, 0x01, 0x02],
+                &[0x00, 0x00, 0x21, 0x01, 0x02],
+                &[0x7C],
+            ],
+        );
+    }
+
+    /// A byte that is there and has no meaning is a wrong field, not a cut: so is a count that
+    /// ends the data of a command or field, all of it there, before its last value.
+    #[test]
+    fn a_wrong_value_that_is_there_is_a_wrong_field() {
+        let cases: [(u8, &[u8]); 7] = [
+            // LOCATE to minute 60, then to a target of one byte.
+            (0x06, &[0x44, 0x06, 0x01, 0x00, 0x3C, 0x00, 0x00, 0x00]),
+            (0x06, &[0x44, 0x02, 0x01, 0x61]),
+            // MASKED WRITE without its mask and data.
+            (0x06, &[0x41, 0x02, 0x4F, 0x02]),
+            // SELECTED TIME CODE at minute 60.
+            (0x07, &[0x01, 0x00, 0x3C, 0x00, 0x00, 0x00]),
+            // TIME STANDARD above the rate codes, and VELOCITY TALLY of two bytes.
+            (0x07, &[0x45, 0x01, 0x01]),
+            (0x07, &[0x49, 0x02, 0x00, 0x00]),
+            // A third extension level.
+            (0x07, &[0x00, 0x00, 0x00]),
+        ];
+        let got: Vec<_> = cases
+            .iter()
+            .map(|&(sub_id, data)| match parse(&framed(5, sub_id, data)) {
+                universal::Read::Malformed { error, .. } => (sub_id, data, Some(error)),
+                _ => (sub_id, data, None),
+            })
+            .collect();
+        let expected: Vec<_> = cases
+            .iter()
+            .map(|&(sub_id, data)| (sub_id, data, Some(MalformedError::Field)))
+            .collect();
+        assert_eq!(got, expected);
+    }
+
     /// Spec: rp-013/p.6#1
     #[test]
     fn undefined_codes_are_skipped_by_their_length() {
@@ -1544,7 +1654,7 @@ mod mmc {
             parse(&framed(0x7F, 0x06, &[])),
             universal::Read::Malformed {
                 device_id: Recipient::AllCall,
-                error: MalformedError::Field,
+                error: MalformedError::Truncated,
             },
             "no command"
         );

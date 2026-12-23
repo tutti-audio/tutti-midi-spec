@@ -325,21 +325,23 @@ fn machine_control(
 ) -> ReadResult<Parsed<Read>> {
     let bytes = core::mem::take(input);
     let read = match (sub_id, device_id) {
-        (0x06, _) => machine_control::segmentation_error(bytes)
-            .map(|before| Read::MachineControlSegmentation { device_id, before })
-            .or_else(|| {
-                machine_control::commands(bytes).map(|commands| {
-                    Read::Universal(Addressed {
-                        device_id,
-                        message: Universal::RealTime(RealTime::MachineControl(commands)),
-                    })
-                })
+        (0x06, _) => match machine_control::segmentation_error(bytes) {
+            Some(before) => Read::MachineControlSegmentation { device_id, before },
+            None => Read::Universal(Addressed {
+                device_id,
+                message: Universal::RealTime(RealTime::MachineControl(machine_control::commands(
+                    bytes,
+                )?)),
             }),
-        (_, Recipient::Device(from)) => machine_control::fields(bytes)
-            .map(|fields| Read::MachineControlResponse { from, fields }),
-        _ => None,
+        },
+        (_, Recipient::Device(from)) => Read::MachineControlResponse {
+            from,
+            fields: machine_control::fields(bytes)?,
+        },
+        // A response comes from one device: a group or the all-call is no source.
+        _ => return Err(MalformedError::Field),
     };
-    read.map(Parsed::unchecked).ok_or(MalformedError::Field)
+    Ok(Parsed::unchecked(read))
 }
 
 /// After the Non-Real Time sub-ID#1 `sub_id`.

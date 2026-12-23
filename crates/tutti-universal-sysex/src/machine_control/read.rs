@@ -13,8 +13,9 @@
 //!
 //! A message is at most 48 bytes after the sub-ID (RP-013 p.2). A command or
 //! field the specification leaves undefined is kept as reserved, its length
-//! given by its code (RP-013 p.6); anything that is not a whole number of
-//! well-formed messages does not match.
+//! given by its code (RP-013 p.6). A message that ends before its first command
+//! or field, or inside one, is `Truncated`; a byte with no meaning, or a
+//! command's or field's data too short or long for it, is `Field`.
 
 use crate::machine_control::generator;
 use crate::machine_control::mtc;
@@ -93,13 +94,20 @@ fn shape(code: u8) -> Shape {
     }
 }
 
-/// A sequence of `T` over the whole of `bytes`.
-pub(crate) fn sequence<T: super::sealed::Sealed>(bytes: &[u8]) -> Option<Sequence<T>> {
+/// A sequence of `T` over the whole of `bytes`: `Truncated` when they end inside an item.
+fn whole<T: super::sealed::Sealed>(bytes: &[u8]) -> ReadResult<Sequence<T>> {
     let mut rest = bytes;
     while !rest.is_empty() {
-        T::parse(&mut rest).ok()?;
+        T::parse(&mut rest)?;
     }
-    Some(Sequence::from_bytes(Bytes::from_wire(bytes).ok()?))
+    let bytes = Bytes::from_wire(bytes).map_err(|_| MalformedError::Field)?;
+    Ok(Sequence::from_bytes(bytes))
+}
+
+/// A sequence inside a command's or field's data. The data is all there, so an item it ends
+/// inside is a wrong field of the command or field, not a message cut short.
+pub(crate) fn sequence<T: super::sealed::Sealed>(bytes: &[u8]) -> Option<Sequence<T>> {
+    whole(bytes).ok()
 }
 
 fn fragment(bytes: &[u8]) -> Option<Fragment> {
@@ -637,12 +645,18 @@ pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
     }
 }
 
-/// The bytes after `06`: one or more commands, at most [`MAX_DATA`].
-pub(crate) fn commands(rest: &[u8]) -> Option<Sequence<Command>> {
-    if rest.is_empty() || rest.len() > MAX_DATA {
-        return None;
+/// The items after a message's sub-ID: one or more, in at most [`MAX_DATA`] bytes.
+fn message<T: super::sealed::Sealed>(rest: &[u8]) -> ReadResult<Sequence<T>> {
+    match rest.len() {
+        0 => Err(MalformedError::Truncated),
+        1..=MAX_DATA => whole(rest),
+        _ => bad(),
     }
-    sequence(rest)
+}
+
+/// The bytes after `06`: one or more commands.
+pub(crate) fn commands(rest: &[u8]) -> ReadResult<Sequence<Command>> {
+    message(rest)
 }
 
 /// The commands before a COMMAND SEGMENT that makes its message a Segmentation Error
@@ -665,10 +679,7 @@ pub(crate) fn segmentation_error(rest: &[u8]) -> Option<Sequence<Command>> {
     None
 }
 
-/// The bytes after `07`: one or more information fields, at most [`MAX_DATA`].
-pub(crate) fn fields(rest: &[u8]) -> Option<Sequence<InformationField>> {
-    if rest.is_empty() || rest.len() > MAX_DATA {
-        return None;
-    }
-    sequence(rest)
+/// The bytes after `07`: one or more information fields.
+pub(crate) fn fields(rest: &[u8]) -> ReadResult<Sequence<InformationField>> {
+    message(rest)
 }

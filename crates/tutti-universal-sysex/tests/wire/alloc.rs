@@ -106,7 +106,7 @@ fn malformed_messages_are_read_allocating_nothing() {
         ),
         (
             &[0xF0, 0x7F, 0x7F, 0x06, 0x40, 0x05, 0xF7],
-            MalformedError::Field,
+            MalformedError::Truncated,
         ),
     ];
     let whole: [&[u8]; 6] = [
