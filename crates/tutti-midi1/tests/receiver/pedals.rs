@@ -413,3 +413,26 @@ fn turning_the_voices_off_releases_every_note_of_the_channel() {
     rig.note_on(0, 65);
     assert_eq!(rig.note_off(0, 65), [release(4)]);
 }
+
+/// Clearing a Channel stops its notes, a releasing one too, lifts its damper and drops its
+/// pending Portamento Control, so the next note starts as on a new receiver. Another Channel
+/// keeps what it has.
+#[test]
+fn a_cleared_channel_is_as_new_and_the_others_are_not_touched() {
+    let mut rig = Rig::new(POLY);
+    rig.control_change(1, 64, 127);
+    rig.note_on(1, 60);
+    rig.note_on(1, 62);
+    rig.note_off(1, 62);
+    rig.note_on(2, 64);
+    rig.control_change(1, 84, 40);
+    let events = rig.receiver.clear_channel(channel(1)).to_vec();
+    assert_eq!(events, [Event::Stop(1), Event::Stop(2)]);
+    assert!(!rig.receiver.is_damper_down(channel(1)));
+    assert_eq!(rig.receiver.portamento_source(channel(1)), None);
+    assert_eq!(rig.receiver.keys_down(channel(1)).count(), 0);
+    assert_eq!(rig.sounding(), 1);
+    // With the damper up, a Note Off releases.
+    rig.note_on(1, 65);
+    assert_eq!(rig.note_off(1, 65), [release(4)]);
+}

@@ -615,6 +615,17 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         &self.out
     }
 
+    /// Stops every note of `channel`, forgets its keys and returns its pedals, switches, mode
+    /// and Portamento Control to what [`new`](Self::new) gave: for a Channel whose use
+    /// changes, as an MPE zone taking or leaving it does (M1-100 section 2.2.3), where a
+    /// Control Change cannot reach all of them. Each sounding note is an [`Event::Stop`].
+    pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id, V>] {
+        self.out.clear();
+        self.all_sound_off(channel);
+        *self.state_mut(channel) = Channel::new(channel, self.config.basic_channels);
+        &self.out
+    }
+
     /// Forgets every note, key and pedal position, and keeps the modes and switches.
     pub fn forget_notes(&mut self) {
         self.notes.clear();
