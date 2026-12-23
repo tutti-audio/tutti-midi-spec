@@ -110,7 +110,7 @@ m2-117/2.1#1 | initiator | permitted | M2-117 §2.1 | missing | an Initiator can
 m2-117/2.1.1#1 | responder | permitted | M2-117 §2.1.1 | covered | an AllCtrlList entry can carry a priority |
 m2-117/2.1.1#2 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlList entries are listed in priority order |
 m2-117/2.1.1#3 | responder | required | M2-117 §2.1.1 | covered | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
-m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | missing | an entry's title can be shown to the user |
+m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's title can be shown to the user |
 m2-117/2.1.1#5 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's description can be shown to the user |
 m2-117/2.1.1#6 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlList entries are ordered by priority |
 m2-117/2.1.1#7 | initiator | recommended | M2-117 §2.1.1 | missing | an Initiator uses the list order to refine the priority |
@@ -140,8 +140,8 @@ m2-117/3.1#1 | initiator | permitted | M2-117 §3.1 | missing | an Initiator can
 m2-117/3.1.1#1 | responder | permitted | M2-117 §3.1.1 | missing | a ChCtrlList entry can carry a priority |
 m2-117/3.1.1#2 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList entries are listed in priority order |
 m2-117/3.1.1#3 | responder | required | M2-117 §3.1.1 | missing | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
-m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | missing | an entry's title can be shown to the user |
-m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | missing | an entry's description can be shown to the user |
+m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's title can be shown to the user |
+m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's description can be shown to the user |
 m2-117/3.1.1#6 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList entries are ordered by priority |
 m2-117/3.1.1#7 | initiator | recommended | M2-117 §3.1.1 | missing | an Initiator uses the list order to refine the priority |
 m2-117/3.1.1#8 | initiator | permitted | M2-117 §3.1.1 | instrument | an Initiator chooses how to show or handle entries by priority | it is the product's user interface (M2-117 l.798-800 p.19)

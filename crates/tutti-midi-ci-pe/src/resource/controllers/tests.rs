@@ -609,3 +609,39 @@ fn a_controller_entry_carries_its_description() {
         Some("Opens the filter")
     );
 }
+
+// M2-117 §2.1.1 Table 5: `title` is a required string, the name an app shows the user.
+/// Spec: m2-117/2.1.1#4
+#[test]
+fn a_controller_entry_carries_its_title() {
+    let data = r#"[{"title":"Filter Cutoff","ctrlType":"cc","channel":1,"ctrlIndex":[1]},
+        {"title":"R\u00e9sonance","ctrlType":"cc","channel":1,"ctrlIndex":[2]}]"#;
+    let Ok(property::Data::AllCtrlList(list)) = decode(Defined::AllCtrlList, data) else {
+        panic!("an AllCtrlList");
+    };
+    let titles: Vec<&str> = list
+        .as_slice()
+        .iter()
+        .map(|e| e.ctrl.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Filter Cutoff", "Résonance"]);
+    let untitled = r#"[{"ctrlType":"cc","channel":1,"ctrlIndex":[1]}]"#;
+    assert!(decode(Defined::AllCtrlList, untitled).is_err());
+}
+
+// M2-117 §3.1.1 Table 11: a ChCtrlList entry's `title` and `description` are for showing to
+// the user.
+/// Spec: m2-117/3.1.1#4, m2-117/3.1.1#5
+#[test]
+fn a_ch_ctrl_list_entry_carries_its_title_and_description() {
+    let data = r#"[{"title":"Filter Cutoff","ctrlType":"cc","ctrlIndex":[1],
+        "description":"Opens the *filter*"}]"#;
+    let Ok(property::Data::ChCtrlList(list)) = decode(Defined::ChCtrlList, data) else {
+        panic!("a ChCtrlList");
+    };
+    let ctrl = list.as_slice()[0].ctrl();
+    assert_eq!(ctrl.title.as_str(), "Filter Cutoff");
+    assert_eq!(ctrl.description.as_deref(), Some("Opens the *filter*"));
+    let untitled = r#"[{"ctrlType":"cc","ctrlIndex":[1]}]"#;
+    assert!(decode(Defined::ChCtrlList, untitled).is_err());
+}

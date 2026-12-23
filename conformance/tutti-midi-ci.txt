@@ -521,7 +521,7 @@ m2-103/11#9 | responder | required | M2-103 §11 | covered | each subscription u
 m2-103/11#10 | both | required | M2-103 §11 | covered | each reply to a Subscription message is a Reply to Subscription message |
 m2-103/11#11 | initiator | permitted | M2-103 §11 | missing | an Initiator can also subscribe to Resources linked from a subscribed one |
 m2-103/11#12 | initiator | permitted | M2-103 §11 | missing | an update can arrive some time after the Initiator's Set Property Data |
-m2-103/11#13 | both | recommended | M2-103 §11 | missing | a device showing a Property does not show duplicate data |
+m2-103/11#13 | both | recommended | M2-103 §11 | covered | a device showing a Property does not show duplicate data |
 m2-103/11.1#1 | initiator | permitted | M2-103 §11.1 | missing | an Initiator can hold several subscriptions at once |
 m2-103/11.1#2 | responder | required | M2-103 §11.1 | covered | the Responder assigns the Subscription Id when a subscription starts |
 m2-103/11.1#3 | both | required | M2-103 §11.1 | covered | the Subscription Id is used in all updates and in ending the subscription |

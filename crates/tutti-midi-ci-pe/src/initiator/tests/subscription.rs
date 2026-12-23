@@ -306,3 +306,46 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
     // fall back to the default encoding.
     assert_eq!(gets[0].mutual_encoding, Some(Mutual::Mcoded7));
 }
+
+// M2-103 §11: the update that reflects the Initiator's own Set arrives after it, and the
+// data shown is not to be duplicated: one Subscription keeps one value, which the update
+// replaces.
+/// Spec: m2-103/11#13
+#[test]
+fn the_update_that_echoes_a_set_replaces_the_data_and_adds_nothing() {
+    let mut link = Link::new(store(), 256);
+    let program = entry_target(custom("X-ProgramEdit"), "abcd");
+    let made = collected(|out| {
+        link.init
+            .subscribe(&inquiry::Get::new(program.clone()), link.now, out)
+    });
+    link.inquiry(made);
+    let update =
+        PartialUpdate::new().with(pointer("/pitchEnvelope/rates/1"), PartialValue::Integer(10));
+    let set = inquiry::Set::partial(program, update);
+    let made = collected(|out| link.init.set(&set, link.now, out));
+    let inquiry = link.inquiry(made);
+    assert_eq!(link.set_result(inquiry), Ok(status::Code::Ok));
+    let expected = property::Data::decode(
+        custom("X-ProgramEdit"),
+        &json(
+            r#"{"name":"PIANO 4","lfoSpeed":30,"lfoWaveform":"triangle",
+            "pitchEnvelope":{"rates":[94,10,95,60],"levels":[50,50,50,50]}}"#,
+        ),
+    )
+    .unwrap();
+    // The Responder took the Set and announced it to every subscriber, the one that set it
+    // included.
+    let echoes: Vec<_> = link
+        .updates()
+        .into_iter()
+        .filter(|(_, _, how)| *how == UpdateKind::Partial)
+        .collect();
+    assert_eq!(echoes.len(), 1);
+    let shown: Vec<_> = link
+        .init
+        .subscriptions()
+        .map(|(_, _, data)| data.cloned())
+        .collect();
+    assert_eq!(shown, [Some(expected)]);
+}
