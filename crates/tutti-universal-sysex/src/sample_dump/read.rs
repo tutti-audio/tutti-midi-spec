@@ -1,5 +1,5 @@
 //! The Sample Dump grammar: the bytes after the Non-Real Time header `7E <device ID>` as a
-//! [`Message`] and the checksum byte of a data packet, built from `winnow` combinators.
+//! [`Message`] and the checksum byte of a data packet.
 //!
 //! ```text
 //! sample_dump := 01 u14 fmt le3 le3 le3 le3 loop_type             -- Dump Header
@@ -17,11 +17,6 @@
 //! leN         := N * u7, least significant first
 //! ```
 
-use winnow::Parser;
-use winnow::combinator::{alt, fail, peek};
-use winnow::token::any;
-
-use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, data_types::DataBytes};
 
 use super::{
@@ -32,205 +27,147 @@ use super::{
 };
 use tutti_ump::reserved::MaybeReserved;
 
-use crate::grammar::{Parsed, committed, family, unrecognised};
-use crate::read::{ReadResult, u7, u14, u21};
-use crate::universal::Checksum;
+use crate::grammar::Parsed;
+use crate::read::{ReadResult, field, u7, u7s, u14, u21, u28};
+use crate::universal::{Checksum, MalformedError};
 
 /// `N` data bytes as one value, least significant first (M1 p.37: "LSB first").
 fn little_endian<const N: usize>(input: &mut &[u8]) -> ReadResult<u64> {
-    let mut bytes = [U7::MIN; N];
-    for byte in &mut bytes {
-        *byte = u7.parse_next(input)?;
-    }
     // `N` is 1 to 5 at every call, which `DataBytes` carries.
-    Ok(DataBytes::from_le_bytes(&bytes).map_or(0, DataBytes::get))
+    Ok(DataBytes::from_le_bytes(&u7s::<N>(input)?).map_or(0, DataBytes::get))
 }
 
 fn format(input: &mut &[u8]) -> ReadResult<Format> {
-    any.verify_map(Format::new).parse_next(input)
+    field(input, Format::new)
 }
 
 fn index(input: &mut &[u8]) -> ReadResult<WordNumber> {
-    u21.verify_map(|value| WordNumber::new(value.get()))
-        .parse_next(input)
+    WordNumber::new(u21(input)?.get()).ok_or(MalformedError::Field)
 }
 
 fn long_index(input: &mut &[u8]) -> ReadResult<ExtendedWordNumber> {
-    little_endian::<5>
-        .verify_map(ExtendedWordNumber::new)
-        .parse_next(input)
+    ExtendedWordNumber::new(little_endian::<5>(input)?).ok_or(MalformedError::Field)
+}
+
+fn period(input: &mut &[u8]) -> ReadResult<Period> {
+    Period::new(u21(input)?.get()).ok_or(MalformedError::Field)
 }
 
 /// A loop type: one the table defines, or the reserved byte, kept as read.
 fn loop_type(input: &mut &[u8]) -> ReadResult<MaybeReserved<LoopType>> {
-    u7.map(|byte| MaybeReserved::from_raw(byte.get()))
-        .parse_next(input)
+    Ok(MaybeReserved::from_raw(u7(input)?.get()))
 }
 
 fn extended_loop_type(input: &mut &[u8]) -> ReadResult<ExtendedLoopType> {
-    any.verify_map(ExtendedLoopType::new).parse_next(input)
+    field(input, ExtendedLoopType::new)
 }
 
 /// `bb bb`: a loop number, or `7F 7F` for every loop.
 fn target(input: &mut &[u8]) -> ReadResult<LoopTarget> {
-    u14.map(|raw| LoopNumber::new(raw.get()).map_or(LoopTarget::All, LoopTarget::Loop))
-        .parse_next(input)
-}
-
-fn rate_part(input: &mut &[u8]) -> ReadResult<U28> {
-    little_endian::<4>
-        .verify_map(|value| U28::new(u32::try_from(value).ok()?))
-        .parse_next(input)
+    let raw = u14(input)?.get();
+    Ok(LoopNumber::new(raw).map_or(LoopTarget::All, LoopTarget::Loop))
 }
 
 fn header(input: &mut &[u8]) -> ReadResult<Header> {
-    let (sample, format, period) = (
-        u14,
-        format,
-        u21.verify_map(|value| Period::new(value.get())),
-    )
-        .parse_next(input)?;
-    let (length, loop_start, loop_end, loop_type) =
-        (index, index, index, loop_type).parse_next(input)?;
     Ok(Header {
-        sample,
-        format,
-        period,
-        length,
-        loop_start,
-        loop_end,
-        loop_type,
+        sample: u14(input)?,
+        format: format(input)?,
+        period: period(input)?,
+        length: index(input)?,
+        loop_start: index(input)?,
+        loop_end: index(input)?,
+        loop_type: loop_type(input)?,
     })
 }
 
 /// `kk` and 120 bytes, and the checksum that follows them.
 fn packet(input: &mut &[u8]) -> ReadResult<(DataPacket, U7)> {
-    let number = u7.parse_next(input)?;
-    let mut packet = DataPacket::new(number);
+    let mut packet = DataPacket::new(u7(input)?);
     for slot in &mut packet.data {
-        *slot = u7.parse_next(input)?;
+        *slot = u7(input)?;
     }
-    let checksum = u7.parse_next(input)?;
-    Ok((packet, checksum))
-}
-
-fn handshake(input: &mut &[u8]) -> ReadResult<Handshake> {
-    let flag = any.verify_map(HandshakeFlag::new).parse_next(input)?;
-    let packet = u7.parse_next(input)?;
-    Ok(Handshake { flag, packet })
+    Ok((packet, u7(input)?))
 }
 
 fn text(input: &mut &[u8]) -> ReadResult<Text> {
-    let length = u7.parse_next(input)?.get();
+    let length = u7(input)?.get();
     let mut text = Text::empty();
     for _ in 0..length {
-        let byte = u7.parse_next(input)?;
-        if text.0.push_within_capacity(byte).is_err() {
-            return fail.parse_next(input);
-        }
+        text.0
+            .push_within_capacity(u7(input)?)
+            .map_err(|_| MalformedError::Field)?;
     }
     Ok(text)
 }
 
 fn extended_header(input: &mut &[u8]) -> ReadResult<ExtendedHeader> {
-    let (sample, format, integer, fraction) =
-        (u14, format, rate_part, rate_part).parse_next(input)?;
-    let (length, loop_start, loop_end) = (long_index, long_index, long_index).parse_next(input)?;
-    let (loop_type, channels) =
-        (extended_loop_type, any.verify_map(Channels::new)).parse_next(input)?;
     Ok(ExtendedHeader {
-        sample,
-        format,
-        rate: Rate { integer, fraction },
-        length,
-        loop_start,
-        loop_end,
-        loop_type,
-        channels,
+        sample: u14(input)?,
+        format: format(input)?,
+        rate: Rate {
+            integer: u28(input)?,
+            fraction: u28(input)?,
+        },
+        length: long_index(input)?,
+        loop_start: long_index(input)?,
+        loop_end: long_index(input)?,
+        loop_type: extended_loop_type(input)?,
+        channels: field(input, Channels::new)?,
     })
 }
 
-/// The body of an extension, `05` and its sub-ID#2 `sub`; `None` when it is none of the extensions.
-fn extension(input: &mut &[u8], sub: u8) -> ReadResult<Option<Message>> {
-    Ok(Some(match sub {
-        0x01 => {
-            let (sample, target, loop_type, start, end) =
-                (u14, target, loop_type, index, index).parse_next(input)?;
-            Message::LoopPointTransmission(LoopPointTransmission {
-                sample,
-                target,
-                loop_type,
-                start,
-                end,
-            })
-        }
-        0x02 => {
-            let (sample, target) = (u14, target).parse_next(input)?;
-            Message::LoopPointsRequest(LoopPointsRequest { sample, target })
-        }
-        0x03 => {
-            let sample = u14.parse_next(input)?;
-            let (tag, name) = (text, text).parse_next(input)?;
-            Message::Name(Name {
-                sample,
-                language_tag: tag,
-                name,
-            })
-        }
-        0x04 => Message::NameRequest(u14.parse_next(input)?),
-        0x05 => Message::ExtendedHeader(extended_header.parse_next(input)?),
-        0x06 => {
-            let (sample, target, loop_type, start, end) =
-                (u14, target, extended_loop_type, long_index, long_index).parse_next(input)?;
-            Message::ExtendedLoopPoint(ExtendedLoopPointTransmission {
-                sample,
-                target,
-                loop_type,
-                start,
-                end,
-            })
-        }
-        0x07 => {
-            let (sample, target) = (u14, target).parse_next(input)?;
-            Message::ExtendedLoopRequest(LoopPointsRequest { sample, target })
-        }
+fn loop_points_request(input: &mut &[u8]) -> ReadResult<LoopPointsRequest> {
+    Ok(LoopPointsRequest {
+        sample: u14(input)?,
+        target: target(input)?,
+    })
+}
+
+/// After `05` (the extensions): the sub-ID#2 and its message; `None` when it is none of them.
+pub(crate) fn parse_extension(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    Ok(Some(Parsed::unchecked(match u7(input)?.get() {
+        0x01 => Message::LoopPointTransmission(LoopPointTransmission {
+            sample: u14(input)?,
+            target: target(input)?,
+            loop_type: loop_type(input)?,
+            start: index(input)?,
+            end: index(input)?,
+        }),
+        0x02 => Message::LoopPointsRequest(loop_points_request(input)?),
+        0x03 => Message::Name(Name {
+            sample: u14(input)?,
+            language_tag: text(input)?,
+            name: text(input)?,
+        }),
+        0x04 => Message::NameRequest(u14(input)?),
+        0x05 => Message::ExtendedHeader(extended_header(input)?),
+        0x06 => Message::ExtendedLoopPoint(ExtendedLoopPointTransmission {
+            sample: u14(input)?,
+            target: target(input)?,
+            loop_type: extended_loop_type(input)?,
+            start: long_index(input)?,
+            end: long_index(input)?,
+        }),
+        0x07 => Message::ExtendedLoopRequest(loop_points_request(input)?),
         _ => return Ok(None),
-    }))
+    })))
 }
 
-/// The messages of sub-ID#1 `01` to `03` and the handshaking flags `7B` to `7F`.
-fn plain(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    let first = peek(any).parse_next(input)?;
-    if !matches!(first, 0x01..=0x03 | 0x7B..=0x7F) {
-        return unrecognised();
-    }
-    committed(plain_body(input, first))
-}
-
-fn plain_body(input: &mut &[u8], first: u8) -> ReadResult<Parsed<Message>> {
-    if let 0x01..=0x03 = first {
-        any.parse_next(input)?;
-    }
+/// After the sub-ID#1 `first`, one of `01` to `03` or a handshaking flag `7B` to `7F`: the
+/// message it names, and the checksum byte it carried if it has one to check.
+pub(crate) fn parse(input: &mut &[u8], first: u8) -> ReadResult<Parsed<Message>> {
     Ok(match first {
-        0x01 => Parsed::unchecked(Message::DumpHeader(header.parse_next(input)?)),
+        0x01 => Parsed::unchecked(Message::DumpHeader(header(input)?)),
         0x02 => {
-            let (packet, checksum) = packet.parse_next(input)?;
+            let (packet, checksum) = packet(input)?;
             Parsed::checked(Message::DataPacket(packet), Checksum::Xor(checksum))
         }
-        0x03 => Parsed::unchecked(Message::DumpRequest(u14.parse_next(input)?)),
-        _ => Parsed::unchecked(Message::Handshake(handshake.parse_next(input)?)),
+        0x03 => Parsed::unchecked(Message::DumpRequest(u14(input)?)),
+        _ => Parsed::unchecked(Message::Handshake(Handshake {
+            flag: HandshakeFlag::new(first).ok_or(MalformedError::Field)?,
+            packet: u7(input)?,
+        })),
     })
-}
-
-/// What a Sample Dump message read, and the checksum byte it carried if it has one to check.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    alt((
-        plain,
-        family(0x05, |input, sub| {
-            Ok(extension(input, sub)?.map(Parsed::unchecked))
-        }),
-    ))
-    .parse_next(input)
 }
 
 const _: () = assert!(PACKET_BYTES == 120);

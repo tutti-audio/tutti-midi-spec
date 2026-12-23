@@ -23,12 +23,10 @@ use tutti_midi1::data_types::U28;
 use tutti_midi1::{U7, U14, data_types::DataBytes};
 use tutti_units::Unit;
 
-use crate::cursor::run;
-use crate::grammar::{Parsed, family};
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, u7, u14_msb_first};
+use crate::universal::MalformedError;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
-use winnow::Parser;
 
 /// The most slot path entries of one message: `sw` is a seven-bit count.
 pub const MAX_SLOT_PATH: usize = 127;
@@ -182,47 +180,56 @@ impl Message {
     }
 }
 
-/// `05 sw pw vw [sh sl]* [pp vv]*`, after the `04` of Device Control.
-pub(crate) fn parse_body(input: &mut &[u8]) -> ReadResult<Message> {
-    run(input, |c| {
-        let path_len = c.u7()?.get();
-        let parameter_id_width = ParameterIdWidth::new(c.u7()?.get())?;
-        let value_width = ValueWidth::new(c.u7()?.get())?;
-        let mut slot_path = SlotPath::top();
-        for _ in 0..path_len {
-            slot_path = slot_path.with_slot(SlotNumber(c.u14_be()?))?;
-        }
-        let mut message = Message::new(slot_path, parameter_id_width, value_width);
-        while !c.is_empty() {
-            let mut id = [U7::MIN; 4];
-            let id = id.get_mut(..usize::from(parameter_id_width.get()))?;
-            for byte in id.iter_mut().rev() {
-                *byte = c.u7()?;
-            }
-            let mut value = [U7::MIN; 4];
-            let value = value.get_mut(..usize::from(value_width.get()))?;
-            for byte in value.iter_mut() {
-                *byte = c.u7()?;
-            }
-            let parameter = Parameter {
-                id: U28::new(u32::try_from(DataBytes::from_le_bytes(id)?.get()).ok()?)?,
-                value: U28::new(u32::try_from(DataBytes::from_le_bytes(value)?.get()).ok()?)?,
-            };
-            message = message.with_parameter(parameter).ok()?;
-        }
-        Some(message)
-    })
+/// The first `width` of four data bytes, read in wire order.
+fn number_bytes(input: &mut &[u8], width: usize) -> ReadResult<[U7; 4]> {
+    let mut bytes = [U7::MIN; 4];
+    for byte in bytes.get_mut(..width).ok_or(MalformedError::Field)? {
+        *byte = u7(input)?;
+    }
+    Ok(bytes)
 }
 
-/// The `04` family is the Device Control one; this is its sub-ID#2 `05` as a [`Parsed`].
-pub(crate) fn parsed(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x04, |input, sub| {
-        if sub != 0x05 {
-            return Ok(None);
-        }
-        Ok(Some(Parsed::unchecked(parse_body.parse_next(input)?)))
-    })
-    .parse_next(input)
+/// `number` as a parameter's id or value.
+fn wide(number: Option<DataBytes>) -> ReadResult<U28> {
+    number
+        .and_then(|number| u32::try_from(number.get()).ok())
+        .and_then(U28::new)
+        .ok_or(MalformedError::Field)
+}
+
+/// `pp vv`: the id most significant byte first, the value least.
+fn pair(
+    input: &mut &[u8],
+    id_width: ParameterIdWidth,
+    value_width: ValueWidth,
+) -> ReadResult<Parameter> {
+    let width = usize::from(id_width.get());
+    let id = number_bytes(input, width)?;
+    let id = wide(id.get(..width).and_then(DataBytes::from_be_bytes))?;
+    let width = usize::from(value_width.get());
+    let value = number_bytes(input, width)?;
+    let value = wide(value.get(..width).and_then(DataBytes::from_le_bytes))?;
+    Ok(Parameter { id, value })
+}
+
+/// After `04 05`: `sw pw vw [sh sl]* [pp vv]*`.
+pub(crate) fn parse_body(input: &mut &[u8]) -> ReadResult<Message> {
+    let path_len = u7(input)?.get();
+    let parameter_id_width = field(input, ParameterIdWidth::new)?;
+    let value_width = field(input, ValueWidth::new)?;
+    let mut slot_path = SlotPath::top();
+    for _ in 0..path_len {
+        slot_path = slot_path
+            .with_slot(SlotNumber(u14_msb_first(input)?))
+            .ok_or(MalformedError::Field)?;
+    }
+    let mut message = Message::new(slot_path, parameter_id_width, value_width);
+    while !input.is_empty() {
+        message = message
+            .with_parameter(pair(input, parameter_id_width, value_width)?)
+            .map_err(|_| MalformedError::Field)?;
+    }
+    Ok(message)
 }
 
 impl universal::Payload {

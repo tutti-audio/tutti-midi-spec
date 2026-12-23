@@ -9,15 +9,13 @@
 //! SMPTE/EBU Binary Groups 1 to 8, each `0000xxxx`, and `u9` is `000000ji`: a byte with a
 //! bit above those is [`Read::Malformed`](crate::universal::Read::Malformed).
 
-use crate::universal;
-use winnow::Parser;
-use winnow::token::any;
+use crate::universal::{self, MalformedError};
 
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U4;
 
 use crate::bits::Bits;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, array, field, u7};
 
 /// The SMPTE user bits: the eight Binary Groups and the two Binary Group Flag Bits.
 ///
@@ -60,27 +58,16 @@ impl UserBits {
 
 /// `u1 .. u8 u9`, after the sub-IDs `01 02`.
 pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<UserBits> {
-    let nibble = || any.verify_map(U4::new);
-    (
-        (
-            nibble(),
-            nibble(),
-            nibble(),
-            nibble(),
-            nibble(),
-            nibble(),
-            nibble(),
-            nibble(),
-        ),
-        any.verify_map(U7::new)
-            .verify(|&flags: &U7| flags.get() <= 0b11),
-    )
-        .map(|((a, b, c, d, e, f, g, h), flags)| UserBits {
-            groups: [a, b, c, d, e, f, g, h],
-            binary_group_flag_j: Bits::new(flags).is_set(1),
-            binary_group_flag_i: Bits::new(flags).is_set(0),
-        })
-        .parse_next(input)
+    let groups = array(input, |input| field(input, U4::new))?;
+    let flags = u7(input)?;
+    if flags.get() > 0b11 {
+        return Err(MalformedError::Field);
+    }
+    Ok(UserBits {
+        groups,
+        binary_group_flag_j: Bits::new(flags).is_set(1),
+        binary_group_flag_i: Bits::new(flags).is_set(0),
+    })
 }
 
 impl universal::Payload {

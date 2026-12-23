@@ -13,10 +13,9 @@
 use crate::universal;
 use tutti_midi_derive::WireEnum;
 
-use crate::grammar::{Parsed, family};
-use crate::read::ReadResult;
+use crate::grammar::Parsed;
+use crate::read::{ReadResult, u7};
 use tutti_midi1::U7;
-use winnow::Parser;
 
 /// A DLS control message (Universal Non-Real Time `0A`).
 ///
@@ -37,9 +36,9 @@ pub enum Message {
     VoiceAllocationOn,
 }
 
-/// `0A` and its sub-ID#2.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x0A, |_, sub| Ok(Message::new(sub).map(Parsed::unchecked))).parse_next(input)
+/// After `0A`: its sub-ID#2.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    Ok(Message::new(u7(input)?.get()).map(Parsed::unchecked))
 }
 
 impl universal::Payload {

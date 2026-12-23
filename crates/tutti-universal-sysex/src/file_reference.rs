@@ -29,12 +29,11 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{U7, U14};
 
 use crate::bits::{Bits, count_byte};
-use crate::cursor::{Cursor, run};
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, take, u7, u7s, u14, u14_msb_first};
+use crate::universal::MalformedError;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
-use winnow::Parser;
 
 /// The longest URL, `260` characters: CA-018 allows `261` bytes with the NUL that ends it.
 pub const MAX_URL_BYTES: usize = 260;
@@ -329,9 +328,8 @@ impl SelectData {
     /// The selection of a file of `format`; `None` when the bytes are not one.
     #[must_use]
     pub fn selection(&self, format: Format) -> Option<Selection> {
-        let bytes: &[u8] = cast_slice(self.0.as_slice());
-        let mut cursor = Cursor::new(bytes);
-        selection(&mut cursor, format)
+        let mut bytes: &[u8] = cast_slice(self.0.as_slice());
+        selection(&mut bytes, format).ok()
     }
 }
 
@@ -370,140 +368,160 @@ pub enum Message {
     },
 }
 
-fn bank(c: &mut Cursor<'_>) -> Option<U14> {
-    c.u14_be()
+/// One Instrument Select Map: the destination bank and program, the source bank and program, the
+/// flags and the volume.
+fn instrument_map(input: &mut &[u8]) -> ReadResult<InstrumentSelectMap> {
+    let destination_bank = u14_msb_first(input)?;
+    let destination_program = u7(input)?;
+    let source_bank = u14_msb_first(input)?;
+    let source_program = u7(input)?;
+    let bits = Bits::new(u7(input)?);
+    let volume = u7(input)?;
+    if bits.any(2, 5) {
+        return Err(MalformedError::Field);
+    }
+    Ok(InstrumentSelectMap {
+        destination_bank,
+        destination_program,
+        source_bank,
+        source_program,
+        flags: MapFlags {
+            source_drum: bits.is_set(0),
+            destination_drum: bits.is_set(1),
+        },
+        volume,
+    })
 }
 
-fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
-    let count = c.u7()?.get();
+/// Extension data: `ext-ID#1 ext-ID#2 <len> data`.
+fn extension<'a>(input: &mut &'a [u8]) -> ReadResult<([u8; 2], &'a [u8])> {
+    let id = u7s(input)?.map(U7::get);
+    let len = usize::from(u14(input)?.get());
+    Ok((id, take(input, len)?))
+}
+
+/// The data of CA-028's extension, `bank flags`. The extension is whole, so a length too short
+/// for its fields is a wrong field, not a message cut short.
+fn bank_offset(mut data: &[u8]) -> ReadResult<BankOffset> {
+    let input = &mut data;
+    let (Ok(bank), Ok(flags)) = (u14_msb_first(input), u7(input)) else {
+        return Err(MalformedError::Field);
+    };
+    Ok(BankOffset {
+        bank,
+        drum: Bits::new(flags).is_set(0),
+    })
+}
+
+fn instruments(input: &mut &[u8]) -> ReadResult<InstrumentSelection> {
+    let count = u7(input)?.get();
     let mut selection = InstrumentSelection::using_file_mapping();
     for _ in 0..count {
-        let destination_bank = bank(c)?;
-        let destination_program = c.u7()?;
-        let source_bank = bank(c)?;
-        let source_program = c.u7()?;
-        let flags = c.u7()?;
-        let volume = c.u7()?;
-        let bits = Bits::new(flags);
-        if bits.any(2, 5) {
-            return None;
-        }
-        selection = selection.with_map(InstrumentSelectMap {
-            destination_bank,
-            destination_program,
-            source_bank,
-            source_program,
-            flags: MapFlags {
-                source_drum: bits.is_set(0),
-                destination_drum: bits.is_set(1),
-            },
-            volume,
-        })?;
+        selection = selection
+            .with_map(instrument_map(input)?)
+            .ok_or(MalformedError::Field)?;
     }
-    // Extension data: `ext-ID#1 ext-ID#2 <len> data`, each skipped unless it is CA-028's `00 01`.
-    while !c.is_empty() {
-        let (id1, id2) = (c.u7()?, c.u7()?);
-        let len = usize::from(c.u14_le()?.get());
-        let data = c.take(len)?;
-        if count == 0 && (id1.get(), id2.get()) == (0, 1) {
-            let mut data = Cursor::new(data);
-            let bank = bank(&mut data)?;
-            let flags = data.u7()?;
-            selection = InstrumentSelection::from_bank_offset(BankOffset {
-                bank,
-                drum: Bits::new(flags).is_set(0),
-            });
+    // An extension is skipped unless it is CA-028's `00 01` and no map came before it.
+    while !input.is_empty() {
+        let (id, data) = extension(input)?;
+        if count == 0 && id == [0, 1] {
+            selection = InstrumentSelection::from_bank_offset(bank_offset(data)?);
         }
     }
-    Some(selection)
+    Ok(selection)
 }
 
-fn wav(c: &mut Cursor<'_>) -> Option<WavSelection> {
+fn wav(input: &mut &[u8]) -> ReadResult<WavSelection> {
     let selection = WavSelection {
-        destination_bank: bank(c)?,
-        destination_program: c.u7()?,
-        base_note: NoteNumber::from(c.u7()?),
-        low_key: NoteNumber::from(c.u7()?),
-        high_key: NoteNumber::from(c.u7()?),
-        fine_tuning: c.u14_le()?,
-        volume: c.u7()?,
+        destination_bank: u14_msb_first(input)?,
+        destination_program: u7(input)?,
+        base_note: NoteNumber::from(u7(input)?),
+        low_key: NoteNumber::from(u7(input)?),
+        high_key: NoteNumber::from(u7(input)?),
+        fine_tuning: u14(input)?,
+        volume: u7(input)?,
     };
     // Extension data after the selection "shall be ignored".
-    c.rest();
-    Some(selection)
+    *input = &[];
+    Ok(selection)
 }
 
-fn selection(c: &mut Cursor<'_>, format: Format) -> Option<Selection> {
+fn selection(input: &mut &[u8], format: Format) -> ReadResult<Selection> {
     match format {
-        Format::Dls | Format::Sf2 => instruments(c).map(Selection::Instruments),
-        Format::Wav => wav(c).map(Selection::Wav),
+        Format::Dls | Format::Sf2 => instruments(input).map(Selection::Instruments),
+        Format::Wav => wav(input).map(Selection::Wav),
     }
 }
 
-fn open_file(c: &mut Cursor<'_>) -> Option<OpenFile> {
-    let tag = c.take(4)?;
-    let file_type = FileType::from_bytes([tag[0], tag[1], tag[2], tag[3]])?;
+/// The four bytes that name a file's type.
+fn file_type(input: &mut &[u8]) -> ReadResult<FileType> {
+    let (&tag, rest) = input.split_first_chunk().ok_or(MalformedError::Truncated)?;
+    *input = rest;
+    FileType::from_bytes(tag).ok_or(MalformedError::Field)
+}
+
+/// The URL and the `00` that ends it.
+fn url(input: &mut &[u8]) -> ReadResult<Url> {
     let mut url = InlineList::with_filler(0u8);
     loop {
-        match c.u7()?.get() {
-            0 => break,
-            byte => url.push_within_capacity(byte).ok()?,
+        match u7(input)?.get() {
+            0 => return Ok(Url(url)),
+            byte => url
+                .push_within_capacity(byte)
+                .map_err(|_| MalformedError::Field)?,
         }
     }
-    Some(OpenFile {
-        file_type,
-        url: Url(url),
+}
+
+fn open_file(input: &mut &[u8]) -> ReadResult<OpenFile> {
+    Ok(OpenFile {
+        file_type: file_type(input)?,
+        url: url(input)?,
     })
 }
 
-/// `0B <sub-ID#2> <ctx> <len> <data>`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x0B, |input, sub| {
-        if !matches!(sub, 0x01..=0x04) {
-            return Ok(None);
-        }
-        let message = run(input, |c| {
-            let context = c.u14_le()?;
-            let len = usize::from(c.u14_le()?.get());
-            if c.remaining().len() != len {
-                return None;
+/// The rest of the message as the select data of a file not yet named.
+fn select_data(input: &mut &[u8]) -> ReadResult<SelectData> {
+    let mut data = InlineList::with_filler(U7::MIN);
+    while !input.is_empty() {
+        data.push_within_capacity(u7(input)?)
+            .map_err(|_| MalformedError::Field)?;
+    }
+    Ok(SelectData(data))
+}
+
+/// After `0B`: `<sub-ID#2> <ctx> <len> <data>`.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    let sub = u7(input)?.get();
+    if !matches!(sub, 0x01..=0x04) {
+        return Ok(None);
+    }
+    let context = u14(input)?;
+    let len = usize::from(u14(input)?.get());
+    if input.len() != len {
+        return Err(MalformedError::Field);
+    }
+    let message = match sub {
+        0x01 => Message::Open {
+            context,
+            file: open_file(input)?,
+        },
+        0x02 => Message::Select {
+            context,
+            data: select_data(input)?,
+        },
+        0x03 => {
+            let file = open_file(input)?;
+            Message::OpenAndSelect {
+                context,
+                file,
+                selection: selection(input, file.file_type.format)?,
             }
-            Some(match sub {
-                0x01 => {
-                    let file = open_file(c)?;
-                    Message::Open { context, file }
-                }
-                0x02 => {
-                    let bytes = c.rest();
-                    let mut data = InlineList::with_filler(U7::MIN);
-                    for &byte in bytes {
-                        data.push_within_capacity(U7::new(byte)?).ok()?;
-                    }
-                    Message::Select {
-                        context,
-                        data: SelectData(data),
-                    }
-                }
-                0x03 => {
-                    let file = open_file(c)?;
-                    let selection = selection(c, file.file_type.format)?;
-                    Message::OpenAndSelect {
-                        context,
-                        file,
-                        selection,
-                    }
-                }
-                _ => {
-                    if len != 0 {
-                        return None;
-                    }
-                    Message::Close { context }
-                }
-            })
-        })?;
-        Ok(Some(Parsed::unchecked(message)))
-    })
-    .parse_next(input)
+        }
+        _ if len == 0 => Message::Close { context },
+        _ => return Err(MalformedError::Field),
+    };
+    Ok(Some(Parsed::unchecked(message)))
 }
 
 impl universal::Payload {

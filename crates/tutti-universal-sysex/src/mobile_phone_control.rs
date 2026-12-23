@@ -18,12 +18,11 @@ use tutti_midi1::sysex::ManufacturerId;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::MaybeReserved;
 
-use crate::cursor::{Cursor, run};
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, manufacturer, u7};
+use crate::universal::MalformedError;
 use crate::universal::write::items_fitting;
-use winnow::Parser;
 
 /// The bytes before a command's data in the longest header: `0C 00`, a manufacturer class
 /// (`01`, a three-byte manufacturer, the class), the index, and a manufacturer command (`01` and
@@ -196,79 +195,91 @@ pub struct Message {
     pub command: Command,
 }
 
-fn bytes(c: &mut Cursor<'_>) -> Option<DataBytes> {
+/// The rest of the message as a command's own bytes.
+fn data_bytes(input: &mut &[u8]) -> ReadResult<DataBytes> {
     let mut list = InlineList::with_filler(U7::MIN);
-    while !c.is_empty() {
-        list.push_within_capacity(c.u7()?).ok()?;
+    while !input.is_empty() {
+        list.push_within_capacity(u7(input)?)
+            .map_err(|_| MalformedError::Field)?;
     }
-    Some(DataBytes(list))
+    Ok(DataBytes(list))
 }
 
-fn command(c: &mut Cursor<'_>) -> Option<Command> {
-    let code = c.u7()?;
-    Some(match code.get() {
+/// `channel low_note high_note`.
+fn follow_range(input: &mut &[u8]) -> ReadResult<FollowRange> {
+    Ok(FollowRange {
+        channel: field(input, MidiChannel::new)?,
+        low_note: NoteNumber::from(u7(input)?),
+        high_note: NoteNumber::from(u7(input)?),
+    })
+}
+
+/// The rest of the message as the ranges of Follow MIDI Channels.
+fn follow_ranges(input: &mut &[u8]) -> ReadResult<FollowRanges> {
+    let mut ranges = InlineList::with_filler(FollowRange {
+        channel: MidiChannel::MIN,
+        low_note: NoteNumber::MIN,
+        high_note: NoteNumber::MIN,
+    });
+    while !input.is_empty() {
+        ranges
+            .push_within_capacity(follow_range(input)?)
+            .map_err(|_| MalformedError::Field)?;
+    }
+    Ok(FollowRanges(ranges))
+}
+
+fn rgb(input: &mut &[u8]) -> ReadResult<Rgb> {
+    Ok(Rgb {
+        red: u7(input)?,
+        green: u7(input)?,
+        blue: u7(input)?,
+    })
+}
+
+fn command(input: &mut &[u8]) -> ReadResult<Command> {
+    let code = u7(input)?;
+    Ok(match code.get() {
         2 => Command::Reset,
         3 => Command::On,
         4 => Command::Off,
-        5 => {
-            let mut ranges = InlineList::with_filler(FollowRange {
-                channel: MidiChannel::MIN,
-                low_note: NoteNumber::MIN,
-                high_note: NoteNumber::MIN,
-            });
-            while !c.is_empty() {
-                let range = FollowRange {
-                    channel: MidiChannel::new(c.u7()?.get())?,
-                    low_note: NoteNumber::from(c.u7()?),
-                    high_note: NoteNumber::from(c.u7()?),
-                };
-                ranges.push_within_capacity(range).ok()?;
-            }
-            Command::FollowMidiChannels(FollowRanges(ranges))
-        }
-        6 => Command::SetColorRgb(Rgb {
-            red: c.u7()?,
-            green: c.u7()?,
-            blue: c.u7()?,
-        }),
-        7 => Command::SetLevel(c.u7()?),
+        5 => Command::FollowMidiChannels(follow_ranges(input)?),
+        6 => Command::SetColorRgb(rgb(input)?),
+        7 => Command::SetLevel(u7(input)?),
         1 => Command::Manufacturer {
-            manufacturer: c.manufacturer()?,
-            data: bytes(c)?,
+            manufacturer: manufacturer(input)?,
+            data: data_bytes(input)?,
         },
         _ => Command::Reserved {
             code,
-            data: bytes(c)?,
+            data: data_bytes(input)?,
         },
     })
 }
 
-/// `0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x0C, |input, sub| {
-        if sub != 0x00 {
-            return Ok(None);
+/// `01` and a manufacturer's id and class, or a class the specification numbers.
+fn device_class(input: &mut &[u8]) -> ReadResult<DeviceClassId> {
+    let class = u7(input)?.get();
+    Ok(if class == 1 {
+        DeviceClassId::Manufacturer {
+            manufacturer: manufacturer(input)?,
+            class: u7(input)?,
         }
-        let message = run(input, |c| {
-            let class = c.u7()?;
-            let class = if class.get() == 1 {
-                DeviceClassId::Manufacturer {
-                    manufacturer: c.manufacturer()?,
-                    class: c.u7()?,
-                }
-            } else {
-                DeviceClassId::Standard(MaybeReserved::from_raw(class.get()))
-            };
-            let index = c.u7()?;
-            Some(Message {
-                class,
-                index,
-                command: command(c)?,
-            })
-        })?;
-        Ok(Some(Parsed::unchecked(message)))
+    } else {
+        DeviceClassId::Standard(MaybeReserved::from_raw(class))
     })
-    .parse_next(input)
+}
+
+/// After `0C`: `00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>`.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    if u7(input)?.get() != 0x00 {
+        return Ok(None);
+    }
+    Ok(Some(Parsed::unchecked(Message {
+        class: device_class(input)?,
+        index: u7(input)?,
+        command: command(input)?,
+    })))
 }
 
 impl universal::Payload {

@@ -284,14 +284,14 @@ fn reserved_and_undefined_codes_are_unrecognized() {
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0xF7]),
         universal::Read::Malformed {
             device_id: Recipient::AllCall,
-            error: MalformedError::Field,
+            error: MalformedError::Truncated,
         }
     );
     assert_eq!(
         parse(&[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7]),
         universal::Read::Malformed {
             device_id: Recipient::AllCall,
-            error: MalformedError::Field,
+            error: MalformedError::Truncated,
         }
     );
 }

@@ -15,12 +15,11 @@ use crate::universal;
 use tutti_midi1::MidiChannel;
 use tutti_units::Unit;
 
-use crate::cursor::run;
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, u7};
+use crate::universal::MalformedError;
 use tutti_midi1::U7;
-use winnow::Parser;
 
 /// The most pairs a MIP message carries: the 16 Channels (section 3.1.3).
 pub const MAX_MIP_CHANNELS: usize = 16;
@@ -111,24 +110,26 @@ impl Default for MipTable {
     }
 }
 
-/// `0B 01 {cc vv} ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<MipTable>> {
-    family(0x0B, |input, sub| {
-        if sub != 0x01 {
-            return Ok(None);
-        }
-        let table = run(input, |c| {
-            let mut table = MipTable::new();
-            while !c.is_empty() {
-                let channel = MidiChannel::new(c.u7()?.get())?;
-                let polyphony = MipValue::new(c.u7()?.get())?;
-                table = table.with_pair(ChannelMip { channel, polyphony }).ok()?;
-            }
-            Some(table)
-        })?;
-        Ok(Some(Parsed::unchecked(table)))
+/// `cc vv`.
+fn pair(input: &mut &[u8]) -> ReadResult<ChannelMip> {
+    Ok(ChannelMip {
+        channel: field(input, MidiChannel::new)?,
+        polyphony: field(input, MipValue::new)?,
     })
-    .parse_next(input)
+}
+
+/// After `0B`: `01 {cc vv} ...`.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<MipTable>>> {
+    if u7(input)?.get() != 0x01 {
+        return Ok(None);
+    }
+    let mut table = MipTable::new();
+    while !input.is_empty() {
+        table = table
+            .with_pair(pair(input)?)
+            .map_err(|_| MalformedError::Field)?;
+    }
+    Ok(Some(Parsed::unchecked(table)))
 }
 
 impl universal::Payload {

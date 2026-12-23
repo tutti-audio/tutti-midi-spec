@@ -17,7 +17,6 @@ extern crate alloc;
 
 mod bits;
 pub mod controller_destination_setting;
-mod cursor;
 pub mod device_control;
 mod device_id;
 pub mod dls;

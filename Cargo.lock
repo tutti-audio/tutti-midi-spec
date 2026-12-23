@@ -1338,7 +1338,6 @@ dependencies = [
  "tutti-ump",
  "tutti-units",
  "tutti-universal-sysex",
- "winnow",
 ]
 
 [[package]]

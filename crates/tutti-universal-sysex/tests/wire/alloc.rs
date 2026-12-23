@@ -72,3 +72,97 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
     });
     assert!(written > 0);
 }
+
+/// A peer chooses what arrives, so a message that does not parse costs the reader no allocation
+/// either: a Master Volume cut after its low byte or one byte too long, every other way a message
+/// is malformed, and every cut and extended form of the messages above them. Each is counted.
+#[test]
+fn malformed_messages_are_read_allocating_nothing() {
+    use tutti_ump::Group;
+    use tutti_units::Losses;
+    use tutti_universal_sysex::universal::{MalformedError, Reader};
+    use tutti_universal_sysex::{DeviceId, read};
+
+    let classified: [(&[u8], MalformedError); 6] = [
+        // Master Volume (M1 p.57): no MSB, then one byte past it.
+        (
+            &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0xF7],
+            MalformedError::Truncated,
+        ),
+        (
+            &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0x00, 0xF7],
+            MalformedError::TrailingBytes,
+        ),
+        // An Identity Reply cut inside its fields, and a message that ends at its Device ID.
+        (
+            &[0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0xF7],
+            MalformedError::Truncated,
+        ),
+        (&[0xF0, 0x7E, 0x7F, 0xF7], MalformedError::Truncated),
+        // A MIDI Time Code whose hours byte is past 23, and a Machine Control command cut short.
+        (
+            &[0xF0, 0x7F, 0x7F, 0x01, 0x01, 0x1F, 0x00, 0x00, 0x00, 0xF7],
+            MalformedError::Field,
+        ),
+        (
+            &[0xF0, 0x7F, 0x7F, 0x06, 0x40, 0x05, 0xF7],
+            MalformedError::Field,
+        ),
+    ];
+    let whole: [&[u8]; 6] = [
+        &[0xF0, 0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F, 0xF7],
+        &[
+            0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x41, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+            0xF7,
+        ],
+        &[
+            0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x01, 0x32, 0x2E, 0x31, 0x00, 0x33, 0xF7,
+        ],
+        &[0xF0, 0x7F, 0x7F, 0x0B, 0x01, 0x00, 0x00, 0x03, 0x7F, 0xF7],
+        &[
+            0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x00, 0x01, 0x6F, 0xF7,
+        ],
+        &[
+            0xF0, 0x7E, 0x7F, 0x0B, 0x03, 0x01, 0x00, 0x0A, 0x00, 0x44, 0x4C, 0x53, 0x20, 0x00,
+            0xF7,
+        ],
+    ];
+    let mut inputs: Vec<Vec<u8>> = classified.iter().map(|(bytes, _)| bytes.to_vec()).collect();
+    for bytes in whole {
+        let body = &bytes[1..bytes.len() - 1];
+        for cut in 1..=body.len() {
+            inputs.push([&[0xF0], &body[..cut], &[0xF7]].concat());
+        }
+        inputs.push([&[0xF0], body, &[0x00, 0xF7]].concat());
+    }
+    for (bytes, expected) in classified {
+        let message = sysex7::Message::try_from(bytes).unwrap();
+        assert!(
+            matches!(
+                read(message),
+                universal::Read::Malformed { error, .. } if error == expected
+            ),
+            "{bytes:02X?}"
+        );
+    }
+
+    let group = Group::new(0).unwrap();
+    let packets: Vec<_> = inputs
+        .iter()
+        .map(|bytes| {
+            let message = sysex7::Message::try_from(bytes.as_slice()).unwrap();
+            message.packets(group).collect::<Vec<_>>()
+        })
+        .collect();
+    let mut reader = Reader::new(group, DeviceId::new(0).unwrap());
+    let mut delivered = 0;
+    assert_no_alloc(|| {
+        for message in &packets {
+            for &packet in message {
+                delivered += usize::from(reader.push(packet).is_some());
+            }
+        }
+    });
+    assert!(delivered >= whole.len(), "{delivered}");
+    assert_ne!(reader.dropped(), Losses::ZERO);
+}

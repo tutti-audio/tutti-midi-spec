@@ -620,7 +620,6 @@ dependencies = [
  "tutti-music",
  "tutti-ump",
  "tutti-units",
- "winnow",
 ]
 
 [[package]]

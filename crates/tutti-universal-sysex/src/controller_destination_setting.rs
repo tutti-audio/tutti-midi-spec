@@ -19,12 +19,11 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
-use crate::cursor::run;
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, u7};
+use crate::universal::MalformedError;
 use crate::universal::write::items_fitting;
-use winnow::Parser;
 
 /// The most pairs this crate holds in one message. The specification sets no limit, so this is
 /// the number of pairs that fit in
@@ -132,30 +131,33 @@ impl Message {
     }
 }
 
-/// `09 <source> 0n [cc] [pp rr] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x09, |input, sub| {
-        if !matches!(sub, 0x01..=0x03) {
-            return Ok(None);
-        }
-        let message = run(input, |c| {
-            let channel = MidiChannel::new(c.u7()?.get())?;
-            let source = match sub {
-                0x01 => ControlSource::ChannelPressure,
-                0x02 => ControlSource::PolyKeyPressure,
-                _ => ControlSource::ControlChange(ControllerNumber::new(c.u7()?.get())?),
-            };
-            let mut message = Message::new(source, channel);
-            while !c.is_empty() {
-                let parameter = MaybeReserved::from_raw(c.u7()?.get());
-                let range = c.u7()?;
-                message = message.with_destination(Destination { parameter, range })?;
-            }
-            Some(message)
-        })?;
-        Ok(Some(Parsed::unchecked(message)))
+/// `pp rr`.
+fn destination(input: &mut &[u8]) -> ReadResult<Destination> {
+    Ok(Destination {
+        parameter: MaybeReserved::from_raw(u7(input)?.get()),
+        range: u7(input)?,
     })
-    .parse_next(input)
+}
+
+/// After `09`: `<source> 0n [cc] [pp rr] ...`.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    let sub = u7(input)?.get();
+    if !matches!(sub, 0x01..=0x03) {
+        return Ok(None);
+    }
+    let channel = field(input, MidiChannel::new)?;
+    let source = match sub {
+        0x01 => ControlSource::ChannelPressure,
+        0x02 => ControlSource::PolyKeyPressure,
+        _ => ControlSource::ControlChange(field(input, ControllerNumber::new)?),
+    };
+    let mut message = Message::new(source, channel);
+    while !input.is_empty() {
+        message = message
+            .with_destination(destination(input)?)
+            .ok_or(MalformedError::Field)?;
+    }
+    Ok(Some(Parsed::unchecked(message)))
 }
 
 impl universal::Payload {

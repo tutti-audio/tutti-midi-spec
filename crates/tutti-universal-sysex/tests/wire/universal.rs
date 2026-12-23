@@ -3100,3 +3100,64 @@ fn a_read_that_is_no_message_converts_to_its_error() {
         "a malformed message for AllCall: bytes remain after the end of the message"
     );
 }
+
+/// A Visual Control message that ends before its address or its data is cut short, not a
+/// message with a wrong field.
+#[test]
+fn a_truncated_visual_control_message_is_truncated() {
+    for bytes in [
+        // The address and the checksum, no data.
+        &[0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x00, 0x00, 0xF7][..],
+        // Nothing after the sub-IDs.
+        &[0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0xF7],
+    ] {
+        assert_eq!(
+            parse(bytes),
+            universal::Read::Malformed {
+                device_id: Recipient::AllCall,
+                error: MalformedError::Truncated,
+            },
+            "{bytes:02X?}"
+        );
+    }
+}
+
+/// A message that ends where a field is due is cut short, whatever the field: a byte with a
+/// range of its own reads the same as any other.
+#[test]
+fn a_message_that_ends_before_a_field_is_truncated() {
+    let cases: [&[u8]; 11] = [
+        // The sub-ID#1.
+        &[0xF0, 0x7E, 0x7F, 0xF7],
+        &[0xF0, 0x7F, 0x7F, 0xF7],
+        // Sample Dump Header: the sample format.
+        &[0xF0, 0x7E, 0x7F, 0x01, 0x05, 0x00, 0xF7],
+        // Extended Dump Header: the sample format.
+        &[0xF0, 0x7E, 0x7F, 0x05, 0x05, 0x05, 0x00, 0xF7],
+        // File Dump Header: the source device.
+        &[0xF0, 0x7E, 0x7F, 0x07, 0x01, 0xF7],
+        // MTC Set-Up: the fractional frames of the time.
+        &[0xF0, 0x7E, 0x7F, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xF7],
+        // MTC User Bits: the third group.
+        &[0xF0, 0x7F, 0x7F, 0x01, 0x02, 0x01, 0x02, 0xF7],
+        // Show Control: the command format, then the command.
+        &[0xF0, 0x7F, 0x7F, 0x02, 0xF7],
+        &[0xF0, 0x7F, 0x7F, 0x02, 0x01, 0xF7],
+        // Scale/Octave Tuning: the channel mask.
+        &[0xF0, 0x7F, 0x7F, 0x08, 0x08, 0x00, 0xF7],
+        // Visual Control: the checksum.
+        &[0xF0, 0x7E, 0x7F, 0x0C, 0x01, 0xF7],
+    ];
+    let expected: Vec<_> = cases
+        .iter()
+        .map(|&bytes| (bytes, Some(MalformedError::Truncated)))
+        .collect();
+    let got: Vec<_> = cases
+        .iter()
+        .map(|&bytes| match parse(bytes) {
+            universal::Read::Malformed { error, .. } => (bytes, Some(error)),
+            _ => (bytes, None),
+        })
+        .collect();
+    assert_eq!(got, expected);
+}

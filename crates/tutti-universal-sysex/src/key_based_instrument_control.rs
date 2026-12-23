@@ -13,12 +13,11 @@ use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::Unit;
 
-use crate::cursor::run;
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, u7};
+use crate::universal::MalformedError;
 use crate::universal::write::items_fitting;
-use winnow::Parser;
 
 /// The most controller and value pairs this crate holds in one message. The specification sets no
 /// limit, so this is the number of pairs that fit in
@@ -107,26 +106,28 @@ impl Message {
     }
 }
 
-/// `0A 01 0n kk [nn vv] ...`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x0A, |input, sub| {
-        if sub != 0x01 {
-            return Ok(None);
-        }
-        let message = run(input, |c| {
-            let channel = MidiChannel::new(c.u7()?.get())?;
-            let key = NoteNumber::from(c.u7()?);
-            let mut message = Message::new(channel, key);
-            while !c.is_empty() {
-                let controller = ControllerNumber::new(c.u7()?.get())?;
-                let value = c.u7()?;
-                message = message.with_control(Control { controller, value })?;
-            }
-            Some(message)
-        })?;
-        Ok(Some(Parsed::unchecked(message)))
+/// `nn vv`.
+fn control(input: &mut &[u8]) -> ReadResult<Control> {
+    Ok(Control {
+        controller: field(input, ControllerNumber::new)?,
+        value: u7(input)?,
     })
-    .parse_next(input)
+}
+
+/// After `0A`: `01 0n kk [nn vv] ...`.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    if u7(input)?.get() != 0x01 {
+        return Ok(None);
+    }
+    let channel = field(input, MidiChannel::new)?;
+    let key = NoteNumber::from(u7(input)?);
+    let mut message = Message::new(channel, key);
+    while !input.is_empty() {
+        message = message
+            .with_control(control(input)?)
+            .ok_or(MalformedError::Field)?;
+    }
+    Ok(Some(Parsed::unchecked(message)))
 }
 
 impl universal::Payload {

@@ -18,9 +18,6 @@
 
 use crate::machine_control::generator;
 use crate::machine_control::mtc;
-use winnow::Parser;
-use winnow::error::{ContextError, ErrMode};
-use winnow::token::{any, take};
 
 use tutti_midi1::U7;
 use tutti_midi1::data_types::U4;
@@ -37,20 +34,17 @@ use super::values::{
 use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 pub(crate) use crate::read::ReadResult;
-use crate::read::u7;
+use crate::read::{byte, field, take, u7};
+use crate::universal::MalformedError;
 
 fn bad<T>() -> ReadResult<T> {
-    Err(ErrMode::Backtrack(ContextError::new()))
-}
-
-fn byte(input: &mut &[u8]) -> ReadResult<u8> {
-    any.parse_next(input)
+    Err(MalformedError::Field)
 }
 
 /// A name of one to three bytes (RP-013 p.5).
 pub(crate) fn name(input: &mut &[u8]) -> ReadResult<InformationFieldName> {
     for extension in [Extension::Base, Extension::First, Extension::Second] {
-        let byte = u7.parse_next(input)?;
+        let byte = u7(input)?;
         if let Some(name) = InformationFieldName::new(extension, byte) {
             return Ok(name);
         }
@@ -59,7 +53,7 @@ pub(crate) fn name(input: &mut &[u8]) -> ReadResult<InformationFieldName> {
 }
 
 pub(crate) fn recipient(input: &mut &[u8]) -> ReadResult<Recipient> {
-    u7.map(Recipient::from).parse_next(input)
+    Ok(Recipient::from(u7(input)?))
 }
 
 /// A slice parsed whole: `parser` must use every byte.
@@ -74,8 +68,8 @@ fn within<'a, T>(
 
 /// The data bytes of one message, `count` and then that many.
 fn counted<'a>(input: &mut &'a [u8]) -> ReadResult<&'a [u8]> {
-    let count = u7.parse_next(input)?;
-    take(usize::from(count.get())).parse_next(input)
+    let count = u7(input)?;
+    take(input, usize::from(count.get()))
 }
 
 /// How a code's data is laid out (RP-013 p.6).
@@ -119,7 +113,7 @@ fn time_code_bytes(bytes: &[u8]) -> Option<StandardTimeCode> {
 }
 
 fn position(input: &mut &[u8]) -> ReadResult<Position> {
-    let bytes = take(5usize).parse_next(input)?;
+    let bytes = take(input, 5)?;
     time_code_bytes(bytes)
         .and_then(|code| Position::try_from(code).ok())
         .map_or_else(bad, Ok)
@@ -204,25 +198,28 @@ fn signature(d: &[u8]) -> Option<Signature> {
     })
 }
 
+/// A data byte that `from` gives a meaning.
+fn field_u7<T>(input: &mut &[u8], from: fn(U7) -> Option<T>) -> ReadResult<T> {
+    from(u7(input)?).ok_or(MalformedError::Field)
+}
+
 fn command_error(d: &[u8]) -> Option<ErrorReport> {
     within(d, |input: &mut &[u8]| {
-        let Some(flags) = ErrorFlags::from_wire(u7.parse_next(input)?) else {
-            return bad();
-        };
-        let level = u7.parse_next(input)?;
-        let error = match name.parse_next(input)? {
+        let flags = field_u7(input, ErrorFlags::from_wire)?;
+        let level = u7(input)?;
+        let error = match name(input)? {
             code if code.extension() != Extension::Base => ErrorCode::Extended(code),
             code => match ErrorKind::new(code.code().get()) {
                 Some(kind) => ErrorCode::Kind(kind),
                 None => return bad(),
             },
         };
-        let count = u7.parse_next(input)?.get();
+        let count = u7(input)?.get();
         let command = if count == 0 {
             None
         } else {
-            let offset = u7.parse_next(input)?;
-            let rest = take(usize::from(count) - 1).parse_next(input)?;
+            let offset = u7(input)?;
+            let rest = take(input, usize::from(count) - 1)?;
             Some(ErrorCommand {
                 offset,
                 command: fragment(rest).map_or_else(bad, Ok)?,
@@ -282,32 +279,25 @@ fn mtc_tally(d: &[u8]) -> Option<mtc::Tally> {
 
 fn generator_set_up(d: &[u8]) -> Option<generator::SetUp> {
     within(d, |input: &mut &[u8]| {
-        let reference = u7.parse_next(input)?;
-        let source = name.parse_next(input)?;
-        let mode = byte(input)?;
-        match (
-            generator::SetUp::references(reference),
-            generator::JamMode::new(mode),
-        ) {
-            (Some((run, jam)), Some(mode)) => Ok(generator::SetUp {
-                run,
-                jam,
-                source,
-                mode,
-            }),
-            _ => bad(),
-        }
+        let reference = u7(input)?;
+        let source = name(input)?;
+        let mode = field(input, generator::JamMode::new)?;
+        let (run, jam) = generator::SetUp::references(reference).ok_or(MalformedError::Field)?;
+        Ok(generator::SetUp {
+            run,
+            jam,
+            source,
+            mode,
+        })
     })
 }
 
 fn mtc_set_up(d: &[u8]) -> Option<mtc::SetUp> {
     within(d, |input: &mut &[u8]| {
-        let Some(flags) = mtc::Flags::from_wire(u7.parse_next(input)?) else {
-            return bad();
-        };
+        let flags = field_u7(input, mtc::Flags::from_wire)?;
         Ok(mtc::SetUp {
             flags,
-            source: name.parse_next(input)?,
+            source: name(input)?,
         })
     })
 }
@@ -355,8 +345,8 @@ fn event_response(d: &[u8]) -> Option<EventResponse> {
     let mut input = d;
     let event = slot(byte(&mut input).ok()?)?;
     let flags = event_flags(byte(&mut input).ok()?)?;
-    let trigger_source = name.parse_next(&mut input).ok()?;
-    let time = position.parse_next(&mut input).ok()?;
+    let trigger_source = name(&mut input).ok()?;
+    let time = position(&mut input).ok()?;
     Some(EventResponse::Event {
         event,
         flags,
@@ -420,7 +410,7 @@ fn field_data(code: u8, d: &[u8]) -> Option<InformationField> {
 
 /// One information field.
 pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
-    let name = name.parse_next(input)?;
+    let name = name(input)?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
     let other = |data: &[u8]| {
@@ -430,7 +420,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
     };
     match shape(code) {
         Shape::Time5 => {
-            let bytes = take(5usize).parse_next(input)?;
+            let bytes = take(input, 5)?;
             match (base, TimeCodeName::new(code), time_code_bytes(bytes)) {
                 (true, Some(field), Some(time)) => Ok(InformationField::TimeCode(field, time)),
                 (true, None, _) | (false, ..) => other(bytes),
@@ -438,7 +428,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
             }
         }
         Shape::Time2 => {
-            let bytes = take(2usize).parse_next(input)?;
+            let bytes = take(input, 2)?;
             match (
                 base,
                 code.checked_sub(0x20).and_then(TimeCodeName::new),
@@ -450,7 +440,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
             }
         }
         Shape::Counted => {
-            let data = counted.parse_next(input)?;
+            let data = counted(input)?;
             if base {
                 if let Some(field) = field_data(code, data) {
                     return Ok(field);
@@ -470,9 +460,7 @@ pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
 // --- commands ---
 
 fn names_pair(d: &[u8]) -> Option<(InformationFieldName, InformationFieldName)> {
-    within(d, |input: &mut &[u8]| {
-        Ok((name.parse_next(input)?, name.parse_next(input)?))
-    })
+    within(d, |input: &mut &[u8]| Ok((name(input)?, name(input)?)))
 }
 
 fn locate(d: &[u8]) -> Option<Locate> {
@@ -510,8 +498,8 @@ fn event(d: &[u8]) -> Option<Event> {
             let mut input = rest;
             let event = slot(byte(&mut input).ok()?)?;
             let flags = event_flags(byte(&mut input).ok()?)?;
-            let trigger_source = name.parse_next(&mut input).ok()?;
-            let time = name.parse_next(&mut input).ok()?;
+            let trigger_source = name(&mut input).ok()?;
+            let time = name(&mut input).ok()?;
             Some(Event::Define {
                 event,
                 flags,
@@ -544,10 +532,10 @@ fn group(d: &[u8]) -> Option<Group> {
 fn masked_write(d: &[u8]) -> Option<MaskedWrite> {
     within(d, |input: &mut &[u8]| {
         Ok(MaskedWrite {
-            field: name.parse_next(input)?,
-            byte: u7.parse_next(input)?,
-            mask: u7.parse_next(input)?,
-            data: u7.parse_next(input)?,
+            field: name(input)?,
+            byte: u7(input)?,
+            mask: u7(input)?,
+            data: u7(input)?,
         })
     })
 }
@@ -556,9 +544,7 @@ fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
     Some(match code {
         0x40 => Command::Write(sequence(d)?),
         0x41 => Command::MaskedWrite(masked_write(d)?),
-        0x42 => {
-            Command::Read(sequence::<InformationFieldName>(d)? as Sequence<InformationFieldName>)
-        }
+        0x42 => Command::Read(sequence::<InformationFieldName>(d)?),
         0x43 => Command::Update(update(d)?),
         0x44 => Command::Locate(locate(d)?),
         0x45 => Command::VariablePlay(speed(d)?),
@@ -585,9 +571,9 @@ fn counted_command(code: u8, d: &[u8]) -> Option<Command> {
         0x4D | 0x4E => {
             let arithmetic = within(d, |input: &mut &[u8]| {
                 Ok(Arithmetic {
-                    destination: name.parse_next(input)?,
-                    first: name.parse_next(input)?,
-                    second: name.parse_next(input)?,
+                    destination: name(input)?,
+                    first: name(input)?,
+                    second: name(input)?,
                 })
             })?;
             if code == 0x4D {
@@ -630,7 +616,7 @@ fn unit_command(code: u8) -> Option<Command> {
 
 /// One command.
 pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
-    let name = name.parse_next(input)?;
+    let name = name(input)?;
     let code = name.code().get();
     let base = name.extension() == Extension::Base;
     let reserved = |data: &[u8]| {
@@ -639,7 +625,7 @@ pub(crate) fn command(input: &mut &[u8]) -> ReadResult<Command> {
         })
     };
     if let Shape::Counted = shape(code) {
-        let data = counted.parse_next(input)?;
+        let data = counted(input)?;
         if base && (0x40..=0x55).contains(&code) {
             return counted_command(code, data).map_or_else(bad, Ok);
         }

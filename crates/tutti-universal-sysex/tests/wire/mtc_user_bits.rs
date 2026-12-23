@@ -130,7 +130,7 @@ fn a_reserved_bit_or_a_wrong_length_is_malformed() {
         parse(&good[..13].iter().copied().chain([0xF7]).collect::<Vec<_>>()),
         universal::Read::Malformed {
             device_id: Recipient::AllCall,
-            error: MalformedError::Field,
+            error: MalformedError::Truncated,
         }
     );
     let mut long = good.to_vec();

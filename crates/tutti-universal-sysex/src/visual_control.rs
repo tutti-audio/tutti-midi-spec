@@ -24,12 +24,11 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Unit;
 
-use crate::cursor::{Cursor, run};
-use crate::grammar::{Parsed, family};
+use crate::grammar::Parsed;
 use crate::inline_list::InlineList;
-use crate::read::ReadResult;
+use crate::read::{ReadResult, field, u7, u7s};
 use crate::universal::Checksum;
-use winnow::Parser;
+use crate::universal::MalformedError;
 
 /// The most settings of one message: the parameters of the address map from `10 00 00` on.
 pub const MAX_SETTINGS: usize = 8;
@@ -290,74 +289,78 @@ impl Message {
     }
 }
 
-fn receive(c: &mut Cursor<'_>) -> Option<Receive> {
-    let raw = c.u7()?.get();
-    match raw {
-        0x10 => Some(Receive::Off),
-        _ => MidiChannel::new(raw).map(Receive::Channel),
+fn receive(input: &mut &[u8]) -> ReadResult<Receive> {
+    match u7(input)?.get() {
+        0x10 => Ok(Receive::Off),
+        raw => MidiChannel::new(raw)
+            .map(Receive::Channel)
+            .ok_or(MalformedError::Field),
     }
 }
 
-fn switch(c: &mut Cursor<'_>) -> Option<bool> {
-    match c.u7()?.get() {
-        0 => Some(false),
-        1 => Some(true),
-        _ => None,
+fn switch(input: &mut &[u8]) -> ReadResult<bool> {
+    match u7(input)?.get() {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(MalformedError::Field),
     }
 }
 
-fn assignment(c: &mut Cursor<'_>) -> Option<Assignment> {
-    let high = U4::new(c.u7()?.get())?;
-    let low = U4::new(c.u7()?.get())?;
-    Some(Assignment::from_raw(U4::join_byte(low, high)))
+/// The high nibble and then the low one.
+fn assignment(input: &mut &[u8]) -> ReadResult<Assignment> {
+    let high = field(input, U4::new)?;
+    let low = field(input, U4::new)?;
+    Ok(Assignment::from_raw(U4::join_byte(low, high)))
 }
 
-/// The setting whose address is `[10 mid low]`, read from the bytes at `c`.
-fn setting(mid: u8, low: u8, c: &mut Cursor<'_>) -> Option<Parameter> {
-    Some(match (mid, low) {
-        (0x00, 0x00) => Parameter::Enabled(switch(c)?),
-        (0x00, 0x01) => Parameter::ClipControlChannel(receive(c)?),
-        (0x00, 0x02) => Parameter::EffectControlChannel(receive(c)?),
-        (0x00, 0x03) => Parameter::NoteMessageEnabled(switch(c)?),
-        (0x10, 0x00) => Parameter::PlaybackSpeedControlAssign(assignment(c)?),
-        (0x10, 0x02) => Parameter::DissolveTimeControlAssign(assignment(c)?),
-        (0x20, 0x00 | 0x02 | 0x04) => {
-            Parameter::EffectControlAssign(EffectControlNumber::new(low / 2 + 1)?, assignment(c)?)
-        }
-        (0x30, 0x01) => Parameter::PlaybackSpeedRange(MaybeReserved::from_raw(c.u7()?.get())),
-        (0x30, 0x02) => Parameter::KeyboardLower(NoteNumber::from(c.u7()?)),
-        (0x30, 0x03) => Parameter::KeyboardUpper(NoteNumber::from(c.u7()?)),
-        _ => return None,
+/// The setting whose address is `[10 mid low]`, read from the front of `input`.
+fn setting(mid: u8, low: u8, input: &mut &[u8]) -> ReadResult<Parameter> {
+    Ok(match (mid, low) {
+        (0x00, 0x00) => Parameter::Enabled(switch(input)?),
+        (0x00, 0x01) => Parameter::ClipControlChannel(receive(input)?),
+        (0x00, 0x02) => Parameter::EffectControlChannel(receive(input)?),
+        (0x00, 0x03) => Parameter::NoteMessageEnabled(switch(input)?),
+        (0x10, 0x00) => Parameter::PlaybackSpeedControlAssign(assignment(input)?),
+        (0x10, 0x02) => Parameter::DissolveTimeControlAssign(assignment(input)?),
+        (0x20, 0x00 | 0x02 | 0x04) => Parameter::EffectControlAssign(
+            EffectControlNumber::new(low / 2 + 1).ok_or(MalformedError::Field)?,
+            assignment(input)?,
+        ),
+        (0x30, 0x01) => Parameter::PlaybackSpeedRange(MaybeReserved::from_raw(u7(input)?.get())),
+        (0x30, 0x02) => Parameter::KeyboardLower(NoteNumber::from(u7(input)?)),
+        (0x30, 0x03) => Parameter::KeyboardUpper(NoteNumber::from(u7(input)?)),
+        _ => return Err(MalformedError::Field),
     })
 }
 
-/// `0C 01 [10 xx yy] data ... SUM`.
-pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
-    family(0x0C, |input, sub| {
-        if sub != 0x01 {
-            return Ok(None);
-        }
-        let parsed = run(input, |c| {
-            let (&sum, body) = c.rest().split_last()?;
-            let sum = U7::new(sum)?;
-            let mut data = Cursor::new(body);
-            let (area, mid, mut low) = (data.u7()?.get(), data.u7()?.get(), data.u7()?.get());
-            if area != 0x10 {
-                return None;
-            }
-            let first = setting(mid, low, &mut data)?;
-            let mut message = Message::new(first);
-            low += first.width();
-            while !data.is_empty() {
-                let next = setting(mid, low, &mut data)?;
-                low += next.width();
-                message = message.with_setting(next)?;
-            }
-            Some(Parsed::checked(message, Checksum::AddressSum(sum)))
-        })?;
-        Ok(Some(parsed))
-    })
-    .parse_next(input)
+/// The settings from the address `[10 mid low]` to the end of `input`.
+fn settings(input: &mut &[u8]) -> ReadResult<Message> {
+    let [area, mid, low] = u7s(input)?.map(U7::get);
+    if area != 0x10 {
+        return Err(MalformedError::Field);
+    }
+    let mut low = low;
+    let first = setting(mid, low, input)?;
+    let mut message = Message::new(first);
+    low += first.width();
+    while !input.is_empty() {
+        let next = setting(mid, low, input)?;
+        low += next.width();
+        message = message.with_setting(next).ok_or(MalformedError::Field)?;
+    }
+    Ok(message)
+}
+
+/// After `0C`: `01 [10 xx yy] data ... SUM`. The checksum is the message's last byte.
+pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Option<Parsed<Message>>> {
+    if u7(input)?.get() != 0x01 {
+        return Ok(None);
+    }
+    let (&sum, mut data) = input.split_last().ok_or(MalformedError::Truncated)?;
+    *input = &[];
+    let sum = U7::new(sum).ok_or(MalformedError::Field)?;
+    let message = settings(&mut data)?;
+    Ok(Some(Parsed::checked(message, Checksum::AddressSum(sum))))
 }
 
 impl universal::Payload {
