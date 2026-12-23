@@ -56,13 +56,22 @@
 //! The velocity type `V` is the caller's and is only carried: [`U7`] for MIDI 1.0, a wider one
 //! for a MIDI 2.0 caller, for whom a Note On of any velocity starts a note.
 //!
-//! # What is not here
+//! # Building on it
 //!
-//! Pitch, pressure, per-note controllers, tuning and General MIDI are other receivers', built
-//! on this one. They see each note by the caller's id: [`Received::note`] says which strike a
-//! message took or ended, [`sounding_notes`](Receiver::sounding_notes) and
-//! [`keys_down`](Receiver::keys_down) list them, and a receiver that ignores a message on some
-//! Channel does not pass it here.
+//! Pitch, pressure, per-note controllers, tuning, General MIDI and MPE are other layers'. They
+//! know each note by the caller's id and use:
+//!
+//! - **MIDI 2.0:** the velocity type `V`. [`Received::note`] is the strike a Note Off ended,
+//!   for per-note state keyed by the same id, and [`keys_down`](Receiver::keys_down), read
+//!   before an All Notes Off, lists the keys it will lift.
+//! - **Tuning:** [`sounding_notes`](Receiver::sounding_notes) lists the notes a change may
+//!   retune; [`Event::Retarget`] and [`Event::Retrigger`] say when a sound changes key.
+//! - **A Channel that ignores a message** (a General MIDI Rhythm Channel): its layer does not
+//!   pass the message here. For a note that takes no Note Off, it calls
+//!   [`release`](Receiver::release) and [`end`](Receiver::end) when its sound is over.
+//! - **MPE:** [`note_on`](Receiver::note_on), [`note_off`](Receiver::note_off) and
+//!   [`control_change`](Receiver::control_change) keep the notes of a Zone, a Zone-wide pedal
+//!   passed once for each Channel.
 //!
 //! # Capacity
 //!
