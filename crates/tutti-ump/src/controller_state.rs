@@ -1,9 +1,8 @@
 //! What a channel has been told that outlives its notes, as a receiver keeps it.
 //!
-//! [`ControllerState`] keeps the continuous controllers (modulation, volume, pan, expression),
-//! channel pressure, the pitch wheel with its sensitivity and the Channel Tuning, the
-//! Modulation Depth Range, the portamento and legato switches with the pending Portamento
-//! Control, and the selected tuning bank and program. A receiver feeds it its Control
+//! [`ControllerState`] keeps the continuous controllers (modulation, volume, pan, expression,
+//! Portamento Time), channel pressure, the pitch wheel with its sensitivity and the Channel
+//! Tuning, the Modulation Depth Range, and the selected tuning bank and program. A receiver feeds it its Control
 //! Changes ([`control`](ControllerState::control)), pressure, wheel and Registered
 //! Controllers ([`set_registered`](ControllerState::set_registered)), and reads what it
 //! renders from it. One value is one channel's, so it can be handed on whole, or told to a
@@ -23,10 +22,11 @@
 //! value makes the 14-bit pair of the top 7 bits of each.
 //!
 //! Which messages a receiver acts on, and what it does with the notes, is the receiver's: a
-//! Damper or Sostenuto pedal keeps notes, not channel state ([`crate::midi1::holds`]).
+//! Damper or Sostenuto pedal keeps notes ([`crate::midi1::holds`]), and Portamento On/Off, the
+//! Legato Footswitch and Portamento Control say how the next notes are struck. None of them is
+//! channel state here; the channel note receiver keeps them.
 
 use crate::midi2::{BendValue, ChannelVoice, ControlValue};
-use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
@@ -134,16 +134,8 @@ pub struct ControllerState {
     coarse: Semitones,
     /// Channel Fine Tuning (RPN 1), under a semitone either way.
     fine: Semitones,
-    /// Portamento On/Off (CC 65).
-    portamento: bool,
     /// Portamento Time (CC 5 and 37).
     portamento_time: Continuous,
-    /// Legato Footswitch (CC 68).
-    legato: bool,
-    /// The source key of the next note's glide (CC 84), until a Note On uses it.
-    glide_from: Option<NoteNumber>,
-    /// The key last struck on the channel.
-    last_key: Option<NoteNumber>,
     /// The tuning bank (RPN 4) and program (RPN 3) the channel plays by.
     tuning_bank: U7,
     tuning_program: U7,
@@ -160,9 +152,9 @@ impl ControllerState {
         Rpn::MODULATION_DEPTH_RANGE,
     ];
 
-    /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, two switches, a
-    /// Portamento Control, pressure, the wheel and six registered controllers.
-    pub const CHASE_MESSAGES: usize = 21;
+    /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, pressure, the
+    /// wheel and six registered controllers.
+    pub const CHASE_MESSAGES: usize = 18;
 
     /// A channel that nothing has been told, with the receiver's `initial` values.
     #[must_use]
@@ -178,22 +170,16 @@ impl ControllerState {
             bend_range: initial.bend_range,
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
-            portamento: false,
             portamento_time: Continuous::from_msb(U7::MIN),
-            legato: false,
-            glide_from: None,
-            last_key: None,
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
         }
     }
 
     /// Reads the MIDI 2.0 Control Change `controller` at `value`, if it is one this state keeps:
-    /// modulation, volume, pan, expression and Portamento Time (all at 32 bits), Portamento
-    /// On/Off and the Legato Footswitch (on from the centre), and Portamento Control (the note in
-    /// the top 7 bits, M2-104 section 7.4.6.1). The LSB controllers 33, 37, 39, 42 and 43 put the
-    /// top 7 bits of `value` under the top 7 bits of their MSB's value. Any other changes
-    /// nothing.
+    /// modulation, volume, pan, expression and Portamento Time (all at 32 bits). The LSB
+    /// controllers 33, 37, 39, 42 and 43 put the top 7 bits of `value` under the top 7 bits of
+    /// their MSB's value. Any other changes nothing.
     ///
     /// A MIDI 1.0 input translated by M2-104 appendix D.3 goes here too.
     pub fn control(&mut self, controller: ControllerNumber, value: ControlValue) {
@@ -224,7 +210,7 @@ impl ControllerState {
         }
     }
 
-    /// The controllers whose value is 7 bits under either protocol: the LSBs and the switches.
+    /// The controllers whose value is 7 bits under either protocol: the LSBs.
     fn control_7_bit(&mut self, controller: ControllerNumber, value: U7) {
         match controller {
             MOD_WHEEL_LSB => self.modulation = self.modulation.with_lsb(value),
@@ -233,11 +219,6 @@ impl ControllerState {
             EXPRESSION_LSB => self.expression = self.expression.with_lsb(value),
             PORTAMENTO_TIME_LSB => {
                 self.portamento_time = self.portamento_time.with_lsb(value);
-            }
-            ControllerNumber::PORTAMENTO_ON_OFF => self.portamento = value.is_on(),
-            ControllerNumber::LEGATO_FOOTSWITCH => self.legato = value.is_on(),
-            ControllerNumber::PORTAMENTO_CONTROL => {
-                self.glide_from = NoteNumber::new(value.get());
             }
             _ => {}
         }
@@ -336,7 +317,8 @@ impl ControllerState {
 
     /// Reset All Controllers (RP-015; M2-104 Appendix B.2): each state of
     /// [`ResetState::RESET_ALL_CONTROLLERS`] takes its reset value. The program, volume, pan,
-    /// the tunings and the registered parameters stay. The pedals are the receiver's to lift.
+    /// the tunings and the registered parameters stay. The pedals and Portamento On/Off are the
+    /// note receiver's to return.
     pub fn reset_all_controllers(&mut self) {
         for state in ResetState::RESET_ALL_CONTROLLERS {
             match state.reset_value() {
@@ -356,12 +338,10 @@ impl ControllerState {
 
     /// Writes what this value keeps that `fresh` does not, as the messages that set it: each
     /// continuous controller as one Control Change with its 32 bits, or, for a MIDI 1.0 pair, its
-    /// MSB and then its LSB, Portamento On and the Legato Footswitch as switches, the pending Portamento Control,
-    /// Channel Pressure, the pitch wheel, and RPN 0 to 5 as MIDI 2.0 Registered Controllers.
+    /// MSB and then its LSB, Channel Pressure, the pitch wheel, and RPN 0 to 5 as MIDI 2.0
+    /// Registered Controllers.
     /// A value equal to `fresh`'s is left out, so a channel nobody touched writes nothing. At
     /// most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
-    ///
-    /// Not carried: the key last struck, which a portamento glides from.
     pub fn chase(&self, fresh: &Self, mut emit: impl FnMut(ChannelVoice)) {
         let control_change =
             |controller: ControllerNumber, value: U7| ChannelVoice::ControlChange {
@@ -403,25 +383,6 @@ impl ControllerState {
             self.portamento_time,
             fresh.portamento_time,
         );
-        let switch = |on: bool| if on { U7::MAX } else { U7::MIN };
-        if self.portamento != fresh.portamento {
-            emit(control_change(
-                ControllerNumber::PORTAMENTO_ON_OFF,
-                switch(self.portamento),
-            ));
-        }
-        if self.legato != fresh.legato {
-            emit(control_change(
-                ControllerNumber::LEGATO_FOOTSWITCH,
-                switch(self.legato),
-            ));
-        }
-        if let Some(key) = self.glide_from {
-            emit(control_change(
-                ControllerNumber::PORTAMENTO_CONTROL,
-                U7::masked(key.get()),
-            ));
-        }
         if self.pressure != fresh.pressure {
             emit(ChannelVoice::ChannelPressure(ControlValue::round_from(
                 self.pressure,
@@ -496,35 +457,6 @@ impl ControllerState {
     #[must_use]
     pub fn pitch(&self) -> Semitones {
         self.bend_range * self.wheel.get() + self.coarse + self.fine
-    }
-
-    /// Whether the Legato Footswitch (CC 68) is down.
-    #[must_use]
-    pub fn is_legato_on(&self) -> bool {
-        self.legato
-    }
-
-    /// Whether Portamento (CC 65) is on.
-    #[must_use]
-    pub fn is_portamento_on(&self) -> bool {
-        self.portamento
-    }
-
-    /// Takes the pending Portamento Control (CC 84): the source key of the next Note On's
-    /// glide, which only that note uses.
-    pub fn take_portamento_control(&mut self) -> Option<NoteNumber> {
-        self.glide_from.take()
-    }
-
-    /// The key last struck on the channel: what a glide with Portamento on starts from.
-    #[must_use]
-    pub fn last_key(&self) -> Option<NoteNumber> {
-        self.last_key
-    }
-
-    /// Records `key` as the key last struck on the channel.
-    pub fn set_last_key(&mut self, key: NoteNumber) {
-        self.last_key = Some(key);
     }
 
     /// Portamento Time (CC 5 and 37) on the scale of its 14 bits, `0.0..=16383.0`: a 32-bit

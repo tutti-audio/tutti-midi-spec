@@ -55,9 +55,6 @@ fn touched() -> ControllerState {
         (ControllerNumber::PAN, 4),
         (ControllerNumber::EXPRESSION, 5),
         (ControllerNumber::PORTAMENTO_TIME, 6),
-        (ControllerNumber::PORTAMENTO_ON_OFF, 127),
-        (ControllerNumber::LEGATO_FOOTSWITCH, 127),
-        (ControllerNumber::PORTAMENTO_CONTROL, 60),
     ] {
         s.control_midi1(controller, u7(value));
     }
@@ -211,8 +208,7 @@ fn a_fresh_state_chases_nothing() {
     assert_eq!(told(&state()), []);
 }
 
-/// The messages a chase writes make a fresh channel equal to the one chased, but for the key
-/// last struck, and there are at most [`ControllerState::CHASE_MESSAGES`].
+/// The messages a chase writes make a fresh channel equal to the one chased, and there are at most [`ControllerState::CHASE_MESSAGES`].
 #[test]
 fn a_fresh_state_fed_the_chase_is_equal() {
     let from = touched();
@@ -225,9 +221,8 @@ fn a_fresh_state_fed_the_chase_is_equal() {
     assert_eq!(heir, from);
 }
 
-/// RP-015: Expression goes to 127, Modulation and Portamento On to 0, the pressure to 0 and
-/// the wheel to the centre; volume, pan, the parameters, the tunings and the Legato Footswitch
-/// stay.
+/// RP-015: Expression goes to 127, Modulation to 0, the pressure to 0 and the wheel to the
+/// centre; volume, pan, the parameters and the tunings stay.
 /// Spec: rp-015/rx/resets, rp-015/rx/keeps
 #[test]
 fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
@@ -237,16 +232,10 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
     assert_eq!(c.expression(), state().expression());
     assert_eq!(c.modulation(), Normalized::MIN);
     assert_eq!(c.pressure(), Normalized::MIN);
-    assert!(!c.is_portamento_on());
     assert_eq!(c.pitch(), Semitones::new(1.0) + before.fine);
     assert_eq!(
-        (
-            c.volume(),
-            c.pan_steps(),
-            c.modulation_range(),
-            c.is_legato_on()
-        ),
-        (before.volume(), before.pan_steps(), Cents::new(100.0), true)
+        (c.volume(), c.pan_steps(), c.modulation_range()),
+        (before.volume(), before.pan_steps(), Cents::new(100.0))
     );
     assert_eq!((c.tuning_bank(), c.tuning_program()), (u7(1), u7(3)));
     assert_ne!(c.pan_steps(), state().pan_steps());
@@ -323,4 +312,21 @@ fn a_bend_sensitivity_of_100_cents_is_refused() {
         Some(Changed::Pitch)
     );
     assert_eq!(s.pitch(), Semitones::new(4.5));
+}
+
+/// Portamento On/Off, the Legato Footswitch and Portamento Control say how notes are struck:
+/// the note receiver keeps them, and here they change nothing.
+#[test]
+fn the_note_switches_are_not_channel_state() {
+    let mut c = state();
+    for controller in [
+        ControllerNumber::PORTAMENTO_ON_OFF,
+        ControllerNumber::LEGATO_FOOTSWITCH,
+        ControllerNumber::PORTAMENTO_CONTROL,
+    ] {
+        c.control(controller, ControlValue::MAX);
+        c.control_midi1(controller, u7(127));
+    }
+    assert_eq!(c, state());
+    assert_eq!(told(&c), []);
 }
