@@ -585,6 +585,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
+    /// The notes of `channel` now sound `pitch` further from their own, by a controller routed
+    /// to Pitch Control
+    /// ([`channel_voice::Receiver::set_pitch_control`](tutti_ump::receiver::Receiver::set_pitch_control)).
+    /// [`reset`](Self::reset) returns it to 0.
+    pub fn set_pitch_control(&mut self, channel: MidiChannel, pitch: Semitones) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.channel_voice.set_pitch_control(channel, pitch);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
+    }
+
     /// Forgets every note, key and pedal position, and keeps everything else.
     pub fn forget_notes(&mut self) {
         self.channel_voice.forget_notes();

@@ -51,7 +51,7 @@
 //!
 //! A sounding note's pitch ([`pitch`](Receiver::pitch)) is its own pitch plus its channel's
 //! ([`channel_pitch`](Receiver::channel_pitch): the Pitch Bend over its sensitivity, the
-//! Channel Tuning and the Master Tuning). Its own pitch is the Attribute Pitch 7.9 of its Note On, else the Pitch
+//! Channel Tuning, the Master Tuning and the Pitch Control). Its own pitch is the Attribute Pitch 7.9 of its Note On, else the Pitch
 //! 7.25 its number was told, else its key moved by its tuning, offset by the Per-Note Pitch
 //! Bend (section 7.4.15). An [`Event::PerNote`] says when a note's own pitch moves, and an
 //! [`Event::ChannelPitch`] when its channel's does.
@@ -192,7 +192,8 @@ pub enum Event<Id> {
     ChannelPitch {
         /// The channel.
         channel: MidiChannel,
-        /// The Pitch Bend over its sensitivity, the Channel Tuning and the Master Tuning.
+        /// The Pitch Bend over its sensitivity, the Channel Tuning, the Master Tuning and
+        /// the Pitch Control.
         pitch: Semitones,
     },
 }
@@ -293,6 +294,8 @@ pub struct Receiver<Id> {
     /// The Master Tuning, and the channels it moves.
     master_tuning: Semitones,
     master_tuned: Set<MidiChannel>,
+    /// What a controller routed to Pitch Control adds to each channel's pitch.
+    pitch_control: [Semitones; 16],
     /// The RPN sequences and velocity prefixes of MIDI 1.0 input.
     translator: Translator,
     output: Output<Id>,
@@ -309,6 +312,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             channels: self.channels,
             master_tuning: self.master_tuning,
             master_tuned: self.master_tuned,
+            pitch_control: self.pitch_control,
             translator: self.translator.clone(),
             output: Output {
                 per_note: self.output.per_note.clone(),
@@ -334,6 +338,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             channels: [ControllerState::new(config.initial_values); 16],
             master_tuning: Semitones::new(0.0),
             master_tuned: Set::from_iter(MidiChannel::all()),
+            pitch_control: [Semitones::new(0.0); 16],
             translator: Translator::new(),
             output: Output {
                 per_note: PerNoteState::new(GroupsSpanned::MIN, config.per_note_bend_range),
@@ -470,6 +475,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
+    /// The notes of `channel` now sound `pitch` further from their own: what a controller
+    /// routed to Pitch Control adds (CA-022, Controller Destination Setting). Which
+    /// controller, and how far it reaches, is its layer's, which gives the sum here; it is
+    /// part of the [`channel_pitch`](Self::channel_pitch). Says the [`Event::ChannelPitch`].
+    pub fn set_pitch_control(&mut self, channel: MidiChannel, pitch: Semitones) -> &[Event<Id>] {
+        self.output.out.clear();
+        self.pitch_control[channel.index()] = pitch;
+        self.channel_pitch_moved(channel);
+        &self.output.out
+    }
+
+    /// What [`set_pitch_control`](Self::set_pitch_control) last gave `channel`: 0 until then.
+    #[must_use]
+    pub fn pitch_control(&self, channel: MidiChannel) -> Semitones {
+        self.pitch_control[channel.index()]
+    }
+
     /// The Master Tuning that moves the notes of `channel`
     /// ([`set_master_tuning`](Self::set_master_tuning)): 0 until it is set, and on a channel it
     /// does not move.
@@ -569,6 +591,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.translator.reset();
         self.master_tuning = Semitones::new(0.0);
         self.master_tuned = Set::from_iter(MidiChannel::all());
+        self.pitch_control = [Semitones::new(0.0); 16];
     }
 
     /// The channel note receiver: the keys that are down, the notes that sound, what keeps
@@ -586,10 +609,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// How far the notes of `channel` sound from their own pitches: its Pitch Bend over its
-    /// sensitivity, its Channel Tuning and the [Master Tuning](Self::master_tuning).
+    /// sensitivity, its Channel Tuning, the [Master Tuning](Self::master_tuning) and its
+    /// [Pitch Control](Self::pitch_control).
     #[must_use]
     pub fn channel_pitch(&self, channel: MidiChannel) -> Semitones {
-        self.channels[channel.index()].pitch() + self.master_tuning(channel)
+        let index = channel.index();
+        self.channels[index].pitch() + self.pitch_control[index] + self.master_tuning(channel)
     }
 
     /// The pitch note `id` sounds at, as a note number: its own and its channel's (see the
@@ -608,7 +633,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the per-note values, the key a
-    /// portamento glides from and the Master Tuning, which is no channel message.
+    /// portamento glides from, and the Master Tuning and Pitch Control, which are no channel
+    /// messages.
     pub fn chase(&self, emit: impl FnMut(Ump)) {
         let mono = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),

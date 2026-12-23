@@ -345,3 +345,28 @@ fn a_channel_is_reset_to_the_initial_values_given() {
     assert_ne!(*receiver.channel(channel(1)), ControllerState::new(INITIAL));
     assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
 }
+
+/// CA-022: what a controller routed to Pitch Control adds moves the channel's sounding notes
+/// with its bend and tunings, until it is given anew or the receiver is reset.
+#[test]
+fn a_pitch_control_is_part_of_the_channels_pitch() {
+    let mut rig = Rig::new(POLY);
+    rig.send(0, note_on(60));
+    let moved = rig
+        .receiver
+        .set_pitch_control(channel(0), Semitones::new(-3.0))
+        .to_vec();
+    assert_eq!(
+        moved,
+        [Event::ChannelPitch {
+            channel: channel(0),
+            pitch: Semitones::new(-3.0),
+        }]
+    );
+    assert_eq!(rig.receiver.pitch(1), Some(Semitones::new(57.0)));
+    rig.send(0, bend(u32::MAX));
+    assert_eq!(rig.receiver.pitch(1), Some(Semitones::new(59.0)));
+    assert_eq!(rig.receiver.channel_pitch(channel(1)), Semitones::new(0.0));
+    rig.receiver.reset();
+    assert_eq!(rig.receiver.pitch_control(channel(0)), Semitones::new(0.0));
+}
