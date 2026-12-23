@@ -7,6 +7,7 @@
 
 mod dump_request;
 mod master_tuning;
+mod mono_return;
 mod no_alloc;
 mod reset;
 mod tuning;

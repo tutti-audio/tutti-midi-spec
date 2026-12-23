@@ -46,6 +46,11 @@
 //! message brings them to a sounding note by the way: what it does not name stays as the note
 //! has it.
 //!
+//! A key returned to on a Mono Channel is the same strike, so the tail still fading and the new
+//! attack share one id and one key tuning. When the two started at different tunings, the next
+//! real-time message that names the note says [`Event::Retune`] even if the new attack's tuning
+//! stays as it was, and applying it to every sound of the id brings the tail along.
+//!
 //! # Dump requests
 //!
 //! A **Bulk Tuning Dump Request** for this device ([`Config::device`]) or for all devices is
@@ -254,6 +259,8 @@ struct Sounding<Id> {
     tuning: KeyTuning,
     /// Whether the note rules see no sound of it: it moved away or is fading.
     moved_away: bool,
+    /// Whether an earlier sound of this strike, returned to since, may be at another tuning.
+    apart: bool,
 }
 
 /// What a key is tuned by: the store, each channel's selection and the channels that take it.
@@ -786,7 +793,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 Part::ScaleOctave => note.tuning.scale_octave = now.scale_octave,
             }
             let tuning = note.tuning.total();
-            if tuning != before {
+            if tuning != before || note.apart {
+                note.apart = false;
                 self.out.push(Event::Retune {
                     id: note.id,
                     tuning,
@@ -839,6 +847,14 @@ fn track<Id: Copy + Eq>(
         }
         midi1::Event::Release { .. } | midi1::Event::Recapture(_) => return,
     };
+    let tuning = tunings.of_key(note.channel, note.key);
+    // A key returned to is the same strike: its tail keeps the tuning it sounded at, and
+    // the id the two share is told of the next message that names it, whatever that leaves
+    // of the new attack's.
+    let apart = sounding
+        .iter()
+        .find(|kept| kept.id == note.id)
+        .is_some_and(|tail| tail.apart || tail.tuning.total() != tuning.total());
     sounding.retain(|kept| kept.id != note.id);
     // At most one for each note the note receiver keeps has not moved away, so a full table
     // has one that has.
@@ -850,7 +866,8 @@ fn track<Id: Copy + Eq>(
         id: note.id,
         channel: note.channel,
         key: note.key,
-        tuning: tunings.of_key(note.channel, note.key),
+        tuning,
         moved_away: false,
+        apart,
     });
 }
