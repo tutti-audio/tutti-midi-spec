@@ -112,11 +112,22 @@ struct Split {
 struct Parts {
     /// The lyric text, its Ruby parts and tags taken out.
     base: String,
+    /// `base` holds more than spaces and line ends. Kept as it grows, so that no Ruby part
+    /// looks through `base` again.
+    has_text: bool,
     /// The Ruby parts with no text before them in the event: they belong to the
     /// event before (RP-026 section 4, scope b).
     ruby_before: Vec<String>,
     /// The Ruby parts of the event's own text (scope a).
     ruby: Vec<String>,
+}
+
+impl Parts {
+    /// Adds a character of the lyric text.
+    fn push(&mut self, c: char) {
+        self.has_text |= !matches!(c, ' ' | '\r' | '\n');
+        self.base.push(c);
+    }
 }
 
 impl Lyrics {
@@ -191,11 +202,11 @@ impl Lyrics {
                     item.content.push(first);
                     item.content.extend(second);
                 }
-                (Token::RubyStart, None) if next < unclosed => parts.base.push('['),
+                (Token::RubyStart, None) if next < unclosed => parts.push('['),
                 (Token::RubyStart, None) => match markup::ruby(&tokens[next..]) {
                     Ok((text, len)) => {
                         next += len;
-                        if parts.base.chars().all(|c| matches!(c, ' ' | '\r' | '\n')) {
+                        if !parts.has_text {
                             parts.ruby_before.push(text);
                         } else {
                             parts.ruby.push(text);
@@ -203,13 +214,15 @@ impl Lyrics {
                     }
                     Err(scanned) => {
                         unclosed = next + scanned;
-                        parts.base.push('[');
+                        parts.push('[');
                     }
                 },
                 (token, None) => {
                     let (first, second) = token.text();
-                    parts.base.push(first);
-                    parts.base.extend(second);
+                    parts.push(first);
+                    if let Some(second) = second {
+                        parts.push(second);
+                    }
                 }
             }
         }

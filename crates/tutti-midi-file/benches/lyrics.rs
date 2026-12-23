@@ -1,4 +1,5 @@
-//! What does `to_clip` cost on a lyric of many openers that nothing closes?
+//! What does `to_clip` cost on a lyric of many openers that nothing closes, or of many Ruby
+//! parts after many spaces?
 //!
 //! Each is timed at two sizes. The time of a linear scan doubles with the size; one that starts
 //! over at each opener takes four times as long.
@@ -11,11 +12,16 @@ use tutti_midi_file::smf::meta::{self, TextEvent, TextType};
 use tutti_midi_file::smf::track::{Event, Track};
 use tutti_midi_file::{Smf, Tick};
 
-/// A file of one lyric event, `opener` repeated to `len` bytes.
-fn file(opener: &str, len: usize) -> Smf {
+/// `opener` repeated to `len` bytes.
+fn repeated(opener: &str, len: usize) -> String {
+    opener.repeat(len / opener.len())
+}
+
+/// A file of one lyric event, `text`.
+fn file(text: String) -> Smf {
     let lyric = meta::Event::Text(TextEvent {
         text_type: TextType::Lyric,
-        bytes: opener.repeat(len / opener.len()).into_bytes().into(),
+        bytes: text.into_bytes().into(),
     });
     let track: Track = [(Tick::new(0), Event::Meta(lyric))].into_iter().collect();
     Smf::new(
@@ -29,12 +35,23 @@ fn lyrics(c: &mut Criterion) {
     let mut g = c.benchmark_group("to_clip_unclosed");
     for (name, opener) in [("code_set", "{@"), ("ruby", "[")] {
         for len in [16 << 10, 64 << 10] {
-            let smf = file(opener, len);
+            let smf = file(repeated(opener, len));
             g.throughput(Throughput::Bytes(len as u64));
             g.bench_with_input(BenchmarkId::new(name, len), &smf, |b, smf| {
                 b.iter(|| black_box(smf).to_clip());
             });
         }
+    }
+    g.finish();
+
+    // Half spaces, then Ruby parts: each part asks whether any text came before it.
+    let mut g = c.benchmark_group("to_clip_ruby_after_spaces");
+    for len in [16 << 10, 64 << 10] {
+        let smf = file(repeated(" ", len / 2) + &repeated("[x]", len / 2));
+        g.throughput(Throughput::Bytes(len as u64));
+        g.bench_with_input(BenchmarkId::from_parameter(len), &smf, |b, smf| {
+            b.iter(|| black_box(smf).to_clip());
+        });
     }
     g.finish();
 }

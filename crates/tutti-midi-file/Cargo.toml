@@ -26,7 +26,6 @@ tutti-tempo = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true, default-features = false }
-winnow = { workspace = true }
 unicode-normalization = { workspace = true }
 encoding_rs = { workspace = true }
 

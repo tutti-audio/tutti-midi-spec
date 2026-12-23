@@ -39,7 +39,7 @@
 //! and End of Clip UMP Stream messages, and the DCS before End of Clip is the
 //! clip's length.
 //!
-//! This module reads (a `winnow` grammar, in `read.rs`) and writes a clip as
+//! This module reads (a grammar over packets, in `read.rs`) and writes a clip as
 //! absolute ticks and packets, with no decoding past the structure: [`Clip`](crate::Clip) is the model
 //! over it.
 

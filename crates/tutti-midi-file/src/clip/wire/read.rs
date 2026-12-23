@@ -1,5 +1,5 @@
-//! The Clip File reader: bytes into [`ParsedClip`], a grammar of `winnow`
-//! combinators over decoded packets.
+//! The Clip File reader: bytes into [`ParsedClip`], a grammar over decoded
+//! packets.
 //!
 //! # Input
 //!
@@ -13,6 +13,9 @@
 //! `tutti-ump`'s.
 //!
 //! # The grammar
+//!
+//! Each name below is a function over `&mut &[Packet]` that takes what it
+//! matches from the front; the whole is composed with `?` in this order.
 //!
 //! ```text
 //! clip      := "SMF2CLIP" preamble dctpq config start event* end eof
@@ -28,17 +31,13 @@
 //! ```
 //!
 //! The magic, the 32-bit alignment and a packet cut off at the end are checked
-//! on the bytes, before the grammar. A rule that a file breaks past the point
-//! where another rule could still match is a [`Fault`] that cuts, so the error
-//! names the rule broken rather than the first rule that did not match.
+//! on the bytes, before the grammar. A rule that an input does not match takes
+//! nothing and leaves the next one to try; a rule that a file breaks is a
+//! [`Refusal`] that ends the parse, so the error names the rule broken rather
+//! than the first rule that did not match.
 
 use alloc::vec;
 use alloc::vec::Vec;
-
-use winnow::Parser;
-use winnow::combinator::{alt, cut_err, fail, opt, peek, repeat};
-use winnow::error::{ContextError, ModalResult};
-use winnow::token::any;
 
 use tutti_ump::Form;
 use tutti_ump::utility::{DeltaClockstamp, TicksPerQuarterNote, Utility};
@@ -53,36 +52,15 @@ use crate::Tick;
 use crate::clip::ReadError;
 use tutti_midi_ci::message::is_set_profile_on;
 
-/// Why a rule refused, carried as winnow context and mapped to
-/// [`ParseError`] once, in [`error_of`].
+/// The rule a file breaks, and where the rule that found it began: the packets
+/// that were left of the input then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fault {
-    MissingDctpq,
-    ZeroDctpq,
-    DctpqNotFirst,
-    DctpqDeltaClockstamp,
-    SetProfileOnDeltaClockstamp,
-    PropertyExchange,
-    DuplicateDctpq,
-    MissingStartOfClip,
-    DuplicateStartOfClip,
-    DuplicateConfigurationHeaderSetTempo,
-    DuplicateConfigurationHeaderSetTimeSignature,
-    MisplacedConfigurationHeaderSetTempo,
-    MisplacedConfigurationHeaderSetTimeSignature,
-    MissingEndOfClip,
-    DataAfterEndOfClip,
-}
-
-/// A [`Fault`] and where the rule that found it began: the packets that were
-/// left of the input then.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct FaultAt {
-    fault: Fault,
+struct Refusal {
+    error: ParseError,
     remaining: usize,
 }
 
-type ReadResult<T> = ModalResult<T, ContextError<FaultAt>>;
+type ReadResult<T> = Result<T, Refusal>;
 
 /// What a packet is to the grammar, decided once by `Ump::decode`.
 #[derive(Clone, Copy, Debug)]
@@ -142,17 +120,12 @@ struct Timed {
     ump: Ump,
 }
 
-/// Refuses for `fault`, past every alternative.
-fn halt<'a, T>(
-    fault: Fault,
-    remaining: usize,
-) -> impl Parser<Input<'a>, T, winnow::error::ErrMode<ContextError<FaultAt>>> {
-    cut_err(fail.context(FaultAt { fault, remaining }))
-}
-
-/// Refuses for `fault` at the packet the input is at.
-fn halt_here<'a, T>(fault: Fault) -> impl FnMut(&mut Input<'a>) -> ReadResult<T> {
-    move |input| halt(fault, input.len()).parse_next(input)
+/// Takes the first packet if `is` reads something from it.
+fn next_if<T>(input: &mut Input<'_>, is: impl FnOnce(&Packet) -> Option<T>) -> Option<T> {
+    let (first, rest) = input.split_first()?;
+    let read = is(first)?;
+    *input = rest;
+    Some(read)
 }
 
 // ---- the gap ---------------------------------------------------------------
@@ -197,10 +170,12 @@ fn is_timing(kind: &Kind) -> bool {
     matches!(kind, Kind::Dcs(_) | Kind::Noop | Kind::Pad)
 }
 
-fn gap(input: &mut Input<'_>) -> ReadResult<Gap> {
-    repeat(0.., any.verify(|p: &Packet| is_timing(&p.kind)))
-        .fold(Gap::default, |gap, p: Packet| gap.then(p.kind))
-        .parse_next(input)
+fn gap(input: &mut Input<'_>) -> Gap {
+    let mut gap = Gap::default();
+    while let Some(kind) = next_if(input, |p| is_timing(&p.kind).then_some(p.kind)) {
+        gap = gap.then(kind);
+    }
+    gap
 }
 
 // ---- Set Profile On --------------------------------------------------------
@@ -214,35 +189,35 @@ fn profile_on_status(message: &Message) -> Option<Form> {
     (packet.form().opens() && is_set_profile_on(packet.payload())).then(|| packet.form())
 }
 
-fn sysex_part(status: Form) -> impl FnMut(&mut Input<'_>) -> ReadResult<Ump> {
-    move |input| {
-        any.verify_map(|p: Packet| match p.kind {
-            Kind::Message(Message::SysEx7(_, packet)) if packet.form() == status => Some(p.ump),
-            _ => None,
-        })
-        .parse_next(input)
-    }
+fn sysex_part(input: &mut Input<'_>, status: Form) -> Option<Ump> {
+    next_if(input, |p| match p.kind {
+        Kind::Message(Message::SysEx7(_, packet)) if packet.form() == status => Some(p.ump),
+        _ => None,
+    })
 }
 
 /// The first packet of a Set Profile On message.
-fn profile_first(input: &mut Input<'_>) -> ReadResult<(Ump, Form)> {
-    any.verify_map(|p: Packet| match p.kind {
-        Kind::Message(message) => profile_on_status(&message).map(|status| (p.ump, status)),
+fn profile_first(packet: &Packet) -> Option<(Ump, Form)> {
+    match packet.kind {
+        Kind::Message(message) => profile_on_status(&message).map(|status| (packet.ump, status)),
         _ => None,
-    })
-    .parse_next(input)
+    }
 }
 
 /// One Set Profile On message: a Complete packet, or a Start, Continues and an
-/// End, adjacent.
-fn set_profile_on(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
-    let (first, status) = profile_first.parse_next(input)?;
+/// End, adjacent. `None` leaves the input at the packet that is not the next
+/// part.
+fn set_profile_on(input: &mut Input<'_>) -> Option<Vec<Ump>> {
+    let (first, status) = next_if(input, profile_first)?;
+    let mut message = vec![first];
     if status == Form::Complete {
-        return Ok(vec![first]);
+        return Some(message);
     }
-    let rest: Vec<Ump> = repeat(0.., sysex_part(Form::Continue)).parse_next(input)?;
-    let end = sysex_part(Form::End).parse_next(input)?;
-    Ok([vec![first], rest, vec![end]].concat())
+    while let Some(part) = sysex_part(input, Form::Continue) {
+        message.push(part);
+    }
+    message.push(sysex_part(input, Form::End)?);
+    Some(message)
 }
 
 /// How many packets at the head of `header` are Set Profile On messages at
@@ -253,27 +228,40 @@ pub(crate) fn leading_profile_len(header: &[(Tick, Ump)]) -> usize {
         .take_while(|(tick, _)| *tick == Tick::new(0))
         .map(|&(_, ump)| classify(ump))
         .collect();
-    let mut input = &packets[..];
-    let _ = repeat::<_, _, (), _, _>(0.., set_profile_on).parse_next(&mut input);
-    packets.len() - input.len()
+    let mut rest = &packets[..];
+    loop {
+        let mut next = rest;
+        if set_profile_on(&mut next).is_none() {
+            return packets.len() - rest.len();
+        }
+        rest = next;
+    }
 }
 
-/// A Set Profile On message with no DCS before it (M2-116 section 6: a Set Profile On
-/// has none).
-fn preamble_item(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
-    let before = gap.parse_next(input)?;
-    peek(profile_first).parse_next(input)?;
-    let start = input.len();
-    if before.dcs.is_some() {
-        return halt(Fault::SetProfileOnDeltaClockstamp, start).parse_next(input);
-    }
-    match set_profile_on.parse_next(input) {
-        Ok(message) => Ok(message),
-        // A message's parts are adjacent: a DCS cut it, or something else did.
-        Err(_) => match input.first().map(|p| p.kind) {
-            Some(Kind::Dcs(_)) => halt(Fault::SetProfileOnDeltaClockstamp, start).parse_next(input),
-            _ => halt(Fault::DctpqNotFirst, start).parse_next(input),
-        },
+/// The Set Profile On messages before the DCTPQ, each with no DCS before it
+/// (M2-116 section 6: a Set Profile On has none).
+fn preamble(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
+    let mut preamble = Vec::new();
+    loop {
+        let mut next = *input;
+        let before = gap(&mut next);
+        if next.first().and_then(profile_first).is_none() {
+            return Ok(preamble);
+        }
+        let remaining = next.len();
+        let refused = |error| Refusal { error, remaining };
+        if before.dcs.is_some() {
+            return Err(refused(ParseError::SetProfileOnDeltaClockstamp));
+        }
+        let Some(message) = set_profile_on(&mut next) else {
+            // A message's parts are adjacent: a DCS cut it, or something else did.
+            return Err(refused(match next.first().map(|p| p.kind) {
+                Some(Kind::Dcs(_)) => ParseError::SetProfileOnDeltaClockstamp,
+                _ => ParseError::DctpqNotFirst,
+            }));
+        };
+        preamble.extend(message);
+        *input = next;
     }
 }
 
@@ -282,42 +270,36 @@ fn preamble_item(input: &mut Input<'_>) -> ReadResult<Vec<Ump>> {
 /// What a file with no DCTPQ where one belongs is: stream order decides, as a
 /// reader would meet it. A Property Exchange message first, a DCTPQ later
 /// (so something came before it), or no DCTPQ at all.
-fn fault_before_dctpq(input: Input<'_>) -> Fault {
+fn error_before_dctpq(input: Input<'_>) -> ParseError {
     for packet in input {
         match packet.kind {
-            Kind::Message(m) if starts_property_exchange(&m) => return Fault::PropertyExchange,
-            Kind::Dctpq(_) => return Fault::DctpqNotFirst,
+            Kind::Message(m) if starts_property_exchange(&m) => {
+                return ParseError::PropertyExchange;
+            }
+            Kind::Dctpq(_) => return ParseError::DctpqNotFirst,
             _ => {}
         }
     }
-    Fault::MissingDctpq
-}
-
-fn dctpq_after_gap(input: &mut Input<'_>) -> ReadResult<(Gap, Option<TicksPerQuarterNote>)> {
-    (
-        gap,
-        any.verify_map(|p: Packet| match p.kind {
-            Kind::Dctpq(ticks) => Some(ticks),
-            _ => None,
-        }),
-    )
-        .parse_next(input)
+    ParseError::MissingDctpq
 }
 
 /// The DCTPQ: it has a preceding Delta Clockstamp (DCS) of 0 ticks
 /// (M2-116 sections 3.2.1 and 6), after the Set Profile On messages and before any other, and
 /// declaring ticks.
 fn dctpq(input: &mut Input<'_>) -> ReadResult<TicksPerQuarterNote> {
-    let fault = fault_before_dctpq(input);
-    let start = input.len();
-    let (before, ticks) = alt((dctpq_after_gap, halt_here(fault))).parse_next(input)?;
+    let whole = *input;
+    let remaining = whole.len();
+    let refused = |error| Refusal { error, remaining };
+    let before = gap(input);
+    let ticks = next_if(input, |p| match p.kind {
+        Kind::Dctpq(ticks) => Some(ticks),
+        _ => None,
+    })
+    .ok_or_else(|| refused(error_before_dctpq(whole)))?;
     if before.dcs != Some(0) || before.ticks() != 0 {
-        return halt(Fault::DctpqDeltaClockstamp, start).parse_next(input);
+        return Err(refused(ParseError::DctpqDeltaClockstamp));
     }
-    match ticks {
-        Some(ticks) => Ok(ticks),
-        None => halt(Fault::ZeroDctpq, start).parse_next(input),
-    }
+    ticks.ok_or_else(|| refused(ParseError::ZeroDctpq))
 }
 
 // ---- the configuration header ----------------------------------------------
@@ -334,71 +316,68 @@ fn is_set_time_signature(flex: &Data) -> bool {
 /// Set Tempo comes first after the DCTPQ with the DCS before the DCTPQ
 /// or a DCS of 0, and section 6.1.2 says the Set Time Signature uses the
 /// Delta Clockstamp that precedes the DCTPQ or a preceding one of 0 ticks.
-fn flex_at_zero<'a>(
-    is: fn(&Data) -> bool,
-) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<FaultAt>>> {
-    (gap, any).verify_map(move |(before, p): (Gap, Packet)| match p.kind {
+fn flex_at_zero(input: &mut Input<'_>, is: fn(&Data) -> bool) -> Option<Timed> {
+    let mut next = *input;
+    let before = gap(&mut next);
+    let ump = next_if(&mut next, |p| match p.kind {
         Kind::Message(Message::FlexData(_, ref flex)) if is(flex) && before.ticks() == 0 => {
-            Some(Timed {
-                delta: 0,
-                ump: p.ump,
-            })
+            Some(p.ump)
         }
         _ => None,
-    })
+    })?;
+    *input = next;
+    Some(Timed { delta: 0, ump })
 }
 
-/// A message of the clip, behind its gap, and what it is. A Property Exchange
-/// message is refused (sections 6.4 and 7.2) and a DCTPQ is a second (section 6:
-/// one); a Start or End of Clip is no message and backtracks to its own rule.
-/// The packets left where its gap began come with it.
-fn message(input: &mut Input<'_>) -> ReadResult<(Timed, Kind, usize)> {
-    let start = input.len();
-    let (before, p) = (gap, any).parse_next(input)?;
+/// A message of the clip, behind its gap, what it is, and the packets left
+/// where its gap began. A Property Exchange message is refused (sections 6.4
+/// and 7.2) and a DCTPQ is a second (section 6: one); a Start or End of Clip is
+/// no message, and `None` leaves it to its own rule.
+fn message(input: &mut Input<'_>) -> ReadResult<Option<(Timed, Kind, usize)>> {
+    let remaining = input.len();
+    let refused = |error| Refusal { error, remaining };
+    let mut next = *input;
+    let before = gap(&mut next);
+    let Some((&Packet { ump, kind }, rest)) = next.split_first() else {
+        return Ok(None);
+    };
+    match kind {
+        Kind::Message(m) if starts_property_exchange(&m) => {
+            return Err(refused(ParseError::PropertyExchange));
+        }
+        Kind::Message(_) | Kind::Raw => {}
+        Kind::Dctpq(_) => return Err(refused(ParseError::DuplicateDctpq)),
+        _ => return Ok(None),
+    }
+    *input = rest;
     let timed = Timed {
         delta: before.ticks(),
-        ump: p.ump,
+        ump,
     };
-    match p.kind {
-        Kind::Message(m) if starts_property_exchange(&m) => {
-            halt(Fault::PropertyExchange, start).parse_next(input)
-        }
-        Kind::Message(_) | Kind::Raw => Ok((timed, p.kind, start)),
-        Kind::Dctpq(_) => halt(Fault::DuplicateDctpq, start).parse_next(input),
-        _ => fail.parse_next(input),
-    }
+    Ok(Some((timed, kind, remaining)))
 }
 
-/// Any message of the header after the first two slots. One that is a Set Tempo
-/// or a Set Time Signature has missed its slot: a second is a duplicate
+/// What a header message after the first two slots is refused as: a Set Tempo
+/// or a Set Time Signature there has missed its slot. A second is a duplicate
 /// (sections 6.1 and 6.1.2: at most one), the first is misplaced.
-fn header_message<'a>(
-    tempo: bool,
-    signature: bool,
-) -> impl Parser<Input<'a>, Timed, winnow::error::ErrMode<ContextError<FaultAt>>> {
-    move |input: &mut Input<'a>| {
-        let (timed, kind, start) = message.parse_next(input)?;
-        match kind {
-            Kind::Message(Message::FlexData(_, ref flex)) if is_set_tempo(flex) => halt(
-                if tempo {
-                    Fault::DuplicateConfigurationHeaderSetTempo
-                } else {
-                    Fault::MisplacedConfigurationHeaderSetTempo
-                },
-                start,
-            )
-            .parse_next(input),
-            Kind::Message(Message::FlexData(_, ref flex)) if is_set_time_signature(flex) => halt(
-                if signature {
-                    Fault::DuplicateConfigurationHeaderSetTimeSignature
-                } else {
-                    Fault::MisplacedConfigurationHeaderSetTimeSignature
-                },
-                start,
-            )
-            .parse_next(input),
-            _ => Ok(timed),
-        }
+fn out_of_slot(kind: &Kind, tempo: bool, signature: bool) -> Option<ParseError> {
+    let Kind::Message(Message::FlexData(_, flex)) = kind else {
+        return None;
+    };
+    if is_set_tempo(flex) {
+        Some(if tempo {
+            ParseError::DuplicateConfigurationHeaderSetTempo
+        } else {
+            ParseError::MisplacedConfigurationHeaderSetTempo
+        })
+    } else if is_set_time_signature(flex) {
+        Some(if signature {
+            ParseError::DuplicateConfigurationHeaderSetTimeSignature
+        } else {
+            ParseError::MisplacedConfigurationHeaderSetTimeSignature
+        })
+    } else {
+        None
     }
 }
 
@@ -407,43 +386,54 @@ fn header_message<'a>(
 /// Signature): the Set Tempo first, the Set Time Signature right behind it (first,
 /// if there is no Set Tempo), each at most once and at delta 0, then any other.
 fn config(input: &mut Input<'_>) -> ReadResult<Vec<Timed>> {
-    let tempo = opt(flex_at_zero(is_set_tempo)).parse_next(input)?;
-    let signature = opt(flex_at_zero(is_set_time_signature)).parse_next(input)?;
-    let rest: Vec<Timed> =
-        repeat(0.., header_message(tempo.is_some(), signature.is_some())).parse_next(input)?;
-    Ok(tempo.into_iter().chain(signature).chain(rest).collect())
+    let tempo = flex_at_zero(input, is_set_tempo);
+    let signature = flex_at_zero(input, is_set_time_signature);
+    let (has_tempo, has_signature) = (tempo.is_some(), signature.is_some());
+    let mut header: Vec<Timed> = tempo.into_iter().chain(signature).collect();
+    while let Some((timed, kind, remaining)) = message(input)? {
+        if let Some(error) = out_of_slot(&kind, has_tempo, has_signature) {
+            return Err(Refusal { error, remaining });
+        }
+        header.push(timed);
+    }
+    Ok(header)
 }
 
 /// The Delta Clockstamp and the message that bracket the clip: the gap before
 /// it, which for Start of Clip is the header's last (section 6.1: the DCSs
 /// add up to the time allocated to the Clip Configuration Header).
-fn bracket<'a>(
+fn bracket(
+    input: &mut Input<'_>,
     which: fn(&Kind) -> bool,
-    missing: Fault,
-) -> impl Parser<Input<'a>, u64, winnow::error::ErrMode<ContextError<FaultAt>>> {
-    alt((
-        (gap, any.verify(move |p: &Packet| which(&p.kind))).map(|(before, _)| before.ticks()),
-        halt_here(missing),
-    ))
+    missing: ParseError,
+) -> ReadResult<u64> {
+    let remaining = input.len();
+    let before = gap(input);
+    next_if(input, |p| which(&p.kind).then_some(())).ok_or(Refusal {
+        error: missing,
+        remaining,
+    })?;
+    Ok(before.ticks())
 }
 
 // ---- the sequence ----------------------------------------------------------
 
 /// An event of the sequence (section 7.2: any UMP message but Property Exchange),
-/// behind its DCS (section 3.2.2).
-fn event(input: &mut Input<'_>) -> ReadResult<Timed> {
-    alt((message.map(|(timed, ..)| timed), second_start_of_clip)).parse_next(input)
-}
-
-/// A second Start of Clip: section 7 asks for one.
-fn second_start_of_clip(input: &mut Input<'_>) -> ReadResult<Timed> {
-    let start = input.len();
-    (
-        gap,
-        any.verify(|p: &Packet| matches!(p.kind, Kind::StartOfClip)),
-    )
-        .parse_next(input)?;
-    halt(Fault::DuplicateStartOfClip, start).parse_next(input)
+/// behind its DCS (section 3.2.2); `None` where the sequence ends. A second
+/// Start of Clip is refused: section 7 asks for one.
+fn event(input: &mut Input<'_>) -> ReadResult<Option<Timed>> {
+    if let Some((timed, ..)) = message(input)? {
+        return Ok(Some(timed));
+    }
+    let mut next = *input;
+    gap(&mut next);
+    match next.first().map(|p| p.kind) {
+        Some(Kind::StartOfClip) => Err(Refusal {
+            error: ParseError::DuplicateStartOfClip,
+            remaining: input.len(),
+        }),
+        _ => Ok(None),
+    }
 }
 
 /// A clip as the grammar reads it.
@@ -459,24 +449,33 @@ struct Clip {
 }
 
 fn clip(input: &mut Input<'_>) -> ReadResult<Clip> {
-    let preamble: Vec<Vec<Ump>> = repeat(0.., preamble_item).parse_next(input)?;
-    let ticks_per_quarter = dctpq.parse_next(input)?;
-    let header = config.parse_next(input)?;
+    let preamble = preamble(input)?;
+    let ticks_per_quarter = dctpq(input)?;
+    let header = config(input)?;
     let header_gap = bracket(
+        input,
         |k| matches!(k, Kind::StartOfClip),
-        Fault::MissingStartOfClip,
-    )
-    .parse_next(input)?;
-    let events: Vec<Timed> = repeat(0.., event).parse_next(input)?;
-    let end_gap =
-        bracket(|k| matches!(k, Kind::EndOfClip), Fault::MissingEndOfClip).parse_next(input)?;
+        ParseError::MissingStartOfClip,
+    )?;
+    let mut events = Vec::new();
+    while let Some(timed) = event(input)? {
+        events.push(timed);
+    }
+    let end_gap = bracket(
+        input,
+        |k| matches!(k, Kind::EndOfClip),
+        ParseError::MissingEndOfClip,
+    )?;
     // Section 7.3: no data follows the End of Clip message.
     if !input.is_empty() {
-        return halt(Fault::DataAfterEndOfClip, input.len()).parse_next(input);
+        return Err(Refusal {
+            error: ParseError::DataAfterEndOfClip,
+            remaining: input.len(),
+        });
     }
     Ok(Clip {
         ticks_per_quarter,
-        preamble: preamble.concat(),
+        preamble,
         header,
         header_gap,
         events,
@@ -486,53 +485,18 @@ fn clip(input: &mut Input<'_>) -> ReadResult<Clip> {
 
 // ---- the edge --------------------------------------------------------------
 
-/// The one place winnow's error becomes ours: the rule broken, and the packets
-/// left of the input where the rule began. The grammar ends at End of Clip, so
-/// a refusal that names no rule is a stream that ended before it. A rule that
-/// ran out of packets where a cut-off last packet stands (`torn`) names that
-/// instead.
-fn error_of(e: &winnow::error::ErrMode<ContextError<FaultAt>>, torn: bool) -> (ParseError, usize) {
-    let fault_at = match e {
-        winnow::error::ErrMode::Backtrack(e) | winnow::error::ErrMode::Cut(e) => {
-            e.context().next().copied()
-        }
-        winnow::error::ErrMode::Incomplete(_) => None,
-    };
-    let FaultAt { fault, remaining } = fault_at.unwrap_or(FaultAt {
-        fault: Fault::MissingEndOfClip,
-        remaining: 0,
-    });
-    (rule_of(fault, torn), remaining)
-}
-
-fn rule_of(fault: Fault, torn: bool) -> ParseError {
-    match fault {
-        Fault::MissingDctpq | Fault::MissingStartOfClip | Fault::MissingEndOfClip if torn => {
+/// The rule to report for `error`. A rule that ran out of packets where a
+/// cut-off last packet stands (`torn`) names that instead.
+fn rule_of(error: ParseError, torn: bool) -> ParseError {
+    match error {
+        ParseError::MissingDctpq
+        | ParseError::MissingStartOfClip
+        | ParseError::MissingEndOfClip
+            if torn =>
+        {
             ParseError::MessageTruncated
         }
-        Fault::MissingDctpq => ParseError::MissingDctpq,
-        Fault::ZeroDctpq => ParseError::ZeroDctpq,
-        Fault::DctpqNotFirst => ParseError::DctpqNotFirst,
-        Fault::DctpqDeltaClockstamp => ParseError::DctpqDeltaClockstamp,
-        Fault::SetProfileOnDeltaClockstamp => ParseError::SetProfileOnDeltaClockstamp,
-        Fault::PropertyExchange => ParseError::PropertyExchange,
-        Fault::DuplicateDctpq => ParseError::DuplicateDctpq,
-        Fault::MissingStartOfClip => ParseError::MissingStartOfClip,
-        Fault::DuplicateStartOfClip => ParseError::DuplicateStartOfClip,
-        Fault::DuplicateConfigurationHeaderSetTempo => {
-            ParseError::DuplicateConfigurationHeaderSetTempo
-        }
-        Fault::DuplicateConfigurationHeaderSetTimeSignature => {
-            ParseError::DuplicateConfigurationHeaderSetTimeSignature
-        }
-        Fault::MisplacedConfigurationHeaderSetTempo => {
-            ParseError::MisplacedConfigurationHeaderSetTempo
-        }
-        Fault::MisplacedConfigurationHeaderSetTimeSignature => {
-            ParseError::MisplacedConfigurationHeaderSetTimeSignature
-        }
-        Fault::MissingEndOfClip => ParseError::MissingEndOfClip,
-        Fault::DataAfterEndOfClip => ParseError::DataAfterEndOfClip,
+        error => error,
     }
 }
 
@@ -572,9 +536,8 @@ pub(crate) fn parse(body: &[u8]) -> Result<ParsedClip, ReadError> {
     let rest = whole.remainder().len();
     let torn = rest != 0;
 
-    let mut input = &packets[..];
-    let clip = clip.parse_next(&mut input).map_err(|e| {
-        let (error, remaining) = error_of(&e, torn);
+    let clip = clip(&mut &packets[..]).map_err(|Refusal { error, remaining }| {
+        let error = rule_of(error, torn);
         // A cut-off packet stands past the last whole one.
         let at = if error == ParseError::MessageTruncated {
             packets.len()
@@ -639,10 +602,9 @@ pub(crate) fn check_header(header: &[(Tick, Ump)]) -> Result<(), ParseError> {
             ]
         })
         .collect();
-    config
-        .parse_next(&mut &packets[..])
+    config(&mut &packets[..])
         .map(|_| ())
-        .map_err(|e| error_of(&e, false).0)
+        .map_err(|refusal| refusal.error)
 }
 
 /// The big-endian 32-bit words of `bytes`, `None` if it is not a whole number

@@ -6,7 +6,7 @@ crates/tutti-midi-ci/src/process_inquiry/values.rs 15 bitflags positions of the 
 crates/tutti-midi-file/src/smf/meta.rs 1 a tempo in microseconds narrowed to the SMF meta field width
 crates/tutti-midi-file/src/smf/to_clip.rs 1 the time-signature denominator exponent of an SMF meta event
 crates/tutti-midi-file/src/smf/division.rs 1 the 0x8000 division bit of the SMF header (SMF 1.0 spec)
-crates/tutti-midi-file/src/smf/read.rs 3 the SMF variable-length quantity (SMF 1.0 spec): a codec
+crates/tutti-midi-file/src/smf/read.rs 2 the SMF variable-length quantity (SMF 1.0 spec): a codec
 crates/tutti-midi-file/src/smf/running.rs 1 the SMF status-byte test for running status
 crates/tutti-midi-file/src/smf/write.rs 3 the SMF variable-length quantity and chunk length (SMF 1.0 spec): a codec
 crates/tutti-midi-ci-pe/src/initiator.rs 1 a power-of-two size limit

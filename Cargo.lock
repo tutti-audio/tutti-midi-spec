@@ -1161,7 +1161,6 @@ dependencies = [
  "tutti-units",
  "tutti-universal-sysex",
  "unicode-normalization",
- "winnow",
 ]
 
 [[package]]

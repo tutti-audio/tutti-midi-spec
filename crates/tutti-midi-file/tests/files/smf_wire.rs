@@ -201,6 +201,20 @@ fn a_first_event_needs_a_status() {
     ));
 }
 
+/// A chunk that ends after a delta time cuts its event off: there is no byte to be data
+/// under a running status, or to lack one.
+#[test]
+fn a_track_that_ends_after_a_delta_is_cut_off() {
+    assert!(matches!(
+        read_bytes(raw_track(&[0x00])),
+        Err(smf::read::ReadError::Parse {
+            track: Some(0),
+            offset: 22,
+            error: smf::read::ParseError::EventTruncated
+        })
+    ));
+}
+
 /// A status then a different channel status re-establishes: the status after
 /// a Program Change (one data byte) is the Program Change's.
 #[test]
