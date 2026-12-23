@@ -97,3 +97,63 @@ fn a_number_with_a_point_or_exponent_is_a_decimal() {
     assert!(parse("0x42").is_err());
     assert!(parse("01").is_err());
 }
+
+// The offset is the byte where the text stops being the grammar, inside arrays and objects too.
+#[test]
+fn a_json_error_is_at_the_byte_where_the_grammar_stops() {
+    let cases: [(&str, usize); 10] = [
+        // The `]` a value was due at.
+        ("[1,]", 3),
+        // The letter that is no escape.
+        (r#"["\x"]"#, 3),
+        // The second `"a"`.
+        (r#"[{"a":1,"a":2},1]"#, 8),
+        // The string that is a lone surrogate.
+        (r#"{"a":"\ud800"}"#, 5),
+        (r#"{"a":01}"#, 6),
+        (r#"{"a":1,"a":2}"#, 7),
+        // The byte a digit was due at, after a point and after an exponent.
+        ("[1.]", 3),
+        ("[1e+]", 4),
+        // The first byte that is not the keyword's, and the first that is no hex digit.
+        ("[trux]", 4),
+        (r#""\u00g0""#, 5),
+    ];
+    let got: Vec<_> = cases
+        .iter()
+        .map(|&(text, _)| (text, parse(text).map_err(|e| e.offset)))
+        .collect();
+    let expected: Vec<_> = cases
+        .iter()
+        .map(|&(text, offset)| (text, Err::<Json, usize>(offset)))
+        .collect();
+    assert_eq!(got, expected);
+}
+
+// `MAX_JSON_DEPTH` is the crate's own bound: M2-103 and M2-105 give none. Arrays and objects
+// count the same, whatever the innermost holds, and the refusal is at the bracket that opens
+// one container too many.
+#[test]
+fn arrays_and_objects_are_refused_at_the_same_depth() {
+    let arrays = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
+    let objects = |n: usize| format!("{}{{}}{}", r#"{"a":"#.repeat(n - 1), "}".repeat(n - 1));
+    let at = |text: String| parse(&text).map(|_| ()).map_err(|e| e.offset);
+    assert_eq!(MAX_JSON_DEPTH, 32);
+    assert_eq!(
+        [
+            at(arrays(32)),
+            at(objects(32)),
+            at(arrays(33)),
+            at(objects(33)),
+            at(arrays(40)),
+        ],
+        [Ok(()), Ok(()), Err(32), Err(5 * 32), Err(32)]
+    );
+}
+
+// RFC 8259 section 2: whitespace may stand between the brackets of an empty array or object.
+#[test]
+fn an_empty_array_or_object_may_hold_whitespace() {
+    assert_eq!(parse("[ \n]"), Ok(Json::Array(Vec::new())));
+    assert_eq!(parse("{ \t}"), Ok(Json::Object(Object::new())));
+}

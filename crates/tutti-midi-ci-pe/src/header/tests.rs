@@ -886,3 +886,12 @@ fn a_subscription_header_writes_one_of_the_five_commands_of_table_39() {
         "end"
     );
 }
+
+// §7.1.1: a property is a scalar, so a header stops being one at the `{` of a nested object.
+#[test]
+fn a_header_error_is_at_the_byte_where_the_grammar_stops() {
+    assert_eq!(
+        parse(r#"{"resource":{}}"#).map(|_| ()),
+        Err(Error::Malformed { offset: 12 })
+    );
+}

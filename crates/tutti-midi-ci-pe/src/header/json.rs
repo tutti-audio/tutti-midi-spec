@@ -1,10 +1,8 @@
-//! The reader of JSON text, built from `winnow` combinators, for the Header Data
-//! of a message (M2-103 §7.1.1) and for Property Data (§6.1). One grammar reads
-//! both, in the [`Grammar`] of each: Header Data is an object of number, boolean
-//! and string properties with no whitespace, Property Data is any JSON value with
-//! whitespace between tokens. No `winnow` type leaves this module: [`object`] and
-//! [`document`] answer the value or the offset where the text stopped being the
-//! grammar.
+//! The reader of JSON text for the Header Data of a message (M2-103 §7.1.1) and for Property
+//! Data (§6.1). One grammar reads both, in the [`Grammar`] of each: Header Data is an object of
+//! number, boolean and string properties with no whitespace, Property Data is any JSON value
+//! with whitespace between tokens. [`object`] and [`document`] answer the value or the offset
+//! where the text stopped being the grammar.
 //!
 //! ```text
 //! object   := '{' [ member (',' member)* ] '}'
@@ -23,84 +21,26 @@
 //!
 //! A `\u` escape is a UTF-16 unit; a pair of them is one character and a lone
 //! surrogate is malformed.
+//!
+//! Each rule is a function over `&mut &[u8]`. One that fails leaves its input at the byte where
+//! the text stops being the grammar, and the byte that opens a value decides which rule reads
+//! it, so nothing is read twice.
 
+use alloc::collections::BTreeSet;
 use alloc::string::String;
-use alloc::vec;
 use alloc::vec::Vec;
-use winnow::Parser;
-use winnow::combinator::{alt, delimited, opt, repeat, separated};
-use winnow::error::{ContextError, ErrMode};
-use winnow::token::{literal, one_of, take, take_while};
 
 use super::tree::{Decimal, Json, JsonError, MAX_JSON_DEPTH, Object};
 use tutti_midi_ci::escape::hex_digits;
 use tutti_midi_ci::escape::simple_escape;
 
-type ReadResult<T> = winnow::ModalResult<T, ContextError>;
+/// A rule that does not match; the input it was given is at the offending byte.
+struct Stop;
+
+type ReadResult<T> = Result<T, Stop>;
 
 /// One property as written: its name and its value.
 pub(super) type Member = (String, Json);
-
-/// A piece of a string, in UTF-16 units.
-fn piece(input: &mut &[u8]) -> ReadResult<Vec<u16>> {
-    alt((
-        take_while(1.., |b: u8| {
-            (0x20..=0x7F).contains(&b) && b != b'"' && b != b'\\'
-        })
-        .map(|plain: &[u8]| plain.iter().map(|&b| u16::from(b)).collect()),
-        (literal(b'\\'), escape).map(|(_, unit)| vec![unit]),
-    ))
-    .parse_next(input)
-}
-
-fn escape(input: &mut &[u8]) -> ReadResult<u16> {
-    alt((
-        take(1usize).verify_map(|letter: &[u8]| {
-            simple_escape(letter[0]).and_then(|c| u16::try_from(u32::from(c)).ok())
-        }),
-        (literal(b'u'), take(4usize).verify_map(hex_digits)).map(|(_, unit)| unit),
-    ))
-    .parse_next(input)
-}
-
-fn string(input: &mut &[u8]) -> ReadResult<String> {
-    delimited(
-        literal(b'"'),
-        repeat(0.., piece).fold(Vec::new, |mut units: Vec<u16>, piece| {
-            units.extend(piece);
-            units
-        }),
-        literal(b'"'),
-    )
-    .verify_map(|units| String::from_utf16(&units).ok())
-    .parse_next(input)
-}
-
-fn digit1<'a>(input: &mut &'a [u8]) -> ReadResult<&'a [u8]> {
-    take_while(1.., b'0'..=b'9').parse_next(input)
-}
-
-fn number(input: &mut &[u8]) -> ReadResult<Json> {
-    (
-        opt(literal(b'-')),
-        alt((
-            literal(b'0').take(),
-            (one_of(b'1'..=b'9'), opt(digit1)).take(),
-        )),
-        opt((literal(b'.'), digit1)),
-        opt((one_of(b"eE"), opt(one_of(b"+-")), digit1)),
-    )
-        .take()
-        .verify_map(|raw: &[u8]| {
-            let text = core::str::from_utf8(raw).ok()?;
-            if raw.iter().any(|b| matches!(b, b'.' | b'e' | b'E')) {
-                text.parse().ok().and_then(Decimal::new).map(Json::Decimal)
-            } else {
-                text.parse().ok().map(Json::Integer)
-            }
-        })
-        .parse_next(input)
-}
 
 /// What a text may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,95 +52,257 @@ pub(super) enum Grammar {
     Data,
 }
 
-fn white(input: &mut &[u8], grammar: Grammar) -> ReadResult<()> {
-    match grammar {
-        Grammar::Header => Ok(()),
-        Grammar::Data => take_while(0.., |b: u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
-            .void()
-            .parse_next(input),
+/// Takes `byte` when it is next.
+fn eat(input: &mut &[u8], byte: u8) -> bool {
+    match input.split_first() {
+        Some((&first, rest)) if first == byte => {
+            *input = rest;
+            true
+        }
+        _ => false,
     }
 }
 
-/// A value at nesting `depth`, with the whitespace around it.
-fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Json> {
-    if depth > MAX_JSON_DEPTH {
-        return Err(ErrMode::Cut(ContextError::new()));
+fn expect(input: &mut &[u8], byte: u8) -> ReadResult<()> {
+    if eat(input, byte) { Ok(()) } else { Err(Stop) }
+}
+
+/// The bytes at the front that `keep` holds for, none or more.
+fn take_while<'a>(input: &mut &'a [u8], keep: impl Fn(u8) -> bool) -> &'a [u8] {
+    let len = input
+        .iter()
+        .position(|&byte| !keep(byte))
+        .unwrap_or(input.len());
+    let (taken, rest) = input.split_at(len);
+    *input = rest;
+    taken
+}
+
+fn white(input: &mut &[u8], grammar: Grammar) {
+    if grammar == Grammar::Data {
+        take_while(input, |b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'));
     }
-    white(input, grammar)?;
-    let value = match grammar {
-        Grammar::Header => alt((
-            string.map(Json::String),
-            number,
-            literal("true").value(Json::Bool(true)),
-            literal("false").value(Json::Bool(false)),
-        ))
-        .parse_next(input)?,
-        Grammar::Data => alt((
-            string.map(Json::String),
-            number,
-            literal("true").value(Json::Bool(true)),
-            literal("false").value(Json::Bool(false)),
-            literal("null").value(Json::Null),
-            |i: &mut &[u8]| array(i, depth),
-            |i: &mut &[u8]| {
-                members(i, depth, grammar).and_then(|m| {
-                    Object::from_members(m)
-                        .map(Json::Object)
-                        .ok_or_else(|| ErrMode::Backtrack(ContextError::new()))
-                })
-            },
-        ))
-        .parse_next(input)?,
-    };
-    white(input, grammar)?;
+}
+
+/// The unit a `\` stands for, after the `\`.
+fn escape(input: &mut &[u8]) -> ReadResult<u16> {
+    let (&letter, rest) = input.split_first().ok_or(Stop)?;
+    if letter == b'u' {
+        *input = rest;
+        let digits = input
+            .iter()
+            .take(4)
+            .take_while(|b| b.is_ascii_hexdigit())
+            .count();
+        let (hex, rest) = input.split_at(digits);
+        *input = rest;
+        return hex_digits(hex).ok_or(Stop);
+    }
+    let unit = simple_escape(letter)
+        .and_then(|c| u16::try_from(u32::from(c)).ok())
+        .ok_or(Stop)?;
+    *input = rest;
+    Ok(unit)
+}
+
+fn string(input: &mut &[u8]) -> ReadResult<String> {
+    let start = *input;
+    expect(input, b'"')?;
+    let mut units = Vec::new();
+    loop {
+        let plain = take_while(input, |b| {
+            (0x20..=0x7F).contains(&b) && b != b'"' && b != b'\\'
+        });
+        units.extend(plain.iter().map(|&b| u16::from(b)));
+        if eat(input, b'"') {
+            break;
+        }
+        expect(input, b'\\')?;
+        units.push(escape(input)?);
+    }
+    // A lone surrogate makes the whole string no text.
+    String::from_utf16(&units).map_err(|_| {
+        *input = start;
+        Stop
+    })
+}
+
+/// One or more digits.
+fn digits(input: &mut &[u8]) -> ReadResult<()> {
+    if take_while(input, |b| b.is_ascii_digit()).is_empty() {
+        Err(Stop)
+    } else {
+        Ok(())
+    }
+}
+
+/// `0`, or a digit from 1 and any more.
+fn whole(input: &mut &[u8]) -> ReadResult<()> {
+    if eat(input, b'0') {
+        Ok(())
+    } else {
+        digits(input)
+    }
+}
+
+/// `.` and its digits, when the point is there; whether it was.
+fn fraction(input: &mut &[u8]) -> ReadResult<bool> {
+    if !eat(input, b'.') {
+        return Ok(false);
+    }
+    digits(input).map(|()| true)
+}
+
+/// `e`, a sign and digits, when the `e` is there; whether it was.
+fn exponent(input: &mut &[u8]) -> ReadResult<bool> {
+    if !(eat(input, b'e') || eat(input, b'E')) {
+        return Ok(false);
+    }
+    if !eat(input, b'+') {
+        eat(input, b'-');
+    }
+    digits(input).map(|()| true)
+}
+
+fn number(input: &mut &[u8]) -> ReadResult<Json> {
+    let start = *input;
+    eat(input, b'-');
+    whole(input)?;
+    let has_fraction = fraction(input)?;
+    let has_exponent = exponent(input)?;
+    let (raw, _) = start.split_at(start.len() - input.len());
+    let value = core::str::from_utf8(raw).ok().and_then(|text| {
+        if has_fraction || has_exponent {
+            text.parse().ok().and_then(Decimal::new).map(Json::Decimal)
+        } else {
+            text.parse().ok().map(Json::Integer)
+        }
+    });
+    // A number too large to hold is refused where it starts.
+    value.ok_or_else(|| {
+        *input = start;
+        Stop
+    })
+}
+
+/// The bytes of `word`, then `value`.
+fn keyword(input: &mut &[u8], word: &[u8], value: Json) -> ReadResult<Json> {
+    for &byte in word {
+        expect(input, byte)?;
+    }
     Ok(value)
 }
 
-fn array(input: &mut &[u8], depth: usize) -> ReadResult<Json> {
-    delimited(
-        literal(b'['),
-        separated(
-            0..,
-            |i: &mut &[u8]| node(i, depth + 1, Grammar::Data),
-            literal(b','),
-        ),
-        literal(b']'),
-    )
-    .map(Json::Array)
-    .parse_next(input)
+/// The value whose first byte is next, `depth` containers in.
+fn value(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Json> {
+    let data = grammar == Grammar::Data;
+    match input.first() {
+        Some(b'"') => string(input).map(Json::String),
+        Some(b'-' | b'0'..=b'9') => number(input),
+        Some(b't') => keyword(input, b"true", Json::Bool(true)),
+        Some(b'f') => keyword(input, b"false", Json::Bool(false)),
+        Some(b'n') if data => keyword(input, b"null", Json::Null),
+        // A container opens one level further in, which the bound refuses at its bracket.
+        Some(b'[') if data && depth < MAX_JSON_DEPTH => array(input, depth),
+        Some(b'{') if data && depth < MAX_JSON_DEPTH => data_object(input, depth),
+        _ => Err(Stop),
+    }
 }
 
-/// The properties of an object, in order and as written: a name may repeat.
-fn members(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Vec<Member>> {
-    let pair = |i: &mut &[u8]| {
-        white(i, grammar)?;
-        let name = string(i)?;
-        white(i, grammar)?;
-        literal(b':').parse_next(i)?;
-        Ok((name, node(i, depth + 1, grammar)?))
-    };
-    delimited(
-        literal(b'{'),
-        separated(0.., pair, literal(b',')),
-        literal(b'}'),
-    )
-    .parse_next(input)
+/// A value and the whitespace around it.
+fn node(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Json> {
+    white(input, grammar);
+    let value = value(input, depth, grammar)?;
+    white(input, grammar);
+    Ok(value)
+}
+
+/// `open`, then items separated by `,` until `close`, each read by `item`.
+fn list(
+    input: &mut &[u8],
+    (open, close): (u8, u8),
+    grammar: Grammar,
+    mut item: impl FnMut(&mut &[u8]) -> ReadResult<()>,
+) -> ReadResult<()> {
+    expect(input, open)?;
+    white(input, grammar);
+    if eat(input, close) {
+        return Ok(());
+    }
+    loop {
+        item(input)?;
+        if eat(input, close) {
+            return Ok(());
+        }
+        expect(input, b',')?;
+    }
+}
+
+fn array(input: &mut &[u8], depth: usize) -> ReadResult<Json> {
+    let mut items = Vec::new();
+    list(input, (b'[', b']'), Grammar::Data, |input| {
+        items.push(node(input, depth + 1, Grammar::Data)?);
+        Ok(())
+    })?;
+    Ok(Json::Array(items))
+}
+
+/// `:` and the value of a property, `depth` containers in.
+fn property_value(input: &mut &[u8], depth: usize, grammar: Grammar) -> ReadResult<Json> {
+    white(input, grammar);
+    expect(input, b':')?;
+    node(input, depth + 1, grammar)
+}
+
+/// An object of Property Data, each name once: a name written again stops the text at it.
+fn data_object(input: &mut &[u8], depth: usize) -> ReadResult<Json> {
+    let mut members = Vec::new();
+    let mut names = BTreeSet::new();
+    list(input, (b'{', b'}'), Grammar::Data, |input| {
+        white(input, Grammar::Data);
+        let at_name = *input;
+        let name = string(input)?;
+        if !names.insert(name.clone()) {
+            *input = at_name;
+            return Err(Stop);
+        }
+        members.push((name, property_value(input, depth, Grammar::Data)?));
+        Ok(())
+    })?;
+    Ok(Json::Object(Object::from_distinct(members)))
+}
+
+/// The properties of a Header Data object, in order and as written: a name may repeat.
+fn header_members(input: &mut &[u8]) -> ReadResult<Vec<Member>> {
+    let mut members = Vec::new();
+    list(input, (b'{', b'}'), Grammar::Header, |input| {
+        let name = string(input)?;
+        members.push((name, property_value(input, 0, Grammar::Header)?));
+        Ok(())
+    })?;
+    Ok(members)
+}
+
+/// What `rule` reads from the whole of `bytes`, or the offset of the first byte that is not the
+/// grammar.
+fn whole_text<T>(bytes: &[u8], rule: fn(&mut &[u8]) -> ReadResult<T>) -> Result<T, usize> {
+    let mut input = bytes;
+    match rule(&mut input) {
+        Ok(value) if input.is_empty() => Ok(value),
+        _ => Err(bytes.len() - input.len()),
+    }
 }
 
 /// The properties of the Header Data object `bytes` holds, in order, or the offset
 /// of the first byte that is not the grammar.
 pub(super) fn object(bytes: &[u8]) -> Result<Vec<Member>, usize> {
-    (|i: &mut &[u8]| members(i, 0, Grammar::Header))
-        .parse(bytes)
-        .map_err(|e| e.offset())
+    whole_text(bytes, header_members)
 }
 
 /// The value the Property Data text `bytes` holds, or the offset of the first byte
 /// that is not the grammar.
 pub(super) fn document(bytes: &[u8]) -> Result<Json, usize> {
-    (|i: &mut &[u8]| node(i, 0, Grammar::Data))
-        .parse(bytes)
-        .map_err(|e| e.offset())
+    whole_text(bytes, |input| node(input, 0, Grammar::Data))
 }
 
 impl TryFrom<&[u8]> for Json {

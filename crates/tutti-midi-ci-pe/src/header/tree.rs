@@ -6,8 +6,9 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-/// The deepest nesting of arrays and objects the reader accepts. Property Data
-/// arrives from a peer, so the depth the reader recurses to is bounded.
+/// The deepest nesting of arrays and objects the reader accepts, an array and an object counting
+/// alike. Property Data arrives from a peer, so the depth the reader recurses to is bounded. The
+/// figure is this crate's own: M2-103 and M2-105 give no limit.
 pub const MAX_JSON_DEPTH: usize = 32;
 
 /// A finite non-integer number, as JSON writes one: no NaN, no infinity (M2-103 §6.1).
@@ -93,16 +94,9 @@ impl Object {
         self.0.is_empty()
     }
 
-    /// The object of `members`, or `None` when a name is there twice.
-    pub(super) fn from_members(members: Vec<(String, Json)>) -> Option<Self> {
-        let mut object = Self::new();
-        for (name, value) in members {
-            if object.get(&name).is_some() {
-                return None;
-            }
-            object.0.push((name, value));
-        }
-        Some(object)
+    /// The object of `members`, whose names the reader has checked are each there once.
+    pub(super) fn from_distinct(members: Vec<(String, Json)>) -> Self {
+        Self(members)
     }
 }
 
@@ -142,9 +136,10 @@ pub enum Json {
     "the Property Data is not JSON of the Property Exchange form: it stops being so at byte {offset}"
 )]
 pub struct JsonError {
-    /// The offset of the byte where the text stopped being the grammar. A
-    /// nesting deeper than [`MAX_JSON_DEPTH`] and a name written twice in an
-    /// object stop it at the end of the text.
+    /// The offset of the byte where the text stopped being the grammar, or its length when it
+    /// ends too soon. A nesting deeper than [`MAX_JSON_DEPTH`] stops it at the bracket that
+    /// opens one container too many, a name written twice in an object at the second name, and
+    /// a string with a lone surrogate or a number too large to hold at its first byte.
     pub offset: usize,
 }
 

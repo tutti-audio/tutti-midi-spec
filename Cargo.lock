@@ -1095,6 +1095,7 @@ dependencies = [
 name = "tutti-midi-ci-pe"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "miniz_oxide",
  "proptest",
  "serde",
@@ -1108,7 +1109,6 @@ dependencies = [
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",
- "winnow",
 ]
 
 [[package]]

@@ -22,7 +22,6 @@ serde = ["dep:serde", "tutti-ump/serde"]
 [dependencies]
 thiserror = { workspace = true }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
-winnow = { workspace = true }
 tutti-midi-ci = { workspace = true }
 tutti-units = { workspace = true, default-features = false }
 tutti-midi-derive = { workspace = true }
@@ -31,6 +30,7 @@ tutti-ump = { workspace = true, default-features = false }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
 tutti-midi-ci = { workspace = true, features = ["testing"] }
 serde_json = "1.0.100"
 tutti-midi-ci-pe = { path = ".", features = ["serde"] }
@@ -41,3 +41,7 @@ proptest = "1.9.0"
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[[bench]]
+name = "json"
+harness = false

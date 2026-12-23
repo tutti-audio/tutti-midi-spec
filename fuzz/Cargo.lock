@@ -469,7 +469,6 @@ dependencies = [
  "tutti-midi1",
  "tutti-ump",
  "tutti-units",
- "winnow",
 ]
 
 [[package]]
