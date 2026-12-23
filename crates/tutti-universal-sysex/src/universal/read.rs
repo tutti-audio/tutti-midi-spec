@@ -79,7 +79,7 @@ fn identity(input: &mut &[u8]) -> ReadResult<IdentityReply> {
         return Err(crate::read::ended_error());
     }
     take(len)
-        .verify_map(|bytes: &[u8]| IdentityReply::split_wire(bytes).map(|(reply, _)| reply))
+        .verify_map(|bytes: &[u8]| IdentityReply::split_first(bytes).map(|(reply, _)| reply))
         .parse_next(input)
 }
 

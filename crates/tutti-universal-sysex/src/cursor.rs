@@ -52,7 +52,7 @@ impl<'a> Cursor<'a> {
             .bytes
             .first()
             .map_or(1, |&first| ManufacturerId::wire_len(first));
-        ManufacturerId::split_wire(self.take(len)?).map(|(id, _)| id)
+        ManufacturerId::split_first(self.take(len)?).map(|(id, _)| id)
     }
 
     /// The next `count` bytes.

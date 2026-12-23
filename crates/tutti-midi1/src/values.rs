@@ -376,6 +376,117 @@ impl RoundFrom<Normalized> for U14 {
     }
 }
 
+// The wire reads: a value from the front of a byte slice, with the bytes after it, in the shape
+// of `slice::split_first_chunk`. `None` when the slice is too short or a byte of the value has
+// its top bit set; a caller that must tell the two apart checks the length.
+
+impl U7 {
+    /// The data byte that opens `input`, and the bytes after it; `None` when `input` is empty or
+    /// that byte has its top bit set.
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    ///
+    /// let (first, rest) = U7::split_first(&[0x40, 0xF7]).unwrap();
+    /// assert_eq!((first.get(), rest), (0x40, &[0xF7][..]));
+    /// assert_eq!(U7::split_first(&[0x80]), None);
+    /// ```
+    #[must_use]
+    pub const fn split_first(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first() {
+            Some((&byte, rest)) => match Self::new(byte) {
+                Some(data) => Some((data, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// The `N` data bytes that open `input`, and the bytes after them; `None` when `input` holds
+    /// fewer than `N` or one of them has its top bit set.
+    #[must_use]
+    pub const fn split_first_chunk<const N: usize>(input: &[u8]) -> Option<([Self; N], &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::array(bytes) {
+                Some(data) => Some((data, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+}
+
+impl U14 {
+    /// The value of the two data bytes that open `input`, least significant first (a pitch bend,
+    /// a MIDI-CI field), and the bytes after them.
+    #[must_use]
+    pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::from_le_bytes(bytes) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// The value of the two data bytes that open `input`, most significant first (a MIDI Tuning
+    /// fraction, a Global Parameter Control slot), and the bytes after them.
+    #[must_use]
+    pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&[msb, lsb], rest)) => match Self::from_le_bytes([lsb, msb]) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+}
+
+impl U21 {
+    /// The value of the three data bytes that open `input`, least significant first (a Sample
+    /// Dump number), and the bytes after them.
+    #[must_use]
+    pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::from_le_bytes(bytes) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// The value of the three data bytes that open `input`, most significant first (a MIDI Tuning
+    /// channel mask), and the bytes after them.
+    #[must_use]
+    pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::from_be_bytes(bytes) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+}
+
+impl U28 {
+    /// The value of the four data bytes that open `input`, least significant first (a MUID), and
+    /// the bytes after them.
+    #[must_use]
+    pub const fn split_first_le_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
+        match input.split_first_chunk() {
+            Some((&bytes, rest)) => match Self::from_le_bytes(bytes) {
+                Some(value) => Some((value, rest)),
+                None => None,
+            },
+            None => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{U4, U7, U14, U21, U28};
@@ -485,5 +596,55 @@ mod tests {
     fn a_length_is_refused_above_the_28_bit_width() {
         assert_eq!(U28::from_len(0x0FFF_FFFF), Some(U28::MAX));
         assert_eq!(U28::from_len(0x1000_0000), None);
+    }
+
+    /// Each wire read takes its own width from the front and leaves the bytes after it.
+    #[test]
+    fn a_data_byte_is_read_from_the_front_of_a_slice() {
+        let (byte, rest) = U7::split_first(&[0x41, 0x80]).unwrap();
+        assert_eq!((byte.get(), rest), (0x41, &[0x80][..]));
+        assert_eq!(U7::split_first(&[]), None);
+        assert_eq!(U7::split_first(&[0x80, 0x00]), None);
+
+        let (chunk, rest) = U7::split_first_chunk::<3>(&[1, 2, 3, 4]).unwrap();
+        assert_eq!((chunk.map(U7::get), rest), ([1, 2, 3], &[4][..]));
+        assert_eq!(U7::split_first_chunk::<3>(&[1, 2]), None);
+        assert_eq!(U7::split_first_chunk::<2>(&[1, 0x80]), None);
+    }
+
+    /// 0x1234 is 34 24 least significant first and 24 34 most significant first.
+    #[test]
+    fn a_fourteen_bit_value_is_read_in_either_order() {
+        let (le, rest) = U14::split_first_le_bytes(&[0x34, 0x24, 7]).unwrap();
+        assert_eq!((le.get(), rest), (0x1234, &[7][..]));
+        let (be, rest) = U14::split_first_be_bytes(&[0x24, 0x34, 7]).unwrap();
+        assert_eq!((be.get(), rest), (0x1234, &[7][..]));
+        for bad in [&[0x34][..], &[0x80, 0x00], &[0x00, 0x80]] {
+            assert_eq!(U14::split_first_le_bytes(bad), None, "{bad:02x?}");
+            assert_eq!(U14::split_first_be_bytes(bad), None, "{bad:02x?}");
+        }
+    }
+
+    /// 21 bits are three data bytes: 0x12345 is 45 46 04 least significant first.
+    #[test]
+    fn a_twenty_one_bit_value_is_read_in_either_order() {
+        let (le, rest) = U21::split_first_le_bytes(&[0x45, 0x46, 0x04, 7]).unwrap();
+        assert_eq!((le.get(), rest), (0x12345, &[7][..]));
+        let (be, rest) = U21::split_first_be_bytes(&[0x04, 0x46, 0x45, 7]).unwrap();
+        assert_eq!((be.get(), rest), (0x12345, &[7][..]));
+        for bad in [&[0x45, 0x46][..], &[0x80, 0, 0], &[0, 0, 0x80]] {
+            assert_eq!(U21::split_first_le_bytes(bad), None, "{bad:02x?}");
+            assert_eq!(U21::split_first_be_bytes(bad), None, "{bad:02x?}");
+        }
+    }
+
+    /// 28 bits are four data bytes, least significant first.
+    #[test]
+    fn a_twenty_eight_bit_value_is_read_least_significant_first() {
+        let (value, rest) = U28::split_first_le_bytes(&[0x01, 0x02, 0x03, 0x04, 7]).unwrap();
+        assert_eq!(value.get(), 1 | 2 << 7 | 3 << 14 | 4 << 21);
+        assert_eq!(rest, [7]);
+        assert_eq!(U28::split_first_le_bytes(&[1, 2, 3]), None);
+        assert_eq!(U28::split_first_le_bytes(&[1, 2, 3, 0x80]), None);
     }
 }

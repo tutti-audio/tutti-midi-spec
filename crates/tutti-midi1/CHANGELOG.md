@@ -7,6 +7,7 @@
 - `U7` from a `tutti_units::Velocity` and back, through `RoundFrom`.
 - `MidiChannel::one_based`, `channel_mode::Mode::is_omni_on`, `sysex::eight_bit::{whole_groups, decoded_so_far}`, and `U7` from a `U4` or a `NoteNumber` (which is one from any `U7`).
 - Breaking: `system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE` is a `u8`, the size of the fields it fills, where it was a `u32`.
-- `sysex::eight_bit` carries 8-bit data in 7-bit bytes (File Dump, Mcoded7). `IdentityReply` and `ManufacturerId` read and write their wire forms (`to_bytes`, `from_bytes`, `wire_bytes`, `split_wire`), `SoftwareRevisionLevel` its bytes, and `U7::array` checks a fixed field.
+- `sysex::eight_bit` carries 8-bit data in 7-bit bytes (File Dump, Mcoded7). `IdentityReply` and `ManufacturerId` read and write their wire forms (`to_bytes`, `from_bytes`, `wire_bytes`, `split_first`), `SoftwareRevisionLevel` its bytes, and `U7::array` checks a fixed field.
+- `U7::split_first` and `split_first_chunk`, `U14` and `U21` `split_first_le_bytes` and `split_first_be_bytes`, and `U28::split_first_le_bytes` read a value from the front of a byte slice.
 - `data_format::first_non_seven_bit` (from `tutti_ump::sysex7`) and `data_format::cuts_system_exclusive`.
 - Breaking: `IdentityReply::family_code` and `family_member_code` are `U14`, as the MIDI 1.0 Detailed Specification defines them (14 bits, LSB first), where they were `[U7; 2]`. The wire bytes are unchanged. With the `serde` feature each is one number, where it was an array of two: `"family_code":[1,0]` is now `"family_code":1`. Saved state written before this change does not read back; rewrite the two fields as the number `lsb + 128 * msb`.

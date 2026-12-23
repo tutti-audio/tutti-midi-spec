@@ -159,7 +159,7 @@ impl ManufacturerId {
     /// bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes). `None` when `bytes` ends
     /// inside the id, a byte of it is 128 or more, or it is `00 00 00`.
     #[must_use]
-    pub fn split_wire(bytes: &[u8]) -> Option<(Self, &[u8])> {
+    pub fn split_first(bytes: &[u8]) -> Option<(Self, &[u8])> {
         let (&first, rest) = bytes.split_first()?;
         if first != 0 {
             return Some((Self::one_byte(U7::new(first)?)?, rest));
@@ -253,7 +253,7 @@ mod tests {
             );
             let followed = [wire, &[0x55, 0x00]].concat();
             assert_eq!(
-                ManufacturerId::split_wire(&followed),
+                ManufacturerId::split_first(&followed),
                 Some((id, &[0x55, 0x00][..]))
             );
         }
@@ -269,7 +269,7 @@ mod tests {
             &[0x80],
             &[0x00, 0x80, 0x01],
         ] {
-            assert_eq!(ManufacturerId::split_wire(bytes), None, "{bytes:02x?}");
+            assert_eq!(ManufacturerId::split_first(bytes), None, "{bytes:02x?}");
         }
     }
 

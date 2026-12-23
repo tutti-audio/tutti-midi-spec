@@ -312,7 +312,7 @@ fn meta_of(kind: u8, data: &[u8]) -> Item {
 /// The Sequencer-Specific event of `data`: `None` when there is no
 /// manufacturer id.
 fn sequencer_specific(data: &[u8]) -> Option<meta::Event> {
-    ManufacturerId::split_wire(data).map(|(manufacturer, rest)| {
+    ManufacturerId::split_first(data).map(|(manufacturer, rest)| {
         meta::Event::SequencerSpecific(crate::smf::meta::SequencerSpecific {
             manufacturer,
             data: rest.into(),

@@ -73,7 +73,7 @@ impl IdentityReply {
     }
 
     /// How many bytes the reply takes in a Universal System Exclusive message whose manufacturer id
-    /// begins with `first`: what [`split_wire`](Self::split_wire) needs, and
+    /// begins with `first`: what [`split_first`](Self::split_first) needs, and
     /// [`wire_bytes`](Self::wire_bytes) writes.
     ///
     /// ```
@@ -90,8 +90,8 @@ impl IdentityReply {
     /// Reads the reply that opens `bytes`, as a Universal System Exclusive message carries it, and
     /// returns it with the bytes after it: the inverse of [`wire_bytes`](Self::wire_bytes).
     #[must_use]
-    pub fn split_wire(bytes: &[u8]) -> Option<(Self, &[u8])> {
-        let (manufacturer, rest) = ManufacturerId::split_wire(bytes)?;
+    pub fn split_first(bytes: &[u8]) -> Option<(Self, &[u8])> {
+        let (manufacturer, rest) = ManufacturerId::split_first(bytes)?;
         let (&tail, rest) = rest.split_first_chunk()?;
         Some((Self::from_tail(manufacturer, tail)?, rest))
     }
@@ -194,7 +194,7 @@ mod tests {
             (&[0x00, 0x21, 0x09], [0x00, 0x21, 0x09]),
         ] {
             let wire = [id, &tail, &[0x55]].concat();
-            let (reply, rest) = IdentityReply::split_wire(&wire).unwrap();
+            let (reply, rest) = IdentityReply::split_first(&wire).unwrap();
             assert_eq!(rest, [0x55]);
             assert_eq!(reply.family_code.get(), 0x12 << 7 | 0x34);
             assert_eq!(reply.family_member_code.get(), 0x02 << 7 | 0x01);
@@ -219,9 +219,9 @@ mod tests {
             let mut bad = good;
             bad[at] = 0x80;
             assert_eq!(IdentityReply::from_bytes(bad), None, "byte {at}");
-            assert_eq!(IdentityReply::split_wire(&bad), None, "byte {at}");
+            assert_eq!(IdentityReply::split_first(&bad), None, "byte {at}");
         }
         assert_eq!(IdentityReply::from_bytes([0; 11]), None);
-        assert_eq!(IdentityReply::split_wire(&good[..10]), None);
+        assert_eq!(IdentityReply::split_first(&good[..10]), None);
     }
 }
