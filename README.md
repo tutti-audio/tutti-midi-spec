@@ -37,7 +37,7 @@ These crates depend only on [tutti-units](https://github.com/tutti-audio/tutti-u
 
 ## Conformance
 
-The specifications are the oracle. `conformance/<crate>.txt` lists the clauses each crate answers for, each one `covered` by a tagged test, `missing`, `unverified` (tested, with its citation not yet checked) or not applicable with a citation. A test claims a clause with a `/// Spec: id` line. `cargo xtask check-conformance` holds the lists and the tags to each other, prints the counts, and runs in CI; the `missing` rows are the work list.
+The specifications are the oracle. `conformance/<crate>.txt` lists the clauses each crate answers for, each one `covered` by a tagged test, `missing`, `unverified` (tested, with its citation not yet checked), `informative` (no requirement), `instrument` (only what the sound or the product does) or not applicable, the last three with a citation. A test claims a clause with a `/// Spec: id` line. `cargo xtask check-conformance` holds the lists and the tags to each other, prints the counts, and runs in CI; the `missing` rows are the work list.
 
 ## Dependencies
 
