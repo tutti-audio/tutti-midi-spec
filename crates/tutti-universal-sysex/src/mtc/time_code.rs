@@ -9,7 +9,9 @@ use crate::bits::Bits;
 
 /// A time code at a rate that has an MTC code (24, 25, 29.97 drop-frame or 30
 /// frames): the labels `hours:minutes:seconds:frames` checked against their
-/// ranges, so a value of this type is a position some clock can read. It is
+/// ranges and, at drop frame, against the labels the count skips (frames 0 and 1
+/// of second 0 in every minute but each tenth; RP-013 p.10, "Drop Frame Notes"),
+/// so a value of this type is a position some clock can read. It is
 /// what an MTC Full Message and an MMC [`TimeLabel`](crate::machine_control::TimeLabel) both state.
 ///
 /// It is a [`SmpteTimecode`] restricted to a rate with an [`Rate`]:
@@ -45,13 +47,31 @@ pub struct Labels {
     pub frames: u8,
 }
 
+/// Why a [`SmpteTimecode`] is no [`TimeCode`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum TimeCodeError {
+    /// Its rate has no MTC code.
+    #[error(transparent)]
+    Rate(#[from] RateError),
+    /// Drop-frame counting skips its label, so no frame has it.
+    #[error("drop-frame counting skips the label {0}")]
+    SkippedLabel(SmpteTimecode),
+}
+
 impl TryFrom<SmpteTimecode> for TimeCode {
-    type Error = RateError;
+    type Error = TimeCodeError;
 
     /// The position of `timecode`, refused when its rate has no MTC code (MTC carries
-    /// 24, 25, 29.97 drop and 30 fps only).
-    fn try_from(timecode: SmpteTimecode) -> Result<Self, RateError> {
-        Rate::try_from(timecode.frame_rate()).map(|rate| Self { timecode, rate })
+    /// 24, 25, 29.97 drop and 30 fps only) or when drop-frame counting skips its label.
+    fn try_from(timecode: SmpteTimecode) -> Result<Self, TimeCodeError> {
+        let rate = Rate::try_from(timecode.frame_rate())?;
+        // A skipped label counts as the next one, so its count is another label's.
+        let counted =
+            SmpteTimecode::from_frame_count(timecode.frame_count(), timecode.frame_rate());
+        if counted != timecode {
+            return Err(TimeCodeError::SkippedLabel(timecode));
+        }
+        Ok(Self { timecode, rate })
     }
 }
 
@@ -62,8 +82,15 @@ impl From<TimeCode> for SmpteTimecode {
 }
 
 impl TimeCode {
-    /// Returns the position `hours:minutes:seconds:frames` at `rate`, or `None` if `frames` is
-    /// not below the rate's number of frames per second.
+    /// Returns the position `hours:minutes:seconds:frames` at `rate`, or `None` if a label is
+    /// out of its range (`frames` is below the rate's number of frames per second) or is one
+    /// that drop-frame counting skips.
+    ///
+    /// What a skipped label in a message means is up to the document of the message. MTC
+    /// (RP-004: Full Message, Quarter Frames, cueing) and the SMF SMPTE Offset (SMF 1.0 section
+    /// 3.3) give no rule, so their readers refuse it. Machine Control (RP-013 p.10, Drop Frame
+    /// Notes, note 2) and Show Control (RP-002 section 3.2.1, note 2) use the next label that
+    /// exists, so their readers take it through [`next_valid`](Self::next_valid).
     ///
     /// # Examples
     ///
@@ -74,6 +101,10 @@ impl TimeCode {
     /// assert!(TimeCode::new(Rate::Fps25, labels).is_some());
     /// // 25 frames per second has frames 0 to 24.
     /// assert!(TimeCode::new(Rate::Fps25, Labels { frames: 25, ..labels }).is_none());
+    /// // Drop frame has no 00:22:00:00: minute 22 starts at frame 02.
+    /// let start = Labels { hours: 0, minutes: 22, seconds: 0, frames: 0 };
+    /// assert!(TimeCode::new(Rate::Fps30DropFrame, start).is_none());
+    /// assert!(TimeCode::new(Rate::Fps30DropFrame, Labels { frames: 2, ..start }).is_some());
     /// ```
     #[must_use]
     pub fn new(rate: Rate, labels: Labels) -> Option<Self> {
@@ -84,7 +115,35 @@ impl TimeCode {
             frames,
         } = labels;
         SmpteTimecode::new(hours, minutes, seconds, frames, rate.into())
-            .map(|timecode| Self { timecode, rate })
+            .and_then(|timecode| Self::try_from(timecode).ok())
+    }
+
+    /// The position `hours:minutes:seconds:frames` at `rate`, or, for a label that drop-frame
+    /// counting skips, the next label that exists: `00:22:00:02` for `00:22:00:00`. `None` if
+    /// a label is out of its range.
+    ///
+    /// Specification: RP-013 p.10, "Drop Frame Notes", note 2; RP-002 section 3.2.1, note 2.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Labels, Rate, TimeCode};
+    ///
+    /// let skipped = Labels { hours: 0, minutes: 22, seconds: 0, frames: 0 };
+    /// let next = TimeCode::next_valid(Rate::Fps30DropFrame, skipped).unwrap();
+    /// assert_eq!(next.timecode().frames(), 2);
+    /// ```
+    #[must_use]
+    pub fn next_valid(rate: Rate, labels: Labels) -> Option<Self> {
+        let Labels {
+            hours,
+            minutes,
+            seconds,
+            frames,
+        } = labels;
+        // A skipped label counts as the next one, and any other as itself.
+        SmpteTimecode::new(hours, minutes, seconds, frames, rate.into())
+            .map(|timecode| Self::from_frame_count(timecode.frame_count(), rate))
     }
 
     /// The position of frame number `count` since `00:00:00:00` at `rate`
@@ -152,7 +211,7 @@ impl TimeCode {
     /// The position a completed cycle states, the inverse of [`quarter_frames`](Self::quarter_frames). The
     /// bits the spec reserves are not read: the top bits of each field, and the top bit of
     /// the last piece above its rate code. `None` for a position no clock reads (hour 24,
-    /// frame 31).
+    /// frame 31, a label drop-frame counting skips).
     #[must_use]
     pub fn from_cycle(cycle: QuarterFrameCycle) -> Option<Self> {
         let n = &cycle.0;

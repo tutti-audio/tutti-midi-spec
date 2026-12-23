@@ -33,7 +33,7 @@ use super::field::*;
 use super::values::{
     Extension, Fragment, InformationFieldName, Position, SEGMENT_BYTES, SegmentBytes, Selection,
     Slot, Speed, StandardShortTimeCode, StandardTimeCode, StandardTrackBitmap, Step, UserBitFlags,
-    UserBits,
+    UserBits, labels_of,
 };
 use super::{Bytes, MAX_DATA, Sequence};
 use crate::device_id::{DeviceId, Recipient};
@@ -105,6 +105,16 @@ pub(super) enum Reject {
 }
 
 impl Reject {
+    /// The same of data that is the rest of outer data from its byte `start`.
+    fn after(self, start: usize) -> Self {
+        match self {
+            Self::Short => Self::Short,
+            Self::Value(at) => Self::Value(start + at),
+            Self::Name(at) => Self::Name(start + at),
+            Self::FieldCount(at) => Self::FieldCount(start + at),
+        }
+    }
+
     /// The same of data that starts `start` bytes into outer data, and whose count is the
     /// byte at `count` of it.
     fn within(self, start: usize, count: usize) -> Self {
@@ -581,6 +591,52 @@ fn field_item(data: &mut Data<'_>) -> Parsed<InformationField> {
     }
 }
 
+/// The fields of a WRITE: those of a response, but for the rate bits a device ignores
+/// ([`ignore_rate`]).
+fn written_fields(data: &mut Data<'_>) -> Parsed<Sequence<InformationField>> {
+    let start = data.at;
+    let written = data.bytes.get(start..).unwrap_or_default();
+    let mut buffer = [0; MAX_DATA];
+    let Some(fields) = buffer.get_mut(..written.len()) else {
+        // Too long for any list: refused as one.
+        return data.items(field_item);
+    };
+    fields.copy_from_slice(written);
+    let mut at = 0;
+    while let Some(field) = fields.get_mut(at..).filter(|field| !field.is_empty()) {
+        ignore_rate(field);
+        let mut item = Data::new(field);
+        field_item(&mut item).map_err(|reject| reject.after(start + at))?;
+        at += item.at;
+    }
+    data.rest();
+    Bytes::from_wire(fields)
+        .map(Sequence::from_bytes)
+        .map_err(|_| Reject::Value(start + MAX_DATA))
+}
+
+/// RP-013 Appendix B: a device ignores `tt` in WRITE data for SELECTED TIME CODE, once time
+/// code has been read, and for REQUESTED OFFSET, which stays non-drop at drop frame. Where the
+/// `field` is one of those and its number does not exist at the rate its bits name, the bits are
+/// set to 30 frames non-drop, which has every number.
+fn ignore_rate(field: &mut [u8]) {
+    let [name, hr, mn, sc, fr, ..] = field else {
+        return;
+    };
+    let ignored = matches!(
+        TimeCodeName::new(*name),
+        Some(TimeCodeName::SelectedTimeCode | TimeCodeName::RequestedOffset)
+    );
+    // A byte with its top bit set is left for the field's own reading to refuse.
+    let Some(head) = super::data_bytes([*hr, *mn, *sc, *fr]).filter(|_| ignored) else {
+        return;
+    };
+    let (rate, labels) = labels_of(head);
+    if crate::mtc::TimeCode::new(rate, labels).is_none() {
+        *hr = crate::mtc::Rate::Fps30.hours_byte(labels.hours).get();
+    }
+}
+
 /// One information field.
 pub(crate) fn info_field(input: &mut &[u8]) -> ReadResult<InformationField> {
     Ok(front(input, field_item)?)
@@ -684,7 +740,7 @@ fn arithmetic(data: &mut Data<'_>) -> Parsed<Arithmetic> {
 fn counted_command(code: u8, data: &mut Data<'_>) -> Option<Parsed<Command>> {
     use Command as C;
     Some(match code {
-        0x40 => data.items(field_item).map(C::Write),
+        0x40 => written_fields(data).map(C::Write),
         0x41 => masked_write(data).map(C::MaskedWrite),
         0x42 => data.items(Data::name).map(C::Read),
         0x43 => update(data).map(C::Update),

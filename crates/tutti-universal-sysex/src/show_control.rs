@@ -426,6 +426,9 @@ impl Cue {
 ///
 /// It is an [`machine_control::StandardTimeCode`]: the labels, the frame rate as the two-bit code, the colour
 /// frame bit, the sign and the subframes or the [status](machine_control::CodeStatus).
+///
+/// Read off the wire, a label that drop-frame counting skips is the next one that exists:
+/// `00:22:00:00` is `00:22:00:02` (MSC section 3.2.1, "Drop Frame Notes", note 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTimeSpecification(machine_control::StandardTimeCode);
 

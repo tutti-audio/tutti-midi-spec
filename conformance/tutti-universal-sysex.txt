@@ -63,6 +63,7 @@ rp-002/5#2 | both | required | RP-002 §5 commands 20-26, §6.9.1 | covered | Tw
 rp-002/6.5#1 | sender |  | RP-002 §6.5 | covered | the checksum sums two-byte values and the device ID, masked with 7F7F | the byte order inside each value is not stated; read low byte first, as every two-byte field of MSC is sent
 rp-002/6.5#2 | receiver | required | RP-002 §6.5 | covered | The receiver recomputes the checksum and rejects a mismatch |
 rp-002/6.5#3 | both |  | RP-002 §6.5 and §5 | covered | Checksum is two 7-bit bytes from a 7F7F mask, sent LSB first |
+rp-002/3.2.1#2 | receiver |  | RP-002 §3.2.1 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
 rp-002/6.7#1 | both |  | RP-002 §6.7 and ABORT status table | covered | Status is s1 times 4 plus s2 times 512 |
 rp-002/msc#1 | receiver |  | RP-002 §2.3-2.5 | covered | code 00 is reserved for extensions and not all codes are defined |
 rp-004/cueing#1 | both |  | RP-004 MIDI Cueing Set-Up Messages | covered | Set-up time is rate-typed time code plus 00-99 fractional frames |
@@ -118,6 +119,9 @@ rp-013/p.8#9 | sender |  | RP-013 p.8 | covered | Subframes are the hundredths p
 rp-013/p.8#10 | sender |  | RP-013 p.8 | covered | hours run 0 to 23 |
 rp-013/p.9#1 | both |  | RP-013 p.9 Standard Short Time Code | covered | Short form is frames and subframes or status, named 20 above the long name |
 rp-013/p.9#2 | both |  | RP-013 p.9 with p.8 ranges | covered | Short form frames match the long form, 0-29 |
+rp-013/appendix-b#1 | receiver |  | RP-013 Appendix B, SELECTED TIME CODE and REQUESTED OFFSET | covered | The rate bits written to the requested offset, and to the selected time code once code has been read, are ignored |
+rp-013/p.10#1 | both |  | RP-013 p.10 Drop Frame Notes, notes 2 and 3 | covered | Drop frame has no frames 00 or 01 at the start of any minute but each tenth, so no time code has them |
+rp-013/p.10#2 | receiver |  | RP-013 p.10 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
 rp-013/p.11#1 | both |  | RP-013 p.11 Standard Speed | covered | Three-byte speed with sign, shift and mantissa; 01 00 00 is play speed |
 rp-013/p.11#2 | both |  | RP-013 p.12 | covered | the track bitmap is video, reserved, time code, aux A and B, then the tracks, seven a byte |
 rp-013/p.11#3 | both |  | RP-013 p.11 and p.30 | covered | Bit 6 is the direction in speed and STEP |

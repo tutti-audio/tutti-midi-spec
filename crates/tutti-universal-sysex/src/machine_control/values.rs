@@ -141,24 +141,43 @@ impl TimeLabel {
 
     /// The label of four data bytes and whether the last said status;
     /// `None` for a field out of range, or a blank label with numbers in it.
+    /// A label that drop-frame counting skips is the next one that exists
+    /// (RP-013 p.10, note 2; RP-002 section 3.2.1, note 2, for Show Control).
     pub(super) fn from_head([hr, mn, sc, fr]: [U7; 4]) -> Option<(Self, bool)> {
-        let (rate, h) = mtc::Rate::from_hours_byte(hr);
+        let (rate, labels) = labels_of([hr, mn, sc, fr]);
         let [mn, sc, fr] = [mn, sc, fr].map(Bits::new);
-        let (m, s, f) = (mn.field(0, 6), sc.field(0, 6), fr.field(0, 5));
         let label = if sc.is_set(FLAG_BIT) {
+            let mtc::Labels {
+                hours: h,
+                minutes: m,
+                seconds: s,
+                frames: f,
+            } = labels;
             if h | m | s | f != 0 {
                 return None;
             }
             Self::blank(rate)
         } else {
-            let [m, s, f] = [m, s, f].map(U7::masked);
-            Self::new(mtc::TimeCode::from_hours_byte(hr, m, s, f)?)
+            Self::new(mtc::TimeCode::next_valid(rate, labels)?)
         };
         let label = label
             .with_color_frame(mn.is_set(FLAG_BIT))
             .with_sign(sign_of(fr));
         Some((label, fr.is_set(STATUS_BIT)))
     }
+}
+
+/// The rate and the labels that `hr mn sc fr` name, their flag bits left out and their ranges
+/// not yet checked.
+pub(super) fn labels_of([hr, mn, sc, fr]: [U7; 4]) -> (mtc::Rate, mtc::Labels) {
+    let (rate, hours) = mtc::Rate::from_hours_byte(hr);
+    let labels = mtc::Labels {
+        hours,
+        minutes: Bits::new(mn).field(0, 6),
+        seconds: Bits::new(sc).field(0, 6),
+        frames: Bits::new(fr).field(0, 5),
+    };
+    (rate, labels)
 }
 
 /// The bit of a minutes or seconds byte that flags colour framing or a blank label.
@@ -254,6 +273,9 @@ pub(super) const fn sign_of(bits: Bits) -> Sign {
 
 /// The standard time code of five bytes, `hr mn sc fr` and subframes or
 /// status (RP-013 p.8).
+///
+/// Read off the wire, a label that drop-frame counting skips is the next one that exists
+/// (RP-013 p.10, "Drop Frame Notes", note 2), with its subframes or status as sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTimeCode {
     /// The labels.

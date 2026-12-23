@@ -71,8 +71,9 @@ pub struct SmpteOffset {
 
 impl SmpteOffset {
     /// Creates an offset of `time` plus `fractional_frames` hundredths of a frame, or
-    /// returns `None` if the frame rate of `time` is not one that MIDI Time
-    /// Code can encode (24, 25, 29.97 drop-frame or 30).
+    /// returns `None` if `time` is no [`mtc::TimeCode`]: its frame rate is not one that MIDI
+    /// Time Code can encode (24, 25, 29.97 drop-frame or 30), or drop-frame counting skips
+    /// its label.
     ///
     /// # Examples
     ///
@@ -108,7 +109,8 @@ impl SmpteOffset {
 
     /// The offset of the five data bytes, `None` for a byte that is out of its
     /// range: the hour byte's top bit, an hour past 23, a minute or second past
-    /// 59, a frame past the rate's count, a fraction past 99.
+    /// 59, a frame past the rate's count or one that drop-frame counting skips, a
+    /// fraction past 99.
     pub(crate) fn from_wire([hours, minutes, seconds, frames, fraction]: [u8; 5]) -> Option<Self> {
         let (rate, hours) = mtc::Rate::from_hours_byte(U7::new(hours)?);
         let time = mtc::TimeCode::new(

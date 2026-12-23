@@ -9,7 +9,7 @@ pub mod user_bits;
 
 pub use quarter_frame::QuarterFrameCycle;
 pub use rate::{Rate, RateError};
-pub use time_code::{Labels, TimeCode};
+pub use time_code::{Labels, TimeCode, TimeCodeError};
 
 /// A message of MIDI Time Code's Real Time group (`7F`, sub-ID#1 `01`).
 ///

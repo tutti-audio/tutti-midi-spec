@@ -174,6 +174,11 @@ pub enum Command {
     /// `0D`.
     MmcReset,
     /// `40`: load the fields.
+    ///
+    /// A device ignores the rate bits written to SELECTED TIME CODE (once time code has been
+    /// read) and to REQUESTED OFFSET (RP-013 Appendix B). Where such a field's number does not
+    /// exist at the rate its bits name, it is read, number unchanged, at 30 frames non-drop.
+    /// The other time code fields are written with their rate.
     Write(Sequence<InformationField>),
     /// `41`.
     MaskedWrite(MaskedWrite),

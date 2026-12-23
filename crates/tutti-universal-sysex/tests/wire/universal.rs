@@ -385,7 +385,9 @@ fn a_frame_at_or_past_the_rate_count_and_a_non_mtc_rate_are_refused() {
     let non_drop = SmpteTimecode::new(0, 0, 1, 5, SmpteFrameRate::Fps2997Ndf).unwrap();
     assert_eq!(
         mtc::TimeCode::try_from(non_drop),
-        Err(mtc::RateError(SmpteFrameRate::Fps2997Ndf))
+        Err(mtc::TimeCodeError::Rate(mtc::RateError(
+            SmpteFrameRate::Fps2997Ndf
+        )))
     );
 }
 

@@ -135,3 +135,29 @@ fn smpte_offset(h: u8, m: u8, s: u8, f: u8, rate: SmpteFrameRate, ff: u8) -> Smp
     )
     .unwrap()
 }
+
+/// SMF 1.0 section 3.3: the hour byte is encoded as in MIDI Time Code, whose drop-frame count
+/// skips frames 00 and 01 of each minute but every tenth (RP-013 p.10). An offset at a skipped
+/// label cannot be made, and one in a file is kept as a malformed event.
+///
+/// Spec: smf/smpte-offset#3
+#[test]
+fn an_smpte_offset_at_a_skipped_drop_frame_label_is_refused() {
+    for minutes in [1, 9, 11, 19, 59] {
+        for frames in [0, 1] {
+            let time =
+                SmpteTimecode::new(1, minutes, 0, frames, SmpteFrameRate::Fps2997Df).unwrap();
+            assert_eq!(SmpteOffset::new(time, Subframes::new(0).unwrap()), None);
+            let data = [0x41, minutes, 0, frames, 0];
+            let file = read(0, &[vec![meta(0, 0x54, &data)]]);
+            assert_eq!(
+                kept(&file.tracks()[0].events()[0].1),
+                malformed(0x54, &data),
+                "{minutes} {frames}"
+            );
+        }
+    }
+    for (minutes, frames) in [(0, 0), (10, 1), (50, 0), (1, 2)] {
+        smpte_offset(1, minutes, 0, frames, SmpteFrameRate::Fps2997Df, 0);
+    }
+}
