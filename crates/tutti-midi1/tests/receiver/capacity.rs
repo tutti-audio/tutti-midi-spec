@@ -64,3 +64,34 @@ fn no_call_reports_more_than_max_events() {
         assert!(evicting.len() <= max, "{} of {max}", evicting.len());
     }
 }
+
+/// A faded or taken-over sound that is never ended is forgotten once there are more than
+/// [`Config::notes`] of them: All Sound Off no longer names it, so it is counted. One the
+/// caller ends makes room and is no loss.
+#[test]
+fn a_forgotten_faded_or_taken_over_sound_is_counted() {
+    let mut rig = Rig::new(room_for_two());
+    for (id, number) in (1..).zip(60..63) {
+        rig.note_on(0, number);
+        rig.note_off(0, number);
+        rig.receiver.fade(id);
+    }
+    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+    assert_eq!(
+        rig.control_change(0, 120, 0),
+        [Event::Stop(2), Event::Stop(3)]
+    );
+
+    // A Mono takeover leaves the sound of the note it took over, its key up.
+    let mut rig = Rig::new(Config {
+        notes: NonZeroUsize::new(2).unwrap(),
+        ..MONO
+    });
+    for number in 60..63 {
+        rig.note_on(0, number);
+        rig.note_off(0, number);
+    }
+    assert_eq!(rig.receiver.losses(), Losses::ZERO);
+    rig.note_on(0, 63);
+    assert_eq!(rig.receiver.losses(), Losses::evicted(1));
+}

@@ -517,8 +517,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// The sound of note `id` is fading by a rule of the caller's own: the note rules see no
     /// sound of it, as after [`end`](Self::end), so no later note takes it over and no
     /// Portamento Control moves it, and it follows its number's per-note values until
-    /// [`end`](Self::end) (section 7.4.5). All Sound Off still stops it until then. A key that
-    /// is still down stays down; [`release`](Self::release) it first for no pedal to keep it.
+    /// [`end`](Self::end) (section 7.4.5). All Sound Off still stops it until then, and
+    /// the caller must call `end` when the sound ends: one never ended is counted in
+    /// [`losses`](Self::losses) when it is forgotten for a newer one. A key that is still down
+    /// stays down; [`release`](Self::release) it first for no pedal to keep it.
     pub fn fade(&mut self, id: Id) {
         if let Some((address, _)) = self.locate(id) {
             self.output.per_note.release(address, id);

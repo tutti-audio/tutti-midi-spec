@@ -83,9 +83,13 @@
 //!
 //! [`Receiver::new`] sizes it, and nothing allocates after that. A note started when it is full
 //! takes the place of the oldest released note, else of the oldest note, which is then told to
-//! stop if it sounds and counted in [`losses`](Receiver::losses). It also keeps up to as many
-//! faded and taken-over sounds; past that the oldest is forgotten, and All Sound Off no longer
-//! names it.
+//! stop if it sounds and counted in [`losses`](Receiver::losses).
+//!
+//! It also keeps up to as many faded and taken-over sounds. The caller must call
+//! [`end`](Receiver::end) when such a sound ends: the `id` it [faded](Receiver::fade) and the
+//! `from` of a [`Event::Retarget`] or [`Event::Retrigger`]. Past that many the oldest is
+//! forgotten, All Sound Off no longer names it, and it is counted in
+//! [`losses`](Receiver::losses).
 //!
 //! ```
 //! use core::num::NonZeroUsize;
@@ -227,8 +231,8 @@ pub enum Event<Id, V = U7> {
     Start(Note<Id, V>),
     /// Move the sound of `from` to the note `to` without a new attack: legato (pp. 14 and 22),
     /// or a Portamento Control's source note (p. 16). `from` takes no note rule after it, and
-    /// what it sounded is stopped by All Sound Off until [`end`](Receiver::end). Several events
-    /// may name one `to`.
+    /// All Sound Off stops what it sounded until the caller calls [`end`](Receiver::end), which
+    /// it must once nothing of `from` sounds. Several events may name one `to`.
     Retarget {
         /// The note that had the sound.
         from: Id,
@@ -237,7 +241,8 @@ pub enum Event<Id, V = U7> {
     },
     /// The note `to` takes over from `from` with a new attack: a Mono Channel's next note.
     /// `from` takes no note rule after it; what it sounded may still be fading, and All Sound
-    /// Off stops it until [`end`](Receiver::end).
+    /// Off stops it until the caller calls [`end`](Receiver::end), which it must once nothing
+    /// of `from` sounds.
     Retrigger {
         /// The note that had the sound.
         from: Id,
@@ -547,8 +552,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// The sound of note `id` is fading by a rule of the caller's own: the note rules see no
     /// sound of it, as after [`end`](Self::end), so no later note takes it over and no
     /// Portamento Control moves it, but All Sound Off still stops it until
-    /// [`end`](Self::end). A key that is still down stays down; [`release`](Self::release) it
-    /// first for no pedal to keep it.
+    /// [`end`](Self::end), which the caller must call when the sound ends. A key that is still
+    /// down stays down; [`release`](Self::release) it first for no pedal to keep it.
     pub fn fade(&mut self, id: Id) {
         let fading = self
             .notes
@@ -794,7 +799,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     }
 
     /// What was [evicted](Losses::evicted): a note that was dropped for a new one while its
-    /// key was down or it was not yet released.
+    /// key was down or it was not yet released, and a faded or taken-over sound, never
+    /// [ended](Self::end), that was forgotten for a newer one.
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.losses
@@ -891,7 +897,11 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
                 .any(|entry| names(entry) && !entry.released);
             let tail = self.notes.iter().rposition(names);
             let Self {
-                notes, tails, out, ..
+                notes,
+                tails,
+                losses,
+                out,
+                ..
             } = self;
             for (at, entry) in notes.iter_mut().enumerate() {
                 let is_source = names(entry)
@@ -903,7 +913,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
                 if is_source {
                     latched |= !entry.released && entry.holds.is_caught_by_sostenuto();
                     entry.sounding = false;
-                    push_tail(tails, entry.id, channel);
+                    push_tail(tails, losses, entry.id, channel);
                     moved = true;
                     out.push(Event::Retarget {
                         from: entry.id,
@@ -1028,7 +1038,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Keeps the sound of note `id` for All Sound Off until it ends.
     fn keep_tail(&mut self, id: Id, channel: MidiChannel) {
-        push_tail(&mut self.tails, id, channel);
+        push_tail(&mut self.tails, &mut self.losses, id, channel);
     }
 
     /// Makes room: the oldest released note goes, else the oldest note, which is told to stop
@@ -1157,11 +1167,18 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     }
 }
 
-/// Puts the sound of note `id` in `tails`, once; a full list forgets its oldest.
-fn push_tail<Id: Copy + Eq>(tails: &mut Vec<(Id, MidiChannel)>, id: Id, channel: MidiChannel) {
+/// Puts the sound of note `id` in `tails`, once; a full list forgets its oldest and counts it
+/// in `losses`.
+fn push_tail<Id: Copy + Eq>(
+    tails: &mut Vec<(Id, MidiChannel)>,
+    losses: &mut Losses,
+    id: Id,
+    channel: MidiChannel,
+) {
     tails.retain(|&(tail, _)| tail != id);
     if tails.len() == tails.capacity() {
         tails.remove(0);
+        *losses += Losses::evicted(1);
     }
     tails.push((id, channel));
 }
