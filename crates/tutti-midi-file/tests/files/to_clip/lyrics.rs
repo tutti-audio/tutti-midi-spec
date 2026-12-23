@@ -308,6 +308,20 @@ fn a_ruby_part_annotates_the_text_before_it() {
     assert_eq!(lyrics(["[x ", "a]"]), of(LYRIC, &["[x ", "a]"]));
 }
 
+/// RP-026 sections 4 and 5: a `{#` ends the reach of a `[`, so one with no `]` before it marks
+/// nothing, and a Ruby part after the song information tag is still one.
+#[test]
+fn a_ruby_part_after_a_song_tag_is_read_when_an_earlier_one_was_not_closed() {
+    assert_eq!(
+        lyrics(["[[a{#Title=x}[b]"]),
+        [
+            (TITLE, "x".to_owned()),
+            (LYRIC, "[[a".to_owned()),
+            (RUBY, "b".to_owned()),
+        ]
+    );
+}
+
 /// RP-026 section 4, scope b, with its example: with no text before the `[`,
 /// the Ruby part annotates the event before, so its messages are at that
 /// event's tick. A later line end is of both.

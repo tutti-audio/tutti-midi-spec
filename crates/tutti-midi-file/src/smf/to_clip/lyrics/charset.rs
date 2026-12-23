@@ -86,7 +86,8 @@ struct Tag {
 /// The first `{@code_set}` tag of `bytes`, read a character of `set` at a time,
 /// so that a byte of a longer character is never taken for a brace. A brace
 /// after a backslash is a display character (RP-026 section 3), and a tag with
-/// no `}` is none.
+/// no `}` is none. Each character is read at most twice, however many tags no
+/// `}` closes.
 fn find_tag(bytes: &[u8], set: CodeSet) -> Option<Tag> {
     let mut at = 0;
     // The ASCII character at `at`, if it is one, and the length of the character.
@@ -132,6 +133,8 @@ fn find_tag(bytes: &[u8], set: CodeSet) -> Option<Tag> {
                     None => name.push(0),
                 }
             }
+            // No `}` from here to the end, so no later `{@` has one either.
+            return None;
         }
         at += len;
     }

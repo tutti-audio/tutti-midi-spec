@@ -165,6 +165,8 @@ impl Lyrics {
     fn parts(&mut self, at: usize, tokens: &[Token]) -> Parts {
         let mut parts = Parts::default();
         let mut next = 0;
+        // No `[` before this token has a `]`, so none of them is looked for again.
+        let mut unclosed = 0;
         while let Some(&token) = tokens.get(next) {
             next += 1;
             match (token, &mut self.item) {
@@ -189,8 +191,9 @@ impl Lyrics {
                     item.content.push(first);
                     item.content.extend(second);
                 }
+                (Token::RubyStart, None) if next < unclosed => parts.base.push('['),
                 (Token::RubyStart, None) => match markup::ruby(&tokens[next..]) {
-                    Some((text, len)) => {
+                    Ok((text, len)) => {
                         next += len;
                         if parts.base.chars().all(|c| matches!(c, ' ' | '\r' | '\n')) {
                             parts.ruby_before.push(text);
@@ -198,7 +201,10 @@ impl Lyrics {
                             parts.ruby.push(text);
                         }
                     }
-                    None => parts.base.push('['),
+                    Err(scanned) => {
+                        unclosed = next + scanned;
+                        parts.base.push('[');
+                    }
                 },
                 (token, None) => {
                     let (first, second) = token.text();

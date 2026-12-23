@@ -31,8 +31,13 @@ unicode-normalization = { workspace = true }
 encoding_rs = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
 tutti-test-support = { workspace = true }
 tutti-midi-testing = { workspace = true }
+
+[[bench]]
+name = "lyrics"
+harness = false
 
 [package.metadata.docs.rs]
 all-features = true

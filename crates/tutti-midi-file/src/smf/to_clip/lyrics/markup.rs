@@ -65,18 +65,26 @@ pub(super) fn tokens(text: &str) -> Vec<Token> {
 }
 
 /// The text of a Ruby part that starts after a `[` at the head of `tokens`, and
-/// how many tokens it and its `]` take: `None` where the event has no `]`, so
-/// the `[` marks nothing.
-pub(super) fn ruby(tokens: &[Token]) -> Option<(String, usize)> {
+/// how many tokens it and its `]` take.
+///
+/// # Errors
+///
+/// Where the event has no `]` before the next `{#` or its end, so the `[` marks
+/// nothing: how many tokens come before that `{#` or end. A `[` among them has
+/// no `]` either.
+pub(super) fn ruby(tokens: &[Token]) -> Result<(String, usize), usize> {
     let end = tokens
         .iter()
-        .take_while(|&&t| t != Token::ItemStart)
-        .position(|&t| t == Token::RubyEnd)?;
+        .position(|&t| matches!(t, Token::RubyEnd | Token::ItemStart))
+        .unwrap_or(tokens.len());
+    if tokens.get(end) != Some(&Token::RubyEnd) {
+        return Err(end);
+    }
     let mut text = String::new();
     for token in &tokens[..end] {
         let (first, second) = token.text();
         text.push(first);
         text.extend(second);
     }
-    Some((text, end + 1))
+    Ok((text, end + 1))
 }
