@@ -34,6 +34,7 @@ It builds on [`tutti-ump`](https://docs.rs/tutti-ump), [`tutti-midi-set`](https:
 
 ## Features
 
+- `receiver`: `receiver::Receiver`, which applies the MIDI Tuning Standard and the Master Tuning to the sounding notes of a Group's channels, over `tutti_ump::receiver`. It allocates its tables in its constructor and nothing afterwards.
 - `serde`: `Serialize` and `Deserialize` on the values a project saves (time codes, frame rates and tuning values).
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.

@@ -44,6 +44,13 @@ jobs:
       - run: cargo clippy -p tutti-ump --no-default-features --locked -- -D warnings
       - run: cargo clippy -p tutti-ump --no-default-features --features receiver --locked -- -D warnings
       - run: "! cargo tree -p tutti-ump --no-default-features -e normal -f '{p} {f}' --locked | grep -Eq 'tutti-midi1 .*receiver$|tutti-midi1 .*receiver,'"
+      # tutti-universal-sysex without its receiver does not turn on tutti-ump's; with it, it still builds for a target
+      # with no std.
+      - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-universal-sysex
+      - run: cargo build --no-default-features --features receiver --target x86_64-unknown-none --locked -p tutti-universal-sysex
+      - run: cargo clippy -p tutti-universal-sysex --no-default-features --locked -- -D warnings
+      - run: cargo clippy -p tutti-universal-sysex --no-default-features --features receiver --locked -- -D warnings
+      - run: "! cargo tree -p tutti-universal-sysex --no-default-features -e normal -f '{p} {f}' --locked | grep -Eq '(tutti-ump|tutti-midi1) .*[ ,]receiver(,|$)'"
       # tutti-mpe without its receiver and sender builds on its own for a target with no std, and takes no tutti-ump.
       # Each of the two features also builds alone.
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-mpe

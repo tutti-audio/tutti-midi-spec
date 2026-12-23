@@ -3,9 +3,9 @@
 //! messages that carry them, as typed values.
 //!
 //! [`NonRealTime`] and [`RealTime`] are what [`Tuning`](crate::universal::RealTime::MidiTuningStandard) of each class
-//! holds. The messages carry tuning data only; applying it to notes is up
-//! to the instrument. This module defines the values and messages, and [`Store`], what a
-//! receiver keeps of them.
+//! holds. The messages carry tuning data only. This module defines the values and messages,
+//! and [`Store`], what a receiver keeps of them; `receiver::Receiver` (behind the `receiver`
+//! feature) applies it to notes.
 //!
 //! # The frequency data word
 //!

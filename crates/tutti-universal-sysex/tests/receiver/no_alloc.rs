@@ -1,0 +1,141 @@
+//! Nothing allocates after `new`, on the receiver or on its clone.
+
+use assert_no_alloc::assert_no_alloc;
+use tutti_midi1::channel_voice::Message as Midi1;
+use tutti_ump::midi2::BendValue;
+use tutti_units::Losses;
+use tutti_universal_sysex::tuning::KeyTable;
+
+use super::*;
+
+/// The messages a stream picks from, built before anything is measured.
+fn messages() -> Vec<Universal> {
+    let changes: Vec<KeyChange> = (60..68)
+        .map(|k| key_change(k, frequency_data(k + 1, 0)))
+        .collect();
+    let back: Vec<KeyChange> = (60..68)
+        .map(|k| key_change(k, frequency_data(k, 0)))
+        .collect();
+    vec![
+        note_change(Timing::RealTime, None, 0, &changes),
+        note_change(Timing::RealTime, Some(0), 0, &back),
+        note_change(Timing::NonRealTime, Some(0), 1, &changes),
+        note_change(Timing::NonRealTime, Some(1), 0, &changes),
+        scale_octave(Timing::RealTime, 0xFFFF, cents(&[(0, 50), (4, -20)])),
+        scale_octave(Timing::RealTime, 0xFFFF, cents(&[])),
+        scale_octave(Timing::NonRealTime, 3, cents(&[(2, 10)])),
+        non_real_time(NonRealTime::BulkTuningDumpRequest { program: U7::MIN }),
+        coarse_tuning(0x42),
+        fine_tuning(0),
+    ]
+}
+
+/// Every entry point, past capacity: notes, pedals, modes, selections, per-note bends, tuning
+/// and master messages, MIDI 1.0 sequences and ends. A linear congruential generator with a
+/// fixed seed picks them.
+fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -> usize {
+    let mut seed = 0x2545_F491_u64;
+    let mut random = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below
+    };
+    let controllers = [64, 65, 84, 120, 121, 123, 126, 127];
+    let mut retuned = 0;
+    for id in 0..4_000_u32 {
+        let on = channel(random(2) as u8);
+        let number = 60 + random(8) as u8;
+        let message = match random(20) {
+            0..=6 => note_on(number),
+            7 | 8 => ChannelVoice::note_off(key(number), Velocity::CENTER),
+            9 => {
+                let controller = controllers[random(controllers.len() as u64) as usize];
+                let value = if controller == 126 {
+                    1
+                } else {
+                    random(128) as u8
+                };
+                control_change(ControllerNumber::new(controller).unwrap(), value)
+            }
+            10 => ChannelVoice::PerNotePitchBend {
+                note: key(number),
+                value: BendValue::new(random(1 << 32) as u32),
+            },
+            11 => registered(Rpn::TUNING_PROGRAM_SELECT, (random(3) as u32) << 25),
+            12 => ChannelVoice::RelativeRegisteredController {
+                controller: Rpn::TUNING_BANK_SELECT,
+                data: if random(2) == 0 { 1 << 25 } else { -(1 << 25) },
+            },
+            13 | 14 => {
+                let message = messages[random(messages.len() as u64) as usize];
+                let events = receiver.receive_universal(Addressed {
+                    device_id: Recipient::AllCall,
+                    message,
+                });
+                retuned += retunes_of(events);
+                continue;
+            }
+            15 => {
+                receiver.fade(id.saturating_sub(random(16) as u32));
+                receiver.release(id.saturating_sub(random(16) as u32));
+                receiver.end(id.saturating_sub(random(16) as u32));
+                receiver.note_off_ignored(on, key(number));
+                receiver.set_tuned_channels(MidiChannel::all().filter(|&c| c != on).collect());
+                receiver.set_tuned_channels(MidiChannel::all().collect());
+                continue;
+            }
+            16 => {
+                let entry = Midi1::ControlChange {
+                    controller: ControllerNumber::new([101, 100, 6, 96][random(4) as usize])
+                        .unwrap(),
+                    value: U7::MIN,
+                };
+                match receiver.translate(on, entry) {
+                    Some(voice) => voice,
+                    None => continue,
+                }
+            }
+            _ => note_on(number),
+        };
+        let received = receiver.receive(on, message, id, |mut keys| keys.next().map(|key| key.id));
+        retuned += retunes_of(received.events);
+        let _: Option<Semitones> = receiver.note_tuning(id);
+        let _: Semitones = receiver.key_tuning(on, key(number));
+    }
+    let _ = receiver.set_table(U7::MIN, U7::MIN, table);
+    receiver.forget_notes();
+    receiver.reset();
+    retuned
+}
+
+fn retunes_of(events: &[Event<u32>]) -> usize {
+    events
+        .iter()
+        .filter(|event| matches!(event, Event::Retune { .. }))
+        .count()
+}
+
+#[test]
+fn no_message_allocates() {
+    let messages = messages();
+    let notes = poly(12).with_redamper(true);
+    let mut receiver = Receiver::<u32>::new(
+        Group::MIN,
+        Config {
+            tuning: with_room(1, 2).tuning,
+            ..config(notes)
+        },
+    );
+    let mut copy = receiver.clone();
+    let table = KeyTable::equal_temperament();
+    let (retuned, copied) = assert_no_alloc(|| {
+        (
+            play(&mut receiver, &messages, table),
+            play(&mut copy, &messages, table),
+        )
+    });
+    assert!(retuned > 500, "the stream retunes: {retuned}");
+    assert_eq!(copied, retuned);
+    assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");
+}

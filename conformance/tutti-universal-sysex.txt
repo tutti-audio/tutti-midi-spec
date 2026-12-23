@@ -163,15 +163,15 @@ rp-013/rx/master-volume-and-balance | receiver |  | Universal SysEx Device Contr
 ca-025/rx/master-tuning | receiver |  | CA-025 | covered | Master Fine and Coarse Tuning retune the device |
 ca-024/rx/global-parameter-control | receiver |  | CA-024 | missing | Global Parameter Control sets effect parameters |
 ca-026/rx/modulation-depth-range | receiver |  | CA-026 | covered | RPN 00/05 sets the modulation depth range |
-mts/rx/real-time-note-change | receiver |  | MTS single note tuning change | missing | a real-time change retunes sounding notes without retriggering | voicing: a_real_time_change_retunes_the_sounding_note_and_only_it
-mts/rx/non-real-time-change | receiver |  | MTS single note tuning change | missing | a non-real-time change leaves sounding notes | voicing: a_non_real_time_change
-mts/rx/program-select | receiver |  | MTS tuning program and bank select | missing | an RPN 00/03 or 00/04 selection retunes sounding notes | voicing: rpn_3_and_4_select
+mts/rx/real-time-note-change | receiver |  | MTS single note tuning change | covered | a real-time change retunes sounding notes without retriggering | 
+mts/rx/non-real-time-change | receiver |  | MTS single note tuning change | covered | a non-real-time change leaves sounding notes | 
+mts/rx/program-select | receiver |  | MTS tuning program and bank select | covered | an RPN 00/03 or 00/04 selection retunes sounding notes | 
 mts/rx/program-step | receiver |  | MTS tuning program and bank select | covered | data increment and decrement step the selection |
 mts/rx/program-count | receiver |  | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
 mts/rx/no-change | receiver |  | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
 mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | missing | a Bulk Dump Request is answered with a dump | it is ignored, there is no output
 mts/rx/bulk-dump-checksum | receiver |  | MTS bulk tuning dump | missing | a receiver may ignore the checksum of the original bulk dump and drop low bits | a permission, the reader part
-mts/rx/scale-octave-real-time | receiver |  | CA-021 and RP-020 | missing | a real-time scale or octave tuning moves sounding notes on the channels of its mask | voicing: the_channel_mask
+mts/rx/scale-octave-real-time | receiver |  | CA-021 and RP-020 | covered | a real-time scale or octave tuning moves sounding notes on the channels of its mask | 
 mts/rx/offsets-from-preset | receiver |  | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
 mts/rx/offsets-over-program | receiver |  | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
 mts/rx/dumps-stored | receiver |  | CA-020 and CA-021 | covered | key-based and scale or octave dumps are stored |

@@ -5,7 +5,8 @@
 //! pitch ([`FrequencyData::pitch`], semitones above note 0) minus the key number, plus the
 //! channel's Scale/Octave offset for the key's pitch class ([`Store::offset`]). Nothing here
 //! is in Hz, so the reference (A440 at note 69) is the Master Tuning's alone. Which sounding
-//! notes follow a change, and which channels take no key tuning, are the receiver's to decide.
+//! notes follow a change, and which channels take no key tuning, are the receiver's to decide
+//! (`receiver::Receiver`, behind the `receiver` feature).
 //!
 //! # What is stored
 //!
@@ -258,13 +259,26 @@ impl Store {
         channel: MidiChannel,
         key: NoteNumber,
     ) -> Semitones {
-        let stored = self
-            .table(bank, program)
+        self.program_offset(bank, program, key) + self.scale_octave_offset(channel, key)
+    }
+
+    /// The tuning program's part of [`offset`](Self::offset): how far the word `program` of
+    /// `bank` stores for `key` is from the key's equal-tempered pitch. 0 for a "no change"
+    /// word or a program there is no room for.
+    #[must_use]
+    pub fn program_offset(&self, bank: U7, program: U7, key: NoteNumber) -> Semitones {
+        self.table(bank, program)
             .and_then(|t| t.get(key).pitch())
             .map_or(Semitones::new(0.0), |pitch| {
                 pitch - Semitones::new(f64::from(key.get()))
-            });
-        stored + self.offsets[channel.index()][usize::from(key.get() % 12)]
+            })
+    }
+
+    /// The Scale/Octave part of [`offset`](Self::offset): the offset of `key`'s pitch class on
+    /// `channel`.
+    #[must_use]
+    pub fn scale_octave_offset(&self, channel: MidiChannel, key: NoteNumber) -> Semitones {
+        self.offsets[channel.index()][usize::from(key.get() % 12)]
     }
 
     /// Stores what a Real Time message carries, and says what changed, so the receiver can

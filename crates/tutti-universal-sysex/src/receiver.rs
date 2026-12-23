@@ -1,0 +1,704 @@
+//! A receiver of the notes of one Group's channels that applies the MIDI Tuning Standard and
+//! the Master Tuning to them (MIDI Tuning Updated Specification with CA-020, CA-021 and
+//! RP-020; CA-025).
+//!
+//! [`Receiver`] is a layer over [`tutti_ump::receiver::Receiver`]
+//! ([`channel_voice_receiver`](Receiver::channel_voice_receiver)), which decides which notes
+//! sound and reads each channel's messages. This one adds what Universal System Exclusive
+//! says of their pitch, and keeps:
+//!
+//! - a [`tuning::Store`](Store): the tuning programs and each channel's Scale/Octave offsets
+//!   ([`tuning`](Receiver::tuning));
+//! - a [`Master`]: the Master Volume, Balance and Tuning ([`master`](Receiver::master));
+//! - for each note that has a sound, the two parts of its key tuning.
+//!
+//! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0
+//! ones through [`translate`](Receiver::translate)) and the Universal messages a
+//! [`universal::Reader`] returns for the device
+//! ([`receive_universal`](Receiver::receive_universal)). It owns no voice, starts no thread,
+//! takes no time and never waits.
+//!
+//! # A note's pitch
+//!
+//! Its **key tuning** ([`note_tuning`](Receiver::note_tuning)) is how far its key sounds from
+//! equal temperament: the offset in the tuning program its channel has selected, plus the
+//! channel's Scale/Octave offset for the key's pitch class. A Note On takes it as the store has
+//! it then, and [`pitch`](channel_voice::Receiver::pitch) carries it. The **Master Tuning** is
+//! a term of the channel's pitch
+//! ([`channel_pitch`](channel_voice::Receiver::channel_pitch)), beside Pitch Bend and Channel
+//! Tuning, with which CA-025 sums it.
+//!
+//! # What moves a sounding note
+//!
+//! A sounding note, releasing or not, moves with no new attack, and an [`Event::Retune`] says
+//! so, by:
+//!
+//! - a real-time **Single Note Tuning Change** of its key in the program its channel plays
+//!   (MIDI Tuning Updated Specification p.2). It takes the program's offset for its key; a "no change" word (`7F 7F 7F`) names no key.
+//! - a **Tuning Program or Bank Select** (RPN 00/03, 00/04) on its channel (p.3). It takes the
+//!   selected program's offset. A bank or program the store has no room for is ignored (the
+//!   channel keeps its selection) and counted.
+//! - a real-time **Scale/Octave Tuning** whose channel mask names its channel (p.6). It takes the
+//!   new offset of its pitch class.
+//!
+//! Each moves that part alone. A **non-real-time** change and a dump are stored and move
+//! nothing (p.5: such a change does not update the sounding notes), and no later real-time
+//! message brings them to a sounding note by the way: what it does not name stays as the note
+//! has it.
+//!
+//! A Bulk Tuning Dump Request asks for a reply, which this receiver does not make.
+//!
+//! # Channels that take no tuning
+//!
+//! CA-025 asks that the Master Tuning not shift the notes of a key-based instrument, whose
+//! keys are different sounds. [`set_tuned_channels`](Receiver::set_tuned_channels) names the
+//! channels whose keys are pitches: the others take no key tuning and no Master Tuning. Which
+//! channels those are is the instrument's to say (General MIDI 2 calls them Rhythm Channels);
+//! every channel is tuned until it does.
+//!
+//! # Capacity
+//!
+//! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps the tuning of twice
+//! [`midi1::receiver::Config::notes`](tutti_midi1::receiver::Config::notes) notes: every note
+//! the note receiver keeps, and as many whose sound moved away or is fading and has not been
+//! [ended](Receiver::end). Past that the oldest of those no longer follows a tuning message.
+//!
+//! ```
+//! use core::num::NonZeroUsize;
+//! use tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_midi1::{MidiChannel, U7, receiver as midi1};
+//! use tutti_ump::Group;
+//! use tutti_ump::controller_state::InitialValues;
+//! use tutti_ump::midi2::{ChannelVoice, Velocity};
+//! use tutti_ump::receiver as channel_voice;
+//! use tutti_units::{Cents, Semitones};
+//! use tutti_universal_sysex::receiver::{Config, Receiver};
+//! use tutti_universal_sysex::tuning::{Capacity, FrequencyData, KeyChange, KeyChanges, RealTime};
+//! use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
+//!
+//! let channel_config = channel_voice::Config::new(
+//!     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+//!     InitialValues {
+//!         volume: U7::new(100).unwrap(),
+//!         pan: U7::new(64).unwrap(),
+//!         expression: U7::MAX,
+//!         bend_range: Semitones::new(2.0),
+//!         modulation_range: Cents::new(50.0),
+//!     },
+//!     Semitones::new(48.0),
+//! );
+//! let config = Config::new(channel_config, Capacity::DEFAULT);
+//! let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+//! let key = NoteNumber::new(60).unwrap();
+//! let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+//! receiver.receive(MidiChannel::MIN, on, 1, |_| None);
+//!
+//! // A real-time change of key 60 to note 61's pitch moves the sounding note.
+//! let mut changes = KeyChanges::new();
+//! let frequency = FrequencyData::equal(NoteNumber::new(61).unwrap());
+//! let _ = changes.push_within_capacity(KeyChange { key, frequency });
+//! let change = RealTime::NoteChange { program: U7::MIN, changes };
+//! receiver.receive_universal(Addressed {
+//!     device_id: Recipient::AllCall,
+//!     message: Universal::RealTime(universal::RealTime::MidiTuningStandard(change)),
+//! });
+//! assert_eq!(receiver.note_tuning(1), Some(Semitones::new(1.0)));
+//! assert_eq!(receiver.channel_voice_receiver().pitch(1), Some(Semitones::new(61.0)));
+//! ```
+
+use alloc::vec::Vec;
+
+use tutti_midi_set::Set;
+use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
+use tutti_midi1::control_change::Stop;
+use tutti_midi1::parameter_number::{DataEntry, Rpn};
+use tutti_midi1::receiver::{self as midi1, BasicChannels};
+use tutti_midi1::{MidiChannel, U7};
+use tutti_ump::Group;
+use tutti_ump::midi2::ChannelVoice;
+use tutti_ump::per_note::MAX_EVENTS;
+use tutti_ump::receiver::{self as channel_voice, NoteData};
+use tutti_units::{Losses, Semitones};
+
+use crate::device_control::{self, master::Master};
+use crate::tuning::{Capacity, Changed, KeyChanges, KeyTable, NoSuchTuning, RealTime, Store};
+use crate::{Addressed, Recipient, Universal, universal};
+
+/// What a [`Receiver`] is built with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Config {
+    /// The receiver of the Channel Voice messages'.
+    pub channel_voice: channel_voice::Config,
+    /// How many tuning banks, and programs a bank, it stores.
+    pub tuning: Capacity,
+}
+
+impl Config {
+    /// The configuration of those two values.
+    #[must_use]
+    pub const fn new(channel_voice: channel_voice::Config, tuning: Capacity) -> Self {
+        Self {
+            channel_voice,
+            tuning,
+        }
+    }
+}
+
+/// What the caller is to do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event<Id> {
+    /// What the receiver of the Channel Voice messages says.
+    ChannelVoice(channel_voice::Event<Id>),
+    /// The key of the sounding note `id` is now `tuning` from equal temperament: move it with no
+    /// new attack. A note sounding a bent Per-Note Pitch is also told that pitch, by the
+    /// [`Event::ChannelVoice`] that follows.
+    Retune {
+        /// The note.
+        id: Id,
+        /// Its key tuning.
+        tuning: Semitones,
+    },
+}
+
+/// What a message did.
+#[derive(Debug, PartialEq)]
+pub struct Received<'a, Id> {
+    /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
+    /// note.
+    pub note: Option<Id>,
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+}
+
+/// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
+#[derive(Clone, Copy, Debug)]
+struct KeyTuning {
+    /// The selected tuning program's offset.
+    program: Semitones,
+    /// The channel's Scale/Octave offset.
+    scale_octave: Semitones,
+}
+
+impl KeyTuning {
+    const EQUAL_TEMPERAMENT: Self = Self {
+        program: Semitones::new(0.0),
+        scale_octave: Semitones::new(0.0),
+    };
+
+    fn total(self) -> Semitones {
+        self.program + self.scale_octave
+    }
+}
+
+/// A note that has a sound.
+#[derive(Clone, Copy, Debug)]
+struct Sounding<Id> {
+    id: Id,
+    channel: MidiChannel,
+    key: NoteNumber,
+    tuning: KeyTuning,
+    /// Whether the note rules see no sound of it: it moved away or is fading.
+    moved_away: bool,
+}
+
+/// What a key is tuned by: the store, each channel's selection and the channels that take it.
+#[derive(Clone, Copy)]
+struct Tunings<'a> {
+    store: &'a Store,
+    selected: [(U7, U7); 16],
+    tuned: Set<MidiChannel>,
+}
+
+impl Tunings<'_> {
+    fn of_key(&self, channel: MidiChannel, key: NoteNumber) -> KeyTuning {
+        if !self.tuned.contains(channel) {
+            return KeyTuning::EQUAL_TEMPERAMENT;
+        }
+        let (bank, program) = self.selected[channel.index()];
+        KeyTuning {
+            program: self.store.program_offset(bank, program, key),
+            scale_octave: self.store.scale_octave_offset(channel, key),
+        }
+    }
+}
+
+/// The part of the sounding notes' tuning a message moves.
+#[derive(Clone, Copy)]
+enum Part {
+    Program,
+    ScaleOctave,
+}
+
+/// The receiver, over the caller's note id `Id`. See the module docs.
+#[derive(Debug)]
+pub struct Receiver<Id> {
+    config: Config,
+    channel_voice: channel_voice::Receiver<Id>,
+    store: Store,
+    master: Master,
+    tuned: Set<MidiChannel>,
+    /// Oldest first.
+    sounding: Vec<Sounding<Id>>,
+    out: Vec<Event<Id>>,
+}
+
+/// The most notes whose tuning is kept.
+const fn sounding_capacity(notes: usize) -> usize {
+    notes * 2
+}
+
+/// The most events one call reports: the channel voice receiver's (one for every note, a start,
+/// an eviction, a channel pitch for each channel and the per-note state's), and a retune and a
+/// per-note pitch for every note.
+const fn event_capacity(notes: usize) -> usize {
+    notes + 2 + 16 + MAX_EVENTS + 2 * sounding_capacity(notes)
+}
+
+impl<Id: Copy + Eq> Clone for Receiver<Id> {
+    /// A copy with the original's room: a derived clone would shrink it, and a message would
+    /// then allocate.
+    fn clone(&self) -> Self {
+        let mut sounding = Vec::with_capacity(self.sounding.capacity());
+        sounding.extend_from_slice(&self.sounding);
+        Self {
+            config: self.config,
+            channel_voice: self.channel_voice.clone(),
+            store: self.store.clone(),
+            master: self.master,
+            tuned: self.tuned,
+            sounding,
+            out: Vec::with_capacity(self.out.capacity()),
+        }
+    }
+}
+
+impl<Id: Copy + Eq> Receiver<Id> {
+    /// A receiver of `group`'s channels built with `config`: every program in equal
+    /// temperament, no Scale/Octave offset, the Master settings at power-up and every channel
+    /// tuned. Allocates; nothing else does.
+    #[must_use]
+    pub fn new(group: Group, config: Config) -> Self {
+        let notes = config.channel_voice.channel_notes.notes.get();
+        Self {
+            config,
+            channel_voice: channel_voice::Receiver::new(group, config.channel_voice),
+            store: Store::new(config.tuning),
+            master: Master::new(),
+            tuned: MidiChannel::all().collect(),
+            sounding: Vec::with_capacity(sounding_capacity(notes)),
+            out: Vec::with_capacity(event_capacity(notes)),
+        }
+    }
+
+    /// Returns what it was built with.
+    #[must_use]
+    pub fn config(&self) -> Config {
+        self.config
+    }
+
+    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
+    /// [`receive`](Self::receive)
+    /// ([`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate)).
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        self.channel_voice.translate(channel, message)
+    }
+
+    /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`, as
+    /// [`channel_voice::Receiver::receive`](tutti_ump::receiver::Receiver::receive) does, and
+    /// tunes by it: a note that starts takes its key's tuning, and a Tuning Program or Bank
+    /// Select (RPN 00/03, 00/04, relative too) retunes the channel's sounding notes.
+    pub fn receive(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+        id: Id,
+        choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
+    ) -> Received<'_, Id> {
+        self.out.clear();
+        let read = self.channel_voice.channel_notes().voice_channel(channel);
+        let selected = match read {
+            Some(read) => match self.selection(read, message) {
+                Some(Ok(())) => Some(read),
+                // MTS: a number there is no program or bank for is ignored.
+                Some(Err(())) => {
+                    return Received {
+                        note: None,
+                        events: &self.out,
+                    };
+                }
+                None => None,
+            },
+            None => None,
+        };
+        // All Sound Off ends every sound of the channel, those that moved away too.
+        if let ChannelVoice::ControlChange { controller, .. } = message
+            && controller.stop() == Some(Stop::Cut)
+            && self.is_basic(channel)
+        {
+            self.sounding
+                .retain(|note| !(note.moved_away && note.channel == channel));
+        }
+        let tunings = Tunings {
+            store: &self.store,
+            selected: selections(&self.channel_voice),
+            tuned: self.tuned,
+        };
+        let received = self.channel_voice.receive_tuned(
+            channel,
+            message,
+            id,
+            |channel, key| tunings.of_key(channel, key).total(),
+            choose,
+        );
+        for &event in received.events {
+            self.out.push(Event::ChannelVoice(event));
+            if let channel_voice::Event::Note(event) = event {
+                track(&mut self.sounding, tunings, event);
+            }
+        }
+        let note = received.note;
+        if let Some(read) = selected {
+            self.retune(Part::Program, |note, _| note == read);
+        }
+        Received {
+            note,
+            events: &self.out,
+        }
+    }
+
+    /// Reads one Universal System Exclusive message for this device
+    /// ([`universal::Reader`] returns them):
+    ///
+    /// - **Master Fine and Coarse Tuning** (CA-025) move the pitch of every tuned channel: a
+    ///   [`channel_voice::Event::ChannelPitch`] for each.
+    /// - **Master Volume and Balance** (M1 p.57) are kept in [`master`](Self::master), which the
+    ///   instrument reads when it renders; no event.
+    /// - **MIDI Tuning**: what [the module docs](self) say.
+    ///
+    /// Every other message changes nothing here.
+    pub fn receive_universal(&mut self, heard: Addressed) -> &[Event<Id>] {
+        self.out.clear();
+        match heard.message {
+            Universal::RealTime(universal::RealTime::DeviceControl(message)) => {
+                self.device_control(heard.device_id, message);
+            }
+            Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(message)) => {
+                // A setup message: it moves no sounding note.
+                self.store.apply_non_real_time(&message);
+            }
+            Universal::RealTime(universal::RealTime::MidiTuningStandard(message)) => {
+                self.real_time_tuning(&message);
+            }
+            _ => {}
+        }
+        &self.out
+    }
+
+    /// The channels whose keys are pitches are now `channels`: the others take no key tuning
+    /// and no Master Tuning (see the module docs). A sounding note keeps its key tuning until
+    /// a message moves it; a channel whose pitch the Master Tuning no longer, or now, moves is
+    /// told.
+    pub fn set_tuned_channels(&mut self, channels: Set<MidiChannel>) -> &[Event<Id>] {
+        self.out.clear();
+        self.tuned = channels;
+        if self.master.tuning() != Semitones::new(0.0) {
+            self.master_tuning_moved();
+        }
+        &self.out
+    }
+
+    /// The channels that take key and Master Tuning.
+    #[must_use]
+    pub fn tuned_channels(&self) -> Set<MidiChannel> {
+        self.tuned
+    }
+
+    /// The caller ends note `id` by a rule of its own
+    /// ([`channel_voice::Receiver::release`](tutti_ump::receiver::Receiver::release)).
+    pub fn release(&mut self, id: Id) {
+        self.channel_voice.release(id);
+    }
+
+    /// The sound of note `id` is fading by a rule of the caller's own
+    /// ([`channel_voice::Receiver::fade`](tutti_ump::receiver::Receiver::fade)). It still
+    /// follows the tuning messages until [`end`](Self::end).
+    pub fn fade(&mut self, id: Id) {
+        self.channel_voice.fade(id);
+        for note in &mut self.sounding {
+            note.moved_away |= note.id == id;
+        }
+    }
+
+    /// A Note Off the caller does not pass to [`receive`](Self::receive)
+    /// ([`channel_voice::Receiver::note_off_ignored`](tutti_ump::receiver::Receiver::note_off_ignored)).
+    pub fn note_off_ignored(&mut self, channel: MidiChannel, key: NoteNumber) {
+        self.channel_voice.note_off_ignored(channel, key);
+    }
+
+    /// The sound of note `id` has ended
+    /// ([`channel_voice::Receiver::end`](tutti_ump::receiver::Receiver::end)).
+    pub fn end(&mut self, id: Id) {
+        self.channel_voice.end(id);
+        self.sounding.retain(|note| note.id != id);
+    }
+
+    /// Forgets every note, key and pedal position, and keeps everything else.
+    pub fn forget_notes(&mut self) {
+        self.channel_voice.forget_notes();
+        self.sounding.clear();
+    }
+
+    /// Returns the channels and the tuning to the state [`new`](Self::new) gave: the channel
+    /// voice receiver [reset](tutti_ump::receiver::Receiver::reset) (so every channel plays
+    /// program 0 of bank 0), no Scale/Octave offset and A440. Keeps the tuning programs (they are
+    /// the instrument's memory), the Master Volume and Balance, the
+    /// [tuned channels](Self::tuned_channels) and [`losses`](Self::losses).
+    pub fn reset(&mut self) {
+        self.channel_voice.reset();
+        self.sounding.clear();
+        self.store.clear_offsets();
+        self.master.recentre_tuning();
+    }
+
+    /// The receiver of the Channel Voice messages: the keys and pedals, each channel's
+    /// controllers, and every note's and channel's pitch.
+    #[must_use]
+    pub fn channel_voice_receiver(&self) -> &channel_voice::Receiver<Id> {
+        &self.channel_voice
+    }
+
+    /// The tuning programs and Scale/Octave offsets.
+    #[must_use]
+    pub fn tuning(&self) -> &Store {
+        &self.store
+    }
+
+    /// Stores `table` as tuning program `program` of `bank`, moving no sounding note: the
+    /// instrument's initial tunings, or a host's ([`Store::set_table`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_table(
+        &mut self,
+        bank: U7,
+        program: U7,
+        table: KeyTable,
+    ) -> Result<(), NoSuchTuning> {
+        self.store.set_table(bank, program, table)
+    }
+
+    /// The Master Volume, Balance and Tuning.
+    #[must_use]
+    pub fn master(&self) -> &Master {
+        &self.master
+    }
+
+    /// How far the key of the note `id` sounds from equal temperament, or `None` for a note
+    /// with no sound here: one not started, ended or stopped.
+    #[must_use]
+    pub fn note_tuning(&self, id: Id) -> Option<Semitones> {
+        self.sounding
+            .iter()
+            .find(|note| note.id == id)
+            .map(|note| note.tuning.total())
+    }
+
+    /// How far a note struck now at `key` on `channel` would sound from equal temperament:
+    /// what a glide from that key starts at.
+    #[must_use]
+    pub fn key_tuning(&self, channel: MidiChannel, key: NoteNumber) -> Semitones {
+        Tunings {
+            store: &self.store,
+            selected: selections(&self.channel_voice),
+            tuned: self.tuned,
+        }
+        .of_key(channel, key)
+        .total()
+    }
+
+    /// What it could not keep, cumulative: the tuning messages and selections
+    /// [refused](Losses::refused) for a bank or program there is no room for, and what the
+    /// channel voice receiver lost
+    /// ([`channel_voice::Receiver::losses`](tutti_ump::receiver::Receiver::losses)).
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        let mut losses = self.store.losses();
+        losses += self.channel_voice.losses();
+        losses
+    }
+
+    /// Whether `channel` is one the Mode messages are read on (M1 p.20).
+    fn is_basic(&self, channel: MidiChannel) -> bool {
+        match self.config.channel_voice.channel_notes.basic_channels {
+            BasicChannels::Each { .. } => true,
+            BasicChannels::One { channel: basic, .. } => channel == basic,
+        }
+    }
+
+    /// Whether `message`, read on `channel`, is a Tuning Program or Bank Select that the store
+    /// takes (`Ok`) or refuses (`Err`, counted); `None` for any other message.
+    fn selection(&mut self, channel: MidiChannel, message: ChannelVoice) -> Option<Result<(), ()>> {
+        let (controller, value) = match message {
+            ChannelVoice::RegisteredController { controller, value } => (controller, value),
+            ChannelVoice::RelativeRegisteredController { controller, data } => (
+                controller,
+                self.channel_voice
+                    .channel(channel)
+                    .relative(controller, data)?,
+            ),
+            _ => return None,
+        };
+        // The number is the top 7 bits (M2-104 section 7.4.7.1).
+        let number = DataEntry::from(value).msb();
+        let taken = match controller {
+            Rpn::TUNING_PROGRAM_SELECT => self.store.select_program(number),
+            Rpn::TUNING_BANK_SELECT => self.store.select_bank(number),
+            _ => return None,
+        };
+        Some(if taken { Ok(()) } else { Err(()) })
+    }
+
+    fn device_control(&mut self, recipient: Recipient, message: device_control::Message) {
+        match message {
+            device_control::Message::MasterVolume(volume) => {
+                self.master.set_volume(recipient, volume);
+            }
+            device_control::Message::MasterBalance(balance) => {
+                self.master.set_balance(recipient, balance);
+            }
+            device_control::Message::MasterFineTuning(fine) => {
+                self.master.set_fine(fine);
+                self.master_tuning_moved();
+            }
+            device_control::Message::MasterCoarseTuning(coarse) => {
+                self.master.set_coarse(coarse);
+                self.master_tuning_moved();
+            }
+            // CA-024's effect parameters are the instrument's effects'.
+            device_control::Message::GlobalParameterControl(_) => {}
+        }
+    }
+
+    fn master_tuning_moved(&mut self) {
+        let events = self
+            .channel_voice
+            .set_master_tuning(self.master.tuning(), self.tuned);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+    }
+
+    /// Stores what a real-time message carries, and moves the sounding notes it names.
+    fn real_time_tuning(&mut self, message: &RealTime) {
+        match self.store.apply_real_time(message) {
+            Some(Changed::Program { bank, program }) => {
+                let Some(changes) = key_changes(message) else {
+                    return;
+                };
+                let selected = selections(&self.channel_voice);
+                self.retune(Part::Program, |channel, key| {
+                    selected[channel.index()] == (bank, program)
+                        && changes
+                            .as_slice()
+                            .iter()
+                            .any(|change| change.key == key && !change.frequency.is_no_change())
+                });
+            }
+            Some(Changed::Channels(channels)) => {
+                self.retune(Part::ScaleOctave, |channel, _| channels.contains(channel));
+            }
+            None => {}
+        }
+    }
+
+    /// Moves `part` of the tuning of the sounding notes `which` picks to what the store now
+    /// has for their keys, and says each that moved.
+    fn retune(&mut self, part: Part, which: impl Fn(MidiChannel, NoteNumber) -> bool) {
+        let tunings = Tunings {
+            store: &self.store,
+            selected: selections(&self.channel_voice),
+            tuned: self.tuned,
+        };
+        for note in &mut self.sounding {
+            if !which(note.channel, note.key) {
+                continue;
+            }
+            let before = note.tuning.total();
+            let now = tunings.of_key(note.channel, note.key);
+            match part {
+                Part::Program => note.tuning.program = now.program,
+                Part::ScaleOctave => note.tuning.scale_octave = now.scale_octave,
+            }
+            let tuning = note.tuning.total();
+            if tuning != before {
+                self.out.push(Event::Retune {
+                    id: note.id,
+                    tuning,
+                });
+                let events = self.channel_voice.retune(note.id, tuning);
+                self.out
+                    .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+            }
+        }
+    }
+}
+
+/// The keys a Single Note Tuning Change names, or `None` for a message of another kind.
+fn key_changes(message: &RealTime) -> Option<&KeyChanges> {
+    match message {
+        RealTime::NoteChange { changes, .. } => Some(changes),
+        RealTime::SingleNoteTuningChangeWithBank(change) => Some(&change.changes),
+        RealTime::ScaleOctaveTuning1Byte(_) | RealTime::ScaleOctaveTuning2Byte(_) => None,
+    }
+}
+
+/// The tuning bank and program each channel has selected.
+fn selections<Id: Copy + Eq>(channel_voice: &channel_voice::Receiver<Id>) -> [(U7, U7); 16] {
+    let mut selected = [(U7::MIN, U7::MIN); 16];
+    for channel in MidiChannel::all() {
+        let state = channel_voice.channel(channel);
+        selected[channel.index()] = (state.tuning_bank(), state.tuning_program());
+    }
+    selected
+}
+
+/// Keeps the tuning of the notes a note event leaves with a sound.
+fn track<Id: Copy + Eq>(
+    sounding: &mut Vec<Sounding<Id>>,
+    tunings: Tunings<'_>,
+    event: midi1::Event<Id, NoteData>,
+) {
+    let note = match event {
+        midi1::Event::Start(note) => note,
+        // What `from` sounded may still be fading.
+        midi1::Event::Retarget { from, to } | midi1::Event::Retrigger { from, to } => {
+            for note in sounding.iter_mut() {
+                note.moved_away |= note.id == from;
+            }
+            to
+        }
+        midi1::Event::Stop(id) => {
+            sounding.retain(|note| note.id != id);
+            return;
+        }
+        midi1::Event::Release { .. } | midi1::Event::Recapture(_) => return,
+    };
+    sounding.retain(|kept| kept.id != note.id);
+    // At most one for each note the note receiver keeps has not moved away, so a full table
+    // has one that has.
+    if sounding.len() == sounding.capacity() {
+        let oldest = sounding.iter().position(|note| note.moved_away);
+        sounding.remove(oldest.unwrap_or(0));
+    }
+    sounding.push(Sounding {
+        id: note.id,
+        channel: note.channel,
+        key: note.key,
+        tuning: tunings.of_key(note.channel, note.key),
+        moved_away: false,
+    });
+}

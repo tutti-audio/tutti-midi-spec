@@ -20,6 +20,9 @@ default = []
 # values. `Universal` and the messages in it are wire data (a SysEx message is read from
 # and written to bytes, never stored as a value), so they have no serde.
 serde = ["dep:serde", "tutti-ump/serde", "tutti-midi-set/serde"]
+# The receiver that applies the MIDI Tuning Standard and the Master Tuning to the notes of a
+# Group's channels (`receiver::Receiver`), over tutti-ump's.
+receiver = ["tutti-ump/receiver"]
 
 [dependencies]
 tutti-midi-derive = { workspace = true }
@@ -36,7 +39,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 serde_json = "1.0.100"
 proptest = "1.9.0"
-tutti-universal-sysex = { path = ".", features = ["serde"] }
+tutti-universal-sysex = { path = ".", features = ["serde", "receiver"] }
 tutti-test-support = { workspace = true }
 tutti-midi-testing = { workspace = true }
 assert_no_alloc = { workspace = true }

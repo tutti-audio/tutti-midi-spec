@@ -154,8 +154,8 @@ m2-104/7.4.6.1#1 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25
 m2-104/7.4.6.1#2 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25 bits of this controller's value are ignored |
 m2-104/7.4.7.1#1 | receiver | required | M2-104 §7.4.7.1 | covered | the low 18 bits of this registered controller's value are ignored |
 m2-104/7.4.7.1#2 | receiver | required | M2-104 §7.4.7.1 | covered | the low 25 bits of this registered controller's value are ignored |
-m2-104/7.4.7.1#3 | receiver | required | M2-104 §7.4.7.1 | missing | the low 25 bits of this registered controller's value are ignored |
-m2-104/7.4.7.1#4 | receiver | required | M2-104 §7.4.7.1 | missing | the low 25 bits of this registered controller's value are ignored |
+m2-104/7.4.7.1#3 | receiver | required | M2-104 §7.4.7.1 | covered | the low 25 bits of this registered controller's value are ignored |
+m2-104/7.4.7.1#4 | receiver | required | M2-104 §7.4.7.1 | covered | the low 25 bits of this registered controller's value are ignored |
 m2-104/7.4.7.1#5 | receiver | required | M2-104 §7.4.7.1 | covered | the low 25 bits of this registered controller's value are ignored |
 m2-104/7.4.9#1 | sender | required | M2-104 §7.4.9 | covered | with the bank-valid bit clear, the bank MSB and LSB fields are written as zero |
 m2-104/7.4.9#2 | sender | required | M2-104 §7.4.9 | covered | undefined Program Change option flags are written as zero |
@@ -469,7 +469,7 @@ m2-104/rx/portamento-source-note | receiver |  | M2-104 §7.4.6.1 | covered | th
 m2-104/rx/mono-mode-on | receiver |  | M2-104 §7.4.6.1 | covered | Mono Mode On reads the channel count from the top 7 bits and the receiver enters mono |
 m2-104/rx/bend-sensitivity | receiver |  | M2-104 §7.4.7 | covered | RPN 00/00 sets the bend sensitivity from 7 bits of semitones and 7 of cents, the rest ignored |
 m2-104/rx/channel-tuning | receiver |  | M2-104 §7.4.7 | covered | RPN 00/01 and 00/02 retune the channel, fine and coarse |
-m2-104/rx/tuning-program-and-bank | receiver |  | M2-104 §7.4.7 | missing | RPN 00/03 and 00/04 select the tuning program and bank from the top 7 bits | the receiver keeps the selection; retuning the sounding notes by it is the MIDI Tuning Standard's, not yet applied
+m2-104/rx/tuning-program-and-bank | receiver |  | M2-104 §7.4.7 | covered | RPN 00/03 and 00/04 select the tuning program and bank from the top 7 bits | 
 m2-104/rx/modulation-depth-range | receiver |  | M2-104 §7.4.7 | covered | RPN 00/05 sets the range of the modulation wheel |
 m2-104/rx/mpe-configuration | receiver |  | M2-104 §7.4.7 | covered | RPN 00/06 is the MPE Configuration Message |
 m2-104/rx/per-note-bend-sensitivity | receiver |  | M2-104 §7.4.13 | covered | RPN 00/07 sets the per-note bend sensitivity of every note on the channel |

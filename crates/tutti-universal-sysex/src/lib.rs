@@ -33,6 +33,8 @@ pub mod mobile_phone_control;
 pub mod mtc;
 pub mod notation_information;
 mod read;
+#[cfg(feature = "receiver")]
+pub mod receiver;
 pub mod sample_dump;
 pub mod scalable_polyphony;
 pub mod show_control;
