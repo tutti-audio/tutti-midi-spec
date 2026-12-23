@@ -24,9 +24,10 @@
 //! `tutti-midi-ci-profiles` crate. What this crate shares with it is [`profile::Zone`], the channels
 //! of one such zone.
 //!
-//! [`receiver::Receiver`] applies the zones to what arrives: which notes each message reaches,
-//! and the pitch, pressure and third dimension of every note. Assigning notes to Member Channels
-//! is the sender's, which this crate has no part in.
+//! With the `receiver` feature, which brings in `tutti-ump`, [`receiver::Receiver`] applies the
+//! zones to what arrives: which notes each message reaches, and the pitch, pressure and third
+//! dimension of every note. Without it the crate takes only `tutti-midi1` and `tutti-units`.
+//! Assigning notes to Member Channels is the sender's, which this crate has no part in.
 //!
 //! The MPE defaults of the Pitch Bend Sensitivities, 2 and 48 semitones, are
 //! [`Zone::MANAGER_CHANNEL_DEFAULT`] and [`Zone::MEMBER_CHANNEL_DEFAULT`].
@@ -39,6 +40,8 @@ extern crate alloc;
 
 pub mod mcm;
 pub mod profile;
+#[cfg(feature = "receiver")]
+#[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub mod receiver;
 #[cfg(test)]
 mod testing;

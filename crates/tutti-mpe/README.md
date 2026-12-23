@@ -6,7 +6,7 @@
 
 MIDI Polyphonic Expression over `tutti-midi1`: the MPE 1.1 zone configuration (MIDI Association specification RP-053, also called M1-100), the MPE Configuration Message that declares a zone (RPN 6), and the Pitch Bend Sensitivities of a zone's manager and member channels (the type is `tutti-midi1`'s `PitchBendSensitivity`). The MIDI-CI MPE Profile (M2-120) has its own zones and channel counts, in `tutti-midi-ci-profiles`; the channels of such a zone are this crate's `profile::Zone`.
 
-`receiver::Receiver` is the sans-IO receiver of the notes in the zones: it reads MIDI 1.0 or MIDI 2.0 Channel Voice messages, applies the zone rules, and answers the pitch, pressure and third dimension of every note, known by the caller's id. The MIDI-CI MPE Profile's receive rules are implemented for it in `tutti-midi-ci-profiles`. It allocates when it is built and never after.
+With the `receiver` feature, which brings in `tutti-ump`, `receiver::Receiver` is the sans-IO receiver of the notes in the zones: it reads MIDI 1.0 or MIDI 2.0 Channel Voice messages, applies the zone rules, and answers the pitch, pressure and third dimension of every note, known by the caller's id. The MIDI-CI MPE Profile's receive rules are implemented for it in `tutti-midi-ci-profiles`. It allocates when it is built and never after.
 
 The MPE Configuration Message that activates the Lower Zone with 7 Member Channels:
 
