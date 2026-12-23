@@ -35,6 +35,7 @@
 //! - [`receiver`] (the `receiver` feature): which notes of the channels sound, and how each
 //!   moves.
 //! - [`system`]: System Common and System Real Time.
+//! - [`active_sensing`]: how long a receiver waits for the next message.
 //! - [`Instant`]: a point in time that the caller reads from its own clock.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
@@ -52,6 +53,7 @@
 #[cfg(feature = "receiver")]
 extern crate alloc;
 
+pub mod active_sensing;
 pub mod channel_mode;
 pub mod channel_voice;
 pub mod control_change;

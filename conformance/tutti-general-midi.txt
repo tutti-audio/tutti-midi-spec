@@ -41,5 +41,5 @@ gm2/rx/scale-octave | receiver |  | GM2 §4.7 | covered | the 1 byte scale and o
 gm2/rx/key-based-controllers | receiver |  | GM2 §4.8 | covered | key-based instrument controllers act per key | also section 4.8 and Appendix B: the values kept by channel and key and the preset pans; how they sound is the instrument part
 gm2/rx/system-on | receiver |  | GM2 §4.9.1 | covered | GM2 and GM1 System On mute without a click and set the initial state within 100 ms | the sounds are muted by the caller, told by Event::Reset
 gm2/rx/system-off | receiver |  | GM2 §4.9.3 | covered | GM System Off returns to the initialised mode |
-gm2/rx/active-sensing | receiver |  | GM2 §5.1 | missing | Active Sensing is answered | GM2 gives no rule of its own: MIDI 1.0 times it, so it takes a receiver that is given the time
+gm2/rx/active-sensing | receiver |  | GM2 §5.1 | covered | Active Sensing is answered | MIDI 1.0 times it: tutti-midi1 active_sensing::Monitor, and turn_voices_off
 rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |

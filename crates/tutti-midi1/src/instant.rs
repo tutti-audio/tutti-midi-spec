@@ -5,7 +5,8 @@ use core::time::Duration;
 
 /// A point in time, measured in microseconds from an origin you choose.
 ///
-/// The unit is that of this workspace's timeouts; `tutti-ump` re-exports the type.
+/// The unit is that of this workspace's timeouts, such as
+/// [`active_sensing`](crate::active_sensing)'s; `tutti-ump` re-exports the type.
 ///
 /// `Instant` does not read a clock, and there is no `Instant::now`. Types in this
 /// crate that wait for something, such as a reply or a timeout, take the current

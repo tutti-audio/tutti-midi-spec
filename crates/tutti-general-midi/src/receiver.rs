@@ -13,6 +13,8 @@
 //!   [`chorus`](Receiver::chorus));
 //! - what Controller Destination Setting routes each Channel's controllers to
 //!   ([`controller_destinations`](Receiver::controller_destinations));
+//! - Active Sensing: [`turn_voices_off`](Receiver::turn_voices_off) on a timeout (section
+//!   5.1);
 //! - what Key-Based Instrument Control sets of each key
 //!   ([`key_controls`](Receiver::key_controls), [`key_pan`](Receiver::key_pan)).
 //!
@@ -894,6 +896,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Channel's note that takes no Note Off is forgotten with it.
     pub fn end(&mut self, id: Id) {
         self.universal.end(id);
+    }
+
+    /// Turns off every voice of every Channel, a Rhythm Channel's too
+    /// ([`universal_receiver::Receiver::turn_voices_off`]): how a GM2 device responds to
+    /// Active Sensing (section 5.1), when its
+    /// [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor) says the input
+    /// timed out.
+    pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.universal.turn_voices_off();
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+        &self.out
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.

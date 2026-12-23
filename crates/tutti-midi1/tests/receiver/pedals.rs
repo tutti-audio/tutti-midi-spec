@@ -390,6 +390,8 @@ fn a_note_that_ignores_its_note_off_takes_none() {
 /// M1 p.32: turning the voices of a Channel off releases every note of it, those the pedals
 /// keep too, lifts the pedals and leaves no key down; Omni On does not stop it, and another
 /// Channel's notes stay.
+///
+/// Spec: m1/rx/active-sensing
 #[test]
 fn turning_the_voices_off_releases_every_note_of_the_channel() {
     let mut rig = Rig::new(POLY);
