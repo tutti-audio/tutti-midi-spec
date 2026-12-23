@@ -182,6 +182,38 @@ impl<T: Slot> Set<T> {
     }
 }
 
+impl<T: Slot<Bits = u16>> Set<T> {
+    /// [`new`](Set::new) in a `const`, for a range of at most 16 slots, such as the MIDI
+    /// channels or groups.
+    ///
+    /// ```
+    /// use tutti_midi_set::{Set, Slot};
+    ///
+    /// # #[derive(Clone, Copy)]
+    /// # struct Pad(u8);
+    /// # impl Slot for Pad {
+    /// #     type Bits = u16;
+    /// #     const SLOTS: u16 = 0x00FF;
+    /// #     fn position(self) -> u8 {
+    /// #         self.0
+    /// #     }
+    /// #     fn from_position(slot: u8) -> Option<Self> {
+    /// #         (slot < 8).then_some(Pad(slot))
+    /// #     }
+    /// # }
+    /// const SECOND_AND_THIRD: Set<Pad> = Set::from_bits(0b0110).unwrap();
+    /// assert_eq!(SECOND_AND_THIRD.len(), 2);
+    /// ```
+    #[must_use]
+    pub const fn from_bits(bits: u16) -> Option<Self> {
+        if bits & T::SLOTS == bits {
+            Some(Self(bits, PhantomData))
+        } else {
+            None
+        }
+    }
+}
+
 impl<T: Slot> BitOr for Set<T> {
     type Output = Self;
 

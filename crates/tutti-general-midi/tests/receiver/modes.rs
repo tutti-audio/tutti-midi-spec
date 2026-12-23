@@ -163,3 +163,20 @@ fn data_entry_sets_the_selected_parameter_until_rpn_null() {
     assert!(!send(&mut rig, 6, 3), "Data Entry after RPN NULL");
     assert_eq!(rig.state(0), null);
 }
+
+/// A configuration is a `const`, with Channels 10 and 11 switchable (GM2 section 2.4) and, in
+/// the initialized mode of General MIDI 2, Channel 10 the Rhythm Channel.
+#[test]
+fn a_configuration_is_a_const() {
+    const CONFIG: Config = Config::new(
+        NonZeroUsize::new(64).unwrap(),
+        Semitones::new(48.0),
+        Capacity::DEFAULT,
+    );
+    const MODE: InitializedMode = InitializedMode::general_midi_2();
+    assert_eq!(
+        CONFIG.switchable_channels,
+        Set::from([channel(9), channel(10)])
+    );
+    assert_eq!(MODE.rhythm_channels, Set::from([channel(9)]));
+}

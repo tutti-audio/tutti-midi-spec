@@ -1,7 +1,7 @@
 //! A range that fills only part of its word: the set holds the slots of the range and no
 //! other bit.
 
-use tutti_midi_set::Set;
+use tutti_midi_set::{Set, Slot};
 
 use crate::slots::Slot62;
 
@@ -38,4 +38,26 @@ mod serde_tests {
         assert_eq!(back, Set::ALL);
         assert!(serde_json::from_str::<Set<Slot62>>(&u64::MAX.to_string()).is_err());
     }
+}
+
+/// [`Set::from_bits`] makes the set of a `const`, and refuses a bit that is no slot.
+#[test]
+fn from_bits_makes_a_const_set() {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct Pad(u8);
+
+    impl Slot for Pad {
+        type Bits = u16;
+        const SLOTS: u16 = 0x00FF;
+        fn position(self) -> u8 {
+            self.0
+        }
+        fn from_position(slot: u8) -> Option<Self> {
+            (slot < 8).then_some(Pad(slot))
+        }
+    }
+
+    const PADS: Set<Pad> = Set::from_bits(0b1010).unwrap();
+    assert_eq!(PADS, Set::from([Pad(1), Pad(3)]));
+    assert_eq!(Set::<Pad>::from_bits(0x0100), None);
 }

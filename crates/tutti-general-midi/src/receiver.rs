@@ -118,12 +118,18 @@ use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
-use crate::channel::{self, PERCUSSION_BANK, Role, SOUND_SET_BANK};
+use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, master, percussion};
 
 /// The number of MIDI Channels (section 2.3).
 const CHANNELS: usize = 16;
+
+/// [`crate::channel::DEFAULT_RHYTHM_CHANNEL`] alone, as the bit of its number.
+const CHANNEL_10: Set<MidiChannel> = Set::from_bits(0b0000_0010_0000_0000).unwrap();
+
+/// [`crate::channel::DEFAULT_RHYTHM_CHANNEL`] and [`crate::channel::SECOND_RHYTHM_CHANNEL`].
+const CHANNELS_10_AND_11: Set<MidiChannel> = Set::from_bits(0b0000_0110_0000_0000).unwrap();
 
 /// The mode a device starts in and GM System Off returns it to (section 4.9.3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,11 +146,11 @@ impl InitializedMode {
     /// General MIDI 2's initial status: [`INITIAL_VALUES`], Mode 3 and Channel 10 the Rhythm
     /// Channel (sections 2.4, 2.5 and 3). What an exclusively General MIDI device starts in.
     #[must_use]
-    pub fn general_midi_2() -> Self {
+    pub const fn general_midi_2() -> Self {
         Self {
             initial_values: INITIAL_VALUES,
             mono: false,
-            rhythm_channels: [channel::DEFAULT_RHYTHM_CHANNEL].into_iter().collect(),
+            rhythm_channels: CHANNEL_10,
         }
     }
 }
@@ -187,18 +193,17 @@ impl Config {
     /// Sostenuto, re-damper, Channels 10 and 11 switchable, the recommended ignores, and the
     /// device [`DeviceId::DEFAULT`].
     #[must_use]
-    pub fn new(notes: NonZeroUsize, per_note_bend_range: Semitones, tuning: Capacity) -> Self {
+    pub const fn new(
+        notes: NonZeroUsize,
+        per_note_bend_range: Semitones,
+        tuning: Capacity,
+    ) -> Self {
         Self {
             notes,
             mono_overlap: Overlap::Legato,
             sostenuto: true,
             redamper: true,
-            switchable_channels: [
-                channel::DEFAULT_RHYTHM_CHANNEL,
-                channel::SECOND_RHYTHM_CHANNEL,
-            ]
-            .into_iter()
-            .collect(),
+            switchable_channels: CHANNELS_10_AND_11,
             recommended_ignores: true,
             initialized_mode: None,
             per_note_bend_range,
