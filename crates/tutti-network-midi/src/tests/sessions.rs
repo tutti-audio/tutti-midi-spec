@@ -1004,6 +1004,73 @@ fn a_missing_command_is_requested_after_the_wait_and_retransmitted_in_order() {
     );
 }
 
+/// Sequence Numbers of the UMP Data Commands the client put on the wire, repeats included.
+fn sent_numbers(sim: &Sim) -> Vec<u16> {
+    data_commands(sim, Direction::ClientToHost)
+        .iter()
+        .map(|d| d.sequence().get())
+        .collect()
+}
+
+/// §7.2.3: every command asked for is kept, so all are resent, in order and with no gap.
+///
+/// Spec: m2-124/7.2.3#7
+#[test]
+fn a_retransmit_request_that_can_be_answered_is_answered_without_gaps() {
+    // Commands 1, 2 and 3 are lost.
+    let mut sim = lossy_sim(
+        no_fec().idle_interval(IdleInterval::new(millis(300)).unwrap()),
+        vec![2, 3, 4],
+    );
+    let notes: Vec<_> = (60..65).map(note_on).collect();
+    for n in &notes {
+        sim.client.send(sim.now, &[*n]).unwrap();
+        sim.flush();
+    }
+    sim.advance(millis(10));
+    assert_eq!(sent_numbers(&sim), [0, 1, 2, 3, 4, 1, 2, 3]);
+    assert_eq!(Sim::umps(&sim.host_events), notes);
+}
+
+/// §7.2.3 has the Error name the first missing Sequence Number and the sender go on to resend
+/// the rest; §7.2.4 forbids resending the rest, and Table 31 names the first command that could
+/// be resent. So the Error carries that number, and the receiver asks again from it and loses
+/// only what is gone.
+///
+/// Spec: m2-124/7.2.3#5
+#[test]
+fn a_retransmit_error_names_the_first_command_still_kept_and_the_rest_are_asked_for_again() {
+    // Three commands are kept, 2, 3 and 4; 1, 2 and 3 are lost on the way.
+    let mut sim = lossy_sim(
+        no_fec()
+            .retransmit_buffer(Some(RetransmitBuffer::new(3).unwrap()))
+            .idle_interval(IdleInterval::new(millis(300)).unwrap()),
+        vec![2, 3, 4],
+    );
+    let notes: Vec<_> = (60..65).map(note_on).collect();
+    for n in &notes {
+        sim.client.send(sim.now, &[*n]).unwrap();
+        sim.flush();
+    }
+    sim.advance(millis(10));
+    let errors: Vec<_> = sim
+        .commands(Direction::ClientToHost)
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::RetransmitError(e) => Some(e.first.get()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(errors, [2], "asked from 1, which is gone");
+    sim.advance(millis(20));
+    assert_eq!(sent_numbers(&sim), [0, 1, 2, 3, 4, 2, 3]);
+    assert_eq!(
+        Sim::umps(&sim.host_events),
+        [notes[0], notes[2], notes[3], notes[4]]
+    );
+    assert_eq!(sim.host.losses(), Losses::lost(1));
+}
+
 /// Spec: m2-124/7.2.4#1, m2-124/7.2.4#2
 #[test]
 fn a_retransmit_request_the_sender_cannot_answer_reports_the_data_lost() {

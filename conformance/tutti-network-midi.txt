@@ -230,9 +230,9 @@ m2-124/7.2.3#1 | both | permitted | M2-124 §7.2.3 | covered | a device can send
 m2-124/7.2.3#2 | both | recommended | M2-124 §7.2.3 | missing | it waits briefly, for example 10 ms, before asking |
 m2-124/7.2.3#3 | both | recommended | M2-124 §7.2.3 | covered | the request is repeated with growing delay until data, an error, a NAK or a timeout |
 m2-124/7.2.3#4 | both | recommended | M2-124 §7.2.3 | covered | a device that gets a request resends from the requested sequence number |
-m2-124/7.2.3#5 | both | recommended | M2-124 §7.2.3 | missing | a device missing requested data sends a Retransmit Error naming the first missing number | the Sender names the first number it can still send, as Table 31 does, not the first missing one of §7.2.3
-m2-124/7.2.3#6 | both | recommended | M2-124 §7.2.3 | missing | available commands after the gap are still resent |
-m2-124/7.2.3#7 | both | recommended | M2-124 §7.2.3 | missing | the resend has no gaps |
+m2-124/7.2.3#5 | both | recommended | M2-124 §7.2.3, §7.2.4 Table 31 | covered | a device without requested data sends a Retransmit Error naming the first command it can still send | §7.2.3 (lines 2113-2115) "should send a Retransmit Error Command specifying the first missing Sequence Number", against Table 31 (lines 2180-2181) "The Sequence Number of the first UMP Data Command that could be retransmitted". Table 31 defines the field, and §7.2.4 (lines 2160-2161) forbids resending the rest, so only its number tells the receiver where to ask again
+m2-124/7.2.3#6 | both | recommended | M2-124 §7.2.3 | na-forbidden-for-side | available commands after the gap are still resent | M2-124 §7.2.4 (lines 2160-2161): "The Device shall not retransmit other available UMP Data Commands", a shall over the should of §7.2.3 (lines 2115-2116) "should still be retransmitted"
+m2-124/7.2.3#7 | both | recommended | M2-124 §7.2.3 | covered | the resend has no gaps | all that is asked for is resent, or, after a Retransmit Error, none (§7.2.4, lines 2160-2161)
 m2-124/7.2.3#8 | both | recommended | M2-124 §7.2.3 | covered | the retransmit buffer is ordered with sequence wrap-around in mind |
 m2-124/7.2.3#9 | both | permitted | M2-124 §7.2.3 | missing | a request for data already requested can be ignored |
 m2-124/7.2.3#10 | both | required | M2-124 §7.2.3 | covered | a device without Retransmit NAKs a request, reason 0x01 |

@@ -200,7 +200,8 @@ impl Link {
     }
 
     /// Answers a Retransmit Request from the commands kept: all of those asked
-    /// for, or one Retransmit Error when the first is not kept.
+    /// for, or, when the first is not kept, one Retransmit Error that names the
+    /// oldest kept (M2-124 Table 31) and no command (section 7.2.4).
     pub(crate) fn retransmit(&self, request: RetransmitRequest, out: &mut impl Extend<Command>) {
         let Some(oldest) = self.history.front().map(UmpData::sequence) else {
             out.extend([Command::RetransmitError(RetransmitError {
