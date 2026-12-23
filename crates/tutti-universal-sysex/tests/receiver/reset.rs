@@ -102,3 +102,16 @@ fn master_settings_put_back_retune_the_channels() {
     assert_eq!(*rig.receiver.master(), kept);
     assert!(rig.receiver.set_master(kept).is_empty(), "nothing moves");
 }
+
+/// Clearing a channel stops its notes and drops their tuning; another channel's note keeps its
+/// own.
+#[test]
+fn a_cleared_channel_no_longer_keeps_the_tuning_of_its_notes() {
+    let mut rig = Rig::new(config(poly(16)));
+    let first = rig.strike(1, 60);
+    let second = rig.strike(2, 60);
+    let events = rig.receiver.clear_channel(channel(1)).to_vec();
+    assert!(!events.is_empty());
+    assert_eq!(rig.tuning_of(first), None);
+    assert_eq!(rig.tuning_of(second), Some(0.0));
+}

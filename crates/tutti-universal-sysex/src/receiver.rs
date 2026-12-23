@@ -572,6 +572,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channel_voice.reset_channel(channel, initial_values);
     }
 
+    /// Returns the controllers of `channel` as Reset All Controllers does, leaving its pedals
+    /// ([`channel_voice::Receiver::reset_controllers`](tutti_ump::receiver::Receiver::reset_controllers)).
+    pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.channel_voice.reset_controllers(channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
+    }
+
+    /// Stops every note of `channel`, those that moved away too, and returns what the channel
+    /// was told to what [`new`](Self::new) gave
+    /// ([`channel_voice::Receiver::clear_channel`](tutti_ump::receiver::Receiver::clear_channel)).
+    /// The stored tunings, the channel's Scale/Octave offsets and the Master settings stay.
+    pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        self.sounding.retain(|note| note.channel != channel);
+        let events = self.channel_voice.clear_channel(channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
+    }
+
+    /// The registered parameter the MIDI 1.0 input of `channel` has selected
+    /// ([`channel_voice::Receiver::selected_registered`](tutti_ump::receiver::Receiver::selected_registered)).
+    #[must_use]
+    pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
+        self.channel_voice.selected_registered(channel)
+    }
+
     /// The Master Volume, Balance and Tuning are now `master`, for a layer that keeps some of
     /// them across a [`reset`](Self::reset). Says each [`channel_voice::Event::ChannelPitch`]
     /// when the tuning moved.
