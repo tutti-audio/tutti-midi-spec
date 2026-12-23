@@ -9,6 +9,7 @@ mod controllers;
 mod destinations;
 mod effects;
 mod exclusive;
+mod keys;
 mod modes;
 mod no_alloc;
 mod rhythm;

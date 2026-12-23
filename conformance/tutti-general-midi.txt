@@ -38,7 +38,7 @@ gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows
 gm2/rx/master-tuning | receiver |  | GM2 §4.2 | covered | master tuning leaves rhythm channels |
 gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | covered | reverb and chorus parameters are set | 4.4 and 4.5: the types, their tables, the laws of each value and the parameters kept; how the effects sound is the instrument part
 gm2/rx/scale-octave | receiver |  | GM2 §4.7 | covered | the 1 byte scale and octave tuning is answered, not on rhythm channels |
-gm2/rx/key-based-controllers | receiver |  | GM2 §4.8 | missing | key-based instrument controllers act per key | Volume, Pan and the two sends of each key of a Rhythm Channel: no receiver keeps them, nor are the Appendix B pans tabled
+gm2/rx/key-based-controllers | receiver |  | GM2 §4.8 | covered | key-based instrument controllers act per key | also section 4.8 and Appendix B: the values kept by channel and key and the preset pans; how they sound is the instrument part
 gm2/rx/system-on | receiver |  | GM2 §4.9.1 | covered | GM2 and GM1 System On mute without a click and set the initial state within 100 ms | the sounds are muted by the caller, told by Event::Reset
 gm2/rx/system-off | receiver |  | GM2 §4.9.3 | covered | GM System Off returns to the initialised mode |
 gm2/rx/active-sensing | receiver |  | GM2 §5.1 | missing | Active Sensing is answered | GM2 gives no rule of its own: MIDI 1.0 times it, so it takes a receiver that is given the time

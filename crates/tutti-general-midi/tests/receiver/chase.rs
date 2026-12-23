@@ -7,6 +7,7 @@ use tutti_universal_sysex::tuning::Count;
 
 use super::destinations::{routed, setting};
 use super::effects::global_parameters;
+use super::keys::key_message;
 use super::*;
 
 /// The messages of a chase, decoded.
@@ -166,6 +167,15 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
+        for key in [27, 41] {
+            let of = |rig: &Rig| {
+                (
+                    rig.receiver.key_controls(on, NoteNumber::new(key).unwrap()),
+                    rig.receiver.key_pan(on, NoteNumber::new(key).unwrap()),
+                )
+            };
+            assert_eq!(of(successor), of(writer), "channel {number}, {}", case());
+        }
         assert_eq!(
             (
                 successor.receiver.controller_destinations(on),
@@ -343,6 +353,8 @@ fn inputs() -> Vec<Input> {
         device(setting(ControlSource::ChannelPressure, 10, &[(1, 0x45)])),
         device(setting(routed(16), 0, &[(0, 0x46), (5, 9)])),
         device(setting(routed(7), 10, &[(0, 0x30)])),
+        device(key_message(9, 41, &[(7, 50), (10, 1), (91, 2), (93, 3)])),
+        device(key_message(10, 27, &[(10, 0)])),
         device(global_parameters(slot_path::reverb(), &[(1, 7)])),
         device(global_parameters(slot_path::reverb(), &[(0, 2)])),
         device(global_parameters(

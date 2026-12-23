@@ -11,6 +11,53 @@ pub const ORCHESTRA_SET: U7 = U7::new(48).unwrap();
 /// The SFX Set, PC#57.
 pub const SFX_SET: U7 = U7::new(56).unwrap();
 
+/// The Pan Appendix B presets for `key` of the Drum Set `program`, which a new Drum Set
+/// adopts (section 4.8), or `None` for a key that sounds nothing in the Set. A program that is
+/// no Drum Set is played as the Standard Set (section 2.6).
+#[must_use]
+pub const fn preset_pan(program: U7, key: NoteNumber) -> Option<U7> {
+    let pan = match (program.get(), key.get()) {
+        // The SFX Set's own keys.
+        (56, 39 | 40) => 49,
+        (56, 41 | 42 | 44) => 54,
+        (56, 43 | 45..=84) => 64,
+        (56, _) => return None,
+        // The Orchestra Set's own instruments.
+        (48, 27..=29) => 84,
+        (48, 30 | 38 | 40) => 44,
+        (48, 35 | 36) => 24,
+        (48, 39 | 41..=53 | 57 | 59) => 34,
+        (48, 88) => 64,
+        // Brush Slap, and the Analog Set's two congas that sit apart.
+        (40, 39) => 64,
+        (25, 63) => 44,
+        (25, 64) => 49,
+        // The Standard Set, which every other instrument pans with.
+        (_, key) => match key {
+            27 | 28 => 49,
+            29 | 30 | 32 | 39 | 55 => 54,
+            31 | 33..=38 | 40 => 64,
+            41 | 85 => 34,
+            42 | 44 | 46 | 49 | 56 | 65 | 66 | 75 => 84,
+            43 => 46,
+            45 => 58,
+            47 => 70,
+            48 => 82,
+            50 | 73 | 74 => 94,
+            51..=53 | 57 | 59 | 64 | 78 | 79 | 86 | 87 => 44,
+            54 => 74,
+            58 | 67..=69 => 29,
+            60 | 61 | 71 | 72 | 76 | 77 | 83 => 99,
+            62 | 63 => 39,
+            70 | 80 | 81 => 24,
+            82 => 94,
+            84 => 104,
+            _ => return None,
+        },
+    };
+    U7::new(pan)
+}
+
 /// Whether a Note Off ends `key` of the Drum Set `program` on a Rhythm Channel. "Note Off
 /// messages are ignored on Rhythm Channels" but for note 88 of the Orchestra Set and notes 47
 /// to 84 of the SFX Set (section 2.8.1). A program that is no Drum Set is played as the

@@ -12,7 +12,9 @@
 //! - the Reverb's and Chorus's parameters ([`reverb`](Receiver::reverb),
 //!   [`chorus`](Receiver::chorus));
 //! - what Controller Destination Setting routes each Channel's controllers to
-//!   ([`controller_destinations`](Receiver::controller_destinations)).
+//!   ([`controller_destinations`](Receiver::controller_destinations));
+//! - what Key-Based Instrument Control sets of each key
+//!   ([`key_controls`](Receiver::key_controls), [`key_pan`](Receiver::key_pan)).
 //!
 //! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0 ones
 //! through [`translate`](Receiver::translate)) and the Universal messages a
@@ -93,7 +95,15 @@
 //! controller keeps what else it does. Filter Cutoff, Amplitude and the LFO depths are the
 //! instrument's.
 //!
-//! This receiver keeps nothing of the Key-Based Instrument Controllers. It does not respond to the Controller
+//! # Key-Based Instrument Control
+//!
+//! A message sets the Volume, Pan, Reverb Send and Chorus Send of one key of one Channel
+//! (section 4.8), kept until the Channel gets another Drum Set, changes between Melody and
+//! Rhythm, or System On. A Melody Channel does not respond to it, as section 4.8 recommends.
+//! [`key_pan`](Receiver::key_pan) is the Pan the key has, its preset of Appendix B until a
+//! message gives one.
+//!
+//! It does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!
@@ -148,7 +158,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_set::Set;
-use tutti_midi1::channel_voice as midi1_voice;
+use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::parameter_number::Rpn;
@@ -165,12 +175,14 @@ use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control::{
     self, Parameter, ParameterIdWidth, ValueWidth,
 };
+use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
 use crate::controller_destination_setting::{ControlChange, Ranges, Routing};
+use crate::key_based_instrument_control::Controls;
 use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
@@ -420,6 +432,15 @@ const EFFECT_PACKETS: usize = 7;
 /// bytes.
 const ROUTE_PACKETS: usize = 6;
 
+/// The number of keys.
+const KEYS: usize = 128;
+
+/// What is set of each key of one Channel.
+type Keys = [Controls; KEYS];
+
+/// The most SysEx7 packets of a key's message: three for its 14 bytes.
+const KEY_PACKETS: usize = 3;
+
 /// The controllers Controller Destination Setting can route (CA-022: 01H to 1FH and 40H to
 /// 5FH) are all below this one.
 const ROUTABLE: u8 = 0x60;
@@ -477,6 +498,8 @@ pub struct Receiver<Id> {
     routes: [Route; CHANNELS],
     /// One for each Channel.
     positions: Vec<Positions>,
+    /// One for each Channel.
+    keys: Vec<Keys>,
     /// The notes struck in an exclusive group, each with the group, at most one for each note
     /// kept. One whose sound is over stays until its place or its id is wanted.
     grouped: Vec<(Id, ExclusiveGroup)>,
@@ -500,6 +523,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             chorus: self.chorus,
             routes: self.routes,
             positions: self.positions.clone(),
+            keys: self.keys.clone(),
             grouped,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -510,13 +534,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
     /// Program Changes for each Channel, the one SysEx7 packet of a GM System message, the
     /// seven of the Reverb's and Chorus's Global Parameter Control messages and, for each
-    /// Channel, those of two Controller Destination Settings and the positions of the
-    /// controllers one could route.
+    /// Channel, those of two Controller Destination Settings, the positions of the
+    /// controllers one could route and a Key-Based Instrument Control of every key.
     pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES
         + 2 * CHANNELS
         + 1
         + EFFECT_PACKETS
-        + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize);
+        + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize + KEYS * KEY_PACKETS);
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -535,6 +559,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             chorus: chorus::Parameters::default(),
             routes: [Route::default(); CHANNELS],
             positions: alloc::vec![initial_positions(mode.initial_values); CHANNELS],
+            keys: alloc::vec![[Controls::PRESET; KEYS]; CHANNELS],
             grouped: Vec::with_capacity(config.kept_notes().get()),
             out: Vec::with_capacity(config.max_events()),
         };
@@ -676,6 +701,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Whether `channel` responds to Key-Based Instrument Control (section 4.8).
+    fn is_keyed(&self, channel: MidiChannel) -> bool {
+        !self.config.recommended_ignores || self.rhythm.contains(channel)
+    }
+
+    /// Takes a Key-Based Instrument Control (section 4.8).
+    fn key_based(&mut self, message: &key_based_instrument_control::Message) {
+        if self.is_keyed(message.channel) {
+            let keys = &mut self.keys[message.channel.index()];
+            let controls = &mut keys[usize::from(message.key.get())];
+            message
+                .controls()
+                .iter()
+                .for_each(|&control| controls.set(control));
+        }
+    }
+
     /// Takes a Controller Destination Setting (section 4.6).
     fn route(&mut self, message: &controller_destination_setting::Message) {
         let channel = message.channel;
@@ -759,6 +801,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         )) = heard.message
         {
             self.route(&message);
+        } else if let Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message)) =
+            heard.message
+        {
+            self.key_based(&message);
         } else {
             let response = self.universal.receive_universal(heard);
             reply = response.reply;
@@ -805,6 +851,31 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         .unwrap_or(ControlValue::MIN),
                 }),
         }
+    }
+
+    /// What Key-Based Instrument Control set of `key` of `channel` (section 4.8): the presets
+    /// on a Melody Channel that does not respond to it.
+    #[must_use]
+    pub fn key_controls(&self, channel: MidiChannel, key: NoteNumber) -> Controls {
+        if self.is_keyed(channel) {
+            self.keys[channel.index()][usize::from(key.get())]
+        } else {
+            Controls::PRESET
+        }
+    }
+
+    /// The Pan of `key` of the Rhythm Channel `channel`: what a message gave it, else its
+    /// Drum Set's preset ([`percussion::preset_pan`]). `None` on a Melody Channel, and for a
+    /// key that sounds nothing and was given none.
+    #[must_use]
+    pub fn key_pan(&self, channel: MidiChannel, key: NoteNumber) -> Option<U7> {
+        if !self.rhythm.contains(channel) {
+            return None;
+        }
+        let drum_set = self.programs[channel.index()].number;
+        self.key_controls(channel, key)
+            .pan
+            .or_else(|| percussion::preset_pan(drum_set, key))
     }
 
     /// The caller ends note `id` by a rule of its own
@@ -938,7 +1009,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///    something.
     /// 3. What the channels have been told, mode first, then each Channel's Controller
     ///    Destination Settings, and the positions of the controllers one could route that
-    ///    nothing above carries.
+    ///    nothing above carries. Last, a Key-Based Instrument Control for each key not as
+    ///    preset.
     /// 4. A Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
     ///    the successor does not have by then.
     ///
@@ -997,6 +1069,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 emit(self.chase_program(channel, Role::Rhythm));
             }
         }
+        self.chase_keys(&mut emit);
     }
 
     /// What it could not keep, cumulative ([`universal_receiver::Receiver::losses`]).
@@ -1090,6 +1163,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
             values.for_each(|(id, value)| self.reverb.set(id, value));
         } else if message.slot_path == slot_path::chorus() {
             values.for_each(|(id, value)| self.chorus.set(id, value));
+        }
+    }
+
+    /// A Key-Based Instrument Control for each key of each Channel that is not as preset.
+    /// After every Program Change, which would return them.
+    fn chase_keys(&self, emit: &mut impl FnMut(Ump)) {
+        for channel in MidiChannel::all() {
+            let keys = self.keys[channel.index()].iter();
+            for (key, &controls) in (0..).zip(keys) {
+                if controls == Controls::PRESET {
+                    continue;
+                }
+                let Some(key) = NoteNumber::new(key) else {
+                    continue;
+                };
+                let empty = key_based_instrument_control::Message::new(channel, key);
+                // Four pairs fit any message.
+                let message = controls.controls().fold(empty, |message, control| {
+                    message.control(control).unwrap_or(message)
+                });
+                let message = universal::RealTime::KeyBasedInstrumentControl(message);
+                self.chase_universal(Universal::RealTime(message), emit);
+            }
         }
     }
 
@@ -1188,6 +1284,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.chorus = chorus::Parameters::default();
         self.routes = [Route::default(); CHANNELS];
         self.positions.fill(initial_positions(mode.initial_values));
+        self.keys.fill([Controls::PRESET; KEYS]);
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
                 self.universal.reset_channel(channel, mode.initial_values);
@@ -1212,6 +1309,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// controller reset.
     fn program_change(&mut self, channel: MidiChannel, program: U7, bank: Option<Bank>) {
         let asked = bank.and_then(|bank| Role::from_bank_msb(bank.msb));
+        let had = (self.role(channel), self.programs[channel.index()].number);
         if let Some(role) = asked
             && self.config.switchable_channels.contains(channel)
             && role != self.role(channel)
@@ -1234,6 +1332,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
             if let Some(bank) = bank {
                 kept.bank_lsb = bank.lsb;
             }
+        }
+        // Section 4.8: a new Drum Set comes with its presets.
+        let role = self.role(channel);
+        let new_set = role == Role::Rhythm && had.1 != self.programs[channel.index()].number;
+        if role != had.0 || new_set {
+            self.keys[channel.index()] = [Controls::PRESET; KEYS];
         }
     }
 

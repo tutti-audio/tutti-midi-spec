@@ -16,6 +16,7 @@
 //! - [`reverb`] and [`chorus`]: the effects' types and parameters (sections 4.4 and 4.5).
 //! - [`controller_destination_setting`]: what Channel Pressure and a controller reach, and the
 //!   range of each (section 4.6).
+//! - [`key_based_instrument_control`]: what can be set of one key of a Drum Set (section 4.8).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
 //! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
@@ -43,6 +44,7 @@ pub mod chorus;
 pub mod controller_destination_setting;
 pub mod effect_send;
 pub mod expression;
+pub mod key_based_instrument_control;
 pub mod master;
 pub mod modulation_depth_range;
 pub mod pan;
