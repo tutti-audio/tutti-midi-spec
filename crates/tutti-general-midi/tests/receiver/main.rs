@@ -13,6 +13,7 @@ mod exclusive;
 mod keys;
 mod modes;
 mod no_alloc;
+mod programs;
 mod rhythm;
 mod system;
 

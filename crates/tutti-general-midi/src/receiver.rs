@@ -6,7 +6,8 @@
 //! reads each channel's messages and applies the tuning. This one adds General MIDI's rules:
 //!
 //! - which channels are Rhythm Channels, and what Bank Select does to that
-//!   ([`role`](Receiver::role));
+//!   ([`role`](Receiver::role)), and the bank and program each Channel plays
+//!   ([`program`](Receiver::program));
 //! - what a Rhythm Channel does not respond to;
 //! - the status GM1 System On, GM2 System On and GM System Off leave the device in;
 //! - the Reverb's and Chorus's parameters ([`reverb`](Receiver::reverb),
@@ -412,14 +413,26 @@ pub struct Response<'a, Id> {
     pub reply: Option<Addressed>,
 }
 
-/// The Program a Channel plays and its Bank Select LSB: on a Rhythm Channel, its Drum Set.
+/// What a Channel plays: a program of a bank, on a Rhythm Channel a Drum Set
+/// ([`Receiver::program`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Program {
+    /// The bank: the MSB of the Channel's role, 79H ([`SOUND_SET_BANK`]) or 78H
+    /// ([`PERCUSSION_BANK`]), and the LSB of the last Bank Select taken.
+    pub bank: Bank,
+    /// The program number, from 0.
+    pub number: U7,
+}
+
+/// The program number and Bank Select LSB a Channel keeps; the bank's MSB is its role's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Program {
+struct Selected {
     number: U7,
     bank_lsb: U7,
 }
 
-impl Program {
+impl Selected {
     const INITIAL: Self = Self {
         number: U7::MIN,
         bank_lsb: U7::MIN,
@@ -494,7 +507,7 @@ pub struct Receiver<Id> {
     status: Status,
     universal: universal_receiver::Receiver<Id>,
     rhythm: Set<MidiChannel>,
-    programs: [Program; CHANNELS],
+    programs: [Selected; CHANNELS],
     reverb: reverb::Parameters,
     chorus: chorus::Parameters,
     routes: [Route; CHANNELS],
@@ -556,7 +569,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             status: Status::Initialized,
             universal: universal_receiver::Receiver::new(group, universal),
             rhythm: Set::EMPTY,
-            programs: [Program::INITIAL; CHANNELS],
+            programs: [Selected::INITIAL; CHANNELS],
             reverb: reverb::Parameters::default(),
             chorus: chorus::Parameters::default(),
             routes: [Route::default(); CHANNELS],
@@ -945,7 +958,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.out
             .extend(events.iter().map(|&event| Event::Universal(event)));
         let index = channel.index();
-        self.programs[index] = Program::INITIAL;
+        self.programs[index] = Selected::INITIAL;
         self.routes[index] = Route::default();
         self.positions[index] = initial_positions(mode.initial_values);
         self.keys[index] = [Controls::PRESET; KEYS];
@@ -1002,6 +1015,39 @@ impl<Id: Copy + Eq> Receiver<Id> {
             Role::Rhythm
         } else {
             Role::Melody
+        }
+    }
+
+    /// The bank and program `channel` plays (sections 3.2 and 3.3.1). Every Channel starts at
+    /// program 0 of bank 79H/00H, a Rhythm Channel of bank 78H/00H, and returns there on a GM
+    /// System message and on [`reset`](Self::reset).
+    ///
+    /// A Bank Select is read here only from the Program Change it comes with: CC 0 and CC 32
+    /// alone change nothing. A Program Change with no bank keeps the LSB. The MSB is always
+    /// the role's: on a Channel that keeps its role whatever the Program Change's bank says,
+    /// a bank that is neither 78H nor 79H gives its LSB within that role's set, as does 78H
+    /// on a Melody Channel that cannot switch; 79H on such a Rhythm Channel changes neither
+    /// the Drum Set nor the LSB.
+    ///
+    /// [`set_role`](Self::set_role) keeps the program number and LSB, now of the other set.
+    #[must_use]
+    pub fn program(&self, channel: MidiChannel) -> Program {
+        self.program_as(channel, self.role(channel))
+    }
+
+    /// What `channel` keeps selected, as a program of a `role` Channel's set.
+    fn program_as(&self, channel: MidiChannel, role: Role) -> Program {
+        let selected = self.programs[channel.index()];
+        let msb = match role {
+            Role::Melody => SOUND_SET_BANK,
+            Role::Rhythm => PERCUSSION_BANK,
+        };
+        Program {
+            bank: Bank {
+                msb,
+                lsb: selected.bank_lsb,
+            },
+            number: selected.number,
         }
     }
 
@@ -1150,7 +1196,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in self.rhythm {
             if !start.rhythm_channels.contains(channel)
                 || melody_first.contains(channel)
-                || self.programs[channel.index()] != Program::INITIAL
+                || self.programs[channel.index()] != Selected::INITIAL
             {
                 emit(self.chase_program(channel, Role::Rhythm));
             }
@@ -1333,17 +1379,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The Program Change that makes `channel` a `role` Channel with its program and bank LSB.
     fn chase_program(&self, channel: MidiChannel, role: Role) -> Ump {
-        let program = self.programs[channel.index()];
-        let msb = match role {
-            Role::Melody => SOUND_SET_BANK,
-            Role::Rhythm => PERCUSSION_BANK,
-        };
+        let program = self.program_as(channel, role);
         let message = ChannelVoice::ProgramChange {
             program: program.number,
-            bank: Some(Bank {
-                msb,
-                lsb: program.bank_lsb,
-            }),
+            bank: Some(program.bank),
         };
         let address = Address {
             group: self.group,
@@ -1365,7 +1404,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mode = self.mode_of(status);
         self.status = status;
         self.rhythm = mode.rhythm_channels;
-        self.programs = [Program::INITIAL; CHANNELS];
+        self.programs = [Selected::INITIAL; CHANNELS];
         self.reverb = reverb::Parameters::default();
         self.chorus = chorus::Parameters::default();
         self.routes = [Route::default(); CHANNELS];
