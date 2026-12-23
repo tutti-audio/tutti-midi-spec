@@ -1239,7 +1239,6 @@ dependencies = [
  "thiserror",
  "tutti-midi-derive",
  "tutti-midi-testing",
- "tutti-midi1",
  "tutti-test-support",
  "tutti-ump",
  "tutti-units",

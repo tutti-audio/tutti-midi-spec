@@ -548,7 +548,6 @@ dependencies = [
  "sha2",
  "thiserror",
  "tutti-midi-derive",
- "tutti-midi1",
  "tutti-ump",
  "tutti-units",
 ]
