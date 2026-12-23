@@ -386,3 +386,28 @@ fn a_note_that_ignores_its_note_off_takes_none() {
     rig.receiver.end(3);
     assert_eq!(rig.receiver.keys_down(channel(0)).count(), 0);
 }
+
+/// M1 p.32: turning the voices of a Channel off releases every note of it, those the pedals
+/// keep too, lifts the pedals and leaves no key down; Omni On does not stop it, and another
+/// Channel's notes stay.
+#[test]
+fn turning_the_voices_off_releases_every_note_of_the_channel() {
+    let mut rig = Rig::new(POLY);
+    rig.control_change(0, 125, 0);
+    rig.control_change(0, 64, 127);
+    rig.note_on(0, 60);
+    rig.note_off(0, 60);
+    rig.note_on(0, 62);
+    rig.control_change(0, 66, 127);
+    rig.note_on(1, 64);
+    let off = rig.receiver.turn_voices_off(channel(0)).to_vec();
+    let released = |id| Event::Release { id, velocity: None };
+    assert_eq!(off, [released(1), released(2)]);
+    assert!(!rig.receiver.is_damper_down(channel(0)));
+    assert!(!rig.receiver.is_sostenuto_down(channel(0)));
+    assert_eq!(rig.receiver.keys_down(channel(0)).count(), 0);
+    assert_eq!(rig.receiver.keys_down(channel(1)).count(), 1);
+    // A later note is struck as on a fresh Channel: its Note Off releases it.
+    rig.note_on(0, 65);
+    assert_eq!(rig.note_off(0, 65), [release(4)]);
+}

@@ -587,6 +587,34 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         state.mode = channel_mode::Receiver::new(basic, mode);
     }
 
+    /// Turns off every voice of `channel`, as MIDI 1.0 asks of a receiver whose Active
+    /// Sensing stops (p. 32): the damper and Sostenuto come up, and every note still to be
+    /// released is, a note that takes no Note Off too, each an [`Event::Release`] with no
+    /// velocity. No key is down afterwards. The voices end as released ones do, and the
+    /// modes and switches stay. No mode changes what it does, unlike All Notes Off, which
+    /// Omni On ignores.
+    pub fn turn_voices_off(&mut self, channel: MidiChannel) -> &[Event<Id, V>] {
+        self.out.clear();
+        let state = self.state_mut(channel);
+        state.damper = false;
+        state.sostenuto = SostenutoPedal::default();
+        state.current = None;
+        for entry in &mut self.notes {
+            if entry.channel != channel || entry.released {
+                continue;
+            }
+            entry.released = true;
+            if entry.sounding {
+                self.out.push(Event::Release {
+                    id: entry.id,
+                    velocity: None,
+                });
+            }
+        }
+        self.notes.retain(|entry| !entry.is_gone());
+        &self.out
+    }
+
     /// Forgets every note, key and pedal position, and keeps the modes and switches.
     pub fn forget_notes(&mut self) {
         self.notes.clear();

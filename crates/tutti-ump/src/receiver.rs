@@ -576,6 +576,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels[channel.index()] = ControllerState::new(initial_values);
     }
 
+    /// Turns off every voice of every channel, as
+    /// [`midi1::receiver::Receiver::turn_voices_off`](crate::midi1::receiver::Receiver::turn_voices_off)
+    /// does of one: what a port whose Active Sensing stopped asks.
+    pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
+        self.output.out.clear();
+        for channel in MidiChannel::all() {
+            let events = self.notes.turn_voices_off(channel);
+            self.output
+                .notes(channel, events, &|_, _| Semitones::new(0.0));
+        }
+        &self.output.out
+    }
+
     /// Forgets every note, key and pedal position, and keeps the modes, the switches, the
     /// channels' state and the per-note values.
     pub fn forget_notes(&mut self) {

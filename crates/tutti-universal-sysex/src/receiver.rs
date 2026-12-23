@@ -597,6 +597,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
+    /// Turns off every voice of every channel
+    /// ([`channel_voice::Receiver::turn_voices_off`](tutti_ump::receiver::Receiver::turn_voices_off)).
+    pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.channel_voice.turn_voices_off();
+        self.out
+            .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
+        &self.out
+    }
+
     /// Forgets every note, key and pedal position, and keeps everything else.
     pub fn forget_notes(&mut self) {
         self.channel_voice.forget_notes();
