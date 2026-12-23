@@ -49,21 +49,3 @@ fn the_fine_and_coarse_tunings_add() {
     m.set_fine(U14::MIN);
     assert_eq!(m.tuning(), Semitones::new(1.0));
 }
-
-/// A General MIDI reset returns what the All Call messages set and the tunings, and leaves the
-/// device's own knob.
-///
-/// Spec: gm2/rx/master-volume
-#[test]
-fn a_general_midi_reset_leaves_the_own_scalars() {
-    let mut m = Master::new();
-    m.set_volume(OWN, u14(8192));
-    m.set_volume(Recipient::AllCall, U14::MIN);
-    m.set_balance(Recipient::AllCall, U14::MIN);
-    m.set_fine(U14::MIN);
-    m.set_coarse(U7::MIN);
-    m.reset_to_general_midi();
-    let mut own = Master::new();
-    own.set_volume(OWN, u14(8192));
-    assert_eq!(m, own);
-}

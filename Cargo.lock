@@ -1057,6 +1057,7 @@ dependencies = [
  "tutti-midi1",
  "tutti-ump",
  "tutti-units",
+ "tutti-universal-sysex",
 ]
 
 [[package]]

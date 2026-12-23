@@ -5,14 +5,15 @@
 //! The values here are a receiver's. A channel's values are kept by `tutti-ump`'s
 //! [`ControllerState`](tutti_ump::controller_state::ControllerState), which starts with
 //! [`INITIAL_VALUES`] on a General MIDI 2 receiver. The root holds what spans controllers,
-//! and the rest is in modules named for the controllers and Registered Parameters of General
-//! MIDI 2 sections 3.3 and 3.4:
+//! and the rest is in modules named for what General MIDI 2 sections 3.3, 3.4 and 4 name:
 //!
 //! - [`channel_volume`] (CC 7, section 3.3.4), [`expression`] (CC 11, section 3.3.6) and
 //!   [`pan`] (CC 10, section 3.3.5).
 //! - [`portamento_time`] (CC 5, section 3.3.3).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
+//! - [`master`]: the initial status of the Master Volume and Tuning (sections 4.1 to 4.3).
+//! - [`system_message`]: what GM System On and Off ask of a device (section 4.9).
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -24,10 +25,12 @@ use tutti_units::Normalized;
 
 pub mod channel_volume;
 pub mod expression;
+pub mod master;
 pub mod modulation_depth_range;
 pub mod pan;
 pub mod pitch_bend_sensitivity;
 pub mod portamento_time;
+pub mod system_message;
 
 /// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
 /// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Pitch Bend Sensitivity of 2

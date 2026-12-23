@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/tutti-general-midi/badge.svg)](https://docs.rs/tutti-general-midi)
 [![license](https://img.shields.io/crates/l/tutti-general-midi.svg)](#license)
 
-General MIDI System Level 1 (RP-003) and General MIDI 2 (RP-024, with RP-036, RP-037 and RP-045): what a receiver starts with and the laws the specifications give its controllers. A message's bytes are in [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-universal-sysex`](https://docs.rs/tutti-universal-sysex), and the channel's values are kept by [`tutti-ump`](https://docs.rs/tutti-ump)'s `controller_state::ControllerState`.
+General MIDI System Level 1 (RP-003) and General MIDI 2 (RP-024, with RP-036, RP-037 and RP-045): what a receiver starts with, the laws the specifications give its controllers, and what GM System On and Off ask of it. A message's bytes are in [`tutti-midi1`](https://docs.rs/tutti-midi1) and [`tutti-universal-sysex`](https://docs.rs/tutti-universal-sysex), and the channel's values are kept by [`tutti-ump`](https://docs.rs/tutti-ump)'s `controller_state::ControllerState`.
 
 A channel as General MIDI 2 starts it, and how far its Pan and Modulation Wheel reach:
 

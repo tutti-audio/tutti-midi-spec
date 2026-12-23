@@ -87,16 +87,6 @@ impl Master {
         }
     }
 
-    /// General MIDI's initial status: what the all-call messages set returns to its default.
-    /// The own-ID scalars are the device's knob and stay.
-    pub fn reset_to_general_midi(&mut self) {
-        let fresh = Self::new();
-        self.volume[0] = fresh.volume[0];
-        self.balance[0] = fresh.balance[0];
-        self.fine = fresh.fine;
-        self.coarse = fresh.coarse;
-    }
-
     /// Master Volume addressed to `to`.
     pub fn set_volume(&mut self, to: Recipient, value: U14) {
         self.volume[slot(to)] = value;
