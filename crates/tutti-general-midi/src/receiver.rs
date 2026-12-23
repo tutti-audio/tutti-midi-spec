@@ -33,6 +33,11 @@
 //!   [ends](Receiver::end) it, or an all-off message releases or stops it.
 //! - **It stays polyphonic** (Mode 4 is a Melody Channel's, section 2.5): a Mono Mode On with
 //!   M of 1 is its All Notes Off alone (section 3.5.6), and the Legato Footswitch does nothing.
+//! - **Exclusive percussion**: a Note On mutes at once every sounding note of the Channel
+//!   that is in the key's group of the Drum Set the Channel has, an [`Event::Universal`] of a
+//!   note's [`Stop`](midi1::Event::Stop) before the new note starts
+//!   ([`percussion::exclusive_group`], section 2.8.1). A sounding note keeps the group it was
+//!   struck in, so after a change of Drum Set it is muted by a note of the same group alone.
 //! - **No tuning moves its keys**: no key or Scale/Octave tuning and no Master Tuning
 //!   (CA-025; General MIDI 2 sections 4.2, 4.3 and 4.7).
 //! - With [`Config::recommended_ignores`], on by default, it also does not respond to what
@@ -50,8 +55,7 @@
 //! effects. [`ignores`](Receiver::ignores) says which of the first two a Rhythm Channel does
 //! not respond to (sections 3.3.10 to 3.3.18); it does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
-//! Rhythm Channels' alone (section 4.8). The exclusive percussion sets (section 2.8.1) are the
-//! instrument's too.
+//! Rhythm Channels' alone (section 4.8).
 //!
 //! # GM System messages
 //!
@@ -119,6 +123,7 @@ use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
+use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, master, percussion};
 
@@ -281,17 +286,21 @@ impl Config {
             .unwrap_or_else(InitializedMode::general_midi_2)
     }
 
+    /// [`notes`](Self::notes), raised to [`POLYPHONY`].
+    const fn kept_notes(&self) -> NonZeroUsize {
+        match NonZeroUsize::new(POLYPHONY) {
+            Some(least) if least.get() > self.notes.get() => least,
+            _ => self.notes,
+        }
+    }
+
     /// The universal receiver's configuration for a mode of `initial_values` and `mono`.
     const fn universal(
         &self,
         initial_values: InitialValues,
         mono: bool,
     ) -> universal_receiver::Config {
-        let notes = match NonZeroUsize::new(POLYPHONY) {
-            Some(least) if least.get() > self.notes.get() => least,
-            _ => self.notes,
-        };
-        let channel_notes = midi1::Config::new(notes)
+        let channel_notes = midi1::Config::new(self.kept_notes())
             .with_basic_channels(BasicChannels::Each { mono })
             .with_mono_overlap(self.mono_overlap)
             .with_sostenuto(self.sostenuto);
@@ -364,6 +373,9 @@ pub struct Receiver<Id> {
     universal: universal_receiver::Receiver<Id>,
     rhythm: Set<MidiChannel>,
     programs: [Program; CHANNELS],
+    /// The notes struck in an exclusive group, each with the group, at most one for each note
+    /// kept. One whose sound is over stays until its place or its id is wanted.
+    grouped: Vec<(Id, ExclusiveGroup)>,
     out: Vec<Event<Id>>,
 }
 
@@ -371,6 +383,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
     /// A copy with the original's room: a derived clone would shrink it, and a message would
     /// then allocate.
     fn clone(&self) -> Self {
+        let mut grouped = Vec::with_capacity(self.grouped.capacity());
+        grouped.extend_from_slice(&self.grouped);
         Self {
             group: self.group,
             config: self.config,
@@ -378,6 +392,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             universal: self.universal.clone(),
             rhythm: self.rhythm,
             programs: self.programs,
+            grouped,
             out: Vec::with_capacity(self.out.capacity()),
         }
     }
@@ -402,6 +417,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             universal: universal_receiver::Receiver::new(group, universal),
             rhythm: Set::EMPTY,
             programs: [Program::INITIAL; CHANNELS],
+            grouped: Vec::with_capacity(config.kept_notes().get()),
             out: Vec::with_capacity(config.max_events()),
         };
         receiver.enter(Status::Initialized);
@@ -458,10 +474,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let note = received.note;
         self.out
             .extend(received.events.iter().map(|&event| Event::Universal(event)));
+        if matches!(message, ChannelVoice::NoteOn { .. }) && note.is_some() {
+            // The id is the new strike's from here on.
+            self.grouped.retain(|&(old, _)| old != id);
+        }
         match message {
             ChannelVoice::NoteOn { note: key, .. } if rhythm && note.is_some() => {
-                if !percussion::takes_note_off(self.programs[channel.index()].number, key) {
+                let drum_set = self.programs[channel.index()].number;
+                if !percussion::takes_note_off(drum_set, key) {
                     self.universal.ignore_note_off(id);
+                }
+                if let Some(group) = percussion::exclusive_group(drum_set, key) {
+                    self.mute_group(channel, group, id);
                 }
             }
             // A Note Off that ended no note has come all the same (M2-104 section 7.4.5).
@@ -482,6 +506,41 @@ impl<Id: Copy + Eq> Receiver<Id> {
             note,
             events: &self.out,
         }
+    }
+
+    /// Mutes the sounding notes of `channel` that were struck in `group`, telling each before
+    /// the events of the Note On, and keeps `id`, the note just struck, as one of the group.
+    fn mute_group(&mut self, channel: MidiChannel, group: ExclusiveGroup, id: Id) {
+        let started = self.out.len();
+        let mut index = 0;
+        while index < self.grouped.len() {
+            let (old, struck_in) = self.grouped[index];
+            let notes = self.universal.channel_voice_receiver().channel_notes();
+            let mutes = struck_in == group
+                && notes
+                    .sounding_notes()
+                    .any(|(sounding, on, _)| sounding == old && on == channel);
+            if mutes {
+                let stop = channel_voice::Event::Note(midi1::Event::Stop(old));
+                self.out
+                    .push(Event::Universal(universal_receiver::Event::ChannelVoice(
+                        stop,
+                    )));
+                self.universal.end(old);
+                self.grouped.swap_remove(index);
+            } else {
+                index += 1;
+            }
+        }
+        let muted = self.out.len() - started;
+        self.out.rotate_right(muted);
+        if self.grouped.len() == self.grouped.capacity() {
+            // Fewer notes sound than there is room for, the new one among them.
+            let notes = self.universal.channel_voice_receiver().channel_notes();
+            self.grouped
+                .retain(|&(kept, _)| notes.sounding_notes().any(|note| note.0 == kept));
+        }
+        self.grouped.push((id, group));
     }
 
     /// Reads one Universal System Exclusive message for this device

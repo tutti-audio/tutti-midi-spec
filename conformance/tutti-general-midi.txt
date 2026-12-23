@@ -9,7 +9,7 @@ gm2/rx/initial-mode | receiver |  | GM2 §2.5 | covered | Mode 3 at the start |
 gm2/rx/mode-4 | receiver |  | GM2 §2.5 | covered | Mode 4 with M of 1 |
 gm2/rx/temperament | receiver |  | GM2 §2.7 | covered | 12 tone equal temperament at A440 |
 gm2/rx/rhythm-note-off | receiver |  | GM2 §2.8.1 | covered | rhythm channels ignore Note Off, with the listed exceptions |
-gm2/rx/exclusive-percussion | receiver |  | GM2 §2.8.1 | missing | notes of an exclusive percussion set cut each other | the sets are not tabled here: cutting is voice allocation, voicing: an_exclusive_group
+gm2/rx/exclusive-percussion | receiver |  | GM2 §2.8.1 | covered | notes of an exclusive percussion set cut each other |
 gm2/rx/program-change | receiver |  | GM2 §3.2 | covered | Program Change releases and resets nothing |
 gm2/rx/bank-select | receiver |  | GM2 §3.3.1 | covered | Bank Select takes effect at the next Program Change | the role; the sound a bank selects is the instrument part
 gm2/rx/modulation-depth | receiver |  | GM2 §3.3.2 | covered | modulation depth is 0 by default and linear in cents |

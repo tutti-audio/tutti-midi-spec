@@ -113,6 +113,34 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
     events
 }
 
+/// The most notes one Note On mutes: every kept note, all of one exclusive group.
+#[test]
+fn muting_a_whole_group_neither_allocates_nor_passes_max_events() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config());
+    let mut copy = receiver.clone();
+    for receiver in [&mut receiver, &mut copy] {
+        let max = receiver.config().max_events();
+        assert_no_alloc(|| {
+            for id in 0..200 {
+                let number = [42, 44, 46][id as usize % 3];
+                let events = receiver
+                    .receive(channel(9), note_on(number), id, |_| None)
+                    .events;
+                assert!(events.len() <= max);
+            }
+        });
+        assert_eq!(
+            receiver
+                .universal_receiver()
+                .channel_voice_receiver()
+                .channel_notes()
+                .sounding_notes()
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn no_message_allocates() {
     let mut receiver = Receiver::<u32>::new(Group::MIN, own_mode(false));
