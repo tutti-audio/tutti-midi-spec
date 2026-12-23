@@ -151,6 +151,17 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             "channel {number}, {}",
             case()
         );
+        let sounds = |state: &tutti_ump::controller_state::ControllerState| {
+            (70..=79)
+                .map(|cc| state.sound_controller(ControllerNumber::new(cc).unwrap()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            sounds(&state),
+            sounds(&expected),
+            "channel {number}, {}",
+            case()
+        );
     }
     assert_eq!(packets(successor), packets(writer), "{}", case());
 }
@@ -290,6 +301,8 @@ fn inputs() -> Vec<Input> {
         Voice(program_change(5, Some(SOUND_SET_BANK))),
         Voice(control_change(121, 0)),
         Voice(control_change(67, 127)),
+        Voice(control_change(70, 1)),
+        Voice(control_change(74, 100)),
     ]
 }
 

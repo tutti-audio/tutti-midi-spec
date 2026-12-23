@@ -330,3 +330,26 @@ fn the_note_switches_are_not_channel_state() {
     assert_eq!(c, state());
     assert_eq!(told(&c), []);
 }
+
+/// RP-015: Reset All Controllers does not reset the Sound Controllers, CC 70 to 79; each keeps
+/// its 32 bits and is chased as one Control Change.
+#[test]
+fn a_sound_controller_keeps_its_32_bits_and_is_chased() {
+    let fresh = state();
+    for number in 70..=79 {
+        let controller = ControllerNumber::new(number).unwrap();
+        let mut state = fresh;
+        assert_eq!(state.sound_controller(controller), Some(Bipolar::NEUTRAL));
+        let value = ControlValue::new(0x1234_5678);
+        state.control(controller, value);
+        state.reset_all_controllers();
+        let mut messages = Vec::new();
+        state.chase(&fresh, |message| messages.push(message));
+        assert_eq!(
+            messages,
+            [ChannelVoice::ControlChange { controller, value }],
+            "CC {number}"
+        );
+    }
+    assert_eq!(fresh.sound_controller(ControllerNumber::PAN), None);
+}

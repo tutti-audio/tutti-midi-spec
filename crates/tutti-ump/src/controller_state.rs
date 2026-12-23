@@ -1,7 +1,7 @@
 //! What a channel has been told that outlives its notes, as a receiver keeps it.
 //!
 //! [`ControllerState`] keeps the continuous controllers (modulation, volume, pan, expression,
-//! Portamento Time), channel pressure, the pitch wheel with its sensitivity and the Channel
+//! Portamento Time), the Sound Controllers, channel pressure, the pitch wheel with its sensitivity and the Channel
 //! Tuning, the Modulation Depth Range, and the selected tuning bank and program. A receiver feeds it its Control
 //! Changes ([`control`](ControllerState::control)), pressure, wheel and Registered
 //! Controllers ([`set_registered`](ControllerState::set_registered)), and reads what it
@@ -39,6 +39,21 @@ const PORTAMENTO_TIME_LSB: ControllerNumber = ControllerNumber::PORTAMENTO_TIME.
 const VOLUME_LSB: ControllerNumber = ControllerNumber::CHANNEL_VOLUME.lsb().unwrap();
 const PAN_LSB: ControllerNumber = ControllerNumber::PAN.lsb().unwrap();
 const EXPRESSION_LSB: ControllerNumber = ControllerNumber::EXPRESSION.lsb().unwrap();
+
+/// The Sound Controllers, CC 70 to 79: Sound Controller 1 to 10.
+const SOUND_CONTROLLERS: core::ops::RangeInclusive<u8> =
+    ControllerNumber::SOUND_CONTROLLER_1.get()..=ControllerNumber::SOUND_CONTROLLER_10.get();
+
+/// How many there are of [`SOUND_CONTROLLERS`].
+const SOUND_CONTROLLER_COUNT: usize = 10;
+
+/// Where [`ControllerState`] keeps `controller`, if it is a Sound Controller.
+fn sound_index(controller: ControllerNumber) -> Option<usize> {
+    let number = controller.get();
+    SOUND_CONTROLLERS
+        .contains(&number)
+        .then(|| usize::from(number - SOUND_CONTROLLERS.start()))
+}
 
 /// The value of a continuous controller, at the resolution it was given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +151,8 @@ pub struct ControllerState {
     fine: Semitones,
     /// Portamento Time (CC 5 and 37).
     portamento_time: Continuous,
+    /// The Sound Controllers, CC 70 to 79: relative to the sound's preset, the centre for none.
+    sound: [ControlValue; SOUND_CONTROLLER_COUNT],
     /// The tuning bank (RPN 4) and program (RPN 3) the channel plays by.
     tuning_bank: U7,
     tuning_program: U7,
@@ -152,9 +169,9 @@ impl ControllerState {
         Rpn::MODULATION_DEPTH_RANGE,
     ];
 
-    /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, pressure, the
-    /// wheel and six registered controllers.
-    pub const CHASE_MESSAGES: usize = 18;
+    /// The most messages [`chase`](Self::chase) writes: ten halves of 14-bit pairs, ten Sound
+    /// Controllers, pressure, the wheel and six registered controllers.
+    pub const CHASE_MESSAGES: usize = 28;
 
     /// A channel that nothing has been told, with the receiver's `initial` values.
     #[must_use]
@@ -171,13 +188,15 @@ impl ControllerState {
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
             portamento_time: Continuous::from_msb(U7::MIN),
+            sound: [ControlValue::CENTER; SOUND_CONTROLLER_COUNT],
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
         }
     }
 
     /// Reads the MIDI 2.0 Control Change `controller` at `value`, if it is one this state keeps:
-    /// modulation, volume, pan, expression and Portamento Time (all at 32 bits). The LSB
+    /// modulation, volume, pan, expression, Portamento Time and the Sound Controllers, CC 70 to
+    /// 79 (all at 32 bits). The LSB
     /// controllers 33, 37, 39, 42 and 43 put the top 7 bits of `value` under the top 7 bits of
     /// their MSB's value. Any other changes nothing.
     ///
@@ -189,7 +208,10 @@ impl ControllerState {
             ControllerNumber::PAN => self.pan = Continuous::Word(value),
             ControllerNumber::EXPRESSION => self.expression = Continuous::Word(value),
             ControllerNumber::PORTAMENTO_TIME => self.portamento_time = Continuous::Word(value),
-            _ => self.control_7_bit(controller, value.to_u7()),
+            _ => match sound_index(controller) {
+                Some(index) => self.sound[index] = value,
+                None => self.control_7_bit(controller, value.to_u7()),
+            },
         }
     }
 
@@ -206,7 +228,10 @@ impl ControllerState {
             ControllerNumber::PORTAMENTO_TIME => {
                 self.portamento_time = Continuous::from_msb(value);
             }
-            _ => self.control_7_bit(controller, value),
+            _ => match sound_index(controller) {
+                Some(index) => self.sound[index] = ControlValue::from(value),
+                None => self.control_7_bit(controller, value),
+            },
         }
     }
 
@@ -222,6 +247,16 @@ impl ControllerState {
             }
             _ => {}
         }
+    }
+
+    /// How far the Sound Controller `controller` (CC 70 to 79) moves a sound from its preset:
+    /// `0.0`, the value 64, for no change, `-1.0` at 0 and `1.0` at 127 (General MIDI 2 sections
+    /// 3.3.11 to 3.3.18). `None` for a controller that is no Sound Controller. What each changes
+    /// of a sound, and by how much, is the instrument's.
+    #[must_use]
+    pub fn sound_controller(&self, controller: ControllerNumber) -> Option<Bipolar> {
+        sound_index(controller)
+            .map(|index| Bipolar::round_from(BendValue::new(self.sound[index].get())))
     }
 
     /// Channel Pressure.
@@ -339,7 +374,7 @@ impl ControllerState {
     /// Writes what this value keeps that `fresh` does not, as the messages that set it: each
     /// continuous controller as one Control Change with its 32 bits, or, for a MIDI 1.0 pair, its
     /// MSB and then its LSB, Channel Pressure, the pitch wheel, and RPN 0 to 5 as MIDI 2.0
-    /// Registered Controllers.
+    /// Registered Controllers. Each Sound Controller is one Control Change.
     /// A value equal to `fresh`'s is left out, so a channel nobody touched writes nothing. At
     /// most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     pub fn chase(&self, fresh: &Self, mut emit: impl FnMut(ChannelVoice)) {
@@ -383,6 +418,14 @@ impl ControllerState {
             self.portamento_time,
             fresh.portamento_time,
         );
+        for ((number, now), then) in SOUND_CONTROLLERS.zip(self.sound).zip(fresh.sound) {
+            if let (Some(controller), true) = (ControllerNumber::new(number), now != then) {
+                emit(ChannelVoice::ControlChange {
+                    controller,
+                    value: now,
+                });
+            }
+        }
         if self.pressure != fresh.pressure {
             emit(ChannelVoice::ChannelPressure(ControlValue::round_from(
                 self.pressure,

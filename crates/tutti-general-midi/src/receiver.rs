@@ -55,10 +55,14 @@
 //! note sounds softer is the instrument's. Reset All Controllers and System On lift it, and a
 //! Rhythm Channel does not respond to it.
 //!
-//! This receiver keeps nothing of the Sound Controllers (CC 71 to 78), of the Controller
-//! Destination Setting or the Key-Based Instrument Controllers, or of the effects.
-//! [`ignores`](Receiver::ignores) says which of the first a Rhythm Channel does not respond to
-//! (sections 3.3.11 to 3.3.18); it does not respond to the Controller
+//! The Sound Controllers (CC 71 to 78, sections 3.3.11 to 3.3.18) are each Channel's
+//! [`sound_controller`](tutti_ump::controller_state::ControllerState::sound_controller), no
+//! change at first; how each changes a sound is the instrument's. Reset All Controllers leaves
+//! them (RP-015), System On returns them to no change, and a Rhythm Channel does not respond to
+//! them.
+//!
+//! This receiver keeps nothing of the Controller Destination Setting or the Key-Based
+//! Instrument Controllers, or of the effects. It does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!
@@ -628,7 +632,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ignored.
     ///
     /// [`receive`](Self::receive) drops these itself. An instrument that applies a message
-    /// this receiver keeps nothing of, a Sound Controller, asks here first.
+    /// apart from this receiver asks here first.
     #[must_use]
     pub fn ignores(&self, channel: MidiChannel, message: &ChannelVoice) -> bool {
         if !self.config.recommended_ignores || !self.rhythm.contains(channel) {

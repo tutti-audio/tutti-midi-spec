@@ -22,7 +22,7 @@ gm2/rx/rhythm-damper | receiver |  | GM2 §3.3.7 | covered | rhythm channels ign
 gm2/rx/portamento-switch | receiver |  | GM2 §3.3.8 | covered | portamento switches on and off | the switch and the rhythm channels; the glide is the instrument part
 gm2/rx/sostenuto | receiver |  | GM2 §3.3.9 | covered | sostenuto latches the notes down at its press |
 gm2/rx/soft-pedal | receiver |  | GM2 §3.3.10 | covered | the soft pedal softens notes | the switch and the rhythm channels; how much softer a note sounds is the instrument part
-gm2/rx/sound-controllers | receiver |  | GM2 §3.3.11 | missing | sound controllers shape the sound | 3.3.11 to 3.3.18: no receiver keeps the values, 64 meaning no change; how each changes the sound is left to the instrument
+gm2/rx/sound-controllers | receiver |  | GM2 §3.3.11 | covered | sound controllers shape the sound | 3.3.11 to 3.3.18: the values, 64 meaning no change, and the rhythm channels; how each changes the sound is the instrument part
 gm2/rx/effect-sends | receiver |  | GM2 §3.3.19 | missing | the reverb and chorus sends are set | 3.3.19 and 3.3.20: 40 and 0 at first, linear in amplitude: tutti-ump keeps neither value
 gm2/rx/data-entry | receiver |  | GM2 §3.3.21 | covered | data entry sets the selected parameter, and RPN null ignores it |
 gm2/rx/bend-sensitivity | receiver |  | GM2 §3.4.1 | covered | bend sensitivity is 2 by default and reaches at least 12 either way |
