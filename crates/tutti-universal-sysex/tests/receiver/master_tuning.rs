@@ -97,19 +97,26 @@ fn a_change_of_the_tuned_channels_moves_their_pitch() {
     );
 }
 
-/// A reset returns the tuning to A440 and keeps the volume and balance, which are levels and
-/// not the channels' state. A copy keeps both.
+/// GM2 section 4.9.1 (p.22): System On returns the device to its initial status, in which
+/// Master Volume is `7F 7F` (section 4.1, p.16) and the master tunings are `40 00` (sections
+/// 4.2 and 4.3, p.16), and M1 p.57 keeps what each ID was sent apart: both IDs return, and so
+/// does the balance, to its centre. A copy keeps what the original had.
 #[test]
-fn a_reset_returns_the_master_tuning_to_a440_and_keeps_the_levels() {
+fn a_reset_returns_every_master_setting_to_its_default() {
     let mut rig = Rig::new(config(poly(16)));
+    let own = Recipient::Device(tutti_universal_sysex::DeviceId::DEFAULT);
     rig.universal(coarse_tuning(0x4C));
     rig.universal(fine_tuning(0));
-    rig.universal(device_control(device_control::Message::MasterVolume(
-        U14::MIN,
-    )));
-    rig.universal(device_control(device_control::Message::MasterBalance(
-        U14::MIN,
-    )));
+    for device_id in [own, Recipient::AllCall] {
+        for message in [
+            device_control::Message::MasterVolume(U14::MIN),
+            device_control::Message::MasterBalance(U14::MIN),
+        ] {
+            let message = device_control(message);
+            rig.receiver
+                .receive_universal(Addressed { device_id, message });
+        }
+    }
     let copy = rig.receiver.clone();
     assert_eq!(copy.master(), rig.receiver.master());
     assert_eq!(
@@ -121,8 +128,8 @@ fn a_reset_returns_the_master_tuning_to_a440_and_keeps_the_levels() {
     rig.receiver.reset();
     let master = rig.receiver.master();
     assert_eq!(master.tuning().get(), 0.0);
-    assert_eq!(master.volume_gain(), Amplitude::SILENT);
-    assert_eq!(master.balances(), [U14::MIN, U14::CENTER]);
+    assert_eq!(master.volume_gain(), Amplitude::UNITY);
+    assert_eq!(master.balances(), [U14::CENTER; 2]);
     let channel_pitch = rig
         .receiver
         .channel_voice_receiver()

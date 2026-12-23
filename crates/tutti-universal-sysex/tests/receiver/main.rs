@@ -8,6 +8,7 @@
 mod dump_request;
 mod master_tuning;
 mod no_alloc;
+mod reset;
 mod tuning;
 
 use core::num::NonZeroUsize;

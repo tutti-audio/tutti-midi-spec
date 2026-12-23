@@ -107,13 +107,6 @@ impl Master {
         self.coarse = value;
     }
 
-    /// Master Fine and Coarse Tuning back at their centres: A440.
-    #[cfg(feature = "receiver")]
-    pub(crate) fn recentre_tuning(&mut self) {
-        self.fine = U14::CENTER;
-        self.coarse = COARSE_CENTRE;
-    }
-
     /// The gain of both volumes: the product of their [`volume_gain`]s.
     #[must_use]
     pub fn volume_gain(&self) -> Amplitude {

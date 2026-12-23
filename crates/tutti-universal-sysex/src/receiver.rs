@@ -69,6 +69,17 @@
 //! channels those are is the instrument's to say (General MIDI 2 calls them Rhythm Channels);
 //! every channel is tuned until it does.
 //!
+//! # System On
+//!
+//! [`reset`](Receiver::reset) is what General MIDI 2 asks of System On: the initial status
+//! (GM2 section 4.9.1, p.22). The Master Volume, Balance and Tuning are back at their defaults,
+//! whichever ID they were sent to (sections 4.1 to 4.3, p.16), and every channel plays equal
+//! temperament (section 2.7.1.1, p.3). Neither GM2 nor the MIDI Tuning Standard says the
+//! tuning memory is cleared, so the stored programs stay. A channel plays equal temperament
+//! even if the program it starts on, 0 of bank 0, holds something else, until the channel
+//! selects a tuning (RPN 00/03, 00/04) or that program is stored into again (a dump, a Single
+//! Note Tuning Change that names a frequency, or [`set_table`](Receiver::set_table)).
+//!
 //! # Capacity
 //!
 //! [`Receiver::new`] sizes it, and nothing allocates after that. It keeps the tuning of twice
@@ -242,6 +253,8 @@ struct Tunings<'a> {
     store: &'a Store,
     selected: [(U7, U7); 16],
     tuned: Set<MidiChannel>,
+    /// The channels a reset left in equal temperament, whatever their program holds.
+    equal: Set<MidiChannel>,
 }
 
 impl Tunings<'_> {
@@ -250,8 +263,13 @@ impl Tunings<'_> {
             return KeyTuning::EQUAL_TEMPERAMENT;
         }
         let (bank, program) = self.selected[channel.index()];
+        let program = if self.equal.contains(channel) {
+            Semitones::new(0.0)
+        } else {
+            self.store.program_offset(bank, program, key)
+        };
         KeyTuning {
-            program: self.store.program_offset(bank, program, key),
+            program,
             scale_octave: self.store.scale_octave_offset(channel, key),
         }
     }
@@ -272,6 +290,9 @@ pub struct Receiver<Id> {
     store: Store,
     master: Master,
     tuned: Set<MidiChannel>,
+    /// The channels on program 0 of bank 0 by a [`reset`](Receiver::reset), which has not been
+    /// stored into since: they play equal temperament.
+    equal: Set<MidiChannel>,
     /// Oldest first.
     sounding: Vec<Sounding<Id>>,
     out: Vec<Event<Id>>,
@@ -301,6 +322,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             store: self.store.clone(),
             master: self.master,
             tuned: self.tuned,
+            equal: self.equal,
             sounding,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -320,6 +342,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: Store::new(config.tuning),
             master: Master::new(),
             tuned: MidiChannel::all().collect(),
+            equal: Set::masked(0),
             sounding: Vec::with_capacity(sounding_capacity(notes)),
             out: Vec::with_capacity(event_capacity(notes)),
         }
@@ -357,7 +380,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let read = self.channel_voice.channel_notes().voice_channel(channel);
         let selected = match read {
             Some(read) => match self.selection(read, message) {
-                Some(Ok(())) => Some(read),
+                Some(Ok(())) => {
+                    self.equal.remove(read);
+                    Some(read)
+                }
                 // MTS: a number there is no program or bank for is ignored.
                 Some(Err(())) => {
                     return Received {
@@ -381,6 +407,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
+            equal: self.equal,
         };
         let received = self.channel_voice.receive_tuned(
             channel,
@@ -434,7 +461,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         reply = self.dump_reply(heard.device_id, Some(bank), program);
                     }
                     _ => {
-                        self.store.apply_non_real_time(&message);
+                        let changed = self.store.apply_non_real_time(&message);
+                        let change = match &message {
+                            NonRealTime::SingleNoteTuningChangeWithBank(change) => {
+                                Some(&change.changes)
+                            }
+                            _ => None,
+                        };
+                        self.stored_into(changed, change);
                     }
                 }
             }
@@ -503,16 +537,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.sounding.clear();
     }
 
-    /// Returns the channels and the tuning to the state [`new`](Self::new) gave: the channel
-    /// voice receiver [reset](tutti_ump::receiver::Receiver::reset) (so every channel plays
-    /// program 0 of bank 0), no Scale/Octave offset and A440. Keeps the tuning programs (they are
-    /// the instrument's memory), the Master Volume and Balance, the
-    /// [tuned channels](Self::tuned_channels) and [`losses`](Self::losses).
+    /// Returns the device to its initial status, which is what General MIDI 2 asks of System On
+    /// (see [the module docs](self)): the channel voice receiver
+    /// [reset](tutti_ump::receiver::Receiver::reset) (no note, no pedal, every controller at its
+    /// initial value), the Master Volume, Balance and Tuning at their defaults for every ID,
+    /// no Scale/Octave offset and every channel in equal temperament. Keeps the tuning programs
+    /// and their names (the instrument's memory), the [tuned channels](Self::tuned_channels)
+    /// and [`losses`](Self::losses).
     pub fn reset(&mut self) {
         self.channel_voice.reset();
         self.sounding.clear();
         self.store.clear_offsets();
-        self.master.recentre_tuning();
+        self.master = Master::new();
+        self.equal = MidiChannel::all().collect();
     }
 
     /// The receiver of the Channel Voice messages: the keys and pedals, each channel's
@@ -540,7 +577,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         program: U7,
         table: KeyTable,
     ) -> Result<(), NoSuchTuning> {
-        self.store.set_table(bank, program, table)
+        self.store.set_table(bank, program, table)?;
+        self.stored_into(Some(Changed::Program { bank, program }), None);
+        Ok(())
     }
 
     /// Names tuning program `program` of `bank`: the name a dump of it carries
@@ -577,6 +616,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
+            equal: self.equal,
         }
         .of_key(channel, key)
         .total()
@@ -680,9 +720,30 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
     }
 
+    /// A store into program 0 of bank 0 ends the equal temperament a reset gave the channels on
+    /// it. `changes` are a Single Note Tuning Change's: one that names no frequency stores
+    /// nothing.
+    fn stored_into(&mut self, changed: Option<Changed>, changes: Option<&KeyChanges>) {
+        let first = Changed::Program {
+            bank: U7::MIN,
+            program: U7::MIN,
+        };
+        let names_none = changes.is_some_and(|changes| {
+            changes
+                .as_slice()
+                .iter()
+                .all(|change| change.frequency.is_no_change())
+        });
+        if changed == Some(first) && !names_none {
+            self.equal.clear();
+        }
+    }
+
     /// Stores what a real-time message carries, and moves the sounding notes it names.
     fn real_time_tuning(&mut self, message: &RealTime) {
-        match self.store.apply_real_time(message) {
+        let changed = self.store.apply_real_time(message);
+        self.stored_into(changed, key_changes(message));
+        match changed {
             Some(Changed::Program { bank, program }) => {
                 let Some(changes) = key_changes(message) else {
                     return;
@@ -710,6 +771,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             store: &self.store,
             selected: selections(&self.channel_voice),
             tuned: self.tuned,
+            equal: self.equal,
         };
         for note in &mut self.sounding {
             if !which(note.channel, note.key) {
