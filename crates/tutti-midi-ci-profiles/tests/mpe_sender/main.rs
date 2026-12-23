@@ -875,3 +875,17 @@ fn a_configuration_message_is_not_forwarded_to_a_profile_zone() {
         .collect();
     assert_eq!(taken, [1, 2, 3, 4]);
 }
+
+/// **The sender says that an Alternate Translation Mode is active** (M2-104 D.4) while the
+/// MPE Profile's zones are in force on the Group, and not once they are gone.
+/// Spec: m2-104/d.4#1
+#[test]
+fn the_profiles_zones_are_reported_as_an_alternate_translation() {
+    let mut s = Sender::<ZoneSet<ProfileZone>>::new();
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+    s.set_layout(Group::MIN, Some(ZoneSet::single(zone(0, 3))));
+    assert!(s.is_alternate_translation_active(Group::MIN));
+    assert!(!s.is_alternate_translation_active(Group::new(1).unwrap()));
+    s.set_layout(Group::MIN, None);
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+}

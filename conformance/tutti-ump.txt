@@ -318,10 +318,10 @@ m2-104/d.3.3#6 | both | permitted | M2-104 §D.3.3 | covered | note: some transl
 m2-104/d.3.3#7 | both | required | M2-104 §D.3.3 | covered | with all data present, the translator sends the MIDI 2.0 RPN or NRPN message as described |
 m2-104/d.3.3#8 | both | required | M2-104 §D.3.3 | covered | lone CC 0 and CC 32 do not translate, except in a Program Change with the bank-valid bit |
 m2-104/d.3.4#1 | sender |  | M2-104 App. D.3.4 | covered | Bank Select values travel inside the MIDI 2.0 Program Change |
-m2-104/d.4#1 | both | recommended | M2-104 §D.4 | missing | a product with an alternate translation mode tells the user it is active |
+m2-104/d.4#1 | both | recommended | M2-104 §D.4 | covered | a product with an alternate translation mode tells the user it is active |
 m2-104/d.4.1#1 | both | permitted | M2-104 §D.4.1 | covered | a device that understands the Profile can use that Profile's alternate translation |
 m2-104/d.4.2#1 | both | permitted | M2-104 §D.4.2 | covered | a device can enter an alternate translation mode by means other than a Profile |
-m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | missing | the device tells the user an alternate translation mode is in use |
+m2-104/d.4.2#2 | both | recommended | M2-104 §D.4.2 | covered | the device tells the user an alternate translation mode is in use |
 m2-104/g#1 | both | permitted | M2-104 §G | missing | legend: these messages do not translate to MIDI 1.0 but a UMP MIDI 1.0 device can use them |
 m2-104/i#1 | both | permitted | M2-104 §I | informative | USB devices using blocks and Group Terminal Blocks can have conflicting topology | it describes a possible USB conflict or limit and binds no one (M2-104 l.5519-5538 p.122)
 m2-104/i#2 | both | recommended | M2-104 §I | na-other-side | USB devices not using the described strategies should consider the following points | the subject is USB devices and the USB-MIDI transport (M2-104 l.5522-5534 p.122)

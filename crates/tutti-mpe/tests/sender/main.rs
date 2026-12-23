@@ -836,3 +836,25 @@ fn a_forwarded_configuration_message_resizes_a_layouts_zone() {
     assert_eq!(feed(&mut s, 0, mcm_voice(3)), [(0, mcm_voice(3))]);
     assert_eq!(channels_taken(&mut s, 0, 60..64), [1, 2, 3, 1]);
 }
+
+/// **The sender says that an Alternate Translation Mode is in use** (M2-104 D.4.2) when its
+/// zones came by no Profile: chosen by the application, or enabled by an MPE Configuration
+/// Message from a source. It is per Group, and ends with the zones.
+/// Spec: m2-104/d.4.2#2
+#[test]
+fn zones_without_a_profile_are_reported_as_an_alternate_translation() {
+    let other = Group::new(3).unwrap();
+    let mut s = Sender::<Zones>::new();
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+    configure(&mut s, Group::MIN, one_zone(lower(7, 48)));
+    assert!(s.is_alternate_translation_active(Group::MIN));
+    assert!(!s.is_alternate_translation_active(other));
+    configure(&mut s, Group::MIN, None);
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+
+    // Ch1's MCM of 7 Member Channels, and then of none, from a source.
+    s.feed(mcm(0, 0, 7), |_| {});
+    assert!(s.is_alternate_translation_active(Group::MIN));
+    s.feed(mcm(0, 0, 0), |_| {});
+    assert!(!s.is_alternate_translation_active(Group::MIN));
+}

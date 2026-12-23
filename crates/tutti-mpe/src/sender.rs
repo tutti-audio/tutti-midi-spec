@@ -175,6 +175,17 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
         self.apply(group);
     }
 
+    /// Whether an Alternate Translation Mode is active on `group` (M2-104 Appendix D.4): the
+    /// Group has MPE zones, so what is fed in them is translated for MPE and not passed as
+    /// it is. That is so whether a Profile put the zones in force
+    /// ([`set_layout`](Self::set_layout)), or they came without one, from
+    /// [`configure`](Self::configure) or an MPE Configuration Message fed from a source.
+    /// The appendix has a product tell its user while this is so (D.4.2).
+    #[must_use]
+    pub fn is_alternate_translation_active(&self, group: UmpGroup) -> bool {
+        self.groups[group.index()].active().is_some()
+    }
+
     /// Takes `zones` as the MPE 1.1 zones (M1-100) an application chose for `group`, and calls
     /// `out` at once with the MPE Configuration Message of each zone that starts or changes its
     /// Member Channels (section 2.2.1), and with one that has no Member Channels for each zone
