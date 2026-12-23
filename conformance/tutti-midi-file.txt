@@ -1,4 +1,4 @@
-# Standard MIDI Files and M2-116: the clauses of the `tutti-midi-file` list. Nothing of a specification is quoted here.
+# Standard MIDI Files, M2-116, RP-017 and RP-026: the clauses of the `tutti-midi-file` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
 m2-116/1.2#1 | both | permitted | M2-116 §1.2 | na-other-side | background: SMF type 2 lets each track have its own tempo; no Clip File behaviour | M2-116 §1.2: subject is SMF Type 2 files, another format ("each track may have its own tempo")
@@ -227,3 +227,50 @@ smf/track-chunks#28 | reader | required | SMF 1.0 §track-chunks | covered | a p
 smf/track-chunks#29 | writer | required | SMF 1.0 §track-chunks | covered | a program adds nothing of its own to the end of a meta-event |
 smf/track-chunks#30 | both | required | SMF 1.0 §track-chunks | covered | a sysex or meta event cancels running status |
 smf/track-chunks#31 | both | permitted | SMF 1.0 §track-chunks | covered | running status does not apply to sysex and meta events |
+rp-017/intro#1 | writer | required | RP-017 introduction | na-deprecated | lyric events hold ASCII only | RP-026 §5 adds other character code sets to Lyric events
+rp-017/1#1 | both | required | RP-017 §1 | covered | each syllable is a Lyric event of its own |
+rp-017/2#1 | both | required | RP-017 §2 | covered | a space at the end of an event ends a word |
+rp-017/2#2 | reader | required | RP-017 §2 | covered | an event with no space at its end is continued by the next in the same word |
+rp-017/3#1 | both | required | RP-017 §3 | covered | punctuation is at the end of a syllable, before the space that ends the word |
+rp-017/4#1 | both | required | RP-017 §4 | covered | a carriage return ends a line |
+rp-017/4#2 | writer | required | RP-017 §4 | na-other-side | a carriage return is in an event with no other character | RP-017 §4: a rule on the program that writes the file; a reader here reads one among other characters as the same break
+rp-017/4#3 | writer | recommended | RP-017 §4 | informative | a writer considers how many characters a displayed line gets | RP-017 §4: "should be considered", with no figure here (the figure is rec2#1)
+rp-017/5#1 | both | required | RP-017 §5 | covered | a line feed ends a paragraph |
+rp-017/5#2 | writer | required | RP-017 §5 | na-other-side | a line feed is in an event with no other character | RP-017 §5: a rule on the program that writes the file; a reader here reads one among other characters as the same break
+rp-017/5#3 | writer | recommended | RP-017 §5 | informative | a writer considers the lines in a paragraph and the timing of its end | RP-017 §5: "should be considered", with no testable figure
+rp-017/6#1 | both | required | RP-017 §6 | covered | a hyphen is in a Lyric event only as a hyphen of the language |
+rp-017/6#2 | writer | permitted | RP-017 §6 | na-other-side | scoring software may insert hyphens between syllables in its own format | RP-017 §6: about the native format of notation software, not the SMF
+rp-017/7#1 | both | required | RP-017 §7 | covered | an empty Lyric event is a melisma: the previous syllable continues |
+rp-017/7#2 | reader | required | RP-017 §7 | covered | a melisma neither ends the current word nor starts a syllable |
+rp-017/rec1#1 | writer | recommended | RP-017 recommendation 1 | na-other-side | a Lyric event at tick 0 flags that the file has lyrics | RP-017 recommendation 1: placed by the program that writes the file; its further use is left to a later proposal
+rp-017/rec2#1 | writer | recommended | RP-017 recommendation 2 | na-other-side | a carriage return comes within 40 characters, on a word boundary | RP-017 recommendation 2: a choice of the program that writes the lyrics
+rp-017/rec2#2 | reader | recommended | RP-017 recommendation 2 | covered | a player does not stop at a line past 40 characters |
+rp-017/rec3#1 | writer | recommended | RP-017 recommendation 3 | na-other-side | lyrics keep to the listed ASCII characters | RP-017 recommendation 3: a choice of the program that writes the lyrics
+rp-017/rec3#2 | writer | recommended | RP-017 recommendation 3 | na-other-side | the five characters later used for escapes are avoided | RP-017 recommendation 3: advice to writers; RP-026 §2 has since reserved the five
+rp-026/note#1 | reader | required | RP-026 note | covered | the extensions apply to no other text meta event |
+rp-026/1#1 | both |  | RP-026 §1 | informative | Lyric events are now called Lyric/Display events | RP-026 §1: a change of name
+rp-026/2#1 | both | required | RP-026 §2 | covered | backslash, brackets and braces are reserved for codes and tags |
+rp-026/3#1 | both | required | RP-026 §3 | covered | \r, \n and \t are carriage return, line feed and horizontal tab |
+rp-026/3#2 | both | required | RP-026 §3 | covered | a backslash before \ [ ] { or } makes it a display character |
+rp-026/3#3 | both |  | RP-026 §3 | informative | other command codes are not defined yet | RP-026 §3: "not yet defined, and will be assigned by AMEI/MMA"
+rp-026/4#1 | both | required | RP-026 §4 | covered | text between [ and ] is a Ruby part |
+rp-026/4#2 | reader | required | RP-026 §4 a, §6 | covered | a Ruby part annotates the text before its [ in the same event |
+rp-026/4#3 | reader | required | RP-026 §4 b | covered | with no text before [, a Ruby part annotates the previous Lyric event's text |
+rp-026/4#4 | reader | recommended | RP-026 §4 | instrument | Ruby is shown in smaller characters above or below its text | RP-026 §4: "is expected to be displayed as smaller characters"
+rp-026/4#5 | writer | recommended | RP-026 §4 | na-other-side | brackets meant as lyric text are written with a backslash | RP-026 §4: binds the program that writes the lyrics; reading the escape is 3#2
+rp-026/5#1 | both | required | RP-026 §5 | covered | {@code_set} names the character code set |
+rp-026/5#2 | writer | recommended | RP-026 §5 | na-other-side | the code set tag comes before any other Lyric event | RP-026 §5: a rule on where a writer puts the tag
+rp-026/5#3 | reader | required | RP-026 §5 | covered | a code set holds until another one, and a file may use several |
+rp-026/5#4 | reader | required | RP-026 §5 | covered | with no tag the set is ANSI |
+rp-026/5#5 | reader | required | RP-026 §5 | covered | LATIN, Latin and latin name the ANSI set of western European languages |
+rp-026/5#6 | reader | required | RP-026 §5 | missing | JP, Jp and jp name MS-Kanji (Shift-JIS) |
+rp-026/5#7 | reader | recommended | RP-026 §5 | covered | after an undefined code set, lyrics are ignored until a defined one |
+rp-026/5#8 | reader | recommended | RP-026 §5 | covered | a byte order mark makes the set Unicode |
+rp-026/5#9 | both | required | RP-026 §5 | covered | {#Item=text} is song information |
+rp-026/5#10 | reader | required | RP-026 §5 | covered | TITLE, COMPOSER, LYRICS and ARTIST, in three capitalisations, are the items |
+rp-026/5#11 | both |  | RP-026 §5 | covered | {#} is a null tag that ends the tags before it |
+rp-026/5#12 | reader | required | RP-026 §5 | covered | a tag ends at its closing brace |
+rp-026/5#13 | reader | permitted | RP-026 §5 | covered | the start of another item ends the current one |
+rp-026/5#14 | writer | recommended | RP-026 §5 | na-other-side | song information is at the start of the Lyric events, after the code set tag | RP-026 §5: a rule on where a writer puts it; a reader here reads a tag wherever it is
+rp-026/5#15 | reader |  | RP-026 §5 | informative | each item has one state variable | RP-026 §5: describes how a parser models the items; the rules on it are 5#12 and 5#13
+rp-026/6#1 | both |  | RP-026 §6 | informative | characters, syllables and Ruby in Kanji-based languages | RP-026 §6: explanation; its Ruby grammar is 4#1 and 4#2

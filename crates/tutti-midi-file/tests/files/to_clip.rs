@@ -18,7 +18,6 @@ use tutti_midi_file::Tick;
 use tutti_midi_file::smf;
 use tutti_midi_file::smf::header::{FirstTrack, Format};
 use tutti_midi_file::smf::meta::{MicrosecondsPerQuarterNote, SmpteOffset, TextType};
-use tutti_midi_file::smf::to_clip::LyricChange;
 use tutti_midi_file::smf::track::{Event, Track};
 use tutti_midi_file::smf::{meta, to_clip};
 use tutti_music::{SmpteFrameRate, SmpteTimecode};
@@ -40,6 +39,7 @@ use tutti_ump::{Group, Message, Ump, packets};
 use tutti_units::{Beat, Seconds};
 
 mod grid;
+mod lyrics;
 mod mapping;
 mod reported;
 

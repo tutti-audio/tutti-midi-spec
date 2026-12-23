@@ -205,7 +205,7 @@ fn a_dropped_field_sorts_among_the_dropped_events_by_tick_then_track() {
 #[test]
 fn text_that_flex_cannot_carry_is_reported() {
     let latin1 = Event::Meta(meta::Event::Text(smf::meta::TextEvent {
-        text_type: TextType::Lyric,
+        text_type: TextType::Text,
         bytes: vec![b'c', b'a', b'f', 0xE9].into(),
     }));
     let smf = format0_lead(
@@ -240,8 +240,11 @@ fn text_that_flex_cannot_carry_is_reported() {
 #[test]
 fn text_is_composed_to_nfc_without_a_byte_order_mark() {
     let smf = format0_lead(
-        FirstTrack::new(track(vec![(0, text(TextType::Lyric, "cafe\u{301}"))]))
-            .copyright_notice("\u{FEFF}me"),
+        FirstTrack::new(track(vec![(
+            0,
+            text(TextType::Lyric, "\u{FEFF}cafe\u{301}"),
+        )]))
+        .copyright_notice("\u{FEFF}me"),
     );
     let converted = smf.to_clip().unwrap();
     assert!(converted.dropped.is_empty());
@@ -265,7 +268,8 @@ fn text_is_composed_to_nfc_without_a_byte_order_mark() {
 /// M2-116 sections 6.4 and 7.2: no Property Exchange message in a clip
 /// (MIDI-CI sub-ID#2 `0x30` to `0x3F`, M2-101 Table 4); another MIDI-CI
 /// message (Discovery, `0x70`) is not PE and is carried. M2-104 section
-/// 7.5.10.1: an empty Lyric would be a melisma, which SMF never said.
+/// 7.5.10.1: an empty Lyric is a melisma, which an empty text of another kind
+/// is not.
 /// Spec: m2-116/6.4#1, m2-116/7.2#1
 #[test]
 fn property_exchange_and_empty_text_are_reported() {
@@ -276,7 +280,7 @@ fn property_exchange_and_empty_text_are_reported() {
         (0, ci_status_packet(0x34)), // Inquiry: Get Property Data
         (1, ci_status_packet(0x3F)), // Notify
         (2, ci_status_packet(0x70)), // Discovery: not PE
-        (3, text(TextType::Lyric, "")),
+        (3, text(TextType::Text, "")),
     ]);
     let converted = smf.to_clip().unwrap();
     let reasons: Vec<(u64, to_clip::Reason)> = converted

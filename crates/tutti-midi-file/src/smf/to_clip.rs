@@ -92,9 +92,20 @@ pub enum Reason {
     /// A text or lyric syllable Flex Data cannot carry: one with a NUL, which
     /// is its padding, or one past the 384 bytes of a message.
     Text(SyllableError),
-    /// A lyric with nothing but breaks and hyphens: it has no syllable, and
-    /// no syllable before it for the break to end (see [`Smf::to_clip`]).
+    /// A lyric that is only breaks, or empty (a melisma, RP-017 section 7),
+    /// with no syllable before it to end or to go on.
     LyricWithoutSyllable,
+    /// A lyric with bytes that are no character of the character code set in
+    /// effect (RP-026 section 5).
+    LyricNotInCharacterSet,
+    /// A lyric in Shift-JIS (`{@JP}`, RP-026 section 5), which is not read.
+    CharacterSetNotRead,
+    /// A lyric in a character code set RP-026 does not define: such lyrics are
+    /// ignored until a defined set (section 5).
+    UndefinedCharacterSet,
+    /// A lyric whose song information tag names no item RP-026 section 5
+    /// lists.
+    UndefinedSongItem,
     /// A Key Signature past 7 sharps or flats, which the Flex message does
     /// not hold.
     KeySignatureOutOfRange,
@@ -126,9 +137,8 @@ pub enum Reason {
     /// is not the file's first tempo, and the clip's default 120 BPM stands
     /// where nothing else sets one.
     ZeroTempo,
-    /// A text event with no bytes. SMF gives it no meaning, and the Flex
-    /// message it would become does: a Complete Lyric packet filled with
-    /// zero bytes specifies a melisma (M2-104 section 7.5.10.1).
+    /// A text event with no bytes, other than a lyric: SMF gives it no
+    /// meaning. (An empty lyric is a melisma, RP-017 section 7.)
     EmptyText,
 }
 
@@ -161,23 +171,33 @@ pub struct Dropped {
     pub reason: Reason,
 }
 
-/// How a lyric's text was changed to follow karaoke conventions ([`Changed`]).
+/// How what the clip has of a lyric differs from its text in the file
+/// ([`Changed`]).
 ///
-/// SMF 1.0 section 3.3 Lyric, M2-116 section 3.3.
+/// RP-026 sections 3 to 5. A command code, a Ruby part, a tag or a break moved
+/// to the syllable it ends is the text read as it is defined, and is not
+/// listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LyricChange {
-    /// A `/` (line break) or `\` (paragraph break) at the start of the text
-    /// became the end of the syllable before it, and left the text.
-    BreakMark,
-    /// Hyphens at the end of a syllable left the text: they mark that the word
-    /// goes on, which the syllable with no word end already says (M2-104
-    /// section 7.5.10). A genuine hyphen there is lost with them.
-    HyphenStripped,
+    /// Bytes with no character code set tag that are also UTF-8 were read as
+    /// ANSI, the set RP-026 section 5 gives such a file. A file meant as UTF-8
+    /// says so with a byte order mark.
+    Utf8ReadAsAnsi,
+    /// Part of the event is in a character code set RP-026 does not define,
+    /// and the rest is in the clip.
+    UndefinedCharacterSetLeftOut,
+    /// A song information tag of the event names no item RP-026 lists, or its
+    /// text is one a message cannot carry; the rest is in the clip.
+    SongItemLeftOut,
+    /// The event's text belongs to a song information tag that an earlier
+    /// event opened and did not close: it is in that tag's message, not in a
+    /// Lyric.
+    SongItemContinued,
 }
 
-/// A lyric whose text in the clip differs from its text in the file, with where
-/// it was and what changed.
+/// A lyric the clip does not have as the file spells it, with where it was and
+/// what differs.
 ///
 /// M2-116 section 3.3.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,7 +235,7 @@ pub struct Moved {
 /// `dropped` lists each event the clip lacks, in the order the clip's sequence
 /// would have had them (by tick, then track, then the track's own order).
 /// `moved` lists the tempo and time signature events shifted to a valid
-/// position, and `altered` the lyrics whose text changed. Check them if exact
+/// position, and `altered` the lyrics with a [`LyricChange`]. Check them if exact
 /// conversion matters to you, for example to refuse a file that loses
 /// something you care about.
 ///
@@ -233,9 +253,9 @@ pub struct Output {
     /// event that took the position of an earlier one of its kind is in
     /// `dropped` as [`Reason::Replaced`] instead.
     pub moved: Vec<Moved>,
-    /// The lyrics whose text the clip changes, by event and change, in the
-    /// order of `tick`: a lyric is not lost, and what it says is not what the
-    /// file spelled.
+    /// The lyrics the clip has only part of, or reads other than by a tag of
+    /// the file, by event and change, in the order of `tick`
+    /// ([`LyricChange`]).
     pub altered: Vec<Changed>,
 }
 
@@ -531,7 +551,7 @@ impl Smf {
     /// | Time Signature `FF 58` | Flex Set Time Signature (numerator, denominator power, 32nds per quarter) then Flex Set Metronome (clocks per click; the bar undivided, its one accent part the numerator; no subdivisions) |
     /// | Key Signature `FF 59` | Flex Set Key Signature: the sharps or flats, and the tonic's letter from the circle of fifths (a minor key's from the major key 3 sharps up) |
     /// | Copyright `FF 02` | Flex Copyright Notice |
-    /// | Lyric `FF 05` | Flex Lyrics, a syllable a message, karaoke marks as section 7.5.10 has them (below) |
+    /// | Lyric `FF 05` | Flex Lyrics, a syllable a message; Ruby parts as Flex Ruby; song information as Flex metadata text (below) |
     /// | Track Name `FF 03` of format 0, or the first track of format 1 | Flex Composition Name (SMF 1.0 section 3.3: it names the sequence) |
     /// | Text `FF 01` | Flex Unknown Metadata Text |
     /// | `F0` System Exclusive, complete and 7-bit | SysEx7 packets |
@@ -583,21 +603,47 @@ impl Smf {
     ///
     /// # Lyrics
     ///
-    /// A lyric's text is read as karaoke text and written as Lyric Data, one
-    /// syllable per message (M2-104 section 7.5.10). A `/` at the start of an
-    /// event is a line break and a `\` a paragraph break; a space at either
-    /// end of the text is a word break. Each of these ends the syllable
-    /// before it. Hyphens at the end of a syllable are dropped (a genuine
-    /// hyphen there is lost), because a syllable that follows another with no
-    /// word end between them continues the word. An event of several words
+    /// A lyric is read as RP-017 (SMF Lyric Meta Event Definition) and RP-026
+    /// (SMF Language and Display Extensions) define it, and written as Lyric
+    /// Data, one syllable per message (M2-104 section 7.5.10).
+    ///
+    /// | SMF lyric text | clip |
+    /// |---|---|
+    /// | a syllable | a Lyric message at its tick (RP-017 section 1) |
+    /// | a space at its end | the space: the word ends (section 2); without one the word goes on |
+    /// | punctuation, hyphens, `/` | text (sections 3 and 6) |
+    /// | carriage return, `\r` | the end of the line, on the syllable before (section 4) |
+    /// | line feed, `\n` | a carriage return and line feed, the end of the paragraph (section 5) |
+    /// | no characters | a melisma (section 7); a word end the syllable before had follows it (M2-104 section 7.5.10.1) |
+    /// | `\t` | a tab (RP-026 section 3) |
+    /// | `\\` `\[` `\]` `\{` `\}` | the character (section 3) |
+    /// | `[..]` | Ruby Data (section 4; M2-104 section 7.5.12) |
+    /// | `{@LATIN}`, no tag | Windows code page 1252, written as UTF-8 (section 5) |
+    /// | a byte order mark | UTF-8 or UTF-16, written as UTF-8 (section 5) |
+    /// | `{@JP}` | not read: [`Reason::CharacterSetNotRead`] |
+    /// | any other code set | ignored until a defined one (section 5) |
+    /// | `{#Title=..}` | Flex Composition Name |
+    /// | `{#Composer=..}` | Flex Composer Name |
+    /// | `{#Lyrics=..}` | Flex Lyricist Name |
+    /// | `{#Artist=..}` | Flex Primary Performer Name |
+    /// | `{#}` | ends the tag before it |
+    ///
+    /// Lyrics are read in the order of the merged sequence: the character code
+    /// set, an open tag and the syllable a break or melisma refers to carry
+    /// from one event to the next, over tracks. An event of several words
     /// becomes one message per word, all at its tick.
     ///
-    /// A lyric of only breaks ends the syllable before it and is not listed in
-    /// [`Output::dropped`]. A lyric of only hyphens is, as
-    /// [`Reason::LyricWithoutSyllable`]. A lyric whose break mark or
-    /// hyphens were taken out of its text is in [`Output::altered`]. These
-    /// karaoke conventions are those of the SMF Lyric Meta Event (RP-026),
-    /// which the MIDI specifications this crate follows do not contain.
+    /// A Ruby part annotates the text before it in its event, and its messages
+    /// follow that event's lyrics. With no text before it, it annotates the
+    /// event before, and its messages are at that event's tick. The last of
+    /// them ends a word, line or paragraph where the lyric does.
+    ///
+    /// The spaces around a song information text are not part of it. A tag ends
+    /// at its `}`, at the next `{#`, or with the file.
+    ///
+    /// What is not in the clip is in [`Output::dropped`], and an event the clip
+    /// has only part of, or reads other than by its tags, is in
+    /// [`Output::altered`] ([`LyricChange`]).
     ///
     /// # Errors
     ///
@@ -754,10 +800,7 @@ impl Smf {
                 bytes,
             })) = landing.event
             {
-                match message_text(bytes) {
-                    Ok(text) => lyrics.push(index, &text),
-                    Err(reason) => lyrics.refuse(index, reason),
-                }
+                lyrics.push(index, bytes);
             }
         }
         let mut sources: Vec<Source> = landings.iter().map(|_| Source::Event).collect();
