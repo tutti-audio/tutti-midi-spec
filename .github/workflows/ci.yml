@@ -58,6 +58,10 @@ jobs:
       - run: cargo clippy -p tutti-general-midi --no-default-features --locked -- -D warnings
       - run: cargo clippy -p tutti-general-midi --no-default-features --features receiver --locked -- -D warnings
       - run: "! cargo tree -p tutti-general-midi --no-default-features -e normal -f '{p} {f}' --locked | grep -Eq '(tutti-universal-sysex|tutti-ump|tutti-midi1) .*[ ,]receiver(,|$)'"
+      # Only its mpe feature takes tutti-mpe, and with it the receiver still builds for a target with no std.
+      - run: cargo build --no-default-features --features mpe --target x86_64-unknown-none --locked -p tutti-general-midi
+      - run: cargo clippy -p tutti-general-midi --no-default-features --features mpe --locked -- -D warnings
+      - run: "! cargo tree -p tutti-general-midi --no-default-features --features receiver -e normal --locked | grep -q tutti-mpe"
       # tutti-mpe without its receiver and sender builds on its own for a target with no std, and takes no tutti-ump.
       # Each of the two features also builds alone.
       - run: cargo build --no-default-features --target x86_64-unknown-none --locked -p tutti-mpe

@@ -1060,6 +1060,7 @@ dependencies = [
  "tutti-general-midi",
  "tutti-midi-set",
  "tutti-midi1",
+ "tutti-mpe",
  "tutti-ump",
  "tutti-units",
  "tutti-universal-sysex",

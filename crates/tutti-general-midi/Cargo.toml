@@ -25,6 +25,8 @@ receiver = [
     "tutti-ump/receiver",
     "tutti-universal-sysex/receiver",
 ]
+# The receiver with MPE zones (`mpe::Receiver`): `receiver` with tutti-mpe's.
+mpe = ["receiver", "dep:tutti-mpe", "tutti-mpe/receiver"]
 
 [dependencies]
 libm = { workspace = true }
@@ -33,11 +35,12 @@ tutti-midi1 = { workspace = true }
 tutti-ump = { workspace = true }
 tutti-universal-sysex = { workspace = true }
 tutti-midi-set = { workspace = true, optional = true }
+tutti-mpe = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-tutti-general-midi = { path = ".", features = ["receiver"] }
+tutti-general-midi = { path = ".", features = ["receiver", "mpe"] }
 assert_no_alloc = { workspace = true }
 
 [package.metadata.docs.rs]

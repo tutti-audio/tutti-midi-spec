@@ -21,6 +21,7 @@
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
 //! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
 //! - [`receiver`] (feature `receiver`): a General MIDI 2 receiver of a Group's channels.
+//! - [`mpe`] (feature `mpe`): that receiver with MPE zones.
 //! - [`master`]: the Master Volume's curve and the initial status of the Master Volume and
 //!   Tuning (sections 4.1 to 4.3).
 //! - [`slot_path`]: where Global Parameter Control finds the Reverb and the Chorus (sections
@@ -47,6 +48,9 @@ pub mod expression;
 pub mod key_based_instrument_control;
 pub mod master;
 pub mod modulation_depth_range;
+#[cfg(feature = "mpe")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mpe")))]
+pub mod mpe;
 pub mod pan;
 pub mod percussion;
 pub mod pitch_bend_sensitivity;

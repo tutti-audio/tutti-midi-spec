@@ -24,6 +24,7 @@ It is `no_std` and does no I/O. Without its features it allocates nothing.
 ## Features
 
 - `receiver`: `receiver::Receiver`, the General MIDI 2 receiver over `tutti-universal-sysex`'s. It needs `alloc`, and allocates only when it is built.
+- `mpe`: `mpe::Receiver`, that receiver with MPE zones (M1-100, or the MPE Profile of M2-120): [`tutti-mpe`](https://docs.rs/tutti-mpe)'s receiver gives a zone's notes their pitch, pressure and third dimension, and every note keeps the General MIDI 2 receiver's note gate, pedals and tuning. It turns on `receiver`.
 - `serde`: `Serialize` and `Deserialize` on `channel::Role`, and the `serde` features of the crates under it.
 
 Part of [tutti-midi-spec](https://github.com/tutti-audio/tutti-midi-spec): the MIDI specification crates for Rust.

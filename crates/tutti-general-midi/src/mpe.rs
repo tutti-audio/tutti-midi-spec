@@ -1,0 +1,830 @@
+//! A General MIDI 2 receiver of one Group with MPE zones (M1-100, or the MPE Profile of
+//! M2-120): [`Receiver`] joins [`crate::receiver::Receiver`], which keeps every note, with
+//! [`tutti_mpe::receiver::Receiver`], which gives the notes of a zone their pitch, pressure and
+//! third dimension.
+//!
+//! It is here, behind the `mpe` feature, because it needs both, and neither of the other two
+//! crates could hold it: MPE knows nothing of General MIDI, so `tutti-mpe` does not depend on
+//! this crate, and this receiver is the top of the plain ones, so a zone's notes get every rule
+//! the other notes do. An instrument that is not a General MIDI one turns its Rhythm Channels
+//! off in the [`InitializedMode`](crate::receiver::InitializedMode).
+//!
+//! Give it what the General MIDI 2 receiver is given ([`receive`](Receiver::receive), with MIDI
+//! 1.0 messages through [`translate`](Receiver::translate), and
+//! [`receive_universal`](Receiver::receive_universal)), and the zones an MPE Profile enabled
+//! ([`set_layout`](Receiver::set_layout)); an MPE Configuration Message sets them by itself. A
+//! channel in no zone behaves as without this module.
+//!
+//! # A note of a zone
+//!
+//! - **It sounds, is kept and is released as any note**: the damper, Sostenuto, re-damper, All
+//!   Notes Off, All Sound Off, exclusive groups and Active Sensing are the General MIDI 2
+//!   receiver's, and its [`Event::GeneralMidi`] says start, release and stop.
+//! - **Its pitch, pressure and third dimension are its zone's** (M1-100 sections 2.2.6 to
+//!   2.2.8 and Appendix C), each an [`Event::Expression`] when it moves: the Member Channel's
+//!   Pitch Bend plus the Manager Channel's, on top of the pitch any note of its key would have
+//!   (its tuning, Channel Tuning and Master Tuning, or its Attribute Pitch). Neither M1-100 nor
+//!   M2-120 takes a zone out of tuning. Its Member Channel's Pitch Bend, Channel Pressure and
+//!   CC 74 are read nowhere else.
+//! - **In Mono mode** (MPE's Mode 4, M1-100 section 2.2.4.2) a new note stops the older one of
+//!   its Member Channel. The mode under it stays Poly, so no other rule of Mono applies.
+//!
+//! # The Manager Channel
+//!
+//! Its Channel carries what is common to the zone (M1-100 sections 2.1 and 2.3, M2-120 section
+//! 4.1), so a message on it is read on every Channel of the zone: the pedals (CC 64 to 67 and
+//! 69), Reset All Controllers, All Notes Off, every other Control Change, the Registered and
+//! Assignable Controllers (Channel Tuning and the tuning selections among them) and Program
+//! Change. Not so:
+//!
+//! - what both kinds of Channel have (M1-100 section 2.3.2): Pitch Bend, Channel Pressure, CC
+//!   74, RPN 0 and the MPE Configuration Message, which are the zone's alone;
+//! - Portamento Control (CC 84), which names the source of one Channel's next note;
+//! - the Legato Footswitch (CC 68), which would make the Channels Mono apart from MPE's Mode 4.
+//!
+//! What M1-100 section 2.3.1 has a receiver ignore on a Member Channel, the zones refuse there.
+//! A Member Channel's Reset All Controllers resets that Channel and leaves the pedals, which are
+//! the Manager's. A Mode message acts as All Notes Off on the Channels the zone reads it for.
+//!
+//! Per-note messages (Poly Pressure and the MIDI 2.0 per-note controllers, bend and
+//! management) do not reach a zone's notes, but for the Poly Pressure MPE allows on a Manager
+//! Channel: MPE's expression is by Channel.
+//!
+//! # General MIDI inside a zone
+//!
+//! A zone is one instrument with the Manager Channel's program (M1-100 section 2.3.3), and its
+//! keys are pitches, so every Channel of a zone is a Melody Channel, Channel 10 too: a Bank
+//! Select for percussion changes no role there. Neither M1-100 nor M2-120 speaks of General
+//! MIDI, and General MIDI 2 not of MPE. A GM System message resets the notes, controllers and
+//! tuning as ever, and leaves the zones and their Pitch Bend Sensitivities, which are MPE's
+//! configuration.
+//!
+//! # Changing zones
+//!
+//! An MPE Configuration Message, or [`set_layout`](Receiver::set_layout), stops every note of
+//! each Channel that enters or leaves MPE control, or moves to another zone, and returns the
+//! Channel to what the device's status gives it (M1-100 section 2.2.3, M2-120 section 3.3).
+//!
+//! # Capacity
+//!
+//! [`Receiver::new`] sizes it from the General MIDI 2 receiver's [`Config`], and nothing
+//! allocates after that; no call reports more than [`Receiver::max_events`].
+//!
+//! ```
+//! use core::num::NonZeroUsize;
+//! use tutti_general_midi::mpe::{Event, Receiver};
+//! use tutti_general_midi::receiver::Config;
+//! use tutti_midi1::channel_voice::NoteNumber;
+//! use tutti_midi1::{MidiChannel, U7};
+//! use tutti_mpe::Zones;
+//! use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+//! use tutti_ump::Group;
+//! use tutti_ump::midi2::{BendValue, ChannelVoice, Velocity};
+//! use tutti_units::Semitones;
+//! use tutti_universal_sysex::tuning::Capacity;
+//!
+//! let config = Config::new(
+//!     NonZeroUsize::new(64).unwrap(),
+//!     Semitones::new(48.0),
+//!     Capacity::DEFAULT,
+//! );
+//! let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+//! let lower = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+//! receiver.set_layout(Some(Zones::from_zone(lower.into())));
+//!
+//! let member = MidiChannel::new(1).unwrap();
+//! let key = NoteNumber::new(60).unwrap();
+//! let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+//! receiver.receive(member, on, 1, |_| None);
+//! let bend = ChannelVoice::PitchBend(BendValue::MAX);
+//! let received = receiver.receive(member, bend, 2, |_| None);
+//! assert!(matches!(received.events, [Event::Expression(_)]));
+//! assert_eq!(receiver.pitch(1), Some(Semitones::new(108.0)));
+//! ```
+
+use alloc::vec::Vec;
+use core::num::NonZeroUsize;
+
+use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::{DataStep, Rpn};
+use tutti_midi1::receiver as midi1;
+use tutti_midi1::{MidiChannel, U7};
+use tutti_mpe::receiver::{self as mpe, NoteExpression};
+use tutti_mpe::{Layout, Zones};
+use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue, Pitch};
+use tutti_ump::per_note::{NoteControl, NoteEvent};
+use tutti_ump::receiver::{self as channel_voice, NoteData};
+use tutti_ump::{Group, Message, Ump};
+use tutti_units::{Losses, Semitones};
+use tutti_universal_sysex::Addressed;
+use tutti_universal_sysex::receiver as universal_receiver;
+use tutti_universal_sysex::tuning::{KeyTable, Name, NoSuchTuning};
+
+use crate::channel::{PERCUSSION_BANK, Role};
+use crate::receiver::{self as general_midi, Config};
+
+/// The notes a message reaches, as the zones' receiver says it.
+pub use tutti_mpe::receiver::Scope;
+
+/// What the caller is to do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event<Id> {
+    /// What the General MIDI 2 receiver says: start, move, release or stop a note, or what it
+    /// says of the channels in no zone. It says no channel pitch and no retune of a zone's
+    /// Channels and notes: those are [`Expression`](Self::Expression)'s.
+    GeneralMidi(general_midi::Event<Id>),
+    /// A value of a note of a zone, a [`NoteEvent::Control`]: its
+    /// [pitch](NoteControl::Pitch), the whole of it, with nothing of its channel's to add; its
+    /// [pressure](NoteControl::Pressure); or its third dimension, as the registered Per-Note
+    /// Controller Sound Controller 5. A value no event has given a note is its key's pitch, no
+    /// pressure and a centred third dimension.
+    Expression(NoteEvent<Id>),
+}
+
+/// What a message did.
+#[derive(Debug, PartialEq)]
+pub struct Received<'a, Id> {
+    /// The strike a Note On started or a Note Off ended, or `None` when the message was for no
+    /// note.
+    pub note: Option<Id>,
+    /// The notes the message reaches, or `None` when the zones have a receiver ignore it. A
+    /// caller that reads a message itself, a Program Change or a controller of its own,
+    /// applies it to the Channels this says: those of the zone for
+    /// [`Scope::Zone`], the one it arrived on for [`Scope::Member`] and
+    /// [`Scope::Conventional`].
+    pub scope: Option<Scope>,
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+}
+
+/// What a Universal message did.
+#[derive(Debug, PartialEq)]
+pub struct Response<'a, Id> {
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+    /// The message to send back, or `None` when the one read asks for none.
+    pub reply: Option<Addressed>,
+}
+
+/// The number of MIDI Channels.
+const CHANNELS: usize = 16;
+
+/// What the two receivers said during one call, copied out of them before it is read.
+#[derive(Debug)]
+struct Said<Id> {
+    general_midi: Vec<general_midi::Event<Id>>,
+    zones: Vec<mpe::Event<Id>>,
+}
+
+/// The receiver, over the caller's note id `Id` and the zones' rules `L`. See the module docs.
+#[derive(Debug)]
+pub struct Receiver<Id, L = Zones> {
+    group: Group,
+    general_midi: general_midi::Receiver<Id>,
+    zones: mpe::Receiver<Id, L>,
+    said: Said<Id>,
+    out: Vec<Event<Id>>,
+}
+
+/// The most notes each of the two receivers keeps: the General MIDI 2 receiver's.
+const fn kept_notes(config: &Config) -> NonZeroUsize {
+    match NonZeroUsize::new(crate::POLYPHONY) {
+        Some(least) if least.get() > config.notes.get() => least,
+        _ => config.notes,
+    }
+}
+
+/// Whether `controller` sets the Channel's mode, which the zone reads.
+fn is_mode_message(controller: ControllerNumber) -> bool {
+    [
+        ControllerNumber::OMNI_MODE_OFF,
+        ControllerNumber::OMNI_MODE_ON,
+        ControllerNumber::MONO_MODE_ON,
+        ControllerNumber::POLY_MODE_ON,
+    ]
+    .contains(&controller)
+}
+
+/// Whether `voice` is a message of a zone that only the zone reads: what both its Manager and
+/// its Member Channels have (M1-100 section 2.3.2), its configuration, what is by note, and the
+/// Legato Footswitch.
+fn is_zones_alone(voice: ChannelVoice) -> bool {
+    match voice {
+        ChannelVoice::PitchBend(_) | ChannelVoice::ChannelPressure(_) => true,
+        ChannelVoice::ControlChange { controller, .. } => [
+            ControllerNumber::SOUND_CONTROLLER_5,
+            ControllerNumber::LEGATO_FOOTSWITCH,
+        ]
+        .contains(&controller),
+        ChannelVoice::RegisteredController { controller, .. }
+        | ChannelVoice::RelativeRegisteredController { controller, .. } => {
+            [Rpn::PITCH_BEND_SENSITIVITY, Rpn::MPE_CONFIGURATION_MESSAGE].contains(&controller)
+        }
+        ChannelVoice::NoteOn { .. }
+        | ChannelVoice::NoteOff { .. }
+        | ChannelVoice::PolyPressure { .. }
+        | ChannelVoice::RegisteredPerNoteController { .. }
+        | ChannelVoice::AssignablePerNoteController { .. }
+        | ChannelVoice::PerNotePitchBend { .. }
+        | ChannelVoice::PerNoteManagement { .. } => true,
+        _ => false,
+    }
+}
+
+/// `voice` as the General MIDI 2 receiver reads it on a Channel of a zone, or `None` when it
+/// does not.
+fn under_a_zone(voice: ChannelVoice) -> Option<ChannelVoice> {
+    if is_zones_alone(voice) {
+        return None;
+    }
+    Some(match voice {
+        // Its All Notes Off alone: the mode under a zone stays Poly.
+        ChannelVoice::ControlChange { controller, .. } if is_mode_message(controller) => {
+            ChannelVoice::control_change(ControllerNumber::ALL_NOTES_OFF, ControlValue::MIN)
+        }
+        // A zone's Channels are Melody Channels.
+        ChannelVoice::ProgramChange {
+            program,
+            bank: Some(Bank { msb, .. }),
+        } if msb == PERCUSSION_BANK => ChannelVoice::ProgramChange {
+            program,
+            bank: None,
+        },
+        other => other,
+    })
+}
+
+/// The part of the pitch bends of its two Channels in the pitch of note `id`, on the pitch the
+/// General MIDI 2 receiver gives it.
+fn zone_pitch<Id: Copy + Eq, L: Layout>(
+    general_midi: &general_midi::Receiver<Id>,
+    zones: &mpe::Receiver<Id, L>,
+    id: Id,
+) -> Option<Pitch> {
+    let expression = zones.expression(id)?;
+    let bend = zones.pitch_bend(id)?;
+    let own = general_midi
+        .universal_receiver()
+        .channel_voice_receiver()
+        .pitch(id);
+    Some(own.map_or(expression.pitch, |own| {
+        Pitch::from(const { NoteNumber::new(0).unwrap() }).offset_by(own + bend)
+    }))
+}
+
+impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
+    /// The most packets [`chase`](Self::chase) writes.
+    pub const CHASE_MESSAGES: usize = 2 * general_midi::Receiver::<u8>::CHASE_MESSAGES
+        + mpe::Receiver::<u8, Zones>::CHASE_MESSAGES;
+
+    /// A receiver of `group`'s channels, in no zone, whose General MIDI 2 receiver is built
+    /// with `config`. Allocates; nothing else does.
+    #[must_use]
+    pub fn new(group: Group, config: Config) -> Self {
+        let kept = kept_notes(&config);
+        Self {
+            group,
+            general_midi: general_midi::Receiver::new(group, config),
+            zones: mpe::Receiver::new(group, kept),
+            said: Said {
+                general_midi: Vec::with_capacity(Self::max_events(&config)),
+                zones: Vec::with_capacity(mpe::Receiver::<Id, L>::max_events(kept)),
+            },
+            out: Vec::with_capacity(Self::max_events(&config)),
+        }
+    }
+
+    /// The most events one call of a receiver built with `config` reports: the General MIDI 2
+    /// receiver's ([`Config::max_events`]), with what a message of a Manager Channel adds by
+    /// being read on each Channel of its zone and, for each note, the values of its zone. A
+    /// caller that copies the events out can size its buffer with it.
+    #[must_use]
+    pub const fn max_events(config: &Config) -> usize {
+        config.max_events() + 4 * CHANNELS + 8 * kept_notes(config).get() + 16
+    }
+
+    /// Takes `layout` as the zones, as [`mpe::Receiver::set_layout`] does: what the MPE
+    /// Profile enabled, what the application configured, or `None` for no zone.
+    pub fn set_layout(&mut self, layout: Option<L>) -> &[Event<Id>] {
+        self.begin();
+        let events = self.zones.set_layout(layout);
+        self.said.zones.extend_from_slice(events);
+        self.apply_zone_events();
+        &self.out
+    }
+
+    /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
+    /// [`receive`](Self::receive)
+    /// ([`general_midi::Receiver::translate`](crate::receiver::Receiver::translate)). A Data
+    /// Increment or Decrement of RPN 0 on a Channel of a zone steps the zone's sensitivity.
+    pub fn translate(
+        &mut self,
+        channel: MidiChannel,
+        message: midi1_voice::Message,
+    ) -> Option<ChannelVoice> {
+        if let midi1_voice::Message::ControlChange { controller, .. } = message
+            && let Some(step) = DataStep::from_controller(controller)
+            && self.general_midi.selected_registered(channel) == Some(Rpn::PITCH_BEND_SENSITIVITY)
+            && let Some(now) = self
+                .zones
+                .layout()
+                .and_then(|layout| layout.pitch_bend_sensitivity(channel))
+        {
+            let data = step.apply(Rpn::PITCH_BEND_SENSITIVITY, now.to_data_entry());
+            return Some(ChannelVoice::RegisteredController {
+                controller: Rpn::PITCH_BEND_SENSITIVITY,
+                value: ControlValue::from(data),
+            });
+        }
+        self.general_midi.translate(channel, message)
+    }
+
+    /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`, with
+    /// `choose` as in [`general_midi::Receiver::receive`](crate::receiver::Receiver::receive).
+    /// See [the module docs](self) for a channel of a zone.
+    pub fn receive(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+        id: Id,
+        choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
+    ) -> Received<'_, Id> {
+        self.begin();
+        let in_a_zone = self.manager_of(channel).is_some();
+        let of_a_zone = self.manager_of(channel).map(|manager| {
+            if manager == channel {
+                Scope::Zone(manager)
+            } else {
+                Scope::Member(channel)
+            }
+        });
+        let (note, scope) = match message {
+            ChannelVoice::NoteOn {
+                note, attribute, ..
+            } if in_a_zone => {
+                let note = self.strike(channel, note, attribute, message, id, choose);
+                (note, of_a_zone)
+            }
+            ChannelVoice::NoteOff { note, .. } if in_a_zone => {
+                // The zone keeps the Member Channel's values from here, pedal or no pedal.
+                self.zones.note_off(channel, note);
+                (self.pass(channel, message, id, choose), of_a_zone)
+            }
+            _ => {
+                let received = self.zones.receive(channel, message);
+                let scope = received.scope;
+                self.said.zones.extend_from_slice(received.events);
+                self.apply_zone_events();
+                let note = match scope {
+                    Some(Scope::Conventional) => self.pass(channel, message, id, choose),
+                    Some(scope) => {
+                        self.fan_out(scope, channel, message, id);
+                        None
+                    }
+                    None => None,
+                };
+                (note, scope)
+            }
+        };
+        Received {
+            note,
+            scope,
+            events: &self.out,
+        }
+    }
+
+    /// Reads one Universal System Exclusive message for this device, as
+    /// [`general_midi::Receiver::receive_universal`](crate::receiver::Receiver::receive_universal)
+    /// does. A tuning message moves the notes of a zone as any others.
+    pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
+        self.begin();
+        let response = self.general_midi.receive_universal(heard);
+        let reply = response.reply;
+        self.said.general_midi.extend_from_slice(response.events);
+        let reset = self
+            .said
+            .general_midi
+            .iter()
+            .any(|event| matches!(event, general_midi::Event::Reset(_)));
+        self.forward();
+        if reset {
+            self.zones.reset_controls();
+            for channel in MidiChannel::all() {
+                if self.manager_of(channel).is_some() {
+                    self.make_zone_channel(channel);
+                }
+            }
+        }
+        Response {
+            events: &self.out,
+            reply,
+        }
+    }
+
+    /// The pitch note `id` sounds at, as a note number: for a note of a zone with its
+    /// Channels' pitch bends. `None` for a note this receiver keeps no pitch of.
+    #[must_use]
+    pub fn pitch(&self, id: Id) -> Option<Semitones> {
+        zone_pitch(&self.general_midi, &self.zones, id)
+            .map(Pitch::note_number)
+            .or_else(|| {
+                self.general_midi
+                    .universal_receiver()
+                    .channel_voice_receiver()
+                    .pitch(id)
+            })
+    }
+
+    /// The values of the note `id` of a zone, its pitch as [`pitch`](Self::pitch) says it, or
+    /// `None` for a note of no zone.
+    #[must_use]
+    pub fn expression(&self, id: Id) -> Option<NoteExpression> {
+        let mut expression = self.zones.expression(id)?;
+        expression.pitch = zone_pitch(&self.general_midi, &self.zones, id)?;
+        Some(expression)
+    }
+
+    /// The General MIDI 2 receiver: the notes, pedals, controllers, tuning and Master settings.
+    #[must_use]
+    pub fn general_midi(&self) -> &general_midi::Receiver<Id> {
+        &self.general_midi
+    }
+
+    /// The MPE receiver: the zones and what their Channels were told of a note's values.
+    #[must_use]
+    pub fn zones(&self) -> &mpe::Receiver<Id, L> {
+        &self.zones
+    }
+
+    /// The caller ends note `id` by a rule of its own
+    /// ([`general_midi::Receiver::release`](crate::receiver::Receiver::release)): in a zone it
+    /// keeps its Member Channel's values from here.
+    pub fn release(&mut self, id: Id) {
+        self.general_midi.release(id);
+        self.zones.release(id);
+    }
+
+    /// The sound of note `id` is fading by a rule of the caller's own
+    /// ([`general_midi::Receiver::fade`](crate::receiver::Receiver::fade)).
+    pub fn fade(&mut self, id: Id) {
+        self.general_midi.fade(id);
+    }
+
+    /// The sound of note `id` has ended
+    /// ([`general_midi::Receiver::end`](crate::receiver::Receiver::end)).
+    pub fn end(&mut self, id: Id) {
+        self.general_midi.end(id);
+        self.zones.end(id);
+    }
+
+    /// Turns off every voice of every Channel
+    /// ([`general_midi::Receiver::turn_voices_off`](crate::receiver::Receiver::turn_voices_off)):
+    /// how to answer an [`active_sensing::Monitor`](tutti_midi1::active_sensing::Monitor)
+    /// whose input timed out (General MIDI 2 section 5.1).
+    pub fn turn_voices_off(&mut self) -> &[Event<Id>] {
+        self.begin();
+        self.zones.turn_voices_off();
+        let events = self.general_midi.turn_voices_off();
+        self.said.general_midi.extend_from_slice(events);
+        self.forward();
+        &self.out
+    }
+
+    /// Forgets every note, key and pedal position, and keeps everything else.
+    pub fn forget_notes(&mut self) {
+        self.general_midi.forget_notes();
+        self.zones.forget_notes();
+    }
+
+    /// Returns to the state [`new`](Self::new) gave, with no zone, keeping what
+    /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
+    pub fn reset(&mut self) {
+        self.zones.set_layout(None);
+        self.zones.reset_controls();
+        self.general_midi.reset();
+    }
+
+    /// Stores `table` as tuning program `program` of `bank`
+    /// ([`general_midi::Receiver::set_table`](crate::receiver::Receiver::set_table)).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_table(
+        &mut self,
+        bank: U7,
+        program: U7,
+        table: KeyTable,
+    ) -> Result<(), NoSuchTuning> {
+        self.general_midi.set_table(bank, program, table)
+    }
+
+    /// Names tuning program `program` of `bank`
+    /// ([`general_midi::Receiver::set_name`](crate::receiver::Receiver::set_name)).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
+        self.general_midi.set_name(bank, program, name)
+    }
+
+    /// Writes what brings a fresh receiver of the same configuration to this one's zones and
+    /// channels. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES). Feed the successor every
+    /// packet, in order, as [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase)
+    /// says.
+    ///
+    /// The zones come first, since entering one resets a Channel: an MPE Configuration Message
+    /// for each. Zones that no such message configures (the MPE Profile's) are given to the
+    /// successor with [`set_layout`](Self::set_layout) before the first packet. Then the
+    /// General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone before
+    /// the Member Channels, so what a Member Channel has of its own lands after what its
+    /// Manager Channel gave it. Then each zone Channel's sensitivity, mode, Pitch Bend,
+    /// Channel Pressure and CC 74.
+    pub fn chase(&self, mut emit: impl FnMut(Ump)) {
+        self.zones.chase_configuration(&mut emit);
+        for members in [false, true] {
+            self.general_midi.chase(|ump| {
+                if self.is_chased(ump, members) {
+                    emit(ump);
+                }
+            });
+        }
+        self.zones.chase_controls(&mut emit);
+    }
+
+    /// What it could not keep, cumulative: both receivers'.
+    #[must_use]
+    pub fn losses(&self) -> Losses {
+        let mut losses = self.general_midi.losses();
+        losses += self.zones.losses();
+        losses
+    }
+
+    /// Whether the pass of the Member Channels (`members`), or the one before it, writes `ump`
+    /// of the General MIDI 2 receiver's chase.
+    fn is_chased(&self, ump: Ump, members: bool) -> bool {
+        let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
+            return !members;
+        };
+        let Some(manager) = self.manager_of(address.channel) else {
+            return !members;
+        };
+        // A mode under a zone is the zone's, which its own chase writes.
+        let of_the_zone = is_zones_alone(voice)
+            || matches!(voice, ChannelVoice::ControlChange { controller, .. }
+                if is_mode_message(controller));
+        !of_the_zone && members == (manager != address.channel)
+    }
+
+    fn manager_of(&self, channel: MidiChannel) -> Option<MidiChannel> {
+        self.zones.layout()?.manager_of(channel)
+    }
+
+    fn begin(&mut self) {
+        self.out.clear();
+        self.said.general_midi.clear();
+        self.said.zones.clear();
+    }
+
+    /// A Note On of a Channel of a zone: the zone says whether it takes the note, and stops
+    /// what it takes the place of, before the note starts.
+    fn strike(
+        &mut self,
+        channel: MidiChannel,
+        key: NoteNumber,
+        attribute: tutti_ump::midi2::Attribute,
+        message: ChannelVoice,
+        id: Id,
+        choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
+    ) -> Option<Id> {
+        // A strike the id had before, whose sound the caller no longer has.
+        self.zones.end(id);
+        let received = self.zones.start(channel, key, attribute, id);
+        received.scope?;
+        self.said.zones.extend_from_slice(received.events);
+        self.stop_zone_notes();
+        let note = self.pass(channel, message, id, choose);
+        let moved = self.said.zones.iter().any(|event| {
+            matches!(event, mpe::Event::Note(NoteEvent::Control {
+                id: told,
+                control: NoteControl::Pitch(_),
+                ..
+            }) if *told == id)
+        });
+        let tuned = zone_pitch(&self.general_midi, &self.zones, id) != Some(Pitch::from(key));
+        self.report_zone_events();
+        if !moved && tuned {
+            self.report_pitch(id, key);
+        }
+        note
+    }
+
+    /// Gives the General MIDI 2 receiver `message` on `channel` and reports what it says.
+    fn pass(
+        &mut self,
+        channel: MidiChannel,
+        message: ChannelVoice,
+        id: Id,
+        choose: impl FnOnce(midi1::KeysDown<'_, Id, NoteData>) -> Option<Id>,
+    ) -> Option<Id> {
+        let received = self.general_midi.receive(channel, message, id, choose);
+        let note = received.note;
+        self.said.general_midi.clear();
+        self.said.general_midi.extend_from_slice(received.events);
+        self.forward();
+        note
+    }
+
+    /// Reads a message the zone takes with `scope` on the Channels of the General MIDI 2
+    /// receiver it is for.
+    fn fan_out(&mut self, scope: Scope, channel: MidiChannel, message: ChannelVoice, id: Id) {
+        let Some(voice) = under_a_zone(message) else {
+            return;
+        };
+        let controller = match voice {
+            ChannelVoice::ControlChange { controller, .. } => Some(controller),
+            _ => None,
+        };
+        let reset = controller == Some(ControllerNumber::RESET_ALL_CONTROLLERS);
+        match scope {
+            // Portamento Control names the source of one Channel's next note.
+            Scope::Zone(manager) if controller != Some(ControllerNumber::PORTAMENTO_CONTROL) => {
+                for each in MidiChannel::all() {
+                    if self.manager_of(each) == Some(manager) {
+                        self.pass(each, voice, id, |_| None);
+                    }
+                }
+            }
+            // The pedals of a Member Channel are its Manager's.
+            Scope::Member(member) if reset => {
+                self.said.general_midi.clear();
+                let events = self.general_midi.reset_controllers(member);
+                self.said.general_midi.extend_from_slice(events);
+                self.forward();
+            }
+            _ => {
+                self.pass(channel, voice, id, |_| None);
+            }
+        }
+    }
+
+    /// Does what the zones said of a change that no note was struck by.
+    fn apply_zone_events(&mut self) {
+        self.stop_zone_notes();
+        let mut index = 0;
+        while index < self.said.zones.len() {
+            if let mpe::Event::ResetControls(channel) = self.said.zones[index] {
+                self.said.general_midi.clear();
+                let events = self.general_midi.clear_channel(channel);
+                self.said.general_midi.extend_from_slice(events);
+                self.forward();
+                if self.manager_of(channel).is_some() {
+                    self.make_zone_channel(channel);
+                }
+            }
+            index += 1;
+        }
+        self.report_zone_events();
+    }
+
+    /// A Channel of a zone is a Melody Channel, polyphonic under the zone's own mode.
+    fn make_zone_channel(&mut self, channel: MidiChannel) {
+        self.said.general_midi.clear();
+        let events = self.general_midi.set_role(channel, Role::Melody);
+        self.said.general_midi.extend_from_slice(events);
+        self.forward();
+        self.general_midi.set_mono(channel, false);
+    }
+
+    /// The notes the zones stopped go in the General MIDI 2 receiver too.
+    fn stop_zone_notes(&mut self) {
+        for &event in &self.said.zones {
+            if let mpe::Event::Stop(id) = event {
+                // Both, so that nothing of it is left: its key counts as up.
+                self.general_midi.release(id);
+                self.general_midi.end(id);
+                let stop = channel_voice::Event::Note(midi1::Event::Stop(id));
+                let stop = universal_receiver::Event::ChannelVoice(stop);
+                self.out
+                    .push(Event::GeneralMidi(general_midi::Event::Universal(stop)));
+            }
+        }
+    }
+
+    /// Reports the values the zones gave their notes.
+    fn report_zone_events(&mut self) {
+        for index in 0..self.said.zones.len() {
+            let mpe::Event::Note(NoteEvent::Control { id, note, control }) = self.said.zones[index]
+            else {
+                continue;
+            };
+            match control {
+                NoteControl::Pitch(_) => self.report_pitch(id, note),
+                _ => self
+                    .out
+                    .push(Event::Expression(NoteEvent::Control { id, note, control })),
+            }
+        }
+    }
+
+    fn report_pitch(&mut self, id: Id, note: NoteNumber) {
+        if let Some(pitch) = zone_pitch(&self.general_midi, &self.zones, id) {
+            let control = NoteControl::Pitch(pitch);
+            self.out
+                .push(Event::Expression(NoteEvent::Control { id, note, control }));
+        }
+    }
+
+    /// Reports what the General MIDI 2 receiver said, with what it says of the pitch of a
+    /// zone's Channels and notes as each note's own, and takes note of the sounds it ended.
+    fn forward(&mut self) {
+        for index in 0..self.said.general_midi.len() {
+            let event = self.said.general_midi[index];
+            let general_midi::Event::Universal(universal) = event else {
+                self.out.push(Event::GeneralMidi(event));
+                continue;
+            };
+            match universal {
+                universal_receiver::Event::ChannelVoice(channel_voice::Event::ChannelPitch {
+                    channel,
+                    ..
+                }) if self.manager_of(channel).is_some() => self.report_channel(channel),
+                universal_receiver::Event::Retune { id, .. } if self.is_zone_note(id) => {
+                    self.report_sounding(id);
+                }
+                // A zone's notes take their values from the zone.
+                universal_receiver::Event::ChannelVoice(channel_voice::Event::PerNote(
+                    NoteEvent::Control { id, .. } | NoteEvent::Reset { id },
+                )) if self.is_zone_note(id) => {}
+                universal_receiver::Event::ChannelVoice(channel_voice::Event::Note(note)) => {
+                    self.out.push(Event::GeneralMidi(event));
+                    match note {
+                        midi1::Event::Stop(id) => self.zones.end(id),
+                        midi1::Event::Retarget { from, .. }
+                        | midi1::Event::Retrigger { from, .. } => self.zones.end(from),
+                        _ => {}
+                    }
+                }
+                _ => self.out.push(Event::GeneralMidi(event)),
+            }
+        }
+        self.said.general_midi.clear();
+    }
+
+    fn is_zone_note(&self, id: Id) -> bool {
+        self.zones.expression(id).is_some()
+    }
+
+    /// The pitch of each sounding note of `channel` that the zones keep.
+    fn report_channel(&mut self, channel: MidiChannel) {
+        let notes = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver()
+            .channel_notes();
+        for (id, on, key) in notes.sounding_notes() {
+            if on == channel
+                && let Some(pitch) = zone_pitch(&self.general_midi, &self.zones, id)
+            {
+                let control = NoteControl::Pitch(pitch);
+                self.out.push(Event::Expression(NoteEvent::Control {
+                    id,
+                    note: key,
+                    control,
+                }));
+            }
+        }
+    }
+
+    /// The pitch of the sounding note `id`.
+    fn report_sounding(&mut self, id: Id) {
+        let notes = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver()
+            .channel_notes();
+        let key = notes.sounding_notes().find(|note| note.0 == id);
+        if let Some((_, _, key)) = key {
+            self.report_pitch(id, key);
+        }
+    }
+}
+
+impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
+    /// A copy with the original's room: a derived clone would shrink it, and a message would
+    /// then allocate.
+    fn clone(&self) -> Self {
+        Self {
+            group: self.group,
+            general_midi: self.general_midi.clone(),
+            zones: self.zones.clone(),
+            said: Said {
+                general_midi: Vec::with_capacity(self.said.general_midi.capacity()),
+                zones: Vec::with_capacity(self.said.zones.capacity()),
+            },
+            out: Vec::with_capacity(self.out.capacity()),
+        }
+    }
+}

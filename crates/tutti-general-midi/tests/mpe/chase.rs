@@ -1,0 +1,77 @@
+//! A fresh receiver fed the chase.
+
+use tutti_ump::{Message, Ump};
+
+use crate::support::*;
+
+fn packets(rig: &Rig) -> Vec<Ump> {
+    let mut packets = Vec::new();
+    rig.receiver.chase(|ump| packets.push(ump));
+    packets
+}
+
+/// A fresh receiver fed the chase has the zones, the mode, the sensitivities, what the Manager
+/// Channel gave every channel and what each Member Channel has of its own, and the channels in
+/// no zone: a note struck on each sounds as on the original, and it chases the same packets.
+#[test]
+fn a_fresh_receiver_fed_the_chase_is_as_the_original() {
+    let mut original = Rig::lower_zone(5);
+    original.configure(15, 3);
+    original.registered(2, 0, 24);
+    original.send(1, control_change(126, 1));
+    for (on, message) in [
+        (0, control_change(7, 40)),
+        (0, control_change(64, 127)),
+        (2, control_change(121, 0)),
+        (3, control_change(7, 99)),
+        (0, bend(0x3FFF)),
+        (2, bend(0x0000)),
+        (3, pressure(77)),
+        (15, control_change(74, 100)),
+        (7, control_change(7, 90)),
+        (7, bend(0x3000)),
+    ] {
+        original.send(on, message);
+    }
+    let chased = packets(&original);
+    assert!(chased.len() <= tutti_general_midi::mpe::Receiver::<u32>::CHASE_MESSAGES);
+    let mut successor = Rig::new(config());
+    for ump in &chased {
+        match ump.decode() {
+            Ok(Message::Midi2ChannelVoice(address, voice)) => {
+                successor
+                    .receiver
+                    .receive(address.channel, voice, 0, |_| None);
+            }
+            _ => panic!("{ump:?}"),
+        }
+    }
+    for on in 0..16 {
+        assert_eq!(successor.state(on), original.state(on), "channel {on}");
+    }
+    for rig in [&mut original, &mut successor] {
+        assert!(rig.channel_notes().is_damper_down(channel(1)));
+    }
+    let strike = |rig: &mut Rig| {
+        [(2, 60), (3, 60), (14, 60), (7, 60)].map(|(on, number)| {
+            let id = rig.strike(on, number);
+            (rig.pitch(id), rig.pressure_and_timbre(id))
+        })
+    };
+    assert_eq!(strike(&mut successor), strike(&mut original));
+    let first = successor.strike(1, 64);
+    assert_eq!(stopped(&successor.send(1, note_on(65))), [first]);
+}
+
+/// The chase of a receiver in no zone is the General MIDI 2 receiver's.
+#[test]
+fn a_receiver_in_no_zone_chases_what_the_general_midi_receiver_does() {
+    let mut rig = Rig::new(config());
+    rig.send(0, control_change(7, 40));
+    rig.send(9, bend(0x3000));
+    let mut plain = Vec::new();
+    rig.receiver.general_midi().chase(|ump| plain.push(ump));
+    let chased = packets(&rig);
+    assert_eq!(chased.len(), plain.len());
+    assert_eq!(chased, plain);
+}
