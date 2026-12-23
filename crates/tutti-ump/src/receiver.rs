@@ -522,6 +522,26 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.notes.end(id);
     }
 
+    /// No Note Off ends note `id` from here on, as
+    /// [`midi1::receiver::Receiver::ignore_note_off`](crate::midi1::receiver::Receiver::ignore_note_off).
+    pub fn ignore_note_off(&mut self, id: Id) {
+        self.notes.ignore_note_off(id);
+    }
+
+    /// Puts the Basic Channel of `channel` in Mono or in Poly with no All Notes Off, as
+    /// [`midi1::receiver::Receiver::set_mono`](crate::midi1::receiver::Receiver::set_mono).
+    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        self.notes.set_mono(channel, mono);
+    }
+
+    /// The controllers of `channel` are as a fresh receiver with `initial_values` has them,
+    /// whatever [`Config::initial_values`] says: for a layer that returns a device to a status.
+    /// The notes, pedals, modes and per-note values stay. [`chase`](Self::chase) still writes
+    /// the difference from a fresh receiver of this configuration.
+    pub fn reset_channel(&mut self, channel: MidiChannel, initial_values: InitialValues) {
+        self.channels[channel.index()] = ControllerState::new(initial_values);
+    }
+
     /// Forgets every note, key and pedal position, and keeps the modes, the switches, the
     /// channels' state and the per-note values.
     pub fn forget_notes(&mut self) {

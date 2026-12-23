@@ -341,3 +341,27 @@ fn a_note_the_caller_released_is_kept_by_nothing() {
     );
     assert_eq!(rig.control_change(0, 64, 127), [Event::Recapture(2)]);
 }
+
+/// A note told to ignore its Note Off takes none, so a Note Off ends another strike of its key,
+/// or none; All Notes Off releases it as any other. Once its sound ends nothing is left of it.
+#[test]
+fn a_note_that_ignores_its_note_off_takes_none() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.receiver.ignore_note_off(1);
+    rig.note_on(0, 60);
+    assert_eq!(
+        rig.note_off(0, 60),
+        [release(2)],
+        "the Note Off passes over the first"
+    );
+    assert_eq!(rig.note_off(0, 60), []);
+    assert_eq!(rig.control_change(0, 123, 0), [release_without_note_off(1)]);
+    rig.receiver.end(1);
+    rig.receiver.end(2);
+
+    rig.note_on(0, 62);
+    rig.receiver.ignore_note_off(3);
+    rig.receiver.end(3);
+    assert_eq!(rig.receiver.keys_down(channel(0)).count(), 0);
+}

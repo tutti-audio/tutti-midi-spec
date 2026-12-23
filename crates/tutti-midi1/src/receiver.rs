@@ -289,6 +289,8 @@ struct Entry<Id, V> {
     velocity: V,
     holds: Holds,
     released: bool,
+    /// Whether no Note Off ends it ([`Receiver::ignore_note_off`]).
+    deaf: bool,
     /// Whether it has a sound. A key under a Mono Channel's sounding one has none.
     sounding: bool,
     /// The release velocity of its Note Off, for the release a pedal lets through.
@@ -301,9 +303,9 @@ impl<Id: Copy, V: Copy> Entry<Id, V> {
         !self.released && self.holds.is_key_down()
     }
 
-    /// Whether nothing is left of it: no sound and no key.
+    /// Whether nothing is left of it: no sound, and no key that a Note Off could end.
     fn is_gone(&self) -> bool {
-        !self.sounding && !self.is_down()
+        !self.sounding && (self.deaf || !self.is_down())
     }
 
     /// Releases it if `is_let_go` says its holds are gone.
@@ -541,6 +543,34 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             entry.sounding = false;
         }
         self.notes.retain(|entry| !entry.is_gone());
+    }
+
+    /// No Note Off ends note `id` from here on: one for its key ends another strike, or none.
+    /// All Notes Off, the pedals and the other all-off messages act on it as before, and once
+    /// its sound [ends](Self::end) nothing is left of it. For a layer whose Channel ignores a
+    /// Note Off, as a General MIDI Rhythm Channel does.
+    pub fn ignore_note_off(&mut self, id: Id) {
+        if let Some(entry) = self.notes.iter_mut().find(|entry| entry.id == id) {
+            entry.deaf = true;
+        }
+    }
+
+    /// Puts the Basic Channel of `channel` in Mono or in Poly and leaves Omni as it is, with no
+    /// All Notes Off: for a layer that returns a Channel to a status, not for a message, which
+    /// is [`control_change`](Self::control_change)'s.
+    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        let basic = match self.config.basic_channels {
+            BasicChannels::Each { .. } => channel,
+            BasicChannels::One { channel: basic, .. } => basic,
+        };
+        let state = self.state_mut(basic);
+        let mode = match (state.mode.mode().is_omni_on(), mono) {
+            (true, false) => Mode::OmniOnPoly,
+            (true, true) => Mode::OmniOnMono,
+            (false, false) => Mode::OmniOffPoly,
+            (false, true) => Mode::OmniOffMono,
+        };
+        state.mode = channel_mode::Receiver::new(basic, mode);
     }
 
     /// Forgets every note, key and pedal position, and keeps the modes and switches.
@@ -796,6 +826,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
             velocity,
             holds,
             released: false,
+            deaf: false,
             sounding: true,
             off_velocity: None,
         });
@@ -808,10 +839,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         velocity: V,
         choose: impl FnOnce(KeysDown<'_, Id, V>) -> Option<Id>,
     ) -> Option<Id> {
-        let at = self
-            .notes
-            .iter()
-            .position(|entry| entry.channel == channel && entry.key == key && entry.is_down())?;
+        let at = self.notes.iter().position(|entry| {
+            entry.channel == channel && entry.key == key && entry.is_down() && !entry.deaf
+        })?;
         let ended = self.notes[at];
         let state = self.state(channel);
         if state.is_mono() && state.current == Some(ended.id) {

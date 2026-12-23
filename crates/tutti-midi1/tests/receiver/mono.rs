@@ -272,3 +272,22 @@ fn an_ended_sound_leaves_no_sostenuto_latch_behind() {
     assert_eq!(rig.note_off(0, 62), [start(1, 0, 60)]);
     assert_eq!(rig.note_off(0, 60), [release(1)]);
 }
+
+/// A Channel put in Mono or Poly without a Mode message keeps its notes: no All Notes Off, and
+/// the next Note On is read in the new mode.
+#[test]
+fn a_mode_set_without_a_message_releases_no_note() {
+    let mut rig = Rig::new(POLY);
+    rig.note_on(0, 60);
+    rig.receiver.set_mono(channel(0), true);
+    assert!(rig.receiver.is_mono(channel(0)));
+    assert!(!rig.receiver.is_mono(channel(1)));
+    assert_eq!(rig.sounding(), 1);
+    assert!(matches!(
+        rig.note_on(0, 62)[..],
+        [Event::Retarget { from: 1, .. }]
+    ));
+    rig.receiver.set_mono(channel(0), false);
+    assert_eq!(rig.note_on(0, 64), [start(3, 0, 64)]);
+    assert_eq!(rig.sounding(), 2);
+}

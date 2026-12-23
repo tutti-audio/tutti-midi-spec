@@ -77,3 +77,28 @@ fn a_later_write_of_program_0_is_played_again() {
         .unwrap();
     assert_eq!(rig.strike_tuning(0, 60), 3.0);
 }
+
+/// A layer that keeps some of the Master settings across a reset puts them back: the channels
+/// are told the pitch the tuning moves them to, and a volume or balance moves none.
+#[test]
+fn master_settings_put_back_retune_the_channels() {
+    let mut rig = Rig::new(config(poly(16)));
+    rig.universal(coarse_tuning(0x4C));
+    let kept = *rig.receiver.master();
+    rig.receiver.reset();
+    let pitches = rig
+        .receiver
+        .set_master(kept)
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Event::ChannelVoice(channel_voice::Event::ChannelPitch { pitch, .. })
+                    if pitch.get() == 12.0
+            )
+        })
+        .count();
+    assert_eq!(pitches, 16);
+    assert_eq!(*rig.receiver.master(), kept);
+    assert!(rig.receiver.set_master(kept).is_empty(), "nothing moves");
+}

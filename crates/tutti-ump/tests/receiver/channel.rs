@@ -2,6 +2,7 @@
 
 use tutti_midi1::control_change::ChannelState as ResetState;
 use tutti_midi1::parameter_number::{DataEntry, Nrpn};
+use tutti_ump::controller_state::ControllerState;
 use tutti_units::Normalized;
 
 use super::*;
@@ -324,4 +325,23 @@ fn random_bend_streams_match_the_model() {
             );
         }
     }
+}
+
+/// A layer returns a channel to a status of its own: its controllers, the notes left as they
+/// are.
+#[test]
+fn a_channel_is_reset_to_the_initial_values_given() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    receiver.receive(channel(0), note_on(60), 1, |_| None);
+    let volume = control_change(7, 3);
+    receiver.receive(channel(0), volume, 2, |_| None);
+    receiver.receive(channel(1), volume, 3, |_| None);
+    let given = InitialValues {
+        bend_range: Semitones::new(12.0),
+        ..INITIAL
+    };
+    receiver.reset_channel(channel(0), given);
+    assert_eq!(*receiver.channel(channel(0)), ControllerState::new(given));
+    assert_ne!(*receiver.channel(channel(1)), ControllerState::new(INITIAL));
+    assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
 }

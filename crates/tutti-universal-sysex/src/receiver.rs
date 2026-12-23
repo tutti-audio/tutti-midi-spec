@@ -144,6 +144,7 @@ use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver::{self as midi1, BasicChannels};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
+use tutti_ump::controller_state::InitialValues;
 use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_units::{Losses, Semitones};
@@ -538,6 +539,38 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn end(&mut self, id: Id) {
         self.channel_voice.end(id);
         self.sounding.retain(|note| note.id != id);
+    }
+
+    /// No Note Off ends note `id` from here on
+    /// ([`channel_voice::Receiver::ignore_note_off`](tutti_ump::receiver::Receiver::ignore_note_off)).
+    pub fn ignore_note_off(&mut self, id: Id) {
+        self.channel_voice.ignore_note_off(id);
+    }
+
+    /// Puts `channel` in Mono or in Poly with no All Notes Off
+    /// ([`channel_voice::Receiver::set_mono`](tutti_ump::receiver::Receiver::set_mono)).
+    pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
+        self.channel_voice.set_mono(channel, mono);
+    }
+
+    /// The controllers of `channel` are as a fresh receiver with `initial_values` has them
+    /// ([`channel_voice::Receiver::reset_channel`](tutti_ump::receiver::Receiver::reset_channel)),
+    /// its tuning program and bank among them. A sounding note keeps its key tuning.
+    pub fn reset_channel(&mut self, channel: MidiChannel, initial_values: InitialValues) {
+        self.channel_voice.reset_channel(channel, initial_values);
+    }
+
+    /// The Master Volume, Balance and Tuning are now `master`, for a layer that keeps some of
+    /// them across a [`reset`](Self::reset). Says each [`channel_voice::Event::ChannelPitch`]
+    /// when the tuning moved.
+    pub fn set_master(&mut self, master: Master) -> &[Event<Id>] {
+        self.out.clear();
+        let before = self.master.tuning();
+        self.master = master;
+        if master.tuning() != before {
+            self.master_tuning_moved();
+        }
+        &self.out
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.
