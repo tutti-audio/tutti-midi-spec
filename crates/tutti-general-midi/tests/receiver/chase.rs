@@ -70,3 +70,51 @@ fn a_chase_gives_a_fresh_receiver_the_roles() {
     let id = successor.strike(10, 88);
     assert_eq!(successor.lift(10, 88), [id]);
 }
+
+/// A successor of `writer`, built with `config` and fed its chase.
+fn succeed(writer: &Rig, config: Config) -> Rig {
+    let mut successor = Rig::new(config);
+    for (on, voice) in chased(writer) {
+        successor.send(on, voice);
+    }
+    successor
+}
+
+/// A Channel that started as a Rhythm Channel and is now a Melody Channel is told its mode
+/// after its role: a Rhythm Channel does not take Mono Mode On (GM2 section 2.5).
+#[test]
+fn a_mono_channel_that_started_as_rhythm_keeps_mono() {
+    for config in [
+        config(),
+        two_rhythm_channels(false),
+        two_rhythm_channels(true),
+    ] {
+        let mut rig = Rig::new(config);
+        rig.send(9, program_change(0, Some(SOUND_SET_BANK)));
+        rig.send(9, control_change(126, 1));
+        let successor = succeed(&rig, config);
+        assert_eq!(successor.receiver.role(channel(9)), Role::Melody);
+        assert!(successor.channel_notes().is_mono(channel(9)), "{config:?}");
+    }
+}
+
+/// A Channel that started as a Rhythm Channel, was a Melody Channel for a while and is a Rhythm
+/// Channel again keeps what it was told in between: the mode, the wheel and the Legato
+/// Footswitch, none of which a Rhythm Channel takes.
+#[test]
+fn a_rhythm_channel_keeps_what_it_was_told_as_a_melody_channel() {
+    for config in [config(), two_rhythm_channels(true)] {
+        let mut rig = Rig::new(config);
+        rig.send(9, program_change(0, Some(SOUND_SET_BANK)));
+        rig.send(9, control_change(126, 1));
+        rig.send(9, bend(0xC000_0000));
+        rig.send(9, control_change(68, 127));
+        rig.drum_set(9, 48);
+        let successor = succeed(&rig, config);
+        assert_eq!(successor.receiver.role(channel(9)), Role::Rhythm);
+        assert!(successor.channel_notes().is_mono(channel(9)), "{config:?}");
+        assert!(successor.channel_notes().is_legato_on(channel(9)));
+        assert_eq!(successor.state(9), rig.state(9));
+        assert_eq!(chased(&successor), chased(&rig));
+    }
+}

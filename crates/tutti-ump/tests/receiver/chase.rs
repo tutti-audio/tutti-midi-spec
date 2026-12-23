@@ -1,5 +1,6 @@
 //! What a receiver tells its successor.
 
+use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_ump::Message;
 
@@ -117,6 +118,42 @@ fn a_moved_mode_of_the_basic_channel_is_chased() {
         assert_eq!(
             b.receiver.channel_notes().mode(channel(2)),
             Mode::OmniOffPoly
+        );
+    }
+}
+
+/// [`Receiver::chase_from`] writes what tells a successor whose channels were given other
+/// initial values and modes: here every channel in Mono with a narrower Volume, told of a
+/// writer in Poly, whose channel 4 alone is in Mono.
+#[test]
+fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
+    let status = InitialValues {
+        volume: U7::new(10).unwrap(),
+        ..INITIAL
+    };
+    let every: Set<MidiChannel> = MidiChannel::all().collect();
+    let mut a = Rig::new(POLY);
+    a.send(4, control_change(126, 1));
+    let mut b = Rig::new(POLY);
+    for on in MidiChannel::all() {
+        b.receiver.reset_channel(on, status);
+        b.receiver.set_mono(on, true);
+    }
+    let mut messages = Vec::new();
+    a.receiver
+        .chase_from(status, every, |ump| messages.push(ump));
+    for ump in messages {
+        let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
+            panic!("a chase message is MIDI 2.0 channel voice")
+        };
+        b.send(address.channel.get(), voice);
+    }
+    for on in MidiChannel::all() {
+        assert_eq!(b.receiver.channel(on), a.receiver.channel(on), "{on:?}");
+        assert_eq!(
+            b.receiver.channel_notes().mode(on),
+            a.receiver.channel_notes().mode(on),
+            "{on:?}"
         );
     }
 }

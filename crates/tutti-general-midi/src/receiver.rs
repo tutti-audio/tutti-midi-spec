@@ -376,9 +376,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// The most messages [`chase`](Self::chase) writes: the channel voice receiver's and a
-    /// Program Change for each Channel.
-    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES + CHANNELS;
+    /// The most messages [`chase`](Self::chase) writes: the channel voice receiver's and two
+    /// Program Changes for each Channel.
+    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS;
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -614,30 +614,56 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.set_name(bank, program, name)
     }
 
-    /// Writes what the channels have been told, as
-    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) does, and a
-    /// Program Change with its bank for each Channel whose role or Drum Set is not the
-    /// initialized mode's. No Mode message is written for a Channel that starts as a Rhythm
-    /// Channel. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    /// Writes what brings a fresh receiver of the same configuration to this one's channels:
+    /// each Channel's role, Drum Set and mode, and what
+    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. Feed
+    /// it every message, in order. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
-    /// A Channel that became a Melody Channel is told so before its controllers, and one that
-    /// became a Rhythm Channel after them, so that they are read as they were.
+    /// The successor acts on what a Rhythm Channel ignores (a Mono Mode On, the wheel, a
+    /// pedal) only while the Channel is a Melody Channel there, whatever the Channel started
+    /// as here. So the messages come in three parts:
+    ///
+    /// 1. a Program Change with Bank 79H for each switchable Channel that the successor starts
+    ///    as a Rhythm Channel and that is a Melody Channel here or has been told something;
+    /// 2. what the channels have been told, mode first;
+    /// 3. a Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
+    ///    the successor does not have by then.
+    ///
+    /// A Channel that cannot switch keeps the role it starts with, so it has nothing that it
+    /// would ignore.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
-        let start = self.config.mode().rhythm_channels;
-        self.chase_programs(Role::Melody, &mut emit);
-        self.universal.channel_voice_receiver().chase(|ump| {
-            let rhythm_mode = matches!(
-                ump.decode(),
-                Ok(Message::Midi2ChannelVoice(
-                    address,
-                    ChannelVoice::ControlChange { controller, .. },
-                )) if controller.is_channel_mode() && start.contains(address.channel)
-            );
-            if !rhythm_mode {
-                emit(ump);
+        let start = self.config.mode();
+        let mono = if start.mono {
+            MidiChannel::all()
+                .filter(|&channel| !start.rhythm_channels.contains(channel))
+                .collect()
+        } else {
+            Set::EMPTY
+        };
+        let lower = self.universal.channel_voice_receiver();
+        let mut told = Set::<MidiChannel>::EMPTY;
+        lower.chase_from(start.initial_values, mono, |ump| {
+            if let Ok(Message::Midi2ChannelVoice(address, _)) = ump.decode() {
+                told.insert(address.channel);
             }
         });
-        self.chase_programs(Role::Rhythm, &mut emit);
+        let melody_first: Set<MidiChannel> = (start.rhythm_channels
+            & self.config.switchable_channels)
+            .iter()
+            .filter(|&channel| !self.rhythm.contains(channel) || told.contains(channel))
+            .collect();
+        for channel in melody_first {
+            emit(self.chase_program(channel, Role::Melody));
+        }
+        lower.chase_from(start.initial_values, mono, &mut emit);
+        for channel in self.rhythm {
+            if !start.rhythm_channels.contains(channel)
+                || melody_first.contains(channel)
+                || self.programs[channel.index()] != Program::INITIAL
+            {
+                emit(self.chase_program(channel, Role::Rhythm));
+            }
+        }
     }
 
     /// What it could not keep, cumulative ([`universal_receiver::Receiver::losses`]).
@@ -646,33 +672,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.losses()
     }
 
-    /// The Program Changes of the Channels now in `role` that a fresh receiver is not.
-    fn chase_programs(&self, role: Role, emit: &mut impl FnMut(Ump)) {
-        let start = self.config.mode().rhythm_channels;
-        for channel in MidiChannel::all() {
-            let program = self.programs[channel.index()];
-            let moved = self.rhythm.contains(channel) != start.contains(channel)
-                || (role == Role::Rhythm && program != Program::INITIAL);
-            if self.role(channel) != role || !moved {
-                continue;
-            }
-            let msb = match role {
-                Role::Melody => SOUND_SET_BANK,
-                Role::Rhythm => PERCUSSION_BANK,
-            };
-            let message = ChannelVoice::ProgramChange {
-                program: program.number,
-                bank: Some(Bank {
-                    msb,
-                    lsb: program.bank_lsb,
-                }),
-            };
-            let address = Address {
-                group: self.group,
-                channel,
-            };
-            emit(Message::Midi2ChannelVoice(address, message).into());
-        }
+    /// The Program Change that makes `channel` a `role` Channel with its program and bank LSB.
+    fn chase_program(&self, channel: MidiChannel, role: Role) -> Ump {
+        let program = self.programs[channel.index()];
+        let msb = match role {
+            Role::Melody => SOUND_SET_BANK,
+            Role::Rhythm => PERCUSSION_BANK,
+        };
+        let message = ChannelVoice::ProgramChange {
+            program: program.number,
+            bank: Some(Bank {
+                msb,
+                lsb: program.bank_lsb,
+            }),
+        };
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        Message::Midi2ChannelVoice(address, message).into()
     }
 
     /// Puts the Channels, their controllers reset by the caller, in `status`.

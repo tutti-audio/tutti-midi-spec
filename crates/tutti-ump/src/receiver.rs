@@ -607,8 +607,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the per-note values, the key a
     /// portamento glides from and the Master Tuning, which is no channel message.
-    pub fn chase(&self, mut emit: impl FnMut(Ump)) {
-        let fresh = ControllerState::new(self.config.initial_values);
+    pub fn chase(&self, emit: impl FnMut(Ump)) {
+        let mono = match self.config.channel_notes.basic_channels {
+            midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
+            midi1::BasicChannels::One {
+                channel,
+                mode: Mode::OmniOnMono | Mode::OmniOffMono,
+            } => Set::from([channel]),
+            midi1::BasicChannels::Each { mono: false } | midi1::BasicChannels::One { .. } => {
+                Set::EMPTY
+            }
+        };
+        self.chase_from(self.config.initial_values, mono, emit);
+    }
+
+    /// Writes [`chase`](Self::chase) for a successor whose channels are not as
+    /// [`new`](Self::new) leaves them: each [`ControllerState`] has `initial_values`, and the
+    /// Basic Channels in `mono` are in Mono, the others in Poly. Omni is as configured. For a
+    /// layer that puts a device in a status of its own with
+    /// [`reset_channel`](Self::reset_channel) and [`set_mono`](Self::set_mono).
+    pub fn chase_from(
+        &self,
+        initial_values: InitialValues,
+        mono: Set<MidiChannel>,
+        mut emit: impl FnMut(Ump),
+    ) {
+        let fresh = ControllerState::new(initial_values);
         for (state, channel) in self.channels.iter().zip(MidiChannel::all()) {
             let address = Address {
                 group: self.group,
@@ -620,7 +644,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 send(ChannelVoice::control_change(controller, value.into()));
             };
             if self.is_basic(channel) {
-                self.chase_mode(channel, &mut switch);
+                self.chase_mode(channel, mono.contains(channel), &mut switch);
             }
             state.chase(&fresh, &mut send);
             let mut switch = |controller: ControllerNumber, value: U7| {
@@ -661,16 +685,20 @@ impl<Id: Copy + Eq> Receiver<Id> {
         losses
     }
 
-    /// The Mode messages that move a fresh receiver's `channel` to this one's mode.
-    fn chase_mode(&self, channel: MidiChannel, send: &mut impl FnMut(ControllerNumber, U7)) {
-        let initial = match self.config.channel_notes.basic_channels {
-            midi1::BasicChannels::Each { mono: false } => Mode::OmniOffPoly,
-            midi1::BasicChannels::Each { mono: true } => Mode::OmniOffMono,
-            midi1::BasicChannels::One { mode, .. } => mode,
+    /// The Mode messages that move a successor's `channel`, in Mono when `was_mono`, to this
+    /// one's mode.
+    fn chase_mode(
+        &self,
+        channel: MidiChannel,
+        was_mono: bool,
+        send: &mut impl FnMut(ControllerNumber, U7),
+    ) {
+        let omni = match self.config.channel_notes.basic_channels {
+            midi1::BasicChannels::Each { .. } => false,
+            midi1::BasicChannels::One { mode, .. } => mode.is_omni_on(),
         };
         let mode = self.notes.mode(channel);
-        let is_mono = |mode| matches!(mode, Mode::OmniOnMono | Mode::OmniOffMono);
-        if mode.is_omni_on() != initial.is_omni_on() {
+        if mode.is_omni_on() != omni {
             let controller = if mode.is_omni_on() {
                 ControllerNumber::OMNI_MODE_ON
             } else {
@@ -678,8 +706,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             };
             send(controller, U7::MIN);
         }
-        if is_mono(mode) != is_mono(initial) {
-            if is_mono(mode) {
+        let is_mono = matches!(mode, Mode::OmniOnMono | Mode::OmniOffMono);
+        if is_mono != was_mono {
+            if is_mono {
                 send(
                     ControllerNumber::MONO_MODE_ON,
                     const { U7::new(1).unwrap() },
