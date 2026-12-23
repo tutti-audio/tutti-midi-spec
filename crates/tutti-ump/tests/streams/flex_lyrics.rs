@@ -298,3 +298,46 @@ fn a_melisma_that_ends_a_word_is_followed_by_a_space() {
         }
     }
 }
+
+/// A hyphen is only for a genuinely hyphenated word: a syllable with no space, CR or LF at
+/// its end already says that the word goes on, so splitting into packets and joining them
+/// again neither adds a hyphen nor strips one, wherever it falls in a packet, and the
+/// syllables joined are the words.
+/// Spec: m2-104/7.5.12#12
+#[test]
+fn packets_neither_add_nor_strip_a_hyphen() {
+    let chunks = [
+        "Hel",
+        "lo ",
+        // The hyphen is the last byte of the first packet, then the first of the second.
+        "abcdefghijk-lmnop ",
+        "abcdefghijkl-mnop\r",
+        // A genuinely hyphenated word sent in two syllables.
+        "sixty-",
+        "four ",
+        "-",
+        "unbroken-by-any-end",
+    ];
+    for kind in KINDS {
+        let mut joined = String::new();
+        for chunk in chunks {
+            let written: Vec<u8> = parts(kind, chunk)
+                .iter()
+                .flat_map(|p| p.1)
+                .filter(|byte| *byte != 0)
+                .collect();
+            assert_eq!(written, chunk.as_bytes(), "{kind:?} {chunk:?}");
+            assert_eq!(read(kind, chunk), chunk, "{kind:?}");
+        }
+        let all = chunks
+            .iter()
+            .flat_map(|chunk| kind.packets(&syllable(chunk)));
+        for text in read_all(all) {
+            joined.push_str(&text);
+        }
+        assert_eq!(
+            joined, "Hello abcdefghijk-lmnop abcdefghijkl-mnop\rsixty-four -unbroken-by-any-end",
+            "{kind:?}"
+        );
+    }
+}

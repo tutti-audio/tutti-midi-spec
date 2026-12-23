@@ -248,7 +248,7 @@ m2-104/7.5.12#8 | both | required | M2-104 §7.5.12 | covered | a trailing carri
 m2-104/7.5.12#9 | both | required | M2-104 §7.5.12 | covered | a line feed after a carriage return ends a paragraph |
 m2-104/7.5.12#10 | sender | required | M2-104 §7.5.12 | covered | after a syllable, word, line or paragraph ends mid-packet, the rest is zero-filled |
 m2-104/7.5.12#11 | sender | required | M2-104 §7.5.12 | covered | a zero byte never occurs in a Start packet |
-m2-104/7.5.12#12 | sender | required | M2-104 §7.5.12 | missing | hyphens appear only in genuinely hyphenated words |
+m2-104/7.5.12#12 | sender | required | M2-104 §7.5.12 | covered | hyphens appear only in genuinely hyphenated words |
 m2-104/7.5.12.1#1 | both | recommended | M2-104 §7.5.12.1 | covered | a ruby melisma marks that the previous syllable continues |
 m2-104/7.5.12.1#2 | sender | required | M2-104 §7.5.12.1 | covered | a melisma that ends a word is followed at once by a ruby message holding a space |
 m2-104/7.5.12.1#3 | sender | permitted | M2-104 §7.5.12.1 | covered | the word-end ruby after a melisma can include carriage return and line feed |
