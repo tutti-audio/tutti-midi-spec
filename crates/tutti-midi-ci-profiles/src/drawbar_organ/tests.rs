@@ -367,7 +367,7 @@ fn the_details_reply_carries_the_one_byte_bitmap_of_table_5() {
     );
     let mut want = preamble(0x00, 0x29, destination_bytes());
     want.extend([0x7E, 0x20, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0b1_0101]);
-    assert_eq!(reply.encode().to_vec(), want);
+    assert_eq!(reply.encode().as_bytes().to_vec(), want);
 }
 
 /// M2-121 §5.1.1: the key range is at least 36 to 96, and velocity is ignored by default.

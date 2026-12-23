@@ -32,7 +32,7 @@ fn reply(rig: &mut Rig, payload: &[u8]) -> Option<Vec<u8>> {
     assert!(response.events.is_empty(), "a request moves nothing");
     response
         .reply
-        .map(|reply| reply.payload().iter().map(|b| b.get()).collect())
+        .map(|reply| reply.payload().as_slice().iter().map(|b| b.get()).collect())
 }
 
 /// Sixteen `A`s.

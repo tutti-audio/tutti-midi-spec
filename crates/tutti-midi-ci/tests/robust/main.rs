@@ -22,7 +22,7 @@ proptest! {
         bytes in ci_payload(muid(PEER), muid(OWN)),
     ) {
         if let Decoded::Message(message) = message::Message::decode(payload(&bytes)) {
-            prop_assert!(message.encode().iter().all(|&b| b < 0x80));
+            prop_assert!(message.encode().as_bytes().iter().all(|&b| b < 0x80));
         }
     }
 }

@@ -442,16 +442,20 @@ impl Sequence<Command> {
         Self::from_commands(&[Command::Play])
     }
 
-    /// Returns a list that moves the device to `target` and, if `then_play` is true, starts
-    /// playing once it arrives (LOCATE, then DEFERRED PLAY).
+    /// Returns a list that moves the device to `target` (LOCATE).
     #[must_use]
-    pub fn locate(target: Position, then_play: bool) -> Self {
-        let locate = Command::Locate(Locate::Target(target));
-        if then_play {
-            Self::from_commands(&[locate, Command::DeferredPlay])
-        } else {
-            Self::from_commands(&[locate])
-        }
+    pub fn locate(target: Position) -> Self {
+        Self::from_commands(&[Command::Locate(Locate::Target(target))])
+    }
+
+    /// Returns a list that moves the device to `target` and starts playing once it arrives
+    /// (LOCATE, then DEFERRED PLAY).
+    #[must_use]
+    pub fn locate_then_play(target: Position) -> Self {
+        Self::from_commands(&[
+            Command::Locate(Locate::Target(target)),
+            Command::DeferredPlay,
+        ])
     }
 
     // The list of `commands`, which the callers keep to a few bytes each.
@@ -510,14 +514,6 @@ impl Payload {
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.buffer[..usize::from(self.len)]
-    }
-}
-
-impl core::ops::Deref for Payload {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        self.as_bytes()
     }
 }
 

@@ -70,9 +70,9 @@ fn discovery_round_trips() {
             data: sample_discovery(),
         }));
     let bytes = message.encode();
-    assert_eq!(bytes[3], management::Discovery::SUB_ID_2.get());
-    assert_eq!(bytes.len(), 13 + 17);
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(bytes.as_bytes()[3], management::Discovery::SUB_ID_2.get());
+    assert_eq!(bytes.as_bytes().len(), 13 + 17);
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 // M2-101 Appendix D: the Special ID 0x7C is a one-byte Manufacturer ID that
@@ -93,8 +93,8 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
         }));
     let bytes = message.encode();
     // The Manufacturer's three id bytes follow the preamble (13 bytes).
-    assert_eq!(bytes[13..16], [0x7C, 0x00, 0x00]);
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(bytes.as_bytes()[13..16], [0x7C, 0x00, 0x00]);
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 #[test]
@@ -203,6 +203,7 @@ fn a_version_1_discovery_reply_message_is_read() {
         },
     ))
     .encode()
+    .as_bytes()
     .to_vec();
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
@@ -243,6 +244,7 @@ fn a_reply_shorter_than_version_1_is_malformed() {
         },
     ))
     .encode()
+    .as_bytes()
     .to_vec();
     bytes.truncate(13 + 15);
     assert!(matches!(
@@ -264,8 +266,11 @@ fn a_discovery_reply_round_trips() {
         },
     ));
     let bytes = message.encode();
-    assert_eq!(bytes[3], management::ReplyToDiscovery::SUB_ID_2.get());
-    match decoded_message(payload(&bytes)) {
+    assert_eq!(
+        bytes.as_bytes()[3],
+        management::ReplyToDiscovery::SUB_ID_2.get()
+    );
+    match decoded_message(payload(bytes.as_bytes())) {
         message::Message::Management(management::Message::ReplyToDiscovery(
             management::ReplyToDiscovery {
                 destination, data, ..
@@ -428,7 +433,11 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
                 data,
             }))
             .encode();
-        assert_eq!((bytes[4], bytes.len()), (version, 13 + len), "{data:?}");
+        assert_eq!(
+            (bytes.as_bytes()[4], bytes.as_bytes().len()),
+            (version, 13 + len),
+            "{data:?}"
+        );
     }
     let version_1 = ReplyData {
         version_2: None,
@@ -446,6 +455,10 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
             },
         ))
         .encode();
-        assert_eq!((bytes[4], bytes.len()), (version, 13 + len), "{data:?}");
+        assert_eq!(
+            (bytes.as_bytes()[4], bytes.as_bytes().len()),
+            (version, 13 + len),
+            "{data:?}"
+        );
     }
 }

@@ -24,7 +24,7 @@ assert!(matches!(
         if v.get() == 0x3FFF
 ));
 // The payload is the bytes between F0 and F7.
-let payload: Vec<u8> = addressed.payload().iter().map(|byte| byte.get()).collect();
+let payload: Vec<u8> = addressed.payload().as_slice().iter().map(|byte| byte.get()).collect();
 assert_eq!(payload, &bytes[1..7]);
 ```
 

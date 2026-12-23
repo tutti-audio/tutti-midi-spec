@@ -221,7 +221,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
     }
     for message in sent {
         assert_eq!(
-            message::Message::decode(payload(&message.encode())),
+            message::Message::decode(payload(message.encode().as_bytes())),
             Decoded::Message(message)
         );
     }

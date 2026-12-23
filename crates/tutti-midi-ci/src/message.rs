@@ -298,7 +298,7 @@ impl Message {
     /// let bytes = message.encode();
     /// // A MIDI-CI payload starts with Universal Non-Real Time (`7E`), a Device ID and
     /// // sub-ID#1 `0D`, then the sub-ID#2 of a NAK, `7F`.
-    /// assert_eq!(bytes[..4], [0x7E, 0x7F, 0x0D, 0x7F]);
+    /// assert_eq!(bytes.as_bytes()[..4], [0x7E, 0x7F, 0x0D, 0x7F]);
     /// // Decoding the payload gives the message back.
     /// assert_eq!(Message::decode(bytes.payload()), Decoded::Message(message));
     /// ```

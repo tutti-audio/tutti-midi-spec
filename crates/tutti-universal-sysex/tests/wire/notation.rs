@@ -33,7 +33,7 @@ fn framed(device_id: Recipient, message: notation_information::Message) -> Vec<u
     }
     .payload();
     let mut bytes = vec![0xF0];
-    bytes.extend(payload.iter().map(|b| b.get()));
+    bytes.extend(payload.as_slice().iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }
@@ -225,7 +225,10 @@ fn a_pair_is_a_time_signature_where_the_range_allows() {
         Ok(TimeSignature::from_numbers(64, 64).unwrap())
     );
     for refused in [pair(0, 2), pair(65, 2), pair(4, 7), pair(4, 127)] {
-        assert_eq!(TimeSignature::try_from(refused), Err(refused));
+        assert_eq!(
+            TimeSignature::try_from(refused),
+            Err(tutti_universal_sysex::notation_information::UnsupportedMeter(refused))
+        );
     }
     let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
     assert_eq!(MeterPair::from(seven_eight), pair(7, 3));

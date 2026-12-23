@@ -1,7 +1,6 @@
 //! [`Payload`]: the bytes of one encoded CI message, seven-bit by construction.
 
 use alloc::vec::Vec;
-use core::ops::Deref;
 use tutti_ump::sysex7;
 
 use tutti_ump::Group;
@@ -14,7 +13,7 @@ use tutti_ump::Group;
 /// [`payload`](Self::payload) is the `tutti_ump` type the codec's other edge takes
 /// ([`message::Message::decode`](crate::message::Message::decode)), and [`packets`](Self::packets) cuts it
 /// into SysEx7 packets without allocating; a MIDI 1.0 byte stream frames
-/// its bytes (it derefs to `[u8]`) with `tutti_midi1::data_format::system_exclusive`.
+/// its bytes ([`as_bytes`](Self::as_bytes)) with `tutti_midi1::data_format::system_exclusive`.
 ///
 /// See M2-101 §5.2.1 (Universal System Exclusive format).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -35,6 +34,12 @@ impl Payload {
         Self(bytes)
     }
 
+    /// Returns the bytes, each below 128.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     /// Returns the bytes as a SysEx7 payload, the type [`Message::decode`](crate::message::Message::decode) takes.
     ///
     /// # Panics
@@ -53,11 +58,8 @@ impl Payload {
     }
 }
 
-impl Deref for Payload {
-    type Target = [u8];
-
-    /// The bytes, each below 128.
-    fn deref(&self) -> &[u8] {
+impl AsRef<[u8]> for Payload {
+    fn as_ref(&self) -> &[u8] {
         &self.0
     }
 }

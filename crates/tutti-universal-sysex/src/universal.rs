@@ -291,6 +291,7 @@ pub enum Error {
         /// Whose message it was.
         device_id: Recipient,
         /// What is wrong with the body.
+        #[source]
         error: MalformedError,
     },
     /// A message whose checksum does not hold.

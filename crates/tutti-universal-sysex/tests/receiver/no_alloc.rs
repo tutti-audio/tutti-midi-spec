@@ -115,7 +115,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
                 assert!(response.events.len() <= max);
                 retuned += retunes_of(response.events);
                 if let Some(reply) = response.reply {
-                    assert!(!reply.payload().is_empty());
+                    assert!(!reply.payload().as_slice().is_empty());
                 }
                 continue;
             }

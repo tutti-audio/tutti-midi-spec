@@ -85,13 +85,16 @@ fn the_capabilities_inquiry_lays_out_table_30() {
         },
     );
     assert_eq!(
-        *message.encode(),
+        *message.encode().as_bytes(),
         [
             0x7E, 0x7F, 0x0D, 0x30, 0x02, 1, 0, 0, 0, 2, 0, 0, 0, // preamble and MUIDs
             4, 0, 0, // count, major, minor
         ]
     );
-    assert_eq!(decoded_message(payload(&message.encode())), message);
+    assert_eq!(
+        decoded_message(payload(message.encode().as_bytes())),
+        message
+    );
 }
 
 // M2-101 Table 32: the reply has the same fields, under sub-ID#2 0x31.
@@ -102,9 +105,9 @@ fn the_capabilities_reply_lays_out_table_32() {
         Capabilities::new(SimultaneousRequests::new(127).unwrap()),
     );
     let bytes = message.encode();
-    assert_eq!(bytes[3], 0x31);
-    assert_eq!(bytes[13..], [127, 0, 0]);
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(bytes.as_bytes()[3], 0x31);
+    assert_eq!(bytes.as_bytes()[13..], [127, 0, 0]);
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 // M2-101 Tables 30 and 32: the version fields were added in Message Format
@@ -124,9 +127,9 @@ fn a_version_1_capabilities_message_has_no_version() {
         },
     );
     let bytes = message.encode();
-    assert_eq!(bytes.len(), 14);
-    assert_eq!(bytes[13], 2);
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(bytes.as_bytes().len(), 14);
+    assert_eq!(bytes.as_bytes()[13], 2);
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 // §5.3: fields appended by a later version are ignored.
@@ -137,6 +140,7 @@ fn fields_a_later_version_appends_are_ignored() {
         Capabilities::new(SimultaneousRequests::new(2).unwrap()),
     )
     .encode()
+    .as_bytes()
     .to_vec();
     bytes.extend([5, 6]);
     let message::Message::PropertyExchange(property_exchange::Message::CapabilitiesReply(
@@ -163,7 +167,7 @@ fn a_capabilities_body_of_no_requests_or_half_a_version_is_malformed() {
     )
     .encode();
     for body in [vec![], vec![0], vec![0, 0, 0], vec![2, 0]] {
-        let mut bytes = base[..13].to_vec();
+        let mut bytes = base.as_bytes()[..13].to_vec();
         bytes.extend(body.clone());
         assert!(
             matches!(
@@ -216,7 +220,7 @@ fn a_get_inquiry_lays_out_table_33() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode().to_vec(), expected);
+    assert_eq!(message.encode().as_bytes().to_vec(), expected);
     assert_eq!(decoded_message(payload(&expected)), message);
 }
 
@@ -234,7 +238,7 @@ fn each_chunked_message_is_sent_under_its_sub_id2() {
         )
         .unwrap();
         let bytes = chunked(Header::new(Muid::new(1).unwrap()), kind, chunk).encode();
-        assert_eq!(bytes[3], sub_id2);
+        assert_eq!(bytes.as_bytes()[3], sub_id2);
     }
 }
 
@@ -248,6 +252,7 @@ fn an_unused_sub_id2_is_unsupported_and_a_broadcast_pe_message_is_misaddressed()
         Capabilities::new(SimultaneousRequests::ONE),
     )
     .encode()
+    .as_bytes()
     .to_vec();
     bytes[3] = 0x3E;
     assert!(matches!(
@@ -308,7 +313,7 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
-    assert_eq!(message.encode().to_vec(), expected);
+    assert_eq!(message.encode().as_bytes().to_vec(), expected);
     assert_eq!(decoded_message(payload(&expected)), message);
 
     // Sent to everyone, it is misaddressed, not a Notify.

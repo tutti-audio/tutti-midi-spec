@@ -255,10 +255,8 @@ impl Payload {
     }
 }
 
-impl core::ops::Deref for Payload {
-    type Target = [U7];
-
-    fn deref(&self) -> &[U7] {
+impl AsRef<[U7]> for Payload {
+    fn as_ref(&self) -> &[U7] {
         self.as_slice()
     }
 }
@@ -282,7 +280,7 @@ impl Addressed {
     ///         device_control::Message::MasterVolume(U14::new(0x3FFF).unwrap()),
     ///     )),
     /// };
-    /// let bytes: Vec<u8> = master_volume.payload().iter().map(|byte| byte.get()).collect();
+    /// let bytes: Vec<u8> = master_volume.payload().as_slice().iter().map(|byte| byte.get()).collect();
     /// assert_eq!(bytes, [0x7F, 0x7F, 0x04, 0x01, 0x7F, 0x7F]);
     /// ```
     pub fn payload(&self) -> Payload {

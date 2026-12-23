@@ -124,7 +124,7 @@ fn the_inquiry_is_table_17_byte_for_byte() {
         },
     ));
     let want = preamble(0x03, 0x20, destination_bytes());
-    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(message.encode().as_bytes().to_vec(), want);
     assert_eq!(decoded_message(payload(&want)), message);
     assert_eq!(profile_configuration::Inquiry::SUB_ID_2.get(), 0x20);
     assert_eq!(
@@ -151,7 +151,7 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     want.extend([0x00, 0x21, 0x09, 5, 6]);
     want.extend([1, 0]); // cdp
     want.extend([0x41, 0, 0, 7, 8]);
-    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(message.encode().as_bytes().to_vec(), want);
     let message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply { profiles, .. },
     )) = decoded_message(payload(&want))
@@ -174,7 +174,7 @@ fn a_reply_declaring_no_profiles_is_two_zero_counts() {
     ));
     let mut want = preamble(0x7F, 0x21, destination_bytes());
     want.extend([0, 0, 0, 0]);
-    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(message.encode().as_bytes().to_vec(), want);
     assert_eq!(decoded_message(payload(&want)), message);
 }
 
@@ -211,10 +211,10 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
         },
     ));
     let bytes = message.encode();
-    assert_eq!(&bytes[13..15], [0x7F, 0x7F]);
+    assert_eq!(&bytes.as_bytes()[13..15], [0x7F, 0x7F]);
     let message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply { profiles, .. },
-    )) = decoded_message(payload(&bytes))
+    )) = decoded_message(payload(bytes.as_bytes()))
     else {
         panic!("a reply")
     };
@@ -234,7 +234,7 @@ fn set_on_is_table_24_with_the_channels_requested_lsb_first() {
     let mut want = preamble(0x00, 0x22, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x02, 0x01]); // 130 = 1 << 7 | 2
-    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(message.encode().as_bytes().to_vec(), want);
     assert_eq!(decoded_message(payload(&want)), message);
 }
 
@@ -255,7 +255,7 @@ fn a_set_on_to_the_group_or_function_block_is_table_24_with_zero_channels() {
         );
         let mut want = preamble(device, 0x22, destination_bytes());
         want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-        assert_eq!(message.encode().to_vec(), want, "{device:#x}");
+        assert_eq!(message.encode().as_bytes().to_vec(), want, "{device:#x}");
         assert_eq!(decoded_message(payload(&want)), message);
     }
 }
@@ -299,7 +299,11 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
             want.extend(Muid::new(SOURCE_MUID).unwrap().to_le_bytes());
             want.extend([0x7F, 0x7F, 0x7F, 0x7F]);
             want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-            assert_eq!(message.encode().to_vec(), want, "{sub:#x} at {device:#x}");
+            assert_eq!(
+                message.encode().as_bytes().to_vec(),
+                want,
+                "{sub:#x} at {device:#x}"
+            );
             assert_eq!(decoded_message(payload(&want)), message);
         }
     }
@@ -368,7 +372,7 @@ fn set_off_is_table_25_with_two_reserved_bytes_that_are_ignored() {
     );
     let mut want = preamble(0x7E, 0x23, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
-    assert_eq!(message.encode().to_vec(), want);
+    assert_eq!(message.encode().as_bytes().to_vec(), want);
     assert_eq!(decoded_message(payload(&want)), message);
     // Reserved bytes: whatever a sender puts there, the message is the same.
     let n = want.len();
@@ -404,7 +408,7 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
         };
         let mut want = preamble(0x09, sub, BROADCAST);
         want.extend([0x7E, 1, 2, 3, 4, 3, 0]);
-        assert_eq!(message.encode().to_vec(), want, "{sub:#x}");
+        assert_eq!(message.encode().as_bytes().to_vec(), want, "{sub:#x}");
         assert_eq!(decoded_message(payload(&want)), message);
         assert_eq!(message.destination(), header::Destination::Broadcast);
         // A report always carries the Broadcast MUID as its Destination MUID.
@@ -435,7 +439,7 @@ fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
     for (message, sub) in [(&added, 0x26u8), (&removed, 0x27)] {
         let mut want = preamble(0x7F, sub, BROADCAST);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
-        assert_eq!(message.encode().to_vec(), want);
+        assert_eq!(message.encode().as_bytes().to_vec(), want);
         assert_eq!(&decoded_message(payload(&want)), message);
         let mut unicast = want.clone();
         unicast[9..13].copy_from_slice(&destination_bytes());
@@ -458,7 +462,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     );
     let mut want = preamble(0x02, 0x28, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
-    assert_eq!(inquiry.encode().to_vec(), want);
+    assert_eq!(inquiry.encode().as_bytes().to_vec(), want);
     assert_eq!(decoded_message(payload(&want)), inquiry);
 
     let data = details::NumberOfMidiChannels {
@@ -479,7 +483,7 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     // M2-102 Table 8: length 4, in use 0, maximum 200 = 1 << 7 | 72.
     want.extend([0x04, 0x00, 0x00, 0x00, 72, 1]);
-    assert_eq!(reply.encode().to_vec(), want);
+    assert_eq!(reply.encode().as_bytes().to_vec(), want);
     let message::Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
         profile_configuration::DetailsReply { data: got, .. },
     )) = decoded_message(payload(&want))
@@ -517,7 +521,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         want.extend([0x00, 0x21, 0x09, 5, 6]);
         want.extend([3, 0, 0, 0]);
         want.extend([1, 2, 3]);
-        assert_eq!(message.encode().to_vec(), want);
+        assert_eq!(message.encode().as_bytes().to_vec(), want);
         assert_eq!(decoded_message(payload(&want)), message);
         assert_eq!(message.destination(), destination);
     }
@@ -532,8 +536,8 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
             )
             .unwrap(),
         ));
-    assert_eq!(&long.encode()[18..22], [0x00, 0x01, 0x00, 0x00]);
-    assert_eq!(decoded_message(payload(&long.encode())), long);
+    assert_eq!(&long.encode().as_bytes()[18..22], [0x00, 0x01, 0x00, 0x00]);
+    assert_eq!(decoded_message(payload(long.encode().as_bytes())), long);
 }
 
 /// Spec: m2-101/7.12#2
@@ -553,7 +557,7 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
             specific(header::Destination::Broadcast, most).unwrap(),
         ));
     // F0 and F7 around the payload `encode` gives.
-    assert_eq!(at_limit.encode().len() + 2, 512);
+    assert_eq!(at_limit.encode().as_bytes().len() + 2, 512);
     assert_eq!(specific(header::Destination::Broadcast, most + 1), None);
     // One device's buffer is the receiver's to have declared (§5.5.3): no cap here.
     let to_one = specific(
@@ -689,8 +693,11 @@ fn a_nak_for_an_unsupported_profile_carries_status_04_and_the_profile_id() {
         nak,
     }));
     let bytes = message.encode();
-    assert_eq!(&bytes[13..21], [0x22, 0x04, 0x00, 0x7E, 1, 2, 3, 4]);
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(
+        &bytes.as_bytes()[13..21],
+        [0x22, 0x04, 0x00, 0x7E, 1, 2, 3, 4]
+    );
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 #[test]
@@ -933,14 +940,14 @@ proptest! {
     #[test]
     fn every_profile_message_decodes_to_what_was_encoded(message in any_message()) {
         let bytes = message.encode();
-        prop_assert_eq!(message::Message::decode(payload(&bytes)), Decoded::Message(message.clone()));
+        prop_assert_eq!(message::Message::decode(payload(bytes.as_bytes())), Decoded::Message(message.clone()));
         // The destination the message reports is the one on the wire.
-        let wire = &bytes[9..13];
+        let wire = &bytes.as_bytes()[9..13];
         match message.destination() {
             header::Destination::Broadcast => prop_assert_eq!(wire, &BROADCAST),
             header::Destination::Muid(m) => prop_assert_eq!(wire, &m.to_le_bytes()),
         }
-        prop_assert_eq!(bytes[3], message.sub_id2().get());
+        prop_assert_eq!(bytes.as_bytes()[3], message.sub_id2().get());
     }
 
     #[test]
@@ -971,7 +978,7 @@ fn a_profile_on_request_is_table_24_with_broadcast_muids() {
         profile: standard_profile(),
     };
     assert_eq!(
-        *on.encode(),
+        *on.encode().as_bytes(),
         [
             0x7E, 0x02, 0x0D, 0x22, 0x02, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7E,
             0x31, 0x00, 0x01, 0x01, 0x01, 0x01,
@@ -981,14 +988,15 @@ fn a_profile_on_request_is_table_24_with_broadcast_muids() {
         destination: profile_configuration::Destination::Group,
         profile: standard_profile(),
     };
-    assert_eq!(group.encode()[1], 0x7E);
-    assert_eq!(group.encode()[18..], [0, 0]);
+    assert_eq!(group.encode().as_bytes()[1], 0x7E);
+    assert_eq!(group.encode().as_bytes()[18..], [0, 0]);
     assert_eq!(
         SetProfileOn {
             destination: profile_configuration::Destination::FunctionBlock,
             profile: piano()
         }
-        .encode()[1],
+        .encode()
+        .as_bytes()[1],
         0x7F
     );
 }
@@ -1015,8 +1023,14 @@ fn a_profile_on_request_has_the_body_of_the_message_on_a_link() {
             channels: Some(on.destination.channels()),
         }),
     );
-    assert_eq!(on.encode()[13..], message.encode()[13..]);
-    assert_eq!(on.encode()[..5], message.encode()[..5]);
+    assert_eq!(
+        on.encode().as_bytes()[13..],
+        message.encode().as_bytes()[13..]
+    );
+    assert_eq!(
+        on.encode().as_bytes()[..5],
+        message.encode().as_bytes()[..5]
+    );
 }
 
 /// The packets are the SysEx7 cut of the payload (M2-104 section 7.7): 20 bytes
@@ -1126,7 +1140,7 @@ fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
         profile: standard_profile(),
     }
     .encode();
-    let Decoded::NotUnderstood(unread) = message::Message::decode(payload(&bytes)) else {
+    let Decoded::NotUnderstood(unread) = message::Message::decode(payload(bytes.as_bytes())) else {
         panic!("a Source of Broadcast is not a message on a link");
     };
     assert_eq!(unread.reason, message::Reason::InvalidSourceMuid);
@@ -1166,9 +1180,9 @@ fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
         )),
     ] {
         let bytes = message.encode();
-        assert_eq!(bytes[4], 0x01);
-        assert_eq!(bytes[13..], [0x7E, 1, 2, 3, 4], "{message:?}");
-        assert_eq!(decoded_message(payload(&bytes)), message);
+        assert_eq!(bytes.as_bytes()[4], 0x01);
+        assert_eq!(bytes.as_bytes()[13..], [0x7E, 1, 2, 3, 4], "{message:?}");
+        assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
     }
 }
 

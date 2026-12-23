@@ -208,9 +208,9 @@ fn an_endpoint_inquiry_to_us_is_answered_with_the_id_the_device_was_given() {
     );
     // Information Data is the id's ASCII bytes after a 2-byte length (Table 11).
     let bytes = sent(&actions)[0].encode();
-    assert_eq!(bytes[3], 0x73);
+    assert_eq!(bytes.as_bytes()[3], 0x73);
     assert_eq!(
-        &bytes[13..],
+        &bytes.as_bytes()[13..],
         [0x00, 0x06, 0x00, b'r', b'a', b'c', b'k', b'-', b'7']
     );
     assert!(collected(|out| device.on_message(&inquiry(OTHER), now, out)).is_empty());

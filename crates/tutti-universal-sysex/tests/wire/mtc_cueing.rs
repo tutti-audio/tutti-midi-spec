@@ -27,7 +27,7 @@ fn framed(message: Universal) -> Vec<u8> {
     }
     .payload();
     let mut bytes = vec![0xF0];
-    bytes.extend(payload.iter().map(|b| b.get()));
+    bytes.extend(payload.as_slice().iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }
@@ -519,7 +519,7 @@ mod properties {
             let message = Universal::NonRealTime(NonRealTime::MidiTimeCode(cueing::SetUp { time, action }));
             let payload = Addressed { device_id, message }.payload();
             let mut bytes = vec![0xF0];
-            bytes.extend(payload.iter().map(|b| b.get()));
+            bytes.extend(payload.as_slice().iter().map(|b| b.get()));
             bytes.push(0xF7);
             prop_assert_eq!(&bytes[..4], [0xF0, 0x7E, device, 0x04]);
             prop_assert!(bytes[4] <= 0x0E);
@@ -535,7 +535,7 @@ mod properties {
             let message = Universal::RealTime(RealTime::MidiCueing(if stop { cueing::Message::SystemStop } else { cueing::Message::Event(event) }));
             let payload = Addressed { device_id, message }.payload();
             let mut bytes = vec![0xF0];
-            bytes.extend(payload.iter().map(|b| b.get()));
+            bytes.extend(payload.as_slice().iter().map(|b| b.get()));
             bytes.push(0xF7);
             prop_assert_eq!(&bytes[..4], [0xF0, 0x7F, device, 0x05]);
             prop_assert!(bytes[4] <= 0x0E);

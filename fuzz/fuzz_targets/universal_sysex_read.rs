@@ -11,7 +11,7 @@ fuzz_target!(|bytes: &[u8]| {
     let payload: Vec<u8> = bytes.iter().map(|byte| byte & 0x7F).collect();
     let payload = sysex7::Payload::try_from(&payload[..]).unwrap();
     if let Read::Universal(addressed) = read(payload) {
-        let written: Vec<u8> = addressed.payload().iter().map(|byte| byte.get()).collect();
+        let written: Vec<u8> = addressed.payload().as_slice().iter().map(|byte| byte.get()).collect();
         let again = sysex7::Payload::try_from(&written[..]).unwrap();
         assert_eq!(read(again), Read::Universal(addressed));
     }

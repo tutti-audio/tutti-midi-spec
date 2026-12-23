@@ -31,7 +31,7 @@ pub const MAX_SEGMENTED: usize = MAX_SEGMENTS * SEGMENT_BYTES;
 /// for segment in Segments::new(&string).unwrap() {
 ///     let mut commands = Sequence::<Command>::new();
 ///     commands.push(&Command::CommandSegment(segment)).unwrap();
-///     ids.push(commands.payload(Recipient::AllCall)[5]);
+///     ids.push(commands.payload(Recipient::AllCall).as_bytes()[5]);
 /// }
 /// assert_eq!(ids, [0x42, 0x01, 0x00]);
 /// ```

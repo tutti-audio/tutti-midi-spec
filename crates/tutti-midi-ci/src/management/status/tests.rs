@@ -52,7 +52,7 @@ fn nak_round_trips() {
         ),
     }));
     assert_eq!(
-        message::Message::decode(payload(&message.encode())),
+        message::Message::decode(payload(message.encode().as_bytes())),
         Decoded::Message(message)
     );
 }
@@ -74,7 +74,7 @@ fn nak_carries_its_version_2_details_and_text() {
         destination: Muid::new(DESTINATION_MUID).unwrap(),
         nak: nak.clone(),
     }));
-    assert_eq!(nak_of(&message.encode()), nak);
+    assert_eq!(nak_of(message.encode().as_bytes()), nak);
 
     // The length prefix is two 7-bit LSB-first bytes, so text longer than
     // 127 bytes survives (a peer that declared a larger receive size may send
@@ -211,10 +211,10 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
         ack: ack.clone(),
     }));
     let bytes = message.encode();
-    assert_eq!(bytes[3], 0x7D);
-    assert_eq!(&bytes[13..13 + 3], [0x34, 0x10, 25]);
+    assert_eq!(bytes.as_bytes()[3], 0x7D);
+    assert_eq!(&bytes.as_bytes()[13..13 + 3], [0x34, 0x10, 25]);
     assert_eq!(
-        message::Message::decode(payload(&bytes)),
+        message::Message::decode(payload(bytes.as_bytes())),
         Decoded::Message(message)
     );
 }
@@ -323,7 +323,7 @@ fn a_text_round_trips_through_a_nak() {
             destination: Muid::new(DESTINATION_MUID).unwrap(),
             nak,
         }));
-        assert_eq!(nak_of(&message.encode()).message_text.as_str(), s);
+        assert_eq!(nak_of(message.encode().as_bytes()).message_text.as_str(), s);
     }
 }
 

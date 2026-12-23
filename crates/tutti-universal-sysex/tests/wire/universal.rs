@@ -426,6 +426,7 @@ fn full_message_payload(time: mtc::TimeCode) -> Vec<u8> {
         message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time))),
     }
     .payload()
+    .as_slice()
     .iter()
     .map(|byte| byte.get())
     .collect()
@@ -1579,7 +1580,7 @@ mod mmc {
         );
         let packets: Vec<Ump> = sysex7::Packets::from_payload(
             Group::MIN,
-            sysex7::Payload::try_from(&payload[..]).unwrap(),
+            sysex7::Payload::try_from(payload.as_bytes()).unwrap(),
         )
         .collect();
         assert_eq!(packets.len(), 2, "eleven bytes: a start and an end");
@@ -1975,8 +1976,8 @@ mod mmc {
             list.push(&command).unwrap();
             let wire: Vec<u8> = list.as_slice().iter().map(|byte| byte.get()).collect();
             let payload = list.payload(Recipient::AllCall);
-            assert_eq!(payload[..3], [0x7F, 0x7F, 0x06]);
-            assert_eq!(payload[3..], wire);
+            assert_eq!(payload.as_bytes()[..3], [0x7F, 0x7F, 0x06]);
+            assert_eq!(payload.as_bytes()[3..], wire);
             let again = one_command(&wire);
             assert_eq!(again, command);
         }
@@ -2076,7 +2077,7 @@ mod mmc {
         commands
             .push(&machine_control::Command::CommandSegment(segment))
             .unwrap();
-        commands.payload(Recipient::AllCall).to_vec()
+        commands.payload(Recipient::AllCall).as_bytes().to_vec()
     }
 
     /// RP-013 p.6: the string `aa .. mm` goes as three segments whose counts
@@ -2703,6 +2704,7 @@ mod write {
     fn payload(device_id: Recipient, message: Universal) -> Vec<u8> {
         Addressed { device_id, message }
             .payload()
+            .as_slice()
             .iter()
             .map(|b| b.get())
             .collect()
@@ -3016,7 +3018,7 @@ mod properties {
         fn what_the_reader_takes_the_writer_writes_back(bytes in framed_message()) {
             let message = sysex7::Message::try_from(&bytes[..]).unwrap();
             if let universal::Read::Universal(heard) = read(message) {
-                let payload: Vec<u8> = heard.payload().iter().map(|b| b.get()).collect();
+                let payload: Vec<u8> = heard.payload().as_slice().iter().map(|b| b.get()).collect();
                 prop_assert!(matches!(payload[0], 0x7E | 0x7F));
                 prop_assert!(payload.iter().all(|byte| byte & 0x80 == 0));
                 let mut again = vec![0xF0];
@@ -3056,7 +3058,7 @@ mod properties {
                 );
                 let full = Addressed { device_id: Recipient::AllCall, message: Universal::RealTime(RealTime::MidiTimeCode(mtc::Message::FullMessage(time))) };
                 let mut framed = vec![0xF0];
-                framed.extend(full.payload().iter().map(|b| b.get()));
+                framed.extend(full.payload().as_slice().iter().map(|b| b.get()));
                 framed.push(0xF7);
                 prop_assert_eq!(parse(&framed), universal::Read::Universal(full));
             }

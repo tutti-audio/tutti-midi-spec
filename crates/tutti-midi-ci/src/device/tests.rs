@@ -190,7 +190,10 @@ fn every_message_of_a_device_is_the_version_of_its_discovery() {
         }),
     ));
     device.on_message(&inquiry, now, &mut actions);
-    let versions: Vec<u8> = sent(&actions).into_iter().map(|m| m.encode()[4]).collect();
+    let versions: Vec<u8> = sent(&actions)
+        .into_iter()
+        .map(|m| m.encode().as_bytes()[4])
+        .collect();
     assert_eq!(versions, [2, 2, 2], "{actions:?}");
 }
 

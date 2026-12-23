@@ -64,7 +64,7 @@ fn a_notify_to_us_is_not_nakked() {
             .unwrap(),
         },
     ));
-    let decoded = message::Message::decode(payload(&notify.encode()));
+    let decoded = message::Message::decode(payload(notify.encode().as_bytes()));
     assert_eq!(decoded, Decoded::Message(notify));
     assert!(collected(|out| device.on_message(&decoded, now, out)).is_empty());
 }

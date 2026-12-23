@@ -338,7 +338,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     );
     let mut want = preamble(0x01, 0x28, destination_bytes());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01]);
-    assert_eq!(inquiry.encode().to_vec(), want);
+    assert_eq!(inquiry.encode().as_bytes().to_vec(), want);
 
     // Table 10, with the data length of ten bytes that Table 11 defines: all
     // 62 sounds, both controller kinds.
@@ -360,7 +360,7 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     let mut want = preamble(0x01, 0x29, destination_bytes());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01, 0x0A, 0x00]);
     want.extend([0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]);
-    assert_eq!(reply.encode().to_vec(), want);
+    assert_eq!(reply.encode().as_bytes().to_vec(), want);
 }
 
 /// M2-125 §6.2, Table 8: the Key-Based Instrument Controller numbers are the controller numbers

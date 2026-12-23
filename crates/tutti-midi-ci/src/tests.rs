@@ -103,6 +103,7 @@ fn invalidate() -> Vec<u8> {
         },
     ))
     .encode()
+    .as_bytes()
     .to_vec()
 }
 
@@ -116,12 +117,12 @@ fn invalidate_muid_round_trips() {
     ));
     let bytes = message.encode();
     assert_eq!(
-        &bytes[..5],
+        &bytes.as_bytes()[..5],
         [0x7E, 0x7F, 0x0D, 0x7E, MESSAGE_FORMAT_VERSION.get()],
         "§5.2.1 Table 5"
     );
-    assert_eq!(&bytes[9..13], [0x7F; 4], "broadcast destination");
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(&bytes.as_bytes()[9..13], [0x7F; 4], "broadcast destination");
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
 }
 
 #[test]
@@ -132,8 +133,11 @@ fn a_reply_keeps_the_device_it_goes_to() {
         nak: StatusMessage::new(U7::new(0x20).unwrap(), nak::Status::MessageNotSupported),
     }));
     let bytes = message.encode();
-    assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le_bytes());
-    assert_eq!(decoded_message(payload(&bytes)), message);
+    assert_eq!(
+        &bytes.as_bytes()[9..13],
+        Muid::new(0x0042_4242).unwrap().to_le_bytes()
+    );
+    assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
     assert_eq!(
         message.destination(),
         Destination::Muid(Muid::new(0x0042_4242).unwrap())
@@ -195,7 +199,7 @@ fn a_message_that_is_not_read_keeps_its_header() {
             nak: StatusMessage::new(U7::new(0x3E).unwrap(), nak::Status::MessageNotSupported),
         }))
     );
-    assert_eq!(decoded_message(payload(&reply.encode())), reply);
+    assert_eq!(decoded_message(payload(reply.encode().as_bytes())), reply);
 }
 
 // §5.3: a message whose Message Format Version has reserved bits set is
@@ -347,9 +351,9 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
     ];
     for message in messages {
         let bytes = message.encode();
-        assert_eq!(decoded_message(payload(&bytes)), message);
+        assert_eq!(decoded_message(payload(bytes.as_bytes())), message);
         for id in (0x00..=0x0F).chain([0x7E]) {
-            let mut moved = bytes.to_vec();
+            let mut moved = bytes.as_bytes().to_vec();
             moved[1] = id;
             let got = not_understood(payload(&moved));
             assert_eq!(
@@ -407,6 +411,7 @@ fn the_broadcast_rule_applies_in_both_directions() {
             data: sample(),
         }))
         .encode()
+        .as_bytes()
         .to_vec();
     discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
@@ -440,7 +445,7 @@ fn the_broadcast_rule_applies_in_both_directions() {
             nak: StatusMessage::new(U7::new(0x34).unwrap(), nak::Status::Nak),
         })),
     ] {
-        let mut bytes = message.encode().to_vec();
+        let mut bytes = message.encode().as_bytes().to_vec();
         assert_eq!(decoded_message(payload(&bytes)), message);
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         assert_eq!(
@@ -561,7 +566,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
     let message = long_message();
     let payload = message.encode();
     let packets: Vec<_> = payload.packets(Group::new(3).unwrap()).collect();
-    assert_eq!(packets.len(), payload.len().div_ceil(6));
+    assert_eq!(packets.len(), payload.as_bytes().len().div_ceil(6));
     let mut bytes = Vec::new();
     for (i, ump) in packets.iter().enumerate() {
         let Ok(Message::SysEx7(group, packet)) = ump.decode() else {
@@ -577,7 +582,7 @@ fn packets_carry_the_payload_in_sysex7_packets() {
         assert_eq!(packet.form(), want);
         bytes.extend_from_slice(packet.bytes());
     }
-    assert_eq!(bytes, *payload);
+    assert_eq!(bytes, *payload.as_bytes());
 }
 
 #[test]

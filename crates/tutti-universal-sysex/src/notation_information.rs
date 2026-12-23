@@ -97,15 +97,21 @@ pub struct MeterPair {
     pub denominator: U7,
 }
 
+/// A pair no [`TimeSignature`](tutti_music::TimeSignature) holds: the numerator is not `1` to
+/// `64` or the denominator's exponent is not `0` to `6`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("no time signature has {} beats of the note value 1/2^{}", .0.numerator.get(), .0.denominator.get())]
+pub struct UnsupportedMeter(pub MeterPair);
+
 impl TryFrom<MeterPair> for tutti_music::TimeSignature {
-    type Error = MeterPair;
+    type Error = UnsupportedMeter;
 
     /// The signature of a pair whose numerator is `1` to `64` and whose denominator is `0` to
-    /// `6` (a whole note to a 64th); the pair itself otherwise.
-    fn try_from(pair: MeterPair) -> Result<Self, MeterPair> {
+    /// `6` (a whole note to a 64th); [`UnsupportedMeter`] with the pair otherwise.
+    fn try_from(pair: MeterPair) -> Result<Self, UnsupportedMeter> {
         NoteValue::from_smf_exponent(pair.denominator.get())
             .and_then(|value| Self::from_numbers(u32::from(pair.numerator.get()), value.get()))
-            .ok_or(pair)
+            .ok_or(UnsupportedMeter(pair))
     }
 }
 

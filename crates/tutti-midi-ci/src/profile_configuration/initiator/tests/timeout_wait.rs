@@ -337,7 +337,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
             // Across the wire: encode, decode.
             for reply in collected(|out| {
                 device.on_message(
-                    &message::Message::decode(payload(&message.encode())),
+                    &message::Message::decode(payload(message.encode().as_bytes())),
                     now,
                     out,
                 )
@@ -350,7 +350,7 @@ fn an_inquiry_of_tuttis_own_responder_completes_with_an_empty_table() {
         for message in to_initiator {
             events.extend(collected(|out| {
                 initiator.on_message(
-                    &message::Message::decode(payload(&message.encode())),
+                    &message::Message::decode(payload(message.encode().as_bytes())),
                     now,
                     out,
                 )

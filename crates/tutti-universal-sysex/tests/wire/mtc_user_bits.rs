@@ -22,7 +22,7 @@ fn framed(device_id: Recipient, bits: user_bits::UserBits) -> Vec<u8> {
     }
     .payload();
     let mut bytes = vec![0xF0];
-    bytes.extend(payload.iter().map(|b| b.get()));
+    bytes.extend(payload.as_slice().iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }

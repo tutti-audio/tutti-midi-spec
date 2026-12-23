@@ -36,13 +36,13 @@ fn locate_is_the_target_time_code_and_then_deferred_play() {
     let locate = [0x44, 0x06, 0x01, 0x61, 0x01, 0x01, 0x0F, 0x00];
     let seven = |wire: &[u8]| wire.iter().map(|&b| U7::masked(b)).collect::<Vec<_>>();
     assert_eq!(
-        Sequence::<Command>::locate(target, false).as_slice(),
+        Sequence::<Command>::locate(target).as_slice(),
         seven(&locate)
     );
     let mut played = locate.to_vec();
     played.push(0x03);
     assert_eq!(
-        Sequence::<Command>::locate(target, true).as_slice(),
+        Sequence::<Command>::locate_then_play(target).as_slice(),
         seven(&played)
     );
 }

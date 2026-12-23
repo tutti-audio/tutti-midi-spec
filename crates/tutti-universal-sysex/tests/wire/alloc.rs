@@ -58,10 +58,11 @@ fn universal_capability_messages_read_and_write_allocating_nothing() {
                 panic!("read");
             };
             let payload = Addressed { device_id, message }.payload();
-            written += payload.iter().count();
+            written += payload.as_slice().iter().count();
             let between = &input[1..input.len() - 1];
             assert!(
                 payload
+                    .as_slice()
                     .iter()
                     .map(|byte| byte.get())
                     .eq(between.iter().copied())

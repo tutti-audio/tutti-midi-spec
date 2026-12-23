@@ -311,10 +311,11 @@ fn the_details_reply_travels_in_the_profile_details_message() {
     // The Inquiry Target and the length follow the Profile Id: 130 is 0x02 0x01
     // as two 7-bit bytes, least significant first.
     let at = bytes
+        .as_bytes()
         .windows(5)
         .position(|w| w == [0x7E, 0x21, 0x01, 0x01, 0x01])
         .unwrap();
-    assert_eq!(bytes[at + 5..at + 8], [0x01, 0x02, 0x01]);
+    assert_eq!(bytes.as_bytes()[at + 5..at + 8], [0x01, 0x02, 0x01]);
 }
 
 fn set(core: &[(u8, u8)], shorts: &[(u8, u8)], custom: &[(u8, u8)]) -> SoundSet {

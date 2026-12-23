@@ -36,7 +36,7 @@ fn a_get_is_one_header_only_chunk() {
     ];
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]);
-    assert_eq!(message.encode().to_vec(), expected);
+    assert_eq!(message.encode().as_bytes().to_vec(), expected);
 }
 
 // M2-103 §9, §6.2: the reply is reassembled whatever its chunks, its Property

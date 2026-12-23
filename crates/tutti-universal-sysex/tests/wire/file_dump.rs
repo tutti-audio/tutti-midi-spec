@@ -21,7 +21,7 @@ fn parse(bytes: &[u8]) -> universal::Read {
 fn framed(device_id: Recipient, message: Universal) -> Vec<u8> {
     let payload = Addressed { device_id, message }.payload();
     let mut bytes = vec![0xF0];
-    bytes.extend(payload.iter().map(|b| b.get()));
+    bytes.extend(payload.as_slice().iter().map(|b| b.get()));
     bytes.push(0xF7);
     bytes
 }
