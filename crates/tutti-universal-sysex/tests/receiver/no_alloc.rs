@@ -25,6 +25,10 @@ fn messages() -> Vec<Universal> {
         scale_octave(Timing::RealTime, 0xFFFF, cents(&[])),
         scale_octave(Timing::NonRealTime, 3, cents(&[(2, 10)])),
         non_real_time(NonRealTime::BulkTuningDumpRequest { program: U7::MIN }),
+        non_real_time(NonRealTime::BulkTuningDumpRequestBank {
+            bank: U7::MIN,
+            program: U7::MIN,
+        }),
         coarse_tuning(0x42),
         fine_tuning(0),
     ]
@@ -69,11 +73,14 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
             },
             13 | 14 => {
                 let message = messages[random(messages.len() as u64) as usize];
-                let events = receiver.receive_universal(Addressed {
+                let response = receiver.receive_universal(Addressed {
                     device_id: Recipient::AllCall,
                     message,
                 });
-                retuned += retunes_of(events);
+                retuned += retunes_of(response.events);
+                if let Some(reply) = response.reply {
+                    assert!(!reply.payload().is_empty());
+                }
                 continue;
             }
             15 => {

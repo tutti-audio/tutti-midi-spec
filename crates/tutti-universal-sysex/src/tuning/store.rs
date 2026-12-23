@@ -10,6 +10,10 @@
 //!
 //! # What is stored
 //!
+//! Each program is a table of 128 words and a 16-character name. A dump stores both; a
+//! Single Note Tuning Change keeps the name; a program no dump has named has
+//! [`Name::BLANK`].
+//!
 //! MTS asks for 128 tuning programs as a maximum: an instrument may have fewer, and ignores a
 //! Tuning Program or Bank number it has none for. So the capacity is a [`Capacity`], banks and
 //! programs a bank, chosen when the [`Store`] is made (default one bank of 128 programs,
@@ -35,7 +39,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_music::PitchClass;
 use tutti_units::{Cents, Losses, Semitones, Unit};
 
-use super::{FrequencyData, KeyChanges, KeyTable, NonRealTime, RealTime};
+use super::{FrequencyData, KeyChanges, KeyTable, Name, NonRealTime, RealTime};
 
 /// A count of tuning banks, or of programs in a bank: 1 to 128, since a bank and a program
 /// are 7-bit.
@@ -142,6 +146,8 @@ pub struct Store {
     capacity: Capacity,
     /// `banks * programs` tables, a bank's programs together.
     tables: Box<[KeyTable]>,
+    /// Each table's name.
+    names: Box<[Name]>,
     /// Each channel's Scale/Octave offsets, C to B.
     offsets: [[Semitones; 12]; 16],
     /// Messages for a bank or program there is no room for.
@@ -156,6 +162,7 @@ impl Store {
         Self {
             capacity,
             tables: vec![KeyTable::equal_temperament(); n].into_boxed_slice(),
+            names: vec![Name::BLANK; n].into_boxed_slice(),
             offsets: [[Semitones::new(0.0); 12]; 16],
             refused: Losses::ZERO,
         }
@@ -214,6 +221,42 @@ impl Store {
         self.index(bank, program).map(|i| &self.tables[i])
     }
 
+    /// The name of `program` of `bank`, if there is room for it.
+    #[must_use]
+    pub fn name(&self, bank: U7, program: U7) -> Option<Name> {
+        self.index(bank, program).map(|i| self.names[i])
+    }
+
+    /// Names `program` of `bank`: the name a dump of it carries.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program. It is not counted, the
+    /// caller has it.
+    pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
+        let i = self
+            .index(bank, program)
+            .ok_or(NoSuchTuning { bank, program })?;
+        self.names[i] = name;
+        Ok(())
+    }
+
+    /// The name and table a dump request for `program` of `bank` is answered with: each key's
+    /// stored word, or equal temperament's for a "no change" word, which is the pitch the key
+    /// plays. `None`, counted, when there is no room for that bank or program.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn requested(&mut self, bank: U7, program: U7) -> Option<(Name, KeyTable)> {
+        let Some(i) = self.index(bank, program) else {
+            self.refused += Losses::refused(1);
+            return None;
+        };
+        let mut table = KeyTable::equal_temperament();
+        for (key, &word) in (0..).map_while(NoteNumber::new).zip(self.tables[i].words()) {
+            table.set(key, word);
+        }
+        Some((self.names[i], table))
+    }
+
     /// The table of `bank` and `program`, to change; counted when there is none.
     fn table_mut(&mut self, bank: U7, program: U7) -> Option<&mut KeyTable> {
         let Some(i) = self.index(bank, program) else {
@@ -224,7 +267,7 @@ impl Store {
     }
 
     /// Replaces the table of `program` of `bank`: the instrument's initial tunings, or a
-    /// host's.
+    /// host's. Its name is [`Name::BLANK`] until [`set_name`](Self::set_name) gives it one.
     ///
     /// # Errors
     ///
@@ -240,6 +283,7 @@ impl Store {
             .index(bank, program)
             .ok_or(NoSuchTuning { bank, program })?;
         self.tables[i] = table;
+        self.names[i] = Name::BLANK;
         Ok(())
     }
 
@@ -308,27 +352,29 @@ impl Store {
         match message {
             NonRealTime::BulkTuningDumpRequest { .. }
             | NonRealTime::BulkTuningDumpRequestBank { .. } => None,
-            NonRealTime::BulkDumpReply { program, table, .. } => {
-                self.dump(U7::MIN, *program, table)
-            }
+            NonRealTime::BulkDumpReply {
+                program,
+                name,
+                table,
+            } => self.dump(U7::MIN, *program, *name, table),
             NonRealTime::KeyBasedTuningDump {
                 bank,
                 program,
+                name,
                 table,
-                ..
-            } => self.dump(*bank, *program, table),
+            } => self.dump(*bank, *program, *name, table),
             NonRealTime::ScaleOctaveTuningDump1Byte {
                 bank,
                 program,
+                name,
                 offsets,
-                ..
-            } => self.octave_dump(*bank, *program, twelve(|c| offsets.offset(c))),
+            } => self.octave_dump(*bank, *program, *name, twelve(|c| offsets.offset(c))),
             NonRealTime::ScaleOctaveTuningDump2Byte {
                 bank,
                 program,
+                name,
                 offsets,
-                ..
-            } => self.octave_dump(*bank, *program, twelve(|c| offsets.offset(c))),
+            } => self.octave_dump(*bank, *program, *name, twelve(|c| offsets.offset(c))),
             NonRealTime::SingleNoteTuningChangeWithBank(change) => {
                 self.change_keys(change.bank, change.program, &change.changes)
             }
@@ -341,17 +387,25 @@ impl Store {
         }
     }
 
-    /// A dump stores its 128 words; a "no change" word leaves the key as it was.
-    fn dump(&mut self, bank: U7, program: U7, table: &KeyTable) -> Option<Changed> {
+    /// A dump stores its name and its 128 words; a "no change" word leaves the key as it was.
+    fn dump(&mut self, bank: U7, program: U7, name: Name, table: &KeyTable) -> Option<Changed> {
         let stored = self.table_mut(bank, program)?;
         for (key, &word) in (0..).map_while(NoteNumber::new).zip(table.words()) {
             stored.set(key, word);
         }
+        self.set_name(bank, program, name).ok()?;
         Some(Changed::Program { bank, program })
     }
 
-    fn octave_dump(&mut self, bank: U7, program: U7, offsets: [Semitones; 12]) -> Option<Changed> {
+    fn octave_dump(
+        &mut self,
+        bank: U7,
+        program: U7,
+        name: Name,
+        offsets: [Semitones; 12],
+    ) -> Option<Changed> {
         *self.table_mut(bank, program)? = octave_table(offsets);
+        self.set_name(bank, program, name).ok()?;
         Some(Changed::Program { bank, program })
     }
 

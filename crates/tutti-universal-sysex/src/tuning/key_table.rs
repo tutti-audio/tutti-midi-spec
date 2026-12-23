@@ -103,6 +103,9 @@ impl KeyTable {
 pub struct Name([U7; 16]);
 
 impl Name {
+    /// Sixteen spaces: the name of a tuning no dump has named.
+    pub const BLANK: Self = Self([U7::new(b' ').unwrap(); 16]);
+
     /// A name of its sixteen bytes.
     #[must_use]
     pub const fn new(bytes: [U7; 16]) -> Self {

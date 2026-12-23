@@ -5,6 +5,7 @@
 //!
 //! Inert outside `assert_no_alloc`, so every test but the allocation one runs as usual.
 
+mod dump_request;
 mod master_tuning;
 mod no_alloc;
 mod tuning;
@@ -139,6 +140,7 @@ impl Rig {
                 device_id: Recipient::AllCall,
                 message,
             })
+            .events
             .to_vec()
     }
 

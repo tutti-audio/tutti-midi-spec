@@ -46,7 +46,20 @@
 //! message brings them to a sounding note by the way: what it does not name stays as the note
 //! has it.
 //!
-//! A Bulk Tuning Dump Request asks for a reply, which this receiver does not make.
+//! # Dump requests
+//!
+//! A **Bulk Tuning Dump Request** for this device ([`Config::device`]) or for all devices is
+//! answered (MIDI Tuning Updated Specification p.2): [`receive_universal`](Receiver::receive_universal)
+//! returns the Bulk Tuning Dump as [`Response::reply`], which the caller sends
+//! ([`Addressed::payload`]). The request with a bank select byte is answered with a Key-Based
+//! Tuning Dump, its bank form (p.4). The dump carries this device's ID, the program's stored
+//! name and its 128 words, with the XOR checksum (p.6). A "no change" word a host stored is
+//! sent as equal temperament, the pitch its key plays (p.2). The words are the program's own:
+//! the request names no channel, so no Scale/Octave offset and no Master Tuning is in them.
+//!
+//! A program nothing was stored in is answered too, with its contents, equal temperament and a
+//! blank name: the specification says a request is answered for the program it addresses and
+//! excepts none. A bank or program there is no room for is ignored (p.3) and counted.
 //!
 //! # Channels that take no tuning
 //!
@@ -121,8 +134,10 @@ use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_units::{Losses, Semitones};
 
 use crate::device_control::{self, master::Master};
-use crate::tuning::{Capacity, Changed, KeyChanges, KeyTable, NoSuchTuning, RealTime, Store};
-use crate::{Addressed, Recipient, Universal, universal};
+use crate::tuning::{
+    Capacity, Changed, KeyChanges, KeyTable, Name, NoSuchTuning, NonRealTime, RealTime, Store,
+};
+use crate::{Addressed, DeviceId, Recipient, Universal, universal};
 
 /// What a [`Receiver`] is built with.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,16 +146,27 @@ pub struct Config {
     pub channel_voice: channel_voice::Config,
     /// How many tuning banks, and programs a bank, it stores.
     pub tuning: Capacity,
+    /// The device's own ID, which its replies carry.
+    pub device: DeviceId,
 }
 
 impl Config {
-    /// The configuration of those two values.
+    /// The configuration of those two values, for the device [`DeviceId::DEFAULT`].
     #[must_use]
     pub const fn new(channel_voice: channel_voice::Config, tuning: Capacity) -> Self {
         Self {
             channel_voice,
             tuning,
+            device: DeviceId::DEFAULT,
         }
+    }
+
+    /// The same for the device `device`: the ID its
+    /// [`universal::Reader`] reads for.
+    #[must_use]
+    pub const fn with_device(mut self, device: DeviceId) -> Self {
+        self.device = device;
+        self
     }
 }
 
@@ -168,6 +194,15 @@ pub struct Received<'a, Id> {
     pub note: Option<Id>,
     /// What to do, in order.
     pub events: &'a [Event<Id>],
+}
+
+/// What a Universal message did.
+#[derive(Debug, PartialEq)]
+pub struct Response<'a, Id> {
+    /// What to do, in order.
+    pub events: &'a [Event<Id>],
+    /// The message to send back, or `None` when the one read asks for none.
+    pub reply: Option<Addressed>,
 }
 
 /// How far a key sounds from equal temperament, in the parts the tuning messages move apart.
@@ -377,25 +412,41 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///   [`channel_voice::Event::ChannelPitch`] for each.
     /// - **Master Volume and Balance** (M1 p.57) are kept in [`master`](Self::master), which the
     ///   instrument reads when it renders; no event.
-    /// - **MIDI Tuning**: what [the module docs](self) say.
+    /// - **MIDI Tuning**: what [the module docs](self) say. A dump request returns the dump
+    ///   in [`Response::reply`].
     ///
     /// Every other message changes nothing here.
-    pub fn receive_universal(&mut self, heard: Addressed) -> &[Event<Id>] {
+    pub fn receive_universal(&mut self, heard: Addressed) -> Response<'_, Id> {
         self.out.clear();
+        let mut reply = None;
         match heard.message {
             Universal::RealTime(universal::RealTime::DeviceControl(message)) => {
                 self.device_control(heard.device_id, message);
             }
             Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(message)) => {
-                // A setup message: it moves no sounding note.
-                self.store.apply_non_real_time(&message);
+                // A request is answered; anything else is a setup message, which moves no
+                // sounding note.
+                match message {
+                    NonRealTime::BulkTuningDumpRequest { program } => {
+                        reply = self.dump_reply(heard.device_id, None, program);
+                    }
+                    NonRealTime::BulkTuningDumpRequestBank { bank, program } => {
+                        reply = self.dump_reply(heard.device_id, Some(bank), program);
+                    }
+                    _ => {
+                        self.store.apply_non_real_time(&message);
+                    }
+                }
             }
             Universal::RealTime(universal::RealTime::MidiTuningStandard(message)) => {
                 self.real_time_tuning(&message);
             }
             _ => {}
         }
-        &self.out
+        Response {
+            events: &self.out,
+            reply,
+        }
     }
 
     /// The channels whose keys are pitches are now `channels`: the others take no key tuning
@@ -492,6 +543,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.store.set_table(bank, program, table)
     }
 
+    /// Names tuning program `program` of `bank`: the name a dump of it carries
+    /// ([`Store::set_name`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NoSuchTuning`] when there is no room for that bank or program.
+    pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
+        self.store.set_name(bank, program, name)
+    }
+
     /// The Master Volume, Balance and Tuning.
     #[must_use]
     pub fn master(&self) -> &Master {
@@ -561,6 +622,33 @@ impl<Id: Copy + Eq> Receiver<Id> {
             _ => return None,
         };
         Some(if taken { Ok(()) } else { Err(()) })
+    }
+
+    /// The dump that answers a request sent to `to` for `program`, of `bank` if the request
+    /// named one.
+    fn dump_reply(&mut self, to: Recipient, bank: Option<U7>, program: U7) -> Option<Addressed> {
+        let device = Recipient::Device(self.config.device);
+        if to != Recipient::AllCall && to != device {
+            return None;
+        }
+        let (name, table) = self.store.requested(bank.unwrap_or(U7::MIN), program)?;
+        let dump = match bank {
+            None => NonRealTime::BulkDumpReply {
+                program,
+                name,
+                table,
+            },
+            Some(bank) => NonRealTime::KeyBasedTuningDump {
+                bank,
+                program,
+                name,
+                table,
+            },
+        };
+        Some(Addressed {
+            device_id: device,
+            message: Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(dump)),
+        })
     }
 
     fn device_control(&mut self, recipient: Recipient, message: device_control::Message) {

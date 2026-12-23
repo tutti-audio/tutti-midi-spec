@@ -144,6 +144,7 @@ fn the_master_volume_and_balance_are_kept_by_their_recipient() {
     assert!(
         rig.receiver
             .receive_universal(heard(own, balance))
+            .events
             .is_empty()
     );
     assert_eq!(rig.receiver.master().balances(), [U14::CENTER, U14::MAX]);
@@ -151,6 +152,7 @@ fn the_master_volume_and_balance_are_kept_by_their_recipient() {
     assert!(
         rig.receiver
             .receive_universal(heard(Recipient::AllCall, volume))
+            .events
             .is_empty()
     );
     assert_eq!(rig.receiver.master().volume_gain(), Amplitude::SILENT);

@@ -169,8 +169,8 @@ mts/rx/program-select | receiver |  | MTS tuning program and bank select | cover
 mts/rx/program-step | receiver |  | MTS tuning program and bank select | covered | data increment and decrement step the selection |
 mts/rx/program-count | receiver |  | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
 mts/rx/no-change | receiver |  | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
-mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | missing | a Bulk Dump Request is answered with a dump | it is ignored, there is no output
-mts/rx/bulk-dump-checksum | receiver |  | MTS bulk tuning dump | missing | a receiver may ignore the checksum of the original bulk dump and drop low bits | a permission, the reader part
+mts/rx/bulk-dump-request | receiver |  | MTS bulk dump request | covered | a Bulk Dump Request is answered with a dump |
+mts/rx/bulk-dump-checksum | receiver |  | MTS bulk tuning dump | covered | a receiver may ignore the checksum of the original bulk dump and drop low bits | it ignores the checksum and keeps every bit
 mts/rx/scale-octave-real-time | receiver |  | CA-021 and RP-020 | covered | a real-time scale or octave tuning moves sounding notes on the channels of its mask | 
 mts/rx/offsets-from-preset | receiver |  | CA-021 and RP-020 | covered | each scale or octave message offsets the preset, not the last offset |
 mts/rx/offsets-over-program | receiver |  | CA-021 and RP-020 | covered | offsets add to the selected tuning program |
