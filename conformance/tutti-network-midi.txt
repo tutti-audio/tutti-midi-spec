@@ -1,7 +1,7 @@
 # M2-124 and the DNS-SD rules it uses: the clauses of the `tutti-network-midi` list. Nothing of a specification is quoted here.
 # id | side | kind | section | status | paraphrase | note
 # The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
-m2-124/1.1#1 | both | permitted | M2-124 §1.1 | missing | example uses of the transport: studio, live performance and similar networks |
+m2-124/1.1#1 | both | permitted | M2-124 §1.1 | informative | example uses of the transport: studio, live performance and similar networks | the text is a list of examples with no requirement (M2-124 l.311 p.9)
 m2-124/1.4.1#1 | both | recommended | M2-124 §1.4.1 | missing | glossary: Client, Command and Command Packet, definition only |
 m2-124/1.4.1#2 | both | permitted | M2-124 §1.4.1 | missing | glossary: one UDP packet can hold several Command Packets, definition only |
 m2-124/1.4.1#3 | both | permitted | M2-124 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
@@ -13,13 +13,13 @@ m2-124/2.2#1 | client | required | M2-124 §2.2 | missing | a Client uses its ow
 m2-124/2.2#2 | client | required | M2-124 §2.2 | missing | a Client runs no second session to one Host from the same port |
 m2-124/2.2#3 | client | required | M2-124 §2.2 | missing | a second session to a Host needs a different Client port |
 m2-124/2.2#4 | both | permitted | M2-124 §2.2 | missing | a device can be Host and Client at once |
-m2-124/2.4#1 | both | permitted | M2-124 §2.4 | missing | network interruptions last from milliseconds to much longer |
-m2-124/2.4#2 | both | permitted | M2-124 §2.4 | missing | a wireless LAN can offer little error recovery |
+m2-124/2.4#1 | both | permitted | M2-124 §2.4 | informative | network interruptions last from milliseconds to much longer | it describes transports with "can" and asks nothing (M2-124 l.611-612 p.16)
+m2-124/2.4#2 | both | permitted | M2-124 §2.4 | informative | a wireless LAN can offer little error recovery | it describes what a wireless LAN may do and asks nothing (M2-124 l.609-616 p.16)
 m2-124/2.4#3 | both | recommended | M2-124 §2.4 | missing | an implementation expects these errors and uses the transport's data integrity tools |
 m2-124/3.1#1 | both | required | M2-124 §3.1 | missing | every device has at least one IPv4 address |
 m2-124/3.1#2 | both | recommended | M2-124 §3.1 | missing | a device also supports IPv6 |
-m2-124/3.1#3 | both | required | M2-124 §3.1 | missing | a device supports at least one of the listed address assignment options |
-m2-124/3.1#4 | both | recommended | M2-124 §3.1 | missing | a device offers both of those options |
+m2-124/3.1#3 | both | required | M2-124 §3.1 | instrument | a device supports at least one of the listed address assignment options | it is the network configuration of the product's operating system (M2-124 l.635-638 p.17)
+m2-124/3.1#4 | both | recommended | M2-124 §3.1 | instrument | a device offers both of those options | it is a setting the product offers its user (M2-124 l.639 p.17)
 m2-124/3.1#5 | host | required | M2-124 §3.1 | missing | a Host that advertises exposes its addresses in A and AAAA records |
 m2-124/3.2#1 | host | required | M2-124 §3.2 | missing | a Host holds one dedicated UDP port for its lifetime |
 m2-124/3.2#2 | host | required | M2-124 §3.2 | missing | a Host sends from that port |
@@ -36,7 +36,7 @@ m2-124/3.3#7 | both | recommended | M2-124 §3.3 | missing | a device that is bo
 m2-124/4.1#1 | both | required | M2-124 §4.1 | missing | with Discovery on, Hosts are found by mDNS with DNS-SD |
 m2-124/4.1#2 | both | permitted | M2-124 §4.1 | missing | an endpoint can connect directly by entering an address and port |
 m2-124/4.1#3 | both | permitted | M2-124 §4.1 | missing | an application can use the OS mDNS service or its own to advertise |
-m2-124/4.1#4 | both | recommended | M2-124 §4.1 | missing | developers follow the OS vendors' guidance, including a MIDI-specific API |
+m2-124/4.1#4 | both | recommended | M2-124 §4.1 | informative | developers follow the OS vendors' guidance, including a MIDI-specific API | it is advice to developers about OS guidance, with no testable effect (M2-124 l.686-694 p.18)
 m2-124/4.2#1 | host | permitted | M2-124 §4.2 | missing | a device can advertise several service instances with several PTR records |
 m2-124/4.2#2 | host | required | M2-124 §4.2 | missing | several Host instances on one hostname have unique Service Instance Names |
 m2-124/4.2#3 | host | recommended | M2-124 §4.2 | missing | Service Instance Names stay the same across power cycles |
@@ -223,7 +223,7 @@ m2-124/7.2.2#2 | both | permitted | M2-124 §7.2.2 | missing | a Sender can send
 m2-124/7.2.2#3 | both | required | M2-124 §7.2.2 | covered | a receiver skips commands it already has |
 m2-124/7.2.2#4 | both | recommended | M2-124 §7.2.2 | missing | before an idle period the last commands are repeated in packets with idle Commands |
 m2-124/7.2.2#5 | both | recommended | M2-124 §7.2.2 | missing | up to as many such packets as the FEC repeat count |
-m2-124/7.2.2#6 | both | recommended | M2-124 §7.2.2 | missing | example: with 10 ms idle and two repeats, two more idle packets go out |
+m2-124/7.2.2#6 | both | recommended | M2-124 §7.2.2 | informative | example: with 10 ms idle and two repeats, two more idle packets go out | the text is marked "For example" (M2-124 l.2071-2073 p.44)
 m2-124/7.2.2#7 | both | required | M2-124 §7.2.2 | covered | earlier payloads are put first, in the order they were sent |
 m2-124/7.2.3 | receiver | recommended | M2-124 §7.2.3 | covered | delay a Retransmit Request briefly, 10 ms as the example |
 m2-124/7.2.3#1 | both | permitted | M2-124 §7.2.3 | covered | a device can send a Retransmit Request |
