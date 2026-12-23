@@ -35,6 +35,7 @@
 //! - [`receiver`] (the `receiver` feature): which notes of the channels sound, and how each
 //!   moves.
 //! - [`system`]: System Common and System Real Time.
+//! - [`Instant`]: a point in time that the caller reads from its own clock.
 //! - [`sysex`]: System Exclusive ids; [`device_inquiry`]: the Identity Reply.
 //!
 //! # Features
@@ -59,6 +60,7 @@ pub mod data_format;
 pub mod data_types;
 pub mod device_inquiry;
 pub mod holds;
+mod instant;
 mod message;
 mod midi_channel;
 pub mod parameter_number;
@@ -70,6 +72,7 @@ pub mod sysex;
 pub mod system;
 mod values;
 
+pub use instant::Instant;
 pub use message::Message;
 pub use midi_channel::MidiChannel;
 pub use values::{U7, U14};

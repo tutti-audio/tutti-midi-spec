@@ -208,7 +208,6 @@ pub mod discovery;
 pub mod flex;
 mod form;
 pub mod function_block;
-mod instant;
 mod message;
 pub mod midi2;
 pub mod mixed_data_set;
@@ -233,6 +232,6 @@ pub use tutti_units;
 
 pub use address::{Address, Group};
 pub use form::Form;
-pub use instant::Instant;
 pub use message::{Message, Unknown};
+pub use tutti_midi1::Instant;
 pub use ump::{MessageType, Ump, packets};

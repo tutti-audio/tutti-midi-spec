@@ -5,8 +5,7 @@ use core::time::Duration;
 
 /// A point in time, measured in microseconds from an origin you choose.
 ///
-/// M2-104 section 7.2.2 (JR Timestamps) and section 7.2.3 (Delta Clockstamp) count time in ticks; an `Instant` is a point in
-/// microseconds, the unit this crate's timeouts use.
+/// The unit is that of this workspace's timeouts; `tutti-ump` re-exports the type.
 ///
 /// `Instant` does not read a clock, and there is no `Instant::now`. Types in this
 /// crate that wait for something, such as a reply or a timeout, take the current
@@ -27,7 +26,7 @@ use core::time::Duration;
 ///
 /// ```
 /// use std::time::Instant as StdInstant;
-/// use tutti_ump::Instant;
+/// use tutti_midi1::Instant;
 ///
 /// let origin = StdInstant::now();
 /// let now = Instant::from_micros(origin.elapsed().as_micros() as u64);
@@ -37,7 +36,7 @@ use core::time::Duration;
 ///
 /// ```
 /// use core::time::Duration;
-/// use tutti_ump::Instant;
+/// use tutti_midi1::Instant;
 ///
 /// let start = Instant::from_micros(1_000);
 /// let end = start + Duration::from_millis(5);
@@ -55,7 +54,7 @@ impl Instant {
     /// # Examples
     ///
     /// ```
-    /// use tutti_ump::Instant;
+    /// use tutti_midi1::Instant;
     ///
     /// assert_eq!(Instant::from_micros(1_500).as_micros(), 1_500);
     /// ```
@@ -104,7 +103,7 @@ impl Instant {
     ///
     /// ```
     /// use core::time::Duration;
-    /// use tutti_ump::Instant;
+    /// use tutti_midi1::Instant;
     ///
     /// let (a, b) = (Instant::from_micros(10), Instant::from_micros(25));
     /// assert_eq!(b.checked_duration_since(a), Some(Duration::from_micros(15)));
