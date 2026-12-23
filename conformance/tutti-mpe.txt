@@ -11,6 +11,10 @@ m1-100/b.4 | sender |  | M1-100 App. B.4 | covered | example: Upper Zone alone w
 m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | the most recent MCM takes overlapping channels from the earlier Zone |
 m1-100/b.6 | receiver | required | M1-100 App. B.6 | covered | a Zone left with no Member Channels is deactivated |
 
+# Appendix C's examples.
+m1-100/c.4 | sender | permitted | M1-100 App. C.4 | covered | example: +7 semitones at a sensitivity of 48 is the word 9387 | C.3 (line 939) "pbValMem = min(round(pbMem * 8192 / pbSenseMember) + 8192, 16383)" and C.4 (line 964) "= 9387" agree: 9386.67 rounded. The sender computes a MIDI 2.0 word, and its MIDI 1.0 translation is 9386 by the bit shift of M2-115 §3.4 (M2-115 line 625), which C.3, being what a sender "could" do (line 933), does not override
+m1-100/c.6 | receiver | permitted | M1-100 App. C.6 | covered | example: the words 16383 and 9387 read as 2 and 7 semitones, 9 together |
+
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 m1-100/rx/configuration-message | receiver |  | M1-100 §2.2.1 | covered | a receiver takes the MPE Configuration Message on channels 1 and 16 only, the newest winning and an empty zone deactivated |
 m1-100/rx/zone-change-stops-notes | receiver |  | M1-100 §2.2.3 | covered | a zone change stops sounding notes and resets controls on the channels that enter or leave |

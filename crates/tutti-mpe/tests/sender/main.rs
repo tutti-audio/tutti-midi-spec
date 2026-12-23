@@ -13,6 +13,7 @@ use tutti_ump::midi2::{
     RegisteredPerNoteController, Velocity,
 };
 use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::translation::Translation;
 use tutti_ump::{Address, Group, Message, Ump};
 
 const CENTER: u32 = 0x8000_0000;
@@ -136,6 +137,40 @@ fn note_bend_range(semitones: u32) -> ChannelVoice {
 }
 
 /// The bend `semitones` up is over a range of `range`: the centre plus that part
+/// The Sender Example of section C.4: +7 semitones at a sensitivity of 48 on a Member.
+/// The example's word, 9387, is section C.3's `round(7 * 8192 / 48) + 8192`, which C.3 says a
+/// sender "could" compute. This sender computes in MIDI 2.0 (`0x92AAAAAB`, the figure of M2-120
+/// section C.2), and a Translator makes MIDI 1.0 of that by the bit shift of M2-115 section 3.4,
+/// which gives 9386: one step, 0.006 semitones, below the example.
+///
+/// Spec: m1-100/c.4
+#[test]
+fn the_section_c_4_bend_is_the_midi_2_word_and_translates_to_one_step_below_the_example() {
+    let mut sender = sender(15);
+    let note = ChannelVoice::NoteOn {
+        note: NoteNumber::new(60).unwrap(),
+        velocity: Velocity::CENTER,
+        attribute: Attribute::Pitch7_9(Pitch::from_q7_9(67 << 9)),
+    };
+    let message = Message::Midi2ChannelVoice(Address::from(MidiChannel::MIN), note);
+    let mut bends = Vec::new();
+    sender.feed(message.into(), |ump| {
+        if let Ok(sent @ Message::Midi2ChannelVoice(_, ChannelVoice::PitchBend(value))) =
+            ump.decode()
+        {
+            let midi1: Vec<Vec<u8>> = sent
+                .to_midi1(Translation::Default)
+                .unwrap()
+                .map(|bytes| bytes.as_slice().to_vec())
+                .collect();
+            bends.push((value.get(), midi1));
+        }
+    });
+    let lsb = (9386 & 0x7F) as u8;
+    let msb = (9386 >> 7) as u8;
+    assert_eq!(bends, [(0x92AA_AAAB, vec![vec![0xE1, lsb, msb]])]);
+}
+
 /// of the half range above it (M2-104 section 7.4.11).
 fn bend_of(semitones: f64, range: f64) -> f64 {
     f64::from(CENTER) + semitones / range * f64::from(0x7FFF_FFFF)

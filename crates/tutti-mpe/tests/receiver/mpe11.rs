@@ -175,9 +175,11 @@ fn a_released_note_follows_the_manager_and_not_its_member_channel() {
 }
 
 /// The Receiver Example of section C.6 (2 semitones of Manager bend and 7 of Member bend make
-/// 9), and the pressure and third dimension of both channels on each note.
+/// 9), and the pressure and third dimension of both channels on each note. The example's words
+/// are 16383 and 9387, which section C.5 reads as 2 semitones and 48 * 1195 / 8191: 9387 is the
+/// word section C.4 rounds 7 semitones to (9386.67), and 9386 would read 0.006 lower.
 ///
-/// Spec: m1-100/rx/combine-manager-and-member
+/// Spec: m1-100/rx/combine-manager-and-member, m1-100/c.6
 #[test]
 fn manager_and_member_values_combine_for_each_note() {
     let mut receiver = lower_zone(7);
@@ -185,8 +187,9 @@ fn manager_and_member_values_combine_for_each_note() {
     start(&mut receiver, 3, 64, 2);
     feed(&mut receiver, 2, pitch_bend(9387));
     feed(&mut receiver, 1, pitch_bend(16383));
-    assert!((pitch(&receiver, 1) - 69.0).abs() < 0.01);
-    assert!((pitch(&receiver, 2) - 66.0).abs() < 0.01);
+    let member = 48.0 * 1195.0 / 8191.0;
+    assert!((pitch(&receiver, 1) - (60.0 + member + 2.0)).abs() < 0.001);
+    assert!((pitch(&receiver, 2) - 66.0).abs() < 0.001);
 
     feed(&mut receiver, 2, pressure(80));
     feed(&mut receiver, 3, pressure(10));
