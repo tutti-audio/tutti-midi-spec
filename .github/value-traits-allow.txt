@@ -1,7 +1,5 @@
 # A public Eq type of another crate that has no Hash yet: fixed in that crate's API round, then its row goes.
 # Row: Type reason
-Arrival holds an Event, which has no Hash (tutti_units::Losses)
-Event holds tutti_units::Losses, which has no Hash
 Changed pending the API round of its crate
 Output pending the API round of its crate
 Dropped pending the API round of its crate

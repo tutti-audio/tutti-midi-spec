@@ -16,7 +16,7 @@ use crate::{EndpointIdentity, bye, nak};
 /// Something that happened to a Session, returned by [`Client::next_event`](crate::Client::next_event)
 /// and [`Host::next_event`](crate::Host::next_event). Each variant is one of the changes of the
 /// Session's life that M2-124 section 6 ("Session Commands") describes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// A Session is Established with a peer (M2-124 section 6.1, "Session States").
     Established {
@@ -121,7 +121,7 @@ impl Event {
 ///
 /// `queued_at` is the `now` of the call that queued the event: the `now` passed to `connect`, `send`,
 /// `close`, `on_udp_packet`, `on_timeout` or the other call that made the endpoint raise it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Arrival {
     /// What happened.
@@ -137,6 +137,13 @@ impl Arrival {
         Self { event, queued_at }
     }
 }
+
+// An event and its arrival are keys.
+const _: () = {
+    const fn hash<T: core::hash::Hash>() {}
+    hash::<Event>();
+    hash::<Arrival>();
+};
 
 /// A UDP packet to send, and where to send it (M2-124 section 5, "UDP Payload Format").
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
