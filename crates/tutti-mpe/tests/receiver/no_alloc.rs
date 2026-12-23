@@ -34,6 +34,27 @@ fn the_longest_calls_stay_within_max_events() {
     });
 }
 
+/// A copy keeps the zones and notes and has the original's room.
+#[test]
+fn a_copy_allocates_nothing_after_it_is_made() {
+    let mut receiver: Mpe = Receiver::new(Group::MIN, NonZeroUsize::new(4).unwrap());
+    configure(&mut receiver, 1, 15);
+    start(&mut receiver, 2, 60, 1);
+    let mut copy = receiver.clone();
+    assert_eq!(copy.expression(1), receiver.expression(1));
+    assert_no_alloc(|| {
+        for id in 2..5 {
+            copy.start(
+                channel(id),
+                key(60),
+                Attribute::NoAttributeData,
+                u32::from(id),
+            );
+        }
+        assert_eq!(copy.set_layout(None).len(), 4 + 16);
+    });
+}
+
 #[test]
 fn a_full_receiver_allocates_nothing() {
     let mut receiver: Mpe = Receiver::new(Group::MIN, NonZeroUsize::new(4).unwrap());

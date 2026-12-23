@@ -265,6 +265,25 @@ pub struct Receiver<Id, L> {
     out: Vec<Event<Id>>,
 }
 
+impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
+    /// A copy with the original's room: a derived clone would shrink it, and a message would
+    /// then allocate.
+    fn clone(&self) -> Self {
+        let mut notes = Vec::with_capacity(self.notes.capacity());
+        notes.extend_from_slice(&self.notes);
+        Self {
+            group: self.group,
+            channels: self.channels,
+            monophonic: self.monophonic,
+            notes,
+            capacity: self.capacity,
+            losses: self.losses,
+            translator: self.translator.clone(),
+            out: Vec::with_capacity(self.out.capacity()),
+        }
+    }
+}
+
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// The most packets [`chase`](Self::chase) writes: two MPE Configuration Messages and, for
     /// each Channel, its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74.
