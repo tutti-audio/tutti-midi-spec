@@ -1,8 +1,10 @@
 //! Changes of zone, and the System messages.
 
 use tutti_general_midi::channel::Role;
+use tutti_general_midi::mpe::Receiver;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+use tutti_ump::{Group, Message};
 use tutti_universal_sysex::{Universal, gm, universal};
 
 use crate::support::*;
@@ -93,4 +95,55 @@ fn reset_leaves_no_zone_and_forgetting_notes_leaves_it() {
     assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Rhythm);
     let plain = rig.strike(1, 60);
     assert_eq!(rig.receiver.expression(plain), None);
+}
+
+/// A device may be in MPE mode at power-up (M1-100 section 2.2.2), and `reset` is that fresh
+/// start: the zones the instrument configured are back, with their default sensitivities,
+/// whatever a message or a caller has put in force since. GM System On leaves the zones in
+/// force.
+#[test]
+fn reset_returns_to_the_zones_the_instrument_configured() {
+    let mut rig = Rig::new(config());
+    rig.receiver = Receiver::new(Group::MIN, config()).with_initialized_layout(Some(lower(7)));
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+
+    rig.registered(1, 0, 12);
+    rig.configure(0, 3);
+    rig.universal(Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
+        gm::Mode::Level2SystemOn,
+    )));
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(3)));
+
+    rig.receiver.reset();
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    assert_eq!(rig.receiver.general_midi().role(channel(7)), Role::Melody);
+    let id = rig.strike(7, 60);
+    rig.send(7, bend(0x3FFF));
+    assert_eq!(rig.pitch(id), Some(108.0));
+
+    // A configuration that turns every zone off is undone as well.
+    rig.configure(0, 0);
+    rig.receiver.reset();
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+}
+
+/// A successor built with the same initialized zones starts in them, so a chase turns off
+/// those this receiver no longer has.
+#[test]
+fn a_chase_turns_off_the_initialized_zones_that_are_gone() {
+    let fresh = || Receiver::new(Group::MIN, config()).with_initialized_layout(Some(lower(7)));
+    let mut old = Rig::new(config());
+    old.receiver = fresh();
+    old.configure(0, 0);
+    let mut successor = Rig::new(config());
+    successor.receiver = fresh();
+    old.receiver.chase(|ump| {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            successor
+                .receiver
+                .receive(address.channel, voice, 0, |_| None);
+        }
+    });
+    let id = successor.strike(1, 60);
+    assert_eq!(successor.receiver.expression(id), None);
 }

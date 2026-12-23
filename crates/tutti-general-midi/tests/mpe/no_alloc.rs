@@ -79,7 +79,9 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
 
 #[test]
 fn a_full_receiver_and_its_copy_allocate_nothing() {
-    let mut receiver: Receiver<u32> = Receiver::new(tutti_ump::Group::MIN, config());
+    let zone = Configuration::new(Kind::Lower, MemberCount::new(7).unwrap());
+    let mut receiver: Receiver<u32> = Receiver::new(tutti_ump::Group::MIN, config())
+        .with_initialized_layout(Some(Zones::from_zone(zone.into())));
     let mut copy = receiver.clone();
     let (most, again) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));
     assert_eq!(most, again);

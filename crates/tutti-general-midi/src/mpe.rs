@@ -111,11 +111,11 @@ use tutti_midi1::parameter_number::{DataStep, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_mpe::receiver::{self as mpe, NoteExpression};
-use tutti_mpe::{Layout, Zones};
+use tutti_mpe::{Layout, Zones, mcm};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue, Pitch};
 use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_ump::receiver::{self as channel_voice, NoteData};
-use tutti_ump::{Group, Message, Ump};
+use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::Addressed;
 use tutti_universal_sysex::receiver as universal_receiver;
@@ -183,6 +183,8 @@ pub struct Receiver<Id, L = Zones> {
     group: Group,
     general_midi: general_midi::Receiver<Id>,
     zones: mpe::Receiver<Id, L>,
+    /// The zones the instrument configured, which [`reset`](Self::reset) returns to.
+    initialized_layout: Option<L>,
     said: Said<Id>,
     out: Vec<Event<Id>>,
 }
@@ -287,12 +289,27 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             group,
             general_midi: general_midi::Receiver::new(group, config),
             zones: mpe::Receiver::new(group, kept),
+            initialized_layout: None,
             said: Said {
                 general_midi: Vec::with_capacity(Self::max_events(&config)),
                 zones: Vec::with_capacity(mpe::Receiver::<Id, L>::max_events(kept)),
             },
             out: Vec::with_capacity(Self::max_events(&config)),
         }
+    }
+
+    /// This receiver with `layout` as the zones its instrument configures, `None` for no
+    /// zone, as it is until this is called. They are in force from here, and
+    /// [`reset`](Self::reset) returns to them, as GM System Off returns to the
+    /// [`InitializedMode`](crate::receiver::InitializedMode): a device may be in MPE mode at
+    /// power-up (M1-100 section 2.2.2). An MPE Configuration Message and
+    /// [`set_layout`](Self::set_layout) change the zones in force and not these. For a receiver
+    /// that has read nothing: notes of a channel that changes zone are stopped with no event.
+    #[must_use]
+    pub fn with_initialized_layout(mut self, layout: Option<L>) -> Self {
+        self.initialized_layout = layout;
+        self.set_layout(layout);
+        self
     }
 
     /// The most events one call of a receiver built with `config` reports: the General MIDI 2
@@ -497,12 +514,17 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.forget_notes();
     }
 
-    /// Returns to the state [`new`](Self::new) gave, with no zone, keeping what
-    /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
+    /// Returns to the state [`new`](Self::new) gave, in the zones
+    /// [`with_initialized_layout`](Self::with_initialized_layout) gave with their default
+    /// Pitch Bend Sensitivities, or in none, keeping what
+    /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps. No message
+    /// asks for this: a GM System message leaves the zones.
     pub fn reset(&mut self) {
+        // Off and on again, so that nothing of the zones in force is taken over.
         self.zones.set_layout(None);
         self.zones.reset_controls();
         self.general_midi.reset();
+        self.set_layout(self.initialized_layout);
     }
 
     /// Stores `table` as tuning program `program` of `bank`
@@ -536,13 +558,15 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// says.
     ///
     /// The zones come first, since entering one resets a Channel: an MPE Configuration Message
-    /// for each. Zones that no such message configures (the MPE Profile's) are given to the
+    /// for each, and before them one that turns off each
+    /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no such message configures (the MPE Profile's) are given to the
     /// successor with [`set_layout`](Self::set_layout) before the first packet. Then the
     /// General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone before
     /// the Member Channels, so what a Member Channel has of its own lands after what its
     /// Manager Channel gave it. Then each zone Channel's sensitivity, mode, Pitch Bend,
     /// Channel Pressure and CC 74.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
+        self.chase_deactivations(&mut emit);
         self.zones.chase_configuration(&mut emit);
         for members in [false, true] {
             self.general_midi.chase(|ump| {
@@ -552,6 +576,33 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             });
         }
         self.zones.chase_controls(&mut emit);
+    }
+
+    /// Writes the MPE Configuration Message that turns off each zone a fresh receiver starts
+    /// with and this one does not have.
+    fn chase_deactivations(&self, emit: &mut impl FnMut(Ump)) {
+        let kinds = |layout: Option<&L>| {
+            layout
+                .map_or([None, None], Layout::configuration)
+                .map(|message| message.map(mcm::Message::kind))
+        };
+        let now = kinds(self.zones.layout());
+        for kind in kinds(self.initialized_layout.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if now.contains(&Some(kind)) {
+                continue;
+            }
+            let (channel, controller, data) = mcm::Message::Deactivate(kind).into();
+            let address = Address {
+                group: self.group,
+                channel,
+            };
+            let value = ControlValue::from(data);
+            let voice = ChannelVoice::RegisteredController { controller, value };
+            emit(Message::Midi2ChannelVoice(address, voice).into());
+        }
     }
 
     /// What it could not keep, cumulative: both receivers'.
@@ -820,6 +871,7 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
             group: self.group,
             general_midi: self.general_midi.clone(),
             zones: self.zones.clone(),
+            initialized_layout: self.initialized_layout,
             said: Said {
                 general_midi: Vec::with_capacity(self.said.general_midi.capacity()),
                 zones: Vec::with_capacity(self.said.zones.capacity()),
