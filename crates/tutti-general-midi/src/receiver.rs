@@ -10,7 +10,9 @@
 //! - what a Rhythm Channel does not respond to;
 //! - the status GM1 System On, GM2 System On and GM System Off leave the device in;
 //! - the Reverb's and Chorus's parameters ([`reverb`](Receiver::reverb),
-//!   [`chorus`](Receiver::chorus)).
+//!   [`chorus`](Receiver::chorus));
+//! - what Controller Destination Setting routes each Channel's controllers to
+//!   ([`controller_destinations`](Receiver::controller_destinations)).
 //!
 //! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0 ones
 //! through [`translate`](Receiver::translate)) and the Universal messages a
@@ -73,8 +75,25 @@
 //! ignored (CA-024). The specification asks that it be used where no sound plays, which this
 //! receiver does not check.
 //!
-//! This receiver keeps nothing of the Controller Destination Setting or the Key-Based
-//! Instrument Controllers. It does not respond to the Controller
+//! # Controller Destination Setting
+//!
+//! A message routes a Channel's Channel Pressure, or one of its Control Changes, to the
+//! parameters and ranges of section 4.6
+//! ([`controller_destination_setting`](crate::controller_destination_setting)). Each replaces
+//! what its source did, and a Control Change's replaces any other controller's; one for
+//! Polyphonic Key Pressure, which General MIDI 2 does not require, is ignored, as is every
+//! one for a Rhythm Channel. System On returns the Channels to no routing.
+//! [`controller_destinations`](Receiver::controller_destinations) says what a Channel has,
+//! with where its controller is.
+//!
+//! **Pitch Control is applied here**: what Channel Pressure and the controller add, each its
+//! range times its position, is the Channel's
+//! [Pitch Control](channel_voice::Receiver::pitch_control), part of every note's pitch. The
+//! specification gives no law between 0 and the full value; this one is linear. A routed
+//! controller keeps what else it does. Filter Cutoff, Amplitude and the LFO depths are the
+//! instrument's.
+//!
+//! This receiver keeps nothing of the Key-Based Instrument Controllers. It does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!
@@ -134,12 +153,14 @@ use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
+use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::controller_state::InitialValues;
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
-use tutti_units::{Losses, Semitones};
+use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
+use tutti_universal_sysex::controller_destination_setting::{self, ControlSource};
 use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control::{
     self, Parameter, ParameterIdWidth, ValueWidth,
@@ -149,6 +170,7 @@ use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
+use crate::controller_destination_setting::{ControlChange, Ranges, Routing};
 use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
@@ -294,16 +316,17 @@ impl Config {
 
     /// The most events one call of a [`Receiver`] built with this reports: the universal
     /// receiver's ([`universal_receiver::Config::max_events`]), or, were it ever more, a role
-    /// and a pitch for every Channel. A caller that copies the events out can size its buffer
+    /// and a pitch for every Channel, and one pitch more for a Pitch Control. A caller that copies the events out can size its buffer
     /// with it.
     #[must_use]
     pub const fn max_events(&self) -> usize {
         // The bound is the capacity's, not the mode's.
         let under = self.universal(INITIAL_VALUES, false).max_events();
+        // One more for a Pitch Control that moved.
         if under > CHANNELS + 1 {
-            under
+            under + 1
         } else {
-            CHANNELS + 1
+            CHANNELS + 2
         }
     }
 
@@ -393,6 +416,52 @@ impl Program {
 /// for the Chorus's 19.
 const EFFECT_PACKETS: usize = 7;
 
+/// The most SysEx7 packets of a Channel's two routings: three for each message's 17 or 18
+/// bytes.
+const ROUTE_PACKETS: usize = 6;
+
+/// The controllers Controller Destination Setting can route (CA-022: 01H to 1FH and 40H to
+/// 5FH) are all below this one.
+const ROUTABLE: u8 = 0x60;
+
+/// Where each controller below [`ROUTABLE`] of one Channel is.
+type Positions = [ControlValue; ROUTABLE as usize];
+
+/// The controllers whose position a chase has no need to write: those the
+/// [`ControllerState`](tutti_ump::controller_state::ControllerState) carries, Sostenuto,
+/// which the chase of the pedals leaves out, and Portamento Control, which is a note's source
+/// and no position.
+const fn chased_elsewhere(controller: u8) -> bool {
+    matches!(
+        controller,
+        1 | 5 | 7 | 10 | 11 | 66 | 70..=79 | 84 | 91 | 93
+    )
+}
+
+/// Each controller's position on a Channel nothing was told, given its `initial` values.
+fn initial_positions(initial: InitialValues) -> Positions {
+    let mut positions = [ControlValue::MIN; ROUTABLE as usize];
+    for (controller, position) in positions.iter_mut().enumerate() {
+        *position = match controller {
+            7 => initial.volume.into(),
+            10 => initial.pan.into(),
+            11 => initial.expression.into(),
+            70..=79 => ControlValue::CENTER,
+            91 => initial.reverb_send.into(),
+            93 => initial.chorus_send.into(),
+            _ => ControlValue::MIN,
+        };
+    }
+    positions
+}
+
+/// What a Controller Destination Setting gave a Channel.
+#[derive(Clone, Copy, Debug, Default)]
+struct Route {
+    channel_pressure: Ranges,
+    control_change: Option<(controller_destination_setting::ControllerNumber, Ranges)>,
+}
+
 /// The receiver, over the caller's note id `Id`. See the module docs.
 #[derive(Debug)]
 pub struct Receiver<Id> {
@@ -405,6 +474,9 @@ pub struct Receiver<Id> {
     programs: [Program; CHANNELS],
     reverb: reverb::Parameters,
     chorus: chorus::Parameters,
+    routes: [Route; CHANNELS],
+    /// One for each Channel.
+    positions: Vec<Positions>,
     /// The notes struck in an exclusive group, each with the group, at most one for each note
     /// kept. One whose sound is over stays until its place or its id is wanted.
     grouped: Vec<(Id, ExclusiveGroup)>,
@@ -426,6 +498,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             programs: self.programs,
             reverb: self.reverb,
             chorus: self.chorus,
+            routes: self.routes,
+            positions: self.positions.clone(),
             grouped,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -434,10 +508,15 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
-    /// Program Changes for each Channel, the one SysEx7 packet of a GM System message and the
-    /// seven of the Reverb's and Chorus's Global Parameter Control messages.
-    pub const CHASE_MESSAGES: usize =
-        channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS + 1 + EFFECT_PACKETS;
+    /// Program Changes for each Channel, the one SysEx7 packet of a GM System message, the
+    /// seven of the Reverb's and Chorus's Global Parameter Control messages and, for each
+    /// Channel, those of two Controller Destination Settings and the positions of the
+    /// controllers one could route.
+    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES
+        + 2 * CHANNELS
+        + 1
+        + EFFECT_PACKETS
+        + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize);
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -454,6 +533,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             programs: [Program::INITIAL; CHANNELS],
             reverb: reverb::Parameters::default(),
             chorus: chorus::Parameters::default(),
+            routes: [Route::default(); CHANNELS],
+            positions: alloc::vec![initial_positions(mode.initial_values); CHANNELS],
             grouped: Vec::with_capacity(config.kept_notes().get()),
             out: Vec::with_capacity(config.max_events()),
         };
@@ -505,6 +586,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         if let ChannelVoice::ProgramChange { program, bank } = message {
             self.program_change(channel, program, bank);
         }
+        if let ChannelVoice::ControlChange { controller, value } = message {
+            self.position_controller(channel, controller, value);
+        }
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let was_down = notes.is_damper_down(channel);
         let received = self.universal.receive(channel, message, id, choose);
@@ -539,10 +623,75 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             _ => {}
         }
+        self.apply_pitch_control(channel);
         Received {
             note,
             events: &self.out,
         }
+    }
+
+    /// Keeps where `controller` of `channel` is, and on Reset All Controllers returns those it
+    /// sets.
+    fn position_controller(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        value: ControlValue,
+    ) {
+        let positions = &mut self.positions[channel.index()];
+        if controller == ControllerNumber::RESET_ALL_CONTROLLERS {
+            for reset in reset_all_controllers::SET {
+                if let (Some(position), Some(value)) = (
+                    positions.get_mut(usize::from(reset.get())),
+                    reset_all_controllers::controller_value(reset),
+                ) {
+                    *position = value.into();
+                }
+            }
+        } else if let Some(position) = positions.get_mut(usize::from(controller.get())) {
+            *position = value;
+        }
+    }
+
+    /// Whether `channel` responds to Controller Destination Setting (section 4.6).
+    fn is_routable(&self, channel: MidiChannel) -> bool {
+        !(self.config.recommended_ignores && self.rhythm.contains(channel))
+    }
+
+    /// Gives the universal receiver what `channel`'s routings add to its pitch now, and says
+    /// the channel's pitch when that moved.
+    fn apply_pitch_control(&mut self, channel: MidiChannel) {
+        let routing = self.controller_destinations(channel);
+        let lower = self.universal.channel_voice_receiver();
+        let pressure = lower.channel(channel).pressure();
+        let mut pitch = routing.channel_pressure.pitch_offset() * pressure.get();
+        if let Some(routed) = routing.control_change {
+            let position = Normalized::round_from(routed.position);
+            pitch += routed.ranges.pitch_offset() * position.get();
+        }
+        if pitch != lower.pitch_control(channel) {
+            let events = self.universal.set_pitch_control(channel, pitch);
+            self.out
+                .extend(events.iter().map(|&event| Event::Universal(event)));
+        }
+    }
+
+    /// Takes a Controller Destination Setting (section 4.6).
+    fn route(&mut self, message: &controller_destination_setting::Message) {
+        let channel = message.channel;
+        if !self.is_routable(channel) {
+            return;
+        }
+        let ranges = Ranges::from_destinations(message.destinations());
+        let route = &mut self.routes[channel.index()];
+        match message.source {
+            ControlSource::ChannelPressure => route.channel_pressure = ranges,
+            ControlSource::ControlChange(controller) => {
+                route.control_change = Some((controller, ranges));
+            }
+            ControlSource::PolyKeyPressure => {}
+        }
+        self.apply_pitch_control(channel);
     }
 
     /// Mutes the sounding notes of `channel` that were struck in `group`, telling each before
@@ -605,6 +754,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         )) = heard.message
         {
             self.global_parameters(&message);
+        } else if let Universal::RealTime(universal::RealTime::ControllerDestinationSetting(
+            message,
+        )) = heard.message
+        {
+            self.route(&message);
         } else {
             let response = self.universal.receive_universal(heard);
             reply = response.reply;
@@ -627,6 +781,30 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn chorus(&self) -> chorus::Parameters {
         self.chorus
+    }
+
+    /// What Controller Destination Setting routes the controllers of `channel` to (section
+    /// 4.6): nothing on a Rhythm Channel that does not respond to it.
+    #[must_use]
+    pub fn controller_destinations(&self, channel: MidiChannel) -> Routing {
+        if !self.is_routable(channel) {
+            return Routing::default();
+        }
+        let route = self.routes[channel.index()];
+        let positions = &self.positions[channel.index()];
+        Routing {
+            channel_pressure: route.channel_pressure,
+            control_change: route
+                .control_change
+                .map(|(controller, ranges)| ControlChange {
+                    controller,
+                    ranges,
+                    position: positions
+                        .get(usize::from(controller.get()))
+                        .copied()
+                        .unwrap_or(ControlValue::MIN),
+                }),
+        }
     }
 
     /// The caller ends note `id` by a rule of its own
@@ -758,7 +936,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
     ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
     ///    something.
-    /// 3. What the channels have been told, mode first.
+    /// 3. What the channels have been told, mode first, then each Channel's Controller
+    ///    Destination Settings, and the positions of the controllers one could route that
+    ///    nothing above carries.
     /// 4. A Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
     ///    the successor does not have by then.
     ///
@@ -787,6 +967,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 told.insert(address.channel);
             }
         });
+        let fresh = initial_positions(start.initial_values);
+        for channel in MidiChannel::all() {
+            let route = &self.routes[channel.index()];
+            if route.control_change.is_some()
+                || route.channel_pressure != Ranges::default()
+                || self.moved_positions(channel, &fresh).next().is_some()
+            {
+                told.insert(channel);
+            }
+        }
         let melody_first: Set<MidiChannel> = (start.rhythm_channels
             & self.config.switchable_channels)
             .iter()
@@ -796,6 +986,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             emit(self.chase_program(channel, Role::Melody));
         }
         lower.chase_from(start.initial_values, mono, &mut emit);
+        for channel in MidiChannel::all() {
+            self.chase_route(channel, &fresh, &mut emit);
+        }
         for channel in self.rhythm {
             if !start.rhythm_channels.contains(channel)
                 || melody_first.contains(channel)
@@ -900,6 +1093,62 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// The positions of `channel`'s controllers that the rest of the chase does not write
+    /// and that are not as `fresh` has them, a pedal or switch only while its position says
+    /// what the channel note receiver does.
+    fn moved_positions<'a>(
+        &'a self,
+        channel: MidiChannel,
+        fresh: &'a Positions,
+    ) -> impl Iterator<Item = (ControllerNumber, ControlValue)> + 'a {
+        let notes = self.universal.channel_voice_receiver().channel_notes();
+        let positions = &self.positions[channel.index()];
+        (1..ROUTABLE)
+            .filter(|&number| !chased_elsewhere(number))
+            .filter_map(move |number| {
+                let index = usize::from(number);
+                let (now, then) = (positions[index], fresh[index]);
+                let controller = ControllerNumber::new(number)?;
+                let switch = match controller {
+                    ControllerNumber::DAMPER_PEDAL => Some(notes.is_damper_down(channel)),
+                    ControllerNumber::PORTAMENTO_ON_OFF => Some(notes.is_portamento_on(channel)),
+                    ControllerNumber::SOFT_PEDAL => Some(notes.is_soft_down(channel)),
+                    ControllerNumber::LEGATO_FOOTSWITCH => Some(notes.is_legato_on(channel)),
+                    ControllerNumber::HOLD_2 => Some(notes.is_hold_2_down(channel)),
+                    _ => None,
+                };
+                (now != then && switch.is_none_or(|on| on == now.is_on()))
+                    .then_some((controller, now))
+            })
+    }
+
+    /// `channel`'s Controller Destination Settings and controller positions.
+    fn chase_route(&self, channel: MidiChannel, fresh: &Positions, emit: &mut impl FnMut(Ump)) {
+        let route = &self.routes[channel.index()];
+        let pressure = (route.channel_pressure != Ranges::default())
+            .then_some((ControlSource::ChannelPressure, route.channel_pressure));
+        let control = route
+            .control_change
+            .map(|(controller, ranges)| (ControlSource::ControlChange(controller), ranges));
+        for (source, ranges) in [pressure, control].into_iter().flatten() {
+            let empty = controller_destination_setting::Message::new(source, channel);
+            // Six pairs fit any message.
+            let message = ranges.destinations().fold(empty, |message, destination| {
+                message.with_destination(destination).unwrap_or(message)
+            });
+            let message = universal::RealTime::ControllerDestinationSetting(message);
+            self.chase_universal(Universal::RealTime(message), emit);
+        }
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        for (controller, value) in self.moved_positions(channel, fresh) {
+            let message = ChannelVoice::control_change(controller, value);
+            emit(Message::Midi2ChannelVoice(address, message).into());
+        }
+    }
+
     /// The Program Change that makes `channel` a `role` Channel with its program and bank LSB.
     fn chase_program(&self, channel: MidiChannel, role: Role) -> Ump {
         let program = self.programs[channel.index()];
@@ -937,6 +1186,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.programs = [Program::INITIAL; CHANNELS];
         self.reverb = reverb::Parameters::default();
         self.chorus = chorus::Parameters::default();
+        self.routes = [Route::default(); CHANNELS];
+        self.positions.fill(initial_positions(mode.initial_values));
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
                 self.universal.reset_channel(channel, mode.initial_values);

@@ -2,8 +2,10 @@
 
 use tutti_general_midi::slot_path;
 use tutti_ump::{Message, Ump};
+use tutti_universal_sysex::controller_destination_setting::ControlSource;
 use tutti_universal_sysex::tuning::Count;
 
+use super::destinations::{routed, setting};
 use super::effects::global_parameters;
 use super::*;
 
@@ -165,6 +167,18 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             case()
         );
         assert_eq!(
+            (
+                successor.receiver.controller_destinations(on),
+                successor.channel_pitch(number)
+            ),
+            (
+                writer.receiver.controller_destinations(on),
+                writer.channel_pitch(number)
+            ),
+            "channel {number}, {}",
+            case()
+        );
+        assert_eq!(
             (state.reverb_send(), state.chorus_send()),
             (expected.reverb_send(), expected.chorus_send()),
             "channel {number}, {}",
@@ -321,6 +335,14 @@ fn inputs() -> Vec<Input> {
         Voice(control_change(74, 100)),
         Voice(control_change(91, 100)),
         Voice(control_change(93, 3)),
+        Voice(control_change(16, 90)),
+        Voice(ChannelVoice::ChannelPressure(ControlValue::new(
+            0x9000_0000,
+        ))),
+        device(setting(ControlSource::ChannelPressure, 0, &[(0, 0x45)])),
+        device(setting(ControlSource::ChannelPressure, 10, &[(1, 0x45)])),
+        device(setting(routed(16), 0, &[(0, 0x46), (5, 9)])),
+        device(setting(routed(7), 10, &[(0, 0x30)])),
         device(global_parameters(slot_path::reverb(), &[(1, 7)])),
         device(global_parameters(slot_path::reverb(), &[(0, 2)])),
         device(global_parameters(

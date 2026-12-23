@@ -33,7 +33,7 @@ gm2/rx/all-off-messages | receiver |  | GM2 §3.5.1 | covered | All Sound Off, R
 gm2/rx/omni-messages | receiver |  | GM2 §3.5.4 | covered | an Omni message turns all notes off and leaves the mode |
 gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | covered | a Mono or Poly message turns notes off and switches the mode |
 gm2/rx/default-bend | receiver |  | GM2 §3.6 | covered | bend is 2 semitones either way by default |
-gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | missing | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6: a table of destinations, ranges and defaults that no receiver keeps or applies
+gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | covered | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6: the routing is kept and Pitch Control applied to note pitch; the filter, amplitude and LFO are the instrument part
 gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows the square law |
 gm2/rx/master-tuning | receiver |  | GM2 §4.2 | covered | master tuning leaves rhythm channels |
 gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | covered | reverb and chorus parameters are set | 4.4 and 4.5: the types, their tables, the laws of each value and the parameters kept; how the effects sound is the instrument part
