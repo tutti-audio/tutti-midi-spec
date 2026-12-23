@@ -258,3 +258,17 @@ fn reset_all_controllers_keeps_the_keys_that_are_down() {
         assert_eq!(rig.note_off(0, 64), [returned]);
     }
 }
+
+/// Sostenuto off: a note whose sound the caller ended while the pedal was down leaves no latch
+/// for the key that returns after the pedal is up.
+#[test]
+fn an_ended_sound_leaves_no_sostenuto_latch_behind() {
+    let mut rig = Rig::new(LEGATO);
+    rig.note_on(0, 60);
+    rig.control_change(0, 66, 127);
+    rig.note_on(0, 62);
+    rig.receiver.end(2);
+    rig.control_change(0, 66, 0);
+    assert_eq!(rig.note_off(0, 62), [start(1, 0, 60)]);
+    assert_eq!(rig.note_off(0, 60), [release(1)]);
+}

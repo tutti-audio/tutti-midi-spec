@@ -842,7 +842,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         };
         entry.sounding = true;
         entry.holds = Holds::struck();
-        if legato && from.holds.is_caught_by_sostenuto() {
+        if legato && from.sounding && from.holds.is_caught_by_sostenuto() {
             entry.holds.sostenuto_down();
         }
         let note = Note {
