@@ -222,7 +222,7 @@ pub enum SupportedProfilesError {
 /// entries.
 ///
 /// Build one with [`SupportedProfiles::try_from`] and give it to
-/// [`Device::supported_profiles`](crate::device::Device::supported_profiles).
+/// [`Device::set_supported_profiles`](crate::device::Device::set_supported_profiles).
 ///
 /// # Examples
 ///

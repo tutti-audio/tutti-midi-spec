@@ -38,8 +38,8 @@ impl From<Configuration> for Zone {
     /// The zone of `configuration` at the default Pitch Bend Sensitivities
     /// ([`MANAGER_CHANNEL_DEFAULT`](Self::MANAGER_CHANNEL_DEFAULT) and [`MEMBER_CHANNEL_DEFAULT`](Self::MEMBER_CHANNEL_DEFAULT)),
     /// which a receiver of an MPE Configuration Message resets them to (M1-100 section 2.2.5).
-    /// [`manager_channel_pitch_bend_sensitivity`](Self::manager_channel_pitch_bend_sensitivity) and
-    /// [`member_channel_pitch_bend_sensitivity`](Self::member_channel_pitch_bend_sensitivity) set them by name, so the two cannot be
+    /// [`with_manager_channel_pitch_bend_sensitivity`](Self::with_manager_channel_pitch_bend_sensitivity) and
+    /// [`with_member_channel_pitch_bend_sensitivity`](Self::with_member_channel_pitch_bend_sensitivity) set them by name, so the two cannot be
     /// swapped.
     fn from(configuration: Configuration) -> Self {
         Self {
@@ -64,7 +64,7 @@ impl Zone {
     /// The zone with its Manager Channel's Pitch Bend Sensitivity `sensitivity`, which applies to
     /// every note in the zone at once.
     #[must_use]
-    pub const fn manager_channel_pitch_bend_sensitivity(
+    pub const fn with_manager_channel_pitch_bend_sensitivity(
         self,
         sensitivity: PitchBendSensitivity,
     ) -> Self {
@@ -77,7 +77,7 @@ impl Zone {
     /// The zone with its Member Channels' Pitch Bend Sensitivity `sensitivity`, which applies to a
     /// channel's single note.
     #[must_use]
-    pub const fn member_channel_pitch_bend_sensitivity(
+    pub const fn with_member_channel_pitch_bend_sensitivity(
         self,
         sensitivity: PitchBendSensitivity,
     ) -> Self {

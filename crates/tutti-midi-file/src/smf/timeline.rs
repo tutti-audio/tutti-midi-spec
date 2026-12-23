@@ -129,7 +129,7 @@ impl Timeline {
                 i if i == last => Form::End,
                 _ => Form::Continue,
             };
-            for packet in sysex7::Packets::part(Group::MIN, bytes, part) {
+            for packet in sysex7::Packets::from_part(Group::MIN, bytes, part) {
                 self.packets.push((*beat, packet));
             }
         }

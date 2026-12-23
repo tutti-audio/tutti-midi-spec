@@ -12,7 +12,7 @@ use crate::profile_configuration::id;
 use crate::property_exchange::ChunkNumber;
 use crate::property_exchange::RequestId;
 use crate::property_exchange::Role;
-use crate::testing::{DST, header};
+use crate::testing::{DESTINATION_MUID, header};
 use crate::timeout;
 use tutti_midi_testing::payload;
 use tutti_midi1::U7;
@@ -45,7 +45,7 @@ fn nak_of(bytes: &[u8]) -> StatusMessage<nak::Status> {
 fn nak_round_trips() {
     let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
-        destination: Muid::new(DST).unwrap(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
         nak: StatusMessage::new(
             management::Discovery::SUB_ID_2,
             nak::Status::VersionNotSupported,
@@ -71,7 +71,7 @@ fn nak_carries_its_version_2_details_and_text() {
     .message_text(text("body one byte short"));
     let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header(),
-        destination: Muid::new(DST).unwrap(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
         nak: nak.clone(),
     }));
     assert_eq!(nak_of(&message.encode()), nak);
@@ -207,7 +207,7 @@ fn an_ack_round_trips_with_its_sub_id_and_body() {
     .message_text(text("Accepted Beat"));
     let message = message::Message::Management(management::Message::Ack(management::Ack {
         header: header(),
-        destination: Muid::new(DST).unwrap(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
         ack: ack.clone(),
     }));
     let bytes = message.encode();
@@ -320,7 +320,7 @@ fn a_text_round_trips_through_a_nak() {
         let nak = StatusMessage::new(U7::new(1).unwrap(), nak::Status::Nak).message_text(text(s));
         let message = message::Message::Management(management::Message::Nak(management::Nak {
             header: header(),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             nak,
         }));
         assert_eq!(nak_of(&message.encode()).message_text.as_str(), s);

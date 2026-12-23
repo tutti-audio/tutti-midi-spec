@@ -444,7 +444,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     #[must_use]
     pub fn pitch(&self, id: Id) -> Option<Semitones> {
         zone_pitch(&self.general_midi, &self.zones, id)
-            .map(Pitch::note_number)
+            .map(Pitch::to_semitones)
             .or_else(|| {
                 self.general_midi
                     .universal_receiver()
@@ -583,7 +583,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     fn chase_deactivations(&self, emit: &mut impl FnMut(Ump)) {
         let kinds = |layout: Option<&L>| {
             layout
-                .map_or([None, None], Layout::configuration)
+                .map_or([None, None], Layout::configuration_messages)
                 .map(|message| message.map(mcm::Message::kind))
         };
         let now = kinds(self.zones.layout());

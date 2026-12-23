@@ -181,7 +181,7 @@ fn a_retuned_note_with_a_per_note_bend_is_told_its_new_pitch() {
     };
     // Key 60 a semitone up, and a full Per-Note Pitch Bend of 48 semitones.
     assert!(
-        (pitch.note_number().get() - 109.0).abs() < 1e-4,
+        (pitch.to_semitones().get() - 109.0).abs() < 1e-4,
         "{pitch:?}"
     );
 }

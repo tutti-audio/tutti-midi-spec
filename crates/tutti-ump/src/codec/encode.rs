@@ -445,7 +445,7 @@ fn stream(s: Stream) -> [u32; 4] {
         Stream::FunctionBlockInfo(i) => {
             let direction = u32::from(i.direction.raw(u8::from)) & 0x3;
             let user_interface_hint = u32::from(u8::from(i.user_interface_hint));
-            let midi1 = u32::from(Midi1Bandwidth::raw(i.midi1)) & 0x3;
+            let midi1 = u32::from(Midi1Bandwidth::to_raw(i.midi1)) & 0x3;
             [
                 stream_head(done, 0x11)
                     | (u32::from(i.active) << 15)
@@ -455,7 +455,7 @@ fn stream(s: Stream) -> [u32; 4] {
                     | direction,
                 (u32::from(i.first_group.raw(Group::get)) << 24)
                     | (u32::from(i.groups_spanned.raw(GroupsSpanned::get)) << 16)
-                    | (u32::from(MidiCiVersion::raw(i.midi_ci_version)) << 8)
+                    | (u32::from(MidiCiVersion::to_raw(i.midi_ci_version)) << 8)
                     | u32::from(i.max_sysex8_streams.get()),
                 0,
                 0,

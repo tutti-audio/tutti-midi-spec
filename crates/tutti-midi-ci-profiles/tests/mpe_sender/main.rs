@@ -734,9 +734,10 @@ fn count(members: u8) -> MemberCount {
 }
 
 fn mpe11(kind: Kind, members: u8, range: u8) -> Mpe11Zone {
-    Mpe11Zone::from(Configuration::new(kind, count(members))).member_channel_pitch_bend_sensitivity(
-        PitchBendSensitivity::from_semitones(U7::new(range).unwrap()),
-    )
+    Mpe11Zone::from(Configuration::new(kind, count(members)))
+        .with_member_channel_pitch_bend_sensitivity(PitchBendSensitivity::from_semitones(
+            U7::new(range).unwrap(),
+        ))
 }
 
 /// An MPE 1.1 lower zone of `members` Members (the Master is Ch1) whose Members

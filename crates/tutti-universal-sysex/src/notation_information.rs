@@ -138,7 +138,7 @@ pub struct TimeSignature {
 impl TimeSignature {
     /// A time signature of one `meter`, with no further pairs, the usual 24 MIDI clocks in a
     /// metronome click and eight notated 32nd notes in a quarter note; the options
-    /// [`clocks_per_click`](Self::clocks_per_click) and
+    /// [`with_clocks_per_click`](Self::with_clocks_per_click) and
     /// [`thirty_seconds_per_quarter`](Self::thirty_seconds_per_quarter) set the other
     /// two bytes, each by its name.
     #[must_use]
@@ -153,14 +153,14 @@ impl TimeSignature {
 
     /// This signature with `cc`, the MIDI clocks in a metronome click.
     #[must_use]
-    pub const fn clocks_per_click(mut self, clocks: U7) -> Self {
+    pub const fn with_clocks_per_click(mut self, clocks: U7) -> Self {
         self.clocks_per_click = clocks;
         self
     }
 
     /// This signature with `bb`, the notated 32nd notes in a MIDI quarter note.
     #[must_use]
-    pub const fn thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
+    pub const fn with_thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
         self.thirty_seconds_per_quarter = notes;
         self
     }
@@ -168,7 +168,7 @@ impl TimeSignature {
     /// This signature with `pair` added to the compound signature of its bar; `None` when it
     /// already has [`MAX_ADDITIONAL_PAIRS`].
     #[must_use]
-    pub fn pair(mut self, pair: MeterPair) -> Option<Self> {
+    pub fn with_additional_pair(mut self, pair: MeterPair) -> Option<Self> {
         self.additional
             .push_within_capacity(pair)
             .ok()

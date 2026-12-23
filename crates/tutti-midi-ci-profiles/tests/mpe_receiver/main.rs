@@ -78,7 +78,7 @@ fn sensitivity(semitones: u8) -> ChannelVoice {
 }
 
 fn pitch(receiver: &Profiled, id: u32) -> f64 {
-    receiver.expression(id).unwrap().pitch.note_number().get()
+    receiver.expression(id).unwrap().pitch.to_semitones().get()
 }
 
 fn pressure_of(receiver: &Profiled, id: u32) -> u32 {

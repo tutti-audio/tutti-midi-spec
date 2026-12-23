@@ -10,7 +10,7 @@ use crate::message::NotUnderstood;
 use crate::property_exchange;
 use crate::property_exchange::SimultaneousRequests;
 use crate::property_exchange::{Chunk, ChunkNumber, MessageKind, NumberOfThisChunk, RequestId};
-use crate::testing::decoded;
+use crate::testing::decoded_message;
 use tutti_midi_testing::payload;
 use tutti_ump::function_block::MidiCiVersion;
 
@@ -91,7 +91,7 @@ fn the_capabilities_inquiry_lays_out_table_30() {
             4, 0, 0, // count, major, minor
         ]
     );
-    assert_eq!(decoded(payload(&message.encode())), message);
+    assert_eq!(decoded_message(payload(&message.encode())), message);
 }
 
 // M2-101 Table 32: the reply has the same fields, under sub-ID#2 0x31.
@@ -104,7 +104,7 @@ fn the_capabilities_reply_lays_out_table_32() {
     let bytes = message.encode();
     assert_eq!(bytes[3], 0x31);
     assert_eq!(bytes[13..], [127, 0, 0]);
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 // M2-101 Tables 30 and 32: the version fields were added in Message Format
@@ -126,7 +126,7 @@ fn a_version_1_capabilities_message_has_no_version() {
     let bytes = message.encode();
     assert_eq!(bytes.len(), 14);
     assert_eq!(bytes[13], 2);
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 // §5.3: fields appended by a later version are ignored.
@@ -143,7 +143,7 @@ fn fields_a_later_version_appends_are_ignored() {
         property_exchange::CapabilitiesReply {
             capabilities: caps, ..
         },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("not a reply");
     };
@@ -217,7 +217,7 @@ fn a_get_inquiry_lays_out_table_33() {
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
     assert_eq!(message.encode().to_vec(), expected);
-    assert_eq!(decoded(payload(&expected)), message);
+    assert_eq!(decoded_message(payload(&expected)), message);
 }
 
 // Each of the six chunked messages is the sub-ID#2 of its kind (§8.1).
@@ -309,7 +309,7 @@ fn notify_lays_out_table_39_and_goes_to_one_device() {
     expected.extend(text);
     expected.extend([1, 0, 1, 0, 0, 0]); // 1 of 1, data length 0
     assert_eq!(message.encode().to_vec(), expected);
-    assert_eq!(decoded(payload(&expected)), message);
+    assert_eq!(decoded_message(payload(&expected)), message);
 
     // Sent to everyone, it is misaddressed, not a Notify.
     let mut broadcast = expected;

@@ -185,7 +185,10 @@ fn a_fresh_channel_has_no_modulation() {
 #[test]
 fn the_default_modulation_depth_range_is_the_data_00h_40h() {
     let data = DataEntry::new(U7::MIN, U7::new(0x40).unwrap());
-    assert_eq!(modulation_depth_range::DEFAULT, range_data::read(data));
+    assert_eq!(
+        modulation_depth_range::DEFAULT,
+        range_data::from_data_entry(data)
+    );
     assert_eq!(modulation_depth_range::DEFAULT, Cents::new(50.0));
 }
 

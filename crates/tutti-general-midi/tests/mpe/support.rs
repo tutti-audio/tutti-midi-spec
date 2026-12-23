@@ -124,7 +124,7 @@ pub(crate) fn pitches(events: &[Event<u32>]) -> Vec<(u32, f64)> {
                 id,
                 control: NoteControl::Pitch(pitch),
                 ..
-            }) => Some((*id, pitch.note_number().get())),
+            }) => Some((*id, pitch.to_semitones().get())),
             _ => None,
         })
         .collect()

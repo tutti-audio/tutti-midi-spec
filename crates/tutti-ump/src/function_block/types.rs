@@ -205,29 +205,29 @@ impl Midi1Bandwidth {
     /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::function_block::Midi1Bandwidth;
     ///
-    /// assert_eq!(Midi1Bandwidth::read(0), None);
+    /// assert_eq!(Midi1Bandwidth::from_raw(0), None);
     /// assert_eq!(
-    ///     Midi1Bandwidth::read(2),
+    ///     Midi1Bandwidth::from_raw(2),
     ///     Some(MaybeReserved::Value(Midi1Bandwidth::Restricted)),
     /// );
-    /// assert!(matches!(Midi1Bandwidth::read(3), Some(MaybeReserved::Reserved(_))));
+    /// assert!(matches!(Midi1Bandwidth::from_raw(3), Some(MaybeReserved::Reserved(_))));
     /// ```
     #[must_use]
-    pub fn read(raw: u8) -> Option<MaybeReserved<Self>> {
+    pub fn from_raw(raw: u8) -> Option<MaybeReserved<Self>> {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// The Function Block Info byte of `port`: the inverse of [`read`](Self::read).
+    /// The Function Block Info byte of `port`: the inverse of [`read`](Self::from_raw).
     ///
     /// ```
     /// use tutti_ump::function_block::Midi1Bandwidth;
     ///
-    /// assert_eq!(Midi1Bandwidth::raw(None), 0);
-    /// assert_eq!(Midi1Bandwidth::raw(Midi1Bandwidth::read(2)), 2);
-    /// assert_eq!(Midi1Bandwidth::raw(Midi1Bandwidth::read(3)), 3);
+    /// assert_eq!(Midi1Bandwidth::to_raw(None), 0);
+    /// assert_eq!(Midi1Bandwidth::to_raw(Midi1Bandwidth::from_raw(2)), 2);
+    /// assert_eq!(Midi1Bandwidth::to_raw(Midi1Bandwidth::from_raw(3)), 3);
     /// ```
     #[must_use]
-    pub fn raw(port: Option<MaybeReserved<Self>>) -> u8 {
+    pub fn to_raw(port: Option<MaybeReserved<Self>>) -> u8 {
         port.map_or(0, MaybeReserved::to_raw)
     }
 }

@@ -42,11 +42,11 @@ struct TextKey {
 ///
 /// let name = MetadataText::CompositionName("a name of two packets".parse().unwrap());
 /// let packets: Vec<_> = name.packets(Group::MIN, flex::Address::Group).collect();
-/// assert_eq!(flex::text_interrupted(packets.iter().copied()), None);
-/// assert_eq!(flex::text_interrupted(packets[..1].iter().copied()), Some(0));
+/// assert_eq!(flex::find_text_interruption(packets.iter().copied()), None);
+/// assert_eq!(flex::find_text_interruption(packets[..1].iter().copied()), Some(0));
 /// ```
 #[must_use]
-pub fn text_interrupted(umps: impl IntoIterator<Item = Ump>) -> Option<usize> {
+pub fn find_text_interruption(umps: impl IntoIterator<Item = Ump>) -> Option<usize> {
     let mut open: [Option<TextKey>; 16] = [None; 16];
     let mut last = None;
     for (index, ump) in umps.into_iter().enumerate() {

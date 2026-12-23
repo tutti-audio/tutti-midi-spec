@@ -257,7 +257,7 @@ impl DataPacket {
             return None;
         }
         let septets = DataBytes::from_be_bytes(&self.data[index * width..][..width])?;
-        U28::new(septets.word(format.get()))
+        U28::new(septets.to_word(format.get()))
     }
 
     /// Sets word `index` to `word`, left-justified in its bytes.

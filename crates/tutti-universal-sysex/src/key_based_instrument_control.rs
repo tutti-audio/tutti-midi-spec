@@ -93,7 +93,7 @@ impl Message {
 
     /// This message with `control` added; `None` past [`MAX_CONTROLS`].
     #[must_use]
-    pub fn control(mut self, control: Control) -> Option<Self> {
+    pub fn with_control(mut self, control: Control) -> Option<Self> {
         self.controls
             .push_within_capacity(control)
             .ok()
@@ -120,7 +120,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
             while !c.is_empty() {
                 let controller = ControllerNumber::new(c.u7()?.get())?;
                 let value = c.u7()?;
-                message = message.control(Control { controller, value })?;
+                message = message.with_control(Control { controller, value })?;
             }
             Some(message)
         })?;

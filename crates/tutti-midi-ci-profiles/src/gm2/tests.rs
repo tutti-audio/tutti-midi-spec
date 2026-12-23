@@ -152,14 +152,14 @@ fn a_device_reports_the_profile_enabled_or_disabled_by_the_original_gm_messages(
     use tutti_universal_sysex::gm;
     let mut actions = Vec::new();
     let mut device = tutti_midi_ci::testing::device();
-    device.supported_profiles(&offer_in(ci_profile::State::Disabled), &mut actions);
+    device.set_supported_profiles(&offer_in(ci_profile::State::Disabled), &mut actions);
     for (mode, state) in [
         (gm::Mode::SystemOn, ci_profile::State::Enabled),
         (gm::Mode::SystemOff, ci_profile::State::Disabled),
         (gm::Mode::Level2SystemOn, ci_profile::State::Enabled),
     ] {
         actions.clear();
-        device.supported_profiles(&offer_in(FunctionBlock::state_after(mode)), &mut actions);
+        device.set_supported_profiles(&offer_in(FunctionBlock::state_after(mode)), &mut actions);
         assert_eq!(
             reports(&actions),
             [(DeviceId::FunctionBlock, state)],

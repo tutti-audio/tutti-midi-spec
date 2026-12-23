@@ -56,7 +56,7 @@ impl Link {
         if let Some(device) = device {
             responder = responder.state_device(device);
         }
-        responder.discovered(
+        responder.add_peer(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(max).unwrap(),
         );

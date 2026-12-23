@@ -72,7 +72,7 @@ impl AdditionalInformation {
     pub fn from_data(data: &[u8]) -> Option<Self> {
         let mut list = InlineList::with_filler(U4::MIN);
         for byte in data {
-            for nibble in U4::nibbles_of(*byte) {
+            for nibble in U4::split_byte(*byte) {
                 list.push_within_capacity(nibble).ok()?;
             }
         }
@@ -91,7 +91,7 @@ impl AdditionalInformation {
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|[low, high]| U4::byte_of(*low, *high))
+            .map(|[low, high]| U4::join_byte(*low, *high))
     }
 
     /// Adds a nibble, or gives it back when the list is full.

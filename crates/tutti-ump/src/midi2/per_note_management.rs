@@ -58,10 +58,10 @@ struct Keys {
 /// let mut sender = Tracker::new(PerNoteManagement::Detach);
 /// let on = ChannelVoice::note_on(note, Velocity::new(0x8000));
 /// // The first Note On of a key needs a management message sent before it ...
-/// assert_eq!(sender.before(address, &on), Some(PerNoteManagement::Detach.voice(note)));
+/// assert_eq!(sender.management_before(address, &on), Some(PerNoteManagement::Detach.voice(note)));
 /// // ... but pressure on a note that is sounding needs none.
 /// let pressure = ChannelVoice::PolyPressure { note, value: tutti_ump::midi2::ControlValue::MAX };
-/// assert_eq!(sender.before(address, &pressure), None);
+/// assert_eq!(sender.management_before(address, &pressure), None);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Tracker {
@@ -93,7 +93,11 @@ impl Tracker {
     /// Call this with each message before you send it on `address`. Returns the Per-Note
     /// Management message to send first, if one is needed. A message that is not a Per-Note
     /// message needs none.
-    pub fn before(&mut self, address: Address, message: &ChannelVoice) -> Option<ChannelVoice> {
+    pub fn management_before(
+        &mut self,
+        address: Address,
+        message: &ChannelVoice,
+    ) -> Option<ChannelVoice> {
         let keys = &mut self.channels[address.group.index() * 16 + address.channel.index()];
         let management = self.management;
         match *message {

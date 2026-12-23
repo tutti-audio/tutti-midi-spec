@@ -74,8 +74,8 @@ pub(crate) fn ranged(
     member: PitchBendSensitivity,
 ) -> Zone {
     zone(kind, n)
-        .manager_channel_pitch_bend_sensitivity(manager)
-        .member_channel_pitch_bend_sensitivity(member)
+        .with_manager_channel_pitch_bend_sensitivity(manager)
+        .with_member_channel_pitch_bend_sensitivity(member)
 }
 
 /// The Pitch Bend Sensitivities of the Manager Channel and of the Member Channels of `zone`.

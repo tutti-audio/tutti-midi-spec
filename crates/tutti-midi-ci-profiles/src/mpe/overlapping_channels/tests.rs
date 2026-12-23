@@ -298,7 +298,7 @@ fn device(offer: &ci_profile_responder::SupportedProfiles) -> (Device<impl FnMut
     )
     .profile_rule(OverlappingChannels)
     .start(|| OURS, Instant::from_micros(0), &mut Vec::new());
-    let _ = collected(|out| device.supported_profiles(offer, out));
+    let _ = collected(|out| device.set_supported_profiles(offer, out));
     let own = device.muid();
     (device, own)
 }

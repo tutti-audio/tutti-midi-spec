@@ -21,7 +21,7 @@ pub trait Layout: Copy {
     /// Returns the Pitch Bend Sensitivity of `channel`, or `None` when it is in no zone.
     fn pitch_bend_sensitivity(&self, channel: MidiChannel) -> Option<PitchBendSensitivity>;
 
-    /// Takes a Pitch Bend Sensitivity that [`received`](Self::received) accepted on `channel`,
+    /// Takes a Pitch Bend Sensitivity that [`received`](Self::filter_received) accepted on `channel`,
     /// for every Channel the specification has it set.
     fn set_pitch_bend_sensitivity(
         &mut self,
@@ -40,7 +40,7 @@ pub trait Layout: Copy {
     /// Returns `voice`, received on `channel` of a zone, as the zone takes it, or `None` when a
     /// receiver ignores it there. `monophonic` is the zone's current mode. A controller that
     /// stands for another message (M2-120 section 4.8) comes back as that message.
-    fn received(
+    fn filter_received(
         &self,
         channel: MidiChannel,
         monophonic: bool,
@@ -54,12 +54,12 @@ pub trait Layout: Copy {
 
     /// Returns the zones an MPE Configuration Message makes of the zones `current` (`None` is no
     /// zone, before or after), or `None` when these rules have no such message.
-    fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
+    fn apply_configuration(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>>;
 
     /// Returns the MPE Configuration Messages that give a receiver these zones, for a chase:
     /// none for rules whose zones no such message configures.
     #[must_use]
-    fn configuration(&self) -> [Option<mcm::Message>; 2] {
+    fn configuration_messages(&self) -> [Option<mcm::Message>; 2] {
         [None, None]
     }
 
@@ -67,7 +67,8 @@ pub trait Layout: Copy {
     /// not send it there: what the specification forbids a sender on that Channel, or a form the
     /// zone's receiver does not use. A receiver that takes one of Channel Pressure or Control
     /// Change 74 in another form (M2-120 section 4.8) is given that form.
-    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice>;
+    fn filter_transmitted(&self, channel: MidiChannel, voice: ChannelVoice)
+    -> Option<ChannelVoice>;
 
     /// Returns `voice`, a message of a sender's source, as the message it stands for: a
     /// controller that replaces Channel Pressure or Control Change 74 (M2-120 section 4.8)

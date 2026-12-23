@@ -87,7 +87,7 @@ impl Holds {
         free
     }
 
-    /// The sostenuto pedal went down ([`SostenutoPedal::turn`]): it holds the note if its key
+    /// The sostenuto pedal went down ([`SostenutoPedal::set_down`]): it holds the note if its key
     /// is down. A note that has had its Note Off, kept by the sustain pedal or releasing, is
     /// not latched (GM2 section 3.3.9).
     pub fn sostenuto_down(&mut self) {
@@ -133,7 +133,7 @@ impl Holds {
 /// A channel's Sostenuto pedal (CC 66). It acts on the change from off to on and back (GM2
 /// section 3.3.9), so a value that repeats the position latches no further note.
 ///
-/// On [`turn`](Self::turn) answering `true`, tell every sounding note of the channel
+/// On [`turn`](Self::set_down) answering `true`, tell every sounding note of the channel
 /// [`Holds::sostenuto_down`] or [`Holds::sostenuto_up`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct SostenutoPedal {
@@ -143,7 +143,7 @@ pub struct SostenutoPedal {
 impl SostenutoPedal {
     /// The pedal reads `down`: whether that moved it.
     #[must_use]
-    pub fn turn(&mut self, down: bool) -> bool {
+    pub fn set_down(&mut self, down: bool) -> bool {
         core::mem::replace(&mut self.down, down) != down
     }
 
@@ -199,15 +199,15 @@ mod tests {
         let mut down = Holds::struck();
         let mut damped = Holds::struck();
         assert_eq!(damped.key_up(true), Release::Kept);
-        assert!(pedal.turn(true));
+        assert!(pedal.set_down(true));
         down.sostenuto_down();
         damped.sostenuto_down();
         assert!(down.is_caught_by_sostenuto() && !damped.is_caught_by_sostenuto());
         assert_eq!(damped.sustain_up(), Release::Now);
-        assert!(!pedal.turn(true), "a repeated value moves nothing");
+        assert!(!pedal.set_down(true), "a repeated value moves nothing");
         assert!(pedal.is_down());
-        assert!(pedal.turn(false));
-        assert!(!pedal.turn(false));
+        assert!(pedal.set_down(false));
+        assert!(!pedal.set_down(false));
     }
 
     /// Spec: m1/rx/damper-pedal

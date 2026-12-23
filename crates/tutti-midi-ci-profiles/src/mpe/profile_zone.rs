@@ -114,7 +114,7 @@ impl Zone {
     /// The zone's [`MessagesUsed`]: which Channels are Manager and Member, and what the Profile asks
     /// for each message on each (M2-120 §4, Appendix E).
     #[must_use]
-    pub const fn routing(&self) -> MessagesUsed {
+    pub const fn messages_used(&self) -> MessagesUsed {
         MessagesUsed::new(self.span, self.response)
     }
 

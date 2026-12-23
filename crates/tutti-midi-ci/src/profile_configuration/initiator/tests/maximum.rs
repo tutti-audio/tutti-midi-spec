@@ -22,7 +22,7 @@ fn asked_for_the_maximum() -> (Initiator, Instant) {
     collected(|out| i.on_message(&reply(channel(2), &[], &[profile(1)]), now, out));
     collected(|out| i.on_message(&reply(DeviceId::FunctionBlock, &[], &[]), now, out));
     collected(|out| {
-        i.profile_details_inquiry(
+        i.inquire_profile_details(
             channel(2),
             profile(1),
             InquiryTarget::NUMBER_OF_CHANNELS,

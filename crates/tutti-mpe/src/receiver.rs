@@ -246,7 +246,7 @@ impl<L: Layout> Channels<L> {
 /// receiver.start(member, middle_c, Attribute::NoAttributeData, 7);
 /// receiver.receive(member, ChannelVoice::PitchBend(BendValue::MAX));
 /// let pitch = receiver.expression(7).unwrap().pitch;
-/// assert_eq!(pitch.note_number().get(), 60.0 + 48.0);
+/// assert_eq!(pitch.to_semitones().get(), 60.0 + 48.0);
 /// assert_eq!(receiver.note_off(member, middle_c), Some(7));
 /// receiver.end(7);
 /// ```
@@ -502,7 +502,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let configuration = self
             .channels
             .layout
-            .map_or([None, None], |layout| layout.configuration());
+            .map_or([None, None], |layout| layout.configuration_messages());
         for message in configuration.into_iter().flatten() {
             let (channel, controller, data) = message.into();
             let value = ControlValue::from(data);
@@ -637,7 +637,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         if let ChannelVoice::RegisteredController { controller, value } = voice
             && let Ok(message) =
                 mcm::Message::try_from((channel, controller, DataEntry::from(value)))
-            && let Some(layout) = L::configured(self.channels.layout, message)
+            && let Some(layout) = L::apply_configuration(self.channels.layout, message)
         {
             self.apply(layout);
             return Some(Scope::Zone(message.kind().manager_channel()));
@@ -650,7 +650,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             return Some(Scope::Conventional);
         };
         let monophonic = self.monophonic[usize::from(manager.get())];
-        let voice = layout.received(channel, monophonic, voice)?;
+        let voice = layout.filter_received(channel, monophonic, voice)?;
         let scope = if channel == manager {
             Scope::Zone(manager)
         } else {
@@ -816,7 +816,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             velocity: tutti_ump::midi2::Velocity::new(u16::MAX),
             attribute,
         };
-        layout.received(channel, monophonic, on)?;
+        layout.filter_received(channel, monophonic, on)?;
         let scope = if channel == manager {
             Scope::Zone(manager)
         } else {

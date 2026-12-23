@@ -84,7 +84,7 @@ impl Inquiry {
         }
         .payload();
         // A part is at least one packet, and four bytes fit in one (at most six do).
-        let request = sysex7::Packets::part(group, &payload, Form::Complete)
+        let request = sysex7::Packets::from_part(group, &payload, Form::Complete)
             .next()
             .expect("a SysEx7 part is at least one packet");
         let inquiry = Self {

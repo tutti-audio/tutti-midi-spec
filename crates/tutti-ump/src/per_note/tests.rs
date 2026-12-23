@@ -21,7 +21,7 @@ fn state() -> PerNoteState<u32> {
 }
 
 fn pitch_of(s: &mut PerNoteState<u32>, a: Address, n: u8, value: u32) -> Vec<NoteEvent<u32>> {
-    s.step(
+    s.receive(
         a,
         ChannelVoice::RegisteredPerNoteController {
             note: NoteNumber::new(n).unwrap(),
@@ -33,7 +33,7 @@ fn pitch_of(s: &mut PerNoteState<u32>, a: Address, n: u8, value: u32) -> Vec<Not
 }
 
 fn bend(s: &mut PerNoteState<u32>, a: Address, n: u8, value: u32) -> Vec<NoteEvent<u32>> {
-    s.step(
+    s.receive(
         a,
         ChannelVoice::PerNotePitchBend {
             note: NoteNumber::new(n).unwrap(),
@@ -49,7 +49,7 @@ fn management(
     n: u8,
     management: PerNoteManagement,
 ) -> Vec<NoteEvent<u32>> {
-    s.step(
+    s.receive(
         a,
         ChannelVoice::PerNoteManagement {
             note: NoteNumber::new(n).unwrap(),
@@ -60,7 +60,7 @@ fn management(
 }
 
 fn sensitivity(s: &mut PerNoteState<u32>, a: Address, semitones: u32) -> Vec<NoteEvent<u32>> {
-    s.step(
+    s.receive(
         a,
         ChannelVoice::RegisteredController {
             controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
@@ -114,7 +114,7 @@ fn sounding(e: &NoteEvent<u32>) -> f64 {
         NoteEvent::Control {
             control: NoteControl::Pitch(p),
             ..
-        } => p.note_number().get(),
+        } => p.to_semitones().get(),
         other => panic!("not a pitch: {other:?}"),
     }
 }
@@ -200,7 +200,7 @@ fn an_ended_note_stops_responding_and_a_note_off_does_not_end_it() {
     let a = address(0, 0);
     let first = started(&start(&mut s, a, 5));
     let second = started(&start(&mut s, a, 5));
-    s.step(
+    s.receive(
         a,
         ChannelVoice::NoteOff {
             note: NoteNumber::new(5).unwrap(),
@@ -310,7 +310,7 @@ fn a_relative_sensitivity_resizes_the_stored_bends() {
     let id = started(&start(&mut s, a, 5));
     bend(&mut s, a, 5, 0xC000_0000);
     let relative = |s: &mut PerNoteState<u32>, data| {
-        s.step(
+        s.receive(
             a,
             ChannelVoice::RelativeRegisteredController {
                 controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
@@ -487,7 +487,7 @@ fn messages_that_are_not_per_note_change_nothing() {
         },
         ChannelVoice::PitchBend(BendValue::MAX),
     ] {
-        assert_eq!(s.step(a, m), &[], "{m:?}");
+        assert_eq!(s.receive(a, m), &[], "{m:?}");
     }
     assert_eq!(sounding(&start(&mut s, a, 5)[1]), 60.0);
 }
@@ -728,7 +728,7 @@ fn what_a_full_table_pushes_out_is_counted() {
             controller,
             value: ControlValue::MAX,
         };
-        s.step(a, message);
+        s.receive(a, message);
     }
     assert_eq!(s.losses(), Losses::evicted(1));
     for _ in 0..=LIVE_NOTES {

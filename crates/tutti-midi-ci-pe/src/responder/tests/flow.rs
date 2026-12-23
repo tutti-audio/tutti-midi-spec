@@ -300,7 +300,7 @@ fn a_busy_resource_is_answered_with_a_timeout_wait_and_then_the_reply() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(Defined::DeviceInfo);
     link.responder
-        .timeout_wait(device.clone(), timeout::Wait::new(20).unwrap());
+        .begin_timeout_wait(device.clone(), timeout::Wait::new(20).unwrap());
     let start = link.now;
     let made = collected(|out| link.init.get(&get(Defined::DeviceInfo), link.now, out));
     let call = link.inquiry(made);
@@ -339,7 +339,7 @@ fn a_responder_asks_again_while_the_resource_stays_busy() {
     let mut link = Link::new(store(), 256);
     let device = crate::testing::target(Defined::DeviceInfo);
     link.responder
-        .timeout_wait(device, timeout::Wait::new(20).unwrap());
+        .begin_timeout_wait(device, timeout::Wait::new(20).unwrap());
     let made = collected(|out| link.init.get(&get(Defined::DeviceInfo), link.now, out));
     link.inquiry(made);
     let again = collected(|out| {
@@ -362,7 +362,7 @@ fn a_set_for_a_busy_resource_waits_until_it_is_ready() {
     let mut link = Link::new(store(), 256);
     let local_on = crate::testing::target(Defined::LocalOn);
     link.responder
-        .timeout_wait(local_on.clone(), timeout::Wait::new(10).unwrap());
+        .begin_timeout_wait(local_on.clone(), timeout::Wait::new(10).unwrap());
     let set = inquiry::Set::full(local_on.clone(), property::Data::LocalOn(true)).unwrap();
     let made = collected(|out| link.init.set(&set, link.now, out));
     let call = link.inquiry(made);

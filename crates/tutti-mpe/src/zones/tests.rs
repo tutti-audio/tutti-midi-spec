@@ -446,8 +446,8 @@ fn a_zone_is_built_at_the_defaults_and_set_by_role() {
     let base = zone(Kind::Upper, 3);
     assert_eq!(sensitivities(base), (two, forty_eight));
     let wide = PitchBendSensitivity::from_semitones(U7::new(96).unwrap());
-    let manager = base.manager_channel_pitch_bend_sensitivity(wide);
+    let manager = base.with_manager_channel_pitch_bend_sensitivity(wide);
     assert_eq!(sensitivities(manager), (wide, forty_eight));
-    let member = base.member_channel_pitch_bend_sensitivity(wide);
+    let member = base.with_member_channel_pitch_bend_sensitivity(wide);
     assert_eq!(sensitivities(member), (two, wide));
 }

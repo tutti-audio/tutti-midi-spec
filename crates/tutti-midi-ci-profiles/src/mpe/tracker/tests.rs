@@ -61,7 +61,7 @@ fn a_value_is_tracked_with_no_note_playing_and_a_note_starts_from_it() {
 fn a_bipolar_value_is_tracked_as_the_control_it_replaces() {
     let mut t = tracker();
     let bipolar = ExpressionController::ThirdDimensionOfControl
-        .form(
+        .receiver_message(
             crate::mpe::ControllerSupport::BipolarControllerSupported,
             ControlValue::new(0x1234_5678),
         )

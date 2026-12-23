@@ -166,7 +166,7 @@ struct Report {
 /// };
 /// out.clear();
 /// initiator
-///     .midi_message_report(ReportRequest::new(MessageDataControl::Full, scope), now, &mut out)
+///     .request_midi_message_report(ReportRequest::new(MessageDataControl::Full, scope), now, &mut out)
 ///     .unwrap();
 /// assert_eq!(out.len(), 1);
 /// // Only one report may be pending at a time.
@@ -201,7 +201,7 @@ impl Initiator {
             capabilities: Handshake::Idle,
             report: None,
         };
-        initiator.process_inquiry_capabilities(now, out);
+        initiator.inquire_capabilities(now, out);
         initiator
     }
 
@@ -220,11 +220,7 @@ impl Initiator {
 
     /// Asks for the capabilities again, putting the Inquiry to send in `out`. A wait already
     /// running starts over.
-    pub fn process_inquiry_capabilities(
-        &mut self,
-        now: Instant,
-        out: &mut impl Extend<Action<Event>>,
-    ) {
+    pub fn inquire_capabilities(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.capabilities.inquire(now, self.reply_timeout, ());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
             message::Message::ProcessInquiry(process_inquiry::Message::CapabilitiesInquiry(
@@ -245,7 +241,7 @@ impl Initiator {
     /// [`Error::NotSupported`] once the peer's capabilities lack MIDI
     /// Message Report. A request made before the capabilities are known is sent:
     /// the spec does not require the inquiry first.
-    pub fn midi_message_report(
+    pub fn request_midi_message_report(
         &mut self,
         request: ReportRequest,
         now: Instant,

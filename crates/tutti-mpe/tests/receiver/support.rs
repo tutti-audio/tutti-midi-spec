@@ -108,7 +108,7 @@ pub(crate) fn release(receiver: &mut Mpe, on: u8, number: u8) -> Option<u32> {
 
 /// The pitch of note `id`, in semitones above note 0.
 pub(crate) fn pitch(receiver: &Mpe, id: u32) -> f64 {
-    receiver.expression(id).unwrap().pitch.note_number().get()
+    receiver.expression(id).unwrap().pitch.to_semitones().get()
 }
 
 pub(crate) fn pressure_of(receiver: &Mpe, id: u32) -> u8 {

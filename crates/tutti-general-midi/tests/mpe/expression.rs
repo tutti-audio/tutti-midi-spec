@@ -77,7 +77,7 @@ fn a_zone_note_is_tuned_as_any_note_and_bent_on_top() {
     rig.send(1, bend(0x3FFF));
     near(rig.pitch(id), 111.05);
     let values = rig.receiver.expression(id).unwrap();
-    near(Some(values.pitch.note_number().get()), 111.05);
+    near(Some(values.pitch.to_semitones().get()), 111.05);
 }
 
 /// Mode 4, switched on the lowest Member Channel, has a new note stop the older one of its

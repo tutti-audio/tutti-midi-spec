@@ -222,12 +222,12 @@ mod key_based_tests {
     #[test]
     fn a_key_based_message_is_channel_key_and_pairs() {
         let message = key_based_instrument_control::Message::new(channel(9), note(36))
-            .control(key_based_instrument_control::Control {
+            .with_control(key_based_instrument_control::Control {
                 controller: key_based_instrument_control::ControllerNumber::NOTE_VOLUME,
                 value: u7(0x40),
             })
             .unwrap()
-            .control(key_based_instrument_control::Control {
+            .with_control(key_based_instrument_control::Control {
                 controller: key_based_instrument_control::ControllerNumber::PAN,
                 value: u7(0x20),
             })
@@ -285,7 +285,7 @@ mod scalable_polyphony {
 
     fn table(pairs: &[(u8, u8)]) -> Result<MipTable, MipError> {
         pairs.iter().try_fold(MipTable::new(), |table, &(cc, vv)| {
-            table.pair(ChannelMip {
+            table.with_pair(ChannelMip {
                 channel: channel(cc),
                 polyphony: MipValue::new(vv).unwrap(),
             })
@@ -495,16 +495,16 @@ mod global_parameter_tests {
     #[test]
     fn the_insert_effect_example_reads_and_writes() {
         let path = SlotPath::top()
-            .then(SlotNumber(U14::from_msb_lsb(u7(0x01), u7(0x47))))
+            .with_slot(SlotNumber(U14::from_msb_lsb(u7(0x01), u7(0x47))))
             .unwrap()
-            .then(SlotNumber(U14::from_msb_lsb(u7(0x02), u7(0x03))))
+            .with_slot(SlotNumber(U14::from_msb_lsb(u7(0x02), u7(0x03))))
             .unwrap();
         let message = global_parameter_control::Message::new(
             path,
             ParameterIdWidth::new(1).unwrap(),
             ValueWidth::new(2).unwrap(),
         )
-        .parameter(global_parameter_control::Parameter {
+        .with_parameter(global_parameter_control::Parameter {
             id: U28::new(4).unwrap(),
             value: U28::new(0x12 | (0x34 << 7)).unwrap(),
         })
@@ -525,7 +525,7 @@ mod global_parameter_tests {
     fn reverb_path() -> SlotPath {
         let one = U7::new(1).unwrap();
         SlotPath::top()
-            .then(SlotNumber(U14::from_msb_lsb(one, one)))
+            .with_slot(SlotNumber(U14::from_msb_lsb(one, one)))
             .unwrap()
     }
 
@@ -540,7 +540,7 @@ mod global_parameter_tests {
             ParameterIdWidth::new(2).unwrap(),
             ValueWidth::new(1).unwrap(),
         )
-        .parameter(global_parameter_control::Parameter {
+        .with_parameter(global_parameter_control::Parameter {
             id: U28::new(0x0102).unwrap(),
             value: U28::new(0x40).unwrap(),
         })
@@ -575,7 +575,7 @@ mod global_parameter_tests {
         );
         assert!(
             message
-                .parameter(global_parameter_control::Parameter {
+                .with_parameter(global_parameter_control::Parameter {
                     id: U28::new(0x80).unwrap(),
                     value: U28::new(0).unwrap(),
                 })
@@ -628,7 +628,7 @@ mod visual_control_tests {
         let message = visual_control::Message::new(visual_control::Parameter::ClipControlChannel(
             visual_control::Receive::Channel(channel(14)),
         ))
-        .then(visual_control::Parameter::EffectControlChannel(
+        .with_setting(visual_control::Parameter::EffectControlChannel(
             visual_control::Receive::Channel(channel(14)),
         ))
         .unwrap();
@@ -641,7 +641,7 @@ mod visual_control_tests {
         );
         assert!(
             visual_control::Message::on()
-                .then(visual_control::Parameter::KeyboardLower(note(0)))
+                .with_setting(visual_control::Parameter::KeyboardLower(note(0)))
                 .is_none()
         );
     }
@@ -792,7 +792,9 @@ mod file_reference_tests {
             },
             volume: u7(0x7F),
         };
-        let selection = InstrumentSelection::from_file().map(map).unwrap();
+        let selection = InstrumentSelection::using_file_mapping()
+            .with_map(map)
+            .unwrap();
         // `<len>` is 19: the type (4), `b.sf2` and its NUL (6), the count (1) and the map (8).
         let mut bytes = vec![0xF0, 0x7E, 0x7F, 0x0B, 0x03, 0x00, 0x00, 0x13, 0x00];
         bytes.extend(*b"SF2 b.sf2");
@@ -922,12 +924,12 @@ mod longest_payload {
         };
         let mut message = key_based_instrument_control::Message::new(channel(0), note(0));
         for _ in 0..MAX_CONTROLS {
-            message = message.control(control).unwrap();
+            message = message.with_control(control).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::KeyBasedInstrumentControl(
             message,
         )));
-        assert!(message.control(control).is_none());
+        assert!(message.with_control(control).is_none());
     }
 
     /// Spec: ca-022/3#3
@@ -960,9 +962,9 @@ mod longest_payload {
     fn a_global_parameter_path_and_pairs_fill_the_payload() {
         let mut path = SlotPath::top();
         for _ in 0..MAX_SLOT_PATH {
-            path = path.then(SlotNumber(u14(1))).unwrap();
+            path = path.with_slot(SlotNumber(u14(1))).unwrap();
         }
-        assert!(path.then(SlotNumber(u14(1))).is_none());
+        assert!(path.with_slot(SlotNumber(u14(1))).is_none());
         let pair = global_parameter_control::Parameter {
             id: U28::new(1).unwrap(),
             value: U28::new(2).unwrap(),
@@ -974,13 +976,13 @@ mod longest_payload {
         );
         // 7F, the device ID, 5 header bytes and 2 per path entry leave 256 bytes of 2-byte pairs.
         for _ in 0..(MAX_PAYLOAD - 2 - 5 - 2 * MAX_SLOT_PATH) / 2 {
-            message = message.parameter(pair).unwrap();
+            message = message.with_parameter(pair).unwrap();
         }
         round_trips(Universal::RealTime(RealTime::DeviceControl(
             device_control::Message::GlobalParameterControl(message),
         )));
         assert_eq!(
-            message.parameter(pair),
+            message.with_parameter(pair),
             Err(global_parameter_control::Error::Full)
         );
     }
@@ -1073,11 +1075,11 @@ mod longest_payload {
             flags: MapFlags::default(),
             volume: u7(0x7F),
         };
-        let mut selection = InstrumentSelection::from_file();
+        let mut selection = InstrumentSelection::using_file_mapping();
         for _ in 0..MAX_INSTRUMENT_MAPS {
-            selection = selection.map(map).unwrap();
+            selection = selection.with_map(map).unwrap();
         }
-        assert!(selection.map(map).is_none());
+        assert!(selection.with_map(map).is_none());
         round_trips(Universal::NonRealTime(NonRealTime::FileReference(
             file_reference::Message::OpenAndSelect {
                 context: u14(1),

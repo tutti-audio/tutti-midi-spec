@@ -307,10 +307,12 @@ impl ControllerState {
             Rpn::PITCH_BEND_SENSITIVITY => {
                 self.bend_range = PitchBendSensitivity::try_from(data).ok()?.range();
             }
-            Rpn::CHANNEL_FINE_TUNING => self.fine = channel_tuning::fine(data),
-            Rpn::CHANNEL_COARSE_TUNING => self.coarse = channel_tuning::coarse(data),
+            Rpn::CHANNEL_FINE_TUNING => self.fine = channel_tuning::fine_from_data_entry(data),
+            Rpn::CHANNEL_COARSE_TUNING => {
+                self.coarse = channel_tuning::coarse_from_data_entry(data)
+            }
             Rpn::MODULATION_DEPTH_RANGE => {
-                self.modulation_range = modulation_depth_range::read(data);
+                self.modulation_range = modulation_depth_range::from_data_entry(data);
                 return Some(Changed::ModulationDepthRange);
             }
             _ => return None,
@@ -345,12 +347,12 @@ impl ControllerState {
                     U7::masked((hundredths % 100) as u8),
                 ))
             }
-            Rpn::CHANNEL_FINE_TUNING => Some(channel_tuning::fine_data(self.fine)),
-            Rpn::CHANNEL_COARSE_TUNING => Some(channel_tuning::coarse_data(self.coarse)),
+            Rpn::CHANNEL_FINE_TUNING => Some(channel_tuning::fine_to_data_entry(self.fine)),
+            Rpn::CHANNEL_COARSE_TUNING => Some(channel_tuning::coarse_to_data_entry(self.coarse)),
             Rpn::TUNING_PROGRAM_SELECT => Some(DataEntry::new(self.tuning_program, U7::MIN)),
             Rpn::TUNING_BANK_SELECT => Some(DataEntry::new(self.tuning_bank, U7::MIN)),
             Rpn::MODULATION_DEPTH_RANGE => {
-                Some(modulation_depth_range::data(self.modulation_range))
+                Some(modulation_depth_range::to_data_entry(self.modulation_range))
             }
             _ => None,
         }
@@ -361,7 +363,7 @@ impl ControllerState {
     /// ([`saturating_add_signed`](ControlValue::saturating_add_signed)), or `None` for a
     /// parameter it does not keep.
     #[must_use]
-    pub fn relative(&self, rpn: Rpn, delta: i32) -> Option<ControlValue> {
+    pub fn relative_value(&self, rpn: Rpn, delta: i32) -> Option<ControlValue> {
         self.registered_data(rpn)
             .map(|now| ControlValue::from(now).saturating_add_signed(delta))
     }

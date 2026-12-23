@@ -14,7 +14,7 @@ use tutti_mpe::{profile, zone::MemberCount};
 /// Number of NumberOfChannels of a Set Profile On or an Enabled Report. It is `None` when the count is
 /// below two (a Manager and one Member at least) or the zone runs past Channel 16.
 #[must_use]
-pub fn from_number_of_channels(
+pub fn zone_from_number_of_channels(
     manager: MidiChannel,
     channels: NumberOfChannels,
 ) -> Option<profile::Zone> {

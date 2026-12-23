@@ -88,7 +88,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
                 receiver.release(id.saturating_sub(random(16) as u32));
                 receiver.fade(id.saturating_sub(random(16) as u32));
                 receiver.end(id.saturating_sub(random(16) as u32));
-                receiver.note_off_ignored(on, key(number));
+                receiver.receive_ignored_note_off(on, key(number));
                 let tuned = MidiChannel::all().filter(|&c| c != on).collect();
                 events += receiver.set_master_tuning(Semitones::new(0.5), tuned).len();
                 events += receiver

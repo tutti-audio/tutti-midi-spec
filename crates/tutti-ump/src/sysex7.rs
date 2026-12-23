@@ -409,7 +409,7 @@ impl<'a> Packets<'a> {
     /// `Continue`; each carries six bytes except a part's last, which carries the rest. A
     /// part with no bytes is one packet with none.
     #[must_use]
-    pub fn part(group: Group, data: &'a [U7], part: Form) -> Self {
+    pub fn from_part(group: Group, data: &'a [U7], part: Form) -> Self {
         Self {
             group,
             rest: Rest::Seven(data),

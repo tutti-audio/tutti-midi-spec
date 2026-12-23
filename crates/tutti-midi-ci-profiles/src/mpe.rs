@@ -27,6 +27,6 @@ pub use profile::{ControllerSupport, Features, PitchBendSupport};
 pub use profile_zone::Zone;
 pub use response::{ChannelResponse, NoteStart};
 pub use routing::{Direction, Message, MessagesUsed, Reach, Requirement, Role};
-pub use span::{from_number_of_channels, number_of_channels, reset_on_enter_or_leave};
+pub use span::{number_of_channels, reset_on_enter_or_leave, zone_from_number_of_channels};
 pub use tracker::{ControlTracker, ControlValues, NoteControls};
 pub use zone_set::{OverlapError, ZoneSet, ZoneSetError, Zoned};

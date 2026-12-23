@@ -36,7 +36,7 @@ const fn from_upper_half(data: ControlValue) -> ControlValue {
 /// use tutti_ump::midi2::ControlValue;
 ///
 /// let full = ExpressionController::Pressure
-///     .form(ControllerSupport::BipolarControllerSupported, ControlValue::MAX)
+///     .receiver_message(ControllerSupport::BipolarControllerSupported, ControlValue::MAX)
 ///     .unwrap();
 /// assert_eq!(
 ///     ExpressionController::control_change_form(full),
@@ -75,7 +75,7 @@ impl ExpressionController {
     /// `None` when it does not use the control. A receiver of the bipolar form
     /// is sent that form and never the Control Change one (section 4.9).
     #[must_use]
-    pub fn form(
+    pub fn receiver_message(
         self,
         support: ControllerSupport,
         value: ControlValue,

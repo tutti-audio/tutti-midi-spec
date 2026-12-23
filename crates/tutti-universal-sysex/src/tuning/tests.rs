@@ -38,7 +38,7 @@ fn setting_no_change_keeps_the_stored_word() {
     let mut table = KeyTable::equal_temperament();
     let key = NoteNumber::new(61).unwrap();
     table.set(key, FrequencyData::NO_CHANGE);
-    assert_eq!(table.get(key), FrequencyData::equal(key));
+    assert_eq!(table.get(key), FrequencyData::equal_tempered(key));
     table.set(key, FrequencyData::new(0x10_0001).unwrap());
     assert_eq!(table.get(key).get(), 0x10_0001);
 }
@@ -58,7 +58,7 @@ fn nearest_saturates_and_never_says_no_change() {
     assert_eq!(FrequencyData::nearest(Semitones::new(f64::NAN)).get(), 0);
     assert_eq!(
         FrequencyData::nearest(Semitones::new(69.0)),
-        FrequencyData::equal(NoteNumber::new(69).unwrap())
+        FrequencyData::equal_tempered(NoteNumber::new(69).unwrap())
     );
 }
 

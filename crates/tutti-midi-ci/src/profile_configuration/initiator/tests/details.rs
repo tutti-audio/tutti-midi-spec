@@ -23,7 +23,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
     let actions =
-        collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
+        collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
             .map(|((), v)| v)
             .unwrap();
     let [
@@ -94,7 +94,7 @@ fn details_resolves_on_the_reply_that_echoes_the_profile_and_target() {
 fn details_is_refused_by_a_nak_0x04_and_times_out() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
-    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
+    collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     let actions = collected(|out| {
@@ -113,7 +113,7 @@ fn details_is_refused_by_a_nak_0x04_and_times_out() {
         &actions[..],
         [Action::Event(Event::Resolved { result: Err(InquiryError::Nak(n)), .. })] if n.status == nak::Status::ProfileNotSupported
     ));
-    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
+    collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     assert!(matches!(
@@ -203,7 +203,7 @@ fn the_wire_of_what_it_sends_decodes_back() {
             .map(|((), v)| v)
             .unwrap(),
         collected(|out| {
-            i.profile_details_inquiry(
+            i.inquire_profile_details(
                 channel(0),
                 profile(3),
                 InquiryTarget::NUMBER_OF_CHANNELS,

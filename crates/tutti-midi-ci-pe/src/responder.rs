@@ -258,7 +258,7 @@ enum Handled {
 /// subscribed what changes. It sends and receives nothing itself: pass it each incoming message
 /// and the current time, and send the messages it returns.
 ///
-/// A Responder knows an Initiator after [`discovered`](Self::discovered), with the Receivable Maximum
+/// A Responder knows an Initiator after [`discovered`](Self::add_peer), with the Receivable Maximum
 /// SysEx Message Size of its Discovery.
 ///
 /// # Examples
@@ -283,7 +283,7 @@ enum Handled {
 ///     max_subscriptions: 16,
 /// };
 /// let mut responder = Responder::new(Muid::new(1).unwrap(), settings);
-/// responder.discovered(Muid::new(2).unwrap(), ReceivableMaximumSysExMessageSize::new(512).unwrap());
+/// responder.add_peer(Muid::new(2).unwrap(), ReceivableMaximumSysExMessageSize::new(512).unwrap());
 /// assert_eq!(responder.queued(Muid::new(2).unwrap()), 0);
 /// ```
 ///
@@ -301,7 +301,7 @@ enum Handled {
 ///   at a time, each waiting for its ACK, with a NAK asking for a resend honoured
 ///   and a chunk with no ACK in 3 seconds sent again up to three times before a
 ///   Terminate NAK. A Set with `flowControl` is ACKed a chunk at a time.
-/// - **Timeout Wait** (§12.2.1): [`timeout_wait`](Self::timeout_wait) says a Resource
+/// - **Timeout Wait** (§12.2.1): [`timeout_wait`](Self::begin_timeout_wait) says a Resource
 ///   cannot be answered yet; an inquiry for it is kept, the Initiator is sent an
 ///   ACK that asks it to wait, and [`end_timeout_wait`](Self::end_timeout_wait) answers what was kept. A
 ///   Timeout Wait ACK from an Initiator extends the time a Subscription message or
@@ -481,7 +481,7 @@ impl Responder {
     /// only its Receivable Maximum SysEx Message Size, and only an Invalidate
     /// MUID ends a Subscription without a message ([`invalidate_muid`](Self::invalidate_muid),
     /// M2-103 §11.5).
-    pub fn discovered(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
+    pub fn add_peer(&mut self, peer: Muid, max_sysex: ReceivableMaximumSysExMessageSize) {
         if let Some(known) = self.peers.iter_mut().find(|p| p.muid == peer) {
             known.max_sysex = max_sysex;
             return;
@@ -522,7 +522,7 @@ impl Responder {
     /// Says that `target` cannot be answered yet. An inquiry for it is kept and the
     /// Initiator is asked to wait `wait` more (M2-103 §12.2.1), as often as it takes,
     /// until [`end_timeout_wait`](Self::end_timeout_wait).
-    pub fn timeout_wait(&mut self, target: crate::inquiry::Target, wait: timeout::Wait) {
+    pub fn begin_timeout_wait(&mut self, target: crate::inquiry::Target, wait: timeout::Wait) {
         match self.busy.iter_mut().find(|(t, _)| *t == target) {
             Some((_, old)) => *old = wait,
             None => self.busy.push((target, wait)),

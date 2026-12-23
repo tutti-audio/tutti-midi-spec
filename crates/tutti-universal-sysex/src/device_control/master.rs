@@ -91,12 +91,12 @@ impl Master {
     }
 
     /// Master Fine Tuning.
-    pub fn set_fine(&mut self, value: U14) {
+    pub fn set_fine_tuning(&mut self, value: U14) {
         self.fine = value;
     }
 
     /// Master Coarse Tuning.
-    pub fn set_coarse(&mut self, value: U7) {
+    pub fn set_coarse_tuning(&mut self, value: U7) {
         self.coarse = value;
     }
 

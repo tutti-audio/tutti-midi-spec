@@ -49,9 +49,9 @@ impl Layout for Zones {
             return;
         };
         let zone: Zone = if zone.configuration().is_manager_channel(channel) {
-            zone.manager_channel_pitch_bend_sensitivity(sensitivity)
+            zone.with_manager_channel_pitch_bend_sensitivity(sensitivity)
         } else {
-            zone.member_channel_pitch_bend_sensitivity(sensitivity)
+            zone.with_member_channel_pitch_bend_sensitivity(sensitivity)
         };
         // The same channels as before, so the set takes it.
         *self = self.with(zone).unwrap_or(*self);
@@ -74,7 +74,7 @@ impl Layout for Zones {
     }
 
     /// Table 5 of Appendix E, the receive columns, with sections 2.3.1 and 2.3.3.
-    fn received(
+    fn filter_received(
         &self,
         channel: MidiChannel,
         monophonic: bool,
@@ -121,12 +121,12 @@ impl Layout for Zones {
     /// The application's zones are the configuration, sensitivities included.
     fn take_over(&mut self, _before: Option<&Self>) {}
 
-    fn configured(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>> {
+    fn apply_configuration(current: Option<Self>, message: mcm::Message) -> Option<Option<Self>> {
         Some(Self::apply(current, message))
     }
 
     /// One for each zone there is (section 2.2.1).
-    fn configuration(&self) -> [Option<mcm::Message>; 2] {
+    fn configuration_messages(&self) -> [Option<mcm::Message>; 2] {
         let mut zones = self
             .zones()
             .map(|zone| mcm::Message::Configure(zone.configuration()));
@@ -136,7 +136,11 @@ impl Layout for Zones {
     /// Table 5 of Appendix E, the transmit columns (page 27): the Manager Channel is sent no
     /// All Sound Off, Omni On, Mono Mode On or Poly Mode On, and a Member Channel no Omni On,
     /// Polyphonic Key Pressure or MPE Configuration Message.
-    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+    fn filter_transmitted(
+        &self,
+        channel: MidiChannel,
+        voice: ChannelVoice,
+    ) -> Option<ChannelVoice> {
         let manager = self.manager_of(channel)? == channel;
         let prohibited = match voice {
             ChannelVoice::ControlChange { controller, .. }

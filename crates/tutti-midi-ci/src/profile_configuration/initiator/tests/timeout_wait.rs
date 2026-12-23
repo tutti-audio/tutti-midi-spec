@@ -236,7 +236,7 @@ fn a_timeout_wait_for_nothing_in_flight_is_ignored() {
 fn a_timeout_wait_extends_a_details_request() {
     let (mut i, now) = known();
     let target = InquiryTarget::NUMBER_OF_CHANNELS;
-    collected(|out| i.profile_details_inquiry(channel(2), profile(1), target, now, out))
+    collected(|out| i.inquire_profile_details(channel(2), profile(1), target, now, out))
         .map(|((), v)| v)
         .unwrap();
     collected(|out| {

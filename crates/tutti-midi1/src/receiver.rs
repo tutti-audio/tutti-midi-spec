@@ -1119,7 +1119,7 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     fn set_sostenuto(&mut self, channel: MidiChannel, down: bool) {
         // The pedal acts on the change, so a value that repeats it latches no later note.
-        if !self.config.sostenuto || !self.state_mut(channel).sostenuto.turn(down) {
+        if !self.config.sostenuto || !self.state_mut(channel).sostenuto.set_down(down) {
             return;
         }
         for entry in &mut self.notes {

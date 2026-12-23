@@ -27,7 +27,7 @@ fn the_happy_path_reaches_midi2_with_jr() {
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[1].words(), [0xF005_0203, 0, 0, 0]);
     assert_eq!(sent[2].words(), [0xF010_FF03, 0, 0, 0]);
-    assert_eq!(c.ending(), Some(ExitStatus::Finished));
+    assert_eq!(c.exit_status(), Some(ExitStatus::Finished));
     assert_eq!(c.deadline(), None);
 
     // The peer now holds the configuration it was asked for, and the
@@ -209,5 +209,5 @@ fn another_message_does_not_answer_the_request() {
         c.receives(Message::Utility(tutti_ump::utility::Utility::Noop), t0),
         None
     );
-    assert_eq!(c.ending(), None);
+    assert_eq!(c.exit_status(), None);
 }

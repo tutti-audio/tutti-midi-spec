@@ -146,7 +146,7 @@ impl DataBytes {
     /// The sample word of `bits` significant bits that these data bytes carry left-justified: the
     /// inverse of [`from_word`](Self::from_word).
     #[must_use]
-    pub fn word(self, bits: u8) -> u32 {
+    pub fn to_word(self, bits: u8) -> u32 {
         let padding = (7 * u32::from(self.width)).saturating_sub(u32::from(bits));
         u32::try_from(self.value >> padding).unwrap_or(u32::MAX)
     }
@@ -167,7 +167,10 @@ mod tests {
         let number = DataBytes::from_word(0x8001, 16, 3).unwrap();
         let bytes: Vec<U7> = number.to_le_bytes().rev().collect();
         assert_eq!(bytes, seven(&[0x40, 0x00, 0x20]));
-        assert_eq!(DataBytes::from_be_bytes(&bytes).unwrap().word(16), 0x8001);
+        assert_eq!(
+            DataBytes::from_be_bytes(&bytes).unwrap().to_word(16),
+            0x8001
+        );
         assert_eq!(
             DataBytes::from_word(0x1_0000, 16, 3),
             None,

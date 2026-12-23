@@ -154,7 +154,7 @@ pub fn notify(request_id: RequestId, status: Code) -> Chunk {
 /// The status a chunk's Header Data gives, as a Notify message carries it, or
 /// `None` when the Header Data is not a header with a status the spec lists.
 #[must_use]
-pub fn notified(chunk: &Chunk) -> Option<Code> {
+pub fn notify_status(chunk: &Chunk) -> Option<Code> {
     match header::Data::try_from(chunk.header_data()) {
         Ok(header::Data::Reply(reply)) => Some(reply.status),
         _ => None,

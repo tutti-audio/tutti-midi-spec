@@ -17,7 +17,7 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
         SupportedProfile::new(profile_configuration::NumberOfChannels::new(1).unwrap()),
     )])
     .unwrap();
-    let added = collected(|out| device.supported_profiles(&offer, out));
+    let added = collected(|out| device.set_supported_profiles(&offer, out));
     let [
         message::Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
             profile_configuration::AddedReport { header, profile },
@@ -27,7 +27,7 @@ fn an_offered_profile_is_answered_and_a_peers_switch_is_told_to_the_caller() {
         panic!("an Added Report, got {added:?}");
     };
     assert_eq!((header.device_id, *profile), (channel, piano()));
-    assert!(collected(|out| device.supported_profiles(&offer, out)).is_empty());
+    assert!(collected(|out| device.set_supported_profiles(&offer, out)).is_empty());
 
     let inquiry = decoded_from(
         DeviceId::FunctionBlock,

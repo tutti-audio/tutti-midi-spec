@@ -1,4 +1,4 @@
-use super::testing::{SRC, decoded, header, unread};
+use super::testing::{SOURCE_MUID, decoded_message, header, not_understood};
 use crate::ack;
 use crate::discovery::Categories;
 use crate::discovery::DiscoveryData;
@@ -121,7 +121,7 @@ fn invalidate_muid_round_trips() {
         "§5.2.1 Table 5"
     );
     assert_eq!(&bytes[9..13], [0x7F; 4], "broadcast destination");
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn a_reply_keeps_the_device_it_goes_to() {
     }));
     let bytes = message.encode();
     assert_eq!(&bytes[9..13], Muid::new(0x0042_4242).unwrap().to_le_bytes());
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
     assert_eq!(
         message.destination(),
         Destination::Muid(Muid::new(0x0042_4242).unwrap())
@@ -166,14 +166,14 @@ fn a_message_that_is_not_read_keeps_its_header() {
     bytes[1] = 0x03; // Device ID: channel 4
     bytes[3] = 0x3E; // no message
     bytes[4] = 0x01;
-    let got = unread(payload(&bytes));
+    let got = not_understood(payload(&bytes));
     assert_eq!(
         got,
         NotUnderstood {
             device_id: 0x03,
             sub_id2: U7::new(0x3E).unwrap(),
             message_format_version: 0x01,
-            source: Some(Muid::new(SRC).unwrap()),
+            source: Some(Muid::new(SOURCE_MUID).unwrap()),
             destination: Some(Destination::Broadcast),
             reason: message::Reason::MessageNotSupported,
         }
@@ -191,11 +191,11 @@ fn a_message_that_is_not_read_keeps_its_header() {
                 message_format_version: MESSAGE_FORMAT_VERSION,
                 source: Muid::new(0x77).unwrap(),
             },
-            destination: Muid::new(SRC).unwrap(),
+            destination: Muid::new(SOURCE_MUID).unwrap(),
             nak: StatusMessage::new(U7::new(0x3E).unwrap(), nak::Status::MessageNotSupported),
         }))
     );
-    assert_eq!(decoded(payload(&reply.encode())), reply);
+    assert_eq!(decoded_message(payload(&reply.encode())), reply);
 }
 
 // §5.3: a message whose Message Format Version has reserved bits set is
@@ -207,7 +207,7 @@ fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
     for version in [0x20, 0x40, 0x60, 0x7F] {
         let mut bytes = invalidate();
         bytes[4] = version;
-        let got = unread(payload(&bytes));
+        let got = not_understood(payload(&bytes));
         assert_eq!(
             got.reason,
             message::Reason::ReservedVersionBits,
@@ -237,7 +237,7 @@ fn version_zero_is_refused() {
     let mut bytes = invalidate();
     bytes[4] = 0x00;
     assert_eq!(
-        unread(payload(&bytes)).reason,
+        not_understood(payload(&bytes)).reason,
         message::Reason::DeprecatedVersion
     );
 }
@@ -253,7 +253,7 @@ fn a_higher_version_is_read_and_its_appended_fields_ignored() {
     bytes.extend_from_slice(&[0x11, 0x22]);
     let message::Message::Management(management::Message::InvalidateMuid(
         management::InvalidateMuid { header, target },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("Invalidate MUID")
     };
@@ -270,7 +270,7 @@ fn a_reserved_device_id_is_refused() {
     for id in [0x10, 0x11, 0x40, 0x7D] {
         let mut bytes = invalidate();
         bytes[1] = id;
-        let got = unread(payload(&bytes));
+        let got = not_understood(payload(&bytes));
         assert_eq!(got.reason, message::Reason::ReservedDeviceId, "{id:#x}");
         // The NAK still goes out, on the Function Block.
         let message::Message::Management(management::Message::Nak(management::Nak {
@@ -288,7 +288,7 @@ fn a_reserved_device_id_is_refused() {
     bytes[1] = 0x7F;
     let message::Message::Management(management::Message::InvalidateMuid(
         management::InvalidateMuid { header, .. },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("Invalidate MUID")
     };
@@ -300,7 +300,7 @@ fn a_reserved_device_id_is_refused() {
 // only, so any other Device ID is a malformed message (NAK 0x41, §5.11).
 #[test]
 fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_only_7f() {
-    let (source, destination) = (Muid::new(SRC).unwrap(), Muid::new(9).unwrap());
+    let (source, destination) = (Muid::new(SOURCE_MUID).unwrap(), Muid::new(9).unwrap());
     let body = DiscoveryData::new(
         tutti_midi_testing::device_identity_one_byte_manufacturer(),
         Categories::PROFILE_CONFIGURATION,
@@ -347,11 +347,11 @@ fn a_device_id_other_than_the_function_block_is_malformed_where_the_table_lists_
     ];
     for message in messages {
         let bytes = message.encode();
-        assert_eq!(decoded(payload(&bytes)), message);
+        assert_eq!(decoded_message(payload(&bytes)), message);
         for id in (0x00..=0x0F).chain([0x7E]) {
             let mut moved = bytes.to_vec();
             moved[1] = id;
-            let got = unread(payload(&moved));
+            let got = not_understood(payload(&moved));
             assert_eq!(
                 got.reason,
                 message::Reason::Malformed,
@@ -374,7 +374,7 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     // destination it is fine.
     let mut bytes = invalidate();
     bytes[5..9].copy_from_slice(&[0x7F; 4]);
-    let got = unread(payload(&bytes));
+    let got = not_understood(payload(&bytes));
     assert_eq!(got.reason, message::Reason::InvalidSourceMuid);
     assert_eq!(got.source, None);
     assert_eq!(got.nak(Muid::new(9).unwrap()), None);
@@ -382,14 +382,14 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
     // header is fine, so it can be answered.
     let mut bytes = invalidate();
     bytes[13..17].copy_from_slice(&[0x00, 0x7E, 0x7F, 0x7F]);
-    let got = unread(payload(&bytes));
+    let got = not_understood(payload(&bytes));
     assert_eq!(got.reason, message::Reason::Malformed);
     assert!(got.nak(Muid::new(9).unwrap()).is_some());
     // A reserved destination.
     let mut bytes = invalidate();
     bytes[9..13].copy_from_slice(&[0x00, 0x7E, 0x7F, 0x7F]);
     assert_eq!(
-        unread(payload(&bytes)).reason,
+        not_understood(payload(&bytes)).reason,
         message::Reason::InvalidDestinationMuid
     );
 }
@@ -403,28 +403,28 @@ fn a_source_no_device_can_own_is_unread_with_nobody_to_answer() {
 fn the_broadcast_rule_applies_in_both_directions() {
     let mut discovery_to_one =
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
             data: sample(),
         }))
         .encode()
         .to_vec();
     discovery_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
-        unread(payload(&discovery_to_one)).reason,
+        not_understood(payload(&discovery_to_one)).reason,
         message::Reason::WrongDestination
     );
 
     let mut invalidate_to_one = invalidate();
     invalidate_to_one[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
     assert_eq!(
-        unread(payload(&invalidate_to_one)).reason,
+        not_understood(payload(&invalidate_to_one)).reason,
         message::Reason::WrongDestination
     );
 
     for message in [
         message::Message::Management(management::Message::ReplyToDiscovery(
             management::ReplyToDiscovery {
-                header: Header::new(Muid::new(SRC).unwrap()),
+                header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
                 destination: Muid::new(7).unwrap(),
                 data: sample_reply(),
             },
@@ -441,10 +441,10 @@ fn the_broadcast_rule_applies_in_both_directions() {
         })),
     ] {
         let mut bytes = message.encode().to_vec();
-        assert_eq!(decoded(payload(&bytes)), message);
+        assert_eq!(decoded_message(payload(&bytes)), message);
         bytes[9..13].copy_from_slice(&[0x7F; 4]);
         assert_eq!(
-            unread(payload(&bytes)).reason,
+            not_understood(payload(&bytes)).reason,
             message::Reason::WrongDestination,
             "{message:?}"
         );
@@ -460,7 +460,7 @@ fn an_unreadable_ack_or_nak_is_not_nakked() {
         bytes.truncate(13); // a unicast body is missing: malformed
         bytes[9..13].copy_from_slice(&Muid::new(7).unwrap().to_le_bytes());
         bytes.extend_from_slice(&[0x01, 0x00, 0x00, 0, 0, 0, 0, 0, 0x05, 0x00]); // ml 5, no text
-        let got = unread(payload(&bytes));
+        let got = not_understood(payload(&bytes));
         assert_eq!(got.reason, message::Reason::Malformed);
         assert_eq!(got.nak(Muid::new(9).unwrap()), None);
     }
@@ -545,7 +545,7 @@ fn the_ci_ranged_values_keep_the_range_contract() {
 fn long_message() -> message::Message {
     message::Message::Management(management::Message::ReplyToDiscovery(
         management::ReplyToDiscovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
             destination: Muid::new(2).unwrap(),
             data: sample_reply(),
         },

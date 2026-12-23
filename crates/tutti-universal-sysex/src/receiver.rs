@@ -126,7 +126,7 @@
 //!
 //! // A real-time change of key 60 to note 61's pitch moves the sounding note.
 //! let mut changes = KeyChanges::new();
-//! let frequency = FrequencyData::equal(NoteNumber::new(61).unwrap());
+//! let frequency = FrequencyData::equal_tempered(NoteNumber::new(61).unwrap());
 //! let _ = changes.push_within_capacity(KeyChange { key, frequency });
 //! let change = RealTime::NoteChange { program: U7::MIN, changes };
 //! receiver.receive_universal(Addressed {
@@ -522,9 +522,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// A Note Off the caller does not pass to [`receive`](Self::receive)
-    /// ([`channel_voice::Receiver::note_off_ignored`](tutti_ump::receiver::Receiver::note_off_ignored)).
-    pub fn note_off_ignored(&mut self, channel: MidiChannel, key: NoteNumber) {
-        self.channel_voice.note_off_ignored(channel, key);
+    /// ([`channel_voice::Receiver::receive_ignored_note_off`](tutti_ump::receiver::Receiver::receive_ignored_note_off)).
+    pub fn receive_ignored_note_off(&mut self, channel: MidiChannel, key: NoteNumber) {
+        self.channel_voice.receive_ignored_note_off(channel, key);
     }
 
     /// The sound of note `id` has ended
@@ -739,7 +739,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 controller,
                 self.channel_voice
                     .channel(channel)
-                    .relative(controller, data)?,
+                    .relative_value(controller, data)?,
             ),
             _ => return None,
         };
@@ -789,11 +789,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.master.set_balance(recipient, balance);
             }
             device_control::Message::MasterFineTuning(fine) => {
-                self.master.set_fine(fine);
+                self.master.set_fine_tuning(fine);
                 self.master_tuning_moved();
             }
             device_control::Message::MasterCoarseTuning(coarse) => {
-                self.master.set_coarse(coarse);
+                self.master.set_coarse_tuning(coarse);
                 self.master_tuning_moved();
             }
             // CA-024's effect parameters are the instrument's effects'.

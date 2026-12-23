@@ -21,7 +21,7 @@ pub(super) fn global_parameters(slot_path: SlotPath, pairs: &[(u8, u8)]) -> Univ
                 id: U28::new(id.into()).unwrap(),
                 value: U28::new(value.into()).unwrap(),
             };
-            message.parameter(parameter).unwrap()
+            message.with_parameter(parameter).unwrap()
         },
     );
     device_message(device_control::Message::GlobalParameterControl(message))

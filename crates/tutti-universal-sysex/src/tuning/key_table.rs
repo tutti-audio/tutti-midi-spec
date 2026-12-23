@@ -48,7 +48,7 @@ impl KeyTable {
         let mut words = [FrequencyData::NO_CHANGE; 128];
         let mut key: u8 = 0;
         while key < 128 {
-            words[key as usize] = FrequencyData::equal(NoteNumber::new(key).unwrap());
+            words[key as usize] = FrequencyData::equal_tempered(NoteNumber::new(key).unwrap());
             key += 1;
         }
         Self(words)
@@ -78,7 +78,7 @@ impl KeyTable {
     /// let key = NoteNumber::new(60).unwrap();
     /// let mut table = KeyTable::equal_temperament();
     /// table.set(key, FrequencyData::NO_CHANGE);
-    /// assert_eq!(table.get(key), FrequencyData::equal(key));
+    /// assert_eq!(table.get(key), FrequencyData::equal_tempered(key));
     /// ```
     pub fn set(&mut self, key: NoteNumber, word: FrequencyData) {
         if !word.is_no_change() {

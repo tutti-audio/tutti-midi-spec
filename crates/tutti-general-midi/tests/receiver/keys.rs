@@ -21,7 +21,7 @@ pub(super) fn key_message(on: u8, key: u8, pairs: &[(u8, u8)]) -> Universal {
                 controller: KeyController::new(controller).unwrap(),
                 value: u7(value),
             };
-            message.control(control).unwrap()
+            message.with_control(control).unwrap()
         },
     );
     Universal::RealTime(universal::RealTime::KeyBasedInstrumentControl(message))

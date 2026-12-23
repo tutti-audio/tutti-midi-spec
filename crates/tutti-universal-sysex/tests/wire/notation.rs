@@ -107,8 +107,8 @@ fn signature(
     thirty_seconds: u8,
 ) -> notation_information::TimeSignature {
     notation_information::TimeSignature::new(meter)
-        .clocks_per_click(u7(clocks))
-        .thirty_seconds_per_quarter(u7(thirty_seconds))
+        .with_clocks_per_click(u7(clocks))
+        .with_thirty_seconds_per_quarter(u7(thirty_seconds))
 }
 
 /// The two rows of the table that carry a time signature, by their message constructor.
@@ -143,7 +143,9 @@ fn a_compound_signature_adds_pairs_and_lengthens_ln_by_two_each() {
         0xF0, 0x7F, 0x01, 0x03, 0x42, 0x06, 0x03, 0x02, 0x18, 0x08, 0x02, 0x03, 0xF7,
     ];
     let (device_id, heard) = message(&bytes);
-    let expected = signature(pair(3, 2), 24, 8).pair(pair(2, 3)).unwrap();
+    let expected = signature(pair(3, 2), 24, 8)
+        .with_additional_pair(pair(2, 3))
+        .unwrap();
     assert_eq!(heard, DELAYED(expected));
     let notation_information::Message::TimeSignatureDelayed(read) = heard else {
         panic!()
@@ -153,9 +155,9 @@ fn a_compound_signature_adds_pairs_and_lengthens_ln_by_two_each() {
     // The most `ln` a data byte holds is 126: 61 further pairs.
     let mut longest = signature(pair(4, 2), 24, 8);
     for _ in 0..MAX_ADDITIONAL_PAIRS {
-        longest = longest.pair(pair(1, 2)).unwrap();
+        longest = longest.with_additional_pair(pair(1, 2)).unwrap();
     }
-    assert!(longest.pair(pair(1, 2)).is_none());
+    assert!(longest.with_additional_pair(pair(1, 2)).is_none());
     let bytes = framed(Recipient::AllCall, IMMEDIATE(longest));
     assert_eq!(bytes[5], 126);
     assert_eq!(message(&bytes).1, IMMEDIATE(longest));
@@ -252,7 +254,9 @@ mod properties {
             )
                 .prop_map(|(row, meter, (clocks, thirty_seconds), more)| {
                     let base = signature(meter, clocks, thirty_seconds);
-                    row(more.into_iter().fold(base, |sig, p| sig.pair(p).unwrap()))
+                    row(more
+                        .into_iter()
+                        .fold(base, |sig, p| sig.with_additional_pair(p).unwrap()))
                 }),
         ]
     }

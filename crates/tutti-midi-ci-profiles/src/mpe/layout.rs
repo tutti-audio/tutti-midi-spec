@@ -100,13 +100,13 @@ impl Layout for ZoneSet<Zone> {
         None
     }
 
-    fn received(
+    fn filter_received(
         &self,
         channel: MidiChannel,
         _monophonic: bool,
         voice: ChannelVoice,
     ) -> Option<ChannelVoice> {
-        let routing = self.zone_of(channel)?.routing();
+        let routing = self.zone_of(channel)?.messages_used();
         let message = Message::from(voice);
         let taken = match routing.requirement(routing.role(channel)?, Direction::Receive, message) {
             Requirement::Prohibited | Requirement::Discouraged => false,
@@ -118,7 +118,7 @@ impl Layout for ZoneSet<Zone> {
         taken.then(|| ExpressionController::control_change_form(voice))
     }
 
-    fn configured(_current: Option<Self>, _message: mcm::Message) -> Option<Option<Self>> {
+    fn apply_configuration(_current: Option<Self>, _message: mcm::Message) -> Option<Option<Self>> {
         None
     }
 
@@ -129,9 +129,13 @@ impl Layout for ZoneSet<Zone> {
     /// Registered Controller of [`ExpressionController`] when it supports that, never together
     /// with the Control Change form (section 4.9), the Control Change form when it supports only
     /// that, and nothing when it uses neither.
-    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+    fn filter_transmitted(
+        &self,
+        channel: MidiChannel,
+        voice: ChannelVoice,
+    ) -> Option<ChannelVoice> {
         let zone = self.zone_of(channel)?;
-        let routing = zone.routing();
+        let routing = zone.messages_used();
         let message = Message::from(voice);
         let asked = routing.requirement(routing.role(channel)?, Direction::Transmit, message);
         if asked == Requirement::Prohibited {
@@ -149,7 +153,7 @@ impl Layout for ZoneSet<Zone> {
             ExpressionController::Pressure => features.channel_pressure,
             ExpressionController::ThirdDimensionOfControl => features.third_dimension_of_control,
         };
-        control.form(support, value)
+        control.receiver_message(support, value)
     }
 
     /// The bipolar Registered Controllers stand for Channel Pressure and Control Change 74

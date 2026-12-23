@@ -21,7 +21,9 @@ pub fn chorus() -> SlotPath {
 fn effect(lsb: U7) -> SlotPath {
     let slot = SlotNumber(U14::from_msb_lsb(const { U7::new(1).unwrap() }, lsb));
     // A path has room for more than one entry, so the fallback is never taken.
-    SlotPath::top().then(slot).unwrap_or_else(SlotPath::top)
+    SlotPath::top()
+        .with_slot(slot)
+        .unwrap_or_else(SlotPath::top)
 }
 
 #[cfg(test)]

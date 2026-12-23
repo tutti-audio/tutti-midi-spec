@@ -241,7 +241,7 @@ fn a_notify_status_is_read_back_from_its_header_data() {
         Code::TimeoutHasOccurred,
     ] {
         assert_eq!(
-            notified(&notify(RequestId::new(0).unwrap(), status)),
+            notify_status(&notify(RequestId::new(0).unwrap(), status)),
             Some(status)
         );
     }
@@ -253,5 +253,5 @@ fn a_notify_status_is_read_back_from_its_header_data() {
         vec![],
     )
     .unwrap();
-    assert_eq!(notified(&junk), None);
+    assert_eq!(notify_status(&junk), None);
 }

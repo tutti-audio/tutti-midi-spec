@@ -844,7 +844,7 @@ impl Initiator {
     /// the peer is sending, and no NAK answers it.
     fn on_notify(&mut self, chunk: &Chunk, out: &mut impl Extend<Action<Event>>) {
         let id = chunk.request_id();
-        let Some(status) = crate::status::notified(chunk) else {
+        let Some(status) = crate::status::notify_status(chunk) else {
             return;
         };
         let at = self.pending.iter().position(|p| p.id == id);

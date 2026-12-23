@@ -68,7 +68,7 @@
 //!   [`channel_pitch`](Receiver::channel_pitch).
 //! - **A Channel that ignores a message** (a General MIDI Rhythm Channel): its layer does not
 //!   pass the message here, and says so of a Note Off
-//!   ([`note_off_ignored`](Receiver::note_off_ignored)). For a note that takes no Note Off,
+//!   ([`receive_ignored_note_off`](Receiver::receive_ignored_note_off)). For a note that takes no Note Off,
 //!   it calls [`release`](Receiver::release) and [`end`](Receiver::end) when its sound is
 //!   over. A System On is [`reset`](Receiver::reset).
 //! - **MPE**: the notes of a zone are started and ended here for their pedals and releases,
@@ -532,7 +532,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`receive`](Self::receive) (a General MIDI Rhythm Channel ignores it): the note goes on
     /// as before. Its Note Off has come all the same, so losing the oldest note of the number
     /// to a later strike's room is no loss (section 7.4.5).
-    pub fn note_off_ignored(&mut self, channel: MidiChannel, key: NoteNumber) {
+    pub fn receive_ignored_note_off(&mut self, channel: MidiChannel, key: NoteNumber) {
         if let Some(read) = self.notes.voice_channel(channel) {
             self.output.per_note.note_off(Address::from(read), key);
         }
@@ -677,7 +677,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn pitch(&self, id: Id) -> Option<Semitones> {
         let (address, number) = self.locate(id)?;
         let own = self.output.per_note.pitch(address, number, id)?;
-        Some(own.note_number() + self.channel_pitch(address.channel))
+        Some(own.to_semitones() + self.channel_pitch(address.channel))
     }
 
     /// Writes what the channels have been told, as the MIDI 2.0 messages that tell a fresh
@@ -929,14 +929,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
             | ChannelVoice::RelativeRegisteredController { controller, .. }
                 if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
             {
-                self.output.per_note(|state| state.step(address, message));
+                self.output
+                    .per_note(|state| state.receive(address, message));
             }
             ChannelVoice::RegisteredController { controller, value } => {
                 self.registered(read, controller, value);
             }
             ChannelVoice::RelativeRegisteredController { controller, data } => {
                 // A parameter the channel keeps no value of has nothing to add to.
-                if let Some(value) = self.channels[index].relative(controller, data) {
+                if let Some(value) = self.channels[index].relative_value(controller, data) {
                     self.registered(read, controller, value);
                 }
             }
@@ -945,7 +946,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             | ChannelVoice::PerNotePitchBend { .. }
             | ChannelVoice::PolyPressure { .. }
             | ChannelVoice::PerNoteManagement { .. } => {
-                self.output.per_note(|state| state.step(address, message));
+                self.output
+                    .per_note(|state| state.receive(address, message));
             }
             // Assignable Controllers have no function of their own, and the program is the
             // instrument's.

@@ -131,8 +131,8 @@ fn per_note_state_is_allocation_free() {
                 },
             ];
             for &m in &messages {
-                std::hint::black_box(state.step(address, m));
-                std::hint::black_box(twin.step(address, m));
+                std::hint::black_box(state.receive(address, m));
+                std::hint::black_box(twin.receive(address, m));
             }
             std::hint::black_box(state.start(address, note, Attribute::NoAttributeData, round));
             std::hint::black_box(state.note_off(address, note));

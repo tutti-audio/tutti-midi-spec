@@ -35,8 +35,8 @@ pub fn gain(master: &Master) -> Amplitude {
 pub fn reset_to_initial_status(master: &mut Master) {
     master.set_volume(Recipient::AllCall, U14::MAX);
     master.set_balance(Recipient::AllCall, U14::CENTER);
-    master.set_fine(U14::CENTER);
-    master.set_coarse(const { U7::new(0x40).unwrap() });
+    master.set_fine_tuning(U14::CENTER);
+    master.set_coarse_tuning(const { U7::new(0x40).unwrap() });
 }
 
 #[cfg(test)]

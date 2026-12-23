@@ -237,7 +237,7 @@ impl Initiator {
 
     /// Returns how the discovery ended, or `None` while a step is waiting.
     #[must_use]
-    pub const fn ending(&self) -> Option<ExitStatus> {
+    pub const fn exit_status(&self) -> Option<ExitStatus> {
         match self.phase {
             Phase::Done(ending) => Some(ending),
             _ => None,

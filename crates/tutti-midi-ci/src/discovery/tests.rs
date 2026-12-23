@@ -10,7 +10,7 @@ use crate::management;
 use crate::message;
 use crate::message::Decoded;
 use crate::message::NotUnderstood;
-use crate::testing::{DST, SRC, decoded};
+use crate::testing::{DESTINATION_MUID, SOURCE_MUID, decoded_message};
 use tutti_midi_testing::payload;
 use tutti_midi1::U14;
 use tutti_midi1::device_inquiry::SoftwareRevisionLevel;
@@ -66,13 +66,13 @@ fn sample_reply() -> ReplyData {
 fn discovery_round_trips() {
     let message =
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
             data: sample_discovery(),
         }));
     let bytes = message.encode();
     assert_eq!(bytes[3], management::Discovery::SUB_ID_2.get());
     assert_eq!(bytes.len(), 13 + 17);
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 // M2-101 Appendix D: the Special ID 0x7C is a one-byte Manufacturer ID that
@@ -82,7 +82,7 @@ fn discovery_round_trips() {
 fn discovery_carries_the_special_manufacturer_id_7c() {
     let message =
         message::Message::Management(management::Message::Discovery(management::Discovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
             data: DiscoveryData {
                 identity: IdentityReply {
                     manufacturer: ManufacturerId::MIDI2_NON_COMMERCIAL,
@@ -94,7 +94,7 @@ fn discovery_carries_the_special_manufacturer_id_7c() {
     let bytes = message.encode();
     // The Manufacturer's three id bytes follow the preamble (13 bytes).
     assert_eq!(bytes[13..16], [0x7C, 0x00, 0x00]);
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 #[test]
@@ -197,8 +197,8 @@ fn a_reply_answering_a_discovery_echoes_its_path_id_and_a_version_1_one_is_path_
 fn a_version_1_discovery_reply_message_is_read() {
     let mut bytes = message::Message::Management(management::Message::ReplyToDiscovery(
         management::ReplyToDiscovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
-            destination: Muid::new(DST).unwrap(),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             data: sample_reply(),
         },
     ))
@@ -206,13 +206,13 @@ fn a_version_1_discovery_reply_message_is_read() {
     .to_vec();
     bytes.truncate(13 + 16);
     bytes[4] = 0x01;
-    match decoded(payload(&bytes)) {
+    match decoded_message(payload(&bytes)) {
         message::Message::Management(management::Message::ReplyToDiscovery(
             management::ReplyToDiscovery {
                 destination, data, ..
             },
         )) => {
-            assert_eq!(destination, Muid::new(DST).unwrap());
+            assert_eq!(destination, Muid::new(DESTINATION_MUID).unwrap());
             assert_eq!(data.version_2, None);
             assert_eq!(data.identity, sample_body().identity);
             assert_eq!(data.categories, sample_body().categories);
@@ -237,8 +237,8 @@ fn a_reply_shorter_than_version_1_is_malformed() {
     assert!(!is_malformed(&body[..17], false));
     let mut bytes = message::Message::Management(management::Message::ReplyToDiscovery(
         management::ReplyToDiscovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
-            destination: Muid::new(DST).unwrap(),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             data: sample_reply(),
         },
     ))
@@ -258,20 +258,20 @@ fn a_reply_shorter_than_version_1_is_malformed() {
 fn a_discovery_reply_round_trips() {
     let message = message::Message::Management(management::Message::ReplyToDiscovery(
         management::ReplyToDiscovery {
-            header: Header::new(Muid::new(SRC).unwrap()),
-            destination: Muid::new(DST).unwrap(),
+            header: Header::new(Muid::new(SOURCE_MUID).unwrap()),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             data: sample_reply(),
         },
     ));
     let bytes = message.encode();
     assert_eq!(bytes[3], management::ReplyToDiscovery::SUB_ID_2.get());
-    match decoded(payload(&bytes)) {
+    match decoded_message(payload(&bytes)) {
         message::Message::Management(management::Message::ReplyToDiscovery(
             management::ReplyToDiscovery {
                 destination, data, ..
             },
         )) => {
-            assert_eq!(destination, Muid::new(DST).unwrap());
+            assert_eq!(destination, Muid::new(DESTINATION_MUID).unwrap());
             assert_eq!(data, sample_reply());
         }
         other => panic!("expected Discovery reply, got {other:?}"),
@@ -423,7 +423,7 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
             message::Message::Management(management::Message::Discovery(management::Discovery {
                 header: Header {
                     message_format_version: MidiCiVersion::new(version).unwrap(),
-                    ..Header::new(Muid::new(SRC).unwrap())
+                    ..Header::new(Muid::new(SOURCE_MUID).unwrap())
                 },
                 data,
             }))
@@ -439,9 +439,9 @@ fn a_written_discovery_names_the_version_of_its_header_over_the_body_that_versio
             management::ReplyToDiscovery {
                 header: Header {
                     message_format_version: MidiCiVersion::new(version).unwrap(),
-                    ..Header::new(Muid::new(SRC).unwrap())
+                    ..Header::new(Muid::new(SOURCE_MUID).unwrap())
                 },
-                destination: Muid::new(DST).unwrap(),
+                destination: Muid::new(DESTINATION_MUID).unwrap(),
                 data,
             },
         ))

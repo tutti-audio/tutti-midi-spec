@@ -45,8 +45,8 @@ fn a_general_midi_reset_leaves_the_own_scalars() {
     m.set_volume(OWN, own_volume);
     m.set_volume(Recipient::AllCall, U14::MIN);
     m.set_balance(Recipient::AllCall, U14::MIN);
-    m.set_fine(U14::MIN);
-    m.set_coarse(U7::MIN);
+    m.set_fine_tuning(U14::MIN);
+    m.set_coarse_tuning(U7::MIN);
     reset_to_initial_status(&mut m);
     let mut own = Master::new();
     own.set_volume(OWN, own_volume);

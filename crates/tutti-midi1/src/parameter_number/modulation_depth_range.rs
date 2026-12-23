@@ -7,14 +7,14 @@ use crate::U7;
 
 /// The range the data carries: the MSB in semitones and the LSB in steps of 100/128 cent.
 #[must_use]
-pub fn read(data: DataEntry) -> Cents {
+pub fn from_data_entry(data: DataEntry) -> Cents {
     let (semitones, steps) = (f64::from(data.msb().get()), f64::from(data.lsb().get()));
     Cents::new(semitones * 100.0 + steps * 100.0 / 128.0)
 }
 
 /// The data nearest `range`, clamped to what the data carries.
 #[must_use]
-pub fn data(range: Cents) -> DataEntry {
+pub fn to_data_entry(range: Cents) -> DataEntry {
     let cents = range.get().clamp(0.0, 12_700.0);
     let semitones = libm::floor(cents / 100.0);
     let steps = libm::round((cents - semitones * 100.0) * 128.0 / 100.0).min(127.0);
@@ -32,9 +32,9 @@ mod tests {
     fn the_modulation_depth_range_follows_gm2() {
         let data_entry =
             |msb: u8, lsb: u8| DataEntry::new(U7::new(msb).unwrap(), U7::new(lsb).unwrap());
-        assert_eq!(read(data_entry(0, 0x40)), Cents::new(50.0));
-        assert_eq!(read(data_entry(0, 8)), Cents::new(6.25));
-        assert_eq!(read(data_entry(1, 0)), Cents::new(100.0));
-        assert_eq!(data(Cents::new(6.25)), data_entry(0, 8));
+        assert_eq!(from_data_entry(data_entry(0, 0x40)), Cents::new(50.0));
+        assert_eq!(from_data_entry(data_entry(0, 8)), Cents::new(6.25));
+        assert_eq!(from_data_entry(data_entry(1, 0)), Cents::new(100.0));
+        assert_eq!(to_data_entry(Cents::new(6.25)), data_entry(0, 8));
     }
 }

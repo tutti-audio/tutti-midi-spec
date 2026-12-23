@@ -7,7 +7,7 @@
 //! after it, then a checksum that makes the low seven bits of the address, the data and the
 //! checksum sum to zero ([`Checksum::AddressSum`]). A message is
 //! the [`Parameter`]s it carries, the first at its address and each next one at the address
-//! after the last: [`Message::then`] refuses one that does not follow. An address in a
+//! after the last: [`Message::with_setting`] refuses one that does not follow. An address in a
 //! reserved area, a value outside its parameter's range or a message that starts in the middle
 //! of a two-byte setting is [`Read::Malformed`](crate::universal::Read::Malformed).
 //!
@@ -231,7 +231,7 @@ impl Parameter {
             Self::PlaybackSpeedControlAssign(assignment)
             | Self::DissolveTimeControlAssign(assignment)
             | Self::EffectControlAssign(_, assignment) => {
-                let [low, high] = U4::nibbles_of(assignment.to_raw());
+                let [low, high] = U4::split_byte(assignment.to_raw());
                 out.put_u7s([byte(high.get()), byte(low.get())]);
             }
             Self::PlaybackSpeedRange(range) => out.put_u7(byte(range.to_raw())),
@@ -273,7 +273,7 @@ impl Message {
     /// This message with `next` set after the last setting; `None` when `next` is not at the
     /// address that follows it, or past [`MAX_SETTINGS`].
     #[must_use]
-    pub fn then(mut self, next: Parameter) -> Option<Self> {
+    pub fn with_setting(mut self, next: Parameter) -> Option<Self> {
         let last = self.settings.as_slice().last()?;
         let [a, b, c] = last.address().0;
         let after = Address([a, b, U7::new(c.get() + last.width())?]);
@@ -309,7 +309,7 @@ fn switch(c: &mut Cursor<'_>) -> Option<bool> {
 fn assignment(c: &mut Cursor<'_>) -> Option<Assignment> {
     let high = U4::new(c.u7()?.get())?;
     let low = U4::new(c.u7()?.get())?;
-    Some(Assignment::from_raw(U4::byte_of(low, high)))
+    Some(Assignment::from_raw(U4::join_byte(low, high)))
 }
 
 /// The setting whose address is `[10 mid low]`, read from the bytes at `c`.
@@ -351,7 +351,7 @@ pub(crate) fn parse(input: &mut &[u8]) -> ReadResult<Parsed<Message>> {
             while !data.is_empty() {
                 let next = setting(mid, low, &mut data)?;
                 low += next.width();
-                message = message.then(next)?;
+                message = message.with_setting(next)?;
             }
             Some(Parsed::checked(message, Checksum::AddressSum(sum)))
         })?;

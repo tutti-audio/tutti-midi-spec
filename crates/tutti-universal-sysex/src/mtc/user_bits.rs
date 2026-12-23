@@ -39,7 +39,7 @@ impl UserBits {
     /// character's low nibble Group 1.
     #[must_use]
     pub fn from_characters(characters: [u8; 4]) -> Self {
-        let nibble = |group: usize| U4::nibbles_of(characters[3 - group / 2])[group % 2];
+        let nibble = |group: usize| U4::split_byte(characters[3 - group / 2])[group % 2];
         Self {
             groups: core::array::from_fn(nibble),
             binary_group_flag_j: false,
@@ -53,7 +53,7 @@ impl UserBits {
     pub fn characters(&self) -> [u8; 4] {
         core::array::from_fn(|place| {
             let (high, low) = (7 - 2 * place, 6 - 2 * place);
-            U4::byte_of(self.groups[low], self.groups[high])
+            U4::join_byte(self.groups[low], self.groups[high])
         })
     }
 }

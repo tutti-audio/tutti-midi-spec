@@ -466,8 +466,8 @@ fn pe_get(get: &inquiry::Get) -> transaction::Get {
         res_id: get.target().res_id().cloned(),
         page: get.page(),
         mutual_encoding: get.encoding(),
-        flow_control: get.flow(),
-        body_limit: get.limit(),
+        flow_control: get.flow_control(),
+        body_limit: get.body_limit(),
     }
 }
 

@@ -109,7 +109,7 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
     assert_eq!(i.table().addresses().count(), 1);
     // A second inquiry: channel 0 is not heard again, so the final Reply drops it.
     let later = now + Duration::from_secs(60);
-    collected(|out| i.profile_inquiry(later, out));
+    collected(|out| i.inquire_profiles(later, out));
     assert!(
         i.table().get(channel(0), profile(1)).is_some(),
         "kept until the final Reply"
@@ -126,7 +126,7 @@ fn a_final_reply_with_no_profiles_ends_the_inquiry_and_prunes_the_silent_address
 fn a_reply_replaces_its_address_whole() {
     let (mut i, _, now) = start();
     collected(|out| i.on_message(&reply(channel(0), &[profile(1)], &[profile(2)]), now, out));
-    collected(|out| i.profile_inquiry(now, out));
+    collected(|out| i.inquire_profiles(now, out));
     collected(|out| i.on_message(&reply(channel(0), &[], &[profile(3)]), now, out));
     assert_eq!(state(&i, channel(0), profile(1)), None);
     assert_eq!(state(&i, channel(0), profile(2)), None);

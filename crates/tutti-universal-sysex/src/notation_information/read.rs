@@ -36,11 +36,11 @@ fn signature(input: &mut &[u8]) -> ReadResult<TimeSignature> {
         let (meter, clocks_per_click, thirty_seconds_per_quarter) =
             (pair, u7, u7).parse_next(input)?;
         let mut signature = TimeSignature::new(meter)
-            .clocks_per_click(clocks_per_click)
-            .thirty_seconds_per_quarter(thirty_seconds_per_quarter);
+            .with_clocks_per_click(clocks_per_click)
+            .with_thirty_seconds_per_quarter(thirty_seconds_per_quarter);
         for _ in 0..(length - 4) / 2 {
             let next = pair.parse_next(input)?;
-            match signature.pair(next) {
+            match signature.with_additional_pair(next) {
                 Some(more) => signature = more,
                 None => return fail.parse_next(input),
             }

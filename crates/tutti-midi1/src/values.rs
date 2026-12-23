@@ -20,13 +20,13 @@ impl U4 {
     /// The two nibbles of `byte`, low first: how a character rides in the MIDI Time Code user
     /// bits and cueing information (M1, MIDI Time Code).
     #[must_use]
-    pub const fn nibbles_of(byte: u8) -> [Self; 2] {
+    pub const fn split_byte(byte: u8) -> [Self; 2] {
         [Self::masked(byte), Self::masked(byte >> 4)]
     }
 
-    /// The byte of two nibbles, `low` then `high`: the inverse of [`nibbles_of`](Self::nibbles_of).
+    /// The byte of two nibbles, `low` then `high`: the inverse of [`split_byte`](Self::split_byte).
     #[must_use]
-    pub const fn byte_of(low: Self, high: Self) -> u8 {
+    pub const fn join_byte(low: Self, high: Self) -> u8 {
         low.get() | high.get() << 4
     }
 }
@@ -460,9 +460,9 @@ mod tests {
     /// A nibble pair is low first.
     #[test]
     fn nibbles_are_low_first() {
-        let [low, high] = U4::nibbles_of(0xA5);
+        let [low, high] = U4::split_byte(0xA5);
         assert_eq!((low.get(), high.get()), (5, 0xA));
-        assert_eq!(U4::byte_of(low, high), 0xA5);
+        assert_eq!(U4::join_byte(low, high), 0xA5);
     }
 
     #[test]

@@ -123,7 +123,7 @@ fn play(receiver: &mut Receiver<u32>, messages: &[Universal], table: KeyTable) -
                 receiver.fade(id.saturating_sub(random(16) as u32));
                 receiver.release(id.saturating_sub(random(16) as u32));
                 receiver.end(id.saturating_sub(random(16) as u32));
-                receiver.note_off_ignored(on, key(number));
+                receiver.receive_ignored_note_off(on, key(number));
                 receiver.set_tuned_channels(MidiChannel::all().filter(|&c| c != on).collect());
                 receiver.set_tuned_channels(MidiChannel::all().collect());
                 continue;

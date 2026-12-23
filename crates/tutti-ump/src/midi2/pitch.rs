@@ -17,7 +17,7 @@ use tutti_units::Semitones;
 /// use tutti_ump::midi2::Pitch;
 ///
 /// let pitch = Pitch::from(NoteNumber::new(60).unwrap());
-/// assert_eq!(pitch.note_number().get(), 60.0);
+/// assert_eq!(pitch.to_semitones().get(), 60.0);
 /// assert_eq!(pitch.q7_9(), 60 << 9);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -67,7 +67,7 @@ impl Pitch {
     /// is a quarter tone up.
     #[inline]
     #[must_use]
-    pub fn note_number(self) -> Semitones {
+    pub fn to_semitones(self) -> Semitones {
         Semitones::new(f64::from(self.0) / f64::from(1u32 << 25))
     }
 
@@ -80,7 +80,7 @@ impl Pitch {
     /// use tutti_ump::tutti_units::Semitones;
     ///
     /// let middle_c = Pitch::from(NoteNumber::new(60).unwrap());
-    /// assert_eq!(middle_c.offset_by(Semitones::new(-0.5)).note_number().get(), 59.5);
+    /// assert_eq!(middle_c.offset_by(Semitones::new(-0.5)).to_semitones().get(), 59.5);
     /// assert_eq!(middle_c.offset_by(Semitones::new(-96.0)).q7_25(), 0);
     /// ```
     #[must_use]
@@ -107,11 +107,11 @@ mod tests {
 
     #[test]
     fn the_note_number_is_the_integer_part_plus_the_fraction() {
-        assert_eq!(Pitch::from_q7_9(60 << 9).note_number().get(), 60.0);
-        assert_eq!(Pitch::from_q7_9((60 << 9) | 256).note_number().get(), 60.5);
-        assert_eq!(Pitch::from_q7_25(69 << 25).note_number().get(), 69.0);
-        assert_eq!(Pitch::from_q7_25(1 << 24).note_number().get(), 0.5);
-        assert_eq!(Pitch::from_q7_25(127 << 25).note_number().get(), 127.0);
+        assert_eq!(Pitch::from_q7_9(60 << 9).to_semitones().get(), 60.0);
+        assert_eq!(Pitch::from_q7_9((60 << 9) | 256).to_semitones().get(), 60.5);
+        assert_eq!(Pitch::from_q7_25(69 << 25).to_semitones().get(), 69.0);
+        assert_eq!(Pitch::from_q7_25(1 << 24).to_semitones().get(), 0.5);
+        assert_eq!(Pitch::from_q7_25(127 << 25).to_semitones().get(), 127.0);
         assert_eq!(
             Pitch::from(NoteNumber::new(127).unwrap()),
             Pitch::from_q7_25(127 << 25)

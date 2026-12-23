@@ -55,7 +55,7 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// **An MPE Configuration Message fed from a source** (RPN 0/6 on Channel 1 or 16, M1-100
 /// section 2.2.1) reconfigures the receiver it reaches, so the sender takes it too: the zones of
 /// [`configure`](Self::configure), or those of [`set_layout`](Self::set_layout), become what the
-/// message makes of them ([`Layout::configured`]), and the message is sent on as it is, on
+/// message makes of them ([`Layout::apply_configuration`]), and the message is sent on as it is, on
 /// whichever Channel it names, a Member of the other zone included. The notes of a channel that
 /// entered or left a zone are forgotten, and the bend range is sent again (section 2.2.5). While
 /// the Group has a layout whose rules have no such message, such as the MIDI-CI MPE Profile's
@@ -76,7 +76,7 @@ const THIRD_DIMENSION: u8 = ControllerNumber::SOUND_CONTROLLER_5.get();
 /// - **A Member's Channel Pressure** is the greater of its note's and its source channel's; its
 ///   **Control Change 74** is its note's (Assignable Per-Note Controller 74), else its source
 ///   channel's, else the centre. Each is sent before the Note On (M1-100 section 2.4) and as it
-///   changes, in the form [`Layout::transmitted`] gives, and not at all when it gives none.
+///   changes, in the form [`Layout::filter_transmitted`] gives, and not at all when it gives none.
 /// - **The bend range** is the widest Per-Note Pitch Bend Sensitivity of the zone's source
 ///   channels, at least the range the zone was set with, whole semitones up to 96. It is sent
 ///   on every Member Channel the layout lets take it (M1-100 section 2.2.5), else on the
@@ -333,7 +333,7 @@ impl<L: Layout, C: MemberChoice> Sender<L, C> {
     fn take_configuration(&mut self, group: UmpGroup, message: mcm::Message) -> bool {
         let state = &mut self.groups[group.index()];
         if let Some(layout) = state.layout {
-            let Some(layout) = L::configured(Some(layout), message) else {
+            let Some(layout) = L::apply_configuration(Some(layout), message) else {
                 return false;
             };
             state.layout = layout;
@@ -421,10 +421,14 @@ impl<L: Layout> Active<L> {
         }
     }
 
-    fn transmitted(&self, channel: MidiChannel, voice: ChannelVoice) -> Option<ChannelVoice> {
+    fn filter_transmitted(
+        &self,
+        channel: MidiChannel,
+        voice: ChannelVoice,
+    ) -> Option<ChannelVoice> {
         match self {
-            Self::Layout(layout) => layout.transmitted(channel, voice),
-            Self::Zones(zones) => zones.transmitted(channel, voice),
+            Self::Layout(layout) => layout.filter_transmitted(channel, voice),
+            Self::Zones(zones) => zones.filter_transmitted(channel, voice),
         }
     }
 
@@ -435,7 +439,7 @@ impl<L: Layout> Active<L> {
             ChannelVoice::ChannelPressure(ControlValue::MIN),
             timbre(ControlValue::CENTER),
         ]
-        .map(|voice| self.transmitted(channel, voice))
+        .map(|voice| self.filter_transmitted(channel, voice))
     }
 }
 
@@ -473,7 +477,7 @@ impl Zone {
         };
         let mut range_channels: Set<MidiChannel> = members
             .into_iter()
-            .filter(|&c| active.transmitted(c, sensitivity).is_some())
+            .filter(|&c| active.filter_transmitted(c, sensitivity).is_some())
             .collect();
         if range_channels.is_empty() {
             range_channels.insert(manager);
@@ -600,7 +604,7 @@ impl Source {
 
     /// The per-note sensitivity (RPN 0/7) in semitones.
     fn note_semitones(&self) -> Semitones {
-        Pitch::from_q7_25(self.note_range_word().get()).note_number()
+        Pitch::from_q7_25(self.note_range_word().get()).to_semitones()
     }
 
     /// `voice`, a change of a bend range by a delta as the range it makes
@@ -688,7 +692,7 @@ impl Note {
     fn take(&mut self, control: NoteControl) {
         match control {
             NoteControl::Pitch(pitch) => {
-                let from_key = pitch.note_number().get() - f64::from(self.key.get());
+                let from_key = pitch.to_semitones().get() - f64::from(self.key.get());
                 self.told.pitch = Semitones::new(from_key);
             }
             NoteControl::Pressure(value) => self.told.pressure = value,
@@ -934,7 +938,7 @@ impl<L: Layout> Playing<L> {
                 let expression = note.expression(&sources[note.source.index()], range);
                 let member = &mut self.members[note.member.index()];
                 let active = &self.active;
-                let form = |voice| active.transmitted(note.member, voice);
+                let form = |voice| active.filter_transmitted(note.member, voice);
                 member.tell(note.member, expression, form, send);
             }
         }
@@ -1095,7 +1099,7 @@ impl<L: Layout> Playing<L> {
         }
         let mut sent = false;
         for member in zone.members {
-            if let Some(voice) = self.active.transmitted(member, voice) {
+            if let Some(voice) = self.active.filter_transmitted(member, voice) {
                 send(member, voice);
                 sent = true;
             }
@@ -1115,7 +1119,7 @@ impl<L: Layout> Playing<L> {
         if source != zone.manager {
             return false;
         }
-        let Some(voice) = self.active.transmitted(source, voice) else {
+        let Some(voice) = self.active.filter_transmitted(source, voice) else {
             return false;
         };
         send(source, voice);
@@ -1172,7 +1176,7 @@ impl<L: Layout> Playing<L> {
 
     /// Reads a per-note message of `source`.
     fn step(&mut self, source: MidiChannel, voice: ChannelVoice) {
-        for event in self.per_note.step(Address::from(source), voice) {
+        for event in self.per_note.receive(Address::from(source), voice) {
             take(&mut self.notes, *event);
         }
     }

@@ -326,17 +326,17 @@ fn the_profile_is_per_channel_and_only_an_enabled_one_counts() {
 /// Spec: m2-125/table-9#1
 #[test]
 fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
-    use tutti_midi_ci::testing::{DST, dst_bytes, header_on, preamble};
+    use tutti_midi_ci::testing::{DESTINATION_MUID, destination_bytes, header_on, preamble};
     // M2-125 Table 9: the inquiry names the Profile and target 0x01.
     let inquiry = ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
             header: header_on(channel(1)),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: Level::MeetsMinimumRequirements.profile_id(),
             target: Features::INQUIRY_TARGET,
         }),
     );
-    let mut want = preamble(0x01, 0x28, dst_bytes());
+    let mut want = preamble(0x01, 0x28, destination_bytes());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01]);
     assert_eq!(inquiry.encode().to_vec(), want);
 
@@ -351,13 +351,13 @@ fn the_details_messages_are_tables_9_and_10_with_the_drum_profile_id() {
     let reply = ci_message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(1)),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: Level::MeetsMinimumRequirements.profile_id(),
             target: Features::INQUIRY_TARGET,
             data,
         }),
     );
-    let mut want = preamble(0x01, 0x29, dst_bytes());
+    let mut want = preamble(0x01, 0x29, destination_bytes());
     want.extend([0x7E, 0x20, 0x03, 0x01, 0x01, 0x01, 0x0A, 0x00]);
     want.extend([0x03, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x3F]);
     assert_eq!(reply.encode().to_vec(), want);
@@ -528,7 +528,7 @@ fn sent_inquiry(
     );
     actions.clear();
     initiator
-        .profile_details_inquiry(channel(0), profile, target, now, &mut actions)
+        .inquire_profile_details(channel(0), profile, target, now, &mut actions)
         .unwrap();
     let [message::Message::ProfileConfiguration(ci::Message::DetailsInquiry(inquiry))] =
         sent(&actions)[..]

@@ -220,7 +220,7 @@ pub struct InstrumentSelection {
 impl InstrumentSelection {
     /// The selection of no map, which uses the mapping the file itself gives.
     #[must_use]
-    pub fn from_file() -> Self {
+    pub fn using_file_mapping() -> Self {
         Self {
             maps: InlineList::with_filler(InstrumentSelectMap {
                 destination_bank: U14::MIN,
@@ -239,14 +239,14 @@ impl InstrumentSelection {
     pub fn from_bank_offset(offset: BankOffset) -> Self {
         Self {
             offset: Some(offset),
-            ..Self::from_file()
+            ..Self::using_file_mapping()
         }
     }
 
     /// This selection with `map` added; `None` past [`MAX_INSTRUMENT_MAPS`] or when it has a
     /// bank offset, which is for a selection of no map.
     #[must_use]
-    pub fn map(mut self, map: InstrumentSelectMap) -> Option<Self> {
+    pub fn with_map(mut self, map: InstrumentSelectMap) -> Option<Self> {
         if self.offset.is_some() {
             return None;
         }
@@ -376,7 +376,7 @@ fn bank(c: &mut Cursor<'_>) -> Option<U14> {
 
 fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
     let count = c.u7()?.get();
-    let mut selection = InstrumentSelection::from_file();
+    let mut selection = InstrumentSelection::using_file_mapping();
     for _ in 0..count {
         let destination_bank = bank(c)?;
         let destination_program = c.u7()?;
@@ -388,7 +388,7 @@ fn instruments(c: &mut Cursor<'_>) -> Option<InstrumentSelection> {
         if bits.any(2, 5) {
             return None;
         }
-        selection = selection.map(InstrumentSelectMap {
+        selection = selection.with_map(InstrumentSelectMap {
             destination_bank,
             destination_program,
             source_bank,

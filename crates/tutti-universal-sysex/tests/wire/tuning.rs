@@ -489,7 +489,7 @@ fn frequency_data_keeps_the_range_contract() {
 fn a_full_change_list_returns_the_refused_change_and_a_name_reads_as_text() {
     let change = tutti_universal_sysex::tuning::KeyChange {
         key: tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
-        frequency: tutti_universal_sysex::tuning::FrequencyData::equal(
+        frequency: tutti_universal_sysex::tuning::FrequencyData::equal_tempered(
             tutti_midi1::channel_voice::NoteNumber::new(60).unwrap(),
         ),
     };

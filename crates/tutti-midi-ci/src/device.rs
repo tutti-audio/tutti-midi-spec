@@ -70,7 +70,7 @@
 //!   never NAK'd.
 //! - **A peer asks about Profiles** (§7, M2-102 §2.4 to §2.7). The device answers a Profile
 //!   Inquiry, Set Profile On, Set Profile Off and Profile Details Inquiry from the Profiles
-//!   you offered with [`Device::supported_profiles`]. With none offered it answers an Inquiry on
+//!   you offered with [`Device::set_supported_profiles`]. With none offered it answers an Inquiry on
 //!   the address it used with both lists empty (§7.13), and NAKs the rest with Status
 //!   `0x04`, whose details are the Profile Id (M2-101 §5.11.3). Declaring the category is up
 //!   to you. A Reply, Report, Details Reply or Profile Specific Data is for the initiator to
@@ -149,7 +149,7 @@ pub enum Event {
     /// The Discovery round's window ([`discovery::TIMEOUT`]) has ended.
     DiscoveryTimeout,
     /// A peer's Set Profile On or Off changed a Profile the device offers
-    /// ([`Device::supported_profiles`]); the Report was sent with it.
+    /// ([`Device::set_supported_profiles`]); the Report was sent with it.
     SetProfile {
         /// The peer that asked.
         peer: Muid,
@@ -458,7 +458,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// entry that differs from the one offered before is Report (Added, then
     /// Enabled; Disabled, then Removed), and an entry left equal keeps what a
     /// peer switched. An offer equal to the last one does nothing.
-    pub fn supported_profiles(
+    pub fn set_supported_profiles(
         &mut self,
         offer: &profile_configuration::responder::SupportedProfiles,
         out: &mut impl Extend<Action<Event>>,

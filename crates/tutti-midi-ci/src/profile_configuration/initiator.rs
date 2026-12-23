@@ -38,7 +38,7 @@
 //!   or any other; the NAK's five detail bytes are the Profile Id, §5.11.3), or on
 //!   the reply timeout. A Report of another Profile (M2-102 §2.8: a Profile Disabled
 //!   Report for the Profile it replaced) is a change and resolves nothing.
-//! - Details ([`profile_details_inquiry`](Initiator::profile_details_inquiry)): the Reply that echoes the Profile
+//! - Details ([`inquire_profile_details`](Initiator::inquire_profile_details)): the Reply that echoes the Profile
 //!   and Inquiry Target at that address resolves it; so does a NAK or the timeout.
 //! - Profile Specific Data from the peer, to this device or to the Broadcast MUID, is
 //!   handed out as it is ([`Event::SpecificData`]).
@@ -465,7 +465,7 @@ impl Initiator {
             inquiry: Handshake::Idle,
             pending: Vec::new(),
         };
-        initiator.profile_inquiry(now, out);
+        initiator.inquire_profiles(now, out);
         initiator
     }
 
@@ -493,7 +493,7 @@ impl Initiator {
     /// Sends a new Profile Inquiry to the Function Block, replacing one that is still
     /// waiting. The action to send is put in `out`. The table is kept until the final Reply
     /// replaces it.
-    pub fn profile_inquiry(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
+    pub fn inquire_profiles(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
         self.inquiry
             .inquire(now, self.reply_timeout, BTreeSet::new());
         out.extend([self.send(DeviceId::FunctionBlock, |header, destination| {
@@ -592,7 +592,7 @@ impl Initiator {
     /// # Errors
     ///
     /// [`RequestError::AlreadyPending`] when the same inquiry is waiting.
-    pub fn profile_details_inquiry(
+    pub fn inquire_profile_details(
         &mut self,
         address: DeviceId,
         profile: id::Id,
@@ -644,7 +644,7 @@ impl Initiator {
             .collect();
         for (address, profile) in unknown {
             // An inquiry already waiting for the same answer is not asked again.
-            let _ = self.profile_details_inquiry(
+            let _ = self.inquire_profile_details(
                 address,
                 profile,
                 InquiryTarget::NUMBER_OF_CHANNELS,

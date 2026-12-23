@@ -26,7 +26,8 @@ use tutti_ump::function_block::MidiCiVersion;
 
 use super::*;
 use crate::testing::{
-    DST, SRC, channel, decoded, dst_bytes, header_on, preamble, standard_profile, unread,
+    DESTINATION_MUID, SOURCE_MUID, channel, decoded_message, destination_bytes, header_on,
+    not_understood, preamble, standard_profile,
 };
 
 const BROADCAST: [u8; 4] = [0x7F; 4];
@@ -119,16 +120,16 @@ fn the_inquiry_is_table_17_byte_for_byte() {
     let message = message::Message::ProfileConfiguration(profile_configuration::Message::Inquiry(
         profile_configuration::Inquiry {
             header: header_on(channel(3)),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
         },
     ));
-    let want = preamble(0x03, 0x20, dst_bytes());
+    let want = preamble(0x03, 0x20, destination_bytes());
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(payload(&want)), message);
+    assert_eq!(decoded_message(payload(&want)), message);
     assert_eq!(profile_configuration::Inquiry::SUB_ID_2.get(), 0x20);
     assert_eq!(
         message.destination(),
-        header::Destination::Muid(Muid::new(DST).unwrap())
+        header::Destination::Muid(Muid::new(DESTINATION_MUID).unwrap())
     );
 }
 
@@ -137,14 +138,14 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     let message = message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply {
             header: header_on(DeviceId::Group),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profiles: Lists::new(
                 List::try_from(vec![piano(), vendor()]).unwrap(),
                 List::try_from(vec![one_byte_vendor()]).unwrap(),
             ),
         },
     ));
-    let mut want = preamble(0x7E, 0x21, dst_bytes());
+    let mut want = preamble(0x7E, 0x21, destination_bytes());
     want.extend([2, 0]); // cep, LSB first
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x00, 0x21, 0x09, 5, 6]);
@@ -153,7 +154,7 @@ fn the_reply_is_table_18_enabled_list_then_disabled_list() {
     assert_eq!(message.encode().to_vec(), want);
     let message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply { profiles, .. },
-    )) = decoded(payload(&want))
+    )) = decoded_message(payload(&want))
     else {
         panic!("a reply")
     };
@@ -167,24 +168,30 @@ fn a_reply_declaring_no_profiles_is_two_zero_counts() {
     let message = message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply {
             header: header_on(DeviceId::FunctionBlock),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profiles: Lists::none(),
         },
     ));
-    let mut want = preamble(0x7F, 0x21, dst_bytes());
+    let mut want = preamble(0x7F, 0x21, destination_bytes());
     want.extend([0, 0, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(payload(&want)), message);
+    assert_eq!(decoded_message(payload(&want)), message);
 }
 
 #[test]
 fn a_reply_whose_count_runs_past_the_message_is_malformed() {
-    let mut bytes = preamble(0x7F, 0x21, dst_bytes());
+    let mut bytes = preamble(0x7F, 0x21, destination_bytes());
     bytes.extend([2, 0, 0x7E, 1, 2, 3, 4]); // two enabled declared, one there
-    assert_eq!(unread(payload(&bytes)).reason, message::Reason::Malformed);
-    let mut bytes = preamble(0x7F, 0x21, dst_bytes());
+    assert_eq!(
+        not_understood(payload(&bytes)).reason,
+        message::Reason::Malformed
+    );
+    let mut bytes = preamble(0x7F, 0x21, destination_bytes());
     bytes.extend([0, 0]); // no second count
-    assert_eq!(unread(payload(&bytes)).reason, message::Reason::Malformed);
+    assert_eq!(
+        not_understood(payload(&bytes)).reason,
+        message::Reason::Malformed
+    );
 }
 
 #[test]
@@ -199,7 +206,7 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
     let message = message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply {
             header: header_on(DeviceId::FunctionBlock),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profiles: full.clone(),
         },
     ));
@@ -207,7 +214,7 @@ fn a_list_of_more_than_14_bits_is_refused_and_the_most_is_written() {
     assert_eq!(&bytes[13..15], [0x7F, 0x7F]);
     let message::Message::ProfileConfiguration(profile_configuration::Message::Reply(
         profile_configuration::Reply { profiles, .. },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("a reply")
     };
@@ -219,16 +226,16 @@ fn set_on_is_table_24_with_the_channels_requested_lsb_first() {
     let message = message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
             header: header_on(DeviceId::Channel(MidiChannel::new(0).unwrap())),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: piano(),
             channels: Some(profile_configuration::NumberOfChannels::new(130).unwrap()),
         }),
     );
-    let mut want = preamble(0x00, 0x22, dst_bytes());
+    let mut want = preamble(0x00, 0x22, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4]);
     want.extend([0x02, 0x01]); // 130 = 1 << 7 | 2
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(payload(&want)), message);
+    assert_eq!(decoded_message(payload(&want)), message);
 }
 
 /// Spec: m2-101/7.8#1
@@ -241,15 +248,15 @@ fn a_set_on_to_the_group_or_function_block_is_table_24_with_zero_channels() {
         let message = message::Message::ProfileConfiguration(
             profile_configuration::Message::SetProfileOn(profile_configuration::SetProfileOn {
                 header: header_on(target.address()),
-                destination: Muid::new(DST).unwrap(),
+                destination: Muid::new(DESTINATION_MUID).unwrap(),
                 profile: piano(),
                 channels: Some(target.channels()),
             }),
         );
-        let mut want = preamble(device, 0x22, dst_bytes());
+        let mut want = preamble(device, 0x22, destination_bytes());
         want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
         assert_eq!(message.encode().to_vec(), want, "{device:#x}");
-        assert_eq!(decoded(payload(&want)), message);
+        assert_eq!(decoded_message(payload(&want)), message);
     }
 }
 
@@ -289,11 +296,11 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
                 )
             };
             let mut want = vec![0x7E, device, 0x0D, sub, 0x02];
-            want.extend(Muid::new(SRC).unwrap().to_le_bytes());
+            want.extend(Muid::new(SOURCE_MUID).unwrap().to_le_bytes());
             want.extend([0x7F, 0x7F, 0x7F, 0x7F]);
             want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
             assert_eq!(message.encode().to_vec(), want, "{sub:#x} at {device:#x}");
-            assert_eq!(decoded(payload(&want)), message);
+            assert_eq!(decoded_message(payload(&want)), message);
         }
     }
 }
@@ -303,18 +310,22 @@ fn enabled_and_disabled_reports_at_the_group_or_function_block_are_zero_count_by
 fn a_group_or_function_block_address_with_channels_is_not_read() {
     for sub in [0x22u8, 0x24, 0x25] {
         for device in [0x7Eu8, 0x7F] {
-            let destination = if sub == 0x22 { dst_bytes() } else { BROADCAST };
+            let destination = if sub == 0x22 {
+                destination_bytes()
+            } else {
+                BROADCAST
+            };
             let mut bytes = preamble(device, sub, destination);
             bytes.extend([0x7E, 1, 2, 3, 4, 3, 0]);
             assert_eq!(
-                unread(payload(&bytes)).reason,
+                not_understood(payload(&bytes)).reason,
                 message::Reason::Malformed,
                 "{sub:#x} at {device:#x}"
             );
             // The same count at a Channel is read.
             bytes[1] = 0x05;
             assert!(matches!(
-                decoded(payload(&bytes)),
+                decoded_message(payload(&bytes)),
                 message::Message::ProfileConfiguration(
                     profile_configuration::Message::SetProfileOn(
                         profile_configuration::SetProfileOn { .. }
@@ -336,10 +347,13 @@ fn a_group_or_function_block_address_with_channels_is_not_read() {
 #[test]
 fn one_byte_of_the_two_count_bytes_is_malformed_at_either_version() {
     for version in [0x01, 0x02] {
-        let mut bytes = preamble(0x7F, 0x22, dst_bytes());
+        let mut bytes = preamble(0x7F, 0x22, destination_bytes());
         bytes[4] = version;
         bytes.extend([0x7E, 1, 2, 3, 4, 0x00]);
-        assert_eq!(unread(payload(&bytes)).reason, message::Reason::Malformed);
+        assert_eq!(
+            not_understood(payload(&bytes)).reason,
+            message::Reason::Malformed
+        );
     }
 }
 
@@ -348,18 +362,18 @@ fn set_off_is_table_25_with_two_reserved_bytes_that_are_ignored() {
     let message = message::Message::ProfileConfiguration(
         profile_configuration::Message::SetProfileOff(profile_configuration::SetProfileOff {
             header: header_on(DeviceId::Group),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: piano(),
         }),
     );
-    let mut want = preamble(0x7E, 0x23, dst_bytes());
+    let mut want = preamble(0x7E, 0x23, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4, 0, 0]);
     assert_eq!(message.encode().to_vec(), want);
-    assert_eq!(decoded(payload(&want)), message);
+    assert_eq!(decoded_message(payload(&want)), message);
     // Reserved bytes: whatever a sender puts there, the message is the same.
     let n = want.len();
     want[n - 2..].copy_from_slice(&[0x55, 0x66]);
-    assert_eq!(decoded(payload(&want)), message);
+    assert_eq!(decoded_message(payload(&want)), message);
 }
 
 /// Spec: m2-101/7.10#5, m2-101/7.11#5
@@ -391,13 +405,13 @@ fn enabled_and_disabled_reports_are_tables_26_and_27_to_the_broadcast_muid() {
         let mut want = preamble(0x09, sub, BROADCAST);
         want.extend([0x7E, 1, 2, 3, 4, 3, 0]);
         assert_eq!(message.encode().to_vec(), want, "{sub:#x}");
-        assert_eq!(decoded(payload(&want)), message);
+        assert_eq!(decoded_message(payload(&want)), message);
         assert_eq!(message.destination(), header::Destination::Broadcast);
         // A report always carries the Broadcast MUID as its Destination MUID.
         let mut unicast = want.clone();
-        unicast[9..13].copy_from_slice(&dst_bytes());
+        unicast[9..13].copy_from_slice(&destination_bytes());
         assert_eq!(
-            unread(payload(&unicast)).reason,
+            not_understood(payload(&unicast)).reason,
             message::Reason::WrongDestination
         );
     }
@@ -422,11 +436,11 @@ fn added_and_removed_reports_are_tables_20_and_21_to_the_broadcast_muid() {
         let mut want = preamble(0x7F, sub, BROADCAST);
         want.extend([0x00, 0x21, 0x09, 5, 6]);
         assert_eq!(message.encode().to_vec(), want);
-        assert_eq!(&decoded(payload(&want)), message);
+        assert_eq!(&decoded_message(payload(&want)), message);
         let mut unicast = want.clone();
-        unicast[9..13].copy_from_slice(&dst_bytes());
+        unicast[9..13].copy_from_slice(&destination_bytes());
         assert_eq!(
-            unread(payload(&unicast)).reason,
+            not_understood(payload(&unicast)).reason,
             message::Reason::WrongDestination
         );
     }
@@ -437,15 +451,15 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     let inquiry = message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {
             header: header_on(channel(2)),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: piano(),
             target: InquiryTarget::NUMBER_OF_CHANNELS,
         }),
     );
-    let mut want = preamble(0x02, 0x28, dst_bytes());
+    let mut want = preamble(0x02, 0x28, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     assert_eq!(inquiry.encode().to_vec(), want);
-    assert_eq!(decoded(payload(&want)), inquiry);
+    assert_eq!(decoded_message(payload(&want)), inquiry);
 
     let data = details::NumberOfMidiChannels {
         in_use: profile_configuration::NumberOfChannels::new(0).unwrap(),
@@ -455,20 +469,20 @@ fn the_details_inquiry_is_table_22_and_the_reply_table_23() {
     let reply = message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsReply(profile_configuration::DetailsReply {
             header: header_on(channel(2)),
-            destination: Muid::new(DST).unwrap(),
+            destination: Muid::new(DESTINATION_MUID).unwrap(),
             profile: piano(),
             target: InquiryTarget::NUMBER_OF_CHANNELS,
             data: data.clone(),
         }),
     );
-    let mut want = preamble(0x02, 0x29, dst_bytes());
+    let mut want = preamble(0x02, 0x29, destination_bytes());
     want.extend([0x7E, 1, 2, 3, 4, 0x00]);
     // M2-102 Table 8: length 4, in use 0, maximum 200 = 1 << 7 | 72.
     want.extend([0x04, 0x00, 0x00, 0x00, 72, 1]);
     assert_eq!(reply.encode().to_vec(), want);
     let message::Message::ProfileConfiguration(profile_configuration::Message::DetailsReply(
         profile_configuration::DetailsReply { data: got, .. },
-    )) = decoded(payload(&want))
+    )) = decoded_message(payload(&want))
     else {
         panic!("a reply")
     };
@@ -489,8 +503,8 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
     let data = SevenBitData::<U28>::try_from(vec![1, 2, 3]).unwrap();
     for (destination, wire) in [
         (
-            header::Destination::Muid(Muid::new(DST).unwrap()),
-            dst_bytes(),
+            header::Destination::Muid(Muid::new(DESTINATION_MUID).unwrap()),
+            destination_bytes(),
         ),
         (header::Destination::Broadcast, BROADCAST),
     ] {
@@ -504,7 +518,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         want.extend([3, 0, 0, 0]);
         want.extend([1, 2, 3]);
         assert_eq!(message.encode().to_vec(), want);
-        assert_eq!(decoded(payload(&want)), message);
+        assert_eq!(decoded_message(payload(&want)), message);
         assert_eq!(message.destination(), destination);
     }
     // A length of 128 is `00 01 00 00`.
@@ -512,14 +526,14 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
         message::Message::ProfileConfiguration(profile_configuration::Message::SpecificData(
             SpecificData::new(
                 header_on(channel(0)),
-                header::Destination::Muid(Muid::new(DST).unwrap()),
+                header::Destination::Muid(Muid::new(DESTINATION_MUID).unwrap()),
                 piano(),
                 SevenBitData::<U28>::try_from(vec![9; 128]).unwrap(),
             )
             .unwrap(),
         ));
     assert_eq!(&long.encode()[18..22], [0x00, 0x01, 0x00, 0x00]);
-    assert_eq!(decoded(payload(&long.encode())), long);
+    assert_eq!(decoded_message(payload(&long.encode())), long);
 }
 
 /// Spec: m2-101/7.12#2
@@ -542,7 +556,11 @@ fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_del
     assert_eq!(at_limit.encode().len() + 2, 512);
     assert_eq!(specific(header::Destination::Broadcast, most + 1), None);
     // One device's buffer is the receiver's to have declared (§5.5.3): no cap here.
-    let to_one = specific(header::Destination::Muid(Muid::new(DST).unwrap()), most + 1).unwrap();
+    let to_one = specific(
+        header::Destination::Muid(Muid::new(DESTINATION_MUID).unwrap()),
+        most + 1,
+    )
+    .unwrap();
     assert_eq!(to_one.data().as_bytes().len(), most + 1);
     // A message that arrives is read whatever its size.
     let mut oversized = preamble(0x00, 0x2F, BROADCAST);
@@ -582,10 +600,10 @@ fn a_length_that_runs_past_the_message_or_holds_a_non_data_byte_is_malformed() {
         ),
     ];
     for (name, channel, sub, body) in cases {
-        let mut bytes = preamble(channel, sub, dst_bytes());
+        let mut bytes = preamble(channel, sub, destination_bytes());
         bytes.extend(body);
         assert_eq!(
-            unread(payload(&bytes)).reason,
+            not_understood(payload(&bytes)).reason,
             message::Reason::Malformed,
             "{name}"
         );
@@ -621,7 +639,7 @@ fn an_inquiry_or_a_set_to_the_broadcast_muid_is_for_nobody() {
         let mut bytes = preamble(0x7F, sub, BROADCAST);
         bytes.extend(body);
         assert_eq!(
-            unread(payload(&bytes)).reason,
+            not_understood(payload(&bytes)).reason,
             message::Reason::WrongDestination,
             "{sub:#x}"
         );
@@ -635,7 +653,7 @@ fn bytes_after_the_last_field_are_ignored() {
     bytes.extend([0x7E, 1, 2, 3, 4, 0x55, 0x66]);
     let message::Message::ProfileConfiguration(profile_configuration::Message::AddedReport(
         profile_configuration::AddedReport { profile, .. },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("an Added Report")
     };
@@ -645,13 +663,13 @@ fn bytes_after_the_last_field_are_ignored() {
 #[test]
 fn a_malformed_profile_message_is_unread_and_nakked_0x41_on_its_address() {
     // A Set On with a Profile Id cut short.
-    let mut bytes = preamble(0x05, 0x22, dst_bytes());
+    let mut bytes = preamble(0x05, 0x22, destination_bytes());
     bytes.extend([0x7E, 1, 2]);
-    let unread = unread(payload(&bytes));
+    let unread = not_understood(payload(&bytes));
     assert_eq!(unread.reason, message::Reason::Malformed);
     let message::Message::Management(management::Message::Nak(management::Nak {
         header, nak, ..
-    })) = unread.nak(Muid::new(DST).unwrap()).unwrap()
+    })) = unread.nak(Muid::new(DESTINATION_MUID).unwrap()).unwrap()
     else {
         panic!("a NAK")
     };
@@ -667,12 +685,12 @@ fn a_nak_for_an_unsupported_profile_carries_status_04_and_the_profile_id() {
         .details(StatusDetails::profile(piano()));
     let message = message::Message::Management(management::Message::Nak(management::Nak {
         header: header_on(channel(1)),
-        destination: Muid::new(DST).unwrap(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
         nak,
     }));
     let bytes = message.encode();
     assert_eq!(&bytes[13..21], [0x22, 0x04, 0x00, 0x7E, 1, 2, 3, 4]);
-    assert_eq!(decoded(payload(&bytes)), message);
+    assert_eq!(decoded_message(payload(&bytes)), message);
 }
 
 #[test]
@@ -700,9 +718,9 @@ fn registered_targets_are_below_0x40() {
 fn the_reserved_profile_sub_ids_are_not_read() {
     // Appendix D: 0x2A to 0x2E are reserved.
     for sub in 0x2A..=0x2E {
-        let bytes = preamble(0x7F, sub, dst_bytes());
+        let bytes = preamble(0x7F, sub, destination_bytes());
         assert_eq!(
-            unread(payload(&bytes)).reason,
+            not_understood(payload(&bytes)).reason,
             message::Reason::MessageNotSupported
         );
     }
@@ -777,7 +795,7 @@ fn head() -> impl Strategy<Value = Header> {
 }
 
 fn destination() -> impl Strategy<Value = Muid> {
-    Just(Muid::new(DST).unwrap())
+    Just(Muid::new(DESTINATION_MUID).unwrap())
 }
 
 fn any_message() -> impl Strategy<Value = message::Message> {
@@ -893,7 +911,7 @@ fn any_message() -> impl Strategy<Value = message::Message> {
                             if broadcast {
                                 header::Destination::Broadcast
                             } else {
-                                header::Destination::Muid(Muid::new(DST).unwrap())
+                                header::Destination::Muid(Muid::new(DESTINATION_MUID).unwrap())
                             },
                             profile,
                             SevenBitData::<U28>::try_from(data).unwrap(),
@@ -1112,7 +1130,7 @@ fn a_link_still_refuses_a_set_profile_on_from_the_broadcast_muid() {
 /// Spec: m2-101/5.4#11
 #[test]
 fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
-    let (destination, profile) = (Muid::new(DST).unwrap(), piano());
+    let (destination, profile) = (Muid::new(DESTINATION_MUID).unwrap(), piano());
     let header = Header {
         message_format_version: MidiCiVersion::new(1).unwrap(),
         ..header_on(DeviceId::Channel(MidiChannel::new(0).unwrap()))
@@ -1145,7 +1163,7 @@ fn a_version_1_report_or_set_on_is_written_without_the_channel_count() {
         let bytes = message.encode();
         assert_eq!(bytes[4], 0x01);
         assert_eq!(bytes[13..], [0x7E, 1, 2, 3, 4], "{message:?}");
-        assert_eq!(decoded(payload(&bytes)), message);
+        assert_eq!(decoded_message(payload(&bytes)), message);
     }
 }
 
@@ -1159,7 +1177,7 @@ fn a_version_1_header_over_a_body_with_a_count_reads_without_the_count() {
         profile_configuration::EnabledReport {
             header, channels, ..
         },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("a report")
     };
@@ -1183,7 +1201,7 @@ fn a_later_version_report_keeps_the_version_it_carries_with_its_count() {
         profile_configuration::EnabledReport {
             header, channels, ..
         },
-    )) = decoded(payload(&bytes))
+    )) = decoded_message(payload(&bytes))
     else {
         panic!("a report")
     };

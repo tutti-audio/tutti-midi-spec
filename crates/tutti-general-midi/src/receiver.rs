@@ -638,7 +638,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             // A Note Off that ended no note has come all the same (M2-104 section 7.4.5).
             ChannelVoice::NoteOff { note: key, .. } if rhythm && note.is_none() => {
-                self.universal.note_off_ignored(channel, key);
+                self.universal.receive_ignored_note_off(channel, key);
             }
             ChannelVoice::ControlChange {
                 controller: ControllerNumber::DAMPER_PEDAL,
@@ -1226,7 +1226,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 value: U28::masked(value.get().into()),
             });
             message = Some(
-                match parameter.map(|parameter| so_far.parameter(parameter)) {
+                match parameter.map(|parameter| so_far.with_parameter(parameter)) {
                     Some(Ok(longer)) => longer,
                     _ => so_far,
                 },
@@ -1267,7 +1267,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let empty = key_based_instrument_control::Message::new(channel, key);
                 // Four pairs fit any message.
                 let message = controls.controls().fold(empty, |message, control| {
-                    message.control(control).unwrap_or(message)
+                    message.with_control(control).unwrap_or(message)
                 });
                 let message = universal::RealTime::KeyBasedInstrumentControl(message);
                 self.chase_universal(Universal::RealTime(message), emit);

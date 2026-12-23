@@ -55,7 +55,7 @@ fn manager(choice: PerNoteManagement) -> Tracker {
 fn send(m: &mut Tracker, script: &[midi2::ChannelVoice]) -> Vec<midi2::ChannelVoice> {
     script
         .iter()
-        .flat_map(|&v| m.before(ADDRESS, &v).into_iter().chain([v]))
+        .flat_map(|&v| m.management_before(ADDRESS, &v).into_iter().chain([v]))
         .collect()
 }
 
@@ -226,12 +226,16 @@ fn channels_and_groups_do_not_share_state() {
     let mut m = manager(DETACH_AND_RESET);
     let other = [address(0, 1), address(1, 0)];
     let due = management(60, DETACH_AND_RESET);
-    assert_eq!(m.before(ADDRESS, &note_on(60)), Some(due));
+    assert_eq!(m.management_before(ADDRESS, &note_on(60)), Some(due));
     for address in other {
-        assert_eq!(m.before(address, &note_on(60)), Some(due), "{address:?}");
+        assert_eq!(
+            m.management_before(address, &note_on(60)),
+            Some(due),
+            "{address:?}"
+        );
     }
     assert_eq!(
-        m.before(ADDRESS, &pan(60)),
+        m.management_before(ADDRESS, &pan(60)),
         None,
         "A sounds, so its controller owes none"
     );
@@ -284,16 +288,16 @@ fn every_per_note_controller_message_before_a_note_is_preceded_by_management() {
 #[test]
 fn a_message_that_is_not_per_note_owes_nothing_and_changes_nothing() {
     let mut m = manager(DETACH_AND_RESET);
-    m.before(ADDRESS, &note_on(60));
+    m.management_before(ADDRESS, &note_on(60));
     assert_eq!(
-        m.before(
+        m.management_before(
             ADDRESS,
             &midi2::ChannelVoice::ChannelPressure(ControlValue::MAX)
         ),
         None
     );
     assert_eq!(
-        m.before(ADDRESS, &note_on(60)),
+        m.management_before(ADDRESS, &note_on(60)),
         Some(management(60, DETACH_AND_RESET))
     );
 }
@@ -301,10 +305,10 @@ fn a_message_that_is_not_per_note_owes_nothing_and_changes_nothing() {
 #[test]
 fn clear_forgets_what_was_managed() {
     let mut m = manager(DETACH_AND_RESET);
-    m.before(ADDRESS, &management(60, DETACH_AND_RESET));
+    m.management_before(ADDRESS, &management(60, DETACH_AND_RESET));
     m.clear();
     assert_eq!(
-        m.before(ADDRESS, &note_on(60)),
+        m.management_before(ADDRESS, &note_on(60)),
         Some(management(60, DETACH_AND_RESET))
     );
 }
@@ -374,7 +378,7 @@ fn per_note_management_allocates_nothing() {
     let mut due = 0;
     assert_no_alloc(|| {
         for message in [note_on(60), bend, note_off(60), note_on(60), note_on(61)] {
-            due += usize::from(sender.before(ADDRESS, &message).is_some());
+            due += usize::from(sender.management_before(ADDRESS, &message).is_some());
         }
         sender.clear();
     });

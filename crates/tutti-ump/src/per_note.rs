@@ -58,7 +58,7 @@
 //! - Reset All Controllers does not reach it (Appendix B.2) but for Polyphonic
 //!   Pressure, which RP-015 resets and Appendix B.2 does not list among the new
 //!   per-note controllers it leaves: [`reset_pressure`](PerNoteState::reset_pressure)
-//!   is the caller's to call. [`step`](PerNoteState::step) reads no Control Change, Note On or Note Off.
+//!   is the caller's to call. [`step`](PerNoteState::receive) reads no Control Change, Note On or Note Off.
 //!
 //! The state is sized in [`PerNoteState::new`], a few hundred KiB for each Group
 //! (128 notes on 16 channels), and nothing allocates after it.
@@ -479,7 +479,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Per-Note Management and RPN 0/7 are the state's. Every other message
     /// returns nothing: a Note On is the caller's to [`start`](Self::start),
     /// with its id, and a Note Off its to match ([`note_off`](Self::note_off)).
-    pub fn step(&mut self, address: Address, message: ChannelVoice) -> &[NoteEvent<Id>] {
+    pub fn receive(&mut self, address: Address, message: ChannelVoice) -> &[NoteEvent<Id>] {
         self.out.clear();
         match message {
             // A number Appendix A reserves means nothing to a receiver, so no
@@ -511,7 +511,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
             {
                 // Q7.25 semitones (M2-104 section 7.4.13), as a Pitch is.
-                let range = Pitch::from_q7_25(value.get()).note_number();
+                let range = Pitch::from_q7_25(value.get()).to_semitones();
                 self.sensitivity(address, |_| range);
             }
             ChannelVoice::RelativeRegisteredController { controller, data }
@@ -522,7 +522,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 self.sensitivity(address, |now| {
                     let word = libm::round(now.get() * Q7_25_ONE).clamp(0.0, f64::from(u32::MAX));
                     let word = ControlValue::new(word as u32).saturating_add_signed(data);
-                    Pitch::from_q7_25(word.get()).note_number()
+                    Pitch::from_q7_25(word.get()).to_semitones()
                 });
             }
             _ => {}

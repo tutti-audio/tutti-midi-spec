@@ -44,9 +44,9 @@ pub const REPLY_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(
 pub const MAX_PEERS: usize = 256;
 
 /// The source MUID of the messages built here.
-pub const SRC: u32 = 0x0123_4567;
+pub const SOURCE_MUID: u32 = 0x0123_4567;
 /// The destination MUID of the messages built here.
-pub const DST: u32 = 0x0007_7777;
+pub const DESTINATION_MUID: u32 = 0x0007_7777;
 /// The MUID of the device under test, in a test with a peer.
 pub const OURS: u32 = 0x0100_0001;
 /// The MUID of the peer of the device under test.
@@ -75,26 +75,26 @@ pub fn header_from(source: u32, address: DeviceId) -> Header {
     }
 }
 
-/// Returns a header from [`SRC`] on the Device ID `address`.
+/// Returns a header from [`SOURCE_MUID`] on the Device ID `address`.
 pub fn header_on(address: DeviceId) -> Header {
-    header_from(SRC, address)
+    header_from(SOURCE_MUID, address)
 }
 
-/// Returns a header from [`SRC`] to the Function Block.
+/// Returns a header from [`SOURCE_MUID`] to the Function Block.
 pub fn header() -> Header {
-    Header::new(Muid::new(SRC).unwrap())
+    Header::new(Muid::new(SOURCE_MUID).unwrap())
 }
 
-/// Returns the four wire bytes of the destination MUID [`DST`].
-pub fn dst_bytes() -> [u8; 4] {
-    Muid::new(DST).unwrap().to_le_bytes()
+/// Returns the four wire bytes of the destination MUID [`DESTINATION_MUID`].
+pub fn destination_bytes() -> [u8; 4] {
+    Muid::new(DESTINATION_MUID).unwrap().to_le_bytes()
 }
 
-/// Returns the 13 preamble bytes of a Message Format Version 2 message from [`SRC`]:
+/// Returns the 13 preamble bytes of a Message Format Version 2 message from [`SOURCE_MUID`]:
 /// `7E <device_id> 0D <sub_id2> 02 <source> <destination>`.
 pub fn preamble(device_id: u8, sub: u8, destination: [u8; 4]) -> Vec<u8> {
     let mut bytes = vec![0x7E, device_id, 0x0D, sub, 0x02];
-    bytes.extend(Muid::new(SRC).unwrap().to_le_bytes());
+    bytes.extend(Muid::new(SOURCE_MUID).unwrap().to_le_bytes());
     bytes.extend(destination);
     bytes
 }
@@ -105,7 +105,7 @@ pub fn channel(n: u8) -> DeviceId {
 }
 
 /// Decodes `payload` and returns the message, panicking if it is not one.
-pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
+pub fn decoded_message(payload: sysex7::Payload<'_>) -> message::Message {
     match message::Message::decode(payload) {
         Decoded::Message(message) => message,
         other => panic!("expected a message, got {other:?}"),
@@ -113,7 +113,7 @@ pub fn decoded(payload: sysex7::Payload<'_>) -> message::Message {
 }
 
 /// Decodes `payload` and returns the [`NotUnderstood`], panicking if it is anything else.
-pub fn unread(payload: sysex7::Payload<'_>) -> NotUnderstood {
+pub fn not_understood(payload: sysex7::Payload<'_>) -> NotUnderstood {
     match message::Message::decode(payload) {
         Decoded::NotUnderstood(unread) => unread,
         other => panic!("expected an NotUnderstood, got {other:?}"),
@@ -256,7 +256,7 @@ pub fn details_inquiry_to(
     let now = Instant::from_micros(0);
     let mut device = device();
     let mut actions = Vec::new();
-    device.supported_profiles(offer, &mut actions);
+    device.set_supported_profiles(offer, &mut actions);
     actions.clear();
     let inquiry = message::Message::ProfileConfiguration(
         profile_configuration::Message::DetailsInquiry(profile_configuration::DetailsInquiry {

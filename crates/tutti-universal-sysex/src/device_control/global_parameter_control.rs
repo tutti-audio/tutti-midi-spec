@@ -76,7 +76,7 @@ impl SlotPath {
 
     /// This path with `slot` below it; `None` past [`MAX_SLOT_PATH`].
     #[must_use]
-    pub fn then(mut self, slot: SlotNumber) -> Option<Self> {
+    pub fn with_slot(mut self, slot: SlotNumber) -> Option<Self> {
         self.0.push_within_capacity(slot).ok().map(|()| self)
     }
 
@@ -154,7 +154,7 @@ impl Message {
     ///
     /// [`Error`] when the id or value is wider than its width, or the message is
     /// full.
-    pub fn parameter(mut self, parameter: Parameter) -> Result<Self, Error> {
+    pub fn with_parameter(mut self, parameter: Parameter) -> Result<Self, Error> {
         if DataBytes::new(u64::from(parameter.id.get()), self.parameter_id_width.get()).is_none() {
             return Err(Error::IdTooWide);
         }
@@ -190,7 +190,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> ReadResult<Message> {
         let value_width = ValueWidth::new(c.u7()?.get())?;
         let mut slot_path = SlotPath::top();
         for _ in 0..path_len {
-            slot_path = slot_path.then(SlotNumber(c.u14_be()?))?;
+            slot_path = slot_path.with_slot(SlotNumber(c.u14_be()?))?;
         }
         let mut message = Message::new(slot_path, parameter_id_width, value_width);
         while !c.is_empty() {
@@ -208,7 +208,7 @@ pub(crate) fn parse_body(input: &mut &[u8]) -> ReadResult<Message> {
                 id: U28::new(u32::try_from(DataBytes::from_le_bytes(id)?.get()).ok()?)?,
                 value: U28::new(u32::try_from(DataBytes::from_le_bytes(value)?.get()).ok()?)?,
             };
-            message = message.parameter(parameter).ok()?;
+            message = message.with_parameter(parameter).ok()?;
         }
         Some(message)
     })

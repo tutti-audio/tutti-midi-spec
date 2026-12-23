@@ -98,7 +98,7 @@ impl Clip {
             (Part::SequenceData, sequence.events()),
         ] {
             let umps = messages.iter().map(|&(_, ump)| ump);
-            if let Some(at) = flex::text_interrupted(umps).map(|index| messages[index].0) {
+            if let Some(at) = flex::find_text_interruption(umps).map(|index| messages[index].0) {
                 return Err(BuildError::TextInterrupted { part, tick: at });
             }
         }

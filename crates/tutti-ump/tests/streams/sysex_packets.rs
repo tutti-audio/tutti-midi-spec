@@ -269,7 +269,7 @@ fn unused_bytes_of_a_packet_are_zero() {
 /// One part of a message as its packets' status and bytes.
 fn part_packets(data: &[u8], part: Form) -> Vec<(Form, Vec<u8>)> {
     let data: Vec<U7> = data.iter().map(|&b| U7::new(b).expect("7-bit")).collect();
-    sysex7::Packets::part(Group::new(0).unwrap(), &data, part)
+    sysex7::Packets::from_part(Group::new(0).unwrap(), &data, part)
         .map(|ump| {
             let Ok(Message::SysEx7(_, packet)) = ump.decode() else {
                 panic!("not a SysEx7 packet");
@@ -343,15 +343,15 @@ fn an_empty_part_is_one_packet_of_no_bytes() {
 #[test]
 fn a_part_reports_its_packet_count() {
     let data: Vec<U7> = (0..13).map(|raw| U7::new(raw).unwrap()).collect();
-    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Continue);
+    let mut it = sysex7::Packets::from_part(Group::new(0).unwrap(), &data, Form::Continue);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);
-    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Start);
+    let mut it = sysex7::Packets::from_part(Group::new(0).unwrap(), &data, Form::Start);
     assert_eq!(it.len(), 3);
     it.by_ref().for_each(drop);
     assert_eq!(it.len(), 0);
-    let mut it = sysex7::Packets::part(Group::new(0).unwrap(), &data, Form::Complete);
+    let mut it = sysex7::Packets::from_part(Group::new(0).unwrap(), &data, Form::Complete);
     assert_eq!(it.len(), 3);
     it.next();
     assert_eq!(it.len(), 2);

@@ -17,7 +17,7 @@ fn a_reply_after_settling_is_ignored() {
     }
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
-    assert_eq!(c.ending(), Some(ExitStatus::Unanswered));
+    assert_eq!(c.exit_status(), Some(ExitStatus::Unanswered));
 }
 
 // §7.1.6.1 step 3: the Protocol and JR Timestamps in use are what the last
@@ -58,7 +58,7 @@ fn ended_with_blocks(t0: Instant, n: u8, is_static: bool) -> Initiator {
     for i in 0..n {
         c.receives(block_name_packet(i, Form::Complete, b"old"), t0);
     }
-    assert_eq!(c.ending(), Some(ExitStatus::Finished));
+    assert_eq!(c.exit_status(), Some(ExitStatus::Finished));
     c
 }
 

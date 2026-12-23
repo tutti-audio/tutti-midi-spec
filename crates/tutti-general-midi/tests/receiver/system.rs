@@ -191,7 +191,7 @@ fn reset_returns_to_the_devices_own_mode_and_every_master_level() {
 #[test]
 fn general_midi_on_returns_the_channels_to_program_zero_and_keeps_the_tables() {
     let mut rig = Rig::new(config());
-    let frequency = |note| FrequencyData::equal(key(note));
+    let frequency = |note| FrequencyData::equal_tempered(key(note));
     let mut changes = KeyChanges::new();
     let change = KeyChange {
         key: key(60),

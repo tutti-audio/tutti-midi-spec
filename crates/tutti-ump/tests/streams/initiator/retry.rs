@@ -20,7 +20,7 @@ fn a_silent_peer_ends_unanswered_after_the_retries() {
         c.elapsed(after_millis(t0, 3000)),
         Some(Event::Ended(ExitStatus::Unanswered))
     );
-    assert_eq!(c.ending(), Some(ExitStatus::Unanswered));
+    assert_eq!(c.exit_status(), Some(ExitStatus::Unanswered));
     assert_eq!(c.reader().info(), None);
     assert_eq!(c.reader().configuration(), None);
     assert_eq!(c.elapsed(after_millis(t0, 9000)), None);

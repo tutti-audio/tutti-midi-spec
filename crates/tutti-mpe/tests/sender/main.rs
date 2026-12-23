@@ -200,7 +200,7 @@ fn count(members: u8) -> MemberCount {
 }
 
 fn zone(kind: Kind, members: u8, range: u8) -> Zone {
-    Zone::from(Configuration::new(kind, count(members))).member_channel_pitch_bend_sensitivity(
+    Zone::from(Configuration::new(kind, count(members))).with_member_channel_pitch_bend_sensitivity(
         PitchBendSensitivity::from_semitones(U7::new(range).unwrap()),
     )
 }

@@ -79,7 +79,7 @@ fn serving_a_peer_again_keeps_its_subscriptions() {
     let peer = Muid::new(OURS).unwrap();
     assert_eq!(link.responder.subscriptions().count(), 1);
     link.responder
-        .discovered(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
+        .add_peer(peer, ReceivableMaximumSysExMessageSize::new(512).unwrap());
     assert_eq!(link.responder.subscriptions().count(), 1);
     assert!(link.responder.is_discovered(peer));
     link.responder.invalidate_muid(peer);
@@ -99,7 +99,7 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
             ..responder_settings()
         },
     );
-    link.responder.discovered(
+    link.responder.add_peer(
         Muid::new(OURS).unwrap(),
         ReceivableMaximumSysExMessageSize::new(256).unwrap(),
     );

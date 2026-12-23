@@ -44,7 +44,7 @@ pub struct Payload {
 
 impl Payload {
     /// The bytes, each seven-bit by type:
-    /// [`sysex7::Packets::part`](tutti_ump::sysex7::Packets::part) packs them as they are.
+    /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buffer[..self.len]

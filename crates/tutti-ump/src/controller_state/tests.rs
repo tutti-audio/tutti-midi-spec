@@ -252,15 +252,15 @@ fn a_relative_change_saturates_at_the_ends_of_the_word() {
     let now = ControlValue::from(s.registered_data(Rpn::PITCH_BEND_SENSITIVITY).unwrap());
     let rpn = Rpn::PITCH_BEND_SENSITIVITY;
     assert_eq!(
-        s.relative(rpn, 2 << 25),
+        s.relative_value(rpn, 2 << 25),
         Some(ControlValue::new(now.get() + (2 << 25)))
     );
-    assert_eq!(s.relative(rpn, i32::MIN), Some(ControlValue::MIN));
+    assert_eq!(s.relative_value(rpn, i32::MIN), Some(ControlValue::MIN));
     assert_eq!(
         ControlValue::MAX.saturating_add_signed(1),
         ControlValue::MAX
     );
-    assert_eq!(s.relative(Rpn::MPE_CONFIGURATION_MESSAGE, 1), None);
+    assert_eq!(s.relative_value(Rpn::MPE_CONFIGURATION_MESSAGE, 1), None);
 }
 
 /// RPN 1 and 2 move the channel's pitch, fine and coarse, and RPN 5 the range of the wheel.

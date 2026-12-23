@@ -30,7 +30,7 @@ pub struct EnabledZones {
 /// The zone of the MPE Profile enabled on `manager` for `count` Channels, if it is one: two
 /// Channels at least, and the zone ends by Channel 16.
 fn zone(manager: MidiChannel, count: ci_profile::NumberOfChannels) -> Option<profile::Zone> {
-    mpe::from_number_of_channels(manager, count)
+    mpe::zone_from_number_of_channels(manager, count)
 }
 
 /// The zones of `zones`, in order, kept together; one that shares a Channel with the zones kept

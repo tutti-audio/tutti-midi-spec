@@ -218,7 +218,7 @@ impl Get {
 
     /// The most the reply may be.
     #[must_use]
-    pub fn limit(&self) -> Option<BodyLimit> {
+    pub fn body_limit(&self) -> Option<BodyLimit> {
         self.limit
     }
 
@@ -266,7 +266,7 @@ impl Get {
 
     /// Whether the reply is asked for under Flow Control.
     #[must_use]
-    pub fn flow(&self) -> FlowControl {
+    pub fn flow_control(&self) -> FlowControl {
         self.flow
     }
 

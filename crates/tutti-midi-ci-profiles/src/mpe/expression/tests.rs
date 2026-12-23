@@ -124,13 +124,16 @@ fn a_form_is_the_one_the_receiver_supports_and_never_both() {
         ExpressionController::Pressure,
         ExpressionController::ThirdDimensionOfControl,
     ] {
-        assert_eq!(control.form(ControllerSupport::NoSupport, value), None);
         assert_eq!(
-            control.form(ControllerSupport::CcOnlySupported, value),
+            control.receiver_message(ControllerSupport::NoSupport, value),
+            None
+        );
+        assert_eq!(
+            control.receiver_message(ControllerSupport::CcOnlySupported, value),
             Some(control.control_change(value))
         );
         assert_eq!(
-            control.form(ControllerSupport::BipolarControllerSupported, value),
+            control.receiver_message(ControllerSupport::BipolarControllerSupported, value),
             Some(control.bipolar(value))
         );
         assert_ne!(control.control_change(value), control.bipolar(value));

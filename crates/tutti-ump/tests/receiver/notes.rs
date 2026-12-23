@@ -386,7 +386,7 @@ fn a_note_off_that_is_ignored_leaves_the_note_sounding_and_makes_its_eviction_no
     let mut rig = Rig::new(POLY);
     for _ in 0..=LIVE_NOTES {
         rig.send(0, note_on(60));
-        rig.receiver.note_off_ignored(channel(0), key(60));
+        rig.receiver.receive_ignored_note_off(channel(0), key(60));
     }
     assert_eq!(rig.receiver.losses(), Losses::ZERO);
     let released = rig.send(0, control_change(123, 0));

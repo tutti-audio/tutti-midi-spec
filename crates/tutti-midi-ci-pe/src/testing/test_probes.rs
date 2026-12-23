@@ -208,7 +208,7 @@ impl Raw {
         );
         let mut responder =
             responder::Responder::new(Muid::new(PEER).unwrap(), responder_settings());
-        responder.discovered(
+        responder.add_peer(
             Muid::new(OURS).unwrap(),
             ReceivableMaximumSysExMessageSize::new(256).unwrap(),
         );

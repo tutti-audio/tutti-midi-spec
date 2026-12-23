@@ -54,7 +54,7 @@ impl FrequencyData {
 
     /// Equal temperament's word for `key`: the key itself, no fraction.
     #[must_use]
-    pub const fn equal(key: NoteNumber) -> Self {
+    pub const fn equal_tempered(key: NoteNumber) -> Self {
         Self::from_parts(U7::masked(key.get()), U14::MIN)
     }
 

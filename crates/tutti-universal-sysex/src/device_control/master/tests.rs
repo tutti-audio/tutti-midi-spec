@@ -32,9 +32,9 @@ fn the_own_and_the_all_call_scalars_are_kept_apart() {
 fn the_fine_and_coarse_tunings_add() {
     let mut m = Master::new();
     assert_eq!(m.tuning(), Semitones::new(0.0));
-    m.set_coarse(U7::new(0x42).unwrap());
-    m.set_fine(u14(0x3000));
+    m.set_coarse_tuning(U7::new(0x42).unwrap());
+    m.set_fine_tuning(u14(0x3000));
     assert_eq!(m.tuning(), Semitones::new(2.5));
-    m.set_fine(U14::MIN);
+    m.set_fine_tuning(U14::MIN);
     assert_eq!(m.tuning(), Semitones::new(1.0));
 }

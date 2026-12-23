@@ -25,36 +25,36 @@ impl MidiCiVersion {
     /// The version a Function Block Info byte reads as: `None` for `0` (no MIDI-CI), the
     /// version when it is one, else the reserved raw as read.
     ///
-    /// An associated function, as [`Midi1Bandwidth::read`](super::Midi1Bandwidth::read) is: the
+    /// An associated function, as [`Midi1Bandwidth::from_raw`](super::Midi1Bandwidth::from_raw) is: the
     /// reading of a field belongs to the type the field holds.
     ///
     /// ```
     /// use tutti_ump::reserved::MaybeReserved;
     /// use tutti_ump::function_block::MidiCiVersion;
     ///
-    /// assert_eq!(MidiCiVersion::read(0), None);
+    /// assert_eq!(MidiCiVersion::from_raw(0), None);
     /// assert_eq!(
-    ///     MidiCiVersion::read(2),
+    ///     MidiCiVersion::from_raw(2),
     ///     Some(MaybeReserved::Value(MidiCiVersion::new(2).unwrap())),
     /// );
-    /// assert!(matches!(MidiCiVersion::read(0x20), Some(MaybeReserved::Reserved(_))));
+    /// assert!(matches!(MidiCiVersion::from_raw(0x20), Some(MaybeReserved::Reserved(_))));
     /// ```
     #[must_use]
-    pub fn read(raw: u8) -> Option<MaybeReserved<Self>> {
+    pub fn from_raw(raw: u8) -> Option<MaybeReserved<Self>> {
         (raw != 0).then(|| MaybeReserved::from_raw(raw))
     }
 
-    /// The Function Block Info byte of `version`: the inverse of [`read`](Self::read).
+    /// The Function Block Info byte of `version`: the inverse of [`read`](Self::from_raw).
     ///
     /// ```
     /// use tutti_ump::function_block::MidiCiVersion;
     ///
-    /// assert_eq!(MidiCiVersion::raw(None), 0);
-    /// assert_eq!(MidiCiVersion::raw(MidiCiVersion::read(2)), 2);
-    /// assert_eq!(MidiCiVersion::raw(MidiCiVersion::read(0x20)), 0x20);
+    /// assert_eq!(MidiCiVersion::to_raw(None), 0);
+    /// assert_eq!(MidiCiVersion::to_raw(MidiCiVersion::from_raw(2)), 2);
+    /// assert_eq!(MidiCiVersion::to_raw(MidiCiVersion::from_raw(0x20)), 0x20);
     /// ```
     #[must_use]
-    pub fn raw(version: Option<MaybeReserved<Self>>) -> u8 {
+    pub fn to_raw(version: Option<MaybeReserved<Self>>) -> u8 {
         version.map_or(0, |field| field.raw(Self::get))
     }
 }

@@ -92,7 +92,7 @@
 //! .unwrap();
 //! let mut sink = Vec::new();
 //! let mut responder = builder.clone().start(random(2), now, &mut sink);
-//! responder.supported_profiles(&offer, &mut sink);
+//! responder.set_supported_profiles(&offer, &mut sink);
 //!
 //! // The asking device is any other MUID; it asks which Profiles the responder has.
 //! let mut out = Vec::new();
