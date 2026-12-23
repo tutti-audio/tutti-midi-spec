@@ -1,6 +1,7 @@
 //! What a fresh receiver is told of this one.
 
-use tutti_ump::Message;
+use tutti_ump::{Message, Ump};
+use tutti_universal_sysex::tuning::Count;
 
 use super::*;
 
@@ -71,50 +72,202 @@ fn a_chase_gives_a_fresh_receiver_the_roles() {
     assert_eq!(successor.lift(10, 88), [id]);
 }
 
-/// A successor of `writer`, built with `config` and fed its chase.
+/// The packets of a chase.
+fn packets(rig: &Rig) -> Vec<Ump> {
+    let mut packets = Vec::new();
+    rig.receiver.chase(|ump| packets.push(ump));
+    assert!(packets.len() <= Receiver::<u32>::CHASE_MESSAGES);
+    packets
+}
+
+/// A successor of `writer`, built with `config` and fed its chase: the Channel Voice messages,
+/// and the System Exclusive ones as its device reads them.
 fn succeed(writer: &Rig, config: Config) -> Rig {
     let mut successor = Rig::new(config);
-    for (on, voice) in chased(writer) {
-        successor.send(on, voice);
+    let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+    for ump in packets(writer) {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            successor.send(address.channel.get(), voice);
+        } else if let Some(heard) = reader.push(ump) {
+            successor.receiver.receive_universal(heard);
+        }
     }
+    assert_eq!(reader.dropped(), Losses::ZERO);
     successor
 }
 
-/// A Channel that started as a Rhythm Channel and is now a Melody Channel is told its mode
-/// after its role: a Rhythm Channel does not take Mono Mode On (GM2 section 2.5).
+/// Every Channel of `successor` is as `writer`'s: its role, mode, controllers, pedals and
+/// switches, and what it would tell a successor of its own, the Drum Set among it.
+fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String) {
+    for number in 0..16 {
+        let on = channel(number);
+        let (a, b) = (writer.channel_notes(), successor.channel_notes());
+        assert_eq!(
+            (
+                successor.receiver.role(on),
+                b.mode(on),
+                b.is_damper_down(on),
+                b.is_portamento_on(on),
+                b.is_hold_2_down(on),
+                b.is_legato_on(on),
+                b.portamento_source(on),
+            ),
+            (
+                writer.receiver.role(on),
+                a.mode(on),
+                a.is_damper_down(on),
+                a.is_portamento_on(on),
+                a.is_hold_2_down(on),
+                a.is_legato_on(on),
+                a.portamento_source(on),
+            ),
+            "channel {number}, {}",
+            case()
+        );
+        let state = successor.state(number);
+        let expected = writer.state(number);
+        // A value told in 7 bits and in 32 is one value, so compare what each sounds as.
+        assert_eq!(
+            (
+                state.volume(),
+                state.expression(),
+                state.pan_steps(),
+                state.pitch(),
+                state.modulation(),
+                state.modulation_range(),
+                state.pressure(),
+            ),
+            (
+                expected.volume(),
+                expected.expression(),
+                expected.pan_steps(),
+                expected.pitch(),
+                expected.modulation(),
+                expected.modulation_range(),
+                expected.pressure(),
+            ),
+            "channel {number}, {}",
+            case()
+        );
+    }
+    assert_eq!(packets(successor), packets(writer), "{}", case());
+}
+
+/// A role that GM1 or GM2 System On gave reaches a Channel that cannot switch, here Channel 1,
+/// a Rhythm Channel of the device's own mode: the chase starts with the System On, and the
+/// successor reads it as that one (GM2 section 4.9). System Off returns both to their own mode,
+/// so no message is written for it.
+///
+/// Spec: gm2/rx/system-on
 #[test]
-fn a_mono_channel_that_started_as_rhythm_keeps_mono() {
-    for config in [
-        config(),
-        two_rhythm_channels(false),
-        two_rhythm_channels(true),
-    ] {
+fn a_chase_starts_with_the_system_on_that_the_writer_read() {
+    let mut mode = InitializedMode::general_midi_2();
+    mode.rhythm_channels = [channel(0)].into_iter().collect();
+    let config = config().with_initialized_mode(mode);
+    for on in [gm::Mode::SystemOn, gm::Mode::Level2SystemOn] {
         let mut rig = Rig::new(config);
-        rig.send(9, program_change(0, Some(SOUND_SET_BANK)));
-        rig.send(9, control_change(126, 1));
+        rig.universal(ALL, general_midi(on));
+        let mut reader = universal::Reader::new(Group::MIN, DeviceId::DEFAULT);
+        let heard = reader.push(packets(&rig)[0]).expect("one packet");
+        assert_eq!(heard.message, general_midi(on));
         let successor = succeed(&rig, config);
-        assert_eq!(successor.receiver.role(channel(9)), Role::Melody);
-        assert!(successor.channel_notes().is_mono(channel(9)), "{config:?}");
+        assert_eq!(successor.receiver.role(channel(0)), Role::Melody);
+        assert_eq!(successor.receiver.role(channel(9)), Role::Rhythm);
+        assert_same_channels(&successor, &rig, &|| format!("{on:?}"));
+        rig.universal(ALL, general_midi(gm::Mode::SystemOff));
+        assert_eq!(packets(&rig), []);
     }
 }
 
-/// A Channel that started as a Rhythm Channel, was a Melody Channel for a while and is a Rhythm
-/// Channel again keeps what it was told in between: the mode, the wheel and the Legato
-/// Footswitch, none of which a Rhythm Channel takes.
+/// After System On a value is compared with General MIDI's, not with the device's own: a bend
+/// sensitivity that is the device's own 12 semitones is told, as the successor has 2 by then.
 #[test]
-fn a_rhythm_channel_keeps_what_it_was_told_as_a_melody_channel() {
-    for config in [config(), two_rhythm_channels(true)] {
-        let mut rig = Rig::new(config);
-        rig.send(9, program_change(0, Some(SOUND_SET_BANK)));
-        rig.send(9, control_change(126, 1));
-        rig.send(9, bend(0xC000_0000));
-        rig.send(9, control_change(68, 127));
-        rig.drum_set(9, 48);
-        let successor = succeed(&rig, config);
-        assert_eq!(successor.receiver.role(channel(9)), Role::Rhythm);
-        assert!(successor.channel_notes().is_mono(channel(9)), "{config:?}");
-        assert!(successor.channel_notes().is_legato_on(channel(9)));
-        assert_eq!(successor.state(9), rig.state(9));
-        assert_eq!(chased(&successor), chased(&rig));
+fn a_chase_after_system_on_compares_with_general_midi() {
+    let mut rig = Rig::new(own_mode(false));
+    rig.universal(ALL, general_midi(gm::Mode::Level2SystemOn));
+    rig.send(0, registered(Rpn::PITCH_BEND_SENSITIVITY, 12 << 25));
+    rig.send(0, bend(u32::MAX));
+    let successor = succeed(&rig, own_mode(false));
+    assert_eq!(successor.channel_pitch(0), 12.0);
+    assert_same_channels(&successor, &rig, &String::new);
+}
+
+/// Asserts that the chase reproduces every Channel from every mix of the device's own Rhythm
+/// Channels and mode and up to three messages that switch a role, a mode or a controller, sent
+/// after the GM System messages `status`. The messages go to Channels 1, 10 and 11: one that
+/// cannot switch and two that can.
+fn reproduces_every_state_after(status: &[gm::Mode]) {
+    // Room for one tuning program: the states are many and no message here tunes.
+    let one = Count::new(1).unwrap();
+    let small = Config {
+        tuning: Capacity::new(one, one),
+        ..config()
+    };
+    let mut configs = vec![small];
+    for rhythm in [&[][..], &[0], &[9], &[9, 10]] {
+        for mono in [false, true] {
+            let mut mode = InitializedMode::general_midi_2();
+            mode.initial_values.bend_range = Semitones::new(12.0);
+            mode.mono = mono;
+            mode.rhythm_channels = rhythm.iter().map(|&on| channel(on)).collect();
+            configs.push(small.with_initialized_mode(mode));
+        }
     }
+    let messages = [
+        program_change(48, Some(PERCUSSION_BANK)),
+        program_change(5, Some(SOUND_SET_BANK)),
+        control_change(126, 1),
+        control_change(127, 0),
+        registered(Rpn::PITCH_BEND_SENSITIVITY, 12 << 25),
+        control_change(68, 127),
+    ];
+    // Every list of at most three of them, the empty one among them.
+    let mut lists: Vec<Vec<usize>> = vec![Vec::new()];
+    for length in 0..3 {
+        let longer: Vec<Vec<usize>> = lists
+            .iter()
+            .filter(|list| list.len() == length)
+            .flat_map(|list| {
+                (0..messages.len()).map(|next| list.iter().copied().chain([next]).collect())
+            })
+            .collect();
+        lists.extend(longer);
+    }
+    for config in configs {
+        for list in &lists {
+            let mut rig = Rig::new(config);
+            for &message in status {
+                rig.universal(ALL, general_midi(message));
+            }
+            for &index in list {
+                for on in [0, 9, 10] {
+                    rig.send(on, messages[index]);
+                }
+            }
+            let successor = succeed(&rig, config);
+            assert_same_channels(&successor, &rig, &|| {
+                format!("{:?}, {status:?}, {list:?}", config.initialized_mode)
+            });
+        }
+    }
+}
+
+#[test]
+fn a_chase_reproduces_every_state_with_no_system_message() {
+    reproduces_every_state_after(&[]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm1_system_on() {
+    reproduces_every_state_after(&[gm::Mode::SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm2_system_on() {
+    reproduces_every_state_after(&[gm::Mode::Level2SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_system_off() {
+    reproduces_every_state_after(&[gm::Mode::Level2SystemOn, gm::Mode::SystemOff]);
 }

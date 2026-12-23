@@ -29,6 +29,17 @@ impl Status {
             gm::Mode::SystemOff => Self::Initialized,
         }
     }
+
+    /// The message a fresh receiver is told to reach this status, or `None` for the status it
+    /// starts in.
+    #[cfg(feature = "receiver")]
+    pub(crate) const fn message(self) -> Option<gm::Mode> {
+        match self {
+            Self::Level1 => Some(gm::Mode::SystemOn),
+            Self::Level2 => Some(gm::Mode::Level2SystemOn),
+            Self::Initialized => None,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -112,11 +112,11 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::controller_state::InitialValues;
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::receiver::{self as channel_voice, NoteData};
-use tutti_ump::{Address, Group, Message, Ump};
+use tutti_ump::{Address, Group, Message, Ump, sysex7};
 use tutti_units::{Losses, Semitones};
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
-use tutti_universal_sysex::{Addressed, DeviceId, Universal, universal};
+use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
 
 use crate::channel::{self, PERCUSSION_BANK, Role, SOUND_SET_BANK};
 use crate::system_message::Status;
@@ -354,6 +354,8 @@ impl Program {
 pub struct Receiver<Id> {
     group: Group,
     config: Config,
+    /// What the last GM System message, or [`reset`](Self::reset), put the device in.
+    status: Status,
     universal: universal_receiver::Receiver<Id>,
     rhythm: Set<MidiChannel>,
     programs: [Program; CHANNELS],
@@ -367,6 +369,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
         Self {
             group: self.group,
             config: self.config,
+            status: self.status,
             universal: self.universal.clone(),
             rhythm: self.rhythm,
             programs: self.programs,
@@ -376,9 +379,10 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// The most messages [`chase`](Self::chase) writes: the channel voice receiver's and two
-    /// Program Changes for each Channel.
-    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS;
+    /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
+    /// Program Changes for each Channel and the one SysEx7 packet of a GM System message.
+    pub const CHASE_MESSAGES: usize =
+        channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS + 1;
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -389,6 +393,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mut receiver = Self {
             group,
             config,
+            status: Status::Initialized,
             universal: universal_receiver::Receiver::new(group, universal),
             rhythm: Set::EMPTY,
             programs: [Program::INITIAL; CHANNELS],
@@ -614,25 +619,43 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.set_name(bank, program, name)
     }
 
-    /// Writes what brings a fresh receiver of the same configuration to this one's channels:
-    /// each Channel's role, Drum Set and mode, and what
-    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. Feed
-    /// it every message, in order. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    /// Writes what brings a fresh receiver of the same configuration to this one's status and
+    /// channels: each Channel's role, Drum Set and mode, and what
+    /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. At most
+    /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
-    /// The successor acts on what a Rhythm Channel ignores (a Mono Mode On, the wheel, a
-    /// pedal) only while the Channel is a Melody Channel there, whatever the Channel started
-    /// as here. So the messages come in three parts:
+    /// Feed the successor every packet, in order: a Channel Voice message to
+    /// [`receive`](Self::receive), and a SysEx7 packet through a [`universal::Reader`] to
+    /// [`receive_universal`](Self::receive_universal).
     ///
-    /// 1. a Program Change with Bank 79H for each switchable Channel that the successor starts
-    ///    as a Rhythm Channel and that is a Melody Channel here or has been told something;
-    /// 2. what the channels have been told, mode first;
-    /// 3. a Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
+    /// 1. When a GM1 or GM2 System On is what this receiver last read (no System Off or
+    ///    [`reset`](Self::reset) since), that System On, to all devices: it alone gives a
+    ///    Channel that cannot switch the role it now has, and it puts every Channel in the
+    ///    status that the rest is compared with (section 4.9). The successor reports its
+    ///    [`Event::Reset`] and its Master settings for all devices return to their defaults.
+    ///    System Off is never written: it returns a device to what a fresh receiver is in.
+    /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
+    ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
+    ///    something.
+    /// 3. What the channels have been told, mode first.
+    /// 4. A Program Change with Bank 78H for each Rhythm Channel here whose role or Drum Set
     ///    the successor does not have by then.
     ///
-    /// A Channel that cannot switch keeps the role it starts with, so it has nothing that it
-    /// would ignore.
+    /// Parts 2 to 4 are in that order because the successor acts on what a Rhythm Channel
+    /// ignores (a Mono Mode On, the wheel, a pedal) only while the Channel is a Melody Channel
+    /// there, whatever the Channel started as. A Channel that cannot switch keeps the role the
+    /// status gives it, so it has nothing that it would ignore.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
-        let start = self.config.mode();
+        if let Some(message) = self.status.message() {
+            let system_on = Addressed {
+                device_id: Recipient::AllCall,
+                message: Universal::NonRealTime(universal::NonRealTime::GeneralMidi(message)),
+            };
+            let payload = system_on.payload();
+            let payload = sysex7::Payload::from(payload.as_slice());
+            sysex7::Packets::from_payload(self.group, payload).for_each(&mut emit);
+        }
+        let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
                 .filter(|&channel| !start.rhythm_channels.contains(channel))
@@ -693,22 +716,26 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Message::Midi2ChannelVoice(address, message).into()
     }
 
+    /// What the Channels are in on entering `status`.
+    fn mode_of(&self, status: Status) -> InitializedMode {
+        match status {
+            Status::Initialized => self.config.mode(),
+            Status::Level1 | Status::Level2 => InitializedMode::general_midi_2(),
+        }
+    }
+
     /// Puts the Channels, their controllers reset by the caller, in `status`.
     fn enter(&mut self, status: Status) {
-        let initialized = self.config.mode();
-        self.rhythm = match status {
-            Status::Initialized => initialized.rhythm_channels,
-            Status::Level1 | Status::Level2 => InitializedMode::general_midi_2().rhythm_channels,
-        };
+        let mode = self.mode_of(status);
+        self.status = status;
+        self.rhythm = mode.rhythm_channels;
         self.programs = [Program::INITIAL; CHANNELS];
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
-                self.universal.reset_channel(channel, INITIAL_VALUES);
-                self.universal.set_mono(channel, false);
-            } else {
-                let mono = initialized.mono && !self.rhythm.contains(channel);
-                self.universal.set_mono(channel, mono);
+                self.universal.reset_channel(channel, mode.initial_values);
             }
+            let mono = mode.mono && !self.rhythm.contains(channel);
+            self.universal.set_mono(channel, mono);
         }
         self.tune_melody_channels();
     }
