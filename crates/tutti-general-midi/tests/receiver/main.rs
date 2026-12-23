@@ -6,6 +6,7 @@
 
 mod chase;
 mod controllers;
+mod effects;
 mod exclusive;
 mod modes;
 mod no_alloc;

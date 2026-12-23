@@ -8,7 +8,9 @@
 //! - which channels are Rhythm Channels, and what Bank Select does to that
 //!   ([`role`](Receiver::role));
 //! - what a Rhythm Channel does not respond to;
-//! - the status GM1 System On, GM2 System On and GM System Off leave the device in.
+//! - the status GM1 System On, GM2 System On and GM System Off leave the device in;
+//! - the Reverb's and Chorus's parameters ([`reverb`](Receiver::reverb),
+//!   [`chorus`](Receiver::chorus)).
 //!
 //! Give it a Group's Channel Voice messages ([`receive`](Receiver::receive), with MIDI 1.0 ones
 //! through [`translate`](Receiver::translate)) and the Universal messages a
@@ -65,8 +67,14 @@
 //! [`effect_send::level`](crate::effect_send::level) gives the amplitude of one (sections
 //! 3.3.19 and 3.3.20). Reset All Controllers leaves them.
 //!
+//! Global Parameter Control sets the Reverb's and the Chorus's parameters (sections 4.4 and
+//! 4.5), Large Hall and Chorus 3 at first and again after System On; how they sound is the
+//! instrument's. It is a parameter at a time: a pair the specification does not define is
+//! ignored (CA-024). The specification asks that it be used where no sound plays, which this
+//! receiver does not check.
+//!
 //! This receiver keeps nothing of the Controller Destination Setting or the Key-Based
-//! Instrument Controllers, or of the parameters of the effects. It does not respond to the Controller
+//! Instrument Controllers. It does not respond to the Controller
 //! Destination Setting either (section 4.6), and the Key-Based Instrument Controllers are the
 //! Rhythm Channels' alone (section 4.8).
 //!
@@ -123,6 +131,7 @@ use core::num::NonZeroUsize;
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice as midi1_voice;
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::data_types::U28;
 use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
 use tutti_midi1::{MidiChannel, U7};
@@ -131,6 +140,10 @@ use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::receiver::{self as channel_voice, NoteData};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
 use tutti_units::{Losses, Semitones};
+use tutti_universal_sysex::device_control;
+use tutti_universal_sysex::device_control::global_parameter_control::{
+    self, Parameter, ParameterIdWidth, ValueWidth,
+};
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal};
@@ -138,7 +151,7 @@ use tutti_universal_sysex::{Addressed, DeviceId, Recipient, Universal, universal
 use crate::channel::{PERCUSSION_BANK, Role, SOUND_SET_BANK};
 use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
-use crate::{INITIAL_VALUES, POLYPHONY, master, percussion};
+use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
 
 /// The number of MIDI Channels (section 2.3).
 const CHANNELS: usize = 16;
@@ -376,6 +389,10 @@ impl Program {
     };
 }
 
+/// The most SysEx7 packets of the effects' messages: three for the Reverb's 13 bytes and four
+/// for the Chorus's 19.
+const EFFECT_PACKETS: usize = 7;
+
 /// The receiver, over the caller's note id `Id`. See the module docs.
 #[derive(Debug)]
 pub struct Receiver<Id> {
@@ -386,6 +403,8 @@ pub struct Receiver<Id> {
     universal: universal_receiver::Receiver<Id>,
     rhythm: Set<MidiChannel>,
     programs: [Program; CHANNELS],
+    reverb: reverb::Parameters,
+    chorus: chorus::Parameters,
     /// The notes struck in an exclusive group, each with the group, at most one for each note
     /// kept. One whose sound is over stays until its place or its id is wanted.
     grouped: Vec<(Id, ExclusiveGroup)>,
@@ -405,6 +424,8 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             universal: self.universal.clone(),
             rhythm: self.rhythm,
             programs: self.programs,
+            reverb: self.reverb,
+            chorus: self.chorus,
             grouped,
             out: Vec::with_capacity(self.out.capacity()),
         }
@@ -413,9 +434,10 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
-    /// Program Changes for each Channel and the one SysEx7 packet of a GM System message.
+    /// Program Changes for each Channel, the one SysEx7 packet of a GM System message and the
+    /// seven of the Reverb's and Chorus's Global Parameter Control messages.
     pub const CHASE_MESSAGES: usize =
-        channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS + 1;
+        channel_voice::Receiver::<u8>::CHASE_MESSAGES + 2 * CHANNELS + 1 + EFFECT_PACKETS;
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -430,6 +452,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             universal: universal_receiver::Receiver::new(group, universal),
             rhythm: Set::EMPTY,
             programs: [Program::INITIAL; CHANNELS],
+            reverb: reverb::Parameters::default(),
+            chorus: chorus::Parameters::default(),
             grouped: Vec::with_capacity(config.kept_notes().get()),
             out: Vec::with_capacity(config.max_events()),
         };
@@ -576,6 +600,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.enter(status);
                 self.out.push(Event::Reset(status));
             }
+        } else if let Universal::RealTime(universal::RealTime::DeviceControl(
+            device_control::Message::GlobalParameterControl(message),
+        )) = heard.message
+        {
+            self.global_parameters(&message);
         } else {
             let response = self.universal.receive_universal(heard);
             reply = response.reply;
@@ -586,6 +615,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             reply,
         }
+    }
+
+    /// The Reverb's parameters (section 4.4).
+    #[must_use]
+    pub fn reverb(&self) -> reverb::Parameters {
+        self.reverb
+    }
+
+    /// The Chorus's parameters (section 4.5).
+    #[must_use]
+    pub fn chorus(&self) -> chorus::Parameters {
+        self.chorus
     }
 
     /// The caller ends note `id` by a rule of its own
@@ -710,7 +751,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///    Channel that cannot switch the role it now has, and it puts every Channel in the
     ///    status that the rest is compared with (section 4.9). The successor reports its
     ///    [`Event::Reset`] and its Master settings for all devices return to their defaults.
-    ///    System Off is never written: it returns a device to what a fresh receiver is in.
+    ///    System Off is never written: it returns a device to what a fresh receiver is in. Then,
+    ///    for each effect that is not as it starts, the Global Parameter Control to all
+    ///    devices: its type if that is not the initial one, and each parameter that is not the
+    ///    type's.
     /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
     ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
     ///    something.
@@ -724,14 +768,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// status gives it, so it has nothing that it would ignore.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         if let Some(message) = self.status.message() {
-            let system_on = Addressed {
-                device_id: Recipient::AllCall,
-                message: Universal::NonRealTime(universal::NonRealTime::GeneralMidi(message)),
-            };
-            let payload = system_on.payload();
-            let payload = sysex7::Payload::from(payload.as_slice());
-            sysex7::Packets::from_payload(self.group, payload).for_each(&mut emit);
+            let system_on = universal::NonRealTime::GeneralMidi(message);
+            self.chase_universal(Universal::NonRealTime(system_on), &mut emit);
         }
+        self.chase_effects(&mut emit);
         let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
@@ -772,6 +812,94 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.universal.losses()
     }
 
+    /// Writes `message` to all devices as its SysEx7 packets.
+    fn chase_universal(&self, message: Universal, emit: &mut impl FnMut(Ump)) {
+        let addressed = Addressed {
+            device_id: Recipient::AllCall,
+            message,
+        };
+        let payload = addressed.payload();
+        let payload = sysex7::Payload::from(payload.as_slice());
+        sysex7::Packets::from_payload(self.group, payload).for_each(emit);
+    }
+
+    /// The Global Parameter Control that sets each effect that is not as it starts.
+    fn chase_effects(&self, emit: &mut impl FnMut(Ump)) {
+        let now = self.reverb;
+        let start = reverb::Parameters::new(now.reverb_type);
+        let reverb = [
+            (now.reverb_type != reverb::Type::default())
+                .then_some((reverb::TYPE, now.reverb_type.number())),
+            (now.time != start.time).then_some((reverb::TIME, now.time)),
+        ];
+        self.chase_parameters(slot_path::reverb(), reverb, emit);
+        let now = self.chorus;
+        let start = chorus::Parameters::new(now.chorus_type);
+        let differs = |parameter, now: U7, start| (now != start).then_some((parameter, now));
+        let chorus = [
+            (now.chorus_type != chorus::Type::default())
+                .then_some((chorus::TYPE, now.chorus_type.number())),
+            differs(chorus::MOD_RATE, now.mod_rate, start.mod_rate),
+            differs(chorus::MOD_DEPTH, now.mod_depth, start.mod_depth),
+            differs(chorus::FEEDBACK, now.feedback, start.feedback),
+            differs(
+                chorus::SEND_TO_REVERB,
+                now.send_to_reverb,
+                start.send_to_reverb,
+            ),
+        ];
+        self.chase_parameters(slot_path::chorus(), chorus, emit);
+    }
+
+    /// One Global Parameter Control to `slot_path` with the pairs that are there, if any, in
+    /// the one byte widths of sections 4.4 and 4.5.
+    fn chase_parameters<const N: usize>(
+        &self,
+        slot_path: global_parameter_control::SlotPath,
+        parameters: [Option<(u32, U7)>; N],
+        emit: &mut impl FnMut(Ump),
+    ) {
+        const ONE_BYTE: (ParameterIdWidth, ValueWidth) = (
+            ParameterIdWidth::new(1).unwrap(),
+            ValueWidth::new(1).unwrap(),
+        );
+        let mut message = None;
+        for (id, value) in parameters.into_iter().flatten() {
+            let so_far = message.unwrap_or_else(|| {
+                global_parameter_control::Message::new(slot_path, ONE_BYTE.0, ONE_BYTE.1)
+            });
+            // A handful of one byte pairs fit any message.
+            let parameter = U28::new(id).map(|id| Parameter {
+                id,
+                value: U28::masked(value.get().into()),
+            });
+            message = Some(
+                match parameter.map(|parameter| so_far.parameter(parameter)) {
+                    Some(Ok(longer)) => longer,
+                    _ => so_far,
+                },
+            );
+        }
+        if let Some(message) = message {
+            let message = device_control::Message::GlobalParameterControl(message);
+            let message = universal::RealTime::DeviceControl(message);
+            self.chase_universal(Universal::RealTime(message), emit);
+        }
+    }
+
+    /// Sets what Global Parameter Control says of the Reverb or the Chorus, a pair at a time.
+    fn global_parameters(&mut self, message: &global_parameter_control::Message) {
+        let values = message.parameters().iter().filter_map(|parameter| {
+            let value = u8::try_from(parameter.value.get()).ok().and_then(U7::new)?;
+            Some((parameter.id.get(), value))
+        });
+        if message.slot_path == slot_path::reverb() {
+            values.for_each(|(id, value)| self.reverb.set(id, value));
+        } else if message.slot_path == slot_path::chorus() {
+            values.for_each(|(id, value)| self.chorus.set(id, value));
+        }
+    }
+
     /// The Program Change that makes `channel` a `role` Channel with its program and bank LSB.
     fn chase_program(&self, channel: MidiChannel, role: Role) -> Ump {
         let program = self.programs[channel.index()];
@@ -807,6 +935,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.status = status;
         self.rhythm = mode.rhythm_channels;
         self.programs = [Program::INITIAL; CHANNELS];
+        self.reverb = reverb::Parameters::default();
+        self.chorus = chorus::Parameters::default();
         for channel in MidiChannel::all() {
             if status != Status::Initialized {
                 self.universal.reset_channel(channel, mode.initial_values);

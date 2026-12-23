@@ -1,8 +1,10 @@
 //! What a fresh receiver is told of this one.
 
+use tutti_general_midi::slot_path;
 use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::tuning::Count;
 
+use super::effects::global_parameters;
 use super::*;
 
 /// The messages of a chase, decoded.
@@ -169,6 +171,12 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
             case()
         );
     }
+    assert_eq!(
+        (successor.receiver.reverb(), successor.receiver.chorus()),
+        (writer.receiver.reverb(), writer.receiver.chorus()),
+        "{}",
+        case()
+    );
     assert_eq!(packets(successor), packets(writer), "{}", case());
 }
 
@@ -292,16 +300,18 @@ fn a_chase_reproduces_every_state_after_system_off() {
 }
 
 /// What a message of the second sweep is: a Channel Voice message, sent to Channels 1, 10 and
-/// 11.
-#[derive(Clone, Copy, Debug)]
+/// 11, or a Universal message for the device.
+#[derive(Debug)]
 enum Input {
     Voice(ChannelVoice),
+    Device(Box<Universal>),
 }
 
 /// The messages that set what a receiver keeps for the instrument, and those that change what
 /// becomes of it: a Rhythm Channel and back, Reset All Controllers.
 fn inputs() -> Vec<Input> {
     use Input::Voice;
+    let device = |message| Input::Device(Box::new(message));
     vec![
         Voice(program_change(48, Some(PERCUSSION_BANK))),
         Voice(program_change(5, Some(SOUND_SET_BANK))),
@@ -311,6 +321,12 @@ fn inputs() -> Vec<Input> {
         Voice(control_change(74, 100)),
         Voice(control_change(91, 100)),
         Voice(control_change(93, 3)),
+        device(global_parameters(slot_path::reverb(), &[(1, 7)])),
+        device(global_parameters(slot_path::reverb(), &[(0, 2)])),
+        device(global_parameters(
+            slot_path::chorus(),
+            &[(0, 4), (1, 1), (2, 2), (3, 3), (4, 4)],
+        )),
     ]
 }
 
@@ -324,12 +340,12 @@ fn a_chase_reproduces_every_controller_and_setting() {
         ..config()
     };
     let inputs = inputs();
-    let lists: Vec<Vec<Input>> = core::iter::once(Vec::new())
-        .chain(inputs.iter().map(|&first| vec![first]))
+    let lists: Vec<Vec<&Input>> = core::iter::once(Vec::new())
+        .chain(inputs.iter().map(|first| vec![first]))
         .chain(
             inputs
                 .iter()
-                .flat_map(|&first| inputs.iter().map(move |&second| vec![first, second])),
+                .flat_map(|first| inputs.iter().map(move |second| vec![first, second])),
         )
         .collect();
     for status in [None, Some(gm::Mode::Level2SystemOn)] {
@@ -339,11 +355,14 @@ fn a_chase_reproduces_every_controller_and_setting() {
                 rig.universal(ALL, general_midi(mode));
             }
             for &input in list {
-                match input {
+                match *input {
                     Input::Voice(voice) => {
                         for on in [0, 9, 10] {
                             rig.send(on, voice);
                         }
+                    }
+                    Input::Device(ref message) => {
+                        rig.universal(ALL, **message);
                     }
                 }
             }

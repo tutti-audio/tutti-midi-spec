@@ -13,6 +13,7 @@
 //!   [`pan`] (CC 10, section 3.3.5).
 //! - [`portamento_time`] (CC 5, section 3.3.3).
 //! - [`effect_send`] (CC 91 and 93, sections 3.3.19 and 3.3.20).
+//! - [`reverb`] and [`chorus`]: the effects' types and parameters (sections 4.4 and 4.5).
 //! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
 //!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
 //! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
@@ -36,6 +37,7 @@ use tutti_units::Normalized;
 
 pub mod channel;
 pub mod channel_volume;
+pub mod chorus;
 pub mod effect_send;
 pub mod expression;
 pub mod master;
@@ -47,6 +49,7 @@ pub mod portamento_time;
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
 pub mod receiver;
+pub mod reverb;
 pub mod slot_path;
 pub mod system_message;
 

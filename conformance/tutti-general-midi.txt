@@ -36,7 +36,7 @@ gm2/rx/default-bend | receiver |  | GM2 §3.6 | covered | bend is 2 semitones ei
 gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | missing | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6: a table of destinations, ranges and defaults that no receiver keeps or applies
 gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows the square law |
 gm2/rx/master-tuning | receiver |  | GM2 §4.2 | covered | master tuning leaves rhythm channels |
-gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | missing | reverb and chorus parameters are set | 4.4 and 4.5: tables of reverb and chorus types and laws of each value, none of them tabled; slot_path names the two effects
+gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | covered | reverb and chorus parameters are set | 4.4 and 4.5: the types, their tables, the laws of each value and the parameters kept; how the effects sound is the instrument part
 gm2/rx/scale-octave | receiver |  | GM2 §4.7 | covered | the 1 byte scale and octave tuning is answered, not on rhythm channels |
 gm2/rx/key-based-controllers | receiver |  | GM2 §4.8 | missing | key-based instrument controllers act per key | Volume, Pan and the two sends of each key of a Rhythm Channel: no receiver keeps them, nor are the Appendix B pans tabled
 gm2/rx/system-on | receiver |  | GM2 §4.9.1 | covered | GM2 and GM1 System On mute without a click and set the initial state within 100 ms | the sounds are muted by the caller, told by Event::Reset

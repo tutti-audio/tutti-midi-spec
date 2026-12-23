@@ -1,7 +1,7 @@
 //! The slot paths Global Parameter Control names General MIDI 2's two effects by (General MIDI 2
 //! sections 4.4 and 4.5): one entry whose MSB is 1. The message is
-//! [`tutti_universal_sysex::device_control::global_parameter_control`], and what its parameters
-//! do to the effects is the instrument's.
+//! [`tutti_universal_sysex::device_control::global_parameter_control`], and the parameters are
+//! [`reverb`](crate::reverb)'s and [`chorus`](crate::chorus)'s.
 
 use tutti_midi1::{U7, U14};
 use tutti_universal_sysex::device_control::global_parameter_control::{SlotNumber, SlotPath};
