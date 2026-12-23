@@ -1,0 +1,45 @@
+# General MIDI System Level 1 and General MIDI 2 (RP-003, RP-024 with RP-036, RP-037 and RP-045): the clauses of the
+# `tutti-general-midi` list. Nothing of a specification is quoted here.
+# id | side | kind | section | status | paraphrase | note
+# The columns and statuses are in xtask/src/conformance/mod.rs; `cargo xtask check-conformance` checks them.
+gm2/rx/polyphony | receiver |  | GM2 §2.2 | missing | 32 or more voices sound at once | the voicing default is 8
+gm2/rx/sixteen-channels | receiver |  | GM2 §2.3 | missing | 16 channels respond |
+gm2/rx/rhythm-channels | receiver |  | GM2 §2.4 | missing | channel 10 is rhythm, and 10 and 11 by Bank 78H | voicing has one percussion channel; no bank selection
+gm2/rx/initial-mode | receiver |  | GM2 §2.5 | missing | Mode 3 at the start |
+gm2/rx/mode-4 | receiver |  | GM2 §2.5 | missing | Mode 4 with M of 1 |
+gm2/rx/temperament | receiver |  | GM2 §2.7 | covered | 12 tone equal temperament at A440 |
+gm2/rx/rhythm-note-off | receiver |  | GM2 §2.8.1 | missing | rhythm channels ignore Note Off, with the listed exceptions |
+gm2/rx/exclusive-percussion | receiver |  | GM2 §2.8.1 | missing | notes of an exclusive percussion set cut each other | voicing: an_exclusive_group
+gm2/rx/program-change | receiver |  | GM2 §3.2 | missing | Program Change releases and resets nothing |
+gm2/rx/bank-select | receiver |  | GM2 §3.3.1 | missing | Bank Select takes effect at the next Program Change |
+gm2/rx/modulation-depth | receiver |  | GM2 §3.3.2 | covered | modulation depth is 0 by default and linear in cents |
+gm2/rx/rhythm-modulation | receiver |  | GM2 §3.3.2 | missing | rhythm channels ignore modulation depth |
+gm2/rx/portamento-time | receiver |  | GM2 §3.3.3 | covered | portamento time follows the rate curve, also in Mode 4 |
+gm2/rx/volume-pan-expression | receiver |  | GM2 §3.3.4 | missing | volume starts at 100, pan at 64, expression at 127, with square law volume | voicing covers the defaults; the law is the instrument part
+gm2/rx/damper | receiver |  | GM2 §3.3.7 | covered | the damper switches at 64 |
+gm2/rx/re-damper | receiver |  | GM2 §3.3.7 | covered | the damper catches notes still releasing |
+gm2/rx/rhythm-damper | receiver |  | GM2 §3.3.7 | missing | rhythm channels ignore the damper |
+gm2/rx/portamento-switch | receiver |  | GM2 §3.3.8 | missing | portamento switches on and off | voicing covers it
+gm2/rx/sostenuto | receiver |  | GM2 §3.3.9 | covered | sostenuto latches the notes down at its press |
+gm2/rx/soft-pedal | receiver |  | GM2 §3.3.10 | missing | the soft pedal softens notes | instrument part
+gm2/rx/sound-controllers | receiver |  | GM2 §3.3.11 | missing | sound controllers shape the sound | instrument part, 3.3.11 to 3.3.18
+gm2/rx/effect-sends | receiver |  | GM2 §3.3.19 | missing | the reverb and chorus sends are set | instrument part
+gm2/rx/data-entry | receiver |  | GM2 §3.3.21 | missing | data entry sets the selected parameter, and RPN null ignores it | the translator covers the selection rules
+gm2/rx/bend-sensitivity | receiver |  | GM2 §3.4.1 | covered | bend sensitivity is 2 by default and reaches at least 12 either way |
+gm2/rx/rhythm-bend-sensitivity | receiver |  | GM2 §3.4.1 | missing | rhythm channels ignore bend sensitivity |
+gm2/rx/channel-tuning | receiver |  | GM2 §3.4.2 | missing | fine and coarse tuning retune melodic channels and no rhythm channel | voicing: the_percussion_channel_takes_no_key_tuning, the_percussion_channel_is_not_retuned
+gm2/rx/modulation-depth-range | receiver |  | GM2 §3.4.4 | covered | RPN 00/05 sets the modulation depth range |
+gm2/rx/all-off-messages | receiver |  | GM2 §3.5.1 | missing | All Sound Off, Reset All Controllers and All Notes Off are answered | voicing covers them
+gm2/rx/omni-messages | receiver |  | GM2 §3.5.4 | missing | an Omni message turns all notes off and leaves the mode | voicing covers it
+gm2/rx/mono-poly-messages | receiver |  | GM2 §3.5.6 | covered | a Mono or Poly message turns notes off and switches the mode |
+gm2/rx/default-bend | receiver |  | GM2 §3.6 | covered | bend is 2 semitones either way by default |
+gm2/rx/controller-destinations | receiver |  | GM2 §3.7 | missing | channel pressure and controllers reach the destinations the Controller Destination Setting gives | also section 4.6
+gm2/rx/master-volume | receiver |  | GM2 §4.1 | covered | Master Volume follows the square law |
+gm2/rx/master-tuning | receiver |  | GM2 §4.2 | missing | master tuning leaves rhythm channels | voicing covers it
+gm2/rx/effect-parameters | receiver |  | GM2 §4.4 | missing | reverb and chorus parameters are set | instrument part, 4.4 and 4.5
+gm2/rx/scale-octave | receiver |  | GM2 §4.7 | missing | the 1 byte scale and octave tuning is answered, not on rhythm channels | voicing: scale_octave, non_real_time, the_channel_mask
+gm2/rx/key-based-controllers | receiver |  | GM2 §4.8 | missing | key-based instrument controllers act per key | instrument part
+gm2/rx/system-on | receiver |  | GM2 §4.9.1 | missing | GM2 and GM1 System On mute without a click and set the initial state within 100 ms | voicing covers the reset: general_midi_on, general_midi_2_on
+gm2/rx/system-off | receiver |  | GM2 §4.9.3 | missing | GM System Off returns to the initialised mode | voicing: general_midi_off_returns
+gm2/rx/active-sensing | receiver |  | GM2 §5.1 | missing | Active Sensing is answered | an input and output layer concern
+rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |

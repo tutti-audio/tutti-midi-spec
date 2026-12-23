@@ -9,6 +9,9 @@
 //! renders from it. One value is one channel's, so it can be handed on whole, or told to a
 //! successor as messages ([`chase`](ControllerState::chase)).
 //!
+//! The values a channel starts with are the receiver's ([`InitialValues`]), and so are the laws
+//! that turn a value into a sound.
+//!
 //! # Resolution
 //!
 //! A continuous controller keeps what its message carried: the 32-bit value of a MIDI 2.0
@@ -28,8 +31,8 @@ use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, 
 use tutti_midi1::parameter_number::{
     DataEntry, DataStep, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
 };
-use tutti_midi1::{U7, U14, gm2};
-use tutti_units::{Bipolar, Cents, Normalized, Pan, RoundFrom, Seconds, Semitones};
+use tutti_midi1::{U7, U14};
+use tutti_units::{Bipolar, Cents, Normalized, RoundFrom, Semitones};
 
 const MOD_WHEEL_LSB: ControllerNumber = ControllerNumber::MODULATION_WHEEL.lsb().unwrap();
 const PORTAMENTO_TIME_LSB: ControllerNumber = ControllerNumber::PORTAMENTO_TIME.lsb().unwrap();
@@ -89,6 +92,22 @@ impl Continuous {
     }
 }
 
+/// What a channel starts with where the receiver chooses it. Every other value of a
+/// [`ControllerState`] starts at zero, off or centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InitialValues {
+    /// Channel Volume (CC 7).
+    pub volume: U7,
+    /// Pan (CC 10).
+    pub pan: U7,
+    /// Expression (CC 11).
+    pub expression: U7,
+    /// How far the pitch wheel reaches either way: the Pitch Bend Sensitivity (RPN 0).
+    pub bend_range: Semitones,
+    /// The Modulation Depth Range (RPN 5).
+    pub modulation_range: Cents,
+}
+
 /// What a Registered Controller changed in a [`ControllerState`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Changed {
@@ -145,20 +164,18 @@ impl ControllerState {
     /// Portamento Control, pressure, the wheel and six registered controllers.
     pub const CHASE_MESSAGES: usize = 21;
 
-    /// The defaults a General MIDI 2 device starts with (section 3.3: modulation 0, volume
-    /// 100, pan 64, expression 127, portamento off with time 0, no pressure) and the
-    /// Modulation Depth Range of section 3.4.4, with a pitch wheel that spans `bend_range`.
+    /// A channel that nothing has been told, with the receiver's `initial` values.
     #[must_use]
-    pub fn new(bend_range: Semitones) -> Self {
+    pub fn new(initial: InitialValues) -> Self {
         Self {
             modulation: Continuous::from_msb(U7::MIN),
-            volume: Continuous::from_msb(gm2::DEFAULT_VOLUME),
-            pan: Continuous::from_msb(gm2::DEFAULT_PAN),
-            expression: Continuous::from_msb(gm2::DEFAULT_EXPRESSION),
+            volume: Continuous::from_msb(initial.volume),
+            pan: Continuous::from_msb(initial.pan),
+            expression: Continuous::from_msb(initial.expression),
             pressure: Normalized::MIN,
-            modulation_range: gm2::DEFAULT_MODULATION_RANGE,
+            modulation_range: initial.modulation_range,
             wheel: Bipolar::NEUTRAL,
-            bend_range,
+            bend_range: initial.bend_range,
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
             portamento: false,
@@ -448,12 +465,6 @@ impl ControllerState {
         self.modulation_range
     }
 
-    /// The modulation depth now ([`gm2::modulation_depth`]).
-    #[must_use]
-    pub fn modulation_depth(&self) -> Cents {
-        gm2::modulation_depth(self.modulation(), self.modulation_range)
-    }
-
     /// Channel Volume's position, `0.0..=1.0` (CC 7 and 39). The law that turns it into a gain
     /// is the instrument's.
     #[must_use]
@@ -473,10 +484,11 @@ impl ControllerState {
         self.pressure
     }
 
-    /// The stereo position of CC 10 and 42 by RP-036 ([`gm2::pan`]).
+    /// Pan (CC 10 and 42) on the scale of its 14 bits, `0.0..=16383.0`: a 32-bit value
+    /// reaches between the steps.
     #[must_use]
-    pub fn pan(&self) -> Pan {
-        gm2::pan_from_steps(self.pan.steps())
+    pub fn pan_steps(&self) -> f64 {
+        self.pan.steps()
     }
 
     /// Where the channel's pitch stands: the wheel over its sensitivity, and the Channel
@@ -515,12 +527,11 @@ impl ControllerState {
         self.last_key = Some(key);
     }
 
-    /// How long a glide from key `from` to key `to` takes at the channel's Portamento Time
-    /// ([`gm2::glide_time_from_steps`] of the interval, 100 cents to the key).
+    /// Portamento Time (CC 5 and 37) on the scale of its 14 bits, `0.0..=16383.0`: a 32-bit
+    /// value reaches between the steps.
     #[must_use]
-    pub fn glide_time(&self, from: NoteNumber, to: NoteNumber) -> Seconds {
-        let interval = Semitones::new(f64::from(from.get().abs_diff(to.get()))).to_cents();
-        gm2::glide_time_from_steps(interval, self.portamento_time.steps())
+    pub fn portamento_time_steps(&self) -> f64 {
+        self.portamento_time.steps()
     }
 }
 

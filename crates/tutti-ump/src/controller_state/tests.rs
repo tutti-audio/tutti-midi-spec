@@ -1,13 +1,15 @@
-use tutti_units::{Cents, Normalized, Pan, Semitones};
+use tutti_units::{Cents, Normalized, Semitones};
 
 use super::*;
 
 fn state() -> ControllerState {
-    ControllerState::new(Semitones::new(2.0))
-}
-
-fn note(number: u8) -> NoteNumber {
-    NoteNumber::new(number).unwrap()
+    ControllerState::new(InitialValues {
+        volume: u7(100),
+        pan: u7(64),
+        expression: u7(127),
+        bend_range: Semitones::new(2.0),
+        modulation_range: Cents::new(50.0),
+    })
 }
 
 fn u7(value: u8) -> U7 {
@@ -131,25 +133,24 @@ fn a_midi2_control_change_keeps_its_32_bits() {
         (Normalized::MAX, Normalized::MAX, Normalized::MAX)
     );
     c.control(ControllerNumber::PAN, ControlValue::MAX);
-    assert_eq!(c.pan(), Pan::RIGHT);
+    assert_eq!(c.pan_steps(), 16383.0);
     c.control(ControllerNumber::PAN, ControlValue::CENTER);
-    assert_eq!(c.pan(), Pan::NEUTRAL);
+    assert_eq!(c.pan_steps(), 8192.0);
     // Two words that share their top 14 bits are still two values.
     let word = ControlValue::new(0x4000_0001);
     c.control(ControllerNumber::CHANNEL_VOLUME, word);
     assert_eq!(c.volume(), Normalized::round_from(word));
     c.control(ControllerNumber::PAN, ControlValue::new(0x4000_0000));
-    let pan = c.pan();
+    let pan = c.pan_steps();
     c.control(ControllerNumber::PAN, word);
-    assert!(c.pan() > pan);
-    let (low, high) = (note(48), note(60));
+    assert!(c.pan_steps() > pan);
     c.control(
         ControllerNumber::PORTAMENTO_TIME,
         ControlValue::new(0x4000_0000),
     );
-    let glide = c.glide_time(low, high);
+    let time = c.portamento_time_steps();
     c.control(ControllerNumber::PORTAMENTO_TIME, word);
-    assert!(c.glide_time(low, high) > glide);
+    assert!(c.portamento_time_steps() > time);
 }
 
 /// M2-104 appendix D.3.3 p.104: the translator leaves a MIDI 1.0 MSB and LSB as two Control
@@ -239,11 +240,16 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
     assert!(!c.is_portamento_on());
     assert_eq!(c.pitch(), Semitones::new(1.0) + before.fine);
     assert_eq!(
-        (c.volume(), c.pan(), c.modulation_range(), c.is_legato_on()),
-        (before.volume(), before.pan(), Cents::new(100.0), true)
+        (
+            c.volume(),
+            c.pan_steps(),
+            c.modulation_range(),
+            c.is_legato_on()
+        ),
+        (before.volume(), before.pan_steps(), Cents::new(100.0), true)
     );
     assert_eq!((c.tuning_bank(), c.tuning_program()), (u7(1), u7(3)));
-    assert_ne!(c.pan(), Pan::NEUTRAL);
+    assert_ne!(c.pan_steps(), state().pan_steps());
 }
 
 /// M2-104 section 7.4.8: a delta is added to the current value, and past either end of the word
@@ -264,17 +270,6 @@ fn a_relative_change_saturates_at_the_ends_of_the_word() {
         ControlValue::MAX
     );
     assert_eq!(s.relative(Rpn::MPE_CONFIGURATION_MESSAGE, 1), None);
-}
-
-/// General MIDI 2 section 3.3.2: a channel nothing was told has no modulation, over the
-/// default range.
-///
-/// Spec: gm2/rx/modulation-depth
-#[test]
-fn a_fresh_state_has_no_modulation() {
-    let s = state();
-    assert_eq!(s.modulation_depth(), Cents::new(0.0));
-    assert_eq!(s.modulation_range(), Cents::new(50.0));
 }
 
 /// RPN 1 and 2 move the channel's pitch, fine and coarse, and RPN 5 the range of the wheel.

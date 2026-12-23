@@ -1050,6 +1050,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tutti-general-midi"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "tutti-midi1",
+ "tutti-ump",
+ "tutti-units",
+]
+
+[[package]]
 name = "tutti-midi-ci"
 version = "0.1.0"
 dependencies = [

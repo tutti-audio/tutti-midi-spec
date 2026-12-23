@@ -1,0 +1,30 @@
+[package]
+name = "tutti-general-midi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "General MIDI System Level 1 and General MIDI 2: a receiver's initial status and the laws of the controllers the specifications give"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["midi", "general-midi", "gm2", "audio", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/", "benches/", "fuzz/"]
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# `Serialize`/`Deserialize` on the values a project saves.
+serde = ["tutti-midi1/serde", "tutti-ump/serde"]
+
+[dependencies]
+libm = { workspace = true }
+tutti-units = { workspace = true }
+tutti-midi1 = { workspace = true }
+tutti-ump = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

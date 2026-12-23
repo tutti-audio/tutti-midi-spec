@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking: the `gm2` module is now in the `tutti-general-midi` crate. `PitchBendSensitivity::range` is a `const fn`.
 - `U7` from a `tutti_units::Velocity` and back, through `RoundFrom`.
 - `MidiChannel::one_based`, `channel_mode::Mode::is_omni_on`, `sysex::eight_bit::{whole_groups, decoded_so_far}`, and `U7` from a `U4` or a `NoteNumber` (which is one from any `U7`).
 - Breaking: `system::Message::TIMING_CLOCKS_PER_QUARTER_NOTE` is a `u8`, the size of the fields it fills, where it was a `u32`.

@@ -1,0 +1,55 @@
+#![doc = include_str!("../README.md")]
+//!
+//! # Modules
+//!
+//! The values here are a receiver's. A channel's values are kept by `tutti-ump`'s
+//! [`ControllerState`](tutti_ump::controller_state::ControllerState), which starts with
+//! [`INITIAL_VALUES`] on a General MIDI 2 receiver. The root holds what spans controllers,
+//! and the rest is in modules named for the controllers and Registered Parameters of General
+//! MIDI 2 sections 3.3 and 3.4:
+//!
+//! - [`channel_volume`] (CC 7, section 3.3.4), [`expression`] (CC 11, section 3.3.6) and
+//!   [`pan`] (CC 10, section 3.3.5).
+//! - [`portamento_time`] (CC 5, section 3.3.3).
+//! - [`pitch_bend_sensitivity`] (RPN 0, section 3.4.1) and [`modulation_depth_range`]
+//!   (RPN 5, section 3.4.4, with the Modulation Depth of CC 1, section 3.3.2).
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+use tutti_midi1::U14;
+use tutti_ump::controller_state::InitialValues;
+use tutti_units::Normalized;
+
+pub mod channel_volume;
+pub mod expression;
+pub mod modulation_depth_range;
+pub mod pan;
+pub mod pitch_bend_sensitivity;
+pub mod portamento_time;
+
+/// What a channel starts with on a General MIDI 2 receiver: Channel Volume 100, Pan 64,
+/// Expression 127 (General MIDI 2 sections 3.3.4 to 3.3.6), a Pitch Bend Sensitivity of 2
+/// semitones (section 3.4.1) and a Modulation Depth Range of 50 cents (section 3.4.4). The
+/// values a [`ControllerState`](tutti_ump::controller_state::ControllerState) starts at zero,
+/// off or centre are General MIDI 2's defaults for them too (sections 3.3, 3.6 and 3.7).
+///
+/// General MIDI System Level 1 starts with volume 100 and a bend of 2 semitones (RP-003 p.3).
+pub const INITIAL_VALUES: InitialValues = InitialValues {
+    volume: channel_volume::DEFAULT,
+    pan: pan::DEFAULT,
+    expression: expression::DEFAULT,
+    bend_range: pitch_bend_sensitivity::DEFAULT.range(),
+    modulation_range: modulation_depth_range::DEFAULT,
+};
+
+/// The product of the positions of [`channel_volume::DEFAULT`] and [`expression::DEFAULT`],
+/// read as 14-bit values with a zero LSB: the level of a channel nothing has changed.
+pub const DEFAULT_LEVEL: Normalized = Normalized::clamped(
+    (channel_volume::DEFAULT.get() as f64 * 128.0 / U14::MAX.get() as f64)
+        * (expression::DEFAULT.get() as f64 * 128.0 / U14::MAX.get() as f64),
+);
+
+#[cfg(test)]
+mod tests;

@@ -6,6 +6,7 @@ members = [
     "crates/tutti-midi-derive",
     "crates/tutti-midi-set",
     "crates/tutti-universal-sysex",
+    "crates/tutti-general-midi",
     "crates/tutti-mpe",
     "crates/tutti-midi-ci",
     "crates/tutti-midi-ci-profiles",

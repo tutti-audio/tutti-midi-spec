@@ -64,8 +64,8 @@ impl PitchBendSensitivity {
 
     /// Returns the whole range as semitones, for example 2.5 for 2 semitones and 50 cents.
     #[must_use]
-    pub fn range(self) -> Semitones {
-        Semitones::new(f64::from(self.semitones.get()) + f64::from(self.cents.get()) / 100.0)
+    pub const fn range(self) -> Semitones {
+        Semitones::new(self.semitones.get() as f64 + self.cents.get() as f64 / 100.0)
     }
 
     /// Returns the Data Entry bytes that set this range through RPN 0/0: the whole semitones,

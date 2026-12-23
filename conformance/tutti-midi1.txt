@@ -101,7 +101,6 @@ m1/rx/mode-messages-end-notes | receiver |  | M1 Channel Mode Messages | covered
 m1/rx/channel-modes | receiver |  | M1 Channel Modes | covered | Omni and Mono or Poly switch on the Basic Channel, with a defined handling of an unimplemented mode |
 m1/rx/mono-mode | receiver |  | M1 Mono Mode | missing | in Mono a channel sounds one note, legato on overlap | voicing: mono_is_one_voice_for_each_channel
 m1/rx/voice-assignment | receiver |  | M1 Channel Modes | na-other-side | which voice takes a note, and what a repeated key does | M1 Channel Modes: voice allocation is the receiver own algorithm
-rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |
 m1/rx/identity-request | receiver |  | M1 Device Inquiry | missing | an Identity Request is answered | no receiver answers it
 m1/rx/device-id-addressing | receiver |  | M1 System Exclusive | missing | a SysEx for another device ID is not acted on | the decoded message names its recipient; the caller filters
 m1/rx/active-sensing | receiver |  | M1 Active Sensing | missing | after Active Sensing stops, sounding notes are turned off | an input and output layer concern
