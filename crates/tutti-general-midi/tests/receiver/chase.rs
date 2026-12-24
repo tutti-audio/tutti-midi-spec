@@ -529,3 +529,34 @@ fn a_controller_the_channel_keeps_is_chased_once() {
     let successor = successor_of(&rig, config());
     assert_eq!(successor.state(0), rig.state(0));
 }
+
+/// A Melody Channel's program is chased.
+#[test]
+fn a_chase_gives_a_fresh_receiver_the_programs() {
+    let mut rig = Rig::new(config());
+    rig.send(0, program_change(48, Some(SOUND_SET_BANK)));
+    rig.send(3, program_change(7, Some(SOUND_SET_BANK)));
+    let successor = successor_of(&rig, config());
+    for on in 0..16 {
+        let program = |rig: &Rig| rig.receiver.program(channel(on));
+        assert_eq!(program(&successor), program(&rig), "{on}");
+    }
+}
+
+/// A pedal that returning a Channel's controllers without its pedals leaves down is where it
+/// was for its routing too.
+#[test]
+fn a_controller_reset_without_pedals_leaves_a_routed_pedal_where_it_is() {
+    let mut rig = Rig::new(config());
+    let pitch = [(0, 0x4C)];
+    rig.universal(ALL, setting(routed(64), 2, &pitch));
+    rig.send(2, control_change(64, 127));
+    let position = |rig: &Rig| {
+        let routing = rig.receiver.controller_destinations(channel(2));
+        routing.control_change.map(|control| control.position)
+    };
+    let down = position(&rig);
+    rig.receiver.reset_controllers(channel(2));
+    assert_eq!(position(&rig), down);
+    assert_eq!(position(&successor_of(&rig, config())), down);
+}

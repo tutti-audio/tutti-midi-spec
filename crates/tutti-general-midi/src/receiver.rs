@@ -1022,7 +1022,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.out.clear();
         let all = ControllerNumber::RESET_ALL_CONTROLLERS;
+        // The pedals and switches stay where they are, as they stay down.
+        let switches = usize::from(ControllerNumber::DAMPER_PEDAL.get())
+            ..=usize::from(ControllerNumber::HOLD_2.get());
+        let before = self.positions[channel.index()];
         self.track_controller_position(channel, all, ControlValue::MIN);
+        self.positions[channel.index()][switches.clone()].copy_from_slice(&before[switches]);
         let events = self.universal.reset_controllers(channel);
         self.out
             .extend(events.iter().map(|&event| Event::Universal(event)));
@@ -1242,7 +1247,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
     ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
     ///    something.
-    /// 3. What the channels have been told, mode first, then each Channel's Controller
+    /// 3. What the channels have been told, mode first, the program of each other Melody
+    ///    Channel that has one, then each Channel's Controller
     ///    Destination Settings, and the positions of the controllers one could route that
     ///    nothing above carries. Last, a Key-Based Instrument Control for each key not as
     ///    preset.
@@ -1300,6 +1306,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
             emit(self.chase_program(channel, Role::Melody));
         }
         lower.chase_from(start.initial_values, mono, &mut emit);
+        for channel in MidiChannel::all() {
+            if !self.rhythm.contains(channel)
+                && !melody_first.contains(channel)
+                && self.programs[channel.index()] != Selected::INITIAL
+            {
+                emit(self.chase_program(channel, Role::Melody));
+            }
+        }
         if routes {
             for channel in MidiChannel::all() {
                 self.chase_route(channel, false, &mut emit);
