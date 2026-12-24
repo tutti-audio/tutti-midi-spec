@@ -177,8 +177,9 @@ pub struct ControlChange {
 pub struct Routing {
     /// What Channel Pressure reaches; the default ranges, nothing, until a message says.
     pub channel_pressure: Ranges,
-    /// The Control Change that has destinations, if one does. A message for another
-    /// controller takes its place (section 4.6.2).
+    /// The Control Change that has destinations, if one does: it controls them and nothing else.
+    /// A message for another controller takes its place and returns it to its default (section
+    /// 4.6.2).
     pub control_change: Option<ControlChange>,
 }
 

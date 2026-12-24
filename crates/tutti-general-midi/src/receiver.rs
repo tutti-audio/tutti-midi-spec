@@ -91,12 +91,24 @@
 //! [`controller_destinations`](Receiver::controller_destinations) says what a Channel has,
 //! with where its controller is.
 //!
+//! **A routed Control Change does only what its message says** (section 4.6.2: "it will now
+//! only control what the most recent Controller Destination Setting message specifies"). Its
+//! position is kept, and it no longer does its own job: a routed Channel Volume leaves the
+//! volume where it was, a routed damper keeps no note. The same holds for the LSB (CC 33 to
+//! 63) of a routed CC 1 to 31, which is half of that controller's value, and for a message with
+//! no destinations, after which the controller does nothing. A pedal or switch at a value that
+//! lifts it is still lifted, so none put down before the message stays down.
+//!
+//! A message for another Control Change returns the one routed before to its default (section
+//! 4.6.2): the value a Channel starts with, applied to its own job again, so a pedal is lifted
+//! and Channel Volume is 100. Channel Pressure's routing is left as it is. Reset All
+//! Controllers keeps the routings (section 3.5.2 lists no setting).
+//!
 //! **Pitch Control is applied here**: what Channel Pressure and the controller add, each its
 //! range times its position, is the Channel's
 //! [Pitch Control](channel_voice::Receiver::pitch_control), part of every note's pitch. The
-//! specification gives no law between 0 and the full value; this one is linear. A routed
-//! controller keeps what else it does. Filter Cutoff, Amplitude and the LFO depths are the
-//! instrument's.
+//! specification gives no law between 0 and the full value; this one is linear. Filter Cutoff,
+//! Amplitude and the LFO depths are the instrument's.
 //!
 //! # Key-Based Instrument Control
 //!
@@ -474,6 +486,11 @@ const fn is_chased_elsewhere(controller: u8) -> bool {
     )
 }
 
+/// Whether `controller` is a pedal or switch, on from 64 (CC 64 to 69).
+const fn is_switch(controller: ControllerNumber) -> bool {
+    matches!(controller.get(), 64..=69)
+}
+
 /// Each controller's position on a Channel nothing was told, given its `initial` values.
 fn initial_positions(initial: InitialValues) -> Positions {
     let mut positions = [ControlValue::MIN; ROUTABLE as usize];
@@ -591,12 +608,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
     /// [`receive`](Self::receive)
     /// ([`channel_voice::Receiver::translate`](tutti_ump::receiver::Receiver::translate)): a
-    /// Bank Select comes with the next Program Change.
+    /// Bank Select comes with the next Program Change. A Control Change the Channel routes is
+    /// read as itself, a Data Entry too.
     pub fn translate(
         &mut self,
         channel: MidiChannel,
         message: midi1_voice::Message,
     ) -> Option<ChannelVoice> {
+        // A routed Data Entry or High Resolution Velocity Prefix is no part of a sequence.
+        if let midi1_voice::Message::ControlChange { controller, value } = message
+            && self.is_routed(channel, controller)
+        {
+            return Some(ChannelVoice::control_change(controller, value.into()));
+        }
         self.universal.translate(channel, message)
     }
 
@@ -628,6 +652,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         if let ChannelVoice::ControlChange { controller, value } = message {
             self.track_controller_position(channel, controller, value);
+            // Section 4.6.2: it controls its destinations alone. A switch going off still lifts
+            // what it put down before it was routed.
+            let lifts = is_switch(controller) && !value.to_u7().is_on();
+            if self.is_routed(channel, controller) && !lifts {
+                self.apply_pitch_control(channel);
+                return Received {
+                    note: None,
+                    events: &self.out,
+                };
+            }
         }
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let was_down = notes.is_damper_down(channel);
@@ -698,6 +732,36 @@ impl<Id: Copy + Eq> Receiver<Id> {
         !(self.config.recommended_ignores && self.rhythm.contains(channel))
     }
 
+    /// Whether `controller` is the Control Change that `channel` routes, or its LSB.
+    fn is_routed(&self, channel: MidiChannel, controller: ControllerNumber) -> bool {
+        self.is_routable(channel)
+            && self.routes[channel.index()]
+                .control_change
+                .and_then(|(routed, _)| ControllerNumber::new(routed.get()))
+                .is_some_and(|routed| controller == routed || routed.lsb() == Some(controller))
+    }
+
+    /// Returns `controller` of `channel`, which a message for another has just replaced, to its
+    /// default (section 4.6.2: "that controller will be reset to its default").
+    fn reset_to_default(&mut self, channel: MidiChannel, controller: ControllerNumber) {
+        let defaults = initial_positions(self.mode_of(self.status).initial_values);
+        let positions = &mut self.positions[channel.index()];
+        for number in [Some(controller), controller.lsb()].into_iter().flatten() {
+            let index = usize::from(number.get());
+            if let (Some(position), Some(&default)) =
+                (positions.get_mut(index), defaults.get(index))
+            {
+                *position = default;
+            }
+        }
+        let initial = self.mode_of(self.status).initial_values;
+        let events = self
+            .universal
+            .reset_controller(channel, controller, initial);
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+    }
+
     /// Gives the universal receiver what `channel`'s routings add to its pitch now, and says
     /// the channel's pitch when that moved.
     fn apply_pitch_control(&mut self, channel: MidiChannel) {
@@ -744,7 +808,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         match message.source {
             ControlSource::ChannelPressure => route.channel_pressure = ranges,
             ControlSource::ControlChange(controller) => {
-                route.control_change = Some((controller, ranges));
+                let before = route.control_change.replace((controller, ranges));
+                if let Some((before, _)) = before
+                    && before != controller
+                    && let Some(before) = ControllerNumber::new(before.get())
+                {
+                    self.reset_to_default(channel, before);
+                }
             }
             ControlSource::PolyKeyPressure => {}
         }
@@ -1331,8 +1401,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> impl Iterator<Item = (ControllerNumber, ControlValue)> + 'a {
         let notes = self.universal.channel_voice_receiver().channel_notes();
         let positions = &self.positions[channel.index()];
+        let routed = self.routes[channel.index()]
+            .control_change
+            .map(|(controller, _)| controller.get());
         (1..ROUTABLE)
-            .filter(|&number| !is_chased_elsewhere(number))
+            .filter(move |&number| !is_chased_elsewhere(number) && Some(number) != routed)
             .filter_map(move |number| {
                 let index = usize::from(number);
                 let (now, then) = (positions[index], fresh[index]);
@@ -1371,7 +1444,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
             group: self.group,
             channel,
         };
-        for (controller, value) in self.moved_positions(channel, fresh) {
+        // The routed controller's position, which after its message is a position alone,
+        // whatever its own job was left at.
+        let routed = route.control_change.and_then(|(controller, _)| {
+            let number = controller.get();
+            let position = *self.positions[channel.index()].get(usize::from(number))?;
+            Some((ControllerNumber::new(number)?, position))
+        });
+        for (controller, value) in routed
+            .into_iter()
+            .chain(self.moved_positions(channel, fresh))
+        {
             let message = ChannelVoice::control_change(controller, value);
             emit(Message::Midi2ChannelVoice(address, message).into());
         }

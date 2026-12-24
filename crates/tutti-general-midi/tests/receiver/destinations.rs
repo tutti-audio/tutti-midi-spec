@@ -162,3 +162,195 @@ fn a_reset_returns_the_sources_and_a_rhythm_channel_has_no_routing() {
     assert_eq!(rig.channel_pitch(10), 0.0);
     assert_eq!(control_route(&rig, 10), None);
 }
+
+/// Channel Volume at its full value.
+fn full_volume() -> ChannelVoice {
+    ChannelVoice::control_change(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX)
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// GM2 section 4.6.2: a routed Control Change "will now only control what the most recent
+/// Controller Destination Setting message specifies". Channel Volume, its LSB, the pans, the
+/// send and the damper routed to Pitch Control move the pitch and leave their own jobs alone;
+/// a message with no destinations leaves the controller doing nothing.
+///
+/// Spec: gm2/rx/routed-controller
+#[test]
+fn a_routed_controller_does_only_what_its_message_says() {
+    let mut rig = Rig::new(config());
+    let before = (rig.state(0), rig.state(0).volume().get());
+    rig.universal(ALL, setting(routed(7), 0, &[(0, 0x4C)]));
+    rig.send(0, control_change(7, 127));
+    rig.send(0, control_change(39, 127));
+    assert!(rig.channel_pitch(0) > 11.9);
+    assert_eq!(rig.state(0), before.0, "the volume is as it was");
+    rig.universal(ALL, setting(routed(7), 0, &[]));
+    rig.send(0, control_change(7, 0));
+    assert!(close(rig.state(0).volume().get(), before.1));
+    for number in [1, 10, 11, 91, 93, 74] {
+        let mut rig = Rig::new(config());
+        let untouched = rig.state(0);
+        rig.universal(ALL, setting(routed(number), 0, &[(0, 0x42)]));
+        rig.send(0, control_change(number, 3));
+        assert_eq!(rig.state(0), untouched, "CC {number}");
+    }
+    let mut rig = Rig::new(config());
+    rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
+    let id = rig.strike(0, 60);
+    rig.send(0, control_change(64, 127));
+    assert!(!rig.channel_notes().is_damper_down(channel(0)));
+    assert_eq!(rig.lift(0, 60), [id], "no damper keeps it");
+    // Another channel's volume is its own.
+    rig.universal(ALL, setting(routed(7), 0, &[(0, 0x42)]));
+    rig.send(1, full_volume());
+    assert!(close(rig.state(1).volume().get(), 1.0));
+}
+
+/// GM2 section 4.6.2: a pedal that was down before its controller was routed is lifted by the
+/// pedal going off, and not put down again.
+///
+/// Spec: gm2/rx/routed-controller
+#[test]
+fn a_pedal_down_before_it_was_routed_still_lifts() {
+    let mut rig = Rig::new(config());
+    rig.send(0, control_change(64, 127));
+    let id = rig.strike(0, 60);
+    assert_eq!(rig.lift(0, 60), []);
+    rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
+    assert_eq!(released(&rig.send(0, control_change(64, 0))), [id]);
+    rig.send(0, control_change(64, 127));
+    assert!(!rig.channel_notes().is_damper_down(channel(0)));
+}
+
+/// GM2 section 4.6.2: a Data Entry or a Control Change 88 that is routed is read as its
+/// controller from a MIDI 1.0 input too, and is no Data Entry and no velocity prefix.
+///
+/// Spec: gm2/rx/routed-controller
+#[test]
+fn a_routed_data_entry_from_midi_1_sets_no_parameter() {
+    use tutti_midi1::channel_voice::Message;
+    let mut rig = Rig::new(config());
+    let change = |controller: ControllerNumber, value| Message::ControlChange {
+        controller,
+        value: u7(value),
+    };
+    rig.universal(ALL, setting(routed(6), 0, &[(0, 0x4C)]));
+    let input = |rig: &mut Rig, message| {
+        if let Some(voice) = rig.receiver.translate(channel(0), message) {
+            rig.send(0, voice);
+        }
+    };
+    let untouched = rig.state(0);
+    input(&mut rig, change(ControllerNumber::RPN_MSB, 0));
+    input(&mut rig, change(ControllerNumber::RPN_LSB, 0));
+    input(&mut rig, change(ControllerNumber::DATA_ENTRY_MSB, 12));
+    input(&mut rig, change(ControllerNumber::DATA_ENTRY_LSB, 0));
+    assert_eq!(rig.state(0), untouched, "no parameter is set");
+    assert!(rig.channel_pitch(0) > 1.0, "it reaches Pitch Control");
+    let prefix = change(ControllerNumber::new(88).unwrap(), 5);
+    assert_eq!(rig.receiver.translate(channel(0), prefix), None);
+    rig.universal(ALL, setting(routed(88), 0, &[(0, 0x42)]));
+    assert!(matches!(
+        rig.receiver.translate(channel(0), prefix),
+        Some(ChannelVoice::ControlChange { .. })
+    ));
+}
+
+/// GM2 section 4.6.2: "if a Controller Destination Setting for some other controller was
+/// already set, that controller will be reset to its default, with the exception of the Channel
+/// Pressure Controller Destination Setting". The replaced controller takes the value a Channel
+/// starts with and does its own job again; a message for the same controller, or for Channel
+/// Pressure, resets nothing.
+///
+/// Spec: gm2/rx/routed-controller-replaced
+#[test]
+fn a_replaced_controller_returns_to_its_default() {
+    let mut rig = Rig::new(config());
+    rig.send(0, control_change(7, 20));
+    rig.universal(ALL, setting(routed(7), 0, &[(0, 0x42)]));
+    rig.universal(ALL, setting(routed(7), 0, &[(0, 0x43)]));
+    rig.universal(
+        ALL,
+        setting(ControlSource::ChannelPressure, 0, &[(0, 0x41)]),
+    );
+    // 7 bits shifted up, as `control_change` sends them.
+    let twenty = f64::from(20_u32 << 25) / f64::from(u32::MAX);
+    assert!(close(rig.state(0).volume().get(), twenty));
+    rig.universal(ALL, setting(routed(16), 0, &[(0, 0x42)]));
+    let fresh = Rig::new(config());
+    assert_eq!(rig.state(0).volume(), fresh.state(0).volume());
+    rig.send(0, full_volume());
+    assert!(close(rig.state(0).volume().get(), 1.0), "its own job again");
+    assert_eq!(
+        rig.receiver
+            .controller_destinations(channel(0))
+            .channel_pressure
+            .pitch_offset()
+            .get(),
+        1.0
+    );
+}
+
+/// GM2 section 4.6.2: the replaced controller's default is in force when the message returns:
+/// a damper it had down is lifted, releasing its notes, and a routed controller routed again
+/// later starts from its default.
+///
+/// Spec: gm2/rx/routed-controller-replaced
+#[test]
+fn a_replaced_pedal_releases_its_notes() {
+    let mut rig = Rig::new(config());
+    rig.send(0, control_change(64, 127));
+    let id = rig.strike(0, 60);
+    assert_eq!(rig.lift(0, 60), []);
+    rig.universal(ALL, setting(routed(64), 0, &[(0, 0x42)]));
+    let events = rig.universal(ALL, setting(routed(11), 0, &[(0, 0x4C)]));
+    assert_eq!(released(&events), [id]);
+    assert!(!rig.channel_notes().is_damper_down(channel(0)));
+    // Expression is at 127 by default: Pitch Control is full at once when routed back.
+    rig.send(0, control_change(11, 0));
+    rig.universal(ALL, setting(routed(16), 0, &[(0, 0x42)]));
+    rig.universal(ALL, setting(routed(11), 0, &[(0, 0x4C)]));
+    assert_eq!(control_route(&rig, 0), Some((11, 12.0, 0xFFFF_FFFF)));
+}
+
+/// GM2 sections 4.9.1 and 4.9.2: GM1 and GM2 System On set the initial status, with no
+/// routing. Section 3.5.2: Reset All Controllers lists no setting, so a routed controller stays
+/// routed and keeps doing only its destinations. A System Reset is the caller's
+/// [`Receiver::reset`] (MIDI 1.0 Detailed Specification: "their initialized, power-up
+/// condition"), and section 4.9.3 takes a device with a mode of its own back to it.
+///
+/// Spec: gm2/rx/routing-reset
+#[test]
+fn only_the_system_messages_and_a_reset_end_a_routing() {
+    let routed_to_volume = |config| {
+        let mut rig = Rig::new(config);
+        rig.universal(ALL, setting(routed(7), 0, &[(0, 0x42)]));
+        rig
+    };
+    // Whether Channel Volume does its own job.
+    let volume_moves = |rig: &mut Rig| {
+        rig.send(0, full_volume());
+        close(rig.state(0).volume().get(), 1.0)
+    };
+    let mut rig = routed_to_volume(config());
+    rig.send(0, control_change(121, 0));
+    assert!(!volume_moves(&mut rig), "Reset All Controllers");
+    rig.universal(ALL, general_midi(gm::Mode::SystemOff));
+    assert!(!volume_moves(&mut rig), "a device that is exclusively GM");
+    for on in [gm::Mode::SystemOn, gm::Mode::Level2SystemOn] {
+        let mut rig = routed_to_volume(config());
+        rig.universal(ALL, general_midi(on));
+        assert_eq!(control_route(&rig, 0), None);
+        assert!(volume_moves(&mut rig), "{on:?}");
+    }
+    let mut rig = routed_to_volume(own_mode(false));
+    rig.universal(ALL, general_midi(gm::Mode::SystemOff));
+    assert!(volume_moves(&mut rig), "System Off");
+    let mut rig = routed_to_volume(config());
+    rig.receiver.reset();
+    assert_eq!(control_route(&rig, 0), None);
+    assert!(volume_moves(&mut rig), "System Reset");
+}
