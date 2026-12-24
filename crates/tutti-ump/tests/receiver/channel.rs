@@ -468,3 +468,25 @@ fn one_controller_returns_to_its_default() {
     assert_eq!(receiver.channel(on).pan_steps(), pan);
     assert_ne!(pan, fresh.pan_steps());
 }
+
+/// Reset All Controllers lifts the pedals and returns their values (RP-015). Returning the
+/// controllers alone, for a channel whose pedals another lifts, leaves both.
+#[test]
+fn returning_the_controllers_alone_keeps_the_pedals_values() {
+    let value = |rig: &Rig, number| {
+        rig.receiver
+            .channel(channel(1))
+            .controller(ControllerNumber::new(number).unwrap())
+            .to_u7()
+            .get()
+    };
+    let mut rig = Rig::new(POLY);
+    rig.send(1, control_change(64, 127));
+    rig.send(1, control_change(1, 50));
+    rig.receiver.reset_controllers(channel(1));
+    assert_eq!((value(&rig, 64), value(&rig, 1)), (127, 0));
+    assert!(rig.receiver.channel_notes().is_damper_down(channel(1)));
+    rig.send(1, control_change(121, 0));
+    assert_eq!(value(&rig, 64), 0);
+    assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
+}

@@ -2,6 +2,10 @@ use tutti_units::{Cents, Normalized, Semitones};
 
 use super::*;
 
+const MOD_WHEEL_LSB: ControllerNumber = ControllerNumber::MODULATION_WHEEL.lsb().unwrap();
+const VOLUME_LSB: ControllerNumber = ControllerNumber::CHANNEL_VOLUME.lsb().unwrap();
+const EXPRESSION_LSB: ControllerNumber = ControllerNumber::EXPRESSION.lsb().unwrap();
+
 fn state() -> ControllerState {
     ControllerState::new(InitialValues {
         volume: u7(100),
@@ -316,21 +320,222 @@ fn a_bend_sensitivity_of_100_cents_is_refused() {
     assert_eq!(s.pitch(), Semitones::new(4.5));
 }
 
-/// Portamento On/Off, the Legato Footswitch and Portamento Control say how notes are struck:
-/// the note receiver keeps them, and here they change nothing.
+fn number(raw: u8) -> ControllerNumber {
+    ControllerNumber::new(raw).unwrap()
+}
+
+/// The controllers that have a value: every number but Bank Select, Data Entry, the parameter
+/// selects (M2-104 section 7.4.6) and the Channel Mode messages.
+fn with_value() -> impl Iterator<Item = ControllerNumber> {
+    (0..120)
+        .filter(|raw| ![0, 6, 32, 38, 98, 99, 100, 101].contains(raw))
+        .map(number)
+}
+
+/// MIDI 1.0 Detailed Specification, Control Change: each controller number is a controller of
+/// its own, and a receiver keeps each at the resolution it was told, 7 bits in MIDI 1.0.
+///
+/// Spec: m1/rx/every-controller, sf2/8.2.1#controllers
 #[test]
-fn the_note_switches_are_not_channel_state() {
-    let mut c = state();
-    for controller in [
-        ControllerNumber::PORTAMENTO_ON_OFF,
-        ControllerNumber::LEGATO_FOOTSWITCH,
-        ControllerNumber::PORTAMENTO_CONTROL,
-    ] {
-        c.control(controller, ControlValue::MAX);
-        c.control_midi1(controller, u7(127));
+fn every_control_change_is_kept() {
+    let mut s = state();
+    for controller in with_value() {
+        s.control_midi1(controller, u7(controller.get()));
     }
-    assert_eq!(c, state());
-    assert_eq!(told(&c), []);
+    for controller in with_value() {
+        assert_eq!(
+            s.controller(controller).to_u7().get(),
+            controller.get(),
+            "CC {}",
+            controller.get()
+        );
+    }
+}
+
+/// M2-104 section 7.4.6: a MIDI 2.0 Control Change keeps all 32 bits, whatever its number.
+///
+/// Spec: m2-104/rx/control-change-resolution
+#[test]
+fn every_midi2_control_change_keeps_its_32_bits() {
+    for controller in with_value() {
+        let mut s = state();
+        s.control(controller, ControlValue::new(0x1234_5678));
+        assert_eq!(
+            s.controller(controller),
+            ControlValue::new(0x1234_5678),
+            "CC {}",
+            controller.get()
+        );
+    }
+}
+
+/// MIDI 1.0 Detailed Specification 4.2.1 p.11: controllers 0 to 31 are MSBs and 32 to 63
+/// their LSBs, so a pair reads as 14 bits, the MSB on top; a new MSB sets the LSB to zero.
+///
+/// Spec: m1/rx/msb-zeroes-lsb
+#[test]
+fn every_pair_reads_as_14_bits() {
+    let mut s = state();
+    for msb in with_value().filter(|c| c.lsb().is_some()) {
+        let lsb = msb.lsb().unwrap();
+        s.control_midi1(msb, u7(100));
+        s.control_midi1(lsb, u7(65));
+        assert_eq!(
+            s.controller(msb),
+            ControlValue::from(U14::new(12_865).unwrap())
+        );
+        assert_eq!(s.controller(lsb).to_u7(), u7(65));
+        s.control_midi1(msb, u7(100));
+        assert_eq!(
+            s.controller(msb),
+            ControlValue::from(U14::new(12_800).unwrap())
+        );
+        assert_eq!(s.controller(lsb), ControlValue::MIN);
+    }
+}
+
+/// M2-104 section 7.4.6: a receiver ignores Bank Select, Data Entry and the parameter
+/// selects. MIDI 1.0 Detailed Specification, Channel Mode Messages: 120 to 127 are commands.
+///
+/// Spec: m2-104/rx/ignored-control-changes
+#[test]
+fn a_control_change_with_no_value_changes_nothing() {
+    let mut s = state();
+    for raw in [0, 6, 32, 38, 98, 99, 100, 101]
+        .into_iter()
+        .chain(120..=127)
+    {
+        s.control(number(raw), ControlValue::MAX);
+        s.control_midi1(number(raw), U7::MAX);
+        assert_eq!(s, state(), "CC {raw}");
+    }
+}
+
+/// The values a channel starts with: the receiver's, centre for Balance (MIDI 1.0 Detailed
+/// Specification p.13, "64 (40H) = equal balance") and the Sound Controllers, and zero.
+///
+/// Spec: m1/rx/balance-centre
+#[test]
+fn a_fresh_channel_has_its_initial_controllers() {
+    let s = state();
+    for controller in with_value() {
+        let want = match controller.get() {
+            7 => 100,
+            8 | 10 | 70..=79 => 64,
+            11 => 127,
+            _ => 0,
+        };
+        assert_eq!(
+            s.controller(controller).to_u7().get(),
+            want,
+            "CC {}",
+            controller.get()
+        );
+    }
+}
+
+/// RP-015 Details: Modulation (1), Expression (11) and the pedals (64 to 67) are set, with
+/// Hold 2 (69) and the LSBs of the first two (33, 43). No other controller is touched: not
+/// those of its "Do NOT reset" lines, and not those it names in no line.
+///
+/// Spec: rp-015/details#1, rp-015/rx/resets, rp-015/rx/keeps
+#[test]
+fn reset_all_controllers_resets_rp015s_controllers_and_no_other() {
+    let mut s = state();
+    for controller in with_value() {
+        s.control(controller, ControlValue::new(0x9234_5678));
+    }
+    let before = s;
+    s.reset_all_controllers();
+    for controller in with_value() {
+        let want = match controller.get() {
+            11 => ControlValue::from(U14::new(127 << 7).unwrap()),
+            1 | 33 | 43 | 64..=67 | 69 => ControlValue::MIN,
+            _ => before.controller(controller),
+        };
+        assert_eq!(s.controller(controller), want, "CC {}", controller.get());
+    }
+}
+
+/// MIDI 1.0 Detailed Specification, Pitch Bend Change and Channel Pressure: the wheel is 14
+/// bits and the pressure 7, and each reads back as told.
+///
+/// Spec: m1/rx/wheel-and-pressure-read-back
+#[test]
+fn the_wheel_and_pressure_read_back_at_their_midi1_widths() {
+    let mut s = state();
+    for raw in 0..=U14::MAX.get() {
+        let wheel = U14::new(raw).unwrap();
+        s.set_wheel(Bipolar::round_from(BendValue::from(wheel)));
+        assert_eq!(BendValue::round_from(s.wheel()).to_u14(), wheel);
+    }
+    for raw in 0..=127 {
+        s.set_pressure(Normalized::round_from(ControlValue::from(u7(raw))));
+        assert_eq!(ControlValue::round_from(s.pressure()).to_u7(), u7(raw));
+    }
+    s.set_registered(Rpn::PITCH_BEND_SENSITIVITY, DataEntry::new(u7(12), u7(0)));
+    assert_eq!(s.bend_range(), Semitones::new(12.0));
+}
+
+/// A chase of every controller makes each again, and is at most
+/// [`ControllerState::CHASE_MESSAGES`], which it reaches.
+#[test]
+fn a_chase_of_every_controller_makes_each_again() {
+    let mut from = state();
+    for controller in with_value().filter(|c| c.lsb().is_some() || c.get() >= 64) {
+        from.control_midi1(controller, u7(3));
+    }
+    for controller in with_value().filter(|c| c.lsb().is_some()) {
+        from.control_midi1(controller.lsb().unwrap(), u7(5));
+    }
+    from.set_pressure(Normalized::MAX);
+    from.set_wheel(Bipolar::MAX);
+    for rpn in ControllerState::REGISTERED {
+        // The tuning selections are refused here and set below.
+        from.set_registered(rpn, DataEntry::new(u7(65), U7::MIN));
+    }
+    from.set_tuning_program(u7(3));
+    from.set_tuning_bank(u7(1));
+    let sent = told(&from);
+    assert_eq!(sent.len(), ControllerState::CHASE_MESSAGES);
+    let mut heir = state();
+    for voice in sent {
+        play(&mut heir, voice);
+    }
+    for controller in with_value().filter(|c| c.effect().is_some()) {
+        assert_eq!(
+            heir.controller(controller),
+            from.controller(controller),
+            "CC {}",
+            controller.get()
+        );
+    }
+}
+
+/// An LSB told before a 32-bit MSB is a controller of its own (M2-104 appendix D.3.3), and a
+/// chase carries both.
+#[test]
+fn a_chase_carries_an_lsb_under_a_32_bit_msb() {
+    let mut from = state();
+    from.control(number(2 + 32), ControlValue::new(0x1111_1111));
+    from.control(number(2), ControlValue::new(0x1234_5678));
+    let mut heir = state();
+    for voice in told(&from) {
+        play(&mut heir, voice);
+    }
+    assert_eq!(heir, from);
+}
+
+/// Portamento Control, the velocity prefix and Data Increment and Decrement are events: kept
+/// as the last value told, and not told again to a successor.
+#[test]
+fn an_event_controller_is_kept_and_not_chased() {
+    let mut s = state();
+    for raw in [84, 88, 96, 97] {
+        s.control(number(raw), ControlValue::MAX);
+        assert_eq!(s.controller(number(raw)), ControlValue::MAX);
+    }
+    assert_eq!(told(&s), []);
 }
 
 /// RP-015: Reset All Controllers does not reset the Sound Controllers, CC 70 to 79; each keeps
@@ -380,4 +585,47 @@ fn the_send_levels_are_kept_and_chased() {
             },
         ]
     );
+}
+
+/// Returning one controller to its default gives it the value a channel starts with, an MSB
+/// with its LSB and as a pair again, and leaves every other. An LSB goes only with its MSB.
+#[test]
+fn any_controller_returns_to_its_default_alone() {
+    let initial = InitialValues {
+        volume: u7(100),
+        pan: u7(64),
+        expression: u7(127),
+        reverb_send: U7::MIN,
+        chorus_send: U7::MIN,
+        bend_range: Semitones::new(2.0),
+        modulation_range: Cents::new(50.0),
+    };
+    let mut told = state();
+    for controller in with_value() {
+        told.control(controller, ControlValue::new(0x9234_5678));
+    }
+    for controller in with_value() {
+        let number = controller.get();
+        let mut s = told;
+        s.reset_controller(controller, initial);
+        for other in with_value() {
+            let goes = !(32..64).contains(&number)
+                && (other == controller || Some(other) == controller.lsb());
+            let want = if goes {
+                state().controller(other)
+            } else {
+                told.controller(other)
+            };
+            assert_eq!(
+                s.controller(other),
+                want,
+                "CC {} after CC {number}",
+                other.get()
+            );
+        }
+    }
+    let mut s = state();
+    s.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX);
+    s.reset_controller(ControllerNumber::CHANNEL_VOLUME, initial);
+    assert_eq!(s, state());
 }

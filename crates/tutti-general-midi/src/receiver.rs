@@ -475,10 +475,10 @@ const ROUTABLE: u8 = 0x60;
 /// Where each controller below [`ROUTABLE`] of one Channel is.
 type Positions = [ControlValue; ROUTABLE as usize];
 
-/// The controllers whose position a chase has no need to write: those the
-/// [`ControllerState`](tutti_ump::controller_state::ControllerState) carries, Sostenuto,
-/// which the chase of the pedals leaves out, and Portamento Control, which is a note's source
-/// and no position.
+/// The controllers whose position a chase never writes: those this layer reads from the
+/// [`ControllerState`](tutti_ump::controller_state::ControllerState), Sostenuto, which the
+/// channel notes' chase tells, and Portamento Control, which is a note's source and no
+/// position.
 const fn is_chased_elsewhere(controller: u8) -> bool {
     matches!(
         controller,
@@ -497,6 +497,8 @@ fn initial_positions(initial: InitialValues) -> Positions {
     for (controller, position) in positions.iter_mut().enumerate() {
         *position = match controller {
             7 => initial.volume.into(),
+            // Balance: 64 is equal balance (MIDI 1.0 Detailed Specification p.13).
+            8 => ControlValue::CENTER,
             10 => initial.pan.into(),
             11 => initial.expression.into(),
             70..=79 => ControlValue::CENTER,
@@ -1393,13 +1395,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The positions of `channel`'s controllers that the rest of the chase does not write
     /// and that are not as `fresh` has them, a pedal or switch only while its position says
-    /// what the channel note receiver does.
+    /// what the channel note receiver does. A position the channel's state has too is told by
+    /// the channel's chase: told again here, out of order, an MSB would lose its LSB.
     fn moved_positions<'a>(
         &'a self,
         channel: MidiChannel,
         fresh: &'a Positions,
     ) -> impl Iterator<Item = (ControllerNumber, ControlValue)> + 'a {
-        let notes = self.universal.channel_voice_receiver().channel_notes();
+        let receiver = self.universal.channel_voice_receiver();
+        let (notes, state) = (receiver.channel_notes(), receiver.channel(channel));
         let positions = &self.positions[channel.index()];
         let routed = self.routes[channel.index()]
             .control_change
@@ -1418,7 +1422,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     ControllerNumber::HOLD_2 => Some(notes.is_hold_2_down(channel)),
                     _ => None,
                 };
-                (now != then && switch.is_none_or(|on| on == now.is_on()))
+                // The state has an MSB and LSB pair as 14 bits, and the position its MSB.
+                let told = state.controller(controller);
+                let in_state = now == told
+                    || (controller.lsb().is_some() && now == ControlValue::from(told.to_u7()));
+                (now != then && !in_state && switch.is_none_or(|on| on == now.is_on()))
                     .then_some((controller, now))
             })
     }

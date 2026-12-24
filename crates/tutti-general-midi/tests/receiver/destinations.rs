@@ -135,6 +135,19 @@ fn one_control_change_of_a_channel_has_destinations() {
     assert_eq!(rig.pitch(id), Some(60.0));
 }
 
+/// A routed Balance is at 64, its equal balance (MIDI 1.0 Detailed Specification p.13), before
+/// any message of it, as the channel state has it, so it gives half of its Pitch Control.
+///
+/// Spec: gm2/rx/controller-destinations
+#[test]
+fn a_routed_balance_starts_at_its_centre() {
+    let mut rig = Rig::new(config());
+    let centre = ControlValue::CENTER;
+    assert_eq!(rig.state(0).controller(ControllerNumber::BALANCE), centre);
+    rig.universal(ALL, setting(routed(8), 0, &[(0, 0x4C)]));
+    assert_eq!(control_route(&rig, 0), Some((8, 12.0, centre.get())));
+}
+
 /// Reset All Controllers returns a routed Modulation Wheel and the pressure, so their Pitch
 /// Control goes, and leaves the routing (section 3.5.2 names no setting). A Rhythm Channel
 /// does not respond to the message (section 4.6).

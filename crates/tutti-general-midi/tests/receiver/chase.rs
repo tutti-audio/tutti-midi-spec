@@ -509,3 +509,23 @@ fn a_chase_reproduces_every_controller_and_setting() {
         }
     }
 }
+
+/// A controller the channel keeps is told once, by the channel's own chase: a position told
+/// after it would make a 14-bit pair of a 32-bit value.
+#[test]
+fn a_controller_the_channel_keeps_is_chased_once() {
+    let mut rig = Rig::new(config());
+    let breath = ControllerNumber::new(2).unwrap();
+    rig.send(0, control_change(34, 5));
+    let word = ControlValue::new(0x1234_5678);
+    rig.send(0, ChannelVoice::control_change(breath, word));
+    let told = chased(&rig)
+        .iter()
+        .filter(|(_, voice)| {
+            matches!(voice, ChannelVoice::ControlChange { controller, .. } if *controller == breath)
+        })
+        .count();
+    assert_eq!(told, 1);
+    let successor = successor_of(&rig, config());
+    assert_eq!(successor.state(0), rig.state(0));
+}

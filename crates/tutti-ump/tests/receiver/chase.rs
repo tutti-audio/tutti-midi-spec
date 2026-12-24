@@ -160,3 +160,31 @@ fn a_chase_from_a_status_brings_a_successor_in_that_status_here() {
         );
     }
 }
+
+/// A pedal or switch is chased in the position the channel notes have it in: with the value the
+/// channel was told where that says the same, and not at all once the position was forgotten.
+#[test]
+fn a_pedal_is_chased_in_the_position_the_notes_have_it() {
+    let mut a = Rig::new(POLY);
+    a.send(0, control_change(64, 100));
+    a.send(0, control_change(66, 90));
+    let successor = |a: &Rig| {
+        let mut b = Rig::new(POLY);
+        for (on, voice) in chase(a) {
+            b.send(on, voice);
+        }
+        b
+    };
+    let b = successor(&a);
+    let notes = b.receiver.channel_notes();
+    assert!(notes.is_damper_down(channel(0)) && notes.is_sostenuto_down(channel(0)));
+    for controller in [ControllerNumber::DAMPER_PEDAL, ControllerNumber::SOSTENUTO] {
+        assert_eq!(
+            b.receiver.channel(channel(0)).controller(controller),
+            a.receiver.channel(channel(0)).controller(controller)
+        );
+    }
+    a.receiver.forget_notes();
+    let b = successor(&a);
+    assert!(!b.receiver.channel_notes().is_damper_down(channel(0)));
+}

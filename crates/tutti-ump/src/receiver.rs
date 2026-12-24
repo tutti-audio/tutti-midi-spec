@@ -10,8 +10,8 @@
 //!   all-off messages, Mono and Poly, Omni, the Legato Footswitch, Portamento On/Off and
 //!   Portamento Control. Its velocity type is [`NoteData`], so a note carries its 16-bit
 //!   velocity and attribute, and so does its release.
-//! - A [`ControllerState`] for each channel ([`channel`](Receiver::channel)): the continuous
-//!   controllers, Channel Pressure, Pitch Bend and the Registered Controllers.
+//! - A [`ControllerState`] for each channel ([`channel`](Receiver::channel)): the value of
+//!   every Control Change, Channel Pressure, Pitch Bend and the Registered Controllers.
 //! - A [`PerNoteState`] keyed by the same ids: the per-note controllers, Per-Note Pitch Bend,
 //!   Poly Pressure and Per-Note Management.
 //!
@@ -131,6 +131,16 @@ use crate::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState};
 use crate::translation::Translator;
 use crate::{Address, Group, Message, Ump};
+
+/// The pedals and switches, CC 64 to 69, whose positions the channel note receiver keeps.
+const SWITCHES: [ControllerNumber; 6] = [
+    ControllerNumber::DAMPER_PEDAL,
+    ControllerNumber::PORTAMENTO_ON_OFF,
+    ControllerNumber::SOSTENUTO,
+    ControllerNumber::SOFT_PEDAL,
+    ControllerNumber::LEGATO_FOOTSWITCH,
+    ControllerNumber::HOLD_2,
+];
 
 /// What a Note On or Note Off says of its note beside the Note Number (sections 7.4.1 and
 /// 7.4.2).
@@ -324,9 +334,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most messages [`chase`](Self::chase) writes: for each channel its
-    /// [`ControllerState`]'s, two Mode messages, the damper, Portamento On/Off, the Soft
-    /// pedal, Hold 2, the Legato Footswitch and a Portamento Control.
-    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 8);
+    /// [`ControllerState`]'s, which count the pedals and switches, two Mode messages and a
+    /// Portamento Control.
+    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 3);
 
     /// A receiver of `group`'s channels built with `config`. Allocates; nothing else does.
     #[must_use]
@@ -605,11 +615,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Returns the controllers of `channel` as Reset All Controllers does (RP-015), and sets
-    /// each stored Poly Pressure to 0, leaving the pedals, the switches and the notes: for a
-    /// Channel whose pedals are another's to lift, as a Member Channel of an MPE zone is.
+    /// each stored Poly Pressure to 0, leaving the pedals and switches (their values too) and
+    /// the notes: for a Channel whose pedals are another's to lift, as a Member Channel of an
+    /// MPE zone is.
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.output.out.clear();
+        // A pedal that stays down keeps the value it was told.
+        let index = channel.index();
+        let switches =
+            SWITCHES.map(|controller| (controller, self.channels[index].controller(controller)));
         self.reset_values(channel);
+        for (controller, value) in switches {
+            self.channels[index].control(controller, value);
+        }
         &self.output.out
     }
 
@@ -708,13 +726,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Writes what the channels have been told, as the MIDI 2.0 messages that tell a fresh
     /// receiver of the same configuration: a Mode message for a mode that moved, each
-    /// [`ControllerState`]'s ([`ControllerState::chase`]), and the damper, Portamento On/Off,
-    /// the Soft pedal, Hold 2, the Legato Footswitch and a waiting Portamento Control. At most
+    /// [`ControllerState`]'s ([`ControllerState::chase`]), and a waiting Portamento Control. A
+    /// pedal or switch (CC 64 to 69) is written as the position the channel notes have it in,
+    /// with the value the channel was told where that says the same. At most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
     ///
-    /// Not carried: the notes, the keys Sostenuto caught, the per-note values, the key a
-    /// portamento glides from, and the Master Tuning and Pitch Control, which are no channel
-    /// messages.
+    /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
+    /// per-note values, the key a portamento glides from, and the Master Tuning and Pitch
+    /// Control, which are no channel messages.
     pub fn chase(&self, emit: impl FnMut(Ump)) {
         let mono = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { mono: true } => MidiChannel::all().collect(),
@@ -748,16 +767,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
             };
             let mut send =
                 |voice: ChannelVoice| emit(Message::Midi2ChannelVoice(address, voice).into());
-            let mut switch = |controller: ControllerNumber, value: U7| {
-                send(ChannelVoice::control_change(controller, value.into()));
-            };
             if self.is_basic(channel) {
-                self.chase_mode(channel, mono.contains(channel), &mut switch);
+                let mode = |controller: ControllerNumber, value: U7| {
+                    send(ChannelVoice::control_change(controller, value.into()));
+                };
+                self.chase_mode(channel, mono.contains(channel), mode);
             }
-            state.chase(&fresh, &mut send);
-            let mut switch = |controller: ControllerNumber, value: U7| {
-                send(ChannelVoice::control_change(controller, value.into()));
-            };
+            // The pedals and switches go by the position the notes have them in, below.
+            state.chase(&fresh, |voice| match voice {
+                ChannelVoice::ControlChange { controller, .. }
+                    if SWITCHES.contains(&controller) => {}
+                voice => send(voice),
+            });
             for (on, controller) in [
                 (
                     self.notes.is_damper_down(channel),
@@ -766,6 +787,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 (
                     self.notes.is_portamento_on(channel),
                     ControllerNumber::PORTAMENTO_ON_OFF,
+                ),
+                (
+                    self.notes.is_sostenuto_down(channel),
+                    ControllerNumber::SOSTENUTO,
                 ),
                 (
                     self.notes.is_soft_down(channel),
@@ -777,12 +802,21 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     ControllerNumber::LEGATO_FOOTSWITCH,
                 ),
             ] {
-                if on {
-                    switch(controller, U7::MAX);
-                }
+                let told = state.controller(controller);
+                let value = match (on, told.is_on()) {
+                    (true, false) => ControlValue::MAX,
+                    (false, false) if told == fresh.controller(controller) => continue,
+                    (false, true) => continue,
+                    _ => told,
+                };
+                send(ChannelVoice::control_change(controller, value));
             }
             if let Some(key) = self.notes.portamento_source(channel) {
-                switch(ControllerNumber::PORTAMENTO_CONTROL, U7::masked(key.get()));
+                let value = U7::masked(key.get()).into();
+                send(ChannelVoice::control_change(
+                    ControllerNumber::PORTAMENTO_CONTROL,
+                    value,
+                ));
             }
         }
     }
@@ -803,7 +837,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self,
         channel: MidiChannel,
         was_mono: bool,
-        send: &mut impl FnMut(ControllerNumber, U7),
+        mut send: impl FnMut(ControllerNumber, U7),
     ) {
         let omni = match self.config.channel_notes.basic_channels {
             midi1::BasicChannels::Each { .. } => false,
