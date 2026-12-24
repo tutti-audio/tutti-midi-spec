@@ -387,7 +387,7 @@ pub enum Event<Id> {
         /// Its role.
         role: Role,
     },
-    /// A GM System message reset the device to `0`: mute every sound, tails too, without a
+    /// A GM System message, or an MPE receiver's System Reset, reset the device to `0`: mute every sound, tails too, without a
     /// click, within [`RESET_DEADLINE`](crate::system_message::RESET_DEADLINE). Every note,
     /// pedal and controller is forgotten here, so every channel's pitch and level is to be read
     /// again.

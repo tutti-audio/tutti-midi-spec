@@ -122,6 +122,7 @@ use tutti_universal_sysex::tuning::{KeyTable, Name, NoSuchTuning};
 
 use crate::channel::{PERCUSSION_BANK, Role};
 use crate::receiver::{self as general_midi, Config};
+use crate::system_message::Status;
 
 /// The notes a message reaches, as the zones' receiver says it.
 pub use tutti_mpe::receiver::Scope;
@@ -223,6 +224,16 @@ fn is_for_zone_only(voice: ChannelVoice) -> bool {
         | ChannelVoice::PerNoteManagement { .. } => true,
         _ => false,
     }
+}
+
+/// Whether `event` is a note's Stop.
+fn is_stop<Id>(event: general_midi::Event<Id>) -> bool {
+    matches!(
+        event,
+        general_midi::Event::Universal(universal_receiver::Event::ChannelVoice(
+            channel_voice::Event::Note(midi1::Event::Stop(_))
+        ))
+    )
 }
 
 /// `voice` as the General MIDI 2 receiver reads it on a Channel of a zone, or `None` when it
@@ -504,17 +515,49 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         self.zones.forget_notes();
     }
 
-    /// Returns to the state [`new`](Self::new) gave, in the zones
-    /// [`with_initialized_layout`](Self::with_initialized_layout) gave with their default
-    /// Pitch Bend Sensitivities, or in none, keeping what
-    /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps. No message
-    /// asks for this: a GM System message leaves the zones.
-    pub fn reset(&mut self) {
+    /// Returns to the power-up condition, as a System Reset (`FF`) asks (MIDI 1.0 Detailed
+    /// Specification, System Reset). [`receive`](Self::receive) reads Channel Voice messages
+    /// only, so the caller calls this at a System Reset of the receiver's Group.
+    ///
+    /// A device may be in MPE mode at power-up (M1-100 section 2.2.2), so the zones are those
+    /// [`with_initialized_layout`](Self::with_initialized_layout) gave, at their default Pitch
+    /// Bend Sensitivities, or none; an instrument that is in MPE mode at power-up gives there
+    /// the Lower Zone of Member Channels 2 to 16 that section recommends. General MIDI 2 has
+    /// nothing on System Reset, so the rest is what [`new`](Self::new) gave, the initialised
+    /// mode to which GM System Off returns (section 4.9.3), keeping what
+    /// [`general_midi::Receiver::reset`](crate::receiver::Receiver::reset) keeps.
+    ///
+    /// The events are a Stop for every sounding note, of a zone or not, then
+    /// [`general_midi::Event::Reset`] of [`Status::Initialized`], then what the zones it
+    /// returns to do to their Channels.
+    pub fn system_reset(&mut self) -> &[Event<Id>] {
+        self.begin();
         // Off and on again, so that nothing of the zones in force is taken over.
-        self.zones.set_layout(None);
-        self.zones.reset_controls();
+        let events = self.zones.system_reset();
+        self.inner_events.zones.extend_from_slice(events);
+        self.stop_zone_notes();
+        for channel in MidiChannel::all() {
+            for &event in self.general_midi.clear_channel(channel) {
+                if is_stop(event) {
+                    self.out.push(Event::GeneralMidi(event));
+                }
+            }
+        }
         self.general_midi.reset();
-        self.set_layout(self.initialized_layout);
+        self.out.push(Event::GeneralMidi(general_midi::Event::Reset(
+            Status::Initialized,
+        )));
+        self.inner_events.zones.clear();
+        let events = self.zones.set_layout(self.initialized_layout);
+        self.inner_events.zones.extend_from_slice(events);
+        self.apply_zone_events();
+        &self.out
+    }
+
+    /// [`system_reset`](Self::system_reset) with its events discarded: for a caller that
+    /// starts its own sound anew. A GM System message leaves the zones.
+    pub fn reset(&mut self) {
+        self.system_reset();
     }
 
     /// Stores `table` as tuning program `program` of `bank`

@@ -72,6 +72,10 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
             .len(),
     );
     count(receiver.set_layout(None).len());
+    for id in 0..80_u32 {
+        count(send(receiver, 1 + (id % 15) as u8, note_on(60), 2_000 + id));
+    }
+    count(receiver.system_reset().len());
     receiver.forget_notes();
     receiver.reset();
     most

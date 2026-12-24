@@ -43,3 +43,4 @@ gm2/rx/system-on | receiver |  | GM2 §4.9.1 | covered | GM2 and GM1 System On m
 gm2/rx/system-off | receiver |  | GM2 §4.9.3 | covered | GM System Off returns to the initialised mode |
 gm2/rx/active-sensing | receiver |  | GM2 §5.1 | covered | Active Sensing is answered | MIDI 1.0 times it: tutti-midi1 active_sensing::Monitor, and turn_voices_off
 rp-036/rx/pan-law | receiver | recommended | RP-036 | covered | pan follows the recommended law |
+gm2/rx/system-reset | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns the MPE receiver to power-up: every note stopped, the zones it starts in (M1-100 section 2.2.2) | GM2 has nothing on System Reset

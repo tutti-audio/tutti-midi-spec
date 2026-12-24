@@ -1,7 +1,9 @@
 //! Changes of zone, and the System messages.
 
 use tutti_general_midi::channel::Role;
-use tutti_general_midi::mpe::Receiver;
+use tutti_general_midi::mpe::{Event, Receiver};
+use tutti_general_midi::receiver::Event as Plain;
+use tutti_general_midi::system_message::Status;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
 use tutti_ump::{Group, Message};
@@ -125,6 +127,53 @@ fn reset_returns_to_the_zones_the_instrument_configured() {
     rig.configure(0, 0);
     rig.receiver.reset();
     assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+}
+
+/// A System Reset returns the device to its power-up condition: every sounding note is
+/// stopped, a zone's and another's, held by the damper or not, and the zones are those the
+/// instrument is in at power-up (M1-100 section 2.2.2), with nothing a message set since.
+///
+/// Spec: gm2/rx/system-reset
+#[test]
+fn a_system_reset_stops_every_note_and_returns_to_the_power_up_zones() {
+    let mut rig = Rig::new(config());
+    rig.receiver = Receiver::new(Group::MIN, config()).with_initialized_layout(Some(lower(7)));
+    rig.configure(0, 3);
+    rig.registered(1, 0, 12);
+    rig.send(0, control_change(64, 127));
+    let zoned = rig.strike(1, 60);
+    let melody = rig.strike(5, 62);
+    let rhythm = rig.strike(9, 38);
+    rig.lift(5, 62);
+    // RPN 6 is selected on the Manager Channel with no Data Entry yet.
+    rig.send(0, control_change(101, 0));
+    rig.send(0, control_change(100, 6));
+
+    let events = rig.receiver.system_reset().to_vec();
+    assert_eq!(stopped(&events), [zoned, melody, rhythm]);
+    assert!(events.contains(&Event::GeneralMidi(Plain::Reset(Status::Initialized))));
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    for id in [zoned, melody, rhythm] {
+        assert_eq!(rig.pitch(id), None);
+    }
+    rig.send(0, control_change(6, 2));
+    assert_eq!(rig.receiver.zones().layout(), Some(&lower(7)));
+    let id = rig.strike(1, 60);
+    rig.send(1, bend(0x3FFF));
+    assert_eq!(rig.pitch(id), Some(108.0));
+    assert_eq!(released(&rig.send(1, note_off(60))), [id]);
+}
+
+/// An instrument that is in no MPE mode at power-up is in none after a System Reset.
+///
+/// Spec: gm2/rx/system-reset
+#[test]
+fn a_system_reset_of_an_instrument_with_no_initialized_zone_leaves_none() {
+    let mut rig = Rig::lower_zone(7);
+    let zoned = rig.strike(1, 60);
+    assert_eq!(stopped(rig.receiver.system_reset()), [zoned]);
+    assert_eq!(rig.receiver.zones().layout(), None);
+    assert_eq!(rig.receiver.general_midi().role(channel(9)), Role::Rhythm);
 }
 
 /// A successor built with the same initialized zones starts in them, so a chase turns off
