@@ -4,6 +4,7 @@
 //! Inert outside `assert_no_alloc`, so every test but the allocation one runs as usual.
 
 mod capacity;
+mod checkpoint;
 mod mono;
 mod no_alloc;
 mod omni;

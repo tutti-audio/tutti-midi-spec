@@ -12,6 +12,8 @@
 //!   Considerations of D.1.5.
 
 mod translator;
+#[cfg(feature = "receiver")]
+pub(crate) use translator::Channel as TranslatorChannel;
 
 pub use translator::Translator;
 

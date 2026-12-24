@@ -115,6 +115,7 @@
 //! ```
 
 use alloc::vec::Vec;
+use core::convert::Infallible;
 use core::num::NonZeroUsize;
 
 use tutti_units::Losses;
@@ -368,7 +369,7 @@ impl<Id: Copy, V: Copy> DoubleEndedIterator for KeysDown<'_, Id, V> {
 }
 
 /// What a Channel has been told apart from its notes.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Channel<Id> {
     mode: channel_mode::Receiver,
     damper: bool,
@@ -410,9 +411,45 @@ impl<Id> Channel<Id> {
         }
     }
 
+    /// This Channel with `current` as the note last given the sound.
+    fn with_current<J>(self, current: Option<J>) -> Channel<J> {
+        let Self {
+            mode,
+            damper,
+            sostenuto,
+            soft,
+            hold_2,
+            portamento,
+            legato,
+            source,
+            last_key,
+            current: _,
+        } = self;
+        Channel {
+            mode,
+            damper,
+            sostenuto,
+            soft,
+            hold_2,
+            portamento,
+            legato,
+            source,
+            last_key,
+            current,
+        }
+    }
+
     fn is_mono(&self) -> bool {
         self.legato || matches!(self.mode.mode(), Mode::OmniOnMono | Mode::OmniOffMono)
     }
+}
+
+/// What a [`Receiver`] has been told that outlives its notes, as
+/// [`checkpoint`](Receiver::checkpoint) takes it: each Channel's mode, pedals and switches, its
+/// waiting Portamento Control and the key last given the sound. Its size is fixed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Checkpoint {
+    channels: [Channel<Infallible>; 16],
 }
 
 /// The receiver of one MIDI stream's channel notes, over the caller's note id `Id` and
@@ -666,6 +703,36 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         self.out.clear();
         self.all_sound_off(channel);
         *self.state_mut(channel) = Channel::new(channel, self.config.basic_channels);
+        &self.out
+    }
+
+    /// What it has been told that outlives its notes, for [`restore`](Self::restore).
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint {
+        let Self {
+            config: _,
+            channels,
+            notes: _,
+            tails: _,
+            losses: _,
+            out: _,
+        } = self;
+        Checkpoint {
+            channels: channels.map(|channel| channel.with_current(None)),
+        }
+    }
+
+    /// Stops every note, forgets every key and puts each Channel as it was when `checkpoint`
+    /// was taken, of a receiver built with the same [`Config`]: for a jump in what is played.
+    /// Each sounding note, and each sound still fading, is an [`Event::Stop`].
+    /// [`losses`](Self::losses) stay. It does not allocate.
+    pub fn restore(&mut self, checkpoint: &Checkpoint) -> &[Event<Id, V>] {
+        self.out.clear();
+        for channel in MidiChannel::all() {
+            self.all_sound_off(channel);
+        }
+        let Checkpoint { channels } = checkpoint;
+        self.channels = channels.map(|channel| channel.with_current(None));
         &self.out
     }
 

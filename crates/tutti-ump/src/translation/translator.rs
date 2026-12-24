@@ -37,8 +37,8 @@ enum Entry {
 }
 
 /// One channel's state.
-#[derive(Clone, Copy, Debug)]
-struct Channel {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Channel {
     /// The registered and the assignable number, each kept whole: a select of
     /// one half keeps the other half as last selected.
     rpn: Rpn,
@@ -324,6 +324,19 @@ impl translation::Translator {
             channels: [[Channel::EMPTY; 16]; 16],
             dropped: Losses::ZERO,
         }
+    }
+
+    /// What is kept of the sixteen channels of `group`.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn group_channels(&self, group: Group) -> [Channel; 16] {
+        self.channels[group.index()]
+    }
+
+    /// Puts the sixteen channels of `group` as [`group_channels`](Self::group_channels) read
+    /// them. A Data Entry kept here until now is no loss: the stream it was of is left.
+    #[cfg(feature = "receiver")]
+    pub(crate) fn set_group_channels(&mut self, group: Group, channels: [Channel; 16]) {
+        self.channels[group.index()] = channels;
     }
 
     /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).

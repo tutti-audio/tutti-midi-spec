@@ -746,6 +746,17 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
 /// number too.
 #[cfg(feature = "receiver")]
 impl<Id: Copy + Eq> PerNoteState<Id> {
+    /// The Per-Note Pitch Bend sensitivity of each channel of the first Group.
+    pub(crate) fn sensitivities(&self) -> [Semitones; CHANNELS] {
+        core::array::from_fn(|channel| self.ranges[channel])
+    }
+
+    /// [`clear`](Self::clear), then the first Group's channels take `sensitivities`.
+    pub(crate) fn restore(&mut self, sensitivities: [Semitones; CHANNELS]) {
+        self.clear();
+        self.ranges[..CHANNELS].copy_from_slice(&sensitivities);
+    }
+
     /// Drops what is stored of one channel: its values, its notes and its sensitivity back to
     /// the default.
     pub(crate) fn clear_channel(&mut self, address: Address) {

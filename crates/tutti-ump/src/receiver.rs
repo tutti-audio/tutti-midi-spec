@@ -133,7 +133,7 @@ use crate::function_block::GroupsSpanned;
 use crate::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState};
 use crate::soundfont_nrpn::{self, Selector};
-use crate::translation::Translator;
+use crate::translation::{Translator, TranslatorChannel};
 use crate::{Address, Group, Message, Ump};
 
 /// The pedals and switches, CC 64 to 69, whose positions the channel note receiver keeps.
@@ -295,6 +295,24 @@ impl<Id: Copy + Eq> Output<Id> {
             }
         }
     }
+}
+
+/// What a [`Receiver`] has been told that outlives its notes, as
+/// [`checkpoint`](Receiver::checkpoint) takes it: each channel's
+/// [`ControllerState`], pedals, switches, mode and Per-Note Pitch Bend sensitivity, the Master
+/// Tuning, the Pitch Control, and where each channel's MIDI 1.0 input stands (the RPN or NRPN
+/// selected, a Data Entry half sent, the Bank Select, the velocity prefix and SoundFont's NRPN
+/// selection). No note's own value is in it. Its size is fixed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Checkpoint {
+    notes: midi1::Checkpoint,
+    channels: [ControllerState; 16],
+    master_tuning: Semitones,
+    master_tuned: Set<MidiChannel>,
+    pitch_control: [Semitones; 16],
+    translator: [TranslatorChannel; 16],
+    soundfont: [Selector; 16],
+    per_note_bend_ranges: [Semitones; 16],
 }
 
 /// The receiver of one Group's channel notes, over the caller's note id `Id`. See the module
@@ -739,6 +757,65 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.output
                 .notes(channel, events, &|_, _| Semitones::new(0.0));
         }
+        &self.output.out
+    }
+
+    /// What it has been told that outlives its notes, for [`restore`](Self::restore).
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint {
+        let Self {
+            group,
+            config: _,
+            notes,
+            channels,
+            master_tuning,
+            master_tuned,
+            pitch_control,
+            translator,
+            soundfont,
+            output: Output { per_note, out: _ },
+        } = self;
+        Checkpoint {
+            notes: notes.checkpoint(),
+            channels: *channels,
+            master_tuning: *master_tuning,
+            master_tuned: *master_tuned,
+            pitch_control: *pitch_control,
+            translator: translator.group_channels(*group),
+            soundfont: *soundfont,
+            per_note_bend_ranges: per_note.sensitivities(),
+        }
+    }
+
+    /// Stops every note and puts the receiver as it was when `checkpoint` was taken, of a
+    /// receiver built with the same [`Config`]: for a jump in what is played. Each sounding
+    /// note, and each sound still fading, is a [`Stop`](crate::midi1::receiver::Event::Stop),
+    /// and every per-note value goes with its note. No other event says what moved: read each
+    /// channel's pitch and controllers again. [`losses`](Self::losses) stay. It does not
+    /// allocate.
+    pub fn restore(&mut self, checkpoint: &Checkpoint) -> &[Event<Id>] {
+        let Checkpoint {
+            notes,
+            channels,
+            master_tuning,
+            master_tuned,
+            pitch_control,
+            translator,
+            soundfont,
+            per_note_bend_ranges,
+        } = checkpoint;
+        self.output.out.clear();
+        let stops = self.notes.restore(notes);
+        self.output
+            .out
+            .extend(stops.iter().map(|&event| Event::Note(event)));
+        self.channels = *channels;
+        self.master_tuning = *master_tuning;
+        self.master_tuned = *master_tuned;
+        self.pitch_control = *pitch_control;
+        self.translator.set_group_channels(self.group, *translator);
+        self.soundfont = *soundfont;
+        self.output.per_note.restore(*per_note_bend_ranges);
         &self.output.out
     }
 
