@@ -1629,21 +1629,54 @@ impl<Id: Copy + Eq> Receiver<Id> {
         clear_pressure: bool,
         emit: &mut impl FnMut(Ump),
     ) {
-        let route = &self.routes[channel.index()];
-        let pressure = (clear_pressure || route.channel_pressure != Ranges::default())
-            .then_some((ControlSource::ChannelPressure, route.channel_pressure));
-        let control = route
-            .control_change
-            .map(|(controller, ranges)| (ControlSource::ControlChange(controller), ranges));
-        for (source, ranges) in [pressure, control].into_iter().flatten() {
-            let empty = controller_destination_setting::Message::new(source, channel);
-            // Six pairs fit any message.
-            let message = ranges.destinations().fold(empty, |message, destination| {
-                message.with_destination(destination).unwrap_or(message)
-            });
-            let message = universal::RealTime::ControllerDestinationSetting(message);
-            self.chase_universal(Universal::RealTime(message), emit);
+        self.chase_pressure_routing(channel, clear_pressure, emit);
+        self.chase_control_routing(channel, emit);
+        self.chase_positions(channel, emit);
+    }
+
+    /// Where `channel`'s Channel Pressure is routed, as [`chase_route`](Self::chase_route)
+    /// says it.
+    pub(crate) fn chase_pressure_routing(
+        &self,
+        channel: MidiChannel,
+        clear: bool,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let ranges = self.routes[channel.index()].channel_pressure;
+        if clear || ranges != Ranges::default() {
+            self.chase_destinations(channel, ControlSource::ChannelPressure, ranges, emit);
         }
+    }
+
+    /// The Control Change `channel` routes, and where to.
+    pub(crate) fn chase_control_routing(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+        if let Some((controller, ranges)) = self.routes[channel.index()].control_change {
+            let source = ControlSource::ControlChange(controller);
+            self.chase_destinations(channel, source, ranges, emit);
+        }
+    }
+
+    /// The Controller Destination Setting of `source` of `channel` with `ranges`.
+    fn chase_destinations(
+        &self,
+        channel: MidiChannel,
+        source: ControlSource,
+        ranges: Ranges,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let empty = controller_destination_setting::Message::new(source, channel);
+        // Six pairs fit any message.
+        let message = ranges.destinations().fold(empty, |message, destination| {
+            message.with_destination(destination).unwrap_or(message)
+        });
+        let message = universal::RealTime::ControllerDestinationSetting(message);
+        self.chase_universal(Universal::RealTime(message), emit);
+    }
+
+    /// Where `channel`'s routed controller is, and each other the rest of the chase does not
+    /// write.
+    pub(crate) fn chase_positions(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+        let route = &self.routes[channel.index()];
         let address = Address {
             group: self.group,
             channel,

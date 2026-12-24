@@ -1,6 +1,5 @@
-//! A fresh receiver fed the chase reads what the original does, over the sequences here. A
-//! pedal is rebuilt through the routings that shape it, and some histories of several routed
-//! pedals, none among these, leave one Member Channel's pedal otherwise.
+//! A fresh receiver fed the chase reads what the original does: after named sequences and
+//! after fixed-seed ones, short and long.
 
 use tutti_general_midi::mpe::Receiver;
 use tutti_midi1::MidiChannel;
@@ -473,4 +472,127 @@ fn a_fresh_receiver_fed_the_chase_reads_as_the_original_after_any_messages() {
         let steps: Vec<Step> = (0..50).map(|_| step(&mut random)).collect();
         assert_replays(&steps, &format!("seed {seed}: {steps:#?}"));
     }
+}
+
+/// Two Member Channels route two pedals, and each needs a value of the other's that the
+/// other's routing would overwrite if each pedal were rebuilt on its own.
+#[test]
+fn two_member_channels_keep_a_pedal_each() {
+    assert_replays(
+        &[
+            routing(route_nowhere(2, 66)),
+            Step::Voice(0, cc(66, 1)),
+            Step::Voice(0, cc(69, 40)),
+            route(0, 69),
+            route(1, 66),
+        ],
+        "routings of CC 66 and CC 69",
+    );
+}
+
+/// Over long histories every Channel has routed and returned its pedals many times, and the
+/// chase rebuilds what is left of them.
+#[test]
+fn a_fresh_receiver_fed_the_chase_reads_as_the_original_after_long_histories() {
+    // The history of seed 35436 ends with two Member Channels keeping a pedal each.
+    for seed in (0..100).chain([35436]) {
+        let mut random = Random(seed);
+        let steps: Vec<Step> = (0..180).map(|_| step(&mut random)).collect();
+        assert_replays(&steps, &format!("seed {seed}: {steps:#?}"));
+    }
+}
+
+/// A step of a history that is mostly pedals and their routings, on a few Channels.
+fn pedal_step(random: &mut Random) -> Step {
+    let on = |random: &mut Random| random.pick(&[0, 0, 0, 1, 2, 3, 4, 5, 9, 15]);
+    let pedals = [64, 66, 67, 69, 64, 66, 67, 69, 65, 68, 74, 1, 3, 71, 7];
+    match random.below(40) {
+        0 => Step::Zone(0, random.pick(&[0, 2, 5, 7, 15])),
+        1 => Step::Zone(15, random.pick(&[0, 3, 9])),
+        2 if random.below(3) == 0 => Step::Universal(Box::new(system(random))),
+        2..=18 => {
+            let controller = random.pick(&pedals);
+            let on = on(random);
+            if random.below(5) == 0 {
+                routing(route_nowhere(on, controller))
+            } else {
+                route(on, controller)
+            }
+        }
+        19 => Step::Voice(on(random), cc(121, 0)),
+        _ => {
+            let controller = random.pick(&pedals);
+            let value = random.pick(&[0, 1, 40, 64, 100, 127]);
+            Step::Voice(on(random), cc(controller, value))
+        }
+    }
+}
+
+/// Histories dense in pedals and routings: lifted and pressed values apart from the zone's on
+/// several Channels, what either Channel returned to a default, and Manager Channel routings
+/// among them.
+#[test]
+fn a_fresh_receiver_fed_the_chase_reads_as_the_original_after_pedal_histories() {
+    for seed in 0..300 {
+        let mut random = Random(seed);
+        let length = 12 + usize::try_from(seed % 4).unwrap() * 60;
+        let steps: Vec<Step> = (0..length).map(|_| pedal_step(&mut random)).collect();
+        assert_replays(&steps, &format!("seed {seed}: {steps:#?}"));
+    }
+}
+
+/// A Member Channel that routes what its Manager Channel does, returns another pedal past
+/// that routing and keeps a lifted value is told the lift again before any Channel returns
+/// it, so it overwrites no other Channel's default.
+#[test]
+fn a_lift_is_told_again_before_a_channel_returns_it() {
+    let empty = |on, controller| routing(route_nowhere(on, controller));
+    assert_replays(
+        &[
+            empty(0, 64),
+            empty(1, 66),
+            Step::Voice(0, cc(64, 40)),
+            empty(2, 66),
+            empty(2, 64),
+            empty(3, 66),
+            Step::Voice(0, cc(66, 64)),
+            empty(1, 64),
+            Step::Voice(0, cc(64, 100)),
+        ],
+        "one Channel keeps the lift, another a default",
+    );
+}
+
+/// A Member Channel that routes what its Manager Channel does, past that routing, keeps the
+/// value of its own that the routing shields, a controller's or the third dimension.
+#[test]
+fn a_member_keeps_its_own_value_of_what_its_manager_routes() {
+    for controller in [1, 74] {
+        assert_replays(
+            &[
+                route(0, controller),
+                routing(route_nowhere(2, 64)),
+                Step::Voice(2, cc(controller, 40)),
+                route(1, 64),
+                Step::Voice(0, cc(64, 64)),
+                route(2, controller),
+            ],
+            &format!("CC {controller}"),
+        );
+    }
+}
+
+/// A lifted value a Member Channel keeps apart is taken before any value down of its pedal,
+/// which the other Channels then take: no routing shields from a lift.
+#[test]
+fn a_lifted_value_is_taken_before_any_value_down() {
+    assert_replays(
+        &[
+            Step::Voice(0, cc(64, 40)),
+            routing(route_nowhere(2, 64)),
+            Step::Voice(0, cc(64, 100)),
+            routing(route_nowhere(0, 64)),
+        ],
+        "one Channel keeps the lift, the others the value down",
+    );
 }
