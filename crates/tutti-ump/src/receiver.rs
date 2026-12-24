@@ -678,6 +678,46 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
+    /// Tells `to` what `from` has been told apart from its notes: its
+    /// [`ControllerState`], the tuning selection and SoundFont's NRPN values among it, and each
+    /// pedal and switch (CC 64 to 69) down or up as `from` has it. A lifted one releases what it
+    /// alone had down on `to`, and a Sostenuto pressed here catches the keys down on `to`. For a
+    /// layer that makes `to` one instrument with `from`, as an MPE zone does a Channel that
+    /// enters it. `tuning` is as in [`receive_tuned`](Self::receive_tuned).
+    ///
+    /// Not copied: the notes, the modes, the source a Portamento Control named, the per-note
+    /// values with the Per-Note Pitch Bend's sensitivity (RPN 00/07), the Master Tuning and the
+    /// Pitch Control. With Omni on, one Channel is read for both and nothing changes.
+    pub fn copy_channel(
+        &mut self,
+        from: MidiChannel,
+        to: MidiChannel,
+        tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) -> &[Event<Id>] {
+        self.output.out.clear();
+        if let Some(source) = self.notes.voice_channel(from)
+            && let Some(read) = self.notes.voice_channel(to)
+            && source != read
+        {
+            for controller in SWITCHES {
+                let down = match controller {
+                    ControllerNumber::DAMPER_PEDAL => self.notes.is_damper_down(source),
+                    ControllerNumber::PORTAMENTO_ON_OFF => self.notes.is_portamento_on(source),
+                    ControllerNumber::SOSTENUTO => self.notes.is_sostenuto_down(source),
+                    ControllerNumber::SOFT_PEDAL => self.notes.is_soft_down(source),
+                    ControllerNumber::LEGATO_FOOTSWITCH => self.notes.is_legato_on(source),
+                    _ => self.notes.is_hold_2_down(source),
+                };
+                let value = if down { U7::MAX } else { U7::MIN };
+                let events = self.notes.control_change(to, controller, value);
+                self.output.notes(read, events, &tuning);
+            }
+            self.channels[read.index()] = self.channels[source.index()];
+            self.channel_pitch_moved(read);
+        }
+        &self.output.out
+    }
+
     /// The registered parameter the MIDI 1.0 input of `channel` has selected, for a layer that
     /// keeps a parameter's value itself and so makes a Data Increment or Decrement of it
     /// before [`translate`](Self::translate) would.

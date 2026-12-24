@@ -138,3 +138,18 @@ fn returning_the_damper_to_its_default_releases_its_notes() {
         "{events:?}"
     );
 }
+
+/// A channel given another's state is in equal temperament as that one is: the other selected
+/// program 0 again after the reset, or had not, and a sounding note takes its key's tuning.
+#[test]
+fn a_copied_channel_takes_the_others_temperament() {
+    let mut rig = reset_after_a_dump();
+    rig.select(0, Rpn::TUNING_PROGRAM_SELECT, 0);
+    let id = rig.strike(1, 60);
+    assert_eq!(rig.tuning_of(id), Some(0.0));
+    let events = rig.receiver.copy_channel(channel(0), channel(1)).to_vec();
+    assert_eq!(retunes(&events), [(id, 1.0)]);
+    assert_eq!(rig.receiver.key_tuning(channel(1), key(60)).get(), 1.0);
+    rig.receiver.copy_channel(channel(2), channel(1));
+    assert_eq!(rig.tuning_of(id), Some(0.0));
+}

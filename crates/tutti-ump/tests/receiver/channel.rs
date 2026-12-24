@@ -490,3 +490,40 @@ fn returning_the_controllers_alone_keeps_the_pedals_values() {
     assert_eq!(value(&rig, 64), 0);
     assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
 }
+
+/// A channel is given what another was told apart from its notes: its controllers, parameters,
+/// bend and pedals. The pedals it is given sustain its notes, one that lifts releases what it
+/// alone had down, and its notes are not given.
+#[test]
+fn a_copied_channel_is_told_what_the_other_was() {
+    let mut rig = Rig::new(POLY);
+    for message in [
+        control_change(7, 30),
+        control_change(64, 127),
+        control_change(67, 127),
+        bend(u32::MAX),
+        registered(0, 12 << 25),
+    ] {
+        rig.send(0, message);
+    }
+    let struck = rig.next;
+    rig.send(1, note_on(60));
+    let copy = |receiver: &mut Receiver<u32>, from, to| {
+        receiver
+            .copy_channel(channel(from), channel(to), |_, _| Semitones::new(0.0))
+            .to_vec()
+    };
+    let events = copy(&mut rig.receiver, 0, 1);
+    assert_eq!(channel_pitches(&events), [(1, 12.0)]);
+    let notes = rig.receiver.channel_notes();
+    assert!(notes.is_damper_down(channel(1)) && notes.is_soft_down(channel(1)));
+    assert_eq!(
+        rig.receiver.channel(channel(1)),
+        rig.receiver.channel(channel(0))
+    );
+    assert_eq!(notes.sounding_notes().count(), 1);
+    assert_eq!(rig.send(1, note_off(60)), []);
+    let events = copy(&mut rig.receiver, 2, 1);
+    assert_eq!(events.first(), Some(&release(struck)), "{events:?}");
+    assert!(!rig.receiver.channel_notes().is_damper_down(channel(1)));
+}

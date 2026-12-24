@@ -619,6 +619,48 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
+    /// Tells `to` what `from` has been told apart from its notes
+    /// ([`channel_voice::Receiver::copy_channel`](tutti_ump::receiver::Receiver::copy_channel)),
+    /// `from`'s tuning program and bank among it, and leaves `to` in equal temperament after a
+    /// [`reset`](Self::reset) as `from` is, or out of it. A sounding note of `to` takes its
+    /// key's tuning by that program. The Scale/Octave offsets of `to` stay: the MIDI Tuning
+    /// Standard names the Channels they are for.
+    pub fn copy_channel(&mut self, from: MidiChannel, to: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let notes = self.channel_voice.channel_notes();
+        let (Some(source), Some(read)) = (notes.voice_channel(from), notes.voice_channel(to))
+        else {
+            return &self.out;
+        };
+        if source == read {
+            return &self.out;
+        }
+        if self.equal_tempered.contains(source) {
+            self.equal_tempered.insert(read);
+        } else {
+            self.equal_tempered.remove(read);
+        }
+        let mut selected = selections(&self.channel_voice);
+        selected[read.index()] = selected[source.index()];
+        let tunings = Tunings {
+            store: &self.store,
+            selected,
+            tuned: self.tuned,
+            equal_tempered: self.equal_tempered,
+        };
+        let events = self.channel_voice.copy_channel(from, to, |channel, key| {
+            tunings.key_tuning(channel, key).total()
+        });
+        for &event in events {
+            self.out.push(Event::ChannelVoice(event));
+            if let channel_voice::Event::Note(event) = event {
+                track(&mut self.sounding, tunings, event);
+            }
+        }
+        self.retune(TuningPart::Program, |note, _| note == read);
+        &self.out
+    }
+
     /// The registered parameter the MIDI 1.0 input of `channel` has selected
     /// ([`channel_voice::Receiver::selected_registered`](tutti_ump::receiver::Receiver::selected_registered)).
     #[must_use]
