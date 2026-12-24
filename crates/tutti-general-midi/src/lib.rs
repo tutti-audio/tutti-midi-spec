@@ -22,8 +22,8 @@
 //! - [`percussion`]: which keys of a Drum Set a Note Off ends (section 2.8.1).
 //! - `receiver` (feature `receiver`): a General MIDI 2 receiver of a Group's channels.
 //! - `mpe` (feature `mpe`): that receiver with MPE zones.
-//! - [`master`]: the Master Volume's curve and the initial status of the Master Volume and
-//!   Tuning (sections 4.1 to 4.3).
+//! - [`master`]: the Master Volume's and Master Balance's curves and the initial status of the
+//!   Master Volume and Tuning (sections 4.1 to 4.3).
 //! - [`slot_path`]: where Global Parameter Control finds the Reverb and the Chorus (sections
 //!   4.4 and 4.5).
 //! - [`system_message`]: what GM System On and Off ask of a device (section 4.9).

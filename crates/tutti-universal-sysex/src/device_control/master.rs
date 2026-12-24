@@ -13,8 +13,8 @@
 //! **Neither curve is here.** M1 names the effect (that of the volume and balance controls on a
 //! stereo amplifier) and gives no curve, so [`Master::volumes`] and [`Master::balances`] hand
 //! the values as received. General MIDI 2 section 4.1 gives the volume's:
-//! `tutti-general-midi`'s `master::gain`. No specification gives the balance's, which is the
-//! instrument's.
+//! `tutti-general-midi`'s `master::gain`. No specification gives the balance's; that crate's
+//! `master::side_gains` chooses one.
 //!
 //! # Tuning
 //!

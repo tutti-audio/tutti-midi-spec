@@ -52,3 +52,29 @@ fn a_general_midi_reset_leaves_the_own_scalars() {
     own.set_volume(OWN, own_volume);
     assert_eq!(m, own);
 }
+
+/// M1 p.57, the balance control of a stereo amplifier: the centre leaves both sides alone, one
+/// side gets quieter as the other stays, `00 00` is hard left and `7F 7F` hard right. The
+/// quieter side follows the square of the part of the way still to go.
+#[test]
+fn the_master_balance_quiets_the_far_side_alone() {
+    let gains = |value: u16| balance_gains(U14::new(value).unwrap()).map(Amplitude::get);
+    assert_eq!(gains(8192), [1.0, 1.0]);
+    assert_eq!(gains(0), [1.0, 0.0]);
+    assert_eq!(gains(16_383), [0.0, 1.0]);
+    // Half way to hard left, and about half way to hard right.
+    assert_eq!(gains(4096), [1.0, 0.25]);
+    let part = f64::from(16_383u16 - 12_288) / 8_191.0;
+    assert_eq!(gains(12_288), [part * part, 1.0]);
+}
+
+/// M1 p.57: the balance of the device's own ID and the All Call one act together.
+#[test]
+fn the_two_master_balances_multiply_side_by_side() {
+    let mut m = Master::new();
+    m.set_balance(OWN, U14::new(4096).unwrap());
+    m.set_balance(Recipient::AllCall, U14::new(4096).unwrap());
+    assert_eq!(side_gains(&m).map(Amplitude::get), [1.0, 0.0625]);
+    m.set_balance(Recipient::AllCall, U14::MAX);
+    assert_eq!(side_gains(&m).map(Amplitude::get), [0.0, 0.25]);
+}
