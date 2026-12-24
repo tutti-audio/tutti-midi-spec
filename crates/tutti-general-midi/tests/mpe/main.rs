@@ -7,6 +7,7 @@
 
 mod chase;
 mod expression;
+mod join;
 mod manager;
 mod no_alloc;
 mod notes;

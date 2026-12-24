@@ -65,6 +65,16 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
         count(send(receiver, 0, pressure(100), 0));
         count(send(receiver, 0, control_change(74, 100), 0));
     }
+    // Member Channels that join are given what the Manager Channel was told.
+    for members in [3, 15] {
+        let members = MemberCount::new(members).unwrap();
+        let zone = Configuration::new(Kind::Lower, members);
+        count(
+            receiver
+                .set_layout(Some(Zones::from_zone(zone.into())))
+                .len(),
+        );
+    }
     let tuning = real_time(device_control::Message::MasterCoarseTuning(u7(0x42)));
     let system_on = Universal::NonRealTime(universal::NonRealTime::GeneralMidi(
         gm::Mode::Level2SystemOn,

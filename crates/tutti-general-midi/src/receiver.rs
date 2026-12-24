@@ -1059,6 +1059,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.out
     }
 
+    /// Gives `channel`, which [`clear_channel`](Self::clear_channel) has just cleared, what
+    /// `from` has been told: its program, pedals, controllers, tuning selection, Controller
+    /// Destination Settings and where each routable controller is
+    /// ([`universal_receiver::Receiver::copy_channel`]). Its Key-Based Instrument Controls stay
+    /// as preset, since each names one Channel. For a Channel that enters the MPE zone of the
+    /// Manager Channel `from`.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn copy_channel(&mut self, from: MidiChannel, channel: MidiChannel) -> &[Event<Id>] {
+        self.out.clear();
+        let events = self.universal.copy_channel(from, channel);
+        self.out
+            .extend(events.iter().map(|&event| Event::Universal(event)));
+        self.programs[channel.index()] = self.programs[from.index()];
+        self.routes[channel.index()] = self.routes[from.index()];
+        self.positions[channel.index()] = self.positions[from.index()];
+        self.apply_pitch_control(channel);
+        &self.out
+    }
+
     /// The registered parameter the MIDI 1.0 input of `channel` has selected
     /// ([`universal_receiver::Receiver::selected_registered`]).
     #[must_use]

@@ -87,7 +87,16 @@
 //! An MPE Configuration Message, or [`set_layout`](Receiver::set_layout), stops every note of
 //! each Channel that enters or leaves MPE control, or moves to another zone, and returns the
 //! Channel to what the device's status gives it (M1-100 section 2.2.3, M2-120 section 3.3).
-//! What a Manager Channel was told before is not given to a Channel that enters its zone later.
+//!
+//! A Manager Channel's messages are the whole zone's (M1-100 sections 1.5.1, 2.1 and 2.3.1), so
+//! a Member Channel that enters its zone later, as the zone grows or takes Channels from the
+//! other, is first cleared as above and then given what the Manager Channel has been told: its
+//! pedals, controllers, parameters, program and Controller Destination Settings, and its tuning
+//! program, bank and equal temperament. Its Pitch Bend, Channel Pressure and CC 74 reach the
+//! new Channel's notes by being combined with that Channel's own, and the Pitch Bend
+//! Sensitivities are what the MPE Configuration Message sets (section 2.2.5), or what the zones
+//! keep. A Manager Channel that itself enters MPE control has nothing to give: it is cleared
+//! too. M1-100 has no clause on a Channel that joins a zone.
 //!
 //! # Capacity
 //!
@@ -915,7 +924,33 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             }
             index += 1;
         }
+        // Once every Channel is cleared: a Manager Channel may follow its Members above.
+        let mut index = 0;
+        while index < self.inner_events.zones.len() {
+            if let mpe::Event::ResetControls(channel) = self.inner_events.zones[index]
+                && let Some(manager) = self.manager_of(channel)
+                && manager != channel
+            {
+                self.follow_manager(manager, channel);
+            }
+            index += 1;
+        }
         self.report_zone_events();
+    }
+
+    /// Gives a Member Channel that entered the zone of `manager` what that Channel has been told
+    /// for the whole zone. Its Pitch Bend, Channel Pressure, CC 74 and Pitch Bend Sensitivity
+    /// are the zone's to combine and set.
+    fn follow_manager(&mut self, manager: MidiChannel, channel: MidiChannel) {
+        self.inner_events.general_midi.clear();
+        let events = self.general_midi.copy_channel(manager, channel);
+        self.inner_events.general_midi.extend_from_slice(events);
+        self.report_general_midi_events();
+        let routed = self
+            .general_midi
+            .is_routed(channel, ControllerNumber::SOUND_CONTROLLER_5);
+        // The Channel has no note yet, so there is nothing to tell.
+        self.zones.route_timbre(channel, routed);
     }
 
     /// A Channel of a zone is a Melody Channel, polyphonic under the zone's own mode.
