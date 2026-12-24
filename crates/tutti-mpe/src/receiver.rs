@@ -21,6 +21,9 @@
 //!   Pressure, and **timbre** (Control Change 74) is the Member Channel's offset by the Manager
 //!   Channel's distance from the centre, stopping at either end. The specifications ask for a
 //!   meaningful combination and leave which to the manufacturer (M1-100 Appendix D).
+//! - **A routed CC 74** ([`route_timbre`](Receiver::route_timbre)) is not the third dimension:
+//!   the timbre stays where it was, and what CC 74 says is the
+//!   [routed position](Receiver::routed_position) of each note, combined as timbre is.
 //! - After its Note Off a note keeps the Member Channel's values as they were and goes on
 //!   following the Manager Channel's (M1-100 sections 2.2.6 to 2.2.8).
 //!
@@ -107,6 +110,8 @@ struct Controls {
     bend: BendValue,
     pressure: ControlValue,
     timbre: ControlValue,
+    /// Where CC 74 is while it is routed away from the timbre, `None` while it is the timbre's.
+    routed: Option<ControlValue>,
 }
 
 /// The controls of a channel nothing has been sent on.
@@ -114,7 +119,23 @@ const NEUTRAL: Controls = Controls {
     bend: BendValue::CENTER,
     pressure: ControlValue::MIN,
     timbre: ControlValue::CENTER,
+    routed: None,
 };
+
+impl Controls {
+    /// Where CC 74 is, whatever it controls.
+    fn position(self) -> ControlValue {
+        self.routed.unwrap_or(self.timbre)
+    }
+}
+
+/// A Member Channel's value offset by the Manager Channel's distance from the centre, stopping
+/// at either end.
+fn offset_from_center(member: ControlValue, manager: ControlValue) -> ControlValue {
+    let offset = i64::from(manager.get()) - i64::from(ControlValue::CENTER.get());
+    // Two words are less than 2^31 either side of the centre.
+    member.saturating_add_signed(i32::try_from(offset).unwrap_or(i32::MAX))
+}
 
 /// The Member Channel's part of a note's values, its bend already over its sensitivity.
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +143,8 @@ struct MemberPart {
     bend: Semitones,
     pressure: ControlValue,
     timbre: ControlValue,
+    /// Where CC 74 is, the timbre's unless it is routed.
+    position: ControlValue,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -187,6 +210,7 @@ impl<L: Layout> Channels<L> {
                 bend: Semitones::new(0.0),
                 pressure: note.key_pressure,
                 timbre: ControlValue::CENTER,
+                position: ControlValue::CENTER,
             }
         } else {
             let controls = self.controls(note.channel);
@@ -194,6 +218,7 @@ impl<L: Layout> Channels<L> {
                 bend: self.bend(note.channel),
                 pressure: controls.pressure,
                 timbre: controls.timbre,
+                position: controls.position(),
             }
         }
     }
@@ -213,15 +238,19 @@ impl<L: Layout> Channels<L> {
         let manager = self
             .manager_of(note.channel)
             .map_or(NEUTRAL, |manager| self.controls(manager));
-        let offset = i64::from(manager.timbre.get()) - i64::from(ControlValue::CENTER.get());
         NoteExpression {
             pitch: note.base.offset_by(self.pitch_bend(note)),
             pressure: member.pressure.max(manager.pressure),
-            // Two words are less than 2^31 either side of the centre.
-            timbre: member
-                .timbre
-                .saturating_add_signed(i32::try_from(offset).unwrap_or(i32::MAX)),
+            timbre: offset_from_center(member.timbre, manager.timbre),
         }
+    }
+
+    /// Where CC 74 is for a note, its Member Channel's and its Manager Channel's combined.
+    fn position<Id>(&self, note: &Note<Id>) -> ControlValue {
+        let manager = self
+            .manager_of(note.channel)
+            .map_or(NEUTRAL, |manager| self.controls(manager));
+        offset_from_center(self.member_part(note).position, manager.position())
     }
 }
 
@@ -286,8 +315,9 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// The most packets [`chase`](Self::chase) writes: two MPE Configuration Messages and, for
-    /// each Channel, its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74.
-    pub const CHASE_MESSAGES: usize = 2 + 16 * 5;
+    /// each Channel, its sensitivity, mode, Pitch Bend, Channel Pressure and CC 74, the last
+    /// twice for one whose CC 74 is routed.
+    pub const CHASE_MESSAGES: usize = 2 + 16 * 6;
 
     /// The most events one call of a receiver of `capacity` notes reports: three values of
     /// every note, or every note stopped and every channel reset, and a start's four.
@@ -520,14 +550,76 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         Some(self.channels.pitch_bend(note))
     }
 
+    /// Takes CC 74 of `channel` away from the third dimension (`routed`), or gives it back:
+    /// what a Controller Destination Setting that routes it asks (General MIDI 2 section 4.6.2,
+    /// "it will now only control what the most recent Controller Destination Setting message
+    /// specifies"). MPE (M1-100 section 2.2.8) has a receiver respond to CC 74 and combine the
+    /// two Channels' for each note, and leaves what it controls to the manufacturer, so a routed
+    /// one is still received and combined, as the [routed position](Self::routed_position).
+    ///
+    /// Routing it leaves each note's timbre where it was, and starts the position there. Giving
+    /// it back returns the Channel's third dimension to the centre (section 4.6.2, "that
+    /// controller will be reset to its default") and tells the notes. A Channel that enters or
+    /// leaves a zone has nothing routed. For a Channel in no zone it does nothing.
+    pub fn route_timbre(&mut self, channel: MidiChannel, routed: bool) -> &[Event<Id>] {
+        self.out.clear();
+        let Some(manager) = self.channels.manager_of(channel) else {
+            return &self.out;
+        };
+        let controls = &mut self.channels.controls[usize::from(channel.get())];
+        if routed {
+            controls.routed = Some(controls.position());
+        } else if controls.routed.take().is_some() {
+            controls.timbre = ControlValue::CENTER;
+            let scope = if channel == manager {
+                Scope::Zone(manager)
+            } else {
+                Scope::Member(channel)
+            };
+            self.tell_all(scope, Changed::Timbre);
+        }
+        &self.out
+    }
+
+    /// Returns where CC 74 is for note `id`, its Member Channel's and Manager Channel's
+    /// combined as the timbre is, and kept as it was at its Note Off for its Member Channel's
+    /// part (M1-100 section 2.2.8): the note's position of a
+    /// [routed](Self::route_timbre) CC 74, and its timbre while nothing is routed. `None` for a
+    /// note this receiver does not keep.
+    #[must_use]
+    pub fn routed_position(&self, id: Id) -> Option<ControlValue> {
+        let note = self.notes.iter().find(|note| note.id == id)?;
+        Some(self.channels.position(note))
+    }
+
     /// Writes what brings a fresh receiver to this one's zones and what their channels were
     /// told, as MIDI 2.0 messages for [`receive`](Self::receive), at most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES):
-    /// [`chase_configuration`](Self::chase_configuration), then
-    /// [`chase_controls`](Self::chase_controls). The notes are not carried.
+    /// [`chase_configuration`](Self::chase_configuration),
+    /// [`chase_kept_timbre`](Self::chase_kept_timbre), then
+    /// [`chase_controls`](Self::chase_controls). The notes are not carried, and nor is what is
+    /// [routed](Self::route_timbre), which is no channel message: a caller that routes gives the
+    /// successor its routing between the last two.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_configuration(&mut emit);
+        self.chase_kept_timbre(&mut emit);
         self.chase_controls(&mut emit);
+    }
+
+    /// Writes the CC 74 that leaves the timbre of each [routed](Self::route_timbre) channel of
+    /// a zone where it is here, when that is not the centre: for the successor before it routes.
+    pub fn chase_kept_timbre(&self, mut emit: impl FnMut(Ump)) {
+        for channel in MidiChannel::all() {
+            let controls = self.channels.controls(channel);
+            if self.channels.manager_of(channel).is_some()
+                && controls.routed.is_some()
+                && controls.timbre != NEUTRAL.timbre
+            {
+                let controller = ControllerNumber::SOUND_CONTROLLER_5;
+                let voice = ChannelVoice::control_change(controller, controls.timbre);
+                emit(Message::Midi2ChannelVoice(self.address(channel), voice).into());
+            }
+        }
     }
 
     /// Writes the MPE Configuration Message of each zone, when the [`Layout`] has one.
@@ -544,7 +636,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Writes what each channel of a zone was told: the Pitch Bend Sensitivity of each Manager
     /// Channel and, on its lowest Member Channel, that of the Member Channels; a mode the zone
-    /// was switched to; and each Pitch Bend, Channel Pressure and CC 74 that is not neutral.
+    /// was switched to; and each Pitch Bend, Channel Pressure and CC 74 that is not neutral, a
+    /// [routed](Self::route_timbre) CC 74 where it is not at the timbre it left.
     pub fn chase_controls(&self, mut emit: impl FnMut(Ump)) {
         let Some(layout) = self.channels.layout else {
             return;
@@ -585,9 +678,13 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             if controls.pressure != NEUTRAL.pressure {
                 send(ChannelVoice::ChannelPressure(controls.pressure));
             }
-            if controls.timbre != NEUTRAL.timbre {
+            let carried = controls.routed.map_or(NEUTRAL.timbre, |_| controls.timbre);
+            if controls.position() != carried {
                 let controller = ControllerNumber::SOUND_CONTROLLER_5;
-                send(ChannelVoice::control_change(controller, controls.timbre));
+                send(ChannelVoice::control_change(
+                    controller,
+                    controls.position(),
+                ));
             }
         }
     }
@@ -701,8 +798,13 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             ChannelVoice::ControlChange { controller, value }
                 if controller == ControllerNumber::SOUND_CONTROLLER_5 =>
             {
-                self.channels.controls[at].timbre = value;
-                self.tell_all(scope, Changed::Timbre);
+                let controls = &mut self.channels.controls[at];
+                if controls.routed.is_some() {
+                    controls.routed = Some(value);
+                } else {
+                    controls.timbre = value;
+                    self.tell_all(scope, Changed::Timbre);
+                }
             }
             // Taken only where a note's own channel is the Manager Channel.
             ChannelVoice::PolyPressure { note, value } => {

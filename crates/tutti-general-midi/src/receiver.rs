@@ -735,7 +735,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Whether `controller` is the Control Change that `channel` routes, or its LSB.
-    fn is_routed(&self, channel: MidiChannel, controller: ControllerNumber) -> bool {
+    pub(crate) fn is_routed(&self, channel: MidiChannel, controller: ControllerNumber) -> bool {
         self.is_routable(channel)
             && self.routes[channel.index()]
                 .control_change
@@ -764,17 +764,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
             .extend(events.iter().map(|&event| Event::Universal(event)));
     }
 
+    /// What `channel`'s routings add to its pitch with Channel Pressure at `pressure`, 0 to 1,
+    /// and the routed controller at `position`, or where the Channel has it.
+    pub(crate) fn pitch_control_at(
+        &self,
+        channel: MidiChannel,
+        pressure: f64,
+        position: Option<ControlValue>,
+    ) -> Semitones {
+        let routing = self.controller_destinations(channel);
+        let mut pitch = routing.channel_pressure.pitch_offset() * pressure;
+        if let Some(routed) = routing.control_change {
+            let position = Normalized::round_from(position.unwrap_or(routed.position));
+            pitch += routed.ranges.pitch_offset() * position.get();
+        }
+        pitch
+    }
+
     /// Gives the universal receiver what `channel`'s routings add to its pitch now, and says
     /// the channel's pitch when that moved.
     fn apply_pitch_control(&mut self, channel: MidiChannel) {
-        let routing = self.controller_destinations(channel);
         let lower = self.universal.channel_voice_receiver();
         let pressure = lower.channel(channel).pressure();
-        let mut pitch = routing.channel_pressure.pitch_offset() * pressure.get();
-        if let Some(routed) = routing.control_change {
-            let position = Normalized::round_from(routed.position);
-            pitch += routed.ranges.pitch_offset() * position.get();
-        }
+        let pitch = self.pitch_control_at(channel, pressure.get(), None);
         if pitch != lower.pitch_control(channel) {
             let events = self.universal.set_pitch_control(channel, pitch);
             self.out
@@ -1223,6 +1235,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// there, whatever the Channel started as. A Channel that cannot switch keeps the role the
     /// status gives it, so it has nothing that it would ignore.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
+        self.chase_sections(true, &mut emit);
+    }
+
+    /// [`chase`](Self::chase), with each Channel's Controller Destination Settings and
+    /// controller positions only when `routes`: a layer that orders them writes them itself
+    /// ([`chase_route`](Self::chase_route)).
+    pub(crate) fn chase_sections(&self, routes: bool, mut emit: impl FnMut(Ump)) {
         if let Some(message) = self.status.message() {
             let system_on = universal::NonRealTime::GeneralMidi(message);
             self.chase_universal(Universal::NonRealTime(system_on), &mut emit);
@@ -1262,8 +1281,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
             emit(self.chase_program(channel, Role::Melody));
         }
         lower.chase_from(start.initial_values, mono, &mut emit);
-        for channel in MidiChannel::all() {
-            self.chase_route(channel, &fresh, &mut emit);
+        if routes {
+            for channel in MidiChannel::all() {
+                self.chase_route(channel, false, &mut emit);
+            }
         }
         for channel in self.rhythm {
             if !start.rhythm_channels.contains(channel)
@@ -1431,10 +1452,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
             })
     }
 
-    /// `channel`'s Controller Destination Settings and controller positions.
-    fn chase_route(&self, channel: MidiChannel, fresh: &Positions, emit: &mut impl FnMut(Ump)) {
+    /// `channel`'s Controller Destination Settings and controller positions. With
+    /// `clear_pressure`, a Channel Pressure that is routed nowhere is said to be, for a
+    /// successor that would have routed it by then.
+    pub(crate) fn chase_route(
+        &self,
+        channel: MidiChannel,
+        clear_pressure: bool,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let fresh = initial_positions(self.mode_of(self.status).initial_values);
         let route = &self.routes[channel.index()];
-        let pressure = (route.channel_pressure != Ranges::default())
+        let pressure = (clear_pressure || route.channel_pressure != Ranges::default())
             .then_some((ControlSource::ChannelPressure, route.channel_pressure));
         let control = route
             .control_change
@@ -1461,7 +1490,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         });
         for (controller, value) in routed
             .into_iter()
-            .chain(self.moved_positions(channel, fresh))
+            .chain(self.moved_positions(channel, &fresh))
         {
             let message = ChannelVoice::control_change(controller, value);
             emit(Message::Midi2ChannelVoice(address, message).into());

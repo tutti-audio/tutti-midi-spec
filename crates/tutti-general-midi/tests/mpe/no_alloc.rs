@@ -5,7 +5,11 @@ use assert_no_alloc::assert_no_alloc;
 use tutti_general_midi::mpe::Receiver;
 use tutti_mpe::Zones;
 use tutti_mpe::zone::{Configuration, Kind, MemberCount};
+use tutti_ump::reserved::MaybeReserved;
 use tutti_units::Losses;
+use tutti_universal_sysex::controller_destination_setting::{
+    self as setting, ControlSource, ControlledParameter, Destination,
+};
 use tutti_universal_sysex::{Universal, device_control, gm, universal};
 
 use crate::support::{self, *};
@@ -45,6 +49,21 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
         control_change(7, 20),
     ] {
         count(send(receiver, 0, message, 0));
+    }
+    // The Manager Channel's settings reach all 16 Channels, one replacing another.
+    let routed = |source| {
+        let message = setting::Message::new(source, channel(0)).with_destination(Destination {
+            parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+            range: u7(0x4C),
+        });
+        let message = universal::RealTime::ControllerDestinationSetting(message.unwrap());
+        support::universal(Universal::RealTime(message))
+    };
+    let cc = |number| ControlSource::ControlChange(setting::ControllerNumber::new(number).unwrap());
+    for source in [ControlSource::ChannelPressure, cc(74), cc(16), cc(74)] {
+        count(receiver.receive_universal(routed(source)).events.len());
+        count(send(receiver, 0, pressure(100), 0));
+        count(send(receiver, 0, control_change(74, 100), 0));
     }
     let tuning = real_time(device_control::Message::MasterCoarseTuning(u7(0x42)));
     let system_on = Universal::NonRealTime(universal::NonRealTime::GeneralMidi(

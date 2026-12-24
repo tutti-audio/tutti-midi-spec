@@ -185,3 +185,70 @@ fn a_fresh_receiver_fed_the_chase_is_as_the_original() {
     assert_eq!(pitch(&successor, 1), 60.0 - 24.0 + 5.0);
     assert_eq!(chase(&successor), packets);
 }
+
+/// A routed CC 74 leaves each note's timbre where it was and moves its routed position, the two
+/// Channels' combined, a Member Channel's up to the Note Off; given back, the third dimension
+/// is at the centre.
+///
+/// Spec: m1-100/rx/routed-third-dimension
+#[test]
+fn a_routed_cc_74_moves_the_routed_position_and_no_timbre() {
+    let mut receiver = lower_zone(3);
+    feed(&mut receiver, 2, control_change(74, 90));
+    start(&mut receiver, 2, 60, 1);
+    let position = |receiver: &Mpe| receiver.routed_position(1).map(|at| at.to_u7().get());
+    assert_eq!(receiver.route_timbre(channel(2), true), []);
+    assert_eq!(position(&receiver), Some(90));
+    let (_, events) = feed(&mut receiver, 2, control_change(74, 30));
+    assert_eq!(events, []);
+    assert_eq!(timbre_of(&receiver, 1), 90);
+    assert_eq!(position(&receiver), Some(30));
+    // The Manager Channel routes nothing: its CC 74 offsets both.
+    feed(&mut receiver, 1, control_change(74, 74));
+    assert_eq!(timbre_of(&receiver, 1), 100);
+    assert_eq!(position(&receiver), Some(40));
+    release(&mut receiver, 2, 60);
+    feed(&mut receiver, 2, control_change(74, 127));
+    assert_eq!(position(&receiver), Some(40));
+    feed(&mut receiver, 1, control_change(74, 64));
+
+    start(&mut receiver, 2, 62, 2);
+    let events = receiver.route_timbre(channel(2), false).to_vec();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(timbre_of(&receiver, 2), 64);
+    feed(&mut receiver, 2, control_change(74, 30));
+    assert_eq!(timbre_of(&receiver, 2), 30);
+}
+
+/// A successor fed the kept timbre, then routed, then the controls has both the timbre and the
+/// position of a routed CC 74.
+#[test]
+fn a_chase_carries_the_kept_timbre_and_the_routed_position() {
+    let mut original = lower_zone(3);
+    feed(&mut original, 2, control_change(74, 90));
+    original.route_timbre(channel(2), true);
+    feed(&mut original, 2, control_change(74, 30));
+    let mut successor: Mpe = Receiver::new(Group::MIN, NonZeroUsize::new(8).unwrap());
+    let mut kept = Vec::<Ump>::new();
+    original.chase_configuration(|ump| kept.push(ump));
+    original.chase_kept_timbre(|ump| kept.push(ump));
+    let mut controls = Vec::<Ump>::new();
+    original.chase_controls(|ump| controls.push(ump));
+    for (packets, routes) in [(kept, true), (controls, false)] {
+        for ump in packets {
+            let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() else {
+                panic!("{ump:?}");
+            };
+            successor.receive(address.channel, voice);
+        }
+        if routes {
+            successor.route_timbre(channel(2), true);
+        }
+    }
+    start(&mut successor, 2, 60, 1);
+    assert_eq!(timbre_of(&successor, 1), 90);
+    assert_eq!(
+        successor.routed_position(1).map(|at| at.to_u7().get()),
+        Some(30)
+    );
+}

@@ -180,3 +180,83 @@ fn all_sound_off_stops_a_fading_note_once() {
     assert_eq!(stopped(&rig.send(1, control_change(120, 0))), [member]);
     assert_eq!(stopped(&rig.send(5, control_change(120, 0))), [plain]);
 }
+
+/// Each message both kinds of Channel have is combined for each note: Pitch Bends add, the
+/// greater pressure is taken and the Manager Channel's CC 74 offsets the Member Channel's.
+/// After the Note Off the Manager Channel's still reach the note, and its Member Channel's no
+/// longer do.
+///
+/// Spec: m1-100/rx/combine-manager-and-member, m1-100/rx/released-note
+#[test]
+fn bend_pressure_and_cc_74_combine_for_each_note() {
+    let mut rig = Rig::lower_zone(3);
+    let id = rig.strike(1, 60);
+    rig.send(1, pressure(30));
+    rig.send(0, pressure(80));
+    rig.send(1, control_change(74, 90));
+    rig.send(0, control_change(74, 74));
+    rig.send(0, bend(0x3FFF));
+    assert_eq!(rig.pitch(id), Some(62.0));
+    assert_eq!(rig.pressure_and_timbre(id), Some((80, 100)));
+    rig.lift(1, 60);
+    rig.send(1, pressure(127));
+    rig.send(1, control_change(74, 0));
+    rig.send(1, bend(0x3FFF));
+    assert_eq!(rig.pressure_and_timbre(id), Some((80, 100)));
+    rig.send(0, pressure(10));
+    rig.send(0, control_change(74, 64));
+    rig.send(0, bend(0x2000));
+    assert_eq!(rig.pitch(id), Some(60.0));
+    assert_eq!(rig.pressure_and_timbre(id), Some((30, 90)));
+}
+
+/// A Manager Channel's Control Change and Program Change replace what every Channel of the zone
+/// had, and a Member Channel's later Control Change replaces it on that Channel. A Member
+/// Channel's Program Change is ignored.
+///
+/// Spec: m1-100/rx/zone-messages-on-members, m1-100/rx/program-change-on-manager
+#[test]
+fn the_managers_controllers_and_program_replace_the_members() {
+    let program = |number| tutti_midi1::channel_voice::Message::ProgramChange(u7(number));
+    let mut rig = Rig::lower_zone(3);
+    rig.send(2, control_change(1, 20));
+    rig.send(0, control_change(1, 90));
+    rig.send(0, program(48));
+    let modulation = rig.state(0).modulation();
+    for on in 1..=3 {
+        assert_eq!(rig.state(on).modulation(), modulation, "{on}");
+        let now = rig.receiver.general_midi().program(channel(on));
+        assert_eq!(now.number, u7(48), "{on}");
+    }
+    rig.send(2, control_change(1, 20));
+    rig.send(2, program(5));
+    assert_ne!(rig.state(2).modulation(), modulation);
+    assert_eq!(rig.state(1).modulation(), modulation);
+    let now = rig.receiver.general_midi().program(channel(2));
+    assert_eq!(now.number, u7(48));
+}
+
+/// Poly Pressure on the Manager Channel is for the notes of that Channel alone, a Member
+/// Channel's is ignored, and so are All Sound Off and Mono Mode On on the Manager Channel.
+///
+/// Spec: m1-100/rx/no-poly-pressure-on-members, m1-100/rx/mode-messages-per-channel
+#[test]
+fn what_a_channel_of_a_zone_ignores_reaches_no_note() {
+    let poly = |number, value| tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
+        note: key(number),
+        pressure: u7(value),
+    };
+    let mut rig = Rig::lower_zone(3);
+    let member = rig.strike(1, 60);
+    let manager = rig.strike(0, 60);
+    rig.send(0, poly(60, 50));
+    rig.send(1, poly(60, 90));
+    assert_eq!(rig.pressure_and_timbre(member), Some((0, 64)));
+    assert_eq!(rig.pressure_and_timbre(manager), Some((50, 64)));
+    let events = rig.send(0, control_change(120, 0));
+    assert_eq!(stopped(&events), [] as [u32; 0]);
+    rig.send(0, control_change(126, 1));
+    let another = rig.strike(1, 64);
+    assert_eq!(rig.pitch(member), Some(60.0));
+    assert_eq!(rig.pitch(another), Some(64.0));
+}

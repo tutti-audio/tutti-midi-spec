@@ -10,6 +10,7 @@ mod expression;
 mod manager;
 mod no_alloc;
 mod notes;
+mod routed;
 mod support;
 mod zones;
 

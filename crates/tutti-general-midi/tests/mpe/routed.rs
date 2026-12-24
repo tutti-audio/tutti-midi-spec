@@ -1,0 +1,265 @@
+//! Controller Destination Setting in a zone (CA-022, General MIDI 2 section 4.6).
+
+use tutti_general_midi::mpe::Event;
+use tutti_ump::per_note::{NoteControl, NoteEvent};
+use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::{Message, Ump};
+use tutti_universal_sysex::controller_destination_setting::{
+    self as setting, ControlSource, ControlledParameter, Destination,
+};
+use tutti_universal_sysex::{DeviceId, Universal, universal as universal_message};
+
+use crate::support::*;
+
+/// A Controller Destination Setting that routes `source` of channel `on` to Pitch Control,
+/// 12 semitones at the source's full value.
+fn to_pitch(on: u8, source: ControlSource) -> Universal {
+    let destination = Destination {
+        parameter: MaybeReserved::Value(ControlledParameter::Pitch),
+        range: u7(0x4C),
+    };
+    let message = setting::Message::new(source, channel(on))
+        .with_destination(destination)
+        .unwrap();
+    let message = universal_message::RealTime::ControllerDestinationSetting(message);
+    Universal::RealTime(message)
+}
+
+fn cc(number: u8) -> ControlSource {
+    ControlSource::ControlChange(setting::ControllerNumber::new(number).unwrap())
+}
+
+fn assert_near(pitch: Option<f64>, semitones: f64) {
+    let pitch = pitch.unwrap();
+    assert!((pitch - semitones).abs() < 0.001, "{pitch} for {semitones}");
+}
+
+/// Where the routed controller of note `id` is, as a 7-bit value.
+fn routed_position(rig: &Rig, id: u32) -> Option<u8> {
+    rig.receiver
+        .routed_control(id)
+        .map(|routed| routed.position.to_u7().get())
+}
+
+/// Whether an event tells a note's third dimension.
+fn tells_timbre(events: &[Event<u32>]) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            Event::Expression(NoteEvent::Control {
+                control: NoteControl::Registered(..),
+                ..
+            })
+        )
+    })
+}
+
+/// A CC 74 the Manager Channel's setting routes moves no note's third dimension, from the
+/// Manager Channel or a Member Channel, and each note's routed position is the two Channels'
+/// combined. A zone that routes none has its third dimension move.
+///
+/// Spec: gm2/rx/routed-controller, m1-100/rx/routed-third-dimension
+#[test]
+fn a_routed_cc_74_is_not_the_third_dimension() {
+    let mut rig = Rig::lower_zone(3);
+    rig.send(1, control_change(74, 90));
+    let id = rig.strike(1, 60);
+    assert_eq!(rig.pressure_and_timbre(id), Some((0, 90)));
+    assert_eq!(rig.receiver.routed_control(id), None);
+    rig.universal(to_pitch(0, cc(74)));
+    for (on, value) in [(1, 30), (0, 100)] {
+        let events = rig.send(on, control_change(74, value));
+        assert!(!tells_timbre(&events), "{on}: {events:?}");
+        assert_eq!(rig.pressure_and_timbre(id), Some((0, 90)), "{on}");
+    }
+    // 30 on the Member Channel, 36 above the centre on the Manager Channel.
+    assert_eq!(routed_position(&rig, id), Some(66));
+    let plain = rig.strike(5, 60);
+    assert_eq!(rig.receiver.routed_control(plain), None);
+
+    let mut unrouted = Rig::lower_zone(3);
+    let id = unrouted.strike(1, 60);
+    let events = unrouted.send(1, control_change(74, 30));
+    assert!(tells_timbre(&events), "{events:?}");
+    assert_eq!(unrouted.pressure_and_timbre(id), Some((0, 30)));
+}
+
+/// A setting that names a Member Channel routes that Channel's CC 74 alone.
+///
+/// Spec: m1-100/rx/routed-third-dimension
+#[test]
+fn a_member_channels_setting_routes_that_channel_alone() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(1, cc(74)));
+    let routed = rig.strike(1, 60);
+    let free = rig.strike(2, 62);
+    rig.send(1, control_change(74, 127));
+    rig.send(2, control_change(74, 127));
+    assert_eq!(rig.pressure_and_timbre(routed), Some((0, 64)));
+    assert_eq!(rig.pressure_and_timbre(free), Some((0, 127)));
+    assert_near(rig.pitch(routed), 72.0);
+    assert_near(rig.pitch(free), 62.0);
+}
+
+/// Pitch Control of a routed CC 74 is each note's own, combined from its two Channels', and a
+/// Member Channel's stops at the Note Off.
+///
+/// Spec: m1-100/rx/routed-third-dimension, m1-100/rx/released-note
+#[test]
+fn a_routed_cc_74_bends_each_note_by_its_own_channels() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(0, cc(74)));
+    let first = rig.strike(1, 60);
+    let second = rig.strike(2, 62);
+    let events = rig.send(1, control_change(74, 127));
+    assert_eq!(pitches(&events).len(), 1, "{events:?}");
+    assert_near(rig.pitch(first), 72.0);
+    rig.send(2, control_change(74, 0));
+    assert_near(rig.pitch(second), 62.0);
+    rig.lift(1, 60);
+    rig.send(1, control_change(74, 0));
+    assert_near(rig.pitch(first), 72.0);
+    // The Manager Channel's reaches the released note too: 64 below the centre.
+    let events = rig.send(0, control_change(74, 0));
+    assert!(
+        pitches(&events).iter().any(|told| told.0 == first),
+        "{events:?}"
+    );
+    assert_near(rig.pitch(first), 66.0);
+    assert_eq!(routed_position(&rig, first), Some(63));
+}
+
+/// Channel Pressure that the Manager Channel's setting routes to Pitch Control bends each note
+/// by the greater of its two Channels' pressures, and stays its pressure.
+///
+/// Spec: gm2/rx/controller-destinations, m1-100/rx/manager-destination-setting
+#[test]
+fn the_managers_routed_pressure_bends_every_note() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(0, ControlSource::ChannelPressure));
+    let member = rig.strike(1, 60);
+    let manager = rig.strike(0, 62);
+    let events = rig.send(0, pressure(127));
+    assert_eq!(pitches(&events).len(), 2, "{events:?}");
+    assert_near(rig.pitch(member), 72.0);
+    assert_near(rig.pitch(manager), 74.0);
+    rig.send(0, pressure(0));
+    assert_near(rig.pitch(member), 60.0);
+    let events = rig.send(1, pressure(127));
+    assert_eq!(pitches(&events).len(), 1, "{events:?}");
+    assert_near(rig.pitch(member), 72.0);
+    assert_near(rig.pitch(manager), 62.0);
+    assert_eq!(rig.pressure_and_timbre(member), Some((127, 64)));
+}
+
+/// A controller the Manager Channel's setting routes does its own job on no Channel of the
+/// zone, and reaches the pitch of the notes of all of them.
+///
+/// Spec: gm2/rx/routed-controller, m1-100/rx/manager-destination-setting
+#[test]
+fn a_controller_the_manager_routes_does_only_that_on_every_channel() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(0, cc(7)));
+    let id = rig.strike(1, 60);
+    let before: Vec<_> = (0..=3).map(|on| rig.state(on).volume()).collect();
+    let events = rig.send(0, control_change(7, 127));
+    let after: Vec<_> = (0..=3).map(|on| rig.state(on).volume()).collect();
+    assert_eq!(before, after);
+    assert_near(rig.pitch(id), 72.0);
+    assert!(!pitches(&events).is_empty(), "{events:?}");
+}
+
+/// Routing another controller gives CC 74 back: the third dimension returns to its default and
+/// follows CC 74 again.
+///
+/// Spec: gm2/rx/routed-controller-replaced, m1-100/rx/routed-third-dimension
+#[test]
+fn a_replaced_cc_74_is_the_third_dimension_again() {
+    let mut rig = Rig::lower_zone(3);
+    rig.send(1, control_change(74, 90));
+    let id = rig.strike(1, 60);
+    rig.universal(to_pitch(0, cc(74)));
+    let events = rig.universal(to_pitch(0, cc(16)));
+    assert!(tells_timbre(&events), "{events:?}");
+    assert_eq!(rig.pressure_and_timbre(id), Some((0, 64)));
+    assert_near(rig.pitch(id), 60.0);
+    rig.send(1, control_change(74, 30));
+    assert_eq!(rig.pressure_and_timbre(id), Some((0, 30)));
+}
+
+/// A GM System message leaves nothing routed.
+#[test]
+fn a_system_on_returns_cc_74_to_the_third_dimension() {
+    let mut rig = Rig::lower_zone(3);
+    rig.universal(to_pitch(0, cc(74)));
+    rig.universal(Universal::NonRealTime(
+        universal_message::NonRealTime::GeneralMidi(
+            tutti_universal_sysex::gm::Mode::Level2SystemOn,
+        ),
+    ));
+    let id = rig.strike(1, 60);
+    rig.send(1, control_change(74, 30));
+    assert_eq!(rig.pressure_and_timbre(id), Some((0, 30)));
+}
+
+/// A successor of `writer` in no zone, fed its chase.
+fn successor_of(writer: &Rig) -> Rig {
+    let mut packets: Vec<Ump> = Vec::new();
+    writer.receiver.chase(|ump| packets.push(ump));
+    let mut successor = Rig::new(config());
+    let mut reader = universal_message::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
+    for ump in packets {
+        if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
+            successor
+                .receiver
+                .receive(address.channel, voice, 0, |_| None);
+        } else if let Some(universal_message::Received::Message(heard)) = reader.push(ump) {
+            successor.receiver.receive_universal(heard);
+        }
+    }
+    successor
+}
+
+/// The chase of a routed zone gives a successor the routings of each Channel, the third
+/// dimension each routed Channel was left with and where its CC 74 is, and the routing a
+/// Member Channel has in place of its Manager Channel's.
+#[test]
+fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
+    let mut original = Rig::lower_zone(3);
+    original.send(1, control_change(74, 90));
+    original.universal(to_pitch(0, ControlSource::ChannelPressure));
+    original.universal(to_pitch(0, cc(74)));
+    // Channel 3 routes no pressure, and channel 4 another controller.
+    let nowhere = setting::Message::new(ControlSource::ChannelPressure, channel(2));
+    original.universal(Universal::RealTime(
+        universal_message::RealTime::ControllerDestinationSetting(nowhere),
+    ));
+    original.universal(to_pitch(3, cc(16)));
+    original.send(1, control_change(74, 30));
+    original.send(0, control_change(74, 70));
+    original.send(3, control_change(16, 127));
+    original.send(3, control_change(74, 10));
+    original.send(2, pressure(127));
+    let mut successor = successor_of(&original);
+    let strike = |rig: &mut Rig| {
+        [1, 2, 3, 0].map(|on| {
+            let id = rig.strike(on, 60);
+            let routed = rig.receiver.routed_control(id);
+            (rig.pitch(id), rig.pressure_and_timbre(id), routed)
+        })
+    };
+    assert_eq!(strike(&mut successor), strike(&mut original));
+    for on in 0..4 {
+        assert_eq!(
+            successor
+                .receiver
+                .general_midi()
+                .controller_destinations(channel(on)),
+            original
+                .receiver
+                .general_midi()
+                .controller_destinations(channel(on)),
+            "{on}"
+        );
+    }
+}
