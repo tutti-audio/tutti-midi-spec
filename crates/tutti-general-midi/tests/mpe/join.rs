@@ -121,6 +121,11 @@ fn a_channel_that_joins_is_routed_as_the_manager_is() {
     rig.universal(to_pitch(1));
     rig.send(0, control_change(1, 127));
     rig.configure(0, 7);
+    let pitch_control = |rig: &Rig, on| {
+        let receiver = rig.receiver.general_midi().universal_receiver();
+        receiver.channel_voice_receiver().pitch_control(channel(on))
+    };
+    assert_eq!(pitch_control(&rig, 5), pitch_control(&rig, 1));
     let id = rig.strike(5, 60);
     let pitch = rig.pitch(id).unwrap();
     assert!((pitch - 72.0).abs() < 0.001, "{pitch}");
