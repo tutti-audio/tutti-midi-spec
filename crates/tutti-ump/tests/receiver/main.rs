@@ -9,6 +9,7 @@ mod master_tuning;
 mod no_alloc;
 mod notes;
 mod per_note;
+mod soundfont;
 mod translate;
 
 use core::num::NonZeroUsize;

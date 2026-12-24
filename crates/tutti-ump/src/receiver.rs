@@ -37,6 +37,9 @@
 //!   00/03 and 00/04 keep the selected tuning program and bank; what they select is the MIDI
 //!   Tuning Standard's, which is not here. RPN 00/07 is the per-note sensitivity (section
 //!   7.4.13).
+//! - **Assignable Controllers** of bank 120, and Relative ones, are SoundFont's NRPN messages
+//!   and are kept as the channel's ([`soundfont_nrpn`]). Others
+//!   change nothing.
 //! - **Per-note messages** reach the notes of their number ([`per_note`](crate::per_note)):
 //!   Poly Pressure (section 7.4.3), the per-note controllers, of which a number the
 //!   specification reserves moves no note (section 7.4.4), and Per-Note Management (section
@@ -120,7 +123,7 @@ use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
-use tutti_midi1::parameter_number::{DataEntry, DataStep, Rpn};
+use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
@@ -129,6 +132,7 @@ use crate::controller_state::{Changed, ControllerState, InitialValues};
 use crate::function_block::GroupsSpanned;
 use crate::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState};
+use crate::soundfont_nrpn::{self, Selector};
 use crate::translation::Translator;
 use crate::{Address, Group, Message, Ump};
 
@@ -308,6 +312,8 @@ pub struct Receiver<Id> {
     pitch_control: [Semitones; 16],
     /// The RPN sequences and velocity prefixes of MIDI 1.0 input.
     translator: Translator,
+    /// The SoundFont NRPN selection of each channel of MIDI 1.0 input.
+    soundfont: [Selector; 16],
     output: Output<Id>,
 }
 
@@ -324,6 +330,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             master_tuned: self.master_tuned,
             pitch_control: self.pitch_control,
             translator: self.translator.clone(),
+            soundfont: self.soundfont,
             output: Output {
                 per_note: self.output.per_note.clone(),
                 out: Vec::with_capacity(self.output.out.capacity()),
@@ -350,6 +357,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuned: Set::from_iter(MidiChannel::all()),
             pitch_control: [Semitones::new(0.0); 16],
             translator: Translator::new(),
+            soundfont: [Selector::NONE; 16],
             output: Output {
                 per_note: PerNoteState::new(GroupsSpanned::MIN, config.per_note_bend_range),
                 out: Vec::with_capacity(config.max_events()),
@@ -371,6 +379,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// A registered parameter is complete at its Data Entry MSB, and again at its LSB, and a
     /// Data Increment or Decrement (RP-018) of one the channel keeps comes back as the value it
     /// makes.
+    ///
+    /// An NRPN of bank 120 is read as SoundFont 2.04 section 9.6 has it
+    /// ([`soundfont_nrpn`]), which is not as the Default Translation
+    /// has it: the Assignable Controller comes at the Data Entry MSB alone, with the LSB sent
+    /// before it.
     pub fn translate(
         &mut self,
         channel: MidiChannel,
@@ -381,6 +394,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
             channel,
         };
         let mut entry = false;
+        let mut generator = None;
+        if let channel_voice::Message::ControlChange { controller, value } = message {
+            generator = self.soundfont[channel.index()]
+                .control_change(controller, value)
+                .map(|(index, data)| ChannelVoice::AssignableController {
+                    controller: Nrpn::new(soundfont_nrpn::BANK, index),
+                    value: ControlValue::from(data),
+                });
+        }
         if let channel_voice::Message::ControlChange { controller, .. } = message {
             entry = controller == ControllerNumber::DATA_ENTRY_MSB;
             if let Some(step) = DataStep::from_controller(controller)
@@ -396,13 +418,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
         let mut packet = self.translator.push(packet);
-        if entry && self.translator.selected_registered(address).is_some() {
+        if entry && (self.translator.selected_registered(address).is_some() || generator.is_some())
+        {
             packet = packet.or_else(|| self.translator.flush_channel(address));
         }
-        match packet?.decode() {
+        let translated = packet.and_then(|packet| match packet.decode() {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,
-        }
+        });
+        // SoundFont's Data Entry is read by its own rule, not by the Default Translation's.
+        generator.or(translated.filter(|voice| {
+            !matches!(voice, ChannelVoice::AssignableController { controller, .. }
+                if controller.bank() == soundfont_nrpn::BANK)
+        }))
     }
 
     /// Reads one Channel Voice message of `channel`, a Note On as the strike `id`. `choose` is
@@ -687,6 +715,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.channels = [ControllerState::new(self.config.initial_values); 16];
         self.output.per_note.clear();
         self.translator.reset();
+        self.soundfont = [Selector::NONE; 16];
         self.master_tuning = Semitones::new(0.0);
         self.master_tuned = Set::from_iter(MidiChannel::all());
         self.pitch_control = [Semitones::new(0.0); 16];
@@ -1009,11 +1038,17 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.output
                     .per_note(|state| state.receive(address, message));
             }
-            // Assignable Controllers have no function of their own, and the program is the
-            // instrument's.
-            ChannelVoice::AssignableController { .. }
-            | ChannelVoice::RelativeAssignableController { .. }
-            | ChannelVoice::ProgramChange { .. } => {}
+            // The state keeps SoundFont's; the others have no function of their own here.
+            ChannelVoice::AssignableController { controller, value } => {
+                self.channels[index].set_assignable(controller, value);
+            }
+            ChannelVoice::RelativeAssignableController { controller, data } => {
+                if let Some(value) = self.channels[index].relative_assignable(controller, data) {
+                    self.channels[index].set_assignable(controller, value);
+                }
+            }
+            // The program is the instrument's.
+            ChannelVoice::ProgramChange { .. } => {}
         }
         None
     }

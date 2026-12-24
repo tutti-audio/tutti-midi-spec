@@ -494,3 +494,12 @@ m1/rx/every-controller | receiver |  | M1 Control Change | covered | each of the
 m1/rx/balance-centre | receiver |  | M1 Controller Effect, p.13 | covered | Balance starts at 64, equal balance |
 m1/rx/wheel-and-pressure-read-back | receiver |  | M1 Pitch Bend Change, Channel Pressure | covered | the 14-bit wheel and the 7-bit pressure read back as told |
 sf2/8.2.1#controllers | receiver | required | SF2 §8.2.1 | covered | every Control Change a modulator may name as a source can be read of its channel |
+sf2/9.2#reset-all-controllers | receiver | required | SF2 §9.2 | covered | Reset All Controllers is the MIDI one, so it keeps parameter values and selects none |
+sf2/9.6.1#running-status | receiver | required | SF2 §9.6.1 | covered | each NRPN select and data message goes with the last one sent of the others |
+sf2/9.6.2#select | receiver | required | SF2 §9.6.2 | covered | MSB 120 and an LSB below 100 select the generator of that number |
+sf2/9.6.2#large-numbers | receiver | required | SF2 §9.6.2 | covered | LSBs 100 to 102 add to the number until an LSB below 100, and 103 to 127 are ignored |
+sf2/9.6.2#unrecognized | receiver | recommended | SF2 §9.6.2 | covered | a selection of an unrecognized number leaves the selection before it | the numbers from 100 up; which lower ones answer in real time is the synthesizer's
+sf2/9.6.3#rpn-ends-it | receiver | required | SF2 §9.6.3 | covered | data entry is not SoundFont data once an RPN is selected after the NRPN |
+sf2/9.6.3#applied-at-msb | receiver | required | SF2 §9.6.3 | covered | the value applies at the MSB with the LSB sent most recently |
+sf2/9.6.3#zero-offset | receiver | required | SF2 §9.6.3 | covered | 0x2000 adds nothing and the value is added in the generator units |
+sf2/9.6.3#control-range | receiver | required | SF2 §9.6.3 | covered | the control range is halved until it is 8192 units or less |

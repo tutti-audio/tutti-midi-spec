@@ -33,6 +33,9 @@ fn play(state: &mut ControllerState, voice: ChannelVoice) {
         ChannelVoice::ControlChange { controller, value } => {
             state.control(controller, value);
         }
+        ChannelVoice::AssignableController { controller, value } => {
+            state.set_assignable(controller, value);
+        }
         ChannelVoice::ChannelPressure(value) => {
             state.set_pressure(Normalized::round_from(value));
         }
@@ -496,6 +499,9 @@ fn a_chase_of_every_controller_makes_each_again() {
     }
     from.set_tuning_program(u7(3));
     from.set_tuning_bank(u7(1));
+    for index in 0..100 {
+        from.set_assignable(Nrpn::new(u7(120), u7(index)), ControlValue::MAX);
+    }
     let sent = told(&from);
     assert_eq!(sent.len(), ControllerState::CHASE_MESSAGES);
     let mut heir = state();
@@ -628,4 +634,46 @@ fn any_controller_returns_to_its_default_alone() {
     s.control(ControllerNumber::CHANNEL_VOLUME, ControlValue::MAX);
     s.reset_controller(ControllerNumber::CHANNEL_VOLUME, initial);
     assert_eq!(s, state());
+}
+
+/// The state keeps the Assignable Controllers of bank 120, indexes 0 to 99, each at all 32
+/// bits; a Relative one adds to it. No other address is kept.
+#[test]
+fn the_state_keeps_the_assignable_controllers_of_bank_120() {
+    let nrpn = |bank, index| Nrpn::new(u7(bank), u7(index));
+    let mut s = state();
+    for index in 0..100 {
+        assert_eq!(s.assignable(nrpn(120, index)), Some(ControlValue::CENTER));
+    }
+    s.set_assignable(nrpn(120, 99), ControlValue::new(7));
+    assert_eq!(s.assignable(nrpn(120, 99)), Some(ControlValue::new(7)));
+    assert_eq!(s.assignable(nrpn(120, 98)), Some(ControlValue::CENTER));
+    assert_eq!(
+        s.relative_assignable(nrpn(120, 99), -100),
+        Some(ControlValue::MIN)
+    );
+    assert_eq!(
+        s.relative_assignable(nrpn(120, 99), 3),
+        Some(ControlValue::new(10))
+    );
+    let before = s;
+    for other in [nrpn(119, 8), nrpn(120, 100), nrpn(120, 127)] {
+        s.set_assignable(other, ControlValue::MAX);
+        assert_eq!(s.assignable(other), None);
+        assert_eq!(s.relative_assignable(other, 1), None);
+    }
+    assert_eq!(s, before);
+}
+
+/// SoundFont 2.04 section 9.2: Reset All Controllers is the MIDI specification's, and RP-015
+/// does not reset the values of non-registered parameters.
+///
+/// Spec: sf2/9.2#reset-all-controllers
+#[test]
+fn reset_all_controllers_keeps_the_generators() {
+    let nrpn = Nrpn::new(u7(120), u7(8));
+    let mut s = state();
+    s.set_assignable(nrpn, ControlValue::MAX);
+    s.reset_all_controllers();
+    assert_eq!(s.assignable(nrpn), Some(ControlValue::MAX));
 }

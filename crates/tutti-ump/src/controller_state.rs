@@ -3,7 +3,8 @@
 //! [`ControllerState`] keeps the value of every Control Change
 //! ([`controller`](ControllerState::controller)), channel pressure, the pitch wheel with its
 //! sensitivity, the Channel Tuning, the Modulation Depth Range, and the selected tuning bank and
-//! program. A receiver feeds it its Control
+//! program, and the values SoundFont's NRPN messages give its generators
+//! ([`assignable`](ControllerState::assignable)). A receiver feeds it its Control
 //! Changes ([`control`](ControllerState::control)), pressure, wheel and Registered
 //! Controllers ([`set_registered`](ControllerState::set_registered)), and reads what it
 //! renders from it. One value is one channel's, so it can be handed on whole, or told to a
@@ -21,6 +22,13 @@
 //!   Change's, and the parameters are Registered and Assignable Controllers.
 //! - The Channel Mode messages, 120 to 127, which are commands (MIDI 1.0 Detailed
 //!   Specification, Channel Mode Messages).
+//!
+//! # Assignable Controllers
+//!
+//! Their meanings are each device's (M2-104 section 7.4.7), and the state keeps those of one
+//! user: bank 120, indexes 0 to 99, which SoundFont 2.04 section 9.6 gives a generator each
+//! ([`crate::soundfont_nrpn`]). Each starts at the value that moves nothing. Reset All
+//! Controllers keeps them (RP-015: the values of non-registered parameters are not reset).
 //!
 //! A controller starts at 0, but Volume, Pan, Expression and the two send levels, which are the
 //! receiver's ([`InitialValues`]), Balance (CC 8), which starts at 64, and the Sound Controllers
@@ -49,10 +57,11 @@
 //! kept here as any controller's; what they do is the channel note receiver's.
 
 use crate::midi2::{BendValue, ChannelVoice, ControlValue};
+use crate::soundfont_nrpn;
 use crate::translation::is_ignored_by_midi2_receivers;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
 use tutti_midi1::parameter_number::{
-    DataEntry, DataStep, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
+    DataEntry, DataStep, Nrpn, PitchBendSensitivity, Rpn, channel_tuning, modulation_depth_range,
 };
 use tutti_midi1::{U7, U14};
 use tutti_units::{Bipolar, Cents, Normalized, RoundFrom, Semitones};
@@ -129,6 +138,8 @@ pub struct ControllerState {
     coarse: Semitones,
     /// Channel Fine Tuning (RPN 1), under a semitone either way.
     fine: Semitones,
+    /// The values of Assignable Controllers 120/0 to 120/99.
+    generators: [ControlValue; soundfont_nrpn::GENERATORS],
     /// The tuning bank (RPN 4) and program (RPN 3) the channel plays by.
     tuning_bank: U7,
     tuning_program: U7,
@@ -146,8 +157,9 @@ impl ControllerState {
     ];
 
     /// The most messages [`chase`](Self::chase) writes: the MSB and LSB of 30 pairs, 48
-    /// controllers from 64 up, pressure, the wheel and six registered controllers.
-    pub const CHASE_MESSAGES: usize = 116;
+    /// controllers from 64 up, pressure, the wheel, six registered and 100 assignable
+    /// controllers.
+    pub const CHASE_MESSAGES: usize = 116 + soundfont_nrpn::GENERATORS;
 
     /// A channel that nothing has been told, with the receiver's `initial` values.
     #[must_use]
@@ -161,6 +173,7 @@ impl ControllerState {
             bend_range: initial.bend_range,
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
+            generators: [soundfont_nrpn::UNMOVED; soundfont_nrpn::GENERATORS],
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
         };
@@ -335,6 +348,36 @@ impl ControllerState {
         Some(Changed::Pitch)
     }
 
+    /// Stores the value of Assignable Controller `nrpn` if it is one this state keeps (bank
+    /// 120, index 0 to 99). Any other changes nothing.
+    pub fn set_assignable(&mut self, nrpn: Nrpn, value: ControlValue) {
+        if nrpn.bank() == soundfont_nrpn::BANK
+            && let Some(generator) = self.generators.get_mut(usize::from(nrpn.index().get()))
+        {
+            *generator = value;
+        }
+    }
+
+    /// The value of Assignable Controller `nrpn`, or `None` for one this state does not keep.
+    /// For a SoundFont generator, [`soundfont_nrpn::offset`] of it is what to add.
+    #[must_use]
+    pub fn assignable(&self, nrpn: Nrpn) -> Option<ControlValue> {
+        (nrpn.bank() == soundfont_nrpn::BANK)
+            .then(|| self.generators.get(usize::from(nrpn.index().get())))
+            .flatten()
+            .copied()
+    }
+
+    /// The word a Relative Assignable Controller (M2-104 section 7.4.8) of `delta` makes of the
+    /// value this state holds for `nrpn`
+    /// ([`saturating_add_signed`](ControlValue::saturating_add_signed)), or `None` for one it
+    /// does not keep.
+    #[must_use]
+    pub fn relative_assignable(&self, nrpn: Nrpn, delta: i32) -> Option<ControlValue> {
+        self.assignable(nrpn)
+            .map(|now| now.saturating_add_signed(delta))
+    }
+
     /// The Tuning Program the channel plays by (RPN 3).
     pub fn set_tuning_program(&mut self, program: U7) {
         self.tuning_program = program;
@@ -397,7 +440,8 @@ impl ControllerState {
     /// [`ResetState::RESET_ALL_CONTROLLERS`] takes its reset value: Modulation, Expression, the
     /// pedals (CC 64 to 67 and 69), Channel Pressure and Pitch Bend. Every other controller
     /// stays: those RP-015 says not to reset, and those it names in no line, for which it
-    /// allows documented behaviour. The tunings and the registered parameters stay too. What
+    /// allows documented behaviour. The tunings and the registered and assignable parameters stay
+    /// too. What
     /// the pedals do to notes is the note receiver's.
     pub fn reset_all_controllers(&mut self) {
         for state in ResetState::RESET_ALL_CONTROLLERS {
@@ -418,8 +462,9 @@ impl ControllerState {
 
     /// Writes what this value keeps that `fresh`, a value from [`new`](Self::new), does not, as
     /// the messages that set it: each controller as one Control Change with its 32 bits, or,
-    /// for a MIDI 1.0 pair, its MSB and then its LSB, Channel Pressure, the pitch wheel, and
-    /// RPN 0 to 5 as MIDI 2.0 Registered Controllers. A value equal to `fresh`'s is left out,
+    /// for a MIDI 1.0 pair, its MSB and then its LSB, Channel Pressure, the pitch wheel,
+    /// RPN 0 to 5 as MIDI 2.0 Registered Controllers and each Assignable Controller of bank
+    /// 120. A value equal to `fresh`'s is left out,
     /// so a channel nobody touched writes nothing. The controllers that are events (Portamento
     /// Control, the velocity prefix, Data Increment and Decrement) are not written: telling
     /// them again would act again. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
@@ -471,6 +516,14 @@ impl ControllerState {
                 emit(ChannelVoice::RegisteredController {
                     controller: rpn,
                     value: ControlValue::from(data),
+                });
+            }
+        }
+        for (index, (&now, &then)) in (0..).zip(self.generators.iter().zip(&fresh.generators)) {
+            if let (Some(index), true) = (U7::new(index), now != then) {
+                emit(ChannelVoice::AssignableController {
+                    controller: Nrpn::new(soundfont_nrpn::BANK, index),
+                    value: now,
                 });
             }
         }

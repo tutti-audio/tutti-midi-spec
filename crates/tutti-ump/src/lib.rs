@@ -28,6 +28,7 @@
 //!
 //! - [`controller_state`]: what a receiver keeps of a channel's controllers, wheel,
 //!   pressure and registered parameters, and how Reset All Controllers returns them.
+//! - [`soundfont_nrpn`]: the NRPN selection and Data Entry of SoundFont 2.04.
 //! - [`per_note`]: the per-note controllers' state, and the notes a number's
 //!   messages address.
 //! - `receiver` (behind the `receiver` feature): a receiver of the notes of a Group's
@@ -223,6 +224,7 @@ pub mod receiver;
 pub mod reserved;
 pub mod retry;
 mod scale;
+pub mod soundfont_nrpn;
 pub mod stream;
 pub mod sysex7;
 pub mod sysex8;
