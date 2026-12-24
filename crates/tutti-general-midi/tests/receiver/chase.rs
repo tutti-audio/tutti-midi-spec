@@ -245,19 +245,35 @@ fn a_chase_after_system_on_compares_with_general_midi() {
     assert_same_channels(&successor, &rig, &String::new);
 }
 
-/// Asserts that the chase reproduces every Channel from every mix of the device's own Rhythm
-/// Channels and mode and up to three messages that switch a role, a mode or a controller, sent
-/// after the GM System messages `status`. The messages go to Channels 1, 10 and 11: one that
-/// cannot switch and two that can.
-fn assert_chase_reproduces_every_state_after(status: &[gm::Mode]) {
+/// The devices a sweep of states is run over, by the Rhythm Channels of their own mode. The
+/// sweep is split so each test builds a part of the states; the four parts are every device.
+#[derive(Clone, Copy)]
+enum Devices {
+    /// An exclusively General MIDI device, and a mode with no Rhythm Channel.
+    NoneOfTheirOwn,
+    /// A mode whose Rhythm Channel is Channel 1, which cannot switch.
+    ChannelOne,
+    /// A mode whose Rhythm Channel is Channel 10, which can switch.
+    ChannelTen,
+    /// A mode whose Rhythm Channels are Channels 10 and 11, which can switch.
+    ChannelsTenAndEleven,
+}
+
+/// The configurations of `devices`, each Rhythm Channel set in Poly and in Mono.
+fn configs(devices: Devices) -> Vec<Config> {
     // Room for one tuning program: the states are many and no message here tunes.
     let one = Count::new(1).unwrap();
     let small = Config {
         tuning: Capacity::new(one, one),
         ..config()
     };
-    let mut configs = vec![small];
-    for rhythm in [&[][..], &[0], &[9], &[9, 10]] {
+    let (mut configs, rhythm_sets): (_, &[&[u8]]) = match devices {
+        Devices::NoneOfTheirOwn => (vec![small], &[&[]]),
+        Devices::ChannelOne => (Vec::new(), &[&[0]]),
+        Devices::ChannelTen => (Vec::new(), &[&[9]]),
+        Devices::ChannelsTenAndEleven => (Vec::new(), &[&[9, 10]]),
+    };
+    for rhythm in rhythm_sets {
         for mono in [false, true] {
             let mut mode = InitializedMode::general_midi_2();
             mode.initial_values.bend_range = Semitones::new(12.0);
@@ -266,6 +282,13 @@ fn assert_chase_reproduces_every_state_after(status: &[gm::Mode]) {
             configs.push(small.with_initialized_mode(mode));
         }
     }
+    configs
+}
+
+/// Asserts that the chase reproduces every Channel of `devices` from every list of up to three
+/// messages that switch a role, a mode or a controller, sent after the GM System messages
+/// `status`. The messages go to Channels 1, 10 and 11: one that cannot switch and two that can.
+fn assert_chase_reproduces_every_state_after(devices: Devices, status: &[gm::Mode]) {
     let messages = [
         program_change(48, Some(PERCUSSION_BANK)),
         program_change(5, Some(SOUND_SET_BANK)),
@@ -286,7 +309,7 @@ fn assert_chase_reproduces_every_state_after(status: &[gm::Mode]) {
             .collect();
         lists.extend(longer);
     }
-    for config in configs {
+    for config in configs(devices) {
         for list in &lists {
             let mut rig = Rig::new(config);
             for &message in status {
@@ -306,23 +329,98 @@ fn assert_chase_reproduces_every_state_after(status: &[gm::Mode]) {
 }
 
 #[test]
-fn a_chase_reproduces_every_state_with_no_system_message() {
-    assert_chase_reproduces_every_state_after(&[]);
+fn a_chase_reproduces_every_state_with_no_system_message_none_of_their_own() {
+    assert_chase_reproduces_every_state_after(Devices::NoneOfTheirOwn, &[]);
 }
 
 #[test]
-fn a_chase_reproduces_every_state_after_gm1_system_on() {
-    assert_chase_reproduces_every_state_after(&[gm::Mode::SystemOn]);
+fn a_chase_reproduces_every_state_after_gm1_system_on_none_of_their_own() {
+    assert_chase_reproduces_every_state_after(Devices::NoneOfTheirOwn, &[gm::Mode::SystemOn]);
 }
 
 #[test]
-fn a_chase_reproduces_every_state_after_gm2_system_on() {
-    assert_chase_reproduces_every_state_after(&[gm::Mode::Level2SystemOn]);
+fn a_chase_reproduces_every_state_after_gm2_system_on_none_of_their_own() {
+    assert_chase_reproduces_every_state_after(Devices::NoneOfTheirOwn, &[gm::Mode::Level2SystemOn]);
 }
 
 #[test]
-fn a_chase_reproduces_every_state_after_system_off() {
-    assert_chase_reproduces_every_state_after(&[gm::Mode::Level2SystemOn, gm::Mode::SystemOff]);
+fn a_chase_reproduces_every_state_after_system_off_none_of_their_own() {
+    assert_chase_reproduces_every_state_after(
+        Devices::NoneOfTheirOwn,
+        &[gm::Mode::Level2SystemOn, gm::Mode::SystemOff],
+    );
+}
+
+#[test]
+fn a_chase_reproduces_every_state_with_no_system_message_channel_one() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelOne, &[]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm1_system_on_channel_one() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelOne, &[gm::Mode::SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm2_system_on_channel_one() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelOne, &[gm::Mode::Level2SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_system_off_channel_one() {
+    assert_chase_reproduces_every_state_after(
+        Devices::ChannelOne,
+        &[gm::Mode::Level2SystemOn, gm::Mode::SystemOff],
+    );
+}
+
+#[test]
+fn a_chase_reproduces_every_state_with_no_system_message_channel_ten() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelTen, &[]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm1_system_on_channel_ten() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelTen, &[gm::Mode::SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm2_system_on_channel_ten() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelTen, &[gm::Mode::Level2SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_system_off_channel_ten() {
+    assert_chase_reproduces_every_state_after(
+        Devices::ChannelTen,
+        &[gm::Mode::Level2SystemOn, gm::Mode::SystemOff],
+    );
+}
+
+#[test]
+fn a_chase_reproduces_every_state_with_no_system_message_channels_ten_and_eleven() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelsTenAndEleven, &[]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm1_system_on_channels_ten_and_eleven() {
+    assert_chase_reproduces_every_state_after(Devices::ChannelsTenAndEleven, &[gm::Mode::SystemOn]);
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_gm2_system_on_channels_ten_and_eleven() {
+    assert_chase_reproduces_every_state_after(
+        Devices::ChannelsTenAndEleven,
+        &[gm::Mode::Level2SystemOn],
+    );
+}
+
+#[test]
+fn a_chase_reproduces_every_state_after_system_off_channels_ten_and_eleven() {
+    assert_chase_reproduces_every_state_after(
+        Devices::ChannelsTenAndEleven,
+        &[gm::Mode::Level2SystemOn, gm::Mode::SystemOff],
+    );
 }
 
 /// What a message of the second sweep is: a Channel Voice message, sent to Channels 1, 10 and
