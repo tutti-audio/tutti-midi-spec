@@ -301,6 +301,7 @@ m2-104/d.1.1#1 | both | required | M2-104 §D.1.1 | covered | default value tran
 m2-104/d.1.1#2 | both | recommended | M2-104 §D.1.1 | covered | translation of MIDI 1.0 values is lossless on a round trip |
 m2-104/d.1.2#1 | both | required | M2-104 §D.1.2 | covered | a 1.0 to 2.0 to 1.0 round trip returns the original value |
 m2-104/d.1.5#1 | both | permitted | M2-104 §D.1.5 | covered | a translator can map near-zero values to 1 and near-maximum values to maximum minus 1 |
+m2-104/d.2.1#1 | sender | permitted | M2-104 §D.2.1 | covered | a translator may write the High Resolution Velocity Prefix, the 14-bit Note On velocity then being 0x0080 or more |
 m2-104/d.2.3#1 | sender |  | M2-104 App. D.2.3 | covered | each Registered or Assignable Controller becomes four MIDI 1.0 messages |
 m2-104/d.2.4#1 | sender |  | M2-104 App. D.2.4 | covered | a Program Change with valid bank becomes Bank MSB, LSB and Program Change |
 m2-104/d.2.8#1 | both | permitted | M2-104 §D.2.8 | covered | alternate translation modes can translate these MIDI 2.0 messages |

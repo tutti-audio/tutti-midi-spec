@@ -253,6 +253,11 @@ impl Channel {
 ///   (D.3.4).
 /// - Note On and Note Off: a High Resolution Velocity Prefix (CC 88, CA-031) gives
 ///   the low 7 bits of the velocity (D.2.1).
+///   [`Message::to_midi1`](crate::Message::to_midi1) writes it back, so a MIDI 1.0 stream
+///   comes back as it was (D.1.2), but for two cases that 16 bits do not tell apart: a
+///   prefix of 0 is a note with no prefix, and fifteen prefixed velocities (those of 65 to 71
+///   and 120 to 127 whose 14 bits are what the 7 alone scale up to, 127 with 127 among them)
+///   come back as their 7 bits.
 /// - Reset All Controllers (CC 121, RP-015) also nulls the selected parameter. It keeps
 ///   the Bank Select, as RP-015 has it, and a pending High Resolution Velocity Prefix.
 /// - System Reset (`FF`) returns the sixteen channels of its Group to the state of

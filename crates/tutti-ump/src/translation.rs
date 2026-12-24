@@ -263,9 +263,26 @@ impl Translation {
         }
     }
 
+    /// The velocity byte of a Note On or Note Off of `velocity`, whose 7-bit downscaling is
+    /// `downscaled`, and the value of the High Resolution Velocity Prefix (CC 88, CA-031) that
+    /// goes before it, if one does (D.2.1): the low 7 bits of the top 14.
+    ///
+    /// No prefix goes before the upscaling of a 7-bit velocity, so that one comes back as it
+    /// was (D.1.2), or before a velocity byte that is not the top 7 bits of `velocity`: the 1
+    /// of a quiet Note On, the least 14-bit velocity being `0x0080` (D.2.1), and a value moved
+    /// off an extreme (D.1.5).
+    #[must_use]
+    fn velocity(self, velocity: Velocity, downscaled: U7) -> (U7, Option<U7>) {
+        let byte = self.seven(downscaled, u32::from(velocity.get()), 16);
+        let top = velocity.to_u7();
+        let low = U7::masked((velocity.get() >> 2) as u8);
+        let prefixed = byte == top && velocity != Velocity::from(top) && low != U7::MIN;
+        (byte, prefixed.then_some(low))
+    }
+
     /// The MIDI 1.0 messages of the MIDI 2.0 `voice` on `address`, with this mode's
-    /// extremes (D.1.5): one for a plain voice message, three for a Program Change
-    /// with a bank, four for a Registered or Assignable Controller (D.2.3).
+    /// extremes (D.1.5): one for a plain voice message, two for a Note On or Off with a
+    /// velocity prefix, three for a Program Change with a bank, four for a Registered or Assignable Controller (D.2.3).
     fn voice(
         self,
         address: Address,
@@ -278,16 +295,20 @@ impl Translation {
         };
         Ok(match voice {
             midi2::ChannelVoice::NoteOn { note, velocity, .. } => {
-                one(tutti_midi1::channel_voice::Message::NoteOn {
+                let (high, prefix) = self.velocity(velocity, velocity.to_note_on_u7());
+                let on = tutti_midi1::channel_voice::Message::NoteOn {
                     note,
-                    velocity: self.seven(velocity.to_note_on_u7(), u32::from(velocity.get()), 16),
-                })
+                    velocity: high,
+                };
+                prefixed(channel, prefix, on)
             }
             midi2::ChannelVoice::NoteOff { note, velocity, .. } => {
-                one(tutti_midi1::channel_voice::Message::NoteOff {
+                let (high, prefix) = self.velocity(velocity, velocity.to_u7());
+                let off = tutti_midi1::channel_voice::Message::NoteOff {
                     note,
-                    velocity: self.seven(velocity.to_u7(), u32::from(velocity.get()), 16),
-                })
+                    velocity: high,
+                };
+                prefixed(channel, prefix, off)
             }
             midi2::ChannelVoice::PolyPressure { note, value } => {
                 one(tutti_midi1::channel_voice::Message::PolyphonicKeyPressure {
@@ -558,6 +579,12 @@ impl Message {
     ///   (no RPN Null, CC 101 and CC 100 set to 127, follows). A
     ///   Registered Controller of index 0 to 31 downscales with rounding
     ///   (M2-115 sections 4.1 and 4.4), every other by the plain shift of section 3.4.
+    /// - A MIDI 2.0 Note On or Note Off whose velocity has more than 7 bits is two
+    ///   messages: a High Resolution Velocity Prefix (CC 88, CA-031) with the low 7 bits
+    ///   of the top 14, then the note with the top 7 (D.2.1). The prefix is left out when
+    ///   those low bits are 0, and when the velocity is what a 7-bit one scales up to, so
+    ///   that a MIDI 1.0 velocity translated to MIDI 2.0 comes back as it was (D.1.2).
+    ///   A [`Translator`] reads the prefix back.
     /// - A MIDI 2.0 Program Change with a bank is three messages: Bank Select
     ///   MSB (CC 0), Bank Select LSB (CC 32), then the Program Change
     ///   (D.2.4); without a bank, the Program Change alone.
@@ -641,6 +668,26 @@ impl Message {
             Self::Stream(_) => return Err(Untranslatable::Stream),
         };
         Ok(slots.into_iter().flatten())
+    }
+}
+
+/// A Note On or Note Off, after the High Resolution Velocity Prefix (CC 88) of `prefix` if
+/// it has one.
+fn prefixed(
+    channel: MidiChannel,
+    prefix: Option<U7>,
+    note: tutti_midi1::channel_voice::Message,
+) -> [Option<tutti_midi1::data_format::Bytes>; 4] {
+    let note = Some(note.to_bytes(channel));
+    match prefix {
+        Some(low) => {
+            let prefix = tutti_midi1::channel_voice::Message::control_change(
+                ControllerNumber::HIGH_RESOLUTION_VELOCITY_PREFIX,
+                low,
+            );
+            [Some(prefix.to_bytes(channel)), note, None, None]
+        }
+        None => [note, None, None, None],
     }
 }
 

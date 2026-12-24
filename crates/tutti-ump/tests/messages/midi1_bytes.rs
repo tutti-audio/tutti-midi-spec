@@ -9,7 +9,7 @@ use tutti_midi1::{
 };
 use tutti_ump::midi2;
 use tutti_ump::translation;
-use tutti_ump::translation::{Translation, Untranslatable};
+use tutti_ump::translation::{Translation, Translator, Untranslatable};
 use tutti_ump::{Address, Group, Message};
 use tutti_ump::{midi2::Bank, midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 
@@ -498,6 +498,112 @@ fn avoided_extremes_leave_zero_extended_registered_controllers() {
             "{value:#x}"
         );
     }
+}
+
+/// The bytes a MIDI 1.0 stream comes back as through one Translator and `to_midi1`.
+fn round_trip(translator: &mut Translator, stream: &[[u8; 3]]) -> Vec<Vec<u8>> {
+    let mut parser = tutti_midi1::data_format::Parser::new();
+    stream
+        .iter()
+        .flatten()
+        .filter_map(|&byte| parser.push(byte))
+        .filter_map(|message| {
+            let tutti_midi1::Message::ChannelVoice(channel, voice) = message else {
+                panic!("{message:?}");
+            };
+            translator.push(Message::midi1(channel, voice).into())
+        })
+        .flat_map(|ump| bytes_of(Translation::Default, ump.decode().unwrap()))
+        .collect()
+}
+
+/// **D.1.2: MIDI 1.0 to 2.0 to 1.0 gives the input**, with and without a High Resolution
+/// Velocity Prefix (CA-031, D.2.1): every Note On and Note Off velocity, alone and after every
+/// prefix. Two inputs make the same 16 bits as a note alone and come back as that: a prefix
+/// of 0, and the fifteen below, whose 14 bits are what the note's 7 scale up to
+/// (Min-Center-Max, D.1.3; 127 with 127 is the maximum, which D.1.2 makes the maximum
+/// of both).
+/// Spec: m2-104/d.1.2#1, m2-104/d.2.1#1
+#[test]
+fn a_stream_with_velocity_prefixes_comes_back_byte_for_byte() {
+    const AS_THEIR_SEVEN_BITS: [(u8, u8); 15] = [
+        (65, 2),
+        (66, 4),
+        (67, 6),
+        (68, 8),
+        (69, 10),
+        (70, 12),
+        (71, 14),
+        (120, 113),
+        (121, 115),
+        (122, 117),
+        (123, 119),
+        (124, 121),
+        (125, 123),
+        (126, 125),
+        (127, 127),
+    ];
+    let mut translator = Translator::new();
+    for (status, quietest) in [(0x93, 1), (0x83, 0)] {
+        for high in quietest..=127 {
+            let alone = [status, 60, high];
+            assert_eq!(round_trip(&mut translator, &[alone]), [alone.to_vec()]);
+            for low in 0..=127 {
+                let prefix = [0xB3, 88, low];
+                let want = if low == 0 || AS_THEIR_SEVEN_BITS.contains(&(high, low)) {
+                    vec![alone.to_vec()]
+                } else {
+                    vec![prefix.to_vec(), alone.to_vec()]
+                };
+                assert_eq!(round_trip(&mut translator, &[prefix, alone]), want);
+            }
+        }
+    }
+}
+
+/// **D.2.1: a prefix is sent only for the bits the note cannot carry.** A velocity whose low 7
+/// bits of the top 14 are 0 is the note alone, as is what a 7-bit velocity scales up to; any
+/// other has the prefix before it.
+#[test]
+fn a_velocity_of_seven_bits_has_no_prefix() {
+    for high in 1..=127u16 {
+        let low_bits_zero = high << 9;
+        let scaled_up = Velocity::from(U7::new(high as u8).unwrap()).get();
+        for velocity in [low_bits_zero, low_bits_zero | 3, scaled_up] {
+            assert_eq!(
+                bytes_of(Translation::Default, note(true, velocity)),
+                [vec![0x90, 60, high as u8]],
+                "{velocity:#x}"
+            );
+        }
+    }
+    // 0x1234 >> 2 is 0x048D: 9, and 13 below it.
+    assert_eq!(
+        bytes_of(Translation::Default, note(true, 0x1234)),
+        [vec![0xB0, 88, 13], vec![0x90, 60, 9]]
+    );
+}
+
+/// **D.2.1: the least 14-bit Note On velocity is 0x0080**, so a quieter one is velocity 1 with
+/// no prefix. A Note Off has no such floor.
+/// Spec: m2-104/d.2.1#1
+#[test]
+fn a_prefixed_note_on_is_never_below_0x0080() {
+    for velocity in [0x0000, 0x0001, 0x01FC, 0x01FF, 0x0200] {
+        assert_eq!(
+            bytes_of(Translation::Default, note(true, velocity)),
+            [vec![0x90, 60, 1]],
+            "{velocity:#x}"
+        );
+    }
+    assert_eq!(
+        bytes_of(Translation::Default, note(true, 0x0204)),
+        [vec![0xB0, 88, 1], vec![0x90, 60, 1]]
+    );
+    assert_eq!(
+        bytes_of(Translation::Default, note(false, 0x0014)),
+        [vec![0xB0, 88, 5], vec![0x80, 60, 0]]
+    );
 }
 
 /// The longest sequence one message makes, a controller's four Control

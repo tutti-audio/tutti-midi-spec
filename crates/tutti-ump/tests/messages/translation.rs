@@ -47,13 +47,21 @@ fn refusal(message: Message) -> Option<Untranslatable> {
     message.to_midi1(Translation::Default).err()
 }
 
-/// The one MIDI 1.0 voice message `voice` is under `mode`, read back from its bytes.
+/// The one MIDI 1.0 voice message `voice` is under `mode`, read back from its bytes: for a
+/// Note On or Off, the note after its High Resolution Velocity Prefix if it has one.
 fn voice1(
     mode: Translation,
     voice: midi2::ChannelVoice,
 ) -> Result<tutti_midi1::channel_voice::Message, Untranslatable> {
     let mut sent = Message::Midi2ChannelVoice(address(0), voice).to_midi1(mode)?;
-    let bytes = sent.next().expect("one MIDI 1.0 message");
+    let mut bytes = sent.next().expect("one MIDI 1.0 message");
+    let is_note = matches!(
+        voice,
+        midi2::ChannelVoice::NoteOn { .. } | midi2::ChannelVoice::NoteOff { .. }
+    );
+    if is_note && bytes.as_slice()[..2] == [0xB0, 88] {
+        bytes = sent.next().expect("the note after its prefix");
+    }
     assert!(sent.next().is_none(), "{voice:?}");
     let mut parser = tutti_midi1::data_format::Parser::new();
     let mut read = bytes.as_slice().iter().filter_map(|&b| parser.push(b));
