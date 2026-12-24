@@ -224,6 +224,11 @@ pub struct Receiver<Id, L = Zones> {
     out: Vec<Event<Id>>,
 }
 
+/// Whether `controller` is a pedal or switch, on from 64 (CC 64 to 69).
+fn is_pedal(controller: ControllerNumber) -> bool {
+    matches!(controller.get(), 64..=69)
+}
+
 /// Whether `controller` sets the Channel's mode, which the zone reads.
 fn is_mode_message(controller: ControllerNumber) -> bool {
     [
@@ -712,11 +717,11 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// [initialized](Self::with_initialized_layout) zone this receiver no longer has. Zones that no such message configures (the MPE Profile's) are given to the
     /// successor with [`set_layout`](Self::set_layout) before the first packet. Then the
     /// General MIDI 2 receiver's chase, the Manager Channels and the channels in no zone before
-    /// the Member Channels, so what a Member Channel has of its own lands after what its
-    /// Manager Channel gave it, and in a zone its Controller Destination Settings after both,
-    /// in that order. Before it, the CC 74 that leaves each routed Channel's third dimension
-    /// where it is. Then each zone Channel's sensitivity, mode, Pitch Bend, Channel Pressure
-    /// and CC 74.
+    /// the Member Channels, then what each Member Channel has apart from its Manager Channel.
+    /// Then the CC 74 that leaves each routed Channel's third dimension where it is, and the
+    /// Controller Destination Settings, a Member Channel's after its Manager Channel's, with
+    /// what they return to a default written again. Last each zone Channel's sensitivity,
+    /// mode, Pitch Bend, Channel Pressure and CC 74.
     pub fn chase(&self, mut emit: impl FnMut(Ump)) {
         self.chase_deactivations(&mut emit);
         self.zones.chase_configuration(&mut emit);
@@ -724,7 +729,6 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             self.general_midi.chase(emit);
             return;
         }
-        self.zones.chase_kept_timbre(&mut emit);
         for members in [false, true] {
             self.general_midi.chase_sections(false, |ump| {
                 if self.is_chased(ump, members) {
@@ -732,37 +736,301 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 }
             });
         }
+        self.chase_members(&mut emit);
+        // After the General MIDI 2 receiver's GM System message, which resets the zones'
+        // Channels, and before the routings, which leave the third dimension where it is.
+        self.zones.chase_kept_timbre(&mut emit);
         self.chase_routes(&mut emit);
+        self.chase_reset_by_routes(&mut emit);
         self.zones.chase_controls(&mut emit);
+    }
+
+    /// Each Member Channel of a zone, with its Manager Channel.
+    fn members(&self) -> impl Iterator<Item = (MidiChannel, MidiChannel)> {
+        MidiChannel::all().filter_map(|channel| {
+            let manager = self.manager_of(channel)?;
+            (manager != channel).then_some((channel, manager))
+        })
+    }
+
+    /// Writes what each Member Channel has apart from its Manager Channel, which is what a
+    /// successor has on it by then: the values that differ, one at the value a Channel starts
+    /// with among them, and the program, which a Member Channel takes in Mode 4 alone (M1-100
+    /// section 2.3.3), so a zone in Mode 3 is switched for it and back.
+    fn chase_members(&self, emit: &mut impl FnMut(Ump)) {
+        let lower = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        for (channel, manager) in self.members() {
+            let of_the_manager = lower.channel(manager);
+            lower.channel(channel).chase(of_the_manager, |voice| {
+                emit(self.packet(channel, voice));
+            });
+        }
+        for manager in MidiChannel::all() {
+            let program = self.general_midi.program(manager);
+            let mut apart = self
+                .members()
+                .filter(|&(channel, of)| {
+                    of == manager && self.general_midi.program(channel) != program
+                })
+                .peekable();
+            let Some(&(first, _)) = apart.peek() else {
+                continue;
+            };
+            // The first of them in order need not be the lowest Member Channel.
+            let lowest = self
+                .members()
+                .find(|&(_, of)| of == manager)
+                .map_or(first, |(channel, _)| channel);
+            let poly = !self
+                .zones
+                .layout()
+                .is_some_and(|layout| layout.is_monophonic(manager));
+            let mode = |controller, count: U7| {
+                self.packet(
+                    lowest,
+                    ChannelVoice::control_change(controller, count.into()),
+                )
+            };
+            if poly {
+                let one = const { U7::new(1).unwrap() };
+                emit(mode(ControllerNumber::MONO_MODE_ON, one));
+            }
+            for (channel, _) in apart {
+                let program = self.general_midi.program(channel);
+                let voice = ChannelVoice::ProgramChange {
+                    program: program.number,
+                    bank: Some(program.bank),
+                };
+                emit(self.packet(channel, voice));
+            }
+            if poly {
+                emit(mode(ControllerNumber::POLY_MODE_ON, U7::MIN));
+            }
+        }
+    }
+
+    /// The controller the Controller Destination Setting of a Member Channel's Manager Channel
+    /// routes, when a successor routes another on the Member Channel after it and so returns
+    /// the first to its default there (General MIDI 2 section 4.6.2): the Member Channel
+    /// routes another, or a pedal apart is returned to its default by routing it.
+    fn reset_by_its_route(
+        &self,
+        channel: MidiChannel,
+        manager: MidiChannel,
+    ) -> Option<ControllerNumber> {
+        let routed = self.routed_controller(channel);
+        self.routed_controller(manager).filter(|&before| {
+            routed != Some(before)
+                || self
+                    .pedals_apart(channel, manager)
+                    .any(|(controller, ..)| controller != before)
+        })
+    }
+
+    /// Writes again what each Member Channel has of a controller its routings returned to the
+    /// default. One it routes itself is written by
+    /// [`chase_routes`](Self::chase_routes), while it still does its own job.
+    fn chase_reset_by_routes(&self, emit: &mut impl FnMut(Ump)) {
+        for (channel, manager) in self.members() {
+            if let Some(controller) = self.reset_by_its_route(channel, manager)
+                && self.routed_controller(channel) != Some(controller)
+            {
+                self.chase_controller(channel, controller, emit);
+            }
+        }
+    }
+
+    /// Writes what `channel` has of `controller` to a successor that has it at its default.
+    fn chase_controller(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let lower = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        let state = lower.channel(channel);
+        let mut reset = *state;
+        reset.reset_controller(controller, self.general_midi.initial_values());
+        state.chase(&reset, |voice| emit(self.packet(channel, voice)));
+    }
+
+    /// `voice` on `channel` of the receiver's Group.
+    fn packet(&self, channel: MidiChannel, voice: ChannelVoice) -> Ump {
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        Message::Midi2ChannelVoice(address, voice).into()
     }
 
     /// Writes each Channel's Controller Destination Settings and controller positions, the
     /// Member Channels after the others: a Manager Channel's reach its whole zone.
     fn chase_routes(&self, emit: &mut impl FnMut(Ump)) {
-        for members in [false, true] {
-            for channel in MidiChannel::all() {
-                let manager = self.manager_of(channel);
-                if manager.is_some_and(|manager| manager != channel) != members {
+        for channel in MidiChannel::all() {
+            if self
+                .manager_of(channel)
+                .is_none_or(|manager| manager == channel)
+            {
+                self.chase_route(channel, emit);
+            }
+        }
+        // A Member Channel routed by way of its Manager Channel comes before those that are
+        // not, and one with the pedal up first: a lift reaches a Channel that routes it too.
+        for class in [Some(false), Some(true), None] {
+            for (channel, manager) in self.members() {
+                let pedal = self.routed_pedal(channel, manager);
+                if pedal.map(|(_, own, _)| own.to_u7().is_on()) != class {
                     continue;
                 }
-                let none = |of| {
-                    self.general_midi
-                        .controller_destinations(of)
-                        .channel_pressure
-                        == Ranges::default()
-                };
-                let clear = manager.is_some_and(|manager| !none(manager) && none(channel));
-                self.general_midi.chase_route(channel, clear, &mut |ump| {
-                    // What the zone reads of a Channel is the zone's chase's to write.
-                    let zone_only = manager.is_some()
-                        && matches!(ump.decode(), Ok(Message::Midi2ChannelVoice(_, voice))
-                            if is_for_zone_only(voice));
-                    if !zone_only {
+                self.chase_reset_pedals(channel, manager, emit);
+                if let Some(controller) = self.reset_by_its_route(channel, manager)
+                    && self.routed_controller(channel) == Some(controller)
+                {
+                    self.chase_controller(channel, controller, emit);
+                }
+                // Again, as a routing replaced above may have returned it to the centre.
+                self.zones.chase_kept_timbre(|ump| {
+                    if matches!(ump.decode(), Ok(Message::Midi2ChannelVoice(to, _))
+                        if to.channel == channel)
+                    {
                         emit(ump);
                     }
                 });
+                let tell = |value: ControlValue, controller| {
+                    self.packet(manager, ChannelVoice::control_change(controller, value))
+                };
+                if let Some((controller, own, _)) = pedal {
+                    emit(tell(own, controller));
+                }
+                self.chase_route(channel, emit);
+                if let Some((controller, _, of_the_manager)) = pedal {
+                    emit(tell(of_the_manager, controller));
+                }
+                self.chase_pedal_at_default(channel, manager, emit);
             }
         }
+    }
+
+    /// A pedal a Member Channel routes, at its default while the Manager Channel's is not: its
+    /// routing was made again after another, so a successor, which routed it with the Manager
+    /// Channel's value on it, routes another and then the pedal once more (General MIDI 2
+    /// section 4.6.2), and is told again what the other loses.
+    fn chase_pedal_at_default(
+        &self,
+        channel: MidiChannel,
+        manager: MidiChannel,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let Some(pedal) = self.routed_controller(channel).filter(|&of| is_pedal(of)) else {
+            return;
+        };
+        let index = usize::from(pedal.get());
+        let fresh = self.general_midi.fresh_positions()[index];
+        let state = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver()
+            .channel(channel);
+        if self.general_midi.positions(channel)[index] != fresh
+            || self.general_midi.positions(manager)[index] == fresh
+            || state.controller(pedal) != fresh
+        {
+            return;
+        }
+        let other = ControllerNumber::MODULATION_WHEEL;
+        self.general_midi.chase_routing_away(channel, other, emit);
+        self.chase_route(channel, emit);
+        self.chase_controller(channel, other, emit);
+    }
+
+    /// The controller `channel`'s Controller Destination Setting routes.
+    fn routed_controller(&self, channel: MidiChannel) -> Option<ControllerNumber> {
+        let routing = self.general_midi.controller_destinations(channel);
+        ControllerNumber::new(routing.control_change?.controller.get())
+    }
+
+    /// The pedals a Member Channel has at another value than its Manager Channel, with both
+    /// values. A Member Channel is told none of them (M1-100 section 2.3.1), so only its
+    /// routings set it apart.
+    fn pedals_apart(
+        &self,
+        channel: MidiChannel,
+        manager: MidiChannel,
+    ) -> impl Iterator<Item = (ControllerNumber, ControlValue, ControlValue)> {
+        let lower = self
+            .general_midi
+            .universal_receiver()
+            .channel_voice_receiver();
+        [
+            ControllerNumber::DAMPER_PEDAL,
+            ControllerNumber::SOSTENUTO,
+            ControllerNumber::SOFT_PEDAL,
+            ControllerNumber::HOLD_2,
+        ]
+        .into_iter()
+        .map(move |controller| {
+            let own = lower.channel(channel).controller(controller);
+            let of_the_manager = lower.channel(manager).controller(controller);
+            (controller, own, of_the_manager)
+        })
+        .filter(|&(_, own, of_the_manager)| own != of_the_manager)
+    }
+
+    /// The one of [`pedals_apart`](Self::pedals_apart) that the Member Channel routes: a
+    /// successor takes its value from the Manager Channel before it is routed.
+    fn routed_pedal(
+        &self,
+        channel: MidiChannel,
+        manager: MidiChannel,
+    ) -> Option<(ControllerNumber, ControlValue, ControlValue)> {
+        let routed = self.routed_controller(channel)?;
+        self.pedals_apart(channel, manager)
+            .find(|&(controller, ..)| controller == routed)
+    }
+
+    /// Writes the routings that return a Member Channel's other pedals apart to their
+    /// defaults, each replaced by the next and the last by the Channel's own (General MIDI 2
+    /// section 4.6.2), as routing another returned them here.
+    fn chase_reset_pedals(
+        &self,
+        channel: MidiChannel,
+        manager: MidiChannel,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let routed = self.routed_controller(channel);
+        for (controller, ..) in self.pedals_apart(channel, manager) {
+            if routed.is_some_and(|routed| routed != controller) {
+                self.general_midi
+                    .chase_routing_away(channel, controller, emit);
+            }
+        }
+    }
+
+    /// Writes one Channel's Controller Destination Settings and controller positions.
+    fn chase_route(&self, channel: MidiChannel, emit: &mut impl FnMut(Ump)) {
+        let manager = self.manager_of(channel);
+        let none = |of| {
+            self.general_midi
+                .controller_destinations(of)
+                .channel_pressure
+                == Ranges::default()
+        };
+        let clear = manager.is_some_and(|manager| !none(manager) && none(channel));
+        self.general_midi.chase_route(channel, clear, &mut |ump| {
+            // What the zone reads of a Channel is the zone's chase's to write.
+            let zone_only = manager.is_some()
+                && matches!(ump.decode(), Ok(Message::Midi2ChannelVoice(_, voice))
+                    if is_for_zone_only(voice));
+            if !zone_only {
+                emit(ump);
+            }
+        });
     }
 
     /// Writes the MPE Configuration Message that turns off each zone a fresh receiver starts
@@ -811,7 +1079,18 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let of_the_zone = is_for_zone_only(voice)
             || matches!(voice, ChannelVoice::ControlChange { controller, .. }
                 if is_mode_message(controller));
-        !of_the_zone && members == (manager != address.channel)
+        // A Member Channel's values are compared with its Manager Channel's, not with what a
+        // Channel starts with ([`chase_members`](Self::chase_members)).
+        let of_the_member = members
+            && (matches!(voice, ChannelVoice::ControlChange { controller, .. }
+                    if controller != ControllerNumber::PORTAMENTO_CONTROL)
+                || matches!(
+                    voice,
+                    ChannelVoice::ProgramChange { .. }
+                        | ChannelVoice::RegisteredController { .. }
+                        | ChannelVoice::AssignableController { .. }
+                ));
+        !of_the_zone && !of_the_member && members == (manager != address.channel)
     }
 
     fn manager_of(&self, channel: MidiChannel) -> Option<MidiChannel> {

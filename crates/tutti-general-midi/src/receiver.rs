@@ -1485,6 +1485,42 @@ impl<Id: Copy + Eq> Receiver<Id> {
             })
     }
 
+    /// Writes a Controller Destination Setting that routes `controller` of `channel` nowhere,
+    /// for a successor that routes another after it and so returns this one to its default.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn chase_routing_away(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        emit: &mut impl FnMut(Ump),
+    ) {
+        let Some(source) = controller_destination_setting::ControllerNumber::new(controller.get())
+        else {
+            return;
+        };
+        let source = ControlSource::ControlChange(source);
+        let message = controller_destination_setting::Message::new(source, channel);
+        let message = universal::RealTime::ControllerDestinationSetting(message);
+        self.chase_universal(Universal::RealTime(message), emit);
+    }
+
+    /// Each controller's position on a Channel nothing was told in the device's status.
+    pub(crate) fn fresh_positions(&self) -> Positions {
+        initial_positions(self.mode_of(self.status).initial_values)
+    }
+
+    /// The values a Channel starts with in the device's status.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn initial_values(&self) -> InitialValues {
+        self.mode_of(self.status).initial_values
+    }
+
+    /// Where each routable controller of `channel` is.
+    #[cfg(feature = "mpe")]
+    pub(crate) fn positions(&self, channel: MidiChannel) -> &Positions {
+        &self.positions[channel.index()]
+    }
+
     /// `channel`'s Controller Destination Settings and controller positions. With
     /// `clear_pressure`, a Channel Pressure that is routed nowhere is said to be, for a
     /// successor that would have routed it by then.
@@ -1494,7 +1530,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
         clear_pressure: bool,
         emit: &mut impl FnMut(Ump),
     ) {
-        let fresh = initial_positions(self.mode_of(self.status).initial_values);
         let route = &self.routes[channel.index()];
         let pressure = (clear_pressure || route.channel_pressure != Ranges::default())
             .then_some((ControlSource::ChannelPressure, route.channel_pressure));
@@ -1514,6 +1549,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             group: self.group,
             channel,
         };
+        let fresh = self.fresh_positions();
         // The routed controller's position, which after its message is a position alone,
         // whatever its own job was left at.
         let routed = route.control_change.and_then(|(controller, _)| {

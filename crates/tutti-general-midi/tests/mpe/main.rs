@@ -11,6 +11,7 @@ mod join;
 mod manager;
 mod no_alloc;
 mod notes;
+mod replay;
 mod routed;
 mod support;
 mod zones;
