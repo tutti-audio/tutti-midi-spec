@@ -31,6 +31,7 @@ m1-100/rx/initial-values | receiver |  | M1-100 §2.4 | covered | values sent be
 m1-100/rx/mode-switch | receiver |  | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
 m1-100/rx/notes-on-manager | receiver |  | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
 m1-100/rx/unzoned-channels | receiver |  | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
+m1/rx/system-reset | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns a receiver to power-up: voices off, no zone, sensitivity, mode, channel value or unfinished controller sequence | M1-100 has no clause on System Reset; section 2.2.3 has the channels leaving MPE control stop their notes and reset their controls
 
 # Sender behaviour: what a sender does, where the clauses above name a message or its form.
 m1/tx/system-reset | sender | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns a sender to power-up, with no zone, note, channel value or unfinished controller sequence, and is passed on | M1-100 has no clause on System Reset, so no MPE Configuration Message follows it

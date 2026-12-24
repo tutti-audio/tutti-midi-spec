@@ -1,7 +1,12 @@
 //! What the caller does to the receiver's notes and channels apart from messages, and the chase.
 
-use tutti_mpe::receiver::{Event, Receiver};
+use core::num::NonZeroUsize;
+
+use tutti_midi1::channel_voice;
+use tutti_mpe::receiver::{Event, Receiver, Scope};
+use tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_ump::{Group, Message, Ump};
+use tutti_units::Losses;
 
 use crate::support::*;
 
@@ -34,6 +39,84 @@ fn turning_voices_off_releases_every_zones_notes() {
         [Event::Release(1), Event::Release(2)]
     );
     assert_eq!(receiver.turn_voices_off(), []);
+}
+
+/// A System Reset stops every note, a released one too, resets the controls of each channel of
+/// a zone and leaves no zone, as a new receiver has none. The count of dropped notes stays.
+///
+/// Spec: m1/rx/system-reset
+#[test]
+fn a_system_reset_stops_every_note_and_leaves_no_zone() {
+    let mut receiver: Mpe = Receiver::new(Group::MIN, NonZeroUsize::new(2).unwrap());
+    configure(&mut receiver, 1, 3);
+    configure(&mut receiver, 16, 2);
+    for (on, number, id) in [(2, 60, 1), (3, 62, 2), (15, 64, 3)] {
+        start(&mut receiver, on, number, id);
+    }
+    assert_eq!(release(&mut receiver, 3, 62), Some(2));
+    let losses = receiver.losses();
+    assert_ne!(losses, Losses::ZERO);
+
+    let events = receiver.system_reset().to_vec();
+    assert_eq!(stopped(&events), [2, 3]);
+    assert_eq!(reset_channels(&events), [1, 2, 3, 4, 14, 15, 16]);
+    assert_eq!(receiver.layout(), None);
+    assert_eq!(receiver.expression(2), None);
+    assert_eq!(receiver.expression(3), None);
+    assert_eq!(receiver.losses(), losses);
+    assert_eq!(
+        feed(&mut receiver, 2, pitch_bend(0x3FFF)).0,
+        Some(Scope::Conventional)
+    );
+    assert_eq!(receiver.system_reset(), []);
+}
+
+/// Zones given after a System Reset start as on a new receiver: at the sensitivities they are
+/// given with, in Mode 3, with nothing a channel was told before.
+///
+/// Spec: m1/rx/system-reset
+#[test]
+fn zones_given_after_a_system_reset_carry_nothing_over() {
+    let mut receiver = lower_zone(7);
+    let given = receiver.layout().copied();
+    sensitivity(&mut receiver, 1, 12);
+    sensitivity(&mut receiver, 2, 12);
+    feed(&mut receiver, 2, control_change(126, 1));
+    feed(&mut receiver, 2, pitch_bend(0x3FFF));
+    feed(&mut receiver, 1, pressure(90));
+
+    receiver.system_reset();
+    receiver.set_layout(given);
+    start(&mut receiver, 2, 60, 1);
+    assert!(stopped(&start(&mut receiver, 2, 62, 2)).is_empty());
+    assert_eq!(pitch(&receiver, 1), 60.0);
+    assert_eq!(pressure_of(&receiver, 1), 0);
+    feed(&mut receiver, 2, pitch_bend(0x3FFF));
+    assert_eq!(pitch(&receiver, 1), 108.0);
+    feed(&mut receiver, 1, pitch_bend(0x3FFF));
+    assert_eq!(pitch(&receiver, 1), 110.0);
+}
+
+/// A parameter selected before a System Reset is selected no more, and a High Resolution
+/// Velocity Prefix from before it gives no later note its bits.
+///
+/// Spec: m1/rx/system-reset
+#[test]
+fn a_system_reset_forgets_an_unfinished_controller_sequence() {
+    let mut receiver = lower_zone(7);
+    // RPN 6 is selected with no Data Entry yet.
+    feed(&mut receiver, 1, control_change(101, 0));
+    feed(&mut receiver, 1, control_change(100, 6));
+    feed(&mut receiver, 2, control_change(88, 127));
+
+    receiver.system_reset();
+    feed(&mut receiver, 1, control_change(6, 7));
+    assert_eq!(receiver.layout(), None);
+    let on = channel_voice::Message::note_on(key(60), u7(64));
+    assert_eq!(
+        receiver.translate(channel(2), on),
+        Some(ChannelVoice::note_on(key(60), Velocity::new(0x8000)))
+    );
 }
 
 /// Resetting the controls keeps the zones and their sensitivities, and nothing a channel was

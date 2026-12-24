@@ -472,6 +472,28 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         &self.out
     }
 
+    /// Returns the receiver to the state [`new`](Self::new) gave, as a System Reset (`FF`)
+    /// asks: it returns a device to its power-up condition and turns its voices off (MIDI 1.0
+    /// Detailed Specification, System Reset). [`receive`](Self::receive) reads Channel Voice
+    /// messages only, so the caller calls this at a System Reset of the receiver's Group.
+    ///
+    /// No zone is left, those of [`set_layout`](Self::set_layout) included, and with the
+    /// zones go their Pitch Bend Sensitivities and modes. Every note is stopped, a released
+    /// one too, and each Channel leaving MPE control has its controls reset (M1-100 section
+    /// 2.2.3). No parameter stays selected, and no Data Entry or velocity prefix from before
+    /// the Reset reaches a later message. The [losses](Self::losses) are kept.
+    ///
+    /// M1-100 has no clause on System Reset. A device may be in MPE Mode on power-up (section
+    /// 2.2.2): an application whose instrument is gives that layout to
+    /// [`set_layout`](Self::set_layout) after this.
+    pub fn system_reset(&mut self) -> &[Event<Id>] {
+        self.out.clear();
+        self.apply(None);
+        self.monophonic = [false; 16];
+        self.translator.reset();
+        &self.out
+    }
+
     /// Forgets every note, and keeps the zones and what the channels were told.
     pub fn forget_notes(&mut self) {
         self.notes.clear();

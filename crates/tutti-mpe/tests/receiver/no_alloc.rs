@@ -32,6 +32,13 @@ fn the_longest_calls_stay_within_max_events() {
         receiver.reset_controls();
         receiver.forget_notes();
     });
+    configure(&mut receiver, 1, 15);
+    for id in 0..4 {
+        start(&mut receiver, 2 + id, 60, u32::from(id));
+    }
+    assert_no_alloc(|| {
+        assert_eq!(receiver.system_reset().len(), 4 + 16);
+    });
 }
 
 /// A copy keeps the zones and notes and has the original's room.
