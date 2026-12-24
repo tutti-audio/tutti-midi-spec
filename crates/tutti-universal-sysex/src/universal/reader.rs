@@ -187,6 +187,14 @@ impl Reader {
         self.assembler.dropped() + self.undelivered
     }
 
+    /// Whether a message is part way through: its first packet has come and its last has not.
+    /// A receiver's checkpoint taken now would be of a place in the stream that a jump cannot
+    /// start from, so take it at another.
+    #[must_use]
+    pub fn is_receiving(&self) -> bool {
+        self.assembler.open_packets() > 0
+    }
+
     /// Discards the message being reassembled, counting it as dropped. Call it after you have
     /// lost UMPs, so that the next packet is not joined to the earlier ones.
     pub fn reset(&mut self) {

@@ -301,6 +301,30 @@ enum TuningPart {
     ScaleOctave,
 }
 
+/// What a [`Receiver`] has been told that outlives its notes, as
+/// [`checkpoint`](Receiver::checkpoint) takes it: the channel voice receiver's
+/// [`Checkpoint`](channel_voice::Checkpoint), the tuning programs with their names, the
+/// Scale/Octave offsets, the Master settings and the channels that are tuned. It holds the
+/// tables of the receiver's [`Capacity`], so its size is fixed by that and it is not `Copy`.
+#[derive(Clone, Debug)]
+pub struct Checkpoint {
+    channel_voice: channel_voice::Checkpoint,
+    store: Store,
+    master: Master,
+    tuned: Set<MidiChannel>,
+    equal_tempered: Set<MidiChannel>,
+}
+
+/// A [`Checkpoint`] of a receiver with room for other tuning programs: nothing was restored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("the checkpoint holds tunings of another capacity than the receiver's")]
+pub struct CapacityMismatch {
+    /// What the checkpoint was taken with.
+    pub checkpoint: Capacity,
+    /// What the receiver has.
+    pub receiver: Capacity,
+}
+
 /// The receiver, over the caller's note id `Id`. See the module docs.
 #[derive(Debug)]
 pub struct Receiver<Id> {
@@ -701,6 +725,69 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.out
             .extend(events.iter().map(|&event| Event::ChannelVoice(event)));
         &self.out
+    }
+
+    /// What it has been told that outlives its notes, for [`restore`](Self::restore).
+    /// Allocates a copy of the tuning programs.
+    ///
+    /// A Universal System Exclusive message reaches the receiver whole, so a checkpoint is
+    /// never part way through one here. One part way through its packets is the
+    /// [`universal::Reader`]'s
+    /// ([`is_receiving`](universal::Reader::is_receiving)).
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint {
+        let Self {
+            config: _,
+            channel_voice,
+            store,
+            master,
+            tuned,
+            equal_tempered,
+            sounding: _,
+            out: _,
+        } = self;
+        Checkpoint {
+            channel_voice: channel_voice.checkpoint(),
+            store: store.clone(),
+            master: *master,
+            tuned: *tuned,
+            equal_tempered: *equal_tempered,
+        }
+    }
+
+    /// Stops every note and puts the receiver as it was when `checkpoint` was taken
+    /// ([`channel_voice::Receiver::restore`](tutti_ump::receiver::Receiver::restore)), the
+    /// tunings and Master settings with it. Each event is a
+    /// [`Stop`](tutti_midi1::receiver::Event::Stop). [`losses`](Self::losses) stay. It does
+    /// not allocate.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`], with nothing changed, when the checkpoint's receiver had room
+    /// for other tuning programs than this one.
+    pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<&[Event<Id>], CapacityMismatch> {
+        let Checkpoint {
+            channel_voice,
+            store,
+            master,
+            tuned,
+            equal_tempered,
+        } = checkpoint;
+        if !self.store.restore(store) {
+            return Err(CapacityMismatch {
+                checkpoint: store.capacity(),
+                receiver: self.store.capacity(),
+            });
+        }
+        self.out.clear();
+        let stops = self.channel_voice.restore(channel_voice);
+        self.out
+            .extend(stops.iter().map(|&event| Event::ChannelVoice(event)));
+        self.master = *master;
+        self.tuned = *tuned;
+        self.equal_tempered = *equal_tempered;
+        self.sounding.clear();
+        Ok(&self.out)
     }
 
     /// Forgets every note, key and pedal position, and keeps everything else.

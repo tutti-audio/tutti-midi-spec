@@ -5,6 +5,7 @@
 //!
 //! Inert outside `assert_no_alloc`, so every test but the allocation one runs as usual.
 
+mod checkpoint;
 mod dump_request;
 mod master_tuning;
 mod mono_return;

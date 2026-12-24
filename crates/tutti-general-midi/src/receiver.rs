@@ -169,6 +169,7 @@
 //! assert_eq!(received.events, [Event::Role { channel: eleven, role: Role::Rhythm }]);
 //! ```
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
@@ -515,6 +516,27 @@ fn initial_positions(initial: InitialValues) -> Positions {
 struct Route {
     channel_pressure: Ranges,
     control_change: Option<(controller_destination_setting::ControllerNumber, Ranges)>,
+}
+
+/// What a [`Receiver`] has been told that outlives its notes, as
+/// [`checkpoint`](Receiver::checkpoint) takes it: the universal receiver's
+/// [`Checkpoint`](universal_receiver::Checkpoint), the device's status, each Channel's role,
+/// program and Bank Select, Controller Destination Settings, routable controllers' positions
+/// and Key-Based Instrument Controls, and the Reverb and Chorus. Its size is fixed by the
+/// receiver's tuning capacity; it holds the keys' controls on the heap and is not `Copy`.
+#[derive(Clone, Debug)]
+pub struct Checkpoint {
+    universal: universal_receiver::Checkpoint,
+    status: Status,
+    rhythm: Set<MidiChannel>,
+    programs: [Selected; CHANNELS],
+    reverb: reverb::Parameters,
+    chorus: chorus::Parameters,
+    routes: [Route; CHANNELS],
+    /// One for each Channel.
+    positions: Box<[Positions]>,
+    /// One for each Channel.
+    keys: Box<[Keys]>,
 }
 
 /// The receiver, over the caller's note id `Id`. See the module docs.
@@ -975,6 +997,83 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.key_controls(channel, key)
             .pan
             .or_else(|| percussion::preset_pan(drum_set, key))
+    }
+
+    /// What it has been told that outlives its notes, for [`restore`](Self::restore).
+    /// Allocates the copy.
+    ///
+    /// SysEx7 packets part way through a message are the [`universal::Reader`]'s
+    /// ([`is_receiving`](universal::Reader::is_receiving)): take no checkpoint then.
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint {
+        let Self {
+            group: _,
+            config: _,
+            status,
+            universal,
+            rhythm,
+            programs,
+            reverb,
+            chorus,
+            routes,
+            positions,
+            keys,
+            grouped: _,
+            out: _,
+        } = self;
+        Checkpoint {
+            universal: universal.checkpoint(),
+            status: *status,
+            rhythm: *rhythm,
+            programs: *programs,
+            reverb: *reverb,
+            chorus: *chorus,
+            routes: *routes,
+            positions: positions.as_slice().into(),
+            keys: keys.as_slice().into(),
+        }
+    }
+
+    /// Stops every note and puts the receiver as it was when `checkpoint` was taken
+    /// ([`universal_receiver::Receiver::restore`]), of a receiver built with the same
+    /// [`Config`]: for a jump in what is played. Each event is a
+    /// [`Stop`](tutti_midi1::receiver::Event::Stop); none says what moved, so read each
+    /// Channel's role, pitch and controllers again. [`losses`](Self::losses) stay. It does not
+    /// allocate.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`](universal_receiver::CapacityMismatch), with nothing changed, when
+    /// the checkpoint's receiver had room for other tuning programs than this one.
+    pub fn restore(
+        &mut self,
+        checkpoint: &Checkpoint,
+    ) -> Result<&[Event<Id>], universal_receiver::CapacityMismatch> {
+        let Checkpoint {
+            universal,
+            status,
+            rhythm,
+            programs,
+            reverb,
+            chorus,
+            routes,
+            positions,
+            keys,
+        } = checkpoint;
+        let stops = self.universal.restore(universal)?;
+        self.out.clear();
+        self.out
+            .extend(stops.iter().map(|&event| Event::Universal(event)));
+        self.status = *status;
+        self.rhythm = *rhythm;
+        self.programs = *programs;
+        self.reverb = *reverb;
+        self.chorus = *chorus;
+        self.routes = *routes;
+        self.positions.copy_from_slice(positions);
+        self.keys.copy_from_slice(keys);
+        self.grouped.clear();
+        Ok(&self.out)
     }
 
     /// The caller ends note `id` by a rule of its own

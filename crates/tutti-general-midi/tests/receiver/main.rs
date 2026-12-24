@@ -6,6 +6,7 @@
 
 mod active_sensing;
 mod chase;
+mod checkpoint;
 mod controllers;
 mod destinations;
 mod effects;

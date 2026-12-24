@@ -168,6 +168,28 @@ impl Store {
         }
     }
 
+    /// Takes every table, name and channel offset of `from`, keeping what was
+    /// [refused](Self::losses) here. `false`, and nothing changes, when `from` has another
+    /// [`Capacity`]. It does not allocate.
+    #[cfg(feature = "receiver")]
+    #[must_use]
+    pub(crate) fn restore(&mut self, from: &Self) -> bool {
+        let Self {
+            capacity,
+            tables,
+            names,
+            offsets,
+            refused: _,
+        } = from;
+        if *capacity != self.capacity {
+            return false;
+        }
+        self.tables.copy_from_slice(tables);
+        self.names.copy_from_slice(names);
+        self.offsets = *offsets;
+        true
+    }
+
     /// The room it was made with.
     #[must_use]
     pub fn capacity(&self) -> Capacity {
