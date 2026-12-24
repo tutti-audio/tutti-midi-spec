@@ -1,5 +1,6 @@
-//! A fresh receiver fed the chase reads what the original does, whatever the original read,
-//! but that no Manager Channel here routes a pedal or a switch.
+//! A fresh receiver fed the chase reads what the original does, over the sequences here. A
+//! pedal is rebuilt through the routings that shape it, and some histories of several routed
+//! pedals, none among these, leave one Member Channel's pedal otherwise.
 
 use tutti_general_midi::mpe::Receiver;
 use tutti_midi1::MidiChannel;
@@ -55,16 +56,25 @@ fn program(number: u8) -> ChannelVoice {
     }
 }
 
+/// A Controller Destination Setting of `controller` of channel `on`, to no destination.
+fn route_nowhere(on: u8, controller: u8) -> setting::Message {
+    let source = setting::ControllerNumber::new(controller).unwrap();
+    setting::Message::new(ControlSource::ControlChange(source), channel(on))
+}
+
 /// A Controller Destination Setting that routes `controller` of channel `on` to pitch.
 fn route(on: u8, controller: u8) -> Step {
-    let source = setting::ControllerNumber::new(controller).unwrap();
     let pitch = Destination {
         parameter: MaybeReserved::Value(ControlledParameter::Pitch),
         range: u7(0x4C),
     };
-    let message = setting::Message::new(ControlSource::ControlChange(source), channel(on))
+    let message = route_nowhere(on, controller)
         .with_destination(pitch)
         .unwrap();
+    routing(message)
+}
+
+fn routing(message: setting::Message) -> Step {
     let message = universal::RealTime::ControllerDestinationSetting(message);
     Step::Universal(Box::new(Universal::RealTime(message)))
 }
@@ -127,13 +137,15 @@ fn system(random: &mut Random) -> Universal {
         Some(7),
         Some(16),
         Some(64),
+        Some(65),
+        Some(66),
+        Some(67),
+        Some(68),
+        Some(69),
         Some(71),
         Some(74),
     ]);
     let on: u8 = random.pick(&[0, 0, 1, 2, 5, 9, 14, 15]);
-    // A Manager Channel routes no pedal here: see the module docs.
-    let source =
-        source.filter(|&controller| !(matches!(controller, 64..=69) && on.is_multiple_of(15)));
     let source = source.map_or(ControlSource::ChannelPressure, |controller| {
         ControlSource::ControlChange(setting::ControllerNumber::new(controller).unwrap())
     });
@@ -380,6 +392,72 @@ fn the_timbre_a_routed_channel_keeps_is_chased() {
             route(0, 74),
         ],
         "member",
+    );
+}
+
+/// A pedal that the Manager Channel routes is chased to every Channel of its zone as it is
+/// there.
+#[test]
+fn a_pedal_the_manager_channel_routes_is_chased() {
+    let empty = |on, controller| routing(route_nowhere(on, controller));
+    assert_replays(
+        &[route(2, 66), Step::Voice(0, cc(66, 40))],
+        "lifted, before a Member Channel routes it",
+    );
+    assert_replays(
+        &[Step::Voice(2, cc(65, 64)), route(0, 65)],
+        "the Portamento switch of a Member Channel",
+    );
+    assert_replays(
+        &[
+            Step::Zone(15, 9),
+            route(14, 64),
+            Step::Voice(15, cc(64, 64)),
+        ],
+        "its position",
+    );
+    assert_replays(
+        &[
+            empty(0, 66),
+            route(5, 7),
+            Step::Voice(0, cc(66, 40)),
+            route(0, 74),
+        ],
+        "kept by a Member Channel after the Manager Channel routed another",
+    );
+    assert_replays(
+        &[
+            route(0, 67),
+            route(2, 65),
+            Step::Voice(0, cc(67, 40)),
+            empty(0, 65),
+            route(0, 67),
+        ],
+        "kept, and routed again",
+    );
+    assert_replays(
+        &[
+            Step::Voice(1, cc(39, 64)),
+            empty(0, 69),
+            Step::Voice(0, cc(69, 64)),
+            route(1, 7),
+        ],
+        "returned to the default on a Member Channel",
+    );
+    assert_replays(
+        &[
+            Step::Voice(0, cc(66, 1)),
+            empty(2, 66),
+            Step::Voice(0, cc(67, 127)),
+            Step::Voice(0, cc(69, 64)),
+            route(0, 67),
+            route(1, 69),
+        ],
+        "returned on one Channel and given on another",
+    );
+    assert_replays(
+        &[Step::Voice(2, cc(48, 1)), empty(0, 65)],
+        "a controller of the Member Channel's own beside it",
     );
 }
 
