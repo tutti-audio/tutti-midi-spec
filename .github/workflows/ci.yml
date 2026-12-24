@@ -77,6 +77,12 @@ jobs:
       # sha2's x86 backend does not compile for x86_64-unknown-none (no SSE there), so the crate that hashes builds for
       # the 64-bit ARM bare-metal target.
       - run: cargo build --target aarch64-unknown-none --locked -p tutti-network-midi
+      # A target with no 64-bit atomics and no std: each crate builds for it alone, with no features and with all.
+      - run: |
+          for crate in $(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.publish != []) | .name'); do
+            cargo build -p "$crate" --no-default-features --target thumbv7em-none-eabihf --locked
+            cargo build -p "$crate" --all-features --target thumbv7em-none-eabihf --locked
+          done
 
   # MIDI bit work (shifts, masks, `as u8/u16/u32`) belongs to tutti-ump and tutti-midi1; elsewhere a file needs a row
   # in .github/bitwork-allow.txt, and the counts only go down.

@@ -37,6 +37,8 @@ A crate's level is one above the highest crate of this repository it depends on,
 
 `tutti-midi-testing` (in `testing/`) holds the test helpers the crates share and is not published.
 
+Every crate builds for `thumbv7em-none-eabihf`, a target with no 64-bit atomics and no std, with its features and without them. CI checks it.
+
 ## Conformance
 
 The specifications are the oracle. `conformance/<crate>.txt` lists the clauses each crate answers for, each one `covered` by a tagged test, `missing`, `unverified` (tested, with its citation not yet checked), `informative` (no requirement), `instrument` (only what the sound or the product does) or not applicable, the last three with a citation. A test claims a clause with a `/// Spec: id` line. `cargo xtask check-conformance` holds the lists and the tags to each other, prints the counts, and runs in CI; the `missing` rows are the work list.
