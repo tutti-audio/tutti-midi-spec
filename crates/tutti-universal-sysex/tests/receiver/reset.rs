@@ -115,3 +115,26 @@ fn a_cleared_channel_no_longer_keeps_the_tuning_of_its_notes() {
     assert_eq!(rig.tuning_of(first), None);
     assert_eq!(rig.tuning_of(second), Some(0.0));
 }
+
+/// One controller returned to its default releases what a lifted damper had down.
+#[test]
+fn returning_the_damper_to_its_default_releases_its_notes() {
+    let mut rig = Rig::new(config(poly(16)));
+    let damper = ControllerNumber::DAMPER_PEDAL;
+    rig.send(0, control_change(damper, 127));
+    rig.strike(0, 60);
+    rig.send(0, ChannelVoice::note_off(key(60), Velocity::CENTER));
+    let events = rig
+        .receiver
+        .reset_controller(channel(0), damper, INITIAL)
+        .to_vec();
+    assert!(
+        matches!(
+            events[..],
+            [Event::ChannelVoice(channel_voice::Event::Note(
+                midi1::Event::Release { id: 1, .. }
+            ))]
+        ),
+        "{events:?}"
+    );
+}

@@ -431,3 +431,40 @@ fn the_selected_registered_parameter_is_the_channels() {
     );
     assert_eq!(rig.receiver.selected_registered(channel(4)), None);
 }
+
+/// Returning one controller to its default lifts a damper, releasing its notes, and gives a
+/// continuous controller the value a Channel starts with, leaving the others. Portamento
+/// Control and a Channel Mode message have no default.
+#[test]
+fn one_controller_returns_to_its_default() {
+    let mut receiver = Receiver::<u32>::new(Group::MIN, POLY);
+    let on = channel(0);
+    let none = |_, _| Semitones::new(0.0);
+    let _ = receiver.receive(on, control_change(64, 127), 1, |_| None);
+    let _ = receiver.receive(on, control_change(7, 3), 1, |_| None);
+    let _ = receiver.receive(on, control_change(10, 3), 1, |_| None);
+    let _ = receiver.receive(on, note_on(60), 1, |_| None);
+    let _ = receiver.receive(on, note_off(60), 2, |_| None);
+    for kept in [
+        ControllerNumber::PORTAMENTO_CONTROL,
+        ControllerNumber::ALL_SOUND_OFF,
+    ] {
+        assert_eq!(receiver.reset_controller(on, kept, INITIAL, none), []);
+    }
+    let lifted = receiver
+        .reset_controller(on, ControllerNumber::DAMPER_PEDAL, INITIAL, none)
+        .to_vec();
+    assert!(
+        matches!(
+            lifted[..],
+            [Event::Note(midi1::Event::Release { id: 1, .. })]
+        ),
+        "{lifted:?}"
+    );
+    let pan = receiver.channel(on).pan_steps();
+    let _ = receiver.reset_controller(on, ControllerNumber::CHANNEL_VOLUME, INITIAL, none);
+    let fresh = ControllerState::new(INITIAL);
+    assert_eq!(receiver.channel(on).volume(), fresh.volume());
+    assert_eq!(receiver.channel(on).pan_steps(), pan);
+    assert_ne!(pan, fresh.pan_steps());
+}

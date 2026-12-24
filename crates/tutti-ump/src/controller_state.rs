@@ -249,6 +249,32 @@ impl ControllerState {
         }
     }
 
+    /// Returns what Control Change `controller` sets, a continuous controller, a Sound
+    /// Controller or a send level, to what [`new`](Self::new) gives it from `initial_values`.
+    /// A controller this value keeps nothing of, an LSB among them, changes nothing: the LSB of
+    /// a pair goes with its MSB.
+    pub fn reset_controller(
+        &mut self,
+        controller: ControllerNumber,
+        initial_values: InitialValues,
+    ) {
+        let fresh = Self::new(initial_values);
+        match controller {
+            ControllerNumber::MODULATION_WHEEL => self.modulation = fresh.modulation,
+            ControllerNumber::PORTAMENTO_TIME => self.portamento_time = fresh.portamento_time,
+            ControllerNumber::CHANNEL_VOLUME => self.volume = fresh.volume,
+            ControllerNumber::PAN => self.pan = fresh.pan,
+            ControllerNumber::EXPRESSION => self.expression = fresh.expression,
+            ControllerNumber::EFFECTS_1_DEPTH => self.reverb_send = fresh.reverb_send,
+            ControllerNumber::EFFECTS_3_DEPTH => self.chorus_send = fresh.chorus_send,
+            _ => {
+                if let Some(index) = sound_index(controller) {
+                    self.sound[index] = fresh.sound[index];
+                }
+            }
+        }
+    }
+
     /// The controllers whose value is 7 bits under either protocol: the LSBs.
     fn control_7_bit(&mut self, controller: ControllerNumber, value: U7) {
         match controller {

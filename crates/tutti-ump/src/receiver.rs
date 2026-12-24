@@ -441,6 +441,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
     }
 
+    /// Returns what Control Change `controller` sets on `channel` to what `initial_values`
+    /// start a Channel with
+    /// ([`ControllerState::reset_controller`](crate::controller_state::ControllerState::reset_controller)):
+    /// a pedal or switch is lifted, releasing what it alone had down. For a layer that returns
+    /// one controller to its default, as General MIDI 2 does. Portamento Control, a note's
+    /// source, and the Channel Mode messages have no default and change nothing.
+    pub fn reset_controller(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        initial_values: InitialValues,
+        tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
+    ) -> &[Event<Id>] {
+        self.output.out.clear();
+        if controller != ControllerNumber::PORTAMENTO_CONTROL
+            && !controller.is_channel_mode()
+            && let Some(read) = self.notes.voice_channel(channel)
+        {
+            // Every pedal and switch starts off.
+            let events = self.notes.control_change(channel, controller, U7::MIN);
+            self.output.notes(read, events, &tuning);
+            self.channels[read.index()].reset_controller(controller, initial_values);
+        }
+        &self.output.out
+    }
+
     /// The tuning of the key note `id` sounds moved: it is now `tuning` from equal
     /// temperament. A bent note is told its new pitch; [`pitch`](Self::pitch) says it for any.
     pub fn retune(&mut self, id: Id, tuning: Semitones) -> &[Event<Id>] {

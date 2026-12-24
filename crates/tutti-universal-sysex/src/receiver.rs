@@ -141,6 +141,7 @@ use alloc::vec::Vec;
 
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
+use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::{MidiChannel, U7};
@@ -433,6 +434,38 @@ impl<Id: Copy + Eq> Receiver<Id> {
             note,
             events: &self.out,
         }
+    }
+
+    /// Returns what Control Change `controller` sets on `channel` to its value in
+    /// `initial_values`
+    /// ([`channel_voice::Receiver::reset_controller`](tutti_ump::receiver::Receiver::reset_controller)):
+    /// a note a lifted pedal starts again takes its key's tuning.
+    pub fn reset_controller(
+        &mut self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        initial_values: InitialValues,
+    ) -> &[Event<Id>] {
+        self.out.clear();
+        let tunings = Tunings {
+            store: &self.store,
+            selected: selections(&self.channel_voice),
+            tuned: self.tuned,
+            equal_tempered: self.equal_tempered,
+        };
+        let events = self.channel_voice.reset_controller(
+            channel,
+            controller,
+            initial_values,
+            |channel, key| tunings.key_tuning(channel, key).total(),
+        );
+        for &event in events {
+            self.out.push(Event::ChannelVoice(event));
+            if let channel_voice::Event::Note(event) = event {
+                track(&mut self.sounding, tunings, event);
+            }
+        }
+        &self.out
     }
 
     /// Reads one Universal System Exclusive message for this device
