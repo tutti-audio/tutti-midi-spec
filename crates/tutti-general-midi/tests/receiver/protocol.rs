@@ -51,17 +51,31 @@ fn to_midi1(on: MidiChannel, voice: ChannelVoice) -> Vec<Midi1> {
 
 /// The `turn`th of the messages the stream lacks, for the channel `on`: the halves of a
 /// SoundFont generator's NRPN and its Data Entry (SoundFont 2.04 section 9.6), one at a time so
-/// that a split falls between them, and the Channel Mode messages.
+/// that a split falls between them, the Channel Mode messages, and the Master Volume, Balance and
+/// Fine Tuning, to both IDs.
 fn extra(turn: usize, on: u8, midi1: bool) -> Step {
-    let generator = u8::try_from(turn / 6 % 3).unwrap() + 8;
+    let generator = u8::try_from(turn / 9 % 3).unwrap() + 8;
     let value = u8::try_from(turn * 7 % 128).unwrap();
     let controller = |controller, value| {
         let controller = ControllerNumber::new(controller).unwrap();
         let value = u7(value);
         Step::Midi1(on, Midi1::ControlChange { controller, value })
     };
-    match turn % 6 {
+    let wide = U14::new(u16::from(value) << 7 | u16::from(value)).unwrap();
+    let master = |message| {
+        let message = Box::new(device_message(message));
+        // Every other one to the device's own ID.
+        if (turn / 9).is_multiple_of(2) {
+            Step::Universal(message)
+        } else {
+            Step::Own(message)
+        }
+    };
+    match turn % 9 {
         4 => Step::Voice(on, control_change(126, 1)),
+        6 => master(device_control::Message::MasterVolume(wide)),
+        7 => master(device_control::Message::MasterBalance(wide)),
+        8 => master(device_control::Message::MasterFineTuning(wide)),
         5 => Step::Voice(on, control_change(124 + 3 * u8::from(turn % 12 == 11), 0)),
         _ if !midi1 => Step::Voice(
             on,
@@ -72,7 +86,7 @@ fn extra(turn: usize, on: u8, midi1: bool) -> Step {
         ),
         0 => controller(99, 120),
         // One past the generators too, which leaves a receiver waiting for a second LSB.
-        1 => controller(98, if turn % 48 == 1 { 100 } else { generator }),
+        1 => controller(98, if turn % 36 == 1 { 100 } else { generator }),
         2 => controller(38, value),
         _ => controller(6, value),
     }

@@ -71,13 +71,35 @@ struct Channel {
     control_route: bool,
 }
 
+/// Which of the Master settings: the volume and balance of each ID, `[all-call, own]`, and the
+/// two tunings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) struct MasterSettings {
+    pub(super) volume: [bool; 2],
+    pub(super) balance: [bool; 2],
+    pub(super) fine: bool,
+    pub(super) coarse: bool,
+}
+
+impl MasterSettings {
+    /// Those of `master` that are not at their defaults.
+    pub(super) fn changed(master: &Master) -> Self {
+        let start = Master::new();
+        Self {
+            volume: [0, 1].map(|slot| master.volumes()[slot] != start.volumes()[slot]),
+            balance: [0, 1].map(|slot| master.balances()[slot] != start.balances()[slot]),
+            fine: master.fine_tuning() != start.fine_tuning(),
+            coarse: master.coarse_tuning() != start.coarse_tuning(),
+        }
+    }
+}
+
 /// The settings that messages set, of those a [`chase`](Receiver::chase) can tell: a small value
 /// that only grows, built by [`record`](Self::record) and
 /// [`record_universal`](Self::record_universal) from the messages a receiver is given, and joined
 /// with `|=`.
 ///
-/// Master Volume, Balance and Tuning, the key tunings and per-note values are not in it: no chase
-/// tells them.
+/// The key tunings and per-note values are not in it: no chase tells them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Touched {
     channels: [Channel; CHANNELS],
@@ -85,6 +107,7 @@ pub struct Touched {
     status: bool,
     reverb: bool,
     chorus: bool,
+    master: MasterSettings,
 }
 
 impl Touched {
@@ -117,9 +140,14 @@ impl Touched {
         }
     }
 
-    /// Records what the Universal System Exclusive `message` sets.
-    pub fn record_universal(&mut self, message: &Universal) {
-        match message {
+    /// Records what the Universal System Exclusive message `heard` sets, at the ID it was sent
+    /// to.
+    pub fn record_universal(&mut self, heard: &Addressed) {
+        let id = match heard.device_id {
+            Recipient::AllCall => 0,
+            Recipient::Device(_) => 1,
+        };
+        match &heard.message {
             Universal::NonRealTime(universal::NonRealTime::GeneralMidi(_)) => self.status = true,
             Universal::RealTime(universal::RealTime::DeviceControl(
                 device_control::Message::GlobalParameterControl(message),
@@ -127,6 +155,13 @@ impl Touched {
                 self.reverb |= message.slot_path == slot_path::reverb();
                 self.chorus |= message.slot_path == slot_path::chorus();
             }
+            Universal::RealTime(universal::RealTime::DeviceControl(message)) => match message {
+                device_control::Message::MasterVolume(_) => self.master.volume[id] = true,
+                device_control::Message::MasterBalance(_) => self.master.balance[id] = true,
+                device_control::Message::MasterFineTuning(_) => self.master.fine = true,
+                device_control::Message::MasterCoarseTuning(_) => self.master.coarse = true,
+                device_control::Message::GlobalParameterControl(_) => {}
+            },
             Universal::RealTime(universal::RealTime::ControllerDestinationSetting(message)) => {
                 let told = &mut self.channels[message.channel.index()];
                 match message.source {
@@ -182,17 +217,26 @@ impl BitOrAssign for Touched {
         self.status |= other.status;
         self.reverb |= other.reverb;
         self.chorus |= other.chorus;
+        for (told, more) in self.master.volume.iter_mut().zip(other.master.volume) {
+            *told |= more;
+        }
+        for (told, more) in self.master.balance.iter_mut().zip(other.master.balance) {
+            *told |= more;
+        }
+        self.master.fine |= other.master.fine;
+        self.master.coarse |= other.master.coarse;
     }
 }
 
 impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     /// The most messages [`chase_returns`](Self::chase_returns) writes: for each Channel two
     /// Program Changes, two mode messages, 128 Control Changes, Channel Pressure and the wheel,
-    /// the registered parameters, the generators and two routings; and the System Off and the
-    /// effects.
+    /// the registered parameters, the generators and two routings; and the System Off, the
+    /// effects and the Master settings.
     pub const CHASE_RETURN_MESSAGES: usize = CHANNELS
         * (2 + 2 + 128 + 2 + REGISTERED.len() + soundfont_nrpn::GENERATORS + ROUTE_PACKETS)
         + EFFECT_PACKETS
+        + MASTER_PACKETS
         + 1;
 
     /// Writes what returns the settings `touched` names to what a fresh receiver of this
@@ -229,6 +273,8 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
             ];
             self.chase_parameters(slot_path::chorus(), parameters, &mut emit);
         }
+        // After the System Off, which returns only what the All Call ID set.
+        self.chase_master(&Master::new(), touched.master, &mut emit);
         for channel in MidiChannel::all() {
             let told = &touched.channels[channel.index()];
             if *told != Channel::default() {

@@ -191,6 +191,7 @@ use tutti_universal_sysex::device_control;
 use tutti_universal_sysex::device_control::global_parameter_control::{
     self, Parameter, ParameterIdWidth, ValueWidth,
 };
+use tutti_universal_sysex::device_control::master::Master;
 use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
@@ -205,6 +206,7 @@ use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_
 
 mod touched;
 
+use touched::MasterSettings;
 pub use touched::Touched;
 
 /// The number of MIDI Channels (section 2.3).
@@ -459,6 +461,9 @@ impl Selected {
 /// The most SysEx7 packets of the effects' messages: three for the Reverb's 13 bytes and four
 /// for the Chorus's 19.
 const EFFECT_PACKETS: usize = 7;
+/// The SysEx7 packets of the Master settings: Volume and Balance for each of the two IDs, and
+/// Fine and Coarse Tuning, one each.
+const MASTER_PACKETS: usize = 6;
 
 /// The most SysEx7 packets of a Channel's two routings: three for each message's 17 or 18
 /// bytes.
@@ -593,13 +598,15 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
     /// Program Changes for each Channel, the one SysEx7 packet of a GM System message, the
-    /// seven of the Reverb's and Chorus's Global Parameter Control messages and, for each
+    /// seven of the Reverb's and Chorus's Global Parameter Control messages, the six of the
+    /// Master settings and, for each
     /// Channel, those of two Controller Destination Settings, the positions of the
     /// controllers one could route and a Key-Based Instrument Control of every key.
     pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES
         + 2 * CHANNELS
         + 1
         + EFFECT_PACKETS
+        + MASTER_PACKETS
         + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize + KEYS * KEY_PACKETS);
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
@@ -1363,7 +1370,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///    System Off is never written: it returns a device to what a fresh receiver is in. Then,
     ///    for each effect that is not as it starts, the Global Parameter Control to all
     ///    devices: its type if that is not the initial one, and each parameter that is not the
-    ///    type's.
+    ///    type's. Then each Master Volume, Balance and Tuning that is not at its default, a Volume
+    ///    or Balance to the ID it was set on: they are the device's, and no Channel message
+    ///    carries them.
     /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
     ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
     ///    something.
@@ -1392,6 +1401,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.chase_universal(Universal::NonRealTime(system_on), &mut emit);
         }
         self.chase_effects(&mut emit);
+        let master = self.universal.master();
+        self.chase_master(master, MasterSettings::changed(master), &mut emit);
         let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
@@ -1458,13 +1469,53 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Writes `message` to all devices as its SysEx7 packets.
     fn chase_universal(&self, message: Universal, emit: &mut impl FnMut(Ump)) {
+        self.chase_to(Recipient::AllCall, message, emit);
+    }
+
+    /// Writes `message` to `to` as its SysEx7 packets.
+    fn chase_to(&self, to: Recipient, message: Universal, emit: &mut impl FnMut(Ump)) {
         let addressed = Addressed {
-            device_id: Recipient::AllCall,
+            device_id: to,
             message,
         };
         let payload = addressed.payload();
         let payload = sysex7::Payload::from(payload.as_slice());
         sysex7::Packets::from_payload(self.group, payload).for_each(emit);
+    }
+
+    /// The Device Control messages that set each setting of `settings` to its value in
+    /// `master`.
+    fn chase_master(&self, master: &Master, settings: MasterSettings, emit: &mut impl FnMut(Ump)) {
+        let ids = [Recipient::AllCall, Recipient::Device(self.config.device)];
+        let mut send = |to, message| {
+            let message = universal::RealTime::DeviceControl(message);
+            self.chase_to(to, Universal::RealTime(message), emit);
+        };
+        for (slot, to) in ids.into_iter().enumerate() {
+            if settings.volume[slot] {
+                let value = master.volumes()[slot];
+                send(to, device_control::Message::MasterVolume(value));
+            }
+            if settings.balance[slot] {
+                let value = master.balances()[slot];
+                send(to, device_control::Message::MasterBalance(value));
+            }
+        }
+        // One tuning, whichever ID set it.
+        if settings.fine {
+            let value = master.fine_tuning();
+            send(
+                Recipient::AllCall,
+                device_control::Message::MasterFineTuning(value),
+            );
+        }
+        if settings.coarse {
+            let value = master.coarse_tuning();
+            send(
+                Recipient::AllCall,
+                device_control::Message::MasterCoarseTuning(value),
+            );
+        }
     }
 
     /// The Global Parameter Control that sets each effect that is not as it starts.

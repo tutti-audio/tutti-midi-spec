@@ -22,16 +22,29 @@ fn touched(steps: &[Step]) -> Touched {
                     touched.record(channel(*on), &voice);
                 }
             }
-            Step::Universal(message) => touched.record_universal(message),
+            Step::Universal(message) => record(&mut touched, ALL, message),
+            Step::Own(message) => {
+                record(&mut touched, Recipient::Device(DeviceId::DEFAULT), message);
+            }
         }
     }
     touched
 }
 
-/// What acts of each Channel and the effects: all a receiver keeps that a chase can set, but for
+fn record(touched: &mut Touched, device_id: Recipient, message: &Universal) {
+    let message = *message;
+    touched.record_universal(&Addressed { device_id, message });
+}
+
+/// What acts of each Channel, the effects and the Master settings: all a receiver keeps that a chase can set, but for
 /// Control Change 3, which has no work whatever routes it.
 fn acting(receiver: &Receiver<u32>) -> Vec<String> {
-    let mut acts = vec![format!("{:?} {:?}", receiver.reverb(), receiver.chorus())];
+    let mut acts = vec![format!(
+        "{:?} {:?} {:?}",
+        receiver.reverb(),
+        receiver.chorus(),
+        receiver.universal_receiver().master()
+    )];
     for on in MidiChannel::all() {
         let keys: Vec<_> = (0..128)
             .map(|number| receiver.key_controls(on, key(number)))

@@ -48,3 +48,44 @@ fn a_successor_with_the_parser_state_reads_on_in_midi2() {
 fn a_successor_with_the_parser_state_reads_on_in_midi1() {
     a_successor_reads_on(true);
 }
+
+/// Each Master setting, at the ID it was set on, is what a successor has after the chase: after
+/// the System On, which would return those of the All Call ID.
+#[test]
+fn a_successor_has_the_master_settings() {
+    let own = Recipient::Device(DeviceId::DEFAULT);
+    let value = |value| U14::new(value).unwrap();
+    let mut receiver = Receiver::<u32>::new(Group::MIN, config());
+    for (device_id, message) in [
+        (ALL, general_midi(gm::Mode::Level2SystemOn)),
+        (
+            ALL,
+            device_message(device_control::Message::MasterVolume(value(100))),
+        ),
+        (
+            own,
+            device_message(device_control::Message::MasterVolume(value(200))),
+        ),
+        (
+            ALL,
+            device_message(device_control::Message::MasterBalance(value(300))),
+        ),
+        (
+            own,
+            device_message(device_control::Message::MasterBalance(value(400))),
+        ),
+        (
+            ALL,
+            device_message(device_control::Message::MasterFineTuning(value(500))),
+        ),
+        (ALL, coarse_tuning(0x42)),
+    ] {
+        receiver.receive_universal(Addressed { device_id, message });
+    }
+    let mut successor = Receiver::<u32>::new(Group::MIN, config());
+    feed(&mut successor, &chase(&receiver), false);
+    assert_eq!(
+        successor.universal_receiver().master(),
+        receiver.universal_receiver().master()
+    );
+}

@@ -113,6 +113,18 @@ impl Master {
         self.balance
     }
 
+    /// The Master Fine Tuning as received: `0x2000` is the centre.
+    #[must_use]
+    pub fn fine_tuning(&self) -> U14 {
+        self.fine
+    }
+
+    /// The Master Coarse Tuning's MSB as received: `0x40` is the centre.
+    #[must_use]
+    pub fn coarse_tuning(&self) -> U7 {
+        self.coarse
+    }
+
     /// The displacement from A440: the coarse and the fine tuning.
     #[must_use]
     pub fn tuning(&self) -> Semitones {

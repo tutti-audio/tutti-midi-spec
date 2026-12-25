@@ -22,6 +22,8 @@ pub(super) enum Step {
     /// A MIDI 1.0 message, read through `translate`.
     Midi1(u8, Midi1),
     Universal(Box<Universal>),
+    /// To the device's own ID.
+    Own(Box<Universal>),
 }
 
 fn midi1_control(controller: u8, value: u8) -> Midi1 {
@@ -146,14 +148,14 @@ pub(super) fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> Strin
             Some(message) => format!("{message:?} {}", voice(receiver, on, message)),
             None => "kept".into(),
         },
-        Step::Universal(message) => {
-            let response = receiver.receive_universal(Addressed {
-                device_id: ALL,
-                message: *message,
-            });
-            format!("{response:?}")
-        }
+        Step::Universal(message) => heard(receiver, ALL, *message),
+        Step::Own(message) => heard(receiver, Recipient::Device(DeviceId::DEFAULT), *message),
     }
+}
+
+fn heard(receiver: &mut Receiver<u32>, device_id: Recipient, message: Universal) -> String {
+    let response = receiver.receive_universal(Addressed { device_id, message });
+    format!("{response:?}")
 }
 
 pub(super) fn after(steps: &[Step], first: u32) -> Receiver<u32> {
@@ -186,7 +188,12 @@ pub(super) fn end_notes(receiver: &mut Receiver<u32>, ids: u32) {
 
 /// What the receiver says of its Channels and effects, and what it would tell a fresh one.
 fn told(receiver: &Receiver<u32>) -> (Vec<String>, Vec<Ump>) {
-    let mut channels = vec![format!("{:?} {:?}", receiver.reverb(), receiver.chorus())];
+    let mut channels = vec![format!(
+        "{:?} {:?} {:?}",
+        receiver.reverb(),
+        receiver.chorus(),
+        receiver.universal_receiver().master()
+    )];
     for on in MidiChannel::all() {
         let keys: Vec<_> = (0..128)
             .map(|number| receiver.key_controls(on, key(number)))
