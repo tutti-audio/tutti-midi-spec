@@ -691,6 +691,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             if matches!(voice, ChannelVoice::ControlChange { controller: of, .. }
                 if of == controller || controller.lsb() == Some(of))
             {
+                let voice = self.general_midi.with_position(channel, voice, &other);
                 emit(self.packet(channel, voice));
             }
         });

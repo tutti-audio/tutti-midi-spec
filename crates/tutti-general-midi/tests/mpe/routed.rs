@@ -1,12 +1,16 @@
 //! Controller Destination Setting in a zone (CA-022, General MIDI 2 section 4.6).
 
 use tutti_general_midi::mpe::Event;
+use tutti_general_midi::receiver::Config;
+use tutti_midi1::control_change::ControllerNumber;
+use tutti_ump::midi2::{ChannelVoice, ControlValue};
 use tutti_ump::per_note::{NoteControl, NoteEvent};
 use tutti_ump::reserved::MaybeReserved;
 use tutti_ump::{Message, Ump};
 use tutti_universal_sysex::controller_destination_setting::{
     self as setting, ControlSource, ControlledParameter, Destination,
 };
+use tutti_universal_sysex::tuning::{Capacity, Count};
 use tutti_universal_sysex::{DeviceId, Universal, universal as universal_message};
 
 use crate::support::*;
@@ -204,9 +208,14 @@ fn a_system_on_returns_cc_74_to_the_third_dimension() {
 
 /// A successor of `writer` in no zone, fed its chase.
 fn successor_of(writer: &Rig) -> Rig {
+    fed_the_chase(writer, config())
+}
+
+/// A successor of `writer` with `config`, in no zone, fed its chase.
+fn fed_the_chase(writer: &Rig, config: Config) -> Rig {
     let mut packets: Vec<Ump> = Vec::new();
     writer.receiver.chase(|ump| packets.push(ump));
-    let mut successor = Rig::new(config());
+    let mut successor = Rig::new(config);
     let mut reader = universal_message::Reader::new(tutti_ump::Group::MIN, DeviceId::DEFAULT);
     for ump in packets {
         if let Ok(Message::Midi2ChannelVoice(address, voice)) = ump.decode() {
@@ -262,4 +271,83 @@ fn a_fresh_receiver_fed_the_chase_routes_as_the_original() {
             "{on}"
         );
     }
+}
+
+/// [`config`] with room for one tuning program, for a test of many receivers.
+fn small() -> Config {
+    let one = Count::new(1).unwrap();
+    Config {
+        tuning: Capacity::new(one, one),
+        ..config()
+    }
+}
+
+/// A successor fed the chase of a zone has each Channel's 14 bits of a pair as the receiver that
+/// played the messages does: the Manager Channel's and a Member Channel's, over every three of
+/// an MSB with bits below its top 7, one of another value and an LSB, on either, in a zone that
+/// routes nothing, another controller, or this one; and each Channel's position of it.
+#[test]
+fn a_chase_of_a_zone_gives_a_pair_as_the_messages_made_it() {
+    let number = |number| ControllerNumber::new(number).unwrap();
+    let read = |rig: &Rig, controller: u8| {
+        let lower = rig.receiver.general_midi().universal_receiver();
+        [0, 1, 2].map(|on| {
+            let state = lower.channel_voice_receiver().channel(channel(on));
+            let value = |of| state.controller(number(of)).get();
+            (value(controller), value(controller + 32))
+        })
+    };
+    let mut differ = Vec::new();
+    let mut positions = Vec::new();
+    for (controller, route) in [3, 7].into_iter().flat_map(|controller| {
+        // No routing first, a routing of another controller and one of this.
+        [None, Some(16), Some(controller)].map(|route| (controller, route))
+    }) {
+        let messages = [0, 1].map(|on| {
+            [
+                (controller, 0x2345_6789),
+                (controller, 0x9ABC_DEF1),
+                (controller + 32, 0x9ABC_DEF1),
+            ]
+            .map(|(of, word)| {
+                let value = ControlValue::new(word);
+                (on, ChannelVoice::control_change(number(of), value))
+            })
+        });
+        let messages = messages.as_flattened();
+        for case in 0..messages.len().pow(3) {
+            let sent = [case / 36, case / 6 % 6, case % 6];
+            let mut played = Rig::new(small());
+            played.configure(0, 2);
+            if let Some(route) = route {
+                played.universal(to_pitch(0, cc(route)));
+            }
+            for index in sent {
+                let (on, voice) = messages[index];
+                played.receiver.receive(channel(on), voice, 0, |_| None);
+            }
+            let successor = fed_the_chase(&played, small());
+            let (want, got) = (read(&played, controller), read(&successor, controller));
+            let (mut played, mut successor) = (played, successor);
+            let position = |rig: &mut Rig| {
+                [0, 1, 2].map(|on| {
+                    rig.universal(to_pitch(on, cc(controller)));
+                    let routing = rig
+                        .receiver
+                        .general_midi()
+                        .controller_destinations(channel(on));
+                    routing.control_change.map(|c| c.position.get())
+                })
+            };
+            let (a, b) = (position(&mut played), position(&mut successor));
+            if a != b {
+                positions.push((controller, sent, a, b));
+            }
+            if got != want {
+                differ.push((controller, sent, want, got));
+            }
+        }
+    }
+    assert_eq!(positions.len(), 0, "{positions:?}");
+    assert_eq!(differ.len(), 0, "{:?}", &differ[..differ.len().min(6)]);
 }

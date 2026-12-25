@@ -8,6 +8,7 @@ use tutti_universal_sysex::tuning::Count;
 use super::destinations::{routed, setting};
 use super::effects::global_parameters;
 use super::keys::key_message;
+use super::protocol::small;
 use super::*;
 
 /// The messages of a chase, decoded.
@@ -559,4 +560,78 @@ fn a_controller_reset_without_pedals_leaves_a_routed_pedal_where_it_is() {
     rig.receiver.reset_controllers(channel(2));
     assert_eq!(position(&rig), down);
     assert_eq!(position(&successor_of(&rig, config())), down);
+}
+
+/// Channel 1's value of `controller` and of its LSB, and where a Controller Destination Setting
+/// of it, sent now, finds it.
+fn pair_reading(rig: &mut Rig, controller: u8) -> (u32, u32, u32) {
+    let value = |number: u8| {
+        let number = ControllerNumber::new(number).unwrap();
+        rig.state(0).controller(number).get()
+    };
+    let (msb, lsb) = (value(controller), value(controller + 32));
+    rig.universal(ALL, setting(routed(controller), 0, &[(0, 0x40)]));
+    let routing = rig.receiver.controller_destinations(channel(0));
+    (msb, lsb, routing.control_change.unwrap().position.get())
+}
+
+/// A successor fed the chase has each pair's 14 bits, and each controller's position, as the
+/// receiver that played the messages does: of the controllers a chase writes with the channel's
+/// (Modulation, Portamento Time, Volume, Pan, Expression) and of those it writes a position of,
+/// Balance with its centre among them, over every three of an MSB with bits below its top 7, one without, one
+/// of another value, an LSB and Reset All Controllers.
+#[test]
+fn a_chase_gives_a_pair_as_the_messages_made_it() {
+    let msb = |controller, word| {
+        ChannelVoice::control_change(
+            ControllerNumber::new(controller).unwrap(),
+            ControlValue::new(word),
+        )
+    };
+    let mut differ = Vec::new();
+    for controller in [1, 2, 4, 5, 7, 8, 10, 11, 12, 16, 31] {
+        let messages = [
+            msb(controller, 0x2345_6789),
+            msb(controller, 0x4400_0000),
+            msb(controller, 0x9ABC_DEF1),
+            msb(controller + 32, 0x9ABC_DEF1),
+            control_change(121, 0),
+        ];
+        for case in 0..messages.len().pow(3) {
+            let sent = [case / 25, case / 5 % 5, case % 5];
+            let mut played = Rig::new(small(config()));
+            for index in sent {
+                played.send(0, messages[index]);
+            }
+            let mut successor = Rig::new(small(config()));
+            for (on, voice) in chased(&played) {
+                successor.send(on, voice);
+            }
+            let want = pair_reading(&mut played, controller);
+            let got = pair_reading(&mut successor, controller);
+            if got != want {
+                differ.push((controller, sent, want, got));
+            }
+        }
+    }
+    assert_eq!(differ.len(), 0, "{:?}", &differ[..differ.len().min(8)]);
+}
+
+/// A MIDI 2.0 MSB value finer than 7 bits, then its LSB: the channel reads the 14 bits, and a
+/// successor fed the chase reads the same, its LSB with it.
+#[test]
+fn a_chase_keeps_the_lsb_that_follows_a_fine_msb() {
+    let number = |number| ControllerNumber::new(number).unwrap();
+    let mut played = Rig::new(config());
+    for (controller, word) in [(2, 0x2345_6789), (34, 0x9ABC_DEF1)] {
+        let value = ControlValue::new(word);
+        played.send(0, ChannelVoice::control_change(number(controller), value));
+    }
+    assert_eq!(played.state(0).controller(number(2)).get(), 0x2334_0000);
+    let mut successor = Rig::new(config());
+    for (on, voice) in chased(&played) {
+        successor.send(on, voice);
+    }
+    assert_eq!(successor.state(0).controller(number(2)).get(), 0x2334_0000);
+    assert_eq!(pair_reading(&mut successor, 2).2, 0x2345_6789);
 }

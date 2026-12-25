@@ -460,6 +460,25 @@ impl ControllerState {
         }
     }
 
+    /// The value of the MSB message that [`chase`](Self::chase) from `fresh` writes ahead of
+    /// the LSB of `controller`'s pair: its top 7 bits, the 32 bits scaled from them. `None` when
+    /// it writes no pair there, which is so for a `controller` that is no MSB, 0 to 31, for one
+    /// last told as a word, and for one equal to `fresh`'s.
+    ///
+    /// A successor reads any value with those top 7 bits the same once the LSB follows it, so a
+    /// layer that keeps what the MSB message carried beyond them can write that in its place.
+    #[must_use]
+    pub fn chased_msb(&self, fresh: &Self, controller: ControllerNumber) -> Option<ControlValue> {
+        let lsb = controller.lsb()?;
+        let number = controller.get();
+        let value = self.controller(controller);
+        let moved = !fresh.is_pair(number)
+            || value != fresh.controller(controller)
+            || self.controller(lsb) != fresh.controller(lsb);
+        (has_value(controller) && self.is_pair(number) && moved)
+            .then(|| ControlValue::from(value.to_u7()))
+    }
+
     /// Writes what this value keeps that `fresh`, a value from [`new`](Self::new), does not, as
     /// the messages that set it: each controller as one Control Change with its 32 bits, or,
     /// for a MIDI 1.0 pair, its MSB and then its LSB, Channel Pressure, the pitch wheel,
@@ -483,10 +502,10 @@ impl ControllerState {
                 let low = self.controller(lsb);
                 let low_moved = low != fresh.controller(lsb);
                 if self.is_pair(number) {
-                    if !fresh.is_pair(number) || value != was || low_moved {
+                    if let Some(msb) = self.chased_msb(fresh, controller) {
                         // The LSB goes even when zero: an MSB alone is read as a scaled
                         // 7-bit value.
-                        send(controller, ControlValue::from(value.to_u7()));
+                        send(controller, msb);
                         send(lsb, low);
                     }
                 } else {

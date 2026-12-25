@@ -181,7 +181,7 @@ use tutti_midi1::parameter_number::Rpn;
 use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
 use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
-use tutti_ump::controller_state::InitialValues;
+use tutti_ump::controller_state::{ControllerState, InitialValues};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
 use tutti_ump::receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
@@ -490,7 +490,7 @@ const ROUTABLE: u8 = 0x60;
 type Positions = [ControlValue; ROUTABLE as usize];
 
 /// The controllers whose position a chase never writes: those this layer reads from the
-/// [`ControllerState`](tutti_ump::controller_state::ControllerState), Sostenuto, which the
+/// [`ControllerState`], Sostenuto, which the
 /// channel notes' chase tells, and Portamento Control, which is a note's source and no
 /// position.
 const fn is_chased_elsewhere(controller: u8) -> bool {
@@ -1502,7 +1502,16 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in melody_first {
             emit(self.chase_program(channel, Role::Melody));
         }
-        lower.chase_from(start.initial_values, mono, &mut *emit);
+        let unmoved = ControllerState::new(start.initial_values);
+        lower.chase_from(start.initial_values, mono, |ump| {
+            emit(match ump.decode() {
+                Ok(Message::Midi2ChannelVoice(address, voice)) => {
+                    let voice = self.with_position(address.channel, voice, &unmoved);
+                    Message::Midi2ChannelVoice(address, voice).into()
+                }
+                _ => ump,
+            });
+        });
         if self.stores_first() && self.retunes(U7::MIN, U7::MIN) {
             self.chase_selections(emit);
         }
@@ -1702,6 +1711,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let routed = self.routes[channel.index()]
             .control_change
             .map(|(controller, _)| controller.get());
+        let unmoved = ControllerState::new(self.mode_of(self.status).initial_values);
         (1..ROUTABLE)
             .filter(move |&number| !is_chased_elsewhere(number) && Some(number) != routed)
             .filter_map(move |number| {
@@ -1719,10 +1729,44 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 // The state has an MSB and LSB pair as 14 bits, and the position its MSB.
                 let told = state.controller(controller);
                 let in_state = now == told
-                    || (controller.lsb().is_some() && now == ControlValue::from(told.to_u7()));
+                    || (controller.lsb().is_some() && now == ControlValue::from(told.to_u7()))
+                    || self.pair_msb(channel, controller, &unmoved).is_some();
                 (now != then && !in_state && switch.is_none_or(|on| on == now.is_on()))
                     .then_some((controller, now))
             })
+    }
+
+    /// The position of `controller` of `channel`, where the channel's chase from `fresh` writes
+    /// it in the MSB message of a pair: the two agree in their top 7 bits, which is all the
+    /// pair takes of that message. The bits below are those of the message that made the pair,
+    /// before its LSB.
+    fn pair_msb(
+        &self,
+        channel: MidiChannel,
+        controller: ControllerNumber,
+        fresh: &ControllerState,
+    ) -> Option<ControlValue> {
+        let receiver = self.universal.channel_voice_receiver();
+        let msb = receiver.channel(channel).chased_msb(fresh, controller)?;
+        let position = *self.positions[channel.index()].get(usize::from(controller.get()))?;
+        (position.to_u7() == msb.to_u7()).then_some(position)
+    }
+
+    /// `voice` of the chase of `channel`'s controllers from `fresh`, a pair's MSB message
+    /// carrying the controller's position ([`pair_msb`](Self::pair_msb)): one message makes
+    /// both, so nothing written after the pair has to mend either.
+    pub(crate) fn with_position(
+        &self,
+        channel: MidiChannel,
+        voice: ChannelVoice,
+        fresh: &ControllerState,
+    ) -> ChannelVoice {
+        if let ChannelVoice::ControlChange { controller, .. } = voice
+            && let Some(position) = self.pair_msb(channel, controller, fresh)
+        {
+            return ChannelVoice::control_change(controller, position);
+        }
+        voice
     }
 
     /// Writes a Controller Destination Setting that routes `controller` of `channel` nowhere,

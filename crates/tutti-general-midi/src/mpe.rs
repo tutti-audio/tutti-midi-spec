@@ -783,6 +783,9 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
                 if !matches!(voice, ChannelVoice::ControlChange { controller, .. }
                     if is_pedal(controller))
                 {
+                    let voice = self
+                        .general_midi
+                        .with_position(channel, voice, of_the_manager);
                     emit(self.packet(channel, voice));
                 }
             });
@@ -851,7 +854,10 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let state = lower.channel(channel);
         let mut reset = *state;
         reset.reset_controller(controller, self.general_midi.initial_values());
-        state.chase(&reset, |voice| emit(self.packet(channel, voice)));
+        state.chase(&reset, |voice| {
+            let voice = self.general_midi.with_position(channel, voice, &reset);
+            emit(self.packet(channel, voice));
+        });
     }
 
     /// `voice` on `channel` of the receiver's Group.
