@@ -24,7 +24,7 @@ mod key_table;
 mod message;
 mod store;
 
-pub use error::ListError;
+pub use error::{ListError, PitchOutOfRange};
 pub use frequency::FrequencyData;
 pub use key_change::{KeyChange, KeyChanges, MAX_KEY_CHANGES};
 pub use key_table::{KeyTable, Name};

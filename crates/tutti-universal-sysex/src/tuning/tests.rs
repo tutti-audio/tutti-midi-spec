@@ -2,7 +2,7 @@ use super::*;
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::{U7, U14};
 use tutti_music::PitchClass;
-use tutti_units::{Cents, OutOfRange, Semitones};
+use tutti_units::{Cents, FrequencyRatio, OutOfRange, Semitones};
 
 /// The spec's examples of frequency data: `3C 00 00` is middle C, note 60,
 /// `45 00 00` is A440, `44 7F 7F` is 439.9984 Hz (one step under it).
@@ -94,4 +94,121 @@ fn octave_offsets_follow_the_stated_scales() {
     assert_eq!(two.offset(PitchClass::C), Cents::new(-100.0));
     assert_eq!(two.offset(PitchClass::CSharp), Cents::ZERO);
     assert!((two.offset(PitchClass::D).get() - 8191.0 * 0.012207).abs() < 1e-2);
+}
+
+fn key(number: u8) -> NoteNumber {
+    NoteNumber::new(number).unwrap()
+}
+
+/// The interval of a frequency ratio, 12 semitones to a doubling.
+fn interval(ratio: f64) -> Semitones {
+    Semitones::from_pitch_ratio(FrequencyRatio::new(ratio).unwrap())
+}
+
+/// The pitch of a frequency in semitones above note 0, note 69 at 440 Hz (the format's own
+/// reference, section "Frequency Data Format").
+fn pitch_of(hz: f64) -> Semitones {
+    Semitones::new(69.0) + interval(hz / 440.0)
+}
+
+/// Half a step of 100/16384 cents, in semitones.
+const HALF_STEP: f64 = 0.5 / 16384.0;
+
+/// Spec: mts/frequency-data#1
+#[test]
+fn pitches_become_the_nearest_words() {
+    // Equal temperament with A4 at 432 Hz: every key is 432/440 below its number.
+    // Key 0 would lie below note 0, so it is left unmapped.
+    let table = KeyTable::from_pitches(|key| {
+        let above = f64::from(key.get()) - 69.0;
+        (key.get() > 0).then(|| pitch_of(432.0 * Semitones::new(above).to_pitch_ratio()))
+    })
+    .unwrap();
+    let low = interval(432.0 / 440.0).get();
+    assert!((low + 0.317667).abs() < 1e-6);
+    for number in 1..=127 {
+        let got = table.get(key(number)).pitch().unwrap().get();
+        let expected = f64::from(number) + low;
+        assert!((got - expected).abs() <= HALF_STEP, "key {number}: {got}");
+    }
+}
+
+/// 5-limit just intonation on middle C: each degree within half a step of its ratio.
+///
+/// Spec: mts/frequency-data#1
+#[test]
+fn just_intonation_lands_within_a_word_of_its_ratios() {
+    let ratios = [
+        (1.0, 1.0),
+        (16.0, 15.0),
+        (9.0, 8.0),
+        (6.0, 5.0),
+        (5.0, 4.0),
+        (4.0, 3.0),
+        (45.0, 32.0),
+        (3.0, 2.0),
+        (8.0, 5.0),
+        (5.0, 3.0),
+        (9.0, 5.0),
+        (15.0, 8.0),
+    ];
+    let just = |number: u8| {
+        let (over, under) = ratios[usize::from(number % 12)];
+        f64::from(number / 12 * 12) + interval(over / under).get()
+    };
+    let table = KeyTable::from_pitches(|key| Some(Semitones::new(just(key.get())))).unwrap();
+    for number in 0..=127 {
+        let got = table.get(key(number)).pitch().unwrap().get();
+        assert!((got - just(number)).abs() <= HALF_STEP, "key {number}");
+    }
+    // The fifth over middle C is 701.955 cents, not equal temperament's 700.
+    let fifth = table.get(key(67)).pitch().unwrap().get() - 60.0;
+    assert!((fifth - 7.01955).abs() < 1e-4, "{fifth}");
+}
+
+#[test]
+fn an_unmapped_key_is_no_change() {
+    let mut asked = Vec::new();
+    let table = KeyTable::from_pitches(|key| {
+        asked.push(key.get());
+        (key.get() % 2 == 0).then(|| Semitones::new(f64::from(key.get())))
+    })
+    .unwrap();
+    assert_eq!(asked, (0..=127).collect::<Vec<u8>>());
+    for number in 0..=127 {
+        let expected = if number % 2 == 0 {
+            FrequencyData::equal_tempered(key(number))
+        } else {
+            FrequencyData::NO_CHANGE
+        };
+        assert_eq!(table.get(key(number)), expected, "key {number}");
+    }
+}
+
+/// The words run from note 0 to `7F 7F 7E`, one step of 1/16384 semitone below note 128;
+/// `7F 7F 7F`, the next step, means no change and names no frequency.
+///
+/// Spec: mts/frequency-data#2
+#[test]
+fn a_pitch_no_word_names_is_refused_with_its_key() {
+    let top = 128.0 - 2.0 / 16384.0;
+    let at = |pitch: f64| {
+        KeyTable::from_pitches(|number| (number.get() == 60).then(|| Semitones::new(pitch)))
+            .map(|table| table.get(key(60)))
+    };
+    assert_eq!(at(0.0), Ok(FrequencyData::new(0).unwrap()));
+    assert_eq!(at(-0.4 / 16384.0), Ok(FrequencyData::new(0).unwrap()));
+    assert_eq!(at(top), Ok(FrequencyData::TOP));
+    assert_eq!(at(top + 0.4 / 16384.0), Ok(FrequencyData::TOP));
+    for bad in [-1.0 / 16384.0, top + 1.0 / 16384.0, 128.0, f64::INFINITY] {
+        assert_eq!(
+            at(bad),
+            Err(PitchOutOfRange {
+                key: key(60),
+                pitch: Semitones::new(bad)
+            }),
+            "{bad}"
+        );
+    }
+    assert_eq!(at(f64::NAN).unwrap_err().key, key(60));
 }

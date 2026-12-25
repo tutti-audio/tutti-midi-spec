@@ -3,8 +3,10 @@
 use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
+use tutti_units::{Real, Semitones};
 
-use super::{FrequencyData, ListError};
+use super::frequency::FRACTION_STEPS;
+use super::{FrequencyData, ListError, PitchOutOfRange};
 
 /// A tuning's frequency data for all 128 keys, in order from note 0 to
 /// note 127: what a Bulk Tuning Dump holds and what a tuning program stores.
@@ -58,6 +60,52 @@ impl KeyTable {
     #[must_use]
     pub const fn new(words: [FrequencyData; 128]) -> Self {
         Self(words)
+    }
+
+    /// The table that tunes each key to the pitch `pitch` gives for it, in semitones above
+    /// MIDI note 0 (69 is A440 at master tuning's centre): each word is
+    /// [`FrequencyData::nearest`] that pitch. A key given `None`, an unmapped key, holds
+    /// [`FrequencyData::NO_CHANGE`], so a receiver keeps what it has for it.
+    ///
+    /// `pitch` is called once for each key in order from note 0, up to the first it is
+    /// refused for.
+    ///
+    /// # Errors
+    ///
+    /// [`PitchOutOfRange`], with the first such key, for a pitch whose nearest step of
+    /// 1/16384 semitone is below note 0 or above [`FrequencyData::TOP`], and for a NaN:
+    /// nothing is saturated.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_units::{Cents, Semitones};
+    /// use tutti_universal_sysex::tuning::KeyTable;
+    ///
+    /// // Every key a quarter tone below its number.
+    /// let table = KeyTable::from_pitches(|key| {
+    ///     Some(Semitones::new(f64::from(key.get())) - Cents::new(50.0).to_semitones())
+    ///         .filter(|_| key.get() > 0)
+    /// })?;
+    /// let a = table.get(NoteNumber::new(69).unwrap());
+    /// assert_eq!(a.pitch(), Some(Semitones::new(68.5)));
+    /// assert!(table.get(NoteNumber::new(0).unwrap()).is_no_change());
+    /// # Ok::<(), tutti_universal_sysex::tuning::PitchOutOfRange>(())
+    /// ```
+    pub fn from_pitches(
+        mut pitch: impl FnMut(NoteNumber) -> Option<Semitones>,
+    ) -> Result<Self, PitchOutOfRange> {
+        let mut words = [FrequencyData::NO_CHANGE; 128];
+        for (key, word) in (0..=127).filter_map(NoteNumber::new).zip(&mut words) {
+            let Some(pitch) = pitch(key) else { continue };
+            let steps = Real::round(pitch.get() * f64::from(FRACTION_STEPS));
+            if !(0.0..=f64::from(FrequencyData::TOP.get())).contains(&steps) {
+                return Err(PitchOutOfRange { key, pitch });
+            }
+            *word = FrequencyData::nearest(pitch);
+        }
+        Ok(Self(words))
     }
 
     /// The word of `key`.
