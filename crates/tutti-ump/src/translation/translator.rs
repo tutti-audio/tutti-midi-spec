@@ -264,7 +264,7 @@ impl Channel {
 ///   [`new`](Self::new), as it returns a MIDI 1.0 device to its power-up condition (MIDI
 ///   1.0, System Real Time): nothing selected, no Data Entry, Bank Select or velocity
 ///   prefix. It passes through, and a Data Entry it discards is counted in
-///   [`dropped`](Self::dropped).
+///   [`losses`](Self::losses).
 ///
 /// A MIDI 2.0 Control Change of CC 0, 6, 32, 38 or 98 to 101 is dropped (M2-104
 /// section 7.4.6, [`is_ignored_by_midi2_receivers`](crate::translation::is_ignored_by_midi2_receivers)), and every other packet
@@ -309,7 +309,7 @@ impl Channel {
 #[derive(Clone, Debug)]
 pub struct Translator {
     channels: [[Channel; 16]; 16],
-    dropped: Losses,
+    losses: Losses,
 }
 
 impl translation::Translator {
@@ -322,7 +322,7 @@ impl translation::Translator {
     pub const fn new() -> Self {
         Self {
             channels: [[Channel::EMPTY; 16]; 16],
-            dropped: Losses::ZERO,
+            losses: Losses::ZERO,
         }
     }
 
@@ -342,7 +342,7 @@ impl translation::Translator {
     /// Forgets every selection, Data Entry and Bank Select, as at [`new`](Self::new).
     ///
     /// Nothing kept back is sent: each Data Entry it discards is counted in
-    /// [`dropped`](Self::dropped), which it keeps.
+    /// [`losses`](Self::losses), which it keeps.
     pub fn reset(&mut self) {
         for group in Group::all() {
             self.reset_group(group);
@@ -355,7 +355,7 @@ impl translation::Translator {
     /// progress on the other Groups stay as they were.
     pub fn reset_group(&mut self, group: Group) {
         for channel in &mut self.channels[group.index()] {
-            self.dropped += channel.waiting();
+            self.losses += channel.waiting();
             *channel = Channel::EMPTY;
         }
     }
@@ -378,8 +378,8 @@ impl translation::Translator {
     /// Reset All Controllers, and counted once. The count is never reset. A Data Entry after the
     /// Null Function or with nothing selected is not a loss: D.3.3 does not translate it.
     #[must_use]
-    pub const fn dropped(&self) -> Losses {
-        self.dropped
+    pub const fn losses(&self) -> Losses {
+        self.losses
     }
 
     /// Sends every sequence still kept back, as its CC 6 or CC 38 would have (a CC 6 with
@@ -440,7 +440,7 @@ impl translation::Translator {
                 controller: ControllerNumber::RESET_ALL_CONTROLLERS,
                 value,
             } => {
-                self.dropped += channel.reset_all();
+                self.losses += channel.reset_all();
                 Some(midi2::ChannelVoice::control_change(
                     ControllerNumber::RESET_ALL_CONTROLLERS,
                     ControlValue::from(value),

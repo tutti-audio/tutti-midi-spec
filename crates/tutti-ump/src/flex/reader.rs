@@ -130,9 +130,9 @@ pub struct Text<'a> {
 ///   in [`invalid`](Self::invalid), once.
 /// - **Over capacity the whole message is dropped,** never cut: past
 ///   `N` bytes, or with no free region. Its remaining packets are skipped
-///   up to its End, and it is counted in [`dropped`](Self::dropped).
+///   up to its End, and it is counted in [`losses`](Self::losses).
 /// - A Continue or End with no open message is a lost message, counted in
-///   [`dropped`](Self::dropped); a message is counted there or in
+///   [`losses`](Self::losses); a message is counted there or in
 ///   [`invalid`](Self::invalid), never both.
 ///
 /// # Notes
@@ -283,8 +283,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     /// or missing their Start. A message refused for its content is in
     /// [`invalid`](Self::invalid) and never here.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.pool.dropped()
+    pub fn losses(&self) -> Losses {
+        self.pool.losses()
     }
 
     /// Messages refused since this assembler was made for breaking the text

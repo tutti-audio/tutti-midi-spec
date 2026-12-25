@@ -219,7 +219,7 @@ struct Skip {
 /// At most `simultaneous` sets are open at once (at most sixteen); a lost set that
 /// is still being skipped holds one of them too, which a new set takes when
 /// no region is free. When every region holds an open set, a UMP of a set with
-/// no region is counted on its own, so [`dropped`](Self::dropped) can exceed
+/// no region is counted on its own, so [`losses`](Self::losses) can exceed
 /// the sets lost.
 ///
 /// ```
@@ -291,8 +291,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// [`reset`](Self::reset), missing its first chunk, or found no
     /// region.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.pool.dropped()
+    pub fn losses(&self) -> Losses {
+        self.pool.losses()
     }
 
     /// An upstream queue dropped UMPs after the ones just pushed, or the

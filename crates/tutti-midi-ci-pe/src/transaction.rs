@@ -716,23 +716,20 @@ impl Initiator {
         let waits = iter::once(self.phase.deadline())
             .chain(self.pending.iter().map(|pending| pending.wait))
             .fold(None, earlier);
-        waits
-            .into_iter()
-            .chain(self.reassembler.next_deadline())
-            .min()
+        waits.into_iter().chain(self.reassembler.deadline()).min()
     }
 
     /// Handles the passing of time. Inquiry it when [`deadline`](Self::deadline) is reached, with the
     /// current time. It ends every request that has waited too long. Calling it early does nothing.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        if self.phase.time_out(now) {
+        if self.phase.on_timeout(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
                 InquiryError::Timeout,
             )))]);
         }
         // A message whose next chunk is late: the reassembler dropped it.
         let mut expired = core::mem::take(&mut self.expired);
-        self.reassembler.expire(now, &mut expired);
+        self.reassembler.on_timeout(now, &mut expired);
         for expired in expired.drain(..) {
             out.extend([self.signal_action(expired.kind.transaction, expired.send)]);
             if expired.kind.reply

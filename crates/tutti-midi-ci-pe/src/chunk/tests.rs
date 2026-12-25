@@ -396,7 +396,7 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
     let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert_eq!(r.next_deadline(), Some(t0 + 3 * SECOND));
+    assert_eq!(r.deadline(), Some(t0 + 3 * SECOND));
     // A chunk 2.9 s later moves the deadline to 3 s after it.
     pending(push(
         &mut r,
@@ -404,12 +404,12 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
         chunk(1, 3, 2, b"cd"),
         t0 + 2900 * Duration::from_millis(1),
     ));
-    assert!(collected(|out| r.expire(t0 + 3 * SECOND, out)).is_empty());
+    assert!(collected(|out| r.on_timeout(t0 + 3 * SECOND, out)).is_empty());
     let deadline = t0 + Duration::from_millis(5900);
-    assert_eq!(r.next_deadline(), Some(deadline));
-    assert!(collected(|out| r.expire(deadline - Duration::from_micros(1), out)).is_empty());
+    assert_eq!(r.deadline(), Some(deadline));
+    assert!(collected(|out| r.on_timeout(deadline - Duration::from_micros(1), out)).is_empty());
     assert_eq!(
-        collected(|out| r.expire(deadline, out)),
+        collected(|out| r.on_timeout(deadline, out)),
         vec![Expired {
             peer: Muid::new(1).unwrap(),
             kind: KIND,
@@ -419,7 +419,7 @@ fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
         }]
     );
     assert_eq!(r.buffered(), Buffered::default());
-    assert_eq!(r.next_deadline(), None);
+    assert_eq!(r.deadline(), None);
 }
 
 // M2-103 §12.2: a chunk that arrives at the deadline is late; the message has
@@ -443,7 +443,7 @@ fn an_id_is_free_again_after_a_timeout() {
     let t0 = Instant::from_micros(0);
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
-    assert_eq!(collected(|out| r.expire(t0 + 3 * SECOND, out)).len(), 1);
+    assert_eq!(collected(|out| r.on_timeout(t0 + 3 * SECOND, out)).len(), 1);
     pending(push(&mut r, KIND, chunk(1, 2, 1, b"xy"), t0 + 3 * SECOND));
 }
 
@@ -456,8 +456,10 @@ fn a_timeout_wait_extends_the_deadline_by_the_wait() {
     let mut r = reassembler();
     pending(push(&mut r, KIND, chunk(1, 3, 1, b"ab"), t0));
     assert!(r.extend_timeout(key(1), timeout::Wait::new(0x3C).unwrap()));
-    assert!(collected(|out| r.expire(t0 + 9 * SECOND - Duration::from_micros(1), out)).is_empty());
-    assert_eq!(collected(|out| r.expire(t0 + 9 * SECOND, out)).len(), 1);
+    assert!(
+        collected(|out| r.on_timeout(t0 + 9 * SECOND - Duration::from_micros(1), out)).is_empty()
+    );
+    assert_eq!(collected(|out| r.on_timeout(t0 + 9 * SECOND, out)).len(), 1);
     assert!(!r.extend_timeout(key(1), timeout::Wait::new(1).unwrap()));
 }
 

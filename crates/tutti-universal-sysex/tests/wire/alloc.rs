@@ -164,5 +164,5 @@ fn malformed_messages_are_read_allocating_nothing() {
         }
     });
     assert!(delivered >= whole.len(), "{delivered}");
-    assert_ne!(reader.dropped(), Losses::ZERO);
+    assert_ne!(reader.losses(), Losses::ZERO);
 }

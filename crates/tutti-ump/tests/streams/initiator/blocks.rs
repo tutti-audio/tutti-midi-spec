@@ -99,7 +99,7 @@ fn a_block_outside_the_declared_count_is_not_read() {
     let t0 = Instant::from_micros(0);
     let mut c = in_blocks_declaring(t0, 2, false);
     c.receives(block_info_message(5), t0);
-    assert_eq!(c.dropped(), Losses::lost(1));
+    assert_eq!(c.losses(), Losses::lost(1));
     c.receives(block_info_message(0), t0);
     c.receives(block_info_message(1), t0);
     c.receives(block_name_packet(0, Form::Complete, b"a"), t0);
@@ -111,7 +111,7 @@ fn a_block_outside_the_declared_count_is_not_read() {
         c.receives(block_info_message(6), after_millis(t0, 10)),
         None
     );
-    assert_eq!(c.dropped(), Losses::lost(2));
+    assert_eq!(c.losses(), Losses::lost(2));
     assert_eq!(learned(&c).blocks().len(), 2);
     assert_eq!(c.reader().block_info(block_number(5)), None);
 }
@@ -135,7 +135,7 @@ fn a_declared_count_above_32_is_refused() {
         c.receives(notification(Protocol::Midi2, false, false), t0),
         None
     );
-    assert_eq!(c.dropped(), Losses::lost(1));
+    assert_eq!(c.losses(), Losses::lost(1));
     c.elapsed(after_millis(t0, 1000));
     c.elapsed(after_millis(t0, 2000));
     assert_eq!(
@@ -149,7 +149,7 @@ fn a_declared_count_above_32_is_refused() {
         c.receives(notification(Protocol::Midi1, false, false), t0),
         Some(Event::Send(Ump::masked([0xF005_0200, 0, 0, 0])))
     );
-    assert_eq!(c.dropped(), Losses::ZERO);
+    assert_eq!(c.losses(), Losses::ZERO);
 }
 
 // §7.1.4: a name arrives as a Start, Continues and an End. A packet with no Start before it
@@ -159,9 +159,9 @@ fn a_name_packet_that_lost_its_start_is_counted() {
     let t0 = Instant::from_micros(0);
     let (mut c, _) = begin(t0);
     c.receives(name_packet(Form::End, b"orphan"), t0);
-    assert_eq!(c.dropped(), Losses::lost(1));
+    assert_eq!(c.losses(), Losses::lost(1));
     c.receives(name_packet(Form::Continue, b"orphan"), t0);
-    assert_eq!(c.dropped(), Losses::lost(2));
+    assert_eq!(c.losses(), Losses::lost(2));
 }
 
 // Function Block Name packets of two blocks may interleave (M2-104 7.1, 7.1.9):

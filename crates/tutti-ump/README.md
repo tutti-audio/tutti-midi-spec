@@ -52,7 +52,7 @@ assert_eq!(packet.decode(), Ok(note_on));
 `rustup run nightly cargo fuzz run <target>` from `crates/tutti-ump`:
 
 - `decode`: any 16 bytes decode without a panic, and what decodes survives an encode and a second decode.
-- `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `dropped` never decreases.
+- `sysex7_assembler`, `sysex8_assembler`, `mixed_data_assembler`, `flex_text_assembler`, `stream_text_assembler`: arbitrary packets through the assembler over a small buffer never panic, what it completes fits its bound, and `losses` never decreases.
 - `midi1_parser`: arbitrary bytes through `tutti_midi1::data_format::Parser` never panic, and every message it yields reads back from its packet unchanged.
 - `packets`: arbitrary words are cut into the packets their message types give, in order, with no panic, and what is left is the words of a truncated packet.
 

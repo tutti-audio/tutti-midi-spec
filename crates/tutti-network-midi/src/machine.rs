@@ -449,7 +449,7 @@ impl<R: Role> Core<R> {
     /// Reports what the link handed up: the gaps it gave up on, then the UMPs.
     fn report(&mut self, received: Received) {
         let peer = self.peer;
-        self.losses += received.dropped();
+        self.losses += received.losses();
         self.events
             .extend(received.lost.into_iter().map(|gap| Event::UmpDataLost {
                 peer,

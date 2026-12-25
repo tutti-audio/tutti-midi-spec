@@ -121,7 +121,7 @@ pub(crate) struct RegionPool<B, R> {
     /// An entry once its message is lost, if it was collecting one: an entry
     /// skipping a message already counted has none.
     lost: fn(&R) -> Option<R>,
-    dropped: Losses,
+    losses: Losses,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
@@ -178,7 +178,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
             simultaneous,
             slots: [None; MAX_REGIONS],
             lost,
-            dropped: Losses::ZERO,
+            losses: Losses::ZERO,
         }
     }
 
@@ -210,12 +210,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
 
     /// A message was dropped whole.
     pub(crate) fn count_drop(&mut self) {
-        self.dropped += Losses::lost(1);
+        self.losses += Losses::lost(1);
     }
 
     /// Messages dropped whole.
-    pub(crate) const fn dropped(&self) -> Losses {
-        self.dropped
+    pub(crate) const fn losses(&self) -> Losses {
+        self.losses
     }
 
     /// The length of a region, which is the longest message the pool holds.
@@ -296,7 +296,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, R: Copy> RegionPool<B, R> {
     pub(crate) fn lose(&mut self, i: usize) {
         if let Some(entry) = self.slots[i].as_ref().and_then(self.lost) {
             self.slots[i] = Some(entry);
-            self.dropped += Losses::lost(1);
+            self.losses += Losses::lost(1);
         }
     }
 

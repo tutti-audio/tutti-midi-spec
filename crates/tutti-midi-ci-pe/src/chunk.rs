@@ -2,7 +2,7 @@
 //!
 //! A [`Reassembler`] collects the chunks of each message, in order, and returns the message
 //! when its last chunk arrives. It does not read a clock: pass the time a chunk arrived to
-//! [`Reassembler::push`], and the current time to [`Reassembler::expire`]. What the spec says
+//! [`Reassembler::push`], and the current time to [`Reassembler::on_timeout`]. What the spec says
 //! to send in reply comes back as a [`Signal`].
 
 use alloc::boxed::Box;
@@ -247,8 +247,8 @@ impl Stream {
 /// A message ends when its last chunk comes, when a chunk numbered 0 abandons it,
 /// when a chunk is out of sequence, past a limit or malformed, and when no chunk
 /// follows within [`TIMEOUT`]. It does not read a clock: pass the time a chunk arrived to
-/// [`push`](Self::push), and call [`expire`](Self::expire) when
-/// [`next_deadline`](Self::next_deadline) is reached to drop the messages whose next chunk is
+/// [`push`](Self::push), and call [`on_timeout`](Self::on_timeout) when
+/// [`deadline`](Self::deadline) is reached to drop the messages whose next chunk is
 /// late. Only the
 /// messages that have a first chunk are kept; the wait for a first chunk is the
 /// transaction's.
@@ -279,7 +279,7 @@ impl Reassembler {
 
     /// The instant the earliest message times out, or `None` when none is kept.
     #[must_use]
-    pub fn next_deadline(&self) -> Option<Instant> {
+    pub fn deadline(&self) -> Option<Instant> {
         self.streams.iter().map(|s| s.wait).fold(None, earlier)
     }
 
@@ -552,7 +552,7 @@ impl Reassembler {
     /// A chunk is due [`TIMEOUT`] after the one before it; the time between
     /// chunks is under that, so a chunk that arrives at the deadline is late
     /// (M2-103 §12.2).
-    pub fn expire(&mut self, now: Instant, out: &mut impl Extend<Expired>) {
+    pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Expired>) {
         self.streams.retain(|s| {
             let due = has_passed(s.wait, now);
             if due {

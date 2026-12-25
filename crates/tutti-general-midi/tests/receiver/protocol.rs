@@ -267,7 +267,7 @@ pub(super) fn feed(receiver: &mut Receiver<u32>, packets: &[Ump], midi1: bool) {
             receiver.receive_universal(heard);
         }
     }
-    assert_eq!(reader.dropped(), Losses::ZERO);
+    assert_eq!(reader.losses(), Losses::ZERO);
 }
 
 pub(super) fn chase(receiver: &Receiver<u32>) -> Vec<Ump> {

@@ -85,7 +85,7 @@ pub struct Writer {
 
 impl Writer {
     /// A writer that joins System Exclusive messages of up to `sysex_capacity` bytes between their
-    /// `0xF0` and `0xF7`. A longer one is dropped whole and counted in [`dropped`](Self::dropped).
+    /// `0xF0` and `0xF7`. A longer one is dropped whole and counted in [`losses`](Self::losses).
     #[must_use]
     pub fn new(sysex_capacity: usize) -> Self {
         Self {
@@ -119,9 +119,9 @@ impl Writer {
     }
 
     /// The System Exclusive messages lost: longer than the capacity, or broken (see
-    /// [`Assembler::dropped`]).
+    /// [`Assembler::losses`]).
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.assembler.dropped()
+    pub fn losses(&self) -> Losses {
+        self.assembler.losses()
     }
 }

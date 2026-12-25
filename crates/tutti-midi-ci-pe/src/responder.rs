@@ -557,7 +557,7 @@ impl Responder {
             .chain(self.streams.iter().map(|s| s.wait))
             .flatten()
             .chain(self.deferred.iter().filter_map(|d| d.renew))
-            .chain(self.reassembler.next_deadline())
+            .chain(self.reassembler.deadline())
             .min()
     }
 
@@ -572,7 +572,7 @@ impl Responder {
         out: &mut impl Extend<Action>,
     ) {
         let mut expired = core::mem::take(&mut self.expired);
-        self.reassembler.expire(now, &mut expired);
+        self.reassembler.on_timeout(now, &mut expired);
         for expired in expired.drain(..) {
             out.extend([self.signal(expired.peer, expired.kind, expired.send)]);
         }

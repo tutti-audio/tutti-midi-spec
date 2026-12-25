@@ -166,7 +166,7 @@ fn merge(ids: &StreamIds, sources: &[Vec<u8>]) -> (Vec<u8>, Vec<Vec<u8>>) {
         }
         running.retain(|packets| packets.len() > 0);
     }
-    assert_eq!(receiver.dropped(), Losses::ZERO);
+    assert_eq!(receiver.losses(), Losses::ZERO);
     (on_wire, done)
 }
 

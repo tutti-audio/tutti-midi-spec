@@ -65,7 +65,7 @@ fn a_written_text_reads_back_whole() {
             flex::MetadataText::CopyrightNotice(text).packets(GROUP_0, flex::Address::Group);
         assert_eq!(feed(&mut a, packets), [original], "{len}");
     }
-    assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::ZERO));
+    assert_eq!((a.losses(), a.invalid()), (Losses::ZERO, Losses::ZERO));
 }
 
 /// The message carries its Group, address and kind.
@@ -123,7 +123,7 @@ fn a_zero_in_a_start_or_continue_refuses_the_message() {
         umps.push(packet(GROUP_0, LYRICS, Form::End, b"tail"));
         assert_eq!(feed(&mut a, umps), Vec::<String>::new(), "{bad_form:?}");
         assert_eq!(
-            (a.invalid(), a.dropped()),
+            (a.invalid(), a.losses()),
             (Losses::lost(1), Losses::ZERO),
             "{bad_form:?}"
         );
@@ -162,7 +162,7 @@ fn a_byte_after_the_padding_began_refuses_the_message() {
     ));
     let start = packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl");
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
-    assert_eq!((a.invalid(), a.dropped()), (Losses::lost(2), Losses::ZERO));
+    assert_eq!((a.invalid(), a.losses()), (Losses::lost(2), Losses::ZERO));
 }
 
 /// 7.5.9: UTF-8 without a Byte Order Mark. A text that is not UTF-8, a
@@ -206,7 +206,7 @@ fn real_time_and_jr_clock_do_not_interrupt() {
     let jr = Ump::from(Message::Utility(Utility::Jr(Jr::Clock(Timestamp::new(7)))));
     let end = packet(GROUP_0, LYRICS, Form::End, b"mn");
     assert_eq!(feed(&mut a, [start, clock, jr, end]), ["abcdefghijklmn"]);
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// 7.5.2: anything else of the Group loses the open message, counted once; the End
@@ -246,7 +246,7 @@ fn another_message_of_the_group_drops_the_open_one() {
         let got = feed(&mut a, [start, other, end]);
         // Only the interrupting Complete text can be delivered.
         assert!(got.is_empty() || got == ["x"], "{got:?}");
-        assert_eq!(a.dropped(), Losses::lost(counted), "{other:?}");
+        assert_eq!(a.losses(), Losses::lost(counted), "{other:?}");
     }
     let mut a = assembler(1);
     let g1 = Group::new(1).unwrap();
@@ -273,7 +273,7 @@ fn a_packet_of_another_kind_is_not_spliced_on() {
         b"mn",
     );
     assert_eq!(feed(&mut a, [start, end]), Vec::<String>::new());
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
 }
 
 /// Two Groups assemble at once when there are regions for them; with one region a
@@ -298,7 +298,7 @@ fn groups_assemble_apart_up_to_the_regions() {
     );
     let mut a = assembler(1);
     assert_eq!(feed(&mut a, [x[0], y[0], x[1], y[1]]), ["aaaaaaaaaaaa1"]);
-    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
+    assert_eq!((a.losses(), a.invalid()), (Losses::lost(1), Losses::ZERO));
 }
 
 /// A text past `N` bytes is dropped whole, counted once, skipped to its End;
@@ -316,7 +316,7 @@ fn a_text_over_capacity_is_dropped_whole() {
         }
     }
     assert!(got.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     let exact = "y".repeat(24);
     let text = BoundedText::from_str(&exact).unwrap();
     let packets = flex::MetadataText::CopyrightNotice(text).packets(GROUP_0, flex::Address::Group);
@@ -327,7 +327,7 @@ fn a_text_over_capacity_is_dropped_whole() {
         }
     }
     assert_eq!(got, [exact]);
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
 }
 
 /// A Continue or End with no open message is a loss, counted: a Continue once for its
@@ -340,10 +340,10 @@ fn orphans_are_counted_and_other_umps_pass() {
         let step = a.push(packet(GROUP_0, LYRICS, form, b"abcdefghijkl"));
         assert_eq!(step, Step::Consumed);
     }
-    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
+    assert_eq!((a.losses(), a.invalid()), (Losses::lost(1), Losses::ZERO));
     let step = a.push(packet(GROUP_0, LYRICS, Form::End, b"mn"));
     assert_eq!(step, Step::Consumed);
-    assert_eq!((a.dropped(), a.invalid()), (Losses::lost(2), Losses::ZERO));
+    assert_eq!((a.losses(), a.invalid()), (Losses::lost(2), Losses::ZERO));
     let tempo = Ump::from(Message::FlexData(
         GROUP_0,
         Data::Setup(Setup::SetTempo(SetTempo::new(1))),
@@ -358,16 +358,16 @@ fn a_gap_or_reset_drops_the_open_message() {
     let mut a = assembler(1);
     a.push(packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.reset();
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     // Its End arrives after the loss: skipped, not counted again.
     assert_eq!(
         text(&mut a, packet(GROUP_0, LYRICS, Form::End, b"mn")),
         None
     );
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     a.push(packet(GROUP_0, LYRICS, Form::Start, b"abcdefghijkl"));
     a.reset();
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
 }
 
 /// **A message counts once, however it breaks, and the next one assembles
@@ -387,12 +387,12 @@ mod counted_once {
 
     fn then_the_next_message_is_whole<const N: usize>(
         a: &mut TextAssembler<Vec<u8>, N>,
-        dropped: u64,
+        losses: u64,
     ) {
         assert_eq!(feed(a, umps()), [WORDS]);
         assert_eq!(
-            a.dropped(),
-            Losses::lost(dropped),
+            a.losses(),
+            Losses::lost(losses),
             "the next message adds nothing"
         );
     }
@@ -413,7 +413,7 @@ mod counted_once {
         ));
         assert_eq!(a.push(tempo), Step::Ignored);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
     }
 
@@ -428,12 +428,12 @@ mod counted_once {
     fn a_message_past_its_capacity_counts_once_and_its_tail_is_skipped() {
         let mut a = TextAssembler::<_, 16>::new(vec![0; 16], 1).unwrap();
         assert!(feed(&mut a, umps()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         assert_eq!(
             feed(&mut a, [packet(GROUP_0, LYRICS, Form::Complete, b"ok")]),
             ["ok"]
         );
-        assert_eq!((a.dropped(), a.invalid()), (Losses::lost(1), Losses::ZERO));
+        assert_eq!((a.losses(), a.invalid()), (Losses::lost(1), Losses::ZERO));
     }
 
     #[test]
@@ -443,7 +443,7 @@ mod counted_once {
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         a.reset();
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
     }
 
@@ -451,7 +451,7 @@ mod counted_once {
     fn an_orphan_continue_and_its_end_count_one_lost_message() {
         let mut a = long_assembler();
         assert!(feed(&mut a, umps()[1..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
     }
 
@@ -459,22 +459,22 @@ mod counted_once {
     fn an_orphan_end_alone_counts_one_lost_message() {
         let mut a = long_assembler();
         assert!(feed(&mut a, umps()[2..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
     }
 
     /// A message refused as invalid is counted in `invalid` alone: its tail is
-    /// skipped, and neither `reset` nor the tail adds to `dropped`.
+    /// skipped, and neither `reset` nor the tail adds to `losses`.
     #[test]
-    fn an_invalid_message_is_never_also_counted_as_dropped() {
+    fn an_invalid_message_is_never_also_counted_as_lost() {
         let all = umps();
         let mut a = long_assembler();
         let copyright = flex::Status::Metadata(flex::MetadataStatus::CopyrightNotice);
         assert!(feed(&mut a, [packet(GROUP_0, copyright, Form::Start, b"ab")]).is_empty());
-        assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
+        assert_eq!((a.losses(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         a.reset();
         assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
-        assert_eq!((a.dropped(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
+        assert_eq!((a.losses(), a.invalid()), (Losses::ZERO, Losses::lost(1)));
         then_the_next_message_is_whole(&mut a, 0);
     }
 
@@ -491,7 +491,7 @@ mod counted_once {
         );
         assert_eq!(feed(&mut a, [whole]), ["x"]);
         assert!(feed(&mut a, all[2..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut a, 1);
     }
 }
