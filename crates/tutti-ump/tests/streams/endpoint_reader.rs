@@ -56,7 +56,7 @@ fn the_replies_of_an_endpoint_read_back_as_that_endpoint() {
     let mut reader = discovery::Reader::new();
     feed(&mut reader, answers(&mut endpoint));
     assert_eq!(reader.endpoint().unwrap(), endpoint);
-    assert_eq!(reader.dropped(), Losses::ZERO);
+    assert_eq!(reader.losses(), Losses::ZERO);
 
     // After a Request: Protocol 2 with JR, and a static Endpoint of long names.
     let mut endpoint = Endpoint::builder(capabilities(), Protocol::Midi2)
@@ -127,7 +127,7 @@ fn a_reserved_block_count_is_refused_and_counted() {
     let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xF001_0101, 0x2100_0303, 0, 0]);
     assert_eq!(reader.info(), None);
-    assert_eq!(reader.dropped(), Losses::lost(1));
+    assert_eq!(reader.losses(), Losses::lost(1));
     assert_eq!(reader.endpoint().unwrap_err(), NotComplete::MissingInfo);
 }
 
@@ -140,14 +140,14 @@ fn a_block_past_the_declared_count_is_refused_and_counted() {
     // Block 3 of 3, block 40 (reserved).
     feed_words(&mut reader, [0xF011_8303, 0x0004_0000, 0, 0]);
     feed_words(&mut reader, [0xF011_A803, 0x0004_0000, 0, 0]);
-    assert_eq!(reader.dropped(), Losses::lost(2));
+    assert_eq!(reader.losses(), Losses::lost(2));
     // Block 3's name.
     feed_words(&mut reader, [0xF012_0361, 0, 0, 0]);
-    assert_eq!(reader.dropped(), Losses::lost(3));
+    assert_eq!(reader.losses(), Losses::lost(3));
     // Block 2 is one the Endpoint has.
     feed_words(&mut reader, [0xF011_8201, 0x0802_0000, 0, 0]);
     assert!(reader.block_info(block_number(2)).is_some());
-    assert_eq!(reader.dropped(), Losses::lost(3));
+    assert_eq!(reader.losses(), Losses::lost(3));
 }
 
 /// An Endpoint Info read after Function Block Infos leaves the blocks past its count out, counted
@@ -165,7 +165,7 @@ fn an_info_heard_late_discards_the_blocks_past_its_count() {
     assert!(reader.block_name(block_number(4)).is_some());
     feed_words(&mut reader, [0xF001_0101, 0x0300_0303, 0, 0]);
     // Blocks 3 and 4, each once, whatever it kept.
-    assert_eq!(reader.dropped(), Losses::lost(2));
+    assert_eq!(reader.losses(), Losses::lost(2));
     assert!(reader.block_info(block_number(2)).is_some());
     assert!(reader.block_info(block_number(3)).is_none());
     assert!(reader.block_name(block_number(4)).is_none());
@@ -198,13 +198,13 @@ fn the_names_of_two_blocks_interleaved_read_independently() {
 }
 
 /// "If the name ends in the middle of a UMP, then the remaining data bytes shall be set to 0x00"
-/// (7.1.4): a name whose Start was missed is lost, and counted in `dropped`.
+/// (7.1.4): a name whose Start was missed is lost, and counted in `losses`.
 /// Spec: m2-104/7.1.4#4
 #[test]
 fn a_name_that_lost_its_start_is_counted() {
     let mut reader = discovery::Reader::new();
     feed_words(&mut reader, [0xFC03_6162, 0, 0, 0]);
-    assert_eq!(reader.dropped(), Losses::lost(1));
+    assert_eq!(reader.losses(), Losses::lost(1));
     assert_eq!(reader.name(), None);
 }
 

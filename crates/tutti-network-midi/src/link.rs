@@ -33,7 +33,7 @@ pub(crate) struct Received {
 
 impl Received {
     /// The gaps given up on.
-    pub(crate) fn dropped(&self) -> Losses {
+    pub(crate) fn losses(&self) -> Losses {
         self.lost.iter().map(|gap| gap.count).sum()
     }
 }

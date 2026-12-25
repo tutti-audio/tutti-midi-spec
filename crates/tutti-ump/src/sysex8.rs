@@ -454,7 +454,7 @@ impl FusedIterator for Packets<'_> {}
 /// takes when no region is free (the skipped message's `End`, arriving after,
 /// then counts as a lost head of its own). When every region holds an open
 /// message, a packet of a message with no region is counted on its own, so
-/// [`dropped`](Self::dropped) can exceed the messages lost.
+/// [`losses`](Self::losses) can exceed the messages lost.
 ///
 /// ```
 /// use tutti_ump::{Group};
@@ -515,8 +515,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// or `Complete` on their stream, aborted (section 7.8.1), missing their
     /// `Start`, open at a [`reset`](Self::reset), or found no region.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.pool.dropped()
+    pub fn losses(&self) -> Losses {
+        self.pool.losses()
     }
 
     /// An upstream queue dropped UMPs after the ones just pushed, or the

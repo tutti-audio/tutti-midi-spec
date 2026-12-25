@@ -536,7 +536,7 @@ struct Open {
 /// - A `Continue` or `End` with no open message on its Group is a lost message
 ///   (see [the rules every assembler follows](crate#assemblers)).
 ///
-/// Each lost message is counted once in [`dropped`](Self::dropped), when it is lost.
+/// Each lost message is counted once in [`losses`](Self::losses), when it is lost.
 /// [`reset`](Self::reset) discards the open messages too.
 ///
 /// # Buffer size
@@ -729,12 +729,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// Group, found no free region, open at a [`reset`](Self::reset), missing its `Start`, or found the buffer's room for completed
     /// messages full (more packets in one block than it was sized for).
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.pool.dropped()
+    pub fn losses(&self) -> Losses {
+        self.pool.losses()
     }
 
     /// The packets taken of messages still open, which are neither handed on nor counted in
-    /// [`dropped`](Self::dropped) yet: what a sender that ends here has taken and not sent.
+    /// [`losses`](Self::losses) yet: what a sender that ends here has taken and not sent.
     ///
     /// ```
     /// use tutti_ump::sysex7::{Assembler, Payload, Packets};

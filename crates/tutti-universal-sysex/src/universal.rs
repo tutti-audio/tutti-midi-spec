@@ -376,7 +376,7 @@ pub enum Read {
     /// Control two-phase commit message (MSC section 6.5). A tuning dump's spec says nothing of
     /// what a receiver does with one; a Sample Dump or File Dump receiver sends a NAK (M1 p.39),
     /// and a Show Control device an ABORT with [`StatusCode::CHECKSUM_ERROR`](crate::show_control::StatusCode::CHECKSUM_ERROR). An instrument does
-    /// not apply it ([`Reader`] counts it, [`dropped`](Reader::dropped)).
+    /// not apply it ([`Reader`] counts it, [`losses`](Reader::losses)).
     BadChecksum(BadChecksum),
     /// Universal (`7E` or `7F`) with a sub-ID this crate does not read: MIDI-CI (`0D`), an MSC
     /// command format or command the specification leaves undefined and the rest. A receiver that does not recognise the

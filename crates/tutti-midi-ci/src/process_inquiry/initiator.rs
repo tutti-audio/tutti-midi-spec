@@ -417,7 +417,7 @@ impl Initiator {
     /// Time has passed: every wait that has run out ends as an action of its own. Calling it
     /// early is harmless: a wait that has not run out is kept.
     pub fn on_timeout(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
-        if self.capabilities.time_out(now) {
+        if self.capabilities.on_timeout(now) {
             out.extend([Action::Event(Event::Capabilities(Err(
                 InquiryError::Timeout,
             )))]);

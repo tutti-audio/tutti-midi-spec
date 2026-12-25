@@ -85,7 +85,7 @@ impl<K, A> Handshake<K, A> {
 
     /// Ends the wait without an answer if `now` has reached its deadline. Returns
     /// `true` if it did.
-    pub fn time_out(&mut self, now: Instant) -> bool {
+    pub fn on_timeout(&mut self, now: Instant) -> bool {
         if matches!(self, Self::Inquiring { wait, .. } if has_passed(*wait, now)) {
             *self = Self::Idle;
             true

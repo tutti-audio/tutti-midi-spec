@@ -84,7 +84,7 @@ fn a_multi_packet_message_completes_on_its_end() {
     assert!(split.len() > 2, "START, CONTINUE…, END");
     let done = feed(&mut asm, &split);
     assert_eq!(done, vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **A message spans a block boundary**: an open sequence survives
@@ -101,7 +101,7 @@ fn an_open_sequence_carries_across_blocks() {
     let (first, rest) = split.split_at(2);
     assert!(feed(&mut asm, first).is_empty());
     assert_eq!(feed(&mut asm, rest), vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **A message past capacity is dropped whole and counted once**; the
@@ -112,13 +112,13 @@ fn a_message_past_capacity_is_dropped_whole_and_counted() {
         sysex7::Assembler::new(vec![0; sysex7::Assembler::buffer_len(18, 1)], 18, 1).unwrap();
     let long = payload(19); // one byte past capacity
     assert!(feed(&mut asm, &packets(Group::MIN, &long)).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     let fits = payload(18); // exactly the capacity
     assert_eq!(
         feed(&mut asm, &packets(Group::MIN, &fits)),
         vec![fits.clone()]
     );
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }
 
 /// **A `START` with no `END` before the next `START` drops the open
@@ -133,10 +133,10 @@ fn a_start_before_the_open_sequence_ends_drops_it() {
     // A's START and a CONTINUE, then B whole.
     assert!(feed(&mut asm, &pa[..2]).is_empty());
     assert_eq!(feed(&mut asm, &pb), vec![b.clone()]);
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     // A's tail is an orphan now: a loss, counted once for its rest.
     assert!(feed(&mut asm, &pa[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.losses(), Losses::lost(2));
 }
 
 /// `open_packets` counts the packets of the open messages alone: a second Group's message adds its
@@ -175,12 +175,12 @@ fn a_single_packet_beside_an_open_sequence_is_its_own_message() {
         vec![vec![9, 8, 7]]
     );
     assert_eq!(feed(&mut asm, &split[2..]), vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 
     // On the sequence's own group a SINGLE ends the sequence.
     assert!(feed(&mut asm, &split[..2]).is_empty());
     assert_eq!(feed(&mut asm, &packets(Group::MIN, &[5])), vec![vec![5]]);
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }
 
 /// **A UMP of the open message's Group ends it (M2-104 §7.7.1)**, dropped and
@@ -211,7 +211,7 @@ fn another_message_on_the_group_ends_the_sequence() {
         assert!(feed(&mut asm, &split[..2]).is_empty());
         assert_eq!(asm.push(other), Step::Ignored, "{what}");
         assert_eq!(
-            asm.dropped(),
+            asm.losses(),
             Losses::lost(1),
             "{what} ends the message, counted"
         );
@@ -220,7 +220,7 @@ fn another_message_on_the_group_ends_the_sequence() {
             "{what}: the tail is an orphan"
         );
         assert_eq!(
-            asm.dropped(),
+            asm.losses(),
             Losses::lost(1),
             "{what}: the tail of the lost message is skipped, not counted again"
         );
@@ -260,7 +260,7 @@ fn what_may_be_interspersed_does_not_end_the_sequence() {
         assert_eq!(asm.push(other), Step::Ignored, "{what}");
     }
     assert_eq!(feed(&mut asm, &split[2..]), vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **Two Groups' messages interleave** (M2-104 §2.1.2, §7.7.1), each
@@ -282,7 +282,7 @@ fn groups_interleave_their_messages() {
     done.extend(feed(&mut asm, &longer[common..]));
     // B is the shorter, so it completes first.
     assert_eq!(done, vec![b.clone(), a.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **A `Start` with every region kept by another Group is dropped whole and
@@ -298,11 +298,11 @@ fn a_start_with_no_free_region_is_dropped() {
     let mut asm = assembler_with(1);
     assert!(feed(&mut asm, &pa[..2]).is_empty());
     assert!(feed(&mut asm, &pb).is_empty(), "no region for Group 3");
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     assert_eq!(feed(&mut asm, &pa[2..]), vec![a.clone()]);
     // The region is free again.
     assert_eq!(feed(&mut asm, &pb), vec![b.clone()]);
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }
 
 /// **Every Group can hold a message at once** with sixteen regions, without
@@ -333,7 +333,7 @@ fn sixteen_groups_assemble_at_once() {
         }
     });
     assert_eq!(done, 16);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **An assembler with no room for a message drops (and counts) every message**, rather
@@ -345,7 +345,7 @@ fn an_assembler_with_no_room_drops_everything() {
         assert!(feed(&mut asm, &packets(Group::MIN, &[1])).is_empty());
         assert!(feed(&mut asm, &packets(Group::MIN, &payload(20))).is_empty());
         assert_eq!(
-            asm.dropped(),
+            asm.losses(),
             Losses::lost(2),
             "max_payload {max_payload}, {simultaneous} simultaneous"
         );
@@ -360,21 +360,21 @@ fn a_continue_or_end_with_no_open_message_is_counted() {
     let g = Group::MIN;
     let mut asm = assembler();
     assert!(feed(&mut asm, &[packet(g, Form::End, &[1])]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     let orphaned = [
         packet(g, Form::Continue, &[1]),
         packet(g, Form::Continue, &[2]),
         packet(g, Form::End, &[3]),
     ];
     assert!(feed(&mut asm, &orphaned).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.losses(), Losses::lost(2));
     // Another Group's orphan is its own loss, and leaves the first Group's sequence alone.
     let g5 = Group::new(5).unwrap();
     assert!(feed(&mut asm, &[packet(g5, Form::Continue, &[1])]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(3));
+    assert_eq!(asm.losses(), Losses::lost(3));
     let whole = payload(20);
     assert_eq!(feed(&mut asm, &packets(g, &whole)), vec![whole.clone()]);
-    assert_eq!(asm.dropped(), Losses::lost(3));
+    assert_eq!(asm.losses(), Losses::lost(3));
 }
 
 /// **A region count the buffer cannot hold is refused**, never granted as fewer regions: more
@@ -445,7 +445,7 @@ fn the_longest_message_fits_without_allocating() {
             }
         }
     });
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
     assert_eq!(done, 1 + BLOCK / 2);
 }
 
@@ -460,10 +460,10 @@ fn a_reset_between_blocks_drops_the_open_message() {
     asm.reset(); // split[3..5] never arrive
     assert!(feed(&mut asm, &split[5..]).is_empty());
     // The tail that arrives belongs to the message already counted: skipped.
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     // The next message is whole.
     assert_eq!(feed(&mut asm, &split), vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }
 
 /// **A reset drops every Group's open message**, each counted.
@@ -475,11 +475,11 @@ fn a_reset_drops_every_groups_message() {
     assert!(feed(&mut asm, &a[..2]).is_empty());
     assert!(feed(&mut asm, &b[..2]).is_empty());
     asm.reset();
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.losses(), Losses::lost(2));
     // Each Group's tail belongs to a message already counted: skipped.
     assert!(feed(&mut asm, &a[2..]).is_empty());
     assert!(feed(&mut asm, &b[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(2));
+    assert_eq!(asm.losses(), Losses::lost(2));
 }
 
 /// **A reset drops the open message, counted**, so its remaining packets
@@ -491,9 +491,9 @@ fn a_reset_drops_the_open_message() {
     let mut asm = assembler();
     assert!(feed(&mut asm, &split[..2]).is_empty());
     asm.reset();
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     assert!(feed(&mut asm, &split[2..]).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }
 
 /// **A packet that is not a well-formed SysEx7 packet is `Consumed` and has no
@@ -520,7 +520,7 @@ fn a_malformed_packet_is_consumed_and_ignored() {
     );
     assert_eq!(asm.push(Ump::masked([0x0000_0000, 0, 0, 0])), Step::Ignored);
     assert_eq!(feed(&mut asm, &split[2..]), vec![body.clone()]);
-    assert_eq!(asm.dropped(), Losses::ZERO);
+    assert_eq!(asm.losses(), Losses::ZERO);
 }
 
 /// **A completed message is a checked `tutti_ump::sysex7::Payload`**: UMP SysEx7 carries no
@@ -555,7 +555,7 @@ fn each_completed_message_is_its_own_bytes() {
 }
 
 /// **A message counts once, however it breaks, and the next one assembles
-/// whole.** The ways it breaks, each one lost message in `dropped`.
+/// whole.** The ways it breaks, each one lost message in `losses`.
 mod counted_once {
     use super::*;
 
@@ -568,7 +568,7 @@ mod counted_once {
         let body = body();
         assert_eq!(feed(asm, &packets(Group::MIN, &body)), vec![body.clone()]);
         assert_eq!(
-            asm.dropped(),
+            asm.losses(),
             Losses::lost(1),
             "the next message adds nothing"
         );
@@ -581,7 +581,7 @@ mod counted_once {
         assert!(feed(&mut asm, &split[..2]).is_empty());
         assert_eq!(asm.push(Ump::masked([0x2090_3C40, 0, 0, 0])), Step::Ignored);
         assert!(feed(&mut asm, &split[2..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
 
@@ -591,7 +591,7 @@ mod counted_once {
         let mut asm = assembler();
         assert!(feed(&mut asm, &split[..2]).is_empty());
         assert_eq!(feed(&mut asm, &split), vec![body()]);
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
     }
 
     #[test]
@@ -599,13 +599,13 @@ mod counted_once {
         let body = body();
         let mut asm = sysex7::Assembler::new(vec![0; 64], 16, 1).unwrap();
         assert!(feed(&mut asm, &packets(Group::MIN, &body)).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         let fits = payload(10);
         assert_eq!(
             feed(&mut asm, &packets(Group::MIN, &fits)),
             vec![fits.clone()]
         );
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
     }
 
     #[test]
@@ -615,7 +615,7 @@ mod counted_once {
         assert!(feed(&mut asm, &split[..2]).is_empty());
         asm.reset();
         assert!(feed(&mut asm, &split[2..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
 
@@ -624,7 +624,7 @@ mod counted_once {
         let split = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &split[1..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
 
@@ -633,7 +633,7 @@ mod counted_once {
         let split = packets(Group::MIN, &body());
         let mut asm = assembler();
         assert!(feed(&mut asm, &split[3..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
 
@@ -645,7 +645,7 @@ mod counted_once {
         let whole = packets(Group::MIN, &[1, 2, 3]);
         assert_eq!(feed(&mut asm, &whole), vec![vec![1, 2, 3]]);
         assert!(feed(&mut asm, &split[2..]).is_empty());
-        assert_eq!(asm.dropped(), Losses::lost(1));
+        assert_eq!(asm.losses(), Losses::lost(1));
         then_the_next_message_is_whole(&mut asm);
     }
 }
@@ -658,10 +658,10 @@ fn a_complete_past_max_payload_is_dropped_and_a_fitting_one_is_delivered() {
         sysex7::Assembler::new(vec![0; sysex7::Assembler::buffer_len(3, 1)], 3, 1).unwrap();
     // Four payload bytes are one past the capacity of three.
     assert!(feed(&mut asm, &packets(Group::MIN, &[1, 2, 3, 4])).is_empty());
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
     assert_eq!(
         feed(&mut asm, &packets(Group::MIN, &[1, 2, 3])),
         vec![vec![1, 2, 3]]
     );
-    assert_eq!(asm.dropped(), Losses::lost(1));
+    assert_eq!(asm.losses(), Losses::lost(1));
 }

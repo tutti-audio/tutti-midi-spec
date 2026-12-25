@@ -61,7 +61,7 @@ pub enum NotComplete {
 /// [`Endpoint`] through [`Endpoint::builder`], or says what is missing or invalid.
 ///
 /// A notification that cannot be used is discarded and counted once in
-/// [`dropped`](Self::dropped): a text the assembler lost, an Endpoint Info whose Function
+/// [`losses`](Self::losses): a text the assembler lost, an Endpoint Info whose Function
 /// Block count is reserved (`0x21` to `0x7F`, section 7.1.2), a Function Block Info or Name
 /// of a number the Endpoint Info does not declare (section 7.1.2: "from 0 through NFB-1") or
 /// a reserved number, and the blocks an Endpoint Info read later leaves outside its count. A
@@ -79,7 +79,7 @@ pub enum NotComplete {
 /// };
 /// reader.push(info);
 /// reader.push(info);
-/// assert_eq!(reader.dropped(), tutti_units::Losses::ZERO);
+/// assert_eq!(reader.losses(), tutti_units::Losses::ZERO);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Reader {
@@ -212,7 +212,7 @@ impl discovery::Reader {
     }
 
     /// Forgets everything read, as when the peer is another. The open texts are lost and
-    /// counted; [`dropped`](Self::dropped) is not reset.
+    /// counted; [`losses`](Self::losses) is not reset.
     pub fn reset(&mut self) {
         self.text.reset();
         self.info = None;
@@ -228,8 +228,8 @@ impl discovery::Reader {
     /// once: the texts the assembler lost, and what this reader refused (see the type's
     /// documentation). The count is never reset.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.text.dropped() + self.refused
+    pub fn losses(&self) -> Losses {
+        self.text.losses() + self.refused
     }
 
     /// The Endpoint Info as read.

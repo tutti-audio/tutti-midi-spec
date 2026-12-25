@@ -237,7 +237,7 @@ fn a_written_set_reads_back_whole() {
             );
         }
     }
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// Section 7.9, MDS ID: sets with different ids on a Group, and the same id on
@@ -274,7 +274,7 @@ fn mds_ids_and_groups_are_independent() {
             (1, 1, IDENTITY, d3)
         ]
     );
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// Section 7.9.1, note: other UMPs, a SysEx8 packet and a voice message of the
@@ -293,7 +293,7 @@ fn other_messages_inside_a_set_end_nothing() {
     umps.insert(1, sysex8_packet);
     umps.insert(3, Ump::masked([0x2090_3C40, 0, 0, 0]));
     assert_eq!(feed(&mut a, umps), [(0, 0, IDENTITY, bytes)]);
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// Section 7.9, Number of This Chunk: incrementing from 1. A header that is not
@@ -312,7 +312,7 @@ fn a_chunk_out_of_order_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     // A repeated number is out of order too.
     let done = feed(
         &mut a,
@@ -326,7 +326,7 @@ fn a_chunk_out_of_order_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
 }
 
 /// A set begins with chunk 1: a first header with another number, and the
@@ -343,13 +343,13 @@ fn a_set_that_does_not_begin_with_chunk_one_is_dropped_once() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     // A payload UMP with no header before it is one dropped set as well.
     feed(
         &mut a,
         [payload(GROUP_0, 3, &[1]), payload(GROUP_0, 3, &[2])],
     );
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
 }
 
 /// Chunk 1 of a set whose id is open begins a new set: the open one is
@@ -367,7 +367,7 @@ fn chunk_one_again_restarts_the_set() {
         ],
     );
     assert_eq!(done, [(0, 0, IDENTITY, vec![2; 14])]);
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
 }
 
 /// Section 7.9, Number of Valid Bytes: the payload UMPs of a chunk are as many
@@ -388,7 +388,7 @@ fn a_chunk_with_too_few_or_too_many_payload_umps_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     // One promised, two sent.
     let done = feed(
         &mut a,
@@ -399,7 +399,7 @@ fn a_chunk_with_too_few_or_too_many_payload_umps_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
     // A header-only chunk promises none.
     let done = feed(&mut a, [header(GROUP_0, 2, 16, 1, 1)]);
     assert_eq!(done, [(0, 2, IDENTITY, vec![])]);
@@ -425,7 +425,7 @@ fn an_unknown_count_ends_at_the_chunk_that_declares_it() {
     want.extend([2; 14]);
     want.extend([3; 14]);
     assert_eq!(done, [(0, 0, IDENTITY, want)]);
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// Section 7.9.1: a sender out of data sends one more header-only chunk
@@ -443,7 +443,7 @@ fn a_header_only_chunk_that_declares_its_number_closes_the_set() {
         ],
     );
     assert_eq!(done, [(0, 0, IDENTITY, vec![5; 14])]);
-    assert_eq!(a.dropped(), Losses::ZERO);
+    assert_eq!(a.losses(), Losses::ZERO);
 }
 
 /// A known count is also the end: chunk number equal to it, and a number
@@ -467,7 +467,7 @@ fn a_chunk_numbered_past_the_count_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
 }
 
 /// Section 7.9.1: a final chunk numbered zero ends the set with its data not
@@ -485,7 +485,7 @@ fn an_unverified_end_drops_the_set() {
         ],
     );
     assert!(done.is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     // The id and the region are free again: another id's set is taken.
     let done = feed(&mut a, [header(GROUP_0, 7, 16, 1, 1)]);
     assert_eq!(done.len(), 1);
@@ -494,7 +494,7 @@ fn an_unverified_end_drops_the_set() {
         &mut a,
         [header(GROUP_0, 5, 32, 0, 0), payload(GROUP_0, 5, &[1; 14])],
     );
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     let done = feed(&mut a, [header(GROUP_0, 5, 16, 1, 1)]);
     assert_eq!(done.len(), 1);
 }
@@ -507,14 +507,14 @@ fn an_over_long_set_is_dropped_whole_and_counted_once() {
     let bytes = data(41);
     let s = set(GROUP_0, 0, &bytes);
     assert!(feed(&mut a, s.packets(ChunkUmps::new(1).unwrap()).unwrap()).is_empty());
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
     let fits = data(40);
     let s = set(GROUP_0, 0, &fits);
     assert_eq!(
         feed(&mut a, s.packets(ChunkUmps::new(2).unwrap()).unwrap()),
         [(0, 0, IDENTITY, fits)]
     );
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
 }
 
 /// With one region, another id's set is dropped, counted; the open one is intact.
@@ -530,7 +530,7 @@ fn a_set_with_no_free_region_is_dropped_and_counted() {
         ],
     );
     assert_eq!(done, [(0, 0, IDENTITY, vec![4; 14])]);
-    assert_eq!(a.dropped(), Losses::lost(1));
+    assert_eq!(a.losses(), Losses::lost(1));
 }
 
 /// A set open at `reset` or `reset` is dropped, counted.
@@ -542,10 +542,10 @@ fn reset_drops_open_sets() {
         [header(GROUP_0, 0, 32, 2, 1), header(GROUP_0, 1, 32, 2, 1)],
     );
     a.reset();
-    assert_eq!(a.dropped(), Losses::lost(2));
+    assert_eq!(a.losses(), Losses::lost(2));
     feed(&mut a, [header(GROUP_0, 0, 32, 2, 1)]);
     a.reset();
-    assert_eq!(a.dropped(), Losses::lost(3));
+    assert_eq!(a.losses(), Losses::lost(3));
 }
 
 /// UMPs that are not Mixed Data Set UMPs are for the caller.
@@ -649,7 +649,7 @@ mod counted_once {
     fn then_the_next_set_is_whole(a: &mut Assembler<Vec<u8>>) {
         let bytes = data(42);
         assert_eq!(feed(a, umps(&bytes)), [(0, 0, IDENTITY, bytes)]);
-        assert_eq!(a.dropped(), Losses::lost(1), "the next set adds nothing");
+        assert_eq!(a.losses(), Losses::lost(1), "the next set adds nothing");
     }
 
     #[test]
@@ -665,7 +665,7 @@ mod counted_once {
         let mut a = assembler(1);
         assert!(feed(&mut a, all[..2].iter().copied()).is_empty());
         assert!(feed(&mut a, all[4..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_set_is_whole(&mut a);
     }
 
@@ -673,13 +673,13 @@ mod counted_once {
     fn a_set_past_the_buffer_counts_once_and_its_rest_is_skipped() {
         let mut a = Assembler::new(vec![0; 30], 30, 1).unwrap();
         assert!(feed(&mut a, umps(&data(42))).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         let fits = data(28);
         let again = set(GROUP_0, 0, &fits)
             .packets(ChunkUmps::new(1).unwrap())
             .unwrap();
         assert_eq!(feed(&mut a, again), [(0, 0, IDENTITY, fits)]);
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     #[test]
@@ -689,7 +689,7 @@ mod counted_once {
         assert!(feed(&mut a, all[..3].iter().copied()).is_empty());
         a.reset();
         assert!(feed(&mut a, all[3..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_set_is_whole(&mut a);
     }
 
@@ -701,7 +701,7 @@ mod counted_once {
         a.reset();
         let other = [header(GROUP_0, 1, 32, 1, 1), payload(GROUP_0, 1, &[5; 14])];
         assert_eq!(feed(&mut a, other), [(0, 1, IDENTITY, vec![5; 14])]);
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     #[test]
@@ -709,7 +709,7 @@ mod counted_once {
         let all = umps(&data(42));
         let mut a = assembler(1);
         assert!(feed(&mut a, all[1..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_set_is_whole(&mut a);
     }
 
@@ -718,7 +718,7 @@ mod counted_once {
         let all = umps(&data(42));
         let mut a = assembler(1);
         assert!(feed(&mut a, all[4..].iter().copied()).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
         then_the_next_set_is_whole(&mut a);
     }
 }

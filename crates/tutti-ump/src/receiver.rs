@@ -1033,7 +1033,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn losses(&self) -> Losses {
         let mut losses = self.notes.losses();
         losses += self.output.per_note.losses();
-        losses += self.translator.dropped();
+        losses += self.translator.losses();
         losses
     }
 

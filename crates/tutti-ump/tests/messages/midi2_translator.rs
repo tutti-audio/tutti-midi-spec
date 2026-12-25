@@ -1339,7 +1339,7 @@ fn every_control_change_in_every_state_is_one_packet_at_most() {
 }
 
 /// **A CC 6 or a CC 38 that a reset or a Reset All Controllers discards is counted once in
-/// `dropped`**, and `reset` keeps the count. A sequence that was sent, a select with no Data Entry
+/// `losses`**, and `reset` keeps the count. A sequence that was sent, a select with no Data Entry
 /// and a Data Entry the Null Function leaves untranslated (D.3.3) are no loss.
 /// Spec: m2-104/d.3.3#1
 #[test]
@@ -1357,7 +1357,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         }
     };
     let mut t = translation::Translator::new();
-    assert_eq!(t.dropped(), Losses::ZERO);
+    assert_eq!(t.losses(), Losses::ZERO);
 
     // A select alone, and a Data Entry the Null Function leaves untranslated.
     select(&mut t, ADDRESS);
@@ -1372,7 +1372,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         None
     );
     t.reset();
-    assert_eq!(t.dropped(), Losses::ZERO);
+    assert_eq!(t.losses(), Losses::ZERO);
 
     // A CC 6 waiting on one channel and a CC 38 waiting on another.
     select(&mut t, ADDRESS);
@@ -1386,9 +1386,9 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
         None
     );
     t.reset_group(other.group);
-    assert_eq!(t.dropped(), Losses::lost(1));
+    assert_eq!(t.losses(), Losses::lost(1));
     t.reset();
-    assert_eq!(t.dropped(), Losses::lost(2), "reset keeps the count");
+    assert_eq!(t.losses(), Losses::lost(2), "reset keeps the count");
 
     // A sequence already sent is not waiting.
     select(&mut t, ADDRESS);
@@ -1401,7 +1401,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             .is_some()
     );
     t.reset();
-    assert_eq!(t.dropped(), Losses::lost(2));
+    assert_eq!(t.losses(), Losses::lost(2));
 
     // Reset All Controllers discards the waiting CC 6 and passes on as a Control Change.
     select(&mut t, ADDRESS);
@@ -1419,7 +1419,7 @@ fn a_waiting_data_entry_that_a_reset_discards_is_counted() {
             midi2::ChannelVoice::ControlChange { .. }
         ))
     ));
-    assert_eq!(t.dropped(), Losses::lost(3));
+    assert_eq!(t.losses(), Losses::lost(3));
     let mut waiting: Vec<Ump> = Vec::new();
     t.flush(&mut waiting);
     assert!(waiting.is_empty());
@@ -1524,7 +1524,7 @@ fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
     }
 
     assert_eq!(t.push(reset), Some(reset), "the Reset passes through");
-    assert_eq!(t.dropped(), Losses::lost(1), "the waiting CC 6");
+    assert_eq!(t.losses(), Losses::lost(1), "the waiting CC 6");
     assert_eq!(t.selected_registered(here), None);
 
     let mut kept = Vec::new();

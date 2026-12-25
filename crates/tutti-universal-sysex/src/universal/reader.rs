@@ -44,7 +44,7 @@ pub enum Received {
 /// Receives Universal System Exclusive messages for one device from a UMP stream. Feed it each
 /// UMP of one group with [`push`](Self::push); it reassembles the packets of a message and
 /// returns the message, as a [`Received`], if it is addressed to this device or to all devices.
-/// [`dropped`](Self::dropped) counts the messages it could not return, and
+/// [`losses`](Self::losses) counts the messages it could not return, and
 /// [`reset`](Self::reset) discards the message being reassembled.
 ///
 /// It allocates its reassembly buffer once, in [`new`](Self::new), and nothing afterwards. A
@@ -109,7 +109,7 @@ impl Reader {
     /// ([`Received::Message`]), or a Machine Control Command message with a command
     /// in error ([`Received::CommandErrors`]). It never returns a Machine Control
     /// Response. A message it cannot deliver is counted
-    /// ([`dropped`](Self::dropped)).
+    /// ([`losses`](Self::losses)).
     pub fn push(&mut self, ump: Ump) -> Option<Received> {
         if ump.group().is_some_and(|g| g != self.group) {
             return None;
@@ -183,8 +183,8 @@ impl Reader {
     /// sends to its controller, and [`Universal`](super::Universal) holds only messages an
     /// application can send, so a reader has no type to return one in.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.assembler.dropped() + self.undelivered
+    pub fn losses(&self) -> Losses {
+        self.assembler.losses() + self.undelivered
     }
 
     /// Whether a message is part way through: its first packet has come and its last has not.

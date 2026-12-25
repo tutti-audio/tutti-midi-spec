@@ -155,7 +155,7 @@ pub enum Text {
 /// }
 /// let Some(tutti_ump::stream::Text::EndpointName(name)) = done else { unreachable!() };
 /// assert_eq!(name.as_str(), "a name that is longer than one packet");
-/// assert_eq!(assembler.dropped(), tutti_units::Losses::ZERO);
+/// assert_eq!(assembler.losses(), tutti_units::Losses::ZERO);
 /// ```
 #[derive(Clone, Debug)]
 pub struct TextAssembler {
@@ -242,12 +242,12 @@ impl stream::TextAssembler {
     /// longer than their kind's bound, missing their start, not UTF-8, or
     /// refused by their name type.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
+    pub fn losses(&self) -> Losses {
         self.block_names
             .iter()
-            .fold(Losses::ZERO, |sum, region| sum + region.dropped)
-            + self.endpoint_name.dropped
-            + self.product_instance_id.dropped
+            .fold(Losses::ZERO, |sum, region| sum + region.losses)
+            + self.endpoint_name.losses
+            + self.product_instance_id.losses
             + self.reserved_block
             + self.refused
     }
@@ -271,7 +271,7 @@ struct Collector<const N: usize> {
     buffer: [u8; N],
     len: usize,
     state: Collecting,
-    dropped: Losses,
+    losses: Losses,
 }
 
 impl<const N: usize> Collector<N> {
@@ -280,7 +280,7 @@ impl<const N: usize> Collector<N> {
             buffer: [0; N],
             len: 0,
             state: Collecting::Idle,
-            dropped: Losses::ZERO,
+            losses: Losses::ZERO,
         }
     }
 
@@ -288,7 +288,7 @@ impl<const N: usize> Collector<N> {
     fn reset(&mut self) {
         if self.state != Collecting::Idle {
             if self.state == Collecting::Open {
-                self.dropped += Losses::lost(1);
+                self.losses += Losses::lost(1);
             }
             self.state = Collecting::Idle;
         }
@@ -298,7 +298,7 @@ impl<const N: usize> Collector<N> {
     /// A message is dropped whole and counted: with its `End` in hand
     /// (`form`) nothing is left to skip.
     fn drop_message(&mut self, form: Form) {
-        self.dropped += Losses::lost(1);
+        self.losses += Losses::lost(1);
         match form {
             // A Complete is no sequence: a lost message's skipping goes on.
             Form::Complete => {}
@@ -315,14 +315,14 @@ impl<const N: usize> Collector<N> {
             // is lost, and the skipping of a lost one goes on.
             Form::Complete => {
                 if self.state == Collecting::Open {
-                    self.dropped += Losses::lost(1);
+                    self.losses += Losses::lost(1);
                     self.state = Collecting::Skipping;
                 }
                 self.len = 0;
             }
             Form::Start => {
                 if self.state == Collecting::Open {
-                    self.dropped += Losses::lost(1);
+                    self.losses += Losses::lost(1);
                 }
                 self.len = 0;
                 self.state = Collecting::Open;
@@ -338,7 +338,7 @@ impl<const N: usize> Collector<N> {
                 // A packet of a message whose head was lost: counted once, and
                 // the rest of a `Continue`'s message is skipped.
                 Collecting::Idle => {
-                    self.dropped += Losses::lost(1);
+                    self.losses += Losses::lost(1);
                     if form == Form::Continue {
                         self.state = Collecting::Skipping;
                     }
@@ -369,7 +369,7 @@ impl<const N: usize> Collector<N> {
             None
         };
         if text.is_none() {
-            self.dropped += Losses::lost(1);
+            self.losses += Losses::lost(1);
         }
         text
     }
@@ -427,7 +427,7 @@ mod tests {
             ],
         );
         assert_eq!(out[2].as_deref(), Some("wxyzyy"));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// An `End` with no open message is one lost message, and nothing after it is lost again.
@@ -435,10 +435,10 @@ mod tests {
     fn an_end_with_nothing_open_counts_one_lost_message() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(Form::End, b"abcd"), None);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
         assert_eq!(a.feed(Form::Start, b"abcd"), None);
         assert_eq!(a.feed(Form::End, b"ef\0\0"), Some("abcdef"));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// A `Complete` over an open message loses it once and is delivered whole; the lost message's
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(out[2], None);
         assert_eq!(out[3], None);
         assert_eq!(out[4].as_deref(), Some("again"));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// An `End` with no message open is one lost message; the next message is read as usual.
@@ -468,9 +468,9 @@ mod tests {
     fn an_orphan_end_alone_counts_one_lost_message() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(Form::End, b"ab\0\0"), None);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
         assert_eq!(a.feed(Form::Complete, b"ok\0\0"), Some("ok"));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// A message past the bound is counted once where it outgrows the buffer; the packets up to its
@@ -491,7 +491,7 @@ mod tests {
         );
         assert_eq!(out[5].as_deref(), Some("ok"));
         assert!(out[..5].iter().all(Option::is_none));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// A `Start` over an open message counts that message once, and the new one is read whole.
@@ -508,7 +508,7 @@ mod tests {
             ],
         );
         assert_eq!(out[3].as_deref(), Some("wxyzyy"));
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// An orphan `Continue` is counted once, and the packets up to its `End` are skipped, not counted
@@ -526,7 +526,7 @@ mod tests {
             ],
         );
         assert_eq!(out, [None, None, None, Some("ok".to_owned())]);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     /// The zero padding ends the text: a byte after it, in the same packet or a later one, makes the
@@ -535,10 +535,10 @@ mod tests {
     fn a_byte_after_the_zero_padding_makes_the_message_invalid() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(Form::Complete, b"ab\0c"), None);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
         let out = feed_all(&mut a, &[(Form::Start, b"ab\0\0"), (Form::End, b"cd\0\0")]);
         assert_eq!(out, [None, None]);
-        assert_eq!(a.dropped, Losses::lost(2));
+        assert_eq!(a.losses, Losses::lost(2));
         assert_eq!(a.feed(Form::Complete, b"ab\0\0"), Some("ab"));
     }
 
@@ -554,7 +554,7 @@ mod tests {
             ],
         );
         assert_eq!(out, [None, None, None]);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
         // The message ended: the next one is read.
         assert_eq!(a.feed(Form::Complete, b"ok\0\0"), Some("ok"));
     }
@@ -565,11 +565,11 @@ mod tests {
     fn a_message_that_is_not_utf8_is_dropped_and_counted() {
         let mut a = Collector::<8>::new();
         assert_eq!(a.feed(Form::Complete, b"\xFF\xFEab"), None);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
         // A character split across two packets is joined before it is read.
         let out = feed_all(&mut a, &[(Form::Start, b"a\xC3"), (Form::End, b"\xA9\0\0")]);
         assert_eq!(out, [None, Some("a\u{e9}".to_owned())]);
-        assert_eq!(a.dropped, Losses::lost(1));
+        assert_eq!(a.losses, Losses::lost(1));
     }
 
     fn text_stream(kind: fn(Packet) -> Stream, text: &[u8]) -> impl Iterator<Item = Stream> {
@@ -625,7 +625,7 @@ mod tests {
                 name: FunctionBlockName::new(&"b".repeat(91)).unwrap()
             })
         );
-        assert_eq!(a.dropped(), Losses::ZERO);
+        assert_eq!(a.losses(), Losses::ZERO);
     }
 
     /// Two blocks' names, and an endpoint name between them, are three
@@ -645,7 +645,7 @@ mod tests {
             }
         }
         assert_eq!(done.len(), 2);
-        assert_eq!(a.dropped(), Losses::ZERO);
+        assert_eq!(a.losses(), Losses::ZERO);
     }
 
     /// A message longer than the bound of its kind is dropped whole and counted.
@@ -654,7 +654,7 @@ mod tests {
         let mut a = stream::TextAssembler::new();
         let done = last(&mut a, text_stream(Stream::ProductInstanceId, &[b'a'; 43]));
         assert_eq!(done, None);
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     /// A text its name type refuses is dropped and counted, never handed on.
@@ -681,7 +681,7 @@ mod tests {
             ),
             None
         );
-        assert_eq!(a.dropped(), Losses::lost(3));
+        assert_eq!(a.losses(), Losses::lost(3));
     }
 
     fn full(parts: &[(char, usize)]) -> String {
@@ -758,7 +758,7 @@ mod tests {
                 (4, full(&[('a', 13), ('c', 13), ('f', 1)]))
             ]
         );
-        assert_eq!(a.dropped(), Losses::ZERO);
+        assert_eq!(a.losses(), Losses::ZERO);
     }
 
     /// A `Start` for a block with an open name loses that block's name only.
@@ -782,7 +782,7 @@ mod tests {
                 (2, full(&[('c', 13), ('C', 1)]))
             ]
         );
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     /// An `End` for a block with no open name is one lost message and leaves other blocks' names
@@ -799,7 +799,7 @@ mod tests {
             ],
         );
         assert_eq!(done, [(1, full(&[('a', 13), ('A', 1)]))]);
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     /// A Function Block number is `0..=31`: each has its own region, the last included, and a
@@ -816,9 +816,9 @@ mod tests {
             done.iter()
                 .all(|(_, name)| *name == full(&[('x', 13), ('y', 1)]))
         );
-        assert_eq!(a.dropped(), Losses::ZERO);
+        assert_eq!(a.losses(), Losses::ZERO);
         assert!(names(&mut a, &[(32, Form::Complete, b"x")]).is_empty());
-        assert_eq!(a.dropped(), Losses::lost(1));
+        assert_eq!(a.losses(), Losses::lost(1));
     }
 
     /// A Stream message that is no text packet changes nothing.
@@ -826,6 +826,6 @@ mod tests {
     fn a_stream_message_that_is_no_text_is_none() {
         let mut a = stream::TextAssembler::new();
         assert_eq!(a.push(Stream::StartOfClip), None);
-        assert_eq!(a.dropped(), Losses::ZERO);
+        assert_eq!(a.losses(), Losses::ZERO);
     }
 }

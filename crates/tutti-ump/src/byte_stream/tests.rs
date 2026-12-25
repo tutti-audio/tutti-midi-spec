@@ -304,6 +304,6 @@ mod writer {
         let mut writer = Writer::new(4);
         assert_eq!(writer.push(ump(0x3016_0102, 0x0304_0506)), Wire::Nothing);
         assert_eq!(writer.push(ump(0x3032_0708, 0)), Wire::Nothing);
-        assert_eq!(writer.dropped().lost, 1);
+        assert_eq!(writer.losses().lost, 1);
     }
 }

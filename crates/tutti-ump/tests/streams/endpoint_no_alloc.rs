@@ -96,6 +96,6 @@ fn reading_the_largest_endpoint_allocates_nothing() {
             reader.push(*stream);
         }
     });
-    assert_eq!(reader.dropped(), tutti_units::Losses::ZERO);
+    assert_eq!(reader.losses(), tutti_units::Losses::ZERO);
     assert_eq!(reader.endpoint().unwrap(), endpoint);
 }

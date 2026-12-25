@@ -168,14 +168,14 @@
 //! message is still arriving, or `Ignored` when the packet is not one of its kind. The
 //! buffer is divided into regions, one slot for each message that can be open at once. A
 //! message that cannot be assembled (it ran too long, another packet interrupted it, its
-//! start was missed) is discarded whole and counted once in `dropped()`. The assemblers
+//! start was missed) is discarded whole and counted once in `losses()`. The assemblers
 //! share these rules, and each adds its own to its documentation:
 //!
 //! - **A caller's buffer holds the open messages**, a region of the longest message each, and
 //!   nothing grows or allocates. A constructor refuses a region count the buffer cannot hold,
 //!   or more than sixteen (one per Group), with a [`CapacityError`](assembler::CapacityError): it never grants
 //!   fewer regions than asked.
-//! - **A lost message is counted once**, in the assembler's `dropped`, when it is lost: an
+//! - **A lost message is counted once**, in the assembler's `losses`, when it is lost: an
 //!   open message that another packet of its Group interrupts, that outgrows its region, or
 //!   that `reset` ends; a message with no free region; a `Continue` or `End` with nothing
 //!   open (its `Start` was missed). The message is dropped whole, never cut, and its
@@ -191,7 +191,7 @@
 //!   each packet that reaches it.
 //! - **In a text, the zero padding ends the text, and a byte after it makes the message
 //!   invalid**: [`flex::TextAssembler`] and [`crate::stream::TextAssembler`] drop it,
-//!   counted, the first in `invalid` and never also in `dropped`, the second in `dropped`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
+//!   counted, the first in `invalid` and never also in `losses`, the second in `losses`. A zero is data in a SysEx or Mixed Data Set, where a length says where the
 //!   data ends.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]

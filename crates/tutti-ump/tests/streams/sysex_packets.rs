@@ -165,7 +165,7 @@ fn the_assembler_gives_back_the_message() {
             Some(message.payload().bytes()),
             "length {len}"
         );
-        assert_eq!(asm.dropped(), Losses::ZERO);
+        assert_eq!(asm.losses(), Losses::ZERO);
         // The two entry points agree.
         assert!(message.packets(group).eq(sysex7_packets(group, &p)));
     }

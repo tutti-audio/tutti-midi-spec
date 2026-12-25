@@ -98,7 +98,7 @@ fn successor_of(writer: &Rig, config: Config) -> Rig {
             successor.receiver.receive_universal(heard);
         }
     }
-    assert_eq!(reader.dropped(), Losses::ZERO);
+    assert_eq!(reader.losses(), Losses::ZERO);
     successor
 }
 

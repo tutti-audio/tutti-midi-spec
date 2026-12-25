@@ -231,8 +231,8 @@ impl Initiator {
     /// name that lost a packet, an Endpoint Info with a reserved Function Block count, and a
     /// Function Block Info or Name numbered outside the count the Endpoint Info declared.
     #[must_use]
-    pub fn dropped(&self) -> Losses {
-        self.reader.dropped()
+    pub fn losses(&self) -> Losses {
+        self.reader.losses()
     }
 
     /// Returns how the discovery ended, or `None` while a step is waiting.
