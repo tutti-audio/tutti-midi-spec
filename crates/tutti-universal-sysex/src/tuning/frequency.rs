@@ -78,19 +78,41 @@ impl FrequencyData {
             .then(|| Semitones::new(f64::from(self.0) / f64::from(FRACTION_STEPS)))
     }
 
+    /// The word nearest `pitch` (semitones above note 0), or `None` where no word
+    /// names it: the nearest step of 1/16384 semitone is below note 0 or above
+    /// [`TOP`](Self::TOP), or the pitch is a NaN. Never
+    /// [`NO_CHANGE`](Self::NO_CHANGE); nothing is saturated, as
+    /// [`nearest`](Self::nearest) does.
+    ///
+    /// ```
+    /// use tutti_universal_sysex::tuning::FrequencyData;
+    /// use tutti_units::Semitones;
+    ///
+    /// let a = FrequencyData::checked_nearest(Semitones::new(69.0));
+    /// assert_eq!(a.and_then(FrequencyData::pitch), Some(Semitones::new(69.0)));
+    /// assert_eq!(FrequencyData::checked_nearest(Semitones::new(-1.0)), None);
+    /// assert_eq!(FrequencyData::checked_nearest(Semitones::new(128.0)), None);
+    /// ```
+    #[must_use]
+    pub fn checked_nearest(pitch: Semitones) -> Option<Self> {
+        let steps = Real::round(pitch.get() * f64::from(FRACTION_STEPS));
+        // `steps` is a whole number in 0..=TOP where it is kept: the cast is exact.
+        (0.0..=f64::from(Self::TOP.0))
+            .contains(&steps)
+            .then_some(Self(steps as u32))
+    }
+
     /// The word nearest `pitch` (semitones above note 0), saturating at note 0
     /// and at [`TOP`](Self::TOP); a NaN is note 0. Never
     /// [`NO_CHANGE`](Self::NO_CHANGE).
     #[must_use]
     pub fn nearest(pitch: Semitones) -> Self {
-        let steps = Real::round(pitch.get() * f64::from(FRACTION_STEPS));
-        if steps.is_nan() || steps <= 0.0 {
-            Self(0)
-        } else if steps >= f64::from(Self::TOP.0) {
+        // Where no word names the pitch it is past one end, or a NaN.
+        let end = if pitch.get() > 0.0 {
             Self::TOP
         } else {
-            // `steps` is a whole number in 1..TOP: the float-to-integer cast is exact.
-            Self(steps as u32)
-        }
+            Self(0)
+        };
+        Self::checked_nearest(pitch).unwrap_or(end)
     }
 }

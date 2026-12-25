@@ -3,9 +3,8 @@
 use alloc::vec::Vec;
 use tutti_midi1::U7;
 use tutti_midi1::channel_voice::NoteNumber;
-use tutti_units::{Real, Semitones};
+use tutti_units::Semitones;
 
-use super::frequency::FRACTION_STEPS;
 use super::{FrequencyData, ListError, PitchOutOfRange};
 
 /// A tuning's frequency data for all 128 keys, in order from note 0 to
@@ -64,33 +63,44 @@ impl KeyTable {
 
     /// The table that tunes each key to the pitch `pitch` gives for it, in semitones above
     /// MIDI note 0 (69 is A440 at master tuning's centre): each word is
-    /// [`FrequencyData::nearest`] that pitch. A key given `None`, an unmapped key, holds
-    /// [`FrequencyData::NO_CHANGE`], so a receiver keeps what it has for it.
+    /// [`FrequencyData::checked_nearest`] that pitch. A key given `None`, an unmapped key,
+    /// holds [`FrequencyData::NO_CHANGE`].
+    ///
+    /// "No change" is not silence: a receiver keeps what it has for that key, which on a
+    /// fresh instrument is equal temperament at A440.
     ///
     /// `pitch` is called once for each key in order from note 0, up to the first it is
     /// refused for.
     ///
     /// # Errors
     ///
-    /// [`PitchOutOfRange`], with the first such key, for a pitch whose nearest step of
-    /// 1/16384 semitone is below note 0 or above [`FrequencyData::TOP`], and for a NaN:
-    /// nothing is saturated.
+    /// [`PitchOutOfRange`], with the first such key, for a pitch no word names (see
+    /// [`FrequencyData::checked_nearest`]): nothing is saturated.
     ///
     /// # Examples
     ///
+    /// A tuning reaches past the words more often than it may seem: twelve equal steps with
+    /// A4 at 432 Hz put key 0 below note 0. Given every pitch, the table is refused. To leave
+    /// such keys as the receiver has them, give `None` for a pitch no word names.
+    ///
     /// ```
     /// use tutti_midi1::channel_voice::NoteNumber;
-    /// use tutti_units::{Cents, Semitones};
-    /// use tutti_universal_sysex::tuning::KeyTable;
+    /// use tutti_units::{FrequencyRatio, Semitones};
+    /// use tutti_universal_sysex::tuning::{FrequencyData, KeyTable};
     ///
-    /// // Every key a quarter tone below its number.
+    /// let below = Semitones::from_pitch_ratio(FrequencyRatio::new(432.0 / 440.0).unwrap());
+    /// let a432 = |key: NoteNumber| Semitones::new(f64::from(key.get())) + below;
+    ///
+    /// // Strict: every key is to be tuned, and key 0 cannot be.
+    /// let refused = KeyTable::from_pitches(|key| Some(a432(key))).unwrap_err();
+    /// assert_eq!(refused.key.get(), 0);
+    ///
+    /// // Filtered: key 0 is "no change", so a fresh instrument plays it at A440.
     /// let table = KeyTable::from_pitches(|key| {
-    ///     Some(Semitones::new(f64::from(key.get())) - Cents::new(50.0).to_semitones())
-    ///         .filter(|_| key.get() > 0)
+    ///     Some(a432(key)).filter(|&pitch| FrequencyData::checked_nearest(pitch).is_some())
     /// })?;
-    /// let a = table.get(NoteNumber::new(69).unwrap());
-    /// assert_eq!(a.pitch(), Some(Semitones::new(68.5)));
     /// assert!(table.get(NoteNumber::new(0).unwrap()).is_no_change());
+    /// assert!(!table.get(NoteNumber::new(1).unwrap()).is_no_change());
     /// # Ok::<(), tutti_universal_sysex::tuning::PitchOutOfRange>(())
     /// ```
     pub fn from_pitches(
@@ -99,11 +109,7 @@ impl KeyTable {
         let mut words = [FrequencyData::NO_CHANGE; 128];
         for (key, word) in (0..=127).filter_map(NoteNumber::new).zip(&mut words) {
             let Some(pitch) = pitch(key) else { continue };
-            let steps = Real::round(pitch.get() * f64::from(FRACTION_STEPS));
-            if !(0.0..=f64::from(FrequencyData::TOP.get())).contains(&steps) {
-                return Err(PitchOutOfRange { key, pitch });
-            }
-            *word = FrequencyData::nearest(pitch);
+            *word = FrequencyData::checked_nearest(pitch).ok_or(PitchOutOfRange { key, pitch })?;
         }
         Ok(Self(words))
     }

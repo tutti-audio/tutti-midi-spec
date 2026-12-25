@@ -114,16 +114,24 @@ fn pitch_of(hz: f64) -> Semitones {
 /// Half a step of 100/16384 cents, in semitones.
 const HALF_STEP: f64 = 0.5 / 16384.0;
 
+/// Twelve equal steps with A4 at 432 Hz: every key is 432/440 below its number, key 0 below
+/// note 0.
+///
 /// Spec: mts/frequency-data#1
 #[test]
-fn pitches_become_the_nearest_words() {
-    // Equal temperament with A4 at 432 Hz: every key is 432/440 below its number.
-    // Key 0 would lie below note 0, so it is left unmapped.
-    let table = KeyTable::from_pitches(|key| {
+fn equal_temperament_on_432_hz_is_refused_whole_or_leaves_key_0() {
+    let a432 = |key: NoteNumber| {
         let above = f64::from(key.get()) - 69.0;
-        (key.get() > 0).then(|| pitch_of(432.0 * Semitones::new(above).to_pitch_ratio()))
+        pitch_of(432.0 * Semitones::new(above).to_pitch_ratio())
+    };
+    let refused = KeyTable::from_pitches(|key| Some(a432(key))).unwrap_err();
+    assert_eq!(refused.key, key(0));
+
+    let table = KeyTable::from_pitches(|key| {
+        Some(a432(key)).filter(|&pitch| FrequencyData::checked_nearest(pitch).is_some())
     })
     .unwrap();
+    assert!(table.get(key(0)).is_no_change());
     let low = interval(432.0 / 440.0).get();
     assert!((low + 0.317667).abs() < 1e-6);
     for number in 1..=127 {
@@ -211,4 +219,24 @@ fn a_pitch_no_word_names_is_refused_with_its_key() {
         );
     }
     assert_eq!(at(f64::NAN).unwrap_err().key, key(60));
+}
+
+/// Spec: mts/frequency-data#2
+#[test]
+fn a_checked_word_is_none_where_no_word_names_the_pitch() {
+    let at = |steps: f64| {
+        FrequencyData::checked_nearest(Semitones::new(steps / 16384.0)).map(FrequencyData::get)
+    };
+    // `7F 7F 7E` is the last word that names a frequency; one more is "no change".
+    let top = 128.0 * 16384.0 - 2.0;
+    assert_eq!(at(0.0), Some(0));
+    assert_eq!(at(-0.4), Some(0));
+    assert_eq!(at(-0.5), None);
+    assert_eq!(at(0.5), Some(1));
+    assert_eq!(at(top), Some(0x1F_FFFE));
+    assert_eq!(at(top + 0.4), Some(0x1F_FFFE));
+    assert_eq!(at(top + 0.5), None);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(at(bad), None, "{bad}");
+    }
 }
