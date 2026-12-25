@@ -10,8 +10,10 @@ use tutti_midi_set::Slot;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::controller_state::ControllerState;
 use tutti_ump::midi2::BendValue;
+use tutti_ump::per_note::sensitivity_data;
 use tutti_ump::soundfont_nrpn;
 use tutti_universal_sysex::gm;
+use tutti_universal_sysex::tuning::{KeyChanges, KeyTable, Name, NonRealTime, RealTime};
 
 use super::*;
 
@@ -23,13 +25,14 @@ const UNROUTED: controller_destination_setting::ControllerNumber =
     controller_destination_setting::ControllerNumber::new(3).unwrap();
 
 /// The registered parameters a chase carries.
-const REGISTERED: [Rpn; 6] = [
+const REGISTERED: [Rpn; 7] = [
     Rpn::PITCH_BEND_SENSITIVITY,
     Rpn::CHANNEL_FINE_TUNING,
     Rpn::CHANNEL_COARSE_TUNING,
     Rpn::TUNING_PROGRAM_SELECT,
     Rpn::TUNING_BANK_SELECT,
     Rpn::MODULATION_DEPTH_RANGE,
+    Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
 ];
 
 /// A controller number, a generator's index or a place in [`REGISTERED`]: a number under 128.
@@ -94,12 +97,83 @@ impl MasterSettings {
     }
 }
 
+/// The tuning programs, keys and Scale/Octave offsets that messages set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct Tunings {
+    /// The banks and the programs stored into: each pair of one of each is returned.
+    banks: Set<Number>,
+    programs: Set<Number>,
+    /// The keys a Single Note Tuning Change named.
+    keys: Set<Number>,
+    /// Whether a dump stored a program, and its name with it.
+    dumped: bool,
+    /// The Channels a Scale/Octave Tuning named.
+    octaves: Set<MidiChannel>,
+}
+
+impl Tunings {
+    fn store(&mut self, bank: U7, program: U7) {
+        self.banks.insert(Number(bank.get()));
+        self.programs.insert(Number(program.get()));
+    }
+
+    fn dump(&mut self, bank: U7, program: U7) {
+        self.store(bank, program);
+        self.dumped = true;
+    }
+
+    fn change(&mut self, bank: U7, program: U7, changes: &KeyChanges) {
+        self.store(bank, program);
+        for change in changes.as_slice() {
+            self.keys.insert(Number(change.key.get()));
+        }
+    }
+
+    fn real_time(&mut self, message: &RealTime) {
+        match message {
+            // The form with no bank byte is for bank 0.
+            RealTime::NoteChange { program, changes } => self.change(U7::MIN, *program, changes),
+            RealTime::SingleNoteTuningChangeWithBank(change) => {
+                self.change(change.bank, change.program, &change.changes);
+            }
+            RealTime::ScaleOctaveTuning1Byte(tuning) => {
+                self.octaves = self.octaves.union(tuning.channels);
+            }
+            RealTime::ScaleOctaveTuning2Byte(tuning) => {
+                self.octaves = self.octaves.union(tuning.channels);
+            }
+        }
+    }
+
+    fn non_real_time(&mut self, message: &NonRealTime) {
+        match message {
+            NonRealTime::BulkTuningDumpRequest { .. }
+            | NonRealTime::BulkTuningDumpRequestBank { .. } => {}
+            NonRealTime::BulkDumpReply { program, .. } => self.dump(U7::MIN, *program),
+            NonRealTime::KeyBasedTuningDump { bank, program, .. }
+            | NonRealTime::ScaleOctaveTuningDump1Byte { bank, program, .. }
+            | NonRealTime::ScaleOctaveTuningDump2Byte { bank, program, .. } => {
+                self.dump(*bank, *program);
+            }
+            NonRealTime::SingleNoteTuningChangeWithBank(change) => {
+                self.change(change.bank, change.program, &change.changes);
+            }
+            NonRealTime::ScaleOctaveTuning1Byte(tuning) => {
+                self.octaves = self.octaves.union(tuning.channels);
+            }
+            NonRealTime::ScaleOctaveTuning2Byte(tuning) => {
+                self.octaves = self.octaves.union(tuning.channels);
+            }
+        }
+    }
+}
+
 /// The settings that messages set, of those a [`chase`](Receiver::chase) can tell: a small value
 /// that only grows, built by [`record`](Self::record) and
 /// [`record_universal`](Self::record_universal) from the messages a receiver is given, and joined
 /// with `|=`.
 ///
-/// The key tunings and per-note values are not in it: no chase tells them.
+/// Per-note values are not in it: no chase tells them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Touched {
     channels: [Channel; CHANNELS],
@@ -108,6 +182,7 @@ pub struct Touched {
     reverb: bool,
     chorus: bool,
     master: MasterSettings,
+    tunings: Tunings,
 }
 
 impl Touched {
@@ -140,12 +215,14 @@ impl Touched {
         }
     }
 
-    /// Records what the Universal System Exclusive message `heard` sets, at the ID it was sent
-    /// to.
-    pub fn record_universal(&mut self, heard: &Addressed) {
+    /// Records what the Universal System Exclusive message `heard` sets on the device `device`,
+    /// the [`Config::device`] of the receiver it is for. A message to another device sets
+    /// nothing there.
+    pub fn record_universal(&mut self, device: DeviceId, heard: &Addressed) {
         let id = match heard.device_id {
             Recipient::AllCall => 0,
-            Recipient::Device(_) => 1,
+            Recipient::Device(to) if to == device => 1,
+            Recipient::Device(_) => return,
         };
         match &heard.message {
             Universal::NonRealTime(universal::NonRealTime::GeneralMidi(_)) => self.status = true,
@@ -154,6 +231,12 @@ impl Touched {
             )) => {
                 self.reverb |= message.slot_path == slot_path::reverb();
                 self.chorus |= message.slot_path == slot_path::chorus();
+            }
+            Universal::NonRealTime(universal::NonRealTime::MidiTuningStandard(message)) => {
+                self.tunings.non_real_time(message);
+            }
+            Universal::RealTime(universal::RealTime::MidiTuningStandard(message)) => {
+                self.tunings.real_time(message);
             }
             Universal::RealTime(universal::RealTime::DeviceControl(message)) => match message {
                 device_control::Message::MasterVolume(_) => self.master.volume[id] = true,
@@ -225,30 +308,47 @@ impl BitOrAssign for Touched {
         }
         self.master.fine |= other.master.fine;
         self.master.coarse |= other.master.coarse;
+        let (told, more) = (&mut self.tunings, other.tunings);
+        told.banks = told.banks.union(more.banks);
+        told.programs = told.programs.union(more.programs);
+        told.keys = told.keys.union(more.keys);
+        told.dumped |= more.dumped;
+        told.octaves = told.octaves.union(more.octaves);
     }
 }
 
 impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
-    /// The most messages [`chase_returns`](Self::chase_returns) writes: for each Channel two
+    /// The most messages [`chase_returns`](Self::chase_returns) writes of a receiver with room
+    /// for `tuning`: a tuning dump of every program, one Scale/Octave Tuning message, for each
+    /// Channel two
     /// Program Changes, two mode messages, 128 Control Changes, Channel Pressure and the wheel,
     /// the registered parameters, the generators and two routings; and the System Off, the
     /// effects and the Master settings.
-    pub const CHASE_RETURN_MESSAGES: usize = CHANNELS
-        * (2 + 2 + 128 + 2 + REGISTERED.len() + soundfont_nrpn::GENERATORS + ROUTE_PACKETS)
-        + EFFECT_PACKETS
-        + MASTER_PACKETS
-        + 1;
+    #[must_use]
+    pub const fn chase_return_messages(tuning: Capacity) -> usize {
+        CHANNELS * (2 + 2 + 128 + 2 + REGISTERED.len() + soundfont_nrpn::GENERATORS + ROUTE_PACKETS)
+            + tuning::return_packets(tuning)
+            + EFFECT_PACKETS
+            + MASTER_PACKETS
+            + 1
+    }
 
     /// Writes what returns the settings `touched` names to what a fresh receiver of this
     /// configuration has, whatever this one has been told: given to a receiver that was told no
     /// setting outside `touched`, and then a [`chase`](Self::chase), it leaves that receiver as a
     /// fresh one given the chase alone. It is fed as a chase is, at most
-    /// [`CHASE_RETURN_MESSAGES`](Self::CHASE_RETURN_MESSAGES).
+    /// [`chase_return_messages`](Self::chase_return_messages) of its configuration's tuning
+    /// [`Capacity`].
     ///
     /// Where a GM System message was touched it starts with GM System Off (section 4.9.3), which
     /// returns a device to its own mode. A routed Control Change is returned by routing Control
     /// Change 3, which has no work, to nothing. A Program Change returns a Channel's Key-Based
     /// Instrument Controls.
+    ///
+    /// A touched tuning program is returned to equal temperament, and to a blank name where a
+    /// dump was touched: a receiver given other tables with [`set_table`](Self::set_table) loses
+    /// them. Programs and banks are recorded apart, so each pair of a touched bank and a touched
+    /// program is returned.
     pub fn chase_returns(&self, touched: &Touched, mut emit: impl FnMut(Ump)) {
         if touched.status {
             let off = universal::NonRealTime::GeneralMidi(gm::Mode::SystemOff);
@@ -275,11 +375,34 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
         }
         // After the System Off, which returns only what the All Call ID set.
         self.chase_master(&Master::new(), touched.master, &mut emit);
+        self.return_tunings(&touched.tunings, &mut emit);
         for channel in MidiChannel::all() {
             let told = &touched.channels[channel.index()];
             if *told != Channel::default() {
                 self.return_channel(channel, told, &mut emit);
             }
+        }
+    }
+
+    fn return_tunings(&self, told: &Tunings, emit: &mut impl FnMut(Ump)) {
+        let capacity = self.config.tuning;
+        let table = KeyTable::equal_temperament();
+        let name = told.dumped.then_some(Name::BLANK);
+        for bank in told.banks.iter().filter_map(|bank| U7::new(bank.0)) {
+            for program in told
+                .programs
+                .iter()
+                .filter_map(|program| U7::new(program.0))
+            {
+                if bank.get() < capacity.banks().get() && program.get() < capacity.programs().get()
+                {
+                    let keys = told.keys.iter().filter_map(|key| NoteNumber::new(key.0));
+                    self.chase_keys_of_program(bank, program, name, keys, &table, emit);
+                }
+            }
+        }
+        if !told.octaves.is_empty() {
+            self.chase_no_octaves(told.octaves, emit);
         }
     }
 
@@ -352,10 +475,14 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
             send(emit, ChannelVoice::PitchBend(BendValue::CENTER));
         }
         for (place, rpn) in (0..).zip(REGISTERED) {
+            let value = if rpn == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND {
+                Some(sensitivity_data(self.config.per_note_bend_range))
+            } else {
+                fresh.registered_data(rpn).map(ControlValue::from)
+            };
             if told.registered.contains(Number(place))
-                && let Some(data) = fresh.registered_data(rpn)
+                && let Some(value) = value
             {
-                let value = ControlValue::from(data);
                 let voice = ChannelVoice::RegisteredController {
                     controller: rpn,
                     value,

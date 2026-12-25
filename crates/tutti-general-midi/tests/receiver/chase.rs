@@ -81,7 +81,7 @@ fn a_chase_gives_a_fresh_receiver_the_roles() {
 fn packets(rig: &Rig) -> Vec<Ump> {
     let mut packets = Vec::new();
     rig.receiver.chase(|ump| packets.push(ump));
-    assert!(packets.len() <= Receiver::<u32>::CHASE_MESSAGES);
+    assert!(packets.len() <= Receiver::<u32>::chase_messages(config().tuning));
     packets
 }
 

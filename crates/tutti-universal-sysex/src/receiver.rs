@@ -864,6 +864,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.store.set_name(bank, program, name)
     }
 
+    /// The channels that play equal temperament, whatever tuning program 0 of bank 0 holds: those
+    /// a [`reset`](Self::reset) left there, which have selected no tuning and seen no store into
+    /// that program since.
+    #[must_use]
+    pub fn equal_tempered(&self) -> Set<MidiChannel> {
+        self.equal_tempered
+    }
+
     /// The Master Volume, Balance and Tuning.
     #[must_use]
     pub fn master(&self) -> &Master {

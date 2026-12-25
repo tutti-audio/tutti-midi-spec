@@ -7,7 +7,7 @@ use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::{Ump, soundfont_nrpn};
 
 use super::checkpoint::{Step, apply, end_notes};
-use super::protocol::{SEEDS, chase, feed, history, small};
+use super::protocol::{SEEDS, chase, feed, history, small, tunings};
 use super::*;
 
 /// What `steps` set, as a player records it from the messages.
@@ -33,10 +33,10 @@ fn touched(steps: &[Step]) -> Touched {
 
 fn record(touched: &mut Touched, device_id: Recipient, message: &Universal) {
     let message = *message;
-    touched.record_universal(&Addressed { device_id, message });
+    touched.record_universal(DeviceId::DEFAULT, &Addressed { device_id, message });
 }
 
-/// What acts of each Channel, the effects and the Master settings: all a receiver keeps that a chase can set, but for
+/// What acts of each Channel, the effects, the Master settings and the tunings: all a receiver keeps that a chase can set, but for
 /// Control Change 3, which has no work whatever routes it.
 fn acting(receiver: &Receiver<u32>) -> Vec<String> {
     let mut acts = vec![format!(
@@ -45,6 +45,7 @@ fn acting(receiver: &Receiver<u32>) -> Vec<String> {
         receiver.chorus(),
         receiver.universal_receiver().master()
     )];
+    acts.extend(tunings(receiver));
     for on in MidiChannel::all() {
         let keys: Vec<_> = (0..128)
             .map(|number| receiver.key_controls(on, key(number)))
@@ -141,7 +142,7 @@ fn the_returns_and_a_chase_take_a_receiver_back(midi1: bool) {
                 end_notes(&mut downstream, u32::try_from(steps.len()).unwrap());
                 let mut back = Vec::new();
                 position.chase_returns(&touched, |ump| back.push(ump));
-                assert!(back.len() <= Receiver::<u32>::CHASE_RETURN_MESSAGES);
+                assert!(back.len() <= Receiver::<u32>::chase_return_messages(config.tuning));
                 back.extend(chase(&position));
                 feed(&mut downstream, &back, midi1);
                 let mut returned = Receiver::new(Group::MIN, config);

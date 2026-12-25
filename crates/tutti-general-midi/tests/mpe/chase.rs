@@ -34,7 +34,12 @@ fn a_fresh_receiver_fed_the_chase_is_as_the_original() {
         original.send(on, message);
     }
     let chased = packets(&original);
-    assert!(chased.len() <= tutti_general_midi::mpe::Receiver::<u32>::CHASE_MESSAGES);
+    assert!(
+        chased.len()
+            <= tutti_general_midi::mpe::Receiver::<u32>::chase_messages(
+                tutti_universal_sysex::tuning::Capacity::DEFAULT,
+            )
+    );
     let mut successor = Rig::new(config());
     for ump in &chased {
         match ump.decode() {

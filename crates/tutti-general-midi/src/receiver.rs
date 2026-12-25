@@ -192,6 +192,7 @@ use tutti_universal_sysex::device_control::global_parameter_control::{
     self, Parameter, ParameterIdWidth, ValueWidth,
 };
 use tutti_universal_sysex::device_control::master::Master;
+use tutti_universal_sysex::gm;
 use tutti_universal_sysex::key_based_instrument_control;
 use tutti_universal_sysex::receiver as universal_receiver;
 use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
@@ -205,6 +206,7 @@ use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
 
 mod touched;
+mod tuning;
 
 use touched::MasterSettings;
 pub use touched::Touched;
@@ -596,18 +598,25 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// The most packets [`chase`](Self::chase) writes: the channel voice receiver's, two
+    /// The most packets [`chase`](Self::chase) writes of a receiver with room for `tuning`: the
+    /// channel voice receiver's, a tuning dump of every program, the sixteen Scale/Octave
+    /// Tuning messages there can be, two
     /// Program Changes for each Channel, the one SysEx7 packet of a GM System message, the
     /// seven of the Reverb's and Chorus's Global Parameter Control messages, the six of the
     /// Master settings and, for each
     /// Channel, those of two Controller Destination Settings, the positions of the
     /// controllers one could route and a Key-Based Instrument Control of every key.
-    pub const CHASE_MESSAGES: usize = channel_voice::Receiver::<u8>::CHASE_MESSAGES
-        + 2 * CHANNELS
-        + 1
-        + EFFECT_PACKETS
-        + MASTER_PACKETS
-        + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize + KEYS * KEY_PACKETS);
+    #[must_use]
+    pub const fn chase_messages(tuning: Capacity) -> usize {
+        channel_voice::Receiver::<u8>::CHASE_MESSAGES
+            + tuning::programs(tuning) * tuning::DUMP_PACKETS
+            + CHANNELS * tuning::OCTAVE_PACKETS
+            + 2 * CHANNELS
+            + 1
+            + EFFECT_PACKETS
+            + MASTER_PACKETS
+            + CHANNELS * (ROUTE_PACKETS + ROUTABLE as usize + KEYS * KEY_PACKETS)
+    }
 
     /// A receiver of `group`'s channels built with `config`, in its initialized mode.
     /// Allocates; nothing else does.
@@ -1356,23 +1365,32 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes what brings a fresh receiver of the same configuration to this one's status and
     /// channels: each Channel's role, Drum Set and mode, and what
     /// [`channel_voice::Receiver::chase`](tutti_ump::receiver::Receiver::chase) carries. At most
-    /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    /// [`chase_messages`](Self::chase_messages) of its configuration's tuning
+    /// [`Capacity`].
     ///
     /// Feed the successor every packet, in order: a Channel Voice message to
     /// [`receive`](Self::receive), and a SysEx7 packet through a [`universal::Reader`] to
     /// [`receive_universal`](Self::receive_universal).
     ///
-    /// 1. When a GM1 or GM2 System On is what this receiver last read (no System Off or
+    /// 1. A tuning dump of each tuning program that is not in equal temperament with a blank name,
+    ///    or the Single Note Tuning Change of its keys where that is shorter; non-real-time
+    ///    messages, which move no sounding note. 4 to 68 packets a program.
+    ///
+    ///    Then, when a GM1 or GM2 System On is what this receiver last read (no System Off or
     ///    [`reset`](Self::reset) since), that System On, to all devices: it alone gives a
     ///    Channel that cannot switch the role it now has, and it puts every Channel in the
     ///    status that the rest is compared with (section 4.9). The successor reports its
     ///    [`Event::Reset`] and its Master settings for all devices return to their defaults.
-    ///    System Off is never written: it returns a device to what a fresh receiver is in. Then,
+    ///    System Off, which returns a device to what a fresh receiver is in, is written only when
+    ///    Channels play equal temperament where program 0 of bank 0 holds another tuning, as no
+    ///    other message says so. That program goes after the System message when no Channel does,
+    ///    since a store into it ends that equal temperament. Then,
     ///    for each effect that is not as it starts, the Global Parameter Control to all
     ///    devices: its type if that is not the initial one, and each parameter that is not the
     ///    type's. Then each Master Volume, Balance and Tuning that is not at its default, a Volume
     ///    or Balance to the ID it was set on: they are the device's, and no Channel message
-    ///    carries them.
+    ///    carries them. Then each Channel's Scale/Octave Tuning, Channels of one tuning in one
+    ///    message.
     /// 2. A Program Change with Bank 79H for each switchable Channel that the successor has as
     ///    a Rhythm Channel by then and that is a Melody Channel here or has been told
     ///    something.
@@ -1396,13 +1414,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// controller positions only when `routes`: a layer that orders them writes them itself
     /// ([`chase_route`](Self::chase_route)).
     pub(crate) fn chase_sections(&self, routes: bool, mut emit: impl FnMut(Ump)) {
-        if let Some(message) = self.status.message() {
-            let system_on = universal::NonRealTime::GeneralMidi(message);
-            self.chase_universal(Universal::NonRealTime(system_on), &mut emit);
+        // A store into program 0 of bank 0 ends the equal temperament a System message gives.
+        let equal = !self.universal.equal_tempered().is_empty();
+        let first_retuned = self.retunes(U7::MIN, U7::MIN);
+        self.chase_programs(equal, &mut emit);
+        let system = self
+            .status
+            .message()
+            .or((equal && first_retuned).then_some(gm::Mode::SystemOff));
+        if let Some(message) = system {
+            let message = universal::NonRealTime::GeneralMidi(message);
+            self.chase_universal(Universal::NonRealTime(message), &mut emit);
+        }
+        if !equal {
+            self.chase_program_tuning(U7::MIN, U7::MIN, &mut emit);
         }
         self.chase_effects(&mut emit);
         let master = self.universal.master();
         self.chase_master(master, MasterSettings::changed(master), &mut emit);
+        self.chase_octaves(&mut emit);
         let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
@@ -1437,6 +1467,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             emit(self.chase_program(channel, Role::Melody));
         }
         lower.chase_from(start.initial_values, mono, &mut emit);
+        if equal && first_retuned {
+            self.chase_selections(&mut emit);
+        }
         for channel in MidiChannel::all() {
             if !self.rhythm.contains(channel)
                 && !melody_first.contains(channel)

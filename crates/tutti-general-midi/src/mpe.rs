@@ -153,7 +153,7 @@ use tutti_ump::{Address, Group, Message, Ump};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 use tutti_universal_sysex::controller_destination_setting;
 use tutti_universal_sysex::receiver as universal_receiver;
-use tutti_universal_sysex::tuning::{KeyTable, Name, NoSuchTuning};
+use tutti_universal_sysex::tuning::{Capacity, KeyTable, Name, NoSuchTuning};
 use tutti_universal_sysex::{Addressed, Recipient, Universal, universal};
 
 use crate::channel::{PERCUSSION_BANK, Role};
@@ -364,10 +364,13 @@ fn zone_pitch<Id: Copy + Eq, L: Layout>(
 }
 
 impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
-    /// The most packets [`chase`](Self::chase) writes.
-    pub const CHASE_MESSAGES: usize = 2 * general_midi::Receiver::<u8>::CHASE_MESSAGES
-        + mpe::Receiver::<u8, Zones>::CHASE_MESSAGES
-        + routing::MESSAGES;
+    /// The most packets [`chase`](Self::chase) writes of a receiver with room for `tuning`.
+    #[must_use]
+    pub const fn chase_messages(tuning: Capacity) -> usize {
+        2 * general_midi::Receiver::<u8>::chase_messages(tuning)
+            + mpe::Receiver::<u8, Zones>::CHASE_MESSAGES
+            + routing::MESSAGES
+    }
 
     /// A receiver of `group`'s channels, in no zone, whose General MIDI 2 receiver is built
     /// with `config`. Allocates; nothing else does.
@@ -720,7 +723,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     }
 
     /// Writes what brings a fresh receiver of the same configuration to this one's zones and
-    /// channels. At most [`CHASE_MESSAGES`](Self::CHASE_MESSAGES). Feed the successor every
+    /// channels. At most [`chase_messages`](Self::chase_messages). Feed the successor every
     /// packet, in order, as [`general_midi::Receiver::chase`](crate::receiver::Receiver::chase)
     /// says.
     ///

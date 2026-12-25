@@ -83,6 +83,14 @@ const KEYS: usize = 128;
 /// One semitone of a Q7.25 word.
 const Q7_25_ONE: f64 = 33_554_432.0;
 
+/// The data of RPN 00/07, Per-Note Pitch Bend Sensitivity, for a range of `range`: Q7.25
+/// semitones (M2-104 section 7.4.13), stopping at either end of the word.
+#[must_use]
+pub fn sensitivity_data(range: Semitones) -> ControlValue {
+    let word = libm::round(range.get() * Q7_25_ONE).clamp(0.0, f64::from(u32::MAX));
+    ControlValue::new(word as u32)
+}
+
 /// The distinct per-note controllers one Note Number holds. M2-104 names 22
 /// registered numbers and 256 assignable ones; a sender that drives more than
 /// this many on one note loses the oldest.
@@ -520,8 +528,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
                 // A delta in the word's units (section 7.4.8), which stops at
                 // either end of the word.
                 self.sensitivity(address, |now| {
-                    let word = libm::round(now.get() * Q7_25_ONE).clamp(0.0, f64::from(u32::MAX));
-                    let word = ControlValue::new(word as u32).saturating_add_signed(data);
+                    let word = sensitivity_data(now).saturating_add_signed(data);
                     Pitch::from_q7_25(word.get()).to_semitones()
                 });
             }

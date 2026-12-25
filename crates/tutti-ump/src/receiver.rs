@@ -131,7 +131,7 @@ use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 use crate::controller_state::{Changed, ControllerState, InitialValues};
 use crate::function_block::GroupsSpanned;
 use crate::midi2::{Attribute, ChannelVoice, ControlValue, Velocity};
-use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState};
+use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState, sensitivity_data};
 use crate::soundfont_nrpn::{self, Selector};
 use crate::translation::{Translator, TranslatorChannel};
 use crate::{Address, Group, Message, Ump};
@@ -369,9 +369,9 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 
 impl<Id: Copy + Eq> Receiver<Id> {
     /// The most messages [`chase`](Self::chase) writes: for each channel its
-    /// [`ControllerState`]'s, which count the pedals and switches, two Mode messages and a
-    /// Portamento Control.
-    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 3);
+    /// [`ControllerState`]'s, which count the pedals and switches, two Mode messages, a
+    /// Portamento Control and the Per-Note Pitch Bend Sensitivity.
+    pub const CHASE_MESSAGES: usize = 16 * (ControllerState::CHASE_MESSAGES + 4);
 
     /// A receiver of `group`'s channels built with `config`. Allocates; nothing else does.
     #[must_use]
@@ -900,7 +900,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Writes what the channels have been told, as the MIDI 2.0 messages that tell a fresh
     /// receiver of the same configuration: a Mode message for a mode that moved, each
-    /// [`ControllerState`]'s ([`ControllerState::chase`]), and a waiting Portamento Control. A
+    /// [`ControllerState`]'s ([`ControllerState::chase`]), a Per-Note Pitch Bend Sensitivity
+    /// (RPN 00/07) that is not the configured one, and a waiting Portamento Control. A
     /// pedal or switch (CC 64 to 69) is written as the position the channel notes have it in,
     /// with the value the channel was told where that says the same. At most
     /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
@@ -934,6 +935,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mut emit: impl FnMut(Ump),
     ) {
         let fresh = ControllerState::new(initial_values);
+        let per_note = self.output.per_note.sensitivities();
         for (state, channel) in self.channels.iter().zip(MidiChannel::all()) {
             let address = Address {
                 group: self.group,
@@ -984,6 +986,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     _ => told,
                 };
                 send(ChannelVoice::control_change(controller, value));
+            }
+            let range = per_note[channel.index()];
+            if range != self.config.per_note_bend_range {
+                send(ChannelVoice::RegisteredController {
+                    controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                    value: sensitivity_data(range),
+                });
             }
             if let Some(key) = self.notes.portamento_source(channel) {
                 let value = U7::masked(key.get()).into();
