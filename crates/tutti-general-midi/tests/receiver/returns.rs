@@ -11,7 +11,7 @@ use super::protocol::{SEEDS, chase, feed, history, small, tunings};
 use super::*;
 
 /// What `steps` set, as a player records it from the messages.
-fn touched(steps: &[Step]) -> Touched {
+pub(super) fn touched(steps: &[Step]) -> Touched {
     let mut touched = Touched::default();
     let mut reader = Receiver::<u32>::new(Group::MIN, config());
     for step in steps {

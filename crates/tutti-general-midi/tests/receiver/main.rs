@@ -14,6 +14,7 @@ mod exclusive;
 mod keys;
 mod modes;
 mod no_alloc;
+mod pieces;
 mod programs;
 mod protocol;
 mod returns;

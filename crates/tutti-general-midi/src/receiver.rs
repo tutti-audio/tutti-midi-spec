@@ -205,9 +205,11 @@ use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
 
+mod pieces;
 mod touched;
 mod tuning;
 
+pub use pieces::{Piece, Pieces};
 use touched::MasterSettings;
 pub use touched::Touched;
 
@@ -1410,29 +1412,63 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.chase_sections(true, &mut emit);
     }
 
+    /// The pieces of the [`chase`](Self::chase) of what this receiver has now, for a player
+    /// that writes it over several calls: [`chase_piece`](Self::chase_piece) of each, in this
+    /// order, writes the packets of the whole in the same order, provided that the receiver is
+    /// told nothing between the first and the last.
+    #[must_use]
+    pub fn chase_pieces(&self) -> Pieces {
+        Pieces::of_chase(self.universal.tuning().capacity(), self.stores_first())
+    }
+
+    /// Writes one `piece` of the chase. A [`Piece::Tuning`] is that program's tuning as a chase
+    /// writes it, at most 68 packets, and nothing for a program a fresh receiver has so; a
+    /// player that sends some programs late, those no Channel has selected, asks for each
+    /// apart. The other pieces are written whole.
+    pub fn chase_piece(&self, piece: Piece, mut emit: impl FnMut(Ump)) {
+        self.chase_piece_routed(piece, true, &mut emit);
+    }
+
     /// [`chase`](Self::chase), with each Channel's Controller Destination Settings and
     /// controller positions only when `routes`: a layer that orders them writes them itself
     /// ([`chase_route`](Self::chase_route)).
     pub(crate) fn chase_sections(&self, routes: bool, mut emit: impl FnMut(Ump)) {
-        // A store into program 0 of bank 0 ends the equal temperament a System message gives.
-        let equal = !self.universal.equal_tempered().is_empty();
-        let first_retuned = self.retunes(U7::MIN, U7::MIN);
-        self.chase_programs(equal, &mut emit);
-        let system = self
-            .status
-            .message()
-            .or((equal && first_retuned).then_some(gm::Mode::SystemOff));
+        for piece in self.chase_pieces() {
+            self.chase_piece_routed(piece, routes, &mut emit);
+        }
+    }
+
+    /// Whether the chase writes program 0 of bank 0 before the System message: a store into it
+    /// ends the equal temperament the message gives.
+    fn stores_first(&self) -> bool {
+        !self.universal.equal_tempered().is_empty()
+    }
+
+    fn chase_piece_routed(&self, piece: Piece, routes: bool, emit: &mut impl FnMut(Ump)) {
+        match piece {
+            Piece::System => self.chase_status(emit),
+            Piece::Tuning { bank, program } => self.chase_program_tuning(bank, program, emit),
+            Piece::Settings => self.chase_settings(routes, emit),
+        }
+    }
+
+    /// Writes the General MIDI System message of the status, or the GM System Off that says
+    /// which Channels play equal temperament.
+    fn chase_status(&self, emit: &mut impl FnMut(Ump)) {
+        let off = self.stores_first() && self.retunes(U7::MIN, U7::MIN);
+        let system = self.status.message().or(off.then_some(gm::Mode::SystemOff));
         if let Some(message) = system {
             let message = universal::NonRealTime::GeneralMidi(message);
-            self.chase_universal(Universal::NonRealTime(message), &mut emit);
+            self.chase_universal(Universal::NonRealTime(message), emit);
         }
-        if !equal {
-            self.chase_program_tuning(U7::MIN, U7::MIN, &mut emit);
-        }
-        self.chase_effects(&mut emit);
+    }
+
+    /// Writes what follows the System message and the tuning programs.
+    fn chase_settings(&self, routes: bool, emit: &mut impl FnMut(Ump)) {
+        self.chase_effects(emit);
         let master = self.universal.master();
-        self.chase_master(master, MasterSettings::changed(master), &mut emit);
-        self.chase_octaves(&mut emit);
+        self.chase_master(master, MasterSettings::changed(master), emit);
+        self.chase_octaves(emit);
         let start = self.mode_of(self.status);
         let mono = if start.mono {
             MidiChannel::all()
@@ -1466,9 +1502,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for channel in melody_first {
             emit(self.chase_program(channel, Role::Melody));
         }
-        lower.chase_from(start.initial_values, mono, &mut emit);
-        if equal && first_retuned {
-            self.chase_selections(&mut emit);
+        lower.chase_from(start.initial_values, mono, &mut *emit);
+        if self.stores_first() && self.retunes(U7::MIN, U7::MIN) {
+            self.chase_selections(emit);
         }
         for channel in MidiChannel::all() {
             if !self.rhythm.contains(channel)
@@ -1480,7 +1516,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         if routes {
             for channel in MidiChannel::all() {
-                self.chase_route(channel, false, &mut emit);
+                self.chase_route(channel, false, emit);
             }
         }
         for channel in self.rhythm {
@@ -1491,7 +1527,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 emit(self.chase_program(channel, Role::Rhythm));
             }
         }
-        self.chase_keys(&mut emit);
+        self.chase_keys(emit);
     }
 
     /// What it could not keep, cumulative ([`universal_receiver::Receiver::losses`]).

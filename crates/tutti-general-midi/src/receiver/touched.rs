@@ -37,7 +37,7 @@ const REGISTERED: [Rpn; 7] = [
 
 /// A controller number, a generator's index or a place in [`REGISTERED`]: a number under 128.
 #[derive(Clone, Copy, Debug)]
-struct Number(u8);
+pub(super) struct Number(pub(super) u8);
 
 impl Slot for Number {
     type Bits = u128;
@@ -350,9 +350,37 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
     /// them. Programs and banks are recorded apart, so each pair of a touched bank and a touched
     /// program is returned.
     pub fn chase_returns(&self, touched: &Touched, mut emit: impl FnMut(Ump)) {
+        for piece in self.chase_return_pieces(touched) {
+            self.chase_return_piece(touched, piece, &mut emit);
+        }
+    }
+
+    /// The pieces of the [`chase_returns`](Self::chase_returns) of `touched`, for a player that
+    /// writes it over several calls: [`chase_return_piece`](Self::chase_return_piece) of each,
+    /// in this order, writes the packets of the whole in the same order. It has a
+    /// [`Piece::Tuning`] for each touched program.
+    #[must_use]
+    pub fn chase_return_pieces(&self, touched: &Touched) -> Pieces {
+        let tunings = &touched.tunings;
+        Pieces::of_returns(self.config.tuning, tunings.banks, tunings.programs)
+    }
+
+    /// Writes one `piece` of the returns of `touched`. A [`Piece::Tuning`] returns that
+    /// program, at most 68 packets, and writes nothing where `touched` does not name it.
+    pub fn chase_return_piece(&self, touched: &Touched, piece: Piece, mut emit: impl FnMut(Ump)) {
+        match piece {
+            Piece::System => self.return_system(touched, &mut emit),
+            Piece::Tuning { bank, program } => {
+                self.return_tuning(&touched.tunings, bank, program, &mut emit);
+            }
+            Piece::Settings => self.return_settings(touched, &mut emit),
+        }
+    }
+
+    fn return_system(&self, touched: &Touched, emit: &mut impl FnMut(Ump)) {
         if touched.status {
             let off = universal::NonRealTime::GeneralMidi(gm::Mode::SystemOff);
-            self.chase_universal(Universal::NonRealTime(off), &mut emit);
+            self.chase_universal(Universal::NonRealTime(off), emit);
         }
         if touched.reverb {
             let start = reverb::Parameters::default();
@@ -360,7 +388,7 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
                 Some((reverb::TYPE, start.reverb_type.number())),
                 Some((reverb::TIME, start.time)),
             ];
-            self.chase_parameters(slot_path::reverb(), parameters, &mut emit);
+            self.chase_parameters(slot_path::reverb(), parameters, emit);
         }
         if touched.chorus {
             let start = chorus::Parameters::default();
@@ -371,39 +399,37 @@ impl<Id: Copy + Eq + core::fmt::Debug> Receiver<Id> {
                 Some((chorus::FEEDBACK, start.feedback)),
                 Some((chorus::SEND_TO_REVERB, start.send_to_reverb)),
             ];
-            self.chase_parameters(slot_path::chorus(), parameters, &mut emit);
+            self.chase_parameters(slot_path::chorus(), parameters, emit);
         }
         // After the System Off, which returns only what the All Call ID set.
-        self.chase_master(&Master::new(), touched.master, &mut emit);
-        self.return_tunings(&touched.tunings, &mut emit);
+        self.chase_master(&Master::new(), touched.master, emit);
+    }
+
+    fn return_settings(&self, touched: &Touched, emit: &mut impl FnMut(Ump)) {
+        if !touched.tunings.octaves.is_empty() {
+            self.chase_no_octaves(touched.tunings.octaves, emit);
+        }
         for channel in MidiChannel::all() {
             let told = &touched.channels[channel.index()];
             if *told != Channel::default() {
-                self.return_channel(channel, told, &mut emit);
+                self.return_channel(channel, told, emit);
             }
         }
     }
 
-    fn return_tunings(&self, told: &Tunings, emit: &mut impl FnMut(Ump)) {
+    fn return_tuning(&self, told: &Tunings, bank: U7, program: U7, emit: &mut impl FnMut(Ump)) {
         let capacity = self.config.tuning;
+        if !told.banks.contains(Number(bank.get()))
+            || !told.programs.contains(Number(program.get()))
+            || bank.get() >= capacity.banks().get()
+            || program.get() >= capacity.programs().get()
+        {
+            return;
+        }
         let table = KeyTable::equal_temperament();
         let name = told.dumped.then_some(Name::BLANK);
-        for bank in told.banks.iter().filter_map(|bank| U7::new(bank.0)) {
-            for program in told
-                .programs
-                .iter()
-                .filter_map(|program| U7::new(program.0))
-            {
-                if bank.get() < capacity.banks().get() && program.get() < capacity.programs().get()
-                {
-                    let keys = told.keys.iter().filter_map(|key| NoteNumber::new(key.0));
-                    self.chase_keys_of_program(bank, program, name, keys, &table, emit);
-                }
-            }
-        }
-        if !told.octaves.is_empty() {
-            self.chase_no_octaves(told.octaves, emit);
-        }
+        let keys = told.keys.iter().filter_map(|key| NoteNumber::new(key.0));
+        self.chase_keys_of_program(bank, program, name, keys, &table, emit);
     }
 
     fn return_channel(&self, channel: MidiChannel, told: &Channel, emit: &mut impl FnMut(Ump)) {

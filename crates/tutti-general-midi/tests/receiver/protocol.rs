@@ -65,7 +65,7 @@ fn change(key: u8, value: u8) -> KeyChange {
 }
 
 /// A Key-Based Tuning Dump of three changed keys, with a name when `named`.
-fn dump(bank: U7, program: U7, value: u8, named: bool) -> Universal {
+pub(super) fn dump(bank: U7, program: U7, value: u8, named: bool) -> Universal {
     let mut table = KeyTable::equal_temperament();
     for key in [30, 40 + value % 8, 45] {
         table.set(super::key(key), change(key, value).frequency);

@@ -36,14 +36,6 @@ pub(super) const fn return_packets(tuning: Capacity) -> usize {
     programs(tuning) * DUMP_PACKETS + ONE_BYTE_OCTAVE_PACKETS
 }
 
-/// Every bank and program of `tuning`.
-fn every_program(tuning: Capacity) -> impl Iterator<Item = (U7, U7)> {
-    (0..tuning.banks().get()).flat_map(move |bank| {
-        (0..tuning.programs().get())
-            .filter_map(move |program| Some((U7::new(bank)?, U7::new(program)?)))
-    })
-}
-
 /// The whole number of `0..=most` nearest `steps`, found by halving.
 fn nearest(steps: f64, most: u16) -> u16 {
     let (mut low, mut high) = (0, most);
@@ -92,16 +84,6 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn chase_tuning_message(&self, message: NonRealTime, emit: &mut impl FnMut(Ump)) {
         let message = universal::NonRealTime::MidiTuningStandard(message);
         self.chase_universal(Universal::NonRealTime(message), emit);
-    }
-
-    /// Writes each tuning program that is not as a fresh receiver has it, and program 0 of bank
-    /// 0 only when `first`.
-    pub(super) fn chase_programs(&self, first: bool, emit: &mut impl FnMut(Ump)) {
-        for (bank, program) in every_program(self.universal.tuning().capacity()) {
-            if first || (bank, program) != (U7::MIN, U7::MIN) {
-                self.chase_program_tuning(bank, program, emit);
-            }
-        }
     }
 
     /// Writes `program` of `bank`, if a fresh receiver does not have it so.
