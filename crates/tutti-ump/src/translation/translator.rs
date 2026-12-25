@@ -15,7 +15,7 @@ use tutti_midi1::{
 };
 
 /// Which parameter number a channel's Data Entry belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Selected {
     /// None selected, or the Null Function (D.3.3): Data Entry is not translated.
     None,
@@ -24,7 +24,7 @@ enum Selected {
 }
 
 /// The Data Entry of a channel's selected parameter, kept until a trigger sends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Entry {
     /// No Data Entry MSB, and no LSB waiting for one.
     Empty,
@@ -37,7 +37,7 @@ enum Entry {
 }
 
 /// One channel's state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Channel {
     /// The registered and the assignable number, each kept whole: a select of
     /// one half keeps the other half as last selected.

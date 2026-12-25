@@ -183,7 +183,7 @@ use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::controller_state::InitialValues;
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
-use tutti_ump::receiver::{self as channel_voice, NoteData};
+use tutti_ump::receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_ump::{Address, Group, Message, Ump, sysex7};
 use tutti_units::{Losses, Normalized, RoundFrom, Semitones};
 use tutti_universal_sysex::controller_destination_setting::{self, ControlSource};
@@ -1291,6 +1291,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
             ),
             _ => false,
         }
+    }
+
+    /// Where the MIDI 1.0 input stands
+    /// ([`universal_receiver::Receiver::parser_state`]).
+    #[must_use]
+    pub fn parser_state(&self) -> ParserState {
+        self.universal.parser_state()
+    }
+
+    /// Puts the MIDI 1.0 input where `state` was read
+    /// ([`universal_receiver::Receiver::restore_parser_state`]).
+    pub fn restore_parser_state(&mut self, state: &ParserState) {
+        self.universal.restore_parser_state(state);
     }
 
     /// The universal receiver: the tuning, the Master settings, and under it the keys, pedals,

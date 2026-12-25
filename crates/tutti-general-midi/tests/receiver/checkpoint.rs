@@ -16,7 +16,7 @@ use super::*;
 
 /// What a stream does to a receiver.
 #[derive(Clone, Debug)]
-enum Step {
+pub(super) enum Step {
     /// A MIDI 2.0 message.
     Voice(u8, ChannelVoice),
     /// A MIDI 1.0 message, read through `translate`.
@@ -36,7 +36,7 @@ fn midi1_control(controller: u8, value: u8) -> Midi1 {
 /// Channel's role, controllers, pedals and modes, registered parameters and their MIDI 1.0
 /// halves, Controller Destination Settings, Key-Based Instrument Controls, the Reverb and
 /// Chorus, Master Tuning and System messages.
-fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
+pub(super) fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
     let mut random = move |below: u64| {
         seed = seed
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -133,7 +133,7 @@ fn stream(mut seed: u64, length: usize, lowest: u8) -> Vec<Step> {
 }
 
 /// Applies `step`, a Note On as the strike `id`, and writes down what came of it.
-fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> String {
+pub(super) fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> String {
     let voice = |receiver: &mut Receiver<u32>, on, message| {
         let received = receiver.receive(channel(on), message, id, |mut keys| {
             keys.next_back().map(|key| key.id)
@@ -156,7 +156,7 @@ fn apply(receiver: &mut Receiver<u32>, step: &Step, id: u32) -> String {
     }
 }
 
-fn after(steps: &[Step], first: u32) -> Receiver<u32> {
+pub(super) fn after(steps: &[Step], first: u32) -> Receiver<u32> {
     let mut receiver = Receiver::new(Group::MIN, config());
     for (id, step) in (first..).zip(steps) {
         apply(&mut receiver, step, id);
@@ -165,7 +165,7 @@ fn after(steps: &[Step], first: u32) -> Receiver<u32> {
 }
 
 /// Lifts every key and ends every sound of the ids below `ids`.
-fn end_notes(receiver: &mut Receiver<u32>, ids: u32) {
+pub(super) fn end_notes(receiver: &mut Receiver<u32>, ids: u32) {
     for on in MidiChannel::all() {
         let down: Vec<NoteNumber> = receiver
             .universal_receiver()

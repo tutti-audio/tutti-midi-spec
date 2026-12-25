@@ -15,7 +15,9 @@ mod keys;
 mod modes;
 mod no_alloc;
 mod programs;
+mod protocol;
 mod rhythm;
+mod successor;
 mod system;
 
 use core::num::NonZeroUsize;

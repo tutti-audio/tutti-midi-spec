@@ -132,7 +132,7 @@ pub const fn control_range(useful: u32) -> u32 {
 
 /// What one channel's MIDI 1.0 Control Changes have selected.
 #[cfg(feature = "receiver")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Selector {
     /// The last NRPN MSB was [`BANK`].
     ours: bool,

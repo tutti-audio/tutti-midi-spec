@@ -310,9 +310,19 @@ pub struct Checkpoint {
     master_tuning: Semitones,
     master_tuned: Set<MidiChannel>,
     pitch_control: [Semitones; 16],
+    parser: ParserState,
+    per_note_bend_ranges: [Semitones; 16],
+}
+
+/// Where the MIDI 1.0 input of a Group's 16 Channels stands, as
+/// [`parser_state`](Receiver::parser_state) reads it: the RPN or NRPN selected, a Data Entry half
+/// sent, the Bank Select, the velocity prefix and SoundFont's NRPN selection. It is what a later
+/// message of that stream means that no message of a [`chase`](Receiver::chase) says, so a fresh
+/// receiver that is to read the same stream on from here is given both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ParserState {
     translator: [TranslatorChannel; 16],
     soundfont: [Selector; 16],
-    per_note_bend_ranges: [Semitones; 16],
 }
 
 /// The receiver of one Group's channel notes, over the caller's note id `Id`. See the module
@@ -760,6 +770,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
         &self.output.out
     }
 
+    /// Where the MIDI 1.0 input stands, for [`restore_parser_state`](Self::restore_parser_state).
+    #[must_use]
+    pub fn parser_state(&self) -> ParserState {
+        ParserState {
+            translator: self.translator.group_channels(self.group),
+            soundfont: self.soundfont,
+        }
+    }
+
+    /// Puts the MIDI 1.0 input where `state` was read, of this receiver or another. No note, value
+    /// or [loss](Self::losses) changes, and a Data Entry half that waited here is dropped with the
+    /// stream it was of.
+    pub fn restore_parser_state(&mut self, state: &ParserState) {
+        self.translator
+            .set_group_channels(self.group, state.translator);
+        self.soundfont = state.soundfont;
+    }
+
     /// What it has been told that outlives its notes, for [`restore`](Self::restore).
     #[must_use]
     pub fn checkpoint(&self) -> Checkpoint {
@@ -781,8 +809,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning: *master_tuning,
             master_tuned: *master_tuned,
             pitch_control: *pitch_control,
-            translator: translator.group_channels(*group),
-            soundfont: *soundfont,
+            parser: ParserState {
+                translator: translator.group_channels(*group),
+                soundfont: *soundfont,
+            },
             per_note_bend_ranges: per_note.sensitivities(),
         }
     }
@@ -800,8 +830,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             master_tuning,
             master_tuned,
             pitch_control,
-            translator,
-            soundfont,
+            parser,
             per_note_bend_ranges,
         } = checkpoint;
         self.output.out.clear();
@@ -813,8 +842,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master_tuning = *master_tuning;
         self.master_tuned = *master_tuned;
         self.pitch_control = *pitch_control;
-        self.translator.set_group_channels(self.group, *translator);
-        self.soundfont = *soundfont;
+        self.restore_parser_state(parser);
         self.output.per_note.restore(*per_note_bend_ranges);
         &self.output.out
     }

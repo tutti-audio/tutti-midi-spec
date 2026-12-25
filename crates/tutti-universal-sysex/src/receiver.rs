@@ -148,7 +148,7 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::Group;
 use tutti_ump::controller_state::InitialValues;
 use tutti_ump::midi2::ChannelVoice;
-use tutti_ump::receiver::{self as channel_voice, NoteData};
+use tutti_ump::receiver::{self as channel_voice, NoteData, ParserState};
 use tutti_units::{Losses, Semitones};
 
 use crate::device_control::{self, master::Master};
@@ -388,6 +388,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
     #[must_use]
     pub fn config(&self) -> Config {
         self.config
+    }
+
+    /// Where the MIDI 1.0 input stands
+    /// ([`channel_voice::Receiver::parser_state`](tutti_ump::receiver::Receiver::parser_state)).
+    #[must_use]
+    pub fn parser_state(&self) -> ParserState {
+        self.channel_voice.parser_state()
+    }
+
+    /// Puts the MIDI 1.0 input where `state` was read
+    /// ([`channel_voice::Receiver::restore_parser_state`](tutti_ump::receiver::Receiver::restore_parser_state)).
+    pub fn restore_parser_state(&mut self, state: &ParserState) {
+        self.channel_voice.restore_parser_state(state);
     }
 
     /// Reads a MIDI 1.0 Channel Voice message of `channel` as MIDI 2.0, for
