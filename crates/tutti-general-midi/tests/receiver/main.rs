@@ -16,6 +16,7 @@ mod modes;
 mod no_alloc;
 mod programs;
 mod protocol;
+mod returns;
 mod rhythm;
 mod successor;
 mod system;

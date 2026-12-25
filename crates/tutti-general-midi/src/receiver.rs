@@ -203,6 +203,10 @@ use crate::percussion::ExclusiveGroup;
 use crate::system_message::Status;
 use crate::{INITIAL_VALUES, POLYPHONY, chorus, master, percussion, reverb, slot_path};
 
+mod touched;
+
+pub use touched::Touched;
+
 /// The number of MIDI Channels (section 2.3).
 const CHANNELS: usize = 16;
 
@@ -1244,7 +1248,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// What `channel` keeps selected, as a program of a `role` Channel's set.
     fn program_as(&self, channel: MidiChannel, role: Role) -> Program {
-        let selected = self.programs[channel.index()];
+        Self::program_of(self.programs[channel.index()], role)
+    }
+
+    /// `selected` as a program of a `role` Channel's set.
+    fn program_of(selected: Selected, role: Role) -> Program {
         let msb = match role {
             Role::Melody => SOUND_SET_BANK,
             Role::Rhythm => PERCUSSION_BANK,
@@ -1713,7 +1721,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// The Program Change that makes `channel` a `role` Channel with its program and bank LSB.
     fn chase_program(&self, channel: MidiChannel, role: Role) -> Ump {
-        let program = self.program_as(channel, role);
+        self.program_message(channel, role, self.programs[channel.index()])
+    }
+
+    /// The Program Change that selects `selected` on `channel` as a `role` Channel.
+    fn program_message(&self, channel: MidiChannel, role: Role, selected: Selected) -> Ump {
+        let program = Self::program_of(selected, role);
         let message = ChannelVoice::ProgramChange {
             program: program.number,
             bank: Some(program.bank),
