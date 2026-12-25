@@ -147,6 +147,10 @@ fn channel_tuning_retunes_the_channel() {
     let events = rig.send(2, bend(u32::MAX));
     assert_eq!(channel_pitches(&events), [(2, 3.5)]);
     assert_eq!(rig.channel_pitch(3), 0.0);
+    // The tuning alone, without the bend.
+    let told = rig.receiver.channel(channel(2));
+    assert_eq!(told.channel_tuning().get(), 1.5);
+    assert_eq!(told.pitch().get(), 3.5);
 }
 
 /// M2-104 section 7.4.7.1: Coarse Tuning carries its semitones in the top 7 bits and ignores

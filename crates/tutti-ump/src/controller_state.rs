@@ -611,11 +611,20 @@ impl ControllerState {
         self.bend_range
     }
 
-    /// Where the channel's pitch stands: the wheel over its sensitivity, and the Channel
-    /// Tuning (RP-022), which are offsets on the current pitch (M2-104 section 7.4.15).
+    /// Channel Tuning (RPN 00/01, Channel Fine Tuning, and 00/02, Channel Coarse Tuning;
+    /// RP-022): the sum of the two. M2-104 section 7.4.15 counts it among the messages that
+    /// modify pitch relatively from any existing pitch state.
+    #[must_use]
+    pub fn channel_tuning(&self) -> Semitones {
+        self.coarse + self.fine
+    }
+
+    /// Where the channel's pitch stands: the wheel over its sensitivity, and the
+    /// [Channel Tuning](Self::channel_tuning), which are offsets on the current pitch (M2-104
+    /// section 7.4.15).
     #[must_use]
     pub fn pitch(&self) -> Semitones {
-        self.bend_range * self.wheel.get() + self.coarse + self.fine
+        self.bend_range * self.wheel.get() + self.channel_tuning()
     }
 
     /// Portamento Time (CC 5 and 37) on the scale of its 14 bits, `0.0..=16383.0`: a 32-bit

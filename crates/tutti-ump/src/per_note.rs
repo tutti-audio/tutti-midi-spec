@@ -372,19 +372,32 @@ impl<Id: Copy + Eq> Live<Id> {
     }
 }
 
-/// The pitch a note of `key` sounds at: `told`, else its key moved by `tuning`, offset by
-/// `bend` (M2-104 section 7.4.15).
+/// The pitch of a note of `key` before any bend, as a note number: the one it was `told`,
+/// else its key moved by `tuning`. A told pitch stands for both: M2-104 sections 7.4.15.2
+/// (Pitch 7.25) and 7.4.15.3 (Attribute Pitch 7.9) have it override what the MIDI Tuning
+/// Standard set.
+fn key_pitch(key: NoteNumber, told: Option<Pitch>, tuning: Semitones) -> Semitones {
+    match told {
+        Some(pitch) => pitch.to_semitones(),
+        None => Semitones::new(f64::from(key.get()) + tuning.get()),
+    }
+}
+
+/// How far the Per-Note Pitch Bend `bend` moves its note; a note never bent, not at all.
+fn per_note_bend(bend: Option<Semitones>) -> Semitones {
+    bend.unwrap_or(Semitones::new(0.0))
+}
+
+/// The pitch a note of `key` sounds at: its [`key_pitch`], offset by its [`per_note_bend`]
+/// (M2-104 section 7.4.15), in Q7.25.
 fn sounding(
     key: NoteNumber,
     told: Option<Pitch>,
     tuning: Semitones,
     bend: Option<Semitones>,
 ) -> Pitch {
-    let bend = bend.unwrap_or(Semitones::new(0.0));
-    match told {
-        Some(pitch) => pitch.offset_by(bend),
-        None => Pitch::from(key).offset_by(Semitones::new(tuning.get() + bend.get())),
-    }
+    let sum = key_pitch(key, told, tuning).get() + per_note_bend(bend).get();
+    Pitch::from_q7_25(0).offset_by(Semitones::new(sum))
 }
 
 /// The per-note state, over the caller's note id `Id`. See the module docs.
@@ -794,13 +807,35 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     /// The pitch note `id` of `note` on `address` sounds at, without the channel's Pitch Bend
     /// and Channel Tuning.
     pub(crate) fn pitch(&self, address: Address, note: NoteNumber, id: Id) -> Option<Pitch> {
+        let e = self.entry(address, note, id)?;
+        Some(sounding(note, e.told, e.tuning, e.bend))
+    }
+
+    /// The [`key_pitch`] of note `id`.
+    pub(crate) fn key_pitch(
+        &self,
+        address: Address,
+        note: NoteNumber,
+        id: Id,
+    ) -> Option<Semitones> {
+        let e = self.entry(address, note, id)?;
+        Some(key_pitch(note, e.told, e.tuning))
+    }
+
+    /// The [`per_note_bend`] of note `id`.
+    pub(crate) fn per_note_bend(
+        &self,
+        address: Address,
+        note: NoteNumber,
+        id: Id,
+    ) -> Option<Semitones> {
+        let e = self.entry(address, note, id)?;
+        Some(per_note_bend(e.bend))
+    }
+
+    fn entry(&self, address: Address, note: NoteNumber, id: Id) -> Option<&Entry<Id>> {
         let at = self.slot(address, note)?;
-        self.live[at]
-            .notes
-            .iter()
-            .flatten()
-            .find(|e| e.id == id)
-            .map(|e| sounding(note, e.told, e.tuning, e.bend))
+        self.live[at].notes.iter().flatten().find(|e| e.id == id)
     }
 
     /// Every note of `address`'s channel that `is_down` does not answer for has had its Note

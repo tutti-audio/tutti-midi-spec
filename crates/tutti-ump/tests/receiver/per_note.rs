@@ -339,3 +339,51 @@ fn a_note_moved_away_from_follows_its_number_until_it_is_ended_or_detached() {
         assert_eq!(controlled(&events), [], "{attack}");
     }
 }
+
+/// A note's key pitch and its Per-Note Pitch Bend are read apart, with nothing of the
+/// channel's. A note's own pitch stands for key and tuning: M2-104 section 7.4.15.2 has Pitch
+/// 7.25 override what the MIDI Tuning Standard set, and section 7.4.15.3 the Attribute.
+///
+/// Spec: m2-104/rx/pitch-offsets
+#[test]
+fn a_notes_key_pitch_and_its_bend_are_read_apart() {
+    let mut rig = Rig::new(POLY);
+    let tuning = |_, _| Semitones::new(0.5);
+    let parts = |rig: &Rig, id| {
+        (
+            rig.receiver.key_pitch(id).map(Semitones::get),
+            rig.receiver.per_note_bend(id).map(Semitones::get),
+        )
+    };
+    rig.send(0, registered(2, 65 << 25));
+    rig.send(0, bend(u32::MAX));
+    rig.receiver
+        .receive_tuned(channel(0), note_on(60), 1, tuning, |_| None);
+    assert_eq!(parts(&rig, 1), (Some(60.5), Some(0.0)));
+    // A quarter of the word above the centre, of 48 semitones: 24.
+    rig.send(0, per_note_bend(60, 0xC000_0000));
+    let (own, moved) = parts(&rig, 1);
+    assert_eq!(own, Some(60.5));
+    assert!((moved.unwrap() - 24.0).abs() < 1e-6, "{moved:?}");
+    // The channel's 3: the bend of 2 and the coarse tuning of 1.
+    assert!((rig.pitch(1).unwrap() - 87.5).abs() < 1e-6);
+
+    rig.send(
+        0,
+        controller(60, RegisteredPerNoteController::Pitch7_25, 62 << 25),
+    );
+    assert_eq!(parts(&rig, 1).0, Some(62.0));
+    rig.receiver.retune(1, Semitones::new(-0.25));
+    assert_eq!(parts(&rig, 1).0, Some(62.0));
+
+    let on = ChannelVoice::NoteOn {
+        note: key(64),
+        velocity: Velocity::new(0x8000),
+        attribute: Attribute::Pitch7_9(Pitch::from_q7_9((65 << 9) | 128)),
+    };
+    rig.receiver
+        .receive_tuned(channel(0), on, 2, tuning, |_| None);
+    assert_eq!(parts(&rig, 2), (Some(65.25), Some(0.0)));
+
+    assert_eq!(parts(&rig, 9), (None, None));
+}

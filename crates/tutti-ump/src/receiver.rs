@@ -898,6 +898,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
         Some(own.to_semitones() + self.channel_pitch(address.channel))
     }
 
+    /// The pitch of note `id`'s key, as a note number, with no bend and nothing of its
+    /// channel's: the pitch the note was told (Registered Per-Note Controller #3, Pitch 7.25,
+    /// or Attribute Pitch 7.9), else its Note Number moved by the tuning it was given
+    /// ([`receive_tuned`](Self::receive_tuned)). A note's own pitch stands for key and tuning
+    /// both, as M2-104 sections 7.4.15.2 and 7.4.15.3 have it override the MIDI Tuning
+    /// Standard; a tuning that changes afterwards does not take it back. `None` as
+    /// [`pitch`](Self::pitch).
+    #[must_use]
+    pub fn key_pitch(&self, id: Id) -> Option<Semitones> {
+        let (address, number) = self.locate(id)?;
+        self.output.per_note.key_pitch(address, number, id)
+    }
+
+    /// How far the Per-Note Pitch Bend of note `id` moves it, over its channel's sensitivity
+    /// (RPN 00/07): 0 for a note never bent. The pitch a note sounds at is its
+    /// [`key_pitch`](Self::key_pitch), this, and its channel's
+    /// [`channel_pitch`](Self::channel_pitch). `None` as [`pitch`](Self::pitch).
+    #[must_use]
+    pub fn per_note_bend(&self, id: Id) -> Option<Semitones> {
+        let (address, number) = self.locate(id)?;
+        self.output.per_note.per_note_bend(address, number, id)
+    }
+
     /// Writes what the channels have been told, as the MIDI 2.0 messages that tell a fresh
     /// receiver of the same configuration: a Mode message for a mode that moved, each
     /// [`ControllerState`]'s ([`ControllerState::chase`]), a Per-Note Pitch Bend Sensitivity
