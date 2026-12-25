@@ -33,6 +33,7 @@ mod fields;
 mod normalized;
 mod serde;
 mod slot;
+mod switch_rule;
 mod value_types;
 mod velocity;
 

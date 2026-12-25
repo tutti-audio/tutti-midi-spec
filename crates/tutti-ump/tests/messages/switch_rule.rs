@@ -1,7 +1,7 @@
 //! The switch rule: 0 to 63 off, 64 to 127 on.
 
-use tutti_ump::midi2::ControlValue;
 use tutti_midi1::U7;
+use tutti_ump::midi2::ControlValue;
 
 /// MIDI 1.0 Detailed Specification, Control Change messages: "recognize 0-63 as OFF and 64-127
 /// as ON"; M2-115 §4.1 scales a 7-bit value so the rule holds on the 32-bit word.
