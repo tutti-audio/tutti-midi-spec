@@ -4,7 +4,7 @@
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::parameter_number::Nrpn;
 use tutti_ump::Message;
-use tutti_ump::soundfont_nrpn::{control_range, offset};
+use tutti_ump::soundfont_nrpn::{control_changes, control_range, offset};
 
 use super::*;
 
@@ -204,4 +204,29 @@ fn a_wide_generator_range_is_halved_to_8192_or_less() {
     ] {
         assert_eq!(control_range(useful), control, "{useful}");
     }
+}
+
+/// [`control_changes`] moves the generator by the whole value, the LSB included, of a receiver
+/// left with another LSB, with an RPN selected, or waiting for the second LSB of a number of 100
+/// or more.
+///
+/// Spec: sf2/9.6.3#applied-at-msb
+#[test]
+fn the_control_changes_of_a_value_give_the_whole_of_it() {
+    let value = ControlValue::new(0x1550_0000);
+    let sent = control_changes(U7::new(8).unwrap(), value)
+        .unwrap()
+        .map(|(controller, value)| (controller.get(), value.get()));
+    for left in [
+        &[][..],
+        &[(38, 77)],
+        &[(101, 0), (100, 0)],
+        &[(99, 120), (98, 100)],
+    ] {
+        let mut rig = Rig::new(POLY);
+        midi1(&mut rig, 0, left);
+        midi1(&mut rig, 0, &sent);
+        assert_eq!(moved(&rig, 0, 8), offset(value), "{left:?}");
+    }
+    assert_eq!(control_changes(U7::new(100).unwrap(), value), None);
 }

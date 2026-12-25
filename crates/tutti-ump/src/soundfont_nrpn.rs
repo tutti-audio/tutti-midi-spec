@@ -46,7 +46,6 @@
 use tutti_midi1::U7;
 #[cfg(feature = "receiver")]
 use tutti_midi1::U14;
-#[cfg(feature = "receiver")]
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::parameter_number::DataEntry;
 
@@ -60,6 +59,39 @@ pub const GENERATORS: usize = 100;
 
 /// The Data Entry value that adds nothing, `0x2000`, as the 32-bit word.
 pub(crate) const UNMOVED: ControlValue = ControlValue::CENTER;
+
+/// The MIDI 1.0 Control Changes that give generator `index` the value `value`, or `None` for an
+/// index of no generator ([`GENERATORS`] or more): what an Assignable Controller of [`BANK`] is in
+/// the MIDI 1.0 Protocol to a SoundFont synthesizer, for a sender that would translate it.
+///
+/// NRPN MSB, then the NRPN LSB, then Data Entry with its LSB first, since the value applies when
+/// the MSB arrives (section 9.6.3). M2-104's Default Translation sends the MSB first, which gives
+/// the generator the LSB sent before. The NRPN LSB goes twice: a receiver that was left waiting
+/// for the second LSB of a number of 100 or more (section 9.6.2) takes the first for it.
+///
+/// ```
+/// use tutti_midi1::U7;
+/// use tutti_ump::midi2::ControlValue;
+/// use tutti_ump::soundfont_nrpn::control_changes;
+///
+/// let sent = control_changes(U7::new(8).unwrap(), ControlValue::CENTER).unwrap();
+/// assert_eq!(sent.map(|(number, value)| (number.get(), value.get())),
+///            [(99, 120), (98, 8), (98, 8), (38, 0), (6, 64)]);
+/// ```
+#[must_use]
+pub fn control_changes(index: U7, value: ControlValue) -> Option<[(ControllerNumber, U7); 5]> {
+    if usize::from(index.get()) >= GENERATORS {
+        return None;
+    }
+    let data = DataEntry::from(value);
+    Some([
+        (ControllerNumber::NRPN_MSB, BANK),
+        (ControllerNumber::NRPN_LSB, index),
+        (ControllerNumber::NRPN_LSB, index),
+        (ControllerNumber::DATA_ENTRY_LSB, data.lsb()),
+        (ControllerNumber::DATA_ENTRY_MSB, data.msb()),
+    ])
+}
 
 /// What a Data Entry of `value` adds to its generator, in the generator's units: its top 14
 /// bits from their centre, `0x2000`, so `-8192..=8191`. A synthesizer limits it to the
