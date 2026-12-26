@@ -29,6 +29,7 @@ use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
 
 mod chase;
+mod wire;
 
 pub use chase::ChaseCursor;
 
@@ -2244,7 +2245,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Writes what a checkpoint keeps into `checkpoint`, which has this receiver's room.
     fn write_checkpoint(&self, checkpoint: &mut Checkpoint) {
         let Self {
-            group: _,
+            group,
             config: _,
             notes,
             channels,
@@ -2262,6 +2263,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             output,
         } = self;
         let record = &mut *checkpoint.record;
+        record.group = *group;
         // The capacities are equal, so both copies are taken.
         record.parameters.copy_from(parameters);
         record.output.per_note.restore(

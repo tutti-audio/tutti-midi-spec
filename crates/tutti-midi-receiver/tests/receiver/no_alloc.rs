@@ -135,6 +135,9 @@ fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
     let _ = receiver.chase_to_start_paced(saved, &mut Default::default(), |_| {
         core::ops::ControlFlow::Continue(())
     });
+    let midi1 = tutti_ump::stream::Protocol::Midi1;
+    let mut cursor = tutti_midi_receiver::ChaseCursor::new(midi1);
+    let _ = receiver.chase_paced(saved, &mut cursor, |_| core::ops::ControlFlow::Continue(()));
     receiver.checkpoint_into(saved).unwrap();
     events += {
         receiver.copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0));

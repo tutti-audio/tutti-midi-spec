@@ -11,12 +11,15 @@ use tutti_midi1::MidiChannel;
 use tutti_midi1::channel_mode::{Mode, NumberOfChannels};
 use tutti_midi1::channel_voice::NoteNumber;
 use tutti_midi1::control_change::ControllerNumber;
+use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, PerNoteManagement};
 use tutti_ump::reserved::MaybeReserved;
+use tutti_ump::stream::Protocol;
 use tutti_ump::{Address, Message, Ump};
 
+use super::wire::Wire;
 use super::{CapacityMismatch, Checkpoint, Receiver};
 use crate::items::{ChannelItem, ChannelValue, DataController, ItemSet, LAST_RANK};
 use crate::parameter::Parameter;
@@ -38,7 +41,9 @@ const PARAMETERS: u32 = SWITCHES + 8;
 const OWNER: u32 = 65_536;
 const NOTES: u32 = PARAMETERS + 2 * OWNER;
 const NOTE: u32 = 1024;
-const CHANNEL: u32 = NOTES + KEYS * NOTE;
+/// The parameter selection, after all that selects one.
+const SELECTION: u32 = NOTES + KEYS * NOTE;
+const CHANNEL: u32 = SELECTION + 1;
 /// The Per-Note Managements of every channel come before all else: the values one frees make the
 /// room of another's.
 const CHANNELS: u32 = 16 * KEYS;
@@ -49,17 +54,59 @@ const END: u32 = CHANNELS + 16 * CHANNEL;
 /// How far a paced chase has come: [`Receiver::chase_paced`] and
 /// [`Receiver::chase_to_start_paced`] go on from it.
 ///
-/// Start with the default. After anything but the chase's own calls changed the source or the
-/// record, start over: what was sent is in the record, so nothing is sent twice.
+/// Start with [`new`](Self::new) and the protocol the target reads, or with the default, which
+/// is MIDI 2.0. After anything but the chase's own calls changed the source or the record,
+/// start over: what was sent is in the record, so nothing is sent twice. A message that is
+/// several on MIDI 1.0 is in the record once its last one is taken, so a chase that starts
+/// over after half of it writes the whole of it again.
 ///
 /// # Examples
 ///
 /// See the example on [`Receiver::chase_paced`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChaseCursor {
     place: u32,
-    /// The second of two messages of one place, not yet handed out.
-    pending: Option<(MidiChannel, ChannelVoice)>,
+    protocol: Protocol,
+    /// The message some of whose packets are out, and how many.
+    current: Option<(MidiChannel, Wire)>,
+    part: u8,
+    /// The second of two messages of one place, not yet started.
+    pending: Option<(MidiChannel, Wire)>,
+}
+
+impl ChaseCursor {
+    /// Creates a cursor at the start of a chase for a target that reads `protocol`.
+    ///
+    /// On MIDI 1.0 the messages are MIDI 1.0 ones (M2-115 translation), a value has the 7 or 14
+    /// bits they carry, and what has no MIDI 1.0 form is left out: per-note pitch bend, per-note
+    /// controllers and Per-Note Management. The parameter selection of each channel ends as the
+    /// source's is, or with the Null Function.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChaseCursor;
+    /// use tutti_ump::stream::Protocol;
+    ///
+    /// let cursor = ChaseCursor::new(Protocol::Midi1);
+    /// assert_ne!(cursor, ChaseCursor::default());
+    /// ```
+    #[must_use]
+    pub const fn new(protocol: Protocol) -> Self {
+        Self {
+            place: 0,
+            protocol,
+            current: None,
+            part: 0,
+            pending: None,
+        }
+    }
+}
+
+impl Default for ChaseCursor {
+    fn default() -> Self {
+        Self::new(Protocol::Midi2)
+    }
 }
 
 /// What one end of a chase has of a channel.
@@ -68,6 +115,8 @@ struct View<'a> {
     mode: ModeSettings,
     /// Whether the note rules have each of [`SWITCH_CONTROLLERS`] down.
     down: [bool; 6],
+    /// The parameter MIDI 1.0 input has selected.
+    selection: (Option<Rpn>, Option<Nrpn>),
 }
 
 /// An end of a chase.
@@ -93,6 +142,7 @@ impl<Id: Copy + Eq> End<'_, Id> {
     fn view(&self, channel: MidiChannel) -> View<'_> {
         match *self {
             End::Of(receiver) => View {
+                selection: receiver.selection(channel),
                 settings: &receiver.channels[channel.index()],
                 mode: receiver.notes.mode_settings(channel),
                 down: receiver.switches(channel),
@@ -101,6 +151,7 @@ impl<Id: Copy + Eq> End<'_, Id> {
                 settings: start,
                 mode: modes(channel),
                 down: [false; 6],
+                selection: (None, None),
             },
         }
     }
@@ -111,23 +162,28 @@ struct Found {
     /// Where the walk goes on.
     next: u32,
     channel: MidiChannel,
-    message: ChannelVoice,
+    message: Wire,
     /// A second message of the same place.
-    then: Option<ChannelVoice>,
+    then: Option<Wire>,
 }
 
 /// Hands to `visit`, in their order, the message of each place from `from` on where `target`
 /// lacks what `source` has, until it breaks. `basic` says which channels take Mode messages.
+///
+/// On MIDI 1.0 the places of what it cannot carry are passed, and each channel ends with its
+/// parameter selection.
 ///
 /// A visitor that does not break is given a target that stays as it was.
 fn walk<S: Copy + Eq, T: Copy + Eq>(
     source: &End<'_, S>,
     target: &End<'_, T>,
     basic: &dyn Fn(MidiChannel) -> bool,
+    protocol: Protocol,
     from: u32,
     visit: &mut dyn FnMut(Found) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
-    let mut found = |next, channel, [first, second]: [Option<ChannelVoice>; 2]| match first {
+    let midi1 = protocol == Protocol::Midi1;
+    let mut wire = |next, channel, [first, second]: [Option<Wire>; 2]| match first {
         Some(message) => visit(Found {
             next,
             channel,
@@ -138,7 +194,8 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
     };
     let wanted_pools = source.pools();
     let kept_pools = target.pools();
-    if from < CHANNELS
+    if !midi1
+        && from < CHANNELS
         && let Some((_, kept)) = kept_pools
         && !kept.is_empty()
     {
@@ -153,7 +210,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                     |id| wanted_pools.is_none_or(|(_, values)| values.get(owner, id).is_none());
                 if kept.iter(owner).any(|(id, _)| lacks(id)) {
                     let reset = PerNoteManagement::Reset.voice(number);
-                    found(at + 1, channel, [Some(reset), None])?;
+                    wire(at + 1, channel, [Some(Wire::Voice(reset)), None])?;
                 }
             }
         }
@@ -182,7 +239,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                     && differs
                     && let Some(message) = of_mode(value)
                 {
-                    found(place(slot + 1), channel, [Some(message), None])?;
+                    wire(place(slot + 1), channel, voices([Some(message), None]))?;
                 }
             }
         }
@@ -208,7 +265,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                         && source.mode.source != target.mode.source
                         && let Some(message) = of_mode(ChannelValue::PortamentoSource)
                     {
-                        found(place(rank_at + 1), channel, [Some(message), None])?;
+                        wire(place(rank_at + 1), channel, voices([Some(message), None]))?;
                     }
                     continue;
                 }
@@ -216,7 +273,7 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                     let slot = rank_at + u32::try_from(item.bit()).unwrap_or(RANK);
                     if slot >= at {
                         let messages = source.settings.messages_of(items, item);
-                        found(place(slot + 1), channel, messages)?;
+                        wire(place(slot + 1), channel, voices(messages))?;
                     }
                 }
             }
@@ -240,55 +297,82 @@ fn walk<S: Copy + Eq, T: Copy + Eq>(
                 || source.settings.newly_told(target.settings, controller)
             {
                 let message = ChannelVoice::control_change(controller, value);
-                found(place(slot + 1), channel, [Some(message), None])?;
+                wire(place(slot + 1), channel, voices([Some(message), None]))?;
             }
         }
-        let Some((parameters, values)) = wanted_pools else {
-            continue;
-        };
-        for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
-            let owner_at = PARAMETERS + first * OWNER;
-            for (id, value) in parameters.iter(owner) {
-                let slot = owner_at + u32::from(id);
-                if slot < at || kept_pools.and_then(|(kept, _)| kept.get(owner, id)) == Some(value)
-                {
-                    continue;
+        if let Some((parameters, values)) = wanted_pools {
+            for (first, owner) in (0..).zip(Parameter::owners(channel.index())) {
+                let owner_at = PARAMETERS + first * OWNER;
+                for (id, value) in parameters.iter(owner) {
+                    let slot = owner_at + u32::from(id);
+                    if slot < at
+                        || kept_pools.and_then(|(kept, _)| kept.get(owner, id)) == Some(value)
+                    {
+                        continue;
+                    }
+                    let Some(parameter) = Parameter::from_place(owner, id) else {
+                        continue;
+                    };
+                    let message = match (parameter.rpn(), parameter.nrpn()) {
+                        (Some(controller), _) => {
+                            ChannelVoice::RegisteredController { controller, value }
+                        }
+                        (None, Some(controller)) => {
+                            ChannelVoice::AssignableController { controller, value }
+                        }
+                        (None, None) => continue,
+                    };
+                    wire(place(slot + 1), channel, voices([Some(message), None]))?;
                 }
-                let Some(parameter) = Parameter::from_place(owner, id) else {
-                    continue;
-                };
-                let message = match (parameter.rpn(), parameter.nrpn()) {
-                    (Some(controller), _) => {
-                        ChannelVoice::RegisteredController { controller, value }
+            }
+            let first_note = at.saturating_sub(NOTES) / NOTE;
+            for (key, note) in (0..)
+                .zip((0..).map_while(NoteNumber::new))
+                .skip(first_note as usize)
+            {
+                let owner = channel.index() * KEYS as usize + usize::from(note.get());
+                for (id, value) in values.iter(owner) {
+                    let slot = NOTES + key * NOTE + u32::from(id);
+                    if slot < at
+                        || kept_pools.and_then(|(_, kept)| kept.get(owner, id)) == Some(value)
+                    {
+                        continue;
                     }
-                    (None, Some(controller)) => {
-                        ChannelVoice::AssignableController { controller, value }
+                    if let Some(which) = PerNote::from_id(id)
+                        && (!midi1 || which == PerNote::Pressure)
+                    {
+                        let message = per_note_message(note, which, value);
+                        wire(place(slot + 1), channel, voices([Some(message), None]))?;
                     }
-                    (None, None) => continue,
-                };
-                found(place(slot + 1), channel, [Some(message), None])?;
+                }
             }
         }
-        let first_note = at.saturating_sub(NOTES) / NOTE;
-        for (key, note) in (0..)
-            .zip((0..).map_while(NoteNumber::new))
-            .skip(first_note as usize)
-        {
-            let owner = channel.index() * KEYS as usize + usize::from(note.get());
-            for (id, value) in values.iter(owner) {
-                let slot = NOTES + key * NOTE + u32::from(id);
-                if slot < at || kept_pools.and_then(|(_, kept)| kept.get(owner, id)) == Some(value)
-                {
-                    continue;
-                }
-                if let Some(which) = PerNote::from_id(id) {
-                    let message = per_note_message(note, which, value);
-                    found(place(slot + 1), channel, [Some(message), None])?;
-                }
+        // Where the target's selection is not the source's, which the parameters above leave.
+        if midi1 && at <= SELECTION {
+            let channel_at = base + SELECTION + 1;
+            let had = target.selection;
+            if had != source.selection {
+                let messages = match source.selection {
+                    (Some(rpn), _) => Wire::selection(
+                        (ControllerNumber::RPN_MSB, rpn.bank()),
+                        (ControllerNumber::RPN_LSB, rpn.index()),
+                    ),
+                    (None, Some(nrpn)) => Wire::selection(
+                        (ControllerNumber::NRPN_MSB, nrpn.bank()),
+                        (ControllerNumber::NRPN_LSB, nrpn.index()),
+                    ),
+                    (None, None) => Wire::null_registered(),
+                };
+                wire(channel_at, channel, messages)?;
             }
         }
     }
     ControlFlow::Continue(())
+}
+
+/// Messages of channel voice, as the walk hands them out.
+fn voices(messages: [Option<ChannelVoice>; 2]) -> [Option<Wire>; 2] {
+    messages.map(|message| message.map(Wire::Voice))
 }
 
 /// The first step of the walk from `from` on.
@@ -296,10 +380,11 @@ fn first<S: Copy + Eq, T: Copy + Eq>(
     source: &End<'_, S>,
     target: &End<'_, T>,
     basic: &dyn Fn(MidiChannel) -> bool,
+    protocol: Protocol,
     from: u32,
 ) -> Option<Found> {
     let mut first = None;
-    let _: ControlFlow<()> = walk(source, target, basic, from, &mut |found| {
+    let _: ControlFlow<()> = walk(source, target, basic, protocol, from, &mut |found| {
         first = Some(found);
         ControlFlow::Break(())
     });
@@ -557,11 +642,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
         emit: impl FnMut(Ump) -> ControlFlow<()>,
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_capacity(told)?;
+        let protocol = cursor.protocol;
         Ok(self.pace(told, cursor, emit, |told, from| {
             first(
                 &End::Of(self),
                 &End::Of(&told.record),
                 &|channel| self.is_basic(channel),
+                protocol,
                 from,
             )
         }))
@@ -613,6 +700,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Result<ControlFlow<()>, CapacityMismatch> {
         self.check_capacity(told)?;
         let modes = |channel: MidiChannel| self.start_modes[channel.index()];
+        let protocol = cursor.protocol;
         Ok(self.pace(told, cursor, emit, |told, from| {
             let source = End::<u8>::Start {
                 start: &self.config.start,
@@ -622,6 +710,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 &source,
                 &End::Of(&told.record),
                 &|channel| self.is_basic(channel),
+                protocol,
                 from,
             )
         }))
@@ -699,9 +788,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         mut emit: impl FnMut(Ump) -> ControlFlow<()>,
         step: impl Fn(&Checkpoint, u32) -> Option<Found>,
     ) -> ControlFlow<()> {
+        // The record's selection is read by this receiver's Group.
+        told.record.group = self.group;
         loop {
-            let (channel, message) = match cursor.pending.take() {
-                Some(pending) => pending,
+            let (channel, message) = match cursor.current.or_else(|| cursor.pending.take()) {
+                Some(current) => current,
                 None => {
                     let Some(found) = step(told, cursor.place) else {
                         cursor.place = END;
@@ -712,8 +803,29 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     (found.channel, found.message)
                 }
             };
-            told.record_sent(channel, message);
-            emit(self.packet(channel, message))?;
+            let packet = message.packet(self.group, channel, cursor.protocol, cursor.part);
+            let Some((packet, last)) = packet else {
+                cursor.current = None;
+                cursor.part = 0;
+                continue;
+            };
+            if cursor.protocol == Protocol::Midi1 {
+                // The record reads the selection as the target does, packet by packet.
+                let _ = told.record.translator.push(packet);
+            }
+            if last {
+                if let Wire::Voice(voice) = message {
+                    told.record_sent(channel, voice);
+                }
+                cursor.current = None;
+                cursor.part = 0;
+            } else {
+                cursor.current = Some((channel, message));
+                cursor.part = cursor.part.saturating_add(1);
+            }
+            if emit(packet).is_break() {
+                return ControlFlow::Break(());
+            }
         }
     }
 
@@ -726,12 +838,27 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) {
         let basic = |channel| self.is_basic(channel);
         // The visitor breaks nowhere, so the walk ends where its places end.
-        let _: ControlFlow<()> = walk(source, target, &basic, 0, &mut |found| {
+        let protocol = Protocol::Midi2;
+        let _: ControlFlow<()> = walk(source, target, &basic, protocol, 0, &mut |found| {
             for message in [Some(found.message), found.then].into_iter().flatten() {
-                emit(self.packet(found.channel, message));
+                if let Wire::Voice(voice) = message {
+                    emit(self.packet(found.channel, voice));
+                }
             }
             ControlFlow::Continue(())
         });
+    }
+
+    /// The parameter MIDI 1.0 input has selected on `channel`.
+    fn selection(&self, channel: MidiChannel) -> (Option<Rpn>, Option<Nrpn>) {
+        let address = Address {
+            group: self.group,
+            channel,
+        };
+        (
+            self.translator.selected_registered(address),
+            self.translator.selected_assignable(address),
+        )
     }
 
     fn packet(&self, channel: MidiChannel, message: ChannelVoice) -> Ump {

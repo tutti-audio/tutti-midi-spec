@@ -2,8 +2,12 @@
 
 use core::ops::ControlFlow;
 
-use tutti_midi_receiver::{CapacityMismatch, ChaseCursor, Checkpoint, PerNoteCapacity};
+use tutti_midi_receiver::{
+    CapacityMismatch, ChannelItem, ChaseCursor, Checkpoint, PerNote, PerNoteCapacity,
+};
 use tutti_midi1::parameter_number::Nrpn;
+use tutti_ump::stream::Protocol;
+use tutti_ump::translation::Translation;
 use tutti_ump::{Message, Ump};
 use tutti_units::Losses;
 
@@ -257,4 +261,151 @@ fn lifting_the_switches_leaves_every_other_value() {
     let volume = ControllerNumber::CHANNEL_VOLUME;
     let kept = target.receiver.channel(channel(0)).controller(volume);
     assert_eq!(kept.to_u7(), U7::new(33).unwrap());
+}
+
+fn feed_midi1(receiver: &mut Receiver<u32>, packet: Ump) {
+    let Ok(Message::Midi1ChannelVoice(address, voice)) = packet.decode() else {
+        panic!("a chase for MIDI 1.0 writes MIDI 1.0 channel voice");
+    };
+    if let Some(voice) = receiver.translate(address.channel, voice) {
+        receiver.receive(address.channel, voice, 0, |_| None);
+    }
+}
+
+/// The MIDI 1.0 packets `message` translates to.
+fn as_midi1(message: Option<ChannelVoice>) -> Vec<tutti_midi1::channel_voice::Message> {
+    let message = message.map(|voice| Message::midi2(MidiChannel::MIN, voice));
+    let packets = message.and_then(|m| m.to_midi1_soundfont(Translation::Default).ok());
+    packets
+        .into_iter()
+        .flatten()
+        .filter_map(|message| match message {
+            Message::Midi1ChannelVoice(_, voice) => Some(voice),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Asserts that a MIDI 1.0 target has the source's values as MIDI 1.0 carries them.
+fn assert_carried(source: &Receiver<u32>, target: &Receiver<u32>, what: &str) {
+    for on in MidiChannel::all() {
+        let (wanted, had) = (source.items(on), target.items(on));
+        for item in ChannelItem::all() {
+            let carried = as_midi1(wanted.message(item));
+            if !carried.is_empty() {
+                assert_eq!(
+                    as_midi1(had.message(item)),
+                    carried,
+                    "{what}: {on:?} {item:?}"
+                );
+            }
+        }
+        for (parameter, value) in source.parameters(on) {
+            let carried = |value| {
+                as_midi1(Some(ChannelVoice::AssignableController {
+                    controller: Nrpn::new(U7::MIN, U7::MIN),
+                    value,
+                }))
+            };
+            let had = target.parameter(on, parameter).map(carried);
+            assert_eq!(had, Some(carried(value)), "{what}: {on:?} {parameter:?}");
+        }
+        for number in (0..128).filter_map(NoteNumber::new) {
+            for (which, value) in source.per_note_values(on, number) {
+                if which == PerNote::Pressure {
+                    let had = target.per_note(on, number, which);
+                    assert_eq!(
+                        had.map(|value| value.to_u7()),
+                        Some(value.to_u7()),
+                        "{what}: {on:?} {number:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(switches(target), switches(source), "{what}");
+}
+
+/// A MIDI 1.0 target behind the Translator, whose chase is stopped after packets and started
+/// again from the beginning, ends with the source's values as MIDI 1.0 can carry them: no
+/// message is left half sent. Data Entry then reaches the parameter the source has selected,
+/// or none where the source has none.
+#[test]
+fn a_midi1_chase_started_over_inside_a_message_writes_it_whole() {
+    for stream in 0..40_u64 {
+        let mut random = SplitMix64(0x1D1 ^ (stream + 1));
+        let mut source = receiver();
+        play(&mut source, &mut random, 120);
+        let selected = stream % 2 == 0;
+        if selected {
+            // RPN 00/00, the Pitch Bend Sensitivity, by MIDI 1.0.
+            for (number, value) in [(101, 0), (100, 0)] {
+                feed_midi1(&mut source, midi1_control(number, value));
+            }
+        }
+        // Its NRPN are read, as a synthesizer of the source's generators reads them.
+        let mut target = Target::with_room(Config {
+            reads_nrpn: true,
+            ..POLY
+        });
+        let mut cursor = ChaseCursor::new(Protocol::Midi1);
+        let mut calls = 0;
+        loop {
+            let receiver = &mut target.receiver;
+            let flow = source
+                .chase_paced(&mut target.told, &mut cursor, |packet| {
+                    feed_midi1(receiver, packet);
+                    ControlFlow::Break(())
+                })
+                .unwrap();
+            if flow.is_continue() {
+                break;
+            }
+            calls += 1;
+            assert!(calls < 20_000, "stream {stream}: the chase does not end");
+            if random.below(4) == 0 {
+                cursor = ChaseCursor::new(Protocol::Midi1);
+            }
+        }
+        assert_carried(&source, &target.receiver, &format!("stream {stream}"));
+
+        let entry = |receiver: &mut Receiver<u32>| {
+            feed_midi1(receiver, midi1_control(6, 7));
+            feed_midi1(receiver, midi1_control(38, 0));
+        };
+        let was = target.receiver.clone();
+        entry(&mut target.receiver);
+        if selected {
+            entry(&mut source);
+            let sensitivity =
+                |receiver: &Receiver<u32>| receiver.channel(channel(0)).pitch_bend_sensitivity();
+            assert_eq!(sensitivity(&target.receiver), sensitivity(&source));
+            assert_eq!(sensitivity(&source), Semitones::new(7.0));
+        }
+        // On every other channel, and on all where the source has no selection, Data Entry
+        // reaches no parameter.
+        for on in MidiChannel::all().skip(usize::from(selected)) {
+            let mut moved = Vec::new();
+            target
+                .receiver
+                .channel(on)
+                .chase(was.channel(on), |voice| moved.push(voice));
+            assert!(
+                moved.iter().all(|voice| matches!(
+                    voice,
+                    ChannelVoice::ControlChange { controller, .. }
+                        if [6, 38].contains(&controller.get())
+                )),
+                "stream {stream}: {on:?} {moved:?}"
+            );
+            assert!(target.receiver.parameters(on).eq(was.parameters(on)));
+        }
+    }
+}
+
+fn midi1_control(number: u8, value: u8) -> Ump {
+    let controller = ControllerNumber::new(number).unwrap();
+    let voice =
+        tutti_midi1::channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    Message::midi1(channel(0), voice).into()
 }
