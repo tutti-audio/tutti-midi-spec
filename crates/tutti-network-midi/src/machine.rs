@@ -192,7 +192,7 @@ pub(crate) struct Core<R: Role> {
     out: Vec<Command>,
     events: Vec<Event>,
     /// The Command Codes the peer answered with a NAK as not supported, none of which is sent
-    /// to it again in this Session (M2-124 section 5.5). Each is listed once.
+    /// to it again in this Session (M2-124 section 5.5), Ping excepted. Each is listed once.
     refused: Vec<CommandCode>,
     /// Commands whose advisory text a peer sent partly unreadable.
     losses: Losses,
@@ -574,7 +574,17 @@ impl<R: Role> Core<R> {
     /// Remembers that the peer does not support `code`. A NAK ends no Session (M2-124 section
     /// 6.15): a command awaiting a reply is no longer repeated and times out as an unanswered
     /// one does, except a Session Reset, which the peer has not carried out.
+    ///
+    /// A Ping is sent again all the same, though section 5.5 says a refused Command should not
+    /// be: a NAK ends no Session, and a Session ends only when its Pings draw no reply (section
+    /// 6.13). The NAK is such a reply, so a peer that refuses every Ping stays, and one that
+    /// falls silent, or whose address was forged, is still found. The NAK does not say which
+    /// Ping it refuses, so the oldest outstanding one is dropped.
     fn on_not_supported(&mut self, now: Instant, code: CommandCode) {
+        if code == CommandCode::Ping {
+            self.outstanding_pings.pop_front();
+            return;
+        }
         if !self.refused.contains(&code) {
             self.refused.push(code);
         }

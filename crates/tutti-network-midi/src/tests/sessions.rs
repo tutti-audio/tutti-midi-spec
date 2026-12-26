@@ -2348,17 +2348,39 @@ fn an_invitation_naked_as_not_supported_is_not_sent_again() {
     assert!(count_sent(&sim, CommandCode::Bye) >= 1);
 }
 
+/// Ping is the exception: each NAK shows the peer is there, so the Client goes on pinging and
+/// the Session stays past the 6 s ping timeout. Once the peer is silent it ends with Timeout.
 /// Spec: m2-124/5.5#2
 #[test]
-fn a_ping_or_ump_data_naked_as_not_supported_is_not_sent_again() {
+fn a_peer_that_naks_every_ping_stays_until_it_falls_silent() {
+    let mut sim = established();
+    // The NAKs are all the Client hears from its peer.
+    sim.set_delivery(|_, _| Delivery::Drop);
+    for n in 0..10_u32 {
+        sim.advance(millis(2_000));
+        assert_eq!(count_sent(&sim, CommandCode::Ping), n as usize + 1);
+        not_supported(&mut sim, &Command::Ping(PingId::new(n)));
+    }
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    // The NAK took the Ping off the outstanding ones: a reply to it now is to no Ping.
+    let late = udp_packet(&Command::PingReply(PingId::new(9)));
+    sim.client.on_udp_packet(host_addr(), &late, sim.now);
+    sim.flush();
+    assert_eq!(count_sent(&sim, CommandCode::Nak), 1);
+    sim.advance(millis(5_999));
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    sim.advance(millis(1));
+    assert!(
+        sim.commands(Direction::ClientToHost)
+            .contains(&Command::Bye(Box::new(Bye::new(bye::Reason::Timeout))))
+    );
+}
+
+/// Spec: m2-124/5.5#2
+#[test]
+fn ump_data_naked_as_not_supported_is_not_sent_again() {
     let mut sim = established();
     lose_client_packets(&mut sim);
-    sim.advance(millis(2_000));
-    assert_eq!(count_sent(&sim, CommandCode::Ping), 1);
-    not_supported(&mut sim, &Command::Ping(PingId::new(0)));
-    sim.advance(millis(3_000));
-    assert_eq!(count_sent(&sim, CommandCode::Ping), 1);
-
     sim.client.send(sim.now, &[note_on(60)]).unwrap();
     sim.flush();
     let data = data_commands(&sim, Direction::ClientToHost);
