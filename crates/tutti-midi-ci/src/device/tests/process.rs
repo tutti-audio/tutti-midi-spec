@@ -24,6 +24,7 @@ fn process_device() -> (Device<impl FnMut() -> u32>, Instant) {
         MAX_PEERS,
     )
     .categories(Categories::PROCESS_INQUIRY)
+    .unwrap()
     .start(|| OURS, now, &mut Vec::new());
     (device, now)
 }

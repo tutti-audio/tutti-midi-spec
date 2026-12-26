@@ -58,7 +58,7 @@ fn main() {
         software_revision_level: SoftwareRevisionLevel::from([u7(5), u7(6), u7(7), u7(8)]),
     };
     let builder = Device::builder(identity, ReceivableMaximumSysExMessageSize::new(512).unwrap(), 8)
-        .categories(Categories::PROFILE_CONFIGURATION);
+        .categories(Categories::PROFILE_CONFIGURATION).unwrap();
     let random = |mut seed: u32| {
         move || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

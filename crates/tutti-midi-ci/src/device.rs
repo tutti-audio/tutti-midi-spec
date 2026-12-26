@@ -73,7 +73,11 @@
 //! A *Function Block* is a part of a device with its own MIDI ports. This device sends with Device
 //! ID `0x7F`, and its Reply to Discovery names no Function Block unless you set one with
 //! [`Builder::function_block`]. A device with Function Blocks must send a Function Block Info
-//! Notification (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on [`Event::MuidChanged`].
+//! Notification (M2-104 §7.1.8) when its MUID changes (§3.3.1). Do that on
+//! [`Event::FunctionBlockInfoDue`].
+//!
+//! When a Function Block moves to other Groups or changes how many it covers, call
+//! [`Device::invalidate_muid`] (§3.3.2).
 
 use crate::discovery::{Categories, DiscoveryData, ReceivableMaximumSysExMessageSize, ReplyData};
 use crate::header::{Destination, DeviceId, Header, Muid};
@@ -118,7 +122,10 @@ pub enum Event {
     ///
     /// It gave up its MUID, two devices were found using it, or this device changed its own.
     Invalidated(Muid),
-    /// This device changed its MUID after another device used the same one (M2-101 §5.9, §3.3.1).
+    /// This device changed its MUID (M2-101 §5.9, §3.3.1).
+    ///
+    /// Another device used the same one, one asked for it, or you called
+    /// [`Device::invalidate_muid`].
     ///
     /// Requests made under the old MUID are cancelled, and a new Discovery has started.
     MuidChanged {
@@ -127,6 +134,11 @@ pub enum Event {
         /// The address it has now.
         new: Muid,
     },
+    /// The Function Block this device speaks for has a new MUID, so send its information.
+    ///
+    /// Send the block's Function Block Info Notification (M2-101 §3.3.1, M2-104 §7.1.8). It
+    /// follows [`Event::MuidChanged`], only if [`Builder::function_block`] was set.
+    FunctionBlockInfoDue(function_block::Number),
     /// The time to reply to a Discovery ([`discovery::TIMEOUT`]) has passed.
     DiscoveryTimeout,
     /// A peer turned on or off one of the Profiles this device offers
@@ -232,6 +244,18 @@ struct Round {
     replied: BTreeSet<Muid>,
 }
 
+/// The error of [`Builder::categories`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum CategoriesError {
+    /// Profile Configuration and Property Exchange need messages of at least 512 bytes.
+    #[error("a device with Profiles or Property Exchange must take messages of 512 bytes, not {}", size.get())]
+    TooSmall {
+        /// The size the builder has.
+        size: ReceivableMaximumSysExMessageSize,
+    },
+}
+
 /// A MIDI-CI device: it finds other devices and answers them.
 ///
 /// Create one with [`Device::builder`] and [`Builder::start`]. Pass it every MIDI-CI message that
@@ -327,7 +351,7 @@ impl<R> core::fmt::Debug for Device<R> {
 /// # let builder = Device::builder(identity, size, 8);
 /// use tutti_midi_ci::discovery::Categories;
 ///
-/// let builder = builder.categories(Categories::PROFILE_CONFIGURATION);
+/// let builder = builder.categories(Categories::PROFILE_CONFIGURATION).unwrap();
 /// ```
 #[derive(Clone)]
 pub struct Builder {
@@ -338,6 +362,7 @@ pub struct Builder {
     instance_id: Option<ProductInstanceId>,
     rule: Option<Arc<dyn profile_configuration::rule::Rule>>,
     function_block: Option<function_block::Number>,
+    output_path: U7,
 }
 
 impl core::fmt::Debug for Builder {
@@ -378,6 +403,7 @@ impl Device<()> {
             instance_id: None,
             rule: None,
             function_block: None,
+            output_path: U7::MIN,
         }
     }
 }
@@ -440,10 +466,74 @@ impl Builder {
     ///
     /// None unless set, which leaves only Discovery and the other management messages.
     ///
-    /// See the [`Builder`] example.
-    #[must_use]
-    pub fn categories(mut self, categories: Categories) -> Self {
+    /// # Errors
+    ///
+    /// Returns [`CategoriesError::TooSmall`] for Profile Configuration or Property Exchange when
+    /// the device takes messages under 512 bytes (M2-101 Appendix F).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// use tutti_midi_ci::discovery::Categories;
+    ///
+    /// let size = ReceivableMaximumSysExMessageSize::new(128).unwrap();
+    /// let builder = Device::builder(identity, size, 8);
+    /// assert!(builder.clone().categories(Categories::PROCESS_INQUIRY).is_ok());
+    /// assert!(builder.categories(Categories::PROPERTY_EXCHANGE).is_err());
+    /// ```
+    pub fn categories(mut self, categories: Categories) -> Result<Self, CategoriesError> {
+        let large = Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE;
+        let size = self.receivable_maximum_sysex_message_size;
+        if categories.intersects(large)
+            && size.get() < ReceivableMaximumSysExMessageSize::INITIATOR_MIN
+        {
+            return Err(CategoriesError::TooSmall { size });
+        }
         self.categories = categories;
+        Ok(self)
+    }
+
+    /// Sets the Output Path ID of the connection this device speaks on (M2-101 §5.5.4).
+    ///
+    /// Give each MIDI output of one product its own number, and never change it. It is 0 unless
+    /// set, which is right for one output.
+    ///
+    /// # Examples
+    ///
+    /// The second output of a product:
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// let builder = builder.output_path(U7::new(1).unwrap());
+    /// ```
+    #[must_use]
+    pub fn output_path(mut self, id: U7) -> Self {
+        self.output_path = id;
         self
     }
 
@@ -570,13 +660,15 @@ impl Builder {
         if let Some(rule) = self.rule {
             profiles.set_rule(rule);
         }
+        let mut own = DiscoveryData::new(
+            self.identity,
+            self.categories,
+            self.receivable_maximum_sysex_message_size,
+        );
+        own.output_path_id = Some(self.output_path);
         let mut device = Device {
             muid,
-            own: DiscoveryData::new(
-                self.identity,
-                self.categories,
-                self.receivable_maximum_sysex_message_size,
-            ),
+            own,
             entropy,
             peers: BTreeMap::new(),
             max_peers: self.max_peers,
@@ -721,6 +813,47 @@ impl<R: FnMut() -> u32> Device<R> {
     #[must_use]
     pub const fn profiles(&self) -> &profile_configuration::initiator::Table {
         self.profiles.table()
+    }
+
+    /// Gives up the MUID, takes a new one and looks for devices again (M2-101 §3.3.2).
+    ///
+    /// Call it when this device's Function Block moves to other Groups or changes how many it
+    /// covers. An Invalidate MUID is sent, every peer is dropped and reported, and a new
+    /// Discovery starts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::{Device, Event};
+    /// # use tutti_midi_ci::Action;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let mut out = Vec::new();
+    /// # let now = Instant::from_micros(0);
+    /// # let mut device = builder.start(move || { n += 1; n }, now, &mut out);
+    /// let old = device.muid();
+    /// out.clear();
+    /// device.invalidate_muid(now, &mut out);
+    /// assert_ne!(device.muid(), old);
+    /// // The change, the Invalidate MUID and the new Discovery.
+    /// assert_eq!(out.len(), 3);
+    /// ```
+    pub fn invalidate_muid(&mut self, now: Instant, out: &mut impl Extend<Action<Event>>) {
+        let old = self.muid;
+        self.renew(Some(old), now, out);
     }
 
     /// Returns the peers found, in MUID order.
@@ -1220,6 +1353,9 @@ impl<R: FnMut() -> u32> Device<R> {
             old,
             new: self.muid,
         })]);
+        if let Some(block) = self.function_block {
+            out.extend([Action::Event(Event::FunctionBlockInfoDue(block))]);
+        }
         for (peer, _) in core::mem::take(&mut self.peers) {
             out.extend([Action::Event(Event::Invalidated(peer))]);
         }
@@ -1257,7 +1393,7 @@ impl<R: FnMut() -> u32> Device<R> {
         data
     }
 
-    /// The body of the Discovery this device sends: Output Path 0.
+    /// The body of the Discovery this device sends.
     fn sent_discovery(&self) -> DiscoveryData {
         self.own
     }
@@ -1312,7 +1448,7 @@ impl<R: FnMut() -> u32> Device<R> {
     /// use tutti_midi_ci::property_exchange::{NumberOfThisChunk, RequestId};
     ///
     /// let device = Device::builder(identity, size, 8)
-    ///     .categories(Categories::PROPERTY_EXCHANGE)
+    ///     .categories(Categories::PROPERTY_EXCHANGE).unwrap()
     ///     .start(move || { n += 1; n }, now, &mut Vec::new());
     /// let chunk = Chunk::new(
     ///     RequestId::new(1).unwrap(),

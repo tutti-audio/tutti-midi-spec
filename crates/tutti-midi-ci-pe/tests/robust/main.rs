@@ -53,6 +53,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
         tutti_midi_ci::testing::MAX_PEERS,
     )
     .categories(Categories::PROFILE_CONFIGURATION | Categories::PROPERTY_EXCHANGE)
+    .unwrap()
     .start(|| 0x0200_0001, t0, &mut Vec::new());
     let own = Muid::new(OWN).unwrap();
     let peer = Muid::new(PEER).unwrap();

@@ -90,6 +90,7 @@ fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
         MAX_PEERS,
     )
     .categories(Categories::PROPERTY_EXCHANGE)
+    .unwrap()
     .start(
         {
             let mut n = 0x0400_0000u32;

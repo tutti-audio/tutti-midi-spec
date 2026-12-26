@@ -151,6 +151,7 @@ fn piano() -> id::Id {
     id::Id::from_bytes([0x7E, 1, 2, 3, 4]).unwrap()
 }
 
+mod basics;
 mod discovery;
 mod endpoint;
 mod nak;

@@ -378,3 +378,28 @@ fn the_details_name_a_profile_or_are_zero() {
     let other = id::Id::from_bytes([0x7E, 0x32, 0x00, 0x01, 0x01]).unwrap();
     assert!(!StatusDetails::profile(other).names_profile(profile));
 }
+
+/// M2-101 §5.10.4, §5.11.4: an ACK and a NAK stay within what the peer can take in, which is 128
+/// bytes at least. The longest text that can be written keeps them there.
+///
+/// Spec: m2-101/5.10.4#2, m2-101/5.11.4#2
+#[test]
+fn an_ack_or_nak_with_the_longest_text_fits_the_smallest_receiver() {
+    let longest = text(&"a".repeat(103));
+    let nak = message::Message::Management(management::Message::Nak(management::Nak {
+        header: header(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
+        nak: StatusMessage::new(management::Discovery::SUB_ID_2, nak::Status::Nak)
+            .message_text(longest.clone()),
+    }));
+    let ack = message::Message::Management(management::Message::Ack(management::Ack {
+        header: header(),
+        destination: Muid::new(DESTINATION_MUID).unwrap(),
+        ack: StatusMessage::new(management::Discovery::SUB_ID_2, ack::Status::Ack)
+            .message_text(longest),
+    }));
+    for message in [nak, ack] {
+        // With the F0 and F7 the payload leaves out, 128.
+        assert_eq!(message.encode().as_bytes().len(), 126);
+    }
+}

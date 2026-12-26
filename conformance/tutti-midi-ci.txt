@@ -24,10 +24,10 @@ m2-101/3.3#1 | both | required | M2-101 §3.3 | covered | a MUID lies in 0x00000
 m2-101/3.3.1#1 | both | required | M2-101 §3.3.1 | missing | at every power-up a device makes a new random MUID for each Function Block |
 m2-101/3.3.1#2 | both | required | M2-101 §3.3.1 | missing | a device keeps one MUID for all Transactions until restart or an Invalidate MUID for it |
 m2-101/3.3.1#4 | both | required | M2-101 §3.3.1 | missing | a device does not reuse the same MUID at each restart |
-m2-101/3.3.1#5 | both | required | M2-101 §3.3.1 | missing | a changed MUID is announced with a Function Block Info Change Alert UMP message |
+m2-101/3.3.1#5 | both | required | M2-101 §3.3.1 | covered | a changed MUID is announced with a Function Block Info Change Alert UMP message | Device sends only MIDI-CI, so it names the Function Block in an event for the owner of the Endpoint to send (M2-101 §3.3.1)
 m2-101/3.3.2#1 | both | permitted | M2-101 §3.3.2 | covered | a MUID can be invalidated for several reasons |
-m2-101/3.3.2#2 | both | required | M2-101 §3.3.2 | missing | a Function Block that changes its Group location or number of Groups invalidates its MUID |
-m2-101/3.3.2#3 | both | required | M2-101 §3.3.2 | missing | after invalidation the device makes a new MUID and sets up a new MIDI-CI connection |
+m2-101/3.3.2#2 | both | required | M2-101 §3.3.2 | covered | a Function Block that changes its Group location or number of Groups invalidates its MUID |
+m2-101/3.3.2#3 | both | required | M2-101 §3.3.2 | covered | after invalidation the device makes a new MUID and sets up a new MIDI-CI connection |
 m2-101/3.3.3#1 | both | required | M2-101 §3.3.3 | covered | messages to the Broadcast MUID are no larger than 512 bytes or are chunked |
 m2-101/3.3.3#2 | both | required | M2-101 §3.3.3 | covered | the Broadcast MUID is used only for the listed messages |
 m2-101/3.3.3#3 | both | required | M2-101 §3.3.3 | covered | the Broadcast MUID is no destination for a message unless that message's definition says so |
@@ -38,7 +38,7 @@ m2-101/5.2.1#2 | both | permitted | M2-101 §5.2.1 | informative | a message to 
 m2-101/5.2.1#3 | responder | required | M2-101 §5.2.1 | na-app | a reply to a Device ID 0x7F message uses the Group the message came on | CI messages carry no Group; the app chooses it when packetising (M2-101 §5.2.1)
 m2-101/5.2.1#4 | both | permitted | M2-101 §5.2.1 | covered | a set reserved bit means that version may have incompatible features |
 m2-101/5.3#2 | both | recommended | M2-101 §5.3 | missing | a sender avoids messages newer than the receiver's version |
-m2-101/5.3#3 | both | required | M2-101 §5.3, §5.4 | missing | changing the sent Message Format Version means invalidating the MUID and running Discovery again |
+m2-101/5.3#3 | both | required | M2-101 §5.3, §5.4 | covered | changing the sent Message Format Version means invalidating the MUID and running Discovery again | the version this crate sends is a constant, so it changes only with the program; invalidate_muid is the mechanism (M2-101 §5.3)
 m2-101/5.3#4 | both | required | M2-101 §5.3 | covered | a receiver reads the version of a message to choose its behaviour |
 m2-101/5.3#5 | both | required | M2-101 §5.3 | covered | a message with a higher version is read only to the receiver's own fields, ignoring extra fields and reserved bits |
 m2-101/5.3#6 | both | required | M2-101 §5.3 | covered | a message with a lower version is read only to that version's fields |
@@ -64,9 +64,9 @@ m2-101/5.5.1#1 | both | permitted | M2-101 §5.5.1 | instrument | the Software R
 m2-101/5.5.1#2 | both | required | M2-101 §5.5.1 | instrument | a model update that changes its discoverable MIDI implementation changes the Software Revision Level | it is how the maker versions its product (M2-101 l.1184-1186 p.28)
 m2-101/5.5.2#1 | both | required | M2-101 §5.5.2 | missing | every MIDI-CI device supports the Management Messages, Sub-ID#2 0x70 to 0x7F |
 m2-101/5.5.3#1 | both | required | M2-101 §5.5.3 | covered | every MIDI-CI device supports SysEx messages of at least 128 bytes |
-m2-101/5.5.3#2 | initiator | required | M2-101 §5.5.3 | na-app | a device that can start Profile Configuration or Property Exchange supports at least 512 byte messages | Device cannot tell whether the app also builds an initiator, and the app owns its receive buffer; INITIATOR_MIN is the helper (M2-101 §5.5.3)
-m2-101/5.5.4#1 | initiator | recommended | M2-101 §5.5.4 | missing | an Initiator with several MIDI Out connections gives each a unique Output Path ID |
-m2-101/5.5.4#2 | initiator | recommended | M2-101 §5.5.4 | missing | each MIDI Out connection keeps the same Output Path ID |
+m2-101/5.5.3#2 | initiator | required | M2-101 §5.5.3 | covered | a device that can start Profile Configuration or Property Exchange supports at least 512 byte messages | Device refuses the size only with Profiles or Property Exchange declared; an app that only initiates uses INITIATOR_MIN (M2-101 §5.5.3)
+m2-101/5.5.4#1 | initiator | recommended | M2-101 §5.5.4 | covered | an Initiator with several MIDI Out connections gives each a unique Output Path ID |
+m2-101/5.5.4#2 | initiator | recommended | M2-101 §5.5.4 | covered | each MIDI Out connection keeps the same Output Path ID |
 m2-101/5.5.4#3 | initiator | recommended | M2-101 §5.5.4 | covered | an Initiator with one output, or not needing the feature, sets the Output Path Id to 0 |
 m2-101/5.5.5#1 | initiator | required | M2-101 §5.5.5 | covered | after Discovery an Initiator waits at least three seconds for all replies |
 m2-101/5.6#1 | responder | required | M2-101 §5.6 | covered | a device receiving Discovery becomes a Responder and sends Reply to Discovery |
@@ -86,8 +86,8 @@ m2-101/5.9#2 | both | required | M2-101 §5.9 | covered | a device told its own 
 m2-101/5.9#3 | both | required | M2-101 §5.9 | covered | a device told another discovered device's MUID is invalid ends Transactions with it and drops its cached information |
 m2-101/5.9#4 | both | recommended | M2-101 §5.9 | covered | a device whose MUID was invalidated sends a new Discovery to all connections |
 m2-101/5.9.1#1 | responder | required | M2-101 §5.9.1 | covered | a Responder that gets a Discovery with its own MUID as source resolves the clash one of two ways |
-m2-101/5.9.1#2 | responder | required | M2-101 §5.9.1 | missing | option A, for a MUID not yet used: the Responder changes its own MUID |
-m2-101/5.9.1#3 | responder | required | M2-101 §5.9.1 | missing | option A: the Responder sends Reply to Discovery with the new MUID |
+m2-101/5.9.1#2 | responder | required | M2-101 §5.9.1 | informative | option A, for a MUID not yet used: the Responder changes its own MUID | option A and option B are a choice and A needs an unused MUID; a Device has sent its MUID in its Discovery from the start, so it takes option B (M2-101 §5.9.1)
+m2-101/5.9.1#3 | responder | required | M2-101 §5.9.1 | informative | option A: the Responder sends Reply to Discovery with the new MUID | option A and option B are a choice and A needs an unused MUID; a Device has sent its MUID in its Discovery from the start, so it takes option B (M2-101 §5.9.1)
 m2-101/5.9.1#4 | responder | required | M2-101 §5.9.1 | covered | option B: the Responder replies with Invalidate MUID naming the duplicated MUID |
 m2-101/5.9.1#5 | responder | required | M2-101 §5.9.1 | covered | option B: the Responder then changes its own MUID |
 m2-101/5.9.1#6 | initiator | required | M2-101 §5.9.1 | covered | option B: the Initiator also changes its own MUID |
@@ -96,14 +96,14 @@ m2-101/5.9.2#1 | initiator | required | M2-101 §5.9.2 | covered | an Initiator 
 m2-101/5.9.2#2 | both | required | M2-101 §5.9.2 | covered | every device with the duplicated MUID changes it |
 m2-101/5.9.2#3 | both | permitted | M2-101 §5.9.2 | covered | any device or all devices can start a new Discovery afterwards |
 m2-101/5.10.4#1 | both | recommended | M2-101 §5.10.4 | instrument | ACK text messages are shown to the user | showing text is the product's user interface; the text is decoded and readable (M2-101 §5.10.4)
-m2-101/5.10.4#2 | responder | required | M2-101 §5.10.4 | missing | an ACK stays within the peer's maximum receivable SysEx size |
+m2-101/5.10.4#2 | responder | required | M2-101 §5.10.4 | covered | an ACK stays within the peer's maximum receivable SysEx size | MessageText::new refuses a longer text; a received one sent on is relayed, not an answer (M2-101 §5.10.4)
 m2-101/5.10.4#3 | both | permitted | M2-101 §5.10.4 | covered | a forward slash in message text can be written plain or escaped |
 m2-101/5.10.4#4 | both | required | M2-101 §5.10.4 | covered | message text outside 7-bit ASCII is converted to UTF-16 and escaped with \u |
 m2-101/5.10.4#5 | both | recommended | M2-101 §5.10.4 | covered | message text avoids ASCII below 0x20 except line feed |
 m2-101/5.10.4#6 | both | recommended | M2-101 §5.10.4 | covered | other control characters in message text are ignored |
 m2-101/5.11.2#1 | both | permitted | M2-101 §5.11.2 | covered | a NAK with a status code above 0x0F can lead the receiver not to retry and to stop |
 m2-101/5.11.4#1 | both | recommended | M2-101 §5.11.4 | instrument | NAK text messages are shown to the user | showing text is the product's user interface; the text is decoded and readable (M2-101 §5.11.4)
-m2-101/5.11.4#2 | responder | required | M2-101 §5.11.4 | missing | a NAK stays within the peer's maximum receivable SysEx size |
+m2-101/5.11.4#2 | responder | required | M2-101 §5.11.4 | covered | a NAK stays within the peer's maximum receivable SysEx size | MessageText::new refuses a longer text; a received one sent on is relayed, not an answer (M2-101 §5.10.4)
 m2-101/7#1 | both | required | M2-101 §7 | informative | a device implementing a Profile follows the Profile Configuration rules, the Common Rules for Profiles and its Profile's own spec | points to rules that have their own rows and lists (M2-101 §7)
 m2-101/7.2#1 | initiator | permitted | M2-101 §7.2 | covered | an Initiator can send Profile Inquiry to list a Responder's Profiles |
 m2-101/7.3#1 | responder | required | M2-101 §7.3 | covered | a Responder answers Profile Inquiry with a Reply to Profile Inquiry listing its Profiles |
@@ -245,7 +245,7 @@ m2-101/d#1 | both | permitted | M2-101 §D | covered | the special manufacturer 
 m2-101/d#2 | both | permitted | M2-101 §D | informative | special ID 0x7C is for the listed non-commercial purposes only | states what the ID is for; the restriction on it is row m2-101/d#3 (M2-101 Appendix D)
 m2-101/d#3 | both | required | M2-101 §D | missing | special ID 0x7C is not used for manufacturer Profiles, UMP SysEx 8, Mixed Data Set or manufacturer-defined System Exclusive messages |
 m2-101/f#1 | both | required | M2-101 §F | informative | the minimum for MIDI-CI support is the list of general requirements that follows | heading sentence; f#2 carries the requirements (M2-101 §F p.74)
-m2-101/f#2 | both | required | M2-101 §F | missing | every MIDI-CI device meets the general requirements |
+m2-101/f#2 | both | required | M2-101 §F | covered | every MIDI-CI device meets the general requirements |
 m2-101/f#3 | both | required | M2-101 §F | informative | a device implements several features of the specification to meet those general requirements | explains with an example how the general requirements are met and adds none (M2-101 Appendix F)
 m2-102/1.1#1 | both | required | M2-102 §1.1 | informative | a Profile fixes how a device answers a chosen set of messages for one purpose | it defines what a Profile is, and each Profile's own rows carry its requirements (M2-102 l.194-203 p.7)
 m2-102/1.2#1 | responder | required | M2-102 §1.2 | informative | a Profile fixes how a receiving device answers a chosen set of messages for one purpose | it defines what a Profile is, and each Profile's own rows carry its requirements (M2-102 l.203-212 p.7)
