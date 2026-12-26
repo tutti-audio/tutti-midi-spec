@@ -795,7 +795,9 @@ fn a_right_login_sent_during_the_delay_is_not_admitted() {
             1
         );
         assert!(host_replies(&mut host, GUESSER, &wrong, start).is_empty());
+        assert_eq!(host.losses(), Losses::ZERO);
         assert!(host_replies(&mut host, GUESSER, &right, start + millis(99)).is_empty());
+        assert_eq!(host.losses(), Losses::refused(1), "the unchecked login");
         assert_eq!(
             host.state(GUESSER.parse().unwrap()),
             session::State::AuthenticationRequired

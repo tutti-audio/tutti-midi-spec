@@ -1512,7 +1512,10 @@ impl Host {
 
     /// Returns what this Host has lost since it was created.
     ///
-    /// The counting is that of [`Client::losses`].
+    /// The counting is that of [`Client::losses`], with one addition. A login that arrives while
+    /// its address is made to wait ([`AuthThrottle`]) is not checked, and is counted as
+    /// [`refused`](Losses::refused). A count that keeps rising is a sign that someone is guessing.
+    /// A Client that repeats its own login during a long wait adds to it too.
     ///
     /// # Examples
     ///

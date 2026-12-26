@@ -194,7 +194,8 @@ pub(crate) struct Core<R: Role> {
     /// The Command Codes the peer answered with a NAK as not supported, none of which is sent
     /// to it again in this Session (M2-124 section 5.5), Ping excepted. Each is listed once.
     refused: Vec<CommandCode>,
-    /// Commands whose advisory text a peer sent partly unreadable.
+    /// Commands whose advisory text a peer sent partly unreadable, and a Host's unchecked
+    /// logins.
     losses: Losses,
 }
 

@@ -4,6 +4,7 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use core::net::SocketAddr;
 use tutti_ump::Instant;
+use tutti_units::Losses;
 
 use super::{Core, Phase, Role, Session};
 use crate::authentication::{Admission, CryptoNonce, CryptoNonceSource, Digest};
@@ -165,6 +166,7 @@ impl HostRole {
         match &mut core.phase {
             Phase::Opening(HostOpening::Challenged(c)) => {
                 if logins.is_delayed(peer, now) {
+                    core.losses += Losses::refused(1);
                     return;
                 }
                 let account = c.challenge.account(invitation);
