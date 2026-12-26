@@ -357,3 +357,163 @@ m1/rx/stop-completes-clock-interval | receiver | permitted | M1 p.31 Stop Messag
 m1/p.A5#1 | sender | permitted | M1 p.A-5 Further Description of Hold Pedal | instrument | a second release switch also uses controller 64 | p.A-5: what that switch does is the instrument's
 m1/chart-sysex-pages | both | recommended | M1 p.A-8 MIDI Implementation Chart Instructions item 9 | na-app | a product's manual describes its System Exclusive implementation in full on pages apart from the chart | p.A-8: a duty of the product's manual
 m1/tables/mode-value-zero | sender | required | Table IV (T-5) | missing | All Sound Off, Reset All Controllers, All Notes Off, Omni Off, Omni On and Poly are sent with a value of 0 |
+rp-049/p.1#1 | both | permitted | RP-049 p.1 | informative | 3D positioning is wanted for interactive audio and multichannel production, on large and small synthesizers | RP-049 p.1 Background: motivation only
+rp-049/p.2#1 | both | permitted | RP-049 p.2 | informative | objects are positioned by azimuth, elevation and distance from the listener and not by X, Y, Z coordinates | RP-049 p.2: rationale for the parameters that p.4-6 define
+rp-049/p.2#2 | receiver | required | RP-049 p.2 | missing | a 3D Sound Controller works relative to the like setting from other MIDI controls or the preset and does not replace it |
+rp-049/p.2#3 | receiver | recommended | RP-049 p.2 | missing | a 3D gain in dB adds to the gain from Master Volume, Control Change 7 and the preset to give the final gain |
+rp-049/p.2#4 | receiver | permitted | RP-049 p.2 | informative | the controllers depend on no synthesis method, sound set, speaker layout or output format | RP-049 p.2: states what the specification does not assume
+rp-049/p.2#5 | receiver | required | RP-049 p.2 | instrument | the synthesizer renders the 3D data as well as its speakers or codec allow | RP-049 p.2: only about how the sound is rendered
+rp-049/p.3#1 | both | required | RP-049 p.3 | missing | a 3D Sound Controller is a registered parameter with MSB 3DH, selected by Control Change 101 on the channel |
+rp-049/p.3#2 | both | required | RP-049 p.3 | missing | all 128 LSB numbers under MSB 3DH are 3D controllers or reserved for future ones, so 09H to 7FH name none yet |
+rp-049/p.3#3 | both | required | RP-049 p.3 | missing | a parameter is set by its number on Control Change 100, then Data Entry MSB on 6 and LSB on 38, as one 14-bit value |
+rp-049/p.3#4 | sender | required | RP-049 p.3 | missing | a sender transmits both the Data Entry MSB and LSB for every 3D parameter |
+rp-049/p.3#5 | receiver | recommended | RP-049 p.3 | missing | on the LSB the receiver joins it with the MSB it keeps for that parameter and applies the value |
+rp-049/p.3#6 | both | permitted | RP-049 p.3 | informative | the tables give Min as 00/00, Max as 7F/7F, Step as 00/01, with signs and approximate marks | RP-049 p.3: explains the table notation; each parameter has its own row, some with other limits
+rp-049/p.3#7 | receiver | required | RP-049 p.3 | missing | Reset All Controllers and power-up set every 3D parameter to its default value |
+rp-049/p.3#8 | both | permitted | RP-049 p.3 | informative | an Except entry marks values with special behaviour, given with each controller | RP-049 pp.3-4: explains the table notation
+rp-049/p.4#1 | both | required | RP-049 p.4 | missing | parameter 00H is azimuth in the horizontal plane: degrees are -180 plus the value times 360/16384 |
+rp-049/p.4#2 | both | required | RP-049 p.4 | missing | azimuth 0 is in front of the listener, 90 on the right, -90 on the left and -180 behind |
+rp-049/p.4#3 | receiver | required | RP-049 p.4 | missing | azimuth defaults to 40/00, which is 0 degrees |
+rp-049/p.4#4 | both | required | RP-049 p.4 | missing | parameter 01H is elevation, with the azimuth value mapping over -180 up to but not including 180 degrees |
+rp-049/p.4#5 | both | required | RP-049 p.4 | missing | elevation 0 is in the horizontal plane, 90 above the listener and -90 below, in the vertical plane through the source |
+rp-049/p.4#6 | receiver | required | RP-049 p.4 | missing | elevation defaults to 40/00, which is 0 degrees |
+rp-049/p.5#1 | both | required | RP-049 p.5 | missing | parameter 02H is gain in steps of 0.01 dB, with 7F/7F exactly 0 dB and 00/01 -163.82 dB |
+rp-049/p.5#2 | both | required | RP-049 p.5 | missing | gain value 00/00 is minus infinity, that is silence |
+rp-049/p.5#3 | receiver | required | RP-049 p.5 | missing | gain defaults to 7F/7F, which is 0 dB |
+rp-049/p.5#4 | both | permitted | RP-049 p.5 | informative | the gain parameter is an alternative to the curves of Control Changes 7 and 11 for engines that use real units | RP-049 p.5: purpose of the parameter
+rp-049/p.5#5 | both | required | RP-049 p.5 | missing | parameter 03H is distance as a ratio of the maximum distance, from 0 in steps of 1/16384 |
+rp-049/p.5#6 | both | required | RP-049 p.5 | missing | distance ratio value 7F/7F is exactly 1.0 |
+rp-049/p.5#7 | receiver | required | RP-049 p.5 | missing | distance ratio defaults to 00/10, which is 16/16384 |
+rp-049/p.5#8 | both | permitted | RP-049 p.5 | informative | with other defaults the ratio reads as up to one kilometre in steps of 6.1 cm | RP-049 p.5: a note on one reading of the value
+rp-049/p.6#1 | both | required | RP-049 p.6 | missing | parameter 04H is maximum distance, from 0 in steps of 1000/16384 distance units |
+rp-049/p.6#2 | both | required | RP-049 p.6 | missing | maximum distance value 7F/7F is exactly 1000 units |
+rp-049/p.6#3 | receiver | required | RP-049 p.6 | missing | maximum distance defaults to 7F/7F, which is 1000 units |
+rp-049/p.6#4 | both | required | RP-049 p.6 | missing | parameter 05H is the gain at maximum distance in steps of 0.01 dB, from -163.83 dB at 00/00 to exactly 0 dB at 7F/7F |
+rp-049/p.6#5 | receiver | required | RP-049 p.6 | missing | gain at maximum distance defaults to 51/0F, which is -60 dB |
+rp-049/p.6#6 | both | required | RP-049 p.6 | missing | parameter 06H is the reference distance ratio: one plus the value, divided by 16384, so up to 1.0 |
+rp-049/p.6#7 | receiver | required | RP-049 p.6 | missing | reference distance ratio defaults to 00/10, about 0.001 |
+rp-049/p.7#1 | both | required | RP-049 p.7 | missing | parameter 07H is pan spread angle, with the azimuth value mapping |
+rp-049/p.7#2 | receiver | required | RP-049 p.7 | missing | pan spread angle defaults to 4A/55, about 30 degrees |
+rp-049/p.7#3 | both | required | RP-049 p.7 | missing | parameter 08H is roll angle, with the azimuth value mapping |
+rp-049/p.7#4 | receiver | required | RP-049 p.7 | missing | roll angle defaults to 40/00, which is 0 degrees |
+rp-049/p.7#5 | receiver | required | RP-049 p.7 | missing | Pan places a sound inside the stereo field whose centre and edges the 3D controllers set |
+rp-049/p.8#1 | receiver | required | RP-049 p.8 | missing | azimuth and elevation give the direction from the listener to the centre of the stereo field |
+rp-049/p.8#2 | receiver | required | RP-049 p.8 | missing | the stereo field spans twice the pan spread angle, from a single line at 0 to all around the listener |
+rp-049/p.8#3 | receiver | required | RP-049 p.8 | missing | roll rotates the stereo field about the line from the listener to the field centre |
+rp-049/p.8#4 | receiver | required | RP-049 p.8 | missing | Pan 0 is the left edge of the stereo field, 64 its centre and 127 the right edge |
+rp-049/p.8#5 | both | permitted | RP-049 p.8 | informative | the default spread and roll put left and right at the usual front speaker angles | RP-049 p.8: remark on the defaults
+rp-049/p.8#6 | both | permitted | RP-049 p.8 | informative | examples: roll -180 reverses left and right, spread -180 wraps the field round, spread 0 collapses it | RP-049 p.8: examples of the pan spread and roll rules
+rp-049/p.9#1 | receiver | required | RP-049 p.9 | missing | below the reference distance no distance attenuation applies |
+rp-049/p.9#2 | receiver | required | RP-049 p.9 | missing | at and beyond the maximum distance the attenuation stays at the gain at maximum distance |
+rp-049/p.9#3 | receiver | required | RP-049 p.9 | missing | between the two the gain in dB is 20 log10 of ref / (ref + ROF x (distance - ref)) |
+rp-049/p.9#4 | receiver | required | RP-049 p.9 | missing | ROF is (ref x 10^(-G/20) - ref) / (max - ref), G being the gain at maximum distance in dB |
+rp-049/p.9#5 | both | permitted | RP-049 p.9 | informative | a roll-off factor of 1 with a 1 m reference gives -60 dB at 1000 m, about 6 dB per doubling | RP-049 p.9: worked example and comparison with other APIs
+rp-049/p.10#1 | receiver | required | RP-049 p.10 | missing | distance is the distance ratio times the maximum distance |
+rp-049/p.10#2 | receiver | required | RP-049 p.10 | missing | reference distance is the reference distance ratio times the maximum distance |
+rp-049/p.10#3 | both | permitted | RP-049 p.10 | informative | examples of parameter values for a fly and a car engine | RP-049 p.10: examples
+rp-049/p.10#4 | receiver | required | RP-049 p.10 | missing | with a reference ratio of 1.0, distance ratios below 1.0 have no attenuation and 1.0 has the gain at maximum distance |
+rp-049/p.10#5 | both | permitted | RP-049 p.10 | informative | another attenuation law with an exponent, and future selectable models, are mentioned; the default is the model above | RP-049 p.10: reference material and possible future extensions
+ca-033/p.1#1 | both | permitted | CA-033 p.1 | informative | the document adds 3.3 V signaling and optional RF grounding and replaces the Hardware section of MIDI 1.0 4.2 | CA-033 p.1 Abstract and Background
+ca-033/p.2#1 | both | required | CA-033 p.2 | na-adapter | the serial line is asynchronous at 31.25 kbaud within 1 percent | CA-033 p.2 Hardware: the port rate is set by whatever opens the UART
+ca-033/p.2#2 | both | required | CA-033 p.2 | na-adapter | a byte is one start bit, 8 data bits and one stop bit, with no parity | CA-033 p.2 Hardware and Figure 1: UART framing is set by the port
+ca-033/p.2#3 | both | required | CA-033 p.2 | missing | a byte takes 10 bit times, 320 microseconds, which bounds how fast bytes go out |
+ca-033/p.2#4 | both | required | CA-033 p.2 | instrument | the start bit is logical 0 with current on and the stop bit logical 1 with current off | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#5 | both | required | CA-033 p.2 | na-adapter | a byte is sent least significant bit first | CA-033 p.2 Hardware: the UART orders the bits
+ca-033/p.2#6 | both | required | CA-033 p.2 | instrument | the interface is a 5 mA current loop in which logical 0 is current on | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#7 | both | required | CA-033 p.2 | instrument | one output drives only one input | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#8 | both | required | CA-033 p.2 | instrument | an opto-isolator separates transmitter and receiver circuits | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#9 | both | required | CA-033 p.2 | instrument | the receiver turns on with less than 5 mA | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#10 | both | recommended | CA-033 p.2 | instrument | rise and fall times are under 2 microseconds | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#11 | both | permitted | CA-033 p.2 | missing | an optional Thru output gives an unaltered copy of the data arriving at In |
+ca-033/p.2#12 | both | permitted | CA-033 p.2 | informative | opto-isolator response time adds timing error along a Thru chain, which limits its length | CA-033 p.2: explains the cause of errors
+ca-033/p.2#13 | both | recommended | CA-033 p.2 | instrument | chains of more than three devices use faster opto-isolators | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#14 | both | required | CA-033 p.2 | instrument | pin 2 is tied to ground at the transmitter | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#15 | both | required | CA-033 p.2 | instrument | the output resistors are 220 and 220 ohm at 5 V within 10 percent, or 33 ohm (0.5 W) and 10 ohm at 3.3 V within 5 percent | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#16 | both | permitted | CA-033 p.2 | instrument | a buffer between the UART and the output resistor is optional | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.3#1 | both | required | CA-033 p.3 | instrument | the input has a series resistor, a reverse protection diode and an opto-isolator, its pull-up chosen for the isolator | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#2 | both | required | CA-033 p.3 | instrument | the Thru output resistors follow the same voltage choice as those of Out | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#3 | both | required | CA-033 p.3 | instrument | Out, In and Thru jacks are 5-pin 180 degree DIN female panel receptacles | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#4 | both | required | CA-033 p.3 | instrument | the jacks are labeled MIDI OUT, MIDI IN and MIDI THRU | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#5 | both | recommended | CA-033 p.3 | instrument | pins 1 and 3 are left unconnected in receiver and transmitter | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#6 | both | required | CA-033 p.3 | instrument | pin 2 of the In jack has no DC path to receiver ground | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#7 | both | permitted | CA-033 p.3 | instrument | pin 2 of the In jack may connect to ground through a small capacitor, typically 0.1 uF | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#8 | both | required | CA-033 p.3 | instrument | the shield of the In jack has no DC path to receiver ground | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#9 | both | permitted | CA-033 p.3 | instrument | the shield of the In jack may connect to ground through a small capacitor | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#10 | both | permitted | CA-033 p.3 | instrument | the shields of the Out and Thru jacks may be unconnected or grounded | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#11 | both | required | CA-033 p.3 | instrument | a cable is at most 15 m (50 ft) long | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#12 | both | required | CA-033 p.3 | instrument | each cable end has a 5-pin DIN male plug | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.3#13 | both | required | CA-033 p.3 | instrument | the cable is a shielded twisted pair with the shield on pin 2 at both ends | CA-033 p.3: a property of the circuit, connector or cable
+ca-033/p.4#1 | both | required | CA-033 p.4 | instrument | the cable shield is not connected to the plug shell | CA-033 p.4: a property of the circuit, connector or cable
+ca-033/p.4#2 | both | permitted | CA-033 p.4 | instrument | the cable may connect pins 1 and 3 | CA-033 p.4: a property of the circuit, connector or cable
+ca-033/p.4#3 | both | permitted | CA-033 p.4 | informative | the derivation gives 3.3 V as the lowest transmitter voltage and works out resistor values and currents | CA-033 pp.4-5 Low-Voltage Technical Notes: explains the values on p.2
+ca-033/p.4#4 | both | required | CA-033 p.4 | instrument | series resistors on both output pins limit short-circuit current | CA-033 p.4: a property of the circuit, connector or cable
+ca-033/p.5#1 | both | recommended | CA-033 p.5 | instrument | a 3.3 V output buffer is open drain or open collector and keeps within its short-circuit current | CA-033 p.5: a property of the circuit, connector or cable
+ca-033/p.5#2 | both | permitted | CA-033 p.5 | informative | 3.3 V output works with receivers that follow the specification; non-isolated or pin 4 powered designs may not | CA-033 pp.5-6 Interoperability Issues: compatibility description
+ca-033/p.6#1 | both | permitted | CA-033 p.6 | instrument | ferrite beads on the jack pins and shields are optional RF filters | CA-033 p.6: a property of the circuit, connector or cable
+ca-033/p.6#2 | both | recommended | CA-033 p.6 | instrument | ferrite beads, when fitted, sit close to the jacks | CA-033 p.6: a property of the circuit, connector or cable
+rp-028/p.1#1 | both | recommended | RP-028 p.1 | na-app | a maker ships a chart with the device or puts it online | RP-028 p.1 Introduction: publishing a document with a product
+rp-028/p.1#2 | both | recommended | RP-028 p.1 | missing | the version 2 chart has 3 pages and is the preferred format |
+rp-028/p.1#3 | both | permitted | RP-028 p.1 | informative | a maker may use the original 1-page chart of the MIDI 1.0 specification, and using version 2 is optional | RP-028 p.1: permission; the 1-page layout is defined elsewhere
+rp-028/p.1#4 | both | recommended | RP-028 p.1 | missing | every chart has the same size and lines, so one Transmit column compares with another Recognize column |
+rp-028/p.1#5 | both | recommended | RP-028 p.1 | na-app | the chart fits A4 and letter paper, with page breaks for smaller pages and the row height kept | RP-028 p.1: page layout of the printed document
+rp-028/p.1#6 | both | permitted | RP-028 p.1 | informative | the technical board reviews the chart each year | RP-028 p.1: about the upkeep of the document
+rp-028/p.1#7 | both | required | RP-028 p.1 | missing | each page is headed with manufacturer, model, version number and date |
+rp-028/p.1#8 | both | required | RP-028 p.1 | missing | information that does not fit in Remarks is replaced by a reference to a manual page or section |
+rp-028/p.1#9 | both | required | RP-028 p.1 | na-app | a bank list too long for the chart continues on a separate sheet | RP-028 p.1 All Pages: extra sheets of the maker's document
+rp-028/p.1#10 | both | required | RP-028 p.1 | missing | page 1 has four columns: function, Transmit/Export, Recognize/Import and Remarks, with data ranges where apt |
+rp-028/p.1#11 | both | required | RP-028 p.1 | missing | for file functions the two middle columns say whether files are saved or opened, and how compatibly |
+rp-028/p.1#12 | both | required | RP-028 p.1 | missing | MIDI channels gives the range of channels transmitted and recognized |
+rp-028/p.1#13 | both | recommended | RP-028 p.1 | missing | with several cables or ports it gives the total channel count, and Remarks gives the names of the extra channels |
+rp-028/p.1#14 | both | required | RP-028 p.1 | missing | Note numbers gives the total range transmitted and recognized |
+rp-028/p.1#15 | both | required | RP-028 p.1 | missing | Program Change gives the number range sent and recognized, or No |
+rp-028/p.2#1 | both | required | RP-028 p.2 | missing | Bank Select says Yes only for a correct MIDI 1.0 response |
+rp-028/p.2#2 | both | recommended | RP-028 p.2 | missing | a receiver of Bank Select MSB without LSB is marked No under Recognize, with a remark saying so |
+rp-028/p.2#3 | both | recommended | RP-028 p.2 | missing | with Bank Select, Remarks lists the banks available |
+rp-028/p.2#4 | both | recommended | RP-028 p.2 | na-app | banks reachable only over MIDI are listed in Remarks | RP-028 p.2: which banks the front panel offers is the product's interface
+rp-028/p.2#5 | both | required | RP-028 p.2 | missing | each of Modes 1 to 4 and Multi Mode is marked Yes or No |
+rp-028/p.2#6 | both | required | RP-028 p.2 | missing | Note-On Velocity is marked Yes or No in each direction |
+rp-028/p.2#7 | both | required | RP-028 p.2 | missing | Note-Off Velocity is marked Yes or No in each direction |
+rp-028/p.2#8 | both | required | RP-028 p.2 | missing | Channel Aftertouch is marked Yes or No in each direction |
+rp-028/p.2#9 | both | required | RP-028 p.2 | missing | Poly Aftertouch is marked Yes or No in each direction |
+rp-028/p.2#10 | both | required | RP-028 p.2 | missing | Pitch Bend is marked Yes or No in each direction |
+rp-028/p.2#11 | both | required | RP-028 p.2 | missing | Active Sensing is marked Yes or No in each direction |
+rp-028/p.2#12 | both | required | RP-028 p.2 | missing | System Reset is marked Yes or No in each direction |
+rp-028/p.2#13 | both | required | RP-028 p.2 | missing | Tune Request is marked Yes or No in each direction |
+rp-028/p.2#14 | both | required | RP-028 p.2 | missing | each listed Universal System Exclusive message, from Sample Dump to Master Fine/Coarse Tune, is marked Yes or No |
+rp-028/p.2#15 | both | required | RP-028 p.2 | missing | further Universal messages go under Other, with their names in Remarks |
+rp-028/p.2#16 | both | required | RP-028 p.2 | missing | Manufacturer or Non-Commercial System Exclusive is marked Yes or No |
+rp-028/p.2#17 | both | required | RP-028 p.2 | missing | Remarks names each such message and either Non-Commercial or the maker's name and Manufacturer ID |
+rp-028/p.2#18 | both | required | RP-028 p.2 | missing | NRPNs are marked Yes or No |
+rp-028/p.2#19 | both | permitted | RP-028 p.2 | missing | Remarks may list the NRPNs used |
+rp-028/p.2#20 | both | required | RP-028 p.2 | missing | each RPN, 00 to 05, is marked Yes or No |
+rp-028/p.3#1 | both | required | RP-028 p.3 | missing | MIDI Clock is marked Yes or No |
+rp-028/p.3#2 | both | required | RP-028 p.3 | missing | Song Position Pointer is marked Yes or No |
+rp-028/p.3#3 | both | required | RP-028 p.3 | missing | Song Select is marked Yes or No |
+rp-028/p.3#4 | both | required | RP-028 p.3 | missing | Start, Continue and Stop, a line each in the template, are each marked Yes or No |
+rp-028/p.3#5 | both | required | RP-028 p.3 | missing | MIDI Time Code is marked Yes or No |
+rp-028/p.3#6 | both | required | RP-028 p.3 | missing | MIDI Machine Control is marked Yes or No |
+rp-028/p.3#7 | both | required | RP-028 p.3 | missing | with Machine Control, Remarks says whether it works open loop or closed loop |
+rp-028/p.3#8 | both | permitted | RP-028 p.3 | missing | a separate chart of Machine Control messages may be attached and is noted in Remarks |
+rp-028/p.3#9 | both | required | RP-028 p.3 | missing | MIDI Show Control gives No or the Level supported |
+rp-028/p.3#10 | both | permitted | RP-028 p.3 | missing | a separate chart of Show Control messages may be attached and is noted in Remarks |
+rp-028/p.3#11 | both | required | RP-028 p.3 | missing | General MIDI gives No or the levels supported among GM1, GM2 and GM Lite |
+rp-028/p.3#12 | both | required | RP-028 p.3 | missing | it also gives the General MIDI level of the power-up mode, or No |
+rp-028/p.3#13 | both | required | RP-028 p.3 | missing | DLS gives No or the levels supported among DLS1, DLS2 (with 2.1 and 2.2) and Mobile DLS |
+rp-028/p.3#14 | both | required | RP-028 p.3 | missing | it says whether DLS files are imported or exported, and which types |
+rp-028/p.3#15 | both | recommended | RP-028 p.3 | missing | Remarks says how DLS data arrives |
+rp-028/p.3#16 | both | recommended | RP-028 p.3 | missing | with file media, Remarks names the file system formats for DLS |
+rp-028/p.3#17 | both | required | RP-028 p.3 | missing | Standard MIDI Files says whether they are played, imported or exported, and which of formats 0, 1 and 2 |
+rp-028/p.3#18 | both | recommended | RP-028 p.3 | missing | Remarks says how SMF data arrives |
+rp-028/p.3#19 | both | recommended | RP-028 p.3 | missing | with file media, Remarks names the file system formats for SMF |
+rp-028/p.4#1 | both | required | RP-028 p.4 | missing | XMF gives No or the file types played, imported or exported among types 0, 1 and 2 |
+rp-028/p.4#2 | both | required | RP-028 p.4 | missing | a use of the XMF Meta File Format outside every file type is noted in Remarks |
+rp-028/p.4#3 | both | required | RP-028 p.4 | missing | SP-MIDI says Yes or No, and if Yes which profiles the device conforms to |
+rp-028/p.4#4 | both | permitted | RP-028 p.4 | missing | pages 2 and 3 may be left out by a device that neither sends nor receives Control Change |
+rp-028/p.4#5 | both | required | RP-028 p.4 | missing | pages 2 and 3 have one line per control number 0 to 127 in decimal, 120 to 127 being Channel Mode messages |
+rp-028/p.4#6 | both | required | RP-028 p.4 | missing | their five columns are number, function, Transmitted, Recognized and Remarks |
+rp-028/p.4#7 | both | required | RP-028 p.4 | missing | the function column holds the MIDI 1.0 name of a defined controller and is blank for an undefined one |
+rp-028/p.4#8 | both | required | RP-028 p.4 | missing | an undefined controller in use gets its function title, and Remarks notes the maker-specific use |
+rp-028/p.4#9 | both | required | RP-028 p.4 | missing | each control number is marked Yes or No for transmitted and for recognized |
+rp-028/p.4#10 | both | required | RP-028 p.4 | missing | Remarks says when a controller is assignable or is received but routed in an unusual way |
+rp-028/p.5#1 | both | recommended | RP-028 p.5 | missing | page 1 lists its lines in the template order under Basic Information, Timing and Synchronization, and Extensions |
+rp-028/p.6#1 | both | recommended | RP-028 p.6 | missing | the template names Sound Controllers 70 to 79 and Effects Depth 91 to 95 with their default functions |
