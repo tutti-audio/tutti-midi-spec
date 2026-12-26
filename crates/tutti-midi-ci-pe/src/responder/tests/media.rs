@@ -20,6 +20,7 @@ use crate::*;
 use tutti_midi_ci::property_exchange::MessageKind;
 use tutti_midi_testing::collected;
 
+/// Spec: m2-103/6.1.6#2
 // M2-103 §6.1.6, Table 12: the data comes back in the encoding the Get named, ASCII,
 // Mcoded7 or zlib and Mcoded7, and the reply names it (§7.3).
 #[test]
@@ -134,7 +135,7 @@ fn reply_header(link: &Link, to_initiator: bool) -> Vec<crate::header::Reply> {
 
 // M2-103 §6.1.5, §7.5: Property Data that is not JSON comes with its `mediaType` and
 // reaches the caller as bytes with that type.
-/// Spec: m2-103/6.1.5#1, m2-103/7.1#3, m2-103/7.5#1, m2-103/14.6#2
+/// Spec: m2-103/6.1.5#1, m2-103/7.1#3, m2-103/7.5#1, m2-103/14.6#2, m2-103/3.1#3, m2-103/6#2
 #[test]
 fn binary_property_data_reaches_the_caller_with_its_media_type() {
     let mut link = Link::new(store(), 256);

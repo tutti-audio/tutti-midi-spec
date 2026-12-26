@@ -2,7 +2,7 @@ use super::*;
 
 // M2-103 §5.3: a Request ID is 0 to 127, no more requests are made at once than the
 // peer's count, and an ID is free when its transaction is complete.
-/// Spec: m2-101/8.4#4, m2-103/5.3#4, m2-103/5.3#8, m2-103/5.3#9
+/// Spec: m2-101/8.4#4, m2-103/5.3#4, m2-103/5.3#8, m2-103/5.3#9, m2-101/8.4#1
 #[test]
 fn requests_use_distinct_ids_up_to_the_peers_count_and_ids_come_free() {
     let (mut i, now) = ready(2);

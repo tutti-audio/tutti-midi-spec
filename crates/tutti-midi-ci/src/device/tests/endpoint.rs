@@ -141,6 +141,7 @@ fn a_second_endpoint_reply_replaces_the_id_and_updates() {
     assert_eq!(id.map(ProductInstanceId::as_str), Some("second"));
 }
 
+/// Spec: m2-101/5.8#2
 #[test]
 fn an_endpoint_inquiry_to_us_is_nakked_for_we_have_no_id_to_give() {
     // §5.8: a device that cannot provide the requested information replies with a NAK.

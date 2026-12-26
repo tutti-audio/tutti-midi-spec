@@ -71,7 +71,7 @@ fn reply_status(actions: &[Action<Event>]) -> (RequestId, header::Reply) {
 // M2-103 §11.1: Start is the header of a Get with the command `start` first; the
 // Responder assigns the Subscription Id in its reply, and the Initiator keeps a
 // table of it to the Resource.
-/// Spec: m2-103/11#4, m2-103/11.1#4
+/// Spec: m2-103/11#4, m2-103/11.1#4, m2-101/8.11#1
 #[test]
 fn start_subscription_is_a_get_shaped_header_and_the_reply_names_the_id() {
     let (mut i, now) = ready(2);
@@ -228,6 +228,7 @@ fn an_update_for_an_unknown_subscription_is_refused() {
     );
 }
 
+/// Spec: m2-101/8.11#2, m2-103/11.1#1, m2-103/11.4#1
 // §11.5, §11.1: the Responder ends a Subscription with `end`; it is answered and
 // leaves the table, and an update after it is refused.
 #[test]

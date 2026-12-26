@@ -51,7 +51,7 @@ fn maximum_is(max: u16) -> Decoded {
     ))
 }
 
-/// Spec: m2-102/2.5.1#3, m2-120/3.1#1, m2-120/a.3#1
+/// Spec: m2-102/2.5.1#3, m2-120/3.1#1, m2-120/a.3#1, m2-101/7.6#4, m2-102/2.3.4#1
 #[test]
 fn set_on_asks_for_no_more_channels_than_the_declared_maximum() {
     let (mut i, now) = asked_for_the_maximum();

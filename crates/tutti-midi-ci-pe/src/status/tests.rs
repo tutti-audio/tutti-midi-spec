@@ -113,6 +113,7 @@ fn a_resend_nak_lays_out_table_97() {
     assert_eq!(detail_bytes(&resend.details), [0x2A, 7, 0, 0, 0]);
 }
 
+/// Spec: m2-103/12#1
 // M2-103 §12.1.1, §12.1.2: NAK 0x20, the status data 0 when the Responder ends
 // the transaction and 1 when the Initiator does.
 #[test]
@@ -163,6 +164,7 @@ fn the_failure_naks_carry_their_codes() {
     }
 }
 
+/// Spec: m2-101/8.13#1
 // The reader holds every writer: the signals read back as they were written.
 #[test]
 fn every_signal_reads_back_from_its_message() {

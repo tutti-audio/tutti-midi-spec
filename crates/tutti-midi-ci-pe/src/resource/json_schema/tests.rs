@@ -3,6 +3,7 @@
 use crate::resource::Defined;
 use crate::testing::*;
 
+/// Spec: m2-103/14.4#4, m2-103/14.4.2#1
 // M2-105 §5.1 Table 24: JSONSchema is a JSON Schema, an object.
 #[test]
 fn json_schema_is_an_object() {

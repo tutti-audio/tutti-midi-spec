@@ -73,6 +73,7 @@ fn a_standard_profile_id_is_7e_bank_number_version_level() {
     );
 }
 
+/// Spec: m2-101/7.3.1#1, m2-102/2.2#2
 #[test]
 fn a_manufacturer_profile_id_is_its_sysex_id_then_two_info_bytes() {
     // §7.3.1: a three-byte id fills bytes 1 to 3; a one-byte id is in the first byte
@@ -540,7 +541,7 @@ fn profile_specific_data_is_table_28_with_a_four_byte_length() {
     assert_eq!(decoded_message(payload(long.encode().as_bytes())), long);
 }
 
-/// Spec: m2-101/7.12#2
+/// Spec: m2-101/7.12#2, m2-101/3.3.3#1
 #[test]
 fn profile_specific_data_to_the_broadcast_muid_is_at_most_512_bytes_with_its_delimiters() {
     let specific = |destination, len| {
@@ -715,6 +716,7 @@ fn profile_channels_hold_14_bits_and_zero_is_by_address() {
     );
 }
 
+/// Spec: m2-102/2.5#1
 #[test]
 fn registered_targets_are_below_0x40() {
     assert!(InquiryTarget::new(U7::new(0x3F).unwrap()).is_registered());

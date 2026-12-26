@@ -50,6 +50,7 @@ fn a_selector_link_needs_a_list_resource_for_its_options() {
     ));
 }
 
+/// Spec: m2-103/13.1.1#1
 // M2-103 §13.1.1 Table 69: a ProgramList entry with `simpleAction` Links, each with
 // its `propData`.
 #[test]
@@ -98,7 +99,7 @@ fn a_simple_action_requires_its_properties() {
 }
 
 // M2-103 §13.1.2 Table 73: a ChannelList with a `selectorAction` Link.
-/// Spec: m2-103/13.1.2#2
+/// Spec: m2-103/13.1.2#2, m2-103/13.1#1, m2-103/13.1.2#1
 #[test]
 fn a_selector_action_link_reads_table_73() {
     let data =

@@ -5,7 +5,7 @@ use tutti_midi_ci::message as ci_message;
 
 // M2-103 §3.2 step 2, M2-101 §8.5: Property Exchange Capabilities is asked
 // before anything else, and Table 30 is its message.
-/// Spec: m2-101/8.5#1
+/// Spec: m2-101/8.5#1, m2-101/8.5#2
 #[test]
 fn the_capabilities_inquiry_is_the_first_message_and_nothing_is_asked_before_the_reply() {
     let now = Instant::from_micros(0);

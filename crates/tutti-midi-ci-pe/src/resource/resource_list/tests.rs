@@ -15,7 +15,7 @@ use crate::*;
 
 // M2-103 §14.4, Table 86: a manufacturer JSON Resource gives a schema with at least
 // a title and a type.
-/// Spec: m2-103/14.4#2, m2-103/14.4#3, m2-103/14.6#3
+/// Spec: m2-103/14.4#2, m2-103/14.4#3, m2-103/14.6#3, m2-103/14.2#3, m2-103/14.4.1#1
 #[test]
 fn a_custom_entry_needs_a_schema_with_a_title() {
     let wifi = || custom_name("X-WIFIOn");
@@ -116,7 +116,7 @@ fn a_non_json_entry_leaves_the_schema_type_empty() {
 
 // M2-103 §14.3 Table 84, M2-107 §2.4, M2-106 §3.4: an entry is written without the
 // properties that have their defaults, and a default is the Resource's own.
-/// Spec: m2-103/14.3#2
+/// Spec: m2-103/14.3#2, m2-103/14.2.1#3
 #[test]
 fn a_default_entry_is_minimal() {
     let minimal = |resource: Defined| {
@@ -156,7 +156,7 @@ fn a_default_entry_is_minimal() {
 // M2-103 §14.3: canGet, canSet, requireResId and canPaginate keep their defaults on a
 // Resource an AMEI/MMA specification defines: the entry builder of one has no setter
 // for them, and an entry a peer sent that declares another value is refused.
-/// Spec: m2-103/14.3#3, m2-103/14.4#1
+/// Spec: m2-103/14.3#3, m2-103/14.4#1, m2-103/14#2
 #[test]
 fn a_standard_resource_keeps_its_defaults() {
     let entry = Entry::standard;
@@ -256,6 +256,7 @@ fn a_standard_resource_keeps_its_defaults() {
     );
 }
 
+/// Spec: m2-103/14.5#1
 // M2-103 §14.5 Table 90, §14.3 Table 85: columns of properties and of links.
 #[test]
 fn columns_name_a_property_or_a_link() {
@@ -307,6 +308,7 @@ fn a_received_entry_is_taken_where_a_built_one_is_refused() {
     assert!(decode(Defined::ResourceList, r#"[{"resource":"ResourceList"}]"#).is_err());
 }
 
+/// Spec: m2-103/14.3#1
 // M2-103 §14.1 Table 82: ResourceList entries, the `encodings` of one spelled
 // MCoded7, and defaults filled in where an entry names nothing (§14.3).
 #[test]
@@ -347,7 +349,7 @@ fn resource_list_does_not_list_itself_or_repeat() {
 }
 
 // M2-103 §14.2.1: `canPaginate` and `columns` are List Resource properties.
-/// Spec: m2-103/14.2.1#1
+/// Spec: m2-103/14.2.1#1, m2-103/14.2.1#2
 #[test]
 fn only_a_list_resource_paginates_and_has_columns() {
     let schema = r#"{"title":"Song","type":"object"}"#;

@@ -83,7 +83,7 @@ fn a_reply_to_another_muid_is_not_ours() {
     assert_eq!(device.peers().count(), 0);
 }
 
-/// Spec: m2-101/5.9.2#1
+/// Spec: m2-101/5.9.2#1, m2-101/3.3.2#1
 #[test]
 fn two_replies_with_one_muid_in_a_round_are_a_collision_invalidated_and_dropped() {
     // §5.9.2.
@@ -112,7 +112,8 @@ fn two_replies_with_one_muid_in_a_round_are_a_collision_invalidated_and_dropped(
     assert!(device.peer(Muid::new(PEER).unwrap()).is_none());
 }
 
-/// Spec: m2-101/4.1#2, m2-101/5.6#1, m2-101/5.6.1#1
+/// Spec: m2-101/4.1#2, m2-101/5.6#1, m2-101/5.6.1#1, m2-101/1.5.1#1, m2-101/1.5.1#2, m2-101/2.2#1,
+/// m2-101/5.6#2, m2-102/1.3.1#1, m2-102/1.3.1#2
 #[test]
 fn a_discovery_is_answered_to_its_sender_echoing_the_output_path_with_no_function_block() {
     // §4.1, §5.6, §5.6.1, §5.6.2.
@@ -199,7 +200,7 @@ fn a_reply_from_our_muid_to_us_is_a_collision_on_us() {
     assert_eq!(device.peers().count(), 0);
 }
 
-/// Spec: m2-101/5.9#1, m2-101/5.9#2, m2-101/5.9#4, m2-101/5.9.1#6, m2-101/5.9.2#2
+/// Spec: m2-101/5.9#1, m2-101/5.9#2, m2-101/5.9#4, m2-101/5.9.1#6, m2-101/5.9.2#2, m2-101/5.5#5
 #[test]
 fn an_invalidate_of_our_muid_ends_everything_changes_it_and_discovers_again_without_replying() {
     // §5.9: terminate transactions, new MUID, no reply, new Discovery.
@@ -243,7 +244,7 @@ fn an_invalidate_of_a_peer_discards_it_and_sends_nothing() {
 /// M2-101 §5.5 p.27: Discovery may be sent on various events, among them the user selecting
 /// MIDI-CI Start.
 ///
-/// Spec: m2-101/5.5#2, m2-101/5.5#4
+/// Spec: m2-101/5.5#2, m2-101/5.5#4, m2-101/5.9.1#7, m2-101/5.9.2#3
 #[test]
 fn discovery_is_sent_again_when_the_application_asks() {
     let (mut device, first, now) = device([OURS]);

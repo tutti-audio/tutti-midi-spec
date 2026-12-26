@@ -113,7 +113,7 @@ fn device_info_ids_are_7_bit_arrays_of_the_right_length() {
 
 // M2-103 §6.1.4: a property named `x-` is the manufacturer's, kept inside an AMEI
 // Resource; an unknown property that is not one is a later version's.
-/// Spec: m2-103/6.1.4#2, m2-103/6.1.4#3
+/// Spec: m2-103/6.1.4#2, m2-103/6.1.4#3, m2-103/6.1.4#1
 #[test]
 fn a_manufacturer_property_is_kept_and_written_back() {
     let text = r#"{"manufacturerId":[125,0,0],"manufacturer":"Educational Use","familyId":[0,0],

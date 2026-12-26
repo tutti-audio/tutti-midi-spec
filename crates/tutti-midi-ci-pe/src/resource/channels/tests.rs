@@ -100,6 +100,7 @@ fn a_half_cluster_is_refused() {
     }
 }
 
+/// Spec: m2-103/8.6.1#4, m2-103/13#1, m2-103/13.1#2
 // M2-105 §4.5.2 Table 13: the links of a Channel to the ProgramList collections,
 // each with the `resId` that selects it.
 #[test]

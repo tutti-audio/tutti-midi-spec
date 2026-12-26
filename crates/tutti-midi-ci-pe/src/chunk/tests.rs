@@ -97,7 +97,7 @@ fn refused(step: Result<Step, RefusedError>) -> RefusedError {
 
 // M2-101 §8.3: the chunks of a message, in order, are one message with the header
 // of the first and the data of all.
-/// Spec: m2-101/8.3#4
+/// Spec: m2-101/8.3#4, m2-101/8.3#3, m2-103/5.2#5
 #[test]
 fn the_chunks_of_a_message_reassemble_in_order() {
     let now = Instant::from_micros(0);
@@ -390,7 +390,7 @@ fn a_count_that_disagrees_ends_the_message() {
 
 // M2-103 §12.2: the time between consecutive chunks is under 3 seconds, so the
 // message times out at 3 seconds and not a nanosecond before, and the NAK is 0x42.
-/// Spec: m2-103/12.2#2
+/// Spec: m2-103/12.2#2, m2-103/15.5#4
 #[test]
 fn a_message_times_out_after_three_seconds_from_its_last_chunk() {
     let t0 = Instant::from_micros(0);

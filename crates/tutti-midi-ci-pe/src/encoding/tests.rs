@@ -68,7 +68,7 @@ fn mcoded7_round_trips_every_byte_value() {
 }
 
 // Table 12: zlib+Mcoded7 is zlib compression, then Mcoded7.
-/// Spec: m2-103/6.2.2#1, m2-103/6.2.4#1
+/// Spec: m2-103/6.2.2#1, m2-103/6.2.4#1, m2-103/6.1.5#3
 #[test]
 fn zlib_mcoded7_round_trips() {
     for len in [0, 1, 7, 100, 5000] {

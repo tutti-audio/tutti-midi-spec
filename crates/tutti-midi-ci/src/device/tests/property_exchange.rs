@@ -106,6 +106,7 @@ fn a_device_that_declares_property_exchange_does_not_nak_its_inquiries() {
     }
 }
 
+/// Spec: m2-103/7.4.2#1
 // A device that declares Property Exchange refuses, through its caller, what its
 // Responder does not serve: a Get, a Set or a Subscription Start is a message not
 // supported (M2-101 §5.11), and a reply is not an inquiry.

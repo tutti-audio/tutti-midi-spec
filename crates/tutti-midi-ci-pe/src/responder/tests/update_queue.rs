@@ -46,7 +46,7 @@ fn a_timeout_frees_the_request_id_for_the_queue() {
 // M2-103 §5.3, §11.1: a Subscription message waits for a Request ID when the
 // Initiator takes one at a time, goes when the reply to the one before arrives,
 // and carries the data as it is then.
-/// Spec: m2-103/11#9
+/// Spec: m2-103/11#9, m2-103/11.1.1#2
 #[test]
 fn an_update_waits_for_a_free_request_id_and_carries_the_data_as_it_is_then() {
     let (mut link, target) = subscribed_link(1, Defined::ChannelList, None);

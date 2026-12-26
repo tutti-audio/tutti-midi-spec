@@ -12,7 +12,8 @@ use crate::profile_configuration::details::InquiryTarget;
 use crate::seven_bit::SevenBitData;
 use crate::{management, profile_configuration};
 
-/// Spec: m2-101/7.3#1, m2-101/7.13#3, m2-102/2.4#9, m2-102/2.4#10, m2-102/2.4#13
+/// Spec: m2-101/7.3#1, m2-101/7.13#3, m2-102/2.4#9, m2-102/2.4#10, m2-102/2.4#13, m2-101/7.13#2,
+/// m2-102/2.4#3
 #[test]
 fn a_profile_inquiry_to_us_is_answered_on_its_address_with_both_lists_empty() {
     // §7.13: a device with no Profiles replies with 0 enabled and 0 disabled; M2-102

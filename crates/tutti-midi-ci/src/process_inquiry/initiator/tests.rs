@@ -194,6 +194,7 @@ fn a_nak_of_the_capabilities_inquiry_ends_it_as_refused() {
     assert_eq!(initiator.deadline(), None);
 }
 
+/// Spec: m2-101/9.5#3
 #[test]
 fn a_report_is_one_inquiry_a_reply_and_an_end_on_the_inquirys_device_id() {
     // §9.4 stages 1, 2 and 4.

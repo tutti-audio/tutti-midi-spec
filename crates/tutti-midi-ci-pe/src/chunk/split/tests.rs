@@ -55,7 +55,8 @@ fn a_body_that_fits_exactly_is_one_chunk() {
 
 // M2-101 §8.3: a message past the maximum is broken into chunks, each labelled
 // with the count and its number from 1.
-/// Spec: m2-101/8.3#2, m2-101/8.3#4, m2-103/5.2#4, m2-101/8.4#2, m2-103/5.3#1
+/// Spec: m2-101/8.3#2, m2-101/8.3#4, m2-103/5.2#4, m2-101/8.4#2, m2-103/5.3#1, m2-101/8.3#1,
+/// m2-103/5.2#1
 #[test]
 fn a_body_one_byte_over_is_two_chunks() {
     let body = body(FIRST_ROOM + 1);
@@ -108,7 +109,7 @@ fn many_chunks_each_fit_and_are_numbered_in_order() {
 }
 
 // M2-101 §8.3.2: a message with no Property Data is one chunk, 1 of 1.
-/// Spec: m2-101/8.3#6, m2-101/8.3.2#1, m2-101/8.3.2#2
+/// Spec: m2-101/8.3#6, m2-101/8.3.2#1, m2-101/8.3.2#2, m2-103/5.2#2
 #[test]
 fn a_message_without_data_is_not_chunked() {
     let chunks = split_message(request_id(), &header(), &[], SMALLEST).unwrap();

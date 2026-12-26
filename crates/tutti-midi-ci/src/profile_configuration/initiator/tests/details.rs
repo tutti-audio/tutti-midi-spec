@@ -174,6 +174,7 @@ fn profile_specific_data_for_another_muid_or_from_another_source_is_not_ours() {
     }
 }
 
+/// Spec: m2-101/2.2#3, m2-101/7.9#1
 #[test]
 fn the_wire_of_what_it_sends_decodes_back() {
     // The messages it sends are messages a peer's decoder reads.

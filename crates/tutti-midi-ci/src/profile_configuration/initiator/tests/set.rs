@@ -55,7 +55,7 @@ fn set_on_a_channel_sends_the_request_with_its_channel_count() {
     );
 }
 
-/// Spec: m2-101/7.8#1
+/// Spec: m2-101/7.8#1, m2-102/2.3.3#1
 #[test]
 fn set_on_a_group_or_function_block_asks_for_zero_channels() {
     // §7.8: a Group or Function Block address sets Number Channels Requested to 0x0000.
@@ -266,6 +266,7 @@ fn a_report_from_another_muid_does_not_resolve_a_request() {
     assert!(i.deadline().is_some());
 }
 
+/// Spec: m2-101/5.11.2#1
 #[test]
 fn a_nak_of_a_set_resolves_it_as_refused_whatever_its_status() {
     for status in [

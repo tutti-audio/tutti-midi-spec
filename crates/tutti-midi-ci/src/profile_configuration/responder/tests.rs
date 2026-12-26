@@ -205,7 +205,7 @@ fn an_inquiry_on_one_channel_is_answered_with_that_channel_only() {
 /// Table 13: Level 0x7F is "Highest Possible"; the receiver
 /// enables all the features of the Profile it supports.
 ///
-/// Spec: m2-102/3.2#1
+/// Spec: m2-102/3.2#1, m2-102/3.2#9
 #[test]
 fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one() {
     let level = |level| id::Id::from_bytes([0x7E, 1, 2, 3, level]).unwrap();
@@ -249,7 +249,7 @@ fn a_set_on_at_level_7f_enables_the_highest_level_offered_and_reports_that_one()
     assert!(nak.names_profile(missing));
 }
 
-/// Spec: m2-102/2.6#1, m2-102/2.6#2, m2-102/2.7#2
+/// Spec: m2-102/2.6#1, m2-102/2.6#2, m2-102/2.7#2, m2-101/7.10#1, m2-101/7.11#1, m2-102/2.7#1
 #[test]
 fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_app() {
     let offer = SupportedProfiles::try_from(vec![(
@@ -317,7 +317,7 @@ fn set_on_and_set_off_are_reported_to_everyone_with_the_channels_and_tell_the_ap
     ));
 }
 
-/// Spec: m2-102/2.6#5, m2-102/2.7#3, m2-102/2.7#6
+/// Spec: m2-102/2.6#5, m2-102/2.7#3, m2-102/2.7#6, m2-101/7.10#4, m2-101/7.11#4
 #[test]
 fn a_fixed_profile_answers_with_the_state_it_keeps_and_tells_no_one() {
     let offer = SupportedProfiles::try_from(vec![
@@ -441,7 +441,8 @@ fn a_set_on_for_more_channels_than_the_maximum_is_refused_with_the_state_kept() 
     );
 }
 
-/// Spec: m2-102/2.4#25
+/// Spec: m2-102/2.4#25, m2-101/1.3#2, m2-101/7.6#1, m2-101/7.6#3, m2-101/7.6#5, m2-102/2.4#20,
+/// m2-102/2.4#21, m2-102/2.4#22
 #[test]
 fn details_name_the_channels_in_use_and_the_maximum() {
     let offer = SupportedProfiles::try_from(vec![(
@@ -495,7 +496,7 @@ fn a_message_for_another_device_is_not_answered() {
     assert!(collected(|out| responder.on_message(own(), &to_other, out)).is_empty());
 }
 
-/// Spec: m2-101/7.4#3, m2-102/2.4#16
+/// Spec: m2-101/7.4#3, m2-102/2.4#16, m2-101/7.4#1, m2-102/2.4#14
 #[test]
 fn an_added_profile_that_is_enabled_is_followed_at_once_by_its_enabled_report() {
     let mut responder = ProfileResponder::default();
@@ -528,7 +529,7 @@ fn an_added_profile_that_is_enabled_is_followed_at_once_by_its_enabled_report() 
     );
 }
 
-/// Spec: m2-102/2.4#19, m2-102/2.7#2
+/// Spec: m2-102/2.4#19, m2-102/2.7#2, m2-101/7.5#1, m2-101/7.5#3, m2-102/2.4#17
 #[test]
 fn removing_an_enabled_profile_sends_disabled_before_removed() {
     let offer = SupportedProfiles::try_from(vec![
@@ -557,7 +558,8 @@ fn removing_an_enabled_profile_sends_disabled_before_removed() {
     assert!(responder.table.is_empty());
 }
 
-/// Spec: m2-102/2.6#3, m2-102/2.7#4
+/// Spec: m2-102/2.6#3, m2-102/2.7#4, m2-101/7.10#2, m2-101/7.10#3, m2-101/7.11#2, m2-101/7.11#3,
+/// m2-102/2.6#4, m2-102/2.7#5
 #[test]
 fn the_app_switching_a_profile_is_reported_like_a_peer_switch() {
     let offer = SupportedProfiles::try_from(vec![(channel(1), piano(), one_profile())]).unwrap();
@@ -859,7 +861,7 @@ fn an_address_holds_at_most_a_lists_count_of_profiles() {
 /// §3.3: a Profile's own targets are answered with the data the Profile specification says, which
 /// the offer carries; a target the offer has no data for is NAKed with Status 0x00.
 ///
-/// Spec: m2-101/7.7.1#1, m2-102/2.4#25
+/// Spec: m2-101/7.7.1#1, m2-102/2.4#25, m2-101/1.3#3, m2-101/7.6#2, m2-102/2.4#23
 #[test]
 fn a_details_inquiry_is_answered_with_the_data_the_offer_has_for_its_target() {
     let at = channel(3);

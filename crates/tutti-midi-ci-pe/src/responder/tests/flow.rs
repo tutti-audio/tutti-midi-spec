@@ -81,7 +81,7 @@ fn long_channel_link() -> Link {
 
 // M2-103 §15.2: under Flow Control the Responder sends a chunk, waits for the ACK that
 // asks for the next, and the last chunk needs its ACK too.
-/// Spec: m2-103/15.2#1, m2-101/8.8#1
+/// Spec: m2-103/15.2#1, m2-101/8.8#1, m2-103/15#2
 #[test]
 fn a_flow_controlled_reply_goes_a_chunk_for_each_ack() {
     let mut link = long_channel_link();
@@ -165,7 +165,7 @@ fn a_resend_nak_gets_the_last_chunk_again() {
 
 // M2-103 §15.5: a chunk with no ACK in 3 seconds is sent again; after three repeats the
 // Responder fails with a Terminate NAK.
-/// Spec: m2-103/15.5#2, m2-103/15.5#3
+/// Spec: m2-103/15.5#2, m2-103/15.5#3, m2-103/15.5#1
 #[test]
 fn a_chunk_with_no_ack_is_sent_again_three_times_and_then_terminated() {
     let (mut link, first) = started_stream();

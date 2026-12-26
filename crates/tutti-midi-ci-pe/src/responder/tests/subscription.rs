@@ -129,7 +129,7 @@ fn a_start_past_the_subscription_limit_is_refused_and_counted() {
 
 // M2-103 §11, §11.1.1: when an Initiator's Set changes the data of a Resource it
 // subscribed to, the Responder sends the update to the subscribers.
-/// Spec: m2-103/11#5
+/// Spec: m2-103/11#5, m2-103/1.2.1#1, m2-103/1.2.1#2, m2-103/11.1.1#1
 #[test]
 fn a_set_is_announced_to_the_subscribers() {
     let mut link = Link::new(store(), 256);
@@ -346,7 +346,7 @@ fn a_failed_reply_to_an_update_ends_the_subscription() {
 
 // M2-103 §11: a Resource is subscribable when the ResourceList reply says so, and a
 // Subscription to one the reply does not mark is refused.
-/// Spec: m2-103/11#3
+/// Spec: m2-103/11#3, m2-103/3.1#1
 #[test]
 fn the_resource_list_reply_marks_exactly_the_subscribable_resources() {
     let mut raw = Raw::new();

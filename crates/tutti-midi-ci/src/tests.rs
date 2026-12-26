@@ -205,7 +205,7 @@ fn a_message_that_is_not_read_keeps_its_header() {
 // §5.3: a message whose Message Format Version has reserved bits set is
 // answered with a NAK (error code 0x02); §5.4: the NAK uses the receiver's own
 // Message Format Version and Status Code 0x02.
-/// Spec: m2-101/5.3#7
+/// Spec: m2-101/5.3#7, m2-101/5.2.1#4
 #[test]
 fn reserved_version_bits_are_nakked_with_0x02_in_the_receivers_version() {
     for version in [0x20, 0x40, 0x60, 0x7F] {

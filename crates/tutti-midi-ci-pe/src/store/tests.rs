@@ -61,7 +61,7 @@ fn a_store_refuses_a_link_to_an_undeclared_action_resource() {
 
 // M2-103 §8.5, §14.2: a Resource that has entries says `requireResId` true in the
 // ResourceList, and one that has none says it is not; the store holds each to it.
-/// Spec: m2-103/8.5#5
+/// Spec: m2-103/8.5#5, m2-103/8.5#1
 #[test]
 fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
     let mut store = Store::new();
@@ -112,7 +112,7 @@ fn a_resource_with_entries_says_require_res_id_true_in_the_resource_list() {
 
 // M2-103 §8.5: a Resource with entries has one entry for each `resId`: data put under
 // a `resId` kept already replaces it, and other `resId`s keep theirs.
-/// Spec: m2-103/8.5#3
+/// Spec: m2-103/8.5#3, m2-103/8.5#2
 #[test]
 fn a_store_keeps_one_entry_for_each_res_id() {
     let mut store = Store::new();

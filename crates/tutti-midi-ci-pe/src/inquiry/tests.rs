@@ -54,7 +54,7 @@ fn a_simple_action_is_a_set_of_its_prop_data() {
 
 // M2-103 §13.1.2 Table 76: the chosen entry's `selectedProperty` is the Property
 // Data of a Set of the action Resource.
-/// Spec: m2-103/13.1.2#8
+/// Spec: m2-103/13.1.2#8, m2-103/13.1.2#4
 #[test]
 fn a_selection_is_a_set_of_the_selected_property() {
     let data = property::Data::decode(Defined::ChannelList, &json(selector_channels())).unwrap();

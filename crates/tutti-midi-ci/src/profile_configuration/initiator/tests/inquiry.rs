@@ -12,7 +12,7 @@ use crate::{management, profile_configuration};
 use std::time::Duration;
 use tutti_ump::Instant;
 
-/// Spec: m2-101/7.2#1
+/// Spec: m2-101/7.2#1, m2-101/2.2#2, m2-101/2.2#4, m2-101/4.2#1
 #[test]
 fn it_starts_with_a_profile_inquiry_to_the_function_block_from_us_to_the_peer() {
     // M2-102 §2.4: an Inquiry to 0x7F asks for every Profile.
@@ -72,6 +72,7 @@ fn the_set_is_complete_at_the_final_reply_on_7f_and_not_before() {
     );
 }
 
+/// Spec: m2-101/7.3#2, m2-102/2.1#1, m2-102/2.4#2
 #[test]
 fn the_enabled_list_is_enabled_and_the_disabled_list_disabled() {
     let (mut i, _, _) = start();

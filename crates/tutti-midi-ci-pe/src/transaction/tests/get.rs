@@ -110,6 +110,7 @@ fn a_body_that_does_not_decode_is_unreadable() {
     ));
 }
 
+/// Spec: m2-103/5.3#6, m2-103/5.3#7, m2-103/7.4#4, m2-103/7.4#6, m2-103/7.4.1#2
 // M2-103 §7.4.1 Table 15: 200-299 do not retry, 300-399 should, 400-499 fail, 500
 // is a major error. Each ends the request with its status; none is resent.
 #[test]

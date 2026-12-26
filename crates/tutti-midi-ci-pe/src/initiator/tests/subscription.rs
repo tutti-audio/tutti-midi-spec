@@ -80,7 +80,7 @@ fn an_update_that_cannot_be_applied_is_answered_and_the_resource_got_again() {
 
 // M2-103 §11.1, §11.4: Start Subscription gets a `subscribeId` from the Responder, the
 // Initiator has the data, and a `full` update replaces it.
-/// Spec: m2-103/11.1#7, m2-103/11.1#2
+/// Spec: m2-103/11.1#7, m2-103/11.1#2, m2-103/11#1
 #[test]
 fn a_full_update_replaces_the_data_of_a_subscription() {
     let mut link = Link::new(store(), 256);
@@ -168,7 +168,7 @@ fn a_partial_update_changes_the_data_the_initiator_holds() {
 }
 
 // M2-103 §11.5: the Initiator ends a Subscription, and the Responder's table has none.
-/// Spec: m2-103/11.5#1
+/// Spec: m2-103/11.5#1, m2-103/11#2
 #[test]
 fn the_initiator_ends_a_subscription() {
     let mut link = Link::new(store(), 256);
@@ -310,7 +310,7 @@ fn a_refresh_gets_with_the_header_the_first_get_used() {
 // M2-103 §11: the update that reflects the Initiator's own Set arrives after it, and the
 // data shown is not to be duplicated: one Subscription keeps one value, which the update
 // replaces.
-/// Spec: m2-103/11#13
+/// Spec: m2-103/11#13, m2-103/11#12
 #[test]
 fn the_update_that_echoes_a_set_replaces_the_data_and_adds_nothing() {
     let mut link = Link::new(store(), 256);

@@ -199,7 +199,7 @@ fn every_message_of_a_device_is_the_version_of_its_discovery() {
 
 /// M2-101 §5.6.2 p.28: the Reply to Discovery names the Function Block the device represents.
 ///
-/// Spec: m2-101/5.6.2#1
+/// Spec: m2-101/5.6.2#1, m2-101/1.3#4, m2-101/3.1#1
 #[test]
 fn a_reply_to_discovery_names_the_function_block_of_the_device() {
     let block = function_block::Number::new(5).unwrap();
