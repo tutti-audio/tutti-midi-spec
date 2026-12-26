@@ -539,7 +539,8 @@ impl ControlledDevice {
 
     /// Takes a message received at `now`. A message that is not for this device changes nothing.
     ///
-    /// WAIT and RESUME act at once. Every other command waits for [`poll`](Self::poll).
+    /// WAIT and RESUME act at once. Every other command waits for [`poll`](Self::poll). A message
+    /// to a group that only a waiting GROUP command would put the device in takes room too.
     ///
     /// # Errors
     ///
