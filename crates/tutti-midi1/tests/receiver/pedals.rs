@@ -97,7 +97,7 @@ fn reset_all_controllers_lifts_the_pedal() {
 /// RP-015: Portamento On/Off (65) is set to 0 and Hold 2 with it; the Legato Footswitch,
 /// which it names in no line, stays.
 ///
-/// Spec: rp-015/rx/resets
+/// Spec: rp-015/rx/resets, m1/rx/hold-2
 #[test]
 fn reset_all_controllers_turns_portamento_and_hold_2_off() {
     let mut rig = Rig::new(POLY);

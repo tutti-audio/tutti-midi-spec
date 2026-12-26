@@ -93,6 +93,7 @@ fn an_assignable_controller_selects_with_nrpn_controllers() {
 /// messages**, however often the same parameter is sent: the select (CC 101 and
 /// 100, or 99 and 98) is in every sequence, for the same parameter again, for
 /// another one, for the other kind and on any channel or group.
+/// Spec: m1/p.17#1, m1/p.17#5
 #[test]
 fn every_controller_is_the_full_sequence_of_four() {
     let n = Translation::Default;

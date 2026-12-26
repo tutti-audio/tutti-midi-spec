@@ -165,7 +165,7 @@ fn u14_from_msb_lsb_inverts_msb_and_lsb() {
     );
 }
 
-/// Spec: m1/p.5#11
+/// Spec: m1/p.5#11, m1/p.5#12
 #[test]
 fn running_status_repeats_the_status() {
     assert_eq!(
@@ -174,7 +174,7 @@ fn running_status_repeats_the_status() {
     );
 }
 
-/// Spec: m1/p.5#1, m1/p.5#14
+/// Spec: m1/p.5#1, m1/p.5#14, m1/p.5#2
 #[test]
 fn real_time_bytes_sit_inside_a_message_and_leave_running_status() {
     let clock = system(system::Message::RealTime(RealTime::TimingClock));
@@ -448,7 +448,7 @@ fn message_refuses_what_is_not_one() {
 /// `bytes` and `feed` are inverses on every message `bytes` makes: every
 /// channel, every data value of every status (1,560,576 channel messages) and
 /// every system message.
-/// Spec: m1/p.12#5
+/// Spec: m1/p.12#5, m1/p.6#2
 #[test]
 fn bytes_round_trip_through_the_parser_for_every_value() {
     fn check(parser: &mut Parser, message: Message, bytes: Bytes) {

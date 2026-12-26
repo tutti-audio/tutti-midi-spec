@@ -72,7 +72,7 @@ fn the_all_off_messages_and_reset_forget_the_keys_that_are_down() {
 /// GM2 sections 3.5.6 and 3.5.7: Mono Mode On with one channel makes the Channel monophonic
 /// and Poly Mode On polyphonic again.
 ///
-/// Spec: gm2/rx/mono-poly-messages, m1/p.7#7, m1/rx/poly-mode
+/// Spec: gm2/rx/mono-poly-messages, m1/p.7#7, m1/rx/poly-mode, m1/tx/mono-mode-request
 #[test]
 fn mono_and_poly_mode_on_switch_the_channels_mode() {
     let mut rig = Rig::new(POLY);

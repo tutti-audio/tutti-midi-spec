@@ -376,7 +376,7 @@ fn every_midi2_control_change_keeps_its_32_bits() {
 /// MIDI 1.0 Detailed Specification 4.2.1 p.11: controllers 0 to 31 are MSBs and 32 to 63
 /// their LSBs, so a pair reads as 14 bits, the MSB on top; a new MSB sets the LSB to zero.
 ///
-/// Spec: m1/rx/msb-zeroes-lsb, m1/p.12#1
+/// Spec: m1/rx/msb-zeroes-lsb, m1/p.12#1, m1/p.12#2, m1/p.12#4
 #[test]
 fn every_pair_reads_as_14_bits() {
     let mut s = state();

@@ -674,7 +674,7 @@ const REPLY: [u8; 15] = [
 /// M1 p.40: device id 7FH makes every device respond whatever id it is set to;
 /// otherwise only the device with that id does.
 ///
-/// Spec: m1/p.40#7
+/// Spec: m1/p.40#7, m1/rx/device-id-addressing
 #[test]
 fn the_all_call_and_the_own_id_are_heard_and_no_other() {
     let mut r = reader(5);
