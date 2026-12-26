@@ -70,7 +70,7 @@ impl Run {
 /// let group = Group::new(2).unwrap();
 /// let mut reader = Reader::new(group);
 /// let mut messages: Vec<Message> = Vec::new();
-/// reader.push_all(&[0x90, 60, 100, 64, 100], &mut messages);
+/// reader.push_all(&[0x90, 60, 100, 64, 100], |message| messages.push(message));
 ///
 /// assert_eq!(messages.len(), 2);
 /// assert!(matches!(messages[0], Message::Midi1ChannelVoice(address, _) if address.group == group));
@@ -110,7 +110,7 @@ impl Reader {
         }
     }
 
-    /// Reads one byte and appends the messages it completes to `out`.
+    /// Reads one byte and gives `out` each message it completes.
     ///
     /// A byte gives zero, one or two messages. It gives two when it interrupts a System Exclusive
     /// message: the end of that one, then the new one.
@@ -125,18 +125,18 @@ impl Reader {
     ///
     /// let mut reader = Reader::new(Group::MIN);
     /// let mut out: Vec<Message> = Vec::new();
-    /// reader.push(0x90, &mut out);
-    /// reader.push(60, &mut out);
+    /// reader.push(0x90, |message| out.push(message));
+    /// reader.push(60, |message| out.push(message));
     /// assert!(out.is_empty());
-    /// reader.push(100, &mut out);
+    /// reader.push(100, |message| out.push(message));
     /// assert_eq!(out.len(), 1);
     /// ```
-    pub fn push(&mut self, byte: u8, out: &mut impl Extend<Message>) {
+    pub fn push(&mut self, byte: u8, mut out: impl FnMut(Message)) {
         let group = self.group;
         if cuts_system_exclusive(byte)
             && let Some(run) = self.open.take()
         {
-            out.extend([Message::SysEx7(group, run.finish())]);
+            out(Message::SysEx7(group, run.finish()));
         }
         let Some(message) = self.parser.push(byte) else {
             return;
@@ -163,13 +163,13 @@ impl Reader {
                 Message::Midi1ChannelVoice(Address { group, channel }, voice)
             }
         };
-        out.extend([message]);
+        out(message);
     }
 
     /// Reads `bytes` in order, as [`push`](Self::push) for each. See the example on [`Reader`].
-    pub fn push_all(&mut self, bytes: &[u8], out: &mut impl Extend<Message>) {
+    pub fn push_all(&mut self, bytes: &[u8], mut out: impl FnMut(Message)) {
         for &byte in bytes {
-            self.push(byte, out);
+            self.push(byte, &mut out);
         }
     }
 
@@ -188,9 +188,9 @@ impl Reader {
     ///
     /// let mut reader = Reader::new(Group::MIN);
     /// let mut out: Vec<Message> = Vec::new();
-    /// reader.push_all(&[0x90, 60, 100], &mut out);
+    /// reader.push_all(&[0x90, 60, 100], |message| out.push(message));
     /// reader.end_of_message();
-    /// reader.push_all(&[64, 100], &mut out);
+    /// reader.push_all(&[64, 100], |message| out.push(message));
     /// assert_eq!(out.len(), 1);
     /// ```
     pub fn end_of_message(&mut self) {
@@ -207,9 +207,9 @@ impl Reader {
     ///
     /// let mut reader = Reader::new(Group::MIN);
     /// let mut out: Vec<Message> = Vec::new();
-    /// reader.push_all(&[0xF0, 0x7E], &mut out);
+    /// reader.push_all(&[0xF0, 0x7E], |message| out.push(message));
     /// reader.reset();
-    /// reader.push(0xF7, &mut out);
+    /// reader.push(0xF7, |message| out.push(message));
     /// assert!(out.is_empty());
     /// ```
     pub fn reset(&mut self) {

@@ -21,12 +21,6 @@ use tutti_ump::{Address, Group, Message};
 /// A sink that counts the messages and keeps none, so a read allocates nothing.
 struct Count(u64);
 
-impl Extend<Message> for Count {
-    fn extend<I: IntoIterator<Item = Message>>(&mut self, messages: I) {
-        self.0 += messages.into_iter().count() as u64;
-    }
-}
-
 #[test]
 fn the_state_is_small() {
     assert!(
@@ -46,7 +40,7 @@ fn every_three_byte_stream_is_survived() {
             for b in 0..=255u8 {
                 for c in 0..=255u8 {
                     let mut parser = Reader::new(Group::MIN);
-                    parser.push_all(&[a, b, c], &mut messages);
+                    parser.push_all(&[a, b, c], |_| messages.0 += 1);
                 }
             }
         }
@@ -96,7 +90,7 @@ mod shaped {
             let mut parser = Reader::new(Group::MIN);
             let mut messages = Count(0);
             assert_no_alloc(|| {
-                parser.push_all(&block, &mut messages);
+                parser.push_all(&block, |_| messages.0 += 1);
                 parser.end_of_message();
                 messages.0 += block
                     .windows(3)
@@ -115,8 +109,8 @@ fn a_stray_status_and_a_truncated_message_allocate_nothing() {
     assert_no_alloc(|| {
         let mut parser = Reader::new(Group::MIN);
         let mut messages = Count(0);
-        parser.push_all(&[0xF7, 1, 2], &mut messages);
-        parser.push_all(&[0x90, 60], &mut messages);
+        parser.push_all(&[0xF7, 1, 2], |_| messages.0 += 1);
+        parser.push_all(&[0x90, 60], |_| messages.0 += 1);
         assert_eq!(messages.0, 0);
         assert!(parse_exact(Group::MIN, &[0xF7, 1, 2]).is_none());
         assert!(parse_exact(Group::MIN, &[0x90, 60]).is_none());
@@ -131,10 +125,10 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
     let mut packets = 0u32;
     let mut out = Vec::with_capacity(4);
     assert_no_alloc(|| {
-        parser.push(0xF0, &mut out);
+        parser.push(0xF0, |message| out.push(message));
         assert!(out.is_empty());
         for i in 0..(1 << 20) {
-            parser.push((i % 128) as u8, &mut out);
+            parser.push((i % 128) as u8, |message| out.push(message));
             if let Some(Message::SysEx7(_, packet)) = out.pop() {
                 assert_ne!(packet.form(), Form::End);
                 assert_eq!(packet.bytes().len(), 6);
@@ -142,13 +136,13 @@ fn a_sysex_that_never_ends_costs_no_memory_and_the_next_message_is_clean() {
             }
         }
         // The Note On cuts the message: the kept bytes go out as its End, then the note.
-        parser.push_all(&[0x90, 60, 100], &mut out);
+        parser.push_all(&[0x90, 60, 100], |message| out.push(message));
         assert!(matches!(
             out[..],
             [Message::SysEx7(_, p), Message::Midi1ChannelVoice(..)] if p.form() == Form::End
         ));
         out.clear();
-        parser.push_all(&[0xF0, 1, 0xF7], &mut out);
+        parser.push_all(&[0xF0, 1, 0xF7], |message| out.push(message));
         assert!(matches!(
             out[..],
             [Message::SysEx7(_, p)] if p.form() == Form::Complete
@@ -332,7 +326,7 @@ proptest! {
         let want: Vec<Message> = stream.iter().filter_map(|&(_, m)| m).collect();
 
         let mut got: Vec<Message> = Vec::new();
-        Reader::new(Group::MIN).push_all(&bytes, &mut got);
+        Reader::new(Group::MIN).push_all(&bytes, |message| got.push(message));
         prop_assert_eq!(&got, &want, "{:02X?}", bytes);
 
         let mut parser = Reader::new(Group::MIN);
@@ -343,7 +337,7 @@ proptest! {
                 break;
             }
             let (head, tail) = rest.split_at((*cut).min(rest.len()));
-            parser.push_all(head, &mut pieces);
+            parser.push_all(head, |message| pieces.push(message));
             rest = tail;
         }
         prop_assert_eq!(&pieces, &want, "{:02X?}", bytes);

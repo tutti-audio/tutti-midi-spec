@@ -683,7 +683,7 @@ pub struct Assembler<B> {
 
 /// Where a completed message lies.
 #[derive(Clone, Copy)]
-enum Done {
+pub(crate) enum Done {
     /// In the buffer, from `start`.
     Region { start: usize, len: usize },
     /// In the assembler's own array.
@@ -823,22 +823,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// assert_eq!(assembler.push(note_on), Step::Ignored);
     /// assert_eq!(assembler.losses(), tutti_units::Losses::lost(1));
     /// ```
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "the expect cannot fail: a completed payload holds only 7-bit bytes"
-    )]
     pub fn push(&mut self, ump: Ump) -> Step<Payload<'_>> {
-        let bytes = match self.take(ump) {
-            Step::Ignored => return Step::Ignored,
-            Step::Consumed => return Step::Consumed,
-            Step::Complete(Done::Region { start, len }) => &self.pool.buffer()[start..start + len],
-            Step::Complete(Done::Single { len }) => &self.single[..len],
-        };
-        Step::Complete(Payload::try_from(bytes).expect("a completed payload is 7-bit bytes"))
+        match self.take(ump) {
+            Step::Ignored => Step::Ignored,
+            Step::Consumed => Step::Consumed,
+            Step::Complete(done) => Step::Complete(self.completed(done)),
+        }
     }
 
-    /// Takes in `ump`: where the message it completes lies, if it does.
-    fn take(&mut self, ump: Ump) -> Step<Done> {
+    /// The message `done` names, which [`take`](Self::take) completed in the call before.
+    pub(crate) fn completed(&self, done: Done) -> Payload<'_> {
+        let bytes = match done {
+            Done::Region { start, len } => &self.pool.buffer()[start..start + len],
+            Done::Single { len } => &self.single[..len],
+        };
+        Payload::try_from(bytes).expect("a completed payload is 7-bit bytes")
+    }
+
+    /// [`push`](Self::push) without the borrow of the payload: where the message `ump`
+    /// completes lies, if it does.
+    pub(crate) fn take(&mut self, ump: Ump) -> Step<Done> {
         let (group, packet) = match ump.decode() {
             Ok(crate::Message::SysEx7(group, packet)) => (group, packet),
             Ok(_) => return self.other(ump),

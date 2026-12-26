@@ -12,7 +12,7 @@ use tutti_midi1::{MidiChannel, U7};
 
 fn parse(bytes: &[u8]) -> Vec<Message> {
     let mut out = Vec::new();
-    Reader::new(Group::MIN).push_all(bytes, &mut out);
+    Reader::new(Group::MIN).push_all(bytes, |message| out.push(message));
     out
 }
 
@@ -44,7 +44,7 @@ fn the_group_is_the_parsers() {
     wire.extend([0xF0, 1, 0xF7]);
     wire.extend((0xF0..=0xF0).chain(1..=13).chain([0xF7]));
     let mut messages: Vec<Message> = Vec::new();
-    Reader::new(g).push_all(&wire, &mut messages);
+    Reader::new(g).push_all(&wire, |message| messages.push(message));
     let groups: Vec<Group> = messages
         .iter()
         .map(|m| match *m {
@@ -267,17 +267,20 @@ mod writer {
         let note_on =
             channel_voice::Message::note_on(NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
         assert_eq!(
-            writer.push(ump(0x2093_3C64, 0)),
+            writer.push(ump(0x2093_3C64, 0)).wire,
             Wire::ChannelVoice(MidiChannel::new(3).unwrap(), note_on)
         );
         assert_eq!(
-            writer.push(ump(0x10F8_0000, 0)),
+            writer.push(ump(0x10F8_0000, 0)).wire,
             Wire::System(system::Message::RealTime(RealTime::TimingClock))
         );
-        assert_eq!(writer.push(ump(0, 0)), Wire::Nothing, "NOOP");
+        assert_eq!(writer.push(ump(0, 0)).wire, Wire::Nothing, "NOOP");
         // F0 1 2 3 4 5 6 7 8 F7 as a Start and an End.
-        assert_eq!(writer.push(ump(0x3016_0102, 0x0304_0506)), Wire::Nothing);
-        let Wire::SysEx(payload) = writer.push(ump(0x3032_0708, 0)) else {
+        assert_eq!(
+            writer.push(ump(0x3016_0102, 0x0304_0506)).wire,
+            Wire::Nothing
+        );
+        let Wire::SysEx(payload) = writer.push(ump(0x3032_0708, 0)).wire else {
             panic!("the End completes the message");
         };
         assert_eq!(payload.bytes(), [1, 2, 3, 4, 5, 6, 7, 8]);
@@ -298,7 +301,7 @@ mod writer {
             (0x3000_0000, &[0xF0, 0xF7]),
             (0x0000_0000, &[]),
         ] {
-            let wire = writer.push(ump(first, 0));
+            let wire = writer.push(ump(first, 0)).wire;
             assert!(wire.bytes().eq(bytes.iter().copied()), "{first:#010x}");
         }
     }
@@ -306,8 +309,69 @@ mod writer {
     #[test]
     fn a_sysex_past_the_capacity_is_dropped_and_counted() {
         let mut writer = Writer::new(4);
-        assert_eq!(writer.push(ump(0x3016_0102, 0x0304_0506)), Wire::Nothing);
-        assert_eq!(writer.push(ump(0x3032_0708, 0)), Wire::Nothing);
+        assert_eq!(
+            writer.push(ump(0x3016_0102, 0x0304_0506)).wire,
+            Wire::Nothing
+        );
+        assert_eq!(writer.push(ump(0x3032_0708, 0)).wire, Wire::Nothing);
         assert_eq!(writer.losses().lost, 1);
+    }
+
+    /// A packet's counts: what `wire` was made from, the messages lost and the packets given up.
+    fn counts(writer: &mut Writer, first: u32) -> (usize, u64, usize) {
+        let pushed = writer.push(ump(first, 0x0102_0304));
+        (pushed.packets, pushed.lost.lost, pushed.abandoned_packets)
+    }
+
+    const START: u32 = 0x3016_0102;
+    const CONTINUE: u32 = 0x3026_0102;
+    const END: u32 = 0x3036_0102;
+    const COMPLETE: u32 = 0x3002_7E09;
+
+    /// A System Exclusive message counts every packet it was made from, and a message of one
+    /// packet or a note counts one.
+    #[test]
+    fn a_push_says_how_many_packets_its_wire_message_has() {
+        let mut writer = Writer::new(64);
+        assert_eq!(counts(&mut writer, START), (0, 0, 0));
+        assert_eq!(counts(&mut writer, CONTINUE), (0, 0, 0));
+        assert_eq!(counts(&mut writer, END), (3, 0, 0));
+        assert_eq!(counts(&mut writer, COMPLETE), (1, 0, 0));
+        assert_eq!(counts(&mut writer, 0x2090_3C64), (1, 0, 0));
+        assert_eq!(counts(&mut writer, 0), (0, 0, 0), "NOOP");
+    }
+
+    /// M2-104 section 7.7: another packet of the Group ends a System Exclusive message. The
+    /// packets it had are given up, whatever ended it, and it is one message lost.
+    #[test]
+    fn a_broken_off_sysex_gives_up_its_packets() {
+        for (ending, packets) in [(0x2090_3C64, 1), (COMPLETE, 1), (START, 0)] {
+            let mut writer = Writer::new(64);
+            let _ = writer.push(ump(START, 0));
+            let _ = writer.push(ump(CONTINUE, 0));
+            assert_eq!(
+                counts(&mut writer, ending),
+                (packets, 1, 2),
+                "{ending:#010x}"
+            );
+        }
+        // Another Group and a clock leave it open (section 7.7.1).
+        let mut writer = Writer::new(64);
+        let _ = writer.push(ump(START, 0));
+        assert_eq!(counts(&mut writer, 0x2190_3C64), (1, 0, 0));
+        assert_eq!(counts(&mut writer, 0x10F8_0000), (1, 0, 0));
+        assert_eq!(counts(&mut writer, END), (2, 0, 0));
+    }
+
+    /// The rest of a lost message is given up packet by packet, and the message counted once.
+    #[test]
+    fn the_rest_of_a_lost_sysex_is_given_up() {
+        let mut writer = Writer::new(8);
+        assert_eq!(counts(&mut writer, START), (0, 0, 0));
+        assert_eq!(counts(&mut writer, CONTINUE), (0, 1, 2), "past the room");
+        assert_eq!(counts(&mut writer, CONTINUE), (0, 0, 1));
+        assert_eq!(counts(&mut writer, END), (0, 0, 1));
+        // With its Start missed, an End is a message lost.
+        assert_eq!(counts(&mut writer, END), (0, 1, 1));
     }
 }

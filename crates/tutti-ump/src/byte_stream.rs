@@ -13,7 +13,7 @@ mod writer;
 
 use crate::sysex7;
 pub use reader::{Reader, parse_exact};
-pub use writer::{Wire, Writer};
+pub use writer::{Pushed, Wire, Writer};
 
 use crate::Form;
 use crate::midi2::Bank;

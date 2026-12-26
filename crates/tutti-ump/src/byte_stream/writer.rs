@@ -9,7 +9,7 @@ use tutti_units::Losses;
 use crate::assembler::Step;
 use crate::sysex7::{Assembler, Payload};
 use crate::utility::Utility;
-use crate::{Message, MessageType, Ump};
+use crate::{Form, Message, MessageType, Ump};
 
 impl Ump {
     /// Returns `true` if this packet can be sent on a MIDI 1.0 byte stream (M2-104 section 6.2).
@@ -75,6 +75,44 @@ impl<'a> Wire<'a> {
     }
 }
 
+/// What [`Writer::push`] did with one packet: what to send, and what will never be sent.
+///
+/// The packets are counted so that whoever fails to send [`wire`](Self::wire) knows how many it
+/// has lost: `packets`. A System Exclusive message the writer gave up counts once in
+/// [`lost`](Self::lost) and its packets in [`abandoned_packets`](Self::abandoned_packets).
+///
+/// # Examples
+///
+/// A writer with room for four data bytes is given a message of eight:
+///
+/// ```
+/// use tutti_ump::byte_stream::{Wire, Writer};
+/// use tutti_ump::tutti_units::Losses;
+/// use tutti_ump::Ump;
+///
+/// let mut writer = Writer::new(4);
+/// let start = writer.push(Ump::masked([0x3014_0102, 0x0304_0000, 0, 0]));
+/// assert_eq!((start.lost, start.abandoned_packets), (Losses::ZERO, 0));
+///
+/// // The fifth byte does not fit: the message goes, with both of its packets.
+/// let end = writer.push(Ump::masked([0x3032_0506, 0, 0, 0]));
+/// assert_eq!(end.wire, Wire::Nothing);
+/// assert_eq!((end.lost, end.abandoned_packets), (Losses::lost(1), 2));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[must_use = "`wire` is what to send"]
+pub struct Pushed<'a> {
+    /// What to send.
+    pub wire: Wire<'a>,
+    /// How many packets [`wire`](Self::wire) was made from: 0 for [`Wire::Nothing`].
+    pub packets: usize,
+    /// How many System Exclusive messages this packet lost.
+    pub lost: Losses,
+    /// How many System Exclusive packets this call gave up: they will never be sent. It counts
+    /// this packet if it was not used, and those of an unfinished message it ended.
+    pub abandoned_packets: usize,
+}
+
 /// Turns packets into the bytes of a MIDI 1.0 port: the reverse of [`Reader`](super::Reader).
 ///
 /// It joins SysEx7 packets back into one System Exclusive message. A byte stream has no Groups,
@@ -93,14 +131,14 @@ impl<'a> Wire<'a> {
 ///
 /// // A MIDI 1.0 key press on the second channel.
 /// let note_on = Ump::masked([0x2091_3C64, 0, 0, 0]);
-/// assert!(writer.push(note_on).bytes().eq([0x91, 0x3C, 0x64]));
+/// assert!(writer.push(note_on).wire.bytes().eq([0x91, 0x3C, 0x64]));
 ///
 /// let sysex = Ump::masked([0x3002_7E09, 0, 0, 0]);
-/// assert!(writer.push(sysex).bytes().eq([0xF0, 0x7E, 0x09, 0xF7]));
+/// assert!(writer.push(sysex).wire.bytes().eq([0xF0, 0x7E, 0x09, 0xF7]));
 ///
 /// // A MIDI 2.0 key press has no MIDI 1.0 bytes.
 /// let midi2 = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
-/// assert_eq!(writer.push(midi2), Wire::Nothing);
+/// assert_eq!(writer.push(midi2).wire, Wire::Nothing);
 /// ```
 #[derive(Debug)]
 pub struct Writer {
@@ -123,19 +161,44 @@ impl Writer {
         }
     }
 
-    /// Takes one packet and returns what to send for it. See the example on [`Writer`].
-    pub fn push(&mut self, ump: Ump) -> Wire<'_> {
-        match self.assembler.push(ump) {
-            Step::Complete(payload) => return Wire::SysEx(payload),
-            Step::Consumed => return Wire::Nothing,
-            Step::Ignored => {}
-        }
-        match ump.decode() {
-            Ok(Message::Midi1ChannelVoice(address, message)) => {
-                Wire::ChannelVoice(address.channel, message)
+    /// Takes one packet and returns what to send for it, and what it lost. See the examples on
+    /// [`Writer`] and [`Pushed`].
+    pub fn push(&mut self, ump: Ump) -> Pushed<'_> {
+        let open = self.assembler.open_packets();
+        let losses = self.assembler.losses();
+        let step = self.assembler.take(ump);
+        let still_open = self.assembler.open_packets();
+        let lost = self.assembler.losses().saturating_sub(losses);
+
+        let sysex = ump.message_type() == MessageType::SysEx7;
+        let (packets, wire) = match step {
+            Step::Complete(done) => {
+                // A `Complete` packet is a message by itself; an `End` completes the open one,
+                // which is all that was open: the writer has room for one message.
+                let complete = matches!(
+                    ump.decode(),
+                    Ok(Message::SysEx7(_, packet)) if packet.form() == Form::Complete
+                );
+                let packets = if complete { 1 } else { open - still_open + 1 };
+                (packets, Wire::SysEx(self.assembler.completed(done)))
             }
-            Ok(Message::System(_, message)) => Wire::System(message),
-            _ => Wire::Nothing,
+            Step::Consumed => (0, Wire::Nothing),
+            Step::Ignored => match ump.decode() {
+                Ok(Message::Midi1ChannelVoice(address, message)) => {
+                    (1, Wire::ChannelVoice(address.channel, message))
+                }
+                Ok(Message::System(_, message)) => (1, Wire::System(message)),
+                _ => (0, Wire::Nothing),
+            },
+        };
+        // Every System Exclusive packet is sent, still open, or given up.
+        let used = if sysex { packets } else { 0 };
+        let abandoned_packets = open + usize::from(sysex) - still_open - used;
+        Pushed {
+            wire,
+            packets,
+            lost,
+            abandoned_packets,
         }
     }
 
