@@ -953,7 +953,7 @@ impl Rule for Instead {
     }
 }
 
-/// M2-102 §2.8: a clash is settled by switching over, with a Disabled Report for the old Profile
+/// M2-102 §2.8: a clash ends by switching over, with a Disabled Report for the old Profile
 /// and then an Enabled Report for the new one.
 ///
 /// Spec: m2-102/2.8#4
