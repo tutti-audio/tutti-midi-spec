@@ -728,16 +728,16 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     /// back.
     ///
     /// Use it when a message assigns the controller to something else, as a Controller Destination
-    /// Setting does: "it will now only control what the most recent Controller Destination Setting
-    /// message specifies" (General MIDI 2 section 4.6.2). MPE has a receiver respond to Control
-    /// Change 74 and combine both channels' values, and leaves what it controls to the manufacturer
-    /// (M1-100 section 2.2.8). So a routed controller is still received and combined, as the
-    /// [routed position](Self::routed_position).
+    /// Setting does, after which the controller acts on what that message names and nothing else
+    /// (General MIDI 2 section 4.6.2). MPE has a receiver respond to Control Change 74 and combine
+    /// both channels' values, and leaves what it controls to the manufacturer (M1-100 section
+    /// 2.2.8). So a routed controller is still received and combined, as the [routed
+    /// position](Self::routed_position).
     ///
     /// Routing leaves each note's timbre where it was, and starts the position there. Giving it
-    /// back returns the channel's timbre to the centre ("that controller will be reset to its
-    /// default", section 4.6.2) and returns the events for the notes. A channel that joins or
-    /// leaves a zone has nothing routed. For a channel in no zone this does nothing.
+    /// back returns the channel's timbre to the centre (a replaced controller goes back to its
+    /// default, section 4.6.2) and returns the events for the notes. A channel that joins or leaves
+    /// a zone has nothing routed. For a channel in no zone this does nothing.
     ///
     /// # Examples
     ///

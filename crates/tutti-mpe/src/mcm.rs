@@ -50,8 +50,8 @@ pub enum Message {
 
 /// Why a channel, parameter and data are not an MPE Configuration Message.
 ///
-/// The spec has a receiver ignore such a message (M1-100 section 2.2.1: "All other values are
-/// invalid and should be ignored").
+/// The spec has a receiver ignore such a message (M1-100 section 2.2.1, which calls every other
+/// value invalid).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -72,7 +72,7 @@ impl TryFrom<(MidiChannel, Rpn, DataEntry)> for Message {
     /// Reads the message from its channel, parameter and data.
     ///
     /// A count of `0` is [`Message::Deactivate`]. The count is the data's upper byte; the lower
-    /// byte "has no function" and is not read.
+    /// byte means nothing and is not read.
     ///
     /// # Errors
     ///

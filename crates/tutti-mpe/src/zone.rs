@@ -25,7 +25,7 @@ pub use member_count::MemberCount;
 pub enum Kind {
     /// The Lower Zone: Manager Channel 1, Member Channels counting up from Channel 2.
     Lower,
-    /// The Upper Zone: Manager Channel 16, Member Channels counting down from Channel 15.
+    /// The Upper Zone: its Manager is Channel 16 and its Members run downwards from 15.
     Upper,
 }
 
@@ -224,8 +224,7 @@ impl Configuration {
 
 /// Why a list of zones cannot be made into [`Zones`](crate::Zones).
 ///
-/// The spec's rule: "No MIDI Channel shall be assigned to more than one Zone" (M1-100 section
-/// 2.2.1).
+/// The spec's rule is that a Channel belongs to one Zone at most (M1-100 section 2.2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {

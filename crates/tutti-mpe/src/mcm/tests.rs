@@ -22,9 +22,7 @@ fn midi1(bytes: [u8; 3]) -> Ump {
     .into()
 }
 
-/// The MCM a sequence of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the
-/// Registered Controller and its triple. The spec's sequence has no CC 38 (the LSB "has no function"),
-/// so the translator is flushed, which sends the Registered Controller at LSB 0.
+/// The MCM a sequence of MIDI 1.0 Control Changes ends in, through ump's Default Translation to the Registered Controller and its triple. The spec's sequence has no CC 38 (the LSB means nothing here), so the translator is flushed, which sends the Registered Controller at LSB 0.
 fn read_midi1(messages: &[[u8; 3]]) -> Result<Message, Error> {
     let mut translator = translation::Translator::new();
     let mut translated: Vec<Ump> = messages
@@ -57,7 +55,7 @@ fn read_ump(ump: &Ump) -> Result<Message, Error> {
 
 /// M1-100 section 2.2.1 and Appendix B.1 to B.4: the messages the examples send, byte for byte,
 /// read as the zone each configures; and what we send is those Control Changes, then the LSB of
-/// Data Entry, which "has no function" and is zero.
+/// Data Entry, which means nothing here and is zero.
 /// Spec: m1-100/2.2.1, m1-100/b.1, m1-100/b.2, m1-100/b.3, m1-100/b.4, m2-104/rx/mpe-configuration
 #[test]
 fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
@@ -90,8 +88,8 @@ fn the_examples_of_appendix_b_are_the_bytes_of_their_messages() {
     }
 }
 
-/// "All other values are invalid and should be ignored": the same message on any channel but
-/// Channel 1 and 16 is no MCM.
+/// Every other value is invalid, to be ignored: the same message on any channel but Channel 1 and
+/// 16 is no MCM.
 /// Spec: m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
 fn a_message_on_another_channel_than_a_manager_is_refused() {

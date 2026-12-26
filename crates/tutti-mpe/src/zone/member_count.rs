@@ -21,7 +21,7 @@ use tutti_units::Unit;
 /// assert_eq!(MemberCount::new(16), None);
 /// ```
 ///
-/// Specification: M1-100 section 2.2.1, "Number of Member MIDI Channels in the Zone".
+/// Specification: M1-100 section 2.2.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=15", valid = |raw| raw >= 1 && raw <= 15))]

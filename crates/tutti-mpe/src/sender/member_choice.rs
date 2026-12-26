@@ -1,5 +1,4 @@
-//! Which Member Channel a new note takes (M1-100 Appendix A.3, "Allocation of Notes to Member
-//! Channels").
+//! Which Member Channel a new note takes (M1-100 Appendix A.3).
 
 use core::cmp::Reverse;
 

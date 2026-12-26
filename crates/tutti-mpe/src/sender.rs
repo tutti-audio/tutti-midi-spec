@@ -17,8 +17,8 @@
 //!
 //! # Choosing a channel
 //!
-//! Which channel a note gets is decided by a [`MemberChoice`] (M1-100 Appendix A.3, "Allocation of
-//! Notes to Member Channels"): [`LeastActive`] by default, [`IdleLongest`], or your own.
+//! Which channel a note gets is decided by a [`MemberChoice`] (M1-100 Appendix A.3):
+//! [`LeastActive`] by default, [`IdleLongest`], or your own.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -595,7 +595,7 @@ impl<L: Layout> Active<L> {
     }
 }
 
-/// Control Change 74, the third dimension of control.
+/// CC 74, which MPE uses for the third dimension.
 const fn timbre_message(value: ControlValue) -> ChannelVoice {
     ChannelVoice::ControlChange {
         controller: ControllerNumber::SOUND_CONTROLLER_5,

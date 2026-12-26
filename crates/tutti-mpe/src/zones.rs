@@ -172,7 +172,7 @@ impl Zone {
 /// them.
 ///
 /// There is no empty `Zones`. Use `Option<Zones>`, where `None` means MPE is off: the spec's MPE
-/// Mode is on "when at least one MPE Zone is configured" (M1-100).
+/// Mode is on while any Zone is configured (M1-100).
 ///
 /// # Examples
 ///
@@ -193,7 +193,7 @@ impl Zone {
 /// Two `Zones` with the same zones are equal, in whatever order they were added. With the `serde`
 /// feature they are saved as a list of zones, checked when read back.
 ///
-/// Specification: M1-100 section 2.2.1, "either one Zone or two Zones".
+/// Specification: M1-100 section 2.2.1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "Vec<Zone>", into = "Vec<Zone>"))]
@@ -305,9 +305,8 @@ impl Zones {
     /// assert_eq!(upper_count(zones), None);
     /// ```
     ///
-    /// Specification: M1-100 sections 2.2.1 ("the most recent message shall take precedence (those
-    /// MIDI Channels are reassigned to the newer Zone)" and "If this results in a Zone having no
-    /// Member Channels, that Zone shall be deactivated") and 2.2.5.
+    /// Specification: M1-100 sections 2.2.1 (the latest message wins and takes the channels it
+    /// names, and a Zone left without a Member Channel is switched off) and 2.2.5.
     #[must_use]
     pub fn apply(zones: Option<Self>, message: mcm::Message) -> Option<Self> {
         match message {

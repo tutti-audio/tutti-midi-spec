@@ -8,11 +8,11 @@ m1-100/b.1 | sender | permitted | M1-100 App. B.1 | covered | example MCM enabli
 m1-100/b.2 | sender | permitted | M1-100 App. B.2 | covered | example: Lower Zone with 7 Members and Upper Zone turned off |
 m1-100/b.3 | sender | permitted | M1-100 App. B.3 | covered | example: two Zones of 7 Members, channels 2 to 8 and 9 to 15 |
 m1-100/b.4 | sender | permitted | M1-100 App. B.4 | covered | example: Upper Zone alone with 15 Members on channels 1 to 15 |
-m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | the most recent MCM takes overlapping channels from the earlier Zone |
+m1-100/b.5 | receiver | required | M1-100 App. B.5 | covered | where two Zones want a channel, the later MCM gets it |
 m1-100/b.6 | receiver | required | M1-100 App. B.6 | covered | a Zone left with no Member Channels is deactivated |
 
 # Appendix C's examples.
-m1-100/c.4 | sender | permitted | M1-100 App. C.4 | covered | example: +7 semitones at a sensitivity of 48 is the word 9387 | C.3 (line 939) "pbValMem = min(round(pbMem * 8192 / pbSenseMember) + 8192, 16383)" and C.4 (line 964) "= 9387" agree: 9386.67 rounded. The sender computes a MIDI 2.0 word, and its MIDI 1.0 translation is 9386 by the bit shift of M2-115 §3.4 (M2-115 line 625), which C.3, being what a sender "could" do (line 933), does not override
+m1-100/c.4 | sender | permitted | M1-100 App. C.4 | covered | example: +7 semitones at a sensitivity of 48 is the word 9387 | C.3 (line 939) gives the formula, min(round(pbMem * 8192 / pbSenseMember) + 8192, 16383), and C.4 (line 964) its result, 9387, and they agree: 9386.67 rounded. The sender computes a MIDI 2.0 word, and its MIDI 1.0 translation is 9386 by the bit shift of M2-115 §3.4 (M2-115 line 625), which C.3 does not override, since it only offers its formula as one a sender may use (line 933)
 m1-100/c.6 | receiver | permitted | M1-100 App. C.6 | covered | example: the words 16383 and 9387 read as 2 and 7 semitones, 9 together |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
@@ -31,7 +31,7 @@ m1-100/rx/zone-messages-on-members | receiver | recommended | M1-100 §2.3.1 | c
 m1-100/rx/program-change-on-manager | receiver | required | M1-100 §2.3.3 | covered | in Mode 3 a Program Change is taken on the Manager Channel only |
 m1-100/rx/mode-messages-per-channel | receiver | permitted | M1-100 Appendix E and F | covered | a mode message on a Member Channel acts on that channel alone; on the Manager, Reset All Controllers and All Notes Off act on the zone |
 m1-100/rx/initial-values | receiver | required | M1-100 §2.4 | covered | values sent before the Note On apply to the note |
-m1-100/rx/mode-switch | receiver | permitted | M1-100 §2.2.4.3 | covered | a Mode message on the lowest numbered Member Channel of a zone switches it between Mode 3 and Mode 4 |
+m1-100/rx/mode-switch | receiver | permitted | M1-100 §2.2.4.3 | covered | the Mode 3 or Mode 4 of a Zone is chosen by a Mode message to its lowest Member Channel |
 m1-100/rx/notes-on-manager | receiver | required | M1-100 Appendix E | covered | a receiver takes Note On and Note Off on the Manager Channel |
 m1-100/rx/unzoned-channels | receiver | permitted | M1-100 §2.2.1 | covered | a channel assigned to no zone stays for conventional use |
 m1/rx/system-reset | receiver | recommended | M1 System Real Time, System Reset p.33 | covered | System Reset returns a receiver to power-up: voices off, no zone, sensitivity, mode, channel value or unfinished controller sequence | M1-100 has no clause on System Reset; section 2.2.3 has the channels leaving MPE control stop their notes and reset their controls
@@ -45,7 +45,7 @@ m1-100/tx/initial-values | sender | recommended | M1-100 §2.4 | covered | a sen
 m1-100/tx/zone-messages-on-manager | sender | recommended | M1-100 §2.3.1 | covered | messages of the whole Zone are sent on the Manager Channel only |
 m1-100/tx/mode-messages | sender | required | M1-100 Appendix E | covered | a Manager Channel is sent no All Sound Off, Omni On, Mono Mode On or Poly Mode On |
 m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |
-m1-100/tx/forwarded-configuration | sender | required | M1-100 §2.2.1, §2.2.5 | covered | a sender that passes on a source's MPE Configuration Message takes its own zones to what the message makes of them | M1-100 §2.2.1 (page 12) "the most recent message shall take precedence" (lines 461-462) and n=0xF is the Upper Zone Manager Channel, while Appendix E (page 27, line 1056) marks RPN #6 "P" on Member Channels: one on Channel 16 while the Lower Zone has it as a Member is read by §2.2.1, as the Upper Zone's
+m1-100/tx/forwarded-configuration | sender | required | M1-100 §2.2.1, §2.2.5 | covered | a sender that passes on a source's MPE Configuration Message takes its own zones to what the message makes of them | M1-100 §2.2.1 (page 12, lines 461-462) gives precedence to the latest message and takes n=0xF for the Upper Zone's Manager Channel, while Appendix E (page 27, line 1056) marks RPN #6 "P" on Member Channels: one on Channel 16 while the Lower Zone has it as a Member is read by §2.2.1, as the Upper Zone's
 m1-100/tx/no-poly-pressure-on-members | sender | required | M1-100 §2.2.7 | covered | a sender sends no Poly Pressure on a Member Channel |
 m1-100/2.2.1#mode | both | required | M1-100 §2.2.1 | covered | MPE Mode is on while at least one zone has Member Channels, and configuring both zones with none turns it off |
 m1-100/2.2.1#lsb | receiver | required | M1-100 §2.2.1 | covered | the Data Entry LSB of an MPE Configuration Message changes nothing |
@@ -54,7 +54,7 @@ m1-100/2.2.2#1 | both | recommended | M1-100 §2.2.2 | na-app | a device that de
 m1-100/2.2.4 | sender | required | M1-100 §2.2.4 and 2.2.4.3 | covered | a sender starts in MIDI Mode 3 |
 m1-100/2.2.4.2 | both | required | M1-100 §2.2.4.2 | covered | MPE in Mode 4 uses no MIDI 1.0 Global Channel beside the Manager Channel |
 rp-053/2.2.2 | sender | recommended | RP-053 §2.2.2 | na-app | control under Mode 4 uses the Lower Zone, so that devices with and without MPE agree | RP-053 §2.2.2: which zone to set up is the choice of the application; M1-100 v1.1 drops the advice
-m1-100/2.2.4.3 | sender | recommended | M1-100 §2.2.4.3 | covered | a sender switching a receiver between Mode 3 and Mode 4 sends the Mode message to the lowest numbered Member Channel of the zone |
+m1-100/2.2.4.3 | sender | recommended | M1-100 §2.2.4.3 | covered | to move a receiver between Mode 3 and Mode 4, a sender addresses the lowest Member Channel of the Zone |
 m1-100/2.1#range | both | required | M1-100 §2.1 and 2.2.5 | missing | Pitch Bend Sensitivity of 0 to 96 semitones is usable on the Manager and Member Channels | M1-100 Appendix F and the RP-053 appendix table give 1 to 96, against 0 in their main text
 m1-100/2.2.5#2 | sender | recommended | M1-100 §2.2.5 | covered | a sender gives the sensitivity in whole semitones, with a zero LSB or none |
 m1-100/2.2.5#3 | receiver | permitted | M1-100 §2.2.5 | covered | a receiver can take a 14-bit sensitivity, its LSB a fraction of a semitone |
@@ -74,7 +74,7 @@ m1-100/e#omni-on-rx | receiver | required | M1-100 §App. E | missing | a receiv
 m1-100/e#sound-off | receiver | required | M1-100 §App. E | covered | a receiver ignores All Sound Off on a Manager Channel | RP-053 Table 1 lists All Sound Off as a zone message
 m1-100/e#mode-select | receiver | required | M1-100 §App. E | missing | a receiver ignores Mono Mode On and Poly Mode On on a Manager Channel | tests assert this for Mono Mode On only
 m1-100/a.1 | both | permitted | M1-100 §App. A.1 | informative | a device stops a loop of configuration messages: it ignores one after sending its own, or adapts or ignores without sending one back | suggested strategies against a configuration loop (M1-100 App. A.1); the Receiver only takes a configuration and sends none back on its own
-m1-100/a.2 | both | recommended | M1-100 §App. A.2 | na-app | an instrument or controller shows its Manager Channel and the range of Member Channels | M1-100 App. A.2: the user interface of the product
+m1-100/a.2 | both | recommended | M1-100 §App. A.2 | na-app | the product's display gives the Manager Channel and the span of Member Channels | M1-100 App. A.2: the user interface of the product
 m1-100/a.2#1 | both | permitted | M1-100 §App. A.2 | na-app | a device with one zone uses the Lower Zone or lets the user choose | M1-100 App. A.2: the choice of the product and its user
 m1-100/a.3 | sender | permitted | M1-100 §App. A.3 | informative | a new note can prefer the Channel that last played its note number, once that note has had its Note Off | permitted allocation: MemberChoice lets a caller choose, neither ready choice prefers the last Channel of a note number (M1-100 App. A.3)
 m1-100/a.3#1 | sender | permitted | M1-100 §App. A.3 | informative | with every Channel occupied a note can take the one where its pitch moves the other notes least | permitted allocation when all Channels are occupied; neither ready choice weighs pitch (M1-100 App. A.3)
@@ -83,11 +83,11 @@ m1-100/a.4 | both | recommended | M1-100 §App. A.4 | na-app | MPE data can be e
 m1-100/a.4#1 | both | required | M1-100 §App. A.4 | na-app | in Mode 4 the Channel numbers of a sequence are kept | keeping Channel numbers while editing a sequence is the app's (M1-100 App. A.4)
 m1-100/a.4#2 | receiver | recommended | M1-100 §App. A.4 | covered | a receiver also keeps the other controller values of a Channel with no sounding note |
 m1-100/a.4.1 | sender | required | M1-100 §App. A.4.1 | covered | continual per-note Pitch Bend, such as pitch quantizing, is sent before the Note Off and not after it | RP-053 §3.3.3 words it as having no effect once the note is released
-m1-100/a.4.2 | sender | recommended | M1-100 §App. A.4.2 | na-app | where the controller allows, Channel Pressure is zero immediately before a Note On or Note Off | conditioned on the design of the controller; the Sender passes on the pressure its source gives (M1-100 App. A.4.2)
+m1-100/a.4.2 | sender | recommended | M1-100 §App. A.4.2 | na-app | ahead of a Note On or Note Off, Channel Pressure is brought to zero if the controller can | conditioned on the design of the controller; the Sender passes on the pressure its source gives (M1-100 App. A.4.2)
 m1-100/a.4.3 | sender | permitted | M1-100 §App. A.4.3 | covered | a relative third dimension sends 64 at Note On and moves either way from it |
 rp-053/3.3.5 | sender | permitted | RP-053 §3.3.5 | informative | the player can choose between absolute and relative CC 74, or a second controller such as CC 75 gives the initial position | options for a product's controller (RP-053 §3.3.5); M1-100 App. A.4.3 drops them
 m1-100/c.1 | receiver | recommended | M1-100 §App. C.1 | covered | the bend of a note is the sum of its Member and Manager Channel bends |
-m1-100/c.1#1 | receiver | recommended | M1-100 §App. C.1 | covered | Pitch Bend is linear across the sensitivity range |
+m1-100/c.1#1 | receiver | recommended | M1-100 §App. C.1 | covered | the bend grows linearly over the whole sensitivity range |
 m1-100/d | receiver | recommended | M1-100 §App. D | covered | a later value of one Channel does not simply replace what the other Channel gives a note |
 rp-053/3.3.1 | both | recommended | RP-053 §3.3.1 | na-app | merging MPE streams allows for a source that leaves out a dimension | a caution to whoever merges streams from several instruments; merging is the app's (RP-053 §3.3.1)
 rp-053/3.4 | both | permitted | RP-053 §3.4 | informative | a VST 2.4 plug-in can answer the canDo query for MPE, and hosts can ask it | permitted plug-in API query (RP-053 §3.4); no plug-in hosting here

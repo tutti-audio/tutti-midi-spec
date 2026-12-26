@@ -138,7 +138,7 @@ fn bend_range(semitones: u32) -> ChannelVoice {
     )
 }
 
-/// Sensitivity of Per-Note Pitch Bend (RPN 0/7), 7.25 fixed point.
+/// RPN 0/7 gives the range of Per-Note Pitch Bend as a 7.25 fixed-point number.
 fn note_bend_range(semitones: u32) -> ChannelVoice {
     registered(
         Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,

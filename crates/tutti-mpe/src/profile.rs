@@ -16,8 +16,8 @@ use crate::zone::MemberCount;
 /// Manager Channel is fixed by the zone's kind.
 ///
 /// Here the Manager Channel is the lowest of the zone and may be any channel. The zone must end by
-/// channel 16. The count is of Member Channels; the Profile's "Number of Channels" counts the
-/// Manager Channel too, so add one when you speak to the Profile.
+/// channel 16. The count is of Member Channels; the Profile's Number of Channels counts the Manager
+/// Channel too, so add one when you speak to the Profile.
 ///
 /// # Examples
 ///
@@ -42,8 +42,8 @@ use crate::zone::MemberCount;
 /// assert!(zone.overlaps(next));
 /// ```
 ///
-/// Specification: M2-120 section 1.4 "Zone" ("Contiguous MIDI Channels comprising a Manager
-/// Channel and one or more Member Channels"), section 2.1 and section 3.1 steps 3 and 5.
+/// Specification: M2-120 section 1.4 "Zone" (a run of adjacent Channels: the Manager and at least
+/// one Member), section 2.1 and section 3.1 steps 3 and 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Zone {
     manager_channel: MidiChannel,

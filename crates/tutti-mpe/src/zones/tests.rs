@@ -147,10 +147,10 @@ fn messages_that_share_no_channel_configure_each_zone_as_stated() {
     );
 }
 
-/// M1-100 Appendix B.5: "the most recent MCM shall steal channels from the earlier MCM". The
-/// lower zone of 7 members (channels 2 to 8) then an upper zone of `0x0B` = 11 members, which
-/// by section 2.2.1 ("Member Channels assigned sequentially from Channel 15 downwards") are
-/// channels 5 to 15: the lower zone keeps 2 to 4 (the counting of B.3).
+/// M1-100 Appendix B.5: a later MCM takes channels away from an earlier one. The lower zone of 7
+/// members (channels 2 to 8) then an upper zone of `0x0B` = 11 members, which by section 2.2.1 (the
+/// upper zone's Members run downwards from 15) are channels 5 to 15: the lower zone keeps 2 to 4
+/// (the counting of B.3).
 ///
 /// Spec: m1-100/b.5, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
@@ -174,10 +174,10 @@ fn a_newer_zone_takes_the_channels_it_overlaps_from_the_older_one() {
     );
 }
 
-/// Figure 5 of M1-100 draws the upper zone as channels 6 to 15 (ten members) and the lower
-/// zone as 2 to 5, while the message it illustrates sends `0x0B` = 11 members (the example
-/// text's "11 Channels (6-15)" does not count to 11 either). This pins the drawing's figures
-/// with the message that produces them, `0x0A`: the newer zone still takes what it overlaps.
+/// Figure 5 of M1-100 draws the upper zone as channels 6 to 15 (ten members) and the lower zone as
+/// 2 to 5, while the message it illustrates sends `0x0B` = 11 members (the channels the example
+/// text names, 6 to 15, are not 11 either). This pins the drawing's figures with the message that
+/// produces them, `0x0A`: the newer zone still takes what it overlaps.
 ///
 /// Spec: m1-100/2.2.1
 #[test]
@@ -193,10 +193,9 @@ fn a_newer_zone_of_ten_members_matches_figure_5_s_drawing() {
     );
 }
 
-/// M1-100 Appendix B.6: the lower zone of 7 then an upper zone of `0x0E` = 14 members
-/// (channels 2 to 15) leaves the lower zone "no longer any member channels", and "it shall
-/// become deactivated". The other way round, an upper zone of 7 then a lower zone of 14
-/// deactivates the upper.
+/// M1-100 Appendix B.6: the lower zone of 7 then an upper zone of `0x0E` = 14 members (channels 2
+/// to 15) leaves the lower zone no Member Channel, so it is switched off. The other way round, an
+/// upper zone of 7 then a lower zone of 14 deactivates the upper.
 ///
 /// Spec: m1-100/b.6, m1-100/2.2.1, m1-100/rx/configuration-message
 #[test]
@@ -221,9 +220,8 @@ fn a_zone_left_with_no_members_is_deactivated() {
     assert!(zones.zone(Kind::Upper).is_none());
 }
 
-/// M1-100 section 2.2.1: "Setting both Zones on the Manager Channels to use no Channels,
-/// shall deactivate the MPE Mode", and a message that disables a zone that is not configured
-/// changes nothing.
+/// M1-100 section 2.2.1: giving both Zones zero Member Channels ends MPE Mode, and a message that
+/// disables a zone that is not configured changes nothing.
 ///
 /// Spec: m1-100/2.2.1, m1-100/2.2.1#mode
 #[test]
