@@ -454,7 +454,8 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
 
     /// Returns this receiver with `layout` as the zones that your instrument sets up, or `None`.
     ///
-    /// They apply from now on, and [`reset`](Self::reset) returns to them, as GM System Off returns to
+    /// They apply from now on, and [`reset`](Self::reset) returns to them, as GM System Off (section
+    /// 4.9.3) returns to
     /// the [`InitializedMode`](crate::receiver::InitializedMode). A device may be in MPE mode when it
     /// starts (M1-100 section 2.2.2). An MPE Configuration Message and [`set_layout`](Self::set_layout)
     /// change the zones in use, not these. Call it before the receiver reads anything: notes of a

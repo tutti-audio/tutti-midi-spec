@@ -16,7 +16,7 @@ pub const DEFAULT_CHORUS: U7 = U7::MIN;
 
 /// Returns how much of a channel's sound goes into the effect at knob position `value`.
 ///
-/// The result grows evenly with the knob: 0 is off and full is the whole sound. A 7-bit value `v`
+/// The result grows evenly with the knob: 0 is off and full is the whole sound. A MIDI 1.0 value `v`
 /// sends `v / 127` of it. A [`ControllerState`](tutti_ump::controller_state::ControllerState) keeps
 /// both knobs.
 ///

@@ -25,7 +25,8 @@ use tutti_universal_sysex::device_control::master::Master;
 
 /// Returns how much to multiply the sound by at Master Volume `value`.
 ///
-/// Loudness grows with the square of the value, as for channel volume (section 3.3.4), so it is
+/// Loudness grows with the square of the value, as for channel volume (CC 7, section 3.3.4) and
+/// Expression (CC 11), so it is
 /// `(value / 16383)^2` and 0 is silence (section 4.1).
 ///
 /// # Examples
