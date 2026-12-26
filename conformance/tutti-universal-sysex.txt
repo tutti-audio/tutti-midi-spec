@@ -327,16 +327,16 @@ m1/tuning/explain-shared-table | receiver | recommended | M1 p.51 | na-app | how
 m1/mtc/full-message-to-locate | sender | recommended | M1 pp.52-53 | covered | a time code generator that winds or locates sends a Full Message, not Quarter Frames at high speed |
 m1/mtc/pause-after-full | sender | permitted | M1 p.53 | informative | after a Full Message the generator may pause while devices locate, then go on with Quarter Frames | permitted: M1 p.53 says the generator can pause; no present test shows a pause
 m1/notation/default-all-call | sender | recommended | M1 pp.54-55 | na-app | a Notation message goes to the all-call 7F by default | M1 pp.54-55: every message is built with a Recipient the app gives; which one it picks by default is the sending app's
-m1/notation/count-past-8k | sender | required | M1 p.54 | missing | a bar number past the largest that can be sent goes as running with the number not known |
-m1/notation/bar-at-next-clock | receiver | required | M1 p.54 | missing | the next MIDI clock after a Bar Marker is the first of that bar |
-m1/notation/bar-at-next-quarter-frame | receiver | required | M1 p.54 | missing | with time code and no MIDI clocks, the Bar Marker takes effect at the next Quarter Frame |
+m1/notation/count-past-8k | sender | required | M1 p.54 | covered | a bar number past the largest that can be sent goes as running with the number not known |
+m1/notation/bar-at-next-clock | receiver | required | M1 p.54 | covered | the next MIDI clock after a Bar Marker is the first of that bar |
+m1/notation/bar-at-next-quarter-frame | receiver | required | M1 p.54 | covered | with time code and no MIDI clocks, the Bar Marker takes effect at the next Quarter Frame |
 m1/notation/bar-display-at-once | receiver | permitted | M1 p.54 | informative | a Bar Marker may be shown as soon as it comes, such as after a locate while paused | M1 p.54: permitted; what a device shows
 m1/notation/not-a-timing-source | receiver | recommended | M1 p.54 | informative | the Bar Marker is for information and coarse alignment and does not replace timing messages | M1 p.54: states the purpose of the message
 m1/notation/bar-marker-every-bar | sender | recommended | M1 p.54 | na-app | a Bar Marker is sent every bar, so a receiver need not count clocks | M1 p.54: when a sequencer sends the message is its schedule; no type or writer can refuse a missing one
 m1/notation/bar-after-last-clock | sender | recommended | M1 p.54 | na-app | the Bar Marker goes straight after the last clock or Quarter Frame of the bar before | M1 p.54: where in its stream a sequencer puts the message is its schedule
 m1/notation/merger-keeps-order | both | permitted | M1 p.54 | informative | a merger does not let a Bar Marker fall behind the next timing clock | M1 p.54: permitted; advice to a merger, and a stream merge that keeps arrival order meets it
-m1/notation/immediate | receiver | required | M1 p.55 | missing | an immediate Time Signature applies on receipt, or at the next MIDI clock when synchronized by clock |
-m1/notation/delayed | receiver | required | M1 p.55 | missing | a delayed Time Signature applies at the next Bar Marker |
+m1/notation/immediate | receiver | required | M1 p.55 | covered | an immediate Time Signature applies on receipt, or at the next MIDI clock when synchronized by clock |
+m1/notation/delayed | receiver | required | M1 p.55 | covered | a delayed Time Signature applies at the next Bar Marker |
 m1/notation/delayed-display | receiver | permitted | M1 p.55 | informative | a delayed Time Signature may be shown before it applies | M1 p.55: permitted; what a device shows
 m1/notation/signature-ahead | sender | required | M1 p.56 | na-app | the sender gives the time signature of the next bar ahead of time, so a receiver need not count clocks | M1 p.56: the sending sequencer must send the next bar's signature early; it alone knows the bars, and no type or writer can refuse a late one
 m1/device-control/volume-zero-is-off | receiver | required | M1 p.57 | covered | Master Volume 00 00 is silence |

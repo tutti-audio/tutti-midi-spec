@@ -288,3 +288,87 @@ mod properties {
         }
     }
 }
+
+mod tracker {
+    use tutti_midi1::U7;
+    use tutti_universal_sysex::notation_information::{
+        BarNumber, Change, Message, MeterPair, TimeSignature, Tracker,
+    };
+
+    fn signature(numerator: u8) -> TimeSignature {
+        let meter = MeterPair {
+            numerator: U7::new(numerator).unwrap(),
+            denominator: U7::new(2).unwrap(),
+        };
+        TimeSignature::new(meter)
+    }
+
+    fn after(tracker: &mut Tracker, message: Option<Message>) -> Vec<Change> {
+        let mut changes = Vec::new();
+        match message {
+            Some(message) => tracker.message(message, &mut changes),
+            None => tracker.clock(&mut changes),
+        }
+        changes
+    }
+
+    /// M1 p.54: a bar past the largest number goes as running with the number not known.
+    ///
+    /// Spec: m1/notation/count-past-8k
+    #[test]
+    fn a_bar_past_the_last_number_is_unknown() {
+        assert_eq!(BarNumber::of_bar(8191), BarNumber::Unknown);
+        assert_eq!(BarNumber::of_bar(8191).raw().get(), 0x1FFF);
+        assert_eq!(BarNumber::of_bar(u32::MAX), BarNumber::Unknown);
+        assert_eq!(BarNumber::of_bar(8190).raw().get(), 8190);
+    }
+
+    /// M1 pp.54-55: a Bar Marker takes effect at the next clock, an immediate signature at the
+    /// next clock when clocked, a delayed one at the next Bar Marker.
+    ///
+    /// Spec: m1/notation/bar-at-next-clock, m1/notation/immediate, m1/notation/delayed
+    #[test]
+    fn changes_take_effect_at_their_place() {
+        let mut tracker = Tracker::new();
+        let immediate = |n| Some(Message::TimeSignatureImmediate(signature(n)));
+        let now = Change::TimeSignature(signature(3));
+        assert_eq!(after(&mut tracker, immediate(3)), [now]);
+        assert_eq!(after(&mut tracker, None), []);
+        assert_eq!(after(&mut tracker, immediate(5)), []);
+        assert_eq!(
+            after(&mut tracker, None),
+            [Change::TimeSignature(signature(5))]
+        );
+        let delayed = Message::TimeSignatureDelayed(signature(7));
+        assert_eq!(after(&mut tracker, Some(delayed)), []);
+        assert_eq!(after(&mut tracker, None), []);
+        let bar = BarNumber::of_bar(9);
+        assert_eq!(after(&mut tracker, Some(Message::BarNumber(bar))), []);
+        assert_eq!(
+            after(&mut tracker, None),
+            [Change::TimeSignature(signature(7)), Change::Bar(bar)]
+        );
+    }
+
+    /// M1 p.54: with time code and no clocks, a Bar Marker takes effect at the next Quarter Frame.
+    ///
+    /// Spec: m1/notation/bar-at-next-quarter-frame
+    #[test]
+    fn without_clocks_a_quarter_frame_places_the_bar() {
+        let mut tracker = Tracker::new();
+        let bar = BarNumber::of_bar(2);
+        let mut changes = Vec::new();
+        tracker.message(Message::BarNumber(bar), &mut changes);
+        tracker.quarter_frame(&mut changes);
+        assert_eq!(changes, [Change::Bar(bar)]);
+        // With clocks running, Quarter Frames place nothing.
+        tracker.clock(&mut changes);
+        changes.clear();
+        tracker.message(Message::BarNumber(bar), &mut changes);
+        tracker.quarter_frame(&mut changes);
+        assert!(changes.is_empty());
+        tracker.clocks_ended();
+        tracker.quarter_frame(&mut changes);
+        assert_eq!(changes, [Change::Bar(bar)]);
+    }
+}

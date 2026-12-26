@@ -6,6 +6,7 @@ use tutti_universal_sysex::tuning::{KeyTable, Name};
 use tutti_universal_sysex::{DeviceId, Read, read};
 
 use super::*;
+use tutti_universal_sysex::receiver::Receiver;
 
 fn device(id: u8) -> DeviceId {
     DeviceId::new(id).unwrap()
@@ -92,6 +93,7 @@ fn a_request_with_a_bank_is_answered_with_a_key_based_dump() {
     // `7E ^ 05 ^ 08 ^ 04 ^ 01 ^ 02`.
     expected.push(0x74);
     assert_eq!(sent, expected);
+    assert_eq!(sent.len(), Receiver::<u8>::MAX_REPLY_LEN);
 }
 
 /// The name and the words of a received dump are what a request gets back. The dump here has

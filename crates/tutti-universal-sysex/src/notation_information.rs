@@ -97,6 +97,27 @@ impl BarNumber {
     }
 }
 
+impl BarNumber {
+    /// Creates the number of bar `bar` of a running song, [`Unknown`](Self::Unknown) for one past
+    /// the last that can be sent, or for `0`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::notation_information::{BarNumber, SongBar};
+    ///
+    /// assert_eq!(BarNumber::of_bar(8190), BarNumber::Song(SongBar::new(8190).unwrap()));
+    /// assert_eq!(BarNumber::of_bar(8191), BarNumber::Unknown);
+    /// ```
+    #[must_use]
+    pub fn of_bar(bar: u32) -> Self {
+        u16::try_from(bar)
+            .ok()
+            .and_then(SongBar::new)
+            .map_or(Self::Unknown, Self::Song)
+    }
+}
+
 impl From<U14> for BarNumber {
     /// Reads a 14-bit field. Every value means something.
     fn from(raw: U14) -> Self {
@@ -300,4 +321,126 @@ pub enum Message {
     /// Time Signature (Delayed) (`03 42`): it takes effect on the next Bar Number, though it may be
     /// displayed at once.
     TimeSignatureDelayed(TimeSignature),
+}
+
+/// What takes effect, from a [`Tracker`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Change {
+    /// The bar that starts here.
+    Bar(BarNumber),
+    /// The time signature from here.
+    TimeSignature(TimeSignature),
+}
+
+/// Says when what a Notation Information message names takes effect.
+///
+/// Give it each message, and tell it of each MIDI clock or, where there are no clocks, each
+/// Quarter Frame.
+///
+/// - A Bar Marker takes effect at the next clock, or Quarter Frame.
+/// - An immediate Time Signature takes effect on receipt, or at the next clock when clocks run.
+/// - A delayed Time Signature takes effect with the next Bar Marker.
+///
+/// Specification: M1 pp.54 and 55.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::notation_information::{BarNumber, Change, Message, Tracker};
+///
+/// let mut tracker = Tracker::new();
+/// let mut changes = Vec::new();
+/// tracker.message(Message::BarNumber(BarNumber::of_bar(5)), &mut changes);
+/// assert!(changes.is_empty());
+/// tracker.clock(&mut changes);
+/// assert_eq!(changes, [Change::Bar(BarNumber::of_bar(5))]);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tracker {
+    clocked: bool,
+    bar: Option<BarNumber>,
+    /// An immediate signature waiting for a clock.
+    next: Option<TimeSignature>,
+    /// A delayed signature waiting for a Bar Marker.
+    delayed: Option<TimeSignature>,
+}
+
+impl Tracker {
+    /// Creates a tracker that has heard neither a message nor a clock.
+    ///
+    /// See [`Tracker`] for an example.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes a message, and adds to `out` what takes effect on receipt.
+    ///
+    /// See [`Tracker`] for an example.
+    pub fn message(&mut self, message: Message, out: &mut impl Extend<Change>) {
+        match message {
+            Message::BarNumber(bar) => self.bar = Some(bar),
+            Message::TimeSignatureImmediate(signature) if self.clocked => {
+                self.next = Some(signature);
+            }
+            Message::TimeSignatureImmediate(signature) => {
+                out.extend([Change::TimeSignature(signature)]);
+            }
+            Message::TimeSignatureDelayed(signature) => self.delayed = Some(signature),
+        }
+    }
+
+    /// Takes a MIDI clock, and adds to `out` what takes effect at it.
+    ///
+    /// See [`Tracker`] for an example.
+    pub fn clock(&mut self, out: &mut impl Extend<Change>) {
+        self.clocked = true;
+        self.tick(out);
+    }
+
+    /// Takes an MTC Quarter Frame, which counts only where there are no MIDI clocks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::notation_information::{BarNumber, Message, Tracker};
+    ///
+    /// let mut tracker = Tracker::new();
+    /// let mut changes = Vec::new();
+    /// tracker.message(Message::BarNumber(BarNumber::of_bar(2)), &mut changes);
+    /// tracker.quarter_frame(&mut changes);
+    /// assert_eq!(changes.len(), 1);
+    /// ```
+    pub fn quarter_frame(&mut self, out: &mut impl Extend<Change>) {
+        if !self.clocked {
+            self.tick(out);
+        }
+    }
+
+    /// Says that the MIDI clocks have ended.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::notation_information::Tracker;
+    ///
+    /// let mut tracker = Tracker::new();
+    /// tracker.clocks_ended();
+    /// assert_eq!(tracker, Tracker::new());
+    /// ```
+    pub fn clocks_ended(&mut self) {
+        self.clocked = false;
+    }
+
+    fn tick(&mut self, out: &mut impl Extend<Change>) {
+        if let Some(signature) = self.next.take() {
+            out.extend([Change::TimeSignature(signature)]);
+        }
+        if let Some(bar) = self.bar.take() {
+            if let Some(signature) = self.delayed.take() {
+                out.extend([Change::TimeSignature(signature)]);
+            }
+            out.extend([Change::Bar(bar)]);
+        }
+    }
 }

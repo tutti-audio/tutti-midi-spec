@@ -403,6 +403,18 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
+    /// The most payload bytes of a reply: a Key-Based Tuning Dump, which names a bank.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::receiver::Receiver;
+    ///
+    /// // The most SysEx7 packets, six bytes each, to leave room for.
+    /// assert_eq!(Receiver::<u8>::MAX_REPLY_LEN.div_ceil(6), 68);
+    /// ```
+    pub const MAX_REPLY_LEN: usize = 407;
+
     /// Creates a receiver of `group`'s channels.
     ///
     /// Every program starts in equal temperament, with no Scale/Octave offset, the Master settings
