@@ -191,6 +191,9 @@ pub(crate) struct Core<R: Role> {
     outstanding_pings: VecDeque<PingId>,
     out: Vec<Command>,
     events: Vec<Event>,
+    /// The Command Codes the peer answered with a NAK as not supported, none of which is sent
+    /// to it again in this Session (M2-124 section 5.5). Each is listed once.
+    refused: Vec<CommandCode>,
     /// Commands whose advisory text a peer sent partly unreadable.
     losses: Losses,
 }
@@ -224,6 +227,7 @@ impl<R: Role> Session<R> {
                 outstanding_pings: VecDeque::new(),
                 out: Vec::new(),
                 events: Vec::new(),
+                refused: Vec::new(),
                 losses: Losses::ZERO,
             },
             role,
@@ -237,8 +241,10 @@ impl<R: Role> Session<R> {
     /// The commands and events the last calls produced, and what they lost.
     pub(crate) fn take_output(&mut self) -> Output {
         let core = &mut self.core;
+        let mut commands = core::mem::take(&mut core.out);
+        commands.retain(|command| !core.refused.contains(&command.code()));
         Output {
-            commands: core::mem::take(&mut core.out),
+            commands,
             events: core::mem::take(&mut core.events),
             losses: core::mem::take(&mut core.losses),
         }
@@ -266,6 +272,9 @@ impl<R: Role> Session<R> {
             return Err(SendError::SessionNotEstablished {
                 state: core.state(),
             });
+        }
+        if core.refused.contains(&CommandCode::UmpData) {
+            return Err(SendError::NotSupportedByPeer);
         }
         core.link.send(now, &core.config, packets, &mut core.out);
         Ok(())
@@ -429,6 +438,7 @@ impl<R: Role> Core<R> {
         self.remote = None;
         self.outstanding_pings.clear();
         self.last_ping = None;
+        self.refused.clear();
         self.events.push(Event::Closed {
             peer: self.peer,
             ended_by,
@@ -437,7 +447,9 @@ impl<R: Role> Core<R> {
     }
 
     fn reset(&mut self, now: Instant) {
-        if matches!(self.phase, Phase::Established) {
+        if matches!(self.phase, Phase::Established)
+            && !self.refused.contains(&CommandCode::SessionReset)
+        {
             let repeat = self.start_repeat(now, Command::SessionReset);
             self.phase = Phase::Resetting(repeat);
         }
@@ -548,16 +560,31 @@ impl<R: Role> Core<R> {
     fn on_nak(&mut self, now: Instant, nak: &Nak) {
         self.count_cut_text(nak.text.cut());
         if nak.reason == MaybeReserved::Value(nak::Reason::CommandNotSupported)
-            && nak.refused.code() == MaybeReserved::Value(CommandCode::RetransmitRequest)
-            && matches!(self.phase, Phase::Established)
+            && let MaybeReserved::Value(code) = nak.refused.code()
         {
-            self.link.on_retransmit_not_supported(now);
+            self.on_not_supported(now, code);
         }
         self.events.push(Event::Nak {
             peer: self.peer,
             reason: nak.reason,
             command_code: nak.refused.code(),
         });
+    }
+
+    /// Remembers that the peer does not support `code`. A NAK ends no Session (M2-124 section
+    /// 6.15): a command awaiting a reply is no longer repeated and times out as an unanswered
+    /// one does, except a Session Reset, which the peer has not carried out.
+    fn on_not_supported(&mut self, now: Instant, code: CommandCode) {
+        if !self.refused.contains(&code) {
+            self.refused.push(code);
+        }
+        match (&self.phase, code) {
+            (Phase::Established, CommandCode::RetransmitRequest) => {
+                self.link.on_retransmit_not_supported(now);
+            }
+            (Phase::Resetting(_), CommandCode::SessionReset) => self.phase = Phase::Established,
+            _ => {}
+        }
     }
 
     /// Counts a command whose advisory text a peer sent partly unreadable.

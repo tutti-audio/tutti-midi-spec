@@ -74,7 +74,7 @@ m2-124/5.3#7 | both | required | M2-124 §5.3 | covered | payload words beyond t
 m2-124/5.3#8 | both | permitted | M2-124 §5.3 | missing | future versions can add optional extensions |
 m2-124/5.4#1 | both | required | M2-124 §5.4 | covered | unused Command Specific Data is zero |
 m2-124/5.5#1 | both | required | M2-124 §5.5 | covered | an unknown Command Code gets a NAK, Command not supported |
-m2-124/5.5#2 | both | recommended | M2-124 §5.5 | missing | a sender does not repeat a Command that was NAKed as not supported |
+m2-124/5.5#2 | both | recommended | M2-124 §5.5 | covered | a sender does not repeat a Command that was NAKed as not supported |
 m2-124/6.1#1 | both | permitted | M2-124 §6.1 | missing | state: Idle means peers may know each other but no Invitation was sent |
 m2-124/6.2 | sender | recommended | M2-124 §6.2 | covered | wait 300 ms to 2 s before repeating a command |
 m2-124/6.2#1 | both | recommended | M2-124 §6.2 | missing | some Commands are repeated until their reply or a timeout |

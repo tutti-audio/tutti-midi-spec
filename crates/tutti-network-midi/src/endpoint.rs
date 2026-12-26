@@ -367,7 +367,8 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// [`SendError::SessionNotEstablished`] if there is no connection with it.
+    /// [`SendError::SessionNotEstablished`] if there is no connection with it, and
+    /// [`SendError::NotSupportedByPeer`] if it has refused UMP Data.
     ///
     /// # Panics
     ///
@@ -456,6 +457,9 @@ impl Client {
     /// Asks the Host to restart the packet numbering at both ends (M2-124 section 6.11).
     ///
     /// MIDI messages already queued are kept.
+    ///
+    /// Nothing is sent to a peer that has answered that it does not support Session Reset
+    /// (section 5.5): the connection goes on as it is.
     ///
     /// # Panics
     ///
@@ -978,7 +982,8 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// [`SendError::SessionNotEstablished`] when no Session is Established with it.
+    /// [`SendError::SessionNotEstablished`] when no Session is Established with it, and
+    /// [`SendError::NotSupportedByPeer`] when it has answered that it does not support UMP Data.
     pub fn send(
         &mut self,
         now: Instant,
@@ -1168,6 +1173,9 @@ impl Host {
 
     /// Asks the Client at `peer` to restart the packet numbering at both ends (M2-124 section
     /// 6.11).
+    ///
+    /// Nothing is sent to a peer that has answered that it does not support Session Reset
+    /// (section 5.5): the connection goes on as it is.
     ///
     /// # Panics
     ///

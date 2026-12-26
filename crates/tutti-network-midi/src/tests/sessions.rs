@@ -28,7 +28,7 @@ use crate::ump_data::{
     IdleInterval, RetransmitBuffer, RetransmitErrorReason, RetransmitRequestLimit, UmpData,
 };
 use crate::{
-    AuthChallenge, Bye, Client, Command, Event, Host, HostConfig, Invitation, PingId,
+    AuthChallenge, Bye, Client, Command, Event, Host, HostConfig, Invitation, Nak, PingId,
     RetransmitError, RetransmitRequest, SessionConfig, UserAuthChallenge, UserAuthentication,
     authentication, bye, nak, session,
 };
@@ -2188,6 +2188,103 @@ fn a_reset_outside_a_session_gets_a_bye_for_session_not_established() {
 }
 
 // ---- Unreadable and unknown commands ----
+
+/// A NAK of `refused` as not supported, from the Host.
+fn not_supported(sim: &mut Sim, refused: &Command) {
+    let nak = Command::Nak(Box::new(Nak::new(
+        nak::Reason::CommandNotSupported,
+        refused.header(),
+    )));
+    sim.client
+        .on_udp_packet(host_addr(), &udp_packet(&nak), sim.now);
+    sim.flush();
+}
+
+fn count_sent(sim: &Sim, code: CommandCode) -> usize {
+    sim.commands(Direction::ClientToHost)
+        .iter()
+        .filter(|command| command.code() == code)
+        .count()
+}
+
+/// Loses every UDP packet the Client sends, so that only the test answers it.
+fn lose_client_packets(sim: &mut Sim) {
+    sim.set_delivery(|dir, _| match dir {
+        Direction::ClientToHost => Delivery::Drop,
+        Direction::HostToClient => Delivery::Deliver,
+    });
+}
+
+/// A Session Reset the peer does not support is not repeated, the Session goes on past the
+/// time an unanswered one would end it, and it is not asked for again.
+/// Spec: m2-124/5.5#2
+#[test]
+fn a_session_reset_naked_as_not_supported_is_not_sent_again() {
+    let mut sim = established();
+    lose_client_packets(&mut sim);
+    sim.client.session_reset(sim.now);
+    sim.flush();
+    assert_eq!(count_sent(&sim, CommandCode::SessionReset), 1);
+    not_supported(&mut sim, &Command::SessionReset);
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    sim.advance(millis(5_500));
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    sim.client.session_reset(sim.now);
+    sim.flush();
+    assert_eq!(sim.client.state(), session::State::EstablishedSession);
+    assert_eq!(count_sent(&sim, CommandCode::SessionReset), 1);
+}
+
+/// An authenticated Invitation the Host does not support is not repeated; the Client still
+/// gives up with a Bye after the repeat timeout.
+/// Spec: m2-124/5.5#2
+#[test]
+fn an_invitation_naked_as_not_supported_is_not_sent_again() {
+    let mut sim = secret_sim("5483");
+    // The Host's challenge arrives; the Client's answer to it is lost.
+    sim.set_delivery(
+        |_, bytes| match Commands::new(bytes).unwrap().next().unwrap().unwrap() {
+            Command::InvitationWithAuthentication(_) => Delivery::Drop,
+            _ => Delivery::Deliver,
+        },
+    );
+    sim.connect();
+    let auth = Command::InvitationWithAuthentication(fixed_nonce().secret_digest("5483"));
+    not_supported(&mut sim, &auth);
+    sim.advance(millis(4_900));
+    assert_eq!(
+        count_sent(&sim, CommandCode::InvitationWithAuthentication),
+        1
+    );
+    assert_eq!(sim.client.state(), session::State::PendingInvitation);
+    sim.advance(millis(100));
+    assert!(count_sent(&sim, CommandCode::Bye) >= 1);
+}
+
+/// Spec: m2-124/5.5#2
+#[test]
+fn a_ping_or_ump_data_naked_as_not_supported_is_not_sent_again() {
+    let mut sim = established();
+    lose_client_packets(&mut sim);
+    sim.advance(millis(2_000));
+    assert_eq!(count_sent(&sim, CommandCode::Ping), 1);
+    not_supported(&mut sim, &Command::Ping(PingId::new(0)));
+    sim.advance(millis(3_000));
+    assert_eq!(count_sent(&sim, CommandCode::Ping), 1);
+
+    sim.client.send(sim.now, &[note_on(60)]).unwrap();
+    sim.flush();
+    let data = data_commands(&sim, Direction::ClientToHost);
+    not_supported(&mut sim, &Command::UmpData(data[0].clone()));
+    let sent = count_sent(&sim, CommandCode::UmpData);
+    assert_eq!(
+        sim.client.send(sim.now, &[note_on(61)]),
+        Err(SendError::NotSupportedByPeer)
+    );
+    // Nor the empty commands that declare the sender idle.
+    sim.advance(millis(400));
+    assert_eq!(count_sent(&sim, CommandCode::UmpData), sent);
+}
 
 /// Spec: m2-124/5.5#1
 #[test]

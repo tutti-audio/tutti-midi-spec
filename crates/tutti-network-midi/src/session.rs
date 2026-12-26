@@ -50,6 +50,10 @@ pub enum SendError {
         /// Where the connection stands instead.
         state: State,
     },
+    /// The other side answered that it does not support UMP Data, so none is sent again in this
+    /// connection (M2-124 section 5.5).
+    #[error("the peer does not support the UMP Data Command")]
+    NotSupportedByPeer,
 }
 
 impl core::fmt::Display for State {
