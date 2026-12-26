@@ -7,7 +7,7 @@ use tutti_universal_sysex::mtc::cueing::{
     Event as Cue, Message, SetUp, SetUpTime, SetUpType, Special,
 };
 use tutti_universal_sysex::mtc::{
-    CueList, CueListFull, Event, Labels, Moment, Rate, Received, TimeCode,
+    CueList, CueListFull, Event, Follower, Labels, Moment, Rate, Received, TimeCode,
 };
 use tutti_universal_sysex::{DeviceId, Read, read};
 
@@ -352,4 +352,118 @@ fn following_and_listing_allocate_nothing() {
         };
         assert_eq!(listing.count(), 3);
     });
+}
+
+/// Events at one time come in the order they were added, whatever rate the list is followed at.
+#[test]
+fn events_at_one_time_keep_the_order_they_were_added_in() {
+    let mut list = CueList::new(DeviceId::new(5).unwrap(), 64);
+    let at = |frames, seconds| {
+        let labels = Labels {
+            hours: 0,
+            minutes: 0,
+            seconds,
+            frames,
+        };
+        SetUpTime {
+            time_code: TimeCode::new(Rate::Fps30, labels).unwrap(),
+            fractional_frames: Subframes::new(0).unwrap(),
+        }
+    };
+    let order: Vec<u16> = (0..40).map(|n| (n * 17) % 40).collect();
+    for &n in &order {
+        add(&mut list, at(0, 1), point(n));
+    }
+    // Frame 29 is before the next second at 30 frames a second, and after it at 24.
+    add(&mut list, at(29, 0), point(99));
+    add(&mut list, at(0, 1), point(order[0]));
+    let event = |frames| Event::Started {
+        at: Instant::from_micros(0),
+        time: Moment::wrapping(Rate::Fps24, frames),
+    };
+    assert_eq!(list.follow(&event(0.0)).count(), 0);
+    let reading = Event::Reading {
+        at: Instant::from_micros(0),
+        time: Moment::wrapping(Rate::Fps24, 40.0),
+        speed: 1.0,
+        locked: true,
+    };
+    let mut expected: Vec<Cue> = order.iter().map(|&n| point(n)).collect();
+    expected.push(point(99));
+    assert_eq!(list.follow(&reading).collect::<Vec<_>>(), expected);
+}
+
+/// A follower and the list behind it, fed a Quarter Frame every 10 ms.
+struct Followed {
+    follower: Follower,
+    list: CueList,
+    micros: u64,
+}
+
+impl Followed {
+    /// The pieces of the set of frame `count`, in reverse order if `back`.
+    fn set(&mut self, count: u64, back: bool) -> Vec<Cue> {
+        let mut pieces = TimeCode::from_frame_count(count, RATE)
+            .quarter_frames()
+            .frames();
+        if back {
+            pieces.reverse();
+        }
+        let mut reached = Vec::new();
+        for piece in pieces {
+            let mut events = Vec::new();
+            self.follower
+                .quarter_frame(piece, Instant::from_micros(self.micros), &mut events);
+            self.micros += 10_000;
+            for event in &events {
+                reached.extend(self.list.follow(event));
+            }
+        }
+        reached
+    }
+}
+
+/// A source that runs back a minute and forward again: the follower places the list anew at the
+/// turn, so the events met the second time are carried out again.
+#[test]
+fn events_are_carried_out_again_after_a_source_ran_back() {
+    let mut followed = Followed {
+        follower: Follower::new(),
+        list: list(),
+        micros: 1_000_000,
+    };
+    // Frame 1475 is 00:00:59:00, and 130 is 00:00:05:05.
+    add(&mut followed.list, time(5, 5, 0), point(1));
+    add(&mut followed.list, time(59, 0, 0), point(2));
+    let mut reached = Vec::new();
+    for count in (1460..1620).step_by(2) {
+        reached.extend(followed.set(count, false));
+    }
+    assert_eq!(reached, [point(2)]);
+    for count in (100..1620).rev().step_by(2) {
+        assert_eq!(followed.set(count, true), []);
+    }
+    let mut reached = Vec::new();
+    for count in (100..160).step_by(2) {
+        reached.extend(followed.set(count, false));
+    }
+    assert_eq!(reached, [point(1)]);
+}
+
+/// The same turn as constructed events: a source running back is Located set by set, and time
+/// running again is Started.
+#[test]
+fn a_place_read_while_running_back_is_where_time_runs_on_from() {
+    let mut list = list();
+    add(&mut list, time(5, 0, 0), point(1));
+    assert_eq!(started(&mut list, 0.0), []);
+    assert_eq!(reading(&mut list, 2000.0), [point(1)]);
+    for frames in [1500.0, 500.0, 100.0] {
+        let located = Event::Located {
+            time: Moment::wrapping(RATE, frames),
+        };
+        assert_eq!(list.follow(&located).count(), 0);
+    }
+    assert_eq!(started(&mut list, 101.0), []);
+    assert_eq!(reading(&mut list, 130.0), [point(1)]);
 }

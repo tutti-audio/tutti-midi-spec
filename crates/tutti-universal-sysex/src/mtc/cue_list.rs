@@ -48,7 +48,9 @@ use super::{Event, Rate, TimeCode};
 /// An event is carried out when the time code reaches its time plus the unit's offset (the
 /// Special `00 00`, none at first), each to a hundredth of a frame and round midnight. Events
 /// are carried out only as time runs forward: what a jump passes over, what is passed while the
-/// source is silent and what a source running backwards meets are not.
+/// source is silent and what a source running backwards meets are not. Events at one time are
+/// carried out, and listed, in the order they were added; one that replaces another keeps its
+/// place.
 ///
 /// # What RP-004 leaves open
 ///
@@ -61,9 +63,11 @@ use super::{Event, Rate, TimeCode};
 #[derive(Clone, Debug)]
 pub struct CueList {
     id: DeviceId,
-    /// Sorted by time at `rate`. Never longer than `capacity`.
-    entries: Vec<(SetUpTime, Cue)>,
+    /// Sorted by time at `rate`, and at one time by `order`. Never longer than `capacity`.
+    entries: Vec<Entry>,
     capacity: usize,
+    /// The number the next event added is given.
+    added: u64,
     rate: Rate,
     offset: Option<SetUpTime>,
     enabled: bool,
@@ -71,6 +75,21 @@ pub struct CueList {
     next: Option<u64>,
     /// The last event said a time without time running.
     cued: bool,
+}
+
+/// One event of the list.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    time: SetUpTime,
+    cue: Cue,
+    /// Which was added first.
+    order: u64,
+}
+
+impl Entry {
+    fn hundredths(&self, rate: Rate) -> u64 {
+        hundredths(self.time, rate)
+    }
 }
 
 /// A cue list has no room for another event.
@@ -108,6 +127,7 @@ impl CueList {
             id,
             entries: Vec::with_capacity(capacity),
             capacity,
+            added: 0,
             rate: Rate::Fps30,
             offset: None,
             enabled: true,
@@ -217,7 +237,7 @@ impl CueList {
                 let from = hundredths(time, rate);
                 let first = self
                     .entries
-                    .partition_point(|(at, _)| hundredths(*at, rate) < from);
+                    .partition_point(|entry| entry.hundredths(rate) < from);
                 return Ok(Received::List(Listing {
                     entries: self.entries.get(first..).unwrap_or_default().iter(),
                     id: self.id,
@@ -285,7 +305,7 @@ impl CueList {
         let start = (next + day - offset) % day;
         let first = self
             .entries
-            .partition_point(|(at, _)| hundredths(*at, rate) % day < start);
+            .partition_point(|entry| entry.hundredths(rate) % day < start);
         Fired {
             entries: &self.entries,
             index: first,
@@ -296,12 +316,12 @@ impl CueList {
         }
     }
 
-    fn add(&mut self, time: SetUpTime, event: Cue) -> Result<(), CueListFull> {
-        let identity = identity(&event);
+    fn add(&mut self, time: SetUpTime, cue: Cue) -> Result<(), CueListFull> {
+        let identity = identity(&cue);
         let same =
-            |(at, listed): &(SetUpTime, Cue)| *at == time && self::identity(listed) == identity;
-        if let Some(entry) = self.entries.iter_mut().find(|entry| same(entry)) {
-            entry.1 = event;
+            |entry: &&mut Entry| entry.time == time && self::identity(&entry.cue) == identity;
+        if let Some(entry) = self.entries.iter_mut().find(same) {
+            entry.cue = cue;
             return Ok(());
         }
         if self.entries.len() >= self.capacity {
@@ -311,22 +331,25 @@ impl CueList {
         let key = hundredths(time, rate);
         let after = self
             .entries
-            .partition_point(|(at, _)| hundredths(*at, rate) <= key);
-        self.entries.insert(after, (time, event));
+            .partition_point(|entry| entry.hundredths(rate) <= key);
+        let order = self.added;
+        self.added += 1;
+        self.entries.insert(after, Entry { time, cue, order });
         Ok(())
     }
 
     fn delete(&mut self, time: SetUpTime, identity: (Kind, U14)) {
         self.entries
-            .retain(|(at, event)| *at != time || self::identity(event) != identity);
+            .retain(|entry| entry.time != time || self::identity(&entry.cue) != identity);
     }
 
-    /// Orders the list by the times its labels name at `rate`. It sorts in place.
+    /// Orders the list by the times its labels name at `rate`. It sorts in place, and the order
+    /// of adding decides between events at one time.
     fn sort_at(&mut self, rate: Rate) {
         if self.rate != rate {
             self.rate = rate;
             self.entries
-                .sort_unstable_by_key(|(at, _)| hundredths(*at, rate));
+                .sort_unstable_by_key(|entry| (entry.hundredths(rate), entry.order));
         }
     }
 }
@@ -375,7 +398,7 @@ fn day(rate: Rate) -> u64 {
 /// See [`CueList`] for an example.
 #[derive(Debug)]
 pub struct Fired<'a> {
-    entries: &'a [(SetUpTime, Cue)],
+    entries: &'a [Entry],
     index: usize,
     left: usize,
     /// The hundredth of a frame the reached times begin at, and how many follow it.
@@ -385,7 +408,7 @@ pub struct Fired<'a> {
 }
 
 impl<'a> Fired<'a> {
-    fn none(entries: &'a [(SetUpTime, Cue)]) -> Self {
+    fn none(entries: &'a [Entry]) -> Self {
         Self {
             entries,
             index: 0,
@@ -405,7 +428,7 @@ impl Iterator for Fired<'_> {
             if self.index >= self.entries.len() {
                 self.index = 0;
             }
-            let &(time, event) = self.entries.get(self.index)?;
+            let &Entry { time, cue, .. } = self.entries.get(self.index)?;
             let day = day(self.rate);
             let ahead = (hundredths(time, self.rate) % day + day - self.start) % day;
             if ahead > self.span {
@@ -414,8 +437,8 @@ impl Iterator for Fired<'_> {
             }
             self.index += 1;
             self.left -= 1;
-            if !matches!(event, Cue::EventName(..)) {
-                return Some(event);
+            if !matches!(cue, Cue::EventName(..)) {
+                return Some(cue);
             }
         }
         None
@@ -446,7 +469,7 @@ impl Iterator for Fired<'_> {
 /// ```
 #[derive(Debug)]
 pub struct Listing<'a> {
-    entries: core::slice::Iter<'a, (SetUpTime, Cue)>,
+    entries: core::slice::Iter<'a, Entry>,
     id: DeviceId,
 }
 
@@ -454,12 +477,12 @@ impl Iterator for Listing<'_> {
     type Item = Addressed;
 
     fn next(&mut self) -> Option<Addressed> {
-        let &(time, event) = self.entries.next()?;
+        let &Entry { time, cue, .. } = self.entries.next()?;
         Some(Addressed {
             device_id: Recipient::Device(self.id),
             message: Universal::NonRealTime(NonRealTime::MidiTimeCode(SetUp {
                 time,
-                action: SetUpType::Event(event),
+                action: SetUpType::Event(cue),
             })),
         })
     }
