@@ -98,6 +98,8 @@ pub struct Reader {
 
 impl Reader {
     /// Creates a reader for the port that is `group`, with no message in progress.
+    ///
+    /// See the example on [`Reader`].
     #[must_use]
     pub const fn new(group: Group) -> Self {
         Self {

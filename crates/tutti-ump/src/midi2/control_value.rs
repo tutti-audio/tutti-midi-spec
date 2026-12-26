@@ -43,6 +43,8 @@ impl ControlValue {
     pub const MAX: Self = Self(u32::MAX);
 
     /// Creates the value with the 32 bits `raw`.
+    ///
+    /// See the example on [`ControlValue`].
     #[inline]
     #[must_use]
     pub const fn new(raw: u32) -> Self {
@@ -50,6 +52,8 @@ impl ControlValue {
     }
 
     /// Returns the 32 bits.
+    ///
+    /// See the example on [`ControlValue`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> u32 {

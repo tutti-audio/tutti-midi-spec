@@ -56,6 +56,14 @@ impl MessageType {
     }
 
     /// Returns the four-bit number, `0x0` to `0xF`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::MessageType;
+    ///
+    /// assert_eq!(MessageType::Midi2ChannelVoice.get(), 0x4);
+    /// ```
     #[must_use]
     pub const fn get(self) -> u8 {
         match self {
@@ -110,6 +118,9 @@ impl MessageType {
 pub struct Ump([u32; 4]);
 
 /// Why some words are not a packet.
+///
+/// There are none, their number does not fit the message type, or a reserved bit is set where the
+/// format has none to give.
 ///
 /// M2-104 sections 2.1.1 and 2.1.4 (a UMP is one to four words, by its Message Type).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -231,6 +242,17 @@ impl Ump {
     }
 
     /// Returns the message type: the top four bits of the first word (M2-104 Table 4).
+    ///
+    /// # Examples
+    ///
+    /// A MIDI 2.0 key press is message type `0x4`:
+    ///
+    /// ```
+    /// use tutti_ump::{MessageType, Ump};
+    ///
+    /// let press = Ump::masked([0x4090_3C00, 0x8000_0000, 0, 0]);
+    /// assert_eq!(press.message_type(), MessageType::Midi2ChannelVoice);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn message_type(self) -> MessageType {

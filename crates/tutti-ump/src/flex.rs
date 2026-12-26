@@ -82,6 +82,8 @@ pub const TEXT_MAX_LEN: usize = MAX_PACKETS * BYTES_PER_PACKET;
 
 /// Why a text is not a [`ListEntry`].
 ///
+/// A comma or an empty name would break the list, and some characters cannot travel at all.
+///
 /// M2-104 section 7.5.9.1.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -136,7 +138,7 @@ impl ListEntry {
     ///
     /// # Examples
     ///
-    /// See [`ListEntry`].
+    /// See the example on [`ListEntry`].
     pub fn new(entry: &str) -> Result<Self, EntryError> {
         if entry.is_empty() {
             return Err(EntryError::Empty);
@@ -155,7 +157,7 @@ impl ListEntry {
     ///
     /// # Panics
     ///
-    /// This function does not panic.
+    /// It does not panic in practice: the result is built from whole strings, so it is UTF-8.
     ///
     /// # Examples
     ///
@@ -298,6 +300,8 @@ impl AsRef<str> for SyllableBody {
 
 /// Why a text is not a [`SyllableBody`].
 ///
+/// It holds more than one syllable, or characters that cannot travel, or is too long.
+///
 /// M2-104 section 7.5.10 (Lyric Data Message).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -348,7 +352,7 @@ impl SyllableBody {
     ///
     /// # Examples
     ///
-    /// See [`SyllableBody`].
+    /// See the example on [`SyllableBody`].
     pub fn new(body: &str) -> Result<Self, SyllableError> {
         if body.contains([' ', '\r', '\n']) {
             return Err(SyllableError::Separator);
@@ -415,7 +419,7 @@ impl SyllableEnd {
 ///
 /// # Examples
 ///
-/// See [`SyllableEnd`].
+/// See the example on [`SyllableEnd`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Syllable {
     /// The letters.
@@ -491,7 +495,7 @@ impl Language {
     ///
     /// # Examples
     ///
-    /// See [`Language`].
+    /// See the example on [`Language`].
     pub fn new(text: &str) -> Result<Self, LanguageError> {
         let subtag = |tag: &str| {
             (1..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -609,7 +613,7 @@ pub enum MetadataText {
 ///
 /// # Examples
 ///
-/// See [`Lyric`].
+/// See the example on [`Lyric`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PerformanceText {
     /// Text of no stated meaning.

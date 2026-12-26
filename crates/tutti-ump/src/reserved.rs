@@ -7,7 +7,12 @@
 /// of 8 to 15, a Function Block direction of 0, or a controller number that Appendix A leaves
 /// open (M2-104 section 2.1.3).
 ///
+/// It is also the error of the `TryFrom<u8>` conversions of fields with a fixed set of values.
+///
 /// There is no constructor. You get one by decoding, or from [`MaybeReserved::from_raw`].
+///
+/// With the `serde` feature, deserializing a `Reserved` on its own accepts any byte, even one
+/// that a field defines. Deserializing a [`MaybeReserved`] refuses such a byte.
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::Reserved;
@@ -25,6 +30,8 @@ impl Reserved {
     }
 
     /// Returns the number as it was sent.
+    ///
+    /// See the example on [`MaybeReserved`].
     #[must_use]
     pub const fn get(self) -> u8 {
         self.0
@@ -34,7 +41,8 @@ impl Reserved {
 /// A field with a fixed set of values: a known one, or a reserved number as received.
 ///
 /// Decoding does not fail on a number outside the set, and encoding writes it back unchanged.
-/// Only the decoder and [`from_raw`](Self::from_raw) build a `Reserved`.
+/// In code, only the decoder and [`from_raw`](Self::from_raw) build a reserved number. With the
+/// `serde` feature, deserializing builds one too, and refuses a number the field defines.
 ///
 /// # Examples
 ///
@@ -52,7 +60,7 @@ impl Reserved {
 /// assert_eq!(forty.value(), None);
 /// ```
 ///
-/// You cannot make a reserved value yourself:
+/// You cannot write a reserved number into one yourself:
 ///
 /// ```compile_fail,E0423
 /// use tutti_ump::reserved::MaybeReserved;
@@ -79,6 +87,8 @@ pub enum MaybeReserved<T> {
 
 impl<T: Copy> MaybeReserved<T> {
     /// Returns the value, or `None` for a reserved number.
+    ///
+    /// See the example on [`MaybeReserved`].
     #[must_use]
     pub const fn value(self) -> Option<T> {
         match self {

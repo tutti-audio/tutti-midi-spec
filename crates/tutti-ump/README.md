@@ -1,8 +1,7 @@
 # tutti-ump
 
-[![crates.io](https://img.shields.io/crates/v/tutti-ump.svg)](https://crates.io/crates/tutti-ump)
-[![docs.rs](https://docs.rs/tutti-ump/badge.svg)](https://docs.rs/tutti-ump)
-[![license](https://img.shields.io/crates/l/tutti-ump.svg)](#license)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](../../Cargo.toml)
 [![CI](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-midi-spec/actions/workflows/ci.yml)
 
 Build and read MIDI messages, both MIDI 1.0 and MIDI 2.0, as Rust values.
@@ -25,7 +24,7 @@ tutti-ump = { git = "https://github.com/tutti-audio/tutti-midi-spec" }
 
 A note is pressed: note 60 (middle C) on the first channel. MIDI 2.0 sends it as two 32-bit words, called a packet:
 
-```
+```rust
 use tutti_ump::midi1::{MidiChannel, channel_voice::NoteNumber};
 use tutti_ump::midi2::{ChannelVoice, Velocity};
 use tutti_ump::{Message, Ump};
@@ -44,7 +43,7 @@ assert_eq!(packet.words(), [0x4090_3C00, 0x8000_0000]);
 assert_eq!(packet.decode(), Ok(pressed));
 ```
 
-The [documentation of the crate](https://docs.rs/tutti-ump) says which type to use for what.
+`cargo doc --open -p tutti-ump` builds the documentation, which says which type to use for what.
 
 The crate is `no_std` (with `alloc`). The `serde` feature saves and loads messages, and the `receiver` feature tracks sounding notes. It needs Rust 1.100 or later; that minimum is raised only in a minor release.
 

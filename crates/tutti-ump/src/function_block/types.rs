@@ -95,6 +95,16 @@ pub enum Direction {
 
 impl function_block::Direction {
     /// Returns `true` for an Input or Bidirectional block (section 7.1.8).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::function_block::Direction;
+    ///
+    /// assert!(Direction::Input.receives());
+    /// assert!(Direction::Bidirectional.receives());
+    /// assert!(!Direction::Output.receives());
+    /// ```
     #[must_use]
     pub const fn receives(self) -> bool {
         matches!(self, Self::Input | Self::Bidirectional)

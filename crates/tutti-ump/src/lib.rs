@@ -100,17 +100,20 @@
 //!
 //! Decoding, encoding and joining pieces never allocate. These do:
 //!
-//! - [`sysex7::Assembler::boxed`] and [`byte_stream::Writer::new`], once each.
+//! - Creating a [`sysex7::Assembler`] with `boxed`, a [`byte_stream::Writer`], a
+//!   [`midi2::Tracker`], a [`per_note::PerNoteState`] or a `receiver::Receiver`, each when it is
+//!   made. Cloning either of the last two allocates again.
 //! - The `String` conversions of [`stream::Name`] and [`stream::ProductInstanceId`].
 //! - Checking that a [`stream::Name`] is in Unicode Normalization Form C (M2-104 section 1.8),
 //!   for text with more than four combining marks.
+//! - With `serde`, saving and loading a [`discovery::Endpoint`] or a [`function_block::Block`].
 //!
 //! # Crate features
 //!
 //! - `serde`: `Serialize` and `Deserialize` for the value types a stored [`Message`] can contain,
 //!   and for [`Ump`] as its four words. A range-checked field is checked again when read. A
 //!   [`discovery::Endpoint`] is saved as the arguments of its builder, and reading it runs the
-//!   builder, which checks the values and allocates once.
+//!   builder, which checks the values.
 //! - `receiver`: the `receiver` module. It turns on `tutti-midi1`'s `receiver` feature.
 //!
 //! The crate is `no_std` (with `alloc`), does no input or output and has no `unsafe` code. The

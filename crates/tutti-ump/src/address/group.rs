@@ -53,6 +53,16 @@ impl tutti_midi_set::Slot for Group {
 
 impl Group {
     /// Returns the number, 0 to 15, as a `usize` for indexing a table with one slot per Group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    ///
+    /// let mut notes_per_group = [0; 16];
+    /// notes_per_group[Group::new(3).unwrap().index()] += 1;
+    /// assert_eq!(notes_per_group[3], 1);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {

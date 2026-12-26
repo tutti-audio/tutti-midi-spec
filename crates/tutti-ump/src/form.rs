@@ -30,12 +30,16 @@ pub enum Form {
 
 impl Form {
     /// Returns `true` for `Complete` and `Start`, which begin a message.
+    ///
+    /// See the example on [`Form`].
     #[must_use]
     pub const fn opens(self) -> bool {
         matches!(self, Self::Complete | Self::Start)
     }
 
     /// Returns `true` for `Complete` and `End`, which finish a message.
+    ///
+    /// See the example on [`Form`].
     #[must_use]
     pub const fn closes(self) -> bool {
         matches!(self, Self::Complete | Self::End)

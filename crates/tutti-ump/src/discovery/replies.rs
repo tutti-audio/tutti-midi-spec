@@ -109,6 +109,30 @@ const DONE: u8 = 7;
 ///
 /// The specification only requires Endpoint Info before Stream Configuration (M2-104
 /// section 7.1.6.1).
+///
+/// # Examples
+///
+/// A name of 20 bytes takes two packets, known before you take any:
+///
+/// ```
+/// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+/// use tutti_ump::stream::{DiscoveryFilter, EndpointName, Protocol};
+///
+/// let device = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+///     .name(EndpointName::new("Example Grand Piano!").unwrap())
+///     .build()
+///     .unwrap();
+/// let only_name = DiscoveryFilter {
+///     endpoint_info: false,
+///     device_identity: false,
+///     endpoint_name: true,
+///     product_instance_id: false,
+///     stream_configuration: false,
+/// };
+/// let replies = device.announce(only_name, None);
+/// assert_eq!(replies.len(), 2);
+/// assert_eq!(replies.count(), 2);
+/// ```
 #[derive(Clone, Debug)]
 #[must_use = "replies are packets to send"]
 pub struct Replies<'a> {

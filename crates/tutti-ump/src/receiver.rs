@@ -212,6 +212,8 @@ pub struct Config {
 
 impl Config {
     /// Creates the configuration from those three values.
+    ///
+    /// See the example on [module's quick start](crate::receiver#quick-start).
     #[must_use]
     pub const fn new(
         channel_notes: midi1::Config,
@@ -680,6 +682,54 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// It is for layers that return one setting to its default, as General MIDI 2 does. Portamento
     /// Control (a note to glide from) and the Channel Mode messages have no default and change
     /// nothing.
+    ///
+    /// # Examples
+    ///
+    /// Lifting the sustain pedal releases the note it kept sounding:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.receive(channel, pedal_down, 2, |_| None);
+    /// receiver.receive(channel, off, 3, |_| None);
+    /// let events = receiver.reset_controller(
+    ///     channel,
+    ///     ControllerNumber::DAMPER_PEDAL,
+    ///     start,
+    ///     |_, _| Semitones::new(0.0),
+    /// );
+    /// assert!(matches!(events[0], Event::Note(midi1::Event::Release { id: 1, .. })));
+    /// ```
     pub fn reset_controller(
         &mut self,
         channel: MidiChannel,
@@ -703,6 +753,47 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Moves the tuning of the key that note `id` sounds to `tuning` from equal temperament.
     ///
     /// A bent note is told its new pitch. [`pitch`](Self::pitch) reports it for any note.
+    ///
+    /// # Examples
+    ///
+    /// Retuning a sounding key a quarter tone up:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.retune(1, Semitones::new(0.5));
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(60.5)));
+    /// ```
     pub fn retune(&mut self, id: Id, tuning: Semitones) -> &[Event<Id>] {
         self.output.out.clear();
         if let Some((address, number)) = self.locate(id) {
@@ -752,6 +843,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.receive(channel, on, 1, |_| None);
     /// receiver.set_master_tuning(Semitones::new(1.0), MidiChannel::all().collect());
     /// assert_eq!(receiver.pitch(1), Some(Semitones::new(61.0)));
+    /// assert_eq!(receiver.master_tuning(channel), Semitones::new(1.0));
     /// ```
     pub fn set_master_tuning(
         &mut self,
@@ -818,6 +910,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Returns what [`set_pitch_control`](Self::set_pitch_control) last gave `channel`, 0 until then.
+    ///
+    /// See the example on [`set_pitch_control`](Self::set_pitch_control).
     #[must_use]
     pub fn pitch_control(&self, channel: MidiChannel) -> Semitones {
         self.pitch_control[channel.index()]
@@ -825,6 +919,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns the [Master Tuning](Self::set_master_tuning) that moves the notes of `channel`: 0 until
     /// it is set, and on a channel it does not move.
+    ///
+    /// See the example on [`set_master_tuning`](Self::set_master_tuning).
     #[must_use]
     pub fn master_tuning(&self, channel: MidiChannel) -> Semitones {
         if self.master_tuned.contains(channel) {
@@ -893,6 +989,49 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// You must call `end` when the sound ends. A note never ended is counted in
     /// [`losses`](Self::losses) when it is forgotten to make room. A key that is still down stays
     /// down: call [`release`](Self::release) first so that no pedal keeps it.
+    ///
+    /// # Examples
+    ///
+    /// A fading note keeps its pitch until you end it:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.fade(1);
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
+    /// receiver.end(1);
+    /// assert_eq!(receiver.pitch(1), None);
+    /// ```
     pub fn fade(&mut self, id: Id) {
         if let Some((address, _)) = self.locate(id) {
             self.output.per_note.release(address, id);
@@ -905,6 +1044,47 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// The note goes on as before. Because its Note Off has arrived, making room by dropping it for a
     /// later strike of the same note number is not counted as a loss (M2-104 section 7.4.5).
+    ///
+    /// # Examples
+    ///
+    /// A drum plays on after its key is let go:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.receive_ignored_note_off(channel, key);
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(60.0)));
+    /// ```
     pub fn receive_ignored_note_off(&mut self, channel: MidiChannel, key: NoteNumber) {
         if let Some(read) = self.notes.voice_channel(channel) {
             self.output.per_note.note_off(Address::from(read), key);
@@ -926,6 +1106,49 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Lets the damper pedal of `channel` catch its releasing notes again
     /// ([`midi1::receiver::Receiver::recapture`](crate::midi1::receiver::Receiver::recapture)).
+    ///
+    /// # Examples
+    ///
+    /// Pressing the pedal just after the key is let go, then catching the note:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.receive(channel, off, 2, |_| None);
+    /// receiver.receive(channel, pedal_down, 3, |_| None);
+    /// let events = receiver.recapture(channel);
+    /// assert_eq!(events, [Event::Note(midi1::Event::Recapture(1))]);
+    /// ```
     pub fn recapture(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.output.out.clear();
         let read = self.notes.voice_channel(channel).unwrap_or(channel);
@@ -936,6 +1159,47 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Stops any Note Off from ending note `id`
     /// ([`midi1::receiver::Receiver::ignore_note_off`](crate::midi1::receiver::Receiver::ignore_note_off)).
+    ///
+    /// # Examples
+    ///
+    /// The Note Off no longer ends the note:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// receiver.ignore_note_off(1);
+    /// assert_eq!(receiver.receive(channel, off, 2, |_| None).note, None);
+    /// ```
     pub fn ignore_note_off(&mut self, id: Id) {
         self.notes.ignore_note_off(id);
     }
@@ -943,6 +1207,52 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Puts the Basic Channel of `channel` in Mono (one note at a time) or Poly, without an All Notes
     /// Off
     /// ([`midi1::receiver::Receiver::set_mono`](crate::midi1::receiver::Receiver::set_mono)).
+    ///
+    /// # Examples
+    ///
+    /// In Mono, a second key takes over from the first:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.set_mono(channel, true);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// let other = ChannelVoice::note_on(NoteNumber::new(64).unwrap(), Velocity::new(0x8000));
+    /// let events = receiver.receive(channel, other, 2, |_| None).events;
+    /// assert!(events.iter().any(|event| matches!(
+    ///     event,
+    ///     Event::Note(midi1::Event::Retrigger { from: 1, .. } | midi1::Event::Retarget { from: 1, .. })
+    /// )));
+    /// ```
     pub fn set_mono(&mut self, channel: MidiChannel, mono: bool) {
         self.notes.set_mono(channel, mono);
     }
@@ -953,6 +1263,48 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// It is for layers that return a device to some status. Notes, pedals, modes and per-note values
     /// stay. [`chase`](Self::chase) still writes the difference from a fresh receiver of this
     /// configuration.
+    ///
+    /// # Examples
+    ///
+    /// Giving a channel a wider pitch wheel range of 12 semitones:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// let wide = InitialValues { bend_range: Semitones::new(12.0), ..start };
+    /// receiver.reset_channel(channel, wide);
+    /// receiver.receive(channel, bend, 1, |_| None);
+    /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(12.0));
+    /// ```
     pub fn reset_channel(&mut self, channel: MidiChannel, initial_values: InitialValues) {
         self.channels[channel.index()] = ControllerState::new(initial_values);
     }
@@ -962,6 +1314,49 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// Each stored Poly Pressure becomes 0, and the pedals and switches keep their values and the
     /// notes go on. It suits a channel whose pedals another channel controls, as in an MPE zone.
+    ///
+    /// # Examples
+    ///
+    /// The pitch wheel goes back to rest, and the pedal stays down:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, bend, 1, |_| None);
+    /// receiver.receive(channel, pedal_down, 2, |_| None);
+    /// receiver.reset_controllers(channel);
+    /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(0.0));
+    /// assert!(receiver.channel_notes().is_damper_down(channel));
+    /// ```
     pub fn reset_controllers(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.output.out.clear();
         // A pedal that stays down keeps the value it was told.
@@ -982,6 +1377,47 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// [`midi1::receiver::Receiver::clear_channel`](crate::midi1::receiver::Receiver::clear_channel)
     /// does. Each sounding note is a [`Stop`](crate::midi1::receiver::Event::Stop) event, and the
     /// channel's pitch follows. The Master Tuning, which is the device's, stays.
+    ///
+    /// # Examples
+    ///
+    /// Every sounding note is stopped:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// let events = receiver.clear_channel(channel);
+    /// assert_eq!(events[0], Event::Note(midi1::Event::Stop(1)));
+    /// ```
     pub fn clear_channel(&mut self, channel: MidiChannel) -> &[Event<Id>] {
         self.output.out.clear();
         let address = Address::from(channel);
@@ -1006,6 +1442,48 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Not copied: the notes, the modes, the note a Portamento Control named, the per-note values and
     /// per-note bend range (RPN 00/07), the Master Tuning and the Pitch Control. With Omni on (the
     /// receiver listens to every channel as one), both are read as one channel and nothing changes.
+    ///
+    /// # Examples
+    ///
+    /// The second channel takes the pitch wheel of the first:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, bend, 1, |_| None);
+    /// let second = MidiChannel::new(1).unwrap();
+    /// receiver.copy_channel(channel, second, |_, _| Semitones::new(0.0));
+    /// assert_eq!(receiver.channel_pitch(second), Semitones::new(2.0));
+    /// ```
     pub fn copy_channel(
         &mut self,
         from: MidiChannel,
@@ -1040,6 +1518,55 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// It is for a layer that keeps a parameter's value itself, and so works out a Data Increment or
     /// Decrement of it before [`translate`](Self::translate) would.
+    ///
+    /// # Examples
+    ///
+    /// Two Control Changes select registered parameter 0, the pitch wheel range:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// use tutti_ump::midi1::channel_voice::Message;
+    ///
+    /// for controller in [101, 100] {
+    ///     let select = Message::ControlChange {
+    ///         controller: ControllerNumber::new(controller).unwrap(),
+    ///         value: U7::MIN,
+    ///     };
+    ///     receiver.translate(channel, select);
+    /// }
+    /// let rpn = receiver.selected_registered(channel);
+    /// assert_eq!(rpn, Some(tutti_ump::midi1::parameter_number::Rpn::PITCH_BEND_SENSITIVITY));
+    /// ```
     #[must_use]
     pub fn selected_registered(&self, channel: MidiChannel) -> Option<Rpn> {
         self.translator.selected_registered(Address {
@@ -1064,6 +1591,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     /// Returns where the MIDI 1.0 input stands, for [`restore_parser_state`](Self::restore_parser_state).
+    ///
+    /// See the example on [`restore_parser_state`](Self::restore_parser_state).
     #[must_use]
     pub fn parser_state(&self) -> ParserState {
         ParserState {
@@ -1076,6 +1605,57 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// No note, value or [loss](Self::losses) changes. A Data Entry half that was waiting here is
     /// dropped with the stream it belonged to.
+    ///
+    /// # Examples
+    ///
+    /// A second receiver picks up a selection made halfway through a stream:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// use tutti_ump::midi1::channel_voice::Message;
+    ///
+    /// for controller in [101, 100] {
+    ///     let select = Message::ControlChange {
+    ///         controller: ControllerNumber::new(controller).unwrap(),
+    ///         value: U7::MIN,
+    ///     };
+    ///     receiver.translate(channel, select);
+    /// }
+    /// let mut late = Receiver::<u32>::new(Group::MIN, config);
+    /// late.restore_parser_state(&receiver.parser_state());
+    /// assert_eq!(late.selected_registered(channel), receiver.selected_registered(channel));
+    /// assert!(late.selected_registered(channel).is_some());
+    /// ```
     pub fn restore_parser_state(&mut self, state: &ParserState) {
         self.translator
             .set_group_channels(self.group, state.translator);
@@ -1210,6 +1790,46 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Returns what `channel` has been told apart from its notes. With Omni on, only the Basic Channel
     /// is told anything.
+    ///
+    /// # Examples
+    ///
+    /// After the pitch wheel moves, the channel remembers it:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, bend, 1, |_| None);
+    /// assert_eq!(receiver.channel(channel).pitch(), Semitones::new(2.0));
+    /// ```
     #[must_use]
     pub fn channel(&self, channel: MidiChannel) -> &ControllerState {
         &self.channels[channel.index()]
@@ -1219,6 +1839,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// It is the Pitch Bend over its sensitivity, the Channel Tuning, the
     /// [Master Tuning](Self::master_tuning) and the [Pitch Control](Self::pitch_control).
+    ///
+    /// See the example on [`restore`](Self::restore).
     #[must_use]
     pub fn channel_pitch(&self, channel: MidiChannel) -> Semitones {
         let index = channel.index();
@@ -1229,6 +1851,50 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// number no longer keeps it.
     ///
     /// It is the note's own pitch plus its channel's (see [Pitch](crate::receiver#pitch)).
+    ///
+    /// # Examples
+    ///
+    /// A per-note bend moves one note, here all the way up by its range of 48 semitones:
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_ump::controller_state::InitialValues;
+    /// # use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// # use tutti_ump::midi1::control_change::ControllerNumber;
+    /// # use tutti_ump::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{BendValue, ChannelVoice, ControlValue, Velocity};
+    /// # use tutti_ump::receiver::{Config, Event, Receiver};
+    /// # use tutti_units::{Cents, Semitones};
+    /// # let start = InitialValues {
+    /// #     volume: U7::new(100).unwrap(),
+    /// #     pan: U7::new(64).unwrap(),
+    /// #     expression: U7::MAX,
+    /// #     reverb_send: U7::new(40).unwrap(),
+    /// #     chorus_send: U7::MIN,
+    /// #     bend_range: Semitones::new(2.0),
+    /// #     modulation_range: Cents::new(50.0),
+    /// # };
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     start,
+    /// #     Semitones::new(48.0),
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// # let key = NoteNumber::new(60).unwrap();
+    /// # let on = ChannelVoice::note_on(key, Velocity::new(0x8000));
+    /// # let off = ChannelVoice::note_off(key, Velocity::new(0x4000));
+    /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
+    /// # let pedal_down =
+    /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
+    /// receiver.receive(channel, on, 1, |_| None);
+    /// let one = ChannelVoice::PerNotePitchBend { note: key, value: BendValue::MAX };
+    /// receiver.receive(channel, one, 2, |_| None);
+    /// assert_eq!(receiver.key_pitch(1), Some(Semitones::new(60.0)));
+    /// assert_eq!(receiver.per_note_bend(1), Some(Semitones::new(48.0)));
+    /// assert_eq!(receiver.pitch(1), Some(Semitones::new(108.0)));
+    /// ```
     #[must_use]
     pub fn pitch(&self, id: Id) -> Option<Semitones> {
         let (address, number) = self.locate(id)?;
@@ -1244,6 +1910,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ([`receive_tuned`](Self::receive_tuned)). A note's own pitch stands for key and tuning both, as
     /// M2-104 sections 7.4.15.2 and 7.4.15.3 have it override the MIDI Tuning Standard. A tuning that
     /// changes afterwards does not take it back.
+    ///
+    /// See the example on [`pitch`](Self::pitch).
     #[must_use]
     pub fn key_pitch(&self, id: Id) -> Option<Semitones> {
         let (address, number) = self.locate(id)?;
@@ -1256,6 +1924,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// It is over its channel's per-note bend range (RPN 00/07), and 0 for a note never bent. A note
     /// sounds at its [`key_pitch`](Self::key_pitch), plus this, plus its
     /// [`channel_pitch`](Self::channel_pitch).
+    ///
+    /// See the example on [`pitch`](Self::pitch).
     #[must_use]
     pub fn per_note_bend(&self, id: Id) -> Option<Semitones> {
         let (address, number) = self.locate(id)?;

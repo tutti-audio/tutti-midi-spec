@@ -56,7 +56,7 @@ impl BarAccents {
     ///
     /// # Examples
     ///
-    /// See [`BarAccents`].
+    /// See the example on [`BarAccents`].
     #[must_use]
     pub const fn parts(self) -> [u8; 3] {
         match self {
@@ -154,6 +154,8 @@ impl ReservedAccents {
     }
 
     /// Returns the three parts as the packet carried them.
+    ///
+    /// See the example on [`BarAccents`].
     #[must_use]
     pub const fn parts(self) -> [u8; 3] {
         self.0

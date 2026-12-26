@@ -61,6 +61,8 @@ pub enum Notification {
 
 impl Notification {
     /// Returns the configuration in use after the request.
+    ///
+    /// See the example on [`Notification`](Self#examples).
     #[must_use]
     pub const fn configuration(self) -> stream::Configuration {
         match self {

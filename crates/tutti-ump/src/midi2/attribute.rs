@@ -114,7 +114,7 @@ impl OtherAttribute {
     ///
     /// # Examples
     ///
-    /// See [`OtherAttribute`].
+    /// See the example on [`OtherAttribute`].
     pub const fn new(kind: u8, data: u16) -> Result<Self, OtherAttributeError> {
         if kind < 0x04 {
             Err(OtherAttributeError(kind))
@@ -130,12 +130,16 @@ impl OtherAttribute {
     }
 
     /// Returns the attribute type, `0x04..=0xFF`.
+    ///
+    /// See the example on [`OtherAttribute`].
     #[must_use]
     pub const fn kind(self) -> u8 {
         self.kind
     }
 
     /// Returns the attribute data.
+    ///
+    /// See the example on [`OtherAttribute`].
     #[must_use]
     pub const fn data(self) -> u16 {
         self.data

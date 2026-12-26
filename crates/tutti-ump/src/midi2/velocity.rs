@@ -40,6 +40,8 @@ impl Velocity {
     pub const MAX: Self = Self(u16::MAX);
 
     /// Creates the velocity with the 16 bits `raw`.
+    ///
+    /// See the example on [`Velocity`].
     #[inline]
     #[must_use]
     pub const fn new(raw: u16) -> Self {
@@ -47,6 +49,8 @@ impl Velocity {
     }
 
     /// Returns the 16 bits.
+    ///
+    /// See the example on [`Velocity`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> u16 {

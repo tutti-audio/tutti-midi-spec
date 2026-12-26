@@ -4,32 +4,6 @@ use tutti_midi1::U7;
 use tutti_midi1::sysex::ManufacturerId;
 use tutti_units::Unit;
 
-/// A MIDI manufacturer ID as a 16-bit number, as carried in a Mixed Data Set header
-/// (M2-104 sections 7.9 and 7.10). A one-byte ID `xx` (which includes the Special and
-/// Universal ids) becomes `0x00xx`; a three-byte ID `00 xx yy` becomes `0x8000 | xx << 8 | yy`.
-/// `MfrId` converts to and from [`ManufacturerId`] with [`From`], and [`MfrId::new`] rejects
-/// numbers that are neither form.
-///
-/// So a word is a valid id when it is `0x0001..=0x007F`, or when its top bit is set
-/// and bits 14 to 8 and 6 to 0 hold the two 7-bit bytes, and bit 7 is clear:
-/// [`new`](Self::new) refuses any other word and never masks. `0x0000` is Reserved (Table 20)
-/// and `0x8000` is `00 00 00`.
-///
-/// Every `MfrId` is one [`ManufacturerId`] and the other way round: the two convert with
-/// [`From`].
-///
-/// ```
-/// use tutti_ump::midi1::U7;
-/// use tutti_ump::midi1::sysex::ManufacturerId;
-/// use tutti_ump::mixed_data_set::MfrId;
-///
-/// // The 21-bit id 00 21 09 is the word 0xA109.
-/// let id = ManufacturerId::three_byte(U7::new(0x21).unwrap(), U7::new(9).unwrap()).unwrap();
-/// assert_eq!(MfrId::from(id).get(), 0xA109);
-/// // A 7-bit id, 0x41, is the word 0x0041.
-/// let id = ManufacturerId::one_byte(U7::new(0x41).unwrap()).unwrap();
-/// assert_eq!(MfrId::from(id).get(), 0x0041);
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(

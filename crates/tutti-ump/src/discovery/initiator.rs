@@ -47,6 +47,8 @@ impl Timing {
     /// Each question waits `step` for its answer before it is sent again, and is sent `attempts` times
     /// in all, the first included. The last question is about the peer's ports. Once each port's
     /// description is in, their names have `name_timeout` to follow.
+    ///
+    /// See the example on [`Timing`].
     #[must_use]
     pub const fn new(step: Duration, attempts: NonZeroU8, name_timeout: Duration) -> Self {
         Self {
@@ -57,18 +59,24 @@ impl Timing {
     }
 
     /// Returns how long a question waits for its answer.
+    ///
+    /// See the example on [`Timing`].
     #[must_use]
     pub const fn step(self) -> Duration {
         self.step
     }
 
     /// Returns how many times a question is sent in all, the first included.
+    ///
+    /// See the example on [`Timing`].
     #[must_use]
     pub const fn attempts(self) -> NonZeroU8 {
         self.attempts
     }
 
     /// Returns how long to wait for Function Block names once every description is in.
+    ///
+    /// See the example on [`Timing`].
     #[must_use]
     pub const fn name_timeout(self) -> Duration {
         self.name_timeout
@@ -305,6 +313,10 @@ impl Initiator {
     ///
     /// A block outside the count the Endpoint Info reported is never read (section 7.1.2). After any
     /// other ending, everything is ignored.
+    ///
+    /// # Examples
+    ///
+    /// The [type's second example](Self#examples) passes a peer's answers to it.
     pub fn on_message(&mut self, message: Message, now: Instant, out: &mut impl Extend<Event>) {
         out.extend(self.hear(message, now));
     }

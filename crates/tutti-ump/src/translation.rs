@@ -151,7 +151,11 @@ pub enum IgnoredInMidi2Error {
 
 impl IgnoredInMidi2Error {
     /// Returns why a MIDI 2.0 receiver ignores `controller`, or `None` for one it takes
-    /// (M2-104 section 7.4.6). See [`IgnoredInMidi2Error`].
+    /// (M2-104 section 7.4.6).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`IgnoredInMidi2Error`].
     #[must_use]
     pub const fn from_controller(controller: ControllerNumber) -> Option<Self> {
         match controller {
@@ -168,6 +172,8 @@ impl IgnoredInMidi2Error {
     }
 
     /// Returns the refused controller.
+    ///
+    /// See the example on [`IgnoredInMidi2Error`].
     #[must_use]
     pub const fn controller(self) -> ControllerNumber {
         match self {
@@ -289,7 +295,7 @@ impl Translation {
     ///
     /// # Examples
     ///
-    /// See [`Translation`].
+    /// See the example on [`Translation`].
     #[inline]
     #[must_use]
     pub fn assignable(self, value: ControlValue) -> U14 {

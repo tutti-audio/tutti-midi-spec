@@ -7,8 +7,9 @@ use tutti_midi1::MidiChannel;
 
 /// Where a note or controller message goes: a [`Group`] and a channel in it.
 ///
-/// A *channel* is one of 16 lanes, and often each plays a different sound. A [`Group`] is a whole
-/// set of 16 channels, like one cable. Addresses sort by Group, then channel.
+/// A *channel* is one of 16 numbered parts of a Group, and often each plays a different sound. A
+/// [`Group`] is a whole set of 16 channels, like one cable. Addresses sort by Group, then
+/// channel.
 ///
 /// # Examples
 ///

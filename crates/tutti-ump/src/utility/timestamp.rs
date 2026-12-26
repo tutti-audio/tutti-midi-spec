@@ -35,12 +35,22 @@ impl Timestamp {
     pub const HALF_WRAP: Samples = Samples::new(1 << 15);
 
     /// Creates a timestamp from its 16 bits.
+    ///
+    /// See the example on [`Timestamp`].
     #[must_use]
     pub const fn new(ticks: u16) -> Self {
         Self(ticks)
     }
 
     /// Returns the 16 bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::utility::Timestamp;
+    ///
+    /// assert_eq!(Timestamp::new(31_250).get(), 31_250);
+    /// ```
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0

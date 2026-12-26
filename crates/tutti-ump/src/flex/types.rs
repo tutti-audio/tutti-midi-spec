@@ -140,7 +140,7 @@ pub enum Data {
 ///
 /// # Examples
 ///
-/// See [`Data`].
+/// See the example on [`Data`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Setup {
@@ -380,8 +380,12 @@ impl TryFrom<TimeSignature> for SetMetronome {
 ///     sharps_flats: KeySharpsFlats::new(2),
 ///     tonic: Some(MaybeReserved::Value(Note::D)),
 /// };
-/// assert_eq!(key.tonic, Some(MaybeReserved::Value(Note::D)));
-/// assert_eq!(key.sharps_flats.map(|s| s.get()), Some(2));
+/// use tutti_ump::flex::{Address, Data, Setup};
+/// use tutti_ump::{Group, Message, Ump};
+///
+/// let data = Data::Setup(Setup::SetKeySignature(Address::Group, key));
+/// let message = Message::FlexData(Group::MIN, data);
+/// assert_eq!(Ump::from(message).decode(), Ok(message));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -556,7 +560,12 @@ pub struct ChordBass {
 ///         alterations: [none; 2],
 ///     },
 /// };
-/// assert_eq!(c.chord_tonic_note, Some(Value(Note::C)));
+/// // It survives the trip through a packet.
+/// use tutti_ump::{Group, Message, Ump};
+///
+/// let chord = Data::Setup(Setup::SetChordName(Address::Group, c));
+/// let message = Message::FlexData(Group::MIN, chord);
+/// assert_eq!(Ump::from(message).decode(), Ok(message));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -639,7 +648,7 @@ impl MetadataStatus {
     ///
     /// # Examples
     ///
-    /// See [`MetadataStatus`].
+    /// See the example on [`MetadataStatus`].
     #[must_use]
     pub const fn code(self) -> u8 {
         self as u8
@@ -649,7 +658,7 @@ impl MetadataStatus {
     ///
     /// # Examples
     ///
-    /// See [`MetadataStatus`].
+    /// See the example on [`MetadataStatus`].
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
         if (code as usize) < Self::ALL.len() {
@@ -701,7 +710,7 @@ impl PerformanceStatus {
     ///
     /// # Examples
     ///
-    /// See [`PerformanceStatus`].
+    /// See the example on [`PerformanceStatus`].
     #[must_use]
     pub const fn code(self) -> u8 {
         self as u8
@@ -711,7 +720,7 @@ impl PerformanceStatus {
     ///
     /// # Examples
     ///
-    /// See [`PerformanceStatus`].
+    /// See the example on [`PerformanceStatus`].
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
         if (code as usize) < Self::ALL.len() {

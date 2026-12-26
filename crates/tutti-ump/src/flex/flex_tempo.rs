@@ -42,13 +42,15 @@ impl SetTempo {
     ///
     /// # Examples
     ///
-    /// See [`SetTempo`].
+    /// See the example on [`SetTempo`].
     #[must_use]
     pub const fn new(units: u32) -> Self {
         Self(units)
     }
 
     /// Returns the number of 10 ns units per quarter note.
+    ///
+    /// See the example on [`SetTempo`].
     #[must_use]
     pub const fn get(self) -> u32 {
         self.0
@@ -105,7 +107,7 @@ impl SetTempo {
     ///
     /// # Examples
     ///
-    /// See [`SetTempo`].
+    /// See the example on [`SetTempo`].
     #[must_use]
     pub fn bpm(self) -> Option<Bpm> {
         (self.0 != 0)

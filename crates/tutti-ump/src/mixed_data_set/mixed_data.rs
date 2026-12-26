@@ -21,7 +21,7 @@ use tutti_units::Losses;
 ///
 /// # Examples
 ///
-/// See [`Packets`].
+/// See the example on [`Packets`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message<'a> {
     /// The Group it travels on: one of 16 separate streams on a connection.
@@ -320,6 +320,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// # Panics
     ///
     /// Panics if the product overflows `usize` and overflow checks are on.
+    ///
+    /// # Examples
+    ///
+    /// Sizing the buffer for two sets of 1024 bytes:
+    ///
+    /// ```
+    /// use tutti_ump::mixed_data_set::Assembler;
+    ///
+    /// let room = Assembler::<Vec<u8>>::buffer_len(1024, 2);
+    /// assert_eq!(room, 2048);
+    /// assert!(Assembler::new(vec![0; room], 1024, 2).is_ok());
+    /// ```
+    ///
+    /// # Examples
+    ///
+    /// Sizing the buffer for two sets of 1024 bytes:
+    ///
+    /// ```
+    /// use tutti_ump::mixed_data_set::Assembler;
+    ///
+    /// let room = Assembler::<Vec<u8>>::buffer_len(1024, 2);
+    /// assert_eq!(room, 2048);
+    /// assert!(Assembler::new(vec![0; room], 1024, 2).is_ok());
+    /// ```
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
         max_payload * simultaneous
@@ -371,7 +395,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///
     /// # Examples
     ///
-    /// See [`Assembler`].
+    /// See the example on [`Assembler`].
     pub fn push(&mut self, ump: Ump) -> Step<Message<'_>> {
         match ump.decode() {
             Ok(crate::Message::MixedDataSet(group, Packet::Header(h))) => self.header(group, h),

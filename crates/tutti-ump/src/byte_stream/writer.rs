@@ -112,6 +112,8 @@ impl Writer {
     ///
     /// The `0xF0` and `0xF7` do not count. A longer message is dropped whole and counted in
     /// [`losses`](Self::losses).
+    ///
+    /// See the example on [`Writer`].
     #[must_use]
     pub fn new(sysex_capacity: usize) -> Self {
         Self {

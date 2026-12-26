@@ -104,7 +104,7 @@ impl<const W: usize> FusedIterator for TextPackets<'_, W> {}
 ///
 /// # Examples
 ///
-/// See [`TextAssembler`].
+/// See the example on [`TextAssembler`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Text {
     /// The device's name.

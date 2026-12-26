@@ -12,6 +12,8 @@ use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 /// Why a text is not a [`ProductInstanceId`].
 ///
+/// It has a character other than printable ASCII, is not UTF-8, or is longer than 42 bytes.
+///
 /// M2-104 section 7.1.5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -28,6 +30,9 @@ pub enum InstanceIdError {
 }
 
 /// Why a text is not a [`Name`].
+///
+/// It holds a NUL or a leading byte order mark, is too long, or spells an accented letter as a
+/// letter followed by a separate accent.
 ///
 /// M2-104 sections 1.8, 7.1.4 and 7.1.9.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -279,7 +284,7 @@ impl ProductInstanceId {
     ///
     /// # Examples
     ///
-    /// See [`ProductInstanceId`].
+    /// See the example on [`ProductInstanceId`].
     pub fn new(text: &str) -> Result<Self, InstanceIdError> {
         if !text.bytes().all(|b| (32..=126).contains(&b)) {
             return Err(InstanceIdError::NotPrintableAscii);

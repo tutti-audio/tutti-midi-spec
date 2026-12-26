@@ -22,23 +22,6 @@ const fn chunk_bytes(len: usize) -> usize {
 /// 16-bit field.
 const MAX_UMPS: u16 = (u16::MAX - UMP_BYTES) / UMP_BYTES;
 
-/// The size of a Mixed Data Set chunk in bytes, header included
-/// (section 7.9, "Number of Valid Bytes in this Message Chunk").
-///
-/// A chunk is a 16-byte header followed by payload packets of 16 bytes each, of which 14
-/// carry data; the last packet is padded. The size counts the bytes of all those packets,
-/// the two prefix bytes of every payload packet included. The smallest size is 16, a
-/// header with no payload, and a size that ends one byte into a payload packet's prefix
-/// ([`new`](Self::new) refuses `16 + 16n + 1`) has no data to carry.
-///
-/// ```
-/// use tutti_ump::mixed_data_set::ValidBytes;
-///
-/// let size = ValidBytes::from_data_len(30).unwrap();
-/// assert_eq!(size.get(), 16 + 2 * 16 + 4);
-/// assert_eq!((size.payload_umps(), size.data_len()), (3, 30));
-/// assert_eq!(ValidBytes::new(15), None);
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
@@ -99,7 +82,7 @@ impl ValidBytes {
     ///
     /// # Examples
     ///
-    /// See [`ValidBytes`].
+    /// See the example on [`ValidBytes`].
     #[must_use]
     pub const fn payload_umps(self) -> u16 {
         (self.0 - UMP_BYTES).div_ceil(UMP_BYTES)
@@ -109,17 +92,13 @@ impl ValidBytes {
     ///
     /// # Examples
     ///
-    /// See [`ValidBytes`].
+    /// See the example on [`ValidBytes`].
     #[must_use]
     pub const fn data_len(self) -> u16 {
         self.0 - UMP_BYTES - 2 * self.payload_umps()
     }
 }
 
-/// How many payload UMPs a chunk of [`Packets`](crate::mixed_data_set::Packets) holds (`1..=4094`):
-/// the most a 16-bit chunk size reaches.
-///
-/// M2-104 section 7.9 (Number of Valid Bytes in this Message Chunk).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(

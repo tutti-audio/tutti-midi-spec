@@ -122,6 +122,9 @@ impl From<(Number, &Block)> for FunctionBlockInfo {
 /// let span = |n| GroupsSpanned::new(n).unwrap();
 /// assert!(GroupRange::new(group(14), span(2)).is_some());
 /// assert!(GroupRange::new(group(15), span(2)).is_none());
+///
+/// let one = GroupRange::single(group(3));
+/// assert_eq!((one.first(), one.span().get()), (group(3), 1));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -145,6 +148,8 @@ impl GroupRange {
     }
 
     /// Returns the range of just `group`.
+    ///
+    /// See the example on [`GroupRange`].
     #[must_use]
     pub const fn single(group: Group) -> Self {
         Self {
@@ -154,12 +159,16 @@ impl GroupRange {
     }
 
     /// Returns the first Group.
+    ///
+    /// See the example on [`GroupRange`].
     #[must_use]
     pub const fn first(self) -> Group {
         self.first
     }
 
     /// Returns how many Groups.
+    ///
+    /// See the example on [`GroupRange`].
     #[must_use]
     pub const fn span(self) -> GroupsSpanned {
         self.span
@@ -234,34 +243,34 @@ pub enum Error {
     UserInterfaceHint(#[from] UserInterfaceHintError),
 }
 
-/// One Function Block of a device: its direction, its Groups and its name (M2-104 sections 6.1
-/// and 7.1.8).
+/// One Function Block of a device: its direction, its Groups and its name.
 ///
 /// Its number is its position in the [`Endpoint`](crate::discovery::Endpoint), so it is not stored
-/// here. Make one with [`Block::new`], or with a [`Builder`] to set options.
+/// here. Make one with [`Block::new`], or with a [`Builder`] to set options (M2-104 sections 6.1
+/// and 7.1.8).
 ///
-/// A `Block` cannot be any of what the specification forbids: a MIDI 1.0 port over several Groups,
-/// a reserved direction, MIDI 1.0 field or MIDI-CI version, Groups past the last one, or a hint
-/// that contradicts the direction.
+/// A `Block` never holds what the specification forbids: a MIDI 1.0 port over several Groups, a
+/// reserved value, Groups past the last one, or a hint that contradicts the direction.
 ///
 /// # Examples
 ///
 /// A synth on the first four Groups:
 ///
 /// ```
-/// use tutti_ump::Group;
+/// use tutti_ump::function_block::{Builder, Direction, GroupRange, GroupsSpanned};
 /// use tutti_ump::stream::FunctionBlockName;
-/// use tutti_ump::function_block::{GroupRange, GroupsSpanned};
-///
-/// use tutti_ump::function_block::{Builder, Direction};
+/// use tutti_ump::Group;
 ///
 /// let groups = GroupRange::new(Group::MIN, GroupsSpanned::new(4).unwrap()).unwrap();
 /// let block = Builder::new(Direction::Bidirectional, groups)
 ///     .name(FunctionBlockName::new("Synth").unwrap())
 ///     .build()
 ///     .unwrap();
-/// assert!(block.is_active());
+///
+/// assert_eq!(block.direction(), Direction::Bidirectional);
 /// assert_eq!(block.groups(), groups);
+/// assert_eq!(block.name().as_str(), "Synth");
+/// assert!(block.is_active() && block.receives());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -285,22 +294,35 @@ pub struct Block {
 ///
 /// # Examples
 ///
-/// An old-style MIDI 1.0 output port can say it mainly sends, not that it mainly receives:
+/// An old-style MIDI 1.0 output port with every option set. It can say that it mainly sends:
 ///
 /// ```
+/// use tutti_ump::function_block::{
+///     Builder, Direction, GroupRange, Midi1Bandwidth, MidiCiVersion, UserInterfaceHint,
+/// };
+/// use tutti_ump::stream::FunctionBlockName;
+/// use tutti_ump::sysex8::MaxStreams;
 /// use tutti_ump::Group;
-/// use tutti_ump::function_block::UserInterfaceHint;
 ///
-/// use tutti_ump::function_block::{Builder, Direction};
+/// let output = Builder::midi1_port(Direction::Output, Group::MIN, Midi1Bandwidth::Restricted);
+/// let block = output
+///     .active(true)
+///     .user_interface_hint(UserInterfaceHint::Sender)
+///     .midi_ci(MidiCiVersion::new(2).unwrap()) // MIDI-CI 1.2
+///     .max_sysex8_streams(MaxStreams::new(2))
+///     .name(FunctionBlockName::new("Out").unwrap())
+///     .build()
+///     .unwrap();
+/// assert_eq!(block.midi1(), Some(Midi1Bandwidth::Restricted));
+/// assert_eq!(block.max_sysex8_streams(), MaxStreams::new(2));
 ///
-/// let output = Builder::midi1_port(
-///     Direction::Output,
-///     Group::MIN,
-///     tutti_ump::function_block::Midi1Bandwidth::Restricted,
-/// );
-/// assert!(output.user_interface_hint(UserInterfaceHint::Sender).build().is_ok());
+/// // An output cannot say that it mainly receives.
 /// let refused = output.user_interface_hint(UserInterfaceHint::Receiver).build().unwrap_err();
 /// assert_eq!((refused.direction, refused.hint), (Direction::Output, UserInterfaceHint::Receiver));
+///
+/// // A new block with no options is active and has no name.
+/// let plain = Builder::new(Direction::Input, GroupRange::single(Group::MIN)).build().unwrap();
+/// assert_eq!(plain.name().as_str(), "");
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[must_use = "a Builder does nothing until `build`"]
@@ -309,6 +331,8 @@ pub struct Builder(Block);
 impl Builder {
     /// Creates a builder for a block over `groups` with every option at its default (see
     /// [`Block::new`]).
+    ///
+    /// See the example on [`Builder`].
     pub const fn new(direction: Direction, groups: GroupRange) -> Self {
         Self(Block::new(direction, groups))
     }
@@ -317,6 +341,8 @@ impl Builder {
     ///
     /// M2-104 section 7.1.8: "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be 1".
     /// Everything else is as in [`new`](Self::new).
+    ///
+    /// See the example on [`Builder`].
     pub const fn midi1_port(direction: Direction, group: Group, bandwidth: Midi1Bandwidth) -> Self {
         let mut block = Block::new(direction, GroupRange::single(group));
         block.midi1 = Some(bandwidth);
@@ -325,12 +351,16 @@ impl Builder {
 
     /// Sets whether the block is in use (Function Block Active, section 7.1.8). An Endpoint with static
     /// blocks refuses an inactive one.
+    ///
+    /// See the example on [`Builder`].
     pub const fn active(mut self, active: bool) -> Self {
         self.0.active = active;
         self
     }
 
     /// Sets the hint, which [`build`](Self::build) checks against the direction.
+    ///
+    /// See the example on [`Builder`].
     pub const fn user_interface_hint(mut self, hint: UserInterfaceHint) -> Self {
         self.0.user_interface_hint = hint;
         self
@@ -338,18 +368,24 @@ impl Builder {
 
     /// Sets the MIDI-CI version the block supports (section 7.1.8). Left unset, it is sent as `0`,
     /// "none or unknown".
+    ///
+    /// See the example on [`Builder`].
     pub const fn midi_ci(mut self, version: MidiCiVersion) -> Self {
         self.0.midi_ci = Some(version);
         self
     }
 
     /// Sets how many SysEx 8 streams it takes at once (`0` for none).
+    ///
+    /// See the example on [`Builder`].
     pub const fn max_sysex8_streams(mut self, streams: sysex8::MaxStreams) -> Self {
         self.0.max_sysex8_streams = streams;
         self
     }
 
     /// Sets the block's name. An empty one is still sent when asked for (section 7.1.9).
+    ///
+    /// See the example on [`Builder`].
     pub const fn name(mut self, name: FunctionBlockName) -> Self {
         self.0.name = name;
         self
@@ -389,6 +425,8 @@ impl Block {
     ///
     /// It is active, is not a MIDI 1.0 port, has no hint, no MIDI-CI, no SysEx 8 streams and an empty
     /// name. [`Builder`] sets the options.
+    ///
+    /// See the example on [`Block`].
     #[must_use]
     pub const fn new(direction: Direction, groups: GroupRange) -> Self {
         Self {

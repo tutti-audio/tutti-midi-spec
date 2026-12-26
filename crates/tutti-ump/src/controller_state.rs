@@ -389,7 +389,7 @@ impl ControllerState {
     ///
     /// # Examples
     ///
-    /// See [`control`](Self::control).
+    /// See the example on [`control`](Self::control).
     #[must_use]
     pub fn controller(&self, controller: ControllerNumber) -> ControlValue {
         self.controllers[usize::from(controller.get())]
@@ -615,8 +615,11 @@ impl ControllerState {
 
     /// Returns a stored SoundFont parameter, or `None` for one that is not kept.
     ///
-    /// [`soundfont_nrpn::offset`] turns it into the amount to add. See
-    /// [`set_assignable`](Self::set_assignable).
+    /// [`soundfont_nrpn::offset`] turns it into the amount to add.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`set_assignable`](Self::set_assignable).
     #[must_use]
     pub fn assignable(&self, nrpn: Nrpn) -> Option<ControlValue> {
         (nrpn.bank() == soundfont_nrpn::BANK)
@@ -678,7 +681,11 @@ impl ControllerState {
         self.tuning_program = program;
     }
 
-    /// Records which tuning bank the channel uses (RPN 4). See [`set_tuning_program`](Self::set_tuning_program).
+    /// Records which tuning bank the channel uses (RPN 4).
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`set_tuning_program`](Self::set_tuning_program).
     pub fn set_tuning_bank(&mut self, bank: U7) {
         self.tuning_bank = bank;
     }

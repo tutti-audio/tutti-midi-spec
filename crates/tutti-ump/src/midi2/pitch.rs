@@ -70,6 +70,8 @@ impl Pitch {
     }
 
     /// Returns the 32-bit Q7.25 form.
+    ///
+    /// See the example on [`from_q7_25`](Self::from_q7_25).
     #[inline]
     #[must_use]
     pub const fn q7_25(self) -> u32 {
@@ -96,7 +98,11 @@ impl Pitch {
 
     /// Returns the pitch in semitones above note 0.
     ///
-    /// 69 is the A above middle C, and 69.5 is a quarter tone higher. See [`Pitch`].
+    /// 69 is the A above middle C, and 69.5 is a quarter tone higher.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Pitch`].
     #[inline]
     #[must_use]
     pub fn to_semitones(self) -> Semitones {

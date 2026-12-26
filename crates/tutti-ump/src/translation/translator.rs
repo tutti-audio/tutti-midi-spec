@@ -355,7 +355,7 @@ impl translation::Translator {
     ///
     /// # Examples
     ///
-    /// See [`losses`](Self::losses).
+    /// See the example on [`losses`](Self::losses).
     pub fn reset(&mut self) {
         for group in Group::all() {
             self.reset_group(group);
@@ -369,7 +369,26 @@ impl translation::Translator {
     ///
     /// # Examples
     ///
-    /// See [`losses`](Self::losses).
+    /// ```
+    /// # use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, MidiChannel, U7};
+    /// # use tutti_ump::translation::Translator;
+    /// # use tutti_ump::{Address, Group, Message, Ump};
+    /// # let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// # let mut translator = Translator::new();
+    /// # for (controller, value) in [
+    /// #     (ControllerNumber::RPN_MSB, 0),
+    /// #     (ControllerNumber::RPN_LSB, 0),
+    /// #     (ControllerNumber::DATA_ENTRY_MSB, 12),
+    /// # ] {
+    /// #     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    /// #     let _ = translator.push(Ump::from(Message::Midi1ChannelVoice(address, change)));
+    /// # }
+    /// // A setting was selected and its first value byte sent (CC 101, 100 and 6).
+    /// translator.reset_group(Group::new(1).unwrap());
+    /// assert_eq!(translator.losses(), tutti_units::Losses::ZERO);
+    /// translator.reset_group(Group::MIN);
+    /// assert_eq!(translator.losses(), tutti_units::Losses::lost(1));
+    /// ```
     pub fn reset_group(&mut self, group: Group) {
         for channel in &mut self.channels[group.index()] {
             self.losses += channel.waiting();
@@ -484,6 +503,27 @@ impl translation::Translator {
     ///
     /// It is [`flush`](Self::flush) for one channel. An MPE receiver acts on settings 0 and 6 at
     /// their CC 6, so it calls this after that CC 6. Other channels keep waiting for their CC 38.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_ump::midi1::{channel_voice, control_change::ControllerNumber, MidiChannel, U7};
+    /// # use tutti_ump::translation::Translator;
+    /// # use tutti_ump::{Address, Group, Message, Ump};
+    /// # let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// # let mut translator = Translator::new();
+    /// # for (controller, value) in [
+    /// #     (ControllerNumber::RPN_MSB, 0),
+    /// #     (ControllerNumber::RPN_LSB, 0),
+    /// #     (ControllerNumber::DATA_ENTRY_MSB, 12),
+    /// # ] {
+    /// #     let change = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    /// #     let _ = translator.push(Ump::from(Message::Midi1ChannelVoice(address, change)));
+    /// # }
+    /// // A setting was selected and its first value byte sent (CC 101, 100 and 6).
+    /// assert!(translator.flush_channel(address).is_some());
+    /// assert_eq!(translator.flush_channel(address), None);
+    /// ```
     #[must_use = "the translation is the returned packet"]
     pub fn flush_channel(&mut self, address: Address) -> Option<Ump> {
         self.channels[address.group.index()][address.channel.index()]
@@ -502,7 +542,7 @@ impl translation::Translator {
     ///
     /// # Examples
     ///
-    /// See [`Translator`].
+    /// See the example on [`Translator`].
     #[must_use = "the translation is the returned packet"]
     pub fn push(&mut self, ump: Ump) -> Option<Ump> {
         let (address, voice) = match ump.decode() {

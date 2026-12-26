@@ -94,6 +94,8 @@ pub struct Unknown(pub(crate) Ump);
 
 impl Unknown {
     /// Returns the packet, to forward unchanged.
+    ///
+    /// See the example on [`Unknown`].
     #[must_use]
     pub const fn ump(self) -> Ump {
         self.0

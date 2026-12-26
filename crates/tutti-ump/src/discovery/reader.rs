@@ -62,7 +62,7 @@ pub enum NotComplete {
 ///
 /// # Examples
 ///
-/// A message read twice changes nothing:
+/// An Endpoint Info message alone is not enough. Reading it again changes nothing:
 ///
 /// ```
 /// use tutti_ump::{Message, Ump};
@@ -75,6 +75,10 @@ pub enum NotComplete {
 /// reader.push(info);
 /// reader.push(info);
 /// assert_eq!(reader.losses(), tutti_units::Losses::ZERO);
+/// assert_eq!(
+///     reader.endpoint(),
+///     Err(tutti_ump::discovery::NotComplete::MissingConfiguration)
+/// );
 /// ```
 ///
 /// # What is thrown away
@@ -222,6 +226,23 @@ impl discovery::Reader {
     /// Forgets everything read, for when the peer is a different device.
     ///
     /// A name half received is lost and counted. [`losses`](Self::losses) is not reset.
+    ///
+    /// # Examples
+    ///
+    /// Forgetting a device that was unplugged:
+    ///
+    /// ```
+    /// use tutti_ump::discovery::Reader;
+    /// use tutti_ump::{Message, Ump};
+    ///
+    /// let Ok(Message::Stream(info)) = Ump::masked([0xF001_0101, 0x0300_0303, 0, 0]).decode() else {
+    ///     unreachable!()
+    /// };
+    /// let mut reader = Reader::new();
+    /// reader.push(info);
+    /// reader.reset();
+    /// assert_eq!(reader.info(), None);
+    /// ```
     pub fn reset(&mut self) {
         self.text.reset();
         self.info = None;
@@ -272,12 +293,42 @@ impl discovery::Reader {
     }
 
     /// Returns the Function Block Info of block `id` as read.
+    ///
+    /// # Examples
+    ///
+    /// Reading the only port of a device:
+    ///
+    /// ```
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols, Reader};
+    /// use tutti_ump::function_block::{Builder, Direction, GroupRange, Number};
+    /// use tutti_ump::stream::{DiscoveryFilter, BlockFilter, BlockSelect, FunctionBlockName, Protocol};
+    /// use tutti_ump::Group;
+    ///
+    /// let port = Builder::new(Direction::Output, GroupRange::single(Group::MIN))
+    ///     .name(FunctionBlockName::new("Synth").unwrap())
+    ///     .build()
+    ///     .unwrap();
+    /// let device = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+    ///     .block(port)
+    ///     .build()
+    ///     .unwrap();
+    ///
+    /// let mut reader = Reader::new();
+    /// for packet in device.announce(DiscoveryFilter::ALL, Some((BlockSelect::All, BlockFilter::ALL))) {
+    ///     reader.push(packet);
+    /// }
+    /// let first = Number::new(0).unwrap();
+    /// assert_eq!(reader.block_info(first).map(|info| info.direction), Some(Direction::Output.into()));
+    /// assert_eq!(reader.block_name(first).map(|name| name.as_str()), Some("Synth"));
+    /// ```
     #[must_use]
     pub fn block_info(&self, id: function_block::Number) -> Option<&function_block::Info> {
         self.blocks[usize::from(id.get())].as_ref()
     }
 
     /// Returns the Function Block Name of block `id` as read.
+    ///
+    /// See the example on [`block_info`](Self::block_info).
     #[must_use]
     pub fn block_name(&self, id: function_block::Number) -> Option<&FunctionBlockName> {
         self.names[usize::from(id.get())].as_ref()

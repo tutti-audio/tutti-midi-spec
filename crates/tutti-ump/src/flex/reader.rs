@@ -94,7 +94,7 @@ pub fn find_text_interruption(umps: impl IntoIterator<Item = Ump>) -> Option<usi
 ///
 /// # Examples
 ///
-/// See [`TextAssembler`].
+/// See the example on [`TextAssembler`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Text<'a> {
     /// The Group it arrived on.
@@ -237,7 +237,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ///
     /// # Examples
     ///
-    /// See [`TextAssembler`].
+    /// See the example on [`TextAssembler`].
     pub fn push(&mut self, ump: Ump) -> Step<Text<'_>> {
         let Ok(Message::FlexData(group, data)) = ump.decode() else {
             self.pool.interrupt(ump);
@@ -334,7 +334,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, const N: usize> TextAssembler<B, N> {
     ///
     /// # Examples
     ///
-    /// See [`reset`](Self::reset).
+    /// See the example on [`reset`](Self::reset).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.pool.losses()

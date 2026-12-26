@@ -514,6 +514,30 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// A message or note for a Group past `groups` is ignored: the calls return no events, and
     /// [`note_off`](Self::note_off) returns `None`.
+    ///
+    /// # Examples
+    ///
+    /// A plugin with one Group and a bend range of 48 semitones:
+    ///
+    /// ```
+    /// use tutti_ump::Group;
+    /// use tutti_ump::function_block::GroupsSpanned;
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi1::MidiChannel;
+    /// use tutti_ump::midi2::Attribute;
+    /// use tutti_ump::per_note::PerNoteState;
+    /// use tutti_ump::Address;
+    /// use tutti_ump::tutti_units::Semitones;
+    ///
+    /// let one = GroupsSpanned::new(1).unwrap();
+    /// let mut notes = PerNoteState::<u32>::new(one, Semitones::new(48.0));
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// assert!(!notes.start(address, note, Attribute::NoAttributeData, 1).is_empty());
+    /// // The second Group is past what was asked for.
+    /// let second = Address { group: Group::new(1).unwrap(), ..address };
+    /// assert!(notes.start(second, note, Attribute::NoAttributeData, 2).is_empty());
+    /// ```
     #[must_use]
     pub fn new(groups: GroupsSpanned, default_range: Semitones) -> Self {
         let groups = usize::from(groups.get());
@@ -686,7 +710,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// # Examples
     ///
-    /// See [`PerNoteState`].
+    /// See the example on [`PerNoteState`].
     pub fn start(
         &mut self,
         address: Address,

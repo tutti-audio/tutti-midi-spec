@@ -61,18 +61,24 @@ impl Schedule {
     }
 
     /// Returns `true` if the wait for the last send's reply is over at `now`.
+    ///
+    /// See the example on [`Schedule`].
     #[must_use]
     pub fn is_due(self, now: Instant) -> bool {
         self.wait.is_some_and(|at| now >= at)
     }
 
     /// Returns when the current wait ends, or `None` if that time does not fit in an [`Instant`].
+    ///
+    /// See the example on [`Schedule`].
     #[must_use]
     pub const fn deadline(self) -> Option<Instant> {
         self.wait
     }
 
     /// Returns `true` if every attempt has been made.
+    ///
+    /// See the example on [`Schedule`].
     #[must_use]
     pub const fn is_exhausted(self) -> bool {
         self.sent >= self.attempts.get()
@@ -81,6 +87,8 @@ impl Schedule {
     /// Records another send at `now` and starts waiting `timeout` for its reply.
     ///
     /// It does not refuse a send past the last one: check [`is_exhausted`](Self::is_exhausted) first.
+    ///
+    /// See the example on [`Schedule`].
     pub fn resend(&mut self, now: Instant) {
         self.wait = now.checked_add(self.timeout);
         self.sent = self.sent.saturating_add(1);

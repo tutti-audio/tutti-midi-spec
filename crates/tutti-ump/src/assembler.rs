@@ -101,6 +101,8 @@ pub enum Step<T> {
 
 /// Why an assembler could not be created with that buffer and number of regions.
 ///
+/// More than 16 messages were asked for at once, or the buffer is too small for them.
+///
 /// # Examples
 ///
 /// ```

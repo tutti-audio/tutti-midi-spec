@@ -152,7 +152,7 @@ impl Packet {
     ///
     /// # Examples
     ///
-    /// See [`Packet`].
+    /// See the example on [`Packet`].
     pub fn new(status: Form, stream_id: StreamId, data: &[u8]) -> Result<Self, PacketTooLong> {
         if data.len() > Self::CAPACITY {
             return Err(PacketTooLong);
@@ -225,6 +225,19 @@ impl Packet {
 /// IDs `0` to `N - 1`. See [`StreamIds`].
 ///
 /// M2-104 section 7.8.
+///
+/// # Examples
+///
+/// Each message carries its ID:
+///
+/// ```
+/// use tutti_ump::Form;
+/// use tutti_ump::sysex8::{Packet, StreamId};
+///
+/// let id = StreamId::new(5);
+/// let packet = Packet::new(Form::Complete, id, &[1]).unwrap();
+/// assert_eq!(packet.stream_id().get(), 5);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -246,6 +259,8 @@ impl tutti_midi_set::Slot for StreamId {
 
 impl StreamId {
     /// Creates a Stream ID from its byte.
+    ///
+    /// See the example on [`StreamId`].
     #[inline]
     #[must_use]
     pub const fn new(raw: u8) -> Self {
@@ -253,6 +268,8 @@ impl StreamId {
     }
 
     /// Returns the byte.
+    ///
+    /// See the example on [`StreamId`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> u8 {
@@ -270,6 +287,18 @@ impl From<StreamId> for u8 {
 ///
 /// A *Function Block*, one part of a MIDI 2.0 device, reports this as its `Max Number of SysEx 8
 /// Streams` (M2-104 section 7.1.8).
+///
+/// # Examples
+///
+/// A receiver that takes two messages at once gets two IDs:
+///
+/// ```
+/// use tutti_ump::sysex8::{MaxStreams, StreamIds};
+///
+/// let two = MaxStreams::new(2);
+/// assert_eq!(two.get(), 2);
+/// assert_eq!(StreamIds::new(two).count(), two);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -277,6 +306,8 @@ pub struct MaxStreams(u8);
 
 impl MaxStreams {
     /// Creates a count.
+    ///
+    /// See the example on [`MaxStreams`].
     #[inline]
     #[must_use]
     pub const fn new(raw: u8) -> Self {
@@ -284,6 +315,8 @@ impl MaxStreams {
     }
 
     /// Returns the count.
+    ///
+    /// See the example on [`MaxStreams`].
     #[inline]
     #[must_use]
     pub const fn get(self) -> u8 {
@@ -367,7 +400,7 @@ impl<'a> Packets<'a> {
     ///
     /// # Examples
     ///
-    /// See [`Packets`].
+    /// See the example on [`Packets`].
     pub const fn new(group: Group, stream_id: StreamId, payload: &'a [u8]) -> Self {
         Self {
             stream_id,
@@ -577,6 +610,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     /// # Panics
     ///
     /// Panics if the product overflows `usize` and overflow checks are on.
+    ///
+    /// # Examples
+    ///
+    /// Sizing the buffer for two messages of 64 bytes:
+    ///
+    /// ```
+    /// use tutti_ump::sysex8::Assembler;
+    ///
+    /// let room = Assembler::<Vec<u8>>::buffer_len(64, 2);
+    /// assert_eq!(room, 128);
+    /// assert!(Assembler::new(vec![0; room], 64, 2).is_ok());
+    /// ```
     #[must_use]
     pub const fn buffer_len(max_payload: usize, simultaneous: usize) -> usize {
         max_payload * simultaneous
@@ -618,7 +663,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Assembler<B> {
     ///
     /// # Examples
     ///
-    /// See [`Assembler`].
+    /// See the example on [`Assembler`].
     pub fn push(&mut self, ump: Ump) -> Step<Message<'_>> {
         match ump.decode() {
             Ok(crate::Message::SysEx8(group, p)) if p.is_abort() => {

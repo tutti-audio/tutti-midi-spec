@@ -75,6 +75,8 @@ pub struct Packet {
 
 /// Why some bytes do not make a [`Packet`].
 ///
+/// There are more than six, or one of them is 128 or more.
+///
 /// M2-104 section 7.7 (the `# of bytes` field is 0 to 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -88,6 +90,8 @@ pub enum PacketError {
 }
 
 /// Why a deserialized SysEx7 or SysEx8 packet is refused.
+///
+/// Its length is more than a packet holds, or a byte after that length is not zero.
 ///
 /// M2-104 sections 7.7 and 7.8 (the `# of bytes` field; unused bytes shall be zero).
 #[cfg(feature = "serde")]
@@ -165,7 +169,7 @@ impl Packet {
     ///
     /// # Examples
     ///
-    /// See [`Packet`].
+    /// See the example on [`Packet`].
     pub fn new(status: Form, data: &[u8]) -> Result<Self, PacketError> {
         if data.len() > Self::CAPACITY {
             return Err(PacketError::TooLong);
@@ -273,6 +277,8 @@ impl AsRef<[u8]> for Packet {
 
 impl<'a> Payload<'a> {
     /// Returns the bytes.
+    ///
+    /// See the example on [`Payload`].
     #[must_use]
     pub const fn bytes(self) -> &'a [u8] {
         self.0
@@ -330,6 +336,8 @@ impl<'a> From<Payload<'a>> for &'a [u8] {
 
 /// Why some bytes are not a SysEx [`Message`] or [`Payload`].
 ///
+/// A start or end marker is missing, or a data byte is 128 or more.
+///
 /// M2-104 section 7.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
@@ -370,7 +378,7 @@ impl<'a> Message<'a> {
 
     /// Returns the message without its `0xF0` and `0xF7`.
     ///
-    /// See [`bytes`](Self::bytes) for the two side by side.
+    /// The example on [`bytes`](Self::bytes) shows the two side by side.
     #[must_use]
     pub fn payload(self) -> Payload<'a> {
         // Checked in `try_from`: every byte between the delimiters is below 128.
@@ -480,7 +488,7 @@ impl<'a> Packets<'a> {
     ///
     /// # Examples
     ///
-    /// See [`Packets`].
+    /// See the example on [`Packets`].
     #[must_use]
     pub const fn from_payload(group: Group, payload: Payload<'a>) -> Self {
         Self {

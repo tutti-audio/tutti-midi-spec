@@ -4,7 +4,10 @@ use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::str::FromStr;
 
-/// Why a string is not a [`BoundedText`]. Lengths count bytes, not characters.
+/// Why a string is not a [`BoundedText`].
+///
+/// It holds a character that cannot travel, or its length is outside the type's limits. Lengths
+/// count bytes, not characters.
 ///
 /// M2-104 section 1.8 (Unicode in Message Fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -106,6 +109,18 @@ impl<const MIN: usize, const MAX: usize> BoundedText<MIN, MAX> {
     /// Returns [`BoundedTextError::Nul`] for a zero byte, [`BoundedTextError::Bom`] for a leading
     /// U+FEFF, [`BoundedTextError::TooShort`] under `MIN` bytes and [`BoundedTextError::TooLong`]
     /// over `MAX`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::unicode::{BoundedText, BoundedTextError};
+    ///
+    /// // From 1 to 8 bytes.
+    /// let name = BoundedText::<1, 8>::new("Organ").unwrap();
+    /// assert_eq!(name.as_str(), "Organ");
+    /// assert_eq!(BoundedText::<1, 8>::new(""), Err(BoundedTextError::TooShort { min: 1 }));
+    /// assert_eq!(BoundedText::<1, 8>::new("Harpsichord"), Err(BoundedTextError::TooLong { max: 8 }));
+    /// ```
     pub const fn new(text: &str) -> Result<Self, BoundedTextError> {
         let () = Self::BOUNDS;
         let src = text.as_bytes();

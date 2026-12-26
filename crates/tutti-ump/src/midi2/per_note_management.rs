@@ -71,7 +71,10 @@ impl Tracker {
     ///
     /// The specification wants the Detach flag set (C.2), so pick [`PerNoteManagement::Detach`] or
     /// [`DetachAndReset`](PerNoteManagement::DetachAndReset). Whether to reset too is your choice.
-    /// See [`Tracker`].
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`Tracker`].
     #[must_use]
     pub fn new(management: PerNoteManagement) -> Self {
         Self {
@@ -120,7 +123,7 @@ impl Tracker {
     ///
     /// # Examples
     ///
-    /// See [`Tracker`] and [`clear`](Self::clear).
+    /// See the example on [`Tracker`] and [`clear`](Self::clear).
     pub fn management_before(
         &mut self,
         address: Address,

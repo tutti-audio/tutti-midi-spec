@@ -34,7 +34,7 @@
 //! # Which type do you need?
 //!
 //! **To describe your own device**, build an [`Endpoint`] with [`Endpoint::builder`].
-//! [`Endpoint::respond`] answers the questions a peer asks about it, [`Endpoint::announce`] sends the
+//! [`Endpoint::respond`] answers the questions a *peer* (the device at the other end) asks about it, [`Endpoint::announce`] sends the
 //! same answers unasked, and [`Endpoint::change`] updates it and says what to tell peers.
 //!
 //! **To ask another device**, use an [`Initiator`]. It sends the questions, waits, asks again, and
@@ -44,8 +44,9 @@
 //!
 //! # Which settings you choose
 //!
-//! M2-104 names no initial Protocol or JR state. You choose the Protocol the Endpoint starts in and
-//! the capabilities it declares (M2-104 section 7.1). The specification's rules are checked when you
+//! M2-104 does not say which Protocol a device starts in, nor whether it starts with *JR
+//! Timestamps* (timing marks sent along with the notes). You choose both, and the capabilities you
+//! declare (M2-104 section 7.1). The specification's rules are checked when you
 //! build, and the [`Builder`] refuses a combination it forbids.
 
 pub mod capabilities;
@@ -260,6 +261,25 @@ impl Endpoint {
     }
 
     /// Returns the Function Block numbered `id`, or `None` if there is none.
+    ///
+    /// # Examples
+    ///
+    /// Asking a device with one port for its blocks 0 and 1:
+    ///
+    /// ```
+    /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
+    /// use tutti_ump::function_block::{Block, Direction, GroupRange, Number};
+    /// use tutti_ump::stream::Protocol;
+    /// use tutti_ump::Group;
+    ///
+    /// let port = Block::new(Direction::Input, GroupRange::single(Group::MIN));
+    /// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Midi2), Protocol::Midi2)
+    ///     .block(port)
+    ///     .build()
+    ///     .unwrap();
+    /// assert_eq!(endpoint.block(Number::new(0).unwrap()), Some(&port));
+    /// assert_eq!(endpoint.block(Number::new(1).unwrap()), None);
+    /// ```
     #[must_use]
     pub fn block(&self, id: function_block::Number) -> Option<&function_block::Block> {
         self.blocks().get(usize::from(id.get()))
@@ -273,26 +293,50 @@ impl Endpoint {
 ///
 /// # Examples
 ///
-/// A piano with one port that both sends and receives, on the first group (a *group* is one of 16
-/// separate streams of notes on the same connection):
+/// A piano with one port that both sends and receives, on the first Group (one of 16 separate
+/// streams of notes on the same connection). Every setting is shown:
 ///
 /// ```
-/// use tutti_ump::{Group};
-/// use tutti_ump::stream::Protocol;
 /// use tutti_ump::discovery::{Capabilities, Endpoint, Protocols};
-/// use tutti_ump::stream::EndpointName;
-/// use tutti_ump::function_block::GroupRange;
+/// use tutti_ump::function_block::{Block, Direction, GroupRange};
+/// use tutti_ump::midi1::U14;
+/// use tutti_ump::midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+/// use tutti_ump::midi1::sysex::ManufacturerId;
+/// use tutti_ump::midi1::U7;
+/// use tutti_ump::stream::{EndpointName, ProductInstanceId, Protocol};
+/// use tutti_ump::Group;
 ///
-/// let block = tutti_ump::function_block::Block::new(
-///     tutti_ump::function_block::Direction::Bidirectional,
-///     GroupRange::single(Group::MIN),
-/// );
-/// let endpoint = Endpoint::builder(Capabilities::new(Protocols::Both), Protocol::Midi2)
+/// let port = Block::new(Direction::Bidirectional, GroupRange::single(Group::MIN));
+///
+/// // Who makes it and which model. `7D` is the id set aside for examples and schools.
+/// let u7 = |byte| U7::new(byte).unwrap();
+/// let identity = IdentityReply {
+///     manufacturer: ManufacturerId::try_from([u7(0x7D), u7(0), u7(0)]).unwrap(),
+///     family_code: U14::new(1).unwrap(),
+///     family_member_code: U14::new(2).unwrap(),
+///     software_revision_level: SoftwareRevisionLevel::from([u7(1), u7(0), u7(0), u7(0)]),
+/// };
+///
+/// // It can do JR Timestamps both ways, so it may start with them on.
+/// let capabilities = Capabilities::builder(Protocols::Both)
+///     .receive_jr_timestamps(true)
+///     .transmit_jr_timestamps(true)
+///     .build();
+/// let endpoint = Endpoint::builder(capabilities, Protocol::Midi2)
+///     .rx_jr(true)
+///     .tx_jr(true)
+///     .identity(identity)
 ///     .name(EndpointName::new("Piano").unwrap())
-///     .block(block)
+///     .product_instance_id(ProductInstanceId::new("SN1234").unwrap())
+///     .static_function_blocks()
+///     .block(port)
 ///     .build()
 ///     .unwrap();
-/// assert_eq!(endpoint.blocks(), [block]);
+///
+/// assert_eq!(endpoint.blocks(), [port]);
+/// assert_eq!(endpoint.identity(), Some(&identity));
+/// assert!(endpoint.has_static_function_blocks());
+/// assert!(endpoint.configuration().tx_jr);
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use = "a Builder does nothing until `build`"]
@@ -315,12 +359,16 @@ impl Builder {
     /// Sets whether the Endpoint starts out receiving Jitter Reduction (JR) Timestamps.
     ///
     /// JR Timestamps are timing marks that let a receiver even out delays. The default is off.
+    ///
+    /// See the example on [`Builder`].
     pub const fn rx_jr(mut self, on: bool) -> Self {
         self.rx_jr = on;
         self
     }
 
     /// Sets whether the Endpoint starts out sending JR Timestamps. The default is off.
+    ///
+    /// See the example on [`Builder`].
     pub const fn tx_jr(mut self, on: bool) -> Self {
         self.tx_jr = on;
         self
@@ -330,6 +378,8 @@ impl Builder {
     ///
     /// There is none by default. An Endpoint without one does not answer a Device Identity request,
     /// since it has no manufacturer or serial number to invent.
+    ///
+    /// See the example on [`Builder`].
     pub const fn identity(mut self, identity: IdentityReply) -> Self {
         self.identity = Some(identity);
         self
@@ -338,6 +388,8 @@ impl Builder {
     /// Sets the Endpoint Name (section 7.1.4).
     ///
     /// There is none by default. An empty name counts as a name.
+    ///
+    /// See the example on [`Builder`].
     pub const fn name(mut self, name: EndpointName) -> Self {
         self.name = Some(name);
         self
@@ -347,6 +399,8 @@ impl Builder {
     ///
     /// The specification says "Devices should declare a Product Instance Id". There is no default,
     /// since only you can supply a unique one.
+    ///
+    /// See the example on [`Builder`].
     pub const fn product_instance_id(mut self, id: ProductInstanceId) -> Self {
         self.product_instance_id = Some(id);
         self
@@ -355,6 +409,8 @@ impl Builder {
     /// Marks the Function Blocks as never changing after discovery (the `S` bit of section 7.1.2).
     ///
     /// A static Endpoint cannot have an inactive block.
+    ///
+    /// See the example on [`Builder`].
     pub const fn static_function_blocks(mut self) -> Self {
         self.static_function_blocks = true;
         self
@@ -364,6 +420,8 @@ impl Builder {
     ///
     /// [`build`](Self::build) refuses a 33rd block (M2-104 section 6.1.1: "up to 32"), and a block
     /// whose User Interface Hint contradicts its Direction.
+    ///
+    /// See the example on [`Builder`].
     pub fn block(mut self, block: impl Into<function_block::Builder>) -> Self {
         match function_block::Number::new(self.count) {
             Some(id) => self = self.block_at(id, block.into()),

@@ -118,7 +118,7 @@ impl StreamIds {
     ///
     /// # Examples
     ///
-    /// See [`StreamIds`].
+    /// See the example on [`StreamIds`].
     pub fn open(&self) -> Option<Stream<'_>> {
         let used = self.used.get();
         let id = (0..self.count.get())

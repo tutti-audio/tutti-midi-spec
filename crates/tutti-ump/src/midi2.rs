@@ -131,6 +131,8 @@ impl RegisteredPerNoteController {
     ];
 
     /// Returns the number sent in the message.
+    ///
+    /// See the example on [`RegisteredPerNoteController`].
     #[must_use]
     pub const fn number(self) -> u8 {
         self as u8
@@ -203,18 +205,24 @@ impl PerNoteManagement {
     }
 
     /// Returns `true` if the D (detach) flag is set.
+    ///
+    /// See the example on [`PerNoteManagement`].
     #[must_use]
     pub const fn detaches(self) -> bool {
         matches!(self, Self::Detach | Self::DetachAndReset)
     }
 
     /// Returns `true` if the S (reset) flag is set.
+    ///
+    /// See the example on [`PerNoteManagement`].
     #[must_use]
     pub const fn resets(self) -> bool {
         matches!(self, Self::Reset | Self::DetachAndReset)
     }
 
-    /// Returns the Per-Note Management message for `note`. See [`PerNoteManagement`].
+    /// Returns the Per-Note Management message for `note`.
+    ///
+    /// See the example on [`PerNoteManagement`].
     #[must_use]
     pub const fn voice(self, note: NoteNumber) -> ChannelVoice {
         ChannelVoice::PerNoteManagement {
@@ -457,21 +465,20 @@ impl ChannelVoice {
         }
     }
 
-    /// Returns the note number a message is about, or `None` for a message about the whole channel.
+    /// Creates a Note Off with no attribute.
     ///
-    /// That covers Note On and Off, key pressure, the per-note messages and Per-Note Management: the
-    /// note in byte 3 (M2-104 section 7.4).
+    /// The velocity is how fast the key was released.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_ump::midi1::channel_voice::NoteNumber;
-    /// use tutti_ump::midi2::{BendValue, ChannelVoice};
+    /// use tutti_ump::midi2::{ChannelVoice, Velocity};
     ///
     /// let note = NoteNumber::new(60).unwrap();
-    /// let bend_one = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
-    /// assert_eq!(bend_one.note(), Some(note));
-    /// assert_eq!(ChannelVoice::PitchBend(BendValue::MAX).note(), None);
+    /// let off = ChannelVoice::note_off(note, Velocity::new(0x4000));
+    /// assert_eq!(off.ended_note(), Some(note));
+    /// assert_eq!(off.started_note(), None);
     /// ```
     #[inline]
     #[must_use]
@@ -528,10 +535,22 @@ impl ChannelVoice {
         }
     }
 
-    /// The note a message addresses: the one in byte 3 of a Note On or Off,
-    /// Polyphonic Pressure, Per-Note Pitch Bend, a Registered or Assignable
-    /// Per-Note Controller or Per-Note Management (M2-104 section 7.4). `None`
-    /// for a channel-wide message.
+    /// Returns the note number a message is about, or `None` for a message about the whole channel.
+    ///
+    /// That covers Note On and Off, key pressure, the per-note messages and Per-Note Management: the
+    /// note in byte 3 (M2-104 section 7.4).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::channel_voice::NoteNumber;
+    /// use tutti_ump::midi2::{BendValue, ChannelVoice};
+    ///
+    /// let note = NoteNumber::new(60).unwrap();
+    /// let bend_one = ChannelVoice::PerNotePitchBend { note, value: BendValue::MAX };
+    /// assert_eq!(bend_one.note(), Some(note));
+    /// assert_eq!(ChannelVoice::PitchBend(BendValue::MAX).note(), None);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn note(&self) -> Option<NoteNumber> {
