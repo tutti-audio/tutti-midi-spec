@@ -24,7 +24,7 @@ m2-101/3.3#1 | both | required | M2-101 §3.3 | covered | a MUID lies in 0x00000
 m2-101/3.3.1#1 | both | required | M2-101 §3.3.1 | missing | at every power-up a device makes a new random MUID for each Function Block |
 m2-101/3.3.1#2 | both | required | M2-101 §3.3.1 | missing | a device keeps one MUID for all Transactions until restart or an Invalidate MUID for it |
 m2-101/3.3.1#4 | both | required | M2-101 §3.3.1 | missing | a device does not reuse the same MUID at each restart |
-m2-101/3.3.1#5 | both | required | M2-101 §3.3.1 | na-app | a changed MUID is announced with a Function Block Info Change Alert UMP message | a UMP Stream message of the Endpoint owner; Device reports MuidChanged for the app to act on (M2-101 §3.3.1)
+m2-101/3.3.1#5 | both | required | M2-101 §3.3.1 | missing | a changed MUID is announced with a Function Block Info Change Alert UMP message |
 m2-101/3.3.2#1 | both | permitted | M2-101 §3.3.2 | covered | a MUID can be invalidated for several reasons |
 m2-101/3.3.2#2 | both | required | M2-101 §3.3.2 | missing | a Function Block that changes its Group location or number of Groups invalidates its MUID |
 m2-101/3.3.2#3 | both | required | M2-101 §3.3.2 | missing | after invalidation the device makes a new MUID and sets up a new MIDI-CI connection |
