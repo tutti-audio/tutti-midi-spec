@@ -20,7 +20,7 @@ use tutti_universal_sysex::tutti_units::Losses;
 use tutti_universal_sysex::universal::{NonRealTime, RealTime};
 use tutti_universal_sysex::{Addressed, DeviceId, Read, Recipient, Universal};
 
-use crate::config::Config;
+use crate::config::{Config, TimeCodeReader};
 use crate::errors::{Errors, Fault};
 use crate::groups::Groups;
 use crate::motion::{Motion, Transport};
@@ -381,7 +381,7 @@ impl ControlledDevice {
         self.now = now;
         let label = position.position().label;
         self.registers
-            .take(Register::SELECTED, label, !self.config.time_code);
+            .take(Register::SELECTED, label, self.config.time_code.is_none());
         // A deferred play behind the LOCATE in the queue was received during it, so it waits for
         // the arrival whether or not `poll` has come to it.
         if self.transport.is_locating()
@@ -1230,7 +1230,9 @@ impl ControlledDevice {
                 self.source = match source {
                     TimeCodeSource::Local => default_source(self.config),
                     // With no VITC, a choice that needs it falls back to LTC (p.55).
-                    TimeCodeSource::Vitc | TimeCodeSource::AutoVitcLtc if !self.config.vitc => {
+                    TimeCodeSource::Vitc | TimeCodeSource::AutoVitcLtc
+                        if self.config.time_code != Some(TimeCodeReader::LtcAndVitc) =>
+                    {
                         TimeCodeSource::Ltc
                     }
                     other => other,
@@ -1280,7 +1282,7 @@ fn is_control(kind: Option<MessageType>) -> bool {
 
 /// The tape counter with no time code to read, and LTC otherwise (RP-013 p.55).
 fn default_source(config: Config) -> TimeCodeSource {
-    if config.time_code {
+    if config.time_code.is_some() {
         TimeCodeSource::Ltc
     } else {
         TimeCodeSource::TapeCounter

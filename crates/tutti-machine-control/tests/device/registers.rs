@@ -5,7 +5,7 @@
 //! sign `40` and `20` when the last byte is status and not subframes; status `08` is "no time
 //! code".
 
-use tutti_machine_control::{Config, ControlledDevice, Output};
+use tutti_machine_control::{Config, ControlledDevice, Output, TimeCodeReader};
 use tutti_midi1::data_types::U4;
 use tutti_universal_sysex::machine_control::{UserBitFlags, UserBits};
 use tutti_universal_sysex::mtc::{Moment, Rate};
@@ -88,7 +88,7 @@ fn time_standard_types_what_nothing_else_has() {
 /// Spec: rp-013/p.44#1, rp-013/p.44#2, rp-013/appendix-b#4, rp-013/appendix-b#5, rp-013/appendix-b#6, rp-013/appendix-b#7, rp-013/appendix-b#8
 #[test]
 fn a_position_read_from_time_code_is_the_selected_time_code() {
-    let mut device = ControlledDevice::new(config().with_time_code());
+    let mut device = ControlledDevice::new(config().with_time_code(TimeCodeReader::Ltc));
     device.set_position(
         Moment::wrapping(Rate::Fps30, frames(1, 2, 3, 4) + 0.5),
         still(),
@@ -111,7 +111,7 @@ fn a_position_with_no_time_code_is_a_tape_counter() {
     assert_eq!(time(&mut device, SELECTED), [0x60, 0x00, 0x01, 0x22, 0x08]);
     // SELECTED TIME CODE SOURCE: the tape counter.
     assert_eq!(read_field(&mut device, 0x46), [0x46, 0x01, 0x02]);
-    let mut with_code = ControlledDevice::new(config().with_time_code());
+    let mut with_code = ControlledDevice::new(config().with_time_code(TimeCodeReader::Ltc));
     assert_eq!(read_field(&mut with_code, 0x46), [0x46, 0x01, 0x00]);
 }
 
@@ -120,8 +120,8 @@ fn a_position_with_no_time_code_is_a_tape_counter() {
 /// Spec: rp-013/p.55#7
 #[test]
 fn a_source_that_needs_vitc_falls_back_to_ltc() {
-    let mut without = ControlledDevice::new(config().with_time_code());
-    let mut with = ControlledDevice::new(config().with_time_code().with_vitc());
+    let mut without = ControlledDevice::new(config().with_time_code(TimeCodeReader::Ltc));
+    let mut with = ControlledDevice::new(config().with_time_code(TimeCodeReader::LtcAndVitc));
     for (device, source, chosen) in [(&mut without, 0x01, 0x00), (&mut with, 0x01, 0x01)] {
         send(device, &[0x40, 0x03, 0x46, 0x01, source]).unwrap();
         assert_eq!(outputs(device).len(), 1);
@@ -220,7 +220,7 @@ fn the_offsets_of_drop_frame_code_are_non_drop() {
 /// Spec: rp-013/p.32#2, rp-013/p.32#3, rp-013/p.32#4, rp-013/p.32#5, rp-013/p.32#6
 #[test]
 fn a_move_carries_the_time_and_its_flags() {
-    let mut device = ControlledDevice::new(config().with_time_code());
+    let mut device = ControlledDevice::new(config().with_time_code(TimeCodeReader::Ltc));
     device.set_position(Moment::wrapping(Rate::Fps30, 31.75), still(), at(0));
     run(&mut device, &[0x4C, 0x02, GP0, SELECTED]);
     assert_eq!(time(&mut device, GP0), [0x60, 0x00, 0x01, 0x01, 0x00]);

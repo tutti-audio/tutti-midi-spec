@@ -4,6 +4,15 @@ use tutti_midi1::device_inquiry::IdentityReply;
 use tutti_universal_sysex::DeviceId;
 use tutti_universal_sysex::mtc::Rate;
 
+/// The time code a device can read from what it plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TimeCodeReader {
+    /// Longitudinal time code (LTC), from an audio track.
+    Ltc,
+    /// LTC, and vertical interval time code (VITC) from the picture.
+    LtcAndVitc,
+}
+
 /// What a [`ControlledDevice`](crate::ControlledDevice) is made with.
 ///
 /// What it supports follows from this, and so do the SIGNATURE it reports and the errors it
@@ -25,8 +34,7 @@ pub struct Config {
     pub(crate) command_capacity: usize,
     pub(crate) identity: Option<IdentityReply>,
     pub(crate) time_standard: Rate,
-    pub(crate) time_code: bool,
-    pub(crate) vitc: bool,
+    pub(crate) time_code: Option<TimeCodeReader>,
     pub(crate) slower_speeds: u8,
     pub(crate) faster_speeds: u8,
 }
@@ -44,8 +52,7 @@ impl Config {
             command_capacity: 256,
             identity: None,
             time_standard: Rate::Fps30,
-            time_code: false,
-            vitc: false,
+            time_code: None,
             slower_speeds: 0,
             faster_speeds: 0,
         }
@@ -69,36 +76,20 @@ impl Config {
         self
     }
 
-    /// Says that the device's positions are time code. Without this they are a tape counter,
-    /// and SELECTED TIME CODE says that no time code was read.
+    /// Says that the device's positions are time code, which it reads with `reader`. Without
+    /// this they are a tape counter, and SELECTED TIME CODE says that no time code was read.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_machine_control::Config;
+    /// use tutti_machine_control::{Config, TimeCodeReader};
     /// use tutti_universal_sysex::DeviceId;
     ///
-    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code();
+    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code(TimeCodeReader::Ltc);
     /// ```
     #[must_use]
-    pub const fn with_time_code(mut self) -> Self {
-        self.time_code = true;
-        self
-    }
-
-    /// Says that the device can take its time code from the picture (VITC).
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_machine_control::Config;
-    /// use tutti_universal_sysex::DeviceId;
-    ///
-    /// let config = Config::new(DeviceId::new(1).unwrap()).with_time_code().with_vitc();
-    /// ```
-    #[must_use]
-    pub const fn with_vitc(mut self) -> Self {
-        self.vitc = true;
+    pub const fn with_time_code(mut self, reader: TimeCodeReader) -> Self {
+        self.time_code = Some(reader);
         self
     }
 

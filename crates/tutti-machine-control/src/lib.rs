@@ -49,6 +49,6 @@ mod registers;
 mod support;
 mod updates;
 
-pub use config::Config;
+pub use config::{Config, TimeCodeReader};
 pub use device::{ControlledDevice, Output, QueueFull};
 pub use motion::Motion;
