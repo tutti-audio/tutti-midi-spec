@@ -5,7 +5,7 @@ m2-116/1.2#1 | both | permitted | M2-116 §1.2 | na-other-side | background: SMF
 m2-116/1.4.1#1 | both | permitted | M2-116 §1.4.1 | informative | glossary: a Profile can list mandatory and optional messages, definition only | a glossary definition of a Profile, with no requirement (M2-116 l.292-295 p.8)
 m2-116/1.4.1#2 | both | permitted | M2-116 §1.4.1 | covered | glossary: Property Exchange reads another device's property data, definition only |
 m2-116/1.4.1#3 | both | recommended | M2-116 §1.4.1 | informative | glossary: tempo is clocks per time unit, definition only | a glossary definition of tempo, with no requirement (M2-116 l.312 p.9)
-m2-116/1.4.1#4 | both | permitted | M2-116 §1.4.1 | missing | glossary: a Transaction can have several replies, definition only |
+m2-116/1.4.1#4 | both | permitted | M2-116 §1.4.1 | informative | glossary: a Transaction can have several replies, definition only | glossary definition, no requirement (M2-116 §1.4.1)
 m2-116/1.4.1#5 | both | permitted | M2-116 §1.4.1 | covered | glossary: a Transaction can be a longer multi-step exchange, definition only |
 m2-116/2#1 | both | permitted | M2-116 §2 | covered | comparison with SMF type 0: the configuration header can set up a receiver before the sequence plays |
 m2-116/3.2.1#1 | both | required | M2-116 §3.2.1 | covered | the file holds one DCTPQ, the first message after the file header and any Set Profile On messages |
@@ -14,7 +14,7 @@ m2-116/3.2.2#1 | both | required | M2-116 §3.2.2 | covered | a message other th
 m2-116/3.2.2#2 | both | permitted | M2-116 §3.2.2 | covered | simultaneous events can share one Delta Clockstamp |
 m2-116/3.2.2#3 | both | required | M2-116 §3.2.2 | covered | events are stored and sent in presentation order, which matters for simultaneous ones |
 m2-116/3.2.2#4 | writer | required | M2-116 §3.2.2 | covered | a creator restarts the delta count with a Delta Clockstamp then a Null after 1,048,575 ticks without a message; the next Delta Clockstamp counts from the Null |
-m2-116/3.3#1 | reader | permitted | M2-116 §3.3 | missing | an application that reads the replaced meta-event messages can send them to a receiver |
+m2-116/3.3#1 | reader | permitted | M2-116 §3.3 | informative | an application that reads the replaced meta-event messages can send them to a receiver | a remark on what an app may do with the events it reads from a Clip File (M2-116 §3.3)
 m2-116/4.1#1 | both | required | M2-116 §4.1 | covered | the file extension is .midi2 |
 m2-116/5 | both | required | M2-116 §5 | covered | a Clip File starts with the 8 bytes SMF2CLIP |
 m2-116/5#1 | both | required | M2-116 §5 | covered | the file starts with an 8-byte file header |
@@ -47,11 +47,11 @@ m2-116/6.2#1 | both | permitted | M2-116 §6.2 | covered | some sequence data ca
 m2-116/6.2#2 | both | permitted | M2-116 §6.2 | covered | Profile configuration can set a receiver up to respond well to the sequence data |
 m2-116/6.2#3 | writer | recommended | M2-116 §6.2 | covered | data meant for a Profile gets a Set Profile On with that Profile ID at the start of the header |
 m2-116/6.2#4 | writer | recommended | M2-116 §6.2 | na-other-side | note: Profiles can be complex, so authors should take care; advice only | M2-116 §6.2: subject is the authors of sequence data, people ("Authors of sequence data should be aware")
-m2-116/6.2.1.1#1 | reader | recommended | M2-116 §6.2.1.1 | missing | a sequencer reads the Set Profile On from the header and runs the MIDI-CI discovery, inquiry and Set Profile On transactions to configure the receiver |
-m2-116/6.2.1.1#2 | reader | recommended | M2-116 §6.2.1.1 | missing | the sequencer does that on load, before it sends the rest of the header and the sequence |
+m2-116/6.2.1.1#1 | reader | recommended | M2-116 §6.2.1.1 | na-app | a sequencer reads the Set Profile On from the header and runs the MIDI-CI discovery, inquiry and Set Profile On transactions to configure the receiver | a transaction on a live connection that the app drives with ConfigurationHeader::profiles and tutti-midi-ci Device (M2-116 §6.2.1.1)
+m2-116/6.2.1.1#2 | reader | recommended | M2-116 §6.2.1.1 | na-app | the sequencer does that on load, before it sends the rest of the header and the sequence | the app's send order; set_profile_on_messages and other_messages already split the header (M2-116 §6.2.1.1)
 m2-116/6.3#1 | both | permitted | M2-116 §6.3 | covered | the header can hold other UMP messages that prepare the receiver, such as bank and program, volume, pan, Profile messages and SysEx |
 m2-116/6.4#1 | both | required | M2-116 §6.4 | covered | Property Exchange data is never in a Clip File |
-m2-116/6.4#2 | both | required | M2-116 §6.4 | missing | an application that needs Property Exchange in a standard MIDI file uses the MIDI Container File format |
+m2-116/6.4#2 | both | required | M2-116 §6.4 | na-app | an application that needs Property Exchange in a standard MIDI file uses the MIDI Container File format | which file format an application picks; a Clip File refuses Property Exchange, tracked by m2-116/6.4#1 (M2-116 §6.4)
 m2-116/7 | both | required | M2-116 §7 | covered | sequence data has Start of Clip first and End of Clip last, each with a Delta Clockstamp |
 m2-116/7#1 | both | required | M2-116 §7 | covered | the Clip Sequence Data follows the configuration header |
 m2-116/7#2 | both | required | M2-116 §7 | covered | all sequence data is UMP messages with Delta Clockstamps |
