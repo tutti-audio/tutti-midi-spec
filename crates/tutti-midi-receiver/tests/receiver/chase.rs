@@ -103,6 +103,25 @@ fn a_fresh_receiver_chases_nothing() {
     assert_eq!(chase(&Rig::new(POLY)), []);
 }
 
+/// A chase writes what differs from the start: a value moved and put back to it is not sent.
+#[test]
+fn a_value_put_back_to_the_start_is_not_chased() {
+    let mut source = Rig::new(POLY);
+    // Modulation and Pan are put back as MIDI 1.0 pairs, which is how they start.
+    for (controller, value) in [(1, 90), (1, 0), (33, 0), (10, 1), (10, 64), (42, 0)] {
+        source.send(0, control_change(controller, value));
+    }
+    source.send(0, control_change(71, 40));
+    source.send(0, control_change(71, 64));
+    source.send(0, bend(u32::MAX));
+    source.send(0, bend(0x8000_0000));
+    source.send(0, ChannelVoice::ChannelPressure(ControlValue::MAX));
+    source.send(0, ChannelVoice::ChannelPressure(ControlValue::MIN));
+    source.send(0, registered(0, 12 << 25));
+    source.send(0, registered(0, 2 << 25));
+    assert_eq!(chase(&source), []);
+}
+
 /// The mode of the Basic Channel is carried both ways, Omni and Mono, and `reset` returns the
 /// configured one.
 #[test]

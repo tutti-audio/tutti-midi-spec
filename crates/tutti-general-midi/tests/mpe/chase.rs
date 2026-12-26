@@ -1,6 +1,7 @@
 //! A fresh receiver fed the chase.
 
 use tutti_midi_receiver::ItemSet;
+use tutti_ump::midi2::ChannelVoice;
 use tutti_ump::{Message, Ump};
 
 use crate::support::*;
@@ -84,4 +85,26 @@ fn a_receiver_in_no_zone_chases_what_the_general_midi_receiver_does() {
     let chased = packets(&rig);
     assert_eq!(chased.len(), plain.len());
     assert_eq!(chased, plain);
+}
+
+/// A value moved on a Manager Channel, or on a channel in no zone, and put back to its initial
+/// status is not sent.
+#[test]
+fn a_value_put_back_to_the_initial_status_is_not_chased() {
+    let mut rig = Rig::lower_zone(5);
+    for on in [0, 9] {
+        for (controller, value) in [(1, 90), (1, 0), (33, 0), (71, 40), (71, 64)] {
+            rig.send(on, control_change(controller, value));
+        }
+    }
+    let moved: Vec<_> = packets(&rig)
+        .into_iter()
+        .filter(|ump| match ump.decode() {
+            Ok(Message::Midi2ChannelVoice(_, ChannelVoice::ControlChange { controller, .. })) => {
+                [1, 33, 71].contains(&controller.get())
+            }
+            _ => false,
+        })
+        .collect();
+    assert_eq!(moved, []);
 }

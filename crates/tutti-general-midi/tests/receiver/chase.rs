@@ -246,6 +246,31 @@ fn a_chase_after_system_on_compares_with_general_midi() {
     assert_same_channels(&successor, &rig, &String::new);
 }
 
+/// A value moved and put back to its initial status is not sent: the chase is that of a
+/// receiver nobody moved.
+#[test]
+fn a_value_put_back_to_the_initial_status_is_not_chased() {
+    let mut rig = Rig::new(config());
+    for on in [0, 9] {
+        for (controller, value) in [(1, 90), (1, 0), (33, 0), (71, 40), (71, 64)] {
+            rig.send(on, control_change(controller, value));
+        }
+        rig.send(on, bend(u32::MAX));
+        rig.send(on, bend(0x8000_0000));
+    }
+    let moved: Vec<_> = chased(&rig)
+        .into_iter()
+        .filter(|(_, message)| match message {
+            ChannelVoice::ControlChange { controller, .. } => {
+                [1, 33, 71].contains(&controller.get())
+            }
+            ChannelVoice::PitchBend(_) => true,
+            _ => false,
+        })
+        .collect();
+    assert_eq!(moved, []);
+}
+
 /// The devices a sweep of states is run over, by the Rhythm Channels of their own mode. The
 /// sweep is split so each test builds a part of the states; the four parts are every device.
 #[derive(Clone, Copy)]

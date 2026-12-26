@@ -2066,10 +2066,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.per_note.per_note_bend(address, number, id)
     }
 
-    /// Writes the messages that tell a fresh receiver of the same configuration what the channels
-    /// have been told.
+    /// Writes the messages that bring a fresh receiver of the same configuration to where the
+    /// channels are.
     ///
-    /// Use it to bring a new listener up to date. It writes:
+    /// Use it to bring a new listener up to date. It writes what differs from the start, so a value
+    /// that was moved and put back is not written:
     ///
     /// - a Mode message for a mode that changed;
     /// - each [`ChannelSettings`]'s messages ([`ChannelSettings::chase`]);
@@ -2133,8 +2134,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Like [`chase`](Self::chase), for a receiver whose channels do not start as
     /// [`new`](Self::new) leaves them.
     ///
-    /// There each channel starts with `start`, and the Basic Channels in `mono` are in
-    /// Mono, the others in Poly. Omni is as configured. It is for a layer that puts a device in a
+    /// There each channel starts with `start`, what differs from it is written, and the Basic
+    /// Channels in `mono` are in Mono, the others in Poly. Omni is as configured. It is for a layer that puts a device in a
     /// status of its own with [`reset_channel`](Self::reset_channel) and
     /// [`set_mono`](Self::set_mono).
     pub fn chase_from(
@@ -2156,7 +2157,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 };
                 self.chase_mode(channel, mono.contains(channel), mode);
             }
-            let mut items = self.moved[channel.index()];
+            let mut items = ItemSet::EMPTY;
             state.differences(start, &mut items);
             // The pedals and switches go by the position the notes have them in, last.
             for controller in SWITCH_CONTROLLERS {
