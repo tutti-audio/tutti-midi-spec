@@ -60,7 +60,6 @@ rp-003/p.2#3 | receiver | required | RP-003 p.2; RP-033 §3.1.6 | instrument | a
 rp-003/p.2#4 | receiver | recommended | RP-003 p.2 | na-app | the product has a master volume control, a MIDI In and stereo audio and headphone outputs | RP-003 p.2 Recommended Hardware: physical controls and connectors
 rp-003/p.3#1 | receiver | required | RP-003 p.3; RP-033 §3.2.1 | instrument | every melodic and percussion sound responds to velocity | RP-003 p.3 Note on/Note off: how a sound answers velocity
 rp-003/p.3#2 | receiver | required | RP-003 p.3; RP-033 §3.1.8 | instrument | voices are allocated dynamically, so that a re-struck note or drum can use a free voice | RP-003 p.3: allocation of sound engine voices
-rp-003/p.4#1 | sender | recommended | RP-003 p.4 | missing | GM System On and Off are sent to device ID 7F, all devices |
 rp-003/p.5#1 | both | required | RP-003 p.5 Table 2; RP-033 §3.4.1 | missing | in General MIDI each program number names the instrument that Table 2 gives it, on every channel but 10 | no table of the 128 names exists in the library
 rp-003/t.1#1 | both | required | RP-003 p.5 Table 1 | missing | the programs fall into 16 named instrument groups of 8 consecutive numbers |
 rp-003/t.3#1 | both | required | RP-003 p.6 Table 3; RP-033 §3.4.2 | missing | on channel 10 each key from 35 to 81 names the percussion sound that Table 3 gives it | tutti-midi-ci-profiles drum_note_map::Sound names the same sounds and is tested against M2-125; the GM crate has no map
@@ -83,7 +82,6 @@ rp-003/dg/p.9#2 | writer | recommended | GM1 Developer Guidelines p.9; RP-033 §
 rp-003/dg/p.10#1 | receiver | recommended | GM1 Developer Guidelines p.10 | instrument | a Pan message moves the notes already sounding, at once | p.10 Response to Pan: what sounding voices do
 rp-003/dg/p.11#1 | receiver | recommended | GM1 Developer Guidelines p.11 | missing | in GM mode Bank Select (CC 0 and 32) is ignored | differs from GM2 §3.3.1
 rp-003/dg/p.11#2 | sender | recommended | GM1 Developer Guidelines p.11 | missing | a GM file or application sends no Bank Select |
-rp-003/dg/p.12#1 | sender | recommended | GM1 Developer Guidelines p.12 | missing | Bank Select is sent as both CC 0 and CC 32, never one alone | also a MIDI 1.0 rule with no row in tutti-midi1
 rp-003/dg/p.12#2 | writer | recommended | GM1 Developer Guidelines p.12 | missing | Program Changes are sent while the channel is silent |
 rp-003/dg/p.12#3 | receiver | recommended | GM1 Developer Guidelines p.12 | instrument | Channel Pressure adds vibrato or tremolo of a natural depth, and changes neither volume nor timbre | p.12 Aftertouch: what the sound does
 rp-003/dg/p.13#1 | receiver | recommended | GM1 Developer Guidelines p.13 | missing | a controller number with no assigned function changes nothing, neither an effect nor anything else |
@@ -147,13 +145,13 @@ rp-033/4.3#5 | writer | recommended | RP-033 §4.3 | missing | bass drum and sna
 rp-033/4.3#6 | writer | required | RP-033 §4.3 | missing | every Note On has its Note Off, so that no note is sounding at End of Track |
 rp-033/4.3#7 | writer | recommended | RP-033 §4.3 | missing | enough time follows the last Note Off before End of Track for its release to finish |
 rp-033/5.1.1#1 | reader | recommended | RP-033 §5.1.1 | missing | a player finds the header and track chunks by their lengths despite other data before, between or after them |
-rp-033/5.1.2#1 | reader | required | RP-033 §5.1.2 | missing | a player refuses a header whose format is not 0 or whose track count is not 1 |
+rp-033/5.1.2#1 | reader | required | RP-033 §5.1.2 | missing | a player refuses a header chunk whose type, length of 6, format of 0 or track count of 1 is not as given |
 rp-033/5.1.2#2 | reader | required | RP-033 §5.1.2.1 | missing | a player takes metrical time only and does not support time-code division |
 rp-033/5.1.2#3 | reader | recommended | RP-033 §5.1.2.2 | missing | a player times events at the highest precision it can, such as 480 ticks a quarter note |
 rp-033/5.1.3#1 | reader | required | RP-033 §5.1.3 and §5.1.3.1 | missing | a player treats track data after End of Track as invalid | tutti-midi-file refuses such a track (ParseError::EndOfTrackNotLast)
 rp-033/5.1.3#2 | reader | required | RP-033 §5.1.3.1 | missing | at End of Track a player sends All Notes Off and All Sound Off to every channel the track used |
 rp-033/5.2#1 | reader | required | RP-033 §5.2 | missing | a player ignores events and messages it does not support |
-rp-033/5.2.2.1#1 | sender | recommended | RP-033 §5.2.1 and §5.2.2.1 | missing | a player passes messages to the tone generator at no more than 3125 bytes a second, adding delay as needed |
+rp-033/5.2.2.1#1 | sender | recommended | RP-033 §5.2.1 and §5.2.2.1 | missing | a player passes messages to the tone generator at about 3125 bytes a second, neither much faster, adding delay as needed, nor much slower |
 rp-033/5.2.2.1#2 | receiver | recommended | RP-033 §5.2.2.1 Note | instrument | a volume change just before a Note On applies to that note at once, with no de-click ramp | §5.2.2.1: how the sound engine ramps volume
 rp-033/5.2.2.1#3 | writer | recommended | RP-033 §5.2.2.1 Note | missing | a Channel Volume meant for a note comes a few ticks before its Note On |
 rp-033/5.3.1#1 | reader | recommended | RP-033 §5.3.1 | missing | a player detects a Set-Up Bar by the 1/4 signature, tempo 240 and GM1 System On at the first tick, in any order, and else takes the file as having none |
@@ -169,3 +167,10 @@ rp-033/5.3.4#1 | sender | recommended | RP-033 §5.3.4 and §5.3.5 a and b | mis
 rp-033/5.3.5#1 | sender | recommended | RP-033 §5.3.5 c | missing | with several Set Tempo events, time is counted on from the saved time and tick of the latest one |
 rp-037/rx/real-time-scale-octave | receiver | recommended | GM2 §4.7 (RP-037) | covered | a GM2 device also answers the real-time one byte Scale/Octave Tuning |
 rp-045/rx/modulation-depth-minimum | receiver | recommended | GM2 §3.4.4 (RP-045) | missing | the modulation depth range reaches at least 6 semitones (600 cents) each way |
+rp-003/p.8#3 | sender | recommended | RP-003 p.8 Rules for Application | na-app | software in which a user picks sounds includes a list of the GM sounds | p.8: the app's sound picker; the names are rp-003/p.5#1
+rp-033/3.2.2#1 | receiver | required | RP-033 §3.2.2 | missing | a Program Change on channel 10 does not change its sound |
+rp-033/3.2.3#4 | receiver | recommended | RP-033 §3.2.3.1 | missing | full modulation depth is 50 cents either way as the standard, though a timbre can differ |
+rp-033/5.1#1 | reader | required | RP-033 §5.1 | missing | a player plays a format 0 file made to the authoring guidelines |
+rp-033/4.3#8 | writer | recommended | RP-033 §4.3 | na-app | the end of a song leads smoothly back to its beginning, since players loop it | §4.3: the author's arrangement
+rp-003/dg/p.13#3 | receiver | recommended | GM1 Developer Guidelines p.13 Built-In Effects | instrument | a device with effects has at least reverb and chorus | p.13: the effects of the sound engine
+rp-003/dg/p.18#4 | writer | permitted | GM1 Developer Guidelines p.18 | missing | initial values for a part that does not play at the start can come after the music starts and before the part plays |

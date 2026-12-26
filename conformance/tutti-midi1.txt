@@ -81,7 +81,7 @@ m1/rx/damper-pedal | receiver | required | M1 Damper Pedal | covered | the dampe
 m1/rx/portamento-switch | receiver | required | M1 Portamento | covered | Control Change 65 turns portamento on and off |
 m1/rx/sostenuto | receiver | required | M1 Sostenuto | covered | sostenuto keeps only the notes down when the pedal went down |
 m1/rx/soft-pedal | receiver | required | M1 Soft Pedal | covered | the soft pedal softens notes | the receiver keeps the position; how much softer a note sounds is the instrument part
-m1/rx/legato-footswitch | receiver | required | M1 Legato Footswitch | covered | Control Change 68 makes the channel legato |
+m1/rx/legato-footswitch | receiver | required | M1 Legato Footswitch | covered | Control Change 68 makes the channel monophonic and legato: an overlapping note changes pitch with no new attack |
 m1/rx/hold-2 | receiver | permitted | M1 p.A-5 | missing | Hold 2, controller 69, is a second hold switch for other hold functions such as freeze | the receiver keeps its position and Reset All Controllers clears it; what it does to a sound is the instrument's
 m1/rx/portamento-control | receiver | required | M1 Portamento Control | covered | Control Change 84 glides the next note from a source, reusing a sounding source, also in mono or legato |
 m1/rx/portamento-control-note-off | receiver | required | M1 p.16 | covered | a note a Portamento Control glides to is ended by its own key, not the source key |
@@ -428,7 +428,7 @@ ca-033/p.2#11 | both | permitted | CA-033 p.2 | missing | an optional Thru outpu
 ca-033/p.2#12 | both | permitted | CA-033 p.2 | informative | opto-isolator response time adds timing error along a Thru chain, which limits its length | CA-033 p.2: explains the cause of errors
 ca-033/p.2#13 | both | recommended | CA-033 p.2 | instrument | chains of more than three devices use faster opto-isolators | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#14 | both | required | CA-033 p.2 | instrument | pin 2 is tied to ground at the transmitter | CA-033 p.2: a property of the circuit, connector or cable
-ca-033/p.2#15 | both | required | CA-033 p.2 | instrument | the output resistors are 220 and 220 ohm at 5 V within 10 percent, or 33 ohm (0.5 W) and 10 ohm at 3.3 V within 5 percent | CA-033 p.2: a property of the circuit, connector or cable
+ca-033/p.2#15 | both | required | CA-033 p.2 | instrument | the output resistors, 5 percent parts, are 220 and 220 ohm on a 5 V supply within 10 percent, or 33 ohm (0.5 W) and 10 ohm on a 3.3 V supply within 5 percent | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.2#16 | both | permitted | CA-033 p.2 | instrument | a buffer between the UART and the output resistor is optional | CA-033 p.2: a property of the circuit, connector or cable
 ca-033/p.3#1 | both | required | CA-033 p.3 | instrument | the input has a series resistor, a reverse protection diode and an opto-isolator, its pull-up chosen for the isolator | CA-033 p.3: a property of the circuit, connector or cable
 ca-033/p.3#2 | both | required | CA-033 p.3 | instrument | the Thru output resistors follow the same voltage choice as those of Out | CA-033 p.3: a property of the circuit, connector or cable
@@ -517,3 +517,5 @@ rp-028/p.4#9 | both | required | RP-028 p.4 | missing | each control number is m
 rp-028/p.4#10 | both | required | RP-028 p.4 | missing | Remarks says when a controller is assignable or is received but routed in an unusual way |
 rp-028/p.5#1 | both | recommended | RP-028 p.5 | missing | page 1 lists its lines in the template order under Basic Information, Timing and Synchronization, and Extensions |
 rp-028/p.6#1 | both | recommended | RP-028 p.6 | missing | the template names Sound Controllers 70 to 79 and Effects Depth 91 to 95 with their default functions |
+m1/rx/system-reset-voices-off | receiver | recommended | M1 p.33 System Reset | missing | System Reset turns all voices off | step 3 of p.33; m1/rx/system-reset is the MPE receiver's row
+m1/rx/system-reset-controllers | receiver | recommended | M1 p.33 System Reset | missing | System Reset resets all controllers | step 4 of p.33

@@ -110,7 +110,7 @@ fn a_cue_is_number_list_and_path_as_ascii_with_null_delimiters() {
 /// MSC section 3.1: a receiver accepts more than one delimiter, also directly before `F7` and
 /// when no cue is sent: GO, STOP and RESUME take an optional cue (section 5).
 ///
-/// Spec: rp-002/3.1#2
+/// Spec: rp-002/3.1#2, rp-002/3.1#9
 #[test]
 fn extra_delimiters_and_no_cue_are_accepted() {
     for tail in [&[][..], &[0x00], &[0x00, 0x00, 0x00]] {

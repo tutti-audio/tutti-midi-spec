@@ -206,7 +206,7 @@ mts/rx/real-time-note-change | receiver | required | MTS single note tuning chan
 mts/rx/non-real-time-change | receiver | required | MTS single note tuning change | covered | a non-real-time change leaves sounding notes |
 mts/rx/program-select | receiver | required | MTS tuning program and bank select | covered | an RPN 00/03 or 00/04 selection retunes sounding notes |
 mts/rx/program-step | receiver | required | MTS tuning program and bank select | covered | data increment and decrement step the selection |
-mts/rx/program-count | receiver | recommended | MTS tuning programs | covered | a program the device lacks is ignored, of up to 128 |
+mts/rx/program-count | receiver | recommended | MTS tuning programs | covered | a tuning program or bank the device lacks is ignored, of up to 128 programs |
 mts/rx/no-change | receiver | recommended | MTS frequency data | covered | the frequency 7F 7F 7F leaves a key as it is |
 mts/rx/bulk-dump-request | receiver | required | MTS bulk dump request | covered | a Bulk Dump Request is answered with a dump |
 mts/rx/bulk-dump-checksum | receiver | permitted | MTS bulk tuning dump | covered | a receiver may ignore the checksum of the original bulk dump and drop low bits | it ignores the checksum and keeps every bit
@@ -1083,3 +1083,18 @@ dls-2.2/1.9.1#3 | receiver | permitted | DLS 2.2 §1.9.1 | missing | Data 127 ma
 dls-2.2/1.9.1#4 | receiver | required | DLS 2.2 §1.9.1, §1.9.4 | na-app | The device documents its NRPN reset and its answer to Omni and Mono or Poly messages | product documentation (§1.9.1, §1.9.4)
 dls-2.2/1.11#1 | receiver | required | DLS 2.2 §1.11 p.25 | missing | Power-on values: volume 100, expression 127, pan 64, modulation, bend, sustain and pressure 0, RPN null, reverb 40, chorus 0, bend range 2, tunings 0 |
 dls-2.2/1.11#2 | receiver | required | DLS 2.2 §1.11 p.25 | missing | DLS System On returns the controllers to their power-on values |
+rp-002/2.2#5 | both | required | RP-002 §2.2 | missing | the device ID of a Show Control message names its destination, also in a response, and never its source |
+rp-002/3.1#9 | receiver | recommended | RP-002 §3.1 | covered | a device accepts two or more decimal points together in a cue field |
+rp-002/3.1#10 | sender | recommended | RP-002 §3.1 | missing | a sender puts at least one digit between two decimal points of a cue field | Cue::new takes two points together
+rp-002/4.3#1 | device | recommended | RP-002 §4.3 | missing | a controlled device takes all the general commands, though none of them is required |
+rp-002/5.reset#4 | device | recommended | RP-002 §5 RESET | na-app | a maker states in the MIDI implementation document whether RESET opens closed cue lists and paths | §5 RESET: product documentation
+rp-002/6.7#6 | device | required | RP-002 §6.7 status tables | missing | a status code goes only in a response to a message its table row names, such as unknown cue number only for STANDBY |
+rp-035/1.2#1 | sender | recommended | RP-035 §1.2 | na-app | an author checks that content plays correctly with and without each recommended or optional feature | §1.2: the author's own testing
+rp-035/2.2.2#4 | receiver | recommended | RP-035 §2.2.2 | instrument | a device gives more than the minimum set of timbres | §2.2.2: the sounds themselves
+rp-035/2.2.3#3 | receiver | permitted | RP-035 §2.2.3 | instrument | a device gives the whole GM2 sound set or part of it | §2.2.3: the sounds themselves
+dls-1/p.8#4 | receiver | recommended | DLS 1.1b p.8 Voice Allocation | missing | in Level 1 mode the built-in GM instruments follow the same voice allocation rules, with a free choice for a second layer |
+dls-2.2/1.5.3#1 | receiver | required | DLS 2.2 §1.5.3 | instrument | a change of a controller that moves gain makes no audible step such as zipper noise | §1.5.3: a property of the audio only
+dls-2.2/1.16#1 | sender | recommended | DLS 2.2 §1.16 | missing | DLS System Exclusive messages are sent to device ID 7F |
+rp-013/p.48#4 | both | required | RP-013 p.48 SIGNATURE | missing | SIGNATURE is 40, a count, four version bytes, then the command bitmap and the response bitmap, each after its own count |
+rp-013/p.48#5 | both | required | RP-013 pp.48-49 and Appendix C | missing | each 32 names fill four bitmap bytes of seven bits and a fifth of four, lowest name in bit 0 |
+rp-013/p.61#9 | sender | required | RP-013 p.61 TRACK RECORD STATUS | missing | unused bits of the TRACK RECORD STATUS bitmap are zero |
