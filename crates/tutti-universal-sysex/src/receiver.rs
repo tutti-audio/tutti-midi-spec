@@ -95,7 +95,7 @@
 use alloc::vec::Vec;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, ItemSet};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, Item, ItemSet};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
@@ -202,6 +202,9 @@ pub struct Received<'a, Id> {
     /// The items of those channels whose value it set or changed, to recompute only what they
     /// feed.
     pub changed: ItemSet,
+    /// The one parameter it gave a value, read with
+    /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
+    pub entry: Option<Item>,
 }
 
 /// What a Universal message did.
@@ -297,14 +300,20 @@ pub struct Checkpoint {
     equal_tempered: Set<MidiChannel>,
 }
 
-/// A [`Checkpoint`] from a receiver with a different tuning capacity; nothing was restored.
+/// A [`Checkpoint`] from a receiver with other room; nothing was restored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the checkpoint holds tunings of another capacity than the receiver's")]
-pub struct CapacityMismatch {
-    /// The capacity the checkpoint was taken with.
-    pub checkpoint: Capacity,
-    /// The capacity of this receiver.
-    pub receiver: Capacity,
+pub enum CapacityMismatch {
+    /// The tuning store has another size.
+    #[error("the checkpoint holds tunings of another capacity than the receiver's")]
+    Tuning {
+        /// The capacity the checkpoint was taken with.
+        checkpoint: Capacity,
+        /// The capacity of this receiver.
+        receiver: Capacity,
+    },
+    /// The channels' parameters have another room.
+    #[error(transparent)]
+    Parameters(#[from] channel_voice::CapacityMismatch),
 }
 
 /// Keeps the right pitch for every note of one Group as tuning messages arrive.
@@ -481,6 +490,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         events: &self.out,
                         channels: Set::EMPTY,
                         changed: ItemSet::EMPTY,
+                        entry: None,
                     };
                 }
                 None => None,
@@ -507,6 +517,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         }
         let (note, channels, changed) = (received.note, received.channels, received.changed);
+        let entry = received.entry;
         if let Some(read) = selected {
             self.retune(TuningPart::Program, |note, _| note == read);
         }
@@ -515,6 +526,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             channels,
             changed,
+            entry,
         }
     }
 
@@ -1030,14 +1042,26 @@ impl<Id: Copy + Eq> Receiver<Id> {
             tuned,
             equal_tempered,
         } = checkpoint;
+        // Both rooms are checked before anything changes.
+        let (checkpoint, receiver) = (
+            channel_voice.parameter_capacity(),
+            self.channel_voice.config().parameters,
+        );
+        if checkpoint != receiver {
+            return Err(channel_voice::CapacityMismatch {
+                checkpoint,
+                receiver,
+            }
+            .into());
+        }
         if !self.store.restore(store) {
-            return Err(CapacityMismatch {
+            return Err(CapacityMismatch::Tuning {
                 checkpoint: store.capacity(),
                 receiver: self.store.capacity(),
             });
         }
         self.out.clear();
-        let stops = self.channel_voice.restore(channel_voice);
+        let stops = self.channel_voice.restore(channel_voice)?;
         self.out
             .extend(stops.iter().map(|&event| Event::ChannelVoice(event)));
         self.master = *master;

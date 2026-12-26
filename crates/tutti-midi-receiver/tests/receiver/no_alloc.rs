@@ -3,7 +3,8 @@
 use core::num::NonZeroUsize;
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_midi1::parameter_number::Rpn;
+use tutti_midi_receiver::{Checkpoint, ParameterCapacity};
+use tutti_midi1::parameter_number::{Nrpn, Rpn};
 use tutti_ump::midi2::PerNoteManagement;
 use tutti_units::Losses;
 
@@ -45,7 +46,7 @@ fn no_call_reports_more_than_max_events() {
 
 /// Every entry point, past capacity: notes, pedals, modes, bends, per-note messages, MIDI 1.0
 /// sequences and ends. A linear congruential generator with a fixed seed picks them.
-fn play(receiver: &mut Receiver<u32>) -> usize {
+fn play(receiver: &mut Receiver<u32>, saved: &mut Checkpoint) -> usize {
     let mut seed = 0x2545_F491_u64;
     let mut random = |below: u64| {
         seed = seed
@@ -58,7 +59,7 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
     for id in 0..5_000_u32 {
         let on = channel(random(2) as u8);
         let number = 60 + random(8) as u8;
-        let message = match random(20) {
+        let message = match random(21) {
             0..=6 => note_on(number),
             7..=10 => note_off(number),
             11 | 12 => {
@@ -96,6 +97,10 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
                     .len();
                 continue;
             }
+            19 => ChannelVoice::AssignableController {
+                controller: Nrpn::new(U7::new(3).unwrap(), U7::new(random(128) as u8).unwrap()),
+                value: ControlValue::new(random(1 << 32) as u32),
+            },
             _ => {
                 let entry = tutti_midi1::channel_voice::Message::ControlChange {
                     controller: ControllerNumber::new([101, 100, 6, 96][random(4) as usize])
@@ -116,6 +121,11 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
         let _: Option<Semitones> = receiver.pitch(id);
     }
     receiver.chase(|_| {});
+    receiver.checkpoint_into(saved).unwrap();
+    events += receiver
+        .copy_channel(channel(0), channel(1), |_, _| Semitones::new(0.0))
+        .len();
+    events += receiver.restore(saved).unwrap().len();
     receiver.forget_notes();
     receiver.reset();
     events
@@ -125,11 +135,14 @@ fn play(receiver: &mut Receiver<u32>) -> usize {
 fn no_message_allocates() {
     let config = Config {
         channel_notes: midi1::Config::new(NonZeroUsize::new(12).unwrap()),
+        parameters: ParameterCapacity::new(16).unwrap(),
         ..POLY
     };
+    let mut saved = Checkpoint::new(config);
     let mut receiver = Receiver::<u32>::new(Group::MIN, config);
     let mut copy = receiver.clone();
-    let (events, copied) = assert_no_alloc(|| (play(&mut receiver), play(&mut copy)));
+    let (events, copied) =
+        assert_no_alloc(|| (play(&mut receiver, &mut saved), play(&mut copy, &mut saved)));
     assert!(events > 1_000, "the stream does something: {events}");
     assert_eq!(copied, events);
     assert_ne!(receiver.losses(), Losses::ZERO, "and fills the receiver");

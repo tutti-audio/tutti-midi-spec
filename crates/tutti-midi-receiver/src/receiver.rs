@@ -11,7 +11,9 @@ use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
 use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar};
+use crate::parameter::{Item, Parameter, ParameterCapacity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState, sensitivity_data};
+use crate::pool::Pool;
 use crate::settings::{Changed, Channel, ChannelSettings, unkept_slot};
 use crate::soundfont_selector::Selector;
 use tutti_ump::function_block::GroupsSpanned;
@@ -21,6 +23,13 @@ use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
 
 /// The pedals and switches, CC 64 to 69, whose positions the channel note receiver keeps.
+const SELECTS: [ControllerNumber; 4] = [
+    ControllerNumber::NRPN_LSB,
+    ControllerNumber::NRPN_MSB,
+    ControllerNumber::RPN_LSB,
+    ControllerNumber::RPN_MSB,
+];
+
 const SWITCHES: [ControllerNumber; 6] = [
     ControllerNumber::DAMPER_PEDAL,
     ControllerNumber::PORTAMENTO_ON_OFF,
@@ -50,6 +59,14 @@ pub struct Config {
     pub channel_notes: midi1::Config,
     /// What each channel starts with, and returns to on a reset.
     pub start: ChannelSettings,
+    /// How many [`Parameter`]s the channels keep between them.
+    pub parameters: ParameterCapacity,
+    /// Whether MIDI 1.0 input changes non-registered parameters (NRPNs), SoundFont's among them.
+    ///
+    /// Off at first: two makers may use one number for different things, so MIDI 1.0 asks for
+    /// NRPNs to stay off until the user turns them on. MIDI 2.0 Assignable Controllers are read
+    /// either way.
+    pub reads_nrpn: bool,
 }
 
 impl Config {
@@ -61,7 +78,21 @@ impl Config {
         Self {
             channel_notes,
             start,
+            parameters: ParameterCapacity::DEFAULT,
+            reads_nrpn: false,
         }
+    }
+
+    /// Returns the most messages [`Receiver::chase`] writes.
+    ///
+    /// For each channel that is the [`ChannelSettings`]'s, which count the pedals and switches,
+    /// plus two Mode messages, a Portamento Control and the per-note bend range, and then one for
+    /// each [`Parameter`] there is room for.
+    ///
+    /// See the example on [`Receiver::chase`].
+    #[must_use]
+    pub const fn chase_messages(&self) -> usize {
+        16 * (ChannelSettings::CHASE_MESSAGES + 3) + self.parameters.get() as usize
     }
 
     /// Returns the most events one call of a [`Receiver`] can report, to size a buffer you copy
@@ -109,6 +140,10 @@ pub struct Received<'a, Id> {
     ///
     /// Read the new values from [`Receiver::items`], and recompute only what these feed.
     pub changed: ItemSet,
+    /// The one parameter it gave a value, or `None`.
+    ///
+    /// Read the value with [`Receiver::parameter`].
+    pub entry: Option<Item>,
 }
 
 /// The per-note state and what a call reports.
@@ -121,6 +156,8 @@ struct Output<Id> {
     channels: Set<MidiChannel>,
     /// The items of one channel the call in progress set or changed.
     changed: ItemSet,
+    /// The parameter the call in progress gave a value.
+    entry: Option<Item>,
 }
 
 impl<Id: Copy + Eq> Output<Id> {
@@ -195,8 +232,11 @@ impl<Id: Copy + Eq> Output<Id> {
 ///
 /// It has each channel's [`ChannelSettings`], pedals, switches, mode and per-note bend range, the
 /// Master Tuning, the Pitch Control, and where the MIDI 1.0 input stands ([`ParserState`]). No
-/// note's own value is in it. Its size is fixed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// note's own value is in it. Its size depends on the receiver's [`Config::parameters`].
+///
+/// Where it must be taken without allocating, make one first with [`new`](Self::new) and write
+/// into it with [`Receiver::checkpoint_into`].
+#[derive(Clone, Debug, PartialEq)]
 pub struct Checkpoint {
     notes: midi1::Checkpoint,
     channels: [ChannelSettings; 16],
@@ -205,6 +245,53 @@ pub struct Checkpoint {
     master_tuned: Set<MidiChannel>,
     pitch_control: [Semitones; 16],
     parser: ParserState,
+    parameters: Pool,
+    capacity: ParameterCapacity,
+}
+
+impl Checkpoint {
+    /// Creates the checkpoint of a receiver that has been told nothing, with the room `config`
+    /// asks for. It allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::{ChannelSettings, Checkpoint, Config, Receiver};
+    /// # use tutti_midi_receiver::midi1::receiver as midi1;
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// let receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// let mut checkpoint = Checkpoint::new(config);
+    /// receiver.checkpoint_into(&mut checkpoint)?;
+    /// assert_eq!(checkpoint, receiver.checkpoint());
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
+    /// ```
+    #[must_use]
+    pub fn new(config: Config) -> Self {
+        Receiver::<u8>::new(Group::MIN, config).checkpoint()
+    }
+
+    /// Returns the room for parameters of the receiver it is of.
+    ///
+    /// See the example on [`Receiver::restore`].
+    #[must_use]
+    pub const fn parameter_capacity(&self) -> ParameterCapacity {
+        self.capacity
+    }
+}
+
+/// A [`Checkpoint`] of a receiver with another [`Config::parameters`]; nothing was changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("the checkpoint holds parameters of another capacity than the receiver's")]
+pub struct CapacityMismatch {
+    /// The capacity the checkpoint has.
+    pub checkpoint: ParameterCapacity,
+    /// The capacity of this receiver.
+    pub receiver: ParameterCapacity,
 }
 
 /// Where the MIDI 1.0 input of a Group's 16 channels stands.
@@ -272,6 +359,9 @@ pub struct Receiver<Id> {
     translator: Translator,
     /// The SoundFont NRPN selection of each channel of MIDI 1.0 input.
     soundfont: [Selector; 16],
+    parameters: Pool,
+    /// The parameters there was no room for.
+    refused: Losses,
     output: Output<Id>,
 }
 
@@ -291,23 +381,20 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             pitch_control: self.pitch_control,
             translator: self.translator.clone(),
             soundfont: self.soundfont,
+            parameters: self.parameters.clone(),
+            refused: self.refused,
             output: Output {
                 per_note: self.output.per_note.clone(),
                 out: Vec::with_capacity(self.output.out.capacity()),
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
+                entry: None,
             },
         }
     }
 }
 
 impl<Id: Copy + Eq> Receiver<Id> {
-    /// The most messages [`chase`](Self::chase) writes.
-    ///
-    /// For each channel that is the [`ChannelSettings`]'s, which count the pedals and switches,
-    /// plus two Mode messages, a Portamento Control and the per-note bend range.
-    pub const CHASE_MESSAGES: usize = 16 * (ChannelSettings::CHASE_MESSAGES + 3);
-
     /// Creates a receiver for the channels of `group`.
     ///
     /// This is the only call that allocates. See the [type's example](Self#examples).
@@ -330,11 +417,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch_control: [Semitones::new(0.0); 16],
             translator: Translator::new(),
             soundfont: [Selector::NONE; 16],
+            parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
+            refused: Losses::ZERO,
             output: Output {
                 per_note: PerNoteState::new(GroupsSpanned::MIN, config.start.per_note_bend_range()),
                 out: Vec::with_capacity(config.max_events()),
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
+                entry: None,
             },
         }
     }
@@ -403,7 +493,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         {
             self.channels[read.index()].control_midi1(controller, value);
         }
+        let read = self.notes.voice_channel(channel);
         let mut entry = false;
+        let mut selects = false;
         let mut generator = None;
         if let channel_voice::Message::ControlChange { controller, value } = message {
             generator = self.soundfont[channel.index()]
@@ -412,18 +504,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     controller: Nrpn::new(soundfont_nrpn::BANK, index),
                     value: ControlValue::from(data),
                 });
-        }
-        if let channel_voice::Message::ControlChange { controller, .. } = message {
             entry = controller == ControllerNumber::DATA_ENTRY_MSB;
+            selects = SELECTS.contains(&controller);
             if let Some(step) = DataStep::from_controller(controller)
-                && let Some(rpn) = self.translator.selected_registered(address)
-                && let Some(read) = self.notes.voice_channel(channel)
-                && let Some(data) = self.channels[read.index()].step_data(rpn, step)
+                && let Some(read) = read
+                && let Some(voice) = self.stepped(address, read, step)
             {
-                return Some(ChannelVoice::RegisteredController {
-                    controller: rpn,
-                    value: ControlValue::from(data),
-                });
+                return Some(voice);
             }
         }
         let packet = Ump::from(Message::Midi1ChannelVoice(address, message));
@@ -436,11 +523,135 @@ impl<Id: Copy + Eq> Receiver<Id> {
             Ok(Message::Midi2ChannelVoice(_, voice)) => Some(voice),
             _ => None,
         });
+        if selects && let Some(read) = read {
+            self.offer_data_msb(address, read, translated);
+        }
         // SoundFont's Data Entry is read by its own rule, not by the Default Translation's.
-        generator.or(translated.filter(|voice| {
-            !matches!(voice, ChannelVoice::AssignableController { controller, .. }
-                if controller.bank() == soundfont_nrpn::BANK)
-        }))
+        generator
+            .or(translated.filter(|voice| {
+                !matches!(voice, ChannelVoice::AssignableController { controller, .. }
+                    if controller.bank() == soundfont_nrpn::BANK)
+            }))
+            .filter(|voice| {
+                self.config.reads_nrpn
+                    || !matches!(voice, ChannelVoice::AssignableController { .. })
+            })
+    }
+
+    /// The setting a Data Increment or Decrement of the parameter `address` has selected makes
+    /// of the value `read` has (RP-018). A parameter with no value yet steps from 0.
+    fn stepped(&self, address: Address, read: MidiChannel, step: DataStep) -> Option<ChannelVoice> {
+        let now = |parameter| {
+            self.parameter(read, parameter)
+                .map_or(DataEntry::from(ControlValue::MIN), DataEntry::from)
+        };
+        if let Some(rpn) = self.translator.selected_registered(address) {
+            let value = match Parameter::registered(rpn) {
+                Some(parameter) => ControlValue::from_registered(
+                    rpn.index(),
+                    step.apply(rpn, now(parameter)).to_u14(),
+                ),
+                None => ControlValue::from(self.channels[read.index()].step_data(rpn, step)?),
+            };
+            return Some(ChannelVoice::RegisteredController {
+                controller: rpn,
+                value,
+            });
+        }
+        let nrpn = self.translator.selected_assignable(address)?;
+        let parameter = Parameter::assignable(nrpn).filter(|_| self.config.reads_nrpn)?;
+        // No registered number's own step: one of the 14 bits.
+        let data = step.apply(Rpn::NULL, now(parameter));
+        Some(ChannelVoice::AssignableController {
+            controller: nrpn,
+            value: ControlValue::from(data.to_u14()),
+        })
+    }
+
+    /// A select has named a parameter: gives the Translator the MSB of the value `read` has of
+    /// it, so that a lone LSB fine-tunes that parameter and not the one before. `sent` is what
+    /// the select made the Translator send, which `read` has not been told yet.
+    fn offer_data_msb(&mut self, address: Address, read: MidiChannel, sent: Option<ChannelVoice>) {
+        let settings = &self.channels[read.index()];
+        let data = if let Some(rpn) = self.translator.selected_registered(address) {
+            if matches!(sent, Some(ChannelVoice::RegisteredController { controller, .. })
+                if controller == rpn)
+            {
+                return;
+            }
+            match Parameter::registered(rpn) {
+                Some(parameter) => self.parameter(read, parameter).map(DataEntry::from),
+                None => settings.registered_data(rpn),
+            }
+        } else if let Some(nrpn) = self.translator.selected_assignable(address) {
+            if matches!(sent, Some(ChannelVoice::AssignableController { controller, .. })
+                if controller == nrpn)
+            {
+                return;
+            }
+            Parameter::assignable(nrpn)
+                .and_then(|parameter| self.parameter(read, parameter))
+                .map(DataEntry::from)
+        } else {
+            None
+        };
+        if let Some(data) = data {
+            self.translator.set_data_msb(address, data.msb());
+        }
+    }
+
+    /// Returns the value `channel` has of `parameter`, or `None` if it has been told none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_ump::Group;
+    /// # use tutti_midi_receiver::{ChannelSettings, Config, Item, Parameter, Receiver};
+    /// # use tutti_midi_receiver::midi1::{MidiChannel, U7, receiver as midi1};
+    /// # use tutti_ump::midi2::{ChannelVoice, ControlValue};
+    /// # let config = Config::new(
+    /// #     midi1::Config::new(NonZeroUsize::new(16).unwrap()),
+    /// #     ChannelSettings::DEFAULT,
+    /// # );
+    /// # let mut receiver = Receiver::<u32>::new(Group::MIN, config);
+    /// # let channel = MidiChannel::MIN;
+    /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
+    ///
+    /// let number = Nrpn::new(U7::new(3).unwrap(), U7::new(4).unwrap());
+    /// let parameter = Parameter::assignable(number).unwrap();
+    /// assert_eq!(receiver.parameter(channel, parameter), None);
+    ///
+    /// let message = ChannelVoice::AssignableController {
+    ///     controller: number,
+    ///     value: ControlValue::CENTER,
+    /// };
+    /// let received = receiver.receive(channel, message, 1, |_| None);
+    /// assert_eq!(received.entry, Some(Item::Parameter(parameter)));
+    /// assert_eq!(receiver.parameter(channel, parameter), Some(ControlValue::CENTER));
+    /// assert_eq!(receiver.parameters(channel).count(), 1);
+    /// ```
+    #[must_use]
+    pub fn parameter(&self, channel: MidiChannel, parameter: Parameter) -> Option<ControlValue> {
+        let (owner, id) = parameter.place(channel.index());
+        self.parameters.get(owner, id)
+    }
+
+    /// Returns every parameter `channel` has been told, the registered ones first, each kind in
+    /// the order of its numbers.
+    ///
+    /// See the example on [`parameter`](Self::parameter).
+    pub fn parameters(
+        &self,
+        channel: MidiChannel,
+    ) -> impl Iterator<Item = (Parameter, ControlValue)> + '_ {
+        Parameter::owners(channel.index())
+            .into_iter()
+            .flat_map(|owner| {
+                self.parameters
+                    .iter(owner)
+                    .filter_map(move |(id, value)| Some((Parameter::at(owner, id)?, value)))
+            })
     }
 
     /// Reads one message of `channel`, naming a note it starts `id`.
@@ -548,6 +759,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Received<'_, Id> {
         self.output.out.clear();
         self.output.changed = ItemSet::EMPTY;
+        self.output.entry = None;
         self.output.channels = Set::EMPTY;
         let note = self.notes.voice_channel(channel).and_then(|read| {
             self.output.channels.insert(read);
@@ -562,6 +774,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.output.out,
             channels: self.output.channels,
             changed: self.output.changed,
+            entry: self.output.entry,
         }
     }
 
@@ -604,6 +817,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Received<'_, Id> {
         self.output.out.clear();
         self.output.changed = ItemSet::EMPTY;
+        self.output.entry = None;
         self.output.channels = Set::EMPTY;
         let voice_channel = self.notes.voice_channel(channel);
         let read = voice_channel.unwrap_or(channel);
@@ -632,6 +846,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.output.out,
             channels: self.output.channels,
             changed: self.output.changed,
+            entry: self.output.entry,
         }
     }
 
@@ -671,7 +886,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn return_item(
         &mut self,
         channel: MidiChannel,
-        item: ChannelItem,
+        item: impl Into<Item>,
         start: &ChannelSettings,
         tuning: impl Fn(MidiChannel, NoteNumber) -> Semitones,
     ) -> &[Event<Id>] {
@@ -680,6 +895,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
             return &self.output.out;
         };
         let index = read.index();
+        let item = match item.into() {
+            Item::Channel(item) => item,
+            // A parameter starts with no value.
+            Item::Parameter(parameter) => {
+                let (owner, id) = parameter.place(index);
+                self.parameters.remove(owner, id);
+                return &self.output.out;
+            }
+        };
         match item {
             ChannelItem::Scalar(Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource) => {
                 let mut mode = Channel {
@@ -1224,6 +1448,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.out.clear();
         self.channels[channel.index()] = *start;
         self.moved[channel.index()] = ItemSet::EMPTY;
+        for owner in Parameter::owners(channel.index()) {
+            self.parameters.clear(owner);
+        }
         self.send_per_note_range(channel);
         &self.output.out
     }
@@ -1392,6 +1619,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.output.notes(read, events, &tuning);
             self.channels[read.index()] = self.channels[source.index()];
             self.moved[read.index()] = self.moved[source.index()];
+            let owners = Parameter::owners(source.index());
+            for (from, to) in owners.into_iter().zip(Parameter::owners(read.index())) {
+                let refused = self.parameters.copy_owner(from, to);
+                self.refused += Losses::lost(refused);
+            }
             self.send_per_note_range(read);
             self.channel_pitch_moved(read);
         }
@@ -1545,6 +1777,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch_control,
             translator,
             soundfont,
+            parameters,
+            refused: _,
             output: _,
         } = self;
         Checkpoint {
@@ -1558,7 +1792,35 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 translator: translator.group_channels(*group),
                 soundfont: *soundfont,
             },
+            parameters: parameters.clone(),
+            capacity: self.config.parameters,
         }
+    }
+
+    /// Writes what [`checkpoint`](Self::checkpoint) returns into `checkpoint`, allocating
+    /// nothing.
+    ///
+    /// See the example on [`Checkpoint::new`].
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `checkpoint` has room for another number of parameters. It is
+    /// then as it was.
+    pub fn checkpoint_into(&self, checkpoint: &mut Checkpoint) -> Result<(), CapacityMismatch> {
+        if !checkpoint.parameters.copy_from(&self.parameters) {
+            return Err(CapacityMismatch {
+                checkpoint: checkpoint.capacity,
+                receiver: self.config.parameters,
+            });
+        }
+        checkpoint.notes = self.notes.checkpoint();
+        checkpoint.channels = self.channels;
+        checkpoint.moved = self.moved;
+        checkpoint.master_tuning = self.master_tuning;
+        checkpoint.master_tuned = self.master_tuned;
+        checkpoint.pitch_control = self.pitch_control;
+        checkpoint.parser = self.parser_state();
+        Ok(())
     }
 
     /// Stops every note and puts the receiver back as it was when `checkpoint` was taken.
@@ -1596,11 +1858,18 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// receiver.receive(channel, bend, 2, |_| None);
     /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(2.0));
     ///
-    /// receiver.restore(&before);
+    /// receiver.restore(&before)?;
     /// assert_eq!(receiver.pitch(1), None);
     /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(0.0));
+    /// assert_eq!(before.parameter_capacity(), receiver.config().parameters);
+    /// # Ok::<(), tutti_midi_receiver::CapacityMismatch>(())
     /// ```
-    pub fn restore(&mut self, checkpoint: &Checkpoint) -> &[Event<Id>] {
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityMismatch`] if `checkpoint` has room for another number of parameters. Nothing is
+    /// then changed.
+    pub fn restore(&mut self, checkpoint: &Checkpoint) -> Result<&[Event<Id>], CapacityMismatch> {
         let Checkpoint {
             notes,
             channels,
@@ -1609,7 +1878,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
             pitch_control,
             parser,
             moved,
+            parameters,
+            capacity,
         } = checkpoint;
+        if !self.parameters.copy_from(parameters) {
+            return Err(CapacityMismatch {
+                checkpoint: *capacity,
+                receiver: self.config.parameters,
+            });
+        }
         self.output.out.clear();
         let stops = self.notes.restore(notes);
         self.output
@@ -1624,7 +1901,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output
             .per_note
             .restore(self.channels.map(|settings| settings.per_note_bend_range()));
-        &self.output.out
+        Ok(&self.output.out)
     }
 
     /// Forgets every note, key and pedal position, and keeps the modes, switches, channel settings
@@ -1638,6 +1915,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     pub fn reset(&mut self) {
         self.notes.reset();
         self.channels = [self.config.start; 16];
+        self.parameters.clear_all();
         self.moved = [ItemSet::EMPTY; 16];
         self.output.per_note.clear();
         self.translator.reset();
@@ -1792,7 +2070,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
     /// the value the channel was told where that says the same. There are at most
-    /// [`CHASE_MESSAGES`](Self::CHASE_MESSAGES).
+    /// [`Config::chase_messages`].
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
     /// per-note values, the key a portamento glides from, and the Master Tuning and Pitch Control,
@@ -1920,6 +2198,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 };
                 send(ChannelVoice::control_change(controller, value));
             }
+            for (parameter, value) in self.parameters(channel) {
+                if let Some(controller) = parameter.as_registered() {
+                    send(ChannelVoice::RegisteredController { controller, value });
+                }
+                if let Some(controller) = parameter.as_assignable() {
+                    send(ChannelVoice::AssignableController { controller, value });
+                }
+            }
         }
     }
 
@@ -1930,6 +2216,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let mut losses = self.notes.losses();
         losses += self.output.per_note.losses();
         losses += self.translator.losses();
+        losses += self.refused;
         losses
     }
 
@@ -2119,8 +2406,12 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.registered(read, controller, value);
             }
             ChannelVoice::RelativeRegisteredController { controller, data } => {
-                // A parameter the channel keeps no value of has nothing to add to.
-                if let Some(value) = self.channels[index].relative_value(controller, data) {
+                // A parameter kept by number steps from 0 until it has a value.
+                let value = match Parameter::registered(controller) {
+                    Some(parameter) => Some(self.relative(read, parameter, data)),
+                    None => self.channels[index].relative_value(controller, data),
+                };
+                if let Some(value) = value {
                     self.registered(read, controller, value);
                 }
             }
@@ -2137,7 +2428,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.assignable(read, controller, value);
             }
             ChannelVoice::RelativeAssignableController { controller, data } => {
-                if let Some(value) = self.channels[index].relative_assignable(controller, data) {
+                let value = match Parameter::assignable(controller) {
+                    Some(parameter) => Some(self.relative(read, parameter, data)),
+                    None => self.channels[index].relative_assignable(controller, data),
+                };
+                if let Some(value) = value {
                     self.assignable(read, controller, value);
                 }
             }
@@ -2151,6 +2446,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
 
     /// Registered Controller `rpn` of `channel` took `value`.
     fn registered(&mut self, channel: MidiChannel, rpn: Rpn, value: ControlValue) {
+        if let Some(parameter) = Parameter::registered(rpn) {
+            self.keep(channel, parameter, value);
+            return;
+        }
         let data = DataEntry::from(value);
         let state = &mut self.channels[channel.index()];
         let scalar = match rpn {
@@ -2181,6 +2480,24 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.mark(channel, ChannelItem::Scalar(scalar));
     }
 
+    /// The value a relative change of `delta` gives `parameter`.
+    fn relative(&self, channel: MidiChannel, parameter: Parameter, delta: i32) -> ControlValue {
+        self.parameter(channel, parameter)
+            .unwrap_or(ControlValue::MIN)
+            .saturating_add_signed(delta)
+    }
+
+    /// A message told `channel` the value of `parameter`; a new one is refused and counted when
+    /// the room is full.
+    fn keep(&mut self, channel: MidiChannel, parameter: Parameter, value: ControlValue) {
+        let (owner, id) = parameter.place(channel.index());
+        if self.parameters.insert(owner, id, value) {
+            self.output.entry = Some(Item::Parameter(parameter));
+        } else {
+            self.refused += Losses::lost(1);
+        }
+    }
+
     /// Records that a message told `channel` its `item`.
     fn mark(&mut self, channel: MidiChannel, item: ChannelItem) {
         self.moved[channel.index()].insert(item);
@@ -2204,6 +2521,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     }
 
     fn assignable(&mut self, channel: MidiChannel, nrpn: Nrpn, value: ControlValue) {
+        if let Some(parameter) = Parameter::assignable(nrpn) {
+            self.keep(channel, parameter, value);
+            return;
+        }
         let index = channel.index();
         self.channels[index].set_assignable(nrpn, value);
         if nrpn.bank() == soundfont_nrpn::BANK

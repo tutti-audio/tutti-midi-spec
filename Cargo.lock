@@ -1049,6 +1049,7 @@ dependencies = [
  "criterion",
  "libm",
  "proptest",
+ "thiserror",
  "tutti-midi-set",
  "tutti-midi-testing",
  "tutti-midi1",

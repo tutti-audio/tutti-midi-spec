@@ -586,6 +586,34 @@ impl translation::Translator {
         }
     }
 
+    /// Returns the assignable parameter (NRPN) a Data Entry of `address` would change now, if
+    /// one is selected.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::midi1::{MidiChannel, U7, channel_voice, control_change::ControllerNumber};
+    /// use tutti_ump::translation::Translator;
+    /// use tutti_ump::{Address, Group, Message, Ump};
+    ///
+    /// let address = Address { group: Group::MIN, channel: MidiChannel::MIN };
+    /// let mut translator = Translator::new();
+    /// for (controller, value) in [(ControllerNumber::NRPN_MSB, 3), (ControllerNumber::NRPN_LSB, 4)] {
+    ///     let message = channel_voice::Message::control_change(controller, U7::new(value).unwrap());
+    ///     translator.push(Ump::from(Message::Midi1ChannelVoice(address, message)));
+    /// }
+    /// assert_eq!(translator.selected_assignable(address).map(|nrpn| nrpn.index().get()), Some(4));
+    /// assert_eq!(translator.selected_registered(address), None);
+    /// ```
+    #[must_use]
+    pub fn selected_assignable(&self, address: Address) -> Option<Nrpn> {
+        let channel = &self.channels[address.group.index()][address.channel.index()];
+        match channel.selected {
+            Selected::Assignable(nrpn) => Some(nrpn),
+            Selected::None | Selected::Registered(_) => None,
+        }
+    }
+
     /// Returns how many kept-back Data Entry messages were discarded.
     ///
     /// A CC 6 or CC 38 still waiting is discarded by [`reset`](Self::reset),

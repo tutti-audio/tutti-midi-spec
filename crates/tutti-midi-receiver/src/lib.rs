@@ -94,7 +94,13 @@
 //!   select is the MIDI Tuning Standard's, which is not here. RPN 00/07 is how far one note's
 //!   bend reaches (section 7.4.13).
 //! - **Assignable Controllers** of bank 120, and Relative ones, are SoundFont's NRPN messages and
-//!   are kept as the channel's ([`tutti_ump::soundfont_nrpn`]). Others change nothing.
+//!   are kept as the channel's ([`tutti_ump::soundfont_nrpn`]).
+//! - **Other numbers**, registered or assignable, are [`Parameter`]s: each channel keeps the value
+//!   of those it has been told ([`parameter`](Receiver::parameter)), in room that
+//!   [`Config::parameters`] sets for all 16 channels. A new number is refused, and counted in
+//!   [`losses`](Receiver::losses), when the room is full.
+//! - **MIDI 1.0 NRPNs** read by [`translate`](Receiver::translate) are off until
+//!   [`Config::reads_nrpn`] turns them on, as MIDI 1.0 asks (Non-Registered Parameter Numbers).
 //! - **Per-note messages** reach the notes with their number ([`PerNoteState`]):
 //!   Poly Pressure (section 7.4.3), the per-note controllers and Per-Note Management (section
 //!   7.4.5). A per-note controller number the specification reserves moves no note (section 7.4.4).
@@ -170,17 +176,22 @@ struct ReadmeDoctests;
 extern crate alloc;
 
 mod items;
+mod parameter;
 mod per_note;
+mod pool;
 mod receiver;
 mod settings;
 mod soundfont_selector;
 
 pub use items::{ChannelItem, DataController, Family, Generator, ItemSet, Scalar};
+pub use parameter::{Item, Parameter, ParameterCapacity};
 pub use per_note::{
     LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NOTE_CONTROLS, NoteControl, NoteEvent,
     PerNoteState, sensitivity_data,
 };
-pub use receiver::{Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver};
+pub use receiver::{
+    CapacityMismatch, Checkpoint, Config, Event, NoteData, ParserState, Received, Receiver,
+};
 pub use settings::{Changed, Channel, ChannelSettings, Program};
 
 pub use tutti_midi_set;

@@ -1,4 +1,4 @@
-use crate::items::{ChannelItem, DataController, ItemSet, LAST_RANK, Scalar, rank};
+use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar, rank};
 use crate::per_note::{sensitivity_data, sensitivity_range};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
@@ -719,6 +719,29 @@ impl ChannelSettings {
             .map(|now| now.saturating_add_signed(delta))
     }
 
+    /// Returns how far SoundFont's NRPNs have moved `generator` from the instrument's own value
+    /// (SoundFont 2.04 section 9.6), `-8192..=8191`, and 0 where none has.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_receiver::{ChannelSettings, Generator};
+    /// # let mut channel = ChannelSettings::DEFAULT;
+    /// use tutti_midi_receiver::midi1::U7;
+    /// use tutti_midi_receiver::midi1::parameter_number::Nrpn;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let generator = Generator::new(8).unwrap();
+    /// assert_eq!(channel.generator_offset(generator), 0);
+    /// let number = Nrpn::new(U7::new(120).unwrap(), U7::new(8).unwrap());
+    /// channel.set_assignable(number, ControlValue::MAX);
+    /// assert_eq!(channel.generator_offset(generator), 8191);
+    /// ```
+    #[must_use]
+    pub fn generator_offset(&self, generator: Generator) -> i16 {
+        soundfont_nrpn::offset(self.generators[usize::from(generator.get())])
+    }
+
     /// Records which tuning program the channel uses (RPN 3).
     ///
     /// # Examples
@@ -785,6 +808,9 @@ impl ChannelSettings {
             Rpn::TUNING_BANK_SELECT => Some(DataEntry::new(self.tuning_bank, U7::MIN)),
             Rpn::MODULATION_DEPTH_RANGE => {
                 Some(modulation_depth_range::to_data_entry(self.modulation_range))
+            }
+            Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND => {
+                Some(DataEntry::from(sensitivity_data(self.per_note_bend_range)))
             }
             _ => None,
         }

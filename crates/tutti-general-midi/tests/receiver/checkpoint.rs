@@ -259,7 +259,7 @@ fn a_checkpoint_of_another_capacity_is_refused() {
     let before = told(&rig.receiver);
     assert_eq!(
         rig.receiver.restore(&checkpoint).map(<[_]>::len),
-        Err(CapacityMismatch {
+        Err(CapacityMismatch::Tuning {
             checkpoint: small,
             receiver: config().tuning,
         })

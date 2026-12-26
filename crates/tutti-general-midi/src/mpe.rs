@@ -153,7 +153,7 @@ mod routing;
 
 use alloc::vec::Vec;
 
-use tutti_midi_receiver::{self as channel_voice, ItemSet, NoteData};
+use tutti_midi_receiver::{self as channel_voice, Item, ItemSet, NoteData};
 use tutti_midi_receiver::{NoteControl, NoteEvent};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
@@ -215,6 +215,9 @@ pub struct Received<'a, Id> {
     /// The items of those channels whose value it set or changed, to recompute only what they
     /// feed.
     pub changed: ItemSet,
+    /// The one parameter it gave a value, read with
+    /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
+    pub entry: Option<Item>,
 }
 
 /// What a system message did.
@@ -271,6 +274,7 @@ pub struct Receiver<Id, L = Zones> {
     /// The channels the call in progress read its message for, and what it changed on them.
     channels: Set<MidiChannel>,
     changed: ItemSet,
+    entry: Option<Item>,
 }
 
 /// The pedals of a whole zone, each on from 64 (M1-100 section 2.3.1).
@@ -456,6 +460,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             initialized_layout: None,
             channels: Set::EMPTY,
             changed: ItemSet::EMPTY,
+            entry: None,
             inner_events: InnerEvents {
                 general_midi: Vec::with_capacity(Self::max_events(&config)),
                 zones: Vec::with_capacity(mpe::Receiver::<Id, L>::max_events(kept)),
@@ -640,6 +645,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
             events: &self.out,
             channels: self.channels,
             changed: self.changed,
+            entry: self.entry,
         }
     }
 
@@ -1317,6 +1323,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
     fn begin(&mut self) {
         self.channels = Set::EMPTY;
         self.changed = ItemSet::EMPTY;
+        self.entry = None;
         self.out.clear();
         self.inner_events.general_midi.clear();
         self.inner_events.zones.clear();
@@ -1367,6 +1374,7 @@ impl<Id: Copy + Eq, L: Layout> Receiver<Id, L> {
         let note = received.note;
         self.channels |= received.channels;
         self.changed |= received.changed;
+        self.entry = self.entry.or(received.entry);
         self.inner_events.general_midi.clear();
         self.inner_events
             .general_midi
@@ -1685,6 +1693,7 @@ impl<Id: Copy + Eq, L: Layout> Clone for Receiver<Id, L> {
             initialized_layout: self.initialized_layout,
             channels: Set::EMPTY,
             changed: ItemSet::EMPTY,
+            entry: None,
             inner_events: InnerEvents {
                 general_midi: Vec::with_capacity(self.inner_events.general_midi.capacity()),
                 zones: Vec::with_capacity(self.inner_events.zones.capacity()),

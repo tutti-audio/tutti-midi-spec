@@ -194,7 +194,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, ItemSet};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, Item, ItemSet};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -339,6 +339,9 @@ pub struct Config {
     pub tuning: Capacity,
     /// The device's own ID, which its replies carry.
     pub device: DeviceId,
+    /// Whether MIDI 1.0 input changes NRPNs, SoundFont's among them
+    /// ([`channel_voice::Config::reads_nrpn`](tutti_midi_receiver::Config::reads_nrpn)).
+    pub reads_nrpn: bool,
 }
 
 impl Config {
@@ -377,6 +380,7 @@ impl Config {
             per_note_bend_range,
             tuning,
             device: DeviceId::DEFAULT,
+            reads_nrpn: false,
         }
     }
 
@@ -522,6 +526,30 @@ impl Config {
         self
     }
 
+    /// Returns a copy that reads NRPNs from MIDI 1.0 input, for an instrument with functions of
+    /// its own, such as SoundFont's.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use core::num::NonZeroUsize;
+    /// # use tutti_general_midi::receiver::Config;
+    /// # use tutti_universal_sysex::tuning::Capacity;
+    /// # use tutti_units::Semitones;
+    /// # let config = Config::new(
+    /// #     NonZeroUsize::new(16).unwrap(),
+    /// #     Semitones::new(48.0),
+    /// #     Capacity::DEFAULT,
+    /// # );
+    /// assert!(!config.reads_nrpn);
+    /// assert!(config.with_nrpn().reads_nrpn);
+    /// ```
+    #[must_use]
+    pub const fn with_nrpn(mut self) -> Self {
+        self.reads_nrpn = true;
+        self
+    }
+
     /// Returns the most events that one call of a receiver built with this can report.
     ///
     /// Size a buffer with it if you copy the events out. It is the universal receiver's figure
@@ -575,7 +603,8 @@ impl Config {
             .with_mono_overlap(self.mono_overlap)
             .with_sostenuto(self.sostenuto);
         let start = initial_values.with_per_note_bend_range(self.per_note_bend_range);
-        let channel_voice = channel_voice::Config::new(channel_notes, start);
+        let mut channel_voice = channel_voice::Config::new(channel_notes, start);
+        channel_voice.reads_nrpn = self.reads_nrpn;
         universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device)
     }
 }
@@ -613,6 +642,9 @@ pub struct Received<'a, Id> {
     /// The items of those channels whose value it set or changed, to recompute only what they
     /// feed.
     pub changed: ItemSet,
+    /// The one parameter it gave a value, read with
+    /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
+    pub entry: Option<Item>,
 }
 
 /// What a system message did.
@@ -856,7 +888,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// ```
     #[must_use]
     pub const fn chase_messages(tuning: Capacity) -> usize {
-        channel_voice::Receiver::<u8>::CHASE_MESSAGES
+        let notes = midi1::Config::new(NonZeroUsize::MIN);
+        channel_voice::Config::new(notes, ChannelSettings::DEFAULT).chase_messages()
             + tuning::programs(tuning) * tuning::DUMP_PACKETS
             + CHANNELS * tuning::OCTAVE_PACKETS
             + 2 * CHANNELS
@@ -979,6 +1012,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 events: &self.out,
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
+                entry: None,
             };
         };
         if let ChannelVoice::ProgramChange { program, bank } = message {
@@ -998,6 +1032,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     events: &self.out,
                     channels: Set::from([channel]),
                     changed: changed.into_iter().collect(),
+                    entry: None,
                 };
             }
         }
@@ -1005,6 +1040,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let was_down = notes.is_damper_down(channel);
         let received = self.universal.receive(channel, message, id, choose);
         let (note, channels, changed) = (received.note, received.channels, received.changed);
+        let entry = received.entry;
         self.out
             .extend(received.events.iter().map(|&event| Event::Universal(event)));
         if matches!(message, ChannelVoice::NoteOn { .. }) && note.is_some() {
@@ -1041,6 +1077,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             channels,
             changed,
+            entry,
         }
     }
 

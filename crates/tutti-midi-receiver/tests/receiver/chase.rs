@@ -57,7 +57,7 @@ fn a_fresh_receiver_fed_the_chase_has_the_same_channels() {
     );
 
     let messages = chase(&a);
-    assert!(messages.len() <= Receiver::<u32>::CHASE_MESSAGES);
+    assert!(messages.len() <= a.receiver.config().chase_messages());
     let mut b = Rig::new(POLY);
     for (on, voice) in messages {
         b.send(on, voice);

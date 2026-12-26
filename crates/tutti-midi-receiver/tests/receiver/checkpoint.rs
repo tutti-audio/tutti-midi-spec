@@ -231,7 +231,7 @@ fn a_restored_receiver_goes_on_as_the_one_that_read_everything() {
         // One that was elsewhere, with notes sounding.
         let mut jumped = after(&stream(3 + split as u64, 100, 40), 0);
         let sounding = jumped.channel_notes().sounding_notes().count();
-        let stops = assert_no_alloc(|| jumped.restore(&checkpoint).len());
+        let stops = assert_no_alloc(|| jumped.restore(&checkpoint).unwrap().len());
         assert!(stops >= sounding, "{stops} of {sounding}");
         assert_eq!(jumped.channel_notes().sounding_notes().count(), 0);
         assert_eq!(jumped.checkpoint(), checkpoint);

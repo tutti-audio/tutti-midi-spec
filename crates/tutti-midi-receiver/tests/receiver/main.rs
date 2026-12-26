@@ -10,6 +10,7 @@ mod items;
 mod master_tuning;
 mod no_alloc;
 mod notes;
+mod parameters;
 mod per_note;
 mod soundfont;
 mod translate;

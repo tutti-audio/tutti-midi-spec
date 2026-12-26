@@ -8,6 +8,12 @@ use tutti_ump::soundfont_nrpn::{control_changes, control_range, offset};
 
 use super::*;
 
+/// A receiver whose MIDI 1.0 input has NRPNs turned on.
+const NRPNS: Config = Config {
+    reads_nrpn: true,
+    ..POLY
+};
+
 /// Feeds the MIDI 1.0 Control Changes of channel `on` as a receiver reads them.
 fn midi1(rig: &mut Rig, on: u8, changes: &[(u8, u8)]) -> Vec<ChannelVoice> {
     let mut read = Vec::new();
@@ -36,7 +42,7 @@ fn moved(rig: &Rig, on: u8, index: u8) -> i16 {
 /// Spec: sf2/9.6.2#select, sf2/9.6.3#zero-offset
 #[test]
 fn an_nrpn_of_bank_120_moves_its_generator() {
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     midi1(&mut rig, 3, &[(99, 120), (98, 8), (38, 5), (6, 0x41)]);
     assert_eq!(moved(&rig, 3, 8), 128 + 5);
     assert_eq!(moved(&rig, 3, 9), 0);
@@ -53,7 +59,7 @@ fn an_nrpn_of_bank_120_moves_its_generator() {
 /// Spec: sf2/9.6.3#applied-at-msb
 #[test]
 fn a_value_applies_at_its_msb_with_the_last_lsb() {
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     assert_eq!(midi1(&mut rig, 0, &[(99, 120), (98, 8), (38, 3)]), []);
     assert_eq!(moved(&rig, 0, 8), 0);
     assert_eq!(midi1(&mut rig, 0, &[(6, 0x40)]).len(), 1);
@@ -74,7 +80,7 @@ fn a_value_applies_at_its_msb_with_the_last_lsb() {
 /// Spec: sf2/9.6.1#running-status
 #[test]
 fn each_select_goes_by_the_last_one_sent() {
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     midi1(
         &mut rig,
         0,
@@ -97,7 +103,7 @@ fn each_select_goes_by_the_last_one_sent() {
 #[test]
 fn an_rpn_takes_the_data_entry() {
     for select in [100, 101] {
-        let mut rig = Rig::new(POLY);
+        let mut rig = Rig::new(NRPNS);
         midi1(&mut rig, 0, &[(99, 120), (98, 8), (select, 0), (6, 0x41)]);
         assert_eq!(moved(&rig, 0, 8), 0, "CC {select}");
         midi1(&mut rig, 0, &[(98, 8), (6, 0x41)]);
@@ -113,7 +119,7 @@ fn an_rpn_takes_the_data_entry() {
 #[test]
 fn an_lsb_of_100_or_more_selects_no_other_generator() {
     for setup in [100, 101, 102] {
-        let mut rig = Rig::new(POLY);
+        let mut rig = Rig::new(NRPNS);
         midi1(
             &mut rig,
             0,
@@ -123,7 +129,7 @@ fn an_lsb_of_100_or_more_selects_no_other_generator() {
         midi1(&mut rig, 0, &[(98, 9), (6, 0x41)]);
         assert_eq!(moved(&rig, 0, 9), 128, "{setup}");
     }
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     midi1(
         &mut rig,
         0,
@@ -137,7 +143,7 @@ fn an_lsb_of_100_or_more_selects_no_other_generator() {
 /// Spec: sf2/9.2#reset-all-controllers
 #[test]
 fn reset_all_controllers_ends_the_selection_and_keeps_the_values() {
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     midi1(
         &mut rig,
         0,
@@ -149,7 +155,7 @@ fn reset_all_controllers_ends_the_selection_and_keeps_the_values() {
 /// A new receiver, and one reset, has nothing selected and nothing moved.
 #[test]
 fn a_reset_receiver_has_no_selection_and_no_offsets() {
-    let mut rig = Rig::new(POLY);
+    let mut rig = Rig::new(NRPNS);
     midi1(&mut rig, 0, &[(99, 120), (98, 8), (6, 0x41)]);
     rig.receiver.reset();
     assert_eq!(moved(&rig, 0, 8), 0);
@@ -163,7 +169,7 @@ fn a_reset_receiver_has_no_selection_and_no_offsets() {
 #[test]
 fn an_assignable_controller_of_bank_120_moves_its_generator_and_is_chased() {
     let nrpn = Nrpn::new(U7::new(120).unwrap(), U7::new(8).unwrap());
-    let mut a = Rig::new(POLY);
+    let mut a = Rig::new(NRPNS);
     a.send(
         2,
         ChannelVoice::AssignableController {
@@ -180,7 +186,7 @@ fn an_assignable_controller_of_bank_120_moves_its_generator_and_is_chased() {
         },
     );
     assert_eq!(moved(&a, 2, 8), 6);
-    let mut b = Rig::new(POLY);
+    let mut b = Rig::new(NRPNS);
     a.receiver.chase(|ump| match ump.decode() {
         Ok(Message::Midi2ChannelVoice(address, voice)) => {
             b.send(address.channel.get(), voice);
@@ -224,10 +230,32 @@ fn the_control_changes_of_a_value_give_the_whole_of_it() {
         &[(101, 0), (100, 0)],
         &[(99, 120), (98, 100)],
     ] {
-        let mut rig = Rig::new(POLY);
+        let mut rig = Rig::new(NRPNS);
         midi1(&mut rig, 0, left);
         midi1(&mut rig, 0, &sent);
         assert_eq!(moved(&rig, 0, 8), offset(value), "{left:?}");
     }
     assert_eq!(control_changes(U7::new(100).unwrap(), value), None);
+}
+
+/// MIDI 1.0, Non-Registered Parameter Numbers: their reception is off until it is turned on, for
+/// SoundFont's numbers like every other. The select still ends the registered one before it.
+#[test]
+fn midi1_nrpns_are_off_until_the_config_turns_them_on() {
+    let mut rig = Rig::new(POLY);
+    let read = midi1(
+        &mut rig,
+        3,
+        &[(101, 0), (100, 0), (99, 120), (98, 8), (6, 0x41)],
+    );
+    assert_eq!(read, []);
+    assert_eq!(moved(&rig, 3, 8), 0);
+    let read = midi1(&mut rig, 3, &[(99, 3), (98, 4), (6, 9), (38, 0), (96, 0)]);
+    assert!(
+        !read
+            .iter()
+            .any(|voice| matches!(voice, ChannelVoice::AssignableController { .. })),
+        "{read:?}"
+    );
+    assert_eq!(rig.receiver.parameters(channel(3)).count(), 0);
 }

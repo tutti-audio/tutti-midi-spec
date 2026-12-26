@@ -227,7 +227,7 @@ fn a_checkpoint_of_another_capacity_is_refused() {
     let before = told(&rig);
     assert_eq!(
         rig.receiver.restore(&checkpoint).map(<[_]>::len),
-        Err(CapacityMismatch {
+        Err(CapacityMismatch::Tuning {
             checkpoint: with_room(1, 1).tuning,
             receiver: room().tuning,
         })
