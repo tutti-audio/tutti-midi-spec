@@ -911,6 +911,83 @@ impl StandardTrackBitmap {
         self.0.as_slice()
     }
 
+    /// Returns `true` if no track is in the set.
+    ///
+    /// The [type's example](Self#examples) shows the sets this is asked of.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.as_slice().iter().all(|&byte| byte == U7::MIN)
+    }
+
+    /// Returns the tracks that are in this set and in `other`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{AudioTrack, StandardTrackBitmap, Track};
+    ///
+    /// let one = Track::Audio(AudioTrack::new(1).unwrap());
+    /// let has = StandardTrackBitmap::NONE.with(one);
+    /// let asked = has.with(Track::Video);
+    /// assert_eq!(asked.common(has), has);
+    /// ```
+    #[must_use]
+    pub fn common(mut self, other: Self) -> Self {
+        let theirs = other.as_slice();
+        for (byte, slot) in self.0.0.buffer.iter_mut().enumerate() {
+            let other = Bits::new(theirs.get(byte).copied().unwrap_or(U7::MIN));
+            let mine = Bits::new(*slot);
+            *slot = (0..7)
+                .fold(Bits::zero(), |kept, bit| {
+                    kept.with_flag(bit, mine.is_set(bit) && other.is_set(bit))
+                })
+                .byte();
+        }
+        self
+    }
+
+    /// Returns this set as a MASKED WRITE leaves it: in byte `byte` of the bitmap, each bit that
+    /// is one in `mask` takes the bit of `data` (RP-013 p.26). A byte past
+    /// [`MAX_TRACK_BITMAP_BYTES`] changes nothing, and neither does the reserved bit.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::{StandardTrackBitmap, Track};
+    ///
+    /// let video = U7::new(0x01).unwrap();
+    /// let armed = StandardTrackBitmap::NONE.masked(U7::MIN, video, video);
+    /// assert!(armed.contains(Track::Video));
+    /// ```
+    #[must_use]
+    pub fn masked(mut self, byte: U7, mask: U7, data: U7) -> Self {
+        let byte = usize::from(byte.get());
+        if byte >= MAX_TRACK_BITMAP_BYTES {
+            return self;
+        }
+        // A byte index is below 46, so the end always fits a `u8`.
+        let Ok(end) = u8::try_from(byte + 1) else {
+            return self;
+        };
+        let length = self.0.len();
+        let slot = &mut self.0.0.buffer[byte];
+        let (old, mask, data) = (Bits::new(*slot), Bits::new(mask), Bits::new(data));
+        *slot = (0..7)
+            .fold(Bits::zero(), |new, bit| {
+                let reserved = byte == 0 && bit == 1;
+                let from = if mask.is_set(bit) && !reserved {
+                    data
+                } else {
+                    old
+                };
+                new.with_flag(bit, from.is_set(bit))
+            })
+            .byte();
+        self.0.0.len = length.max(end);
+        self
+    }
+
     /// The byte and bit of `track`.
     fn place(track: Track) -> (usize, u8) {
         match track {

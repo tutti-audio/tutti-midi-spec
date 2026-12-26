@@ -586,6 +586,7 @@ rp-013/p.24#15 | receiver | recommended | RP-013 p.24 CHASE | instrument | while
 rp-013/p.25#1 | receiver | required | RP-013 p.25 CHASE, p.45 | instrument | synchronism keeps SELECTED TIME CODE minus SELECTED MASTER CODE at REQUESTED OFFSET | p.25 CHASE: the transport servo keeps the offset; the offset fields themselves are p.45 rows
 rp-013/p.26#3 | both | required | RP-013 p.26 MASKED WRITE | covered | MASKED WRITE is 41, a count, the field name, the byte number counted from 0 after the count, a mask and the data |
 rp-013/p.26#5 | receiver | required | RP-013 p.26 MASKED WRITE and note 1 | covered | only a field of count and data whose bitmap starts after the count, today a track bitmap, takes a masked write |
+rp-013/p.26#4 | receiver | required | RP-013 p.26 MASKED WRITE | covered | only the bits set in the mask change in the target byte |
 rp-013/p.27#9 | receiver | permitted | RP-013 p.27 note 3 | informative | no response is needed when a value changed and went back to the one last sent | p.27 note 3: permits sending nothing for a value that changed back; no test shows it used
 rp-013/p.29#3 | receiver | recommended | RP-013 p.29 LOCATE note 3 | instrument | a device that cannot locate to subframes ignores them | p.29 LOCATE note 3: the positioning precision of the transport
 rp-013/p.29#6 | receiver | recommended | RP-013 pp.29-30, 41-42 speed commands | instrument | a speed beyond the device gets the nearest speed it has, in VARIABLE PLAY, SEARCH, SHUTTLE and the deferred and record forms | p.29 speed commands: which speeds the transport has

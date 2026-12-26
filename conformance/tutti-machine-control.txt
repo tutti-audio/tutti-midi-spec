@@ -74,7 +74,6 @@ rp-013/p.25#12 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RES
 rp-013/p.25#13 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET sets the tally motion process to none active |
 rp-013/p.25#14 | receiver | required | RP-013 p.25 MMC RESET | covered | MMC RESET cancels a command de-segmentation in progress |
 rp-013/p.26#2 | receiver | required | RP-013 p.26 WRITE | covered | WRITE loads each named field with the data that follows its name |
-rp-013/p.26#4 | receiver | required | RP-013 p.26 MASKED WRITE | missing | only the bits set in the mask change in the target byte |
 rp-013/p.26#6 | receiver | required | RP-013 p.26 READ | covered | READ makes the device send the content of each named field |
 rp-013/p.27#1 | receiver | required | RP-013 p.27 UPDATE | covered | UPDATE BEGIN sends the named fields at once |
 rp-013/p.27#2 | receiver | required | RP-013 p.27 UPDATE | covered | UPDATE BEGIN adds the named fields to the update list, which grows with each command |
