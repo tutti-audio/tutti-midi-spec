@@ -43,4 +43,4 @@ mod mixed_data;
 
 pub use chunk::{ChunkUmps, Header, Packet, Payload, ValidBytes};
 pub use mfr_id::MfrId;
-pub use mixed_data::{Assembler, Message, Packets};
+pub use mixed_data::{Assembler, Identity, Message, Packets, Validity, Writer, WriterError};

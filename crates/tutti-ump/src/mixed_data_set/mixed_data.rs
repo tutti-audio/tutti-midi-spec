@@ -1,6 +1,10 @@
 //! Mixed Data Sets (M2-104 section 7.9): a checked complete set, [`Packets`] that writes it as
 //! chunks, and [`Assembler`] that reads chunks back into it.
 
+mod end;
+
+pub use end::{Identity, Validity, Writer, WriterError};
+
 use core::iter::FusedIterator;
 use core::num::NonZeroU16;
 
@@ -74,6 +78,7 @@ impl<'a> Message<'a> {
             set: self,
             chunk_umps: chunk,
             total,
+            last: total,
             chunk: 0,
             pending: &[],
             rest: self.data,
@@ -118,6 +123,8 @@ pub struct Packets<'a> {
     /// The most payload UMPs of a chunk.
     chunk_umps: ChunkUmps,
     total: u16,
+    /// The number of the last chunk this writes.
+    last: u16,
     /// The number of the chunk whose header was last written; 0 before any.
     chunk: u16,
     /// The data of the current chunk not yet written.
@@ -132,10 +139,10 @@ impl Iterator for Packets<'_> {
 
     fn next(&mut self) -> Option<Ump> {
         if self.header_due {
-            if self.chunk == self.total {
+            if self.chunk == self.last {
                 return None;
             }
-            self.chunk += 1;
+            self.chunk = self.chunk.wrapping_add(1);
             let (this, number_of_valid_bytes, rest) = self.chunk_umps.take(self.rest);
             self.pending = this;
             self.rest = rest;
@@ -169,7 +176,7 @@ impl Iterator for Packets<'_> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let headers = usize::from(self.total - self.chunk);
+        let headers = usize::from(self.last - self.chunk);
         let n = headers
             + self.pending.len().div_ceil(PAYLOAD_BYTES)
             + self.rest.len().div_ceil(PAYLOAD_BYTES);
