@@ -4,7 +4,7 @@ use tutti_machine_control::{ControlledDevice, Output};
 
 use crate::rig::at;
 use crate::rig::{
-    ID, config, device, device_id, error_code, message_to, outputs, read_field, send,
+    ID, config, device, device_id, error_code, message_to, outputs, read_field, send, set_level,
 };
 
 const GROUP: u8 = 0x70;
@@ -98,4 +98,39 @@ fn the_device_named_is_the_master_and_another_name_ends_it() {
         assert_eq!(device.is_system_master(), master, "{named:#x}");
     }
     assert_eq!(device.id(), device_id(ID));
+}
+
+/// A device in the group, with CONTROL DISABLE on, ignores a waiting MMC RESET, so it is still
+/// in the group for the message behind it.
+///
+/// Spec: rp-013/p.66#8
+#[test]
+fn a_waiting_reset_that_will_be_ignored_takes_no_message_away() {
+    let mut device = device();
+    send(&mut device, &assign(GROUP, &[ID])).unwrap();
+    send(&mut device, &[0x40, 0x03, 0x58, 0x01, 0x01]).unwrap();
+    let _ = outputs(&mut device);
+
+    device.receive(&message_to(GROUP, &[0x0D]), at(0)).unwrap();
+    let write = [0x40, 0x03, 0x44, 0x01, 0x11];
+    device.receive(&message_to(GROUP, &write), at(0)).unwrap();
+    assert!(outputs(&mut device).is_empty());
+    assert_eq!(read_field(&mut device, 0x44), [0x44, 0x01, 0x11]);
+}
+
+/// A GROUP ASSIGN thrown away in an error halt puts the device in no group, so the COMMAND
+/// ERROR RESET to that group behind it is not for this device.
+#[test]
+fn a_group_command_thrown_away_gives_the_device_no_message() {
+    let mut device = device();
+    set_level(&mut device, 0x7F);
+    // RECORD STROBE is not supported, which halts.
+    send(&mut device, &[0x06]).unwrap();
+    let _ = outputs(&mut device);
+
+    send(&mut device, &assign(GROUP, &[ID])).unwrap();
+    device.receive(&message_to(GROUP, &[0x0C]), at(0)).unwrap();
+    let _ = outputs(&mut device);
+    send(&mut device, &[0x02]).unwrap();
+    assert!(outputs(&mut device).is_empty(), "still halted");
 }

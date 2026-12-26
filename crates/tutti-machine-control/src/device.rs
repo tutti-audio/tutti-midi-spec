@@ -137,6 +137,23 @@ pub enum Output {
 #[error("no room for the commands of the message")]
 pub struct QueueFull;
 
+/// What waits for [`ControlledDevice::poll`], with whom its message was to. Whether that is this
+/// device is decided when it is carried out, by the groups as they are then.
+#[derive(Clone, Copy, Debug)]
+struct Waiting {
+    to: Recipient,
+    item: Item,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Item {
+    Command(Command),
+    /// A command in error.
+    Bad(Fault),
+    /// An error that stands for no command waiting.
+    Lost(ErrorKind),
+}
+
 /// A field to send.
 #[derive(Clone, Copy, Debug)]
 struct Answer {
@@ -188,7 +205,7 @@ pub struct ControlledDevice {
     fields: SupportBitmap,
     /// The commands and errors waiting, in the order they arrived. One place past the capacity is
     /// for the error of a message refused or a segment lost.
-    queue: VecDeque<Result<Command, Fault>>,
+    queue: VecDeque<Waiting>,
     outputs: ArrayVec<Output, OUTPUTS>,
     errors: Errors,
     /// An enabled error was recorded and its field is not yet sent.
@@ -307,12 +324,14 @@ impl ControlledDevice {
         // the arrival whether or not `poll` has come to it.
         if self.transport.is_locating()
             && !self.errors.is_halted()
-            && matches!(
-                self.queue.front(),
-                Some(Ok(Command::DeferredPlay | Command::DeferredVariablePlay(_)))
-            )
-            && let Some(Ok(deferred)) = self.queue.pop_front()
+            && let Some(&Waiting {
+                to,
+                item:
+                    Item::Command(deferred @ (Command::DeferredPlay | Command::DeferredVariablePlay(_))),
+            }) = self.queue.front()
+            && self.is_addressed(to)
         {
+            self.queue.pop_front();
             self.carry_out(deferred);
         }
         if let Some(motion) = self.transport.moved(position, velocity) {
@@ -496,17 +515,22 @@ impl ControlledDevice {
             self.identity_asked |= self.config.identity.is_some() && self.is_addressed(*device_id);
             return Ok(());
         }
-        let commands = match message {
+        let (to, commands) = match message {
             Read::Universal(Addressed {
                 device_id,
                 message: Universal::RealTime(RealTime::MachineControl(commands)),
-            }) if self.is_addressed(*device_id) => commands.commands(),
+            }) => (*device_id, commands.commands()),
             Read::MachineControlErrors {
                 device_id,
                 commands,
-            } if self.is_addressed(*device_id) => CommandString::iter(commands),
+            } => (*device_id, CommandString::iter(commands)),
             _ => return Ok(()),
         };
+        if !self.may_be_addressed(to) {
+            return Ok(());
+        }
+        // Groups change only as commands are carried out, never here.
+        let addressed = self.is_addressed(to);
         let mut segment_lost = false;
         let mut fits = true;
         match self.segments.push_message(commands) {
@@ -527,21 +551,27 @@ impl ControlledDevice {
                         .saturating_sub(self.queue.len());
                 if fits {
                     for command in commands {
-                        match command {
-                            Ok(Command::Wait) => self.controller_waiting = true,
-                            Ok(Command::Resume) => self.controller_waiting = false,
-                            other => self.queue.push_back(other.map_err(Fault::from)),
-                        }
+                        let item = match command {
+                            Ok(command @ (Command::Wait | Command::Resume)) => {
+                                if addressed {
+                                    self.controller_waiting = command == Command::Wait;
+                                }
+                                continue;
+                            }
+                            Ok(command) => Item::Command(command),
+                            Err(error) => Item::Bad(Fault::from(error)),
+                        };
+                        self.queue.push_back(Waiting { to, item });
                     }
                 }
             }
             Err(_) => segment_lost = true,
         }
         if !fits {
-            self.queue_fault(ErrorKind::ReceiveBufferOverflow);
+            self.queue_fault(to, ErrorKind::ReceiveBufferOverflow);
         }
         if segment_lost {
-            self.queue_fault(ErrorKind::Segmentation);
+            self.queue_fault(to, ErrorKind::Segmentation);
         }
         // More than half full: ask the controller to hold on until the queue is empty.
         if self.queue.len() > self.config.command_capacity / 2 && !self.wait_sent {
@@ -551,27 +581,34 @@ impl ControlledDevice {
         if fits { Ok(()) } else { Err(QueueFull) }
     }
 
-    /// Whether a message to `to` is for this device: to every device, to its ID, or to a group
-    /// it is in once the commands waiting are carried out.
+    /// Whether a message to `to` is for this device as it is now: to every device, to its ID, or
+    /// to a group it is in.
     fn is_addressed(&self, to: Recipient) -> bool {
-        let Recipient::Device(to) = to else {
-            return true;
-        };
-        let Config { id, groups, .. } = self.config;
-        to == id
-            || self
-                .queue
-                .iter()
-                .flatten()
-                .fold(self.groups, |joined, command| {
-                    joined.after(command, id, groups).unwrap_or(joined)
-                })
-                .contains(to)
+        match to {
+            Recipient::AllCall => true,
+            Recipient::Device(to) => to == self.config.id || self.groups.contains(to),
+        }
     }
 
-    fn queue_fault(&mut self, error: ErrorKind) {
+    /// Whether a message to `to` may be for this device when its commands are carried out: it is
+    /// now, or a GROUP command that waits would put the device in the group.
+    fn may_be_addressed(&self, to: Recipient) -> bool {
+        let Recipient::Device(group) = to else {
+            return true;
+        };
+        self.is_addressed(to)
+            || self.queue.iter().any(|waiting| {
+                matches!(waiting.item, Item::Command(command @ Command::Group(_))
+                    if Groups::default()
+                        .after(&command, self.config.id, usize::MAX)
+                        .is_some_and(|joined| joined.contains(group)))
+            })
+    }
+
+    fn queue_fault(&mut self, to: Recipient, error: ErrorKind) {
         if self.queue.len() <= self.config.command_capacity {
-            self.queue.push_back(Err(Fault::without_command(error)));
+            let item = Item::Lost(error);
+            self.queue.push_back(Waiting { to, item });
         }
     }
 
@@ -591,14 +628,22 @@ impl ControlledDevice {
             if let Some(output) = self.next_send() {
                 return Some(output);
             }
-            let next = self.queue.pop_front()?;
+            let Waiting { to, item } = self.queue.pop_front()?;
+            if !self.is_addressed(to) {
+                continue;
+            }
             // An error halt discards everything up to a reset.
-            let resets = matches!(next, Ok(Command::CommandErrorReset | Command::MmcReset));
-            if !self.errors.is_halted() || resets {
-                match next {
-                    Ok(command) => self.carry_out(command),
-                    Err(fault) => self.raise(fault),
-                }
+            let resets = matches!(
+                item,
+                Item::Command(Command::CommandErrorReset | Command::MmcReset)
+            );
+            if self.errors.is_halted() && !resets {
+                continue;
+            }
+            match item {
+                Item::Command(command) => self.carry_out(command),
+                Item::Bad(fault) => self.raise(fault),
+                Item::Lost(error) => self.raise(Fault::without_command(error)),
             }
         }
     }
