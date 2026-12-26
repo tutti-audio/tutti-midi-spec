@@ -172,9 +172,8 @@ fn every_set_up_type_is_read_and_written() {
     }
 }
 
-/// The MIDI Cueing text: additional information is nibblized, least significant nibble first;
-/// "a MIDI Note On message such as 91 46 7F would be nibblized and sent as 01 09 06 04 0F 07", and
-/// an Event Name is nibblized ASCII.
+/// The MIDI Cueing text: additional information is nibblized, least significant nibble first, so
+/// the Note On `91 46 7F` travels as `01 09 06 04 0F 07`, and an Event Name is nibblized ASCII.
 ///
 /// Spec: rp-004/mtc#3, rp-004/cue#13
 #[test]
@@ -407,7 +406,7 @@ fn the_real_time_messages_have_no_time_and_no_deletes() {
             "{reserved:02X}"
         );
     }
-    // "Event Number = 04 00 = System Stop (all others reserved)".
+    // System Stop is event number `04 00`; every other number is reserved.
     for special in [[0x00, 0x00], [0x01, 0x00], [0x04, 0x01]] {
         assert_eq!(
             parse(&[0xF0, 0x7F, 0x7F, 0x05, 0x00, special[0], special[1], 0xF7]),

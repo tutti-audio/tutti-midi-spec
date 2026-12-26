@@ -228,7 +228,7 @@ fn a_data_packet_is_127_bytes_with_an_xor_checksum() {
     );
 }
 
-/// M1 p.39: "the sample word FFFH would be sent as 01111111B 01111100B": a 12-bit word is two
+/// M1 p.39 gives `FFFH` as the two bytes `01111111B 01111100B`: a 12-bit word is two
 /// bytes, left-justified; 8 to 14 bits are 60 words a packet, 15 to 21 are 40 and 22 to 28 are 30.
 ///
 /// Spec: m1/p.39#1
@@ -424,7 +424,7 @@ fn the_extended_header_has_a_fixed_point_rate_and_35_bit_lengths() {
             channels: sample_dump::Channels::new(2).unwrap(),
         }),
     );
-    // "If the number of audio channels is 0 this should be considered an error condition."
+    // CA-019: a count of no audio channels is to be treated as an error.
     let mut no_channels = bytes.clone();
     no_channels[bytes.len() - 2] = 0;
     assert_eq!(

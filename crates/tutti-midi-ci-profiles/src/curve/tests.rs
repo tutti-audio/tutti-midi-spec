@@ -33,7 +33,7 @@ fn the_formula_is_40_log10_of_the_fraction_of_full_scale() {
 /// Spec: m2-125/6.1.1#2
 #[test]
 fn a_per_note_volume_is_the_square_of_the_value() {
-    // M2-125 §6.1.1: the square of the value is proportional to the volume, so half the scale
+    // M2-125 §6.1.1: the volume grows with the value squared, so half the scale
     // is a quarter of the amplitude and three quarters of it nine sixteenths.
     for (raw, amplitude) in [(0x8000_0000, 0.25), (0xC000_0000, 0.5625)] {
         let got = volume_gain(ControlValue::new(raw)).to_amplitude().get();

@@ -334,10 +334,10 @@ pub enum Direction {
     #[default]
     #[wire(0x0)]
     Automatic,
-    /// `0x1`: down stroke, right hand pizzicato or right-hand strike.
+    /// `0x1`: the stroke downwards; in pizzicato or striking, the right hand.
     #[wire(0x1)]
     Down,
-    /// `0x2`: up stroke, left hand pizzicato or left-hand strike.
+    /// `0x2`: the stroke upwards; in pizzicato or striking, the left hand.
     #[wire(0x2)]
     Up,
 }
@@ -603,7 +603,7 @@ pub enum NoteOffSubclass {
     /// `0x2`: a hard ending.
     #[wire(0x2)]
     HardEnding,
-    /// `0x3`: a pitch rise, such as a doit.
+    /// `0x3`: the pitch goes up, as in a doit.
     #[wire(0x3)]
     PitchRise,
     /// `0x4`: a pitch fall.

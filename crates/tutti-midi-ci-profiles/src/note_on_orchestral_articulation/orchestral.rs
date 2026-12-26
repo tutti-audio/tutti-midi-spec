@@ -47,7 +47,7 @@ impl PlayingPosition {
     /// `0x00000000`: at the bridge for a bowed or plucked instrument, at the
     /// center for drums and cymbals.
     pub const BRIDGE: Self = Self(ControlValue::MIN);
-    /// `0x80000000`, the default: the normal playing position.
+    /// `0x80000000`, the default: where the instrument is ordinarily played.
     pub const NORMAL: Self = Self(ControlValue::CENTER);
     /// `0xFFFFFFFF`: at the nut for a bowed or plucked instrument, at the rim
     /// for drums and cymbals.
@@ -169,7 +169,7 @@ pub enum MuteType {
     #[default]
     #[wire(0)]
     NoMute,
-    /// Subrange 1: straight mute (brass) or standard mute (strings and others).
+    /// Subrange 1: for brass the straight mute, for strings and the rest the usual one.
     #[wire(1)]
     Straight,
     /// Subrange 2: practice mute.

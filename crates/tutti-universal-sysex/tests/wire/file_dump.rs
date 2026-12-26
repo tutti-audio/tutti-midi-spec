@@ -120,8 +120,8 @@ fn a_header_is_source_type_length_and_name() {
     );
 }
 
-/// "ss device ID of message source (7F "all-call" is NOT acceptable here)": a header or a request
-/// from `7F` is no message.
+/// The source ID `ss` names one device, never "all-call": a header or a request from `7F` is no
+/// message.
 ///
 /// Spec: m1/p.40#11
 #[test]
@@ -149,7 +149,7 @@ fn the_source_is_never_the_all_call() {
 }
 
 /// A request is `F0 7E <device ID> 07 03 ss <type> <NAME> F7`; the name may be omitted, which asks
-/// for "whatever is currently loaded".
+/// for the file loaded now.
 ///
 /// Spec: m1/p.40#12, m1/file-dump/empty-name-is-loaded
 #[test]
@@ -190,12 +190,12 @@ fn the_recommended_types_are_four_ascii_bytes() {
     assert_eq!(text(file_dump::Type::TEXT), *b"TEXT");
     assert_eq!(text(file_dump::Type::BINARY), *b"BIN ");
     assert_eq!(text(file_dump::Type::MACINTOSH), *b"MAC ");
-    // Another type is the sender's to use when "the receiver will recognize it".
+    // Another type is the sender's to use when it knows the receiver understands it.
     let other = file_dump::Type::new([u7(0x41), u7(0x42), u7(0x43), u7(0x44)]);
     assert_eq!(text(other), *b"ABCD");
 }
 
-/// "The filename may contain only printable ASCII characters (20H through 7EH)": the name type
+/// A file name is printable ASCII, `20H` to `7EH`, and nothing else: the name type
 /// refuses anything else, and a message with another byte in its name is malformed.
 ///
 /// Spec: m1/p.40#14

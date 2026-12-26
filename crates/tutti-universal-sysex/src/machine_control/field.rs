@@ -832,7 +832,7 @@ pub enum ErrorKind {
     /// `63`: data in a WRITE names a field that is not supported.
     #[wire(0x63)]
     UnsupportedFieldInFieldData,
-    /// `7F`: no errors since power up or MMC RESET.
+    /// `7F`: nothing has gone wrong since the device was switched on or reset by MMC RESET.
     #[wire(0x7F)]
     NoErrors,
 }
@@ -1198,7 +1198,7 @@ impl InformationField {
         }
     }
 
-    /// Whether this holds "as selected locally", which a WRITE may set and no response reports
+    /// Whether this holds the "local" value, which a WRITE may set and no response reports
     /// (RP-013 pp.55 and 58 to 72).
     pub(super) fn is_write_only(&self) -> bool {
         match *self {
@@ -1284,7 +1284,7 @@ pub enum InformationField {
     RecordMode(RecordMode),
     /// RECORD STATUS (`4D`).
     RecordStatus(RecordStatus),
-    /// TRACK RECORD STATUS (`4E`): the tracks that are recording.
+    /// TRACK RECORD STATUS (`4E`): a bitmap of the tracks now in record.
     TrackRecordStatus(StandardTrackBitmap),
     /// TRACK RECORD READY (`4F`): the tracks armed for recording.
     TrackRecordReady(StandardTrackBitmap),

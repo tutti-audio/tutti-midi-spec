@@ -28,7 +28,8 @@
 //! [`MAX_INSTRUMENT_MAPS`]. With an empty list, the CA-028 [`BankOffset`] extension may follow.
 //! A WAV selection is a [`WavSelection`].
 //!
-//! Extension data of another kind "shall be ignored": it is skipped and so not written back.
+//! A reader is required to ignore extension data of another kind: it is skipped and so not written
+//! back.
 
 use crate::universal;
 use bytemuck::cast_slice;
@@ -64,7 +65,7 @@ pub const MAX_SELECT_BYTES: usize = items_fitting(REFERENCE_HEADER, 1);
 /// The kind of sound file (CA-018, section "OPEN FILE", the `<type>` field).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
-    /// `"DLS "`: DLS format files, at least DLS Level 1.
+    /// `"DLS "`: DLS files; support for them starts at DLS Level 1.
     Dls,
     /// `"SF2 "`: SoundFont 2 files.
     Sf2,
@@ -216,7 +217,7 @@ pub struct MapFlags {
 /// One instrument to load: where it is in the file, and the bank and program that select it.
 ///
 /// A bank and a program are the two numbers a musician's keyboard sends to choose a sound.
-/// Specification: CA-018, section "SELECT CONTENTS", "Each instrument select map contains".
+/// Specification: CA-018, section "SELECT CONTENTS".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstrumentSelectMap {
     /// `<dst-bank>`: the Bank Select a MIDI channel uses (`00 00` is the default).
@@ -555,7 +556,7 @@ fn wav(input: &mut &[u8]) -> ReadResult<WavSelection> {
         fine_tuning: u14(input)?,
         volume: u7(input)?,
     };
-    // Extension data after the selection "shall be ignored".
+    // Extension data after the selection is to be ignored.
     *input = &[];
     Ok(selection)
 }

@@ -2,7 +2,7 @@
 //! 00:10:00:00 (the MIDI Time Code specification, MIDI Cueing; M1 Table VIIa).
 //!
 //! A *Set-Up* message ([`SetUp`], Universal Non-Real Time `04`) gives the event and its time ahead.
-//! A Real Time message ([`Message`], `05`) has no time: "as soon as you receive this".
+//! A Real Time message ([`Message`], `05`) has no time: it acts on arrival.
 //!
 //! [`read()`](fn@crate::read) returns them as
 //! [`MidiTimeCode`](crate::universal::NonRealTime::MidiTimeCode) or
@@ -13,8 +13,9 @@
 //!
 //! It names an event type (sub-ID#2, `00` to `0E`) and an event number (`sl sm`, 14 bits, low byte
 //! first: the track for a punch, otherwise the event or cue). Some types add information. The Real
-//! Time form has no Delete types and one Special, System Stop (`04 00`, "all others reserved"):
-//! reserved types and codes are [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
+//! Time form has no Delete types and one Special, System Stop (`04 00`), every other code being
+//! reserved: reserved types and codes are
+//! [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
 //!
 //! The time of a Set-Up is `hr mn sc fr ff` (`hr` is `0yyzzzzz`, the frame rate code over the
 //! hours). `ff` is a fraction of a frame in hundredths, `00` to `99`. The Special set-ups `01 00`
@@ -135,7 +136,7 @@ pub enum Special {
     /// `03 00`: erase the whole event list.
     #[wire(0x03)]
     ClearEventList,
-    /// `04 00`: System Stop, when the unit may shut down.
+    /// `04 00`: System Stop, the point where a unit is free to switch itself off.
     #[wire(0x04)]
     SystemStop,
     /// `05 00`: send back the event list from this time on.

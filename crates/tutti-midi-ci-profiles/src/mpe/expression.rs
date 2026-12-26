@@ -8,8 +8,8 @@ use tutti_ump::midi2;
 use tutti_ump::midi2::ControlValue;
 
 /// A value that is not bipolar as the data of a bipolar controller: the upper half of the range,
-/// from the centre `0x8000_0000` up (M2-120 section 4.9: "send only the upper half of the total
-/// range"). `MIN` is the centre and `MAX` is `0xFFFF_FFFF`; the low bit is dropped.
+/// from the centre `0x8000_0000` up (M2-120 section 4.9 has such a
+/// value use that half alone). `MIN` is the centre and `MAX` is `0xFFFF_FFFF`; the low bit is dropped.
 const fn in_upper_half(value: ControlValue) -> ControlValue {
     ControlValue::new(ControlValue::CENTER.get() + (value.get() >> 1))
 }

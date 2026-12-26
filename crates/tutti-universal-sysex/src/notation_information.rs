@@ -215,7 +215,7 @@ impl From<tutti_music::TimeSignature> for MeterPair {
 pub struct TimeSignature {
     /// `nn dd`: the time signature.
     pub meter: MeterPair,
-    /// `cc`: the MIDI clocks in a metronome click.
+    /// `cc`: how many MIDI clocks a metronome click lasts.
     pub clocks_per_click: U7,
     /// `bb`: the notated 32nd notes in a MIDI quarter note (eight, usually).
     pub thirty_seconds_per_quarter: U7,

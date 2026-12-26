@@ -251,7 +251,7 @@ pub struct CodeStatus {
     pub invalid: bool,
     /// `d`: the first frame of a four or eight field video sequence.
     pub field_one: bool,
-    /// `n`: no time code has been read since power up or an MMC RESET.
+    /// `n`: the field has had no time code read into it since power up or an MMC RESET.
     pub no_time_code: bool,
 }
 

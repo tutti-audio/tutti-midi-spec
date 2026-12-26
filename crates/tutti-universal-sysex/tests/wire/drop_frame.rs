@@ -223,8 +223,8 @@ fn show_control_reads_a_skipped_label_as_the_next_one() {
     }
 }
 
-/// RP-013 Appendix B, fields `01` and `03`, "Ignore tt in WRITE data" (`01` once time code has
-/// been read): the number written is kept whatever rate its bits name. Where that rate has no
+/// RP-013 Appendix B, fields `01` and `03` disregard the `tt` bits of WRITE data (`01` once time
+/// code has been read): the number written is kept whatever rate its bits name. Where that rate has no
 /// such number, it is read at 30 frames non-drop, the rate REQUESTED OFFSET keeps at drop frame,
 /// which has every number.
 ///

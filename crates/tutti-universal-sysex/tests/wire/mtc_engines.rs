@@ -355,7 +355,7 @@ fn descending_pieces_are_reverse() {
     );
 }
 
-/// RP-004 p.3: a NAK is "tape has stopped".
+/// RP-004 p.3: a NAK says that the tape has come to a stop.
 ///
 /// Spec: rp-004/sync#2
 #[test]

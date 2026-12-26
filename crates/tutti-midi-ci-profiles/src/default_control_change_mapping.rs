@@ -57,7 +57,7 @@ use tutti_midi_ci::profile_configuration::id;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
-    /// Level `0x00`: some implementation, not to the minimum requirements.
+    /// Level `0x00`: implemented in part, short of the minimum.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
     MeetsMinimumRequirements,

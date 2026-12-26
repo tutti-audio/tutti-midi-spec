@@ -1144,7 +1144,7 @@ mod mmc {
         );
     }
 
-    /// RP-013 p.75, "return to zero": `44 06 01 60 00 00 00 00` locates to
+    /// RP-013 p.75, the example that returns to zero: `44 06 01 60 00 00 00 00` locates to
     /// `00:00:00:00` at 30 frames; p.77 locates to `01:02:08:20` with `61 02 08 14 00`.
     ///
     /// Spec: rp-013/p.75#1
@@ -1922,7 +1922,7 @@ mod mmc {
                 0x63,
                 machine_control::ErrorKind::UnsupportedFieldInFieldData,
             ),
-            // "no errors since power up or MMC RESET", the code of the cleared field (p.51).
+            // `7F`, no error recorded since the start or a reset: the code of the cleared field (p.51).
             (0x7F, machine_control::ErrorKind::NoErrors),
         ];
         for (code, kind) in table {

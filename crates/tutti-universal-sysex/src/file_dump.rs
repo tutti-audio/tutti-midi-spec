@@ -12,12 +12,12 @@
 //!
 //! The header's `<device ID>` is the destination ([`Addressed`](crate::Addressed)). The Header
 //! and the Request also carry the sender's ID, `ss`, as a [`DeviceId`]: it may not be "all
-//! devices" ("7F 'all-call' is NOT acceptable here").
+//! devices" (`7F`, which the specification rules out here).
 //!
 //! # Data packets
 //!
 //! A packet is `F0 7E <device ID> 07 02 <packet #> <byte count> <data> <chksm> F7`. It has no
-//! sender ID, as the specification's layout and its "137 bytes maximum" say, though its common
+//! sender ID, going by the specification's layout and its maximum of 137 bytes, though its common
 //! header lists one.
 //!
 //! A [`DataPacket`] keeps the file's bytes as they are stored, 1 to [`PACKET_MAX_BYTES`] of
@@ -34,8 +34,8 @@
 //! # The handshake
 //!
 //! The receiver answers with short flags, the same ones as the Sample Dump Standard plus End of
-//! File (`7B` to `7F`; "For handshaking messages, the same generic set originally created for
-//! Sample Dump Standard - plus a new EOF message - are to be used"). They are
+//! File (`7B` to `7F`: the specification has a File Dump reuse those of the Sample Dump Standard and
+//! adds the EOF). They are
 //! [`sample_dump::Handshake`](crate::sample_dump::Handshake)s, since their bytes do not say
 //! which kind of dump they belong to.
 //!
@@ -61,14 +61,14 @@ pub(crate) use read::parse;
 
 /// The most characters of a file name kept here.
 ///
-/// The specification allows any length ("The filename may be any length, and may be omitted
-/// entirely"). This limit is the crate's own.
+/// The specification sets no limit on a name's length, and lets it be left out. This limit is the
+/// crate's own.
 pub const NAME_MAX_BYTES: usize = 128;
 
 /// The most file bytes in one data packet.
 ///
-/// 128 sent bytes are sixteen groups of seven ("this corresponds to sixteen groups of seven bytes,
-/// or 112 stored bytes").
+/// 128 sent bytes are sixteen groups of eight, each of which carries seven stored bytes, 112 in
+/// all.
 pub const PACKET_MAX_BYTES: usize = 112;
 
 /// What kind of file is sent, as four ASCII characters (`<type>`).
@@ -96,7 +96,7 @@ impl Type {
     pub const ESEQ: Self = Self::ascii(*b"ESEQ");
     /// `TEXT`: a 7-bit ASCII text file.
     pub const TEXT: Self = Self::ascii(*b"TEXT");
-    /// `BIN `: a binary file (such as any MS-DOS file).
+    /// `BIN `: a file of arbitrary bytes, as an MS-DOS file may be.
     pub const BINARY: Self = Self::ascii(*b"BIN ");
     /// `MAC `: a Macintosh file, sent as its MacBinary image.
     pub const MACINTOSH: Self = Self::ascii(*b"MAC ");
@@ -141,9 +141,9 @@ pub enum NameError {
     TooLong,
 }
 
-/// A file name of printable ASCII (`20` to `7E`), "terminated by the message's F7".
+/// A file name of printable ASCII (`20` to `7E`), which ends where the message does, at its `F7`.
 ///
-/// An empty name asks for, or sends, "whatever is currently loaded". A receiver may read colons and
+/// An empty name stands for the file that is loaded now, asked for or sent. A receiver may read colons and
 /// backslashes as path separators. The default is empty.
 ///
 /// # Examples
@@ -247,7 +247,7 @@ pub struct Request {
     pub source: DeviceId,
     /// What kind of file is wanted.
     pub file_type: Type,
-    /// The file's name; none asks for whatever is currently loaded.
+    /// The file's name; none asks for the file loaded now.
     pub name: Name,
 }
 
@@ -255,7 +255,7 @@ pub struct Request {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum DataPacketError {
-    /// There are no bytes: "one would never need to send zero bytes".
+    /// There are no bytes: a packet always carries at least one.
     #[error("a data packet holds at least one byte")]
     Empty,
     /// More than [`PACKET_MAX_BYTES`] bytes.
@@ -297,8 +297,7 @@ pub struct DataPacket {
 impl DataPacket {
     /// Creates packet `number` carrying the file bytes `data`.
     ///
-    /// The number "starts at 00 and increments with each new packet, resetting to 00 after it
-    /// reaches 7FH".
+    /// Numbers count the packets from `00` upwards, and after `7F` comes `00` again.
     ///
     /// # Errors
     ///

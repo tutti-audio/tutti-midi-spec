@@ -52,7 +52,7 @@ pub const MAX_DATA_BYTES: usize = items_fitting(PHONE_HEADER, 1);
 /// A standard kind of output on a phone (RP-046 section 2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum DeviceClass {
-    /// `2`: Vibrator; index `0` is the telephone ring vibrator.
+    /// `2`: Vibrator; index `0` is the one that rings the telephone.
     #[wire(0x02)]
     Vibrator,
     /// `3`: LED; index `0` is the primary LED, `100` to `111` the keypad's keys `1` to `9`, `*`,

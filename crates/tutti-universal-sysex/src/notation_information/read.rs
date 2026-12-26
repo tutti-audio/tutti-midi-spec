@@ -7,8 +7,8 @@
 //! signature := ln nn dd cc bb ( nn dd ){(ln - 4) / 2}          -- ln counts the bytes after it
 //! ```
 //!
-//! `ln` must be `4` plus an even number and equal the bytes that follow it (M1 p.55: "the
-//! additional data must always be in pairs").
+//! `ln` must be `4` plus an even number and equal the bytes that follow it (M1 p.55: what
+//! follows the four comes two bytes at a time).
 
 use super::{BarNumber, MAX_ADDITIONAL_PAIRS, Message, MeterPair, TimeSignature};
 use crate::grammar::Parsed;

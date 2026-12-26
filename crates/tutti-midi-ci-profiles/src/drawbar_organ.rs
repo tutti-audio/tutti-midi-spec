@@ -87,7 +87,7 @@ pub fn volume_gain(value: ControlValue) -> Db {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
-    /// Level `0x00`: some implementation, not to the minimum requirements.
+    /// Level `0x00`: implemented in part, short of the minimum.
     Partial,
     /// Level `0x01`: meets the minimum requirements.
     MeetsMinimumRequirements,
@@ -623,7 +623,7 @@ impl OptionalParameter {
     }
 }
 
-/// Which optional features of the organ Profile a device has.
+/// The organ Profile's optional features that a device offers.
 ///
 /// It is the one byte of data that a device sends when asked about the Optional Features target
 /// (M2-121 section 4.2, Table 5).

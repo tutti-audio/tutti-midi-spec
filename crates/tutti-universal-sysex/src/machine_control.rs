@@ -178,7 +178,7 @@ pub enum BytesError {
     /// device (p.31).
     #[error("this command or field goes in a message of its own")]
     NotAlone,
-    /// A response holds "as selected locally", which a WRITE may set and no response reports
+    /// A response holds the "local" value, which a WRITE may set and no response reports
     /// (RP-013 p.55).
     #[error("a response reports no value that only a WRITE may hold")]
     WriteOnlyValue,
@@ -670,7 +670,7 @@ impl Sequence<InformationField> {
     ///
     /// # Errors
     ///
-    /// Returns [`BytesError::WriteOnlyValue`] if a field holds "as selected locally", which only
+    /// Returns [`BytesError::WriteOnlyValue`] if a field holds the "local" value, which only
     /// a WRITE may.
     ///
     /// # Examples

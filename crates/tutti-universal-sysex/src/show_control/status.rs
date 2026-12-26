@@ -153,7 +153,7 @@ pub enum Disposition {
     Terminated,
     /// The cue is put back as it was before it began.
     Reversed,
-    /// The cue is neither standing by nor executing.
+    /// The cue is not in standby and is not running.
     NotStandingBy,
     /// The device's operator has taken over.
     ManualOverride,

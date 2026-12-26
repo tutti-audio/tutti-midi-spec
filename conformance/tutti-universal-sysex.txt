@@ -71,7 +71,7 @@ rp-002/6.5#2 | receiver | required | RP-002 §6.5 | covered | The receiver recom
 rp-002/6.5#3 | both | required | RP-002 §6.5 and §5 | covered | Checksum is two 7-bit bytes from a 7F7F mask, sent LSB first |
 rp-002/3.2.1#2 | receiver | required | RP-002 §3.2.1 Drop Frame Notes, note 2 | covered | A non-existent drop-frame number that is loaded stands for the next number that exists |
 rp-002/6.7#1 | both | required | RP-002 §6.7 and ABORT status table | covered | Status is s1 times 4 plus s2 times 512 |
-rp-002/msc#1 | receiver | required | RP-002 §2.3-2.5 | covered | code 00 is reserved for extensions and not all codes are defined |
+rp-002/msc#1 | receiver | required | RP-002 §2.3-2.5 | covered | 00 is kept for extensions, and some other codes are unassigned |
 rp-004/cueing#1 | both | required | RP-004 MIDI Cueing Set-Up Messages | covered | Set-up time is rate-typed time code plus 00-99 fractional frames |
 rp-004/cueing#2 | both | required | RP-004 Real Time MIDI Cueing | covered | Real-time set-ups drop the time and reserve the delete types and most specials |
 rp-004/cueing#3 | both | required | RP-004 p.7 | covered | a Set-Up message is 7E, device, 04, the set-up type, time, event number and information |
@@ -111,7 +111,7 @@ rp-013/p.6#78 | receiver | required | RP-013 p.6 Data Lengths and Command Messag
 rp-013/p.6#2 | receiver | required | RP-013 p.6 Command Message Syntax | covered | A counted command must carry its count and data |
 rp-013/p.6#3 | receiver | required | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
 rp-013/p.6#4 | both | required | RP-013 p.6 Error Handling | covered | Command error handling has all of COMMAND ERROR, COMMAND ERROR LEVEL and COMMAND ERROR RESET |
-rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | covered | The controller sends COMMAND ERROR RESET before normal operation resumes |
+rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | covered | before carrying on as normal the controller clears the error with COMMAND ERROR RESET |
 rp-013/p.8#1 | both | required | RP-013 p.8 Standard Time Code | covered | Bit layout of hours, minutes, seconds, frames and subframes |
 rp-013/p.8#2 | receiver | required | RP-013 p.8 | covered | Field ranges, blank bit with zero value, and 0-99 subframes |
 rp-013/p.8#3 | both | required | RP-013 p.9 | covered | the status byte reserved bits are zero |
@@ -192,7 +192,7 @@ rp-050/2.3.4#1 | both | required | RP-050 §2.3.4 | covered | ON message writes 
 rp-050/2.3.9#1 | both | required | RP-050 §2.3.3 Example 2 and §2.3.9 | covered | Speed range is a code from a table with reserved values |
 spmidi-1.0b/2.2.1#1 | both | required | SP-MIDI 1.0b §2.2.1 Figure 2 | covered | Channel priority and MIP values from the worked example |
 spmidi-1.0b/3.1.3#1 | receiver | required | SP-MIDI 1.0b §3.1.3 | covered | A table with a repeated channel, falling value or too many pairs is invalid |
-spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | A MIP value of zero is reserved and not to be used |
+spmidi-1.0b/3.3#1 | both | required | SP-MIDI 1.0b §3.3 | covered | no MIP value is zero, which is reserved |
 
 # Receiver behaviour: what a receiver does, where the clauses above name a message or its form.
 # The citation of a missing row here is unverified: it comes from a coverage map of the receiver rules,
@@ -230,7 +230,7 @@ m1/sample-dump/loop-request-all | receiver | required | M1 p.38 | covered | a Lo
 m1/sample-dump/loop-delete-all | receiver | required | M1 p.38 | covered | a Loop Point Transmission with loop number 7F 7F deletes every loop of the sample |
 m1/sample-dump/loop-replaces | receiver | required | M1 p.38 | na-app | a Loop Point Transmission with the number of an existing loop replaces that loop | M1 p.38: the loops are part of the sample memory, which the app keeps; it is told the loop number and the new points
 m1/sample-dump/loop-zero-is-sustain | both | required | M1 p.38 | covered | loop number 00 00 and the sustain loop of the Dump Header are one loop |
-m1/sample-dump/header-first | sender | required | M1 p.39 | covered | a dump asked for from the panel or over MIDI starts with the Dump Header |
+m1/sample-dump/header-first | sender | required | M1 p.39 | covered | whether the panel or a message asks for a dump, the Dump Header goes first |
 m1/sample-dump/header-timeout | sender | required | M1 p.39 | covered | after the Dump Header the sender waits at least two seconds for a reply |
 m1/sample-dump/header-reply | receiver | recommended | M1 p.39 | covered | within that time the receiver decides whether it can take the dump, for example by its free memory, and replies |
 m1/sample-dump/header-cancel | sender | required | M1 p.39 | covered | a CANCEL in reply to the Dump Header aborts the dump at once |
@@ -277,7 +277,7 @@ m1/file-dump/header-prompt-wait | receiver | recommended | M1 p.42 | covered | b
 m1/file-dump/replace-memory | receiver | recommended | M1 p.42 | na-app | a device that only replaces its memory ignores the name and loads a file of a supported type over it | M1 p.42: advice on what a ROM box or a one-file program does with a received file; the name, type and bytes are given to the app, which puts them in its memory; refusing an unsupported type at the Header is the app's answer through the engine
 m1/file-dump/packet-count | sender | required | M1 p.43 | covered | packet numbers start at 00, go up by one for each new packet and return to 00 after 7F |
 m1/file-dump/nak-bad-packet | receiver | required | M1 p.44 | covered | a packet of wrong length or checksum is answered with NAK |
-m1/file-dump/nak-expects-same | receiver | required | M1 p.44 | covered | after a NAK the receiver expects the same packet again |
+m1/file-dump/nak-expects-same | receiver | required | M1 p.44 | covered | a receiver that has sent a NAK waits for that packet to come again |
 m1/file-dump/third-error | receiver | recommended | M1 p.44 | covered | the third error in a row on one packet is answered with CANCEL instead of NAK |
 m1/file-dump/unexpected-number | receiver | required | M1 pp.44-45 | covered | a data packet with another number than the one expected is answered with CANCEL and not NAK |
 m1/file-dump/ignore-after-cancel | receiver | required | M1 pp.45-46 | covered | after that CANCEL the receiver ignores data packets until a new Header |
@@ -301,7 +301,7 @@ m1/file-dump/ack-good-packet | receiver | required | M1 p.45 | covered | a packe
 m1/file-dump/store-wait | receiver | required | M1 p.45 | covered | a receiver that needs more than 50 ms to store a packet sends WAIT, then ACK once it has stored it |
 m1/file-dump/memory-full | receiver | recommended | M1 p.46 | covered | a receiver whose memory fills sends CANCEL, also on the last packet |
 m1/file-dump/next-on-ack | sender | required | M1 p.46 | covered | on an ACK the sender sends the next packet at once |
-m1/file-dump/nak-resend | sender | required | M1 pp.44, 46 | covered | on a NAK with the number of the packet just sent the sender sends it again |
+m1/file-dump/nak-resend | sender | required | M1 pp.44, 46 | covered | a NAK that names the last packet sent makes the sender repeat that packet |
 m1/file-dump/reply-number-mismatch | sender | recommended | M1 p.46 | covered | an ACK or NAK with another packet number makes the sender send CANCEL and abort |
 m1/file-dump/wait-illegal | sender | recommended | M1 p.46 | covered | an illegal message after a WAIT aborts the dump |
 m1/file-dump/packet-no-reply | sender | permitted | M1 p.46 | informative | with no reply in 50 ms after a data packet the sender can go open loop and send the next | M1 p.46: permitted; the sender engine may go on after 50 ms with no reply
@@ -345,7 +345,7 @@ m1/tuning/instrument-sends-changes | sender | permitted | M1 p.50 | na-app | an 
 m1/tuning/selection-per-channel | receiver | permitted | M1 p.50 | covered | with several tunings active, the receiver chooses how a selection applies to them, for example by the channel it came on |
 m1/tuning/one-shared-table | receiver | permitted | M1 p.51 | na-app | a modest instrument may keep one alterable tuning table, for the Basic Channel alone or shared by all its parts | M1 p.51: how many copies a product keeps is its own design
 m1/notation/delayed-sent-early | sender | permitted | M1 p.54 | na-app | a delayed Time Signature can be sent at any time in the bar before the one it is for | M1 p.54: when in the bar to send it is the sender's choice
-m1/notation/click-and-32nds | both | required | M1 p.55 | covered | a Time Signature gives the MIDI clocks in a metronome click and the notated 32nd notes in a MIDI quarter note |
+m1/notation/click-and-32nds | both | required | M1 p.55 | covered | the message says how many MIDI clocks a metronome click lasts and how many notated 32nd notes fill a MIDI quarter note |
 rp-002/2.1#2 | sender | required | RP-002 §2.1 note 1 | covered | a SysEx carries one Show Control command |
 rp-002/2.1#3 | sender | required | RP-002 §2.1 note 3 | na-adapter | a sender closes the SysEx with F7 as soon as all prepared data is sent | §2.1 note 3: timing of the bytes on the wire
 rp-002/2.2#2 | device | required | RP-002 §2.2 | covered | a controlled device answers to an individual device ID and to the all-call 7F |
@@ -359,7 +359,7 @@ rp-002/2.6#1 | sender | recommended | RP-002 §2.6 | na-app | a maker publishes 
 rp-002/3.1#4 | device | required | RP-002 §3.1, §2.6 | covered | a device without cue list or path support discards everything from that 00 delimiter to F7 |
 rp-002/3.1#5 | device | required | RP-002 §3.1, §2.6 | covered | a cue field with more subsections, digits or characters than the device supports is handled in a predictable way |
 rp-002/3.1#6 | device | recommended | RP-002 §3.1, §2.6 | covered | a device with cue lists or paths uses the current or base one when the field is not sent |
-rp-002/3.1#7 | device | permitted | RP-002 §3.1 | informative | for lighting, Q_list may name the playback or submaster control 0 to 127 the cue belongs to | permitted: RP-002 §3.1 gives Q_list an optional lighting meaning; no present test shows it
+rp-002/3.1#7 | device | permitted | RP-002 §3.1 | informative | in lighting, Q_list can name which of the playbacks or submasters, 0 to 127, a cue goes with | permitted: RP-002 §3.1 gives Q_list an optional lighting meaning; no present test shows it
 rp-002/3.1#8 | device | recommended | RP-002 §3.1 | na-app | a maker documents how its device handles unsupported cue data | §3.1: product documentation
 rp-002/3.2.1#3 | receiver | required | RP-002 §3.2.1 status bit map | covered | the invalid code bit is ignored when the estimated code bit is set | the same bits as RP-013 p.9; no RP-013 row states this
 rp-002/3.2.1#4 | device | permitted | RP-002 §3.2.1 Drop Frame Notes, note 1 | informative | written time data is taken in the drop or non-drop status of the device's own time code, with no conversion | permitted: RP-002 §3.2.1 note 1 says the device status may override the written drop status; no present Show Control test shows it
@@ -383,11 +383,11 @@ rp-002/5.load#2 | device | required | RP-002 §5 LOAD | covered | a LOAD number 
 rp-002/5.set#1 | device | required | RP-002 §5 SET | covered | SET gives a generic control its value, reached in the time sent when there is one |
 rp-002/5.set#2 | device | recommended | RP-002 §5 SET | covered | a device without timed SET ignores the time and still sets the value |
 rp-002/5.set#3 | both | required | RP-002 §5 SET, Standard Generic Control Numbers for Lighting | covered | lighting control numbers name submasters 0-127, playback masters 128-191 (two each), playback speeds 192-223, chase masters 224-255, chase speeds 256-287, grand master 510, fade speed 511, channels 512-1023 |
-rp-002/5.fire#1 | device | permitted | RP-002 §5 FIRE | informative | macros are programmed at the device or loaded by file dump | §5 FIRE: "either programmed at the Controlled Device, or loaded"
+rp-002/5.fire#1 | device | permitted | RP-002 §5 FIRE | informative | how macros get into a device: entered on it, or sent as a file dump | §5 FIRE names two ways in, programming at the device and loading by file dump
 rp-002/5.all-off#1 | device | required | RP-002 §5 ALL_OFF | covered | ALL_OFF turns every function and output off and leaves the control settings unchanged |
 rp-002/5.restore#1 | device | required | RP-002 §5 RESTORE | covered | RESTORE returns the operating status to exactly what it was before ALL_OFF |
 rp-002/5.reset#1 | device | required | RP-002 §5 RESET | covered | RESET ends all active cues and returns timed functions to their power-up state without changing control values |
-rp-002/5.reset#2 | device | required | RP-002 §5 RESET | covered | RESET loads the first cue of each applicable cue list into standby |
+rp-002/5.reset#2 | device | required | RP-002 §5 RESET | covered | RESET puts the first cue of every cue list concerned into standby |
 rp-002/5.reset#3 | device | permitted | RP-002 §5 RESET | informative | whether RESET also opens closed cue lists and paths is the device maker's choice | permitted: RP-002 §5 RESET leaves to the maker whether closed lists and paths open; no present test shows either choice
 rp-002/5.go-off#1 | device | required | RP-002 §5 GO_OFF | covered | GO_OFF takes the current cue, or the named one, to off in the cue's stored time |
 rp-002/5.go-off#2 | device | required | RP-002 §5 GO_OFF | covered | with several lists, GO_OFF with no number takes all active cues in open lists to off |
@@ -395,9 +395,9 @@ rp-002/5.go-off#3 | device | required | RP-002 §5 GO_OFF | covered | a GO_OFF n
 rp-002/5.go-off#4 | controller | permitted | RP-002 §5 GO_OFF | na-app | a controller may prompt the programmer to create a GO_OFF along with a new cue | §5 GO_OFF: user interface
 rp-002/5.go-jam#1 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK starts an Auto Follow cue and sets its cue list's clock to the cue's Go Time |
 rp-002/5.go-jam#2 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK with no number is ignored when the next cue is Manual |
-rp-002/5.go-jam#3 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK naming a Manual cue leaves the clock unchanged | the text says "no change occurs"; whether the named cue still goes is not clear
-rp-002/5.standby-plus#1 | device | required | RP-002 §5 STANDBY_+ | covered | STANDBY_+ puts into standby the next cue in numerical order after the one in standby |
-rp-002/5.standby-minus#1 | device | required | RP-002 §5 STANDBY_- | covered | STANDBY_- puts into standby the previous cue in numerical order |
+rp-002/5.go-jam#3 | device | required | RP-002 §5 GO/JAM_CLOCK | covered | GO/JAM_CLOCK naming a Manual cue leaves the clock unchanged | the text says the clock is not changed; whether the named cue still goes is not clear
+rp-002/5.standby-plus#1 | device | required | RP-002 §5 STANDBY_+ | covered | STANDBY_+ moves standby to the cue that follows the standby one by number |
+rp-002/5.standby-minus#1 | device | required | RP-002 §5 STANDBY_- | covered | STANDBY_- moves standby to the cue that comes before by number |
 rp-002/5.standby#1 | device | required | RP-002 §5 STANDBY_+, STANDBY_- | covered | without a list, the open list with the neighbouring cue is used, and identically numbered cues in several lists all move |
 rp-002/5.standby#2 | device | required | RP-002 §5 STANDBY_+ to SEQUENCE_- | covered | with a list, only the standby position of that list moves |
 rp-002/5.sequence-plus#1 | device | required | RP-002 §5 SEQUENCE_+ | covered | SEQUENCE_+ puts into standby the first cue of the next parent number, the parent being the digits before the first point |
@@ -407,16 +407,16 @@ rp-002/5.sequence#1 | device | required | RP-002 §5 SEQUENCE_+, SEQUENCE_- | co
 rp-002/5.clock#1 | device | required | RP-002 §5 START_CLOCK to MTC_CHASE_OFF | covered | a clock command with no list acts on the clocks of all open cue lists, and with a list on that clock only |
 rp-002/5.start-clock#1 | device | required | RP-002 §5 START_CLOCK | covered | START_CLOCK counts on from the value kept while stopped, and changes nothing when already counting |
 rp-002/5.stop-clock#1 | device | required | RP-002 §5 STOP_CLOCK | covered | STOP_CLOCK keeps the time of the instant it was received, and changes nothing when already stopped |
-rp-002/5.zero-clock#1 | device | required | RP-002 §5 ZERO_CLOCK | covered | ZERO_CLOCK sets 00:00:00:00.00 whether or not the clock is counting, and leaves that status unchanged |
+rp-002/5.zero-clock#1 | device | required | RP-002 §5 ZERO_CLOCK | covered | ZERO_CLOCK sets the clock to 00:00:00:00.00, running or stopped, without starting or stopping it |
 rp-002/5.set-clock#1 | device | required | RP-002 §5 SET_CLOCK | covered | SET_CLOCK sets the clock to the time sent and leaves its running or stopped status unchanged |
 rp-002/5.mtc-chase-on#1 | device | required | RP-002 §5 MTC_CHASE_ON | covered | after MTC_CHASE_ON the clock shows the same time as incoming MTC |
 rp-002/5.mtc-chase-on#2 | device | required | RP-002 §5 MTC_CHASE_ON | covered | with no MTC yet, the clock stays counting or stopped as it was until MTC arrives |
-rp-002/5.mtc-chase-on#3 | device | required | RP-002 §5 MTC_CHASE_ON | covered | when MTC becomes discontinuous the clock shows the last valid MTC time |
+rp-002/5.mtc-chase-on#3 | device | required | RP-002 §5 MTC_CHASE_ON | covered | if MTC breaks up, the clock stays on the last good value it got |
 rp-002/5.mtc-chase-off#1 | device | required | RP-002 §5 MTC_CHASE_OFF | covered | MTC_CHASE_OFF returns the clock to the counting or stopped status it had when chase began |
 rp-002/5.mtc-chase-off#2 | device | required | RP-002 §5 MTC_CHASE_OFF | covered | MTC_CHASE_OFF keeps the time value: a stopped clock keeps it, a counting one counts on from it |
 rp-002/5.open-list#1 | device | required | RP-002 §5 OPEN_CUE_LIST | covered | an opened cue list is available to all commands and its cues are part of the show |
 rp-002/5.close-list#1 | device | required | RP-002 §5 CLOSE_CUE_LIST | covered | a closed cue list is unavailable to all commands and its cues keep their status |
-rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | covered | an opened cue path is available to commands and to normal cue path access |
+rp-002/5.open-path#1 | device | required | RP-002 §5 OPEN_CUE_PATH | covered | opening a cue path lets commands and ordinary show access reach it |
 rp-002/5.close-path#1 | device | required | RP-002 §5 CLOSE_CUE_PATH | covered | cues in a closed cue path cannot be accessed by the device |
 rp-002/5.open-close#1 | device | required | RP-002 §5 commands 1B-1E | covered | opening or closing a list or path that is already so, or does not exist, changes nothing |
 rp-002/5.standby-2pc#1 | device | required | RP-002 §5 STANDBY, §6.4.1 | covered | a device answers STANDBY with STANDING_BY, or with ABORT when it cannot ready the cue |
@@ -474,7 +474,7 @@ rp-002/6.4.5#4 | device | required | RP-002 §6.4.5 | covered | in manual overri
 rp-002/6.4.5#5 | device | recommended | RP-002 §6.4.5 | covered | an override begun during a cue sends ABORT manual override initiated when the operator acts |
 rp-002/6.5#4 | device | required | RP-002 §6.5 | covered | a device answers a two-phase message with a bad checksum with ABORT checksum error |
 rp-002/6.5#5 | controller | required | RP-002 §6.5 | covered | a controller treats a response with a bad checksum as an ABORT |
-rp-002/6.6#1 | controller | required | RP-002 §6.6 | covered | each STANDBY, GO_2PC and CANCEL sent gets a unique sequence number |
+rp-002/6.6#1 | controller | required | RP-002 §6.6 | covered | no two STANDBY, GO_2PC or CANCEL messages carry the same sequence number |
 rp-002/6.6#2 | controller | required | RP-002 §6.6 | covered | sequence number 0 is reserved and not sent |
 rp-002/6.6#3 | device | required | RP-002 §6.6, §5 commands 21-26 | covered | every response carries the sequence number of the message it answers |
 rp-002/6.6#4 | device | permitted | RP-002 §6.6 | covered | a device with no notion of cues may ignore the cue fields and only return the sequence number |
@@ -491,7 +491,7 @@ rp-002/6.8.1#1 | both | permitted | RP-002 §6.8.1 | informative | a lighting co
 rp-002/6.8.1#2 | device | required | RP-002 §6.8.1 | covered | a go level over 255 is answered ABORT invalid d1 |
 rp-002/6.8.2#1 | both | permitted | RP-002 §6.8.2 | informative | a switch box takes d1 + 128 d2 as switch number and d3 as type 1 close, 2 open, 3 test closed, 4 test open, 10 reset latch, 11 test latch, 20 cue light | permitted: RP-002 §6.8.2, one common use of d1 to d3; no present test reads a switch number or type
 rp-002/6.8.2#2 | device | required | RP-002 §6.8.2 | covered | a failed switch or latch test is answered ABORT deadman interlock not established |
-rp-002/6.9#1 | both | permitted | RP-002 §6.9 | informative | the two-phase commit examples are guidance only | §6.9: "not strictly a part of the protocol definition"
+rp-002/6.9#1 | both | permitted | RP-002 §6.9 | informative | the two-phase commit examples are guidance only | §6.9 sets its examples outside the protocol definition
 rp-004/qf#1 | sender | required | RP-004 Quarter Frame Messages | covered | Quarter Frames are sent only while time code is moving |
 rp-004/qf#2 | sender | required | RP-004 Quarter Frame Messages, Implementation | covered | Quarter Frames go out at quarter frame intervals, four a frame, following the source's speed |
 rp-004/qf#3 | sender | required | RP-004 Quarter Frame Implementation | covered | forward, pieces go 0 to 7 and repeat, one set of eight every two frames |
@@ -511,7 +511,7 @@ rp-004/qf#16 | receiver | permitted | RP-004 Quarter Frame Messages | informativ
 rp-004/sync#1 | sender | recommended | RP-004 after p.3 (synchronization dropped) | covered | a sender sends NAK when synchronization is dropped | the NAK is the handshake 7E 7F, packet 0: this crate's reading
 rp-004/sync#2 | receiver | recommended | RP-004 after p.3 (synchronization dropped) | covered | on that NAK a receiver treats the source as stopped and turns off lingering notes |
 rp-004/vitc#1 | sender | required | RP-004 VITC note | na-app | a VITC to MIDI converter reads at least four bits of SMPTE before sending, to know whether the frame advanced | VITC note: the converter's reading of its video signal; frames may then advance by one or not at all
-rp-004/shuttle#4 | sender | permitted | RP-004 Quarter Frame Implementation; Signal Path | informative | during a long shuttle a generator sends a Full Message every so often | permitted: RP-004 Quarter Frame Implementation; how often is not stated and no present test is of a generator in a shuttle
+rp-004/shuttle#4 | sender | permitted | RP-004 Quarter Frame Implementation; Signal Path | informative | a generator that has to keep a device up to date through a long shuttle does so with a Full Message now and then | permitted: RP-004 Quarter Frame Implementation; how often is not stated and no present test is of a generator in a shuttle
 rp-004/full#1 | receiver | required | RP-004 Full Message; Signal Path | covered | time is running, and a Full Message's time takes effect, only at the first Quarter Frame after it |
 rp-004/full#2 | sender | recommended | RP-004 Full Message, device ID | covered | a Full Message is addressed to 7F, the whole system |
 rp-004/cue-mode#1 | sender | required | RP-004 Signal Path, Play and Cue Mode | covered | when tape direction changes, the order of the pieces changes with it |
@@ -539,7 +539,7 @@ rp-004/id#1 | device | recommended | RP-004 Potential Problems, device ID | na-a
 rp-004/id#2 | device | recommended | RP-004 Potential Problems, device ID | na-app | the user can change the device ID, for instance from the front panel | p.11: user interface
 rp-004/id#3 | device | permitted | RP-004 Potential Problems, device ID | na-app | a device may power up in the state it had when powered off | p.11: the product's storage
 rp-013/p.2#9 | sender | required | RP-013 p.2 General Structure | na-adapter | a sysex is closed with F7 as soon as all the information then ready is sent | p.2 note 3: keeping the sysex open is a matter of how the bytes are sent; a Sequence is always a whole message
-rp-013/p.2#10 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller powers up expecting a closed loop |
+rp-013/p.2#10 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | at power up a controller takes it that the loop is closed |
 rp-013/p.2#11 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller takes the loop as open when no response comes 2 seconds after a command that expects one |
 rp-013/p.2#12 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller with an open loop asks for some response at a regular interval to detect a change |
 rp-013/p.2#13 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | once the loop is open a later response time-out does not disturb the controller |
@@ -604,7 +604,7 @@ rp-013/p.30#11 | receiver | permitted | RP-013 p.30 ASSIGN SYSTEM MASTER | infor
 rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER goes to the all-call ID |
 rp-013/p.31#3 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | a group ID is not assigned as system master |
 rp-013/p.31#4 | both | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER is 49 01 and a device ID, where 7F leaves no master |
-rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | covered | GENERATOR COMMAND is 4A 01 and an action: 00 stop, 01 start, 02 copy/jam |
+rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | covered | GENERATOR COMMAND is 4A 01 and an action byte: 00 to stop, 01 to start, 02 for copy/jam |
 rp-013/p.31#8 | both | required | RP-013 p.31 MIDI TIME CODE COMMAND | covered | MIDI TIME CODE COMMAND is 4B 01 and 00 for off or 02 to follow |
 rp-013/p.32#1 | both | required | RP-013 p.32 MOVE | covered | MOVE is 4C, a count, the destination name and the source name |
 rp-013/p.32#7 | both | required | RP-013 pp.32-33 ADD, SUBTRACT | covered | ADD and SUBTRACT are 4D and 4E, a count, the destination and two source names |
@@ -628,9 +628,9 @@ rp-013/p.48#3 | both | required | RP-013 pp.48-49 SIGNATURE | covered | extended
 rp-013/p.49#1 | receiver | permitted | RP-013 p.49 note 2 | covered | only the bitmap bytes needed are sent and what they do not include is unsupported |
 rp-013/p.50#5 | receiver | permitted | RP-013 p.50 RESPONSE ERROR | covered | several unsupported names can share one RESPONSE ERROR |
 rp-013/p.54#4 | sender | recommended | RP-013 p.54 COMMAND ERROR LEVEL note 2 | covered | errors are left disabled in an open loop |
-rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | covered | a clean change of time standard sends MMC RESET and then TIME STANDARD |
+rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | covered | to change time standard cleanly, send MMC RESET before TIME STANDARD |
 rp-013/p.55#3 | both | required | RP-013 p.55 SELECTED TIME CODE SOURCE | covered | the source is 46 01 and 00 LTC, 01 VITC, 02 tape counter, 04 auto VITC/LTC or 7F as set locally |
-rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument | pilot tone or bi-phase readers present synthesized time code as LTC | RP-013 p.55 source note 1: how a machine reads a pilot tone or bi-phase signal from its tape
+rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument | synthesized time code from a pilot tone or bi-phase reader is offered as LTC | RP-013 p.55 source note 1: how a machine reads a pilot tone or bi-phase signal from its tape
 rp-013/p.55#6 | receiver | permitted | RP-013 p.55 SOURCE note 2 | informative | LTC, VITC and auto can be updated by tachometer pulses when the code is absent | RP-013 p.55 source note 2: permitted; tachometer updating is transport mechanics and no test is needed
 rp-013/p.55#8 | receiver | permitted | RP-013 p.55 SOURCE note 4 | informative | the switching of auto VITC/LTC is decided locally | p.55 note 4: leaves the choice open with no testable rule
 rp-013/p.55#9 | both | required | RP-013 pp.55, 58-68, 70, 72 mode fields | covered | a 7F selecting the local choice is written only and never read back |
@@ -646,7 +646,7 @@ rp-013/p.59#3 | receiver | required | RP-013 p.59 note 5 | instrument | STOP MOD
 rp-013/p.59#4 | receiver | required | RP-013 p.59 note 5 | instrument | a process that ends stopped honors STOP MODE at its end | RP-013 p.59 notes 4 and 5: STOP MODE only chooses monitoring while stopped, so when it applies is monitoring
 rp-013/p.59#5 | both | required | RP-013 p.59 FAST MODE | covered | FAST MODE is 4B 01 and 00 full speed unmonitored, 01 monitored or 7F local |
 rp-013/p.59#6 | receiver | required | RP-013 p.59 FAST MODE | instrument | FAST MODE sets the monitoring of later FAST FORWARD and REWIND: 00 greatest speed, 01 the greatest with recognizable monitoring | RP-013 p.59 FAST MODE: speed and monitoring of a winding transport
-rp-013/p.59#7 | receiver | permitted | RP-013 p.59 note 1 | informative | a device need only support FAST MODE if it has both alternatives while moving fast | RP-013 p.59 FAST MODE note 1: permitted; which fields a product supports
+rp-013/p.59#7 | receiver | permitted | RP-013 p.59 note 1 | informative | FAST MODE matters only to a device with both ways of moving fast | RP-013 p.59 FAST MODE note 1: permitted; which fields a product supports
 rp-013/p.59#8 | receiver | required | RP-013 p.59 note 2 | instrument | changing FAST MODE does not affect a fast move in progress | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
 rp-013/p.59#9 | receiver | required | RP-013 p.59 note 3 | instrument | FAST MODE governs commands from the controller only, not the device panel or a motion process | RP-013 p.59 notes 2 and 3: FAST MODE only chooses speed and monitoring while winding
 rp-013/p.59#10 | receiver | required | RP-013 p.59 note 5 | instrument | with picture and sound the picture follows FAST MODE and audio monitoring is the choice of the maker | p.59 note 5: what the product outputs
@@ -662,7 +662,7 @@ rp-013/p.61#3 | receiver | permitted | RP-013 p.61 note 2 | informative | the lo
 rp-013/p.61#6 | sender | permitted | RP-013 p.61 note 3 | informative | a controller can ignore No Tracks Active or read it as not recording | RP-013 p.61 note 3: permitted; what a controller does with the bit
 rp-013/p.62#2 | both | required | RP-013 p.62 GLOBAL MONITOR | covered | GLOBAL MONITOR is 50 01 and 00 synchronous playback, 01 input, 02 repro or 7F local |
 rp-013/p.62#3 | receiver | required | RP-013 p.62 GLOBAL MONITOR | instrument | GLOBAL MONITOR sets playback or input monitoring for all tracks, overridden track by track | RP-013 p.62 GLOBAL MONITOR: what a transport lets its tracks output
-rp-013/p.63#1 | both | required | RP-013 p.63 RECORD MONITOR | covered | RECORD MONITOR is 51 01 and 00 record only, 01 record or non-play, 02 record or record ready, or 7F local |
+rp-013/p.63#1 | both | required | RP-013 p.63 RECORD MONITOR | covered | RECORD MONITOR is 51 01 and one of 00 (record only), 01 (record or non-play), 02 (record or record ready) and 7F (local) |
 rp-013/p.63#2 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record monitoring applies only to tracks in synchronous playback and not to a time code track | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
 rp-013/p.63#3 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record only monitors input while recording and returns to synchronous playback after | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
 rp-013/p.63#4 | receiver | required | RP-013 p.63 RECORD MONITOR | instrument | record or non-play also monitors the input of ready tracks while not in play | RP-013 p.63 RECORD MONITOR: monitoring of track inputs
@@ -683,7 +683,7 @@ rp-013/p.67#6 | receiver | required | RP-013 p.67 CHASE MODE | instrument | abso
 rp-013/p.67#7 | receiver | required | RP-013 p.67 CHASE MODE | instrument | absolute resolve reaches synchronism from the numbers and keeps it from frame edges only | RP-013 p.67 CHASE MODE: how a transport reaches and keeps synchronism
 rp-013/p.68#1 | both | required | RP-013 p.68 GENERATOR COMMAND TALLY | covered | GENERATOR COMMAND TALLY is 5B 02, the last command and a status byte 0 0 c b 0 aaa: success level, b loss of source time code during copy or jam, c loss of the external frame reference | the bit letters of the two flags are damaged in the scan
 rp-013/p.68#4 | both | required | RP-013 p.68 GENERATOR SET UP | covered | SET UP is 5C, a count, the reference byte 0yyy0nnn, the source and the copy/jam mode |
-rp-013/p.69#1 | receiver | required | RP-013 p.69 Internal Crystal Rate Table | covered | the internal crystal frame rate is set by the reference and time type: standard 24, 25, 29.97, 30; drop A 24, 25, 29.97, 29.97; drop B 23.976, 24.975, 29.97, 29.97 |
+rp-013/p.69#1 | receiver | required | RP-013 p.69 Internal Crystal Rate Table | covered | reference and time type set the internal crystal: Standard runs 24, 25, 29.97 or 30, Drop A 24, 25 or 29.97, Drop B 23.976, 24.975 or 29.97 |
 rp-013/p.69#2 | both | required | RP-013 p.69 GENERATOR USERBITS | covered | USERBITS 5D is count 09 and the standard user bits |
 rp-013/p.69#4 | both | required | RP-013 p.69 MIDI TIME CODE COMMAND TALLY | covered | the tally is 5E 02, the last command 00 or 02 and a success level |
 rp-013/p.70#1 | both | required | RP-013 p.70 MIDI TIME CODE SET UP | covered | SET UP is 5F, a count, the flags byte and the source: 01, 02, 06, 07 or 7F local |
@@ -709,7 +709,7 @@ rp-013/p.74#6 | sender | required | RP-013 p.74 WAIT response | covered | after 
 rp-013/p.74#7 | receiver | permitted | RP-013 p.74 WAIT note 2 | informative | a device can send more WAITs as its buffer goes on filling | RP-013 p.74 WAIT note 2: permitted
 rp-013/p.74#8 | sender | required | RP-013 p.74 RESUME response | covered | a RESUME response lets the controller send commands again, and ready is the state at power up |
 rp-013/p.77#1 | sender | permitted | RP-013 p.77 Example 2A note 1 | informative | a controller can force the latest MTC time into SELECTED TIME CODE at intervals to limit drift | RP-013 p.77 Example 2A note 1: permitted, a remark in an example
-rp-013/p.77#2 | sender | recommended | RP-013 p.77 Example 2A note 1 | informative | only valid and current time code values are forced into the device | RP-013 p.77 Example 2A note 1: advice inside a note to an example about what a sequencer writes
+rp-013/p.77#2 | sender | recommended | RP-013 p.77 Example 2A note 1 | informative | a sequencer forces into a device only time codes that are valid and up to date | RP-013 p.77 Example 2A note 1: advice inside a note to an example about what a sequencer writes
 rp-013/p.81#1 | sender | recommended | RP-013 p.81 Example 2B note 1 | informative | a controller keeps the response line free while MTC timing matters | RP-013 p.81 Example 2B note 1: a remark in a note to an example about shared line traffic; no figure or rule of the protocol
 rp-013/p.81#2 | receiver | recommended | RP-013 p.81 Example 2B note 1 | informative | a device sharing the line does not let MMC responses jitter its MTC messages | RP-013 p.81 Example 2B note 1: a remark in a note to an example about shared line traffic; no figure or rule of the protocol
 rp-013/p.75#3 | both | permitted | RP-013 pp.75-89 Appendix A | informative | the three worked examples show message sequences and add no rule | pp.75-89: examples
@@ -732,11 +732,11 @@ spmidi-1.0b/2.2#2 | receiver | required | SP-MIDI §2.2 p.3 | missing | A channe
 spmidi-1.0b/2.2#3 | sender | required | SP-MIDI §2.2 p.3 | na-app | Scalable content carries its MIP message at the beginning of the file | SP-MIDI §2.2: where the writer of a file puts the message
 spmidi-1.0b/2.2#4 | sender | required | SP-MIDI §2.2 and §2.2.1 | na-app | A channel MIP value is the most notes sounding at once on it and all higher-priority channels together | SP-MIDI §2.2, §2.2.1: how the writer of content counts the values; the reader and type rules are spmidi-1.0b/2.1#1, 2.2.1#1 and 3.1.3#1
 spmidi-1.0b/2.2.2#1 | sender | permitted | SP-MIDI §2.2.2 | na-app | The composer chooses MIP values by hand in place of the counted ones, to suit target devices | the values are the composer choice (§2.2.2); MipTable takes any rising values
-spmidi-1.0b/2.3#1 | receiver | recommended | SP-MIDI §2.3 Figure 5 | instrument | Channel Masking sits between the sequencer and the sound module | SP-MIDI §2.3: where masking sits inside a product; the masking itself is rows 2.2#2 and 3.1.3#2
+spmidi-1.0b/2.3#1 | receiver | recommended | SP-MIDI §2.3 Figure 5 | instrument | in the signal path Channel Masking comes after the sequencer and before the sound module | SP-MIDI §2.3: where masking sits inside a product; the masking itself is rows 2.2#2 and 3.1.3#2
 spmidi-1.0b/2.3.1#1 | receiver | required | SP-MIDI §2.3.1 p.7 | instrument | A sound module that other sources can send to does the masking itself, whatever the player does | SP-MIDI §2.3.1: which part of a product masks; a library receiver that masks (rows 2.2#2, 3.1.3#2) is that part
 spmidi-1.0b/2.3.1#2 | sender | recommended | SP-MIDI §2.3.1 p.7 | missing | A separate player also masks, and sends no message of a muted channel |
 spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | missing | Among messages due at the same time the player sends those of percussion channels (10 and 11) first |
-spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | A separate player always forwards MIP messages to the sound module, even when it masks |
+spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | a player that is a unit of its own passes MIP messages on to the sound module, masking or not |
 spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A device keeps updating the controller values of muted channels |
 spmidi-1.0b/2.3.2#2 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A channel that is unmuted while playing gets its current controller values sent to the sound module |
 spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | covered | A player that chases sends only the last message of each type and channel |
@@ -794,7 +794,7 @@ dls-1/p.5#1 | receiver | required | DLS 1.1b pp.5-6 | instrument | A Level 1 dev
 dls-1/p.6#1 | receiver | permitted | DLS 1.1b p.6, p.28 | informative | Level 1 and General MIDI may share channels, and then their two drum kits do not sound at the same time | DLS 1.1b p.6: permitted
 dls-1/p.29#1 | sender | required | DLS 1.1b p.29 | na-app | An application sends Instrument Lock messages, on General MIDI channels too | DLS 1.1b p.29: what an application sends; Instrument Lock is defined in the Protocol and Messaging Guidelines, which is not on disk
 dls-2.2/1.4.6#1 | receiver | required | DLS 2.2 §1.4.6 p.7 | covered | A Program Change selects the instrument by the Bank Select MSB and LSB received before it and the program number |
-dls-2.2/1.4.6#2 | sender | required | DLS 2.2 §1.4.6 p.7 | covered | Content sends Bank Select MSB, Bank Select LSB and Program Change in that order |
+dls-2.2/1.4.6#2 | sender | required | DLS 2.2 §1.4.6 p.7 | covered | a program is chosen by content sending the two Bank Selects, MSB first, and then the Program Change |
 dls-2.2/1.4.6#3 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 79H with a Program Change makes any channel melodic, on the default melodic bank |
 dls-2.2/1.4.6#4 | receiver | required | DLS 2.2 §1.4.6 p.7 | missing | Bank MSB 78H with a Program Change makes any channel a drum channel, on the default drum bank |
 dls-2.2/1.4.6#5 | receiver | recommended | DLS 2.2 §1.4.6 p.7 | covered | Built-in GM sets sit at bank 78H 00H program 0 for percussion and 79H 00H (GM2 00H to 09H) for melody |

@@ -5,7 +5,7 @@
 //! SMPTE/EBU Binary Groups 1 to 8, each `0000xxxx` (four bits), and `u9` is `000000ji`, the two
 //! *flag* bits. A byte with a bit above those is
 //! [`Read::Malformed`](crate::universal::Read::Malformed). The specification addresses it to `7F`,
-//! "message intended for entire system", but any device ID is read.
+//! the whole system, but any device ID is read.
 
 use crate::universal::{self, MalformedError};
 
@@ -42,8 +42,8 @@ pub struct UserBits {
 impl UserBits {
     /// Returns the user bits carrying four 8-bit `characters`, with both flags clear.
     ///
-    /// The groups "should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee
-    /// dddd cccc bbbbaaaa", so the first character's upper half is Group 8 and the last one's lower
+    /// The groups pair into four 8-bit characters, `hhhhgggg ffffeeee ddddcccc bbbbaaaa`, so the
+    /// first character's upper half is Group 8 and the last one's lower
     /// half Group 1.
     ///
     /// See [the type's example](Self#examples).

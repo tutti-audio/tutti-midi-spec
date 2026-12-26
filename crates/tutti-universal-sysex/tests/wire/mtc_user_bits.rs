@@ -76,8 +76,7 @@ fn the_message_is_eight_groups_and_two_flag_bits() {
     }
 }
 
-/// "they should be reassembled as four 8-bit characters in the order: hhhhgggg ffffeeee ddddcccc
-/// bbbbaaaa": groups 1 to 8 holding `1..8` are the characters `87 65 43 21`, and `TAKE` is
+/// The eight groups make four 8-bit characters, `hhhhgggg ffffeeee ddddcccc bbbbaaaa`: groups 1 to 8 holding `1..8` are the characters `87 65 43 21`, and `TAKE` is
 /// groups `5 4 B 4 1 4 4 5`.
 ///
 /// Spec: rp-004/user-bits#2, m1/mtc/user-bits#1

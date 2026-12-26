@@ -16,9 +16,8 @@
 //!
 //! # How long a message can be
 //!
-//! A message is at most 128 bytes, `F0` and `F7` included (section 2.1 note 2: "The total
-//! number of bytes in a Show Control message should not exceed 128"; section 3.1: the cue data
-//! "must not cause the total length of the MIDI Show Control message to exceed 128 bytes").
+//! A message is at most 128 bytes, `F0` and `F7` included (section 2.1 note 2 advises it for the
+//! whole message; section 3.1 requires that the cue data does not push a message past it).
 //!
 //! The limit is on the message, so how long a cue may be depends on the command. A GO takes a
 //! cue of [`MAX_CUE_BYTES`] bytes and a STANDING_BY one of 112. A [`Cue`] or [`CueField`] on
@@ -871,13 +870,13 @@ impl SequenceNumber {
 /// sections 4.3 to 4.5 and 5).
 ///
 /// Where the specification calls a cue optional, it is an `Option<Cue>`. With `None`, the
-/// command's own rule applies, such as "the next cue goes" or "all running transitions stop".
+/// command's own rule applies, such as taking the next cue or stopping every running transition.
 ///
 /// `sequence` numbers a two-phase commit exchange (section 6.6). The checksum (section 6.5) is
 /// added on writing and checked on reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
-    /// `01` GO: starts a transition or fade to a cue.
+    /// `01` GO: sets off the fade or transition that leads to a cue.
     Go(Option<Cue>),
     /// `02` STOP: halts the running transition of a cue, or all of them.
     Stop(Option<Cue>),
@@ -890,7 +889,7 @@ pub enum Command {
         /// The cue; none is the next one.
         cue: Option<Cue>,
     },
-    /// `05` LOAD: places a cue into a standby position.
+    /// `05` LOAD: makes a cue ready, in standby.
     Load(Cue),
     /// `06` SET: the value of a generic control, with the time it takes to reach it, if sent.
     Set {
@@ -907,11 +906,11 @@ pub enum Command {
     AllOff,
     /// `09` RESTORE: reestablishes the status from before ALL_OFF.
     Restore,
-    /// `0A` RESET: stops the show and loads its top to standby.
+    /// `0A` RESET: halts the show and returns to its start, standing by.
     Reset,
-    /// `0B` GO_OFF: starts a transition of a cue to the off state.
+    /// `0B` GO_OFF: takes a cue to off by its transition.
     GoOff(Option<Cue>),
-    /// `10` GO/JAM_CLOCK: GO, and the clock of the cue list jams to the cue's time.
+    /// `10` GO/JAM_CLOCK: GO that also jams the cue list's clock to the time of the cue.
     GoJamClock(Option<Cue>),
     /// `11` STANDBY_+: the next cue after the standby one goes to standby; the list, if sent.
     StandbyPlus(Option<CueField>),

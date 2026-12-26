@@ -52,11 +52,11 @@ pub(crate) use read::{parse, parse_extension};
 /// The number of data bytes in a Data Packet: 120 (M1 p.37).
 pub const PACKET_BYTES: usize = 120;
 
-/// The longest sample name or language tag, in bytes (CA-019, "up to 127 characters").
+/// The longest sample name or language tag, in bytes (CA-019).
 pub const TEXT_BYTES: usize = 127;
 
-/// How many bits each value of the sound has, 8 to 28 (M1 p.37, "# of significant bits from
-/// 8-28").
+/// How many bits each value of the sound has, 8 to 28 (M1 p.37, the number of
+/// significant bits).
 ///
 /// More bits mean a finer sound and more bytes to send.
 ///
@@ -118,8 +118,8 @@ pub struct WordNumber(u32);
 #[unit(range(what = "a 35-bit word count", valid = |raw| raw <= 0x7_FFFF_FFFF))]
 pub struct ExtendedWordNumber(u64);
 
-/// The number of audio channels of an extended dump, 1 to 127 (CA-019: `ll = 0` "should be
-/// considered an error condition").
+/// The number of audio channels of an extended dump, 1 to 127 (CA-019 has a receiver treat
+/// `ll = 0` as an error).
 ///
 /// Specification: CA-019, section "EXTENDED DUMP HEADER (Sub Command 05)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -132,8 +132,8 @@ pub struct Channels(u8);
 #[unit(range(what = "a loop number (0 to 0x3FFE)", valid = |raw| raw <= 0x3FFE))]
 pub struct LoopNumber(u16);
 
-/// The loop a message is about: one, or all of them (`7F 7F`, M1 p.38: "delete all loops" when
-/// sending, "request all loops" when asking).
+/// The loop a message is about: one, or all of them (`7F 7F`, M1 p.38: every loop is deleted
+/// when it is sent, and every loop asked for when it is requested).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LoopTarget {
     /// One loop.
@@ -210,34 +210,34 @@ pub enum LoopType {
 /// Specification: CA-019, section "EXTENDED LOOP POINT Transmission (Sub Command 06)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ExtendedLoopType {
-    /// `00`: forward playback with a unidirectional loop.
+    /// `00`: plays forward, looping one way.
     #[wire(0x00)]
     Forward,
-    /// `01`: forward playback with a bi-directional loop.
+    /// `01`: plays forward, looping back and forth.
     #[wire(0x01)]
     ForwardBidirectional,
-    /// `02`: forward playback with a unidirectional loop and release.
+    /// `02`: plays forward, looping one way until release.
     #[wire(0x02)]
     ForwardWithRelease,
-    /// `03`: forward playback with a bi-directional loop and release.
+    /// `03`: plays forward, looping back and forth until release.
     #[wire(0x03)]
     ForwardBidirectionalWithRelease,
-    /// `40`: backward playback with a unidirectional loop.
+    /// `40`: plays backward, looping one way.
     #[wire(0x40)]
     Backward,
-    /// `41`: backward playback with a bi-directional loop.
+    /// `41`: plays backward, looping back and forth.
     #[wire(0x41)]
     BackwardBidirectional,
-    /// `42`: backward playback with a unidirectional loop and release.
+    /// `42`: plays backward, looping one way until release.
     #[wire(0x42)]
     BackwardWithRelease,
-    /// `43`: backward playback with a bi-directional loop and release.
+    /// `43`: plays backward, looping back and forth until release.
     #[wire(0x43)]
     BackwardBidirectionalWithRelease,
-    /// `7E`: backward one-shot playback, no looping.
+    /// `7E`: plays backward once, without a loop.
     #[wire(0x7E)]
     BackwardOneShot,
-    /// `7F`: forward one-shot playback, no looping.
+    /// `7F`: plays forward once, without a loop.
     #[wire(0x7F)]
     ForwardOneShot,
 }
