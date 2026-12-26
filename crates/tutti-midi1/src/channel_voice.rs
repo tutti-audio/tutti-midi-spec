@@ -10,6 +10,26 @@ pub use note_number::{NoteNumber, NoteNumberError};
 use crate::control_change::ControllerNumber;
 use crate::{U7, U14};
 
+/// The release velocity of a note whose release nobody measured: 64.
+///
+/// A Note On of velocity 0 is a Note Off with this velocity (MIDI 1.0 Detailed Specification,
+/// Note Off, p. 10), and a keyboard with no release velocity sends it. Give it to a note you
+/// end for another reason too: an All Notes Off, a mode message, a stop.
+///
+/// The MIDI 2.0 form is `Velocity::DEFAULT_RELEASE` in `tutti-ump`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::channel_voice::{self, DEFAULT_RELEASE_VELOCITY, NoteNumber};
+///
+/// let note = NoteNumber::new(60).unwrap();
+/// let off = channel_voice::Message::note_off(note, DEFAULT_RELEASE_VELOCITY);
+/// assert_eq!(DEFAULT_RELEASE_VELOCITY.get(), 64);
+/// assert_eq!(off.ended_note(), Some(note));
+/// ```
+pub const DEFAULT_RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
+
 /// A message that plays one channel: Note On, Note Off, Program Change and the others.
 ///
 /// These are the Channel Voice messages (MIDI 1.0 Detailed Specification, Table II). MIDI 1.0 will

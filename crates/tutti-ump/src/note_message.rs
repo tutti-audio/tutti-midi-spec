@@ -1,7 +1,6 @@
 //! Moving a note message to another key, and ending the note it starts.
 
-use tutti_midi1::U7;
-use tutti_midi1::channel_voice::{self, NoteNumber};
+use tutti_midi1::channel_voice::{self, DEFAULT_RELEASE_VELOCITY, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 
 use crate::midi2::{Attribute, ChannelVoice, ControlValue, RegisteredPerNoteController, Velocity};
@@ -147,7 +146,7 @@ impl Message {
         match protocol {
             Protocol::Midi1 => Self::midi1(
                 address,
-                channel_voice::Message::note_off(note, U7::masked(64)),
+                channel_voice::Message::note_off(note, DEFAULT_RELEASE_VELOCITY),
             ),
             Protocol::Midi2 => Self::midi2(
                 address,
@@ -253,8 +252,8 @@ fn retarget_midi2(mut voice: ChannelVoice, to: NoteNumber, moved: i8) -> Option<
 mod tests {
     use super::*;
     use crate::midi2::Pitch;
-    use tutti_midi1::MidiChannel;
     use tutti_midi1::system;
+    use tutti_midi1::{MidiChannel, U7};
 
     fn note(n: u8) -> NoteNumber {
         NoteNumber::new(n).unwrap()
@@ -379,5 +378,24 @@ mod tests {
         // A MIDI 1.0 Note On at velocity 0 starts nothing.
         let silent = Message::midi1(to(), channel_voice::Message::note_on(note(60), U7::MIN));
         assert_eq!(silent.releasing(), None);
+    }
+    /// M2-104 D.3.1 and MIDI 1.0 Detailed Specification p. 10: a Note On of velocity 0 is a
+    /// Note Off of velocity 64, which is 0x8000 in MIDI 2.0.
+    #[test]
+    fn the_unmeasured_release_is_one_figure_at_both_widths() {
+        assert_eq!(DEFAULT_RELEASE_VELOCITY, U7::new(64).unwrap());
+        assert_eq!(Velocity::DEFAULT_RELEASE, Velocity::new(0x8000));
+        assert_eq!(
+            Velocity::from(DEFAULT_RELEASE_VELOCITY),
+            Velocity::DEFAULT_RELEASE
+        );
+        let silent = channel_voice::Message::note_on(note(60), U7::MIN);
+        assert!(matches!(
+            ChannelVoice::try_from(silent),
+            Ok(ChannelVoice::NoteOff {
+                velocity: Velocity::DEFAULT_RELEASE,
+                ..
+            })
+        ));
     }
 }

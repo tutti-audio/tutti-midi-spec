@@ -37,10 +37,14 @@ impl Velocity {
     /// 3).
     pub const CENTER: Self = Self(0x8000);
 
-    /// The release velocity of a key whose release was not measured, `0x8000`.
+    /// The release velocity of a note whose release nobody measured, `0x8000`.
     ///
-    /// It is what a MIDI 1.0 Note On of velocity 0 becomes (M2-104 Appendix D.3.1). See
+    /// It is [`DEFAULT_RELEASE_VELOCITY`](tutti_midi1::channel_voice::DEFAULT_RELEASE_VELOCITY)
+    /// scaled up, which is what a MIDI 1.0 Note On of velocity 0 becomes (M2-104 Appendix
+    /// D.3.1). Give it to a note you end for an All Notes Off, a mode message or a stop. See
     /// [`Message::default_note_off`](crate::Message::default_note_off).
+    ///
+    /// For a unit velocity, `tutti_units::Velocity::round_from(Velocity::DEFAULT_RELEASE)`.
     pub const DEFAULT_RELEASE: Self = Self::CENTER;
 
     /// The hardest strike, `0xFFFF`.

@@ -1374,5 +1374,5 @@ fn apply_note_event(notes: &mut [Note], event: NoteEvent<u32>) {
 
 /// The Note Off of `key` at no velocity.
 fn note_off(key: NoteNumber) -> ChannelVoice {
-    ChannelVoice::note_off(key, Velocity::MIN)
+    ChannelVoice::note_off(key, Velocity::DEFAULT_RELEASE)
 }

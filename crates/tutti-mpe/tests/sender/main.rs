@@ -86,7 +86,7 @@ fn note_on(key: u8) -> ChannelVoice {
 }
 
 fn note_off(key: u8) -> ChannelVoice {
-    ChannelVoice::note_off(NoteNumber::new(key).unwrap(), Velocity::MIN)
+    ChannelVoice::note_off(NoteNumber::new(key).unwrap(), Velocity::DEFAULT_RELEASE)
 }
 
 fn bend(value: u32) -> ChannelVoice {

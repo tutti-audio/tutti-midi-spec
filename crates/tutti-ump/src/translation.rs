@@ -42,10 +42,6 @@ use crate::{midi2::BendValue, midi2::ControlValue, midi2::Velocity};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::{MidiChannel, U7, U14};
 
-/// The release velocity a MIDI 1.0 Note On at velocity 0 becomes (M2-104
-/// Appendix D.3.1).
-const NOTE_ON_ZERO_RELEASE: Velocity = Velocity::new(0x8000);
-
 /// The error of [`Message::to_midi1`] for a message MIDI 1.0 cannot express.
 ///
 /// MIDI 1.0 has no knobs for a single note, for example. Each variant names the kind of message,
@@ -505,7 +501,7 @@ impl TryFrom<tutti_midi1::channel_voice::Message> for midi2::ChannelVoice {
             {
                 Self::NoteOff {
                     note,
-                    velocity: NOTE_ON_ZERO_RELEASE,
+                    velocity: Velocity::DEFAULT_RELEASE,
                     attribute: Attribute::NoAttributeData,
                 }
             }

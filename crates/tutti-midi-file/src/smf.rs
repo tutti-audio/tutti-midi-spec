@@ -56,7 +56,7 @@ pub(crate) use opening::OpeningFields;
 pub(crate) use parts::{SmfParts, Source};
 pub(crate) use running::RunningStatus;
 pub(crate) use tick::Tick;
-pub(crate) use track::{RELEASE_VELOCITY, channel_packet};
+pub(crate) use track::channel_packet;
 
 /// The status byte of a System Exclusive event: `F0` and a length, then the bytes
 /// that follow, the last packet of a divided message ending in `F7` (SMF 1.0 section 3.2).

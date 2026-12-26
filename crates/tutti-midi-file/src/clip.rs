@@ -352,7 +352,10 @@ impl SequenceData {
             end.max(start),
             Message::midi1(
                 address,
-                tutti_midi1::channel_voice::Message::note_off(note, crate::smf::RELEASE_VELOCITY),
+                tutti_midi1::channel_voice::Message::note_off(
+                    note,
+                    tutti_midi1::channel_voice::DEFAULT_RELEASE_VELOCITY,
+                ),
             )
             .into(),
         );
