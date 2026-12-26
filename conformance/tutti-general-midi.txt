@@ -27,7 +27,7 @@ gm2/rx/effect-sends | receiver | required | GM2 §3.3.19 | covered | the reverb 
 gm2/rx/data-entry | receiver | required | GM2 §3.3.21 | covered | data entry sets the selected parameter, and RPN null ignores it |
 gm2/rx/bend-sensitivity | receiver | required | GM2 §3.4.1 | covered | bend sensitivity is 2 by default and reaches at least 12 either way |
 gm2/rx/rhythm-bend-sensitivity | receiver | recommended | GM2 §3.4.1 | covered | rhythm channels ignore bend sensitivity |
-gm2/rx/channel-tuning | receiver | required | GM2 §3.4.2, §3.4.3 | missing | fine and coarse tuning retune melodic channels |
+gm2/rx/channel-tuning | receiver | required | GM2 §3.4.2, §3.4.3 | covered | fine and coarse tuning retune melodic channels |
 gm2/rx/channel-coarse-range | receiver | required | GM2 §3.4.3 | missing | channel coarse tuning reaches at least 12 semitones either way |
 gm2/rx/modulation-depth-range | receiver | required | GM2 §3.4.4 | covered | RPN 00/05 sets the modulation depth range |
 gm2/rx/all-off-messages | receiver | required | GM2 §3.5.1 to 3.5.3 | covered | All Sound Off, Reset All Controllers and All Notes Off are answered |
@@ -52,7 +52,7 @@ gm2/rx/system-reset | receiver | recommended | M1 System Real Time, System Reset
 gm2/rx/portamento-mode-4 | receiver | required | GM2 §3.3.3 | missing | Mode 4 channels support portamento, with portamento time 0 by default |
 gm2/rx/rhythm-channel-tuning | receiver | recommended | GM2 §3.4.2, §3.4.3 | covered | rhythm channels ignore fine and coarse tuning |
 gm2/rx/scale-octave-real-time | receiver | recommended | GM2 §4.7 | missing | the real-time 1 byte form is answered, and rhythm channels ignore both forms |
-gm2/rx/master-coarse-range | receiver | required | GM2 §4.3 | missing | master coarse tuning reaches at least 12 semitones either way |
+gm2/rx/master-coarse-range | receiver | required | GM2 §4.3 | covered | master coarse tuning reaches at least 12 semitones either way |
 m1/gm/system-to-all-call | sender | recommended | M1 p.52 | missing | General MIDI System On and Off are sent to the all-call 7F |
 rp-003/p.2#1 | receiver | required | RP-003 p.2; RP-033 §3.1.2 | instrument | at least 24 voices sound at once, or 16 melodic with 8 percussion; GM Lite asks for 16, of which up to 8 rhythm | RP-003 p.2 Number of Voices and RP-033 §3.1.2: a count of sound engine voices
 rp-003/p.2#2 | receiver | required | RP-003 p.2; RP-033 §3.1.4 | missing | in the GM Level 1 status channel 10 is the one Rhythm Channel and all other channels are Melody Channels | differs from GM2 §3.3.1, where bank 78H switches channel 11
@@ -66,94 +66,94 @@ rp-003/t.3#1 | both | required | RP-003 p.6 Table 3; RP-033 §3.4.2 | missing | 
 rp-003/p.7#1 | receiver | recommended | RP-003 p.7 | instrument | the program names, above all those in parentheses, guide the timbre a maker picks | RP-003 p.7 GM Sound Definitions: choice of timbre
 rp-003/p.7#2 | receiver | required | RP-003 p.7 | instrument | the Modulation Wheel changes each instrument's sound in its most natural way | RP-003 p.7 Performance Notes: what the sound does
 rp-003/p.8#1 | receiver | required | RP-003 p.8 | na-app | a product with the GM logo meets every requirement with no change by the user | RP-003 p.8 Rules for Application: product and logo licence
-rp-003/p.8#2 | sender | required | RP-003 p.8 | missing | GM software plays back every controller setting and required message of a file unchanged |
+rp-003/p.8#2 | sender | required | RP-003 p.8 | na-app | GM software plays back every controller setting and required message of a file unchanged | RP-003 p.8: rule for what application software does with the contents of a file.
 rp-003/dg/p.4#1 | receiver | recommended | GM1 Developer Guidelines p.4 | missing | a device with other modes does not leave GM mode on a message outside General MIDI, such as Bank Select |
 rp-003/dg/p.4#2 | receiver | recommended | GM1 Developer Guidelines p.4 | na-app | a device with other modes powers on in GM mode | p.4 GM System On: the mode a product chooses to start in (InitializedMode)
 rp-003/dg/p.4#3 | sender | recommended | GM1 Developer Guidelines p.4 | na-app | a player made only for GM files sends GM System On at power up or application launch | p.4 File Player Recommendations: when a product starts
-rp-003/dg/p.4#4 | writer | recommended | GM1 Developer Guidelines p.4 | missing | a GM file has no GM System On in the body of the music; one in prep bars is followed by 100 to 200 ms before the music |
+rp-003/dg/p.4#4 | writer | recommended | GM1 Developer Guidelines p.4 | na-app | a GM file has no GM System On in the body of the music; one in prep bars is followed by 100 to 200 ms before the music | GM1 Developer Guidelines p.4: advice on authoring a file.
 rp-003/dg/p.5#1 | receiver | recommended | GM1 Developer Guidelines p.5 and p.6 | na-app | the maker documents how the device answers Reset All Controllers, in GM mode and in its own | p.5 and p.6: product documentation
-rp-003/dg/p.7#1 | sender | recommended | GM1 Developer Guidelines p.7 | missing | RPNs are adjusted with Data Entry, not with Data Increment or Decrement |
+rp-003/dg/p.7#1 | sender | recommended | GM1 Developer Guidelines p.7 | na-app | RPNs are adjusted with Data Entry, not with Data Increment or Decrement | GM1 Developer Guidelines p.7: advice to composers and senders on how to edit an RPN; both forms stay valid MIDI.
 rp-003/dg/p.7#2 | receiver | recommended | GM1 Developer Guidelines p.7 | instrument | a device keeps as many voices free as it can and avoids stacking oscillators on one note | p.7 GM Polyphony Requirements: sound engine design
-rp-003/dg/p.8#1 | receiver | recommended | GM1 Developer Guidelines p.8; RP-033 §3.1.8 | missing | when voices are taken over, the most recently played notes keep priority, then the loudest |
-rp-003/dg/p.8#2 | receiver | recommended | GM1 Developer Guidelines p.8; RP-033 §3.1.8 and §4.1.1 | missing | channel priority for voices is 10, then 1 to 9, then 11 to 16 |
+rp-003/dg/p.8#1 | receiver | recommended | GM1 Developer Guidelines p.8; RP-033 §3.1.8 | instrument | when voices are taken over, the most recently played notes keep priority, then the loudest | GM1 Developer Guidelines p.8: voice allocation.
+rp-003/dg/p.8#2 | receiver | recommended | GM1 Developer Guidelines p.8; RP-033 §3.1.8 and §4.1.1 | instrument | channel priority for voices is 10, then 1 to 9, then 11 to 16 | GM1 Developer Guidelines p.8: voice allocation.
 rp-003/dg/p.8#3 | receiver | recommended | GM1 Developer Guidelines p.8 | instrument | voice allocation also takes single oscillators and those that no longer add to a note | p.8: oscillators inside the sound engine
-rp-003/dg/p.9#1 | writer | recommended | GM1 Developer Guidelines p.9 | missing | a GM file avoids needing more than 24 notes at once |
+rp-003/dg/p.9#1 | writer | recommended | GM1 Developer Guidelines p.9 | na-app | a GM file avoids needing more than 24 notes at once | GM1 Developer Guidelines p.9: polyphony of a song.
 rp-003/dg/p.9#2 | writer | recommended | GM1 Developer Guidelines p.9; RP-033 §3.2.3.3 | na-app | Channel Volume sets a part's overall level and Expression shapes the dynamics during the music | p.9 Composer Recommendations: the author's musical choice
 rp-003/dg/p.10#1 | receiver | recommended | GM1 Developer Guidelines p.10 | instrument | a Pan message moves the notes already sounding, at once | p.10 Response to Pan: what sounding voices do
 rp-003/dg/p.11#1 | receiver | recommended | GM1 Developer Guidelines p.11 | missing | in GM mode Bank Select (CC 0 and 32) is ignored | differs from GM2 §3.3.1
-rp-003/dg/p.11#2 | sender | recommended | GM1 Developer Guidelines p.11 | missing | a GM file or application sends no Bank Select |
-rp-003/dg/p.12#2 | writer | recommended | GM1 Developer Guidelines p.12 | missing | Program Changes are sent while the channel is silent |
+rp-003/dg/p.11#2 | sender | recommended | GM1 Developer Guidelines p.11 | na-app | a GM file or application sends no Bank Select | GM1 Developer Guidelines p.11: advice on what a file or application sends.
+rp-003/dg/p.12#2 | writer | recommended | GM1 Developer Guidelines p.12 | na-app | Program Changes are sent while the channel is silent | GM1 Developer Guidelines p.12: authoring advice.
 rp-003/dg/p.12#3 | receiver | recommended | GM1 Developer Guidelines p.12 | instrument | Channel Pressure adds vibrato or tremolo of a natural depth, and changes neither volume nor timbre | p.12 Aftertouch: what the sound does
 rp-003/dg/p.13#1 | receiver | recommended | GM1 Developer Guidelines p.13 | missing | a controller number with no assigned function changes nothing, neither an effect nor anything else |
-rp-003/dg/p.13#2 | writer | recommended | GM1 Developer Guidelines p.13 | missing | a file that uses effects sets CC 91 and 93 on all channels in prep bars, at low values |
+rp-003/dg/p.13#2 | writer | recommended | GM1 Developer Guidelines p.13 | na-app | a file that uses effects sets CC 91 and 93 on all channels in prep bars, at low values | GM1 Developer Guidelines p.13: authoring advice.
 rp-003/dg/p.14#1 | receiver | recommended | GM1 Developer Guidelines p.14 | instrument | factory presets start with every controller but Volume and Expression at 0 or centre | p.14 Additional Notes About Controllers: the maker's voice presets
-rp-003/dg/p.14#2 | writer | recommended | GM1 Developer Guidelines p.14 | missing | a GM file uses only the Level 1 controllers and Data Entry, others only in closed systems |
+rp-003/dg/p.14#2 | writer | recommended | GM1 Developer Guidelines p.14 | na-app | a GM file uses only the Level 1 controllers and Data Entry, others only in closed systems | GM1 Developer Guidelines p.14: authoring advice.
 rp-003/dg/p.14#3 | receiver | recommended | GM1 Developer Guidelines p.14 | missing | in GM mode no added or variation instrument can be selected |
 rp-003/dg/p.14#4 | receiver | permitted | GM1 Developer Guidelines p.14 and p.15 | informative | variation sounds and kits are arranged as GS or XG do | p.14 and p.15: may be most appropriate, pointing to documents outside MIDI
 rp-003/dg/p.15#1 | receiver | recommended | GM1 Developer Guidelines p.15; RP-033 §3.2.2 | missing | in GM mode no other drum kit or added drum sound can be selected, so Program Change on channel 10 changes no sound | differs from GM2 §3.3.1
-rp-003/dg/p.15#2 | writer | recommended | GM1 Developer Guidelines p.15 | missing | a GM file selects no drum kit and no drum note outside the Percussion Map |
+rp-003/dg/p.15#2 | writer | recommended | GM1 Developer Guidelines p.15 | na-app | a GM file selects no drum kit and no drum note outside the Percussion Map | GM1 Developer Guidelines p.15: authoring advice.
 rp-003/dg/p.15#3 | receiver | recommended | GM1 Developer Guidelines p.15 | missing | on channel 10 only Long Whistle (72) and Long Guiro (74) answer Note Off | conflicts with GM2 §2.8.1 and RP-033 §3.1.8.1, where the Standard Set ignores every Note Off
 rp-003/dg/p.17#1 | writer | recommended | GM1 Developer Guidelines p.17 | na-app | a file that users are not to edit uses a proprietary format | p.17 File Formats: the publisher's choice
-rp-003/dg/p.17#2 | writer | recommended | GM1 Developer Guidelines p.17 | missing | an editable file has no Program Change in the body of the music |
-rp-003/dg/p.17#3 | writer | recommended | GM1 Developer Guidelines p.17 | missing | no controller gesture or note crosses a bar line in an editable file |
-rp-003/dg/p.17#4 | reader | recommended | GM1 Developer Guidelines p.17 | missing | a player determines whether a GM file can be started in the middle |
+rp-003/dg/p.17#2 | writer | recommended | GM1 Developer Guidelines p.17 | na-app | an editable file has no Program Change in the body of the music | GM1 Developer Guidelines p.17: editable-file advice and what a player application decides.
+rp-003/dg/p.17#3 | writer | recommended | GM1 Developer Guidelines p.17 | na-app | no controller gesture or note crosses a bar line in an editable file | GM1 Developer Guidelines p.17: editable-file advice and what a player application decides.
+rp-003/dg/p.17#4 | reader | recommended | GM1 Developer Guidelines p.17 | na-app | a player determines whether a GM file can be started in the middle | GM1 Developer Guidelines p.17: editable-file advice and what a player application decides.
 rp-003/dg/p.17#5 | reader | recommended | GM1 Developer Guidelines p.17 | missing | starting in the middle, a player first sends the Program Changes and controller values in force at that point |
-rp-003/dg/p.18#1 | writer | recommended | GM1 Developer Guidelines p.18 | missing | a file that must keep exact start time or synchronization has no prep bar |
-rp-003/dg/p.18#2 | writer | recommended | GM1 Developer Guidelines p.18 | missing | a prep bar is as short as possible, a few ticks |
-rp-003/dg/p.18#3 | writer | recommended | GM1 Developer Guidelines p.18 | missing | a pickup bar is as short as possible, with its own minimal time signature such as 1/4 or 3/8 |
-rp-003/dg/p.19#1 | writer | recommended | GM1 Developer Guidelines p.19 | missing | a time signature event at the end of the pickup bar sets the signature of the music after it |
+rp-003/dg/p.18#1 | writer | recommended | GM1 Developer Guidelines p.18 | na-app | a file that must keep exact start time or synchronization has no prep bar | GM1 Developer Guidelines p.18: advice on authoring a file, or on what a player application does with it.
+rp-003/dg/p.18#2 | writer | recommended | GM1 Developer Guidelines p.18 | na-app | a prep bar is as short as possible, a few ticks | GM1 Developer Guidelines p.18: advice on authoring a file, or on what a player application does with it.
+rp-003/dg/p.18#3 | writer | recommended | GM1 Developer Guidelines p.18 | na-app | a pickup bar is as short as possible, with its own minimal time signature such as 1/4 or 3/8 | GM1 Developer Guidelines p.18: advice on authoring a file, or on what a player application does with it.
+rp-003/dg/p.19#1 | writer | recommended | GM1 Developer Guidelines p.19 | na-app | a time signature event at the end of the pickup bar sets the signature of the music after it | GM1 Developer Guidelines p.19: advice on authoring a file, or on what a player application does with it.
 rp-003/dg/p.19#2 | reader | permitted | GM1 Developer Guidelines p.19 | informative | a marker has any purpose and no particular answer to it is assumed | p.19 SMF Marker Event: it fixes no behaviour
-rp-003/dg/p.19#3 | writer | recommended | GM1 Developer Guidelines p.19 | missing | meta-events carry no proprietary data, except in closed systems |
+rp-003/dg/p.19#3 | writer | recommended | GM1 Developer Guidelines p.19 | na-app | meta-events carry no proprietary data, except in closed systems | GM1 Developer Guidelines p.19: advice on authoring a file, or on what a player application does with it.
 rp-003/dg/p.19#4 | writer | permitted | GM1 Developer Guidelines p.19 | informative | no channel assignment for parts is recommended | p.19 Channel Assignments: states that none can be
 rp-003/dg/p.20#1 | writer | recommended | GM1 Developer Guidelines p.20 | na-app | music for several platforms is made as one file for each | p.20 Multiple Devices: how an author ships content
 rp-003/dg/p.20#2 | writer | recommended | GM1 Developer Guidelines p.20 | na-app | a file in Microsoft's dual-mode layout is marked with Microsoft's Mark-MIDI tool | p.20: use of a third party tool on the author's file
-rp-003/dg/p.20#3 | writer | required | GM1 Developer Guidelines p.20 | missing | a file made for GS or XG includes their reset and still includes GM System On |
-rp-003/dg/p.20#4 | reader | recommended | GM1 Developer Guidelines p.20 | missing | a player can remap a file to the identity and configuration of the target device |
-rp-003/dg/p.21#1 | reader | recommended | GM1 Developer Guidelines p.21 | missing | for a file marked as holding MPC base and extended data, a player plays only the extended data on a GM device, and likewise for GS and XG |
+rp-003/dg/p.20#3 | writer | required | GM1 Developer Guidelines p.20 | na-app | a file made for GS or XG includes their reset and still includes GM System On | GM1 Developer Guidelines p.20: advice on authoring a file, or on what a player application does with it.
+rp-003/dg/p.20#4 | reader | recommended | GM1 Developer Guidelines p.20 | na-app | a player can remap a file to the identity and configuration of the target device | GM1 Developer Guidelines p.20: advice on authoring a file, or on what a player application does with it.
+rp-003/dg/p.21#1 | reader | recommended | GM1 Developer Guidelines p.21 | na-app | for a file marked as holding MPC base and extended data, a player plays only the extended data on a GM device, and likewise for GS and XG | GM1 Developer Guidelines p.21: advice on authoring a file, or on what a player application does with it.
 rp-003/dg/p.23#1 | receiver | permitted | GM1 Developer Guidelines p.22 to p.24, Appendices A and B | informative | NRPNs common to GS and XG, and a certification house's test procedure | Appendix A says makers may assign NRPNs freely; Appendix B says it is no MMA endorsement
 rp-033/3.1.6#1 | receiver | recommended | RP-033 §3.1.6 | instrument | the timbres are audibly distinct and close to those of GM1 devices | §3.1.6 Note: how the sounds are
 rp-033/3.1.6#2 | receiver | permitted | RP-033 §3.1.6 | instrument | a device has fewer distinct timbres, mapped to the whole of both sound sets | §3.1.6 Note: which recorded sound a program or key plays
 rp-033/3.1.7#1 | receiver | permitted | RP-033 §3.1.7.1.2 | informative | pitch and temperament of programs 116 to 128 are undefined | §3.1.7.1.2 Effect Sounds: it requires nothing
 rp-033/3.2.3#1 | receiver | required | RP-033 §3.2.3.1 | instrument | the modulation LFO is a triangle or sine wave | §3.2.3.1: the shape of the vibrato
 rp-033/3.2.3#2 | receiver | permitted | RP-033 §3.2.3.3 | instrument | a pan change need not move a sounding note, and if it does it makes no click or zipper noise | §3.2.3.3: what sounding voices do
-rp-033/3.2.3#3 | sender | required | RP-033 §3.2.3.7 | missing | an RPN is selected by sending CC 101 (MSB) and then CC 100 (LSB) |
-rp-033/3.2.4#1 | sender | required | RP-033 §3.2.4 and §4.1.5 b | missing | the Data Entry LSB of Pitch Bend Sensitivity is sent as 0 |
-rp-033/3.4#1 | writer | recommended | RP-033 §3.4.1 and §4.1.3 | missing | each melody timbre has a recommended key range that content stays in |
-rp-033/1.2#1 | receiver | recommended | RP-033 §1.2 Note | missing | a GM Lite player lets its channel priority, drum channels and System messages be changed |
+rp-033/3.2.3#3 | sender | required | RP-033 §3.2.3.7 | covered | an RPN is selected by sending CC 101 (MSB) and then CC 100 (LSB) |
+rp-033/3.2.4#1 | sender | required | RP-033 §3.2.4 and §4.1.5 b | na-app | the Data Entry LSB of Pitch Bend Sensitivity is sent as 0 | RP-033 3.2.4: GM Lite content choice of the LSB value; the type takes any cents MIDI allows.
+rp-033/3.4#1 | writer | recommended | RP-033 §3.4.1 and §4.1.3 | na-app | each melody timbre has a recommended key range that content stays in | RP-033 3.4: content rule on key ranges.
+rp-033/1.2#1 | receiver | recommended | RP-033 §1.2 Note | na-app | a GM Lite player lets its channel priority, drum channels and System messages be changed | RP-033 1.2: what the user of a player may choose.
 rp-033/1.3#1 | both | required | RP-033 §1.3 items 2 and 4, §6 | na-app | a GM Lite product meets the module, authoring and player parts to be compatible and to carry the logo | §1.3 and §6: product conformance and logo licence
-rp-033/4.1#1 | writer | required | RP-033 §4.1 and §4.2 Step 3 | missing | GM Lite content is a format 0 Standard MIDI File |
-rp-033/4.1.1#1 | writer | required | RP-033 §4.1.1 and §4.3 | missing | content has at most 16 notes sounding at once |
-rp-033/4.1.1#2 | writer | required | RP-033 §4.1.1 | missing | content has at most 8 notes sounding at once on the Rhythm Channel |
+rp-033/4.1#1 | writer | required | RP-033 §4.1 and §4.2 Step 3 | na-app | GM Lite content is a format 0 Standard MIDI File | RP-033 4.1: GM Lite content rule.
+rp-033/4.1.1#1 | writer | required | RP-033 §4.1.1 and §4.3 | na-app | content has at most 16 notes sounding at once | RP-033 4.1.1: GM Lite content rule.
+rp-033/4.1.1#2 | writer | required | RP-033 §4.1.1 | na-app | content has at most 8 notes sounding at once on the Rhythm Channel | RP-033 4.1.1: GM Lite content rule.
 rp-033/4.1.2#1 | writer | recommended | RP-033 §4.1.2 | na-app | channel 1 carries the main melody, 2 the second melody and 3 the bass | §4.1.2: which musical part the author puts on a channel
-rp-033/4.1.4#1 | writer | required | RP-033 §4.1.4 | missing | content has no message outside those of sections 3.2 and 3.3 |
-rp-033/4.1.5#1 | writer | required | RP-033 §4.1.5 a | missing | content never has two notes of one key sounding together on a channel |
+rp-033/4.1.4#1 | writer | required | RP-033 §4.1.4 | na-app | content has no message outside those of sections 3.2 and 3.3 | RP-033 4.1.4: GM Lite content rule.
+rp-033/4.1.5#1 | writer | required | RP-033 §4.1.5 a | na-app | content never has two notes of one key sounding together on a channel | RP-033 4.1.5: GM Lite content rule.
 rp-033/4.1.6#1 | reader | required | RP-033 §4.1.6 | missing | a GM Lite player supports the Time Signature, Set Tempo and End of Track meta-events |
 rp-033/4.1.6#2 | reader | recommended | RP-033 §4.1.6 | informative | all SMF meta-events are available | §4.1.6 recommended: names no behaviour
-rp-033/4.1.7#1 | writer | required | RP-033 §4.1.7 | missing | the first measure of the file is a Set-Up Bar in 1/4 at tempo 240 |
-rp-033/4.1.7#2 | writer | required | RP-033 §4.1.7 | missing | GM1 System On is at the first tick of the Set-Up Bar |
-rp-033/4.1.7#3 | writer | required | RP-033 §4.1.7 | missing | the Set-Up Bar has no note message |
-rp-033/4.1.7#4 | writer | recommended | RP-033 §4.1.7 | missing | Program Changes and Control Changes in the Set-Up Bar are not at the same time as each other |
-rp-033/4.1.7#5 | writer | required | RP-033 §4.1.7 | missing | any message in the Set-Up Bar after GM1 System On is at least 125 ms after it |
-rp-033/4.1.7#6 | writer | required | RP-033 §4.1.7 | missing | the music's own time signature and tempo are at the start of measure 2, even if equal to the Set-Up Bar's |
-rp-033/4.1.7#7 | writer | required | RP-033 §4.1.7 Note | missing | an RPN selected in the Set-Up Bar is followed by CC 101 and 100 at 7FH |
+rp-033/4.1.7#1 | writer | required | RP-033 §4.1.7 | na-app | the first measure of the file is a Set-Up Bar in 1/4 at tempo 240 | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#2 | writer | required | RP-033 §4.1.7 | na-app | GM1 System On is at the first tick of the Set-Up Bar | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#3 | writer | required | RP-033 §4.1.7 | na-app | the Set-Up Bar has no note message | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#4 | writer | recommended | RP-033 §4.1.7 | na-app | Program Changes and Control Changes in the Set-Up Bar are not at the same time as each other | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#5 | writer | required | RP-033 §4.1.7 | na-app | any message in the Set-Up Bar after GM1 System On is at least 125 ms after it | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#6 | writer | required | RP-033 §4.1.7 | na-app | the music's own time signature and tempo are at the start of measure 2, even if equal to the Set-Up Bar's | RP-033 4.1.7: GM Lite content rule.
+rp-033/4.1.7#7 | writer | required | RP-033 §4.1.7 Note | na-app | an RPN selected in the Set-Up Bar is followed by CC 101 and 100 at 7FH | RP-033 4.1.7: GM Lite content rule.
 rp-033/4.2#1 | writer | recommended | RP-033 §4.2 Steps 2 and 3 and §4.3 | na-app | the author auditions the content on every target device, also for masked parts and zipper noise | §4.2 and §4.3: listening tests by the author
 rp-033/4.3#1 | writer | recommended | RP-033 §4.3 | na-app | doubled parts are merged to save notes | §4.3: the author's arrangement
-rp-033/4.3#2 | writer | recommended | RP-033 §4.3 | missing | closely packed messages such as Control Changes are spread apart in time, about a beat rather than a few ticks |
+rp-033/4.3#2 | writer | recommended | RP-033 §4.3 | na-app | closely packed messages such as Control Changes are spread apart in time, about a beat rather than a few ticks | RP-033 4.3: authoring advice and content rule.
 rp-033/4.3#3 | writer | recommended | RP-033 §4.3 | na-app | a song is transposed up to suit small speakers | §4.3: the author's arrangement for a speaker
-rp-033/4.3#4 | writer | recommended | RP-033 §4.3 | missing | drum parts have Channel Volume and Expression at 127 |
-rp-033/4.3#5 | writer | recommended | RP-033 §4.3 | missing | bass drum and snare notes have velocity 127 |
-rp-033/4.3#6 | writer | required | RP-033 §4.3 | missing | every Note On has its Note Off, so that no note is sounding at End of Track |
-rp-033/4.3#7 | writer | recommended | RP-033 §4.3 | missing | enough time follows the last Note Off before End of Track for its release to finish |
+rp-033/4.3#4 | writer | recommended | RP-033 §4.3 | na-app | drum parts have Channel Volume and Expression at 127 | RP-033 4.3: authoring advice and content rule.
+rp-033/4.3#5 | writer | recommended | RP-033 §4.3 | na-app | bass drum and snare notes have velocity 127 | RP-033 4.3: authoring advice and content rule.
+rp-033/4.3#6 | writer | required | RP-033 §4.3 | na-app | every Note On has its Note Off, so that no note is sounding at End of Track | RP-033 4.3: authoring advice and content rule.
+rp-033/4.3#7 | writer | recommended | RP-033 §4.3 | na-app | enough time follows the last Note Off before End of Track for its release to finish | RP-033 4.3: authoring advice and content rule.
 rp-033/5.1.1#1 | reader | recommended | RP-033 §5.1.1 | missing | a player finds the header and track chunks by their lengths despite other data before, between or after them |
 rp-033/5.1.2#1 | reader | required | RP-033 §5.1.2 | missing | a player refuses a header chunk whose type, length of 6, format of 0 or track count of 1 is not as given |
 rp-033/5.1.2#2 | reader | required | RP-033 §5.1.2.1 | missing | a player takes metrical time only and does not support time-code division |
-rp-033/5.1.2#3 | reader | recommended | RP-033 §5.1.2.2 | missing | a player times events at the highest precision it can, such as 480 ticks a quarter note |
+rp-033/5.1.2#3 | reader | recommended | RP-033 §5.1.2.2 | na-app | a player times events at the highest precision it can, such as 480 ticks a quarter note | RP-033 5.1.2: timer precision of the application that schedules playback.
 rp-033/5.1.3#1 | reader | required | RP-033 §5.1.3 and §5.1.3.1 | missing | a player treats track data after End of Track as invalid | tutti-midi-file refuses such a track (ParseError::EndOfTrackNotLast)
 rp-033/5.1.3#2 | reader | required | RP-033 §5.1.3.1 | missing | at End of Track a player sends All Notes Off and All Sound Off to every channel the track used |
 rp-033/5.2#1 | reader | required | RP-033 §5.2 | missing | a player ignores events and messages it does not support |
-rp-033/5.2.2.1#1 | sender | recommended | RP-033 §5.2.1 and §5.2.2.1 | missing | a player passes messages to the tone generator at about 3125 bytes a second, neither much faster, adding delay as needed, nor much slower |
+rp-033/5.2.2.1#1 | sender | recommended | RP-033 §5.2.1 and §5.2.2.1 | na-adapter | a player passes messages to the tone generator at about 3125 bytes a second, neither much faster, adding delay as needed, nor much slower | RP-033 5.2.2.1: byte pacing toward the tone generator is the port driver's.
 rp-033/5.2.2.1#2 | receiver | recommended | RP-033 §5.2.2.1 Note | instrument | a volume change just before a Note On applies to that note at once, with no de-click ramp | §5.2.2.1: how the sound engine ramps volume
-rp-033/5.2.2.1#3 | writer | recommended | RP-033 §5.2.2.1 Note | missing | a Channel Volume meant for a note comes a few ticks before its Note On |
+rp-033/5.2.2.1#3 | writer | recommended | RP-033 §5.2.2.1 Note | na-app | a Channel Volume meant for a note comes a few ticks before its Note On | RP-033 5.2.2.1: authoring advice.
 rp-033/5.3.1#1 | reader | recommended | RP-033 §5.3.1 | missing | a player detects a Set-Up Bar by the 1/4 signature, tempo 240 and GM1 System On at the first tick, in any order, and else takes the file as having none |
 rp-033/5.3.2#1 | sender | required | RP-033 §5.3.2 and §5.3.3 | missing | a player sends GM1 System On shortly before a performance begins |
 rp-033/5.3.3#1 | sender | recommended | RP-033 §5.3.3 | missing | on first playback a player sends all of the Set-Up Bar, GM1 System On first |
@@ -164,13 +164,13 @@ rp-033/5.3.3#5 | sender | recommended | RP-033 §4.1.7 and §5.3.3 | missing | o
 rp-033/5.3.3#6 | sender | required | RP-033 §5.3.3 Note | missing | a chase sends no note message |
 rp-033/5.3.3#7 | sender | required | RP-033 §5.3.3 Note | missing | of several messages of one kind in chased data only the last is sent |
 rp-033/5.3.4#1 | sender | recommended | RP-033 §5.3.4 and §5.3.5 a and b | missing | each event's time comes from its absolute tick position, so rounding errors do not add up |
-rp-033/5.3.5#1 | sender | recommended | RP-033 §5.3.5 c | missing | with several Set Tempo events, time is counted on from the saved time and tick of the latest one |
+rp-033/5.3.5#1 | sender | recommended | RP-033 §5.3.5 c | covered | with several Set Tempo events, time is counted on from the saved time and tick of the latest one |
 rp-037/rx/real-time-scale-octave | receiver | recommended | GM2 §4.7 (RP-037) | covered | a GM2 device also answers the real-time one byte Scale/Octave Tuning |
 rp-045/rx/modulation-depth-minimum | receiver | recommended | GM2 §3.4.4 (RP-045) | missing | the modulation depth range reaches at least 6 semitones (600 cents) each way |
 rp-003/p.8#3 | sender | recommended | RP-003 p.8 Rules for Application | na-app | software in which a user picks sounds includes a list of the GM sounds | p.8: the app's sound picker; the names are rp-003/p.5#1
 rp-033/3.2.2#1 | receiver | required | RP-033 §3.2.2 | missing | a Program Change on channel 10 does not change its sound |
-rp-033/3.2.3#4 | receiver | recommended | RP-033 §3.2.3.1 | missing | full modulation depth is 50 cents either way as the standard, though a timbre can differ |
+rp-033/3.2.3#4 | receiver | recommended | RP-033 §3.2.3.1 | covered | full modulation depth is 50 cents either way as the standard, though a timbre can differ |
 rp-033/5.1#1 | reader | required | RP-033 §5.1 | missing | a player plays a format 0 file made to the authoring guidelines |
 rp-033/4.3#8 | writer | recommended | RP-033 §4.3 | na-app | the end of a song leads smoothly back to its beginning, since players loop it | §4.3: the author's arrangement
 rp-003/dg/p.13#3 | receiver | recommended | GM1 Developer Guidelines p.13 Built-In Effects | instrument | a device with effects has at least reverb and chorus | p.13: the effects of the sound engine
-rp-003/dg/p.18#4 | writer | permitted | GM1 Developer Guidelines p.18 | missing | initial values for a part that does not play at the start can come after the music starts and before the part plays |
+rp-003/dg/p.18#4 | writer | permitted | GM1 Developer Guidelines p.18 | informative | initial values for a part that does not play at the start can come after the music starts and before the part plays | Permitted: freedom for whoever writes a file (GM1 Developer Guidelines p.18).

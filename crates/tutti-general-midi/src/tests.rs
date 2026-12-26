@@ -172,7 +172,7 @@ fn the_modulation_depth_is_the_wheel_over_the_range() {
 
 /// General MIDI 2 section 3.3.2: a channel nothing was told has no modulation, over the
 /// default range.
-/// Spec: gm2/rx/modulation-depth
+/// Spec: gm2/rx/modulation-depth, rp-033/3.2.3#4
 #[test]
 fn a_fresh_channel_has_no_modulation() {
     let c = general_midi_channel();

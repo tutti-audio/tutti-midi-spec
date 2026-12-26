@@ -467,7 +467,7 @@ fn merged_events_are_in_time_order_ties_in_track_order() {
 ///
 /// Four beats at 0.5 s then four at 1 s: beat 4 is 2 s, beat 8 is 6 s, and a
 /// beat inside the second stretch is its own tempo's.
-/// Spec: smf/set-tempo#1
+/// Spec: smf/set-tempo#1, rp-033/5.3.5#1
 #[test]
 fn the_tempo_map_follows_the_file() {
     let file = read(&smf(

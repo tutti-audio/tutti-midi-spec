@@ -24,7 +24,7 @@ fn master_fine_tuning_is_a_hundred_over_8192_cents_a_step() {
 /// CA-025 p.2: coarse tuning is a semitone a step about `00 40`; `00 00` is -64 semitones and
 /// `00 7F` +63.
 ///
-/// Spec: ca-025/rx/master-tuning
+/// Spec: ca-025/rx/master-tuning, gm2/rx/master-coarse-range
 #[test]
 fn master_coarse_tuning_is_a_semitone_a_step() {
     let mut rig = Rig::new(config(poly(16)));

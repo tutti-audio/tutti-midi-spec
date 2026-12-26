@@ -138,6 +138,7 @@ fn forgetting_the_notes_keeps_the_bends_and_reset_forgets_them() {
 }
 
 /// RPN 00/01 and 00/02 are Channel Fine and Coarse Tuning (RP-022), and a bend adds to them.
+/// Spec: gm2/rx/channel-tuning
 #[test]
 fn channel_tuning_retunes_the_channel() {
     let mut rig = Rig::new(POLY);
