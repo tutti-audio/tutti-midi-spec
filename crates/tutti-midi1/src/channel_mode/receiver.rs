@@ -12,8 +12,9 @@ use super::{Mode, NumberOfChannels};
 /// keeps the channel count of the last Mono Mode On.
 ///
 /// An instrument that is several devices keeps one per Basic Channel. Every Channel Mode message
-/// also turns notes off ([`ControllerNumber::stop`](crate::control_change::ControllerNumber::stop)),
-/// which this type does not do.
+/// also turns notes off
+/// ([`ControllerNumber::stop`](crate::control_change::ControllerNumber::stop)), which this type
+/// does not do.
 ///
 /// # Examples
 ///
@@ -67,10 +68,11 @@ impl Receiver {
         self.channels
     }
 
-    /// Reads a Control Change received on `channel`, and returns `true` if the mode or channel count changed.
+    /// Reads a Control Change received on `channel`, and returns `true` if the mode or channel
+    /// count changed.
     ///
-    /// Only a mode message on the Basic Channel counts. A Mono Mode On asking for more than 16 channels
-    /// changes nothing.
+    /// Only a mode message on the Basic Channel counts. A Mono Mode On asking for more than 16
+    /// channels changes nothing.
     ///
     /// # Examples
     ///

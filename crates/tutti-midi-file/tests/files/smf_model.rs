@@ -114,11 +114,11 @@ fn everything() -> Vec<RawEvent> {
 
 /// **Every event kind of the SMF is read, and survives a write.**
 ///
-/// What the first read must say (the figures are the bytes above), then
-/// that writing it and reading that back is the same file, and that an
-/// independent decoder reads the same events in the original and the rewrite
-/// (running status made explicit by it).
-/// Spec: smf/formats#4, smf/formats#5, smf/key-signature#1, smf/set-tempo#1, smf/text-event#2, smf/time-signature#1, smf/track-chunks#14, smf/track-chunks#23, smf/track-chunks#26
+/// What the first read must say (the figures are the bytes above), then that writing it and reading
+/// that back is the same file, and that an independent decoder reads the same events in the
+/// original and the rewrite (running status made explicit by it). Spec: smf/formats#4,
+/// smf/formats#5, smf/key-signature#1, smf/set-tempo#1, smf/text-event#2, smf/time-signature#1,
+/// smf/track-chunks#14, smf/track-chunks#23, smf/track-chunks#26
 #[test]
 fn every_event_kind_survives_a_read_and_a_write() {
     for format in [0u16, 1, 2] {
@@ -899,10 +899,11 @@ fn a_velocity_zero_note_on_stays_a_note_on_in_the_file() {
 
 // ---- building a file -----------------------------------------------------
 
-/// The writer's framing is the spec's bytes (SMF 1.0 sections 2.1, 2.2, 3 and
-/// 1.1): the header chunk, a length for each track chunk, a two-byte delta for
-/// tick 1920 (`8F 00`) and the End of Track each track ends with.
-/// Spec: smf/chunks#1, smf/chunks#4, smf/chunks#5, smf/chunks#7, smf/delta-times#2, smf/end-of-track#1, smf/header-chunk#1, smf/header-chunk#2, smf/header-chunk#3, smf/header-chunk#4, smf/meta-events#11, smf/set-tempo#1, smf/track-chunks#1
+/// The writer's framing is the spec's bytes (SMF 1.0 sections 2.1, 2.2, 3 and 1.1): the header
+/// chunk, a length for each track chunk, a two-byte delta for tick 1920 (`8F 00`) and the End of
+/// Track each track ends with. Spec: smf/chunks#1, smf/chunks#4, smf/chunks#5, smf/chunks#7,
+/// smf/delta-times#2, smf/end-of-track#1, smf/header-chunk#1, smf/header-chunk#2,
+/// smf/header-chunk#3, smf/header-chunk#4, smf/meta-events#11, smf/set-tempo#1, smf/track-chunks#1
 #[test]
 fn the_writer_frames_a_file_as_the_spec_bytes() {
     let file = crate::common::format1(

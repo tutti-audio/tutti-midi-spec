@@ -4,8 +4,8 @@
 //! Controllers" (MIDI 1.0 Detailed Specification, Channel Mode Messages). M2-104 Appendix B.2
 //! leaves the function as MIDI 1.0 has it.
 //!
-//! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). It also sets
-//! these:
+//! It sets Modulation to 0, Expression to 127 and the pedals (64 to 67) to 0 ([`SET`]). It also
+//! sets these:
 //!
 //! - channel pressure to 0 ([`CHANNEL_PRESSURE`]);
 //! - every note's polyphonic pressure to 0 ([`POLYPHONIC_PRESSURE`]);
@@ -41,7 +41,8 @@ pub enum Reset {
     NotReset,
     /// RP-015 names it in no line, so the device decides.
     ///
-    /// "Any other controllers that a device can respond to should be set to 0, or the behavior should be specified and/or documented".
+    /// "Any other controllers that a device can respond to should be set to 0, or the behavior
+    /// should be specified and/or documented".
     Other,
 }
 
@@ -104,12 +105,14 @@ pub const POLYPHONIC_PRESSURE: U7 = U7::MIN;
 /// What the pitch bend is reset to: the centre, `0x2000` (64/0).
 pub const PITCH_BEND: U14 = U14::new(0x2000).unwrap();
 
-/// The selected Registered Parameter Number afterwards: none (RP-015 sets controllers 100 and 101 to 127).
+/// The selected Registered Parameter Number afterwards: none (RP-015 sets controllers 100 and 101
+/// to 127).
 ///
 /// The parameter's value is kept.
 pub const RPN: Rpn = Rpn::NULL;
 
-/// The selected Non-Registered Parameter Number afterwards: none (RP-015 sets controllers 98 and 99 to 127).
+/// The selected Non-Registered Parameter Number afterwards: none (RP-015 sets controllers 98 and 99
+/// to 127).
 ///
 /// The parameter's value is kept.
 pub const NRPN: Nrpn = Nrpn::NULL;

@@ -208,8 +208,9 @@ fn smf(bytes: &[u8]) -> Result<(Header, Vec<(usize, &[u8])>), ReadError> {
 
 // ---- events ----------------------------------------------------------------
 
-/// The data bytes of a channel status (how many is `tutti_midi1::channel_voice::Message::data_len`'s) as a
-/// channel message. `parse_exact` owns the status bit layout.
+/// The data bytes of a channel status (how many is
+/// `tutti_midi1::channel_voice::Message::data_len`'s) as a channel message. `parse_exact` owns the
+/// status bit layout.
 fn channel(input: &mut &[u8], status: u8) -> ReadResult<Event> {
     let count = tutti_midi1::channel_voice::Message::data_len(status).map_or(0, usize::from);
     let (data, rest) = input
@@ -239,13 +240,12 @@ enum Item {
     EndOfTrack,
 }
 
-/// A meta event's type byte and data as the model's [`meta::Event`] or [`meta::Opening`], or the track's
-/// end. A fixed-size event with more data than it defines is read for the
-/// bytes it defines and keeps the rest as `extra` (SMF 1.0 section 3.3: a
-/// program ignores what is past what it knows). An event of a typed kind (End
-/// of Track, tempo, time and key signature) whose data is shorter than the
-/// kind defines or has an undefined value, or whose type byte has its top bit
-/// set, is kept as [`meta::Event::Malformed`]: [`meta::Event::Unknown`] holds no typed kind.
+/// A meta event's type byte and data as the model's [`meta::Event`] or [`meta::Opening`], or the
+/// track's end. A fixed-size event with more data than it defines is read for the bytes it defines
+/// and keeps the rest as `extra` (SMF 1.0 section 3.3: a program ignores what is past what it
+/// knows). An event of a typed kind (End of Track, tempo, time and key signature) whose data is
+/// shorter than the kind defines or has an undefined value, or whose type byte has its top bit set,
+/// is kept as [`meta::Event::Malformed`]: [`meta::Event::Unknown`] holds no typed kind.
 fn meta_of(kind: u8, data: &[u8]) -> Item {
     let event = |meta| Item::Event(Event::Meta(meta));
     let malformed = || event(meta::Event::Malformed(meta::Malformed::new(kind, data)));

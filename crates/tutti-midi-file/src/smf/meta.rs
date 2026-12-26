@@ -15,7 +15,8 @@ use super::track::Track;
 
 /// What a text in a file is: a lyric, a marker, an instrument name and so on.
 ///
-/// The copyright notice and Track Name are texts in a file too, but this crate keeps them as fields of the file and the [`Track`].
+/// The copyright notice and Track Name are texts in a file too, but this crate keeps them as fields
+/// of the file and the [`Track`].
 ///
 /// The values are the meta event type bytes (SMF 1.0 section 3.3, types 1 to 9).
 #[non_exhaustive]
@@ -57,7 +58,9 @@ pub struct TextEvent {
 
 /// A tempo change, stored as the length of a quarter note.
 ///
-/// Make one from beats per minute with [`Event::tempo`]; read it back with [`MicrosecondsPerQuarterNote::bpm`]. A value of zero is no tempo but is kept, so the file writes back unchanged.
+/// Make one from beats per minute with [`Event::tempo`]; read it back with
+/// [`MicrosecondsPerQuarterNote::bpm`]. A value of zero is no tempo but is kept, so the file writes
+/// back unchanged.
 ///
 /// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -144,7 +147,8 @@ pub struct Unknown {
 ///
 /// Tempo, time signature, key and lyrics are meta events (SMF 1.0 section 3.3).
 ///
-/// Not every one is here. The End of Track is the track's [`end_of_track`](Track::end_of_track). The items that open a track are fields of the track and file ([`Opening`]).
+/// Not every one is here. The End of Track is the track's [`end_of_track`](Track::end_of_track).
+/// The items that open a track are fields of the track and file ([`Opening`]).
 ///
 /// # Examples
 ///
@@ -183,7 +187,9 @@ pub(crate) const MICROS_PER_SECOND: f64 = 1_000_000.0;
 impl Event {
     /// Creates a tempo change from beats per minute.
     ///
-    /// The file stores whole microseconds per quarter note, so the tempo is rounded to that. Returns `None` if it does not fit the 24-bit field: below about 3.6 or above about 120 million beats per minute.
+    /// The file stores whole microseconds per quarter note, so the tempo is rounded to that.
+    /// Returns `None` if it does not fit the 24-bit field: below about 3.6 or above about 120
+    /// million beats per minute.
     ///
     /// # Examples
     ///
@@ -229,7 +235,8 @@ impl Event {
 
     /// Returns the ASCII characters of a text's bytes, dropping the rest.
     ///
-    /// SMF 1.0 section 3.3 recommends ASCII for text passed between programs. The event itself keeps every byte.
+    /// SMF 1.0 section 3.3 recommends ASCII for text passed between programs. The event itself
+    /// keeps every byte.
     ///
     /// # Examples
     ///

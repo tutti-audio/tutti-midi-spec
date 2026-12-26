@@ -1,6 +1,7 @@
 //! [`MidiChannel`]: which of a group's 16 channels a message is for.
 //!
-//! Channels are 0 to 15 on the wire, and hardware usually shows them as 1 to 16. It is a different type from `Group` (in `tutti-ump`), so the two cannot be swapped by mistake.
+//! Channels are 0 to 15 on the wire, and hardware usually shows them as 1 to 16. It is a different
+//! type from `Group` (in `tutti-ump`), so the two cannot be swapped by mistake.
 
 use tutti_units::Unit;
 

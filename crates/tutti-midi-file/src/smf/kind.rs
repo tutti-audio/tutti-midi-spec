@@ -2,7 +2,9 @@ use tutti_units::Unit;
 
 /// A format number above 2, which the specification does not define.
 ///
-/// SMF 1.0 section 2.1 lets a reader treat it as 1 or 2. This crate reads it as format 2 and keeps the number, so the file writes back unchanged ([`Format::Format2`](super::header::Format::Format2)).
+/// SMF 1.0 section 2.1 lets a reader treat it as 1 or 2. This crate reads it as format 2 and keeps
+/// the number, so the file writes back unchanged
+/// ([`Format::Format2`](super::header::Format::Format2)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 3..=65535", valid = |raw| raw >= 3))]
 pub struct UnknownFormat(u16);

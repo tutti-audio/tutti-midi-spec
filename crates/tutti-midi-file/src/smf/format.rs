@@ -15,7 +15,8 @@ use alloc::vec::Vec;
 
 /// The first track of a format 0 or 1 file, with what the whole file says.
 ///
-/// The copyright notice, Sequence Number and SMPTE Offset belong there (SMF 1.0 section 3.3). Add them with the methods; they are written at tick 0, ahead of the track's other events.
+/// The copyright notice, Sequence Number and SMPTE Offset belong there (SMF 1.0 section 3.3). Add
+/// them with the methods; they are written at tick 0, ahead of the track's other events.
 ///
 /// Use it in [`Format::Format0`] and [`Format::Format1`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -52,7 +53,8 @@ impl FirstTrack {
 
     /// Sets the file's number, replacing any earlier one.
     ///
-    /// A format 0 or 1 file holds one sequence, whose number stands in its first track (SMF 1.0 section 3.3).
+    /// A format 0 or 1 file holds one sequence, whose number stands in its first track (SMF 1.0
+    /// section 3.3).
     ///
     /// # Examples
     ///
@@ -125,7 +127,8 @@ impl FirstTrack {
 
 /// One piece of a format 2 file: a track with its own number and start time.
 ///
-/// The Sequence Number and SMPTE Offset are written at tick 0, ahead of the other events (SMF 1.0 section 3.3).
+/// The Sequence Number and SMPTE Offset are written at tick 0, ahead of the other events (SMF 1.0
+/// section 3.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     track: Track,
@@ -192,7 +195,9 @@ impl Pattern {
 
 /// How the tracks of a file relate, with the tracks.
 ///
-/// The header calls these format 0, 1 and 2 (SMF 1.0 section 2.1). Pass one to [`Smf::new`]; [`Smf::format`] gives it back. Each variant holds the Sequence Number, SMPTE Offset and copyright notice only where the specification allows them.
+/// The header calls these format 0, 1 and 2 (SMF 1.0 section 2.1). Pass one to [`Smf::new`];
+/// [`Smf::format`] gives it back. Each variant holds the Sequence Number, SMPTE Offset and
+/// copyright notice only where the specification allows them.
 ///
 /// # Examples
 ///
@@ -227,16 +232,19 @@ pub enum Format {
     Format0(FirstTrack),
     /// Format 1: several tracks that play together.
     Format1 {
-        /// The first track. It holds the file's number, start time and copyright notice. By this crate's rule it also holds all tempo changes ([`BuildError::TempoMapNotInFirstTrack`]).
+        /// The first track. It holds the file's number, start time and copyright notice. By this
+        /// crate's rule it also holds all tempo changes ([`BuildError::TempoMapNotInFirstTrack`]).
         first: FirstTrack,
         /// The tracks after it.
         tracks: Vec<Track>,
     },
     /// Format 2: separate pieces, each with its own timeline.
     ///
-    /// A format number above 2 is read as this too (SMF 1.0 section 2.1 lets a reader take an unknown format as 1 or 2).
+    /// A format number above 2 is read as this too (SMF 1.0 section 2.1 lets a reader take an
+    /// unknown format as 1 or 2).
     Format2 {
-        /// The file's copyright notice, written first in the first pattern (SMF 1.0 section 3.3). Notices of several pieces go together here.
+        /// The file's copyright notice, written first in the first pattern (SMF 1.0 section 3.3).
+        /// Notices of several pieces go together here.
         copyright_notice: Option<Box<[u8]>>,
         /// The pieces, in file order.
         patterns: Vec<Pattern>,

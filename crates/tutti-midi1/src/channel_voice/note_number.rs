@@ -1,4 +1,5 @@
-//! Note numbers, and how they map to musical notes (MIDI 1.0 Detailed Specification, Note Number; M2-104 section 7.4.15.2).
+//! Note numbers, and how they map to musical notes (MIDI 1.0 Detailed Specification, Note Number;
+//! M2-104 section 7.4.15.2).
 
 use crate::U7;
 use tutti_music::{Note, PitchClass};

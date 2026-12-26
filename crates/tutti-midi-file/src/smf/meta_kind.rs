@@ -14,7 +14,8 @@ use tutti_units::{Bpm, Seconds, Unit};
 
 /// How long a quarter note lasts, in microseconds: a file's tempo.
 ///
-/// The range is 0 to 16,777,215. Zero is no usable tempo but is accepted, so a file writes back unchanged.
+/// The range is 0 to 16,777,215. Zero is no usable tempo but is accepted, so a file writes back
+/// unchanged.
 ///
 /// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
@@ -59,9 +60,11 @@ impl MicrosecondsPerQuarterNote {
 
 /// The clock time a track starts at, as video equipment counts it.
 ///
-/// It is hours, minutes, seconds, frames and hundredths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
+/// It is hours, minutes, seconds, frames and hundredths of a frame (SMF 1.0 section 3.3,
+/// `FF 54 05 hr mn se fr ff`).
 ///
-/// The hour byte also carries the frame rate, as MIDI Time Code (MTC) does, so only MTC's four rates exist here.
+/// The hour byte also carries the frame rate, as MIDI Time Code (MTC) does, so only MTC's four
+/// rates exist here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
     time: mtc::TimeCode,
@@ -71,7 +74,8 @@ pub struct SmpteOffset {
 impl SmpteOffset {
     /// Creates an offset of `time` plus `fractional_frames` hundredths of a frame.
     ///
-    /// Returns `None` if `time` is no [`mtc::TimeCode`]: its frame rate is none of 24, 25, 29.97 drop-frame and 30, or drop-frame counting skips its label.
+    /// Returns `None` if `time` is no [`mtc::TimeCode`]: its frame rate is none of 24, 25, 29.97
+    /// drop-frame and 30, or drop-frame counting skips its label.
     ///
     /// # Examples
     ///
@@ -150,7 +154,8 @@ const fn is_typed(kind: u8) -> bool {
 
 /// The type byte of a meta event with no variant of its own.
 ///
-/// It is 0 to 127. Types that have a variant in [`Event`](crate::smf::meta::Event::Unknown) are refused, so no event has two forms.
+/// It is 0 to 127. Types that have a variant in [`Event`](crate::smf::meta::Event::Unknown) are
+/// refused, so no event has two forms.
 ///
 /// SMF 1.0 section 3.3, the `type` byte of `FF <type> <length> <bytes>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
@@ -162,9 +167,11 @@ pub struct Type(u8);
 
 /// A meta event of a known type whose data is wrong for it.
 ///
-/// Examples are a tempo of fewer than three bytes, or a type byte with its top bit set (SMF 1.0 section 3.3).
+/// Examples are a tempo of fewer than three bytes, or a type byte with its top bit set (SMF 1.0
+/// section 3.3).
 ///
-/// A read keeps it unchanged, so the rest of the file is read and it writes back exactly. Building a file never makes one.
+/// A read keeps it unchanged, so the rest of the file is read and it writes back exactly. Building
+/// a file never makes one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Malformed {
     event_type: u8,

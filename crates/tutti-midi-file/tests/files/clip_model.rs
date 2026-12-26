@@ -129,7 +129,8 @@ fn sequence(events: Vec<(u64, Ump)>) -> clip::SequenceData {
     events.into_iter().map(|(t, e)| (Tick::new(t), e)).collect()
 }
 
-/// Spec: m2-116/3.2.2#1, m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5, m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2
+/// Spec: m2-116/3.2.2#1, m2-116/hdr/1, m2-116/hdr/2, m2-116/hdr/3, m2-116/hdr/4, m2-116/hdr/5,
+/// m2-116/hdr/6, m2-116/hdr/7, m2-116/hdr/8, m2-116/5#2
 #[test]
 fn a_clip_reads_at_absolute_ticks() {
     let file = read_clip(clip(&valid_clip_packets())).unwrap();

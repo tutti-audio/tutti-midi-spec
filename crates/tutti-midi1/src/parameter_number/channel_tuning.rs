@@ -1,4 +1,5 @@
-//! The data of Channel Fine and Coarse Tuning, RPN 0/1 and 0/2 (RP-022; MIDI 1.0 Registered Parameter Numbers).
+//! The data of Channel Fine and Coarse Tuning, RPN 0/1 and 0/2 (RP-022; MIDI 1.0 Registered
+//! Parameter Numbers).
 
 use tutti_units::Semitones;
 

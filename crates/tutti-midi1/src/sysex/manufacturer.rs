@@ -2,7 +2,8 @@
 
 use crate::U7;
 
-/// The id that says whose System Exclusive message this is (MIDI 1.0 Distribution of ID Numbers, Table VIIb).
+/// The id that says whose System Exclusive message this is (MIDI 1.0 Distribution of ID Numbers,
+/// Table VIIb).
 ///
 /// It is one byte, or three bytes `00 xx yy`. A one-byte id is never `00`, which starts a
 /// three-byte id, and `00 00 00` is not an id. The Special and Universal ids are one byte.
@@ -35,7 +36,8 @@ use crate::U7;
 )]
 pub struct ManufacturerId([U7; 3]);
 
-/// Why three bytes are no [`ManufacturerId`] ("00 and 00 00 00 are not to be used", Distribution of ID Numbers).
+/// Why three bytes are no [`ManufacturerId`] ("00 and 00 00 00 are not to be used", Distribution of
+/// ID Numbers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ManufacturerIdError {
@@ -53,25 +55,27 @@ pub enum ManufacturerIdError {
 }
 
 impl ManufacturerId {
-    /// `7D`, for research and non-commercial use: a product that carries it is not released to the public.
+    /// `7D`, for research and non-commercial use: a product that carries it is not released to the
+    /// public.
     pub const NON_COMMERCIAL: Self = Self::universal(0x7D);
 
     /// `7C`, the MIDI 2.0 non-commercial id (M2-101 Appendix D).
     ///
-    /// Unlike [`NON_COMMERCIAL`](Self::NON_COMMERCIAL), a released product may carry it, if it earns no
-    /// money, directly or indirectly.
+    /// Unlike [`NON_COMMERCIAL`](Self::NON_COMMERCIAL), a released product may carry it, if it
+    /// earns no money, directly or indirectly.
     ///
     /// It is only for MIDI-CI Discovery and what that enables (standard Profiles, standard Property
     /// Exchange Resources, Process Inquiry), the Property Exchange DeviceInfo Resource and UMP
-    /// Endpoint Discovery. It is not for a manufacturer's Profile, UMP System Exclusive 8, a UMP Mixed
-    /// Data Set or System Exclusive with custom data. Your application keeps to these limits: the id
-    /// is a value like any other here.
+    /// Endpoint Discovery. It is not for a manufacturer's Profile, UMP System Exclusive 8, a UMP
+    /// Mixed Data Set or System Exclusive with custom data. Your application keeps to these limits:
+    /// the id is a value like any other here.
     pub const MIDI2_NON_COMMERCIAL: Self = Self::universal(0x7C);
 
     /// `7E`, the Universal System Exclusive id for messages that are not time-critical.
     ///
     /// It opens the General Information, General MIDI, Sample Dump, File Dump and MIDI Tuning
-    /// messages, and every MIDI-CI message (M2-101 section 5.2.1). `7E` and `7F` are the Universal ids.
+    /// messages, and every MIDI-CI message (M2-101 section 5.2.1). `7E` and `7F` are the Universal
+    /// ids.
     pub const UNIVERSAL_NON_REAL_TIME: Self = Self::universal(0x7E);
 
     /// `7F`, the Universal System Exclusive id for time-critical messages.
@@ -86,8 +90,8 @@ impl ManufacturerId {
 
     /// Returns the id in these three bytes, or `None` if a byte is 128 or more or they are no id.
     ///
-    /// A first byte of `00` takes the other two as a three-byte id. Any other first byte is a one-byte
-    /// id, and the other two must be zero. To learn why it failed, use `TryFrom`.
+    /// A first byte of `00` takes the other two as a three-byte id. Any other first byte is a
+    /// one-byte id, and the other two must be zero. To learn why it failed, use `TryFrom`.
     ///
     /// # Examples
     ///
@@ -147,7 +151,8 @@ impl ManufacturerId {
         }
     }
 
-    /// Returns the three id bytes: `xx 00 00` for a one-byte id and `00 xx yy` for a three-byte one.
+    /// Returns the three id bytes: `xx 00 00` for a one-byte id and `00 xx yy` for a three-byte
+    /// one.
     ///
     /// This is what an Identity Reply carries (M2-104 section 7.1.3).
     ///
@@ -165,7 +170,8 @@ impl ManufacturerId {
         self.0
     }
 
-    /// Returns the bytes that start a System Exclusive message of this manufacturer: one, or `00 xx yy`.
+    /// Returns the bytes that start a System Exclusive message of this manufacturer: one, or
+    /// `00 xx yy`.
     ///
     /// # Examples
     ///
@@ -204,7 +210,8 @@ impl ManufacturerId {
 
     /// Reads the id at the start of `bytes`, and returns it with the bytes after it.
     ///
-    /// Returns `None` if `bytes` ends inside the id, a byte of it is 128 or more, or it is `00 00 00`.
+    /// Returns `None` if `bytes` ends inside the id, a byte of it is 128 or more, or it is
+    /// `00 00 00`.
     ///
     /// # Examples
     ///
@@ -247,7 +254,8 @@ impl From<ManufacturerId> for [U7; 3] {
 /// # Errors
 ///
 /// - [`ManufacturerIdError::AllZero`] if all three bytes are zero.
-/// - [`ManufacturerIdError::TrailingBytes`] if the first byte is a one-byte id and either other byte is not zero: such bytes could not be turned back into the same value.
+/// - [`ManufacturerIdError::TrailingBytes`] if the first byte is a one-byte id and either other
+///   byte is not zero: such bytes could not be turned back into the same value.
 impl TryFrom<[U7; 3]> for ManufacturerId {
     type Error = ManufacturerIdError;
 

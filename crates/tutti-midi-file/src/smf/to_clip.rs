@@ -46,10 +46,12 @@ mod lyrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The converted clip cannot be made, for example because a gap is too long ([`crate::clip::BuildError::TooLarge`]).
+    /// The converted clip cannot be made, for example because a gap is too long
+    /// ([`crate::clip::BuildError::TooLarge`]).
     #[error(transparent)]
     Clip(#[from] crate::clip::BuildError),
-    /// The file counts video frames ([`Division::Smpte`]), but a Clip File counts ticks in a quarter note.
+    /// The file counts video frames ([`Division::Smpte`]), but a Clip File counts ticks in a
+    /// quarter note.
     #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
     Smpte,
     /// The file holds separate pieces (format 2 or above), but a Clip File has one timeline.
@@ -65,33 +67,40 @@ pub enum Error {
 pub enum Reason {
     /// MIDI 2.0 has no message for it (M2-116 Appendix B lists none).
     ///
-    /// This covers Sequence Number, Marker, Cue Point, Instrument, Program and Device Name, Sequencer Specific, any other meta event, and an `F7` escape.
+    /// This covers Sequence Number, Marker, Cue Point, Instrument, Program and Device Name,
+    /// Sequencer Specific, any other meta event, and an `F7` escape.
     NoReplacement,
     /// SMPTE Offset: M2-116 Appendix B names a successor, but M2-104 v1.1.2 defines none yet.
     ReplacementUndefined,
     /// Channel Prefix or MIDI Port Prefix, which the packet itself already says.
     ///
-    /// A prefix says which channel or port later meta events are about. In a clip every converted message is addressed to the whole Group, so nothing is left to say.
+    /// A prefix says which channel or port later meta events are about. In a clip every converted
+    /// message is addressed to the whole Group, so nothing is left to say.
     Addressing,
-    /// The name of a track other than the first: a clip has no tracks to name (SMF 1.0 section 3.3).
+    /// The name of a track other than the first: a clip has no tracks to name (SMF 1.0 section
+    /// 3.3).
     TrackName,
     /// A text that is not UTF-8.
     ///
-    /// The clip's text is UTF-8 (M2-104 sections 1.8 and 7.5.9), and the file does not say its encoding.
+    /// The clip's text is UTF-8 (M2-104 sections 1.8 and 7.5.9), and the file does not say its
+    /// encoding.
     TextNotUtf8,
     /// A text the message cannot carry: one with a NUL byte, or over 384 bytes.
     Text(SyllableError),
-    /// A lyric of only line breaks, or empty (a note sung on, RP-017 section 7), with no syllable before it.
+    /// A lyric of only line breaks, or empty (a note sung on, RP-017 section 7), with no syllable
+    /// before it.
     LyricWithoutSyllable,
     /// A lyric with bytes that are no character of the set in use (RP-026 section 5).
     LyricNotInCharacterSet,
-    /// A lyric in a character set RP-026 does not define; lyrics are ignored until a defined one (section 5).
+    /// A lyric in a character set RP-026 does not define; lyrics are ignored until a defined one
+    /// (section 5).
     UndefinedCharacterSet,
     /// A lyric whose song information tag names no item RP-026 section 5 lists.
     UndefinedSongItem,
     /// A key signature of more than 7 sharps or flats.
     KeySignatureOutOfRange,
-    /// A time signature whose bottom number is a whole note, which the clip's field reads as non-standard (M2-104 section 7.5.4).
+    /// A time signature whose bottom number is a whole note, which the clip's field reads as
+    /// non-standard (M2-104 section 7.5.4).
     WholeNoteDenominator,
     /// A time signature of no beats; the field holds 1 to 256 (M2-104 section 7.5.4).
     ZeroNumerator,
@@ -99,7 +108,8 @@ pub enum Reason {
     SysExNotComplete,
     /// A MIDI-CI Property Exchange message, which a Clip File may not hold.
     ///
-    /// It is Universal System Exclusive `7E`, sub-ID#1 `0D`, sub-ID#2 `30` to `3F` (M2-101 section 8; M2-116 sections 6.4 and 7.2).
+    /// It is Universal System Exclusive `7E`, sub-ID#1 `0D`, sub-ID#2 `30` to `3F` (M2-101 section
+    /// 8; M2-116 sections 6.4 and 7.2).
     PropertyExchange,
     /// A tempo or time signature that a later one took the place of.
     ///
@@ -148,13 +158,15 @@ pub struct Dropped {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LyricChange {
-    /// Bytes with no character set tag that are also UTF-8 were read as ANSI, as RP-026 section 5 says.
+    /// Bytes with no character set tag that are also UTF-8 were read as ANSI, as RP-026 section 5
+    /// says.
     ///
     /// A file meant as UTF-8 marks it with a byte order mark.
     Utf8ReadAsAnsi,
     /// Part of the event is in an undefined character set; the rest is in the clip.
     UndefinedCharacterSetLeftOut,
-    /// A song information tag names no listed item, or its text cannot be carried; the rest is in the clip.
+    /// A song information tag names no listed item, or its text cannot be carried; the rest is in
+    /// the clip.
     SongItemLeftOut,
     /// The text belongs to a tag an earlier event opened, so it is in that tag's message.
     SongItemContinued,
@@ -178,7 +190,8 @@ pub struct Changed {
 
 /// A tempo or time signature moved to where a Clip File allows it.
 ///
-/// A tempo must sit on a 1/24 quarter note, and a time signature on a bar line (M2-104 sections 7.5.3 and 7.5.4).
+/// A tempo must sit on a 1/24 quarter note, and a time signature on a bar line (M2-104 sections
+/// 7.5.3 and 7.5.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Moved {
@@ -196,7 +209,8 @@ pub struct Moved {
 ///
 /// Check the lists if an exact conversion matters to you.
 ///
-/// `dropped` is in the order the clip would have had the events: by tick, track, then the track's order.
+/// `dropped` is in the order the clip would have had the events: by tick, track, then the track's
+/// order.
 ///
 /// M2-116 section 3.3, Messages Replace the Former Meta Events.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,9 +223,11 @@ pub struct Output {
     pub dropped: Vec<Dropped>,
     /// The tempo and time signature events that were moved, in the order of `from`.
     ///
-    /// One that took an earlier one's position appears in `dropped` as [`Reason::Replaced`] instead.
+    /// One that took an earlier one's position appears in `dropped` as [`Reason::Replaced`]
+    /// instead.
     pub moved: Vec<Moved>,
-    /// The lyrics the clip holds only part of, or reads other than by the file's tags, in tick order.
+    /// The lyrics the clip holds only part of, or reads other than by the file's tags, in tick
+    /// order.
     pub altered: Vec<Changed>,
 }
 
@@ -489,7 +505,9 @@ enum Source {
 impl Smf {
     /// Converts this file to a MIDI 2.0 Clip File.
     ///
-    /// It works for a format 0 or 1 file that counts in beats. Notes and System Exclusive become UMP packets. Meta events become the Flex Data messages M2-116 Appendix B names. What has no counterpart is in [`Output::dropped`].
+    /// It works for a format 0 or 1 file that counts in beats. Notes and System Exclusive become
+    /// UMP packets. Meta events become the Flex Data messages M2-116 Appendix B names. What has no
+    /// counterpart is in [`Output::dropped`].
     ///
     /// # Errors
     ///
@@ -515,27 +533,41 @@ impl Smf {
     /// | ticks per quarter | the DCTPQ; ticks carry over |
     /// | End of Track | End of Clip, at the longest track's end |
     ///
-    /// Long texts are split over packets by [`tutti_ump::flex::MetadataText::packets`]. [`Reason`] lists what is left behind.
+    /// Long texts are split over packets by [`tutti_ump::flex::MetadataText::packets`]. [`Reason`]
+    /// lists what is left behind.
     ///
-    /// Format 1's tracks are merged by tick, ties in track order then each track's own, as [`events`](Sequence::events) does. The [header](Clip::configuration_header) is empty, since the music carries the tempo (M2-116 section 7.1.1).
+    /// Format 1's tracks are merged by tick, ties in track order then each track's own, as
+    /// [`events`](Sequence::events) does. The [header](Clip::configuration_header) is empty, since
+    /// the music carries the tempo (M2-116 section 7.1.1).
     ///
     /// # Tempo and time signature
     ///
-    /// A clip states both at tick 0 (M2-116 sections 7.1.1 and 7.1.2): tempo first, then time signature with its Set Metronome, then the rest.
+    /// A clip states both at tick 0 (M2-116 sections 7.1.1 and 7.1.2): tempo first, then time
+    /// signature with its Set Metronome, then the rest.
     ///
-    /// A file without a tempo at tick 0 gets 120 beats per minute. One without a time signature gets 4/4, with 24 clocks per click and eight 32nds per quarter (SMF 1.0 section 3.3). This is decided after moves, so a tempo that moves to tick 0 counts.
+    /// A file without a tempo at tick 0 gets 120 beats per minute. One without a time signature
+    /// gets 4/4, with 24 clocks per click and eight 32nds per quarter (SMF 1.0 section 3.3). This
+    /// is decided after moves, so a tempo that moves to tick 0 counts.
     ///
-    /// A tempo must sit on a 1/24 quarter note and a time signature on a bar line (M2-104 sections 7.5.3 and 7.5.4; M2-116 sections 6.1.1, 6.1.2 and 7.1). One off its grid moves to the nearest position, later on a tie, and no further than the last position before the clip's end. It is listed in [`Output::moved`].
+    /// A tempo must sit on a 1/24 quarter note and a time signature on a bar line (M2-104 sections
+    /// 7.5.3 and 7.5.4; M2-116 sections 6.1.1, 6.1.2 and 7.1). One off its grid moves to the
+    /// nearest position, later on a tie, and no further than the last position before the clip's
+    /// end. It is listed in [`Output::moved`].
     ///
-    /// Bars count from the previous time signature, as moved, and the first from tick 0 in 4/4. A time signature never moves before the previous one. If the division does not make every position a whole tick, the grid is those that are.
+    /// Bars count from the previous time signature, as moved, and the first from tick 0 in 4/4. A
+    /// time signature never moves before the previous one. If the division does not make every
+    /// position a whole tick, the grid is those that are.
     ///
     /// A moved event can cross a note by less than one grid step. Notes keep their ticks and order.
     ///
-    /// When two of a kind land on one position, the later wins. The earlier is in [`Output::dropped`] as [`Reason::Replaced`], and a time signature that replaces another counts its bars from the one before.
+    /// When two of a kind land on one position, the later wins. The earlier is in
+    /// [`Output::dropped`] as [`Reason::Replaced`], and a time signature that replaces another
+    /// counts its bars from the one before.
     ///
     /// # Lyrics
     ///
-    /// A lyric is read by RP-017 (SMF Lyric Meta Event) and RP-026 (language and display extensions). It is written as Lyric Data, one syllable a message (M2-104 section 7.5.10).
+    /// A lyric is read by RP-017 (SMF Lyric Meta Event) and RP-026 (language and display
+    /// extensions). It is written as Lyric Data, one syllable a message (M2-104 section 7.5.10).
     ///
     /// | lyric text in the file | clip |
     /// |---|---|
@@ -558,11 +590,16 @@ impl Smf {
     /// | `{#Artist=..}` | Flex Primary Performer Name |
     /// | `{#}` | ends the tag before it |
     ///
-    /// The character set, an open tag and the syllable a break refers to carry from one event to the next, over tracks. An event of several words becomes a message per word, all at its tick.
+    /// The character set, an open tag and the syllable a break refers to carry from one event to
+    /// the next, over tracks. An event of several words becomes a message per word, all at its
+    /// tick.
     ///
-    /// A Ruby part annotates the text before it in its event, after that event's lyrics. With no text before it, it annotates the event before, at that event's tick. The last of them ends a word, line or paragraph where the lyric does.
+    /// A Ruby part annotates the text before it in its event, after that event's lyrics. With no
+    /// text before it, it annotates the event before, at that event's tick. The last of them ends a
+    /// word, line or paragraph where the lyric does.
     ///
-    /// Spaces around a song information text are not part of it. A tag ends at `}`, the next `{#` or the end of the file. A lyric the clip holds differently is in [`Output::altered`].
+    /// Spaces around a song information text are not part of it. A tag ends at `}`, the next `{#`
+    /// or the end of the file. A lyric the clip holds differently is in [`Output::altered`].
     ///
     /// # Examples
     ///

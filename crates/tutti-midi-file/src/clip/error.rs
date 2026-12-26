@@ -1,4 +1,5 @@
-//! What can go wrong reading or making a Clip File: [`ReadError`], [`BuildError`], [`Part`], [`Unsupported`].
+//! What can go wrong reading or making a Clip File: [`ReadError`], [`BuildError`], [`Part`],
+//! [`Unsupported`].
 
 use thiserror::Error;
 
@@ -8,14 +9,16 @@ use crate::limit::TooLarge;
 
 /// Why a Clip File could not be read.
 ///
-/// Returned by [`Clip::from_bytes`](crate::Clip::from_bytes). The rules are those of M2-116 sections 3 to 7.
+/// Returned by [`Clip::from_bytes`](crate::Clip::from_bytes). The rules are those of M2-116
+/// sections 3 to 7.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
     /// The bytes are not a valid Clip File, or end too soon.
     #[error("clip file at word {word}: {error}")]
     Parse {
-        /// Where: the message that broke the rule, in 32-bit words after `SMF2CLIP`, or where the file ended.
+        /// Where: the message that broke the rule, in 32-bit words after `SMF2CLIP`, or where the
+        /// file ended.
         word: usize,
         /// The rule broken.
         error: ParseError,
@@ -39,18 +42,22 @@ pub enum Part {
 
 /// Why a header and sequence cannot be made into a Clip File.
 ///
-/// Returned by [`Clip::new`](crate::Clip::new) and by a read. Each variant is a rule of M2-116, with where it broke.
+/// Returned by [`Clip::new`](crate::Clip::new) and by a read. Each variant is a rule of M2-116,
+/// with where it broke.
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {
     /// The messages break a structure rule that a read also checks, named by the [`ParseError`].
     ///
-    /// It is one of: a second Set Tempo or Time Signature in the header, one out of place, an unreadable Set Profile On, or a Property Exchange message (M2-116 sections 6 to 6.2, 6.4, 7.2). The other variants are rules of the bytes and do not arise here.
+    /// It is one of: a second Set Tempo or Time Signature in the header, one out of place, an
+    /// unreadable Set Profile On, or a Property Exchange message (M2-116 sections 6 to 6.2, 6.4,
+    /// 7.2). The other variants are rules of the bytes and do not arise here.
     #[error("the clip is not well formed")]
     Parse(#[from] ParseError),
     /// A text of several packets (Flex Data) is interrupted, or has no end.
     ///
-    /// Only its own Continue packets and System Real Time messages may come in between (M2-104 section 7.5.2).
+    /// Only its own Continue packets and System Real Time messages may come in between (M2-104
+    /// section 7.5.2).
     #[error("{part:?}: a Flex Data message is interrupted or left open at tick {}", tick.get())]
     TextInterrupted {
         /// The part it is in.
@@ -71,7 +78,8 @@ pub enum BuildError {
     /// This protects against huge allocations; M2-116 section 3.2.2 sets no limit.
     #[error("a value is too large to write")]
     TooLarge,
-    /// The tempo messages make no tempo map: two fall on ticks so large (past 2^53) that they are one position.
+    /// The tempo messages make no tempo map: two fall on ticks so large (past 2^53) that they are
+    /// one position.
     ///
     /// A clip the writer accepts cannot reach this.
     #[error("the clip's tempo messages do not make a tempo map")]

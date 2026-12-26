@@ -7,7 +7,9 @@ use alloc::vec::Vec;
 
 /// A MIDI file of either kind: a `.mid` or a `.midi2`.
 ///
-/// Use it when a user can hand you either. [`from_bytes`](Self::from_bytes) looks at the first bytes, not the file name, because both kinds turn up as `.mid`. If you know the kind, use [`Smf`] or [`Clip`] directly.
+/// Use it when a user can hand you either. [`from_bytes`](Self::from_bytes) looks at the first
+/// bytes, not the file name, because both kinds turn up as `.mid`. If you know the kind, use
+/// [`Smf`] or [`Clip`] directly.
 ///
 /// # Examples
 ///
@@ -55,7 +57,8 @@ impl From<Clip> for MidiFile {
 impl MidiFile {
     /// The file name endings MIDI files use: `mid`, `midi` and `midi2`.
     ///
-    /// `midi2` is for Clip Files (M2-116 section 4.1). Use this list to filter a file dialog; [`from_bytes`](Self::from_bytes) ignores the name.
+    /// `midi2` is for Clip Files (M2-116 section 4.1). Use this list to filter a file dialog;
+    /// [`from_bytes`](Self::from_bytes) ignores the name.
     pub const EXTENSIONS: &'static [&'static str] = &["mid", "midi", "midi2"];
 
     /// Reads a file of either kind from bytes.

@@ -114,10 +114,10 @@ impl Holds {
 
     /// Lets the sustain pedal catch a note that is already fading, and returns whether it did.
     ///
-    /// Some instruments, pianos among them, do this when the pedal is pressed just after the keys are
-    /// released (GM2 section 3.3.7, the re-damper). The pedal takes a note whose key is up and that
-    /// nothing keeps. Return such a voice to its decay or sustain stage only while its level is above
-    /// the sustain level.
+    /// Some instruments, pianos among them, do this when the pedal is pressed just after the keys
+    /// are released (GM2 section 3.3.7, the re-damper). The pedal takes a note whose key is up and
+    /// that nothing keeps. Return such a voice to its decay or sustain stage only while its level
+    /// is above the sustain level.
     ///
     /// # Examples
     ///

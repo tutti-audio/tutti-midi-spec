@@ -1,6 +1,7 @@
 //! MIDI 2.0 Clip Files (`.midi2`): one stretch of music as UMP packets (M2-116).
 //!
-//! A [`Clip`](crate::Clip) has a [`ConfigurationHeader`] that sets up the instrument and a [`SequenceData`] with the music.
+//! A [`Clip`](crate::Clip) has a [`ConfigurationHeader`] that sets up the instrument and a
+//! [`SequenceData`] with the music.
 //!
 //! It also states how many ticks make a quarter note: the DCTPQ.
 
@@ -32,9 +33,12 @@ pub use wire::ParseError;
 
 /// The messages at the start of a Clip File that set up the instrument.
 ///
-/// They choose sounds and settings before the music starts, such as Bank Select, Program Change or Set Profile On. The header may hold one Set Tempo and one Set Time Signature (M2-116 section 6).
+/// They choose sounds and settings before the music starts, such as Bank Select, Program Change or
+/// Set Profile On. The header may hold one Set Tempo and one Set Time Signature (M2-116 section 6).
 ///
-/// These messages do not play as part of the music. The header counts its own ticks from the start of the file. [`start_of_clip`](Self::start_of_clip) is where it ends, the time the file gives the instrument to get ready (section 6.1).
+/// These messages do not play as part of the music. The header counts its own ticks from the start
+/// of the file. [`start_of_clip`](Self::start_of_clip) is where it ends, the time the file gives
+/// the instrument to get ready (section 6.1).
 ///
 /// # Examples
 ///
@@ -84,7 +88,8 @@ impl ConfigurationHeader {
     ///
     /// # Errors
     ///
-    /// Returns [`OutOfOrderError`] if `tick` is before the last message, and the message is not added.
+    /// Returns [`OutOfOrderError`] if `tick` is before the last message, and the message is not
+    /// added.
     ///
     /// # Examples
     ///
@@ -106,7 +111,8 @@ impl ConfigurationHeader {
 
     /// Moves the header's end, Start of Clip, to `start` or later.
     ///
-    /// It never moves it before the last message. Leave time here if the instrument needs it to get ready.
+    /// It never moves it before the last message. Leave time here if the instrument needs it to get
+    /// ready.
     ///
     /// # Examples
     ///
@@ -125,7 +131,9 @@ impl ConfigurationHeader {
 
     /// Adds a Set Profile On message, after those already at the start.
     ///
-    /// It turns on a MIDI-CI Profile, an agreed set of behaviour, for the clip (M2-116 section 6.2). It is written at tick 0 with no Delta Clockstamp, and addressed to every device (Broadcast).
+    /// It turns on a MIDI-CI Profile, an agreed set of behaviour, for the clip (M2-116 section
+    /// 6.2). It is written at tick 0 with no Delta Clockstamp, and addressed to every device
+    /// (Broadcast).
     ///
     /// # Examples
     ///
@@ -205,7 +213,10 @@ impl ConfigurationHeader {
 
     /// Returns the messages that set up the instrument, in order.
     ///
-    /// These are the ones such as Bank Select and Program Change. Left out are the Set Profile On messages and the Set Tempo and Set Time Signature ones that make the clip's [tempo](crate::Clip::tempo_map) and [meter](crate::Clip::meter_map). A Set Tempo of 0 sets no tempo, so it is included.
+    /// These are the ones such as Bank Select and Program Change. Left out are the Set Profile On
+    /// messages and the Set Tempo and Set Time Signature ones that make the clip's
+    /// [tempo](crate::Clip::tempo_map) and [meter](crate::Clip::meter_map). A Set Tempo of 0 sets
+    /// no tempo, so it is included.
     ///
     /// # Examples
     ///
@@ -230,7 +241,8 @@ impl ConfigurationHeader {
 
     /// Returns where the header ends, in its own ticks.
     ///
-    /// It is the last message's tick plus the wait before Start of Clip, or 0 for a header that asks for no time.
+    /// It is the last message's tick plus the wait before Start of Clip, or 0 for a header that
+    /// asks for no time.
     ///
     /// # Examples
     ///
@@ -251,7 +263,8 @@ impl ConfigurationHeader {
 ///
 /// Each is at a tick counted from Start of Clip, and the clip has an end (M2-116 section 7).
 ///
-/// Packets are kept as given, with no conversion between MIDI 1.0 and 2.0. A MIDI 1.0 Note On with velocity 0 stays one.
+/// Packets are kept as given, with no conversion between MIDI 1.0 and 2.0. A MIDI 1.0 Note On with
+/// velocity 0 stays one.
 ///
 /// # Examples
 ///
@@ -302,9 +315,11 @@ impl SequenceData {
 
     /// Adds a note: the key goes down at `start` and comes up at `end`.
     ///
-    /// `address` is a Group and channel; a bare [`MidiChannel`](tutti_midi1::MidiChannel) means the first Group. The release has velocity 64 ("unspecified").
+    /// `address` is a Group and channel; a bare [`MidiChannel`](tutti_midi1::MidiChannel) means the
+    /// first Group. The release has velocity 64 ("unspecified").
     ///
-    /// If `end` is before `start` the note has no length. Notes can be added in any order, overlap or start together. Events stay in time order, and those at one tick in the order added.
+    /// If `end` is before `start` the note has no length. Notes can be added in any order, overlap
+    /// or start together. Events stay in time order, and those at one tick in the order added.
     ///
     /// # Examples
     ///
@@ -346,7 +361,8 @@ impl SequenceData {
 
     /// Appends a packet at `tick`, which must not be before the last one.
     ///
-    /// The message is a [`Message`] or any [`Ump`]. Unlike [`note`](Self::note) this does not reorder. The clip's end moves to `tick` if it is past it.
+    /// The message is a [`Message`] or any [`Ump`]. Unlike [`note`](Self::note) this does not
+    /// reorder. The clip's end moves to `tick` if it is past it.
     ///
     /// # Errors
     ///
@@ -414,7 +430,8 @@ impl SequenceData {
 
     /// Returns the notes, each a key press with its release.
     ///
-    /// They are paired and ordered as [`Track::notes`](crate::smf::track::Track::notes) does. Each call walks the whole sequence and allocates.
+    /// They are paired and ordered as [`Track::notes`](crate::smf::track::Track::notes) does. Each
+    /// call walks the whole sequence and allocates.
     ///
     /// # Examples
     ///
@@ -452,7 +469,8 @@ impl Extend<(Tick, Ump)> for SequenceData {
 
 /// A clip's music as packets with their positions in beats.
 ///
-/// Returned by [`Clip::timeline`](crate::Clip::timeline). Its tempo and time signature come from the messages of M2-116 sections 6.1 and 7.
+/// Returned by [`Clip::timeline`](crate::Clip::timeline). Its tempo and time signature come from
+/// the messages of M2-116 sections 6.1 and 7.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`unknown` lists the packets that are not played"]
 #[non_exhaustive]

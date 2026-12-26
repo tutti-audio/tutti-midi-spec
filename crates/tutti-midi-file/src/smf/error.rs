@@ -20,7 +20,8 @@ pub enum ReadError {
         ///
         /// Chunks of an unknown type are not counted.
         track: Option<usize>,
-        /// The byte position where the bad header, chunk or event begins. For a file with fewer tracks than it declares, the file's length.
+        /// The byte position where the bad header, chunk or event begins. For a file with fewer
+        /// tracks than it declares, the file's length.
         offset: usize,
         /// What was wrong.
         error: ParseError,
@@ -33,11 +34,15 @@ pub enum ReadError {
 
 /// Why tracks cannot be made into a Standard MIDI File.
 ///
-/// Returned by [`Smf::new`](crate::Smf::new) and by a read. A `track` field counts from 0 in your list. Most variants are rules of SMF 1.0.
+/// Returned by [`Smf::new`](crate::Smf::new) and by a read. A `track` field counts from 0 in your
+/// list. Most variants are rules of SMF 1.0.
 ///
-/// [`TempoMapNotInFirstTrack`](Self::TempoMapNotInFirstTrack) is stricter than the specification, which only recommends it.
+/// [`TempoMapNotInFirstTrack`](Self::TempoMapNotInFirstTrack) is stricter than the specification,
+/// which only recommends it.
 ///
-/// The items that open a track cannot be misplaced when building, as they are fields of [`FirstTrack`](crate::smf::header::FirstTrack) and [`Pattern`](crate::smf::header::Pattern). A read corrects them ([`Smf::read_changes`](crate::Smf::read_changes)).
+/// The items that open a track cannot be misplaced when building, as they are fields of
+/// [`FirstTrack`](crate::smf::header::FirstTrack) and [`Pattern`](crate::smf::header::Pattern). A
+/// read corrects them ([`Smf::read_changes`](crate::Smf::read_changes)).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BuildError {
@@ -82,7 +87,8 @@ pub enum BuildError {
         /// The tick of that event.
         tick: Tick,
     },
-    /// A tempo or time signature is outside the first track of a format 1 file (SMF 1.0 section 2.2).
+    /// A tempo or time signature is outside the first track of a format 1 file (SMF 1.0 section
+    /// 2.2).
     #[error("track {track}: the tempo map at tick {} belongs in the first track", tick.get())]
     TempoMapNotInFirstTrack {
         /// The track.
@@ -90,10 +96,12 @@ pub enum BuildError {
         /// The tick of the event.
         tick: Tick,
     },
-    /// An event past 2^28 bytes or a chunk past 4 GB: too large for the file's length fields (SMF 1.0 section 1.1).
+    /// An event past 2^28 bytes or a chunk past 4 GB: too large for the file's length fields (SMF
+    /// 1.0 section 1.1).
     #[error("a value is too large to write")]
     TooLarge,
-    /// The tempo changes make no tempo map: two fall on ticks so large (past 2^53) that they are one position.
+    /// The tempo changes make no tempo map: two fall on ticks so large (past 2^53) that they are
+    /// one position.
     ///
     /// This needs over 33 million events.
     #[error("the file's tempo events do not make a tempo map")]

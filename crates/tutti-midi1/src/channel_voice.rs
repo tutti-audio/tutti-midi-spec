@@ -1,6 +1,7 @@
 //! The messages about playing on one channel: notes, pressure, controllers, program and pitch bend.
 //!
-//! They are the MIDI 1.0 Channel Voice messages (Table II). The controllers are in [`control_change`](crate::control_change).
+//! They are the MIDI 1.0 Channel Voice messages (Table II). The controllers are in
+//! [`control_change`](crate::control_change).
 
 mod note_number;
 
@@ -11,9 +12,11 @@ use crate::{U7, U14};
 
 /// A message that plays one channel: Note On, Note Off, Program Change and the others.
 ///
-/// These are the Channel Voice messages (MIDI 1.0 Detailed Specification, Table II). MIDI 1.0 will not gain new ones, so the enum is not `non_exhaustive`.
+/// These are the Channel Voice messages (MIDI 1.0 Detailed Specification, Table II). MIDI 1.0 will
+/// not gain new ones, so the enum is not `non_exhaustive`.
 ///
-/// A Note On with velocity 0 is kept as a Note On, though MIDI reads it as a Note Off. Use [`ended_note`](Self::ended_note) to treat both the same.
+/// A Note On with velocity 0 is kept as a Note On, though MIDI reads it as a Note Off. Use
+/// [`ended_note`](Self::ended_note) to treat both the same.
 ///
 /// # Examples
 ///
@@ -71,7 +74,8 @@ pub enum Message {
 impl Message {
     /// Creates a Note On.
     ///
-    /// At velocity 0 it is still a Note On here. A receiver reads it as a Note Off (MIDI 1.0 Detailed Specification, Note On).
+    /// At velocity 0 it is still a Note On here. A receiver reads it as a Note Off (MIDI 1.0
+    /// Detailed Specification, Note On).
     ///
     /// # Examples
     ///
@@ -123,7 +127,8 @@ impl Message {
 
     /// Returns the note this message starts, or `None`.
     ///
-    /// Only a Note On with a velocity above 0 starts a note: velocity 0 means Note Off (MIDI 1.0 Detailed Specification, Note On).
+    /// Only a Note On with a velocity above 0 starts a note: velocity 0 means Note Off (MIDI 1.0
+    /// Detailed Specification, Note On).
     ///
     /// # Examples
     ///
@@ -150,7 +155,8 @@ impl Message {
 
     /// Returns the note this message ends, or `None`.
     ///
-    /// A Note Off ends a note, and so does a Note On with velocity 0 (MIDI 1.0 Detailed Specification, Note On). See [`started_note`](Self::started_note) for an example.
+    /// A Note Off ends a note, and so does a Note On with velocity 0 (MIDI 1.0 Detailed
+    /// Specification, Note On). See [`started_note`](Self::started_note) for an example.
     #[inline]
     #[must_use]
     pub const fn ended_note(&self) -> Option<NoteNumber> {

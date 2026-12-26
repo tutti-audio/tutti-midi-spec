@@ -1,4 +1,5 @@
-//! System Exclusive: messages of any length whose meaning a manufacturer, or MIDI's shared "universal" set, defines.
+//! System Exclusive: messages of any length whose meaning a manufacturer, or MIDI's shared
+//! "universal" set, defines.
 //!
 //! Each starts with a manufacturer id ([`ManufacturerId`], MIDI 1.0 Table VII). [`eight_bit`] puts
 //! ordinary 8-bit data into these 7-bit bytes.

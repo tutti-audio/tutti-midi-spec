@@ -1,6 +1,8 @@
 //! [`Kind`]: which kind of MIDI file some bytes are.
 //!
-//! The file name is no guide: `.mid` and `.midi` turn up on both kinds, and M2-116 section 5 adds `.midi2` without retiring them. Both kinds begin with fixed bytes, so [`Kind::from_bytes`] looks there.
+//! The file name is no guide: `.mid` and `.midi` turn up on both kinds, and M2-116 section 5 adds
+//! `.midi2` without retiring them. Both kinds begin with fixed bytes, so [`Kind::from_bytes`] looks
+//! there.
 
 use crate::clip::wire::CLIP_FILE_MAGIC;
 
@@ -21,7 +23,8 @@ pub enum Kind {
 impl Kind {
     /// Tells the kind of a file from its first bytes.
     ///
-    /// A Standard MIDI File begins with `MThd` and a Clip File with `SMF2CLIP`. Returns `None` for anything else, or too few bytes to tell.
+    /// A Standard MIDI File begins with `MThd` and a Clip File with `SMF2CLIP`. Returns `None` for
+    /// anything else, or too few bytes to tell.
     ///
     /// The rest is not checked, so `Some` does not mean the file can be read.
     ///

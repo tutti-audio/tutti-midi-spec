@@ -1,5 +1,5 @@
-//! The MIDI 1.0 data format against the specification's tables: the bytes of every message, the reader
-//! of a byte stream with its running status, and the bytes of a System Exclusive message.
+//! The MIDI 1.0 data format against the specification's tables: the bytes of every message, the
+//! reader of a byte stream with its running status, and the bytes of a System Exclusive message.
 
 use tutti_midi1::data_format::{Bytes, Parser, parse_exact};
 use tutti_midi1::sysex::Byte;

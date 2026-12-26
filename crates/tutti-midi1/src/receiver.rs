@@ -1,8 +1,8 @@
 //! Keeping track of which notes should be sounding, on all 16 channels.
 //!
-//! [`Receiver`] reads Note On, Note Off and Control Change, and answers with [`Event`]s: start this note,
-//! release that one. It follows the pedals, the all-off messages, the modes, legato and portamento
-//! (MIDI 1.0 Detailed Specification 4.2.1, with RP-015).
+//! [`Receiver`] reads Note On, Note Off and Control Change, and answers with [`Event`]s: start this
+//! note, release that one. It follows the pedals, the all-off messages, the modes, legato and
+//! portamento (MIDI 1.0 Detailed Specification 4.2.1, with RP-015).
 //!
 //! It owns no voice (the part of a synthesizer that makes one note's sound), takes no time and
 //! never waits. You name each note with your own id, unique among the notes it keeps. Voices,
@@ -85,8 +85,8 @@
 //! By default, with [`BasicChannels::Each`], every channel is its own Basic Channel and Omni is not
 //! available: an Omni message does All Notes Off and leaves the mode as it is (p. 23).
 //!
-//! With [`BasicChannels::One`] it is one instrument on one Basic Channel, with all four modes. While
-//! Omni is on it reads every channel's voice messages as the Basic Channel's (p. 21). It then
+//! With [`BasicChannels::One`] it is one instrument on one Basic Channel, with all four modes.
+//! While Omni is on it reads every channel's voice messages as the Basic Channel's (p. 21). It then
 //! ignores All Notes Off (p. 24) and Reset All Controllers (p. 25). Events name the Basic Channel.
 //!
 //! # Velocity
@@ -117,8 +117,8 @@
 //! takes the place of the oldest released note, else of the oldest note, which is then told to
 //! stop if it sounds, and counted in [`losses`](Receiver::losses).
 //!
-//! It keeps as many faded and taken-over sounds again. Call [`end`](Receiver::end) when such a sound
-//! ends: the `id` you [faded](Receiver::fade), and the `from` of a [`Event::Retarget`] or
+//! It keeps as many faded and taken-over sounds again. Call [`end`](Receiver::end) when such a
+//! sound ends: the `id` you [faded](Receiver::fade), and the `from` of a [`Event::Retarget`] or
 //! [`Event::Retrigger`]. Past that many the oldest is forgotten, All Sound Off no longer names it,
 //! and it is counted in [`losses`](Receiver::losses).
 
@@ -167,7 +167,8 @@ pub enum Overlap {
     /// Move the sound to the new note with no new attack (p. 22).
     #[default]
     Legato,
-    /// Attack anew, for an instrument that wants that. The Legato Footswitch is legato all the same.
+    /// Attack anew, for an instrument that wants that. The Legato Footswitch is legato all the
+    /// same.
     Retrigger,
 }
 
@@ -268,8 +269,8 @@ pub struct Note<Id, V = U7> {
     pub velocity: V,
     /// The note its pitch glides from, if any.
     ///
-    /// It is the Portamento Control's source note, or with Portamento On the key the sound leaves (p.
-    /// 16). How fast it glides is your instrument's business.
+    /// It is the Portamento Control's source note, or with Portamento On the key the sound leaves
+    /// (p. 16). How fast it glides is your instrument's business.
     pub glide_from: Option<NoteNumber>,
 }
 
@@ -280,8 +281,8 @@ pub enum Event<Id, V = U7> {
     Start(Note<Id, V>),
     /// Move the sound of `from` to the note `to` with no new attack.
     ///
-    /// This is legato (pp. 14 and 22) or a Portamento Control's source note (p. 16). `from` takes no
-    /// note rule afterwards, but All Sound Off stops what it sounded until you call
+    /// This is legato (pp. 14 and 22) or a Portamento Control's source note (p. 16). `from` takes
+    /// no note rule afterwards, but All Sound Off stops what it sounded until you call
     /// [`end`](Receiver::end). You must, once nothing of `from` sounds. Several events may name one
     /// `to`.
     Retarget {
@@ -318,8 +319,8 @@ pub enum Event<Id, V = U7> {
 pub struct Received<'a, Id, V = U7> {
     /// The strike that was started or ended.
     ///
-    /// It is `None` if the message was for no note: a channel the receiver does not read, or a key that
-    /// is not down.
+    /// It is `None` if the message was for no note: a channel the receiver does not read, or a key
+    /// that is not down.
     pub note: Option<Id>,
     /// What to do, in order.
     pub events: &'a [Event<Id, V>],
@@ -497,7 +498,8 @@ impl<Id> Channel<Id> {
     }
 }
 
-/// The settings of a [`Receiver`] that outlive its notes, saved by [`checkpoint`](Receiver::checkpoint).
+/// The settings of a [`Receiver`] that outlive its notes, saved by
+/// [`checkpoint`](Receiver::checkpoint).
 ///
 /// That is each channel's mode, pedals and switches, its waiting Portamento Control and the key
 /// last given the sound. Its size is fixed.
@@ -631,8 +633,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// Reads a Note Off of `key` on `channel`, ending the oldest strike of that key that is down.
     ///
     /// If that note is the one sounding on a Mono channel and other keys are down with no sound,
-    /// `choose` is asked which sounds next. `None` releases the note as usual. A last-note instrument
-    /// takes `keys.next_back()`: the specification does not say which key returns.
+    /// `choose` is asked which sounds next. `None` releases the note as usual. A last-note
+    /// instrument takes `keys.next_back()`: the specification does not say which key returns.
     ///
     /// # Examples
     ///
@@ -718,8 +720,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Ends note `id` by your own rule, such as a key struck again that replaces it.
     ///
-    /// No pedal keeps it, its key counts as up, and the sustain pedal never catches it again. It still
-    /// sounds until [`end`](Self::end), so a Portamento Control may name it.
+    /// No pedal keeps it, its key counts as up, and the sustain pedal never catches it again. It
+    /// still sounds until [`end`](Self::end), so a Portamento Control may name it.
     ///
     /// # Examples
     ///
@@ -747,10 +749,10 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Marks the sound of note `id` as fading by your own rule.
     ///
-    /// The note rules no longer see it, as after [`end`](Self::end), so no later note takes it over and
-    /// no Portamento Control moves it. All Sound Off still stops it until you call [`end`](Self::end),
-    /// which you must when the sound ends. A key that is down stays down; [`release`](Self::release)
-    /// it first so that no pedal keeps it.
+    /// The note rules no longer see it, as after [`end`](Self::end), so no later note takes it over
+    /// and no Portamento Control moves it. All Sound Off still stops it until you call
+    /// [`end`](Self::end), which you must when the sound ends. A key that is down stays down;
+    /// [`release`](Self::release) it first so that no pedal keeps it.
     ///
     /// # Examples
     ///
@@ -818,10 +820,10 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Lets the sustain pedal of `channel` catch its fading notes again.
     ///
-    /// Some instruments do this when the pedal is pressed just after the keys are let go (General MIDI
-    /// 2 section 3.3.7). MIDI 1.0 has no such rule, so a Control Change does not do it. Call this after
-    /// the Control Change that pressed the pedal. It does nothing while the pedal is up, or for a note
-    /// you [released](Self::release).
+    /// Some instruments do this when the pedal is pressed just after the keys are let go (General
+    /// MIDI 2 section 3.3.7). MIDI 1.0 has no such rule, so a Control Change does not do it. Call
+    /// this after the Control Change that pressed the pedal. It does nothing while the pedal is up,
+    /// or for a note you [released](Self::release).
     ///
     /// # Examples
     ///
@@ -858,8 +860,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
     /// Makes no Note Off end note `id` from here on.
     ///
     /// A Note Off for its key ends another strike, or none. All Notes Off, the pedals and the other
-    /// all-off messages act on it as before, and once its sound [ends](Self::end) nothing is left of
-    /// it. Use it for a channel that ignores Note Off, as a General MIDI Rhythm Channel does.
+    /// all-off messages act on it as before, and once its sound [ends](Self::end) nothing is left
+    /// of it. Use it for a channel that ignores Note Off, as a General MIDI Rhythm Channel does.
     ///
     /// # Examples
     ///
@@ -923,10 +925,10 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Turns off every voice of `channel`, as MIDI asks when Active Sensing stops (p. 32).
     ///
-    /// The sustain and sostenuto pedals come up, and every note not yet released is released, one that
-    /// takes no Note Off too, each as an [`Event::Release`] with no velocity. No key is down
-    /// afterwards. The voices end as released ones do, and modes and switches stay. Unlike All Notes
-    /// Off, which Omni On ignores, no mode changes what it does.
+    /// The sustain and sostenuto pedals come up, and every note not yet released is released, one
+    /// that takes no Note Off too, each as an [`Event::Release`] with no velocity. No key is down
+    /// afterwards. The voices end as released ones do, and modes and switches stay. Unlike All
+    /// Notes Off, which Omni On ignores, no mode changes what it does.
     ///
     /// # Examples
     ///
@@ -969,9 +971,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Stops every note of `channel` and returns the channel to how [`new`](Self::new) made it.
     ///
-    /// Its keys, pedals, switches, mode and Portamento Control are forgotten. Use it when a channel's
-    /// job changes, as when an MPE zone takes or leaves it (M1-100 section 2.2.3): a Control Change
-    /// cannot reach all of them. Each sounding note is an [`Event::Stop`].
+    /// Its keys, pedals, switches, mode and Portamento Control are forgotten. Use it when a
+    /// channel's job changes, as when an MPE zone takes or leaves it (M1-100 section 2.2.3): a
+    /// Control Change cannot reach all of them. Each sounding note is an [`Event::Stop`].
     ///
     /// # Examples
     ///
@@ -1016,8 +1018,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Stops every note and puts each channel as it was when `checkpoint` was taken.
     ///
-    /// Use it for a jump in what is being played. `checkpoint` must come from a receiver with the same
-    /// [`Config`]. Each sounding note, and each sound still fading, is an [`Event::Stop`].
+    /// Use it for a jump in what is being played. `checkpoint` must come from a receiver with the
+    /// same [`Config`]. Each sounding note, and each sound still fading, is an [`Event::Stop`].
     /// [`losses`](Self::losses) stay. It does not allocate.
     ///
     /// # Examples
@@ -1218,9 +1220,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Returns the channel a voice message on `channel` is read as, or `None` if it is not read.
     ///
-    /// With [`BasicChannels::One`], that is the Basic Channel while Omni is on or the message is on it.
-    /// Else it is `channel` itself. A layer that keeps state per channel beside the receiver keeps it
-    /// for this one.
+    /// With [`BasicChannels::One`], that is the Basic Channel while Omni is on or the message is on
+    /// it. Else it is `channel` itself. A layer that keeps state per channel beside the receiver
+    /// keeps it for this one.
     ///
     /// # Examples
     ///
@@ -1273,7 +1275,8 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         self.state(channel).source
     }
 
-    /// Returns `true` if `channel` sounds one note: its mode is Mono, or the Legato Footswitch is down.
+    /// Returns `true` if `channel` sounds one note: its mode is Mono, or the Legato Footswitch is
+    /// down.
     ///
     /// See [`set_mono`](Self::set_mono) for an example.
     #[must_use]
@@ -1327,19 +1330,22 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
         self.state(channel).soft
     }
 
-    /// Returns `true` if Hold 2 of `channel` is on. See [`is_damper_down`](Self::is_damper_down) for an example.
+    /// Returns `true` if Hold 2 of `channel` is on. See [`is_damper_down`](Self::is_damper_down)
+    /// for an example.
     #[must_use]
     pub fn is_hold_2_down(&self, channel: MidiChannel) -> bool {
         self.state(channel).hold_2
     }
 
-    /// Returns `true` if Portamento is on for `channel`. See [`is_damper_down`](Self::is_damper_down) for an example.
+    /// Returns `true` if Portamento is on for `channel`. See
+    /// [`is_damper_down`](Self::is_damper_down) for an example.
     #[must_use]
     pub fn is_portamento_on(&self, channel: MidiChannel) -> bool {
         self.state(channel).portamento
     }
 
-    /// Returns `true` if the Legato Footswitch of `channel` is down. See [`is_damper_down`](Self::is_damper_down) for an example.
+    /// Returns `true` if the Legato Footswitch of `channel` is down. See
+    /// [`is_damper_down`](Self::is_damper_down) for an example.
     #[must_use]
     pub fn is_legato_on(&self, channel: MidiChannel) -> bool {
         self.state(channel).legato
@@ -1347,8 +1353,9 @@ impl<Id: Copy + Eq, V: Copy> Receiver<Id, V> {
 
     /// Returns how many notes and sounds were dropped for room.
     ///
-    /// [`Losses::evicted`] counts a note dropped for a new one while its key was down or it was not yet
-    /// released, and a faded or taken-over sound, never [ended](Self::end), forgotten for a newer one.
+    /// [`Losses::evicted`] counts a note dropped for a new one while its key was down or it was not
+    /// yet released, and a faded or taken-over sound, never [ended](Self::end), forgotten for a
+    /// newer one.
     ///
     /// # Examples
     ///

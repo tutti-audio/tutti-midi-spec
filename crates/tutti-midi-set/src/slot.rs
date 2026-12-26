@@ -2,7 +2,8 @@
 
 use crate::bits::Bits;
 
-/// A type whose values are numbered from 0, so that a [`Set`](crate::Set) can keep one bit for each.
+/// A type whose values are numbered from 0, so that a [`Set`](crate::Set) can keep one bit for
+/// each.
 ///
 /// Implement it for your own numbered type. The MIDI crates implement it for theirs: `tutti-midi1`
 /// for `MidiChannel` and `NoteNumber`, and `tutti-ump` for `Group`, `function_block::Number` and

@@ -52,9 +52,9 @@ impl DataStep {
 
     /// Returns the value of parameter `rpn` after this step from `data` (RP-018).
     ///
-    /// Pitch Bend Sensitivity steps its cents, which carry into semitones at 100. Channel Coarse Tuning
-    /// and the Tuning Program and Bank Selects step the high byte. Every other parameter steps the
-    /// 14-bit value. Each stops at its ends.
+    /// Pitch Bend Sensitivity steps its cents, which carry into semitones at 100. Channel Coarse
+    /// Tuning and the Tuning Program and Bank Selects step the high byte. Every other parameter
+    /// steps the 14-bit value. Each stops at its ends.
     ///
     /// # Examples
     ///

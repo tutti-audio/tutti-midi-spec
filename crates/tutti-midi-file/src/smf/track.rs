@@ -25,7 +25,8 @@ pub(crate) const RELEASE_VELOCITY: U7 = U7::new(64).unwrap();
 
 /// One event in a track: a MIDI message, a System Exclusive message or a meta event.
 ///
-/// A System Exclusive message is data a manufacturer defines. A meta event is a fact about the song, such as its tempo, that is not sent to an instrument.
+/// A System Exclusive message is data a manufacturer defines. A meta event is a fact about the
+/// song, such as its tempo, that is not sent to an instrument.
 ///
 /// A file has no Group (the MIDI 2.0 port number), unlike a UMP packet.
 ///
@@ -75,13 +76,16 @@ pub(crate) fn channel_packet(
 
 /// A list of timed events, often one instrument's part.
 ///
-/// Each event is at a [`Tick`] counted from the start. Events are always in tick order. The track also has an end, never before its last event.
+/// Each event is at a [`Tick`] counted from the start. Events are always in tick order. The track
+/// also has an end, never before its last event.
 ///
 /// In a file this is one `MTrk` chunk (SMF 1.0 section 2.1).
 ///
-/// A track holds its own name. The other items that open a track (Sequence Number, SMPTE Offset, copyright notice) belong to the file: see [`FirstTrack`] and [`Pattern`].
+/// A track holds its own name. The other items that open a track (Sequence Number, SMPTE Offset,
+/// copyright notice) belong to the file: see [`FirstTrack`] and [`Pattern`].
 ///
-/// Those items are written ahead of everything else at tick 0. So a track read with a Set Tempo and then a Track Name there writes back with the name first.
+/// Those items are written ahead of everything else at tick 0. So a track read with a Set Tempo and
+/// then a Track Name there writes back with the name first.
 ///
 /// # Examples
 ///
@@ -110,7 +114,8 @@ pub struct Track {
 impl Track {
     /// Creates an empty track that ends at tick 0.
     ///
-    /// Add events with [`note`](Self::note), [`meta`](Self::meta) and [`push`](Self::push), or [`collect`](Iterator::collect) or [`extend`](Extend::extend) with `(Tick, Event)` pairs.
+    /// Add events with [`note`](Self::note), [`meta`](Self::meta) and [`push`](Self::push), or
+    /// [`collect`](Iterator::collect) or [`extend`](Extend::extend) with `(Tick, Event)` pairs.
     ///
     /// # Examples
     ///
@@ -146,7 +151,8 @@ impl Track {
 
     /// Returns the events in order, each with its tick.
     ///
-    /// A note is two events here: one for the key going down, one for it coming up. [`notes`](Self::notes) pairs them.
+    /// A note is two events here: one for the key going down, one for it coming up.
+    /// [`notes`](Self::notes) pairs them.
     ///
     /// # Examples
     ///
@@ -189,15 +195,19 @@ impl Track {
 
     /// Adds a note: the key goes down at `start` and comes up at `end`.
     ///
-    /// This adds a Note On and a Note Off on `channel`, the Note Off with release velocity 64 ("unspecified"). If `end` is before `start` the note has no length.
+    /// This adds a Note On and a Note Off on `channel`, the Note Off with release velocity 64
+    /// ("unspecified"). If `end` is before `start` the note has no length.
     ///
-    /// Events are placed in tick order, after those already at that tick. So notes can be added in any order, overlap, or start together.
+    /// Events are placed in tick order, after those already at that tick. So notes can be added in
+    /// any order, overlap, or start together.
     ///
-    /// Where one note ends and the next begins on the same tick, the first note's Note Off comes first only if that note was added first.
+    /// Where one note ends and the next begins on the same tick, the first note's Note Off comes
+    /// first only if that note was added first.
     ///
     /// # Examples
     ///
-    /// A file's track has no Group (MIDI 2.0's port number), so a note in another Group does not compile:
+    /// A file's track has no Group (MIDI 2.0's port number), so a note in another Group does not
+    /// compile:
     ///
     /// ```compile_fail
     /// use tutti_midi_file::Tick;
@@ -237,7 +247,9 @@ impl Track {
 
     /// Adds a meta event, such as a tempo, at `tick`.
     ///
-    /// It is placed in tick order, as [`note`](Self::note) does. Several Set Tempo events at one tick are all kept; the last one added is the one the [`tempo_map`](Metrical::tempo_map) uses.
+    /// It is placed in tick order, as [`note`](Self::note) does. Several Set Tempo events at one
+    /// tick are all kept; the last one added is the one the [`tempo_map`](Metrical::tempo_map)
+    /// uses.
     ///
     /// # Examples
     ///
@@ -260,7 +272,8 @@ impl Track {
 
     /// Appends an event at `tick`, which must not be before the last event.
     ///
-    /// Unlike [`note`](Self::note) it does not reorder, so it is the cheap way to add events already in order. The event is an [`Event`] or a [`meta::Event`].
+    /// Unlike [`note`](Self::note) it does not reorder, so it is the cheap way to add events
+    /// already in order. The event is an [`Event`] or a [`meta::Event`].
     ///
     /// # Errors
     ///
@@ -312,7 +325,8 @@ impl Track {
 
     /// Sets the track's name, replacing any earlier one.
     ///
-    /// The name of the first track of a format 0 or 1 file names the whole song (SMF 1.0 section 3.3).
+    /// The name of the first track of a format 0 or 1 file names the whole song (SMF 1.0 section
+    /// 3.3).
     ///
     /// # Examples
     ///
@@ -332,7 +346,8 @@ impl Track {
 
     /// Returns the name as the bytes the file holds, or `None`.
     ///
-    /// The specification names no text encoding. [`track_name`](Self::track_name) gives it as a string.
+    /// The specification names no text encoding. [`track_name`](Self::track_name) gives it as a
+    /// string.
     ///
     /// # Examples
     ///
@@ -349,9 +364,12 @@ impl Track {
 
     /// Returns each event with the channel it applies to.
     ///
-    /// A channel message has its own channel. A System Exclusive or meta event has the one named by the latest MIDI Channel Prefix, a meta event that says which channel the following ones are about (SMF 1.0 section 3.3).
+    /// A channel message has its own channel. A System Exclusive or meta event has the one named by
+    /// the latest MIDI Channel Prefix, a meta event that says which channel the following ones are
+    /// about (SMF 1.0 section 3.3).
     ///
-    /// A prefix lasts until the next channel message or prefix. The prefix event itself gets `None`.
+    /// A prefix lasts until the next channel message or prefix. The prefix event itself gets
+    /// `None`.
     ///
     /// # Examples
     ///
@@ -394,7 +412,8 @@ impl Track {
 
     /// Returns the playable events as UMP packets at their positions in beats.
     ///
-    /// A beat here is a quarter note, and `ticks_per_quarter` is the file's. The rules are those of [`Sequence::timeline`].
+    /// A beat here is a quarter note, and `ticks_per_quarter` is the file's. The rules are those of
+    /// [`Sequence::timeline`].
     ///
     /// # Examples
     ///
@@ -452,9 +471,12 @@ impl Track {
 
     /// Returns the notes, each a key press with its release.
     ///
-    /// Notes come in order of start tick, then Group, channel and note number. Each call walks the whole track and allocates.
+    /// Notes come in order of start tick, then Group, channel and note number. Each call walks the
+    /// whole track and allocates.
     ///
-    /// A release only ends a press of the same note on the same channel. Of two presses of one key that overlap, the later one ends first. A note never released is left out. A MIDI 1.0 Note On with velocity 0 is a release.
+    /// A release only ends a press of the same note on the same channel. Of two presses of one key
+    /// that overlap, the later one ends first. A note never released is left out. A MIDI 1.0 Note
+    /// On with velocity 0 is a release.
     ///
     /// A MIDI 2.0 Note On with velocity 0 is neither a press nor a release.
     ///

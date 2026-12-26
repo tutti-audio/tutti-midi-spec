@@ -346,12 +346,11 @@ fn half_a_packet_after_end_of_clip_is_trailing_data() {
     ));
 }
 
-/// Every message of a written clip but a Set Profile On has a Delta Clockstamp
-/// right before it (M2-116 sections 3.2.2, 6 and 7), Start of Clip and End of
-/// Clip (M2-104 sections 7.1.10 and 7.1.11) among them, and the header ends at
-/// the Delta Clockstamp of Start of Clip: the header messages are before it and
-/// no sequence event is.
-/// Spec: m2-116/6#2, m2-116/6#8, m2-116/6#9, m2-116/7#1, m2-116/7#2, m2-104/7.1.10#1, m2-104/7.1.11#1
+/// Every message of a written clip but a Set Profile On has a Delta Clockstamp right before it
+/// (M2-116 sections 3.2.2, 6 and 7), Start of Clip and End of Clip (M2-104 sections 7.1.10 and
+/// 7.1.11) among them, and the header ends at the Delta Clockstamp of Start of Clip: the header
+/// messages are before it and no sequence event is. Spec: m2-116/6#2, m2-116/6#8, m2-116/6#9,
+/// m2-116/7#1, m2-116/7#2, m2-104/7.1.10#1, m2-104/7.1.11#1
 #[test]
 fn a_written_clip_stamps_every_message_and_ends_the_header_at_start_of_clip() {
     let sysex = sysex7(tutti_ump::Form::Complete, &[0x7D, 1, 2, 3]);

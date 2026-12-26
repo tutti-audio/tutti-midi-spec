@@ -1,12 +1,17 @@
 //! Standard MIDI Files, the common `.mid` (SMF 1.0).
 //!
-//! Start with [`Smf`](crate::Smf). A file holds [`Track`](track::Track)s: lists of [`Event`](track::Event)s, each at a tick.
+//! Start with [`Smf`](crate::Smf). A file holds [`Track`](track::Track)s: lists of
+//! [`Event`](track::Event)s, each at a tick.
 //!
 //! Its *division* says what a tick lasts. Its [`Sequence`]s turn ticks into beats and seconds.
 //!
-//! A note here is a MIDI 1.0 [`channel_voice`](tutti_midi1::channel_voice::Message) message with 7-bit values. A Note On with velocity 0 stays as written; it means "key up", and [`Track::notes`](track::Track::notes) reads it so. MIDI 2.0 data lives in a [`Clip`](crate::Clip), a different format.
+//! A note here is a MIDI 1.0 [`channel_voice`](tutti_midi1::channel_voice::Message) message with
+//! 7-bit values. A Note On with velocity 0 stays as written; it means "key up", and
+//! [`Track::notes`](track::Track::notes) reads it so. MIDI 2.0 data lives in a
+//! [`Clip`](crate::Clip), a different format.
 //!
-//! A cut-off file is an error, never a shorter file ([`read::ParseError`]). A file too large to write is refused when it is built ([`BuildError::TooLarge`](read::BuildError::TooLarge)).
+//! A cut-off file is an error, never a shorter file ([`read::ParseError`]). A file too large to
+//! write is refused when it is built ([`BuildError::TooLarge`](read::BuildError::TooLarge)).
 mod check;
 mod defaults;
 mod divided_sysex;

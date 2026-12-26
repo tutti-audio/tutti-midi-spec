@@ -10,9 +10,12 @@ use crate::smf::track::Event;
 
 /// A time signature that cannot be used to count bars.
 ///
-/// Its numerator is 0, its denominator is 2^32 or more, or it is a Clip File one whose denominator field is 0, which M2-104 section 7.5.4 calls non-standard. In a Standard MIDI File a power of 0 means a whole note and is accepted.
+/// Its numerator is 0, its denominator is 2^32 or more, or it is a Clip File one whose denominator
+/// field is 0, which M2-104 section 7.5.4 calls non-standard. In a Standard MIDI File a power of 0
+/// means a whole note and is accepted.
 ///
-/// Listed by [`Metrical::invalid_time_signatures`] and [`Clip::invalid_time_signatures`](crate::Clip::invalid_time_signatures).
+/// Listed by [`Metrical::invalid_time_signatures`] and
+/// [`Clip::invalid_time_signatures`](crate::Clip::invalid_time_signatures).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InvalidTimeSignature {

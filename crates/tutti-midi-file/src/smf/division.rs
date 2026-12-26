@@ -29,9 +29,12 @@ impl From<TicksPerQuarterNote> for tutti_ump::utility::TicksPerQuarterNote {
 
 /// The video frame rate of a file that counts in frames.
 ///
-/// The header stores it as a negative number, -24, -25, -29 or -30, which [`get`](Self::get) and [`new`](Self::new) convert as the byte `0xE8`, `0xE7`, `0xE3` or `0xE2`.
+/// The header stores it as a negative number, -24, -25, -29 or -30, which [`get`](Self::get) and
+/// [`new`](Self::new) convert as the byte `0xE8`, `0xE7`, `0xE3` or `0xE2`.
 ///
-/// SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame", the 30000/1001 rate. These are the header's four values only; [`tutti_music::SmpteFrameRate`], to which this converts, is the general type.
+/// SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame", the 30000/1001 rate. These are the
+/// header's four values only; [`tutti_music::SmpteFrameRate`], to which this converts, is the
+/// general type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum FrameRate {
     /// 24 frames a second, stored as -24.
@@ -61,9 +64,13 @@ impl From<FrameRate> for SmpteFrameRate {
 
 /// What one tick lasts: part of a quarter note, or part of a video frame.
 ///
-/// With [`Metrical`](Self::Metrical) time the file has beats, a tempo and a meter. With [`Smpte`](Self::Smpte) time a tick is a fixed length of time and it has none of them. Most files are metrical, at 96 to 960 ticks per quarter note.
+/// With [`Metrical`](Self::Metrical) time the file has beats, a tempo and a meter. With
+/// [`Smpte`](Self::Smpte) time a tick is a fixed length of time and it has none of them. Most files
+/// are metrical, at 96 to 960 ticks per quarter note.
 ///
-/// The header stores this as one 16-bit word (SMF 1.0 section 2.1). With the top bit clear it is the ticks per quarter note. With it set, the high byte is the frame rate as a negative number and the low byte the ticks per frame.
+/// The header stores this as one 16-bit word (SMF 1.0 section 2.1). With the top bit clear it is
+/// the ticks per quarter note. With it set, the high byte is the frame rate as a negative number
+/// and the low byte the ticks per frame.
 ///
 /// # Examples
 ///

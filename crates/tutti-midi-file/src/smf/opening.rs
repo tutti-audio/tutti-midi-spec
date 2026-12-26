@@ -8,16 +8,22 @@ use alloc::vec::Vec;
 
 /// One of the four items that must open a track.
 ///
-/// They are Sequence Number, Track Name, SMPTE Offset and copyright notice (SMF 1.0 section 3.3). This crate keeps them as fields, so they cannot end up later in a track. A [`Change`] names the one it moved or dropped.
+/// They are Sequence Number, Track Name, SMPTE Offset and copyright notice (SMF 1.0 section 3.3).
+/// This crate keeps them as fields, so they cannot end up later in a track. A [`Change`] names the
+/// one it moved or dropped.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Opening {
-    /// `FF 00 02 ssss`: the number of the track's sequence ([`FirstTrack::sequence_number`](crate::smf::header::FirstTrack::sequence_number), [`Pattern::sequence_number`](crate::smf::header::Pattern::sequence_number)).
+    /// `FF 00 02 ssss`: the number of the track's sequence
+    /// ([`FirstTrack::sequence_number`](crate::smf::header::FirstTrack::sequence_number),
+    /// [`Pattern::sequence_number`](crate::smf::header::Pattern::sequence_number)).
     SequenceNumber(u16),
     /// `FF 03`: the name of the song or track ([`Track::named`](crate::smf::track::Track::named)).
     SequenceTrackName(Box<[u8]>),
-    /// `FF 54 05 hr mn se fr ff`: the clock time the track starts at ([`FirstTrack::smpte_offset`](crate::smf::header::FirstTrack::smpte_offset)).
+    /// `FF 54 05 hr mn se fr ff`: the clock time the track starts at
+    /// ([`FirstTrack::smpte_offset`](crate::smf::header::FirstTrack::smpte_offset)).
     SmpteOffset(SmpteOffset),
-    /// `FF 02`: the copyright notice ([`FirstTrack::copyright_notice`](crate::smf::header::FirstTrack::copyright_notice)).
+    /// `FF 02`: the copyright notice
+    /// ([`FirstTrack::copyright_notice`](crate::smf::header::FirstTrack::copyright_notice)).
     CopyrightNotice(Box<[u8]>),
 }
 
@@ -50,11 +56,13 @@ pub enum Placement {
     Duplicate,
     /// It belongs in the first track only and was in another. It is dropped.
     ///
-    /// This covers a Sequence Number in a format 0 or 1 file, an SMPTE Offset in a format 1 file, and a copyright notice anywhere.
+    /// This covers a Sequence Number in a format 0 or 1 file, an SMPTE Offset in a format 1 file,
+    /// and a copyright notice anywhere.
     NotInFirstTrack,
     /// It was longer than the format defines. It is kept without the extra bytes, which are here.
     ///
-    /// SMF 1.0 section 3.3 says a reader ignores them. This is reported besides any other change to the same event.
+    /// SMF 1.0 section 3.3 says a reader ignores them. This is reported besides any other change to
+    /// the same event.
     Truncated(Box<[u8]>),
 }
 
@@ -70,7 +78,8 @@ pub enum Change {
         track: usize,
         /// The tick it was at.
         tick: Tick,
-        /// The item: kept as the track's field if `placement` is [`Moved`](Placement::Moved), else dropped.
+        /// The item: kept as the track's field if `placement` is [`Moved`](Placement::Moved), else
+        /// dropped.
         opening: Opening,
         /// What was done.
         placement: Placement,
@@ -82,14 +91,17 @@ pub enum Change {
     },
     /// The track had no time signature at tick 0, so 4/4 was added.
     ///
-    /// It has 24 MIDI clocks per click and eight 32nd notes per quarter note (the example in SMF 1.0 section 3.3).
+    /// It has 24 MIDI clocks per click and eight 32nd notes per quarter note (the example in SMF
+    /// 1.0 section 3.3).
     DefaultTimeSignature {
         /// The track.
         track: usize,
     },
     /// A System Exclusive event contained a byte of 128 or more.
     ///
-    /// A message cannot hold one, so it became an [`Escape`](crate::smf::sysex::Event::Escape) of exactly the bytes sent: the `F0`, the data and the `F7` if there was one. The bytes written back differ from the file read.
+    /// A message cannot hold one, so it became an [`Escape`](crate::smf::sysex::Event::Escape) of
+    /// exactly the bytes sent: the `F0`, the data and the `F7` if there was one. The bytes written
+    /// back differ from the file read.
     SysExEscaped {
         /// The track.
         track: usize,
@@ -98,7 +110,9 @@ pub enum Change {
     },
     /// A split System Exclusive message was never finished.
     ///
-    /// It was interrupted by a channel message or another `F0`, or had no final `F7`. Its first part became a [`Complete`](crate::smf::sysex::Event::Complete) message, and later parts became [`Escape`](crate::smf::sysex::Event::Escape) events.
+    /// It was interrupted by a channel message or another `F0`, or had no final `F7`. Its first
+    /// part became a [`Complete`](crate::smf::sysex::Event::Complete) message, and later parts
+    /// became [`Escape`](crate::smf::sysex::Event::Escape) events.
     SysExClosed {
         /// The track.
         track: usize,
@@ -120,8 +134,9 @@ impl Change {
     }
 }
 
-/// The opening metas of a track other than its name: what a [`Pattern`](crate::smf::header::Pattern) or the
-/// [`FirstTrack`](crate::smf::header::FirstTrack) holds beside its [`Track`](crate::smf::track::Track).
+/// The opening metas of a track other than its name: what a
+/// [`Pattern`](crate::smf::header::Pattern) or the [`FirstTrack`](crate::smf::header::FirstTrack)
+/// holds beside its [`Track`](crate::smf::track::Track).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub(crate) struct OpeningFields {
     /// The Sequence Number.

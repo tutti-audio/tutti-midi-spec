@@ -4,7 +4,8 @@ use thiserror::Error;
 
 /// Why [`MidiFile::from_bytes`](crate::MidiFile::from_bytes) failed.
 ///
-/// Either the bytes are no MIDI file, or they are one that is malformed. The two file types are SMF 1.0 section 2 and the M2-116 File Header (section 5).
+/// Either the bytes are no MIDI file, or they are one that is malformed. The two file types are SMF
+/// 1.0 section 2 and the M2-116 File Header (section 5).
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum ReadError {

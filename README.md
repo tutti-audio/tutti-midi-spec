@@ -62,7 +62,7 @@ assert_eq!(voice.to_bytes(channel).as_slice(), [0x91, 60, 100]);
 | A small set of channels, groups or notes | [`tutti-midi-set`](crates/tutti-midi-set) |
 | Macros the other crates use; depend on those crates, not on this | [`tutti-midi-derive`](crates/tutti-midi-derive) |
 
-To open MIDI ports, see [tutti-midi-platform](https://github.com/tutti-audio/tutti-midi-platform). To decide what your program does with a message, see [tutti-midi](https://github.com/tutti-audio/tutti-midi).
+To list the MIDI devices of a computer, play them and listen to them, see [tutti-midi](https://github.com/tutti-audio/tutti-midi). It carries these messages on Linux, macOS, Windows and the web, and over a network.
 
 ## More
 

@@ -49,17 +49,19 @@ const fn registered(bank: u8, index: u8) -> Rpn {
 impl Rpn {
     /// RPN 0/0, how far the pitch wheel bends.
     ///
-    /// Its data is semitones in the high byte and cents in the low byte, not the per-note 7.25 fixed
-    /// point.
+    /// Its data is semitones in the high byte and cents in the low byte, not the per-note 7.25
+    /// fixed point.
     pub const PITCH_BEND_SENSITIVITY: Self = registered(0, 0);
 
     /// RPN 0/1, fine tuning: 14 bits centred at `0x2000`, 100 cents either way.
     pub const CHANNEL_FINE_TUNING: Self = registered(0, 1);
 
-    /// RPN 0/2, tuning in whole semitones (RP-022): the high byte, centred at 64. The low byte is unused.
+    /// RPN 0/2, tuning in whole semitones (RP-022): the high byte, centred at 64. The low byte is
+    /// unused.
     pub const CHANNEL_COARSE_TUNING: Self = registered(0, 2);
 
-    /// RPN 0/3, which tuning program to use (MIDI Tuning Standard): the high byte, 0 to 127 (numbered 1 to 128 there).
+    /// RPN 0/3, which tuning program to use (MIDI Tuning Standard): the high byte, 0 to 127
+    /// (numbered 1 to 128 there).
     pub const TUNING_PROGRAM_SELECT: Self = registered(0, 3);
 
     /// RPN 0/4, which tuning bank to use (MIDI Tuning Standard): the high byte, 0 to 127.
@@ -72,8 +74,8 @@ impl Rpn {
 
     /// RPN 0/6, the MPE Configuration Message (RP-053; M2-104 lists it as RPN 0x0006, "MPE MCM").
     ///
-    /// Its data is the number of member channels of the zone the message's channel names; 0 turns the
-    /// zone off.
+    /// Its data is the number of member channels of the zone the message's channel names; 0 turns
+    /// the zone off.
     pub const MPE_CONFIGURATION_MESSAGE: Self = registered(0, 6);
 
     /// RPN 0/7, how far Per-Note Pitch Bend reaches (M2-104 section 7.4.13.1).

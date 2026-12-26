@@ -67,9 +67,11 @@ impl ControllerNumber {
     pub const GENERAL_PURPOSE_CONTROLLER_3: ControllerNumber = ControllerNumber(18);
     /// General Purpose Controller 4, controller 19.
     pub const GENERAL_PURPOSE_CONTROLLER_4: ControllerNumber = ControllerNumber(19);
-    /// LSB for values 0-31 of Bank Select: the least significant byte of a bank (the most significant is [`BANK_SELECT`](Self::BANK_SELECT)), controller 32.
+    /// LSB for values 0-31 of Bank Select: the least significant byte of a bank (the most
+    /// significant is [`BANK_SELECT`](Self::BANK_SELECT)), controller 32.
     pub const BANK_SELECT_LSB: ControllerNumber = ControllerNumber(32);
-    /// LSB for values 0-31 of Data entry: the least significant byte of the value of a parameter number (the most significant is [`DATA_ENTRY_MSB`](Self::DATA_ENTRY_MSB)), controller 38.
+    /// LSB for values 0-31 of Data entry: the least significant byte of the value of a parameter
+    /// number (the most significant is [`DATA_ENTRY_MSB`](Self::DATA_ENTRY_MSB)), controller 38.
     pub const DATA_ENTRY_LSB: ControllerNumber = ControllerNumber(38);
     /// Damper pedal (sustain), controller 64.
     pub const DAMPER_PEDAL: ControllerNumber = ControllerNumber(64);
@@ -91,7 +93,8 @@ impl ControllerNumber {
     pub const SOUND_CONTROLLER_3: ControllerNumber = ControllerNumber(72);
     /// Sound Controller 4 (default: Attack Time), controller 73.
     pub const SOUND_CONTROLLER_4: ControllerNumber = ControllerNumber(73);
-    /// Sound Controller 5 (default: Brightness). MPE uses it for the slide dimension of a note, controller 74.
+    /// Sound Controller 5 (default: Brightness). MPE uses it for the slide dimension of a note,
+    /// controller 74.
     pub const SOUND_CONTROLLER_5: ControllerNumber = ControllerNumber(74);
     /// Sound Controller 6 (no default), controller 75.
     pub const SOUND_CONTROLLER_6: ControllerNumber = ControllerNumber(75);
@@ -113,9 +116,11 @@ impl ControllerNumber {
     pub const GENERAL_PURPOSE_CONTROLLER_8: ControllerNumber = ControllerNumber(83);
     /// Portamento Control: the source key of the next note's glide, controller 84.
     pub const PORTAMENTO_CONTROL: ControllerNumber = ControllerNumber(84);
-    /// High Resolution Velocity Prefix (CA-031, not in Table III): the low 7 bits of the velocity of the next Note On or Note Off, controller 88.
+    /// High Resolution Velocity Prefix (CA-031, not in Table III): the low 7 bits of the velocity
+    /// of the next Note On or Note Off, controller 88.
     pub const HIGH_RESOLUTION_VELOCITY_PREFIX: ControllerNumber = ControllerNumber(88);
-    /// Effects 1 Depth (formerly External Effects Depth; default: Reverb Send Level, RP-023), controller 91.
+    /// Effects 1 Depth (formerly External Effects Depth; default: Reverb Send Level, RP-023),
+    /// controller 91.
     pub const EFFECTS_1_DEPTH: ControllerNumber = ControllerNumber(91);
     /// Effects 2 Depth (formerly Tremolo Depth), controller 92.
     pub const EFFECTS_2_DEPTH: ControllerNumber = ControllerNumber(92);
@@ -149,7 +154,8 @@ impl ControllerNumber {
     pub const OMNI_MODE_OFF: ControllerNumber = ControllerNumber(124);
     /// Omni Mode On (Table IV), controller 125.
     pub const OMNI_MODE_ON: ControllerNumber = ControllerNumber(125);
-    /// Mono Mode On (Poly Mode Off) (Table IV): its value is the number of channels, `0..=16`, controller 126.
+    /// Mono Mode On (Poly Mode Off) (Table IV): its value is the number of channels, `0..=16`,
+    /// controller 126.
     pub const MONO_MODE_ON: ControllerNumber = ControllerNumber(126);
     /// Poly Mode On (Mono Mode Off) (Table IV), controller 127.
     pub const POLY_MODE_ON: ControllerNumber = ControllerNumber(127);
@@ -179,8 +185,8 @@ impl ControllerNumber {
 
     /// Returns `true` for the Channel Mode controllers, 120 to 127.
     ///
-    /// They are All Sound Off, Reset All Controllers, Local Control, All Notes Off and the Omni, Mono
-    /// and Poly modes (MIDI 1.0 Detailed Specification, Channel Mode Messages).
+    /// They are All Sound Off, Reset All Controllers, Local Control, All Notes Off and the Omni,
+    /// Mono and Poly modes (MIDI 1.0 Detailed Specification, Channel Mode Messages).
     ///
     /// # Examples
     ///
@@ -198,9 +204,9 @@ impl ControllerNumber {
 
     /// Returns how this message turns off the channel's notes, or `None` if it does not.
     ///
-    /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do the messages that
-    /// "also function as All Notes Off": Omni Off, Omni On, Mono Mode On and Poly Mode On (124 to 127).
-    /// Reset All Controllers (121) and Local Control (122) end no note (MIDI 1.0 Detailed
+    /// All Sound Off (120) cuts them. All Notes Off (123) releases them, and so do the messages
+    /// that "also function as All Notes Off": Omni Off, Omni On, Mono Mode On and Poly Mode On (124
+    /// to 127). Reset All Controllers (121) and Local Control (122) end no note (MIDI 1.0 Detailed
     /// Specification, All Sound Off and Mode Messages as All Notes Off Messages).
     ///
     /// # Examples
@@ -245,7 +251,8 @@ impl ControllerNumber {
 /// How a message that ends a channel's notes ends them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stop {
-    /// Let each note fade out, so a pedal that is down still keeps it (All Notes Off and the mode messages).
+    /// Let each note fade out, so a pedal that is down still keeps it (All Notes Off and the mode
+    /// messages).
     Release,
     /// Silence at once; nothing keeps a note against it (All Sound Off).
     Cut,

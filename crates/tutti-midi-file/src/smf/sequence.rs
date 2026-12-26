@@ -141,7 +141,8 @@ impl Time {
 
 /// The timing of a sequence that counts in beats.
 ///
-/// It holds the tempo map and the meter (the bar lengths) found in the sequence's events (SMF 1.0 section 2.1).
+/// It holds the tempo map and the meter (the bar lengths) found in the sequence's events (SMF 1.0
+/// section 2.1).
 #[derive(Clone, Debug)]
 pub struct Metrical {
     ticks: TicksPerQuarterNote,
@@ -201,7 +202,8 @@ impl Metrical {
 
     /// Returns the seconds from the start to `tick`, following the tempo changes.
     ///
-    /// Each stretch between two changes runs at its own [tempo](Self::tempo_map). The length of a file is `seconds_at` of its end.
+    /// Each stretch between two changes runs at its own [tempo](Self::tempo_map). The length of a
+    /// file is `seconds_at` of its end.
     ///
     /// # Examples
     ///
@@ -229,9 +231,12 @@ impl Metrical {
 
     /// Returns the tempo map: the tempo at each beat.
     ///
-    /// It is made from the Set Tempo events. It is 120 beats per minute until the first one, if the file sets none at the start. Of several on one tick the last counts. A Set Tempo of 0 stays in the file but changes nothing here.
+    /// It is made from the Set Tempo events. It is 120 beats per minute until the first one, if the
+    /// file sets none at the start. Of several on one tick the last counts. A Set Tempo of 0 stays
+    /// in the file but changes nothing here.
     ///
-    /// Reading this changes nothing in your program: apply it where you need it. Cloning the returned `Arc` is cheap.
+    /// Reading this changes nothing in your program: apply it where you need it. Cloning the
+    /// returned `Arc` is cheap.
     ///
     /// # Examples
     ///
@@ -257,7 +262,9 @@ impl Metrical {
 
     /// Returns the meter: how many beats make a bar, from where.
     ///
-    /// It is 4/4 from the start unless the file says otherwise. A change in the middle of a bar shortens that bar. Time signatures that cannot be used are left out; see [`invalid_time_signatures`](Self::invalid_time_signatures).
+    /// It is 4/4 from the start unless the file says otherwise. A change in the middle of a bar
+    /// shortens that bar. Time signatures that cannot be used are left out; see
+    /// [`invalid_time_signatures`](Self::invalid_time_signatures).
     ///
     /// # Examples
     ///
@@ -307,7 +314,8 @@ impl Metrical {
 
 /// The timing of a sequence that counts in video frames.
 ///
-/// A tick is a fixed part of a second, set by a frame rate and ticks per frame (SMF 1.0 section 2.1). Tempo and time signature events place nothing here, so there is no tempo map or meter.
+/// A tick is a fixed part of a second, set by a frame rate and ticks per frame (SMF 1.0 section
+/// 2.1). Tempo and time signature events place nothing here, so there is no tempo map or meter.
 #[derive(Clone, Copy, Debug)]
 pub struct Smpte {
     frames_per_second: FrameRate,
@@ -359,7 +367,8 @@ impl Smpte {
 
     /// Returns the seconds from the start to `tick`.
     ///
-    /// A second holds `frames per second * ticks per frame` ticks. The rate 29.97 is exactly 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame").
+    /// A second holds `frames per second * ticks per frame` ticks. The rate 29.97 is exactly
+    /// 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame").
     ///
     /// # Examples
     ///
@@ -385,7 +394,8 @@ impl Smpte {
 
 /// Tracks that play together on one timeline, borrowed from an [`Smf`].
 ///
-/// A format 0 or 1 file has one sequence holding all its tracks. A format 2 file has one per track ([`Smf::sequences`]).
+/// A format 0 or 1 file has one sequence holding all its tracks. A format 2 file has one per track
+/// ([`Smf::sequences`]).
 ///
 /// Ask it what its ticks mean with [`time`](Self::time), and for its events in order.
 ///
@@ -463,7 +473,8 @@ impl<'a> Sequence<'a> {
 
     /// Returns the sequence's number.
     ///
-    /// It is the one its Sequence Number event gives, or else its place in the file, from 0. Two sequences may carry the same number. A file with one timeline uses its first track's.
+    /// It is the one its Sequence Number event gives, or else its place in the file, from 0. Two
+    /// sequences may carry the same number. A file with one timeline uses its first track's.
     ///
     /// # Examples
     ///
@@ -557,7 +568,8 @@ impl<'a> Sequence<'a> {
 
     /// Returns every event with its position in beats, in time order.
     ///
-    /// The order is that of [`events_in_seconds`](Self::events_in_seconds). `tempo` matters only for frame time, where it turns seconds into beats.
+    /// The order is that of [`events_in_seconds`](Self::events_in_seconds). `tempo` matters only
+    /// for frame time, where it turns seconds into beats.
     ///
     /// # Examples
     ///
@@ -595,15 +607,24 @@ impl<'a> Sequence<'a> {
 
     /// Returns the sequence as UMP packets with their positions in beats.
     ///
-    /// This is what you play. The order and `tempo` work as in [`events`](Self::events), and every beat is finite.
+    /// This is what you play. The order and `tempo` work as in [`events`](Self::events), and every
+    /// beat is finite.
     ///
-    /// A channel message passes as its MIDI 1.0 packet on the first Group. A meta event is not a message, so it is left out: the tempo is in the [`tempo_map`](Metrical::tempo_map).
+    /// A channel message passes as its MIDI 1.0 packet on the first Group. A meta event is not a
+    /// message, so it is left out: the tempo is in the [`tempo_map`](Metrical::tempo_map).
     ///
-    /// A System Exclusive message ending in `F7` goes out as SysEx7 packets (M2-104 section 7.7), all at its beat.
+    /// A System Exclusive message ending in `F7` goes out as SysEx7 packets (M2-104 section 7.7),
+    /// all at its beat.
     ///
-    /// A split message (SMF 1.0 section 3.2) is an `F0` event without `F7`, then [`Escape`](crate::smf::sysex::Event::Escape) events. It goes out as a SysEx7 Start, Continues and End, at most six bytes each. Each packet sits at the beat of its event, so the pauses stay. A transmittable event between the parts ends it unfinished, as does the next `F0` or the end of the file.
+    /// A split message (SMF 1.0 section 3.2) is an `F0` event without `F7`, then
+    /// [`Escape`](crate::smf::sysex::Event::Escape) events. It goes out as a SysEx7 Start,
+    /// Continues and End, at most six bytes each. Each packet sits at the beat of its event, so the
+    /// pauses stay. A transmittable event between the parts ends it unfinished, as does the next
+    /// `F0` or the end of the file.
     ///
-    /// What has no packet is listed in [`Timeline::dropped`] with the [reason](crate::smf::timeline::Dropped): a lone `F7` escape, an unfinished split message, or one with a byte of 128 or more.
+    /// What has no packet is listed in [`Timeline::dropped`] with the
+    /// [reason](crate::smf::timeline::Dropped): a lone `F7` escape, an unfinished split message, or
+    /// one with a byte of 128 or more.
     ///
     /// # Examples
     ///

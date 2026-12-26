@@ -2,7 +2,8 @@
 
 /// What was wrong with a Standard MIDI File that could not be read.
 ///
-/// Found in [`ReadError::Parse`](crate::smf::read::ReadError::Parse). A file that ends too soon gives a `Truncated` variant and is never read as a shorter file.
+/// Found in [`ReadError::Parse`](crate::smf::read::ReadError::Parse). A file that ends too soon
+/// gives a `Truncated` variant and is never read as a shorter file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {

@@ -5,9 +5,11 @@ use tutti_units::{Beat, Real};
 
 /// A time in a MIDI file, counted in whole ticks from the start.
 ///
-/// A tick is the file's smallest step: a part of a quarter note, or of a second, as its division says. Whole ticks mean a file written and read again keeps every event in place.
+/// A tick is the file's smallest step: a part of a quarter note, or of a second, as its division
+/// says. Whole ticks mean a file written and read again keeps every event in place.
 ///
-/// The arithmetic is checked: it returns `None` rather than overflow. [`Metrical::beat_at`] turns a tick into a [`Beat`].
+/// The arithmetic is checked: it returns `None` rather than overflow. [`Metrical::beat_at`] turns a
+/// tick into a [`Beat`].
 ///
 /// SMF 1.0 section 2.1 and M2-116 section 3.2: the delta-time and Delta Clockstamp unit.
 ///

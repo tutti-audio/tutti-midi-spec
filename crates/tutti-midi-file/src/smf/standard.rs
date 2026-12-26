@@ -20,11 +20,16 @@ use tutti_tempo::TempoMap;
 
 /// A Standard MIDI File (`.mid`) kept in memory.
 ///
-/// Read one with [`Smf::from_bytes`] or make one with [`Smf::new`], and write it with [`Smf::to_bytes`] (SMF 1.0, RP-001).
+/// Read one with [`Smf::from_bytes`] or make one with [`Smf::new`], and write it with
+/// [`Smf::to_bytes`] (SMF 1.0, RP-001).
 ///
-/// A file's *format* says how its tracks relate: one track, several played together, or several separate pieces. Read events with [`tracks`](Self::tracks) and time with [`sequences`](Self::sequences). The tempo map comes from the tracks' tempo events, so the two never disagree.
+/// A file's *format* says how its tracks relate: one track, several played together, or several
+/// separate pieces. Read events with [`tracks`](Self::tracks) and time with
+/// [`sequences`](Self::sequences). The tempo map comes from the tracks' tempo events, so the two
+/// never disagree.
 ///
-/// A file that counts video frames ([`Division::Smpte`]) has no beats of its own. Only a file of format 0 or 1 that counts in beats converts with [`to_clip`](Self::to_clip).
+/// A file that counts video frames ([`Division::Smpte`]) has no beats of its own. Only a file of
+/// format 0 or 1 that counts in beats converts with [`to_clip`](Self::to_clip).
 ///
 /// # Examples
 ///
@@ -87,7 +92,10 @@ impl Smf {
     ///
     /// The division says what a tick lasts, and the [`Format`] variant chooses format 0, 1 or 2.
     ///
-    /// A file should state its tempo and time signature (SMF 1.0 section 2.2). Where the first track (each pattern, for format 2) has none at tick 0, this adds 120 beats per minute, and 4/4 with 24 clocks per click and eight 32nd notes per quarter note. The added events are in [`tracks`](Self::tracks). A frame-time file gets them too, though they do nothing there.
+    /// A file should state its tempo and time signature (SMF 1.0 section 2.2). Where the first
+    /// track (each pattern, for format 2) has none at tick 0, this adds 120 beats per minute, and
+    /// 4/4 with 24 clocks per click and eight 32nd notes per quarter note. The added events are in
+    /// [`tracks`](Self::tracks). A frame-time file gets them too, though they do nothing there.
     ///
     /// # Errors
     ///
@@ -95,7 +103,8 @@ impl Smf {
     ///
     /// - there is no track, or more than 65535;
     /// - two events are more than 2^28 ticks apart, or a length does not fit its field;
-    /// - a split System Exclusive message does not end in `F7`, or a message comes between its parts;
+    /// - a split System Exclusive message does not end in `F7`, or a message comes between its
+    ///   parts;
     /// - a tempo or time signature is outside the first track of format 1;
     /// - the tempo events make no [`TempoMap`].
     ///
@@ -182,11 +191,14 @@ impl Smf {
 
     /// Reads a Standard MIDI File from bytes.
     ///
-    /// Some broken files are corrected rather than refused: opening items out of place, unfinished System Exclusive messages, a missing tempo or time signature. [`read_changes`](Self::read_changes) lists each correction.
+    /// Some broken files are corrected rather than refused: opening items out of place, unfinished
+    /// System Exclusive messages, a missing tempo or time signature.
+    /// [`read_changes`](Self::read_changes) lists each correction.
     ///
     /// # Errors
     ///
-    /// - [`ReadError::Parse`] if the bytes are no valid file: malformed, cut off, or with a division of zero. It names the track and byte position.
+    /// - [`ReadError::Parse`] if the bytes are no valid file: malformed, cut off, or with a
+    ///   division of zero. It names the track and byte position.
     /// - [`ReadError::Tracks`] if the tempo events make no [`TempoMap`].
     ///
     /// # Examples
@@ -210,7 +222,8 @@ impl Smf {
 
     /// Returns the file as bytes, ready to store.
     ///
-    /// Reading them gives a file equal to this one. They may differ from the bytes it was read from, since the writer packs running status and times its own way. This cannot fail.
+    /// Reading them gives a file equal to this one. They may differ from the bytes it was read
+    /// from, since the writer packs running status and times its own way. This cannot fail.
     ///
     /// # Examples
     ///
@@ -235,7 +248,8 @@ impl Smf {
 
     /// Returns the file's format with a copy of its tracks.
     ///
-    /// Change it and pass it to [`Smf::new`] with [`division`](Self::division) to make a changed file.
+    /// Change it and pass it to [`Smf::new`] with [`division`](Self::division) to make a changed
+    /// file.
     ///
     /// # Examples
     ///
@@ -283,7 +297,8 @@ impl Smf {
 
     /// Returns the file's timelines.
     ///
-    /// A format 0 or 1 file has one [`Sequence`] over all its tracks, since they play together. A format 2 file has one per track, each with its own tempo.
+    /// A format 0 or 1 file has one [`Sequence`] over all its tracks, since they play together. A
+    /// format 2 file has one per track, each with its own tempo.
     ///
     /// # Examples
     ///
@@ -341,9 +356,13 @@ impl Smf {
 
     /// Returns what the read corrected, in track order.
     ///
-    /// SMF 1.0 puts some items at the start of a track and ends each System Exclusive message with `F7`. It does not say what a reader does otherwise, so this crate fixes the problem and lists it here ([`read::Change`]).
+    /// SMF 1.0 puts some items at the start of a track and ends each System Exclusive message with
+    /// `F7`. It does not say what a reader does otherwise, so this crate fixes the problem and
+    /// lists it here ([`read::Change`]).
     ///
-    /// A file without a tempo or time signature also gets the defaults, listed as [`read::Change::DefaultTempo`] and [`read::Change::DefaultTimeSignature`] (SMF 1.0 section 2.2). This happens for each timeline, including for frame time.
+    /// A file without a tempo or time signature also gets the defaults, listed as
+    /// [`read::Change::DefaultTempo`] and [`read::Change::DefaultTimeSignature`] (SMF 1.0 section
+    /// 2.2). This happens for each timeline, including for frame time.
     ///
     /// The list is empty for a file made with [`new`](Self::new), and for one that kept the rules.
     ///
@@ -397,7 +416,8 @@ impl Smf {
 
     /// Returns the Sequence Number of track `track`, counting from 0.
     ///
-    /// `None` if there is no such track or it has none. In a format 0 or 1 file only the first track can have one.
+    /// `None` if there is no such track or it has none. In a format 0 or 1 file only the first
+    /// track can have one.
     ///
     /// # Examples
     ///
@@ -419,7 +439,8 @@ impl Smf {
 
     /// Returns the clock time track `track` starts at.
     ///
-    /// `None` if there is no such track or it has no SMPTE Offset. In a format 1 file only the first track can have one (SMF 1.0 section 3.3).
+    /// `None` if there is no such track or it has no SMPTE Offset. In a format 1 file only the
+    /// first track can have one (SMF 1.0 section 3.3).
     ///
     /// # Examples
     ///

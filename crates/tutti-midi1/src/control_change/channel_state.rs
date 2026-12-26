@@ -1,4 +1,5 @@
-//! What a message changes on its channel: the program, parameters, controllers, pressure and pitch bend.
+//! What a message changes on its channel: the program, parameters, controllers, pressure and pitch
+//! bend.
 //!
 //! Reset All Controllers returns some of them to a normal position (RP-015).
 
@@ -8,9 +9,11 @@ use crate::parameter_number::{Nrpn, Rpn};
 use crate::reset_all_controllers;
 use crate::{U7, U14};
 
-/// Which channel-wide setting a Channel Mode message changes (MIDI 1.0 Detailed Specification, Channel Mode Messages).
+/// Which channel-wide setting a Channel Mode message changes (MIDI 1.0 Detailed Specification,
+/// Channel Mode Messages).
 ///
-/// It is a command a receiver keeps, not a value to restore later. In each pair, the last message wins.
+/// It is a command a receiver keeps, not a value to restore later. In each pair, the last message
+/// wins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ChannelModeSetting {
     /// Local Control (controller 122).
@@ -70,10 +73,12 @@ pub enum ChannelState {
 }
 
 impl ChannelState {
-    /// The settings Reset All Controllers returns to a normal position (RP-015; M2-104 Appendix B.2).
+    /// The settings Reset All Controllers returns to a normal position (RP-015; M2-104 Appendix
+    /// B.2).
     ///
-    /// They are the controllers of [`reset_all_controllers::SET`], the channel pressure and the pitch
-    /// bend. The program, bank, Volume, Pan, effects, sound controllers and parameters are left alone.
+    /// They are the controllers of [`reset_all_controllers::SET`], the channel pressure and the
+    /// pitch bend. The program, bank, Volume, Pan, effects, sound controllers and parameters are
+    /// left alone.
     pub const RESET_ALL_CONTROLLERS: [Self; reset_all_controllers::SET.len() + 2] = {
         const CONTROLLERS: [ControllerNumber; reset_all_controllers::SET.len()] =
             reset_all_controllers::SET;
@@ -89,7 +94,8 @@ impl ChannelState {
 
     /// Returns the value Reset All Controllers gives this setting, or `None` if it leaves it alone.
     ///
-    /// It is `None` exactly for the settings not in [`RESET_ALL_CONTROLLERS`](Self::RESET_ALL_CONTROLLERS).
+    /// It is `None` exactly for the settings not in
+    /// [`RESET_ALL_CONTROLLERS`](Self::RESET_ALL_CONTROLLERS).
     ///
     /// # Examples
     ///
@@ -120,7 +126,8 @@ impl ChannelState {
     }
 }
 
-/// What a Channel Voice message does to its channel: sets a value, changes the mode, ends notes or resets controllers.
+/// What a Channel Voice message does to its channel: sets a value, changes the mode, ends notes or
+/// resets controllers.
 ///
 /// Notes, polyphonic pressure and the per-note and relative controllers are not settings of a
 /// channel, so [`effect`](channel_voice::Message::effect) returns `None` for them. A per-note
@@ -131,9 +138,11 @@ pub enum ChannelEffect {
     Sets(ChannelState),
     /// A Channel Mode message: Local Control, Omni Off or On, Mono or Poly.
     ///
-    /// It is a command whose setting a receiver keeps, not a value to restore. Omni, Mono and Poly also end the notes ([`ControllerNumber::ends_notes`]).
+    /// It is a command whose setting a receiver keeps, not a value to restore. Omni, Mono and Poly
+    /// also end the notes ([`ControllerNumber::ends_notes`]).
     Mode(ChannelModeSetting),
-    /// All Sound Off ([`Stop::Cut`]) or All Notes Off ([`Stop::Release`]): ends the notes and sets nothing.
+    /// All Sound Off ([`Stop::Cut`]) or All Notes Off ([`Stop::Release`]): ends the notes and sets
+    /// nothing.
     EndsNotes(Stop),
     /// Reset All Controllers: returns what RP-015 lists to its normal position.
     ResetsControllers,
@@ -142,8 +151,8 @@ pub enum ChannelEffect {
 impl channel_voice::Message {
     /// Returns what this message does to its channel, or `None` if it changes nothing.
     ///
-    /// Notes and polyphonic pressure change nothing. Bank Select, parameter selection and Data Entry
-    /// come back as controllers: combining them is up to you.
+    /// Notes and polyphonic pressure change nothing. Bank Select, parameter selection and Data
+    /// Entry come back as controllers: combining them is up to you.
     ///
     /// # Examples
     ///

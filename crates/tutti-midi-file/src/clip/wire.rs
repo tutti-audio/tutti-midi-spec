@@ -30,18 +30,16 @@
 //! first Set Time Signature, at tick 0 right after Start of Clip, are written
 //! under the Delta Clockstamp before Start of Clip (sections 7.1.1 and 7.1.2).
 //!
-//! Every UMP is governed by a **Delta Clockstamp** (DCS) giving the ticks since
-//! the previous event: a Delta Clockstamp sets the time of all following
-//! messages up to the next one (section 3.2.2), so events at one time may share a single Clockstamp. The writer gives each
-//! event its own, except the parts of a Lyric or Ruby message, which share the
-//! first's (see [`write`](fn@write)). The tick unit is declared once by the **DCTPQ** (Delta
-//! Clockstamp Ticks Per Quarter Note). The stream is bracketed by Start of Clip
-//! and End of Clip UMP Stream messages, and the DCS before End of Clip is the
-//! clip's length.
+//! Every UMP is governed by a **Delta Clockstamp** (DCS) giving the ticks since the previous event:
+//! a Delta Clockstamp sets the time of all following messages up to the next one (section 3.2.2),
+//! so events at one time may share a single Clockstamp. The writer gives each event its own, except
+//! the parts of a Lyric or Ruby message, which share the first's (see [`write`](fn@write)). The
+//! tick unit is declared once by the **DCTPQ** (Delta Clockstamp Ticks Per Quarter Note). The
+//! stream is bracketed by Start of Clip and End of Clip UMP Stream messages, and the DCS before End
+//! of Clip is the clip's length.
 //!
-//! This module reads (a grammar over packets, in `read.rs`) and writes a clip as
-//! absolute ticks and packets, with no decoding past the structure: [`Clip`](crate::Clip) is the model
-//! over it.
+//! This module reads (a grammar over packets, in `read.rs`) and writes a clip as absolute ticks and
+//! packets, with no decoding past the structure: [`Clip`](crate::Clip) is the model over it.
 
 use alloc::vec::Vec;
 use tutti_ump::flex;
@@ -91,9 +89,12 @@ pub(crate) struct ParsedClip {
 
 /// What was wrong with the bytes of a Clip File.
 ///
-/// [`FileHeader`](Self::FileHeader) means the bytes are not a Clip File at all, so you might try another reader. The other variants mean a Clip File that is damaged or breaks a rule of M2-116. Each variant's text names the rule.
+/// [`FileHeader`](Self::FileHeader) means the bytes are not a Clip File at all, so you might try
+/// another reader. The other variants mean a Clip File that is damaged or breaks a rule of M2-116.
+/// Each variant's text names the rule.
 ///
-/// It is carried by [`ReadError::Parse`](crate::clip::ReadError::Parse) with the word where it was found.
+/// It is carried by [`ReadError::Parse`](crate::clip::ReadError::Parse) with the word where it was
+/// found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {

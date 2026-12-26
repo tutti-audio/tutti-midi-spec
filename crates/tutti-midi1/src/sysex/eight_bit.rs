@@ -124,7 +124,8 @@ pub fn decode(data: &[u8]) -> Option<impl Iterator<Item = u8> + '_> {
 mod tests {
     use super::*;
 
-    /// M1, File Dump: a byte of sign bits, the first byte's at bit 6, then the low seven bits of each.
+    /// M1, File Dump: a byte of sign bits, the first byte's at bit 6, then the low seven bits of
+    /// each.
     #[test]
     fn each_byte_s_top_bit_has_its_own_place_first_at_bit_six() {
         for place in 0..7 {

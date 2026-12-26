@@ -1,4 +1,5 @@
-//! The small numbers MIDI 1.0 carries: a nibble, a data byte, and the 14-, 21- and 28-bit values (Data Bytes).
+//! The small numbers MIDI 1.0 carries: a nibble, a data byte, and the 14-, 21- and 28-bit values
+//! (Data Bytes).
 //!
 //! Each has a range, and no constructor stores a value outside it.
 
@@ -24,7 +25,8 @@ pub struct U4(u8);
 impl U4 {
     /// Returns the two nibbles of `byte`, low one first.
     ///
-    /// MIDI Time Code user bits and cueing information carry characters this way (M1, MIDI Time Code).
+    /// MIDI Time Code user bits and cueing information carry characters this way (M1, MIDI Time
+    /// Code).
     ///
     /// # Examples
     ///
@@ -138,7 +140,8 @@ impl U28 {
         }
     }
 
-    /// Returns the value of four data bytes, least significant first, or `None` if a top bit is set.
+    /// Returns the value of four data bytes, least significant first, or `None` if a top bit is
+    /// set.
     ///
     /// # Examples
     ///
@@ -263,7 +266,8 @@ impl U14 {
 }
 
 impl U21 {
-    /// Returns the three data bytes, least significant first (Sample Dump's `ff ff ff`, "LSB first", M1 p.36).
+    /// Returns the three data bytes, least significant first (Sample Dump's `ff ff ff`, "LSB
+    /// first", M1 p.36).
     ///
     /// # Examples
     ///
@@ -293,7 +297,8 @@ impl U21 {
         [msb, mid, lsb]
     }
 
-    /// Returns the value of three data bytes, least significant first, or `None` if a top bit is set.
+    /// Returns the value of three data bytes, least significant first, or `None` if a top bit is
+    /// set.
     ///
     /// # Examples
     ///
@@ -313,7 +318,8 @@ impl U21 {
         }
     }
 
-    /// Returns the value of three data bytes, most significant first, or `None` if a top bit is set.
+    /// Returns the value of three data bytes, most significant first, or `None` if a top bit is
+    /// set.
     ///
     /// See [`from_le_bytes`](Self::from_le_bytes) for an example.
     #[inline]
@@ -326,7 +332,8 @@ impl U21 {
 impl U7 {
     /// Returns `true` from 64 up: how a switch controller such as a pedal is read.
     ///
-    /// The specification says to "recognize 0-63 as OFF and 64-127 as ON" (MIDI 1.0, Control Change).
+    /// The specification says to "recognize 0-63 as OFF and 64-127 as ON" (MIDI 1.0, Control
+    /// Change).
     ///
     /// # Examples
     ///
@@ -600,7 +607,8 @@ impl U14 {
 
     /// Returns the value of the three data bytes that start `input`, high byte first, and the rest.
     ///
-    /// A MIDI Tuning channel mask is in this order. See [`split_first_le_bytes`](Self::split_first_le_bytes) for an example.
+    /// A MIDI Tuning channel mask is in this order. See
+    /// [`split_first_le_bytes`](Self::split_first_le_bytes) for an example.
     #[must_use]
     pub const fn split_first_be_bytes(input: &[u8]) -> Option<(Self, &[u8])> {
         match input.split_first_chunk() {

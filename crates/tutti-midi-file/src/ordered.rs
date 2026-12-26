@@ -116,7 +116,10 @@ impl<E> Ordered<E> {
 
 /// An event was added at a time before the last one.
 ///
-/// Events in a file are in time order (SMF 1.0 section 2.1, M2-116 section 7). Returned by [`Track::push`](crate::smf::track::Track::push), [`clip::SequenceData::push`](crate::clip::SequenceData::push) and [`clip::ConfigurationHeader::push`](crate::clip::ConfigurationHeader::push).
+/// Events in a file are in time order (SMF 1.0 section 2.1, M2-116 section 7). Returned by
+/// [`Track::push`](crate::smf::track::Track::push),
+/// [`clip::SequenceData::push`](crate::clip::SequenceData::push) and
+/// [`clip::ConfigurationHeader::push`](crate::clip::ConfigurationHeader::push).
 #[derive(Error, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[error("an event at tick {} follows one at tick {}", tick.get(), last.get())]
 pub struct OutOfOrderError {

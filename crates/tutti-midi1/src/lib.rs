@@ -1,6 +1,7 @@
 //! Read and write MIDI 1.0 messages, the bytes that keyboards and other instruments send.
 //!
-//! A keyboard tells a computer "this key went down, this hard". This crate turns those bytes into Rust values and back, following the MIDI 1.0 Detailed Specification.
+//! A keyboard tells a computer "this key went down, this hard". This crate turns those bytes into
+//! Rust values and back, following the MIDI 1.0 Detailed Specification.
 //!
 //! It does no input or output: you bring the bytes from your port or file.
 //!
@@ -45,7 +46,8 @@
 //!
 //! # Numbers on the wire
 //!
-//! A MIDI data byte has only 7 usable bits, so most values run from 0 to 127. That is [`U7`], and [`U14`] is two of them. A [`MidiChannel`] is one of 16.
+//! A MIDI data byte has only 7 usable bits, so most values run from 0 to 127. That is [`U7`], and
+//! [`U14`] is two of them. A [`MidiChannel`] is one of 16.
 //!
 //! Wider numbers are in [`data_types`].
 //!
@@ -55,10 +57,13 @@
 //!
 //! # Crate features
 //!
-//! - `receiver`: `receiver::Receiver`. It needs `alloc`, and allocates only when a receiver is built or cloned.
-//! - `serde`: `Serialize` and `Deserialize` on the value types. A range-checked one is checked again when read.
+//! - `receiver`: `receiver::Receiver`. It needs `alloc`, and allocates only when a receiver is
+//!   built or cloned.
+//! - `serde`: `Serialize` and `Deserialize` on the value types. A range-checked one is checked
+//!   again when read.
 //!
-//! The crate is `no_std`. Without `receiver` it needs no `alloc`. For MIDI 2.0 packets, see the `tutti-ump` crate, which builds on this one.
+//! The crate is `no_std`. Without `receiver` it needs no `alloc`. For MIDI 2.0 packets, see the
+//! `tutti-ump` crate, which builds on this one.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]

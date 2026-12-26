@@ -37,7 +37,8 @@ use crate::Instant;
 
 /// The longest silence allowed after an Active Sensing message: 330 ms.
 ///
-/// The specification has transmitters send within 270 ms and receivers judge at over 330 ms (p. 32).
+/// The specification has transmitters send within 270 ms and receivers judge at over 330 ms (p.
+/// 32).
 pub const TIMEOUT: Duration = Duration::from_millis(330);
 
 /// The Active Sensing state of one input.

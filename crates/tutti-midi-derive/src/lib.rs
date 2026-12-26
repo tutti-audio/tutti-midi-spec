@@ -1,6 +1,7 @@
 //! Write an enum or a string type with a fixed set of valid values once, and get the conversions.
 //!
-//! MIDI messages are full of fields where only some numbers or texts mean something. Three derives cover them:
+//! MIDI messages are full of fields where only some numbers or texts mean something. Three derives
+//! cover them:
 //!
 //! - [`WireEnum`]: an enum where each variant stands for a number.
 //! - [`TextEnum`]: an enum where each variant stands for a text.
@@ -30,7 +31,8 @@
 //!
 //! The code [`WireEnum`] writes names the `tutti-units` crate, so your crate must depend on it.
 //!
-//! The code [`CheckedText`] writes names `alloc`'s `String`, so put `extern crate alloc;` at your crate root.
+//! The code [`CheckedText`] writes names `alloc`'s `String`, so put `extern crate alloc;` at your
+//! crate root.
 #![forbid(unsafe_code)]
 
 // The README's examples compile.
@@ -99,7 +101,8 @@ fn fieldless_variants<'a>(
 
 /// Derives conversions between a fieldless enum and the number each variant stands for.
 ///
-/// Give each variant its number with `#[wire(..)]`, an integer literal. The number is a `u8`, or a `u16` with `#[wire_enum(repr = u16)]` on the enum.
+/// Give each variant its number with `#[wire(..)]`, an integer literal. The number is a `u8`, or a
+/// `u16` with `#[wire_enum(repr = u16)]` on the enum.
 ///
 /// # Examples
 ///
@@ -142,11 +145,13 @@ fn fieldless_variants<'a>(
 /// - `ALL`: every variant, in declaration order.
 /// - `const fn new(raw) -> Option<Self>`: `None` for a number no variant has.
 /// - `const fn get(self)`: the variant's number.
-/// - `TryFrom` of the number, whose error is `tutti_units::OutOfRange<Self>` and lists the defined values.
+/// - `TryFrom` of the number, whose error is `tutti_units::OutOfRange<Self>` and lists the defined
+///   values.
 /// - `From<Self>` for the number.
 /// - `tutti_units::RangeChecked`, which names the refusal.
 ///
-/// The generated code names `::tutti_units`, so your crate depends on it. Your enum must also derive `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` and `Hash`.
+/// The generated code names `::tutti_units`, so your crate depends on it. Your enum must also
+/// derive `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` and `Hash`.
 ///
 /// For an enum over text use [`TextEnum`], which writes different methods.
 ///
@@ -176,7 +181,9 @@ fn fieldless_variants<'a>(
 ///
 /// # Reserved values
 ///
-/// Some specifications reserve the unused numbers. The `tutti-ump` crate's `reserved::MaybeReserved` keeps a reserved number instead of refusing it. It needs only `TryFrom<u8>` and `u8: From<Self>`, which this derive writes.
+/// Some specifications reserve the unused numbers. The `tutti-ump` crate's
+/// `reserved::MaybeReserved` keeps a reserved number instead of refusing it. It needs only
+/// `TryFrom<u8>` and `u8: From<Self>`, which this derive writes.
 #[proc_macro_derive(WireEnum, attributes(wire, wire_enum))]
 pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
     valued_enum::expand_wire(input.into())
@@ -216,13 +223,17 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
 /// - `new(&str) -> Option<Self>`, `TryFrom<&str>` and `FromStr`, which read a text back.
 /// - `Display`, which writes it.
 ///
-/// The error of a refused text is a struct `<Name>Error` the derive writes, visible as the enum is. Its field `allowed: &'static [&'static str]` lists every text in declaration order, and it implements `Display` and `Error`.
+/// The error of a refused text is a struct `<Name>Error` the derive writes, visible as the enum is.
+/// Its field `allowed: &'static [&'static str]` lists every text in declaration order, and it
+/// implements `Display` and `Error`.
 ///
-/// To share one error between enums, name a struct of that shape with `#[text_enum(error = Shared)]`.
+/// To share one error between enums, name a struct of that shape with
+/// `#[text_enum(error = Shared)]`.
 ///
 /// # Errors at compile time
 ///
-/// Your enum must also derive `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` and `Hash`. Without one the error names the enum and says what it needs:
+/// Your enum must also derive `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` and `Hash`. Without one
+/// the error names the enum and says what it needs:
 ///
 /// ```compile_fail
 /// use tutti_midi_derive::TextEnum;
@@ -234,7 +245,9 @@ pub fn derive_wire_enum(input: TokenStream) -> TokenStream {
 /// }
 /// ```
 ///
-/// A struct, a union, a generic enum, an empty enum or a variant with fields is refused. So is a variant without exactly one `#[text(..)]`, a value that is no string, and a text two variants share.
+/// A struct, a union, a generic enum, an empty enum or a variant with fields is refused. So is a
+/// variant without exactly one `#[text(..)]`, a value that is no string, and a text two variants
+/// share.
 #[proc_macro_derive(TextEnum, attributes(text, text_enum))]
 pub fn derive_text_enum(input: TokenStream) -> TokenStream {
     valued_enum::expand_text(input.into())
@@ -244,7 +257,8 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 
 /// Derives a string type that checks its content when it is created.
 ///
-/// Write it on a tuple struct `Name(Store)` with one private field. `Store` is any type that parses a string and lends it back (`FromStr + AsRef<str>`), such as `String`.
+/// Write it on a tuple struct `Name(Store)` with one private field. `Store` is any type that parses
+/// a string and lends it back (`FromStr + AsRef<str>`), such as `String`.
 ///
 /// # Examples
 ///
@@ -276,21 +290,29 @@ pub fn derive_text_enum(input: TokenStream) -> TokenStream {
 ///
 /// # The check
 ///
-/// `#[checked_text(error = Err, check = ..)]` names the error type and the check, a closure or a function path of type `fn(&str) -> Result<(), Err>`.
+/// `#[checked_text(error = Err, check = ..)]` names the error type and the check, a closure or a
+/// function path of type `fn(&str) -> Result<(), Err>`.
 ///
-/// The check runs first, so a character the type does not allow is reported before a length. Then the store parses the text and can refuse a length. `Err` must implement `From` of that parse error.
+/// The check runs first, so a character the type does not allow is reported before a length. Then
+/// the store parses the text and can refuse a length. `Err` must implement `From` of that parse
+/// error.
 ///
 /// # Generated items
 ///
-/// The derive writes `new`, `as_str`, `TryFrom<&str>`, `TryFrom<String>`, `From<Self> for String` and `Display`.
+/// The derive writes `new`, `as_str`, `TryFrom<&str>`, `TryFrom<String>`, `From<Self> for String`
+/// and `Display`.
 ///
-/// It cannot add derives, so write your own `derive` list (`Clone, Debug, PartialEq, Eq, Hash`). To save the type with `serde`, add `serde(try_from = "String", into = "String")` next to the `serde` derives.
+/// It cannot add derives, so write your own `derive` list (`Clone, Debug, PartialEq, Eq, Hash`). To
+/// save the type with `serde`, add `serde(try_from = "String", into = "String")` next to the
+/// `serde` derives.
 ///
 /// The generated code names `::core`, and `::alloc`'s `String` and `ToOwned`.
 ///
 /// # Errors at compile time
 ///
-/// An enum, a union, any struct other than a one-field tuple struct, a generic type, a public field, and a missing, repeated or incomplete attribute are compile errors that name the type and the reason.
+/// An enum, a union, any struct other than a one-field tuple struct, a generic type, a public
+/// field, and a missing, repeated or incomplete attribute are compile errors that name the type and
+/// the reason.
 #[proc_macro_derive(CheckedText, attributes(checked_text))]
 pub fn derive_checked_text(input: TokenStream) -> TokenStream {
     checked_text::expand(input.into())

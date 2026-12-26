@@ -1,6 +1,8 @@
-//! The messages for the whole device: System Common and System Real Time (MIDI 1.0 Detailed Specification, Tables I, V and VI).
+//! The messages for the whole device: System Common and System Real Time (MIDI 1.0 Detailed
+//! Specification, Tables I, V and VI).
 //!
-//! System Common carries song position and time code. System Real Time carries the clock, start and stop.
+//! System Common carries song position and time code. System Real Time carries the clock, start and
+//! stop.
 
 use tutti_units::{Beat, Real};
 
@@ -90,7 +92,8 @@ impl QuarterFrame {
     }
 }
 
-/// A message for the whole device: System Common or System Real Time (MIDI 1.0 Detailed Specification, Table I).
+/// A message for the whole device: System Common or System Real Time (MIDI 1.0 Detailed
+/// Specification, Table I).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Message {
@@ -133,7 +136,8 @@ pub enum RealTime {
 }
 
 impl Message {
-    /// How many Timing Clock messages make a quarter note (MIDI 1.0 Detailed Specification, System Real Time Messages).
+    /// How many Timing Clock messages make a quarter note (MIDI 1.0 Detailed Specification, System
+    /// Real Time Messages).
     pub const TIMING_CLOCKS_PER_QUARTER_NOTE: u8 = 24;
 
     /// MIDI beats in one quarter-note beat: a MIDI beat is a sixteenth note, 6 Timing Clocks
@@ -142,9 +146,9 @@ impl Message {
 
     /// Returns the Song Position Pointer for a musical position, in sixteenth notes from the start.
     ///
-    /// A position inside a sixteenth counts the ones before it (MIDI 1.0 Detailed Specification, Song
-    /// Position Pointer: the number of MIDI beats that have elapsed). Returns `None` if `beat` is
-    /// negative, not a number, or 16384 sixteenths or later.
+    /// A position inside a sixteenth counts the ones before it (MIDI 1.0 Detailed Specification,
+    /// Song Position Pointer: the number of MIDI beats that have elapsed). Returns `None` if `beat`
+    /// is negative, not a number, or 16384 sixteenths or later.
     ///
     /// # Examples
     ///

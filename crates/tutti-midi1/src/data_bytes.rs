@@ -36,8 +36,8 @@ impl DataBytes {
 
     /// Creates `value` in `width` data bytes.
     ///
-    /// Returns `None` for a width of 0 or past [`MAX_WIDTH`](Self::MAX_WIDTH), or a value with a bit
-    /// past `7 * width`.
+    /// Returns `None` for a width of 0 or past [`MAX_WIDTH`](Self::MAX_WIDTH), or a value with a
+    /// bit past `7 * width`.
     ///
     /// # Examples
     ///
@@ -85,7 +85,8 @@ impl DataBytes {
 
     /// Returns the number in `N` data bytes, least significant first.
     ///
-    /// Returns `None` if a byte has its top bit set, or `N` is 0 or past [`MAX_WIDTH`](Self::MAX_WIDTH).
+    /// Returns `None` if a byte has its top bit set, or `N` is 0 or past
+    /// [`MAX_WIDTH`](Self::MAX_WIDTH).
     ///
     /// # Examples
     ///
@@ -187,8 +188,8 @@ impl DataBytes {
     /// Returns the data bytes that carry a `bits`-bit sample, as the Sample Dump Standard does.
     ///
     /// The sample's top bit goes at the top of the first byte, and unused low bits are 0 (MIDI 1.0
-    /// Sample Dump Standard, Data Packet). Returns `None` if the sample has more than `bits` bits, or
-    /// does not fit in `width` data bytes.
+    /// Sample Dump Standard, Data Packet). Returns `None` if the sample has more than `bits` bits,
+    /// or does not fit in `width` data bytes.
     ///
     /// # Examples
     ///
@@ -212,7 +213,8 @@ impl DataBytes {
         Self::new(u64::from(word) << padding, width)
     }
 
-    /// Returns the sample of `bits` bits that these data bytes carry: the reverse of [`from_word`](Self::from_word).
+    /// Returns the sample of `bits` bits that these data bytes carry: the reverse of
+    /// [`from_word`](Self::from_word).
     ///
     /// See [`from_word`](Self::from_word) for an example.
     #[must_use]

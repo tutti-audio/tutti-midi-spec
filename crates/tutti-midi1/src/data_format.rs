@@ -1,8 +1,11 @@
 //! Turning messages into bytes, and bytes back into messages.
 //!
-//! This is the MIDI 1.0 data format (Data Format: Status Bytes, Running Status and Data Bytes). The first byte of a message is its *status* byte, with the top bit set, and *data* bytes follow with the top bit clear.
+//! This is the MIDI 1.0 data format (Data Format: Status Bytes, Running Status and Data Bytes). The
+//! first byte of a message is its *status* byte, with the top bit set, and *data* bytes follow with
+//! the top bit clear.
 //!
-//! To write, call `to_bytes` on a [`channel_voice::Message`] or a [`system::Message`], or wrap a System Exclusive payload with [`system_exclusive`]. To read, feed bytes to a [`Parser`].
+//! To write, call `to_bytes` on a [`channel_voice::Message`] or a [`system::Message`], or wrap a
+//! System Exclusive payload with [`system_exclusive`]. To read, feed bytes to a [`Parser`].
 
 use core::iter::FusedIterator;
 use core::slice;
@@ -62,7 +65,8 @@ impl Bytes {
 
     /// Returns three bytes, with zeros after the last data byte.
     ///
-    /// This is what a plug-in host's fixed three-byte event field takes. See [`Bytes`] for an example.
+    /// This is what a plug-in host's fixed three-byte event field takes. See [`Bytes`] for an
+    /// example.
     #[must_use]
     pub const fn padded(self) -> [u8; 3] {
         self.bytes
@@ -72,8 +76,9 @@ impl Bytes {
 impl channel_voice::Message {
     /// Returns how many data bytes follow a Channel Voice status byte.
     ///
-    /// It is one for Program Change (`C0` to `CF`) and Channel Pressure (`D0` to `DF`), and two for the
-    /// rest of `80` to `EF`. It is `None` for a data byte and for a system status (`F0` to `FF`).
+    /// It is one for Program Change (`C0` to `CF`) and Channel Pressure (`D0` to `DF`), and two for
+    /// the rest of `80` to `EF`. It is `None` for a data byte and for a system status (`F0` to
+    /// `FF`).
     ///
     /// # Examples
     ///
@@ -396,7 +401,8 @@ pub fn parse_exact(bytes: &[u8]) -> Option<Message> {
 impl Parser {
     /// Creates a parser with nothing read.
     ///
-    /// MIDI 1.0 has no group: one stream is one cable, so a group belongs to the port it came in on.
+    /// MIDI 1.0 has no group: one stream is one cable, so a group belongs to the port it came in
+    /// on.
     ///
     /// # Examples
     ///

@@ -36,7 +36,8 @@ pub struct IdentityReply {
 }
 
 impl IdentityReply {
-    /// How many bytes [`to_bytes`](Self::to_bytes) writes, with the manufacturer id padded to three.
+    /// How many bytes [`to_bytes`](Self::to_bytes) writes, with the manufacturer id padded to
+    /// three.
     pub const BYTES: usize = 11;
 
     /// The bytes after the manufacturer id.
@@ -44,9 +45,9 @@ impl IdentityReply {
 
     /// Returns the reply with its manufacturer id padded to three bytes.
     ///
-    /// This is how MIDI-CI Discovery (M2-101) and a UMP Device Identity Notification (M2-104 section
-    /// 7.1.3) carry it: the id, the family and the model least significant byte first, then the
-    /// revision.
+    /// This is how MIDI-CI Discovery (M2-101) and a UMP Device Identity Notification (M2-104
+    /// section 7.1.3) carry it: the id, the family and the model least significant byte first, then
+    /// the revision.
     ///
     /// # Examples
     ///
@@ -114,8 +115,8 @@ impl IdentityReply {
 
     /// Reads the reply at the start of `bytes`, and returns it with the bytes after it.
     ///
-    /// It reads what [`wire_bytes`](Self::wire_bytes) writes. Returns `None` if the bytes are cut short
-    /// or a byte is not allowed. See [`wire_bytes`](Self::wire_bytes) for an example.
+    /// It reads what [`wire_bytes`](Self::wire_bytes) writes. Returns `None` if the bytes are cut
+    /// short or a byte is not allowed. See [`wire_bytes`](Self::wire_bytes) for an example.
     #[must_use]
     pub fn split_first(bytes: &[u8]) -> Option<(Self, &[u8])> {
         let (manufacturer, rest) = ManufacturerId::split_first(bytes)?;

@@ -1,10 +1,12 @@
 //! A small set of numbered things, such as the MIDI channels or notes that are in use.
 //!
-//! MIDI numbers many things from 0: 16 channels, 128 notes. A [`Set`] records which of them are in it, one bit for each, so it is as cheap to copy as an integer.
+//! MIDI numbers many things from 0: 16 channels, 128 notes. A [`Set`] records which of them are in
+//! it, one bit for each, so it is as cheap to copy as an integer.
 //!
 //! # Quick start
 //!
-//! Say what the members are by implementing [`Slot`], then use the set much as you would a `BTreeSet`:
+//! Say what the members are by implementing [`Slot`], then use the set much as you would a
+//! `BTreeSet`:
 //!
 //! ```
 //! use tutti_midi_set::{Set, Slot};
@@ -34,9 +36,11 @@
 //!
 //! # Which member types exist?
 //!
-//! This crate implements [`Slot`] for no type. The `tutti-midi1` crate does for channels and note numbers.
+//! This crate implements [`Slot`] for no type. The `tutti-midi1` crate does for channels and note
+//! numbers.
 //!
-//! The `tutti-ump` crate does for groups, Function Block numbers and SysEx 8 Stream IDs. No MIDI specification defines the set itself.
+//! The `tutti-ump` crate does for groups, Function Block numbers and SysEx 8 Stream IDs. No MIDI
+//! specification defines the set itself.
 //!
 //! # Crate features
 //!

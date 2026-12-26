@@ -17,9 +17,12 @@ use crate::smf::meter_of;
 
 /// A MIDI 2.0 Clip File (`.midi2`) kept in memory (M2-116).
 ///
-/// Make one with [`Clip::new`] or read one with [`Clip::from_bytes`], and write it with [`Clip::to_bytes`].
+/// Make one with [`Clip::new`] or read one with [`Clip::from_bytes`], and write it with
+/// [`Clip::to_bytes`].
 ///
-/// Packets are kept as stored, so reading and writing again gives the same packets. The [tempo](Self::tempo_map) and [meter](Self::meter_map) come from the file's own messages, so they never disagree with it.
+/// Packets are kept as stored, so reading and writing again gives the same packets. The
+/// [tempo](Self::tempo_map) and [meter](Self::meter_map) come from the file's own messages, so they
+/// never disagree with it.
 ///
 /// # Examples
 ///
@@ -70,14 +73,17 @@ impl Clip {
     ///
     /// Returns a [`BuildError`] if the messages break a rule of the format:
     ///
-    /// - a text of several packets (Flex Data) is interrupted or never ended (M2-104 section 7.5.2), each of header and sequence checked by itself;
+    /// - a text of several packets (Flex Data) is interrupted or never ended (M2-104 section
+    ///   7.5.2), each of header and sequence checked by itself;
     /// - a message is the file's own (Utility, Start of Clip, End of Clip);
     /// - there is a MIDI-CI Property Exchange message (sections 6.4 and 7.2);
-    /// - the header has a second Set Tempo or Set Time Signature, or one out of place (sections 6.1 to 6.1.2);
+    /// - the header has a second Set Tempo or Set Time Signature, or one out of place (sections 6.1
+    ///   to 6.1.2);
     /// - a gap needs more padding messages than can be written;
     /// - the tempo messages make no [`TempoMap`].
     ///
-    /// A file read with [`from_bytes`](Self::from_bytes) is not bound by the Flex Data rule, since real files interleave messages.
+    /// A file read with [`from_bytes`](Self::from_bytes) is not bound by the Flex Data rule, since
+    /// real files interleave messages.
     ///
     /// # Examples
     ///
@@ -138,12 +144,15 @@ impl Clip {
 
     /// Reads a Clip File from bytes.
     ///
-    /// Padding (NOOP), JR Clock, JR Timestamp and undefined Utility messages are not kept as events. Any other packet is kept as its words, defined or not, so it writes back unchanged.
+    /// Padding (NOOP), JR Clock, JR Timestamp and undefined Utility messages are not kept as
+    /// events. Any other packet is kept as its words, defined or not, so it writes back unchanged.
     ///
     /// # Errors
     ///
-    /// - [`ReadError::Parse`] for a malformed or cut-off file, with the rule broken and the word where. A file without the `SMF2CLIP` start is [`ParseError::FileHeader`].
-    /// - [`ReadError::Build`] if the messages are not a file [`new`](Self::new) accepts. A header Set Profile On that cannot be read is [`ParseError::SetProfileOn`].
+    /// - [`ReadError::Parse`] for a malformed or cut-off file, with the rule broken and the word
+    ///   where. A file without the `SMF2CLIP` start is [`ParseError::FileHeader`].
+    /// - [`ReadError::Build`] if the messages are not a file [`new`](Self::new) accepts. A header
+    ///   Set Profile On that cannot be read is [`ParseError::SetProfileOn`].
     ///
     /// # Examples
     ///
@@ -176,7 +185,8 @@ impl Clip {
 
     /// Returns the file as bytes, ready to store.
     ///
-    /// Reading them gives an equal file. The bytes may differ from the file read, as the writer packs the gaps between messages (Delta Clockstamps) its own way. This cannot fail.
+    /// Reading them gives an equal file. The bytes may differ from the file read, as the writer
+    /// packs the gaps between messages (Delta Clockstamps) its own way. This cannot fail.
     ///
     /// # Examples
     ///
@@ -264,7 +274,9 @@ impl Clip {
 
     /// Returns the tempo map made from the Set Tempo messages.
     ///
-    /// It is 120 beats per minute until the first one, if the file sets none at the start. The header's applies from the start, and one at tick 0 of the music replaces it. Of several on one tick the last counts, and a 0 changes nothing.
+    /// It is 120 beats per minute until the first one, if the file sets none at the start. The
+    /// header's applies from the start, and one at tick 0 of the music replaces it. Of several on
+    /// one tick the last counts, and a 0 changes nothing.
     ///
     /// Reading this changes nothing in your program. Cloning the returned `Arc` is cheap.
     ///
@@ -289,9 +301,12 @@ impl Clip {
 
     /// Returns the meter: how many beats make a bar, from where.
     ///
-    /// It is 4/4 from the start unless the file says otherwise. The header's time signature counts from beat 0, and one at the start of the music replaces it. A change in the middle of a bar shortens that bar.
+    /// It is 4/4 from the start unless the file says otherwise. The header's time signature counts
+    /// from beat 0, and one at the start of the music replaces it. A change in the middle of a bar
+    /// shortens that bar.
     ///
-    /// A time signature that cannot be used is left out, including a denominator field of 0 (M2-104 section 7.5.4); see [`invalid_time_signatures`](Self::invalid_time_signatures).
+    /// A time signature that cannot be used is left out, including a denominator field of 0 (M2-104
+    /// section 7.5.4); see [`invalid_time_signatures`](Self::invalid_time_signatures).
     ///
     /// # Examples
     ///
@@ -379,7 +394,8 @@ impl Clip {
 
     /// Returns the music as packets with their positions in beats, in order.
     ///
-    /// The header's messages are not included. Packets M2-104 does not define are in [`Timeline::unknown`] rather than dropped.
+    /// The header's messages are not included. Packets M2-104 does not define are in
+    /// [`Timeline::unknown`] rather than dropped.
     ///
     /// # Examples
     ///
