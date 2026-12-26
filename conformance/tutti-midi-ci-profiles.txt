@@ -102,10 +102,10 @@ m2-120/4.6#4 | receiver | required | M2-120 §4.6 | covered | Program Change is 
 m2-120/4.7#1 | sender | permitted | M2-120 §4.7 | covered | a Sender can send All Sounds Off on a Manager or Member Channel |
 m2-120/4.7#2 | receiver | recommended | M2-120 §4.7 | covered | receivers respond to All Sounds Off on both kinds of Channel |
 m2-120/4.7#3 | sender | permitted | M2-120 §4.7 | covered | a Sender can send Reset All Controllers on the Manager Channel |
-m2-120/4.7#4 | receiver | required | M2-120 §4.7 | covered | receivers respond to Reset All Controllers on the Manager Channel |
+m2-120/4.7#4 | receiver | required | M2-120 §4.7 | covered | a Reset All Controllers on the Manager Channel is acted on |
 m2-120/4.7#5 | both | required | M2-120 §4.7 | covered | Reset All Controllers is neither sent nor answered on Member Channels |
 m2-120/4.7#6 | sender | permitted | M2-120 §4.7 | covered | a Sender can send All Notes Off on the Manager Channel |
-m2-120/4.7#7 | receiver | required | M2-120 §4.7 | covered | receivers respond to All Notes Off on the Manager Channel |
+m2-120/4.7#7 | receiver | required | M2-120 §4.7 | covered | an All Notes Off on the Manager Channel is acted on |
 m2-120/4.7#8 | both | required | M2-120 §4.7 | covered | All Notes Off is neither sent nor answered on Member Channels |
 m2-120/4.7#9 | sender | required | M2-120 §4.7 | covered | Omni Off is not sent on any MPE Channel |
 m2-120/4.7#10 | receiver | required | M2-120 §4.7 | covered | Omni Off is not answered on any MPE Channel |
