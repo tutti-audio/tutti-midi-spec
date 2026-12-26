@@ -75,13 +75,13 @@ fn deliver(umps: &[Ump]) -> (Option<Vec<u8>>, u64) {
 /// Spec: m2-104/7.9.1#1, m2-104/7.9.1#2, m2-104/7.9.1#4
 #[test]
 fn a_known_ending_states_the_count_of_the_chunks_sent() {
-    let data: Vec<u8> = (0..56).collect();
-    // Two chunks of 28 bytes; stop inside the first, after its header and one payload.
+    let data: Vec<u8> = (0..84).collect();
+    // Three chunks of 28 bytes; stop inside the first, after its header and one payload.
     let mut packets = set(&data).packets(ChunkUmps::new(2).unwrap()).unwrap();
     let mut sent: Vec<Ump> = packets.by_ref().take(2).collect();
     let closing: Vec<Ump> = packets.end_early(Validity::Known).collect();
     sent.extend(&closing);
-    assert_eq!(headers(&sent), [(2, 1, 48), (2, 2, 16)]);
+    assert_eq!(headers(&sent), [(3, 1, 48), (2, 2, 16)]);
     assert_eq!(closing.len(), 2, "the rest of chunk 1, then the header");
     assert_eq!(deliver(&sent), (Some(data[..28].to_vec()), 0));
 }
