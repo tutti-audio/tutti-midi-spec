@@ -136,6 +136,31 @@
 //! assert_eq!(received, Some(note_on));
 //! ```
 //!
+//! # What a login protects against
+//!
+//! A Host can ask for a shared secret or for a username and password before it connects a
+//! Client ([`authentication::Admission`]). This keeps out someone who does not know the secret
+//! and can only guess at it over the network: after each wrong guess the Host makes the guesser
+//! wait longer ([`config::AuthThrottle`]).
+//!
+//! It does not protect against these:
+//!
+//! - **Many addresses.** The waits are counted per network address. Someone who can use many
+//!   addresses gets guesses from each of them.
+//! - **Forged addresses.** A sender can put another device's address on its packets. That makes
+//!   the other device wait to log in. With enough made-up addresses it fills the Host's table,
+//!   and new devices then share one wait and may not get in for as long as this goes on.
+//! - **Listening in.** Someone who can see the network traffic of one login can try secrets
+//!   against it on their own computer, as fast as that computer allows. A 4-digit code is found
+//!   at once.
+//! - **No encryption.** MIDI and names cross the network in the clear, and the login is checked
+//!   once. Someone on the path between the two devices can read, change or add messages in a
+//!   connection, or take it over.
+//! - **Names.** A Host says whether a username exists. The name and ID of a device are sent to
+//!   anyone, before any login.
+//!
+//! Choose a long random secret, and use Network MIDI on a network you trust.
+//!
 //! # Which type do you need?
 //!
 //! **Running a connection**

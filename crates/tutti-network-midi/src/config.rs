@@ -197,6 +197,10 @@ pub struct AuthFailureLifetime(Duration);
 
 /// What a Host does with a Client that keeps giving a wrong password.
 ///
+/// Waiting slows guessing over the network and no more: read
+/// [what a login protects against](crate#what-a-login-protects-against) before you choose a
+/// secret.
+///
 /// Each failure delays the reply, and until the delay ends the Host checks no login from that
 /// address: it ignores them, and the Client's repeat is checked afterwards. M2-124 section 6.7
 /// suggests a short first delay, such as 100 ms, that doubles. The count goes on across

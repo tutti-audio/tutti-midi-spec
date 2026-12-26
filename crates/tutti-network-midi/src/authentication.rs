@@ -5,6 +5,9 @@
 //! a username and password it covers the string, the [`Username`] and the password (section 6.10).
 //! The password itself never crosses the network.
 //!
+//! A short secret is easy to find for someone who can see the traffic: read
+//! [what a login protects against](crate#what-a-login-protects-against) before you choose one.
+//!
 //! A Client keeps its [`Credentials`], and a Host's [`Admission`] says what it asks for. The
 //! [`State`] in a Host's reply says why it asks again (Tables 15 and 17).
 
