@@ -93,6 +93,8 @@
 
 mod command;
 mod command_string;
+mod controller;
+mod device;
 mod field;
 mod flags;
 pub mod generator;
@@ -126,6 +128,10 @@ pub use command::{
     SystemMaster, Update,
 };
 pub use command_string::{CommandError, CommandString, Commands};
+pub use controller::{
+    Controller, ControllerConfig, ControllerError, ControllerEvent, GroupNumber, Response,
+};
+pub use device::{Device, DeviceCommands};
 pub use field::{
     ChaseMode, CommandSuccess, ControlDisable, ErrorCode, ErrorCommand, ErrorFlags, ErrorKind,
     ErrorReport, EventDirection, EventFlags, EventResponse, FastMode, GlobalMonitor,
@@ -493,6 +499,7 @@ impl<'a, T: Item> IntoIterator for &'a Sequence<T> {
 /// An iterator over the items of a [`Sequence`] or a [`Text`].
 ///
 /// Specification: RP-013 section "Command Message Syntax" and "Response Message Syntax".
+#[derive(Clone)]
 pub struct Items<'a, T> {
     rest: &'a [u8],
     item: PhantomData<fn() -> T>,

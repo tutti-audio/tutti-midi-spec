@@ -112,7 +112,7 @@ rp-013/p.6#2 | receiver | required | RP-013 p.6 Command Message Syntax | covered
 rp-013/p.6#3 | receiver | required | RP-013 p.6 Error Handling | covered | By default command errors are passed over and the error-free commands are processed |
 rp-013/p.6#4 | both | required | RP-013 p.6 Error Handling | covered | Command error handling has all of COMMAND ERROR, COMMAND ERROR LEVEL and COMMAND ERROR RESET |
 rp-013/p.6#5 | receiver | required | RP-013 p.6 Error Handling | missing | An enabled error halts command processing and sends COMMAND ERROR back | device state the application keeps; no type here keeps it
-rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | missing | The controller sends COMMAND ERROR RESET before normal operation resumes | controller state the application keeps; no type here keeps it
+rp-013/p.6#6 | sender | required | RP-013 p.6 Error Handling | covered | The controller sends COMMAND ERROR RESET before normal operation resumes |
 rp-013/p.6#7 | receiver | required | RP-013 p.6 Error Handling | missing | A READ or UPDATE of an unsupported field is answered with RESPONSE ERROR | which fields a device supports is the application's; the field itself is p.50#1
 rp-013/p.8#1 | both | required | RP-013 p.8 Standard Time Code | covered | Bit layout of hours, minutes, seconds, frames and subframes |
 rp-013/p.8#2 | receiver | required | RP-013 p.8 | covered | Field ranges, blank bit with zero value, and 0-99 subframes |
@@ -546,18 +546,18 @@ rp-004/id#1 | device | recommended | RP-004 Potential Problems, device ID | na-a
 rp-004/id#2 | device | recommended | RP-004 Potential Problems, device ID | na-app | the user can change the device ID, for instance from the front panel | p.11: user interface
 rp-004/id#3 | device | permitted | RP-004 Potential Problems, device ID | na-app | a device may power up in the state it had when powered off | p.11: the product's storage
 rp-013/p.2#9 | sender | required | RP-013 p.2 General Structure | na-adapter | a sysex is closed with F7 as soon as all the information then ready is sent | p.2 note 3: keeping the sysex open is a matter of how the bytes are sent; a Sequence is always a whole message
-rp-013/p.2#10 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | a controller powers up expecting a closed loop |
-rp-013/p.2#11 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | a controller takes the loop as open when no response comes 2 seconds after a command that expects one |
-rp-013/p.2#12 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | a controller with an open loop asks for some response at a regular interval to detect a change |
-rp-013/p.2#13 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | missing | once the loop is open a later response time-out does not disturb the controller |
-rp-013/p.2#14 | sender | required | RP-013 p.2 Open Loop vs. Closed Loop state diagram | missing | a response that arrives puts the controller back in the closed loop state |
+rp-013/p.2#10 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller powers up expecting a closed loop |
+rp-013/p.2#11 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller takes the loop as open when no response comes 2 seconds after a command that expects one |
+rp-013/p.2#12 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | a controller with an open loop asks for some response at a regular interval to detect a change |
+rp-013/p.2#13 | sender | recommended | RP-013 p.2 Open Loop vs. Closed Loop | covered | once the loop is open a later response time-out does not disturb the controller |
+rp-013/p.2#14 | sender | required | RP-013 p.2 Open Loop vs. Closed Loop state diagram | covered | a response that arrives puts the controller back in the closed loop state |
 rp-013/p.2#15 | both | required | RP-013 pp.2 and 43 Handshaking, WAIT, RESUME, p.74 | covered | WAIT and RESUME, as command or response, are each the only message of their sysex |
 rp-013/p.2#16 | sender | required | RP-013 pp.2 and 43 Handshaking | covered | a controller sends its WAIT and RESUME to the all-call ID |
-rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | missing | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
+rp-013/p.3#1 | receiver | required | RP-013 p.3 Device Identification | covered | a device acts on a command sent to its own ID, to the all-call or to a group it is in, and on no other |
 rp-013/p.3#2 | receiver | permitted | RP-013 p.3 Device Identification | informative | a parser reads the sub-ID before it interprets the device ID | p.3: advice to parsing routines with no effect of its own
 rp-013/p.3#3 | sender | recommended | RP-013 p.3 Device Identification | na-app | commands of several controllers are not merged to the same devices | p.3: the wiring of the system
-rp-013/p.3#4 | sender | required | RP-013 p.3 Device Identification | missing | a controller is ready to receive responses that another controller asked for |
-rp-013/p.3#5 | sender | recommended | RP-013 p.3 Device Identification | missing | a controller offers a way to disable error detection when several controllers share devices |
+rp-013/p.3#4 | sender | required | RP-013 p.3 Device Identification | covered | a controller is ready to receive responses that another controller asked for |
+rp-013/p.3#5 | sender | recommended | RP-013 p.3 Device Identification | covered | a controller offers a way to disable error detection when several controllers share devices |
 rp-013/p.4#4 | receiver | required | RP-013 p.4 Responses, note | missing | a READ returns the present status of the device, which can differ from the data last written |
 rp-013/p.5#10 | sender | permitted | RP-013 p.5 Data Lengths | informative | a later version can lengthen a counted field while its defined bytes keep their meaning | p.5 note 3: the reader reads the defined part of a longer counted item and passes over the rest; an EVENT of two commands is still in error
 rp-013/p.8#11 | receiver | required | RP-013 p.8 Standard Time Code | missing | a device copies the color frame flag from the bit of the time code stream |
@@ -693,7 +693,7 @@ rp-013/p.30#11 | receiver | permitted | RP-013 p.30 ASSIGN SYSTEM MASTER | infor
 rp-013/p.30#12 | receiver | recommended | RP-013 pp.30-31 ASSIGN SYSTEM MASTER | missing | a device that receives the time code of the master loads it into SELECTED MASTER CODE |
 rp-013/p.31#1 | receiver | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a device whose ID is named becomes master or stays it, and one whose ID is not named releases the status if it had it | the truth table columns are damaged in the scan
 rp-013/p.31#2 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | ASSIGN SYSTEM MASTER goes to the all-call ID |
-rp-013/p.31#3 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | a group ID is not assigned as system master |
+rp-013/p.31#3 | sender | required | RP-013 p.31 ASSIGN SYSTEM MASTER | covered | a group ID is not assigned as system master |
 rp-013/p.31#4 | both | required | RP-013 p.31 ASSIGN SYSTEM MASTER | missing | ASSIGN SYSTEM MASTER is 49 01 and a device ID, where 7F leaves no master |
 rp-013/p.31#5 | both | required | RP-013 p.31 GENERATOR COMMAND | missing | GENERATOR COMMAND is 4A 01 and an action: 00 stop, 01 start, 02 copy/jam |
 rp-013/p.31#6 | receiver | required | RP-013 p.31 GENERATOR COMMAND | missing | action 00 stops the generator and 01 starts it, frame locked as GENERATOR SET UP asks |
@@ -751,9 +751,9 @@ rp-013/p.39#2 | receiver | required | RP-013 p.39 GROUP | missing | a device who
 rp-013/p.39#3 | receiver | required | RP-013 p.39 GROUP | missing | a group assignment lasts until MMC RESET or a GROUP DIS-ASSIGN |
 rp-013/p.39#4 | receiver | required | RP-013 p.39 GROUP | missing | assignments add up, so a second ASSIGN need list only the new devices |
 rp-013/p.39#5 | receiver | required | RP-013 p.39 GROUP | missing | joining more groups than the device can take raises Group buffer overflow |
-rp-013/p.39#6 | sender | required | RP-013 p.39 GROUP ASSIGN | missing | the group number is a device ID that no device uses as its own |
+rp-013/p.39#6 | sender | required | RP-013 p.39 GROUP ASSIGN | covered | the group number is a device ID that no device uses as its own |
 rp-013/p.39#7 | receiver | required | RP-013 p.39 GROUP DIS-ASSIGN and note 4 | missing | DIS-ASSIGN takes a listed device out of the group, out of every group for group 7F, and takes all devices out when the list has 7F |
-rp-013/p.39#8 | sender | recommended | RP-013 p.39 GROUP note 2 | missing | GROUP messages are sent to the all-call ID |
+rp-013/p.39#8 | sender | recommended | RP-013 p.39 GROUP note 2 | covered | GROUP messages are sent to the all-call ID |
 rp-013/p.39#9 | receiver | recommended | RP-013 p.39 GROUP note 3 | instrument | a device can be in at least 16 groups at once | p.39 GROUP note 3: how many groups a product has memory for
 rp-013/p.40#8 | receiver | required | RP-013 p.40 COMMAND SEGMENT | missing | WAIT and RESUME arriving while a later segment is due do not cancel the de-segmentation |
 rp-013/p.40#9 | receiver | required | RP-013 p.40 DEFERRED VARIABLE PLAY | missing | DEFERRED VARIABLE PLAY during a LOCATE starts variable play only when the LOCATE is complete |
@@ -765,7 +765,7 @@ rp-013/p.41#4 | receiver | required | RP-013 p.41 RECORD STROBE VARIABLE | missi
 rp-013/p.43#1 | sender | required | RP-013 p.43 WAIT | missing | a WAIT command from the controller makes the device send no more responses until RESUME |
 rp-013/p.43#2 | receiver | required | RP-013 p.43 WAIT | missing | a response already being sent when WAIT arrives goes on to its F7 |
 rp-013/p.43#3 | receiver | required | RP-013 p.43 WAIT | missing | WAIT and RESUME responses are still sent while a WAIT command is in force |
-rp-013/p.43#4 | sender | required | RP-013 p.43 WAIT, RESUME | missing | a WAIT command or a RESUME command is sent even after a WAIT response |
+rp-013/p.43#4 | sender | required | RP-013 p.43 WAIT, RESUME | covered | a WAIT command or a RESUME command is sent even after a WAIT response |
 rp-013/p.43#5 | receiver | required | RP-013 p.43 WAIT | missing | a device recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
 rp-013/p.43#6 | receiver | required | RP-013 p.43 WAIT | missing | after a WAIT the device stops all sending at the next MMC sysex boundary |
 rp-013/p.43#7 | sender | permitted | RP-013 p.43 WAIT note 2 | informative | a controller can send more WAITs as its buffer goes on filling | p.43 WAIT note 2: permits further WAITs; no test shows it used
@@ -800,9 +800,9 @@ rp-013/p.50#5 | receiver | permitted | RP-013 p.50 RESPONSE ERROR | covered | se
 rp-013/p.52#14 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | missing | an error updates the COMMAND ERROR field whether or not it is enabled |
 rp-013/p.53#11 | receiver | required | RP-013 pp.52-53 COMMAND ERROR CODE LIST | missing | a disabled error does not set the error halt flag |
 rp-013/p.54#3 | receiver | required | RP-013 p.54 note 1 | missing | after power up or MMC RESET the field is flags 00, level 00, error 7F and no command |
-rp-013/p.54#4 | sender | recommended | RP-013 p.54 COMMAND ERROR LEVEL note 2 | missing | errors are left disabled in an open loop |
+rp-013/p.54#4 | sender | recommended | RP-013 p.54 COMMAND ERROR LEVEL note 2 | covered | errors are left disabled in an open loop |
 rp-013/p.55#1 | receiver | required | RP-013 p.55 TIME STANDARD | missing | TIME STANDARD is the nominal time code type of the device and a field can override it with its own |
-rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | missing | a clean change of time standard sends MMC RESET and then TIME STANDARD |
+rp-013/p.55#2 | sender | recommended | RP-013 p.55 TIME STANDARD note 2 | covered | a clean change of time standard sends MMC RESET and then TIME STANDARD |
 rp-013/p.55#3 | both | required | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the source is 46 01 and 00 LTC, 01 VITC, 02 tape counter, 04 auto VITC/LTC or 7F as set locally |
 rp-013/p.55#4 | receiver | recommended | RP-013 p.55 SELECTED TIME CODE SOURCE | missing | the default source is the tape counter with no access to time code and otherwise LTC |
 rp-013/p.55#5 | receiver | recommended | RP-013 p.55 SOURCE note 1 | instrument | pilot tone or bi-phase readers present synthesized time code as LTC | RP-013 p.55 source note 1: how a machine reads a pilot tone or bi-phase signal from its tape
@@ -932,19 +932,19 @@ rp-013/p.72#5 | both | required | RP-013 p.72 VITC INSERT ENABLE | covered | the
 rp-013/p.72#6 | sender | required | RP-013 p.72 VITC INSERT ENABLE | covered | the second line number is more than the first plus one |
 rp-013/p.72#7 | receiver | permitted | RP-013 p.72 note 1 | informative | enabling VITC can override the generator reference to lock it to video | RP-013 p.72 note 1: permitted
 rp-013/p.73#2 | sender | required | RP-013 p.73 RESPONSE SEGMENT | covered | RESPONSE SEGMENT is the first and only response of its sysex |
-rp-013/p.73#3 | sender | required | RP-013 p.73 RESPONSE SEGMENT | missing | WAIT and RESUME arriving while a later segment is due do not cancel it, and another normal sysex of that device is processed and cancels it |
-rp-013/p.73#4 | sender | required | RP-013 p.73 note 1 | missing | a controller keeps one de-segmentation for each device |
+rp-013/p.73#3 | sender | required | RP-013 p.73 RESPONSE SEGMENT | covered | WAIT and RESUME arriving while a later segment is due do not cancel it, and another normal sysex of that device is processed and cancels it |
+rp-013/p.73#4 | sender | required | RP-013 p.73 note 1 | covered | a controller keeps one de-segmentation for each device |
 rp-013/p.73#5 | receiver | required | RP-013 p.73 FAILURE | na-app | FAILURE warns of a catastrophic failure that needs an operator at the device | RP-013 p.73 FAILURE: what the controller shows its user when told of a failure; which failures count is the product's
 rp-013/p.73#6 | both | required | RP-013 p.73 FAILURE | missing | FAILURE is 65, a count (00 for none) and ASCII text |
 rp-013/p.73#7 | sender | permitted | RP-013 p.73 FAILURE | informative | the text is optional to display and can be cut to fit | RP-013 p.73 FAILURE: permitted; displaying the text is the app's choice
-rp-013/p.74#1 | receiver | required | RP-013 p.74 WAIT response | missing | a WAIT response makes the controller send no more commands until RESUME from that device |
-rp-013/p.74#2 | sender | required | RP-013 p.74 WAIT response | missing | a command already being sent when the WAIT response arrives goes on to its F7 |
-rp-013/p.74#3 | sender | required | RP-013 p.74 WAIT | missing | WAIT and RESUME commands are still sent while a WAIT response is in force |
+rp-013/p.74#1 | receiver | required | RP-013 p.74 WAIT response | covered | a WAIT response makes the controller send no more commands until RESUME from that device |
+rp-013/p.74#2 | sender | required | RP-013 p.74 WAIT response | na-adapter | a command already being sent when the WAIT response arrives goes on to its F7 | the controller gives a whole message by value; the port that writes its bytes finishes it
+rp-013/p.74#3 | sender | required | RP-013 p.74 WAIT | covered | WAIT and RESUME commands are still sent while a WAIT response is in force |
 rp-013/p.74#4 | receiver | required | RP-013 p.74 WAIT, RESUME | missing | a WAIT response or RESUME response is sent even after a WAIT command |
-rp-013/p.74#5 | sender | required | RP-013 p.74 WAIT response | missing | a controller recognizes a WAIT within 10 ms of its F7 | the figure is misread by the scan; Appendix E p.103 gives 10 ms
-rp-013/p.74#6 | sender | required | RP-013 p.74 WAIT response | missing | after a WAIT the controller stops all sending at the next MMC sysex boundary |
+rp-013/p.74#5 | sender | required | RP-013 p.74 WAIT response | na-adapter | a controller recognizes a WAIT within 10 ms of its F7 | the figure is Appendix E's 10 ms; a WAIT takes effect in the call that receives it, and when that is made is the port reader's
+rp-013/p.74#6 | sender | required | RP-013 p.74 WAIT response | covered | after a WAIT the controller stops all sending at the next MMC sysex boundary |
 rp-013/p.74#7 | receiver | permitted | RP-013 p.74 WAIT note 2 | informative | a device can send more WAITs as its buffer goes on filling | RP-013 p.74 WAIT note 2: permitted
-rp-013/p.74#8 | sender | required | RP-013 p.74 RESUME response | missing | a RESUME response lets the controller send commands again, and ready is the state at power up |
+rp-013/p.74#8 | sender | required | RP-013 p.74 RESUME response | covered | a RESUME response lets the controller send commands again, and ready is the state at power up |
 rp-013/p.77#1 | sender | permitted | RP-013 p.77 Example 2A note 1 | informative | a controller can force the latest MTC time into SELECTED TIME CODE at intervals to limit drift | RP-013 p.77 Example 2A note 1: permitted, a remark in an example
 rp-013/p.77#2 | sender | recommended | RP-013 p.77 Example 2A note 1 | informative | only valid and current time code values are forced into the device | RP-013 p.77 Example 2A note 1: advice inside a note to an example about what a sequencer writes
 rp-013/p.81#1 | sender | recommended | RP-013 p.81 Example 2B note 1 | informative | a controller keeps the response line free while MTC timing matters | RP-013 p.81 Example 2B note 1: a remark in a note to an example about shared line traffic; no figure or rule of the protocol

@@ -10,6 +10,7 @@ mod drop_frame;
 mod file_dump;
 mod inquiry;
 mod mmc_codec;
+mod mmc_engines;
 mod mmc_errors;
 mod mtc_cueing;
 mod mtc_engines;

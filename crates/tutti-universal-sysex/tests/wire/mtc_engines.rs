@@ -99,7 +99,7 @@ fn a_set_states_an_even_frame() {
         generator.play(Seconds::new(seconds_per_frame), Seconds::new(1.0));
         let sent = quarters(&drain(&mut generator));
         for set in sent.as_chunks::<8>().0 {
-            assert_eq!(set[0].2 & 1, 0, "{rate:?}");
+            assert_eq!((set[0].1, set[0].2 & 1), (0, 0), "{rate:?}");
         }
     }
 }
@@ -435,6 +435,30 @@ fn a_place_is_counted_the_nearer_way_round_midnight() {
     let before = Moment::wrapping(Rate::Fps25, -25.0);
     assert_eq!(before.seconds_since(origin).get(), -1.0);
     assert_eq!(before.time_code().labels().hours, 23);
+}
+
+/// RP-013 p.8: a position is frames and hundredths; made from a time it is rounded to the nearest
+/// and wraps at midnight either way.
+#[test]
+fn a_position_is_rounded_and_wraps_at_midnight() {
+    let origin = Labels {
+        hours: 23,
+        minutes: 59,
+        seconds: 59,
+        frames: 0,
+    };
+    let after = Moment::at(
+        origin,
+        Rate::Fps25,
+        Seconds::new(1.0 + 0.5 / 25.0 + 0.000_1),
+    );
+    let position = after.position();
+    assert_eq!(
+        position.label.time_code().labels(),
+        code(Rate::Fps25, 0, 0, 0, 0).labels()
+    );
+    assert_eq!(position.subframes.get(), 50);
+    assert!((Moment::from(position).frames - 0.5).abs() < 1e-9);
 }
 
 /// A source read one piece at a time, with the spacing of its Quarter Frames in seconds.

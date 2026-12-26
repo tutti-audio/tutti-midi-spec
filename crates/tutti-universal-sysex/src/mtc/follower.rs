@@ -8,6 +8,7 @@ use tutti_ump::Instant;
 use tutti_units::{Losses, Seconds};
 
 use super::{Labels, QuarterFrameCycle, Rate, TimeCode};
+use crate::machine_control::{Position, Subframes, TimeLabel};
 use crate::sample_dump::{Handshake, HandshakeFlag};
 
 /// The Quarter Frames of a set.
@@ -77,6 +78,53 @@ impl Moment {
         }
     }
 
+    /// Creates the place `seconds` after `origin`, wrapped into one day.
+    ///
+    /// The origin is read at `rate`, as [`TimeCode::clamped`] reads it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Labels, Moment, Rate};
+    /// use tutti_units::Seconds;
+    ///
+    /// let origin = Labels { hours: 1, minutes: 0, seconds: 0, frames: 0 };
+    /// let moment = Moment::at(origin, Rate::Fps25, Seconds::new(2.0));
+    /// assert_eq!(moment.seconds_since(origin).get(), 2.0);
+    /// ```
+    #[must_use]
+    pub fn at(origin: Labels, rate: Rate, seconds: Seconds) -> Self {
+        let origin = TimeCode::clamped(rate, origin).frame_count() as f64;
+        Self::wrapping(rate, origin + seconds.get() * frames_per_second(rate))
+    }
+
+    /// Returns this place as a Machine Control [`Position`], to the nearest hundredth of a frame.
+    ///
+    /// # Panics
+    ///
+    /// Never: a remainder of 100 is a subframe count.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::{Moment, Rate};
+    ///
+    /// // A thousandth of a frame before midnight rounds to midnight.
+    /// let position = Moment::wrapping(Rate::Fps25, -0.001).position();
+    /// assert_eq!(position.label.time_code().labels().hours, 0);
+    /// ```
+    #[must_use]
+    pub fn position(self) -> Position {
+        let day = day(self.rate) * 100.0;
+        // At most a day of hundredths, so the casts are of whole numbers in range.
+        let hundredths = (self.frames * 100.0 + 0.5) as u64 % day as u64;
+        let time = TimeCode::from_frame_count(hundredths / 100, self.rate);
+        Position {
+            label: TimeLabel::new(time),
+            subframes: Subframes::new((hundredths % 100) as u8).expect("a remainder of 100"),
+        }
+    }
+
     /// Returns the seconds from `origin` to here, going the nearer way round midnight.
     ///
     /// The origin is read at this moment's rate, as [`TimeCode::clamped`] reads it.
@@ -104,6 +152,17 @@ impl Moment {
             rate: time.rate(),
             frames: time.frame_count() as f64,
         }
+    }
+}
+
+impl From<Position> for Moment {
+    /// The place a Machine Control position names. Its colour, blank and sign flags are not read.
+    fn from(position: Position) -> Self {
+        let time = position.label.time_code();
+        Self::wrapping(
+            time.rate(),
+            time.frame_count() as f64 + f64::from(position.subframes.get()) / 100.0,
+        )
     }
 }
 
@@ -381,7 +440,7 @@ pub struct Follower {
     since_start: u64,
     last: Option<Set>,
     jump: Option<Set>,
-    /// The set `last` came from a Full Message: the first whole set is not held against it.
+    /// The set `last` came from a Full Message: the first whole set may state its time again.
     cued: bool,
     unmoved: u8,
     heard: Option<Heard>,
@@ -684,7 +743,7 @@ impl Follower {
     }
 
     fn discard(&mut self) {
-        self.counts.discarded_sets = self.counts.discarded_sets + Losses::lost(1);
+        self.counts.discarded_sets += Losses::lost(1);
     }
 
     /// The seconds from the first piece heard.
@@ -721,7 +780,7 @@ impl Follower {
             Some(step) => {
                 self.pieces.count += i64::from(step);
                 let missed = u64::from(step).saturating_sub(1);
-                self.counts.missed_pieces = self.counts.missed_pieces + Losses::lost(missed);
+                self.counts.missed_pieces += Losses::lost(missed);
             }
             None => self.pieces.count = i64::from(number),
         }

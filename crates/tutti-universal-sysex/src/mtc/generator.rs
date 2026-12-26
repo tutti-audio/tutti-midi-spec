@@ -409,7 +409,7 @@ impl Generator {
     /// assert_eq!(generator.poll().map(|again| again.packet), Some(due.packet));
     /// ```
     pub fn refused(&mut self, due: Due) {
-        self.losses = self.losses + Losses::refused(1);
+        self.losses += Losses::refused(1);
         match due.sent {
             Sent::Quarter { first } => {
                 if first {
