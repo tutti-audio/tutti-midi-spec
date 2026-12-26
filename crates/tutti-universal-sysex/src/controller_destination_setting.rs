@@ -1,17 +1,24 @@
-//! Controller Destination Setting (CA-022, section "Controller Destination Setting"): Universal Real Time System Exclusive sub-ID#1 `09`,
-//! which routes Channel Pressure, Polyphonic Key Pressure or a Control Change on one Channel to
-//! sound parameters, each with a range.
+//! Controller Destination Setting: messages that choose what pressing harder on a key, or moving
+//! a controller, does to the sound.
 //!
-//! `F0 7F <device ID> 09 <source> 0n [cc] [pp rr] ... F7`: sub-ID#2 `01` is Channel Pressure,
-//! `02` Polyphonic Key Pressure and `03` a Control Change, which carries its controller number
-//! `cc` (`01` to `1F` and `40` to `5F`: any other number is ignored by a receiver, so a message
-//! with one is [`Read::Malformed`](crate::universal::Read::Malformed)). The pairs name a
-//! controlled parameter and its range; the parameters the table defines are
-//! [`ControlledParameter`] and any other `pp` is kept as a [`MaybeReserved`]'s reserved value. The range
-//! `rr` is defined by the recommended practice that uses the message (General MIDI Level 2).
-//! Destinations set earlier for the source are cleared on receipt, Channel by Channel.
-//! [`read()`](fn@crate::read) turns it into
-//! [`Message`](crate::universal::RealTime::ControllerDestinationSetting).
+//! A player can make key pressure open the filter or a knob add vibrato. The message routes one
+//! source on one channel to sound parameters, each with a range. The specification is CA-022,
+//! "Controller Destination Setting".
+//!
+//! It is MIDI System Exclusive (SysEx, MIDI's container for longer data), Universal Real Time
+//! with sub-ID#1 `09`: `F0 7F <device ID> 09 <source> 0n [cc] [pp rr] ... F7`. The source
+//! sub-ID#2 `01` is Channel Pressure (one pressure for the channel), `02` Polyphonic Key
+//! Pressure (one per key) and `03` a Control Change (a knob or pedal), followed by its number
+//! `cc`.
+//!
+//! `cc` is `01` to `1F` or `40` to `5F`. A receiver ignores any other, so a message with one is
+//! [`Read::Malformed`](crate::universal::Read::Malformed). Each `pp` names a
+//! [`ControlledParameter`]; other values are kept as reserved. The range `rr` is defined by the
+//! recommended practice that uses the message (General MIDI Level 2).
+//!
+//! On receipt, destinations set earlier for that source are cleared, channel by channel.
+//! [`read()`](fn@crate::read) gives it as
+//! [`ControllerDestinationSetting`](crate::universal::RealTime::ControllerDestinationSetting).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -25,14 +32,13 @@ use crate::read::{ReadResult, field, u7};
 use crate::universal::MalformedError;
 use crate::universal::write::items_fitting;
 
-/// The most pairs this crate holds in one message. The specification sets no limit, so this is
-/// the number of pairs that fit in
+/// The most parameter and range pairs one message can carry here.
+///
+/// The specification sets no limit. This is how many fit in
 /// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after `09 <source> 0n [cc]`.
 pub const MAX_DESTINATIONS: usize = items_fitting(5, 2);
 
-/// A controlled parameter (CA-022, `pp`).
-///
-/// Specification: CA-022, section "Controller Destination Setting", field `pp`.
+/// A property of the sound that can be controlled (CA-022, field `pp`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ControlledParameter {
     /// `00`: Pitch Control.
@@ -44,18 +50,18 @@ pub enum ControlledParameter {
     /// `02`: Amplitude Control.
     #[wire(0x02)]
     Amplitude,
-    /// `03`: LFO Pitch Depth.
+    /// `03`: how much the LFO (a slow wobble) moves the pitch, as in vibrato.
     #[wire(0x03)]
     LfoPitchDepth,
-    /// `04`: LFO Filter Depth.
+    /// `04`: how much the LFO moves the filter.
     #[wire(0x04)]
     LfoFilterDepth,
-    /// `05`: LFO Amplitude Depth.
+    /// `05`: how much the LFO moves the loudness, as in tremolo.
     #[wire(0x05)]
     LfoAmplitudeDepth,
 }
 
-/// The Control Change number of a Control Change source: `01` to `1F` or `40` to `5F`.
+/// The number of a Control Change source: `01` to `1F` or `40` to `5F`.
 ///
 /// Specification: CA-022, section "Controller Destination Setting", the "controller number" field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
@@ -65,20 +71,19 @@ pub enum ControlledParameter {
 ))]
 pub struct ControllerNumber(u8);
 
-/// What is routed (CA-022, sub-ID#2).
-///
-/// Specification: CA-022, section "Controller Destination Setting", sub-ID#2 "Control Source".
+/// What the player moves (CA-022, section "Controller Destination Setting", sub-ID#2 "Control
+/// Source").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ControlSource {
-    /// `01`: Channel Pressure (Aftertouch).
+    /// `01`: Channel Pressure (aftertouch for the whole channel).
     ChannelPressure,
-    /// `02`: Polyphonic Key Pressure (Aftertouch).
+    /// `02`: Polyphonic Key Pressure (aftertouch for each key).
     PolyKeyPressure,
     /// `03`: a Control Change message, by its number.
     ControlChange(ControllerNumber),
 }
 
-/// One `pp rr` pair: a controlled parameter and the range of the response.
+/// One `pp rr` pair: a parameter to control and how far.
 ///
 /// Specification: CA-022, section "Controller Destination Setting", field `pp rr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,20 +94,53 @@ pub struct Destination {
     pub range: U7,
 }
 
-/// A Controller Destination Setting message (CA-022).
+/// A Controller Destination Setting message: one source and what it controls.
 ///
 /// Specification: CA-022, section "Controller Destination Setting".
+///
+/// # Examples
+///
+/// Making channel pressure open the filter on channel 1:
+///
+/// ```
+/// use tutti_midi1::{MidiChannel, U7};
+/// use tutti_ump::reserved::MaybeReserved;
+/// use tutti_universal_sysex::controller_destination_setting::{
+///     ControlSource, ControlledParameter, Destination, Message,
+/// };
+/// use tutti_universal_sysex::universal::RealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// let filter = Destination {
+///     parameter: MaybeReserved::Value(ControlledParameter::FilterCutoff),
+///     range: U7::new(0x50).unwrap(),
+/// };
+/// let channel = MidiChannel::new(0).unwrap();
+/// let message = Message::new(ControlSource::ChannelPressure, channel)
+///     .with_destination(filter)
+///     .unwrap();
+/// let addressed = Addressed {
+///     device_id: Recipient::AllCall,
+///     message: Universal::RealTime(RealTime::ControllerDestinationSetting(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Real Time, all devices, `09 01`, channel, parameter, range.
+/// assert_eq!(bytes, [0x7F, 0x7F, 0x09, 0x01, 0x00, 0x01, 0x50]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
-    /// The source routed.
+    /// What the player moves.
     pub source: ControlSource,
-    /// `0n`: the Channel.
+    /// `0n`: the channel.
     pub channel: MidiChannel,
     destinations: InlineList<Destination, MAX_DESTINATIONS>,
 }
 
 impl Message {
-    /// A message for `source` on `channel` with no destination, which clears the source's.
+    /// Creates a message for `source` on `channel` with no destination, which clears the
+    /// source's destinations.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(source: ControlSource, channel: MidiChannel) -> Self {
         Self {
@@ -115,7 +153,8 @@ impl Message {
         }
     }
 
-    /// This message with `destination` added; `None` past [`MAX_DESTINATIONS`].
+    /// Returns this message with `destination` added, or `None` if it already has
+    /// [`MAX_DESTINATIONS`]. The [type's example](Self) shows it.
     #[must_use]
     pub fn with_destination(mut self, destination: Destination) -> Option<Self> {
         self.destinations
@@ -124,7 +163,7 @@ impl Message {
             .map(|()| self)
     }
 
-    /// The pairs, in order.
+    /// Returns the pairs, in order.
     #[must_use]
     pub fn destinations(&self) -> &[Destination] {
         self.destinations.as_slice()

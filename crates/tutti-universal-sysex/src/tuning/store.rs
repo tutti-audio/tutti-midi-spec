@@ -1,34 +1,30 @@
-//! What a receiver stores of the MIDI Tuning Standard: the tuning programs, and each
+//! [`Store`], what a receiver remembers of the tuning messages: the tuning programs, and each
 //! channel's Scale/Octave offsets.
 //!
-//! A key's tuning is its **offset** from equal temperament, in semitones: the stored word's
-//! pitch ([`FrequencyData::pitch`], semitones above note 0) minus the key number, plus the
-//! channel's Scale/Octave offset for the key's pitch class ([`Store::offset`]). Nothing here
-//! is in Hz, so the reference (A440 at note 69) is the Master Tuning's alone. Which sounding
-//! notes follow a change, and which channels take no key tuning, are the receiver's to decide
-//! (`receiver::Receiver`, behind the `receiver` feature).
+//! A key's *offset* is how far it sounds from equal temperament, in semitones: the stored pitch
+//! minus the key number, plus the channel's Scale/Octave offset for the key's note name. Nothing here
+//! is in hertz, so the reference pitch (A440 at note 69) is the Master Tuning's alone. Which
+//! sounding notes follow a change is the receiver's to decide (`receiver::Receiver`, feature
+//! `receiver`).
 //!
 //! # What is stored
 //!
-//! Each program is a table of 128 words and a 16-character name. A dump stores both; a
-//! Single Note Tuning Change keeps the name; a program no dump has named has
-//! [`Name::BLANK`].
+//! Each program is a table of 128 pitches and a 16-character name. A dump stores both; a Single Note
+//! Tuning Change keeps the name. A program no dump has named is [`Name::BLANK`].
 //!
-//! MTS asks for 128 tuning programs as a maximum: an instrument may have fewer, and ignores a
-//! Tuning Program or Bank number it has none for. So the capacity is a [`Capacity`], banks and
-//! programs a bank, chosen when the [`Store`] is made (default one bank of 128 programs,
-//! 64 KiB of tables: the specification's temporary copies of tuning tables are one 512-byte
-//! table a program here). A message for a bank or program beyond it changes nothing and is
-//! counted ([`Store::losses`]).
+//! Every program starts in equal temperament (RP-020: the initial tuning, in Bank 0H and Preset
+//! 0H). A message with no bank byte (the original Bulk Tuning Dump and Single Note Tuning Change) is
+//! for bank 0.
 //!
-//! Every program starts as equal temperament (RP-020: the initial tuning is equal
-//! temperament, in Bank 0H and Preset 0H). A message with no bank byte (the original Bulk
-//! Tuning Dump and Single Note Tuning Change) is for bank 0: the specification gives it no
-//! bank to name.
+//! The Scale/Octave offsets belong to channels, not programs. Each message offsets from the original
+//! preset, not from the modified tuning, so it replaces the channel's twelve offsets.
 //!
-//! The Scale/Octave offsets are per channel, not per program: the message offsets the tuning
-//! from the currently selected preset, and each message offsets from the original preset, not
-//! from the modified tuning, so a message replaces the channel's twelve offsets.
+//! # How many programs
+//!
+//! MTS allows up to 128 programs; an instrument may have fewer, and ignores a program or bank number
+//! it has none for. You choose with a [`Capacity`]; the default is one bank of 128 programs, about
+//! 64 KiB. A message for a missing bank or program changes nothing and is counted
+//! ([`Store::losses`]).
 
 use alloc::boxed::Box;
 use alloc::vec;
@@ -41,17 +37,25 @@ use tutti_units::{Cents, Losses, Semitones, Unit};
 
 use super::{FrequencyData, KeyChanges, KeyTable, Name, NonRealTime, RealTime};
 
-/// A count of tuning banks, or of programs in a bank: 1 to 128, since a bank and a program
-/// are 7-bit.
+/// A number of tuning banks, or of programs in a bank: 1 to 128.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=128", valid = |raw| raw >= 1 && raw <= 128))]
 pub struct Count(u8);
 
-/// How many tuning banks, and programs a bank, a [`Store`] has room for.
+/// How many tuning banks, and programs in each, a [`Store`] has room for.
 ///
-/// With `serde` it saves as its two counts, each read back through [`Count`]'s check, and a count
-/// left out is that of [`DEFAULT`](Capacity::DEFAULT).
+/// With `serde` it is saved as its two counts, each checked through [`Count`] when read back. A
+/// count left out is that of [`DEFAULT`](Capacity::DEFAULT).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::tuning::{Capacity, Count};
+///
+/// let room = Capacity::new(Count::new(2).unwrap(), Count::new(128).unwrap());
+/// assert_eq!((room.banks().get(), room.programs().get()), (2, 128));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
@@ -61,22 +65,28 @@ pub struct Capacity {
 }
 
 impl Capacity {
-    /// One bank of all 128 programs.
+    /// One bank of 128 programs.
     pub const DEFAULT: Self = Self::new(Count::new(1).unwrap(), Count::new(128).unwrap());
 
-    /// `banks` banks of `programs` programs each.
+    /// Creates room for `banks` banks of `programs` programs each.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn new(banks: Count, programs: Count) -> Self {
         Self { banks, programs }
     }
 
-    /// The number of banks.
+    /// Returns the number of banks.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn banks(self) -> Count {
         self.banks
     }
 
-    /// The number of programs in a bank.
+    /// Returns the number of programs in a bank.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn programs(self) -> Count {
         self.programs
@@ -89,7 +99,7 @@ impl Default for Capacity {
     }
 }
 
-/// A tuning bank or program there is no room for ([`Capacity`]).
+/// A tuning bank or program there is no room for (see [`Capacity`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no tuning program {} in bank {}", .program.get(), .bank.get())]
 pub struct NoSuchTuning {
@@ -102,7 +112,7 @@ pub struct NoSuchTuning {
 /// What a message changed in a [`Store`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Changed {
-    /// The keys of one tuning program.
+    /// The pitches of one tuning program.
     Program {
         /// Its bank.
         bank: U7,
@@ -133,19 +143,48 @@ fn octave_table(offsets: [Semitones; 12]) -> KeyTable {
     table
 }
 
-/// The tuning programs and the channels' Scale/Octave offsets. See the module docs.
+/// The tuning programs and each channel's Scale/Octave offsets.
 ///
-/// All of it is allocated in [`new`](Self::new); nothing else allocates.
+/// All its memory is set aside in [`new`](Self::new); nothing else allocates. See
+/// [`tuning`](super) for more. A dump stores a name and 128 pitches for a program.
+///
+/// # Examples
+///
+/// A new store plays equal temperament. A real-time message retunes a key:
 ///
 /// ```
 /// use tutti_midi1::channel_voice::NoteNumber;
 /// use tutti_midi1::{MidiChannel, U7};
-/// use tutti_universal_sysex::tuning::{Capacity, KeyTable, Store};
+/// use tutti_universal_sysex::tuning::{
+///     Capacity, FrequencyData, KeyChange, KeyChanges, KeyTable, Name, NonRealTime, RealTime, Store,
+/// };
 ///
-/// let store = Store::new(Capacity::DEFAULT);
+/// let mut store = Store::new(Capacity::DEFAULT);
 /// assert_eq!(store.table(U7::MIN, U7::MIN), Some(&KeyTable::equal_temperament()));
+///
 /// let key = NoteNumber::new(60).unwrap();
-/// assert_eq!(store.offset(U7::MIN, U7::MIN, MidiChannel::MIN, key).get(), 0.0);
+/// let mut changes = KeyChanges::new();
+/// let frequency = FrequencyData::equal_tempered(NoteNumber::new(61).unwrap());
+/// changes.push_within_capacity(KeyChange { key, frequency }).unwrap();
+/// store.apply_real_time(&RealTime::NoteChange { program: U7::MIN, changes });
+/// assert_eq!(store.offset(U7::MIN, U7::MIN, MidiChannel::MIN, key).get(), 1.0);
+///
+/// // There is one bank by default, so bank 1 is refused.
+/// assert!(store.select_bank(U7::MIN));
+/// assert!(!store.select_bank(U7::new(1).unwrap()));
+/// assert!(store.select_program(U7::MAX));
+///
+/// let name = Name::new([U7::new(b'A').unwrap(); 16]);
+/// assert_eq!(store.set_name(U7::MIN, U7::MIN, name), Ok(()));
+/// assert_eq!(store.name(U7::MIN, U7::MIN), Some(name));
+/// assert_eq!(store.program_offset(U7::MIN, U7::MIN, key).get(), 1.0);
+/// assert_eq!(store.scale_octave_offset(MidiChannel::MIN, key).get(), 0.0);
+///
+/// // A dump stores a whole program.
+/// let table = KeyTable::equal_temperament();
+/// let dump = NonRealTime::BulkDumpReply { program: U7::MIN, name, table };
+/// assert!(store.apply_non_real_time(&dump).is_some());
+/// assert_eq!(store.program_offset(U7::MIN, U7::MIN, key).get(), 0.0);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -161,7 +200,9 @@ pub struct Store {
 }
 
 impl Store {
-    /// Every program in equal temperament and no channel offset.
+    /// Creates a store with every program in equal temperament and no channel offset.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(capacity: Capacity) -> Self {
         let n = usize::from(capacity.banks.get()) * usize::from(capacity.programs.get());
@@ -196,14 +237,14 @@ impl Store {
         true
     }
 
-    /// The room it was made with.
+    /// Returns the room it was made with.
     #[must_use]
     pub fn capacity(&self) -> Capacity {
         self.capacity
     }
 
-    /// The messages [refused](Losses::refused) for a bank or program there is no room for,
-    /// which changed nothing (MTS: such a message is ignored).
+    /// Returns how many messages were [refused](Losses::refused) for a bank or program there is no
+    /// room for. They changed nothing (MTS: such a message is ignored).
     #[must_use]
     pub fn losses(&self) -> Losses {
         self.refused
@@ -217,7 +258,9 @@ impl Store {
         program.get() < self.capacity.programs.get()
     }
 
-    /// Whether a Tuning Bank Select (RPN 4) of `bank` can be taken; a refusal is counted.
+    /// Returns whether a Tuning Bank Select (RPN 4) of `bank` can be taken, and counts a refusal.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn select_bank(&mut self, bank: U7) -> bool {
         let has = self.has_bank(bank);
         if !has {
@@ -226,8 +269,10 @@ impl Store {
         has
     }
 
-    /// Whether a Tuning Program Select (RPN 3) of `program` can be taken; a refusal is
-    /// counted.
+    /// Returns whether a Tuning Program Select (RPN 3) of `program` can be taken, and counts a
+    /// refusal.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn select_program(&mut self, program: U7) -> bool {
         let has = self.has_program(program);
         if !has {
@@ -243,13 +288,17 @@ impl Store {
         })
     }
 
-    /// The table of `program` of `bank`, if there is room for it.
+    /// Returns the table of `program` of `bank`, or `None` if there is no room for it.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn table(&self, bank: U7, program: U7) -> Option<&KeyTable> {
         self.index(bank, program).map(|i| &self.tables[i])
     }
 
-    /// The name of `program` of `bank`, if there is room for it.
+    /// Returns the name of `program` of `bank`, or `None` if there is no room for it.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn name(&self, bank: U7, program: U7) -> Option<Name> {
         self.index(bank, program).map(|i| self.names[i])
@@ -257,10 +306,12 @@ impl Store {
 
     /// Names `program` of `bank`: the name a dump of it carries.
     ///
+    /// See [the type's example](Self#examples).
+    ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program. It is not counted, the
-    /// caller has it.
+    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted, since
+    /// you get the error.
     pub fn set_name(&mut self, bank: U7, program: U7, name: Name) -> Result<(), NoSuchTuning> {
         let i = self
             .index(bank, program)
@@ -294,13 +345,26 @@ impl Store {
         Some(&mut self.tables[i])
     }
 
-    /// Replaces the table of `program` of `bank`: the instrument's initial tunings, or a
-    /// host's. Its name is [`Name::BLANK`] until [`set_name`](Self::set_name) gives it one.
+    /// Replaces the table of `program` of `bank`, with your own tunings.
+    ///
+    /// Its name becomes [`Name::BLANK`] until [`set_name`](Self::set_name) gives it one.
     ///
     /// # Errors
     ///
-    /// [`NoSuchTuning`] when there is no room for that bank or program. It is not counted, the
-    /// caller has it.
+    /// Returns [`NoSuchTuning`] if there is no room for that bank or program. It is not counted, since
+    /// you get the error.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::tuning::{Capacity, KeyTable, Store};
+    ///
+    /// let mut store = Store::new(Capacity::DEFAULT);
+    /// assert!(store.set_table(U7::MIN, U7::MIN, KeyTable::default()).is_ok());
+    /// // The default has one bank.
+    /// assert!(store.set_table(U7::new(1).unwrap(), U7::MIN, KeyTable::default()).is_err());
+    /// ```
     pub fn set_table(
         &mut self,
         bank: U7,
@@ -315,14 +379,16 @@ impl Store {
         Ok(())
     }
 
-    /// Sets every channel's Scale/Octave offsets to none.
+    /// Removes every channel's Scale/Octave offsets.
     pub fn clear_offsets(&mut self) {
         self.offsets = [[Semitones::new(0.0); 12]; 16];
     }
 
-    /// How far `key` sounds from its equal-tempered pitch on `channel`, which has `bank` and
-    /// `program` selected: the stored word's offset (none for a "no change" word or a program
-    /// there is no room for) plus the channel's Scale/Octave offset.
+    /// Returns how far `key` sounds from equal temperament on `channel`, with `bank` and `program`
+    /// selected.
+    ///
+    /// It is the program's offset plus the channel's Scale/Octave offset. See
+    /// [the type's example](Self#examples).
     #[must_use]
     pub fn offset(
         &self,
@@ -334,9 +400,11 @@ impl Store {
         self.program_offset(bank, program, key) + self.scale_octave_offset(channel, key)
     }
 
-    /// The tuning program's part of [`offset`](Self::offset): how far the word `program` of
-    /// `bank` stores for `key` is from the key's equal-tempered pitch. 0 for a "no change"
-    /// word or a program there is no room for.
+    /// Returns the program's part of [`offset`](Self::offset).
+    ///
+    /// It is 0 for a "no change" pitch or a program there is no room for.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn program_offset(&self, bank: U7, program: U7, key: NoteNumber) -> Semitones {
         self.table(bank, program)
@@ -346,15 +414,17 @@ impl Store {
             })
     }
 
-    /// The Scale/Octave part of [`offset`](Self::offset): the offset of `key`'s pitch class on
-    /// `channel`.
+    /// Returns the channel's part of [`offset`](Self::offset), for the note name of `key`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn scale_octave_offset(&self, channel: MidiChannel, key: NoteNumber) -> Semitones {
         self.offsets[channel.index()][usize::from(key.get() % 12)]
     }
 
-    /// Stores what a Real Time message carries, and says what changed, so the receiver can
-    /// move the sounding notes it reaches. `None` if it stored nothing.
+    /// Stores what a Real Time message carries, and returns what changed, or `None` if nothing did.
+    ///
+    /// Use the result to move the sounding notes. See [the type's example](Self#examples).
     pub fn apply_real_time(&mut self, message: &RealTime) -> Option<Changed> {
         match message {
             // The form with no bank byte is for bank 0.
@@ -373,9 +443,12 @@ impl Store {
         }
     }
 
-    /// Stores what a Non-Real Time message carries, which moves no sounding note (CA-020,
-    /// CA-021). `None` if it stored nothing: a Bulk Tuning Dump Request asks for a reply,
-    /// which is not the store's.
+    /// Stores what a Non-Real Time message carries, and returns what changed.
+    ///
+    /// Such a change moves no sounding note (CA-020, CA-021). `None` means nothing was stored: a dump
+    /// request asks for a reply, which is not the store's to give.
+    ///
+    /// See [the type's example](Self#examples).
     pub fn apply_non_real_time(&mut self, message: &NonRealTime) -> Option<Changed> {
         match message {
             NonRealTime::BulkTuningDumpRequest { .. }

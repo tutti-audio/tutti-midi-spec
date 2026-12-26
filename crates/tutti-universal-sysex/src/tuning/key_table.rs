@@ -1,4 +1,4 @@
-//! [`KeyTable`] and [`Name`]: a tuning's 128 words and its name.
+//! [`KeyTable`], a whole tuning, and [`Name`], its name.
 
 use alloc::vec::Vec;
 use tutti_midi1::U7;
@@ -7,10 +7,27 @@ use tutti_units::Semitones;
 
 use super::{FrequencyData, ListError, PitchOutOfRange};
 
-/// A tuning's frequency data for all 128 keys, in order from note 0 to
-/// note 127: what a Bulk Tuning Dump holds and what a tuning program stores.
+/// A whole tuning: the pitch of each of the 128 keys, from note 0 to note 127.
 ///
-/// Specification: MIDI Tuning Updated Specification, section "BULK TUNING DUMP" (the 128 frequency data words).
+/// This is what a Bulk Tuning Dump carries and what a tuning program stores.
+///
+/// # Examples
+///
+/// Raise middle C by a quarter tone and leave the rest:
+///
+/// ```
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_units::Semitones;
+/// use tutti_universal_sysex::tuning::{FrequencyData, KeyTable};
+///
+/// let middle_c = NoteNumber::new(60).unwrap();
+/// let mut table = KeyTable::equal_temperament();
+/// table.set(middle_c, FrequencyData::nearest(Semitones::new(60.5)));
+/// assert_eq!(table.get(middle_c).pitch(), Some(Semitones::new(60.5)));
+/// assert_eq!(table.words()[61], FrequencyData::equal_tempered(NoteNumber::new(61).unwrap()));
+/// ```
+///
+/// Specification: MIDI Tuning Updated Specification, section "BULK TUNING DUMP".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -37,8 +54,8 @@ impl TryFrom<Vec<FrequencyData>> for KeyTable {
 }
 
 impl KeyTable {
-    /// Twelve-tone equal temperament: every key at its own number (RP-020:
-    /// an instrument starts in equal temperament).
+    /// Returns equal temperament, the normal tuning: every key at its own number (RP-020: an
+    /// instrument starts in it).
     #[must_use]
     pub const fn equal_temperament() -> Self {
         Self::EQUAL_TEMPERAMENT
@@ -55,13 +72,23 @@ impl KeyTable {
         Self(words)
     };
 
-    /// A table from its 128 words.
+    /// Creates a table from its 128 pitches.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_universal_sysex::tuning::{FrequencyData, KeyTable};
+    ///
+    /// let table = KeyTable::new([FrequencyData::TOP; 128]);
+    /// assert_eq!(table.get(NoteNumber::new(60).unwrap()), FrequencyData::TOP);
+    /// ```
     #[must_use]
     pub const fn new(words: [FrequencyData; 128]) -> Self {
         Self(words)
     }
 
-    /// The table that tunes each key to the pitch `pitch` gives for it, in semitones above
+    /// Creates the table that tunes each key to the pitch `pitch` gives for it, in semitones above
     /// MIDI note 0 (69 is A440 at master tuning's centre): each word is
     /// [`FrequencyData::checked_nearest`] that pitch. A key given `None`, an unmapped key,
     /// holds [`FrequencyData::NO_CHANGE`].
@@ -114,14 +141,18 @@ impl KeyTable {
         Ok(Self(words))
     }
 
-    /// The word of `key`.
+    /// Returns the pitch of `key`.
+    ///
+    /// See the example of [`new`](Self::new).
     #[must_use]
     pub const fn get(&self, key: NoteNumber) -> FrequencyData {
         self.0[key.get() as usize]
     }
 
-    /// Sets the word of `key`. A [`FrequencyData::NO_CHANGE`] word leaves what is stored (the
-    /// specification has the instrument keep its stored frequency data for that key).
+    /// Sets the pitch of `key`.
+    ///
+    /// [`FrequencyData::NO_CHANGE`] changes nothing: the specification has the instrument keep what it
+    /// has stored.
     ///
     /// # Examples
     ///
@@ -140,16 +171,17 @@ impl KeyTable {
         }
     }
 
-    /// The words, key 0 first.
+    /// Returns all 128 pitches, key 0 first.
     #[must_use]
     pub const fn words(&self) -> &[FrequencyData; 128] {
         &self.0
     }
 }
 
-/// A tuning's name: 16 ASCII characters. A data byte is 7-bit before it gets
-/// here, so every byte is ASCII; [`Display`](core::fmt::Display) writes them as text, padding
-/// included.
+/// A tuning's name: 16 ASCII characters, padded with spaces.
+///
+/// [`Display`](core::fmt::Display) writes them as text, padding included. Every byte is ASCII, as
+/// MIDI data bytes are 7 bits.
 ///
 /// Specification: MIDI Tuning Updated Specification, section "BULK TUNING DUMP" (`<tuning name>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -157,16 +189,26 @@ impl KeyTable {
 pub struct Name([U7; 16]);
 
 impl Name {
-    /// Sixteen spaces: the name of a tuning no dump has named.
+    /// Sixteen spaces: the name of a tuning no one has named.
     pub const BLANK: Self = Self([U7::new(b' ').unwrap(); 16]);
 
-    /// A name of its sixteen bytes.
+    /// Creates a name from its sixteen bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::tuning::Name;
+    ///
+    /// let name = Name::new([U7::new(b'A').unwrap(); 16]);
+    /// assert_eq!(name.to_string(), "AAAAAAAAAAAAAAAA");
+    /// ```
     #[must_use]
     pub const fn new(bytes: [U7; 16]) -> Self {
         Self(bytes)
     }
 
-    /// The bytes.
+    /// Returns the bytes.
     #[must_use]
     pub const fn bytes(&self) -> &[U7; 16] {
         &self.0
@@ -174,7 +216,7 @@ impl Name {
 }
 
 impl Name {
-    /// The characters of the name, each byte as the ASCII character it is.
+    /// Returns the characters of the name.
     pub fn chars(&self) -> impl Iterator<Item = char> + '_ {
         self.0.iter().map(|byte| char::from(byte.get()))
     }

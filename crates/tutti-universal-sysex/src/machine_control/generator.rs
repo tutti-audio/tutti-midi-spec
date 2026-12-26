@@ -1,5 +1,8 @@
-//! GENERATOR COMMAND, GENERATOR SET UP and their tally: the time code generator's fields
-//! (RP-013, Commands and Information Fields according to Type: Generator).
+//! The settings for a device's time code generator: command, set up and tally.
+//!
+//! A *time code generator* writes time code, the running clock that keeps machines in step. A
+//! *tally* is the device's report of the last command and how it went. See RP-013, Commands and
+//! Information Fields according to Type: Generator.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -8,17 +11,18 @@ use super::CommandSuccess;
 use super::values::InformationFieldName;
 use crate::bits::Bits;
 
-/// The action of GENERATOR COMMAND (`4A`, RP-013 p.31) and the command
-/// GENERATOR COMMAND TALLY reports.
+/// What GENERATOR COMMAND (`4A`, RP-013 p.31) asks for.
+///
+/// The GENERATOR COMMAND TALLY field reports it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Action {
-    /// `00`.
+    /// `00`: stop the generator.
     #[wire(0x00)]
     Stop,
-    /// `01`: run, frame locked as the set up says.
+    /// `01`: start running, locked to the frames of the reference that the set up names.
     #[wire(0x01)]
     Run,
-    /// `02`: copy or jam the source time code.
+    /// `02`: copy the source time code, or *jam* (restart from the source's time).
     #[wire(0x02)]
     CopyJam,
 }
@@ -32,45 +36,45 @@ pub struct Tally {
     pub frame_sync_lost: bool,
     /// `b`: the source time code was lost during copy or jam.
     pub source_lost: bool,
-    /// How the command fared.
+    /// How the command went.
     pub success: CommandSuccess,
 }
 
-/// The frame sync reference for run mode (`nnn` of GENERATOR SET UP, RP-013 p.68).
+/// What the generator takes its frame timing from while running (`nnn` of GENERATOR SET UP, RP-013 p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RunReference {
-    /// `000`: internal crystal, standard.
+    /// `000`: the internal crystal clock, standard.
     #[wire(0)]
     Standard,
-    /// `001`: a locally defined external frame reference.
+    /// `001`: an external frame reference, defined locally.
     #[wire(1)]
     External,
-    /// `010`: internal crystal, drop A.
+    /// `010`: the internal crystal, drop A.
     #[wire(2)]
     DropA,
-    /// `011`: internal crystal, drop B.
+    /// `011`: the internal crystal, drop B.
     #[wire(3)]
     DropB,
-    /// `111`: as locally defined (write only).
+    /// `111`: as defined locally (write only).
     #[wire(7)]
     Local,
 }
 
-/// The frame sync reference for copy or jam (`yyy` of GENERATOR SET UP, RP-013 p.68).
+/// What the generator takes its frame timing from in copy or jam mode (`yyy` of GENERATOR SET UP, RP-013 p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum JamReference {
-    /// `000`: the time code source's frame edges.
+    /// `000`: the frame edges of the source time code.
     #[wire(0)]
     SourceFrameEdges,
-    /// `001`: a locally defined external frame reference.
+    /// `001`: an external frame reference, defined locally.
     #[wire(1)]
     External,
-    /// `111`: as locally defined (write only).
+    /// `111`: as defined locally (write only).
     #[wire(7)]
     Local,
 }
 
-/// The copy or jam mode of GENERATOR SET UP (RP-013 p.68).
+/// What copy or jam does when the source stops (RP-013 p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum JamMode {
     /// `00`: stop when the source stops.
@@ -84,14 +88,13 @@ pub enum JamMode {
 /// GENERATOR SET UP (`5C`, RP-013 p.68).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetUp {
-    /// The reference for run mode.
+    /// The frame reference to use while running.
     pub run: RunReference,
-    /// The reference for copy or jam mode.
+    /// The frame reference for copy or jam mode.
     pub jam: JamReference,
-    /// The source of copy or jam: `01` selected time code, `02` selected
-    /// master code, `7F` as defined locally.
+    /// The time code to copy or jam: `01` selected time code, `02` selected master code, `7F` as defined locally.
     pub source: InformationFieldName,
-    /// What a vanished source does to the generator.
+    /// What happens when the source stops.
     pub mode: JamMode,
 }
 

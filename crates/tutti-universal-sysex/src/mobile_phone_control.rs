@@ -1,15 +1,23 @@
-//! The Mobile Phone Control message (RP-046 section 2, "Technical Definitions"): Universal Real Time System Exclusive sub-ID#1
-//! `0C`, sub-ID#2 `00`, one command to one non-musical output of a phone-oriented player: a
-//! vibrator, an LED, a display or a keypad.
+//! Mobile Phone Control: messages that switch a phone's vibrator, lights, display and keypad in
+//! time with its music.
 //!
-//! `F0 7F <phone ID> 0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes> F7` (section 2.1).
-//! The device class is one of [`DeviceClass`] (section 2.2: the codes `0`, `6` to `126` are
-//! reserved and kept as a [`MaybeReserved`]'s reserved value) or a manufacturer's class: code `1`, then
-//! the manufacturer's SysEx id and its own class byte, which this crate reads in that order
-//! before the device index. The index is `0` to `126` or `127` for every instance of the class
-//! (section 2.3). The command is one of [`Command`] (section 2.4); a reserved command code
-//! keeps its data bytes as read. [`read()`](fn@crate::read) turns it into
-//! [`MobilePhoneControl`](crate::universal::RealTime::MobilePhoneControl) of a [`Message`].
+//! A ringtone file can buzz the vibrator on the beat or change the colour of an LED. The message
+//! is MIDI System Exclusive (SysEx, MIDI's container for longer data), from RP-046 section 2,
+//! "Technical Definitions". Each [`Message`] is one [`Command`] to one device or to every
+//! device of a class.
+//!
+//! On the wire it is `F0 7F <phone ID> 0C 00 <deviceClassID> <deviceIndex> <cmdID> <dataBytes>
+//! F7` (section 2.1), a Universal Real Time message with sub-ID#1 `0C`, sub-ID#2 `00`.
+//! [`read()`](fn@crate::read) gives it as
+//! [`MobilePhoneControl`](crate::universal::RealTime::MobilePhoneControl).
+//!
+//! The class is a standard [`DeviceClass`] (section 2.2) or a manufacturer's own. For the
+//! latter, code `1` is followed by the manufacturer's SysEx ID and its class byte, in that
+//! order, before the index. The index is `0` to `126`, or `127` for every instance (section
+//! 2.3).
+//!
+//! Class codes `0` and `6` to `126`, and command codes that section 2.4 does not define, are
+//! reserved. They are kept as read, not refused.
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -29,17 +37,19 @@ use crate::universal::write::items_fitting;
 /// a three-byte manufacturer).
 const PHONE_HEADER: usize = 12;
 
-/// The most `Channel, LowNote, HighNote` triples this crate holds in a Follow MIDI Channels
-/// command. The specification sets no limit, so this is the number of triples that fit in
+/// The most [`FollowRange`]s one Follow MIDI Channels command can carry here.
+///
+/// The specification sets no limit. This is how many fit in
 /// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after the longest header.
 pub const MAX_FOLLOW_RANGES: usize = items_fitting(PHONE_HEADER, 3);
 
-/// The most data bytes this crate keeps of a manufacturer-specific or reserved command. The
-/// specification sets no limit, so this is the number of bytes that fit in
+/// The most data bytes kept for a manufacturer's or reserved command.
+///
+/// The specification sets no limit. This is how many fit in
 /// [`MAX_PAYLOAD`](crate::universal::MAX_PAYLOAD) after the longest header.
 pub const MAX_DATA_BYTES: usize = items_fitting(PHONE_HEADER, 1);
 
-/// A standard device class (RP-046 section 2.2).
+/// A standard kind of output on a phone (RP-046 section 2.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum DeviceClass {
     /// `2`: Vibrator; index `0` is the telephone ring vibrator.
@@ -60,7 +70,7 @@ pub enum DeviceClass {
     All,
 }
 
-/// The destination class of a command: a standard class or a manufacturer's.
+/// Which kind of device a command is for: a standard class or a manufacturer's.
 ///
 /// Specification: RP-046 section 2.2, "DeviceClassID Definitions" (`<deviceClassID>`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,13 +86,14 @@ pub enum DeviceClassId {
     },
 }
 
-/// The index meaning every instance of the class (section 2.3).
+/// The index that means every instance of the class (section 2.3).
 pub const ALL_INSTANCES: U7 = U7::MAX;
 
-/// One `Channel, LowNote, HighNote` triple of Follow MIDI Channels (section 2.4).
+/// A range of notes on one channel that switches a device on and off (section 2.4, "Follow MIDI
+/// Channels").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FollowRange {
-    /// The Channel (`0` to `15`).
+    /// The channel (`0` to `15`).
     pub channel: MidiChannel,
     /// The lowest note followed.
     pub low_note: NoteNumber,
@@ -90,7 +101,7 @@ pub struct FollowRange {
     pub high_note: NoteNumber,
 }
 
-/// An RGB colour, 7 bits a channel (black `00 00 00`, white `7F 7F 7F`).
+/// A colour of red, green and blue, each 0 to 127 (black `00 00 00`, white `7F 7F 7F`).
 ///
 /// Specification: RP-046 section 2.4, "Set Color RGB".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,15 +114,35 @@ pub struct Rgb {
     pub blue: U7,
 }
 
-/// The `Channel, LowNote, HighNote` triples of a Follow MIDI Channels command, at most
-/// [`MAX_FOLLOW_RANGES`].
+/// The note ranges of a Follow MIDI Channels command, at most [`MAX_FOLLOW_RANGES`].
 ///
 /// Specification: RP-046 section 2.4, "Follow MIDI Channels".
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::mobile_phone_control::{FollowRange, FollowRanges, MAX_FOLLOW_RANGES};
+/// use tutti_midi1::MidiChannel;
+/// use tutti_midi1::channel_voice::NoteNumber;
+///
+/// // The drums of channel 10, notes 35 to 38.
+/// let kick_and_snare = FollowRange {
+///     channel: MidiChannel::new(9).unwrap(),
+///     low_note: NoteNumber::new(35).unwrap(),
+///     high_note: NoteNumber::new(38).unwrap(),
+/// };
+/// let ranges = FollowRanges::new(&[kick_and_snare]).unwrap();
+/// assert_eq!(ranges.as_slice(), [kick_and_snare]);
+/// assert!(FollowRanges::new(&[kick_and_snare; MAX_FOLLOW_RANGES + 1]).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FollowRanges(InlineList<FollowRange, MAX_FOLLOW_RANGES>);
 
 impl FollowRanges {
-    /// The triples `ranges`; `None` past [`MAX_FOLLOW_RANGES`]. None cancels what was followed.
+    /// Creates the list from `ranges`, or returns `None` if there are more than
+    /// [`MAX_FOLLOW_RANGES`]. An empty list stops the following.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(ranges: &[FollowRange]) -> Option<Self> {
         let filler = FollowRange {
@@ -122,21 +153,35 @@ impl FollowRanges {
         InlineList::from_slice_with(filler, ranges).map(Self)
     }
 
-    /// The triples, in order.
+    /// Returns the ranges, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[FollowRange] {
         self.0.as_slice()
     }
 }
 
-/// The bytes of a manufacturer-specific or reserved command, at most [`MAX_DATA_BYTES`].
+/// The raw bytes of a manufacturer's or reserved command, at most [`MAX_DATA_BYTES`].
 ///
 /// Specification: RP-046 section 2.4, `<dataBytes>`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::mobile_phone_control::{DataBytes, MAX_DATA_BYTES};
+/// use tutti_midi1::U7;
+///
+/// let data = DataBytes::new(&[U7::new(5).unwrap()]).unwrap();
+/// assert_eq!(data.as_slice().len(), 1);
+/// assert!(DataBytes::new(&[U7::MIN; MAX_DATA_BYTES + 1]).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DataBytes(InlineList<U7, MAX_DATA_BYTES>);
 
 impl DataBytes {
-    /// The bytes `data`; `None` past [`MAX_DATA_BYTES`].
+    /// Creates the list from `data`, or returns `None` if there are more than
+    /// [`MAX_DATA_BYTES`].
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(data: &[U7]) -> Option<Self> {
         InlineList::from_slice_with(U7::MIN, data).map(Self)
@@ -149,18 +194,21 @@ impl DataBytes {
     }
 }
 
-/// A command of the Mobile Phone Control message (section 2.4).
+/// What to do with the device (section 2.4).
+///
+/// `Reserved` is for codes the specification does not define. A code from `1` to `7` in it is
+/// written as given, so it reads back as that command or as malformed, not as `Reserved`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
-    /// `2`: Reset, no data: a vibrator or LED goes off with its default frequency or colour, a
-    /// display or keypad to its default.
+    /// `2`: Reset. A vibrator or LED goes off and back to its default frequency or colour; a
+    /// display or keypad goes back to its default.
     Reset,
-    /// `3`: On, no data (a display's or keypad's background or border light).
+    /// `3`: On (for a display or keypad, its background or border light).
     On,
-    /// `4`: Off, no data.
+    /// `4`: Off.
     Off,
-    /// `5`: Follow MIDI Channels: a Note On in a range acts as On and a Note Off as Off; the
-    /// empty list cancels.
+    /// `5`: Follow MIDI Channels. A Note On in a range switches the device on and a Note Off
+    /// off. An empty list cancels this.
     FollowMidiChannels(FollowRanges),
     /// `6`: Set Color RGB (an LED's colour, a display's or keypad's background or border).
     SetColorRgb(Rgb),
@@ -182,12 +230,37 @@ pub enum Command {
     },
 }
 
-/// A Mobile Phone Control message: one command to one device or all of a class.
+/// A Mobile Phone Control message: one command to one device, or to all of a class.
 ///
 /// Specification: RP-046 section 2.1, "Message Format".
+///
+/// # Examples
+///
+/// Switching the ring vibrator on:
+///
+/// ```
+/// use tutti_universal_sysex::mobile_phone_control::{Command, DeviceClass, DeviceClassId, Message};
+/// use tutti_midi1::U7;
+/// use tutti_ump::reserved::MaybeReserved;
+/// use tutti_universal_sysex::universal::RealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// let message = Message {
+///     class: DeviceClassId::Standard(MaybeReserved::Value(DeviceClass::Vibrator)),
+///     index: U7::MIN, // the telephone ring vibrator
+///     command: Command::On,
+/// };
+/// let addressed = Addressed {
+///     device_id: Recipient::AllCall,
+///     message: Universal::RealTime(RealTime::MobilePhoneControl(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Real Time, all phones, `0C 00`, vibrator, index 0, On.
+/// assert_eq!(bytes, [0x7F, 0x7F, 0x0C, 0x00, 0x02, 0x00, 0x03]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
-    /// `deviceClassID`: the class addressed.
+    /// `deviceClassID`: the kind of device.
     pub class: DeviceClassId,
     /// `deviceIndex`: the instance, [`ALL_INSTANCES`] for all of them.
     pub index: U7,

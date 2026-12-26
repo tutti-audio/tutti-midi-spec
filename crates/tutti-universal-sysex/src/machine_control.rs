@@ -1,44 +1,60 @@
-//! MIDI Machine Control (RP-013, section "Universal System Exclusive Format", p.2): Universal Real Time System Exclusive
-//! sub-ID#1 `06`, the commands a controller sends, and `07`, the responses a
-//! device sends back.
+//! Remote control of a tape machine or recorder over MIDI: play, stop, record, locate to a time.
 //!
-//! [`read()`](fn@crate::read) turns a message into
-//! [`MachineControl`](crate::universal::RealTime::MachineControl) (a
-//! `Sequence<Command>` list) or
-//! [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse)
-//! (a `Sequence<InformationField>` list). Each list holds the validated bytes of one message and
-//! yields typed [`Command`]s or [`InformationField`]s; it allocates nothing and is
-//! `Copy`.
+//! This is MIDI Machine Control (MMC). A *controller* (a mixing desk, a sequencer) tells a *device*
+//! (a tape machine, a hard disk recorder) what to do, and the device can report back what it is doing.
+//! These are MIDI System Exclusive (SysEx) messages: bytes that start with `F0`, end
+//! with `F7` and hold only values below 128 in between.
 //!
-//! # Addressing
+//! A [`Command`] is what the controller says, such as PLAY. An [`InformationField`] is one value of
+//! the device, such as its record status. It comes back in a *response*, and a controller can also
+//! load it with the WRITE command. One message carries a list of either, a [`Sequence`].
 //!
-//! A command's device ID says who should obey it (RP-013 p.5): `0x7F`
-//! means all devices, and any other value is one device or a group of devices (a group is set up
-//! with the GROUP command). Both are a
-//! [`Recipient`]. A response's device ID is its source and
-//! is always one device's own ([`DeviceId`]); a
-//! response from `7F` does not read.
+//! The specification is RP-013, section "Universal System Exclusive Format" (p.2). Commands are
+//! Universal Real Time sub-ID#1 `06` and responses are `07`.
 //!
-//! # What is read
+//! # Examples
 //!
-//! Every command of RP-013 pp.15 and 20 to 43 and every response and
-//! information field of pp.16 and 44 to 74 is a variant of [`Command`] or
-//! [`InformationField`]. A code the specification leaves undefined is kept as
-//! [`ReservedCommand`] or [`OtherField`], skipped by the length its code gives
-//! (RP-013 p.6), including the extension sets (`00 nn`, `00 00 nn`). A response
-//! that is not a whole number of well-formed fields, or is longer than
-//! [`MAX_DATA`] bytes, is [`Read::Malformed`](crate::universal::Read::Malformed),
-//! and so is a command message with no command.
+//! Telling every device to start playing once any move in progress has finished:
 //!
-//! # Command errors
+//! ```
+//! use tutti_universal_sysex::Recipient;
+//! use tutti_universal_sysex::machine_control::{Command, Sequence};
 //!
-//! A command message with a command in error is
-//! [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors). Its
-//! [`CommandString`] yields, in order, each command that reads and the
-//! [`CommandError`] of each that does not, as RP-013 pp.52 and 53 handle them: a
-//! major error ends the string, and after any other the string goes on at the next
-//! command. A device in its default state takes every command and passes over the
-//! errors (p.6):
+//! let mut commands = Sequence::<Command>::new();
+//! commands.push(&Command::DeferredPlay).unwrap();
+//! // These are the bytes between `F0` and `F7`.
+//! assert_eq!(commands.payload(Recipient::AllCall), [0x7F, 0x7F, 0x06, 0x03]);
+//! ```
+//!
+//! tutti-ump's `tutti_ump::sysex7::Packets` packs such a payload for sending.
+//!
+//! # Reading a message
+//!
+//! [`read()`](fn@crate::read) turns a received message into one of three things:
+//!
+//! - [`MachineControl`](crate::universal::RealTime::MachineControl): the commands, all of them good.
+//! - [`Read::MachineControlResponse`](crate::universal::Read::MachineControlResponse): a device's
+//!   information fields.
+//! - [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors): commands of which
+//!   at least one is in error, as a [`CommandString`].
+//!
+//! A list holds its own copy of the message bytes, so reading allocates nothing and the list is `Copy`.
+//!
+//! # Who a message is for
+//!
+//! Each message has a device ID (RP-013 p.5). In a command it names the [`Recipient`]: `0x7F` means
+//! all devices, and any other value is one device or a group of them, set up with the GROUP command.
+//!
+//! In a response it names the sender, which is always one device's own [`DeviceId`]. A response from
+//! `7F` does not read.
+//!
+//! # Commands in error
+//!
+//! A [`CommandString`] yields, in order, each command that reads and a [`CommandError`] for each that
+//! does not. A major error ends the string. After any other error it goes on at the next command
+//! (RP-013 pp.52 and 53).
+//!
+//! A device in its default state takes every good command and passes over the errors (p.6):
 //!
 //! ```
 //! use tutti_universal_sysex::{Read, read};
@@ -54,19 +70,21 @@
 //! assert_eq!(error.error, ErrorKind::UnrecognizedSubCommand);
 //! ```
 //!
-//! # Writing
+//! # Codes the specification leaves undefined
 //!
-//! [`Sequence::<Command>::payload`] and [`Sequence::<InformationField>::payload`] build the payload of a message,
-//! the bytes between `F0` and `F7`, which tutti-ump's `tutti_ump::sysex7::Packets` packs.
+//! Every command of RP-013 pp.15 and 20 to 43 is a variant of [`Command`]. Every response and
+//! information field of pp.16 and 44 to 74 is a variant of [`InformationField`].
 //!
-//! ```
-//! use tutti_universal_sysex::Recipient;
-//! use tutti_universal_sysex::machine_control::{Command, Sequence};
+//! A code the specification leaves undefined is kept as a [`ReservedCommand`] or an [`OtherField`].
+//! Its code says how many bytes to skip (p.6), including in the extension sets (`00 nn`, `00 00 nn`).
 //!
-//! let mut commands = Sequence::<Command>::new();
-//! commands.push(&Command::DeferredPlay).unwrap();
-//! assert_eq!(commands.payload(Recipient::AllCall), [0x7F, 0x7F, 0x06, 0x03]);
-//! ```
+//! # Limits
+//!
+//! A message holds at most [`MAX_DATA`] (48) bytes after the sub-ID. A longer response, or one that
+//! is not a whole number of well-formed fields, is
+//! [`Read::Malformed`](crate::universal::Read::Malformed). So is a command message with no command.
+//!
+//! A longer list is sent in pieces, with [`Segments`] on one side and a [`Reassembler`] on the other.
 
 mod command;
 mod command_string;
@@ -126,30 +144,31 @@ pub(crate) use read::{commands, fields};
 /// The most bytes a message holds after its sub-ID (RP-013 p.2).
 pub const MAX_DATA: usize = 48;
 
-/// Bytes a Machine Control message, or a string that goes in segments, cannot hold.
+/// Why bytes or a command cannot go into a Machine Control message or a segmented string.
 ///
 /// Specification: RP-013 p.2, the length of the MMC System Exclusive data field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BytesError {
-    /// More bytes than the message or string holds: [`MAX_DATA`] for a message,
-    /// [`MAX_SEGMENTED`] for a segmented string.
+    /// There are more bytes than fit: [`MAX_DATA`] for a message, [`MAX_SEGMENTED`] for a segmented
+    /// string, and less for a part such as a [`Fragment`].
     #[error("a Machine Control message or string holds at most {max} bytes")]
     TooLong {
-        /// The most bytes it holds.
+        /// The most bytes that fit.
         max: usize,
     },
-    /// A byte above 127, which no data byte is.
+    /// A byte is above 127, which no byte inside a SysEx message may be.
     #[error("a Machine Control message or string holds data bytes, each below 128")]
     NotSevenBit,
-    /// A COMMAND SEGMENT beside another command: it is the only command of its message
+    /// A COMMAND SEGMENT would share a message with another command. It must be the only one
     /// (RP-013 p.40).
     #[error("a command segment is the only command of its message")]
     SegmentNotAlone,
-    /// A command that a receiver would read as in error: a PROCEDURE or EVENT definition
-    /// holding what it may not (`46` to `49`), an EVENT without exactly one command (`42`),
-    /// or a COMMAND SEGMENT inside a definition (`09`) (RP-013 pp.34 to 40). It holds the
-    /// code a receiver would give.
+    /// A receiver would read the command as in error. It holds the error code the receiver would give.
+    ///
+    /// Examples are a PROCEDURE or EVENT definition holding a command it may not (`46` to `49`), an
+    /// EVENT without exactly one command (`42`), or a COMMAND SEGMENT inside a definition (`09`)
+    /// (RP-013 pp.34 to 40).
     #[error("a command a receiver would read as in error: {0:?}")]
     CommandInError(ErrorKind),
 }
@@ -253,8 +272,10 @@ mod sealed {
     }
 }
 
-/// A type that a [`Sequence`] can hold. You cannot implement this trait; it is implemented for
-/// [`Command`], [`InformationField`], [`InformationFieldName`] and [`Recipient`].
+/// A type that a [`Sequence`] can hold.
+///
+/// It is implemented for [`Command`], [`InformationField`], [`InformationFieldName`] and
+/// [`Recipient`], and you cannot implement it for other types.
 ///
 /// Specification: RP-013 section "Command Message Syntax" and "Response Message Syntax".
 pub trait Item: sealed::Sealed {}
@@ -307,20 +328,25 @@ impl sealed::Sealed for Recipient {
 }
 impl Item for Recipient {}
 
-/// A list of Machine Control commands or information fields, stored in message form, in at most
-/// [`MAX_DATA`] bytes. What it holds is checked when the list is built or read, so
-/// [`iter`](Self::iter) cannot fail.
+/// The list of commands or information fields that one Machine Control message carries.
+///
+/// The list is stored as message bytes, at most [`MAX_DATA`] of them, and iterating it gives back
+/// typed values.
 ///
 /// # Examples
+///
+/// A device told to stop, then rewind:
 ///
 /// ```
 /// use tutti_universal_sysex::machine_control::{Command, Sequence};
 ///
-/// let list = Sequence::<Command>::stop();
-/// assert_eq!(list.iter().collect::<Vec<_>>(), [Command::Stop]);
+/// let mut list = Sequence::<Command>::stop();
+/// list.push(&Command::Rewind).unwrap();
+/// assert_eq!(list.iter().collect::<Vec<_>>(), [Command::Stop, Command::Rewind]);
 /// ```
 ///
-/// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response Message Syntax" (`<response string>`).
+/// Specification: RP-013 section "Command Message Syntax" (`<command string>`) and "Response Message
+/// Syntax" (`<response string>`).
 pub struct Sequence<T> {
     bytes: Bytes,
     item: PhantomData<fn() -> T>,
@@ -366,21 +392,38 @@ impl<T> Sequence<T> {
 }
 
 impl<T: Item> Sequence<T> {
-    /// The empty list.
+    /// Creates an empty list.
     #[must_use]
     pub const fn new() -> Self {
         Self::from_bytes(Bytes::EMPTY)
     }
 
-    /// Adds `item` at the end.
+    /// Appends `item` to the end of the list.
     ///
     /// # Errors
     ///
-    /// [`BytesError`] when it does not fit in [`MAX_DATA`] bytes, holds a
-    /// byte above 127, would put a COMMAND SEGMENT beside another command, or is a
-    /// command a receiver would read as in error
-    /// ([`CommandInError`](BytesError::CommandInError): a definition that nests,
-    /// RP-013 pp.34 to 37); the list is unchanged.
+    /// The list is unchanged on an error.
+    ///
+    /// - [`BytesError::TooLong`] if the item does not fit in [`MAX_DATA`] bytes.
+    /// - [`BytesError::NotSevenBit`] if it holds a byte above 127.
+    /// - [`BytesError::SegmentNotAlone`] if a COMMAND SEGMENT would share the list with another command.
+    /// - [`BytesError::CommandInError`] if it is a command that a receiver would read as in error, such
+    ///   as a definition that nests (RP-013 pp.34 to 37).
+    ///
+    /// # Examples
+    ///
+    /// PLAY takes one byte, so 48 of them fill a message:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{BytesError, Command, MAX_DATA, Sequence};
+    ///
+    /// let mut list = Sequence::<Command>::new();
+    /// for _ in 0..MAX_DATA {
+    ///     list.push(&Command::Play).unwrap();
+    /// }
+    /// assert_eq!(list.push(&Command::Play), Err(BytesError::TooLong { max: 48 }));
+    /// assert_eq!(list.iter().count(), 48);
+    /// ```
     pub fn push(&mut self, item: &T) -> Result<(), BytesError> {
         // A list that starts with a segment holds only that segment.
         let starts_with_segment = self
@@ -400,7 +443,7 @@ impl<T: Item> Sequence<T> {
         Ok(())
     }
 
-    /// The items, in order.
+    /// Returns an iterator over the items, in order.
     #[must_use]
     pub fn iter(&self) -> Items<'_, T> {
         Items {
@@ -409,13 +452,13 @@ impl<T: Item> Sequence<T> {
         }
     }
 
-    /// The list as data bytes.
+    /// Returns the list as the bytes it takes in a message.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.bytes.as_slice()
     }
 
-    /// Whether the list is empty.
+    /// Returns `true` if the list has no items.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.bytes.len() == 0
@@ -431,7 +474,7 @@ impl<'a, T: Item> IntoIterator for &'a Sequence<T> {
     }
 }
 
-/// The items of a [`Sequence`].
+/// An iterator over the items of a [`Sequence`] or a [`Text`].
 ///
 /// Specification: RP-013 section "Command Message Syntax" and "Response Message Syntax".
 pub struct Items<'a, T> {
@@ -479,25 +522,68 @@ impl<T: Item> core::iter::FusedIterator for Items<'_, T> {}
 
 impl Sequence<Command> {
     /// Returns a list with one STOP command.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::Recipient;
+    /// use tutti_universal_sysex::machine_control::Sequence;
+    ///
+    /// assert_eq!(Sequence::stop().payload(Recipient::AllCall), [0x7F, 0x7F, 0x06, 0x01]);
+    /// ```
     #[must_use]
     pub fn stop() -> Self {
         Self::from_commands(&[Command::Stop])
     }
 
     /// Returns a list with one PLAY command.
+    ///
+    /// It is used like [`stop`](Self::stop).
     #[must_use]
     pub fn play() -> Self {
         Self::from_commands(&[Command::Play])
     }
 
-    /// Returns a list that moves the device to `target` (LOCATE).
+    /// Returns a list that moves the device to the time `target` (LOCATE).
+    ///
+    /// # Examples
+    ///
+    /// Sending every device to 10 seconds in, at 30 frames a second:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::Recipient;
+    /// use tutti_universal_sysex::machine_control::{Position, Sequence};
+    /// use tutti_universal_sysex::mtc::Rate;
+    /// use tutti_units::TimecodeFrames;
+    ///
+    /// let target = Position::from_frames(300, TimecodeFrames::ZERO, Rate::Fps30).unwrap();
+    /// let payload = Sequence::locate(target).payload(Recipient::AllCall);
+    /// // LOCATE, 6 bytes, "to a target": hours (with the rate), minutes, seconds, frames, subframes.
+    /// assert_eq!(payload.as_bytes()[3..], [0x44, 0x06, 0x01, 0x60, 0, 10, 0, 0]);
+    /// ```
     #[must_use]
     pub fn locate(target: Position) -> Self {
         Self::from_commands(&[Command::Locate(Locate::Target(target))])
     }
 
-    /// Returns a list that moves the device to `target` and starts playing once it arrives
-    /// (LOCATE, then DEFERRED PLAY).
+    /// Returns a list that moves the device to `target` and starts playing once it gets there.
+    ///
+    /// The list is LOCATE followed by DEFERRED PLAY.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Command, Locate, Position, Sequence};
+    /// use tutti_universal_sysex::mtc::Rate;
+    /// use tutti_units::TimecodeFrames;
+    ///
+    /// let target = Position::from_frames(300, TimecodeFrames::ZERO, Rate::Fps30).unwrap();
+    /// let list = Sequence::locate_then_play(target);
+    /// assert_eq!(
+    ///     list.iter().collect::<Vec<_>>(),
+    ///     [Command::Locate(Locate::Target(target)), Command::DeferredPlay],
+    /// );
+    /// ```
     #[must_use]
     pub fn locate_then_play(target: Position) -> Self {
         Self::from_commands(&[
@@ -516,9 +602,23 @@ impl Sequence<Command> {
         list
     }
 
-    /// The payload of the Command message to `to`: a device, a group or all
-    /// (`7F device 06 commands`), the bytes between `F0` and `F7`. It goes out
-    /// as SysEx7 through [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
+    /// Returns the bytes of the Command message to `destination`, without the `F0` and `F7`.
+    ///
+    /// `destination` is one device, a group, or all devices. The bytes are `7F`, the device ID, `06` and
+    /// the commands. Send them as SysEx7 with
+    /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload).
+    ///
+    /// # Examples
+    ///
+    /// PLAY to device 5 only:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
+    /// use tutti_universal_sysex::machine_control::Sequence;
+    ///
+    /// let to = Recipient::Device(DeviceId::new(5).unwrap());
+    /// assert_eq!(Sequence::play().payload(to), [0x7F, 0x05, 0x06, 0x02]);
+    /// ```
     #[must_use]
     pub fn payload(&self, destination: Recipient) -> Payload {
         Payload::framed(destination.device_byte().get(), 0x06, &self.bytes)
@@ -526,17 +626,33 @@ impl Sequence<Command> {
 }
 
 impl Sequence<InformationField> {
-    /// The payload of the Response message from `source` (`7F source 07
-    /// fields`), the bytes between `F0` and `F7`.
+    /// Returns the bytes of the Response message from the device `source`, without the `F0` and `F7`.
+    ///
+    /// The bytes are `7F`, the device ID, `07` and the fields.
+    ///
+    /// # Examples
+    ///
+    /// Device 1 reporting that its record mode is "insert":
+    ///
+    /// ```
+    /// use tutti_universal_sysex::DeviceId;
+    /// use tutti_universal_sysex::machine_control::{InformationField, RecordMode, Sequence};
+    ///
+    /// let mut fields = Sequence::<InformationField>::new();
+    /// fields.push(&InformationField::RecordMode(RecordMode::Insert)).unwrap();
+    /// let source = DeviceId::new(1).unwrap();
+    /// assert_eq!(fields.payload(source), [0x7F, 0x01, 0x07, 0x4C, 0x01, 0x01]);
+    /// ```
     #[must_use]
     pub fn payload(&self, source: DeviceId) -> Payload {
         Payload::framed(source.get(), 0x07, &self.bytes)
     }
 }
 
-/// The payload of one Machine Control message: `7F`, a device ID, the
-/// sub-ID and up to [`MAX_DATA`] data bytes, kept inline so that building
-/// and sending one allocates nothing.
+/// The bytes of one Machine Control message, without the `F0` and `F7`.
+///
+/// They are `7F`, a device ID, the sub-ID and up to [`MAX_DATA`] data bytes. They are stored inline,
+/// so building and sending one allocates nothing.
 ///
 /// Specification: RP-013 section "Universal System Exclusive Format".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -558,7 +674,7 @@ impl Payload {
         }
     }
 
-    /// The bytes.
+    /// Returns the bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.buffer[..usize::from(self.len)]

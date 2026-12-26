@@ -1,8 +1,4 @@
-//! [`Rate`]: the frame rate MTC's two-bit code names.
-//!
-//! The frame rate that a MIDI Time Code message names with two bits: 24, 25, 29.97 drop-frame or
-//! 30 frames per second. To convert to the general frame rate type, see
-//! [`tutti_music::SmpteFrameRate`].
+//! [`Rate`], the four frame rates MTC can name.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -10,29 +6,57 @@ use tutti_music::SmpteFrameRate;
 
 use crate::bits::Bits;
 
-/// The frame rate MTC names in its two-bit code: in the last Quarter Frame of a
-/// cycle and in the hours byte of a Full Message (M1 p.53 and T-9). The
-/// discriminants are the wire codes, [`get`](Self::get) and [`new`](Self::new).
+/// How many frames make a second of MTC.
+///
+/// MTC has a two-bit code with room for four rates. It is sent in the last Quarter Frame of a cycle
+/// and in the hours byte of a Full Message (M1 p.53 and T-9). The codes are what
+/// [`get`](Self::get) and [`new`](Self::new) use. For rates in general, see
+/// [`SmpteFrameRate`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_music::SmpteFrameRate;
+/// use tutti_universal_sysex::mtc::Rate;
+///
+/// assert_eq!(Rate::Fps25.get(), 1);
+/// assert_eq!(Rate::try_from(SmpteFrameRate::Fps24), Ok(Rate::Fps24));
+/// use tutti_midi1::U7;
+/// let hours_byte: U7 = Rate::Fps25.hours_byte(13);
+/// assert_eq!(Rate::from_hours_byte(hours_byte), (Rate::Fps25, 13));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, WireEnum)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Rate {
-    /// Code 0: 24 frames per second.
+    /// Code 0: 24 frames per second, as film.
     #[wire(0)]
     Fps24,
-    /// Code 1: 25 frames per second.
+    /// Code 1: 25 frames per second, as European television.
     #[wire(1)]
     Fps25,
-    /// Code 2: 30 frames per second, drop-frame (RP-004, Time Code Type; the rate is 29.97 frames a second, 30 labels a second).
+    /// Code 2: drop-frame, as North American colour television (RP-004, Time Code Type). It runs at
+    /// 29.97 frames a second but labels 30, skipping some labels to keep the clock right.
     #[wire(2)]
     Fps30DropFrame,
-    /// Code 3: 30 frames per second, non-drop.
+    /// Code 3: 30 frames per second, with no labels skipped ("non-drop").
     #[wire(3)]
     Fps30,
 }
 
 impl Rate {
-    /// The hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53): the rate
-    /// code over the five hour bits.
+    /// Returns the hours byte `0rrhhhhh` of `hours` at this rate (M1 p.53).
+    ///
+    /// The rate code `rr` sits above the five hour bits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// let byte = Rate::Fps25.hours_byte(1);
+    /// assert_eq!(byte.get(), 0x21);
+    /// assert_eq!(Rate::from_hours_byte(byte), (Rate::Fps25, 1));
+    /// ```
     #[must_use]
     pub const fn hours_byte(self, hours: u8) -> U7 {
         Bits::zero()
@@ -41,8 +65,12 @@ impl Rate {
             .byte()
     }
 
-    /// The rate and the hours (0..=31 as written) of a hours byte `0rrhhhhh`:
-    /// the inverse of [`hours_byte`](Self::hours_byte).
+    /// Returns the rate and hours of an hours byte, the reverse of
+    /// [`hours_byte`](Self::hours_byte).
+    ///
+    /// The hours are 0 to 31 as written, with no range check.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn from_hours_byte(hours_byte: U7) -> (Self, u8) {
         let bits = Bits::new(hours_byte);
@@ -61,8 +89,7 @@ impl From<Rate> for SmpteFrameRate {
     }
 }
 
-/// A [`SmpteFrameRate`] MTC has no two-bit code for: every rate but 24, 25,
-/// 29.97 drop-frame and 30 fps.
+/// A frame rate that MTC has no code for: any but 24, 25, 29.97 drop-frame and 30.
 ///
 /// Specification: RP-004, section "Full Message", `yy` "Time Code Type".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

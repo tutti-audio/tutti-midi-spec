@@ -1,46 +1,57 @@
-//! MIDI Show Control (MSC 1.1.1, RP-002/RP-014): Universal Real Time System Exclusive
-//! sub-ID#1 `02`, the commands a controller sends to a controlled device and the two-phase
-//! commit messages the pair exchange.
+//! MIDI Show Control: messages that run lights, sound, stage machinery and effects from a show
+//! computer.
 //!
-//! [`read()`](fn@crate::read) turns `F0 7F <device_ID> 02 <command_format> <command> <data>
-//! F7` into [`ShowControl`](crate::universal::RealTime::ShowControl) of a [`Message`]:
-//! the [`CommandFormat`] (section 4.1) and a [`Command`] (sections 4.3 to 4.5 and
-//! 5), each with its data as typed values: a [`Cue`] for `<Q_number> 00 <Q_list> 00
-//! <Q_path>` (section 3.1), a [`StandardTimeSpecification`] for the Standard Time Specification (section
-//! 3.2.1), a [`StatusCode`] for a two-phase commit status code (section 6.7).
-//! [`payload`](crate::Addressed::payload) writes the bytes back.
+//! A theatre's show computer sends "GO cue 25" to the lighting desk, and the desk starts that
+//! lighting change. The message travels as MIDI System Exclusive (SysEx, MIDI's container for
+//! longer data). The specification is MSC 1.1.1 (RP-002/RP-014).
 //!
-//! # Bounds
+//! A [`Message`] is a [`CommandFormat`] (which kind of equipment, section 4.1) and a
+//! [`Command`] (what to do, sections 4.3 to 4.5 and 5). Its data is typed: a [`Cue`] (section
+//! 3.1), a [`StandardTimeSpecification`] (section 3.2.1) or a [`StatusCode`] (section 6.7).
 //!
-//! A Show Control message is at most 128 bytes, `F0` and `F7` included (section 2.1 note 2:
-//! "The total number of bytes in a Show Control message should not exceed 128"; section 3.1:
-//! the cue data "must not cause the total length of the MIDI Show Control message to exceed
-//! 128 bytes"). The limit is the message's, not a field's, so what a cue may hold depends on
-//! the command that carries it: a GO holds a cue of [`MAX_CUE_BYTES`] bytes, a STANDING_BY
-//! 112. [`Message::new`] refuses a message past the limit with
-//! [`Error::TooLong`], so every [`Message`] is writable; a message read is
-//! within it, or is [`Read::Malformed`](crate::universal::Read::Malformed). A cue or a
-//! field alone is kept in room for the longest a command can take, [`MAX_CUE_BYTES`].
+//! On the wire it is `F0 7F <device_ID> 02 <command_format> <command> <data> F7`, a Universal
+//! Real Time message with sub-ID#1 `02`. [`read()`](fn@crate::read) gives it as
+//! [`ShowControl`](crate::universal::RealTime::ShowControl), and
+//! [`payload`](crate::Addressed::payload) writes it back.
 //!
-//! # The two-phase commit checksum
+//! # How long a message can be
 //!
-//! The seven two-phase commit commands (`20` to `26`) carry a checksum (section 6.5) that
-//! the writer computes and the reader verifies; no [`Command`] holds it. `<command_format>
-//! <command> <data>` is read as an array of two-byte values, the first byte of a pair the
-//! low one (the order the checksum itself is sent in, "LSB first"), with a zero appended
-//! when the count is odd and the checksum's own two bytes zeroed. The values are summed,
-//! overflow ignored, the `<device_ID>` is added and the sum is ANDed with `7F7F`. The text
-//! does not say which byte of a pair is the high one for the sum; this crate takes the
-//! checksum's own order. A message whose checksum does not hold is
-//! [`Read::BadChecksum`](crate::universal::Read::BadChecksum) with a
-//! [`TwoPhase`](crate::universal::Checksum::TwoPhase) of each, and a receiver answers it with an
+//! A message is at most 128 bytes, `F0` and `F7` included (section 2.1 note 2: "The total
+//! number of bytes in a Show Control message should not exceed 128"; section 3.1: the cue data
+//! "must not cause the total length of the MIDI Show Control message to exceed 128 bytes").
+//!
+//! The limit is on the message, so how long a cue may be depends on the command. A GO takes a
+//! cue of [`MAX_CUE_BYTES`] bytes and a STANDING_BY one of 112. A [`Cue`] or [`CueField`] on
+//! its own can be up to [`MAX_CUE_BYTES`].
+//!
+//! [`Message::new`] refuses a longer message with [`Error::TooLong`], so every [`Message`] can
+//! be written. A longer message read is
+//! [`Read::Malformed`](crate::universal::Read::Malformed).
+//!
+//! # Two-phase commit
+//!
+//! For equipment that can hurt someone, such as a lift, the controller first asks the device to
+//! stand by and only then to go. The seven commands of this exchange (`20` to `26`) carry a
+//! checksum (section 6.5). The writer computes it and the reader checks it, so no [`Command`]
+//! stores it.
+//!
+//! The checksum takes `<command_format> <command> <data>` as two-byte values, the first byte of
+//! each pair the low one. A zero is appended when the count is odd, and the checksum's own two
+//! bytes count as zero. The values are summed ignoring overflow, `<device_ID>` is added and the
+//! sum is ANDed with `7F7F`.
+//!
+//! The text does not say which byte of a pair is the high one for the sum. This crate takes the
+//! order the checksum itself is sent in, "LSB first".
+//!
+//! A wrong checksum reads as [`Read::BadChecksum`](crate::universal::Read::BadChecksum) with a
+//! [`TwoPhase`](crate::universal::Checksum::TwoPhase) value. A receiver answers it with an
 //! ABORT of status [`StatusCode::CHECKSUM_ERROR`].
 //!
 //! # What is not read
 //!
-//! `command_format 00` and `command 00` are the reserved extension sets (sections 2.3 to
-//! 2.5; none is defined), and a code the index lists leave undefined has no meaning here:
-//! each is [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
+//! `command_format 00` and `command 00` are the reserved extension sets (sections 2.3 to 2.5;
+//! none is defined). They, and codes the index lists leave undefined, read as
+//! [`Read::Unrecognized`](crate::universal::Read::Unrecognized).
 
 mod read;
 mod write;
@@ -54,14 +65,15 @@ use crate::inline_list::InlineList;
 
 pub(crate) use read::parse;
 
-/// The most bytes between `F0` and `F7` of a Show Control message: 128 less the two
-/// delimiters (MSC section 2.1 note 2).
+/// The most bytes between `F0` and `F7` of a Show Control message.
+///
+/// That is 128 less the two framing bytes (MSC section 2.1 note 2).
 pub const MAX_PAYLOAD: usize = 126;
 
-/// The most bytes of a [`Cue`] or [`CueField`] on the wire, delimiters included: the
-/// 121 data bytes a command may hold ([`MAX_PAYLOAD`] less `7F <device_ID> 02
-/// <command_format> <command>`), which a GO with no other data takes whole. A command with
-/// data of its own before the cue holds a shorter one ([`Message::new`]).
+/// The most bytes a [`Cue`] or [`CueField`] takes in a message, delimiters included.
+///
+/// This is 121, what a GO with no other data has room for. A command with data of its own
+/// before the cue has room for less ([`Message::new`]).
 pub const MAX_CUE_BYTES: usize = MAX_PAYLOAD - 5;
 
 /// The bytes of a Standard Time Specification.
@@ -70,10 +82,10 @@ const TIME_BYTES: usize = 5;
 /// The bytes of a two-phase commit's checksum, and of its sequence number.
 const SYNC_BYTES: usize = 2;
 
-/// The command_format byte of a Show Control message: the kind of equipment a command is
-/// for (MSC section 4.1). `00` is reserved for extensions and is no format here. A general
-/// category is `x0` (lighting is `01`); the formats after it are the specific kinds of the
-/// category.
+/// The kind of equipment a command is for, such as lighting or sound (MSC section 4.1).
+///
+/// A general category ends in 0 (lighting is `01`), and the formats after it are its specific
+/// kinds. `00` is reserved for extensions and has no variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CommandFormat {
     /// `01`: Lighting (general category).
@@ -246,7 +258,7 @@ pub enum CommandFormat {
     AllTypes,
 }
 
-/// Why a cue field is not one (MSC section 3.1).
+/// Why a cue number, list or path is refused (MSC section 3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum CueError {
@@ -264,15 +276,27 @@ pub enum CueError {
     PathWithoutList,
 }
 
-/// One field of a cue: a `Q_number`, `Q_list` or `Q_path`, ASCII digits `0` to `9` with the
-/// decimal point `.` delineating subsections, at least one character (MSC section 3.1).
-/// Two decimal points together are accepted, as the specification asks receivers to do.
+/// One part of a cue: its number, list or path.
+///
+/// It is ASCII digits, with decimal points marking subsections, as in `235.6` (MSC section 3.1).
+/// It has at least one character. Two points together are accepted, as the specification asks
+/// receivers to do. A [`Cue`] shows these in use.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::show_control::{CueError, CueField};
+///
+/// assert_eq!(CueField::new("235.6").unwrap().as_str(), "235.6");
+/// assert_eq!(CueField::new("act 1"), Err(CueError::NotNumber));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CueField(InlineList<u8, MAX_CUE_BYTES>);
 
 impl CueField {
-    /// The field `text`, refused when empty, not made of digits and decimal points, or longer
-    /// than [`MAX_CUE_BYTES`].
+    /// Creates a field from `text`, such as `"235.6"`.
+    ///
+    /// See [the type's example](Self#examples).
     ///
     /// # Errors
     ///
@@ -308,10 +332,15 @@ impl CueField {
     }
 }
 
-/// A cue as the data of a command: `<Q_number> 00 <Q_list> 00 <Q_path>` (MSC section 3.1).
-/// The number is required; the list is optional, and the path is optional and only with a
-/// list. A cue is at most [`MAX_CUE_BYTES`] bytes with its delimiters, and fewer in a
-/// command with data before it ([`Message::new`]).
+/// A cue: the numbered step of a show that a command acts on.
+///
+/// On the wire it is `<Q_number> 00 <Q_list> 00 <Q_path>` (MSC section 3.1). The number is
+/// required. A list is optional, and a path is optional but needs a list. All three together take
+/// at most [`MAX_CUE_BYTES`] bytes, and less in a command with data before it ([`Message::new`]).
+///
+/// # Examples
+///
+/// A cue with all three parts:
 ///
 /// ```
 /// use tutti_universal_sysex::show_control::Cue;
@@ -322,6 +351,16 @@ impl CueField {
 /// assert_eq!(cue.list().map(|list| list.as_str()), Some("36.6"));
 /// assert_eq!(cue.path().map(|path| path.as_str()), Some("59"));
 /// ```
+///
+/// A path without a list is refused, and so is a letter:
+///
+/// ```
+/// use tutti_universal_sysex::show_control::{Cue, CueError};
+///
+/// let cue = Cue::new("1").unwrap();
+/// assert_eq!(cue.with_path("59"), Err(CueError::PathWithoutList));
+/// assert_eq!(Cue::new("1a"), Err(CueError::NotNumber));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cue {
     number: CueField,
@@ -330,7 +369,9 @@ pub struct Cue {
 }
 
 impl Cue {
-    /// The cue `number` alone.
+    /// Creates a cue with a number only.
+    ///
+    /// See [the type's example](Self#examples).
     ///
     /// # Errors
     ///
@@ -344,7 +385,9 @@ impl Cue {
         })
     }
 
-    /// This cue in the cue list `list`.
+    /// Returns this cue in the cue list `list`.
+    ///
+    /// See [the type's example](Self#examples).
     ///
     /// # Errors
     ///
@@ -356,7 +399,9 @@ impl Cue {
         })
     }
 
-    /// This cue on the cue path `path`; the cue has a list already.
+    /// Returns this cue on the cue path `path`. The cue must already have a list.
+    ///
+    /// See [the type's example](Self#examples).
     ///
     /// # Errors
     ///
@@ -420,21 +465,45 @@ impl Cue {
     }
 }
 
-/// The Standard Time Specification of five bytes, `hr mn sc fr` and the subframes `ff` or
-/// the status `st` (MSC section 3.2.1): the time code of RP-013 p.8 with the blank flag and
-/// the "no time code" status bit left out, which the Show Control text reserves as zero.
+/// A time of hours, minutes, seconds and frames, as used by timed commands.
 ///
-/// It is an [`machine_control::StandardTimeCode`]: the labels, the frame rate as the two-bit code, the colour
-/// frame bit, the sign and the subframes or the [status](machine_control::CodeStatus).
+/// It is the five bytes `hr mn sc fr` and either subframes `ff` (hundredths of a frame) or a
+/// status `st` (MSC section 3.2.1). This is the time code of RP-013 p.8, a
+/// [`machine_control::StandardTimeCode`].
 ///
-/// Read off the wire, a label that drop-frame counting skips is the next one that exists:
-/// `00:22:00:00` is `00:22:00:02` (MSC section 3.2.1, "Drop Frame Notes", note 2).
+/// Show Control reserves two of that code's flags as zero: "blank" and "no time code".
+///
+/// A label that drop-frame counting skips reads as the next one that exists. `00:22:00:00` is
+/// `00:22:00:02` (MSC section 3.2.1, "Drop Frame Notes", note 2).
+///
+/// # Examples
+///
+/// Ten seconds into the show, at 30 frames per second:
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{
+///     StandardTimeCode, Subframes, TimeLabel, TimeTail,
+/// };
+/// use tutti_universal_sysex::mtc::{Rate, TimeCode};
+/// use tutti_universal_sysex::show_control::StandardTimeSpecification;
+///
+/// let label = TimeLabel::new(TimeCode::from_frame_count(300, Rate::Fps30));
+/// let tail = TimeTail::Subframes(Subframes::new(0).unwrap());
+/// let time = StandardTimeSpecification::new(StandardTimeCode { label, tail }).unwrap();
+/// assert_eq!(time.time_code().label, label);
+///
+/// // A blank label is refused.
+/// let blank = TimeLabel::blank(Rate::Fps30);
+/// assert!(StandardTimeSpecification::new(StandardTimeCode { label: blank, tail }).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTimeSpecification(machine_control::StandardTimeCode);
 
 impl StandardTimeSpecification {
-    /// The time `code`, or `None` for a blank label or a status with the "no time code" bit
-    /// (`n`), which are Machine Control's and reserved here.
+    /// Returns the time `code`, or `None` for a blank label or a status with the "no time code"
+    /// bit (`n`) set. Machine Control uses those; Show Control reserves them.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(code: machine_control::StandardTimeCode) -> Option<Self> {
         let status_n = matches!(
@@ -448,6 +517,8 @@ impl StandardTimeSpecification {
     }
 
     /// The time code.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn time_code(self) -> machine_control::StandardTimeCode {
         self.0
@@ -462,11 +533,15 @@ impl StandardTimeSpecification {
     }
 }
 
-/// A two-phase commit status code (MSC section 6.7): a 16-bit value whose low two bits are
-/// zero, sent as the two data bytes `s1 s2` with `status = (s1 * 4) + (s2 * 512)`.
+/// Why a two-phase commit command was cancelled or failed (MSC section 6.7).
 ///
-/// Codes `8000` and above are independent of the command format, `1000` to `7FFC` depend on
-/// it and `0004` to `0FFC` on the manufacturer too; the constants are the standard ones.
+/// It is a 16-bit value whose low two bits are zero, sent as two bytes `s1 s2` with
+/// `status = (s1 * 4) + (s2 * 512)`. The constants are the standard codes.
+///
+/// Codes `8000` and above mean the same for every command format. `1000` to `7FFC` depend on the
+/// format, and `0004` to `0FFC` on the manufacturer too.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_universal_sysex::show_control::StatusCode;
@@ -532,12 +607,16 @@ impl StatusCode {
     pub const READING_NEW_CUES: Self = Self(0x80B0);
 
     /// The status of the data bytes `s1 s2`: `(s1 * 4) + (s2 * 512)`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn from_bytes(s1: U7, s2: U7) -> Self {
         Self(U14::from_msb_lsb(s2, s1).get() * 4)
     }
 
     /// The data bytes `s1 s2`: `(status / 4) & 7F` and `(status / 512) & 7F`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn to_bytes(self) -> [U7; 2] {
         let number = U14::masked(self.0 / 4);
@@ -545,9 +624,13 @@ impl StatusCode {
     }
 }
 
-/// A two-phase commit checksum (MSC section 6.5): the sum `7F7F` masks, which is two 7-bit
-/// bytes, sent low byte first. It is no [`U14`]: the bytes are the sum's own, not a 14-bit
-/// number split in halves.
+/// The checksum of a two-phase commit message: two 7-bit bytes, the low one first (MSC section
+/// 6.5).
+///
+/// It is not a [`U14`]: the two bytes are those of the sum ANDed with `7F7F`, not the halves of a
+/// 14-bit number. You meet it in a [`Read::BadChecksum`](crate::universal::Read::BadChecksum).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_universal_sysex::show_control::Checksum;
@@ -565,12 +648,16 @@ impl Checksum {
     pub(crate) const POSITION: core::ops::Range<usize> = 2..4;
 
     /// The checksum of the bytes `first` (the low one) and `second`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn from_bytes(first: U7, second: U7) -> Self {
         Self([first, second])
     }
 
     /// The two bytes as sent: the low one first.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn to_bytes(self) -> [U7; 2] {
         self.0
@@ -596,13 +683,15 @@ impl Checksum {
     }
 }
 
-/// A Show Control command and its data (MSC sections 4.3 to 4.5 and 5).
+/// What a controller asks a device to do, or what the device answers, with its data (MSC
+/// sections 4.3 to 4.5 and 5).
 ///
-/// A cue that the specification calls optional is an `Option<Cue>`: none sent is `None`,
-/// and the receiver's rule for it (the next cue goes, all running transitions stop) is the
-/// command's. `sequence` is the 14-bit sequence number of a two-phase commit message (section
-/// 6.6; the sequence number `0` is reserved); its checksum (section 6.5) is the writer's and
-/// the reader's, not a field.
+/// Where the specification calls a cue optional, it is an `Option<Cue>`. With `None`, the
+/// command's own rule applies, such as "the next cue goes" or "all running transitions stop".
+///
+/// `sequence` numbers a two-phase commit exchange (section 6.6). The specification reserves `0`,
+/// which this type does not refuse. The checksum (section 6.5) is added on writing and checked on
+/// reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
     /// `01` GO: starts a transition or fade to a cue.
@@ -731,11 +820,31 @@ pub enum Command {
     },
 }
 
-/// A Show Control message: the equipment it is for and the command (MSC section 2.1,
-/// `<command_format> <command> <data>`), at most 128 bytes with `F0` and `F7`
-/// ([`new`](Self::new)). The header's recipient is the destination
-/// ([`Addressed`](crate::Addressed)): `00` to `6F` individual ids, `70` to `7E` group ids and
-/// `7F` the all-call.
+/// A Show Control message: which equipment it is for, and the command.
+///
+/// It is `<command_format> <command> <data>` (MSC section 2.1). Who receives it is set in
+/// [`Addressed`](crate::Addressed): `00` to `6F` are single devices, `70` to `7E` groups and `7F`
+/// all devices.
+///
+/// # Examples
+///
+/// Telling every lighting desk to run cue 25:
+///
+/// ```
+/// use tutti_universal_sysex::show_control::{Command, CommandFormat, Cue, Message};
+/// use tutti_universal_sysex::universal::RealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// let go = Command::Go(Some(Cue::new("25").unwrap()));
+/// let message = Message::new(CommandFormat::Lighting, go).unwrap();
+/// let addressed = Addressed {
+///     device_id: Recipient::AllCall,
+///     message: Universal::RealTime(RealTime::ShowControl(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Real Time, all devices, Show Control, lighting, GO, then "25" in ASCII.
+/// assert_eq!(bytes, [0x7F, 0x7F, 0x02, 0x01, 0x01, b'2', b'5']);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     format: CommandFormat,
@@ -761,21 +870,35 @@ impl Message {
     /// the closing `F7`.
     const FRAMING_BYTES: usize = 7;
 
-    /// Creates the message of `command` for the equipment `format`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_universal_sysex::show_control::{Command, CommandFormat, Message};
-    ///
-    /// let go = Message::new(CommandFormat::Lighting, Command::Go(None));
-    /// assert!(go.is_ok());
-    /// ```
+    /// Creates a message that sends `command` to equipment of kind `format`.
     ///
     /// # Errors
     ///
-    /// [`Error::TooLong`] when the message takes more than 128 bytes with `F0` and
-    /// `F7`: a cue that fits a GO may not fit a STANDBY, which holds eight bytes before it.
+    /// Returns [`Error::TooLong`] if the message takes more than 128 bytes with `F0` and `F7`.
+    ///
+    /// # Examples
+    ///
+    /// A cue that fits a GO may not fit a STANDBY, which has eight bytes before the cue:
+    ///
+    /// ```
+    /// use tutti_midi1::{U7, U14};
+    /// use tutti_universal_sysex::show_control::{
+    ///     Command, CommandFormat, Cue, Error, MAX_CUE_BYTES, Message,
+    /// };
+    ///
+    /// let cue = Cue::new(&"1".repeat(MAX_CUE_BYTES)).unwrap();
+    /// assert!(Message::new(CommandFormat::Lighting, Command::Go(Some(cue))).is_ok());
+    ///
+    /// let standby = Command::Standby {
+    ///     sequence: U14::new(1).unwrap(),
+    ///     data: [U7::MIN; 4],
+    ///     cue,
+    /// };
+    /// assert_eq!(
+    ///     Message::new(CommandFormat::Lighting, standby),
+    ///     Err(Error::TooLong { length: 136 })
+    /// );
+    /// ```
     pub fn new(format: CommandFormat, command: Command) -> Result<Self, Error> {
         let length = Self::FRAMING_BYTES + command.data_len();
         if length > MAX_PAYLOAD + 2 {

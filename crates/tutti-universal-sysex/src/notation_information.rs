@@ -1,19 +1,25 @@
-//! Notation Information (M1 pp.54 to 56): Universal Real Time System Exclusive sub-ID#1 `03`,
-//! the musical structure of a performance in real time: the Bar Number (`01`) and the Time
-//! Signature, immediate (`02`) and delayed (`42`).
+//! Notation Information: messages that tell other devices the current bar number and time
+//! signature while a performance plays.
 //!
-//! [`read()`](fn@crate::read) turns each into
-//! [`Notation`](crate::universal::RealTime::NotationInformation) of a [`Message`], and
-//! [`payload`](crate::Addressed::payload) writes the bytes back.
+//! A sequencer sends them so that a score display or a drum machine can follow along. They are
+//! MIDI System Exclusive (SysEx, MIDI's container for longer data) from M1 pp.54 to 56, of the
+//! Universal Real Time kind, sub-ID#1 `03`. The Bar Number is sub-ID#2 `01`; the Time Signature
+//! is `02` (immediate) or `42` (delayed).
 //!
-//! # The time signature
+//! [`read()`](fn@crate::read) gives each as
+//! [`NotationInformation`](crate::universal::RealTime::NotationInformation) of a [`Message`],
+//! and [`payload`](crate::Addressed::payload) writes it back.
 //!
-//! The wire form is `ln nn dd cc bb [nn dd ...]` (M1 p.54): the data length, the numerator and
-//! the denominator as a negative power of 2, the MIDI clocks in a metronome click, the notated
-//! 32nd notes in a MIDI quarter note, and further `nn dd` pairs for a compound signature in one
-//! bar. A pair is a [`MeterPair`]: the byte values the spec allows (`nn` and `dd` are data
-//! bytes), not [`tutti_music::TimeSignature`]'s smaller range (a numerator of 1 to 64 over a note value of
-//! 1 to 64); [`tutti_music::TimeSignature::try_from`] converts the pair that fits one.
+//! # The time signature on the wire
+//!
+//! It is `ln nn dd cc bb [nn dd ...]` (M1 p.54): the data length, the numerator, the
+//! denominator, the MIDI clocks in a metronome click, the notated 32nd notes in a MIDI quarter
+//! note, and more `nn dd` pairs for a compound signature in one bar.
+//!
+//! The denominator is a power of 2: `dd` of 2 is a quarter note and 3 an eighth. A [`MeterPair`]
+//! allows any data byte, more than [`tutti_music::TimeSignature`] does (a numerator of 1 to 64
+//! over a note value of 1 to 64). [`tutti_music::TimeSignature::try_from`] converts a pair that
+//! fits.
 
 mod read;
 mod write;
@@ -27,12 +33,15 @@ use crate::inline_list::InlineList;
 
 pub(crate) use read::parse;
 
-/// The most further `nn dd` pairs of a Time Signature: `ln` is a data byte, at most 127, and
-/// is `4` plus two a pair (M1 p.55).
+/// The most extra `nn dd` pairs a [`TimeSignature`] can have.
+///
+/// The length byte `ln` is at most 127, and is 4 plus 2 per pair (M1 p.55).
 pub const MAX_ADDITIONAL_PAIRS: usize = 61;
 
-/// A count-in bar of a [`BarNumber`]: how many bars before the last bar of the count-in, `0`
-/// to `8191` (M1 p.54: `01 40` is the first negative number, `00 00` the last bar).
+/// A bar of the count-in (the clicks before the song), as how many bars before the last one:
+/// `0` to `8191`.
+///
+/// M1 p.54: `01 40` is the first negative number, `00 00` the last bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 13))]
 pub struct CountInBar(u16);
@@ -42,11 +51,25 @@ pub struct CountInBar(u16);
 #[unit(range(min = 1, max = 8190))]
 pub struct SongBar(u16);
 
-/// The Bar Number: where the next MIDI clock stands in the song (M1 p.54). The 14-bit field
-/// `aa aa`, LSB first, is read as a two's complement number: the most negative one means not
-/// running, the negative ones count the bars in, `0` is the last bar of the count-in, the
-/// positive ones number the bars of the song, and the largest means running at an unknown bar
-/// (or past bar 8K).
+/// Which bar the next MIDI clock starts (M1 p.54).
+///
+/// A MIDI clock is the timing tick sent 24 times a quarter note. The 14-bit field `aa aa`, least
+/// significant byte first, is read as a signed number. The lowest value means not running,
+/// negative ones count in, `0` is the last count-in bar, positive ones number the song's bars, and
+/// the highest means an unknown bar (or past bar 8K).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::notation_information::{BarNumber, CountInBar, SongBar};
+/// use tutti_midi1::U14;
+///
+/// assert_eq!(BarNumber::from(U14::new(1).unwrap()), BarNumber::Song(SongBar::new(1).unwrap()));
+/// assert_eq!(BarNumber::from(U14::new(0x2000).unwrap()), BarNumber::NotRunning);
+/// // One bar before the last of the count-in is -1.
+/// let count_in = BarNumber::CountIn(CountInBar::new(1).unwrap());
+/// assert_eq!(count_in.raw().get(), 0x3FFF);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BarNumber {
     /// `00 40`: not running.
@@ -60,7 +83,9 @@ pub enum BarNumber {
 }
 
 impl BarNumber {
-    /// The 14-bit field.
+    /// Returns the 14-bit field.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn raw(self) -> U14 {
         match self {
@@ -73,7 +98,7 @@ impl BarNumber {
 }
 
 impl From<U14> for BarNumber {
-    /// Every 14-bit field is a bar number.
+    /// Reads a 14-bit field. Every value means something.
     fn from(raw: U14) -> Self {
         let n = raw.get();
         match (n, SongBar::new(n)) {
@@ -87,18 +112,36 @@ impl From<U14> for BarNumber {
     }
 }
 
-/// One `nn dd` pair of a Time Signature: the numerator and the denominator as a negative
-/// power of 2 (`dd` of 2 is a quarter note, 3 an eighth), both data bytes (M1 p.54).
+/// One `nn dd` pair of a time signature: beats per bar and the note that is one beat (M1 p.54).
+///
+/// # Examples
+///
+/// 7/8 has seven beats of an eighth note, `2^3`:
+///
+/// ```
+/// use tutti_universal_sysex::notation_information::MeterPair;
+/// use tutti_midi1::U7;
+/// use tutti_music::TimeSignature;
+///
+/// let seven_eight = TimeSignature::from_numbers(7, 8).unwrap();
+/// let pair = MeterPair::from(seven_eight);
+/// assert_eq!((pair.numerator.get(), pair.denominator.get()), (7, 3));
+/// assert_eq!(TimeSignature::try_from(pair), Ok(seven_eight));
+///
+/// // A 128th note is beyond what a TimeSignature allows.
+/// let tiny = MeterPair { numerator: U7::new(4).unwrap(), denominator: U7::new(7).unwrap() };
+/// assert!(TimeSignature::try_from(tiny).is_err());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MeterPair {
     /// `nn`: the number of beats.
     pub numerator: U7,
-    /// `dd`: the beat value as the exponent of 1/2.
+    /// `dd`: the note of one beat, as the power of 1/2 (2 is a quarter note).
     pub denominator: U7,
 }
 
-/// A pair no [`TimeSignature`](tutti_music::TimeSignature) holds: the numerator is not `1` to
-/// `64` or the denominator's exponent is not `0` to `6`.
+/// A pair that no [`TimeSignature`](tutti_music::TimeSignature) can be: the numerator is not `1`
+/// to `64`, or the denominator's power is not `0` to `6`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[error("no time signature has {} beats of the note value 1/2^{}", .0.numerator.get(), .0.denominator.get())]
 pub struct UnsupportedMeter(pub MeterPair);
@@ -106,8 +149,8 @@ pub struct UnsupportedMeter(pub MeterPair);
 impl TryFrom<MeterPair> for tutti_music::TimeSignature {
     type Error = UnsupportedMeter;
 
-    /// The signature of a pair whose numerator is `1` to `64` and whose denominator is `0` to
-    /// `6` (a whole note to a 64th); [`UnsupportedMeter`] with the pair otherwise.
+    /// Converts a pair whose numerator is `1` to `64` and whose denominator is `0` to `6` (a
+    /// whole note to a 64th). Otherwise returns [`UnsupportedMeter`] with the pair.
     fn try_from(pair: MeterPair) -> Result<Self, UnsupportedMeter> {
         NoteValue::from_smf_exponent(pair.denominator.get())
             .and_then(|value| Self::from_numbers(u32::from(pair.numerator.get()), value.get()))
@@ -116,8 +159,7 @@ impl TryFrom<MeterPair> for tutti_music::TimeSignature {
 }
 
 impl From<tutti_music::TimeSignature> for MeterPair {
-    /// The pair of a signature: its beats per bar and the exponent of its note value, both
-    /// always data bytes.
+    /// Converts a signature to its beats per bar and the power of its note value.
     fn from(signature: tutti_music::TimeSignature) -> Self {
         Self {
             numerator: count_byte(signature.beats_per_bar().get() as usize),
@@ -126,10 +168,28 @@ impl From<tutti_music::TimeSignature> for MeterPair {
     }
 }
 
-/// The body of a Time Signature message, `ln nn dd cc bb [nn dd ...]` (M1 pp.54 and 55), which
-/// [`Message::TimeSignatureImmediate`] and [`Message::TimeSignatureDelayed`] share: the signature of
-/// the bar, the clock and 32nd note counts that go with it and the further pairs of a compound
-/// signature.
+/// The data of a Time Signature message: the signature of the bar, and how a metronome counts it.
+///
+/// It is `ln nn dd cc bb [nn dd ...]` (M1 pp.54 and 55), used by both
+/// [`Message::TimeSignatureImmediate`] and [`Message::TimeSignatureDelayed`].
+///
+/// # Examples
+///
+/// 6/8 with a click every dotted quarter note, 36 MIDI clocks:
+///
+/// ```
+/// use tutti_universal_sysex::notation_information::{MeterPair, TimeSignature};
+/// use tutti_midi1::U7;
+/// use tutti_music::TimeSignature as Meter;
+///
+/// let six_eight = MeterPair::from(Meter::from_numbers(6, 8).unwrap());
+/// let signature = TimeSignature::new(six_eight).with_clocks_per_click(U7::new(36).unwrap());
+/// assert_eq!(signature.clocks_per_click.get(), 36);
+/// assert_eq!(signature.thirty_seconds_per_quarter.get(), 8);
+/// assert!(signature.additional().is_empty());
+/// let beamed = signature.with_thirty_seconds_per_quarter(U7::new(12).unwrap());
+/// assert_eq!(beamed.thirty_seconds_per_quarter.get(), 12);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeSignature {
     /// `nn dd`: the time signature.
@@ -142,11 +202,13 @@ pub struct TimeSignature {
 }
 
 impl TimeSignature {
-    /// A time signature of one `meter`, with no further pairs, the usual 24 MIDI clocks in a
-    /// metronome click and eight notated 32nd notes in a quarter note; the options
-    /// [`with_clocks_per_click`](Self::with_clocks_per_click) and
-    /// [`thirty_seconds_per_quarter`](Self::thirty_seconds_per_quarter) set the other
-    /// two bytes, each by its name.
+    /// Creates a signature of one `meter`, with a click every 24 MIDI clocks (a quarter note)
+    /// and eight notated 32nd notes in a quarter note.
+    ///
+    /// Change those with [`with_clocks_per_click`](Self::with_clocks_per_click) and
+    /// [`with_thirty_seconds_per_quarter`](Self::with_thirty_seconds_per_quarter).
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(meter: MeterPair) -> Self {
         Self {
@@ -157,22 +219,41 @@ impl TimeSignature {
         }
     }
 
-    /// This signature with `cc`, the MIDI clocks in a metronome click.
+    /// Returns this signature with `cc`, the MIDI clocks in a metronome click.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn with_clocks_per_click(mut self, clocks: U7) -> Self {
         self.clocks_per_click = clocks;
         self
     }
 
-    /// This signature with `bb`, the notated 32nd notes in a MIDI quarter note.
+    /// Returns this signature with `bb`, the notated 32nd notes in a MIDI quarter note.
+    ///
+    /// It works like [`with_clocks_per_click`](Self::with_clocks_per_click).
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn with_thirty_seconds_per_quarter(mut self, notes: U7) -> Self {
         self.thirty_seconds_per_quarter = notes;
         self
     }
 
-    /// This signature with `pair` added to the compound signature of its bar; `None` when it
-    /// already has [`MAX_ADDITIONAL_PAIRS`].
+    /// Returns this signature with `pair` added, for a bar such as 3/8 + 2/8.
+    ///
+    /// Returns `None` if it already has [`MAX_ADDITIONAL_PAIRS`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::notation_information::{MeterPair, TimeSignature};
+    /// use tutti_music::TimeSignature as Meter;
+    ///
+    /// let three = MeterPair::from(Meter::from_numbers(3, 8).unwrap());
+    /// let two = MeterPair::from(Meter::from_numbers(2, 8).unwrap());
+    /// let bar = TimeSignature::new(three).with_additional_pair(two).unwrap();
+    /// assert_eq!(bar.additional(), [two]);
+    /// ```
     #[must_use]
     pub fn with_additional_pair(mut self, pair: MeterPair) -> Option<Self> {
         self.additional
@@ -181,7 +262,7 @@ impl TimeSignature {
             .map(|()| self)
     }
 
-    /// The further pairs of a compound signature, in order.
+    /// Returns the extra pairs, in order.
     #[must_use]
     pub fn additional(&self) -> &[MeterPair] {
         self.additional.as_slice()
@@ -191,6 +272,25 @@ impl TimeSignature {
 /// A Notation Information message.
 ///
 /// Specification: M1 pp.54 to 56 and Table VIIa (T-9), sub-ID#1 `03` "Notation Information".
+///
+/// # Examples
+///
+/// Saying that the next clock starts bar 1:
+///
+/// ```
+/// use tutti_universal_sysex::notation_information::{BarNumber, Message, SongBar};
+/// use tutti_universal_sysex::universal::RealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// let message = Message::BarNumber(BarNumber::Song(SongBar::new(1).unwrap()));
+/// let addressed = Addressed {
+///     device_id: Recipient::AllCall,
+///     message: Universal::RealTime(RealTime::NotationInformation(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Real Time, all devices, `03 01`, then 1 with the low byte first.
+/// assert_eq!(bytes, [0x7F, 0x7F, 0x03, 0x01, 0x01, 0x00]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
     /// Bar Number (`03 01 aa aa`, M1 p.54): the next MIDI clock is the first of a bar.

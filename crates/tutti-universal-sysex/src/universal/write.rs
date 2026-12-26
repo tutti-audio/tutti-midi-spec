@@ -1,9 +1,5 @@
-//! The Universal System Exclusive writer: an [`Addressed`] message as the
-//! payload bytes [`read()`](fn@super::read) reads back.
-//!
-//! The Machine Control bytes are `machine_control::Sequence<machine_control::Command>::payload`;
-//! the rest is written here, field for field the grammar of the reader. The payload is kept inline, so writing one allocates
-//! nothing.
+//! Writes an [`Addressed`] message as the payload bytes that [`read()`](fn@super::read) reads
+//! back.
 
 use crate::bits::{address_sum, xor};
 use crate::tuning;
@@ -17,9 +13,10 @@ use super::{Addressed, Class, NonRealTime, RealTime, Universal, class_of};
 use crate::tuning::{KeyChanges, MAX_KEY_CHANGES};
 use crate::{device_control, general_information, gm, mtc};
 
-/// The longest payload [`Addressed::payload`] writes: a Single Note Tuning
-/// Change of [`MAX_KEY_CHANGES`] changes with a bank (`7F dev 08 07 bank prog
-/// ll` and four bytes a change), the longest message of the grammar.
+/// The most bytes [`Addressed::payload`] writes.
+///
+/// The longest message is a Single Note Tuning Change of [`MAX_KEY_CHANGES`] changes with a bank
+/// (`7F dev 08 07 bank prog ll` and four bytes a change).
 pub const MAX_PAYLOAD: usize = 7 + 4 * MAX_KEY_CHANGES;
 
 /// The bytes every payload starts with: `7F <device ID>`.
@@ -32,10 +29,11 @@ pub(crate) const fn items_fitting(header: usize, item: usize) -> usize {
     (MAX_PAYLOAD - ADDRESS - header) / item
 }
 
-/// The payload of one Universal message: the bytes between `F0` and `F7`, kept
-/// inline.
+/// The bytes of one Universal message, between `F0` and `F7`.
 ///
-/// Specification: M1 p.34, the bytes between `F0` and `F7`.
+/// It is stored inline, so writing a message allocates nothing.
+///
+/// Specification: M1 p.34.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Payload {
     buffer: [U7; MAX_PAYLOAD],
@@ -43,8 +41,10 @@ pub struct Payload {
 }
 
 impl Payload {
-    /// The bytes, each seven-bit by type:
-    /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them as they are.
+    /// Returns the bytes, each a 7-bit value.
+    ///
+    /// [`sysex7::Packets::from_part`](tutti_ump::sysex7::Packets::from_part) packs them into UMP packets
+    /// as they are.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         &self.buffer[..self.len]
@@ -262,10 +262,9 @@ impl AsRef<[U7]> for Payload {
 }
 
 impl Addressed {
-    /// Returns the message as bytes, without the `0xF0` and `0xF7` that frame a System Exclusive
-    /// message: the inverse of [`read()`](fn@super::read). Send it as UMP packets with
-    /// [`sysex7::Packets::from_payload`](tutti_ump::sysex7::Packets::from_payload), which takes it
-    /// as the [`sysex7::Payload`](tutti_ump::sysex7::Payload) its `[U7]` converts to.
+    /// Returns the message as bytes, ready to go between `F0` and `F7`.
+    ///
+    /// It does not allocate.
     ///
     /// # Examples
     ///

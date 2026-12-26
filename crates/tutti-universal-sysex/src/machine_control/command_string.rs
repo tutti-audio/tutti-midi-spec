@@ -1,9 +1,8 @@
-//! A received command string, one command at a time, with RP-013's error handling
-//! (pp.6 and 51 to 54): each command that reads, and for each that does not, the error a
-//! COMMAND ERROR names.
+//! The commands of a received message, one at a time, with RP-013's error handling (pp.6 and 51 to
+//! 54).
 //!
-//! A major error (`01` to `09`, p.52) ends the string. After any other error the string goes on
-//! at the next message boundary (p.53): the byte after the faulty command's data.
+//! A major error (`01` to `09`, p.52) ends the string. After any other error the string goes on at
+//! the next message boundary (p.53): the byte after the faulty command's data.
 
 use core::fmt;
 
@@ -20,24 +19,51 @@ use crate::universal::MalformedError;
 /// them, the COMMAND ERROR field fills one message (RP-013 p.52 allows the cut).
 const MAX_ERROR_COMMAND: usize = MAX_DATA - 7;
 
-/// A command of a received command string that is in error: what COMMAND ERROR (`43`) says of
-/// it. The command is not to be executed (RP-013 pp.52 and 53).
+/// Why one command of a received message cannot be carried out.
 ///
-/// The offset in [`command`](Self::command) is that of the byte which caused the error,
-/// counted from the command's first byte (p.52):
+/// It holds what the COMMAND ERROR field (`43`) reports to the controller. The command is not to be
+/// executed (RP-013 pp.52 and 53).
 ///
-/// - a value no reading allows: the first byte after which nothing that follows could make
-///   the data read;
+/// # Examples
+///
+/// A LOCATE that claims 5 bytes of data but gets 1:
+///
+/// ```
+/// use tutti_universal_sysex::{Read, read};
+/// use tutti_universal_sysex::machine_control::ErrorKind;
+/// use tutti_universal_sysex::universal::MalformedError;
+///
+/// let bytes = [0xF0, 0x7F, 0x7F, 0x06, 0x02, 0x44, 0x05, 0x01, 0xF7];
+/// let message = tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap();
+/// let Read::MachineControlErrors { commands, .. } = read(message) else { panic!() };
+///
+/// let error = commands.iter().find_map(Result::err).unwrap();
+/// assert_eq!(error.error, ErrorKind::CommandCount);
+/// assert!(error.is_major()); // nothing after it is read
+/// assert_eq!(error.cause(), MalformedError::Truncated);
+/// ```
+///
+/// # Where the error is
+///
+/// The offset in [`command`](Self::command) is that of the byte that caused the error, counted from
+/// the command's first byte (p.52):
+///
+/// - a value no reading allows: the first byte after which nothing that follows could make the data
+///   read;
 /// - data that ends before its layout is complete: the count byte that cut it there;
 /// - data past its layout: the first byte past it;
 /// - a count that runs past what holds it, a sub-command, a reserved name: that byte;
 /// - a command a definition may not hold: that command's first byte.
 ///
-/// The reader finds what the bytes alone show: errors `01` to `09`, `41`, `42`, `46` to `49`
-/// and `62`. The others (`20` to `26`, `40`, `43` to `45`, `60`, `61` and `63`) depend on what
-/// the device supports and keeps, and are for your application to raise. So are the Error halt
-/// flag and the COMMAND ERROR LEVEL: where `error.get()` is not above your level, stop at this
-/// error and take no command after it (p.52).
+/// # Errors your application raises
+///
+/// Reading finds what the bytes alone show: errors `01` to `09`, `41`, `42`, `46` to `49` and `62`.
+///
+/// The others (`20` to `26`, `40`, `43` to `45`, `60`, `61` and `63`) depend on what the device
+/// supports and stores, so your application raises them.
+///
+/// So are the error halt flag and the COMMAND ERROR LEVEL. Where `error.get()` is not above your
+/// level, stop at this error and take no command after it (p.52).
 ///
 /// Specification: RP-013 pp.51 to 54, COMMAND ERROR and its code list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -46,18 +72,22 @@ const MAX_ERROR_COMMAND: usize = MAX_DATA - 7;
 pub struct CommandError {
     /// The error code.
     pub error: ErrorKind,
-    /// The command at fault and the offset in it of the byte in error, cut where it is longer
-    /// than one COMMAND ERROR holds. `None` for a receive buffer overflow (`01`) and a
-    /// command sysex length error (`02`), which name no command (p.52).
+    /// The command at fault and the offset in it of the byte in error. A command longer than one
+    /// COMMAND ERROR field holds is cut short.
+    ///
+    /// `None` for a receive buffer overflow (`01`) and a command sysex length error (`02`), which name
+    /// no command (p.52).
     pub command: Option<ErrorCommand>,
-    /// The error was found pre-checking the commands of a PROCEDURE \[ASSEMBLE\] (flag `b`).
+    /// The error was found while checking the commands of a PROCEDURE \[ASSEMBLE\] (flag `b`).
     pub procedure_error: bool,
-    /// The error was found pre-checking the command of an EVENT \[DEFINE\] (flag `c`).
+    /// The error was found while checking the command of an EVENT \[DEFINE\] (flag `c`).
     pub event_error: bool,
 }
 
 impl CommandError {
-    /// Whether this is a major error (`01` to `09`), which ends its command string.
+    /// Returns `true` for a major error (`01` to `09`), which ends its command string.
+    ///
+    /// The [type's example](Self#examples) shows one.
     #[must_use]
     pub const fn is_major(&self) -> bool {
         matches!(
@@ -74,8 +104,10 @@ impl CommandError {
         )
     }
 
-    /// How the bytes themselves are wrong: [`MalformedError::Truncated`] for a string that ends
-    /// inside a command (`02` and `03`), [`MalformedError::Field`] otherwise.
+    /// Returns how the bytes are wrong: cut off, or holding a bad value.
+    ///
+    /// It is [`MalformedError::Truncated`] for a string that ends inside a command (`02` and `03`), and
+    /// [`MalformedError::Field`] otherwise. The [type's example](Self#examples) shows one.
     #[must_use]
     pub const fn cause(&self) -> MalformedError {
         match self.error {
@@ -85,8 +117,10 @@ impl CommandError {
     }
 }
 
-/// The commands of a received command string, in order: each command that is error free, and
-/// the [`CommandError`] of each that is not. It ends after a major error.
+/// An iterator over a received command string: each good command, and a [`CommandError`] for each
+/// bad one.
+///
+/// It ends after a major error. A [`CommandString`] and a [`Reassembler`](super::Reassembler) return it.
 ///
 /// Specification: RP-013 pp.6 and 52 to 53.
 #[derive(Clone)]
@@ -146,8 +180,33 @@ impl Iterator for Commands<'_> {
 
 impl core::iter::FusedIterator for Commands<'_> {}
 
-/// The command string of one message that has a command in error, kept inline.
-/// [`iter`](Self::iter) gives its commands and errors in order.
+/// The commands of one received message in which at least one command is in error.
+///
+/// [`read()`](fn@crate::read) returns it in
+/// [`Read::MachineControlErrors`](crate::universal::Read::MachineControlErrors). A message longer
+/// than [`MAX_DATA`] bytes is not stored: it gives a single receive buffer overflow error.
+///
+/// # Examples
+///
+/// The good commands still come through:
+///
+/// ```
+/// use tutti_universal_sysex::{Read, read};
+/// use tutti_universal_sysex::machine_control::{Command, ErrorKind};
+///
+/// // STOP, then a LOCATE with an unknown sub-command 05.
+/// let bytes = [0xF0, 0x7F, 0x7F, 0x06, 0x01, 0x44, 0x01, 0x05, 0xF7];
+/// let message = tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap();
+/// let Read::MachineControlErrors { commands, .. } = read(message) else { panic!() };
+///
+/// let mut items = commands.iter();
+/// assert_eq!(items.next(), Some(Ok(Command::Stop)));
+/// let error = items.next().unwrap().unwrap_err();
+/// assert_eq!(error.error, ErrorKind::UnrecognizedSubCommand);
+/// // The third byte of the LOCATE, at offset 2, is the sub-command.
+/// assert_eq!(error.command.map(|c| c.offset.get()), Some(2));
+/// assert_eq!(items.next(), None);
+/// ```
 ///
 /// Specification: RP-013 pp.6 and 52 to 53.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -174,7 +233,7 @@ impl CommandString {
         }
     }
 
-    /// The commands and errors, in order.
+    /// Returns an iterator over the commands and errors, in order.
     #[must_use]
     pub fn iter(&self) -> Commands<'_> {
         Commands {

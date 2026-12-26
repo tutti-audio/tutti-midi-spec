@@ -1,27 +1,34 @@
-//! File Reference (CA-018, section "File Reference Message") and its Bank Index Offset extension (CA-028, section "Extension Data"): Universal Non-Real Time
-//! System Exclusive sub-ID#1 `0B`, which tells a computer-based device to load a sound file from
-//! a URL and how to map its sounds into MIDI Program and Bank space, and to close it.
+//! File Reference: messages that tell a computer-based instrument to load a sound file from a
+//! URL, choose its sounds, and close it.
 //!
-//! `F0 7E <device ID> 0B <sub-ID#2> <ctx> <len> <data> F7`: sub-ID#2 `01` is Open File, `02`
-//! Select Contents, `03` Open File and Select Contents and `04` Close File; `ctx` is two data
-//! bytes telling concurrent file operations apart and `len` the byte count of `data`, both least
-//! significant byte first. Both are [`U14`]s here, and `len` is computed on write and checked on
-//! read: a message whose count is not the bytes before the end of exclusive is
+//! Instead of sending a whole sound bank over MIDI, a sender names a DLS, SoundFont or WAV file.
+//! It then says which programs and banks (the numbers that pick an instrument) its sounds answer
+//! to. The specification is CA-018, "File Reference Message", with the Bank Index Offset
+//! extension of CA-028, "Extension Data".
+//!
+//! On the wire it is `F0 7E <device ID> 0B <sub-ID#2> <ctx> <len> <data> F7`, MIDI System
+//! Exclusive (SysEx) of the Universal Non-Real Time kind. Sub-ID#2 `01` is Open File, `02`
+//! Select Contents, `03` Open File and Select Contents and `04` Close File.
+//!
+//! `ctx` tells concurrent file operations apart and `len` counts the bytes of `data`. Both are
+//! [`U14`]s, least significant byte first. `len` is computed on writing; a read whose count
+//! differs from the bytes before the end is
 //! [`Read::Malformed`](crate::universal::Read::Malformed).
+//! [`read()`](fn@crate::read) gives a message as
+//! [`FileReference`](crate::universal::NonRealTime::FileReference).
 //!
 //! # Select data
 //!
-//! The format of Select Contents depends on the type given to Open File, which the message does
-//! not repeat, so a read of `02` keeps the bytes as [`SelectData`], and
-//! [`SelectData::selection`] reads them for the [`Format`] the Open File named. Open
-//! File and Select Contents carries the type, and its [`Selection`] is typed. A DLS or SoundFont
-//! selection is a list of [`InstrumentSelectMap`]s (at most [`MAX_INSTRUMENT_MAPS`], the maps a message can carry),
-//! with the CA-028 extension [`BankOffset`] when the list is empty; a WAV selection is a
-//! [`WavSelection`]. Extension data of another kind, which "shall be ignored", is skipped, so
-//! it is not written back.
+//! How Select Contents is laid out depends on the file's type, which only Open File names. So a
+//! Select read on its own keeps the bytes as [`SelectData`], and [`SelectData::selection`]
+//! reads them once you give it the [`Format`]. Open File and Select Contents names the type, and
+//! its [`Selection`] is typed.
 //!
-//! [`read()`](fn@crate::read) turns a message into
-//! [`FileReference`](crate::universal::NonRealTime::FileReference).
+//! A DLS or SoundFont selection is a list of [`InstrumentSelectMap`]s, at most
+//! [`MAX_INSTRUMENT_MAPS`]. With an empty list, the CA-028 [`BankOffset`] extension may follow.
+//! A WAV selection is a [`WavSelection`].
+//!
+//! Extension data of another kind "shall be ignored": it is skipped and so not written back.
 
 use crate::universal;
 use bytemuck::cast_slice;
@@ -35,27 +42,26 @@ use crate::read::{ReadResult, take, u7, u7s, u14, u14_msb_first};
 use crate::universal::MalformedError;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
 
-/// The longest URL, `260` characters: CA-018 allows `261` bytes with the NUL that ends it.
+/// The longest URL, 260 characters.
+///
+/// CA-018 allows 261 bytes including the NUL that ends it.
 pub const MAX_URL_BYTES: usize = 260;
 
 /// The bytes of a File Reference before its data: `0B <sub-ID#2> <ctx> <len>`.
 const REFERENCE_HEADER: usize = 6;
 
-/// The most instrument maps this crate holds in a DLS or SoundFont selection. The specification
-/// sets no limit, so this is the number of maps (eight bytes each, after the count) that fit in
-/// [`MAX_PAYLOAD`] in an Open File and Select Contents
-/// message with a URL of [`MAX_URL_BYTES`].
+/// The most instrument maps one DLS or SoundFont selection can carry here.
+///
+/// The specification sets no limit. This is how many maps fit in [`MAX_PAYLOAD`] in an Open File
+/// and Select Contents message with a URL of [`MAX_URL_BYTES`].
 pub const MAX_INSTRUMENT_MAPS: usize =
     (MAX_PAYLOAD - ADDRESS - REFERENCE_HEADER - 4 - MAX_URL_BYTES - 1 - 1) / 8;
 
-/// The most bytes of select data a message keeps: what fits
-/// [`MAX_PAYLOAD`] after the header of a Select
-/// Contents message.
+/// The most bytes of select data a message keeps: what fits [`MAX_PAYLOAD`] after the header of a
+/// Select Contents message.
 pub const MAX_SELECT_BYTES: usize = items_fitting(REFERENCE_HEADER, 1);
 
-/// The kind of file a reference opens (CA-018, `<type>`).
-///
-/// Specification: CA-018, section "OPEN FILE", the `<type>` field.
+/// The kind of sound file (CA-018, section "OPEN FILE", the `<type>` field).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     /// `"DLS "`: DLS format files, at least DLS Level 1.
@@ -66,10 +72,23 @@ pub enum Format {
     Wav,
 }
 
-/// The four ASCII bytes of a file type: a [`Format`] in upper or lower case, which
-/// the specification lists as the same type ("case insensitive").
+/// A file type as written: a [`Format`] in upper or lower case.
 ///
-/// Specification: CA-018, section "OPEN FILE", the `<type>` field.
+/// The specification lists both as the same type ("case insensitive"). Specification: CA-018,
+/// section "OPEN FILE", the `<type>` field.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::file_reference::{FileType, Format};
+///
+/// let kind = FileType::from_bytes(*b"sf2 ").unwrap();
+/// assert_eq!(kind.format, Format::Sf2);
+/// assert!(kind.lowercase);
+/// assert_eq!(kind.to_bytes(), *b"sf2 ");
+/// // Mixed case is not listed.
+/// assert!(FileType::from_bytes(*b"Sf2 ").is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileType {
     /// The file format.
@@ -79,7 +98,9 @@ pub struct FileType {
 }
 
 impl FileType {
-    /// The type of the four bytes `bytes`; `None` for one the specification does not list.
+    /// Returns the type that four bytes name, or `None` if the specification does not list it.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn from_bytes(bytes: [u8; 4]) -> Option<Self> {
         let (format, lowercase) = match &bytes {
@@ -94,7 +115,9 @@ impl FileType {
         Some(Self { format, lowercase })
     }
 
-    /// The four bytes.
+    /// Returns the four bytes.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn to_bytes(self) -> [u8; 4] {
         match (self.format, self.lowercase) {
@@ -114,7 +137,7 @@ impl FileType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum UrlError {
-    /// A character outside 7-bit ASCII or the NUL that ends the URL.
+    /// A NUL, or a character outside 7-bit ASCII.
     #[error("a URL holds 7-bit ASCII characters other than NUL")]
     NotAscii,
     /// More than [`MAX_URL_BYTES`] characters.
@@ -122,18 +145,33 @@ pub enum UrlError {
     TooLong,
 }
 
-/// A URL-style file name: 7-bit ASCII, NUL terminated on the wire; the NUL is not part of it.
+/// Where a file is: a URL of 7-bit ASCII.
 ///
-/// Specification: CA-018, section "OPEN FILE", the `<url>` field.
+/// On the wire it ends in a NUL, which is not part of it. Specification: CA-018, section "OPEN
+/// FILE", the `<url>` field.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::file_reference::{Url, UrlError};
+///
+/// let url = Url::new("file:///sounds/piano.dls").unwrap();
+/// assert_eq!(url.as_str(), "file:///sounds/piano.dls");
+/// assert_eq!(Url::new("piano-é.dls"), Err(UrlError::NotAscii));
+/// assert_eq!(Url::new(&"a".repeat(261)), Err(UrlError::TooLong));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Url(InlineList<u8, MAX_URL_BYTES>);
 
 impl Url {
-    /// The URL `text`.
+    /// Creates a URL from `text`.
+    ///
+    /// See [the type's example](Self#examples).
     ///
     /// # Errors
     ///
-    /// [`UrlError`].
+    /// Returns [`UrlError::NotAscii`] if a character is NUL or not 7-bit ASCII, and
+    /// [`UrlError::TooLong`] if there are more than [`MAX_URL_BYTES`] characters.
     pub fn new(text: &str) -> Result<Self, UrlError> {
         Self::from_bytes(text.as_bytes())
     }
@@ -147,16 +185,14 @@ impl Url {
             .ok_or(UrlError::TooLong)
     }
 
-    /// The characters.
+    /// Returns the URL as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(self.0.as_slice()).unwrap_or_default()
     }
 }
 
-/// The file Open File names: its type and where it is.
-///
-/// Specification: CA-018, section "OPEN FILE".
+/// A file to open: its type and where it is (CA-018, section "OPEN FILE").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OpenFile {
     /// `<type>`.
@@ -165,9 +201,10 @@ pub struct OpenFile {
     pub url: Url,
 }
 
-/// The flags of an [`InstrumentSelectMap`].
+/// Whether an instrument is a drum kit, in the file and once loaded.
 ///
-/// Specification: CA-018, section "SELECT CONTENTS", the `<flags>` field.
+/// Specification: CA-018, section "SELECT CONTENTS", the `<flags>` field. A message read with any
+/// other flag bit set is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct MapFlags {
     /// Bit 0: the instrument in the file is a drum instrument (the DLS `ulBank` bit 31).
@@ -176,13 +213,13 @@ pub struct MapFlags {
     pub destination_drum: bool,
 }
 
-/// One instrument map of a DLS or SoundFont selection: where the instrument in the file is, and
-/// the bank and program that select it.
+/// One instrument to load: where it is in the file, and the bank and program that select it.
 ///
+/// A bank and a program are the two numbers a musician's keyboard sends to choose a sound.
 /// Specification: CA-018, section "SELECT CONTENTS", "Each instrument select map contains".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstrumentSelectMap {
-    /// `<dst-bank>`: the Bank Select a MIDI Channel uses (`00 00` is the default).
+    /// `<dst-bank>`: the Bank Select a MIDI channel uses (`00 00` is the default).
     pub destination_bank: U14,
     /// `<dst-prog>`: the Program Change.
     pub destination_program: U7,
@@ -196,7 +233,7 @@ pub struct InstrumentSelectMap {
     pub volume: U7,
 }
 
-/// The CA-028 extension that maps a whole DLS file into MIDI space at an offset.
+/// Loads a whole DLS file with all its bank numbers moved up by an offset.
 ///
 /// Specification: CA-028, section "EXTENSION DATA" (extension 00-01, the MIDI bank index offset).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -207,9 +244,37 @@ pub struct BankOffset {
     pub drum: bool,
 }
 
-/// A DLS or SoundFont selection: the maps, or the whole file at a bank offset.
+/// Which instruments of a DLS or SoundFont file to load.
 ///
-/// Specification: CA-018, section "SELECT CONTENTS", select data for a DLS or SoundFont file.
+/// It is a list of maps, or the whole file at a bank offset, or neither, which keeps the file's own
+/// numbering. Specification: CA-018, section "SELECT CONTENTS".
+///
+/// # Examples
+///
+/// A bank offset and a map exclude each other:
+///
+/// ```
+/// use tutti_universal_sysex::file_reference::{
+///     BankOffset, InstrumentSelectMap, InstrumentSelection, MapFlags,
+/// };
+/// use tutti_midi1::{U7, U14};
+///
+/// let map = InstrumentSelectMap {
+///     destination_bank: U14::MIN,
+///     destination_program: U7::MIN,
+///     source_bank: U14::MIN,
+///     source_program: U7::MIN,
+///     flags: MapFlags::default(),
+///     volume: U7::MAX,
+/// };
+/// let one = InstrumentSelection::using_file_mapping().with_map(map).unwrap();
+/// assert_eq!(one.maps(), [map]);
+///
+/// let offset = BankOffset { bank: U14::new(1).unwrap(), drum: false };
+/// let whole = InstrumentSelection::from_bank_offset(offset);
+/// assert_eq!(whole.bank_offset(), Some(offset));
+/// assert!(whole.with_map(map).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InstrumentSelection {
     maps: InlineList<InstrumentSelectMap, MAX_INSTRUMENT_MAPS>,
@@ -217,7 +282,7 @@ pub struct InstrumentSelection {
 }
 
 impl InstrumentSelection {
-    /// The selection of no map, which uses the mapping the file itself gives.
+    /// Creates a selection with no map, which keeps the numbering in the file.
     #[must_use]
     pub fn using_file_mapping() -> Self {
         Self {
@@ -233,7 +298,9 @@ impl InstrumentSelection {
         }
     }
 
-    /// The selection of the whole file mapped at `offset` (CA-028).
+    /// Creates a selection of the whole file at `offset` (CA-028).
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn from_bank_offset(offset: BankOffset) -> Self {
         Self {
@@ -242,8 +309,12 @@ impl InstrumentSelection {
         }
     }
 
-    /// This selection with `map` added; `None` past [`MAX_INSTRUMENT_MAPS`] or when it has a
-    /// bank offset, which is for a selection of no map.
+    /// Returns this selection with `map` added.
+    ///
+    /// Returns `None` if there are already [`MAX_INSTRUMENT_MAPS`], or if the selection has a
+    /// bank offset.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn with_map(mut self, map: InstrumentSelectMap) -> Option<Self> {
         if self.offset.is_some() {
@@ -252,20 +323,20 @@ impl InstrumentSelection {
         self.maps.push_within_capacity(map).ok().map(|()| self)
     }
 
-    /// The maps, in order.
+    /// Returns the maps, in order.
     #[must_use]
     pub fn maps(&self) -> &[InstrumentSelectMap] {
         self.maps.as_slice()
     }
 
-    /// The bank offset of a selection of no map.
+    /// Returns the bank offset, if the selection has one.
     #[must_use]
     pub fn bank_offset(&self) -> Option<BankOffset> {
         self.offset
     }
 }
 
-/// A WAV selection: the sound of a Wave file as one instrument.
+/// Turns a WAV file into one instrument: where it sits and which keys play it.
 ///
 /// Specification: CA-018, section "SELECT CONTENTS", select data for a WAV file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -287,9 +358,10 @@ pub struct WavSelection {
     pub volume: U7,
 }
 
-/// The select data of a file, typed by its format.
+/// What to load from a file, according to its format (CA-018, section "SELECT CONTENTS").
 ///
-/// Specification: CA-018, section "SELECT CONTENTS".
+/// A selection does not record its format. Use the variant that matches the [`Format`] of the
+/// file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[allow(clippy::large_enum_variant)] // Kept inline so a read allocates nothing, like `Universal`.
 pub enum Selection {
@@ -299,15 +371,29 @@ pub enum Selection {
     Wav(WavSelection),
 }
 
-/// The select data of a Select Contents message, as sent: typed once the file's format is known
-/// ([`selection`](Self::selection)).
+/// The bytes of a Select Contents message, not yet interpreted.
 ///
-/// Specification: CA-018, section "SELECT CONTENTS", `<select data>`.
+/// They can be read once the file's format is known. Specification: CA-018, section "SELECT
+/// CONTENTS", `<select data>`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::file_reference::{
+///     Format, InstrumentSelection, SelectData, Selection,
+/// };
+///
+/// let selection = Selection::Instruments(InstrumentSelection::using_file_mapping());
+/// let data = SelectData::from(&selection);
+/// assert_eq!(data.selection(Format::Dls), Some(selection));
+/// // The same bytes are too short for a WAV selection.
+/// assert_eq!(data.selection(Format::Wav), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SelectData(InlineList<U7, MAX_SELECT_BYTES>);
 
 impl From<&Selection> for SelectData {
-    /// The bytes of `selection`.
+    /// Encodes `selection` as bytes.
     fn from(selection: &Selection) -> Self {
         let mut payload = universal::Payload::new();
         payload.put_selection(selection);
@@ -319,13 +405,16 @@ impl From<&Selection> for SelectData {
 }
 
 impl SelectData {
-    /// The bytes sent.
+    /// Returns the bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
     }
 
-    /// The selection of a file of `format`; `None` when the bytes are not one.
+    /// Reads the bytes as a selection for a file of `format`, or returns `None` if they are not
+    /// one.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn selection(&self, format: Format) -> Option<Selection> {
         let mut bytes: &[u8] = cast_slice(self.0.as_slice());
@@ -333,19 +422,44 @@ impl SelectData {
     }
 }
 
-/// A File Reference message (CA-018).
+/// A File Reference message: open a file, select its sounds, or close it.
 ///
 /// Specification: CA-018, section "File Reference Message" (CA-018 sub-ID#2 `01` to `04`).
+///
+/// # Examples
+///
+/// Asking a device to open a DLS file:
+///
+/// ```
+/// use tutti_midi1::U14;
+/// use tutti_universal_sysex::DeviceId;
+/// use tutti_universal_sysex::file_reference::{FileType, Format, Message, OpenFile, Url};
+/// use tutti_universal_sysex::universal::NonRealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// let file = OpenFile {
+///     file_type: FileType { format: Format::Dls, lowercase: false },
+///     url: Url::new("a.dls").unwrap(),
+/// };
+/// let message = Message::Open { context: U14::new(1).unwrap(), file };
+/// let addressed = Addressed {
+///     device_id: Recipient::Device(DeviceId::DEFAULT),
+///     message: Universal::NonRealTime(NonRealTime::FileReference(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Header, Open File, context 1, then 10 data bytes: the type, the URL and a NUL.
+/// assert_eq!(bytes, *b"\x7E\x00\x0B\x01\x01\x00\x0A\x00DLS a.dls\x00");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// `01`: Open File: names a file so it can be loaded; it does not make it play.
+    /// `01`: Open File. Names a file so it can be loaded; it does not make it play.
     Open {
         /// `<ctx>`: opening again with a context in use closes the file that has it.
         context: U14,
         /// The file.
         file: OpenFile,
     },
-    /// `02`: Select (or reselect) Contents of the file opened under `context`.
+    /// `02`: Select Contents, or select again, in the file opened under `context`.
     Select {
         /// `<ctx>`.
         context: U14,

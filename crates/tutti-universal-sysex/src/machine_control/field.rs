@@ -1,5 +1,5 @@
-//! Information fields: what a MIDI Machine Control response carries and a WRITE
-//! loads (RP-013 pp.44 to 74).
+//! Information fields: the values a device reports in a response, and that WRITE loads (RP-013 pp.44
+//! to 74).
 
 use crate::machine_control::generator;
 use crate::machine_control::mtc;
@@ -15,32 +15,33 @@ use super::values::{
 };
 use super::{BytesError, Command, Sequence};
 
-/// The time code fields of five bytes (names `01` to `0F`, RP-013 pp.44 to 47);
-/// the short form of each is its name plus `20`.
+/// The names of the five byte time code fields (`01` to `0F`, RP-013 pp.44 to 47).
+///
+/// The short, two byte form of each has the same name plus `20`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum TimeCodeName {
-    /// `01`, read/write.
+    /// `01`, read/write: the device's current time.
     #[wire(0x01)]
     SelectedTimeCode,
-    /// `02`, read only.
+    /// `02`, read only: the time of the master that the device follows.
     #[wire(0x02)]
     SelectedMasterCode,
-    /// `03`, read/write.
+    /// `03`, read/write: the wanted time difference from the master.
     #[wire(0x03)]
     RequestedOffset,
-    /// `04`, read only.
+    /// `04`, read only: the present time difference from the master.
     #[wire(0x04)]
     ActualOffset,
-    /// `05`, read only.
+    /// `05`, read only: how far the device is from being in step.
     #[wire(0x05)]
     LockDeviation,
-    /// `06`, read/write.
+    /// `06`, read/write: the time code generator's time.
     #[wire(0x06)]
     GeneratorTimeCode,
-    /// `07`, read only.
+    /// `07`, read only: the time arriving as MIDI Time Code.
     #[wire(0x07)]
     MidiTimeCodeInput,
-    /// `08`: general purpose register 0, the locate point.
+    /// `08`: general purpose register 0, the locate point (a stored time).
     #[wire(0x08)]
     Gp0,
     /// `09`: general purpose register 1.
@@ -72,30 +73,30 @@ impl From<TimeCodeName> for InformationFieldName {
     }
 }
 
-/// Success of a motion state (`aaa` of the tally's status byte, RP-013 pp.56 and 57).
+/// How the device's transport state is going (`aaa` of the tally's status byte, RP-013 pp.56 and 57).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum McsSuccess {
-    /// `000`: transition in progress.
+    /// `000`: still changing to the state.
     #[wire(0)]
     InTransition,
     /// `001`: completely stopped, motion achieved, resolved, ejected or step completed.
     #[wire(1)]
     Achieved,
-    /// `010`: failure.
+    /// `010`: it failed.
     #[wire(2)]
     Failure,
-    /// `011`: motion deduced, not commanded (STOP, FAST FORWARD, REWIND, PLAY).
+    /// `011`: the motion was deduced, not commanded (STOP, FAST FORWARD, REWIND, PLAY).
     #[wire(3)]
     Deduced,
-    /// `100`: STEP in progress.
+    /// `100`: a STEP is in progress.
     #[wire(4)]
     StepInProgress,
-    /// `101`: playing but not resolved.
+    /// `101`: playing, but not yet resolved (locked to the frame reference).
     #[wire(5)]
     NotResolved,
 }
 
-/// Success of a motion process (`bbb` of the tally's status byte, RP-013 p.57).
+/// How the device's ongoing process is going (`bbb` of the tally's status byte, RP-013 p.57).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum McpSuccess {
     /// `000`: actively locating, or chasing in play.
@@ -104,7 +105,7 @@ pub enum McpSuccess {
     /// `001`: locate complete, or synchronized.
     #[wire(1)]
     Complete,
-    /// `010`: failure.
+    /// `010`: it failed.
     #[wire(2)]
     Failure,
     /// `100`: locating with DEFERRED PLAY pending, or chasing in non-play mode.
@@ -115,48 +116,48 @@ pub enum McpSuccess {
     DeferredVariablePlayPending,
 }
 
-/// The motion control state a tally names (RP-013 p.56).
+/// The transport state a MOTION CONTROL TALLY reports (RP-013 p.56).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum MotionControlState {
-    /// `01`.
+    /// `01`: stopped.
     #[wire(0x01)]
     Stop,
-    /// `02`.
+    /// `02`: playing.
     #[wire(0x02)]
     Play,
-    /// `04`.
+    /// `04`: winding forward.
     #[wire(0x04)]
     FastForward,
-    /// `05`.
+    /// `05`: winding back.
     #[wire(0x05)]
     Rewind,
-    /// `09`.
+    /// `09`: paused.
     #[wire(0x09)]
     Pause,
-    /// `0A`.
+    /// `0A`: ejecting.
     #[wire(0x0A)]
     Eject,
-    /// `45`.
+    /// `45`: playing at a set speed.
     #[wire(0x45)]
     VariablePlay,
-    /// `46`.
+    /// `46`: searching.
     #[wire(0x46)]
     Search,
-    /// `47`.
+    /// `47`: shuttling.
     #[wire(0x47)]
     Shuttle,
-    /// `48`.
+    /// `48`: stepping.
     #[wire(0x48)]
     Step,
 }
 
-/// The motion control process a tally names (RP-013 p.56).
+/// The longer running process a MOTION CONTROL TALLY reports (RP-013 p.56).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum MotionControlProcess {
-    /// `0B`.
+    /// `0B`: following a master.
     #[wire(0x0B)]
     Chase,
-    /// `44`.
+    /// `44`: moving to a time.
     #[wire(0x44)]
     Locate,
     /// `7F`: no process is active.
@@ -164,26 +165,26 @@ pub enum MotionControlProcess {
     None,
 }
 
-/// MOTION CONTROL TALLY (`48`, RP-013 pp.56 and 57).
+/// MOTION CONTROL TALLY (`48`, RP-013 pp.56 and 57): what the transport is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MotionControlTally {
     /// The most recently activated state.
     pub state: MotionControlState,
     /// The most recently activated process.
     pub process: MotionControlProcess,
-    /// How the state fared.
+    /// How the state is going.
     pub state_success: McsSuccess,
-    /// How the process fared.
+    /// How the process is going.
     pub process_success: McpSuccess,
 }
 
-/// SELECTED TIME CODE SOURCE (`46`, RP-013 p.55).
+/// SELECTED TIME CODE SOURCE (`46`, RP-013 p.55): where the device reads its time from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum TimeCodeSource {
-    /// `00`: longitudinal time code.
+    /// `00`: longitudinal time code, on an audio-style track.
     #[wire(0x00)]
     Ltc,
-    /// `01`: vertical interval time code.
+    /// `01`: vertical interval time code, inside the video picture.
     #[wire(0x01)]
     Vitc,
     /// `02`: the tape counter.
@@ -197,7 +198,7 @@ pub enum TimeCodeSource {
     Local,
 }
 
-/// STOP MODE (`4A`, RP-013 p.58).
+/// STOP MODE (`4A`, RP-013 p.58): whether audio or picture is monitored when stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum StopMode {
     /// `00`: no monitoring.
@@ -211,13 +212,13 @@ pub enum StopMode {
     Local,
 }
 
-/// FAST MODE (`4B`, RP-013 p.59).
+/// FAST MODE (`4B`, RP-013 p.59): how fast forward and rewind run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum FastMode {
-    /// `00`: maximum velocity, no monitoring.
+    /// `00`: maximum speed, no monitoring.
     #[wire(0x00)]
     Unmonitored,
-    /// `01`: the highest velocity that still monitors.
+    /// `01`: the highest speed that still allows monitoring.
     #[wire(0x01)]
     Monitored,
     /// `7F`: as defined locally (write only).
@@ -225,10 +226,10 @@ pub enum FastMode {
     Local,
 }
 
-/// RECORD MODE (`4C`, RP-013 p.60).
+/// RECORD MODE (`4C`, RP-013 p.60): what recording does. ATR is an audio tape recorder, VTR a video one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RecordMode {
-    /// `00`.
+    /// `00`: recording is off.
     #[wire(0x00)]
     Disabled,
     /// `01`: ATR record, VTR insert.
@@ -237,7 +238,7 @@ pub enum RecordMode {
     /// `02`: ATR record, VTR assemble.
     #[wire(0x02)]
     Assemble,
-    /// `04`.
+    /// `04`: rehearse, going through the motions without recording.
     #[wire(0x04)]
     Rehearse,
     /// `05`: ATR record, VTR crash or full record.
@@ -248,10 +249,10 @@ pub enum RecordMode {
     Local,
 }
 
-/// The activity of RECORD STATUS (`aaaa`, RP-013 p.61).
+/// What is recording right now, the `aaaa` bits of RECORD STATUS (RP-013 p.61).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RecordActivity {
-    /// `0`.
+    /// `0`: nothing.
     #[wire(0)]
     None,
     /// `1`: ATR recording, VTR insert recording.
@@ -260,40 +261,40 @@ pub enum RecordActivity {
     /// `2`: VTR assemble recording.
     #[wire(2)]
     Assembling,
-    /// `4`.
+    /// `4`: rehearsing.
     #[wire(4)]
     Rehearsing,
     /// `5`: VTR crash or full record.
     #[wire(5)]
     CrashRecording,
-    /// `6`.
+    /// `6`: paused, ready to record.
     #[wire(6)]
     RecordPause,
 }
 
-/// RECORD STATUS (`4D`, RP-013 p.61).
+/// RECORD STATUS (`4D`, RP-013 p.61): whether the device is recording, and what is blocked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RecordStatus {
     /// What is recording or rehearsing.
     pub activity: RecordActivity,
-    /// `b`: local record inhibit.
+    /// `b`: recording is blocked at the device.
     pub record_inhibited: bool,
-    /// `c`: local rehearse inhibit.
+    /// `c`: rehearsing is blocked at the device.
     pub rehearse_inhibited: bool,
     /// `d`: no track is active (valid when the activity is not `None`).
     pub no_tracks_active: bool,
 }
 
-/// GLOBAL MONITOR (`50`, RP-013 p.62).
+/// GLOBAL MONITOR (`50`, RP-013 p.62): what all tracks play back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum GlobalMonitor {
-    /// `00`: synchronous playback.
+    /// `00`: playback in sync with the record position.
     #[wire(0x00)]
     PlaybackSynchronous,
-    /// `01`: input, full.
+    /// `01`: the input signal.
     #[wire(0x01)]
     Input,
-    /// `02`: repro playback.
+    /// `02`: playback from the reproduce head.
     #[wire(0x02)]
     PlaybackRepro,
     /// `7F`: as selected locally (write only).
@@ -301,16 +302,16 @@ pub enum GlobalMonitor {
     Local,
 }
 
-/// RECORD MONITOR (`51`, RP-013 p.63).
+/// RECORD MONITOR (`51`, RP-013 p.63): when a track lets you hear its input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum RecordMonitor {
-    /// `00`.
+    /// `00`: only while recording.
     #[wire(0x00)]
     RecordOnly,
-    /// `01`.
+    /// `01`: while recording or not playing.
     #[wire(0x01)]
     RecordOrNonPlay,
-    /// `02`.
+    /// `02`: while recording or armed for recording.
     #[wire(0x02)]
     RecordOrRecordReady,
     /// `7F`: as selected locally (write only).
@@ -318,13 +319,13 @@ pub enum RecordMonitor {
     Local,
 }
 
-/// PLAY SPEED REFERENCE (`55`, RP-013 p.65).
+/// PLAY SPEED REFERENCE (`55`, RP-013 p.65): what sets the play speed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum PlaySpeedReference {
-    /// `00`.
+    /// `00`: the device's own reference.
     #[wire(0x00)]
     Internal,
-    /// `01`.
+    /// `01`: an external reference.
     #[wire(0x01)]
     External,
     /// `7F`: as selected locally (write only).
@@ -332,13 +333,13 @@ pub enum PlaySpeedReference {
     Local,
 }
 
-/// LIFTER DEFEAT (`57`, RP-013 p.66).
+/// LIFTER DEFEAT (`57`, RP-013 p.66): whether the tape lifters, which hold tape off the heads while winding, are disabled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum LifterDefeat {
-    /// `00`: lifters work.
+    /// `00`: the lifters work.
     #[wire(0x00)]
     NoDefeat,
-    /// `01`: lifters defeated.
+    /// `01`: the lifters are disabled.
     #[wire(0x01)]
     Defeat,
     /// `7F`: as selected locally (write only).
@@ -346,13 +347,13 @@ pub enum LifterDefeat {
     Local,
 }
 
-/// CONTROL DISABLE (`58`, RP-013 p.66).
+/// CONTROL DISABLE (`58`, RP-013 p.66): whether the device ignores transport control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ControlDisable {
-    /// `00`: control enabled.
+    /// `00`: control is on.
     #[wire(0x00)]
     Enable,
-    /// `01`: transport control and synchronization commands ignored.
+    /// `01`: transport control and synchronization commands are ignored.
     #[wire(0x01)]
     Disable,
     /// `7F`: as selected locally (write only).
@@ -360,13 +361,13 @@ pub enum ControlDisable {
     Local,
 }
 
-/// RESOLVED PLAY MODE (`59`, RP-013 p.67).
+/// RESOLVED PLAY MODE (`59`, RP-013 p.67): how play locks its speed to the frame reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ResolvedPlayMode {
-    /// `00`.
+    /// `00`: normal.
     #[wire(0x00)]
     Normal,
-    /// `01`.
+    /// `01`: free resolve.
     #[wire(0x01)]
     FreeResolve,
     /// `7F`: as selected locally (write only).
@@ -374,13 +375,13 @@ pub enum ResolvedPlayMode {
     Local,
 }
 
-/// CHASE MODE (`5A`, RP-013 p.67).
+/// CHASE MODE (`5A`, RP-013 p.67): how the device follows a master.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ChaseMode {
-    /// `00`.
+    /// `00`: absolute standard.
     #[wire(0x00)]
     AbsoluteStandard,
-    /// `01`.
+    /// `01`: absolute resolve.
     #[wire(0x01)]
     AbsoluteResolve,
     /// `7F`: as selected locally (write only).
@@ -388,33 +389,32 @@ pub enum ChaseMode {
     Local,
 }
 
-/// The success level of a generator or MIDI time code command
-/// (RP-013 pp.68 and 69).
+/// How a generator or MIDI time code command is going (RP-013 pp.68 and 69).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum CommandSuccess {
-    /// `000`.
+    /// `000`: in progress.
     #[wire(0)]
     InTransition,
-    /// `001`.
+    /// `001`: it worked.
     #[wire(1)]
     Successful,
-    /// `010`.
+    /// `010`: it failed.
     #[wire(2)]
     Failure,
 }
 
-/// VITC INSERT ENABLE (`63`, RP-013 p.72).
+/// VITC INSERT ENABLE (`63`, RP-013 p.72): whether time code is written into the video picture, and on which lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VitcInsertEnable {
     /// `00` disable, `01` enable, `7F` as selected locally.
     pub control: U7,
-    /// The first horizontal line, `7F` as selected locally.
+    /// The first video line, `7F` as selected locally.
     pub first_line: U7,
     /// The second, non-adjacent line, `7F` as selected locally.
     pub second_line: U7,
 }
 
-/// The flags of an event (RP-013 p.36): when it triggers.
+/// When an event triggers (RP-013 p.36).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EventFlags {
     /// Which direction of motion triggers it.
@@ -425,7 +425,7 @@ pub struct EventFlags {
     pub keep: bool,
 }
 
-/// The direction modes of an event (`dd`, RP-013 p.36).
+/// The direction of motion that triggers an event (`dd`, RP-013 p.36).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum EventDirection {
     /// `00`: forward only.
@@ -439,7 +439,7 @@ pub enum EventDirection {
     Either,
 }
 
-/// EVENT RESPONSE (`61`, RP-013 p.71).
+/// EVENT RESPONSE (`61`, RP-013 p.71): one stored event, as the device reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EventResponse {
     /// `7F`: no event is set.
@@ -450,7 +450,7 @@ pub enum EventResponse {
         event: Slot,
         /// When it triggers.
         flags: EventFlags,
-        /// The time code stream it triggers against: `01`, `02`, `06` or `07`.
+        /// The time code it compares against: `01`, `02`, `06` or `07`.
         trigger_source: InformationFieldName,
         /// The trigger time.
         time: Position,
@@ -459,7 +459,7 @@ pub enum EventResponse {
     },
 }
 
-/// PROCEDURE RESPONSE (`60`, RP-013 p.71).
+/// PROCEDURE RESPONSE (`60`, RP-013 p.71): one stored procedure, as the device reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProcedureResponse {
     /// `7F`: no procedure is set.
@@ -473,7 +473,7 @@ pub enum ProcedureResponse {
     },
 }
 
-/// Where a segment sits in its string (RP-013 p.5): the `f` bit.
+/// Whether a segment is the first of its string or a later one (the `f` bit, RP-013 p.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum SegmentPlace {
     /// `0`: a later segment.
@@ -484,13 +484,17 @@ pub enum SegmentPlace {
     First,
 }
 
-/// The count of segments still to come in a string, `0` to `63`: six bits;
-/// the last segment carries `0` (RP-013 pp.5, 40 and 73).
+/// The number of segments still to come in a string, `0` to `63`.
+///
+/// The last segment carries `0` (RP-013 pp.5, 40 and 73).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 6))]
 pub struct SegmentCount(u8);
 
-/// One segment of a longer command or response string (RP-013 pp.5, 40 and 73).
+/// One piece of a command or response string too long for one message (RP-013 pp.5, 40 and 73).
+///
+/// [`Segments`](super::Segments) cuts a string into these, and a
+/// [`Reassembler`](super::Reassembler) joins them again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Segment {
     place: SegmentPlace,
@@ -499,8 +503,21 @@ pub struct Segment {
 }
 
 impl Segment {
-    /// The segment `bytes` at `place` in its string, with `remaining`
-    /// segments still to come (the last is `0`).
+    /// Creates the segment holding `bytes`, at `place`, with `remaining` segments after it (the last has `0`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::{
+    ///     Segment, SegmentBytes, SegmentCount, SegmentPlace,
+    /// };
+    ///
+    /// // The only segment of its string: the first, with none after it.
+    /// let bytes = SegmentBytes::new(&[U7::MIN; 3]).unwrap();
+    /// let segment = Segment::new(SegmentPlace::First, SegmentCount::new(0).unwrap(), bytes);
+    /// assert_eq!(segment.remaining().get(), 0);
+    /// ```
     #[must_use]
     pub const fn new(place: SegmentPlace, remaining: SegmentCount, bytes: SegmentBytes) -> Self {
         Self {
@@ -510,118 +527,119 @@ impl Segment {
         }
     }
 
-    /// Whether this is the first segment of its string.
+    /// Returns whether this is the first segment of its string.
     #[must_use]
     pub const fn place(&self) -> SegmentPlace {
         self.place
     }
 
-    /// The segments still to come; the last is `0`.
+    /// Returns how many segments come after this one.
     #[must_use]
     pub const fn remaining(&self) -> SegmentCount {
         self.remaining
     }
 
-    /// This segment's bytes, which need not end on a message boundary.
+    /// Returns the bytes of this segment. They need not end where a command or field ends.
     #[must_use]
     pub const fn bytes(&self) -> &SegmentBytes {
         &self.bytes
     }
 }
 
-/// The error codes of COMMAND ERROR (RP-013 pp.52 and 53). `01` to `09` are
-/// major errors, `20` to `26` immediate operational ones, `40` to `63` implementation
-/// ones.
+/// The error codes of COMMAND ERROR (RP-013 pp.52 and 53).
+///
+/// `01` to `09` are major errors, `20` to `26` are errors met while carrying out a command, and `40`
+/// to `63` depend on what the device implements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum ErrorKind {
-    /// `01`: receive buffer overflow.
+    /// `01`: a message is too long to receive.
     #[wire(0x01)]
     ReceiveBufferOverflow,
-    /// `02`: the Sysex ends or a status byte comes off a message boundary.
+    /// `02`: the SysEx message ends, or a status byte arrives, in the middle of a command.
     #[wire(0x02)]
     CommandSysexLength,
-    /// `03`: a command's count disagrees with the Sysex length.
+    /// `03`: a command's byte count does not fit the message length.
     #[wire(0x03)]
     CommandCount,
-    /// `04`: a field's count disagrees with the Sysex length during WRITE.
+    /// `04`: in a WRITE, a field's byte count does not fit the message length.
     #[wire(0x04)]
     FieldCountDuringWrite,
-    /// `05`: a group named `7F`.
+    /// `05`: a group is named `7F`.
     #[wire(0x05)]
     IllegalGroupName,
-    /// `06`: a procedure named `7F`.
+    /// `06`: a procedure is named `7F`.
     #[wire(0x06)]
     IllegalProcedureName,
-    /// `07`: an event named `7F`.
+    /// `07`: an event is named `7F`.
     #[wire(0x07)]
     IllegalEventName,
-    /// `08`: a name extended past the second level.
+    /// `08`: a name is extended past the second level.
     #[wire(0x08)]
     IllegalNameExtension,
-    /// `09`: segmentation error.
+    /// `09`: segments arrived wrongly.
     #[wire(0x09)]
     Segmentation,
-    /// `20`: UPDATE list overflow.
+    /// `20`: the UPDATE list is full.
     #[wire(0x20)]
     UpdateListOverflow,
-    /// `21`: GROUP buffer overflow.
+    /// `21`: no room for another group.
     #[wire(0x21)]
     GroupBufferOverflow,
-    /// `22`: undefined procedure.
+    /// `22`: no such procedure.
     #[wire(0x22)]
     UndefinedProcedure,
-    /// `23`: PROCEDURE buffer overflow.
+    /// `23`: no room for the procedure.
     #[wire(0x23)]
     ProcedureBufferOverflow,
-    /// `24`: undefined event.
+    /// `24`: no such event.
     #[wire(0x24)]
     UndefinedEvent,
-    /// `25`: EVENT buffer overflow.
+    /// `25`: no room for the event.
     #[wire(0x25)]
     EventBufferOverflow,
-    /// `26`: blank time code.
+    /// `26`: a time code field holds no time.
     #[wire(0x26)]
     BlankTimeCode,
-    /// `40`: unsupported command.
+    /// `40`: the command is not supported.
     #[wire(0x40)]
     UnsupportedCommand,
-    /// `41`: unrecognized sub-command.
+    /// `41`: the sub-command is unknown.
     #[wire(0x41)]
     UnrecognizedSubCommand,
-    /// `42`: unrecognized command data.
+    /// `42`: the command's data makes no sense.
     #[wire(0x42)]
     UnrecognizedCommandData,
-    /// `43`: unsupported information field name in command data.
+    /// `43`: the command names a field that is not supported.
     #[wire(0x43)]
     UnsupportedFieldInCommandData,
-    /// `44`: unsupported information field name in a READ or UPDATE within a procedure.
+    /// `44`: a READ or UPDATE in a procedure names a field that is not supported.
     #[wire(0x44)]
     UnsupportedFieldInProcedure,
-    /// `45`: event trigger source unavailable or unsupported.
+    /// `45`: the event's time code source is missing or not supported.
     #[wire(0x45)]
     EventTriggerUnavailable,
-    /// `46`: nested PROCEDURE assemble.
+    /// `46`: a procedure definition contains another.
     #[wire(0x46)]
     NestedProcedureAssemble,
-    /// `47`: recursive PROCEDURE execute.
+    /// `47`: a procedure runs itself.
     #[wire(0x47)]
     RecursiveProcedureExecute,
-    /// `48`: nested EVENT define.
+    /// `48`: an event definition contains another.
     #[wire(0x48)]
     NestedEventDefine,
-    /// `49`: PROCEDURE assemble within EVENT define.
+    /// `49`: an event definition contains a procedure definition.
     #[wire(0x49)]
     ProcedureAssembleInEventDefine,
-    /// `60`: a WRITE to an unsupported field.
+    /// `60`: a WRITE to a field that is not supported.
     #[wire(0x60)]
     WriteToUnsupportedField,
     /// `61`: a WRITE to a read-only field.
     #[wire(0x61)]
     WriteToReadOnlyField,
-    /// `62`: unrecognized field data during WRITE.
+    /// `62`: a WRITE holds data that makes no sense for its field.
     #[wire(0x62)]
     UnrecognizedFieldData,
-    /// `63`: unsupported field name in field data during WRITE.
+    /// `63`: data in a WRITE names a field that is not supported.
     #[wire(0x63)]
     UnsupportedFieldInFieldData,
     /// `7F`: no errors since power up or MMC RESET.
@@ -629,45 +647,46 @@ pub enum ErrorKind {
     NoErrors,
 }
 
-/// The error code of a COMMAND ERROR: one of the table, or a code of an
-/// extension set, which the specification reserves and classes as the code's
-/// final byte is (RP-013 p.52).
+/// The error code of a COMMAND ERROR field.
+///
+/// It is either a code from the table or one from an extension set. The specification reserves those
+/// and classes each by its final byte (RP-013 p.52).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ErrorCode {
-    /// A code of the table.
+    /// A code from the table.
     Kind(ErrorKind),
-    /// `00 nn` or `00 00 nn`.
+    /// An extension code, `00 nn` or `00 00 nn`.
     Extended(InformationFieldName),
 }
 
-/// A COMMAND ERROR's flags (RP-013 p.51).
+/// The flags of a COMMAND ERROR field (RP-013 p.51).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ErrorFlags {
-    /// `a`: error halt in effect.
+    /// `a`: the device has halted on an error.
     pub halted: bool,
-    /// `b`: an error was found pre-checking a procedure assembly.
+    /// `b`: the error was found while checking a procedure definition.
     pub procedure_error: bool,
-    /// `c`: an error was found pre-checking an event definition.
+    /// `c`: the error was found while checking an event definition.
     pub event_error: bool,
-    /// `e`: sent unsolicited, not in answer to a READ.
+    /// `e`: sent on its own, not in answer to a READ.
     pub unsolicited: bool,
-    /// `f`: sent before since the most recent error was recorded.
+    /// `f`: already sent since the latest error was recorded.
     pub sent_before: bool,
 }
 
-/// The command a COMMAND ERROR names: where in it the error lay, and as much of
-/// it as fits.
+/// The command that a COMMAND ERROR field names, and where in it the error is.
 ///
-/// Specification: RP-013 section "Responses and Information Fields", information field `43` COMMAND ERROR.
+/// Specification: RP-013 section "Responses and Information Fields", information field `43` COMMAND
+/// ERROR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ErrorCommand {
-    /// The offset of the offending byte in the command string, `7F` if unknown.
+    /// The position of the offending byte in the command, `7F` if unknown.
     pub offset: U7,
-    /// The command, possibly truncated.
+    /// The command's bytes, possibly cut short.
     pub command: Fragment,
 }
 
-/// COMMAND ERROR (`43`, RP-013 pp.51 to 53).
+/// COMMAND ERROR (`43`, RP-013 pp.51 to 53): a device's report of a command it could not take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ErrorReport {
     /// The flags.
@@ -680,20 +699,46 @@ pub struct ErrorReport {
     pub command: Option<ErrorCommand>,
 }
 
-/// A bitmap of the commands or fields a device supports (RP-013 p.48): a bit
-/// a name, seven to a byte (the last byte of each sequence of 32 holds four), with
-/// the extension sets after the base set.
+/// Which commands or fields a device supports, one bit per code (RP-013 p.48).
+///
+/// Each byte holds seven bits (the last byte of each group of 32 codes holds four). The extension
+/// sets follow the base set.
+///
+/// # Examples
+///
+/// Bit 1 of the first byte stands for code 1:
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{InformationFieldName, SupportBitmap};
+/// use tutti_midi1::U7;
+///
+/// let bitmap = SupportBitmap::try_from(&[0b0000010][..]).unwrap();
+/// let name = |code| InformationFieldName::base(U7::new(code).unwrap()).unwrap();
+/// assert!(bitmap.supports(name(1)));
+/// assert!(!bitmap.supports(name(2)));
+/// // A code past the bytes sent is not supported.
+/// assert!(!bitmap.supports(name(0x40)));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SupportBitmap(Fragment);
 
 impl SupportBitmap {
-    /// The bitmap of `bits`, or `None` for more than [`Fragment::MAX`] bytes.
+    /// Creates the bitmap from its bytes, or returns `None` for more than [`Fragment::MAX`] of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::SupportBitmap;
+    ///
+    /// assert!(SupportBitmap::new(&[U7::MIN; 2]).is_some());
+    /// ```
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
         Fragment::new(bits).map(Self)
     }
 
-    /// The bitmap's data bytes.
+    /// Returns the bitmap's bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
@@ -704,8 +749,9 @@ impl SupportBitmap {
         self.0.len()
     }
 
-    /// Whether `name` is supported: its bit is set. Names past the bytes sent
-    /// are unsupported.
+    /// Returns `true` if the bit for `name` is set.
+    ///
+    /// A name past the bytes sent is not supported. The [type's example](Self#examples) shows this.
     #[must_use]
     pub fn supports(&self, name: InformationFieldName) -> bool {
         let set = match name.extension() {
@@ -725,23 +771,23 @@ impl SupportBitmap {
 impl TryFrom<&[u8]> for SupportBitmap {
     type Error = BytesError;
 
-    /// The bitmap of the wire bytes.
+    /// Creates the bitmap from message bytes.
     ///
     /// # Errors
     ///
-    /// [`BytesError::NotSevenBit`] for a byte over 127 and
-    /// [`BytesError::TooLong`] for more than [`Fragment::MAX`] bytes.
+    /// - [`BytesError::NotSevenBit`] if a byte is over 127.
+    /// - [`BytesError::TooLong`] if there are more than [`Fragment::MAX`] bytes.
     fn try_from(wire: &[u8]) -> Result<Self, BytesError> {
         Fragment::try_from(wire).map(Self)
     }
 }
 
-/// SIGNATURE (`40`, RP-013 pp.48 and 49).
+/// SIGNATURE (`40`, RP-013 pp.48 and 49): the MMC version of a device and what it supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Signature {
-    /// The MMC version, integer part.
+    /// The MMC version, whole part.
     pub major: U7,
-    /// The MMC version, fractional part in hundredths.
+    /// The MMC version, fraction in hundredths.
     pub minor: U7,
     /// The commands supported.
     pub commands: SupportBitmap,
@@ -749,8 +795,14 @@ pub struct Signature {
     pub fields: SupportBitmap,
 }
 
-/// A field the specification leaves undefined, whose length its name gives
-/// (RP-013 p.6): a response is skipped without knowing it.
+/// A field whose code the specification leaves undefined.
+///
+/// Its code gives its length (RP-013 p.6), so a response holding it can be read past without knowing
+/// what it means.
+///
+/// Writing puts out the name and data as they are, with a count only for codes `40` to `77`. Codes
+/// `01` to `1F` must hold 5 bytes and `20` to `3F` 2 bytes. Other lengths are not refused, and the
+/// list then iterates wrongly or stops early.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OtherField {
     /// Its name.
@@ -759,33 +811,50 @@ pub struct OtherField {
     pub data: Fragment,
 }
 
-/// An information field: one response of a Machine Control Response message,
-/// or one field a WRITE loads (RP-013 pp.44 to 74).
+/// One value of a device, carried in a response or loaded by WRITE (RP-013 pp.44 to 74).
+///
+/// # Examples
+///
+/// Reading a response in which device 1 says it is recording:
+///
+/// ```
+/// use tutti_universal_sysex::{Read, read};
+/// use tutti_universal_sysex::machine_control::{InformationField, RecordActivity};
+///
+/// // RECORD STATUS (4D), 1 byte, activity 1.
+/// let bytes = [0xF0, 0x7F, 0x01, 0x07, 0x4D, 0x01, 0x01, 0xF7];
+/// let message = tutti_ump::sysex7::Message::try_from(&bytes[..]).unwrap();
+/// let Read::MachineControlResponse { from, fields } = read(message) else { panic!() };
+///
+/// assert_eq!(from.get(), 1);
+/// let Some(InformationField::RecordStatus(status)) = fields.iter().next() else { panic!() };
+/// assert_eq!(status.activity, RecordActivity::Recording);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum InformationField {
-    /// A time code field (`01` to `0F`).
+    /// A time, in one of the time code fields (`01` to `0F`).
     TimeCode(TimeCodeName, StandardTimeCode),
-    /// The short form of a time code field (`21` to `2F`).
+    /// The short form of a time code field (`21` to `2F`): frames only.
     ShortTimeCode(TimeCodeName, StandardShortTimeCode),
-    /// SIGNATURE (`40`).
+    /// SIGNATURE (`40`): the version and what is supported.
     Signature(Signature),
-    /// UPDATE RATE (`41`): the minimum interval between updates in frames.
+    /// UPDATE RATE (`41`): the shortest time between updates, in frames.
     UpdateRate(U7),
-    /// RESPONSE ERROR (`42`): the fields that were asked for and are not there.
+    /// RESPONSE ERROR (`42`): fields that were asked for and that the device does not have.
     ResponseError(Sequence<InformationFieldName>),
-    /// COMMAND ERROR (`43`).
+    /// COMMAND ERROR (`43`): a command the device could not take.
     CommandError(ErrorReport),
-    /// COMMAND ERROR LEVEL (`44`): `00` all disabled, `7F` all enabled.
+    /// COMMAND ERROR LEVEL (`44`): `00` all errors disabled, `7F` all enabled.
     CommandErrorLevel(U7),
-    /// TIME STANDARD (`45`).
+    /// TIME STANDARD (`45`): the frame rate.
     TimeStandard(crate::mtc::Rate),
     /// SELECTED TIME CODE SOURCE (`46`).
     SelectedTimeCodeSource(TimeCodeSource),
-    /// SELECTED TIME CODE USERBITS (`47`).
+    /// SELECTED TIME CODE USERBITS (`47`): the spare data carried in time code.
     SelectedTimeCodeUserbits(UserBits),
-    /// MOTION CONTROL TALLY (`48`).
+    /// MOTION CONTROL TALLY (`48`): what the transport is doing.
     MotionControlTally(MotionControlTally),
-    /// VELOCITY TALLY (`49`).
+    /// VELOCITY TALLY (`49`): the present speed.
     VelocityTally(Speed),
     /// STOP MODE (`4A`).
     StopMode(StopMode),
@@ -795,24 +864,23 @@ pub enum InformationField {
     RecordMode(RecordMode),
     /// RECORD STATUS (`4D`).
     RecordStatus(RecordStatus),
-    /// TRACK RECORD STATUS (`4E`).
+    /// TRACK RECORD STATUS (`4E`): the tracks that are recording.
     TrackRecordStatus(StandardTrackBitmap),
-    /// TRACK RECORD READY (`4F`).
+    /// TRACK RECORD READY (`4F`): the tracks armed for recording.
     TrackRecordReady(StandardTrackBitmap),
     /// GLOBAL MONITOR (`50`).
     GlobalMonitor(GlobalMonitor),
     /// RECORD MONITOR (`51`).
     RecordMonitor(RecordMonitor),
-    /// TRACK SYNC MONITOR (`52`).
+    /// TRACK SYNC MONITOR (`52`): the tracks monitoring in sync playback.
     TrackSyncMonitor(StandardTrackBitmap),
-    /// TRACK INPUT MONITOR (`53`).
+    /// TRACK INPUT MONITOR (`53`): the tracks monitoring their input.
     TrackInputMonitor(StandardTrackBitmap),
-    /// STEP LENGTH (`54`): hundredths of a frame.
+    /// STEP LENGTH (`54`): the length of one STEP, in hundredths of a frame.
     StepLength(U7),
     /// PLAY SPEED REFERENCE (`55`).
     PlaySpeedReference(PlaySpeedReference),
-    /// FIXED SPEED (`56`): `3F` next lower, `40` medium, `41` next higher,
-    /// `7F` as selected locally.
+    /// FIXED SPEED (`56`): `3F` next lower, `40` medium, `41` next higher, `7F` as selected locally.
     FixedSpeed(U7),
     /// LIFTER DEFEAT (`57`).
     LifterDefeat(LifterDefeat),
@@ -836,18 +904,18 @@ pub enum InformationField {
     ProcedureResponse(ProcedureResponse),
     /// EVENT RESPONSE (`61`).
     EventResponse(EventResponse),
-    /// TRACK MUTE (`62`).
+    /// TRACK MUTE (`62`): the muted tracks.
     TrackMute(StandardTrackBitmap),
     /// VITC INSERT ENABLE (`63`).
     VitcInsertEnable(VitcInsertEnable),
-    /// RESPONSE SEGMENT (`64`).
+    /// RESPONSE SEGMENT (`64`): one piece of a response too long for one message.
     ResponseSegment(Segment),
-    /// FAILURE (`65`): ASCII text for the controller's display.
+    /// FAILURE (`65`): ASCII text for the controller to display.
     Failure(Fragment),
-    /// WAIT (`7C`): hold transmissions.
+    /// WAIT (`7C`): the device asks the controller to stop sending for now.
     Wait,
-    /// RESUME (`7F`): transmit again.
+    /// RESUME (`7F`): the controller may send again.
     Resume,
-    /// A field the specification leaves undefined, skipped by its length.
+    /// A field the specification leaves undefined.
     Other(OtherField),
 }

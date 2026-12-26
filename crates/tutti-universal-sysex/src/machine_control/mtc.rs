@@ -1,5 +1,7 @@
-//! MIDI TIME CODE COMMAND, MIDI TIME CODE SET UP and their tally (RP-013, Commands and Information
-//! Fields according to Type: MIDI Time Code).
+//! The settings for a device's MIDI Time Code (MTC) output: command, set up and tally.
+//!
+//! A *tally* is the device's report of the last command and how it went. See RP-013, Commands and
+//! Information Fields according to Type: MIDI Time Code.
 
 use tutti_midi_derive::WireEnum;
 use tutti_midi1::U7;
@@ -8,14 +10,15 @@ use super::CommandSuccess;
 use super::values::InformationFieldName;
 use crate::bits::Bits;
 
-/// The action of MIDI TIME CODE COMMAND (`4B`, RP-013 p.31) and the command
-/// MIDI TIME CODE COMMAND TALLY reports.
+/// What MIDI TIME CODE COMMAND (`4B`, RP-013 p.31) asks for.
+///
+/// The MIDI TIME CODE COMMAND TALLY field reports it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Action {
-    /// `00`.
+    /// `00`: stop sending MIDI Time Code.
     #[wire(0x00)]
     Off,
-    /// `02`: follow the time code the set up defines.
+    /// `02`: send it, following the time code that the set up names.
     #[wire(0x02)]
     Follow,
 }
@@ -25,33 +28,33 @@ pub enum Action {
 pub struct Tally {
     /// The most recent command.
     pub command: Action,
-    /// How it fared.
+    /// How it went.
     pub success: CommandSuccess,
 }
 
-/// The flags of MIDI TIME CODE SET UP (`5F`, RP-013 p.70).
+/// The on/off settings of MIDI TIME CODE SET UP (`5F`, RP-013 p.70).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Flags {
-    /// `a`: keep transmitting while the source is stopped.
+    /// `a`: keep sending while the source is stopped.
     pub send_while_stopped: bool,
     /// `b`: send full messages, not quarter frames, while stopped.
     pub full_messages_stopped: bool,
-    /// `c`: keep transmitting while the source is fast.
+    /// `c`: keep sending while the source is winding fast.
     pub send_while_fast: bool,
-    /// `d`: send full messages, not quarter frames, while fast.
+    /// `d`: send full messages, not quarter frames, while winding fast.
     pub full_messages_fast: bool,
-    /// `e`: transmit the user bits.
+    /// `e`: send the user bits (the spare data carried in time code).
     pub send_user_bits: bool,
-    /// `f`: do not transmit on the MMC response cable.
+    /// `f`: do not send on the MMC response cable.
     pub mute_response_cable: bool,
 }
 
 /// MIDI TIME CODE SET UP (`5F`, RP-013 p.70).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SetUp {
-    /// The flags.
+    /// The on/off settings.
     pub flags: Flags,
-    /// The time code source: `01`, `02`, `06`, `07`, or `7F` as defined locally.
+    /// The time code to follow: `01`, `02`, `06`, `07`, or `7F` as defined locally.
     pub source: InformationFieldName,
 }
 

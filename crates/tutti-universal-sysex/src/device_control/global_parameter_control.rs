@@ -1,22 +1,25 @@
-//! Global Parameter Control (CA-024, section "Global Parameter Control"): Universal Real Time System Exclusive sub-ID#1 `04`
-//! (Device Control), sub-ID#2 `05`, the editing of a parameter of a device that belongs to no
-//! Channel, such as an effect's, found by a path through the device's objects.
+//! Global Parameter Control: editing a setting that belongs to the whole device, such as a
+//! reverb's (CA-024; Universal Real Time `04 05`).
 //!
-//! `F0 7F <device ID> 04 05 sw pw vw [[sh sl] ...] [pp vv] ... F7`: the number of two-byte
-//! entries of the slot path (`sw`, which may be `0`), the byte widths of a parameter id (`pw`)
-//! and of a value (`vw`), the slot path, and parameter and value pairs to the end. A parameter
-//! id is sent most significant byte first and a value least significant byte first. A slot path
-//! of one entry whose MSB is `1` is reserved for General MIDI Level 2, whose two effects'
-//! paths are `tutti-general-midi`'s `slot_path`.
+//! The device's effects and other parts form a tree. A *slot path* walks down it to the object to
+//! edit, and the message then lists parameter numbers with their new values.
 //!
-//! The specification bounds no width or length. A parameter id and a value are kept as
-//! [`U28`], so a width is `1` to `4` bytes ([`ParameterIdWidth`], [`ValueWidth`]: the septets of
-//! a `U28`, not a limit the specification states). The path is at most [`MAX_SLOT_PATH`]
-//! entries, which `sw`, a seven-bit count, bounds. The pairs are as many as fit
-//! [`MAX_PAYLOAD`] with the path
-//! ([`MAX_PARAMETERS`] at most); a message past one is
-//! [`Read::Malformed`](crate::universal::Read::Malformed). [`read()`](fn@crate::read)
-//! turns it into [`Message`] of [`device_control::Message::GlobalParameterControl`](crate::device_control::Message::GlobalParameterControl).
+//! The message is `F0 7F <device ID> 04 05 sw pw vw [[sh sl] ...] [pp vv] ... F7`: the number of
+//! path entries (`sw`, may be `0`), the byte widths of a parameter ID (`pw`) and of a value (`vw`),
+//! the path, then the pairs to the end. An ID is sent most significant byte first and a value least
+//! significant byte first. A one-entry path whose upper byte is `1` is reserved for General MIDI
+//! Level 2; `tutti-general-midi`'s `slot_path` has its two effects.
+//!
+//! # Limits
+//!
+//! The specification bounds no width or length. Here:
+//!
+//! - an ID or a value is a [`U28`], so a width is 1 to 4 bytes ([`ParameterIdWidth`],
+//!   [`ValueWidth`]);
+//! - the path has at most [`MAX_SLOT_PATH`] entries, as `sw` is a 7-bit count;
+//! - the pairs are as many as fit [`MAX_PAYLOAD`] with the path, and at most [`MAX_PARAMETERS`].
+//!
+//! A message past a limit is [`Read::Malformed`](crate::universal::Read::Malformed).
 
 use crate::universal;
 use tutti_midi1::data_types::U28;
@@ -28,107 +31,135 @@ use crate::read::{ReadResult, field, u7, u14_msb_first};
 use crate::universal::MalformedError;
 use crate::universal::write::{ADDRESS, MAX_PAYLOAD, items_fitting};
 
-/// The most slot path entries of one message: `sw` is a seven-bit count.
+/// The most slot path entries of one message (`sw` is a 7-bit count).
 pub const MAX_SLOT_PATH: usize = 127;
 
 /// The bytes before the path: `04 05 sw pw vw`.
 const HEADER: usize = 5;
 
-/// The most parameter and value pairs this crate holds in one message, at one byte each: the pairs that fit in
-/// [`MAX_PAYLOAD`] after the header, with no path.
+/// The most parameter and value pairs one message holds: those that fit in [`MAX_PAYLOAD`] with
+/// one-byte IDs and values and no path.
 pub const MAX_PARAMETERS: usize = items_fitting(HEADER, 2);
 
-/// The byte width of a parameter id, `pw`: `1` to `4`.
+/// How many bytes a parameter ID takes (`pw`): 1 to 4.
 ///
 /// Specification: CA-024, section "Global Parameter Control", field `pw` "Parameter ID Width".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 4))]
 pub struct ParameterIdWidth(u8);
 
-/// The byte width of a parameter value, `vw`: `1` to `4`.
+/// How many bytes a parameter value takes (`vw`): 1 to 4.
 ///
 /// Specification: CA-024, section "Global Parameter Control", field `vw` "Value Width".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 4))]
 pub struct ValueWidth(u8);
 
-/// One slot path entry `sh sl`: a 14-bit slot number, its MSB first.
+/// One step of a slot path (`sh sl`): a 14-bit slot number, sent upper byte first.
 ///
 /// Specification: CA-024, section "Global Parameter Control", fields `sh sl` "Slot Number MSB" and "Slot Number LSB".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotNumber(pub U14);
 
-/// The slot path to the object that holds the parameters: the entries from the top of the
-/// device's hierarchy down, none for top-level parameters.
+/// The way down the device's tree to the object whose parameters are edited. Empty for
+/// top-level parameters.
 ///
 /// Specification: CA-024, section "Global Parameter Control", field `sw` "Slot Path Length" and the slot path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotPath(InlineList<SlotNumber, MAX_SLOT_PATH>);
 
 impl SlotPath {
-    /// The path of the top-level parameters, `sw` of `0`.
+    /// Returns the empty path, for top-level parameters (`sw` of `0`).
     #[must_use]
     pub fn top() -> Self {
         Self(InlineList::with_filler(SlotNumber(U14::MIN)))
     }
 
-    /// This path with `slot` below it; `None` past [`MAX_SLOT_PATH`].
+    /// Returns this path with `slot` added at the bottom, or `None` past [`MAX_SLOT_PATH`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U14;
+    /// use tutti_universal_sysex::device_control::global_parameter_control::{SlotNumber, SlotPath};
+    ///
+    /// let path = SlotPath::top().with_slot(SlotNumber(U14::CENTER)).unwrap();
+    /// assert_eq!(path.as_slice(), [SlotNumber(U14::CENTER)]);
+    /// ```
     #[must_use]
     pub fn with_slot(mut self, slot: SlotNumber) -> Option<Self> {
         self.0.push_within_capacity(slot).ok().map(|()| self)
     }
 
-    /// The entries, top first.
+    /// Returns the entries, top first.
     #[must_use]
     pub fn as_slice(&self) -> &[SlotNumber] {
         self.0.as_slice()
     }
 }
 
-/// One parameter and its value.
+/// One parameter and its new value.
 ///
 /// Specification: CA-024, section "Global Parameter Control", fields `pp vv` "Parameter ID" and "Parameter Value".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Parameter {
-    /// `pp`: the parameter id, `pw` bytes.
+    /// The parameter's number (`pp`).
     pub id: U28,
-    /// `vv`: the value, `vw` bytes.
+    /// Its new value (`vv`).
     pub value: U28,
 }
 
-/// Why a pair cannot join a [`Message`].
+/// Why a pair cannot be added to a [`Message`].
 ///
 /// Specification: CA-024, section "Global Parameter Control" (a pair that does not fit is the pair alone ignored).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The id does not fit the parameter width.
+    /// The ID is too big for the ID width.
     #[error("the parameter id does not fit the parameter width")]
     IdTooWide,
-    /// The value does not fit the value width.
+    /// The value is too big for the value width.
     #[error("the value does not fit the value width")]
     ValueTooWide,
-    /// The pair would pass the longest payload ([`MAX_PAYLOAD`]).
+    /// The message would be longer than [`MAX_PAYLOAD`].
     #[error("the parameters do not fit the longest payload")]
     Full,
 }
 
-/// A Global Parameter Control message (CA-024).
+/// A Global Parameter Control message: new values for parameters of one object of a device.
 ///
-/// Specification: CA-024, section "Global Parameter Control", sub-ID#2 `05` of Device Control (M1 Table VIIa).
+/// # Examples
+///
+/// ```
+/// use tutti_midi1::data_types::U28;
+/// use tutti_universal_sysex::device_control::global_parameter_control::{
+///     Error, Message, Parameter, ParameterIdWidth, SlotPath, ValueWidth,
+/// };
+///
+/// let one = ParameterIdWidth::new(1).unwrap();
+/// let message = Message::new(SlotPath::top(), one, ValueWidth::new(1).unwrap());
+/// let pair = |value| Parameter { id: U28::new(1).unwrap(), value: U28::new(value).unwrap() };
+/// let message = message.with_parameter(pair(100)).unwrap();
+/// assert_eq!(message.parameters().len(), 1);
+/// // One byte holds 0 to 127.
+/// assert_eq!(message.with_parameter(pair(128)), Err(Error::ValueTooWide));
+/// ```
+///
+/// Specification: CA-024, section "Global Parameter Control", sub-ID#2 `05` of Device Control (M1
+/// Table VIIa).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     /// The slot path of the object edited.
     pub slot_path: SlotPath,
-    /// `pw`.
+    /// Bytes per parameter ID (`pw`).
     pub parameter_id_width: ParameterIdWidth,
-    /// `vw`.
+    /// Bytes per value (`vw`).
     pub value_width: ValueWidth,
     parameters: InlineList<Parameter, MAX_PARAMETERS>,
 }
 
 impl Message {
-    /// A message to `slot_path` with ids and values of the given byte widths and no pair yet.
+    /// Creates a message with no pair yet for `slot_path`, with these byte widths.
     #[must_use]
     pub fn new(
         slot_path: SlotPath,
@@ -146,12 +177,12 @@ impl Message {
         }
     }
 
-    /// This message with `parameter` added.
+    /// Returns the message with `parameter` added.
     ///
     /// # Errors
     ///
-    /// [`Error`] when the id or value is wider than its width, or the message is
-    /// full.
+    /// Returns [`Error`] if the ID or value is wider than its width, or the message is full. See
+    /// [the type's example](Self#examples).
     pub fn with_parameter(mut self, parameter: Parameter) -> Result<Self, Error> {
         if DataBytes::new(u64::from(parameter.id.get()), self.parameter_id_width.get()).is_none() {
             return Err(Error::IdTooWide);
@@ -173,7 +204,7 @@ impl Message {
         Ok(self)
     }
 
-    /// The pairs, in order.
+    /// Returns the pairs, in order.
     #[must_use]
     pub fn parameters(&self) -> &[Parameter] {
         self.parameters.as_slice()

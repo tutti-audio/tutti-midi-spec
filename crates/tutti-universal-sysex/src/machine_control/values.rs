@@ -1,5 +1,5 @@
-//! The values MIDI Machine Control commands and information fields are made
-//! of: time code, speeds, track bitmaps, user bits and names (RP-013 pp.8 to 12).
+//! The values that commands and information fields are made of: time code, speeds, track bitmaps,
+//! user bits and names (RP-013 pp.8 to 12).
 
 use crate::mtc;
 use tutti_midi_derive::WireEnum;
@@ -12,7 +12,7 @@ use tutti_units::{Real, TimecodeFrames, Unit};
 
 use crate::bits::{Bits, join_fourteen, split_fourteen};
 
-/// The direction of a speed or a step (RP-013 pp.11 and 30): the `g` bit.
+/// Which way a speed or a step goes (the `g` bit, RP-013 pp.11 and 30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Direction {
     /// `0`: forward.
@@ -23,8 +23,7 @@ pub enum Direction {
     Reverse,
 }
 
-/// The sign of a time code or short time code (RP-013 pp.8 and 9): the
-/// `g` bit of the frames byte.
+/// Whether a time code is below zero, as a time offset can be (the `g` bit of the frames byte, RP-013 pp.8 and 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum Sign {
     /// `0`: zero or above.
@@ -40,12 +39,25 @@ pub enum Sign {
 #[unit(range(what = "a subframe count (0 to 99)", valid = |raw| raw < 100))]
 pub struct Subframes(u8);
 
-/// The hours, minutes, seconds and frames of a time code with the flags that
-/// ride in their spare bits (RP-013 p.8).
+/// A time written as hours, minutes, seconds and frames, with the flags stored beside it (RP-013 p.8).
 ///
-/// The position and its frame rate are an [`mtc::TimeCode`]'s: the labels with
-/// their ranges and the two-bit rate code in the hours byte. A **blank** label stands for time code never loaded and reads as all
-/// zeroes.
+/// The time and its frame rate (frames per second) are an [`mtc::TimeCode`]. A message carries the
+/// rate as a two-bit code in the hours byte. A **blank** label stands
+/// for time code never loaded and reads as all zeroes.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{Sign, TimeLabel};
+/// use tutti_universal_sysex::mtc::{Rate, TimeCode};
+///
+/// let time = TimeCode::from_frame_count(30, Rate::Fps30);
+/// let label = TimeLabel::new(time).with_sign(Sign::Negative).with_color_frame(true);
+/// assert_eq!(label.time_code(), time);
+/// assert_eq!(label.sign(), Sign::Negative);
+/// assert!(label.is_color_frame());
+/// assert!(!label.is_blank());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeLabel {
     time_code: mtc::TimeCode,
@@ -55,7 +67,20 @@ pub struct TimeLabel {
 }
 
 impl TimeLabel {
-    /// The label of `position`, positive and not colour framed.
+    /// Creates the label of `time_code`: positive, not color framed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Sign, TimeLabel};
+    /// use tutti_universal_sysex::mtc::{Rate, TimeCode};
+    ///
+    /// // Frame 30 at 30 frames a second is one second in.
+    /// let label = TimeLabel::new(TimeCode::from_frame_count(30, Rate::Fps30));
+    /// assert_eq!(label.time_code().timecode().seconds(), 1);
+    /// assert_eq!(label.sign(), Sign::Positive);
+    /// assert!(!label.is_blank());
+    /// ```
     #[must_use]
     pub const fn new(time_code: mtc::TimeCode) -> Self {
         Self {
@@ -66,7 +91,16 @@ impl TimeLabel {
         }
     }
 
-    /// The blank label at `rate`: time code never loaded, `00:00:00:00`.
+    /// Creates the blank label at `rate`: time code never loaded, `00:00:00:00`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::TimeLabel;
+    /// use tutti_universal_sysex::mtc::Rate;
+    ///
+    /// assert!(TimeLabel::blank(Rate::Fps25).is_blank());
+    /// ```
     #[must_use]
     pub fn blank(rate: mtc::Rate) -> Self {
         Self {
@@ -77,7 +111,9 @@ impl TimeLabel {
         }
     }
 
-    /// This label with the colour-frame flag set to `color_frame`.
+    /// Returns this label with the color frame flag (a video signal property) set to `color_frame`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn with_color_frame(self, color_frame: bool) -> Self {
         Self {
@@ -86,32 +122,41 @@ impl TimeLabel {
         }
     }
 
-    /// This label with `sign`, negative only where the field permits signed
-    /// time code.
+    /// Returns this label with `sign`. Use [`Sign::Negative`] only where the field permits signed time code.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn with_sign(self, sign: Sign) -> Self {
         Self { sign, ..self }
     }
 
-    /// The labels and their frame rate.
+    /// Returns the time and its frame rate.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn time_code(self) -> mtc::TimeCode {
         self.time_code
     }
 
-    /// Whether the code is colour framed.
+    /// Returns `true` if the code is color framed.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn is_color_frame(self) -> bool {
         self.color_frame
     }
 
-    /// Whether time code was never loaded into the field.
+    /// Returns `true` if time code was never loaded into the field.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn is_blank(self) -> bool {
         self.blank
     }
 
-    /// The sign of the value.
+    /// Returns the sign of the value.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn sign(self) -> Sign {
         self.sign
@@ -187,13 +232,14 @@ const SIGN_BIT: u8 = 6;
 /// The bit of a frames byte that says the time code's last byte is status.
 const STATUS_BIT: u8 = 5;
 
-/// The status byte that stands in for subframes: where the code came from and
-/// whether to trust it (RP-013 p.8).
+/// Where a time code came from and whether to trust it (RP-013 p.8).
+///
+/// It takes the place of the subframes byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CodeStatus {
-    /// `e`: tach or control track updated code, not read time code.
+    /// `e`: estimated from tape movement (tach or control track), not read from time code.
     pub estimated: bool,
-    /// `v`: the number's validity cannot be confirmed (ignored if `estimated`).
+    /// `v`: the number cannot be confirmed (ignored if `estimated`).
     pub invalid: bool,
     /// `d`: the first frame of a four or eight field video sequence.
     pub field_one: bool,
@@ -226,11 +272,10 @@ impl CodeStatus {
     }
 }
 
-/// The last byte of a time code: subframes, or status in their place
-/// (RP-013 p.8).
+/// The last byte of a time code: subframes, or status in their place (RP-013 p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TimeTail {
-    /// Fractional frames, type `{ff}`.
+    /// Fractions of a frame, type `{ff}`.
     Subframes(Subframes),
     /// Code status, type `{st}`.
     Status(CodeStatus),
@@ -271,14 +316,14 @@ pub(super) const fn sign_of(bits: Bits) -> Sign {
     }
 }
 
-/// The standard time code of five bytes, `hr mn sc fr` and subframes or
-/// status (RP-013 p.8).
+/// A time code as a time code field carries it: five bytes (RP-013 p.8).
 ///
-/// Read off the wire, a label that drop-frame counting skips is the next one that exists
-/// (RP-013 p.10, "Drop Frame Notes", note 2), with its subframes or status as sent.
+/// *Drop frame* counting skips some frame numbers to keep pace with 29.97 frames a second. A skipped
+/// label read from a message becomes the next one that exists (p.10, "Drop Frame Notes", note 2),
+/// with its subframes or status as sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTimeCode {
-    /// The labels.
+    /// The hours, minutes, seconds and frames.
     pub label: TimeLabel,
     /// Subframes or status.
     pub tail: TimeTail,
@@ -303,27 +348,44 @@ impl StandardTimeCode {
     }
 }
 
-/// A time code that carries subframes (type `{ff}`): what a locate target and
-/// a general purpose register hold.
+/// A point in time down to a hundredth of a frame, as a LOCATE target uses it.
+///
+/// It is a time code whose last byte is subframes (type `{ff}`), which is also what a general purpose
+/// register holds. A [`StandardTimeCode`] converts into it with `try_from`.
 ///
 /// Specification: RP-013 section "Standard Time Code" (p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Position {
-    /// The labels.
+    /// The hours, minutes, seconds and frames.
     pub label: TimeLabel,
     /// The fraction of a frame.
     pub subframes: Subframes,
 }
 
 impl Position {
-    /// The position `whole` frames and `fraction` of one after `00:00:00:00`
-    /// at `rate`, or `None` when `whole` is not a frame of the day (before
-    /// zero, or `24:00:00:00` and later): a locate there would name another
-    /// time of day. The fraction is read as hundredths, `0` to `99`.
+    /// Creates the position `whole` frames plus `fraction` of a frame after `00:00:00:00` at `rate`.
+    ///
+    /// Returns `None` if `whole` is not a frame of the day: below zero, or `24:00:00:00` and later, since
+    /// a locate there would name another time of day. The fraction is cut to whole hundredths and clamped
+    /// to `0` to `99`.
     ///
     /// # Panics
     ///
-    /// Never: the subframe count is clamped to 0..=99 first.
+    /// Never: the subframe count is clamped to 0 to 99 first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::Position;
+    /// use tutti_universal_sysex::mtc::Rate;
+    /// use tutti_units::TimecodeFrames;
+    ///
+    /// // 75 and a half frames at 25 frames a second: 00:00:03:00, subframe 50.
+    /// let at = Position::from_frames(75, TimecodeFrames::new(0.5), Rate::Fps25).unwrap();
+    /// assert_eq!(at.label.time_code().timecode().seconds(), 3);
+    /// assert_eq!(at.subframes.get(), 50);
+    /// assert!(Position::from_frames(-1, TimecodeFrames::ZERO, Rate::Fps25).is_none());
+    /// ```
     #[must_use]
     pub fn from_frames(whole: i64, fraction: TimecodeFrames, rate: mtc::Rate) -> Option<Self> {
         let count = u64::try_from(whole)
@@ -338,7 +400,9 @@ impl Position {
     }
 }
 
-/// A time code whose last byte is status, not subframes.
+/// The error for turning a time code that carries status, not subframes, into a [`Position`].
+///
+/// It holds the time code.
 ///
 /// Specification: RP-013 section "Standard Time Code" (p.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
@@ -373,8 +437,24 @@ impl TryFrom<StandardTimeCode> for Position {
 #[unit(range(what = "a short time code's frames (0 to 29)", valid = |raw| raw < 30))]
 pub struct ShortFrames(u8);
 
-/// The two-byte short time code, frames and subframes or status
-/// (RP-013 p.9): hours, minutes and seconds are left out until they change.
+/// A time code cut down to two bytes: frames, and subframes or status (RP-013 p.9).
+///
+/// Hours, minutes and seconds are left out until they change.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{
+///     ShortFrames, Sign, StandardShortTimeCode, Subframes, TimeTail,
+/// };
+///
+/// let frames = ShortFrames::new(12).unwrap();
+/// let tail = TimeTail::Subframes(Subframes::new(50).unwrap());
+/// let code = StandardShortTimeCode::new(frames, Sign::Positive, tail);
+/// assert_eq!(code.frames(), frames);
+/// assert_eq!(code.sign(), Sign::Positive);
+/// assert_eq!(code.tail(), tail);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardShortTimeCode {
     frames: ShortFrames,
@@ -383,25 +463,33 @@ pub struct StandardShortTimeCode {
 }
 
 impl StandardShortTimeCode {
-    /// The short code of `frames` and `tail`.
+    /// Creates the short code of `frames`, `sign` and `tail`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn new(frames: ShortFrames, sign: Sign, tail: TimeTail) -> Self {
         Self { frames, sign, tail }
     }
 
-    /// Frames, 0..=29.
+    /// Returns the frames, `0` to `29`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn frames(self) -> ShortFrames {
         self.frames
     }
 
-    /// The sign of the value.
+    /// Returns the sign of the value.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn sign(self) -> Sign {
         self.sign
     }
 
-    /// Subframes or status.
+    /// Returns the subframes or status.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn tail(self) -> TimeTail {
         self.tail
@@ -430,19 +518,34 @@ impl StandardShortTimeCode {
     }
 }
 
-/// The shift left count of a speed, `0` to `7`: three bits (RP-013 p.11).
+/// The shift count of a [`Speed`], `0` to `7`: each step doubles the speed (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 3))]
 pub struct Shift(u8);
 
-/// The mantissa of a speed: 17 bits, `0` to `0x1_FFFF` (RP-013 p.11).
+/// The 17 bit number of a [`Speed`], `0` to `0x1_FFFF` (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 17))]
 pub struct Mantissa(u32);
 
-/// A speed and direction in the standard three bytes (RP-013 p.11): a 17 bit
-/// mantissa with its binary point `3 + shift` bits from the top, so its value
-/// is a multiple of play speed of `mantissa / 2^(14 - shift)`.
+/// A speed and direction, as a multiple of normal play speed (RP-013 p.11).
+///
+/// The value is `mantissa / 2^(14 - shift)`. It goes on the wire as three bytes: a 17 bit mantissa
+/// with its binary point `3 + shift` bits from the top.
+///
+/// # Examples
+///
+/// Half speed, backwards:
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{Direction, Mantissa, Shift, Speed};
+///
+/// let half = Speed::new(Direction::Reverse, Shift::new(0).unwrap(), Mantissa::new(0x2000).unwrap());
+/// let times = f64::from(half.mantissa().get()) / f64::from(1u32 << half.fraction_bits());
+/// assert_eq!(times, 0.5);
+/// assert_eq!(half.direction(), Direction::Reverse);
+/// assert_eq!(half.shift().get(), 0);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Speed {
     direction: Direction,
@@ -451,14 +554,16 @@ pub struct Speed {
 }
 
 impl Speed {
-    /// Forward play speed: one times, shift 0.
+    /// Normal play speed, forward.
     pub const PLAY: Self = Self {
         direction: Direction::Forward,
         shift: Shift::new(0).unwrap(),
         mantissa: Mantissa::new(0x4000).unwrap(),
     };
 
-    /// The speed of `mantissa` at `shift` in `direction`.
+    /// Creates the speed `mantissa / 2^(14 - shift)` in `direction`.
+    ///
+    /// The [type's example](Self#examples) shows one.
     #[must_use]
     pub const fn new(direction: Direction, shift: Shift, mantissa: Mantissa) -> Self {
         Self {
@@ -468,25 +573,33 @@ impl Speed {
         }
     }
 
-    /// The direction.
+    /// Returns the direction.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn direction(self) -> Direction {
         self.direction
     }
 
-    /// The shift left count.
+    /// Returns the shift count.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn shift(self) -> Shift {
         self.shift
     }
 
-    /// The 17 bit mantissa.
+    /// Returns the mantissa.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn mantissa(self) -> Mantissa {
         self.mantissa
     }
 
-    /// How many bits of the mantissa are fractional: `14 - shift`.
+    /// Returns how many bits of the mantissa are the fraction: `14 - shift`.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn fraction_bits(self) -> u8 {
         14 - self.shift.get()
@@ -514,12 +627,14 @@ impl Speed {
     }
 }
 
-/// A count of step lengths, `0` to `63`: six bits (RP-013 p.30).
+/// A number of step lengths, `0` to `63` (RP-013 p.30).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(bits = 6))]
 pub struct StepCount(u8);
 
-/// A signed count of step lengths for STEP (RP-013 p.30).
+/// How far the STEP command moves: a number of step lengths, forwards or back (RP-013 p.30).
+///
+/// The STEP LENGTH field sets how long one step is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Step {
     direction: Direction,
@@ -527,19 +642,34 @@ pub struct Step {
 }
 
 impl Step {
-    /// `count` step lengths in `direction`.
+    /// Creates a move of `count` step lengths in `direction`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Direction, Step, StepCount};
+    ///
+    /// let back = Step::new(Direction::Reverse, StepCount::new(2).unwrap());
+    /// assert_eq!(back.count().get(), 2);
+    /// assert!(StepCount::new(64).is_none());
+    /// assert_eq!(back.direction(), Direction::Reverse);
+    /// ```
     #[must_use]
     pub const fn new(direction: Direction, count: StepCount) -> Self {
         Self { direction, count }
     }
 
-    /// The direction of the step.
+    /// Returns the direction.
+    ///
+    /// See the example of [`new`](Self::new).
     #[must_use]
     pub const fn direction(self) -> Direction {
         self.direction
     }
 
-    /// The number of step lengths.
+    /// Returns the number of step lengths.
+    ///
+    /// See the example of [`new`](Self::new).
     #[must_use]
     pub const fn count(self) -> StepCount {
         self.count
@@ -561,8 +691,7 @@ impl Step {
     }
 }
 
-/// An audio track of the track bitmap, counted from 1: `1` to `317`
-/// (RP-013 p.11).
+/// An audio track number, counted from 1: `1` to `317` (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "an audio track (1 to 317)",
@@ -570,7 +699,7 @@ impl Step {
 ))]
 pub struct AudioTrack(u16);
 
-/// One track of the standard track bitmap (RP-013 p.11).
+/// One track of a device (RP-013 p.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Track {
     /// The video track.
@@ -585,20 +714,45 @@ pub enum Track {
     Audio(AudioTrack),
 }
 
-/// The most bitmap bytes a field holds in one message: 317 tracks.
+/// The most bytes a track bitmap takes: enough for 317 audio tracks.
 pub const MAX_TRACK_BITMAP_BYTES: usize = 46;
 
-/// The standard track bitmap (RP-013 p.11): a bit a track, seven to a byte,
-/// trailing zero bytes left off. A track past the bytes is inactive.
+/// A set of tracks, such as those armed for recording, one bit per track (RP-013 p.11).
+///
+/// Each byte holds seven bits, and zero bytes at the end can be left off. A track past the bytes is
+/// not in the set.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{AudioTrack, StandardTrackBitmap, Track};
+///
+/// let one = Track::Audio(AudioTrack::new(1).unwrap());
+/// let three = Track::Audio(AudioTrack::new(3).unwrap());
+/// let armed = StandardTrackBitmap::NONE.with(one);
+/// assert!(armed.contains(one));
+/// assert!(!armed.contains(three));
+/// assert_eq!(armed.as_slice().len(), 1);
+/// // Audio track 3 is the first bit of the second byte.
+/// assert_eq!(armed.with(three).as_slice().len(), 2);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StandardTrackBitmap(Fragment);
 
 impl StandardTrackBitmap {
-    /// No track active.
+    /// The set with no tracks.
     pub const NONE: Self = Self(Fragment(Bytes::EMPTY));
 
-    /// The bitmap of `bits`, or `None` for a reserved bit set or more than
-    /// [`MAX_TRACK_BITMAP_BYTES`].
+    /// Creates the bitmap from its bytes, or returns `None` for a reserved bit set or more than [`MAX_TRACK_BITMAP_BYTES`] bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::U7;
+    /// use tutti_universal_sysex::machine_control::StandardTrackBitmap;
+    ///
+    /// assert!(StandardTrackBitmap::new(&[U7::MIN; 2]).is_some());
+    /// ```
     #[must_use]
     pub fn new(bits: &[U7]) -> Option<Self> {
         Fragment::new(bits).and_then(Self::checked)
@@ -619,7 +773,7 @@ impl StandardTrackBitmap {
         (!reserved).then_some(Self(bitmap))
     }
 
-    /// The bitmap's data bytes.
+    /// Returns the bitmap's bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
@@ -644,7 +798,9 @@ impl StandardTrackBitmap {
         }
     }
 
-    /// Whether `track` is active.
+    /// Returns `true` if `track` is in the set.
+    ///
+    /// The [type's example](Self#examples) shows this.
     #[must_use]
     pub fn contains(&self, track: Track) -> bool {
         let (byte, bit) = Self::place(track);
@@ -653,7 +809,9 @@ impl StandardTrackBitmap {
             .is_some_and(|&b| Bits::new(b).is_set(bit))
     }
 
-    /// This bitmap with `track` set.
+    /// Returns this set with `track` added.
+    ///
+    /// The [type's example](Self#examples) shows this.
     #[must_use]
     pub fn with(mut self, track: Track) -> Self {
         let (byte, bit) = Self::place(track);
@@ -667,10 +825,10 @@ impl StandardTrackBitmap {
     }
 }
 
-/// The flags byte of the user bits (RP-013 p.9).
+/// The flags that go with the user bits (RP-013 p.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UserBitFlags {
-    /// `t`: the user bits carry secondary time code.
+    /// `t`: the user bits carry a second time code.
     pub secondary_time_code: bool,
     /// `j`: binary group flag 1.
     pub group_flag_1: bool,
@@ -678,7 +836,9 @@ pub struct UserBitFlags {
     pub group_flag_0: bool,
 }
 
-/// The standard user bits: eight binary groups and their flags (RP-013 p.9).
+/// The user bits of time code: spare data such as a reel number or date (RP-013 p.9).
+///
+/// They are eight groups of four bits, and flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UserBits {
     /// Binary groups 1 to 8, in order.
@@ -687,8 +847,7 @@ pub struct UserBits {
     pub flags: UserBitFlags,
 }
 
-/// The extension level of a code: how many `00` bytes precede it
-/// (RP-013 p.5).
+/// Which set a code belongs to: the number of `00` bytes before it (RP-013 p.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Extension {
     /// The base set.
@@ -699,9 +858,28 @@ pub enum Extension {
     Second,
 }
 
-/// A command or information field name, with its extension level
-/// (RP-013 pp.5 and 6): one to three bytes, the last `01` to `7F`. Three
-/// leading zeros are not a name.
+/// The code that names a command or information field (RP-013 pp.5 and 6).
+///
+/// On the wire it is one to three bytes: zero, one or two `00` bytes, then a byte from `01` to `7F`.
+/// Three zeros are not a name.
+///
+/// # Examples
+///
+/// SELECTED TIME CODE is code `01` of the base set:
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{InformationFieldName, TimeCodeName};
+/// use tutti_midi1::U7;
+///
+/// let name = InformationFieldName::base(U7::new(0x01).unwrap()).unwrap();
+/// assert_eq!(name, InformationFieldName::from(TimeCodeName::SelectedTimeCode));
+/// assert_eq!(InformationFieldName::base(U7::MIN), None);
+///
+/// use tutti_universal_sysex::machine_control::Extension;
+/// let same = InformationFieldName::new(Extension::Base, U7::new(0x01).unwrap()).unwrap();
+/// assert_eq!(same, name);
+/// assert_eq!((name.extension(), name.code().get()), (Extension::Base, 1));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InformationFieldName {
     extension: Extension,
@@ -709,7 +887,9 @@ pub struct InformationFieldName {
 }
 
 impl InformationFieldName {
-    /// The name `code` at `extension`, or `None` for code 0.
+    /// Creates the name `code` in the set `extension`, or returns `None` for code 0.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn new(extension: Extension, code: U7) -> Option<Self> {
         if code.get() == 0 {
@@ -719,27 +899,32 @@ impl InformationFieldName {
         }
     }
 
-    /// The base-set name `code`, or `None` for 0.
+    /// Creates the name `code` in the base set, or returns `None` for 0.
+    ///
+    /// The [type's example](Self#examples) shows this.
     #[must_use]
     pub const fn base(code: U7) -> Option<Self> {
         Self::new(Extension::Base, code)
     }
 
-    /// The extension level.
+    /// Returns which set the name is in.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn extension(self) -> Extension {
         self.extension
     }
 
-    /// The final byte.
+    /// Returns the last byte.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub const fn code(self) -> U7 {
         self.code
     }
 }
 
-/// A procedure or event name: `00` to `7E` (`7F` is reserved,
-/// RP-013 pp.34 to 38).
+/// The name of a stored procedure or event, `00` to `7E` (`7F` is reserved, RP-013 pp.34 to 38).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
@@ -748,7 +933,7 @@ impl InformationFieldName {
 ))]
 pub struct Slot(u8);
 
-/// One slot or all of them: `7F` selects every procedure, event or group.
+/// One stored procedure or event, or all of them (`7F`).
 ///
 /// Specification: RP-013 pp.34 to 38 (PROCEDURE, EVENT and GROUP names).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -759,9 +944,10 @@ pub enum Selection {
     All,
 }
 
-/// Up to 46 data bytes of a message that is not parsed further: a segment of
-/// a longer message, an error's offending command (possibly cut short) or a
-/// failure's text.
+/// Up to 46 bytes that are stored as they are, without being parsed.
+///
+/// It holds an error's offending command (possibly cut short), a failure's text, or the data of an
+/// undefined command or field.
 ///
 /// Specification: RP-013 section "Segmentation" (p.5) and information field `43` COMMAND ERROR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -771,7 +957,17 @@ impl Fragment {
     /// The most bytes a fragment holds.
     pub const MAX: usize = MAX_TRACK_BITMAP_BYTES;
 
-    /// The fragment of `bytes`, or `None` for more than [`MAX`](Self::MAX).
+    /// Creates a fragment of `bytes`, or returns `None` for more than [`MAX`](Self::MAX) bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::Fragment;
+    /// use tutti_midi1::U7;
+    ///
+    /// assert!(Fragment::new(&[U7::MIN; Fragment::MAX]).is_some());
+    /// assert!(Fragment::new(&[U7::MIN; Fragment::MAX + 1]).is_none());
+    /// ```
     #[must_use]
     pub fn new(bytes: &[U7]) -> Option<Self> {
         if bytes.len() > Self::MAX {
@@ -785,7 +981,7 @@ impl Fragment {
         Self(Bytes::EMPTY)
     }
 
-    /// The data bytes.
+    /// Returns the bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
@@ -800,12 +996,12 @@ impl Fragment {
 impl TryFrom<&[u8]> for Fragment {
     type Error = BytesError;
 
-    /// The fragment of the wire `bytes`.
+    /// Creates a fragment from message bytes.
     ///
     /// # Errors
     ///
-    /// [`BytesError::NotSevenBit`] for a byte over 127 and
-    /// [`BytesError::TooLong`] for more than [`MAX`](Self::MAX).
+    /// - [`BytesError::NotSevenBit`] if a byte is over 127.
+    /// - [`BytesError::TooLong`] if there are more than [`MAX`](Self::MAX) bytes.
     fn try_from(bytes: &[u8]) -> Result<Self, BytesError> {
         if bytes.len() > Self::MAX {
             return Err(BytesError::TooLong { max: Self::MAX });
@@ -814,20 +1010,31 @@ impl TryFrom<&[u8]> for Fragment {
     }
 }
 
-/// The most string bytes one segment carries: a message holds 48 bytes, and
-/// the segment command takes its code, its count and its identification.
+/// The most string bytes one segment carries.
+///
+/// A message holds 48 bytes, and three go to the segment's code, count and identification.
 pub const SEGMENT_BYTES: usize = 45;
 
-/// The string bytes of one [`Segment`](super::Segment): at most
-/// [`SEGMENT_BYTES`] data bytes, each below 128, so a segment always fits
-/// one message.
+/// The string bytes of one [`Segment`](super::Segment), at most [`SEGMENT_BYTES`].
+///
+/// Each is below 128, so a segment always fits in one message.
 ///
 /// Specification: RP-013 section "Segmentation" (p.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SegmentBytes(Bytes);
 
 impl SegmentBytes {
-    /// The bytes, or `None` for more than [`SEGMENT_BYTES`].
+    /// Creates the segment's bytes, or returns `None` for more than [`SEGMENT_BYTES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{SEGMENT_BYTES, SegmentBytes};
+    /// use tutti_midi1::U7;
+    ///
+    /// assert!(SegmentBytes::new(&[U7::MIN; SEGMENT_BYTES]).is_some());
+    /// assert!(SegmentBytes::new(&[U7::MIN; SEGMENT_BYTES + 1]).is_none());
+    /// ```
     #[must_use]
     pub fn new(bytes: &[U7]) -> Option<Self> {
         if bytes.len() > SEGMENT_BYTES {
@@ -836,7 +1043,7 @@ impl SegmentBytes {
         Bytes::from_seven(bytes).ok().map(Self)
     }
 
-    /// The data bytes.
+    /// Returns the bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[U7] {
         self.0.as_slice()
@@ -846,12 +1053,12 @@ impl SegmentBytes {
 impl TryFrom<&[u8]> for SegmentBytes {
     type Error = BytesError;
 
-    /// The segment's bytes from the wire.
+    /// Creates a segment's bytes from message bytes.
     ///
     /// # Errors
     ///
-    /// [`BytesError::NotSevenBit`] for a byte over 127 and
-    /// [`BytesError::TooLong`] for more than [`SEGMENT_BYTES`].
+    /// - [`BytesError::NotSevenBit`] if a byte is over 127.
+    /// - [`BytesError::TooLong`] if there are more than [`SEGMENT_BYTES`] bytes.
     fn try_from(bytes: &[u8]) -> Result<Self, BytesError> {
         if bytes.len() > SEGMENT_BYTES {
             return Err(BytesError::TooLong { max: SEGMENT_BYTES });

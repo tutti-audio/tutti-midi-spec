@@ -1,6 +1,5 @@
-//! Segmentation (RP-013 p.5, COMMAND SEGMENT p.40, RESPONSE SEGMENT p.73): a
-//! string of commands or fields longer than one message goes out as
-//! [`Segment`]s, and arrives through an [`Reassembler`].
+//! Segmentation (RP-013 p.5, COMMAND SEGMENT p.40, RESPONSE SEGMENT p.73): a string of commands or
+//! fields longer than one message goes out as [`Segment`]s and is joined again by a [`Reassembler`].
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -13,21 +12,25 @@ use super::field::{InformationField, Segment, SegmentCount, SegmentPlace};
 use super::values::{SEGMENT_BYTES, SegmentBytes};
 use super::{BytesError, Item};
 
-/// The most segments a string has: the identification byte counts down from 63.
+/// The most segments a string has: the count in each segment counts down from 63.
 pub const MAX_SEGMENTS: usize = 64;
 
-/// The longest string that goes in segments.
+/// The most bytes of a string that goes in segments.
 pub const MAX_SEGMENTED: usize = MAX_SEGMENTS * SEGMENT_BYTES;
 
-/// The segments of one string, first to last: each [`Segment`] names its
-/// place and how many segments follow it.
+/// An iterator that cuts a long string of command or field bytes into [`Segment`]s.
+///
+/// One message holds only 48 bytes. Each segment says whether it is the first and how many follow.
+///
+/// # Examples
+///
+/// A hundred bytes of PLAY become three messages, of 45, 45 and 10 bytes:
 ///
 /// ```
 /// use tutti_universal_sysex::Recipient;
 /// use tutti_midi1::U7;
 /// use tutti_universal_sysex::machine_control::{Command, Segments, Sequence};
 ///
-/// // 100 bytes of PLAY: 45, 45 and 10 of them, counting down from 2.
 /// let string = [U7::new(0x02).unwrap(); 100];
 /// let mut ids = Vec::new();
 /// for segment in Segments::new(&string).unwrap() {
@@ -35,6 +38,7 @@ pub const MAX_SEGMENTED: usize = MAX_SEGMENTS * SEGMENT_BYTES;
 ///     commands.push(&Command::CommandSegment(segment)).unwrap();
 ///     ids.push(commands.payload(Recipient::AllCall).as_bytes()[5]);
 /// }
+/// // Bit 6 marks the first. The rest of each byte counts down.
 /// assert_eq!(ids, [0x42, 0x01, 0x00]);
 /// ```
 ///
@@ -48,12 +52,28 @@ pub struct Segments<'a> {
 }
 
 impl<'a> Segments<'a> {
-    /// The segments of `string`: [`SEGMENT_BYTES`] bytes each, the last
-    /// holding the rest. An empty string has none.
+    /// Creates the segments of `string`: [`SEGMENT_BYTES`] bytes each, the last holding the rest.
+    ///
+    /// An empty string has none.
     ///
     /// # Errors
     ///
-    /// [`BytesError::TooLong`] for a string over [`MAX_SEGMENTED`] bytes.
+    /// Returns [`BytesError::TooLong`] if `string` is longer than [`MAX_SEGMENTED`] bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{BytesError, MAX_SEGMENTED, Segments};
+    /// use tutti_midi1::U7;
+    ///
+    /// assert_eq!(Segments::new(&[U7::MIN; 46]).unwrap().len(), 2);
+    /// assert_eq!(Segments::new(&[]).unwrap().len(), 0);
+    /// let too_long = [U7::MIN; MAX_SEGMENTED + 1];
+    /// assert_eq!(
+    ///     Segments::new(&too_long).unwrap_err(),
+    ///     BytesError::TooLong { max: MAX_SEGMENTED },
+    /// );
+    /// ```
     pub fn new(string: &'a [U7]) -> Result<Self, BytesError> {
         if string.len() > MAX_SEGMENTED {
             return Err(BytesError::TooLong { max: MAX_SEGMENTED });
@@ -98,22 +118,23 @@ impl ExactSizeIterator for Segments<'_> {}
 
 impl core::iter::FusedIterator for Segments<'_> {}
 
-/// Why a segment did not belong to the string in progress (RP-013 p.40 c and
-/// d, the "Segmentation Error" of COMMAND ERROR,
-/// [`ErrorKind::Segmentation`](super::ErrorKind::Segmentation)), or why a
-/// finished string is not commands. The string in progress is cancelled.
+/// Why a segment does not fit the string being joined, or why the finished string is not valid.
+///
+/// The string in progress is cancelled. A segment that does not fit is the "Segmentation Error" of
+/// COMMAND ERROR, [`ErrorKind::Segmentation`](super::ErrorKind::Segmentation) (RP-013 p.40 c and d).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum SegmentError {
-    /// A later segment came with no first one before it.
+    /// A later segment came with no first segment before it.
     #[error("a later segment arrived with no first segment")]
     MissingFirst,
-    /// A first segment came while a string was in progress. The string is
-    /// cancelled and the segment is not taken in: [`push`](Reassembler::push)
-    /// it again to start its string.
+    /// A first segment came while a string was in progress.
+    ///
+    /// That string is cancelled and this segment is not kept. [`push`](Reassembler::push) it again to
+    /// start its string.
     #[error("a first segment arrived inside a string")]
     FirstInsideString,
-    /// A later segment's count is not the one that follows the last.
+    /// A later segment's count is not the next one down.
     #[error("segment {} arrived where {} was due", got.get(), expected.get())]
     OutOfOrder {
         /// The count the next segment had to carry.
@@ -121,15 +142,30 @@ pub enum SegmentError {
         /// The count it carried.
         got: SegmentCount,
     },
-    /// The string of fields is complete but is not a whole number of well-formed
-    /// fields. A string of commands says which are in error instead
-    /// ([`Commands`]).
+    /// The finished string of fields is not a whole number of well-formed fields.
+    ///
+    /// For commands, the returned [`Commands`] says which ones are in error.
     #[error("the segments do not make a whole number of well-formed items")]
     Malformed,
 }
 
-/// A string of `T` kept as its bytes: the whole of a reassembled message,
-/// validated, longer than one message holds. [`iter`](Self::iter) cannot fail.
+/// A list of commands or fields that may be longer than one message, borrowed from its bytes.
+///
+/// It is what a [`Reassembler`] of fields returns. It is checked when created, so iterating it cannot
+/// fail.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::machine_control::{Command, Text};
+/// use tutti_midi1::U7;
+///
+/// let plays = [U7::new(0x02).unwrap(); 100];
+/// let text = Text::<Command>::new(&plays).unwrap();
+/// assert_eq!(text.iter().count(), 100);
+/// // A LOCATE (44) with no count after it is not a whole command.
+/// assert!(Text::<Command>::new(&[U7::new(0x44).unwrap()]).is_none());
+/// ```
 ///
 /// Specification: RP-013 section "Segmentation" (p.5).
 pub struct Text<'a, T> {
@@ -153,8 +189,9 @@ impl<T> fmt::Debug for Text<'_, T> {
 }
 
 impl<'a, T: Item> Text<'a, T> {
-    /// `bytes` as a string of `T`, or `None` when it is not a whole number of
-    /// well-formed items.
+    /// Creates the list from `bytes`, or returns `None` if they are not a whole number of well-formed items.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(bytes: &'a [U7]) -> Option<Self> {
         let mut rest = bytemuck::cast_slice(bytes);
@@ -167,13 +204,13 @@ impl<'a, T: Item> Text<'a, T> {
         })
     }
 
-    /// The items, in order.
+    /// Returns an iterator over the items, in order.
     #[must_use]
     pub fn iter(&self) -> super::Items<'a, T> {
         super::Items::over(bytemuck::cast_slice(self.bytes))
     }
 
-    /// The data bytes.
+    /// Returns the bytes.
     #[must_use]
     pub const fn as_slice(&self) -> &'a [U7] {
         self.bytes
@@ -189,28 +226,40 @@ impl<'a, T: Item> IntoIterator for Text<'a, T> {
     }
 }
 
-/// Puts the segments of a string back together (RP-013 p.40).
+/// Joins the segments of a long string back together (RP-013 p.40).
 ///
-/// A segment is taken in only when it is the first, or the one the last
-/// leaves due: its count is one below the last's. The last (count `0`)
-/// completes the string, which comes back as its [`Commands`] or as a [`Text`]
-/// of fields and is valid until the next call. Any segment that does not belong cancels the
-/// string in progress, as does [`cancel`](Self::cancel), which a message that
-/// is not a segment calls. A reassembler holds the longest string inline
-/// and allocates nothing.
+/// [`push`](Reassembler::push) each segment as it arrives. The last one returns the whole string: its
+/// [`Commands`], or a [`Text`] of fields, borrowed until the next call.
+///
+/// # Examples
+///
+/// A hundred PLAY commands, sent as three segments:
 ///
 /// ```
 /// use tutti_universal_sysex::machine_control::{Command, Reassembler, Segments};
 /// use tutti_midi1::U7;
 ///
-/// let string = [U7::new(0x02).unwrap(); 100]; // a hundred PLAYs
+/// let string = [U7::new(0x02).unwrap(); 100];
 /// let mut reassembler = Reassembler::<Command>::new();
 /// let mut done = None;
 /// for segment in Segments::new(&string).unwrap() {
+///     // `None` until the last segment.
 ///     done = reassembler.push(segment).unwrap().map(|commands| commands.count());
 /// }
 /// assert_eq!(done, Some(100));
 /// ```
+///
+/// # When a string is dropped
+///
+/// A segment is accepted only if it is a first segment with no string in progress, or if its count is
+/// one below that of the segment before. Any other segment cancels the string in progress.
+///
+/// A message that is not a segment also ends a string (p.40). The reassembler does not see such
+/// messages, so call [`cancel`](Self::cancel) when one arrives.
+///
+/// # Memory
+///
+/// The longest string is stored inline, so a `Reassembler` is large and allocates nothing.
 #[derive(Debug)]
 pub struct Reassembler<T> {
     /// The string so far: `len` bytes of room for [`MAX_SEGMENTED`], which a string of
@@ -230,7 +279,7 @@ impl<T: Item> Default for Reassembler<T> {
 }
 
 impl<T: Item> Reassembler<T> {
-    /// A reassembler with no string in progress.
+    /// Creates a reassembler with no string in progress.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -241,13 +290,30 @@ impl<T: Item> Reassembler<T> {
         }
     }
 
-    /// Whether a string is in progress.
+    /// Returns `true` if a first segment has arrived and the last has not.
     #[must_use]
     pub fn is_in_progress(&self) -> bool {
         self.due.is_some()
     }
 
     /// Drops the string in progress, if any.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{Command, Reassembler, SegmentError, Segments};
+    /// use tutti_midi1::U7;
+    ///
+    /// let string = [U7::new(0x02).unwrap(); 100];
+    /// let mut segments = Segments::new(&string).unwrap();
+    /// let mut reassembler = Reassembler::<Command>::new();
+    /// assert!(reassembler.push(segments.next().unwrap()).unwrap().is_none());
+    /// assert!(reassembler.is_in_progress());
+    ///
+    /// reassembler.cancel(); // another kind of message arrived
+    /// let late = reassembler.push(segments.next().unwrap()).map(|done| done.is_some());
+    /// assert_eq!(late, Err(SegmentError::MissingFirst));
+    /// ```
     pub fn cancel(&mut self) {
         self.due = None;
         self.len = 0;
@@ -290,14 +356,18 @@ impl<T: Item> Reassembler<T> {
 }
 
 impl Reassembler<Command> {
-    /// Takes in `segment`: `Ok(None)` while the string is incomplete, and with the
-    /// last the string's commands and errors, which are those of the one message
-    /// it stands for (RP-013 p.40).
+    /// Adds `segment` to the string.
+    ///
+    /// Returns `Ok(None)` while the string is incomplete. With the last segment it returns the commands
+    /// and errors, the same as if they had arrived in one message (RP-013 p.40).
     ///
     /// # Errors
     ///
-    /// [`SegmentError`] when the segment does not belong; the string in progress
-    /// is cancelled.
+    /// Returns a [`SegmentError`] if the segment does not fit; the string in progress is cancelled.
+    ///
+    /// # Examples
+    ///
+    /// The [type's example](Reassembler#examples) joins a string of commands.
     pub fn push(&mut self, segment: Segment) -> Result<Option<Commands<'_>>, SegmentError> {
         let last = self.take_in(segment)?;
         Ok(last.then(|| Commands::over(bytemuck::cast_slice(&self.bytes[..self.len]))))
@@ -305,13 +375,32 @@ impl Reassembler<Command> {
 }
 
 impl Reassembler<InformationField> {
-    /// Takes in `segment`: `Ok(None)` while the string is incomplete, and the
-    /// string with the last.
+    /// Adds `segment` to the string.
+    ///
+    /// Returns `Ok(None)` while the string is incomplete, and the fields with the last segment.
     ///
     /// # Errors
     ///
-    /// [`SegmentError`] when the segment does not belong, or the finished
-    /// string is not whole; the string in progress is cancelled.
+    /// Returns a [`SegmentError`] if the segment does not fit, or if the finished string is not a whole
+    /// number of well-formed fields. The string in progress is cancelled.
+    ///
+    /// # Examples
+    ///
+    /// A response of one short segment:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::machine_control::{
+    ///     InformationField, Reassembler, Segments, Sequence,
+    /// };
+    ///
+    /// let mut fields = Sequence::<InformationField>::new();
+    /// fields.push(&InformationField::Wait).unwrap();
+    /// let segment = Segments::new(fields.as_slice()).unwrap().next().unwrap();
+    ///
+    /// let mut reassembler = Reassembler::<InformationField>::new();
+    /// let text = reassembler.push(segment).unwrap().unwrap();
+    /// assert_eq!(text.iter().collect::<Vec<_>>(), [InformationField::Wait]);
+    /// ```
     pub fn push(
         &mut self,
         segment: Segment,

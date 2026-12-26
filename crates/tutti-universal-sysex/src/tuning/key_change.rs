@@ -1,4 +1,4 @@
-//! [`KeyChange`] and [`KeyChanges`]: the changes of a Single Note Tuning Change, and when it takes hold.
+//! [`KeyChange`] and [`KeyChanges`]: retuning single keys.
 
 use alloc::vec::Vec;
 use tutti_midi1::channel_voice::NoteNumber;
@@ -6,8 +6,7 @@ use tutti_midi1::channel_voice::NoteNumber;
 use super::{FrequencyData, ListError};
 use crate::inline_list::InlineList;
 
-/// One change of a Single Note Tuning Change: a key and its new word
-/// (`kk xx yy zz`).
+/// One key and its new pitch (`kk xx yy zz`).
 ///
 /// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME)" (`kk xx yy zz`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -15,17 +14,37 @@ use crate::inline_list::InlineList;
 pub struct KeyChange {
     /// The key.
     pub key: NoteNumber,
-    /// What it is tuned to (or no change).
+    /// What it is tuned to, or "no change".
     pub frequency: FrequencyData,
 }
 
-/// The most changes one message holds: `ll` is a data byte.
+/// The most keys one message retunes.
 pub const MAX_KEY_CHANGES: usize = 127;
 
-/// The changes of one Single Note Tuning Change, in message order (the count is the byte `ll`, at most 127). It has a
-/// fixed size, so reading one does not allocate.
+/// The keys of one Single Note Tuning Change, in order, at most 127.
 ///
-/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE (REAL-TIME)".
+/// It has a fixed size, so reading one does not allocate. See
+/// [`RealTime::NoteChange`](super::RealTime::NoteChange).
+///
+/// # Examples
+///
+/// Retune middle C (key 60) a quarter tone up:
+///
+/// ```
+/// use tutti_midi1::channel_voice::NoteNumber;
+/// use tutti_units::Semitones;
+/// use tutti_universal_sysex::tuning::{FrequencyData, KeyChange, KeyChanges};
+///
+/// let mut changes = KeyChanges::new();
+/// changes.push_within_capacity(KeyChange {
+///     key: NoteNumber::new(60).unwrap(),
+///     frequency: FrequencyData::nearest(Semitones::new(60.5)),
+/// }).unwrap();
+/// assert_eq!(changes.as_slice().len(), 1);
+/// ```
+///
+/// Specification: MIDI Tuning Updated Specification, section "SINGLE NOTE TUNING CHANGE
+/// (REAL-TIME)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
@@ -41,22 +60,37 @@ impl KeyChanges {
         frequency: FrequencyData::NO_CHANGE,
     };
 
-    /// No changes.
+    /// Creates an empty list.
     #[must_use]
     pub const fn new() -> Self {
         Self(InlineList::with_filler(Self::BLANK))
     }
 
-    /// Adds a change, or gives it back when the message already holds 127.
+    /// Adds a change.
     ///
     /// # Errors
     ///
-    /// The `change` itself, when there is no room.
+    /// Returns `change` itself if there are already [`MAX_KEY_CHANGES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    /// use tutti_universal_sysex::tuning::{FrequencyData, KeyChange, KeyChanges, MAX_KEY_CHANGES};
+    ///
+    /// let change = KeyChange { key: NoteNumber::new(60).unwrap(), frequency: FrequencyData::TOP };
+    /// let mut changes = KeyChanges::new();
+    /// for _ in 0..MAX_KEY_CHANGES {
+    ///     assert_eq!(changes.push_within_capacity(change), Ok(()));
+    /// }
+    /// // A full list gives the change back.
+    /// assert_eq!(changes.push_within_capacity(change), Err(change));
+    /// ```
     pub fn push_within_capacity(&mut self, change: KeyChange) -> Result<(), KeyChange> {
         self.0.push_within_capacity(change)
     }
 
-    /// The changes, in order.
+    /// Returns the changes, in order.
     #[must_use]
     pub fn as_slice(&self) -> &[KeyChange] {
         self.0.as_slice()

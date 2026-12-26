@@ -1,20 +1,28 @@
-//! MIDI Visual Control (RP-050): Universal Non-Real Time System Exclusive sub-ID#1 `0C`,
-//! sub-ID#2 `01` (the MVC Command Set, version 1.0), the mode and parameter settings of a
-//! visual presentation device (section 2.3).
+//! MIDI Visual Control: messages that set up a video or lighting device to follow a
+//! performance.
 //!
-//! `F0 7E <device ID> 0C 01 {[10 xx yy] data ...} SUM F7` (sections 2.3.1 to 2.3.3): the
-//! address of the first parameter, its data and the data of the parameters at the addresses
-//! after it, then a checksum that makes the low seven bits of the address, the data and the
-//! checksum sum to zero ([`Checksum::AddressSum`]). A message is
-//! the [`Parameter`]s it carries, the first at its address and each next one at the address
-//! after the last: [`Message::with_setting`] refuses one that does not follow. An address in a
-//! reserved area, a value outside its parameter's range or a message that starts in the middle
-//! of a two-byte setting is [`Read::Malformed`](crate::universal::Read::Malformed).
+//! A video player can show a clip for each key, or change its speed from a knob. These messages
+//! say which channel and which controls it listens to. The specification is RP-050 (the MVC
+//! Command Set, version 1.0, section 2.3).
 //!
-//! The message with [`Parameter::Enabled`] (`true`, then optionally the channels and the note
-//! switch) is "MIDI Visual Control ON", and `false` alone is "MIDI Visual Control OFF" (sections
-//! 2.3.4 and 2.3.5). [`read()`](fn@crate::read) turns a message into
-//! [`VisualControl`](crate::universal::NonRealTime::VisualControl) of a [`Message`].
+//! A [`Message`] is a list of [`Parameter`] settings. Each parameter has an [`Address`], and the
+//! settings of one message sit at consecutive addresses. On the wire it is
+//! `F0 7E <device ID> 0C 01 {[10 xx yy] data ...} SUM F7` (sections 2.3.1 to 2.3.3), MIDI
+//! System Exclusive (SysEx, MIDI's container for longer data) of the Universal Non-Real Time
+//! kind, sub-ID#1 `0C`, sub-ID#2 `01`.
+//!
+//! Only the first address is sent, then the data of each parameter. The checksum `SUM` makes the
+//! low seven bits of the address, the data and itself sum to zero
+//! ([`Checksum::AddressSum`]).
+//!
+//! An address in a reserved area, a value outside its parameter's range, or a message starting
+//! in the middle of a two-byte setting is
+//! [`Read::Malformed`](crate::universal::Read::Malformed).
+//!
+//! [`Parameter::Enabled`] switches Visual Control. A message starting with `true`, optionally
+//! followed by the channels and the note switch, is "MIDI Visual Control ON". `false` alone is
+//! "MIDI Visual Control OFF" (sections 2.3.4 and 2.3.5). [`read()`](fn@crate::read) gives a
+//! message as [`VisualControl`](crate::universal::NonRealTime::VisualControl).
 
 use crate::universal;
 use tutti_midi_derive::WireEnum;
@@ -30,11 +38,13 @@ use crate::read::{ReadResult, field, u7, u7s};
 use crate::universal::Checksum;
 use crate::universal::MalformedError;
 
-/// The most settings of one message: the parameters of the address map from `10 00 00` on.
+/// The most settings one [`Message`] has room for.
+///
+/// The address map never has more than four consecutive settings, so this limit is not reached.
 pub const MAX_SETTINGS: usize = 8;
 
-/// The Control Change number assigned to a control: `01` to `1F` or `40` to `5F` (section
-/// 2.3.2).
+/// The Control Change number (a knob or fader) assigned to a visual control: `01` to `1F` or `40`
+/// to `5F` (section 2.3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(
     what = "an MVC control change number (01 to 1F, 40 to 5F)",
@@ -42,11 +52,27 @@ pub const MAX_SETTINGS: usize = 8;
 ))]
 pub struct ControllerNumber(u8);
 
-/// A control's message assignment: the 8-bit value a pair of data bytes (its most and its least
-/// significant nibble) carries (section 2.3.2).
+/// Which MIDI message drives a visual control.
+///
+/// It is one 8-bit value, sent as two data bytes: its high and then its low four bits (section
+/// 2.3.2).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::visual_control::{Assignment, ControllerNumber};
+///
+/// assert_eq!(Assignment::from_raw(0xE0), Assignment::PitchBend);
+/// // Control Change 0x40, the sustain pedal.
+/// let pedal = Assignment::ControlChange(ControllerNumber::new(0x40).unwrap());
+/// assert_eq!(Assignment::from_raw(0x40), pedal);
+/// assert_eq!(pedal.to_raw(), 0x40);
+/// // A value the table leaves reserved is kept.
+/// assert_eq!(Assignment::from_raw(0x20), Assignment::Reserved(0x20));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Assignment {
-    /// `D0`: Channel Pressure (Aftertouch).
+    /// `D0`: Channel Pressure (how hard keys are pressed, also called aftertouch).
     Aftertouch,
     /// `E0`: Pitch Bend Change.
     PitchBend,
@@ -59,7 +85,9 @@ pub enum Assignment {
 }
 
 impl Assignment {
-    /// The assignment of the 8-bit value `raw`.
+    /// Returns the assignment the 8-bit value `raw` stands for.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn from_raw(raw: u8) -> Self {
         match raw {
@@ -70,7 +98,9 @@ impl Assignment {
         }
     }
 
-    /// The 8-bit value.
+    /// Returns the 8-bit value.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn to_raw(self) -> u8 {
         match self {
@@ -83,27 +113,28 @@ impl Assignment {
     }
 }
 
-/// A receive Channel setting: a Channel or off (`10`).
+/// The channel a device listens on, or off (`10`).
 ///
 /// Specification: RP-050 sections 2.3.6 and 2.3.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Receive {
-    /// `00` to `0F`: Channels 1 to 16.
+    /// `00` to `0F`: channels 1 to 16.
     Channel(MidiChannel),
     /// `10`: off.
     Off,
 }
 
-/// An Effect Control number, `1` to `3`: Effect Control 1, 2 and 3 are CC `47`, `49` and `4A` by
-/// default.
+/// Which of the three effect controls, `1` to `3`.
 ///
-/// Specification: RP-050 section 2.3.2.1, "Parameter Address Map".
+/// By default they are Control Changes `47`, `49` and `4A`. Specification: RP-050 section
+/// 2.3.2.1, "Parameter Address Map".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(min = 1, max = 3))]
 pub struct EffectControlNumber(u8);
 
-/// A Playback Speed Control Range (section 2.3.9): the speed multiples at the control's
-/// minimum, centre and maximum.
+/// The playback speeds at a control's minimum, centre and maximum (section 2.3.9).
+///
+/// `1.0` is normal speed and a negative number plays backwards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum SpeedRange {
     /// `00`: 0.0, 1.0, 2.0 (the default).
@@ -156,14 +187,30 @@ pub enum SpeedRange {
     ReverseSixToEight,
 }
 
-/// One parameter of the MVC address map and its value (section 2.3.2.1).
+/// One setting of a visual device, with its value (section 2.3.2.1).
+///
+/// # Examples
+///
+/// An assignment takes two data bytes and a switch one:
+///
+/// ```
+/// use tutti_universal_sysex::visual_control::{Assignment, Parameter};
+///
+/// let switch = Parameter::Enabled(true);
+/// assert_eq!(switch.width(), 1);
+/// assert_eq!(switch.address().0.map(|b| b.get()), [0x10, 0x00, 0x00]);
+///
+/// let speed = Parameter::PlaybackSpeedControlAssign(Assignment::PitchBend);
+/// assert_eq!(speed.width(), 2);
+/// assert_eq!(speed.address().0.map(|b| b.get()), [0x10, 0x10, 0x00]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Parameter {
     /// `10 00 00`: MIDI Visual Control on (`1`) or off (`0`).
     Enabled(bool),
-    /// `10 00 01`: CCM, the Clip Control receive Channel.
+    /// `10 00 01`: CCM, the channel that selects and controls video clips.
     ClipControlChannel(Receive),
-    /// `10 00 02`: ECM, the Effect Control receive Channel.
+    /// `10 00 02`: ECM, the channel that controls effects.
     EffectControlChannel(Receive),
     /// `10 00 03`: NME, Note On and Off messages select visual content.
     NoteMessageEnabled(bool),
@@ -188,7 +235,7 @@ pub enum Parameter {
 pub struct Address(pub [U7; 3]);
 
 impl Parameter {
-    /// The address of the setting's first data byte.
+    /// Returns the address of the setting's first data byte.
     #[must_use]
     pub fn address(&self) -> Address {
         let (mid, low) = match self {
@@ -206,7 +253,7 @@ impl Parameter {
         Address([0x10, mid, low].map(U7::masked))
     }
 
-    /// How many data bytes the setting is: two for an assignment (its two nibbles), else one.
+    /// Returns how many data bytes the setting takes: two for an assignment, else one.
     #[must_use]
     pub fn width(&self) -> u8 {
         match self {
@@ -241,14 +288,40 @@ impl Parameter {
 
 /// A MIDI Visual Control Data Set message: settings at consecutive addresses.
 ///
-/// Specification: RP-050 sections 2.3.2 "MIDI Visual Control Data Set" and 2.3.3 "Set Parameter Message".
+/// Specification: RP-050 sections 2.3.2 "MIDI Visual Control Data Set" and 2.3.3 "Set Parameter
+/// Message".
+///
+/// # Examples
+///
+/// Switching Visual Control on:
+///
+/// ```
+/// use tutti_universal_sysex::visual_control::Message;
+/// use tutti_universal_sysex::universal::NonRealTime;
+/// use tutti_universal_sysex::{Addressed, Recipient, Universal};
+///
+/// use tutti_universal_sysex::visual_control::Parameter;
+///
+/// let message = Message::on();
+/// // `on` is short for this.
+/// assert_eq!(message, Message::new(Parameter::Enabled(true)));
+/// let addressed = Addressed {
+///     device_id: Recipient::AllCall,
+///     message: Universal::NonRealTime(NonRealTime::VisualControl(message)),
+/// };
+/// let bytes: Vec<u8> = addressed.payload().as_slice().iter().map(|b| b.get()).collect();
+/// // Non-Real Time, all devices, `0C 01`, address `10 00 00`, on, checksum.
+/// assert_eq!(bytes, [0x7E, 0x7F, 0x0C, 0x01, 0x10, 0x00, 0x00, 0x01, 0x6F]);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Message {
     settings: InlineList<Parameter, MAX_SETTINGS>,
 }
 
 impl Message {
-    /// A message that sets `first`.
+    /// Creates a message with one setting.
+    ///
+    /// See [the type's example](Self#examples).
     #[must_use]
     pub fn new(first: Parameter) -> Self {
         let mut settings = InlineList::with_filler(Parameter::Enabled(false));
@@ -257,20 +330,39 @@ impl Message {
         Self { settings }
     }
 
-    /// "MIDI Visual Control ON" with no further setting (section 2.3.4).
+    /// Creates "MIDI Visual Control ON" with no further setting (section 2.3.4).
     #[must_use]
     pub fn on() -> Self {
         Self::new(Parameter::Enabled(true))
     }
 
-    /// "MIDI Visual Control OFF" (section 2.3.5).
+    /// Creates "MIDI Visual Control OFF" (section 2.3.5).
     #[must_use]
     pub fn off() -> Self {
         Self::new(Parameter::Enabled(false))
     }
 
-    /// This message with `next` set after the last setting; `None` when `next` is not at the
-    /// address that follows it, or past [`MAX_SETTINGS`].
+    /// Returns this message with `next` added after the last setting.
+    ///
+    /// Returns `None` if `next` is not at the address that follows the last setting, or if the
+    /// message already has [`MAX_SETTINGS`].
+    ///
+    /// # Examples
+    ///
+    /// The clip control channel follows the on switch; the keyboard range does not:
+    ///
+    /// ```
+    /// use tutti_universal_sysex::visual_control::{Message, Parameter, Receive};
+    /// use tutti_midi1::MidiChannel;
+    /// use tutti_midi1::channel_voice::NoteNumber;
+    ///
+    /// let channel = Parameter::ClipControlChannel(Receive::Channel(MidiChannel::new(0).unwrap()));
+    /// let message = Message::on().with_setting(channel).unwrap();
+    /// assert_eq!(message.settings(), [Parameter::Enabled(true), channel]);
+    ///
+    /// let low = Parameter::KeyboardLower(NoteNumber::new(36).unwrap());
+    /// assert!(Message::on().with_setting(low).is_none());
+    /// ```
     #[must_use]
     pub fn with_setting(mut self, next: Parameter) -> Option<Self> {
         let last = self.settings.as_slice().last()?;
@@ -282,7 +374,7 @@ impl Message {
         self.settings.push_within_capacity(next).ok().map(|()| self)
     }
 
-    /// The settings, in address order.
+    /// Returns the settings, in address order.
     #[must_use]
     pub fn settings(&self) -> &[Parameter] {
         self.settings.as_slice()

@@ -1,11 +1,22 @@
-//! A device's own Universal System Exclusive id, and who a message's header names (M1 p.40).
+//! The device ID in a Universal message: a device's own number, or "every device" (M1 p.40).
 
 use tutti_midi1::U7;
 use tutti_units::Unit;
 
-/// The ID of one device, `0x00` to `0x7E`, that a Universal System Exclusive message can be sent
-/// to. `0x7F` is not a device ID: it means "every device" (M1 p.40), see [`Recipient::AllCall`],
-/// so [`new`](Self::new) refuses it.
+/// The number of one device, `0x00` to `0x7E`.
+///
+/// Every Universal message names who it is for, so that several devices on one cable can be told
+/// apart. `0x7F` is not a device's number: it means "every device" (M1 p.40,
+/// [`Recipient::AllCall`]), so [`new`](Self::new) refuses it.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_universal_sysex::DeviceId;
+///
+/// assert!(DeviceId::new(0x7E).is_some());
+/// assert!(DeviceId::new(0x7F).is_none());
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
@@ -15,24 +26,32 @@ use tutti_units::Unit;
 pub struct DeviceId(u8);
 
 impl DeviceId {
-    /// The id a device that has none set takes: `00`.
+    /// The ID of a device that has none set: `00`.
     pub const DEFAULT: Self = Self::new(0).unwrap();
 }
 
-/// Who a message is for: all devices, or one device.
+/// Who a message is for: every device, or one.
 ///
 /// Specification: M1 p.40, the "all call" device ID `7F`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Recipient {
-    /// The all-call, `7F` (M1 p.40).
+    /// Every device (the "all call", `7F`, M1 p.40).
     AllCall,
-    /// The device with this id.
+    /// The device with this ID.
     Device(DeviceId),
 }
 
 impl Recipient {
-    /// The Device ID byte a message to this recipient carries: `7F` for the
-    /// all-call.
+    /// Returns the byte a message to this recipient carries: `7F` for all devices.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_universal_sysex::{DeviceId, Recipient};
+    ///
+    /// assert_eq!(Recipient::AllCall.device_byte().get(), 0x7F);
+    /// assert_eq!(Recipient::Device(DeviceId::DEFAULT).device_byte().get(), 0);
+    /// ```
     #[must_use]
     pub const fn device_byte(self) -> U7 {
         match self {
