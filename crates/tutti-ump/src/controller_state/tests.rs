@@ -678,3 +678,24 @@ fn reset_all_controllers_keeps_the_generators() {
     s.reset_all_controllers();
     assert_eq!(s.assignable(nrpn), Some(ControlValue::MAX));
 }
+
+/// SP-MIDI section 2.3.2: a player that chases sends only the last message of each type and
+/// channel.
+///
+/// Spec: spmidi-1.0b/2.3.2#3
+#[test]
+fn a_chase_sends_only_the_last_value_of_each_controller() {
+    let mut s = state();
+    let (volume, expression) = (number(7), number(11));
+    for raw in [1 << 30, 3 << 30] {
+        s.control(volume, ControlValue::new(raw));
+        s.control(expression, ControlValue::new(raw + 1));
+    }
+    assert_eq!(
+        told(&s),
+        [
+            ChannelVoice::control_change(volume, ControlValue::new(3 << 30)),
+            ChannelVoice::control_change(expression, ControlValue::new((3 << 30) + 1)),
+        ]
+    );
+}

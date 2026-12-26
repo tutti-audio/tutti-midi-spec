@@ -997,7 +997,7 @@ spmidi-1.0b/2.3.1#3 | sender | recommended | SP-MIDI §2.3.1 p.8 | missing | Amo
 spmidi-1.0b/2.3.1#4 | sender | required | SP-MIDI §2.3.1 p.8 | missing | A separate player always forwards MIP messages to the sound module, even when it masks |
 spmidi-1.0b/2.3.2#1 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A device keeps updating the controller values of muted channels |
 spmidi-1.0b/2.3.2#2 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | A channel that is unmuted while playing gets its current controller values sent to the sound module |
-spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | missing | A player that chases sends only the last message of each type and channel |
+spmidi-1.0b/2.3.2#3 | sender | recommended | SP-MIDI §2.3.2 p.8 | covered | A player that chases sends only the last message of each type and channel |
 spmidi-1.0b/2.3.2#4 | receiver | recommended | SP-MIDI §2.3.2 p.8 | missing | The controllers kept across muting include at least all the Device Profile requires |
 spmidi-1.0b/2.3.2#5 | sender | permitted | SP-MIDI §2.3.2 p.8 | informative | Content sends the current controller values with a MIP message that unmutes a channel | SP-MIDI §2.3.2: permitted; content may send controller values with the MIP message
 spmidi-1.0b/2.3.2#6 | sender | recommended | SP-MIDI §2.3.2 p.8 | na-app | Content does not rely on a controller its target profile does not name | SP-MIDI §2.3.2: advice to the writer of content

@@ -157,7 +157,7 @@ m1/p.12#1 | receiver | required | M1 p.12 Controller Numbers | covered | an MSB 
 m1/p.12#2 | sender | permitted | M1 p.12 Controller Numbers | covered | a sender can leave the LSB out when 128 steps are enough |
 m1/p.12#3 | receiver | required | M1 p.12 Controller Numbers | missing | after an MSB and LSB, a later LSB sent alone refines the value with the same MSB |
 m1/p.12#4 | sender | permitted | M1 p.12 Controller Numbers | covered | a fine change can send the LSB alone |
-m1/p.12#13 | sender | required | M1 p.12 Controller Numbers | missing | a change that moves the MSB sends the MSB again |
+m1/p.12#13 | sender | required | M1 p.12 Controller Numbers | covered | a change that moves the MSB sends the MSB again |
 m1/p.12#5 | both | permitted | M1 p.12 Controller Numbers | covered | a switch controller can carry any value 0 to 127 |
 m1/p.12#6 | sender | permitted | M1 p.12 Controller Numbers | informative | a continuous controller can be used as a switch by sending 0 or 127 | M1 p.12: an example with the modulation wheel
 m1/p.12#7 | sender | recommended | M1 p.12 Controller Numbers | na-app | a sender uses an existing controller number for its function | M1 p.12: the choice of number for a product's control
@@ -220,7 +220,7 @@ m1/p.t3a#1 | both | required | M1 p.T-4 Table IIIa | covered | Registered Parame
 m1/p.A1#1 | receiver | required | M1 p.A-1 Running Status | covered | a Mode message for a channel that is not the Basic Channel still sets Running Status |
 m1/p.A2#1 | receiver | recommended | M1 p.A-2 Running Status | covered | an undefined System Common status (F4 or F5) is ignored and clears Running Status |
 m1/p.A2#2 | receiver | recommended | M1 p.A-2 Running Status | covered | an undefined Real-Time status (F9 or FD) is ignored and leaves Running Status unchanged |
-m1/p.A2#3 | sender | recommended | M1 p.A-2 Running Status | missing | a sender using Running Status repeats the status byte every few seconds |
+m1/p.A2#3 | sender | recommended | M1 p.A-2 Running Status | covered | a sender using Running Status repeats the status byte every few seconds | the byte stream writer leaves out no status byte, so it uses no Running Status
 m1/tx/all-notes-off-sparingly | sender | recommended | M1 p.20 Mode Messages as All Notes Off Messages | na-app | mode messages that end notes are not sent periodically, only for a purpose such as the system coming to rest | p.20 and p.25 All Notes Off: when to send one is the choice of the app
 m1/tx/note-offs-before-all-notes-off | sender | required | M1 p.20 Mode Messages as All Notes Off Messages | covered | a sender ends every note with its own Note Off, and does so before any All Notes Off or All Sound Off, which never replace them |
 m1/rx/all-notes-off-optional | receiver | permitted | M1 p.20 Mode Messages as All Notes Off Messages | informative | a receiver that cannot be left with stuck notes may ignore All Notes Off | p.20 and p.24: a permission only; recognition is not required
@@ -302,7 +302,7 @@ m1/rx/active-sensing-330 | receiver | recommended | M1 p.32 Active Sensing | cov
 m1/rx/active-sensing-normal | receiver | required | M1 p.32 Active Sensing | covered | after a timeout the receiver is back to normal and times nothing until the next FE |
 m1/tx/system-reset-manual | sender | recommended | M1 p.33 System Reset | na-app | System Reset is sent sparingly, typically by a manual control | p.33: when to send it is the choice of the app
 m1/tx/system-reset-not-at-power-up | sender | recommended | M1 p.33 System Reset | na-app | System Reset is not sent automatically at power-up | p.33: what a product sends when it starts is its own wiring
-m1/tx/system-reset-no-echo | sender | required | M1 p.33 System Reset | missing | a received System Reset is never echoed back out | m1/tx/system-reset has the MPE sender pass it on: check that this is no echo
+m1/tx/system-reset-no-echo | sender | required | M1 p.33 System Reset | covered | a received System Reset is never echoed back out | merge::Merger does not send a received System Reset on; the MPE Sender takes the messages of its app, not of a wire, and passes it to its output
 m1/rx/system-reset-omni-poly | receiver | recommended | M1 p.33 System Reset | missing | System Reset sets Omni on and Poly where the receiver has them |
 m1/rx/system-reset-local-on | receiver | recommended | M1 p.33 System Reset | instrument | System Reset sets Local On | M1 p.33: the state of a product's own keyboard path
 m1/rx/system-reset-song-position | receiver | recommended | M1 p.33 System Reset | covered | System Reset sets Song Position to 0 |

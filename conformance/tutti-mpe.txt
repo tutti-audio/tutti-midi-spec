@@ -46,7 +46,7 @@ m1-100/tx/zone-messages-on-manager | sender | recommended | M1-100 §2.3.1 | cov
 m1-100/tx/mode-messages | sender | required | M1-100 Appendix E | covered | a Manager Channel is sent no All Sound Off, Omni On, Mono Mode On or Poly Mode On |
 m1-100/tx/least-active-member | sender | recommended | M1-100 Appendix A.3 | covered | a new note takes the Member with the fewest active notes, then the one whose last Note Off is oldest |
 m1-100/tx/forwarded-configuration | sender | required | M1-100 §2.2.1, §2.2.5 | covered | a sender that passes on a source's MPE Configuration Message takes its own zones to what the message makes of them | M1-100 §2.2.1 (page 12) "the most recent message shall take precedence" (lines 461-462) and n=0xF is the Upper Zone Manager Channel, while Appendix E (page 27, line 1056) marks RPN #6 "P" on Member Channels: one on Channel 16 while the Lower Zone has it as a Member is read by §2.2.1, as the Upper Zone's
-m1-100/tx/no-poly-pressure-on-members | sender | required | M1-100 §2.2.7 | missing | a sender sends no Poly Pressure on a Member Channel |
+m1-100/tx/no-poly-pressure-on-members | sender | required | M1-100 §2.2.7 | covered | a sender sends no Poly Pressure on a Member Channel |
 m1-100/2.2.1#mode | both | required | M1-100 §2.2.1 | covered | MPE Mode is on while at least one zone has Member Channels, and configuring both zones with none turns it off |
 m1-100/2.2.1#lsb | receiver | required | M1-100 §2.2.1 | covered | the Data Entry LSB of an MPE Configuration Message changes nothing |
 m1-100/2.2.2 | both | permitted | M1-100 §2.2.2 | covered | a device can start in MPE Mode on power-up, with a configuration other than the usual one |
@@ -64,7 +64,7 @@ m1-100/2.2.6 | sender | recommended | M1-100 §2.2.6 to 2.2.8, App. F | covered 
 rp-053/table-1 | sender | required | RP-053 §2.3 Table 1 note 1 | covered | a sender can send at least one of the three per-note dimensions | M1-100 v1.1 Appendix E marks all three optional to send and drops this
 m1-100/2.2.7#1 | sender | permitted | M1-100 §2.2.7 | informative | a sender can send Polyphonic Key Pressure for notes on the Manager Channel | a permission the Sender does not take: it gives each note a Member Channel and turns Poly Pressure into Channel Pressure there (M1-100 §2.2.7)
 m1-100/2.2.7#2 | receiver | permitted | M1-100 §2.2.7, App. F | covered | a receiver can apply Polyphonic Key Pressure to notes on the Manager Channel |
-m1-100/2.3.3 | sender | required | M1-100 §2.3.3, App. E | missing | in Mode 3 a sender sends no Program Change or Bank Select on a Member Channel |
+m1-100/2.3.3 | sender | required | M1-100 §2.3.3, App. E | covered | in Mode 3 a sender sends no Program Change or Bank Select on a Member Channel |
 m1-100/2.3.3#1 | receiver | required | M1-100 §1.5.1 and 2.3.3 | covered | in Mode 3 a Program Change on the Manager Channel sets the program of every Channel of the zone |
 m1-100/2.3.3#2 | sender | permitted | M1-100 §2.3.3, App. E | informative | in Mode 4 a sender can send Program Change and Bank Select on Member Channels | a permission for Mode 4; the Sender has no way to put a zone in Mode 4, and no sender test sends either message on a Member Channel (M1-100 §2.3.3)
 m1-100/2.3.3#3 | receiver | recommended | M1-100 §2.3.3 | missing | in Mode 4 a receiver applies the Program Changes of the Manager and Member Channels in the order they arrive |
@@ -82,7 +82,7 @@ m1-100/a.3#2 | sender | permitted | M1-100 §App. A.3 | informative | with every
 m1-100/a.4 | both | recommended | M1-100 §App. A.4 | na-app | MPE data can be edited note by note across Channels without the user assigning Channels | editing of recorded sequences is the app's (M1-100 App. A.4)
 m1-100/a.4#1 | both | required | M1-100 §App. A.4 | na-app | in Mode 4 the Channel numbers of a sequence are kept | keeping Channel numbers while editing a sequence is the app's (M1-100 App. A.4)
 m1-100/a.4#2 | receiver | recommended | M1-100 §App. A.4 | covered | a receiver also keeps the other controller values of a Channel with no sounding note |
-m1-100/a.4.1 | sender | required | M1-100 §App. A.4.1 | missing | continual per-note Pitch Bend, such as pitch quantizing, is sent before the Note Off and not after it | RP-053 §3.3.3 words it as having no effect once the note is released
+m1-100/a.4.1 | sender | required | M1-100 §App. A.4.1 | covered | continual per-note Pitch Bend, such as pitch quantizing, is sent before the Note Off and not after it | RP-053 §3.3.3 words it as having no effect once the note is released
 m1-100/a.4.2 | sender | recommended | M1-100 §App. A.4.2 | na-app | where the controller allows, Channel Pressure is zero immediately before a Note On or Note Off | conditioned on the design of the controller; the Sender passes on the pressure its source gives (M1-100 App. A.4.2)
 m1-100/a.4.3 | sender | permitted | M1-100 §App. A.4.3 | covered | a relative third dimension sends 64 at Note On and moves either way from it |
 rp-053/3.3.5 | sender | permitted | RP-053 §3.3.5 | informative | the player can choose between absolute and relative CC 74, or a second controller such as CC 75 gives the initial position | options for a product's controller (RP-053 §3.3.5); M1-100 App. A.4.3 drops them

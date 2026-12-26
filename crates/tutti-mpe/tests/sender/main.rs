@@ -1069,3 +1069,90 @@ fn a_mode_switch_goes_to_the_lowest_member_channel() {
         Err(ModeError::NoZone)
     );
 }
+
+/// M1-100 section 2.2.7: a sender sends no Poly Pressure on a Member Channel. What a source
+/// presses on one note, sounding or about to, goes out as Channel Pressure on its Member.
+///
+/// Spec: m1-100/tx/no-poly-pressure-on-members
+#[test]
+fn poly_pressure_goes_out_as_the_members_channel_pressure() {
+    let mut zoned = sender(3);
+    assert_eq!(feed(&mut zoned, 1, note_pressure(60, 0x4000_0000)), []);
+    let started = feed(&mut zoned, 1, note_on(60));
+    assert!(started.contains(&(1, pressure(0x4000_0000))), "{started:?}");
+    assert!(
+        !started
+            .iter()
+            .any(|(_, voice)| matches!(voice, ChannelVoice::PolyPressure { .. }))
+    );
+    assert_eq!(
+        feed(&mut zoned, 1, note_pressure(60, 0x8000_0000)),
+        [(1, pressure(0x8000_0000))]
+    );
+    // The MIDI 1.0 form.
+    let midi1 = Message::Midi1ChannelVoice(
+        Address::from(MidiChannel::new(1).unwrap()),
+        Midi1::PolyphonicKeyPressure {
+            note: NoteNumber::new(60).unwrap(),
+            pressure: U7::MAX,
+        },
+    );
+    let sent = fed(&mut zoned, midi1.into());
+    let [packet] = sent[..] else {
+        panic!("one message: {sent:?}");
+    };
+    assert!(
+        matches!(
+            packet.decode(),
+            Ok(Message::Midi2ChannelVoice(to, ChannelVoice::ChannelPressure(_)))
+                if to.channel.get() == 1
+        ),
+        "{:?}",
+        packet.decode()
+    );
+}
+
+/// M1-100 section 2.3.3: in Mode 3 a sender sends no Program Change or Bank Select on a
+/// Member Channel. The zone's program is the Manager Channel's.
+///
+/// Spec: m1-100/2.3.3
+#[test]
+fn no_program_change_or_bank_select_goes_to_a_member_channel() {
+    let mut zoned = sender(3);
+    feed(&mut zoned, 1, note_on(60));
+    let program = ChannelVoice::ProgramChange {
+        program: U7::new(5).unwrap(),
+        bank: Some(tutti_ump::midi2::Bank {
+            msb: U7::new(1).unwrap(),
+            lsb: U7::new(1).unwrap(),
+        }),
+    };
+    assert_eq!(feed(&mut zoned, 1, program), []);
+    assert_eq!(feed(&mut zoned, 0, program), [(0, program)]);
+    // The MIDI 1.0 forms: Bank Select, then Program Change.
+    let channel = MidiChannel::new(1).unwrap();
+    for voice in [
+        Midi1::control_change(ControllerNumber::BANK_SELECT, U7::new(1).unwrap()),
+        Midi1::control_change(ControllerNumber::BANK_SELECT_LSB, U7::new(1).unwrap()),
+        Midi1::ProgramChange(U7::new(5).unwrap()),
+    ] {
+        let message = Message::Midi1ChannelVoice(Address::from(channel), voice);
+        let mut sent = Vec::new();
+        zoned.feed(message.into(), |ump| sent.push(ump));
+        assert_eq!(sent, [], "{voice:?}");
+    }
+}
+
+/// M1-100 section A.4.1: a note's Pitch Bend goes out before its Note Off and none after it,
+/// whether the bend is the note's own or its source channel's.
+///
+/// Spec: m1-100/a.4.1
+#[test]
+fn a_released_note_is_bent_no_more() {
+    let mut zoned = sender(3);
+    feed(&mut zoned, 1, note_on(60));
+    assert_eq!(feed(&mut zoned, 1, note_bend(60, 0xFFFF_FFFF)).len(), 1);
+    assert_eq!(feed(&mut zoned, 1, note_off(60)), [(1, note_off(60))]);
+    assert_eq!(feed(&mut zoned, 1, note_bend(60, 0)), []);
+    assert_eq!(feed(&mut zoned, 1, bend(0)), []);
+}

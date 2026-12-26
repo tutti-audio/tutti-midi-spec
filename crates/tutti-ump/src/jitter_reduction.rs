@@ -97,9 +97,10 @@ pub enum WriteError {
 
 /// The sending side: JR Clocks and, before each message, its JR Timestamp.
 ///
-/// It sends neither until [`set_configuration`](Self::set_configuration) turns them on, which
-/// the other end asks for with a Stream Configuration Request (M2-104 section 7.1.6.2). It
-/// takes your instants as its clock.
+/// It sends neither until [`set_configuration`](Self::set_configuration) or
+/// [`set_peer_configuration`](Self::set_peer_configuration) turns them on, as a Stream
+/// Configuration Request and its Notification arrange (M2-104 section 7.1.6.2). It takes your
+/// instants as its clock.
 ///
 /// # Examples
 ///
@@ -129,14 +130,41 @@ impl Sender {
         }
     }
 
-    /// Turns JR Timestamps and Clocks on or off, as the configuration in force says.
+    /// Turns JR Timestamps and Clocks on or off, as this end's own configuration in force
+    /// says it transmits them (`tx_jr`). For what the other end reported, see
+    /// [`set_peer_configuration`](Self::set_peer_configuration).
     ///
     /// See the [module](self) docs for an example.
     pub fn set_configuration(&mut self, configuration: stream::Configuration) {
-        if self.enabled != configuration.tx_jr {
+        self.set_enabled(configuration.tx_jr);
+    }
+
+    /// Turns JR Timestamps and Clocks on or off, as the other end's Stream Configuration
+    /// Notification says it receives them (`rx_jr`). Give it only a Notification that has
+    /// arrived, not what was asked for: none are sent before the reply (M2-104 section
+    /// 7.1.6.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_ump::jitter_reduction::{ClockInterval, Sender};
+    /// use tutti_ump::stream::Configuration;
+    ///
+    /// let mut sender = Sender::new(tutti_ump::Instant::from_micros(0), ClockInterval::MAX);
+    /// let mut reply = Configuration::MIDI1;
+    /// reply.rx_jr = true;
+    /// sender.set_peer_configuration(reply);
+    /// assert!(sender.deadline().is_some());
+    /// ```
+    pub fn set_peer_configuration(&mut self, peer: stream::Configuration) {
+        self.set_enabled(peer.rx_jr);
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
+        if self.enabled != enabled {
             self.stamped = None;
         }
-        self.enabled = configuration.tx_jr;
+        self.enabled = enabled;
     }
 
     /// Returns when the next JR Clock is due, or `None` while off.

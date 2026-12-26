@@ -88,9 +88,9 @@ m2-104/7.1.6.1#2 | both | required | M2-104 §7.1.6.1 | covered | Receiver answe
 m2-104/7.1.6.1#6 | receiver | required | M2-104 §7.1.6.1 | covered | a configuration request is answered with the granted setup, or the current one for parts it cannot change |
 m2-104/7.1.6.2#1 | sender | recommended | M2-104 §7.1.6.2 | covered | do not use the requested protocol until the Stream Configuration Notification reply arrives |
 m2-104/7.1.6.2#2 | both | recommended | M2-104 §7.1.6.2 | covered | after selection all data uses the selected protocol, except a MIDI 1.0 block on a MIDI 2.0 endpoint |
-m2-104/7.1.6.2#3 | sender | required | M2-104 §7.1.6.2 | missing | after requesting JR timestamps at the peer, send none until the notification reply arrives |
+m2-104/7.1.6.2#3 | sender | required | M2-104 §7.1.6.2 | covered | after requesting JR timestamps at the peer, send none until the notification reply arrives |
 m2-104/7.1.6.2#4 | receiver | required | M2-104 §7.1.6.2 | covered | when asked to transmit JR timestamps, prefix every message with one |
-m2-104/7.1.6.2#5 | receiver | recommended | M2-104 §7.1.6.2 | missing | after asking the peer to send JR timestamps, expect none until the notification reply arrives |
+m2-104/7.1.6.2#5 | receiver | recommended | M2-104 §7.1.6.2 | covered | after asking the peer to send JR timestamps, expect none until the notification reply arrives |
 m2-104/7.1.6.3#2 | sender | required | M2-104 §7.1.6.3 | covered | a Stream Configuration Notification answers each request, a discovery asking for it, and reports changes |
 m2-104/7.1.7#1 | sender | recommended | M2-104 §7.1.7 | covered | individual block requests use block numbers 0 to 31 |
 m2-104/7.1.8#1 | sender | required | M2-104 §7.1.8 | covered | reply with a Function Block Info Notification when discovery asks for block info |

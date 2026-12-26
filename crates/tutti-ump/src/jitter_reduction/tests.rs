@@ -162,3 +162,42 @@ fn a_receiver_without_jr_asks_for_it_to_stop_once() {
     assert_eq!(input.push(done), (Some(done), None));
     assert!(input.push(stamp(4)).1.is_some(), "turned on again");
 }
+
+/// M2-104 section 7.1.6.2: a sender that asked its peer to receive JR Timestamps sends none
+/// until the peer's Stream Configuration Notification says it does.
+///
+/// Spec: m2-104/7.1.6.2#3
+#[test]
+fn no_stamp_is_sent_to_a_peer_before_its_notification() {
+    let mut sender = Sender::new(instant(0), ClockInterval::MAX);
+    assert_eq!(written(&mut sender, 320, note(1)), [note(1)], "asked");
+    assert_eq!(sender.on_timeout(instant(320)), None);
+    // A peer that sends them and does not take them.
+    let mut reply = stream::Configuration::MIDI1;
+    reply.tx_jr = true;
+    sender.set_peer_configuration(reply);
+    assert_eq!(written(&mut sender, 352, note(2)), [note(2)]);
+    reply.rx_jr = true;
+    reply.tx_jr = false;
+    sender.set_peer_configuration(reply);
+    assert_eq!(written(&mut sender, 384, note(3)), [stamp(12), note(3)]);
+    assert!(sender.on_timeout(instant(384)).is_some());
+}
+
+/// M2-104 section 7.1.6.2: a receiver that asked its peer to send JR Timestamps does not
+/// expect them until the reply: what comes without one plays as it arrives, also once JR
+/// Clocks have arrived.
+///
+/// Spec: m2-104/7.1.6.2#5
+#[test]
+fn a_message_without_a_stamp_plays_as_it_arrives() {
+    let mut receiver = Receiver::new(Duration::from_millis(10));
+    // Trips of 5 and 10 ms: a stamp for the last tick would play at 74 ms.
+    receiver.push(clock(0), instant(5_000));
+    receiver.push(clock(1_000), instant(42_000));
+    receiver.push(clock(2_000), instant(69_000));
+    assert_eq!(
+        receiver.push(note(1), instant(70_000)),
+        Some((instant(70_000), note(1)))
+    );
+}

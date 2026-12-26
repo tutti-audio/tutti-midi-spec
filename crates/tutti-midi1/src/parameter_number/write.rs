@@ -86,4 +86,27 @@ mod tests {
         );
         assert_eq!(registered_messages(&[]).count(), 0);
     }
+
+    /// MIDI 1.0 p. 12: a change that moves the MSB sends the MSB again, also for the parameter
+    /// just set.
+    ///
+    /// Spec: m1/p.12#13
+    #[test]
+    fn a_value_with_a_new_msb_sends_it_again() {
+        let data = |msb, lsb| DataEntry::new(U7::new(msb).unwrap(), U7::new(lsb).unwrap());
+        let values = [
+            (Rpn::PITCH_BEND_SENSITIVITY, data(2, 5)),
+            (Rpn::PITCH_BEND_SENSITIVITY, data(3, 5)),
+        ];
+        let entered: Vec<[u8; 2]> = registered_messages(&values)
+            .filter_map(|message| match message {
+                Message::ControlChange { controller, value } => {
+                    Some([controller.get(), value.get()])
+                }
+                _ => None,
+            })
+            .filter(|&[controller, _]| controller == 6 || controller == 38)
+            .collect();
+        assert_eq!(entered, [[6, 2], [38, 5], [6, 3], [38, 5]]);
+    }
 }

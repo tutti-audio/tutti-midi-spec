@@ -8,8 +8,11 @@
 //! - Everything else goes in the order it came in, but a System Exclusive message is not
 //!   broken by the other input.
 //! - An All Notes Off does not end the other input's notes: see [`AllNotesOff`].
+//! - A System Reset is not sent on, since a System Reset is never echoed (MIDI 1.0 Detailed
+//!   Specification p. 33). In its place go Note Offs for the notes its input had on, but for
+//!   those the other input has on too.
 //!
-//! Nothing is lost: a full merger gives the message back.
+//! Nothing else is lost: a full merger gives the message back.
 //!
 //! # Examples
 //!
@@ -32,9 +35,9 @@
 //! assert_eq!(merger.pop(), Some(note));
 //! ```
 
-use crate::channel_voice;
+use crate::channel_voice::{self, NoteNumber};
 use crate::system;
-use crate::{Message, sysex};
+use crate::{Message, MidiChannel, sysex};
 
 /// One of a [`Merger`]'s two inputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -134,6 +137,10 @@ pub struct Merger<const N: usize> {
     notes: [[u128; 16]; 2],
     /// The input whose System Exclusive message is part way out.
     open: Option<usize>,
+    /// The notes of each input that a System Reset of it has still to end, a bit a note.
+    ending: [[u128; 16]; 2],
+    /// For each input, the order of arrival of its last System Reset.
+    reset_order: [u64; 2],
     order: u64,
     filtered: u64,
 }
@@ -156,6 +163,8 @@ impl<const N: usize> Merger<N> {
             inputs: [Queue::EMPTY; 2],
             notes: [[0; 16]; 2],
             open: None,
+            ending: [[0; 16]; 2],
+            reset_order: [0; 2],
             order: 0,
             filtered: 0,
         }
@@ -207,6 +216,10 @@ impl<const N: usize> Merger<N> {
     /// ```
     pub fn push(&mut self, input: Input, message: Message) -> Result<(), Full> {
         let input = input.index();
+        if message == Message::System(system::Message::RealTime(system::RealTime::Reset)) {
+            self.reset(input);
+            return Ok(());
+        }
         if let Message::ChannelVoice(channel, voice) = message
             && ends_all_notes(voice)
         {
@@ -240,6 +253,9 @@ impl<const N: usize> Merger<N> {
         if let Some(message) = self.real_time.pop() {
             return Some(message);
         }
+        if let Some(message) = self.pop_ended() {
+            return Some(message);
+        }
         let input = match self.open {
             Some(input) => input,
             None => match (self.inputs[0].front(), self.inputs[1].front()) {
@@ -258,22 +274,55 @@ impl<const N: usize> Merger<N> {
         Some(message)
     }
 
-    fn track_notes(&mut self, input: usize, message: Message) {
-        match message {
-            Message::ChannelVoice(channel, voice) => {
-                let on = &mut self.notes[input][channel.index()];
-                if let Some(note) = voice.started_note() {
-                    *on |= 1 << note.get();
-                } else if let Some(note) = voice.ended_note() {
-                    *on &= !(1 << note.get());
-                } else if ends_all_notes(voice) || is_all_sound_off(voice) {
-                    *on = 0;
+    /// Takes a System Reset from `input`, which room is never short for.
+    fn reset(&mut self, input: usize) {
+        for channel in 0..16 {
+            self.ending[input][channel] |=
+                self.notes[input][channel] & !self.notes[1 - input][channel];
+            self.notes[input][channel] = 0;
+        }
+        self.reset_order[input] = self.order;
+        self.order += 1;
+    }
+
+    /// Returns the next Note Off a System Reset left, once what its input sent before the
+    /// reset has gone and no other input's System Exclusive message is open.
+    fn pop_ended(&mut self) -> Option<Message> {
+        for input in 0..2 {
+            let waits = self.inputs[input]
+                .front()
+                .is_some_and(|(order, _)| order < self.reset_order[input]);
+            if waits || self.open.is_some_and(|open| open != input) {
+                continue;
+            }
+            for (channel, notes) in (0..).zip(&mut self.ending[input]) {
+                if *notes == 0 {
+                    continue;
                 }
+                let number = notes.trailing_zeros() as u8;
+                *notes &= *notes - 1;
+                let channel = MidiChannel::new(channel)?;
+                let note = NoteNumber::new(number)?;
+                self.open = None;
+                return Some(Message::ChannelVoice(
+                    channel,
+                    channel_voice::Message::note_off_without_velocity(note),
+                ));
             }
-            Message::System(system::Message::RealTime(system::RealTime::Reset)) => {
-                self.notes[input] = [0; 16];
+        }
+        None
+    }
+
+    fn track_notes(&mut self, input: usize, message: Message) {
+        if let Message::ChannelVoice(channel, voice) = message {
+            let on = &mut self.notes[input][channel.index()];
+            if let Some(note) = voice.started_note() {
+                *on |= 1 << note.get();
+            } else if let Some(note) = voice.ended_note() {
+                *on &= !(1 << note.get());
+            } else if ends_all_notes(voice) || is_all_sound_off(voice) {
+                *on = 0;
             }
-            _ => {}
         }
     }
 }

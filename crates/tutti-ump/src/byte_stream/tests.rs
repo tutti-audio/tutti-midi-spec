@@ -287,6 +287,18 @@ mod writer {
         assert!(payload.data().map(U7::get).eq(1..=8));
     }
 
+    /// MIDI 1.0 p. A-2: a sender that uses Running Status sends the status byte again every few
+    /// seconds, for a receiver that connects late. This writer leaves out none.
+    ///
+    /// Spec: m1/p.A2#3
+    #[test]
+    fn a_repeated_status_byte_is_written_every_time() {
+        let mut writer = Writer::new(16);
+        let mut wire = |first| writer.push(ump(first, 0)).wire.bytes().collect::<Vec<u8>>();
+        assert_eq!(wire(0x2090_3C64), [0x90, 0x3C, 0x64]);
+        assert_eq!(wire(0x2090_3E64), [0x90, 0x3E, 0x64]);
+    }
+
     /// Each message has its status byte, and as many data bytes as its status takes.
     /// Spec: m1/p.5#5
     #[test]

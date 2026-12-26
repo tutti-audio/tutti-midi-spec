@@ -166,3 +166,45 @@ fn filtering_leaves_out_every_all_notes_off_and_nothing_else() {
     fill(&mut merger, Input::First, &[mode_message(0, 123)]);
     assert_eq!(drain(&mut merger), [note_on(0, 1), mode_message(0, 123)]);
 }
+
+/// MIDI 1.0 p. 33: a System Reset off a wire is not echoed. The notes its input had on are
+/// ended in its place, after what came before it, save one the other input has on too.
+///
+/// Spec: m1/tx/system-reset-no-echo
+#[test]
+fn a_system_reset_is_not_sent_on_and_its_inputs_notes_are_ended() {
+    let ended = |channel, key| {
+        let note = NoteNumber::new(key).unwrap();
+        voice(
+            channel,
+            channel_voice::Message::note_off_without_velocity(note),
+        )
+    };
+    let mut merger = Merger::<16>::new();
+    fill(&mut merger, Input::First, &[note_on(0, 60), note_on(9, 64)]);
+    fill(&mut merger, Input::Second, &[note_on(9, 64)]);
+    fill(
+        &mut merger,
+        Input::First,
+        &[real_time(RealTime::Reset), note_on(0, 62)],
+    );
+    assert_eq!(
+        drain(&mut merger),
+        [
+            note_on(0, 60),
+            note_on(9, 64),
+            ended(0, 60),
+            note_on(9, 64),
+            note_on(0, 62),
+        ]
+    );
+    // What the reset ended is not ended again, and the note after it is on.
+    fill(&mut merger, Input::First, &[real_time(RealTime::Reset)]);
+    assert_eq!(drain(&mut merger), [ended(0, 62)]);
+    // A reset in the middle of an exclusive message ends it with the notes.
+    fill(&mut merger, Input::First, &[note_on(0, 65), BEGIN]);
+    assert_eq!(drain(&mut merger), [note_on(0, 65), BEGIN]);
+    fill(&mut merger, Input::Second, &[note_on(1, 1)]);
+    fill(&mut merger, Input::First, &[real_time(RealTime::Reset)]);
+    assert_eq!(drain(&mut merger), [ended(0, 65), note_on(1, 1)]);
+}
