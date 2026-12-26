@@ -7,6 +7,7 @@ use tutti_midi1::U7;
 use tutti_ump::Instant;
 use tutti_units::Unit;
 
+use super::groups::Groups;
 use super::{
     Command, Group, InformationField, InformationFieldName, Items, Payload, Reassembler, Sequence,
     SystemMaster, TimeCodeName, Update,
@@ -119,8 +120,8 @@ pub struct Response<'a> {
 #[derive(Debug)]
 struct Peer {
     id: DeviceId,
-    /// The groups this controller put the device in, a bit each.
-    groups: u128,
+    /// The groups this controller put the device in.
+    groups: Groups,
     open: bool,
     waiting: bool,
     /// When a response is due.
@@ -198,7 +199,7 @@ impl Controller {
         }
         self.peers.push(Peer {
             id,
-            groups: 0,
+            groups: Groups::default(),
             open: false,
             waiting: false,
             due: None,
@@ -271,7 +272,7 @@ impl Controller {
         }
         if commands.iter().any(|command| command == Command::MmcReset) {
             for peer in self.peers.iter_mut().filter(|peer| reaches(to, peer)) {
-                peer.groups = 0;
+                peer.groups = Groups::default();
             }
         }
         Ok(commands.payload(to))
@@ -436,7 +437,7 @@ impl Controller {
         })?;
         for peer in &mut self.peers {
             if devices.contains(&peer.id) {
-                peer.groups |= 1 << id.get();
+                peer.groups.insert(id);
             }
         }
         Ok(message)
@@ -473,7 +474,7 @@ impl Controller {
         })?;
         for peer in &mut self.peers {
             if devices.contains(&peer.id) {
-                peer.groups &= !(1 << id.get());
+                peer.groups.remove(id);
             }
         }
         Ok(message)
@@ -580,16 +581,14 @@ impl Controller {
     }
 
     fn is_group(&self, id: DeviceId) -> bool {
-        self.peers
-            .iter()
-            .any(|peer| peer.groups & (1 << id.get()) != 0)
+        self.peers.iter().any(|peer| peer.groups.contains(id))
     }
 }
 
 fn reaches(to: Recipient, peer: &Peer) -> bool {
     match to {
         Recipient::AllCall => true,
-        Recipient::Device(to) => to == peer.id || peer.groups & (1 << to.get()) != 0,
+        Recipient::Device(to) => to == peer.id || peer.groups.contains(to),
     }
 }
 

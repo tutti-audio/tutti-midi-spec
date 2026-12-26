@@ -348,7 +348,7 @@ impl Generator {
         // `quarter` is 0 or more, and its set's first frame is too.
         let stated = ((quarter - piece) / 4).unsigned_abs();
         let cycle = TimeCode::from_frame_count(stated, self.rate).quarter_frames();
-        let frame = cycle.frame(MessageType::masked(piece as u8));
+        let frame = cycle.frame(MessageType::masked(u8::try_from(piece).unwrap_or_default()));
         let message = System::Common(Common::QuarterFrame(frame));
         self.next = Some(quarter + if self.reverse { -1 } else { 1 });
         let first = !core::mem::replace(&mut self.running, true);

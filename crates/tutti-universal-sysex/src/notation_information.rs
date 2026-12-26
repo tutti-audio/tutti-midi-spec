@@ -355,7 +355,7 @@ pub enum Change {
 /// tracker.clock(&mut changes);
 /// assert_eq!(changes, [Change::Bar(BarNumber::of_bar(5))]);
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Tracker {
     clocked: bool,
     bar: Option<BarNumber>,

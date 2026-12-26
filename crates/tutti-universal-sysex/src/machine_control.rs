@@ -98,6 +98,7 @@ mod device;
 mod field;
 mod flags;
 pub mod generator;
+mod groups;
 pub mod mtc;
 mod read;
 mod segmentation;

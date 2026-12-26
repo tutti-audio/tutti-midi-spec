@@ -2,6 +2,7 @@
 
 use tutti_units::Losses;
 
+use super::groups::Groups;
 use super::{Command, CommandError, CommandString, Commands, Group, Locate, Reassembler, Sequence};
 use crate::device_id::{DeviceId, Recipient};
 use crate::universal::{Addressed, Read, RealTime, Universal};
@@ -31,7 +32,7 @@ use crate::universal::{Addressed, Read, RealTime, Universal};
 pub struct Device {
     id: DeviceId,
     /// The group numbers the device is in, a bit each.
-    groups: u128,
+    groups: Groups,
     segments: Reassembler<Command>,
     discarded_segments: Losses,
     blank_locates: u64,
@@ -45,7 +46,7 @@ impl Device {
     pub fn new(id: DeviceId) -> Self {
         Self {
             id,
-            groups: 0,
+            groups: Groups::default(),
             segments: Reassembler::new(),
             discarded_segments: Losses::default(),
             blank_locates: 0,
@@ -75,7 +76,7 @@ impl Device {
     pub fn is_addressed(&self, recipient: Recipient) -> bool {
         match recipient {
             Recipient::AllCall => true,
-            Recipient::Device(to) => to == self.id || self.groups & bit(to) != 0,
+            Recipient::Device(to) => to == self.id || self.groups.contains(to),
         }
     }
 
@@ -116,7 +117,7 @@ impl Device {
         for command in whole.clone().into_iter().flatten() {
             match command {
                 Ok(Command::Group(group)) => take_group(*id, groups, group),
-                Ok(Command::MmcReset) => *groups = 0,
+                Ok(Command::MmcReset) => *groups = Groups::default(),
                 Ok(Command::Locate(Locate::Target(target))) if target.label.is_blank() => {
                     *blank_locates = blank_locates.saturating_add(1);
                 }
@@ -174,22 +175,18 @@ impl Iterator for DeviceCommands<'_> {
     }
 }
 
-fn take_group(id: DeviceId, groups: &mut u128, group: Group) {
+fn take_group(id: DeviceId, groups: &mut Groups, group: Group) {
     let listed = |devices: &Sequence<Recipient>| {
         devices
             .iter()
             .any(|to| to == Recipient::AllCall || to == Recipient::Device(id))
     };
     match group {
-        Group::Assign { group, devices } if listed(&devices) => *groups |= bit(group),
+        Group::Assign { group, devices } if listed(&devices) => groups.insert(group),
         Group::DisAssign { group, devices } if listed(&devices) => match group {
-            Recipient::AllCall => *groups = 0,
-            Recipient::Device(group) => *groups &= !bit(group),
+            Recipient::AllCall => *groups = Groups::default(),
+            Recipient::Device(group) => groups.remove(group),
         },
         _ => {}
     }
-}
-
-fn bit(id: DeviceId) -> u128 {
-    1 << id.get()
 }

@@ -121,7 +121,10 @@ impl Moment {
         let time = TimeCode::from_frame_count(hundredths / 100, self.rate);
         Position {
             label: TimeLabel::new(time),
-            subframes: Subframes::new((hundredths % 100) as u8).expect("a remainder of 100"),
+            subframes: u8::try_from(hundredths % 100)
+                .ok()
+                .and_then(Subframes::new)
+                .expect("a remainder of 100"),
         }
     }
 
@@ -1013,7 +1016,7 @@ impl Follower {
 fn begun(cue: TimeCode, piece: QuarterFrame) -> (TimeCode, i64) {
     let number = piece.message_type().get();
     let at = cue.frame_count();
-    let states = |time: &TimeCode| time.labels().frames & 0x0F == piece.nibble().get();
+    let states = |time: &TimeCode| time.labels().frames % 16 == piece.nibble().get();
     let time = (0..=ADVANCE.unsigned_abs())
         .map(|ahead| TimeCode::from_frame_count(at + ahead, cue.rate()))
         .find(|time| number == 0 && states(time))

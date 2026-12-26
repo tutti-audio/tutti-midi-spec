@@ -930,7 +930,7 @@ impl SupportBitmap {
     /// The number of data bytes.
     pub(super) fn len(&self) -> u8 {
         // At most `MAX` bytes.
-        self.0.as_slice().len() as u8
+        u8::try_from(self.0.as_slice().len()).unwrap_or(u8::MAX)
     }
 
     /// Returns `true` if the bit for `name` is set.

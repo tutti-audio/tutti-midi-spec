@@ -17,5 +17,6 @@ crates/tutti-midi-ci-profiles/src/drum_note_map.rs 3 the drum-map instrument bit
 crates/tutti-midi-ci-profiles/src/mpe/expression.rs 1 the MPE expression halving and widening
 crates/tutti-midi-set/src/bits.rs 3 the bit-set storage operations over integer widths (the crate is bit sets)
 crates/tutti-universal-sysex/src/bits.rs 8 the flag byte codec (Bits) and the MMC speed split, which no other crate shares; the generic septet codecs are tutti-ump's
+crates/tutti-universal-sysex/src/machine_control/groups.rs 1 a set of group device IDs, one bit each (no set type over DeviceId)
 crates/tutti-universal-sysex/src/machine_control/values.rs 1 a subframe count narrowed from the float of a fractional frame (no float-to-integer conversion in tutti-units)
 crates/tutti-universal-sysex/src/tuning/frequency.rs 2 the frequency word: the 1/16384 step count and the float rounded to a word (no float-to-integer conversion in tutti-units)
