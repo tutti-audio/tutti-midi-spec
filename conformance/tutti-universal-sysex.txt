@@ -353,7 +353,7 @@ m1/tuning/selection-per-channel | receiver | permitted | M1 p.50 | covered | wit
 m1/tuning/one-shared-table | receiver | permitted | M1 p.51 | na-app | a modest instrument may keep one alterable tuning table, for the Basic Channel alone or shared by all its parts | M1 p.51: how many copies a product keeps is its own design
 m1/notation/delayed-sent-early | sender | permitted | M1 p.54 | na-app | a delayed Time Signature can be sent at any time in the bar before the one it is for | M1 p.54: when in the bar to send it is the sender's choice
 m1/notation/click-and-32nds | both | required | M1 p.55 | covered | a Time Signature gives the MIDI clocks in a metronome click and the notated 32nd notes in a MIDI quarter note |
-rp-002/2.1#2 | sender | required | RP-002 §2.1 note 1 | missing | a SysEx carries one Show Control command |
+rp-002/2.1#2 | sender | required | RP-002 §2.1 note 1 | covered | a SysEx carries one Show Control command |
 rp-002/2.1#3 | sender | required | RP-002 §2.1 note 3 | na-adapter | a sender closes the SysEx with F7 as soon as all prepared data is sent | §2.1 note 3: timing of the bytes on the wire
 rp-002/2.2#2 | device | required | RP-002 §2.2 | missing | a controlled device answers to an individual device ID and to the all-call 7F |
 rp-002/2.2#3 | device | permitted | RP-002 §2.2 | informative | a controlled device may have several individual IDs and several group IDs | permitted: RP-002 §2.2 allows several individual and group IDs; no present test is of a device with a set of them
@@ -452,7 +452,7 @@ rp-002/5.cancel#6 | device | required | RP-002 §5 CANCEL | missing | CANCEL is 
 rp-002/5.cancel#7 | device | required | RP-002 §5 CANCEL, §6.4.2 | missing | CANCEL is answered within two seconds |
 rp-002/5.cancelled#1 | device | required | RP-002 §5 CANCELLED | missing | CANCELLED carries only completing, paused, terminated, reversed, not standing by or manual override |
 rp-002/5.cancelled#2 | device | required | RP-002 §5 CANCELLED | missing | the status for a CANCEL that came before any GO_2PC is terminated |
-rp-002/5.cancelled#3 | both | required | RP-002 §5 CANCELLED | missing | CANCELLED has no optional fields |
+rp-002/5.cancelled#3 | both | required | RP-002 §5 CANCELLED | covered | CANCELLED has no optional fields |
 rp-002/5.abort#1 | device | required | RP-002 §5 ABORT | missing | the ABORT status names the most severe reason for the failure |
 rp-002/5.abort#2 | device | required | RP-002 §5 ABORT, §6.4.3 | missing | ABORT is sent only in answer to STANDBY, GO_2PC or CANCEL |
 rp-002/6.1#1 | both | required | RP-002 §6.1 | missing | a controller sends only STANDBY, GO_2PC and CANCEL, a device only STANDING_BY, COMPLETE, CANCELLED and ABORT |
@@ -539,7 +539,7 @@ rp-004/cue#11 | receiver | permitted | RP-004 Special 04 00 | covered | at the S
 rp-004/cue#12 | receiver | required | RP-004 Special 05 00 | covered | a unit named by an Event List Request sends its whole cue list as Set-Up messages from the requested time |
 rp-004/cue#13 | receiver | permitted | RP-004 set-up type 0E | covered | an Event Name gives a name to an event number for human logging |
 rp-004/cue#14 | receiver | permitted | RP-004 Event Time | covered | a unit able to resolve parts of a frame acts at the time to a hundredth of a frame |
-rp-004/cue#15 | both | required | RP-004 Additional Information | missing | in an event name CR LF is a new line, CR alone a carriage return and LF alone a line feed |
+rp-004/cue#15 | both | required | RP-004 Additional Information | covered | in an event name CR LF is a new line, CR alone a carriage return and LF alone a line feed |
 rp-004/cue#16 | sender | recommended | RP-004 Additional Information | na-app | device specific data goes as nibblized System Exclusive messages | RP-004 p.9 Additional Information: which data a sender chooses to attach is the app's; nibblizing any bytes is rp-004/mtc#3
 rp-004/cue#17 | receiver | required | RP-004 Real Time MIDI Cueing | covered | a Real Time set-up takes effect as soon as it is received |
 rp-004/id#1 | device | recommended | RP-004 Potential Problems, device ID | na-app | a peripheral powers up with its maker's SysEx ID as its default device ID | p.11: a product's factory setting

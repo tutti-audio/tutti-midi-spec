@@ -543,3 +543,29 @@ mod properties {
         }
     }
 }
+
+/// The text of an Event Name is its bytes as sent: CR LF, a bare CR and a bare LF stay three
+/// different things.
+/// Spec: rp-004/cue#15
+#[test]
+fn an_event_name_keeps_its_line_ends_apart() {
+    let text = b"a\r\nb\rc\nd";
+    let name = AdditionalInformation::from_data(text).unwrap();
+    let expected = cueing::SetUp {
+        time: time(),
+        action: cueing::SetUpType::Event(cueing::Event::EventName(u14(300), name)),
+    };
+    let tail: Vec<u8> = [0x2C, 0x02]
+        .into_iter()
+        .chain(text.iter().flat_map(|byte| [byte & 0x0F, byte >> 4]))
+        .collect();
+    let bytes = set_up_bytes(0x0E, &tail);
+    assert_eq!(
+        framed(Universal::NonRealTime(NonRealTime::MidiTimeCode(expected))),
+        bytes.as_slice()
+    );
+    let cueing::SetUpType::Event(cueing::Event::EventName(_, read)) = set_up(&bytes).action else {
+        panic!("not an Event Name");
+    };
+    assert_eq!(read.data().collect::<Vec<_>>(), text);
+}

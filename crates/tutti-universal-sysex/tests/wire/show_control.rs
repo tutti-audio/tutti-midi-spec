@@ -1226,3 +1226,52 @@ mod properties {
         }
     }
 }
+
+/// One System Exclusive carries one command: what is written is the one, and a second command
+/// behind it is refused.
+/// Spec: rp-002/2.1#2
+#[test]
+fn a_system_exclusive_carries_one_command() {
+    let all_off = show_control::Message::new(
+        show_control::CommandFormat::new(1).unwrap(),
+        show_control::Command::AllOff,
+    )
+    .unwrap();
+    let bytes = framed(Recipient::Device(DeviceId::new(0).unwrap()), all_off);
+    assert_eq!(bytes, [0xF0, 0x7F, 0x00, 0x02, 0x01, 0x08, 0xF7]);
+    assert!(matches!(parse(&bytes), universal::Read::Universal(_)));
+    let two = parse(&[0xF0, 0x7F, 0x00, 0x02, 0x01, 0x08, 0x08, 0xF7]);
+    assert!(!matches!(two, universal::Read::Universal(_)), "{two:02X?}");
+}
+
+/// CANCELLED is its status and its sequence number, with no field that may be left out.
+/// Spec: rp-002/5.cancelled#3
+#[test]
+fn cancelled_has_no_optional_fields() {
+    let cancelled = show_control::Message::new(
+        show_control::CommandFormat::new(1).unwrap(),
+        show_control::Command::Cancelled {
+            status: show_control::StatusCode::COMPLETING,
+            sequence: u14(7),
+        },
+    )
+    .unwrap();
+    // `25`, then the checksum, the status and the sequence number, two bytes each.
+    let bytes = framed(Recipient::AllCall, cancelled);
+    assert_eq!(bytes[..6], [0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x25]);
+    assert_eq!(bytes[8..], [0x01, 0x40, 0x07, 0x00, 0xF7]);
+    assert_eq!(message(&bytes).1, cancelled);
+
+    // Anything shorter or longer is no CANCELLED.
+    for length in [2, 4, 5, 7] {
+        let data = [0x00, 0x00, 0x01, 0x40, 0x07, 0x00, 0x00];
+        let mut bytes = vec![0xF0, 0x7F, 0x7F, 0x02, 0x01, 0x25];
+        bytes.extend_from_slice(&data[..length]);
+        bytes.push(0xF7);
+        let read = parse(&bytes);
+        assert!(
+            matches!(read, universal::Read::Malformed { .. }),
+            "{length}: {read:02X?}"
+        );
+    }
+}
