@@ -45,7 +45,9 @@ pub(crate) fn sensitivity_range(word: ControlValue) -> Semitones {
 /// The number of per-note controllers a note number remembers.
 ///
 /// M2-104 names 22 registered controllers and 256 assignable ones. A sender that moves more than
-/// this many on one note loses the one set longest ago.
+/// this many on one note loses the one set longest ago, which [`losses`](PerNoteState::losses)
+/// counts. The pitch, the Per-Note Pitch Bend and the Poly Pressure are not among them: a number
+/// always keeps those.
 pub const NOTE_CONTROLS: usize = 8;
 
 /// The number of notes of one note number that can still react to per-note messages.
@@ -57,7 +59,7 @@ pub const LIVE_NOTES: usize = 4;
 
 /// The most events one call can return: one pitch for each note of a channel, or a new note with
 /// all its stored values.
-pub const MAX_EVENTS: usize = KEYS * LIVE_NOTES + NOTE_CONTROLS + 2;
+pub const MAX_EVENTS: usize = KEYS * LIVE_NOTES + NOTE_CONTROLS + 3;
 
 /// A per-note knob and its value, as a note reads it (M2-104 section 7.4).
 ///
@@ -178,18 +180,6 @@ impl NoteValue {
         }
     }
 
-    /// Whether both are values of one controller.
-    fn same_controller(self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Pitch(_), Self::Pitch(_))
-            | (Self::Bend(_), Self::Bend(_))
-            | (Self::Pressure(_), Self::Pressure(_)) => true,
-            (Self::Registered(left, _), Self::Registered(right, _)) => left == right,
-            (Self::Assignable(left, _), Self::Assignable(right, _)) => left == right,
-            _ => false,
-        }
-    }
-
     /// What a note reads of it; the pitch and its bend are read through the
     /// sounding pitch, so they are none.
     fn note_control(self) -> Option<NoteControl> {
@@ -202,26 +192,49 @@ impl NoteValue {
     }
 }
 
-/// What a Note Number was last told, by controller, the most recent last.
+/// What a Note Number was last told.
+///
+/// The pitch, the Per-Note Pitch Bend and the Poly Pressure are messages of their own and keep
+/// places of their own. The other controllers share a table, the most recent last.
 #[derive(Debug, Clone, Copy)]
 struct Values {
+    pitch: Option<Pitch>,
+    bend: Option<BendValue>,
+    pressure: Option<ControlValue>,
     len: usize,
     set: [NoteValue; NOTE_CONTROLS],
 }
 
 impl Values {
     const NONE: Values = Values {
+        pitch: None,
+        bend: None,
+        pressure: None,
         len: 0,
         set: [NoteValue::Pressure(ControlValue::MIN); NOTE_CONTROLS],
     };
 
-    /// Records `value`, the most recent. The oldest goes if the table is full: whether one
-    /// did.
+    /// Records `value`. A controller new to a full table takes the place of the one set longest
+    /// ago: whether one did.
     fn set_value(&mut self, value: NoteValue) -> bool {
-        if let Some(stored) = self.set[..self.len]
-            .iter_mut()
-            .find(|stored| stored.same_controller(value))
-        {
+        match value {
+            NoteValue::Pitch(pitch) => self.pitch = Some(pitch),
+            NoteValue::Bend(bend) => self.bend = Some(bend),
+            NoteValue::Pressure(pressure) => self.pressure = Some(pressure),
+            NoteValue::Registered(..) | NoteValue::Assignable(..) => {
+                return self.set_control(value);
+            }
+        }
+        false
+    }
+
+    fn set_control(&mut self, value: NoteValue) -> bool {
+        let same = |stored: &NoteValue| match (*stored, value) {
+            (NoteValue::Registered(left, _), NoteValue::Registered(right, _)) => left == right,
+            (NoteValue::Assignable(left, _), NoteValue::Assignable(right, _)) => left == right,
+            _ => false,
+        };
+        if let Some(stored) = self.set[..self.len].iter_mut().find(|stored| same(stored)) {
             *stored = value;
             return false;
         }
@@ -235,29 +248,13 @@ impl Values {
         full
     }
 
-    fn recorded(&self) -> &[NoteValue] {
-        &self.set[..self.len]
-    }
-
-    fn pitch(&self) -> Option<Pitch> {
-        self.recorded().iter().find_map(|value| match value {
-            NoteValue::Pitch(pitch) => Some(*pitch),
-            _ => None,
-        })
-    }
-
-    fn bend(&self) -> Option<BendValue> {
-        self.recorded().iter().find_map(|value| match value {
-            NoteValue::Bend(bend) => Some(*bend),
-            _ => None,
-        })
-    }
-
-    fn pressure(&self) -> Option<ControlValue> {
-        self.recorded().iter().find_map(|value| match value {
-            NoteValue::Pressure(value) => Some(*value),
-            _ => None,
-        })
+    /// What a note reads at its start beside its pitch.
+    fn note_controls(&self) -> impl Iterator<Item = NoteControl> {
+        let pressure = self.pressure.map(NoteControl::Pressure);
+        let controls = self.set[..self.len]
+            .iter()
+            .filter_map(|value| value.note_control());
+        pressure.into_iter().chain(controls)
     }
 }
 
@@ -772,7 +769,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         };
         let values = self.values[at];
         // The attribute overrides what the number has, for this note alone.
-        let own_pitch = attribute.pitch().or_else(|| values.pitch());
+        let own_pitch = attribute.pitch().or(values.pitch);
         let bend = self.slot_bend(at, address);
         let evicted = self.live[at].push(Entry {
             id,
@@ -784,11 +781,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         });
         self.losses += Losses::evicted(u64::from(evicted));
         self.out.push(NoteEvent::Started { id, address, note });
-        for control in values
-            .recorded()
-            .iter()
-            .filter_map(|value| value.note_control())
-        {
+        for control in values.note_controls() {
             self.out.push(NoteEvent::Control { id, note, control });
         }
         // A note told nothing sounds at its tuned key, which is the
@@ -885,7 +878,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
             .channel_index(address)
             .map_or(self.default_range, |channel| self.ranges[channel]);
         self.values[at]
-            .bend()
+            .bend
             .map(|value| range * Bipolar::round_from(value).get())
     }
 
@@ -965,7 +958,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         };
         self.ranges[channel] = change(self.ranges[channel]);
         for at in channel * KEYS..(channel + 1) * KEYS {
-            if self.values[at].bend().is_some() {
+            if self.values[at].bend.is_some() {
                 self.send_pitches(at, address);
             }
         }
@@ -1002,7 +995,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         for (key, number) in (0..).map_while(NoteNumber::new).enumerate() {
             let at = channel * KEYS + key;
             if self.values[at]
-                .pressure()
+                .pressure
                 .is_some_and(|value| value != ControlValue::MIN)
             {
                 self.set_note_value(address, number, NoteValue::Pressure(ControlValue::MIN));

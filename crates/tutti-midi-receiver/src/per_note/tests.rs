@@ -864,3 +864,42 @@ fn a_full_number_of_notes_still_down_counts_the_one_it_pushes_out() {
     assert_eq!(notes.losses(), Losses::evicted(1));
     assert_eq!(notes.receive_note_off(target, key(5)), Some(ids[1]));
 }
+
+/// M2-104 sections 7.4.4 and 7.4.12: the Per-Note Pitch Bend of a Note Number is its own
+/// message, and its pitch and Poly Pressure too, so no number of per-note controllers takes their
+/// place.
+#[test]
+fn eight_controllers_of_a_number_do_not_push_out_its_pitch_bend_or_pressure() {
+    let mut notes = state();
+    let target = address(0, 0);
+    send_note_pitch(&mut notes, target, 60, PITCH_60);
+    bend(&mut notes, target, 60, 0xC000_0000);
+    let pressure = ChannelVoice::PolyPressure {
+        note: key(60),
+        value: ControlValue::MAX,
+    };
+    let _ = notes.receive(target, pressure);
+    for index in 0..NOTE_CONTROLS as u8 {
+        let message = ChannelVoice::AssignablePerNoteController {
+            note: key(60),
+            controller: index,
+            value: ControlValue::MAX,
+        };
+        let _ = notes.receive(target, message);
+    }
+    assert_eq!(notes.losses(), Losses::default());
+    let events = start(&mut notes, target, 60);
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            NoteEvent::Control {
+                control: NoteControl::Pressure(ControlValue::MAX),
+                ..
+            }
+        )),
+        "{events:?}"
+    );
+    // Half a bend up over 48 semitones, from the pitch of 60.
+    let sounds = sounding(events.last().unwrap());
+    assert!((sounds - 84.0).abs() < 1e-4, "{events:?}");
+}
