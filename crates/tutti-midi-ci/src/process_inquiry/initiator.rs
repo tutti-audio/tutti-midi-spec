@@ -218,6 +218,10 @@ impl Initiator {
     /// Asks again what the device supports. The question is pushed into `out`, and a running wait
     /// starts over.
     ///
+    /// Asked while a report is streaming, the question's answer may be queued behind the report's
+    /// messages and time out, since [`on_report_data`](Self::on_report_data) restarts only the
+    /// report's wait.
+    ///
     /// # Examples
     ///
     /// ```
