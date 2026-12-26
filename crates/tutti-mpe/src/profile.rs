@@ -42,7 +42,7 @@ use crate::zone::MemberCount;
 /// assert!(zone.overlaps(next));
 /// ```
 ///
-/// Specification: M2-120 section 1.4 "Zone" (a run of adjacent Channels: the Manager and at least
+/// Specification: M2-120 section 1.4 "Zone" (adjacent Channels: the Manager and at least
 /// one Member), section 2.1 and section 3.1 steps 3 and 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Zone {

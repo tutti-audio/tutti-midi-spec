@@ -145,7 +145,7 @@ m2-104/7.4.6#2 | sender | recommended | M2-104 §7.4.6 | covered | it uses the R
 m2-104/7.4.6#3 | sender | recommended | M2-104 §7.4.6 | covered | a MIDI 2.0 sender avoids Control Change numbers 0 and 32 |
 m2-104/7.4.6#4 | sender | recommended | M2-104 §7.4.6 | covered | the program is changed by the MIDI 2.0 Program Change message |
 m2-104/7.4.6#5 | receiver | recommended | M2-104 §7.4.6 | covered | CC 0, 6, 32, 38 and 98-101 mean nothing to a MIDI 2.0 receiver |
-m2-104/7.4.6#6 | both | required | M2-104 §7.4.6 | covered | CC 88 is not the high-resolution velocity prefix of MIDI 2.0 |
+m2-104/7.4.6#6 | both | required | M2-104 §7.4.6 | covered | in the MIDI 2.0 Protocol CC 88 is no high-resolution velocity prefix |
 m2-104/7.4.6.1#1 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25 bits of this controller's value are ignored |
 m2-104/7.4.6.1#2 | receiver | required | M2-104 §7.4.6.1 | covered | the low 25 bits of this controller's value are ignored |
 m2-104/7.4.7.1#1 | receiver | required | M2-104 §7.4.7.1 | covered | the low 18 bits of this registered controller's value are ignored |

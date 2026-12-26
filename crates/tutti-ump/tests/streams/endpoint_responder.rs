@@ -1120,7 +1120,7 @@ fn a_static_endpoint_refuses_a_block_change() {
 }
 
 /// Announcing sends what a Discovery would ask for without one: the Function Block Info, which may
-/// go unasked, and the Endpoint Name when the caller wants them, with no state change.
+/// be sent unasked, and the Endpoint Name when the caller wants them, with no state change.
 /// Spec: m2-104/7.1.4#1
 #[test]
 fn an_announcement_sends_the_asked_parts_without_a_discovery() {

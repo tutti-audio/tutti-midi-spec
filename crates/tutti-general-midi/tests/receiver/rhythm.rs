@@ -180,7 +180,7 @@ fn a_rhythm_hit_past_its_ignored_note_off_is_no_loss() {
     }
 }
 
-/// GM2 sections 3.3.7 and 3.3.9: a Rhythm Channel does not act on the damper or to Sostenuto, which
+/// GM2 sections 3.3.7 and 3.3.9: a Rhythm Channel does not act on the damper or on Sostenuto, which
 /// is a recommendation the configuration can turn down.
 ///
 /// Spec: gm2/rx/rhythm-damper, gm2/rx/sostenuto

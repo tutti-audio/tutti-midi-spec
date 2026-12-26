@@ -1,4 +1,4 @@
-//! Translating messages from one MIDI protocol to the other.
+//! Translating MIDI 1.0 messages to MIDI 2.0 and back.
 //!
 //! MIDI 1.0 numbers run from 0 to 127, and MIDI 2.0 ones are far wider. An old instrument and a
 //! new computer need the two translated. The rules are M2-104 Appendix D and M2-115 section 3.
