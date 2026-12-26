@@ -88,7 +88,7 @@ fn acting(receiver: &Receiver<u32>) -> Vec<String> {
                     .map(|index| state.assignable(Nrpn::new(soundfont_nrpn::BANK, u7(index))))
                     .collect::<Vec<_>>(),
                 state.pressure(),
-                state.modulation_range(),
+                state.modulation_depth_range(),
             ),
         ));
     }

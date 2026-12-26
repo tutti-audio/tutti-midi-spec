@@ -1049,6 +1049,8 @@ dependencies = [
  "criterion",
  "libm",
  "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
  "tutti-midi-set",
  "tutti-midi-testing",

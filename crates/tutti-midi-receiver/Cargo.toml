@@ -14,6 +14,10 @@ exclude = ["tests/", "benches/"]
 [lints]
 workspace = true
 
+[features]
+# `Serialize`/`Deserialize` on the range-checked types, which read back through their own check.
+serde = ["dep:serde"]
+
 [dependencies]
 tutti-midi1 = { workspace = true, features = ["receiver"] }
 tutti-ump = { workspace = true }
@@ -21,11 +25,13 @@ tutti-units = { workspace = true }
 tutti-midi-set = { workspace = true }
 libm = { workspace = true }
 thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
+serde_json = { workspace = true }
 tutti-midi-testing = { workspace = true }
 tutti-test-support = { workspace = true }
 

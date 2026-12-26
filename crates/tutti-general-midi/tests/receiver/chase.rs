@@ -142,7 +142,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
                 state.pan_steps(),
                 state.pitch(),
                 state.modulation(),
-                state.modulation_range(),
+                state.modulation_depth_range(),
                 state.pressure(),
             ),
             (
@@ -151,7 +151,7 @@ fn assert_same_channels(successor: &Rig, writer: &Rig, case: &dyn Fn() -> String
                 expected.pan_steps(),
                 expected.pitch(),
                 expected.modulation(),
-                expected.modulation_range(),
+                expected.modulation_depth_range(),
                 expected.pressure(),
             ),
             "channel {number}, {}",
@@ -277,7 +277,9 @@ fn configs(devices: Devices) -> Vec<Config> {
     for rhythm in rhythm_sets {
         for mono in [false, true] {
             let mut mode = InitializedMode::general_midi_2();
-            mode.initial_values = mode.initial_values.with_bend_range(Semitones::new(12.0));
+            mode.initial_values = mode
+                .initial_values
+                .with_pitch_bend_sensitivity(Semitones::new(12.0));
             mode.mono = mono;
             mode.rhythm_channels = rhythm.iter().map(|&on| channel(on)).collect();
             configs.push(small.with_initialized_mode(mode));

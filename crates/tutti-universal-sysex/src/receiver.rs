@@ -95,7 +95,7 @@
 use alloc::vec::Vec;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, Item, ItemSet};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, ItemSet, Parameter};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::parameter_number::{DataEntry, Rpn};
@@ -204,7 +204,7 @@ pub struct Received<'a, Id> {
     pub changed: ItemSet,
     /// The one parameter it gave a value, read with
     /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
-    pub entry: Option<Item>,
+    pub parameter: Option<Parameter>,
 }
 
 /// What a Universal message did.
@@ -490,7 +490,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                         events: &self.out,
                         channels: Set::EMPTY,
                         changed: ItemSet::EMPTY,
-                        entry: None,
+                        parameter: None,
                     };
                 }
                 None => None,
@@ -517,7 +517,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         }
         let (note, channels, changed) = (received.note, received.channels, received.changed);
-        let entry = received.entry;
+        let parameter = received.parameter;
         if let Some(read) = selected {
             self.retune(TuningPart::Program, |note, _| note == read);
         }
@@ -526,7 +526,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             channels,
             changed,
-            entry,
+            parameter,
         }
     }
 

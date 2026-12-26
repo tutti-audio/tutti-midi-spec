@@ -18,7 +18,7 @@ const KEYS: usize = 128;
 /// One semitone of a Q7.25 word.
 const Q7_25_ONE: f64 = 33_554_432.0;
 
-/// Returns the value that sets the per-note pitch bend range to `range` (RPN 00/07).
+/// Returns the value that sets the Per-Note Pitch Bend Sensitivity to `range` (RPN 00/07).
 ///
 /// The range is how far a full bend of one note moves it. The value is Q7.25 semitones (M2-104
 /// section 7.4.13), stopping at either end of the 32 bits.
@@ -461,7 +461,7 @@ fn sounding(
 /// Controller #3 (Pitch 7.25) and the Note On's Attribute Pitch 7.9 replace it. The attribute
 /// counts for its one note only and is not stored (section 7.4.15.3).
 ///
-/// Per-Note Pitch Bend then moves it up or down. The bend range is the channel's RPN 00/07
+/// Per-Note Pitch Bend then moves it up or down. Its sensitivity is the channel's RPN 00/07
 /// setting, measured from the note's current pitch (section 7.4.13). The result stops at the ends
 /// of the Q7.25 range.
 ///
@@ -518,15 +518,15 @@ impl<Id: Copy + Eq> Clone for PerNoteState<Id> {
 impl<Id: Copy + Eq> PerNoteState<Id> {
     /// Creates the state for `groups` Groups.
     ///
-    /// Every channel's per-note bend range starts at `default_range` (section 7.4.13 gives no
-    /// default). This is the only call that allocates.
+    /// Every channel's Per-Note Pitch Bend Sensitivity starts at `default_range` (section 7.4.13
+    /// gives no default). This is the only call that allocates.
     ///
     /// A message or note for a Group past `groups` is ignored: the calls return no events, and
     /// [`receive_note_off`](Self::receive_note_off) returns `None`.
     ///
     /// # Examples
     ///
-    /// A plugin with one Group and a bend range of 48 semitones:
+    /// A plugin with one Group and a Per-Note Pitch Bend Sensitivity of 48 semitones:
     ///
     /// ```
     /// use tutti_ump::Group;
@@ -595,7 +595,7 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
         self.losses
     }
 
-    /// Drops everything stored: values, notes and bend ranges (back to the default).
+    /// Drops everything stored: values, notes and sensitivities (back to the default).
     ///
     /// # Examples
     ///
@@ -634,7 +634,8 @@ impl<Id: Copy + Eq> PerNoteState<Id> {
     ///
     /// It takes the per-note controllers, key pressure, per-note bend, Per-Note Management and RPN
     /// 00/07 (also its relative form). Every other message returns nothing. A Note On is yours to
-    /// [`start`](Self::start), and a Note Off yours to match with [`receive_note_off`](Self::receive_note_off).
+    /// [`start`](Self::start), and a Note Off yours to match with
+    /// [`receive_note_off`](Self::receive_note_off).
     ///
     /// The returned events are valid until the next call. A registered per-note controller number
     /// that Appendix A reserves is ignored.

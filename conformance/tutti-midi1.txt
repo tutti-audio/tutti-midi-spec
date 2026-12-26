@@ -89,7 +89,7 @@ m1/rx/portamento-control-ignores-switch | receiver | required | M1 p.16 | covere
 rp-021/rx/sound-controllers | receiver | recommended | RP-021 and RP-023 | instrument | Control Changes 70 to 79, 91 and 93 shape the sound | RP-021, RP-023: how Control Changes 70-79, 91 and 93 shape a sound
 ca-031/rx/velocity-prefix | receiver | permitted | CA-031 | covered | Control Change 88 adds the low velocity bits to the next note for a MIDI 1.0 receiver |
 m1/rx/parameter-selection | receiver | required | M1 Registered and Non-Registered Parameter Numbers | covered | data entry applies to the selected parameter, and the null function ignores it |
-m1/rx/nrpn-disabled-at-power-up | receiver | recommended | M1 Non-Registered Parameter Numbers | missing | non-registered parameters are disabled at power-up | the instrument part
+m1/rx/nrpn-disabled-at-power-up | receiver | recommended | M1 Non-Registered Parameter Numbers | covered | non-registered parameters are disabled at power-up | a receiver reads non-registered numbers from MIDI 1.0 only once its configuration turns them on
 m1/rx/parameter-values-persist | receiver | required | M1 Registered Parameter Numbers | covered | a parameter value stays until it is changed |
 rp-018/rx/increment-and-decrement | receiver | recommended | RP-018 | covered | 96 and 97 step the parameter by 1 whatever the data byte: RPN 0 and 1 in the LSB, RPN 2 to 4 in the MSB; cents wrap at 100 |
 rp-015/rx/resets | receiver | recommended | RP-015 | covered | Reset All Controllers resets expression, modulation, pedals, bend, pressures and the parameter selection |
@@ -197,7 +197,7 @@ m1/p.16#5 | receiver | required | M1 p.16-17 Portamento Controller | covered | r
 m1/p.16#6 | receiver | required | M1 p.16 Portamento Controller | instrument | Pitch Bend offsets both the glide source pitch and the target note | M1 p.16: the pitch path of a voice's glide; the receiver reports the source key and the channel bend apart
 m1/p.17#1 | sender | required | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | a sender selects the parameter number first and then sends Data Entry, Increment or Decrement |
 m1/p.17#2 | sender | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | na-app | a maker publishes the list of its Non-Registered Parameter assignments in the manual | M1 p.17 rule 1: product documentation
-m1/p.17#3 | receiver | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | missing | once reception is enabled a receiver waits for both the MSB and LSB of a number before acting on a value | the translator acts after one half; rpn_and_nrpn_keep_their_own_numbers asserts that
+m1/p.17#3 | receiver | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | once reception is enabled a receiver waits for both the MSB and LSB of a number before acting on a value | the translator acts once both halves of a number have arrived
 m1/p.17#4 | receiver | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | after a number is selected, an MSB or LSB alone changes that half of it |
 m1/p.17#5 | sender | recommended | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | a sender sends both MSB and LSB each time it selects a new parameter number |
 m1/p.17#6 | receiver | permitted | M1 p.17 Registered and Non-Registered Parameter Numbers | covered | Registered Parameter reception can be enabled at power-up |

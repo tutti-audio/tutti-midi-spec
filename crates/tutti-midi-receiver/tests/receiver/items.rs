@@ -1,9 +1,14 @@
 //! Every item of a channel, through every operation that moves one.
 
-use tutti_midi_receiver::{ChannelItem, DataController, ItemSet, Scalar};
+use tutti_midi_receiver::{
+    ChannelItem, ChannelValue, DataController, Generator, ItemSet, ParameterCapacity,
+};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_mode::Mode;
 use tutti_midi1::channel_voice::Message as Midi1;
+#[cfg(feature = "serde")]
+use tutti_test_support::range_contract::check_range_serde;
+use tutti_test_support::range_contract::{RangeContract, check_range_contract};
 use tutti_ump::Message;
 use tutti_ump::midi2::Bank;
 
@@ -17,26 +22,26 @@ fn sent(item: ChannelItem) -> ChannelVoice {
     // A Registered Controller's MSB is the top 7 bits of its word.
     let msb = |number: u8, value: u32| registered(number, value << 25);
     match item {
-        ChannelItem::Scalar(scalar) => match scalar {
-            Scalar::Program => ChannelVoice::ProgramChange {
+        ChannelItem::Value(channel_value) => match channel_value {
+            ChannelValue::Program => ChannelVoice::ProgramChange {
                 program: U7::new(5).unwrap(),
                 bank: Some(Bank {
                     msb: U7::new(1).unwrap(),
                     lsb: U7::new(2).unwrap(),
                 }),
             },
-            Scalar::Pressure => ChannelVoice::ChannelPressure(ControlValue::MAX),
-            Scalar::Wheel => bend(u32::MAX),
-            Scalar::BendRange => msb(0, 12),
-            Scalar::FineTuning => msb(1, 96),
-            Scalar::CoarseTuning => msb(2, 65),
-            Scalar::TuningProgram => msb(3, 3),
-            Scalar::TuningBank => msb(4, 4),
-            Scalar::ModulationRange => msb(5, 1),
-            Scalar::PerNoteBendRange => msb(7, 12),
-            Scalar::Omni => control_change(125, 0),
-            Scalar::Mono => control_change(126, 1),
-            Scalar::PortamentoSource => control_change(84, 30),
+            ChannelValue::Pressure => ChannelVoice::ChannelPressure(ControlValue::MAX),
+            ChannelValue::PitchBend => bend(u32::MAX),
+            ChannelValue::PitchBendSensitivity => msb(0, 12),
+            ChannelValue::FineTuning => msb(1, 96),
+            ChannelValue::CoarseTuning => msb(2, 65),
+            ChannelValue::TuningProgram => msb(3, 3),
+            ChannelValue::TuningBank => msb(4, 4),
+            ChannelValue::ModulationDepthRange => msb(5, 1),
+            ChannelValue::PerNotePitchBendSensitivity => msb(7, 12),
+            ChannelValue::Omni => control_change(125, 0),
+            ChannelValue::Mono => control_change(126, 1),
+            ChannelValue::PortamentoSource => control_change(84, 30),
         },
         ChannelItem::Controller(controller) => ChannelVoice::control_change(controller.get(), WORD),
         ChannelItem::Generator(generator) => ChannelVoice::AssignableController {
@@ -52,7 +57,7 @@ fn sent(item: ChannelItem) -> ChannelVoice {
 /// Omni is a mode only of a device with one Basic Channel.
 fn config_for(item: ChannelItem) -> Config {
     let mut config = POLY;
-    if item == ChannelItem::Scalar(Scalar::Omni) {
+    if item == ChannelItem::Value(ChannelValue::Omni) {
         config.channel_notes =
             config
                 .channel_notes
@@ -91,7 +96,7 @@ fn every_item_goes_through_every_operation() {
         assert_eq!(receiver.items(on), set, "{item:?}");
         assert!(receiver.moved(on).contains(item), "{item:?}");
 
-        if item != ChannelItem::Scalar(Scalar::Omni) {
+        if item != ChannelItem::Value(ChannelValue::Omni) {
             let _ = receiver.copy_channel(on, other, |_, _| Semitones::new(0.0));
             let differs = receiver.items(other).differences(&set);
             assert_eq!(differs, ItemSet::EMPTY, "copied {item:?}");
@@ -159,5 +164,30 @@ fn an_lsb_changes_the_item_of_its_msb_too() {
             expected,
             "CC {number}"
         );
+    }
+}
+
+/// A generator number is below 100, the generators SoundFont 2.04 addresses by NRPN (section
+/// 9.6.2), and a parameter capacity is 1 to 1024.
+#[test]
+fn the_range_checked_types_keep_their_ranges() {
+    let generator = RangeContract {
+        new: Generator::new,
+        get: Generator::get,
+        valid: &[0, 99],
+        invalid: &[100, u8::MAX],
+    };
+    let capacity = RangeContract {
+        new: ParameterCapacity::new,
+        get: ParameterCapacity::get,
+        valid: &[1, 1024],
+        invalid: &[0, 1025],
+    };
+    check_range_contract(&generator);
+    check_range_contract(&capacity);
+    #[cfg(feature = "serde")]
+    {
+        check_range_serde(&generator);
+        check_range_serde(&capacity);
     }
 }

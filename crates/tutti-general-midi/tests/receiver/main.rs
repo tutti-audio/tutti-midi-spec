@@ -60,7 +60,9 @@ fn config() -> Config {
 /// `mono`.
 fn own_mode(mono: bool) -> Config {
     let mut mode = InitializedMode::general_midi_2();
-    mode.initial_values = mode.initial_values.with_bend_range(Semitones::new(12.0));
+    mode.initial_values = mode
+        .initial_values
+        .with_pitch_bend_sensitivity(Semitones::new(12.0));
     mode.mono = mono;
     mode.rhythm_channels = Set::EMPTY;
     config().with_initialized_mode(mode)

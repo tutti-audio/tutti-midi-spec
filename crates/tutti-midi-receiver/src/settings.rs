@@ -1,4 +1,4 @@
-use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar};
+use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
 use crate::per_note::{sensitivity_data, sensitivity_range};
 use crate::soundfont_selector::UNMOVED;
 use tutti_midi1::control_change::{ChannelState as ResetState, ControllerNumber, StateValue};
@@ -49,13 +49,13 @@ pub struct Program {
 /// What a setting changed, as [`set_registered`](ChannelSettings::set_registered) reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Changed {
-    /// The pitch of the channel: the wheel's range or the tuning.
+    /// The pitch of the channel: the Pitch Bend Sensitivity or the tuning.
     Pitch,
     /// The Modulation Depth Range.
     ModulationDepthRange,
 }
 
-/// The knobs, pedals, pitch wheel and settings of one channel.
+/// The knobs, pedals, Pitch Bend and settings of one channel.
 ///
 /// It is a `Copy` value, so you can hand it on whole. What a channel starts with is one too:
 /// begin from [`DEFAULT`](Self::DEFAULT) and change what your instrument sets otherwise, with the
@@ -82,11 +82,12 @@ pub enum Changed {
 ///
 /// Feed it what arrives, then read it while making sound:
 ///
-/// - [`set_controller`](ChannelSettings::set_controller) takes a knob or pedal message (a *Control Change*).
-/// - [`set_wheel`](ChannelSettings::set_wheel) and [`set_pressure`](ChannelSettings::set_pressure)
-///   take the pitch wheel and channel pressure.
+/// - [`set_controller`](ChannelSettings::set_controller) takes a knob or pedal message (a *Control
+///   Change*).
+/// - [`set_pitch_bend`](ChannelSettings::set_pitch_bend) and
+///   [`set_pressure`](ChannelSettings::set_pressure) take Pitch Bend and channel pressure.
 /// - [`set_registered`](ChannelSettings::set_registered) takes a standard setting, such as how
-///   far the wheel bends.
+///   far it bends.
 /// - [`chase`](ChannelSettings::chase) writes the state out again as messages, to hand it on.
 ///
 /// The starting values are yours, and so is the sound each value makes.
@@ -144,10 +145,10 @@ pub struct ChannelSettings {
     pairs: u32,
     /// Channel Pressure.
     pressure: Normalized,
-    modulation_range: Cents,
-    /// The wheel, `-1..=1`.
-    wheel: Bipolar,
-    bend_range: Semitones,
+    modulation_depth_range: Cents,
+    /// Pitch Bend, `-1..=1`.
+    pitch_bend: Bipolar,
+    pitch_bend_sensitivity: Semitones,
     /// Channel Coarse Tuning (RPN 2), whole semitones.
     coarse: Semitones,
     /// Channel Fine Tuning (RPN 1), under a semitone either way.
@@ -160,7 +161,7 @@ pub struct ChannelSettings {
     /// `None` until a Program Change.
     program: Option<Program>,
     /// The Per-Note Pitch Bend Sensitivity (RPN 7).
-    per_note_bend_range: Semitones,
+    per_note_pitch_bend_sensitivity: Semitones,
     /// The last value of each controller number that keeps none above, at [`translator_slot`].
     translator_values: [U7; TRANSLATOR_CONTROLLERS],
 }
@@ -176,7 +177,7 @@ impl ChannelSettings {
     ///
     /// Volume is 100, pan and balance are in the middle and expression is at its most (M2-113
     /// section 2.4 and its table). The Sound Controllers are in the middle. Nothing is sent to the
-    /// reverb or the chorus. The pitch wheel reaches 2 semitones and the modulation wheel 50 cents.
+    /// reverb or the chorus. The Pitch Bend reaches 2 semitones and the modulation wheel 50 cents.
     /// A per-note pitch bend reaches 48 semitones, the figure of MPE (RP-053): M2-104 gives none.
     /// Every other value is zero, off or centre, and no program is chosen.
     pub const DEFAULT: Self = {
@@ -184,16 +185,16 @@ impl ChannelSettings {
             controllers: [ControlValue::MIN; 128],
             pairs: u32::MAX,
             pressure: Normalized::MIN,
-            modulation_range: Cents::new(50.0),
-            wheel: Bipolar::NEUTRAL,
-            bend_range: Semitones::new(2.0),
+            modulation_depth_range: Cents::new(50.0),
+            pitch_bend: Bipolar::NEUTRAL,
+            pitch_bend_sensitivity: Semitones::new(2.0),
             coarse: Semitones::new(0.0),
             fine: Semitones::new(0.0),
             generators: [UNMOVED; soundfont_nrpn::GENERATORS],
             tuning_bank: U7::MIN,
             tuning_program: U7::MIN,
             program: None,
-            per_note_bend_range: Semitones::new(48.0),
+            per_note_pitch_bend_sensitivity: Semitones::new(48.0),
             translator_values: [U7::MIN; TRANSLATOR_CONTROLLERS],
         };
         let mut number = *SOUND_CONTROLLERS.start();
@@ -234,7 +235,7 @@ impl ChannelSettings {
         self
     }
 
-    /// Returns these settings with a pitch wheel that reaches `range` either way.
+    /// Returns these settings with a Pitch Bend Sensitivity of `range`.
     ///
     /// # Examples
     ///
@@ -242,12 +243,12 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::ChannelSettings;
     /// use tutti_ump::tutti_units::Semitones;
     ///
-    /// let start = ChannelSettings::DEFAULT.with_bend_range(Semitones::new(12.0));
-    /// assert_eq!(start.bend_range(), Semitones::new(12.0));
+    /// let start = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
+    /// assert_eq!(start.pitch_bend_sensitivity(), Semitones::new(12.0));
     /// ```
     #[must_use]
-    pub const fn with_bend_range(mut self, range: Semitones) -> Self {
-        self.bend_range = range;
+    pub const fn with_pitch_bend_sensitivity(mut self, range: Semitones) -> Self {
+        self.pitch_bend_sensitivity = range;
         self
     }
 
@@ -259,12 +260,12 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::ChannelSettings;
     /// use tutti_ump::tutti_units::Cents;
     ///
-    /// let start = ChannelSettings::DEFAULT.with_modulation_range(Cents::new(600.0));
-    /// assert_eq!(start.modulation_range(), Cents::new(600.0));
+    /// let start = ChannelSettings::DEFAULT.with_modulation_depth_range(Cents::new(600.0));
+    /// assert_eq!(start.modulation_depth_range(), Cents::new(600.0));
     /// ```
     #[must_use]
-    pub const fn with_modulation_range(mut self, range: Cents) -> Self {
-        self.modulation_range = range;
+    pub const fn with_modulation_depth_range(mut self, range: Cents) -> Self {
+        self.modulation_depth_range = range;
         self
     }
 
@@ -276,12 +277,12 @@ impl ChannelSettings {
     /// use tutti_midi_receiver::ChannelSettings;
     /// use tutti_ump::tutti_units::Semitones;
     ///
-    /// let start = ChannelSettings::DEFAULT.with_per_note_bend_range(Semitones::new(2.0));
-    /// assert_eq!(start.per_note_bend_range(), Semitones::new(2.0));
+    /// let start = ChannelSettings::DEFAULT.with_per_note_pitch_bend_sensitivity(Semitones::new(2.0));
+    /// assert_eq!(start.per_note_pitch_bend_sensitivity(), Semitones::new(2.0));
     /// ```
     #[must_use]
-    pub const fn with_per_note_bend_range(mut self, range: Semitones) -> Self {
-        self.per_note_bend_range = range;
+    pub const fn with_per_note_pitch_bend_sensitivity(mut self, range: Semitones) -> Self {
+        self.per_note_pitch_bend_sensitivity = range;
         self
     }
 
@@ -293,8 +294,8 @@ impl ChannelSettings {
 
     /// Returns how far a per-note pitch bend reaches either way (RPN 7).
     #[must_use]
-    pub fn per_note_bend_range(&self) -> Semitones {
-        self.per_note_bend_range
+    pub fn per_note_pitch_bend_sensitivity(&self) -> Semitones {
+        self.per_note_pitch_bend_sensitivity
     }
 
     /// Takes a Program Change. One that names no bank keeps the bank (M2-104 section 7.4.9).
@@ -303,8 +304,8 @@ impl ChannelSettings {
         self.program = Some(Program { bank, number });
     }
 
-    pub(crate) fn set_per_note_bend_range(&mut self, range: Semitones) {
-        self.per_note_bend_range = range;
+    pub(crate) fn set_per_note_pitch_bend_sensitivity(&mut self, range: Semitones) {
+        self.per_note_pitch_bend_sensitivity = range;
     }
 
     /// Applies a MIDI 2.0 Control Change: `controller` moved to `value`.
@@ -588,7 +589,7 @@ impl ChannelSettings {
         self.pressure = pressure;
     }
 
-    /// Records the position of the pitch wheel, from -1 (fully down) to 1 (fully up).
+    /// Records the Pitch Bend, from -1 (fully down) to 1 (fully up).
     ///
     /// # Examples
     ///
@@ -602,16 +603,16 @@ impl ChannelSettings {
     /// # let mut channel = initial;
     /// use tutti_ump::tutti_units::Bipolar;
     ///
-    /// channel.set_wheel(Bipolar::new(0.5).unwrap());
+    /// channel.set_pitch_bend(Bipolar::new(0.5).unwrap());
     /// assert_eq!(channel.pitch(), Semitones::new(1.0));
     /// ```
-    pub fn set_wheel(&mut self, position: Bipolar) {
-        self.wheel = position;
+    pub fn set_pitch_bend(&mut self, position: Bipolar) {
+        self.pitch_bend = position;
     }
 
     /// Applies a standard setting and says what changed.
     ///
-    /// It keeps Pitch Bend Sensitivity (RPN 0, how far the wheel reaches), Channel Fine and Coarse
+    /// It keeps Pitch Bend Sensitivity (RPN 0, how far Pitch Bend reaches), Channel Fine and Coarse
     /// Tuning (1 and 2) and Modulation Depth Range (5). Returns `None` for any other setting, or if
     /// the data is refused. A Pitch Bend Sensitivity with 100 cents or more is refused.
     ///
@@ -621,7 +622,7 @@ impl ChannelSettings {
     ///
     /// # Examples
     ///
-    /// Widening the wheel to 12 semitones:
+    /// Widening Pitch Bend to 12 semitones:
     ///
     /// ```
     /// # use tutti_midi_receiver::ChannelSettings;
@@ -634,21 +635,21 @@ impl ChannelSettings {
     ///
     /// let twelve = DataEntry::new(U7::new(12).unwrap(), U7::MIN);
     /// assert_eq!(channel.set_registered(Rpn::PITCH_BEND_SENSITIVITY, twelve), Some(Changed::Pitch));
-    /// assert_eq!(channel.bend_range(), Semitones::new(12.0));
+    /// assert_eq!(channel.pitch_bend_sensitivity(), Semitones::new(12.0));
     /// assert_eq!(channel.set_registered(Rpn::TUNING_BANK_SELECT, twelve), None);
     /// ```
     pub fn set_registered(&mut self, rpn: Rpn, data: DataEntry) -> Option<Changed> {
         match rpn {
             // Cents of 100 or more are no cents: the entry is refused.
             Rpn::PITCH_BEND_SENSITIVITY => {
-                self.bend_range = PitchBendSensitivity::try_from(data).ok()?.range();
+                self.pitch_bend_sensitivity = PitchBendSensitivity::try_from(data).ok()?.range();
             }
             Rpn::CHANNEL_FINE_TUNING => self.fine = channel_tuning::fine_from_data_entry(data),
             Rpn::CHANNEL_COARSE_TUNING => {
                 self.coarse = channel_tuning::coarse_from_data_entry(data)
             }
             Rpn::MODULATION_DEPTH_RANGE => {
-                self.modulation_range = modulation_depth_range::from_data_entry(data);
+                self.modulation_depth_range = modulation_depth_range::from_data_entry(data);
                 return Some(Changed::ModulationDepthRange);
             }
             _ => return None,
@@ -801,8 +802,8 @@ impl ChannelSettings {
         match rpn {
             Rpn::PITCH_BEND_SENSITIVITY => {
                 // MSB semitones, LSB cents.
-                let hundredths =
-                    libm::round(self.bend_range.get() * 100.0).clamp(0.0, 12_799.0) as u32;
+                let hundredths = libm::round(self.pitch_bend_sensitivity.get() * 100.0)
+                    .clamp(0.0, 12_799.0) as u32;
                 Some(DataEntry::new(
                     U7::masked((hundredths / 100) as u8),
                     U7::masked((hundredths % 100) as u8),
@@ -812,12 +813,12 @@ impl ChannelSettings {
             Rpn::CHANNEL_COARSE_TUNING => Some(channel_tuning::coarse_to_data_entry(self.coarse)),
             Rpn::TUNING_PROGRAM_SELECT => Some(DataEntry::new(self.tuning_program, U7::MIN)),
             Rpn::TUNING_BANK_SELECT => Some(DataEntry::new(self.tuning_bank, U7::MIN)),
-            Rpn::MODULATION_DEPTH_RANGE => {
-                Some(modulation_depth_range::to_data_entry(self.modulation_range))
-            }
-            Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND => {
-                Some(DataEntry::from(sensitivity_data(self.per_note_bend_range)))
-            }
+            Rpn::MODULATION_DEPTH_RANGE => Some(modulation_depth_range::to_data_entry(
+                self.modulation_depth_range,
+            )),
+            Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND => Some(DataEntry::from(sensitivity_data(
+                self.per_note_pitch_bend_sensitivity,
+            ))),
             _ => None,
         }
     }
@@ -857,7 +858,7 @@ impl ChannelSettings {
     ///
     /// # Examples
     ///
-    /// The wheel range steps by one cent:
+    /// the Pitch Bend Sensitivity steps by one cent:
     ///
     /// ```
     /// # use tutti_midi_receiver::ChannelSettings;
@@ -914,7 +915,7 @@ impl ChannelSettings {
                     self.set_pressure(Normalized::round_from(ControlValue::from(value)));
                 }
                 Some(StateValue::PitchBend(value)) => {
-                    self.set_wheel(Bipolar::round_from(BendValue::from(value)));
+                    self.set_pitch_bend(Bipolar::round_from(BendValue::from(value)));
                 }
                 None => {}
             }
@@ -972,7 +973,7 @@ impl ChannelSettings {
     /// - each SoundFont parameter of bank 120,
     /// - each controller as one Control Change with its 32 bits, or for a MIDI 1.0 pair its MSB and
     ///   then its LSB,
-    /// - the pitch wheel, Channel Pressure and last the pedals, CC 64 to 69.
+    /// - Pitch Bend, Channel Pressure and last the pedals, CC 64 to 69.
     ///
     /// Controllers that are events (Portamento Control, the velocity prefix, Data Increment and
     /// Decrement) are left out, since sending them again would act again. There are at most
@@ -1052,48 +1053,51 @@ impl ChannelSettings {
             controllers,
             pairs: _,
             pressure,
-            modulation_range,
-            wheel,
-            bend_range,
+            modulation_depth_range,
+            pitch_bend,
+            pitch_bend_sensitivity,
             coarse,
             fine,
             generators,
             tuning_bank,
             tuning_program,
             program,
-            per_note_bend_range,
+            per_note_pitch_bend_sensitivity,
             // No item: what a number with no value of its own was last told.
             translator_values: _,
         } = self;
-        let scalars = [
-            (Scalar::Program, *program != from.program),
-            (Scalar::Pressure, *pressure != from.pressure),
-            (Scalar::Wheel, *wheel != from.wheel),
-            (Scalar::BendRange, *bend_range != from.bend_range),
-            (Scalar::FineTuning, *fine != from.fine),
-            (Scalar::CoarseTuning, *coarse != from.coarse),
+        let channel_values = [
+            (ChannelValue::Program, *program != from.program),
+            (ChannelValue::Pressure, *pressure != from.pressure),
+            (ChannelValue::PitchBend, *pitch_bend != from.pitch_bend),
             (
-                Scalar::TuningProgram,
+                ChannelValue::PitchBendSensitivity,
+                *pitch_bend_sensitivity != from.pitch_bend_sensitivity,
+            ),
+            (ChannelValue::FineTuning, *fine != from.fine),
+            (ChannelValue::CoarseTuning, *coarse != from.coarse),
+            (
+                ChannelValue::TuningProgram,
                 *tuning_program != from.tuning_program,
             ),
-            (Scalar::TuningBank, *tuning_bank != from.tuning_bank),
+            (ChannelValue::TuningBank, *tuning_bank != from.tuning_bank),
             (
-                Scalar::ModulationRange,
-                *modulation_range != from.modulation_range,
+                ChannelValue::ModulationDepthRange,
+                *modulation_depth_range != from.modulation_depth_range,
             ),
             (
-                Scalar::PerNoteBendRange,
-                *per_note_bend_range != from.per_note_bend_range,
+                ChannelValue::PerNotePitchBendSensitivity,
+                *per_note_pitch_bend_sensitivity != from.per_note_pitch_bend_sensitivity,
             ),
         ];
-        for (scalar, differs) in scalars {
+        for (channel_value, differs) in channel_values {
             if differs {
-                items.insert(ChannelItem::Scalar(scalar));
+                items.insert(ChannelItem::Value(channel_value));
             }
         }
         for item in ChannelItem::all() {
             match item {
-                ChannelItem::Scalar(_) => {}
+                ChannelItem::Value(_) => {}
                 ChannelItem::Generator(generator) => {
                     let index = usize::from(generator.get());
                     if generators[index] != from.generators[index] {
@@ -1129,18 +1133,24 @@ impl ChannelSettings {
     /// The mode is not kept here.
     pub(crate) fn copy_item(&mut self, from: &Self, item: ChannelItem) {
         match item {
-            ChannelItem::Scalar(scalar) => match scalar {
-                Scalar::Program => self.program = from.program,
-                Scalar::Pressure => self.pressure = from.pressure,
-                Scalar::Wheel => self.wheel = from.wheel,
-                Scalar::BendRange => self.bend_range = from.bend_range,
-                Scalar::FineTuning => self.fine = from.fine,
-                Scalar::CoarseTuning => self.coarse = from.coarse,
-                Scalar::TuningProgram => self.tuning_program = from.tuning_program,
-                Scalar::TuningBank => self.tuning_bank = from.tuning_bank,
-                Scalar::ModulationRange => self.modulation_range = from.modulation_range,
-                Scalar::PerNoteBendRange => self.per_note_bend_range = from.per_note_bend_range,
-                Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource => {}
+            ChannelItem::Value(channel_value) => match channel_value {
+                ChannelValue::Program => self.program = from.program,
+                ChannelValue::Pressure => self.pressure = from.pressure,
+                ChannelValue::PitchBend => self.pitch_bend = from.pitch_bend,
+                ChannelValue::PitchBendSensitivity => {
+                    self.pitch_bend_sensitivity = from.pitch_bend_sensitivity
+                }
+                ChannelValue::FineTuning => self.fine = from.fine,
+                ChannelValue::CoarseTuning => self.coarse = from.coarse,
+                ChannelValue::TuningProgram => self.tuning_program = from.tuning_program,
+                ChannelValue::TuningBank => self.tuning_bank = from.tuning_bank,
+                ChannelValue::ModulationDepthRange => {
+                    self.modulation_depth_range = from.modulation_depth_range
+                }
+                ChannelValue::PerNotePitchBendSensitivity => {
+                    self.per_note_pitch_bend_sensitivity = from.per_note_pitch_bend_sensitivity
+                }
+                ChannelValue::Omni | ChannelValue::Mono | ChannelValue::PortamentoSource => {}
             },
             ChannelItem::Controller(controller) => self.copy_controller(from, controller.get()),
             ChannelItem::Generator(generator) => {
@@ -1158,26 +1168,30 @@ impl ChannelSettings {
             Some(ChannelVoice::RegisteredController { controller, value })
         };
         match item {
-            ChannelItem::Scalar(scalar) => match scalar {
-                Scalar::Program => self.program.map(|program| ChannelVoice::ProgramChange {
+            ChannelItem::Value(channel_value) => match channel_value {
+                ChannelValue::Program => self.program.map(|program| ChannelVoice::ProgramChange {
                     program: program.number,
                     bank: program.bank,
                 }),
-                Scalar::Pressure => Some(ChannelVoice::ChannelPressure(ControlValue::round_from(
-                    self.pressure,
+                ChannelValue::Pressure => Some(ChannelVoice::ChannelPressure(
+                    ControlValue::round_from(self.pressure),
+                )),
+                ChannelValue::PitchBend => Some(ChannelVoice::PitchBend(BendValue::round_from(
+                    self.pitch_bend,
                 ))),
-                Scalar::Wheel => Some(ChannelVoice::PitchBend(BendValue::round_from(self.wheel))),
-                Scalar::BendRange => registered(Rpn::PITCH_BEND_SENSITIVITY),
-                Scalar::FineTuning => registered(Rpn::CHANNEL_FINE_TUNING),
-                Scalar::CoarseTuning => registered(Rpn::CHANNEL_COARSE_TUNING),
-                Scalar::TuningProgram => registered(Rpn::TUNING_PROGRAM_SELECT),
-                Scalar::TuningBank => registered(Rpn::TUNING_BANK_SELECT),
-                Scalar::ModulationRange => registered(Rpn::MODULATION_DEPTH_RANGE),
-                Scalar::PerNoteBendRange => Some(ChannelVoice::RegisteredController {
-                    controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
-                    value: sensitivity_data(self.per_note_bend_range),
-                }),
-                Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource => None,
+                ChannelValue::PitchBendSensitivity => registered(Rpn::PITCH_BEND_SENSITIVITY),
+                ChannelValue::FineTuning => registered(Rpn::CHANNEL_FINE_TUNING),
+                ChannelValue::CoarseTuning => registered(Rpn::CHANNEL_COARSE_TUNING),
+                ChannelValue::TuningProgram => registered(Rpn::TUNING_PROGRAM_SELECT),
+                ChannelValue::TuningBank => registered(Rpn::TUNING_BANK_SELECT),
+                ChannelValue::ModulationDepthRange => registered(Rpn::MODULATION_DEPTH_RANGE),
+                ChannelValue::PerNotePitchBendSensitivity => {
+                    Some(ChannelVoice::RegisteredController {
+                        controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
+                        value: sensitivity_data(self.per_note_pitch_bend_sensitivity),
+                    })
+                }
+                ChannelValue::Omni | ChannelValue::Mono | ChannelValue::PortamentoSource => None,
             },
             ChannelItem::Controller(controller) => {
                 let number = controller.get().get();
@@ -1201,26 +1215,26 @@ impl ChannelSettings {
     /// an item no message moves by a step.
     pub(crate) fn step(&mut self, item: ChannelItem, delta: i32) -> bool {
         match item {
-            ChannelItem::Scalar(scalar) => {
-                let rpn = match scalar {
-                    Scalar::BendRange => Rpn::PITCH_BEND_SENSITIVITY,
-                    Scalar::FineTuning => Rpn::CHANNEL_FINE_TUNING,
-                    Scalar::CoarseTuning => Rpn::CHANNEL_COARSE_TUNING,
-                    Scalar::TuningProgram => Rpn::TUNING_PROGRAM_SELECT,
-                    Scalar::TuningBank => Rpn::TUNING_BANK_SELECT,
-                    Scalar::ModulationRange => Rpn::MODULATION_DEPTH_RANGE,
-                    Scalar::PerNoteBendRange => {
-                        let word = sensitivity_data(self.per_note_bend_range);
-                        self.per_note_bend_range =
+            ChannelItem::Value(channel_value) => {
+                let rpn = match channel_value {
+                    ChannelValue::PitchBendSensitivity => Rpn::PITCH_BEND_SENSITIVITY,
+                    ChannelValue::FineTuning => Rpn::CHANNEL_FINE_TUNING,
+                    ChannelValue::CoarseTuning => Rpn::CHANNEL_COARSE_TUNING,
+                    ChannelValue::TuningProgram => Rpn::TUNING_PROGRAM_SELECT,
+                    ChannelValue::TuningBank => Rpn::TUNING_BANK_SELECT,
+                    ChannelValue::ModulationDepthRange => Rpn::MODULATION_DEPTH_RANGE,
+                    ChannelValue::PerNotePitchBendSensitivity => {
+                        let word = sensitivity_data(self.per_note_pitch_bend_sensitivity);
+                        self.per_note_pitch_bend_sensitivity =
                             sensitivity_range(word.saturating_add_signed(delta));
                         return true;
                     }
-                    Scalar::Program
-                    | Scalar::Pressure
-                    | Scalar::Wheel
-                    | Scalar::Omni
-                    | Scalar::Mono
-                    | Scalar::PortamentoSource => return false,
+                    ChannelValue::Program
+                    | ChannelValue::Pressure
+                    | ChannelValue::PitchBend
+                    | ChannelValue::Omni
+                    | ChannelValue::Mono
+                    | ChannelValue::PortamentoSource => return false,
                 };
                 let Some(value) = self.relative_value(rpn, delta) else {
                     return false;
@@ -1277,8 +1291,8 @@ impl ChannelSettings {
 
     /// Returns how much a full modulation wheel does: the Modulation Depth Range (RPN 5).
     #[must_use]
-    pub fn modulation_range(&self) -> Cents {
-        self.modulation_range
+    pub fn modulation_depth_range(&self) -> Cents {
+        self.modulation_depth_range
     }
 
     /// Returns Channel Volume's position, `0.0..=1.0` (CC 7 and 39).
@@ -1320,19 +1334,19 @@ impl ChannelSettings {
         self.steps(PAN)
     }
 
-    /// Returns the position of the pitch wheel, `-1..=1`.
+    /// Returns the Pitch Bend, `-1..=1`.
     ///
-    /// A 14-bit wheel is its [`BendValue`]'s [`to_u14`](BendValue::to_u14). See
-    /// [`set_wheel`](Self::set_wheel).
+    /// A 14-bit Pitch Bend is its [`BendValue`]'s [`to_u14`](BendValue::to_u14). See
+    /// [`set_pitch_bend`](Self::set_pitch_bend).
     #[must_use]
-    pub fn wheel(&self) -> Bipolar {
-        self.wheel
+    pub fn pitch_bend(&self) -> Bipolar {
+        self.pitch_bend
     }
 
-    /// Returns how far the pitch wheel reaches either way: the Pitch Bend Sensitivity (RPN 0).
+    /// Returns how far Pitch Bend reaches either way: the Pitch Bend Sensitivity (RPN 0).
     #[must_use]
-    pub fn bend_range(&self) -> Semitones {
-        self.bend_range
+    pub fn pitch_bend_sensitivity(&self) -> Semitones {
+        self.pitch_bend_sensitivity
     }
 
     /// Returns the channel's tuning, in semitones: fine tuning plus coarse tuning.
@@ -1360,13 +1374,14 @@ impl ChannelSettings {
         self.coarse + self.fine
     }
 
-    /// Returns how far the channel's pitch is moved: the wheel times its range, plus the tuning.
+    /// Returns how far the channel's pitch is moved: the Pitch Bend times its sensitivity, plus the
+    /// tuning.
     ///
     /// Both are offsets on the current pitch (M2-104 section 7.4.15). See
-    /// [`set_wheel`](Self::set_wheel).
+    /// [`set_pitch_bend`](Self::set_pitch_bend).
     #[must_use]
     pub fn pitch(&self) -> Semitones {
-        self.bend_range * self.wheel.get() + self.channel_tuning()
+        self.pitch_bend_sensitivity * self.pitch_bend.get() + self.channel_tuning()
     }
 
     /// Returns Portamento Time (CC 5 and 37) on its 14-bit scale, `0.0..=16383.0`.
@@ -1417,12 +1432,12 @@ pub(crate) const fn translator_slot(controller: ControllerNumber) -> Option<usiz
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, Scalar};
+/// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, ChannelValue};
 /// use tutti_midi_receiver::midi1::receiver::ModeSettings;
 ///
 /// let mode = ModeSettings { omni: false, mono: None, source: None };
 /// let fresh = Channel { settings: ChannelSettings::DEFAULT, mode };
-/// let bend = ChannelItem::Scalar(Scalar::BendRange);
+/// let bend = ChannelItem::Value(ChannelValue::PitchBendSensitivity);
 ///
 /// let mut channel = fresh;
 /// assert!(channel.step(bend, 1 << 25)); // one semitone wider
@@ -1432,7 +1447,7 @@ pub(crate) const fn translator_slot(controller: ControllerNumber) -> Option<usiz
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Channel {
-    /// The knobs, pedals, pitch wheel and numbered settings.
+    /// The knobs, pedals, Pitch Bend and numbered settings.
     pub settings: ChannelSettings,
     /// Omni, Mono and the key to glide from.
     pub mode: ModeSettings,
@@ -1450,13 +1465,13 @@ impl Channel {
         let ModeSettings { omni, mono, source } = *mode;
         let mut items = ItemSet::EMPTY;
         settings.differences(&from.settings, &mut items);
-        for (scalar, differs) in [
-            (Scalar::Omni, omni != from.mode.omni),
-            (Scalar::Mono, mono != from.mode.mono),
-            (Scalar::PortamentoSource, source != from.mode.source),
+        for (channel_value, differs) in [
+            (ChannelValue::Omni, omni != from.mode.omni),
+            (ChannelValue::Mono, mono != from.mode.mono),
+            (ChannelValue::PortamentoSource, source != from.mode.source),
         ] {
             if differs {
-                items.insert(ChannelItem::Scalar(scalar));
+                items.insert(ChannelItem::Value(channel_value));
             }
         }
         items
@@ -1469,10 +1484,12 @@ impl Channel {
     /// See the example on [`Channel`].
     pub fn copy_item(&mut self, from: &Self, item: ChannelItem) {
         match item {
-            ChannelItem::Scalar(Scalar::Omni) => self.mode.omni = from.mode.omni,
-            ChannelItem::Scalar(Scalar::Mono) => self.mode.mono = from.mode.mono,
-            ChannelItem::Scalar(Scalar::PortamentoSource) => self.mode.source = from.mode.source,
-            ChannelItem::Scalar(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
+            ChannelItem::Value(ChannelValue::Omni) => self.mode.omni = from.mode.omni,
+            ChannelItem::Value(ChannelValue::Mono) => self.mode.mono = from.mode.mono,
+            ChannelItem::Value(ChannelValue::PortamentoSource) => {
+                self.mode.source = from.mode.source
+            }
+            ChannelItem::Value(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
                 self.settings.copy_item(&from.settings, item);
             }
         }
@@ -1486,21 +1503,21 @@ impl Channel {
     /// # Examples
     ///
     /// ```
-    /// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, Scalar};
+    /// use tutti_midi_receiver::{Channel, ChannelItem, ChannelSettings, ChannelValue};
     /// use tutti_midi_receiver::midi1::receiver::ModeSettings;
     /// use tutti_ump::midi2::ChannelVoice;
     ///
     /// let mode = ModeSettings { omni: false, mono: None, source: None };
     /// let channel = Channel { settings: ChannelSettings::DEFAULT, mode };
-    /// let wheel = channel.message(ChannelItem::Scalar(Scalar::Wheel));
-    /// assert!(matches!(wheel, Some(ChannelVoice::PitchBend(_))));
-    /// assert_eq!(channel.message(ChannelItem::Scalar(Scalar::Program)), None);
+    /// let pitch_bend = channel.message(ChannelItem::Value(ChannelValue::PitchBend));
+    /// assert!(matches!(pitch_bend, Some(ChannelVoice::PitchBend(_))));
+    /// assert_eq!(channel.message(ChannelItem::Value(ChannelValue::Program)), None);
     /// ```
     #[must_use]
     pub fn message(&self, item: ChannelItem) -> Option<ChannelVoice> {
         let mode = |controller, value| Some(ChannelVoice::control_change(controller, value));
         match item {
-            ChannelItem::Scalar(Scalar::Omni) => {
+            ChannelItem::Value(ChannelValue::Omni) => {
                 let controller = if self.mode.omni {
                     ControllerNumber::OMNI_MODE_ON
                 } else {
@@ -1508,21 +1525,21 @@ impl Channel {
                 };
                 mode(controller, ControlValue::MIN)
             }
-            ChannelItem::Scalar(Scalar::Mono) => match self.mode.mono {
+            ChannelItem::Value(ChannelValue::Mono) => match self.mode.mono {
                 Some(channels) => mode(
                     ControllerNumber::MONO_MODE_ON,
                     ControlValue::from(U7::masked(channels.get())),
                 ),
                 None => mode(ControllerNumber::POLY_MODE_ON, ControlValue::MIN),
             },
-            ChannelItem::Scalar(Scalar::PortamentoSource) => {
+            ChannelItem::Value(ChannelValue::PortamentoSource) => {
                 let key = self.mode.source?;
                 mode(
                     ControllerNumber::PORTAMENTO_CONTROL,
                     ControlValue::from(U7::masked(key.get())),
                 )
             }
-            ChannelItem::Scalar(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
+            ChannelItem::Value(_) | ChannelItem::Controller(_) | ChannelItem::Generator(_) => {
                 self.settings.message(item)
             }
         }
@@ -1530,8 +1547,8 @@ impl Channel {
 
     /// Moves `item` by `delta` steps of its 32-bit data, stopping at the ends.
     ///
-    /// Returns `false` for an item no message moves this way: a controller, the program, the
-    /// wheel, pressure and the mode. A MIDI 2.0 Relative Controller moves a numbered setting or a
+    /// Returns `false` for an item no message moves this way: a controller, the program, the Pitch
+    /// Bend, pressure and the mode. A MIDI 2.0 Relative Controller moves a numbered setting or a
     /// SoundFont generator (M2-104 section 7.4.8).
     ///
     /// See the example on [`Channel`].

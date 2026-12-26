@@ -297,7 +297,7 @@ fn a_reset_resets_the_note_and_defaults_the_next() {
     assert_eq!(start(&mut notes, target, 5).len(), 1);
 }
 
-/// M2-104 section 7.4.13: the sensitivity is one channel's. Half the wheel
+/// M2-104 section 7.4.13: the sensitivity is one channel's. Half a Pitch Bend
 /// is half of that channel's range.
 /// Spec: m2-104/rx/per-note-bend-sensitivity, m2-104/7.4.13.1#1
 #[test]
@@ -572,7 +572,7 @@ fn a_pitch_then_a_bend_sounds_as_the_sum() {
     let events = send_note_pitch(&mut notes, target, 5, PITCH_60 + (1 << 24));
     assert_eq!(events.len(), 1);
     assert_eq!(sounding(&events[0]), 60.5);
-    // Half the wheel up over 48 semitones: +24.
+    // Pitch Bend half way up over 48 semitones: +24.
     let events = bend(&mut notes, target, 5, 0xC000_0000);
     assert!(matches!(events[..], [NoteEvent::Control { id: i, .. }] if i == id));
     assert_eq!(sounding(&events[0]), 84.5, "{events:?}");

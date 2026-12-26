@@ -10,7 +10,7 @@ use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
-use crate::items::{ChannelItem, DataController, Generator, ItemSet, LAST_RANK, Scalar};
+use crate::items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet, LAST_RANK};
 use crate::parameter::{Item, Parameter, ParameterCapacity};
 use crate::per_note::{MAX_EVENTS, NoteEvent, PerNoteState, sensitivity_data};
 use crate::pool::Pool;
@@ -76,8 +76,8 @@ impl Config {
     /// Returns the most messages [`Receiver::chase`] writes.
     ///
     /// For each channel that is the [`ChannelSettings`]'s, which count the pedals and switches,
-    /// plus two Mode messages, a Portamento Control and the per-note bend range, and then one for
-    /// each [`Parameter`] there is room for.
+    /// plus two Mode messages, a Portamento Control and the Per-Note Pitch Bend Sensitivity, and
+    /// then one for each [`Parameter`] there is room for.
     ///
     /// See the example on [`Receiver::chase`].
     #[must_use]
@@ -133,7 +133,7 @@ pub struct Received<'a, Id> {
     /// The one parameter it gave a value, or `None`.
     ///
     /// Read the value with [`Receiver::parameter`].
-    pub entry: Option<Item>,
+    pub parameter: Option<Parameter>,
 }
 
 /// The per-note state and what a call reports.
@@ -147,7 +147,7 @@ struct Output<Id> {
     /// The items of one channel the call in progress set or changed.
     changed: ItemSet,
     /// The parameter the call in progress gave a value.
-    entry: Option<Item>,
+    parameter: Option<Parameter>,
 }
 
 impl<Id: Copy + Eq> Output<Id> {
@@ -220,9 +220,10 @@ impl<Id: Copy + Eq> Output<Id> {
 /// A snapshot of everything a [`Receiver`] has been told apart from its notes, from
 /// [`Receiver::checkpoint`].
 ///
-/// It has each channel's [`ChannelSettings`], pedals, switches, mode and per-note bend range, the
-/// Master Tuning, the Pitch Control, and where the MIDI 1.0 input stands ([`ParserState`]). No
-/// note's own value is in it. Its size depends on the receiver's [`Config::parameters`].
+/// It has each channel's [`ChannelSettings`], pedals, switches, mode and Per-Note Pitch Bend
+/// Sensitivity, the Master Tuning, the Pitch Control, and where the MIDI 1.0 input stands
+/// ([`ParserState`]). No note's own value is in it. Its size depends on the receiver's
+/// [`Config::parameters`].
 ///
 /// Where it must be taken without allocating, make one first with [`new`](Self::new) and write
 /// into it with [`Receiver::checkpoint_into`].
@@ -378,7 +379,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
                 out: Vec::with_capacity(self.output.out.capacity()),
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
-                entry: None,
+                parameter: None,
             },
         }
     }
@@ -410,11 +411,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
             parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
             refused: Losses::ZERO,
             output: Output {
-                per_note: PerNoteState::new(GroupsSpanned::MIN, config.start.per_note_bend_range()),
+                per_note: PerNoteState::new(
+                    GroupsSpanned::MIN,
+                    config.start.per_note_pitch_bend_sensitivity(),
+                ),
                 out: Vec::with_capacity(config.max_events()),
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
-                entry: None,
+                parameter: None,
             },
         }
     }
@@ -624,7 +628,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///     value: ControlValue::CENTER,
     /// };
     /// let received = receiver.receive(channel, message, 1, |_| None);
-    /// assert_eq!(received.entry, Some(Item::Parameter(parameter)));
+    /// assert_eq!(received.parameter, Some(parameter));
     /// assert_eq!(receiver.parameter(channel, parameter), Some(ControlValue::CENTER));
     /// assert_eq!(receiver.parameters(channel).count(), 1);
     /// ```
@@ -757,7 +761,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Received<'_, Id> {
         self.output.out.clear();
         self.output.changed = ItemSet::EMPTY;
-        self.output.entry = None;
+        self.output.parameter = None;
         self.output.channels = Set::EMPTY;
         let note = self.notes.voice_channel(channel).and_then(|read| {
             self.output.channels.insert(read);
@@ -772,7 +776,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.output.out,
             channels: self.output.channels,
             changed: self.output.changed,
-            entry: self.output.entry,
+            parameter: self.output.parameter,
         }
     }
 
@@ -815,7 +819,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) -> Received<'_, Id> {
         self.output.out.clear();
         self.output.changed = ItemSet::EMPTY;
-        self.output.entry = None;
+        self.output.parameter = None;
         self.output.channels = Set::EMPTY;
         let voice_channel = self.notes.voice_channel(channel);
         let read = voice_channel.unwrap_or(channel);
@@ -844,7 +848,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.output.out,
             channels: self.output.channels,
             changed: self.output.changed,
-            entry: self.output.entry,
+            parameter: self.output.parameter,
         }
     }
 
@@ -903,7 +907,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
         };
         match item {
-            ChannelItem::Scalar(Scalar::Omni | Scalar::Mono | Scalar::PortamentoSource) => {
+            ChannelItem::Value(
+                ChannelValue::Omni | ChannelValue::Mono | ChannelValue::PortamentoSource,
+            ) => {
                 let mut mode = Channel {
                     settings: self.channels[index],
                     mode: self.notes.mode_settings(read),
@@ -924,11 +930,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.output.push_notes(read, events, &tuning);
                 self.channels[index].copy_item(start, item);
             }
-            ChannelItem::Scalar(scalar) => {
+            ChannelItem::Value(channel_value) => {
                 let pitch = self.channels[index].pitch();
                 self.channels[index].copy_item(start, item);
-                if scalar == Scalar::PerNoteBendRange {
-                    self.send_per_note_range(read);
+                if channel_value == ChannelValue::PerNotePitchBendSensitivity {
+                    self.send_per_note_sensitivity(read);
                 }
                 if self.channels[index].pitch() != pitch {
                     self.report_channel_pitch(read);
@@ -954,19 +960,19 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// The message that sets the wheel where `channel` has it:
+    /// The message that sets Pitch Bend where `channel` has it:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
     /// # use tutti_midi_receiver::midi1::{MidiChannel, receiver as midi1};
     /// # use tutti_midi_receiver::{ChannelSettings, Config, Receiver};
     /// # use tutti_ump::Group;
-    /// use tutti_midi_receiver::{ChannelItem, Scalar};
+    /// use tutti_midi_receiver::{ChannelItem, ChannelValue};
     /// # let notes = midi1::Config::new(NonZeroUsize::new(16).unwrap());
     /// # let config = Config::new(notes, ChannelSettings::DEFAULT);
     /// # let receiver = Receiver::<u32>::new(Group::MIN, config);
     /// let channel = receiver.items(MidiChannel::MIN);
-    /// assert!(channel.message(ChannelItem::Scalar(Scalar::Wheel)).is_some());
+    /// assert!(channel.message(ChannelItem::Value(ChannelValue::PitchBend)).is_some());
     /// ```
     #[must_use]
     pub fn items(&self, channel: MidiChannel) -> Channel {
@@ -1415,7 +1421,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// Giving a channel a wider pitch wheel range of 12 semitones:
+    /// Giving a channel a wider Pitch Bend Sensitivity of 12 semitones:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -1440,7 +1446,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// # let bend = ChannelVoice::PitchBend(BendValue::MAX);
     /// # let pedal_down =
     /// #     ChannelVoice::control_change(ControllerNumber::DAMPER_PEDAL, ControlValue::MAX);
-    /// let wide = ChannelSettings::DEFAULT.with_bend_range(Semitones::new(12.0));
+    /// let wide = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
     /// receiver.reset_channel(channel, &wide);
     /// receiver.receive(channel, bend, 1, |_| None);
     /// assert_eq!(receiver.channel_pitch(channel), Semitones::new(12.0));
@@ -1452,7 +1458,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         for owner in Parameter::owners(channel.index()) {
             self.parameters.clear(owner);
         }
-        self.send_per_note_range(channel);
+        self.send_per_note_sensitivity(channel);
         &self.output.out
     }
 
@@ -1464,7 +1470,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// The pitch wheel goes back to rest, and the pedal stays down:
+    /// The Pitch Bend goes back to rest, and the pedal stays down:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -1554,7 +1560,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output
             .push_notes(channel, events, &|_, _| Semitones::new(0.0));
         self.output.per_note.clear_channel(address);
-        self.send_per_note_range(channel);
+        self.send_per_note_sensitivity(channel);
         self.pitch_control[channel.index()] = Semitones::new(0.0);
         self.report_channel_pitch(channel);
         &self.output.out
@@ -1569,13 +1575,13 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// channel that enters it. `tuning` is as in [`receive_tuned`](Self::receive_tuned).
     ///
     /// Not copied: the notes, the modes, the note a Portamento Control named, the per-note values
-    /// and per-note bend range (RPN 00/07), the Master Tuning and the Pitch Control. With Omni on
-    /// (the receiver listens to every channel as one), both are read as one channel and nothing
-    /// changes.
+    /// and Per-Note Pitch Bend Sensitivity (RPN 00/07), the Master Tuning and the Pitch Control.
+    /// With Omni on (the receiver listens to every channel as one), both are read as one channel
+    /// and nothing changes.
     ///
     /// # Examples
     ///
-    /// The second channel takes the pitch wheel of the first:
+    /// The second channel takes Pitch Bend of the first:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -1625,7 +1631,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 let refused = self.parameters.copy_owner(from, to);
                 self.refused += Losses::lost(refused);
             }
-            self.send_per_note_range(read);
+            self.send_per_note_sensitivity(read);
             self.report_channel_pitch(read);
         }
         &self.output.out
@@ -1638,7 +1644,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// Two Control Changes select registered parameter 0, the pitch wheel range:
+    /// Two Control Changes select registered parameter 0, the Pitch Bend Sensitivity:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -1899,9 +1905,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master_tuned = *master_tuned;
         self.pitch_control = *pitch_control;
         self.restore_parser_state(parser);
-        self.output
-            .per_note
-            .restore(self.channels.map(|settings| settings.per_note_bend_range()));
+        self.output.per_note.restore(
+            self.channels
+                .map(|settings| settings.per_note_pitch_bend_sensitivity()),
+        );
         Ok(&self.output.out)
     }
 
@@ -1938,7 +1945,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// After the pitch wheel moves, the channel remembers it:
+    /// After Pitch Bend moves, the channel remembers it:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -2048,8 +2055,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Returns how far the per-note pitch bend of note `id` moves it, or `None` as
     /// [`pitch`](Self::pitch) does.
     ///
-    /// It is over its channel's per-note bend range (RPN 00/07), and 0 for a note never bent. A
-    /// note sounds at its [`key_pitch`](Self::key_pitch), plus this, plus its
+    /// It is over its channel's Per-Note Pitch Bend Sensitivity (RPN 00/07), and 0 for a note never
+    /// bent. A note sounds at its [`key_pitch`](Self::key_pitch), plus this, plus its
     /// [`channel_pitch`](Self::channel_pitch).
     ///
     /// See the example on [`pitch`](Self::pitch).
@@ -2066,7 +2073,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// - a Mode message for a mode that changed;
     /// - each [`ChannelSettings`]'s messages ([`ChannelSettings::chase`]);
-    /// - a per-note bend range (RPN 00/07) that differs from the configured one;
+    /// - a Per-Note Pitch Bend Sensitivity (RPN 00/07) that differs from the configured one;
     /// - a waiting Portamento Control.
     ///
     /// A pedal or switch (CC 64 to 69) is written as the position the note rules have it in, with
@@ -2079,7 +2086,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// # Examples
     ///
-    /// A second receiver catches up with the pitch wheel:
+    /// A second receiver catches up with Pitch Bend:
     ///
     /// ```
     /// # use core::num::NonZeroUsize;
@@ -2157,7 +2164,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     items.remove(ChannelItem::Controller(controller));
                 }
             }
-            // Up to the controllers; the glide source; then the wheel and pressure.
+            // Up to the controllers; the glide source; then Pitch Bend and pressure.
             state.emit(items, 1..=4, &mut send);
             if let Some(key) = self.notes.portamento_source(channel) {
                 let value = U7::masked(key.get()).into();
@@ -2385,11 +2392,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             ChannelVoice::ChannelPressure(value) => {
                 self.channels[index].set_pressure(Normalized::round_from(value));
-                self.mark_moved(read, ChannelItem::Scalar(Scalar::Pressure));
+                self.mark_moved(read, ChannelItem::Value(ChannelValue::Pressure));
             }
             ChannelVoice::PitchBend(value) => {
-                self.channels[index].set_wheel(Bipolar::round_from(value));
-                self.mark_moved(read, ChannelItem::Scalar(Scalar::Wheel));
+                self.channels[index].set_pitch_bend(Bipolar::round_from(value));
+                self.mark_moved(read, ChannelItem::Value(ChannelValue::PitchBend));
                 self.report_channel_pitch(read);
             }
             // RPN 00/07 is the per-note state's.
@@ -2400,8 +2407,11 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 self.output
                     .push_per_note(|state| state.receive(address, message));
                 let range = self.output.per_note.sensitivities()[index];
-                self.channels[index].set_per_note_bend_range(range);
-                self.mark_moved(read, ChannelItem::Scalar(Scalar::PerNoteBendRange));
+                self.channels[index].set_per_note_pitch_bend_sensitivity(range);
+                self.mark_moved(
+                    read,
+                    ChannelItem::Value(ChannelValue::PerNotePitchBendSensitivity),
+                );
             }
             ChannelVoice::RegisteredController { controller, value } => {
                 self.set_registered_value(read, controller, value);
@@ -2439,7 +2449,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             }
             ChannelVoice::ProgramChange { program, bank } => {
                 self.channels[index].set_program(program, bank);
-                self.mark_moved(read, ChannelItem::Scalar(Scalar::Program));
+                self.mark_moved(read, ChannelItem::Value(ChannelValue::Program));
             }
         }
         None
@@ -2453,15 +2463,15 @@ impl<Id: Copy + Eq> Receiver<Id> {
         }
         let data = DataEntry::from(value);
         let state = &mut self.channels[channel.index()];
-        let scalar = match rpn {
+        let channel_value = match rpn {
             // The number is the top 7 bits (section 7.4.7.1).
             Rpn::TUNING_PROGRAM_SELECT => {
                 state.set_tuning_program(data.msb());
-                Scalar::TuningProgram
+                ChannelValue::TuningProgram
             }
             Rpn::TUNING_BANK_SELECT => {
                 state.set_tuning_bank(data.msb());
-                Scalar::TuningBank
+                ChannelValue::TuningBank
             }
             _ => {
                 let Some(changed) = state.set_registered(rpn, data) else {
@@ -2471,14 +2481,14 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     self.report_channel_pitch(channel);
                 }
                 match rpn {
-                    Rpn::PITCH_BEND_SENSITIVITY => Scalar::BendRange,
-                    Rpn::CHANNEL_FINE_TUNING => Scalar::FineTuning,
-                    Rpn::CHANNEL_COARSE_TUNING => Scalar::CoarseTuning,
-                    _ => Scalar::ModulationRange,
+                    Rpn::PITCH_BEND_SENSITIVITY => ChannelValue::PitchBendSensitivity,
+                    Rpn::CHANNEL_FINE_TUNING => ChannelValue::FineTuning,
+                    Rpn::CHANNEL_COARSE_TUNING => ChannelValue::CoarseTuning,
+                    _ => ChannelValue::ModulationDepthRange,
                 }
             }
         };
-        self.mark_moved(channel, ChannelItem::Scalar(scalar));
+        self.mark_moved(channel, ChannelItem::Value(channel_value));
     }
 
     /// The value a relative change of `delta` gives `parameter`.
@@ -2498,7 +2508,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
     fn set_parameter(&mut self, channel: MidiChannel, parameter: Parameter, value: ControlValue) {
         let (owner, id) = parameter.place(channel.index());
         if self.parameters.insert(owner, id, value) {
-            self.output.entry = Some(Item::Parameter(parameter));
+            self.output.parameter = Some(parameter);
         } else {
             self.refused += Losses::lost(1);
         }
@@ -2551,20 +2561,23 @@ impl<Id: Copy + Eq> Receiver<Id> {
     /// Marks what of the mode a message changed: it is kept by the notes.
     fn mark_mode_moved(&mut self, channel: MidiChannel, before: ModeSettings) {
         let after = self.notes.mode_settings(channel);
-        for (scalar, changed) in [
-            (Scalar::Omni, after.omni != before.omni),
-            (Scalar::Mono, after.mono != before.mono),
-            (Scalar::PortamentoSource, after.source != before.source),
+        for (channel_value, changed) in [
+            (ChannelValue::Omni, after.omni != before.omni),
+            (ChannelValue::Mono, after.mono != before.mono),
+            (
+                ChannelValue::PortamentoSource,
+                after.source != before.source,
+            ),
         ] {
             if changed {
-                self.mark_moved(channel, ChannelItem::Scalar(scalar));
+                self.mark_moved(channel, ChannelItem::Value(channel_value));
             }
         }
     }
 
     /// Gives the per-note state the range `channel`'s settings have.
-    fn send_per_note_range(&mut self, channel: MidiChannel) {
-        let range = self.channels[channel.index()].per_note_bend_range();
+    fn send_per_note_sensitivity(&mut self, channel: MidiChannel) {
+        let range = self.channels[channel.index()].per_note_pitch_bend_sensitivity();
         if self.output.per_note.sensitivities()[channel.index()] != range {
             let message = ChannelVoice::RegisteredController {
                 controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,

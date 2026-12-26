@@ -194,7 +194,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 
 use tutti_midi_receiver::{self as channel_voice, NoteData, ParserState};
-use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, Item, ItemSet};
+use tutti_midi_receiver::{ChannelItem, ChannelSettings, DataController, ItemSet};
 use tutti_midi_set::Set;
 use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
@@ -602,7 +602,7 @@ impl Config {
             .with_basic_channels(BasicChannels::Each { mono })
             .with_mono_overlap(self.mono_overlap)
             .with_sostenuto(self.sostenuto);
-        let start = initial_values.with_per_note_bend_range(self.per_note_bend_range);
+        let start = initial_values.with_per_note_pitch_bend_sensitivity(self.per_note_bend_range);
         let mut channel_voice = channel_voice::Config::new(channel_notes, start);
         channel_voice.reads_nrpn = self.reads_nrpn;
         universal_receiver::Config::new(channel_voice, self.tuning).with_device(self.device)
@@ -644,7 +644,7 @@ pub struct Received<'a, Id> {
     pub changed: ItemSet,
     /// The one parameter it gave a value, read with
     /// [`channel_voice::Receiver::parameter`](tutti_midi_receiver::Receiver::parameter).
-    pub entry: Option<Item>,
+    pub parameter: Option<tutti_midi_receiver::Parameter>,
 }
 
 /// What a system message did.
@@ -1007,7 +1007,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                 events: &self.out,
                 channels: Set::EMPTY,
                 changed: ItemSet::EMPTY,
-                entry: None,
+                parameter: None,
             };
         };
         if let ChannelVoice::ProgramChange { program, bank } = message {
@@ -1027,7 +1027,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
                     events: &self.out,
                     channels: Set::from([channel]),
                     changed: changed.into_iter().collect(),
-                    entry: None,
+                    parameter: None,
                 };
             }
         }
@@ -1035,7 +1035,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         let was_down = notes.is_damper_down(channel);
         let received = self.universal.receive(channel, message, id, choose);
         let (note, channels, changed) = (received.note, received.channels, received.changed);
-        let entry = received.entry;
+        let parameter = received.parameter;
         self.out
             .extend(received.events.iter().map(|&event| Event::Universal(event)));
         if matches!(message, ChannelVoice::NoteOn { .. }) && note.is_some() {
@@ -1072,7 +1072,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             events: &self.out,
             channels,
             changed,
-            entry,
+            parameter,
         }
     }
 
@@ -2748,7 +2748,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         };
         mode.initial_values = mode
             .initial_values
-            .with_per_note_bend_range(self.config.per_note_bend_range);
+            .with_per_note_pitch_bend_sensitivity(self.config.per_note_bend_range);
         mode
     }
 

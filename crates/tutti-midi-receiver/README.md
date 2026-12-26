@@ -10,7 +10,7 @@ A synthesizer must remember which keys are down and where every knob is. This cr
 remembering and makes no sound.
 
 - Say which notes start, change pitch and stop.
-- Remember knobs, pedals, the pitch wheel and settings on each of 16 channels.
+- Remember knobs, pedals, Pitch Bend and settings on each of 16 channels.
 - Follow the pitch and pressure of each single note.
 - Save that memory and put it back, to jump within a recording.
 

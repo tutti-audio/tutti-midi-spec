@@ -95,9 +95,9 @@ fn a_relative_controller_with_nothing_to_change_is_ignored() {
     assert_eq!(rig.send(0, nrpn), []);
 }
 
-/// RP-015: Reset All Controllers centres the wheel and leaves the sensitivity.
+/// RP-015: Reset All Controllers centres Pitch Bend and leaves the sensitivity.
 #[test]
-fn reset_all_controllers_centres_the_wheel_and_keeps_the_range() {
+fn reset_all_controllers_centres_pitch_bend_and_keeps_its_sensitivity() {
     let mut rig = Rig::new(POLY);
     rig.send(0, registered(0, 12 << 25));
     rig.send(0, bend(u32::MAX));
@@ -106,7 +106,7 @@ fn reset_all_controllers_centres_the_wheel_and_keeps_the_range() {
     assert_eq!(channel_pitches(&rig.send(0, bend(u32::MAX))), [(0, 12.0)]);
 }
 
-/// A channel's wheel and sensitivity are its own.
+/// A channel's Pitch Bend and sensitivity are its own.
 #[test]
 fn a_bend_and_its_range_move_only_their_own_channel() {
     let mut rig = Rig::new(POLY);
@@ -191,7 +191,7 @@ fn reset_all_controllers_follows_rp_015_on_its_channel() {
     assert_eq!(state.modulation(), Normalized::MIN);
     assert_eq!(state.pressure(), Normalized::MIN);
     assert_eq!(state.volume(), sent(50));
-    assert_eq!(state.modulation_range(), Cents::new(100.0));
+    assert_eq!(state.modulation_depth_range(), Cents::new(100.0));
     assert_eq!(rig.channel_pitch(0), 2.0);
     assert!(!rig.receiver.channel_notes().is_portamento_on(channel(0)));
     let other = rig.receiver.channel(channel(1));
@@ -293,14 +293,14 @@ impl SplitMix64 {
     }
 }
 
-/// Random bends, ranges and resets against a model of each channel's wheel and sensitivity:
+/// Random bends, ranges and resets against a model of each channel's Pitch Bend and sensitivity:
 /// every message moves its own channel's pitch to the model's figure.
 #[test]
 fn random_bend_streams_match_the_model() {
     for stream in 0..200u64 {
         let mut random = SplitMix64(0xA5A5_1234_5678_9ABC ^ (stream + 1));
         let mut rig = Rig::new(POLY);
-        let mut wheel = [0.0f64; 16];
+        let mut pitch_bend = [0.0f64; 16];
         let mut range = [2.0f64; 16];
         for _ in 0..40 {
             let on = random.below(16) as u8;
@@ -308,7 +308,7 @@ fn random_bend_streams_match_the_model() {
             let events = match random.below(4) {
                 0 | 1 => {
                     let raw = random.below(1 << 32) as u32;
-                    wheel[i] = (f64::from(raw) - 2_147_483_648.0) / 2_147_483_648.0;
+                    pitch_bend[i] = (f64::from(raw) - 2_147_483_648.0) / 2_147_483_648.0;
                     rig.send(on, bend(raw))
                 }
                 2 => {
@@ -317,13 +317,13 @@ fn random_bend_streams_match_the_model() {
                     rig.send(on, registered(0, semitones << 25))
                 }
                 _ => {
-                    wheel[i] = 0.0;
+                    pitch_bend[i] = 0.0;
                     rig.send(on, control_change(121, 0))
                 }
             };
             let moved = channel_pitches(&events);
             assert_eq!(moved.len(), 1, "stream {stream}: {events:?}");
-            let expected = wheel[i] * range[i];
+            let expected = pitch_bend[i] * range[i];
             assert_eq!(moved[0].0, on);
             assert!(
                 (moved[0].1 - expected).abs() < 1e-3,
@@ -343,7 +343,7 @@ fn a_channel_is_reset_to_the_initial_values_given() {
     let volume = control_change(7, 3);
     receiver.receive(channel(0), volume, 2, |_| None);
     receiver.receive(channel(1), volume, 3, |_| None);
-    let given = ChannelSettings::DEFAULT.with_bend_range(Semitones::new(12.0));
+    let given = ChannelSettings::DEFAULT.with_pitch_bend_sensitivity(Semitones::new(12.0));
     receiver.reset_channel(channel(0), &given);
     assert_eq!(*receiver.channel(channel(0)), given);
     assert_ne!(*receiver.channel(channel(1)), INITIAL);

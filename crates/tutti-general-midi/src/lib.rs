@@ -147,7 +147,7 @@ pub const POLYPHONY: usize = 32;
 /// What a channel is set to on a General MIDI 2 device before any message arrives.
 ///
 /// Volume is 100, pan is 64 (the centre) and expression is 127. The reverb send is 40 and the
-/// chorus send is 0. The pitch wheel reaches 2 semitones (two keys) and the modulation wheel 50
+/// chorus send is 0. Pitch Bend reaches 2 semitones (two keys) and the modulation wheel 50
 /// cents (half a key). Sections 3.3.4 to 3.3.6, 3.3.19, 3.3.20, 3.4.1 and 3.4.4 give these.
 ///
 /// The values that a [`ChannelSettings`] starts at zero, off or centre are General MIDI 2's
@@ -164,7 +164,7 @@ pub const POLYPHONY: usize = 32;
 /// use tutti_units::Cents;
 ///
 /// let state = INITIAL_VALUES;
-/// assert_eq!(state.modulation_range(), Cents::new(50.0));
+/// assert_eq!(state.modulation_depth_range(), Cents::new(50.0));
 /// ```
 #[cfg(feature = "receiver")]
 #[cfg_attr(docsrs, doc(cfg(feature = "receiver")))]
@@ -180,8 +180,8 @@ pub const INITIAL_VALUES: ChannelSettings = ChannelSettings::DEFAULT
         ControllerNumber::EFFECTS_3_DEPTH,
         effect_send::DEFAULT_CHORUS,
     )
-    .with_bend_range(pitch_bend_sensitivity::DEFAULT.range())
-    .with_modulation_range(modulation_depth_range::DEFAULT);
+    .with_pitch_bend_sensitivity(pitch_bend_sensitivity::DEFAULT.range())
+    .with_modulation_depth_range(modulation_depth_range::DEFAULT);
 
 /// The loudness of a channel that no message has changed, as a number from 0 to 1.
 ///

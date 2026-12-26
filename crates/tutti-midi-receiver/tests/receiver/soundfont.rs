@@ -240,6 +240,8 @@ fn the_control_changes_of_a_value_give_the_whole_of_it() {
 
 /// MIDI 1.0, Non-Registered Parameter Numbers: their reception is off until it is turned on, for
 /// SoundFont's numbers like every other. The select still ends the registered one before it.
+///
+/// Spec: m1/rx/nrpn-disabled-at-power-up
 #[test]
 fn midi1_nrpns_are_off_until_the_config_turns_them_on() {
     let mut rig = Rig::new(POLY);

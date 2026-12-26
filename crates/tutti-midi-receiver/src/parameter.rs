@@ -8,7 +8,7 @@ use crate::{ChannelItem, Generator};
 use tutti_units::Unit;
 
 /// The registered numbers that are items of their own (M2-104 section 7.4.7).
-const SCALARS: [Rpn; 7] = [
+const CHANNEL_VALUES: [Rpn; 7] = [
     Rpn::PITCH_BEND_SENSITIVITY,
     Rpn::CHANNEL_FINE_TUNING,
     Rpn::CHANNEL_COARSE_TUNING,
@@ -27,8 +27,8 @@ enum Number {
 /// A registered or assignable parameter that a channel keeps by its number.
 ///
 /// These are the RPNs and NRPNs that the receiver gives no function of its own: a device's own
-/// NRPNs, the RPNs of 3D sound, the MPE Configuration Message on a receiver without MPE. A
-/// number that is a [`Scalar`](crate::Scalar) or a [`Generator`] is read as that item, so it
+/// NRPNs, the RPNs of 3D sound, the MPE Configuration Message on a receiver without MPE. A number
+/// that is a [`ChannelValue`](crate::ChannelValue) or a [`Generator`] is read as that item, so it
 /// makes no `Parameter`, and neither does the Null Function.
 ///
 /// # Examples
@@ -108,7 +108,7 @@ impl TryFrom<Rpn> for Parameter {
         if rpn.is_null() {
             return Err(ParameterError::Null);
         }
-        if SCALARS.contains(&rpn) {
+        if CHANNEL_VALUES.contains(&rpn) {
             return Err(ParameterError::HasItem);
         }
         Ok(Self(Number::Registered(rpn)))
@@ -148,7 +148,7 @@ impl TryFrom<Nrpn> for Parameter {
 pub enum ParameterError {
     /// The number is the Null Function.
     Null,
-    /// The receiver reads the number as a [`Scalar`](crate::Scalar) or a [`Generator`].
+    /// The receiver reads the number as a [`ChannelValue`](crate::ChannelValue) or a [`Generator`].
     HasItem,
 }
 
@@ -168,10 +168,10 @@ impl core::error::Error for ParameterError {}
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_receiver::{ChannelItem, Item, Scalar};
+/// use tutti_midi_receiver::{ChannelItem, Item, ChannelValue};
 ///
-/// let item = Item::from(ChannelItem::Scalar(Scalar::Program));
-/// assert_eq!(item, Item::Channel(ChannelItem::Scalar(Scalar::Program)));
+/// let item = Item::from(ChannelItem::Value(ChannelValue::Program));
+/// assert_eq!(item, Item::Channel(ChannelItem::Value(ChannelValue::Program)));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Item {
@@ -207,6 +207,7 @@ impl From<Parameter> for Item {
 /// assert_eq!(ParameterCapacity::new(0), None);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(what = "within 1..=1024", valid = |raw| raw >= 1 && raw <= 1024))]
 pub struct ParameterCapacity(u16);
 

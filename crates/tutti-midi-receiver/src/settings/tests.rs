@@ -33,12 +33,12 @@ fn play(state: &mut ChannelSettings, voice: ChannelVoice) {
         ChannelVoice::ChannelPressure(value) => {
             state.set_pressure(Normalized::round_from(value));
         }
-        ChannelVoice::PitchBend(value) => state.set_wheel(Bipolar::round_from(value)),
+        ChannelVoice::PitchBend(value) => state.set_pitch_bend(Bipolar::round_from(value)),
         ChannelVoice::ProgramChange { program, bank } => state.set_program(program, bank),
         ChannelVoice::RegisteredController { controller, value }
             if controller == Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND =>
         {
-            state.set_per_note_bend_range(sensitivity_range(value));
+            state.set_per_note_pitch_bend_sensitivity(sensitivity_range(value));
         }
         ChannelVoice::RegisteredController { controller, value } => {
             let data = DataEntry::from(value);
@@ -68,7 +68,7 @@ fn touched() -> ChannelSettings {
         settings.set_controller_midi1(controller, u7(value));
     }
     settings.set_pressure(Normalized::round_from(ControlValue::from(u7(9))));
-    settings.set_wheel(Bipolar::round_from(BendValue::new(0xC000_0000)));
+    settings.set_pitch_bend(Bipolar::round_from(BendValue::new(0xC000_0000)));
     for (rpn, msb, lsb) in [
         (Rpn::PITCH_BEND_SENSITIVITY, 12, 0),
         (Rpn::CHANNEL_FINE_TUNING, 70, 0),
@@ -232,7 +232,7 @@ fn a_fresh_state_fed_the_chase_is_equal() {
     assert_eq!(successor, from);
 }
 
-/// RP-015: Expression goes to 127, Modulation to 0, the pressure to 0 and the wheel to the
+/// RP-015: Expression goes to 127, Modulation to 0, the pressure to 0 and Pitch Bend to the
 /// centre; volume, pan, the parameters and the tunings stay.
 /// Spec: rp-015/rx/resets, rp-015/rx/keeps
 #[test]
@@ -248,7 +248,7 @@ fn reset_all_controllers_returns_the_listed_states_and_keeps_the_rest() {
         (
             channel.volume(),
             channel.pan_steps(),
-            channel.modulation_range()
+            channel.modulation_depth_range()
         ),
         (before.volume(), before.pan_steps(), Cents::new(100.0))
     );
@@ -289,11 +289,11 @@ fn a_relative_change_saturates_at_the_ends_of_the_word() {
     );
 }
 
-/// RPN 1 and 2 move the channel's pitch, fine and coarse, and RPN 5 the range of the wheel.
+/// RPN 1 and 2 move the channel's pitch, fine and coarse, and RPN 5 the Modulation Depth Range.
 ///
 /// Spec: m2-104/rx/channel-tuning, m2-104/rx/modulation-depth-range
 #[test]
-fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
+fn the_tunings_move_the_pitch_and_rpn_5_the_modulation_depth_range() {
     let mut settings = state();
     let data = |msb| DataEntry::new(u7(msb), U7::MIN);
     settings.set_registered(Rpn::CHANNEL_COARSE_TUNING, data(66));
@@ -302,7 +302,7 @@ fn the_tunings_move_the_pitch_and_rpn_5_the_wheels_range() {
     assert_eq!(settings.pitch(), Semitones::new(2.5));
     settings.set_registered(Rpn::MODULATION_DEPTH_RANGE, data(2));
     settings.set_controller_midi1(ControllerNumber::MODULATION_WHEEL, U7::MAX);
-    assert_eq!(settings.modulation_range(), Cents::new(200.0));
+    assert_eq!(settings.modulation_depth_range(), Cents::new(200.0));
 }
 
 /// RP-018 on the values the state holds: a step is the data the parameter reads, one up; a
@@ -328,7 +328,7 @@ fn a_data_step_moves_the_selected_parameter() {
 #[test]
 fn a_bend_sensitivity_of_100_cents_is_refused() {
     let mut settings = state();
-    settings.set_wheel(Bipolar::MAX);
+    settings.set_pitch_bend(Bipolar::MAX);
     let entry = |cents| DataEntry::new(u7(4), u7(cents));
     assert_eq!(
         settings.set_registered(Rpn::PITCH_BEND_SENSITIVITY, entry(100)),
@@ -489,17 +489,20 @@ fn reset_all_controllers_resets_rp015s_controllers_and_no_other() {
     }
 }
 
-/// MIDI 1.0 Detailed Specification, Pitch Bend Change and Channel Pressure: the wheel is 14
+/// MIDI 1.0 Detailed Specification, Pitch Bend Change and Channel Pressure: Pitch Bend is 14
 /// bits and the pressure 7, and each reads back as told.
 ///
 /// Spec: m1/rx/wheel-and-pressure-read-back
 #[test]
-fn the_wheel_and_pressure_read_back_at_their_midi1_widths() {
+fn pitch_bend_and_pressure_read_back_at_their_midi1_widths() {
     let mut settings = state();
     for raw in 0..=U14::MAX.get() {
-        let wheel = U14::new(raw).unwrap();
-        settings.set_wheel(Bipolar::round_from(BendValue::from(wheel)));
-        assert_eq!(BendValue::round_from(settings.wheel()).to_u14(), wheel);
+        let pitch_bend = U14::new(raw).unwrap();
+        settings.set_pitch_bend(Bipolar::round_from(BendValue::from(pitch_bend)));
+        assert_eq!(
+            BendValue::round_from(settings.pitch_bend()).to_u14(),
+            pitch_bend
+        );
     }
     for raw in 0..=127 {
         settings.set_pressure(Normalized::round_from(ControlValue::from(u7(raw))));
@@ -509,7 +512,7 @@ fn the_wheel_and_pressure_read_back_at_their_midi1_widths() {
         );
     }
     settings.set_registered(Rpn::PITCH_BEND_SENSITIVITY, DataEntry::new(u7(12), u7(0)));
-    assert_eq!(settings.bend_range(), Semitones::new(12.0));
+    assert_eq!(settings.pitch_bend_sensitivity(), Semitones::new(12.0));
 }
 
 /// A chase of every controller makes each again, and is at most
@@ -526,8 +529,8 @@ fn a_chase_of_every_controller_makes_each_again() {
     }
     from.set_pressure(Normalized::MAX);
     from.set_program(u7(1), None);
-    from.set_per_note_bend_range(Semitones::new(12.0));
-    from.set_wheel(Bipolar::MAX);
+    from.set_per_note_pitch_bend_sensitivity(Semitones::new(12.0));
+    from.set_pitch_bend(Bipolar::MAX);
     for rpn in [
         Rpn::PITCH_BEND_SENSITIVITY,
         Rpn::CHANNEL_FINE_TUNING,

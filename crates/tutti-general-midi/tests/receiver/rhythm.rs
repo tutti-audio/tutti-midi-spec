@@ -3,7 +3,7 @@
 
 use tutti_general_midi::percussion::{ORCHESTRA_SET, SFX_SET};
 
-use tutti_midi_receiver::{ChannelItem, Scalar};
+use tutti_midi_receiver::{ChannelItem, ChannelValue};
 
 use super::*;
 
@@ -97,7 +97,7 @@ fn a_program_change_releases_no_note_and_resets_nothing() {
         assert_eq!(notes(&rig.send(10, message)), [], "{message:?}");
     }
     let changed: Vec<_> = rig.items(10).differences(&before).iter().collect();
-    assert_eq!(changed, [ChannelItem::Scalar(Scalar::Program)]);
+    assert_eq!(changed, [ChannelItem::Value(ChannelValue::Program)]);
     assert_eq!(rig.lift(10, 60), [id], "it still takes its Note Off");
 }
 

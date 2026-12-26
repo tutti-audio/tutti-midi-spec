@@ -1,7 +1,6 @@
 //! Keeps track of what a MIDI receiver has been told: which notes sound, at what pitch, and
 //! where every knob and pedal is.
 //!
-//!
 //! A keyboard sends a message when a key goes down (*Note On*) and another when it comes up (*Note
 //! Off*), each with a *velocity*, how hard. Each message names a *channel*, one of 16 parts such as
 //! piano or bass, within a *Group*, one of 16 separate streams on one connection. Later messages
@@ -87,7 +86,7 @@
 //!   Control Change 88 is no velocity prefix (section 7.4.6), and 0, 6, 32, 38 and 98 to 101
 //!   change nothing.
 //! - **Channel Pressure** (pressing harder on keys that are down) and **Pitch Bend** (the pitch
-//!   wheel) apply to the whole channel, at 32 bits (sections 7.4.10 and 7.4.11).
+//!   Pitch Bend) apply to the whole channel, at 32 bits (sections 7.4.10 and 7.4.11).
 //! - **Registered Controllers** (numbered settings) 0 to 5, and Relative ones, set the channel's
 //!   settings (sections 7.4.7 and 7.4.8) and stay until set again (MIDI 1.0 Detailed
 //!   Specification 4.2.1). RPN 00/03 and 00/04 keep the chosen tuning program and bank. What they
@@ -156,6 +155,11 @@
 //! [`LIVE_NOTES`] of each note number: an older one stops following
 //! its number's controllers, and [`pitch`](Receiver::pitch) is `None` for it.
 //!
+//! # Feature flags
+//!
+//! - `serde`: `Serialize` and `Deserialize` on [`Generator`] and [`ParameterCapacity`], which
+//!   refuse a number outside its range.
+//!
 //! # Re-exported crates
 //!
 //! [`midi1`] is `tutti-midi1`, [`tutti_ump`] has the packets and messages, [`tutti_units`] the
@@ -183,7 +187,7 @@ mod receiver;
 mod settings;
 mod soundfont_selector;
 
-pub use items::{ChannelItem, DataController, Family, Generator, ItemSet, Scalar};
+pub use items::{ChannelItem, ChannelValue, DataController, Generator, ItemSet};
 pub use parameter::{Item, Parameter, ParameterCapacity, ParameterError};
 pub use per_note::{
     LIVE_NOTES, MAX_EVENTS as MAX_PER_NOTE_EVENTS, NOTE_CONTROLS, NoteControl, NoteEvent,

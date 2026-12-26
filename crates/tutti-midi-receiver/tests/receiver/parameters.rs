@@ -2,7 +2,7 @@
 //! M2-104 section 7.4.7).
 
 use tutti_midi_receiver::{
-    CapacityMismatch, ChannelItem, Checkpoint, Item, Parameter, ParameterCapacity, Scalar,
+    CapacityMismatch, ChannelItem, ChannelValue, Checkpoint, Parameter, ParameterCapacity,
 };
 use tutti_midi1::channel_voice::Message as Midi1;
 use tutti_midi1::parameter_number::{Nrpn, Rpn};
@@ -68,7 +68,7 @@ fn a_parameter_kept_by_number_goes_through_every_operation() {
     let registered_one = registered_parameter(0x3D, 2);
     let own = assignable_parameter(3, 4);
     let received = receiver.receive(on, assignable(3, 4, 77), 1, |_| None);
-    assert_eq!(received.entry, Some(Item::Parameter(own)));
+    assert_eq!(received.parameter, Some(own));
     assert!(received.changed.is_empty());
     let message = ChannelVoice::RegisteredController {
         controller: registered_one.rpn().unwrap(),
@@ -167,7 +167,7 @@ fn a_relative_controller_steps_a_parameter() {
 }
 
 /// RP-018: Data Increment and Decrement step the selected parameter's value by one of its 14
-/// bits, the per-note bend range (RPN 00/07) and a number kept by itself alike.
+/// bits, the Per-Note Pitch Bend Sensitivity (RPN 00/07) and a number kept by itself alike.
 #[test]
 fn a_data_step_moves_a_parameter_kept_by_number_and_the_per_note_range() {
     let mut rig = Rig::new(NRPNS);
@@ -175,9 +175,15 @@ fn a_data_step_moves_a_parameter_kept_by_number_and_the_per_note_range() {
     assert_eq!(value(&rig, assignable_parameter(3, 4)), Some(1 << 18));
     midi1(&mut rig, &[(101, 0x3D), (100, 9), (96, 0)]);
     assert!(value(&rig, registered_parameter(0x3D, 9)).is_some_and(|value| value > 0));
-    let before = rig.receiver.channel(channel(0)).per_note_bend_range();
+    let before = rig
+        .receiver
+        .channel(channel(0))
+        .per_note_pitch_bend_sensitivity();
     midi1(&mut rig, &[(101, 0), (100, 7), (97, 0)]);
-    let after = rig.receiver.channel(channel(0)).per_note_bend_range();
+    let after = rig
+        .receiver
+        .channel(channel(0))
+        .per_note_pitch_bend_sensitivity();
     assert!(after < before, "{before:?} {after:?}");
 }
 
@@ -186,10 +192,10 @@ fn a_data_step_moves_a_parameter_kept_by_number_and_the_per_note_range() {
 #[test]
 fn a_lone_data_entry_lsb_fine_tunes_the_selected_parameter() {
     let mut rig = Rig::new(NRPNS);
-    // Fine Tuning 0x50 00, then a select of the pitch bend range and its cents alone.
+    // Fine Tuning 0x50 00, then a select of the Pitch Bend Sensitivity and its cents alone.
     midi1(&mut rig, &[(101, 0), (100, 1), (6, 0x50), (38, 0)]);
     midi1(&mut rig, &[(101, 0), (100, 0), (38, 50)]);
-    let range = rig.receiver.channel(channel(0)).bend_range();
+    let range = rig.receiver.channel(channel(0)).pitch_bend_sensitivity();
     assert_eq!(range, Semitones::new(2.5));
     // The same for a number kept by itself.
     midi1(&mut rig, &[(99, 3), (98, 4), (6, 0x20), (38, 0)]);
@@ -201,6 +207,6 @@ fn a_lone_data_entry_lsb_fine_tunes_the_selected_parameter() {
     assert!(
         rig.receiver
             .moved(channel(0))
-            .contains(ChannelItem::Scalar(Scalar::FineTuning))
+            .contains(ChannelItem::Value(ChannelValue::FineTuning))
     );
 }

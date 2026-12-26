@@ -6,6 +6,7 @@ use core::ops::{BitOr, BitOrAssign};
 
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_ump::soundfont_nrpn;
+use tutti_units::Unit;
 
 /// Declares a fieldless enum and the list of all its variants from one list, so that a variant
 /// cannot be missing from the list.
@@ -26,15 +27,15 @@ macro_rules! listed {
 
 listed! {
     /// A value of a channel that is not one of many of its kind.
-    Scalar {
+    ChannelValue {
         /// The program and its bank.
         Program,
         /// The Channel Pressure.
         Pressure,
-        /// The Pitch Bend wheel.
-        Wheel,
+        /// The Pitch Bend.
+        PitchBend,
         /// The Pitch Bend Sensitivity, RPN 00/00.
-        BendRange,
+        PitchBendSensitivity,
         /// The Channel Fine Tuning, RPN 00/01.
         FineTuning,
         /// The Channel Coarse Tuning, RPN 00/02.
@@ -44,27 +45,15 @@ listed! {
         /// The Tuning Bank Select, RPN 00/04.
         TuningBank,
         /// The Modulation Depth Range, RPN 00/05.
-        ModulationRange,
+        ModulationDepthRange,
         /// The Per-Note Pitch Bend Sensitivity, RPN 00/07.
-        PerNoteBendRange,
+        PerNotePitchBendSensitivity,
         /// Whether the channel is in an Omni On mode.
         Omni,
         /// Whether the channel is in a Mono mode.
         Mono,
         /// The key the next note glides from, CC 84.
         PortamentoSource,
-    }
-}
-
-listed! {
-    /// The kinds of [`ChannelItem`].
-    Family {
-        /// The [`Scalar`] values.
-        Scalar,
-        /// The controllers that keep a value.
-        Controller,
-        /// SoundFont's generators.
-        Generator,
     }
 }
 
@@ -111,59 +100,32 @@ impl DataController {
 }
 
 /// The number of a SoundFont generator, below 100.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_receiver::Generator;
+///
+/// assert_eq!(Generator::new(8).map(Generator::get), Some(8));
+/// assert_eq!(Generator::new(100), None);
+/// assert!(Generator::try_from(100).is_err());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
+#[unit(range(what = "a generator number below 100", valid = |raw| (raw as usize) < soundfont_nrpn::GENERATORS))]
 pub struct Generator(u8);
 
 impl Generator {
-    /// Returns generator `number`, or `None` from 100 up.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tutti_midi_receiver::Generator;
-    ///
-    /// assert_eq!(Generator::new(8).map(Generator::get), Some(8));
-    /// assert!(Generator::new(100).is_none());
-    /// ```
-    #[must_use]
-    pub const fn new(number: u8) -> Option<Self> {
-        if (number as usize) < soundfont_nrpn::GENERATORS {
-            Some(Self(number))
-        } else {
-            None
-        }
-    }
-
-    /// Returns the generator's number.
-    #[must_use]
-    pub const fn get(self) -> u8 {
-        self.0
-    }
-
     fn all() -> impl Iterator<Item = Self> {
         (0..=u8::MAX).map_while(Self::new)
-    }
-}
-
-impl From<Generator> for u8 {
-    fn from(generator: Generator) -> Self {
-        generator.0
-    }
-}
-
-impl TryFrom<u8> for Generator {
-    type Error = u8;
-
-    fn try_from(number: u8) -> Result<Self, u8> {
-        Self::new(number).ok_or(number)
     }
 }
 
 /// One value that each channel has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChannelItem {
-    /// A value that there is one of.
-    Scalar(Scalar),
+    /// A value of the channel that has a name of its own.
+    Value(ChannelValue),
     /// A controller's value.
     Controller(DataController),
     /// A SoundFont generator's offset.
@@ -178,61 +140,54 @@ const CONTROLLER_BITS: usize = 16;
 const GENERATOR_BITS: usize = CONTROLLER_BITS + 128;
 const BITS: usize = 256;
 
-const _: () = assert!(Scalar::ALL.len() <= CONTROLLER_BITS);
+const _: () = assert!(ChannelValue::ALL.len() <= CONTROLLER_BITS);
 const _: () = assert!(GENERATOR_BITS + soundfont_nrpn::GENERATORS <= BITS);
 
 impl ChannelItem {
     /// The place of the item in a chase: modes, the program, ranges and tunings, generators,
-    /// controllers, the glide source, the wheel, pressure and last the pedals.
+    /// controllers, the glide source, Pitch Bend, pressure and last the pedals.
     pub(crate) fn rank(self) -> u8 {
         match self {
-            Self::Scalar(Scalar::Omni | Scalar::Mono) => 0,
-            Self::Scalar(Scalar::Program) => 1,
-            Self::Scalar(
-                Scalar::BendRange
-                | Scalar::FineTuning
-                | Scalar::CoarseTuning
-                | Scalar::TuningProgram
-                | Scalar::TuningBank
-                | Scalar::ModulationRange
-                | Scalar::PerNoteBendRange,
+            Self::Value(ChannelValue::Omni | ChannelValue::Mono) => 0,
+            Self::Value(ChannelValue::Program) => 1,
+            Self::Value(
+                ChannelValue::PitchBendSensitivity
+                | ChannelValue::FineTuning
+                | ChannelValue::CoarseTuning
+                | ChannelValue::TuningProgram
+                | ChannelValue::TuningBank
+                | ChannelValue::ModulationDepthRange
+                | ChannelValue::PerNotePitchBendSensitivity,
             ) => 2,
             Self::Generator(_) => 3,
             Self::Controller(controller) if matches!(controller.get().get(), 64..=69) => LAST_RANK,
             Self::Controller(_) => 4,
-            Self::Scalar(Scalar::PortamentoSource) => 5,
-            Self::Scalar(Scalar::Wheel) => 6,
-            Self::Scalar(Scalar::Pressure) => 7,
+            Self::Value(ChannelValue::PortamentoSource) => 5,
+            Self::Value(ChannelValue::PitchBend) => 6,
+            Self::Value(ChannelValue::Pressure) => 7,
         }
     }
 
-    /// Returns every item, the scalars first.
+    /// Returns every item, the channel values first.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_midi_receiver::ChannelItem;
     ///
-    /// // 13 scalars, 108 controllers and 100 generators.
+    /// // 13 channel values, 108 controllers and 100 generators.
     /// assert_eq!(ChannelItem::all().count(), 221);
     /// ```
     pub fn all() -> impl Iterator<Item = Self> {
-        Family::ALL.iter().flat_map(|family| {
-            let (scalars, controllers, generators) = match family {
-                Family::Scalar => (Some(Scalar::ALL), None, None),
-                Family::Controller => (None, Some(DataController::all()), None),
-                Family::Generator => (None, None, Some(Generator::all())),
-            };
-            let scalars = scalars.into_iter().flatten().copied().map(Self::Scalar);
-            let controllers = controllers.into_iter().flatten().map(Self::Controller);
-            let generators = generators.into_iter().flatten().map(Self::Generator);
-            scalars.chain(controllers).chain(generators)
-        })
+        let values = ChannelValue::ALL.iter().copied().map(Self::Value);
+        let controllers = DataController::all().map(Self::Controller);
+        let generators = Generator::all().map(Self::Generator);
+        values.chain(controllers).chain(generators)
     }
 
     fn bit(self) -> usize {
         match self {
-            Self::Scalar(scalar) => scalar as usize,
+            Self::Value(channel_value) => channel_value as usize,
             Self::Controller(controller) => CONTROLLER_BITS + usize::from(controller.get().get()),
             Self::Generator(generator) => GENERATOR_BITS + usize::from(generator.get()),
         }
@@ -244,11 +199,11 @@ impl ChannelItem {
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_receiver::{ChannelItem, ItemSet, Scalar};
+/// use tutti_midi_receiver::{ChannelItem, ItemSet, ChannelValue};
 ///
 /// let mut changed = ItemSet::EMPTY;
-/// changed.insert(ChannelItem::Scalar(Scalar::Wheel));
-/// assert!(changed.contains(ChannelItem::Scalar(Scalar::Wheel)));
+/// changed.insert(ChannelItem::Value(ChannelValue::PitchBend));
+/// assert!(changed.contains(ChannelItem::Value(ChannelValue::PitchBend)));
 /// assert_eq!(changed.iter().count(), 1);
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -289,7 +244,7 @@ impl ItemSet {
         *self == Self::EMPTY
     }
 
-    /// Returns the items in the set, the scalars first.
+    /// Returns the items in the set, the channel values first.
     ///
     /// See the example on [`ItemSet`].
     pub fn iter(&self) -> impl Iterator<Item = ChannelItem> {

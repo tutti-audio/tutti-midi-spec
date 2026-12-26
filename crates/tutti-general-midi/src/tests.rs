@@ -25,7 +25,7 @@ fn general_midi_channel() -> ChannelSettings {
 }
 
 fn depth_of(channel: &ChannelSettings) -> Cents {
-    modulation_depth_range::modulation_depth(channel.modulation(), channel.modulation_range())
+    modulation_depth_range::modulation_depth(channel.modulation(), channel.modulation_depth_range())
 }
 
 /// RP-036: 64 (40H) is centre, values 0 and 1 both pan hard left, and 127 is hard right; the
@@ -177,7 +177,7 @@ fn the_modulation_depth_is_the_wheel_over_the_range() {
 fn a_fresh_channel_has_no_modulation() {
     let c = general_midi_channel();
     assert_eq!(depth_of(&c), Cents::new(0.0));
-    assert_eq!(c.modulation_range(), Cents::new(50.0));
+    assert_eq!(c.modulation_depth_range(), Cents::new(50.0));
 }
 
 /// General MIDI 2 section 3.4.4: the default range is the data 00H/40H, +/-50 cents.
@@ -197,9 +197,9 @@ fn the_default_modulation_depth_range_is_the_data_00h_40h() {
 #[test]
 fn the_wheel_spans_2_semitones_by_default() {
     let mut c = general_midi_channel();
-    c.set_wheel(Bipolar::MAX);
+    c.set_pitch_bend(Bipolar::MAX);
     assert_eq!(c.pitch(), Semitones::new(2.0));
-    c.set_wheel(Bipolar::MIN);
+    c.set_pitch_bend(Bipolar::MIN);
     assert_eq!(c.pitch(), Semitones::new(-2.0));
 }
 
@@ -212,9 +212,9 @@ fn rpn_0_widens_the_wheel_to_12_semitones() {
         Rpn::PITCH_BEND_SENSITIVITY,
         DataEntry::new(U7::new(12).unwrap(), U7::MIN),
     );
-    c.set_wheel(Bipolar::MAX);
+    c.set_pitch_bend(Bipolar::MAX);
     assert_eq!(c.pitch(), Semitones::new(12.0));
-    c.set_wheel(Bipolar::MIN);
+    c.set_pitch_bend(Bipolar::MIN);
     assert_eq!(c.pitch(), Semitones::new(-12.0));
 }
 

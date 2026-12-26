@@ -345,7 +345,7 @@ fn a_select_of_one_half_keeps_the_other() {
 /// halves have arrived, after which either half alone changes it. The registered and the
 /// assignable numbers are apart: the other's half completes neither.
 ///
-/// Spec: m1/rx/parameter-selection
+/// Spec: m1/rx/parameter-selection, m1/p.17#3
 #[test]
 fn a_number_needs_both_halves_once_and_one_after() {
     use ControllerNumber as C;
