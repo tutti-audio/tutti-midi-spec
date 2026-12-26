@@ -167,6 +167,8 @@ pub struct ChannelSettings {
     per_note_pitch_bend_sensitivity: Semitones,
     /// The numbers a message, a reset or a setter has given a value.
     told: Set<ControllerNumber>,
+    /// Local Control (CC 122).
+    local_control: bool,
 }
 
 /// The MSBs, controllers 0 to 31.
@@ -183,11 +185,11 @@ const EVERY_MSB: Set<ControllerNumber> = {
 };
 
 impl ChannelSettings {
-    /// The most messages [`chase`](Self::chase) writes: 218.
+    /// The most messages [`chase`](Self::chase) writes: 219.
     ///
     /// That is the program, the two halves of 30 pairs, 48 controllers from 64 up, pressure, the
-    /// wheel, seven standard settings and 100 assignable ones.
-    pub const CHASE_MESSAGES: usize = 118 + soundfont_nrpn::GENERATORS;
+    /// wheel, Local Control, seven standard settings and 100 assignable ones.
+    pub const CHASE_MESSAGES: usize = 119 + soundfont_nrpn::GENERATORS;
 
     /// A channel as the specifications start it.
     ///
@@ -212,6 +214,7 @@ impl ChannelSettings {
             program: None,
             per_note_pitch_bend_sensitivity: Semitones::new(48.0),
             told: Set::EMPTY,
+            local_control: true,
         };
         let mut number = *SOUND_CONTROLLERS.start();
         while number <= *SOUND_CONTROLLERS.end() {
@@ -357,6 +360,9 @@ impl ChannelSettings {
         let number = controller.get();
         self.told.insert(controller);
         self.controllers[usize::from(number)] = value;
+        if controller == ControllerNumber::LOCAL_CONTROL {
+            self.local_control = value.to_u7().is_on();
+        }
         if keeps_no_value(controller) {
             return;
         }
@@ -452,6 +458,9 @@ impl ChannelSettings {
         };
         let fresh = from;
         self.controllers[usize::from(number)] = fresh.controller(controller);
+        if controller == ControllerNumber::LOCAL_CONTROL {
+            self.local_control = fresh.local_control;
+        }
         let own = Set::from([controller]);
         let mut taken = own;
         if let Some(lsb) = controller.lsb() {
@@ -487,6 +496,26 @@ impl ChannelSettings {
     /// Whether MSB `number`, 0 to 31, is read as a 14-bit pair.
     fn is_pair(&self, number: u8) -> bool {
         ControllerNumber::new(number).is_some_and(|msb| self.pairs.contains(msb))
+    }
+
+    /// Returns whether the device's own keyboard sounds it (Local Control, CC 122). On until a
+    /// message turns it off. Reset All Controllers leaves it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_receiver::ChannelSettings;
+    /// use tutti_midi_receiver::midi1::control_change::ControllerNumber;
+    /// use tutti_ump::midi2::ControlValue;
+    ///
+    /// let mut channel = ChannelSettings::DEFAULT;
+    /// assert!(channel.local_control());
+    /// channel.set_controller(ControllerNumber::LOCAL_CONTROL, ControlValue::MIN);
+    /// assert!(!channel.local_control());
+    /// ```
+    #[must_use]
+    pub fn local_control(&self) -> bool {
+        self.local_control
     }
 
     /// Returns the last value the controller `number` was given, whatever the number means: for
@@ -1181,6 +1210,7 @@ impl ChannelSettings {
             program,
             per_note_pitch_bend_sensitivity,
             told,
+            local_control,
         } = self;
         let channel_values = [
             (ChannelValue::Program, *program != from.program),
@@ -1200,6 +1230,10 @@ impl ChannelSettings {
             (
                 ChannelValue::ModulationDepthRange,
                 *modulation_depth_range != from.modulation_depth_range,
+            ),
+            (
+                ChannelValue::LocalControl,
+                *local_control != from.local_control,
             ),
             (
                 ChannelValue::PerNotePitchBendSensitivity,
@@ -1268,6 +1302,7 @@ impl ChannelSettings {
                 ChannelValue::ModulationDepthRange => {
                     self.modulation_depth_range = from.modulation_depth_range
                 }
+                ChannelValue::LocalControl => self.local_control = from.local_control,
                 ChannelValue::PerNotePitchBendSensitivity => {
                     self.per_note_pitch_bend_sensitivity = from.per_note_pitch_bend_sensitivity
                 }
@@ -1306,6 +1341,14 @@ impl ChannelSettings {
                 ChannelValue::TuningProgram => registered(Rpn::TUNING_PROGRAM_SELECT),
                 ChannelValue::TuningBank => registered(Rpn::TUNING_BANK_SELECT),
                 ChannelValue::ModulationDepthRange => registered(Rpn::MODULATION_DEPTH_RANGE),
+                ChannelValue::LocalControl => Some(ChannelVoice::control_change(
+                    ControllerNumber::LOCAL_CONTROL,
+                    if self.local_control {
+                        ControlValue::MAX
+                    } else {
+                        ControlValue::MIN
+                    },
+                )),
                 ChannelValue::PerNotePitchBendSensitivity => {
                     Some(ChannelVoice::RegisteredController {
                         controller: Rpn::SENSITIVITY_OF_PER_NOTE_PITCH_BEND,
@@ -1355,7 +1398,8 @@ impl ChannelSettings {
                     | ChannelValue::PitchBend
                     | ChannelValue::Omni
                     | ChannelValue::Mono
-                    | ChannelValue::PortamentoSource => return false,
+                    | ChannelValue::PortamentoSource
+                    | ChannelValue::LocalControl => return false,
                 };
                 let Some(value) = self.relative_value(rpn, delta) else {
                     return false;

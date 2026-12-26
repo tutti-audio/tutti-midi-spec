@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 
+use crate::system::System;
 use alloc::boxed::Box;
 use core::num::NonZeroUsize;
 use tutti_midi_set::Set;
@@ -8,6 +9,7 @@ use tutti_midi1::control_change::{ControllerNumber, Stop};
 use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
 use tutti_midi1::receiver as midi1;
 use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
+use tutti_midi1::system::Common;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
@@ -410,6 +412,7 @@ impl PartialEq for Checkpoint {
             && this.master_tuning == other.master_tuning
             && this.master_tuned == other.master_tuned
             && this.pitch_control == other.pitch_control
+            && this.system == other.system
             && this.parser_state() == other.parser_state()
             && this.parameters == other.parameters
             && this.output.per_note.stored() == other.output.per_note.stored()
@@ -419,6 +422,12 @@ impl PartialEq for Checkpoint {
 }
 
 impl Checkpoint {
+    /// Returns what the System Common messages had told ([`Receiver::system`]).
+    #[must_use]
+    pub fn system(&self) -> System {
+        self.record.system
+    }
+
     /// Creates the checkpoint of a receiver that has been told nothing, with the room `config`
     /// asks for. It allocates.
     ///
@@ -613,6 +622,8 @@ pub struct Receiver<Id> {
     parameters: Pool,
     /// The parameters there was no room for.
     refused: Losses,
+    /// What the System Common messages told.
+    system: System,
     output: Output<Id>,
 }
 
@@ -637,6 +648,7 @@ impl<Id: Copy + Eq> Clone for Receiver<Id> {
             reset_lists: self.reset_lists,
             parameters: self.parameters.clone(),
             refused: self.refused,
+            system: self.system,
             output: Output {
                 per_note: self.output.per_note.clone(),
                 out,
@@ -673,6 +685,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             reset_lists: [ResetLists::NONE; 16],
             parameters: Pool::new(Parameter::OWNERS, config.parameters.get()),
             refused: Losses::ZERO,
+            system: System::default(),
             output: Output {
                 per_note: PerNoteState::new(
                     GroupsSpanned::MIN,
@@ -2245,6 +2258,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             reset_lists: _,
             parameters,
             refused: _,
+            system,
             output,
         } = self;
         let record = &mut *checkpoint.record;
@@ -2260,6 +2274,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         record.master_tuning = *master_tuning;
         record.master_tuned = *master_tuned;
         record.pitch_control = *pitch_control;
+        record.system = *system;
         record.restore_parser_state(&self.parser_state());
     }
 
@@ -2370,6 +2385,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master_tuning = record.master_tuning;
         self.master_tuned = record.master_tuned;
         self.pitch_control = record.pitch_control;
+        self.system = record.system;
         self.restore_parser_state(&record.parser_state());
         self.output.per_note.restore(
             record.output.per_note.stored(),
@@ -2400,7 +2416,25 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.master_tuning = Semitones::new(0.0);
         self.master_tuned = Set::from_iter(MidiChannel::all());
         self.pitch_control = [Semitones::new(0.0); 16];
+        self.system = System::default();
         self.sound_off_every_channel();
+    }
+
+    /// Takes one System Common message: a quarter frame, a Song Position Pointer or a Song
+    /// Select is kept, and a Tune Request is not the receiver's. Nothing else changes, and no
+    /// event is given.
+    ///
+    /// # Examples
+    ///
+    /// See the example on [`System`].
+    pub fn receive_system(&mut self, message: Common) {
+        self.system.receive(message);
+    }
+
+    /// Returns what the System Common messages told.
+    #[must_use]
+    pub fn system(&self) -> System {
+        self.system
     }
 
     /// Returns the note rules' state: the keys down, the notes sounding, what keeps each, the
@@ -2617,6 +2651,10 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ) {
         self.channels[channel.index()].set_controller(controller, value);
         self.output.changes.controllers.insert(controller);
+        // The one Channel Mode message whose value the channel keeps.
+        if controller == ControllerNumber::LOCAL_CONTROL {
+            self.mark_moved(channel, ChannelItem::Value(ChannelValue::LocalControl));
+        }
         // Read before the message can move the mode.
         let omni = self.notes.is_omni_on(channel);
         let address = Address::from(channel);

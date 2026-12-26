@@ -43,6 +43,7 @@ fn sent(item: ChannelItem) -> ChannelVoice {
             ChannelValue::Omni => control_change(125, 0),
             ChannelValue::Mono => control_change(126, 1),
             ChannelValue::PortamentoSource => control_change(84, 30),
+            ChannelValue::LocalControl => control_change(122, 0),
         },
         ChannelItem::Controller(controller) => ChannelVoice::control_change(controller.get(), WORD),
         ChannelItem::Generator(generator) => ChannelVoice::AssignableController {

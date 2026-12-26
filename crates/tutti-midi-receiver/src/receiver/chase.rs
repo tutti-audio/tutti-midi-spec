@@ -325,7 +325,9 @@ impl<Id: Copy + Eq> Receiver<Id> {
     ///
     /// Not carried: the notes, the keys Sostenuto caught, the controllers that are events, the
     /// key a portamento glides from, and the Master Tuning and Pitch Control, which are no
-    /// channel messages.
+    /// channel messages. Nor is anything of the [`System`](crate::System): the time code, the
+    /// song position and the song select say where the transport and the sync source are, and
+    /// a Song Position written here would move another sequencer. No chase writes them.
     ///
     /// A controller number told here and nothing to the fresh receiver is written, also at the
     /// value it starts with; [`ChannelSettings::chase`] says what a chase writes of one, and the

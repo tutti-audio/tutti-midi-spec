@@ -1,8 +1,13 @@
 //! What a receiver tells its successor.
 
+use core::ops::ControlFlow;
+use tutti_midi_receiver::{ChaseCursor, Checkpoint, System};
 use tutti_midi_set::Set;
+use tutti_midi1::U14;
 use tutti_midi1::channel_mode::Mode;
+use tutti_midi1::data_types::U4;
 use tutti_midi1::parameter_number::Nrpn;
+use tutti_midi1::system::{Common, MessageType, QuarterFrame};
 use tutti_ump::Message;
 use tutti_ump::midi2::{PerNoteManagement, RegisteredPerNoteController};
 use tutti_ump::reserved::MaybeReserved;
@@ -492,4 +497,80 @@ fn to_start(rig: &Rig) -> Vec<(u8, ChannelVoice)> {
         other => panic!("a chase message is MIDI 2.0 channel voice: {other:?}"),
     });
     messages
+}
+
+/// Local Control is a value a channel keeps: a chase carries it where it was told,
+/// Reset All Controllers leaves it (RP-015), and a return to the start writes it only where it
+/// differs from the start, so that a keyboard's own sound is not switched by surprise.
+#[test]
+fn local_control_is_chased_and_returned_only_where_told() {
+    let local = ControllerNumber::LOCAL_CONTROL;
+    let off = control_change(local.get(), 0);
+    let on = |rig: &Rig| rig.receiver.channel(channel(0)).local_control();
+
+    let mut source = Rig::new(POLY);
+    source.send(0, control_change(7, 3));
+    let of_local = |messages: Vec<(u8, ChannelVoice)>| -> Vec<(u8, ChannelVoice)> {
+        let is_local = |message: &ChannelVoice| matches!(message, ChannelVoice::ControlChange { controller, .. } if *controller == local);
+        messages.into_iter().filter(|(_, m)| is_local(m)).collect()
+    };
+    assert_eq!(of_local(to_start(&source)), []);
+
+    source.send(0, off);
+    assert!(!on(&source));
+    source.send(0, control_change(121, 0));
+    assert!(!on(&source), "Reset All Controllers leaves Local Control");
+    assert_eq!(of_local(chase(&source)), [(0, off)]);
+    let mut target = Rig::new(POLY);
+    for (number, message) in chase(&source) {
+        target.send(number, message);
+    }
+    assert!(!on(&target));
+    let back = of_local(to_start(&source));
+    assert_eq!(
+        back,
+        [(0, ChannelVoice::control_change(local, ControlValue::MAX))]
+    );
+    for (number, message) in back {
+        target.send(number, message);
+    }
+    assert!(on(&target));
+}
+
+/// What System Common messages told is in the checkpoint, and no chase writes it: a Song
+/// Position would move another sequencer.
+#[test]
+fn a_chase_writes_nothing_of_the_system() {
+    let mut source = Rig::new(POLY);
+    source
+        .receiver
+        .receive_system(Common::SongSelect(U7::new(3).unwrap()));
+    source
+        .receiver
+        .receive_system(Common::SongPositionPointer(U14::new(96).unwrap()));
+    for piece in 0..8 {
+        let frame = QuarterFrame::new(MessageType::new(piece).unwrap(), U4::new(1).unwrap());
+        source.receiver.receive_system(Common::QuarterFrame(frame));
+    }
+
+    let mut packets = 0;
+    source.receiver.chase(|_| packets += 1);
+    source.receiver.chase_to_start(|_| packets += 1);
+    let mut told = Checkpoint::new(source.receiver.config());
+    let paced = source
+        .receiver
+        .chase_paced(&mut told, &mut ChaseCursor::default(), |_| {
+            packets += 1;
+            ControlFlow::Continue(())
+        });
+    assert_eq!(paced, Ok(ControlFlow::Continue(())));
+    assert_eq!(packets, 0);
+    assert_eq!(told.system(), System::default());
+
+    let saved = source.receiver.checkpoint();
+    assert_eq!(saved.system(), source.receiver.system());
+    source.receiver.reset();
+    assert_eq!(source.receiver.system(), System::default());
+    assert_eq!(source.receiver.restore(&saved), Ok(()));
+    assert_eq!(source.receiver.system(), saved.system());
 }

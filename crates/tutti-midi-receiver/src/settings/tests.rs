@@ -450,9 +450,14 @@ fn a_control_change_with_no_value_changes_no_value() {
             "CC {raw}"
         );
     }
+    // Local Control (CC 122) is the one command whose value a channel keeps.
+    assert!(!settings.local_control());
     let mut items = ItemSet::EMPTY;
     settings.differences(&fresh, &mut items);
-    assert!(items.is_empty(), "{items:?}");
+    assert_eq!(
+        items.iter().collect::<Vec<_>>(),
+        [ChannelItem::Value(ChannelValue::LocalControl)]
+    );
 }
 
 /// A fresh channel has the receiver's own starting values, Balance and the Sound Controllers in
@@ -562,6 +567,7 @@ fn a_chase_of_every_controller_makes_each_again() {
     }
     from.set_tuning_program(u7(3));
     from.set_tuning_bank(u7(1));
+    from.set_controller(ControllerNumber::LOCAL_CONTROL, ControlValue::MIN);
     for index in 0..100 {
         from.set_assignable(Nrpn::new(u7(120), u7(index)), ControlValue::MAX);
     }

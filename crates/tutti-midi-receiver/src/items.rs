@@ -54,6 +54,8 @@ listed! {
         Mono,
         /// The key the next note glides from, CC 84.
         PortamentoSource,
+        /// Local Control (CC 122): whether the device's own keyboard sounds it.
+        LocalControl,
     }
 }
 
@@ -157,7 +159,8 @@ impl ChannelItem {
                 | ChannelValue::TuningProgram
                 | ChannelValue::TuningBank
                 | ChannelValue::ModulationDepthRange
-                | ChannelValue::PerNotePitchBendSensitivity,
+                | ChannelValue::PerNotePitchBendSensitivity
+                | ChannelValue::LocalControl,
             ) => 2,
             Self::Generator(_) => 3,
             Self::Controller(controller) if matches!(controller.get().get(), 64..=69) => LAST_RANK,
@@ -175,8 +178,8 @@ impl ChannelItem {
     /// ```
     /// use tutti_midi_receiver::ChannelItem;
     ///
-    /// // 13 channel values, 108 controllers and 100 generators.
-    /// assert_eq!(ChannelItem::all().count(), 221);
+    /// // 14 channel values, 108 controllers and 100 generators.
+    /// assert_eq!(ChannelItem::all().count(), 222);
     /// ```
     pub fn all() -> impl Iterator<Item = Self> {
         let values = ChannelValue::ALL.iter().copied().map(Self::Value);
