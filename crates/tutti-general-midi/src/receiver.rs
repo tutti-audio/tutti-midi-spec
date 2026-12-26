@@ -200,7 +200,7 @@ use tutti_midi1::channel_voice::{self as midi1_voice, NoteNumber};
 use tutti_midi1::control_change::ControllerNumber;
 use tutti_midi1::data_types::U28;
 use tutti_midi1::parameter_number::Rpn;
-use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap};
+use tutti_midi1::receiver::{self as midi1, BasicChannels, Overlap, SWITCH_CONTROLLERS};
 use tutti_midi1::reset_all_controllers;
 use tutti_midi1::{MidiChannel, U7};
 use tutti_ump::midi2::{Bank, ChannelVoice, ControlValue};
@@ -722,11 +722,6 @@ const fn is_chased_elsewhere(controller: u8) -> bool {
     )
 }
 
-/// Whether `controller` is a pedal or switch, on from 64 (CC 64 to 69).
-const fn is_switch(controller: ControllerNumber) -> bool {
-    matches!(controller.get(), 64..=69)
-}
-
 /// Each controller's position on a Channel nothing was told, given its `initial` values.
 fn initial_positions(initial: ChannelSettings) -> Positions {
     let mut positions = [ControlValue::MIN; ROUTABLE as usize];
@@ -1022,7 +1017,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             self.track_controller_position(channel, controller, value);
             // Section 4.6.2: it controls its destinations alone. A switch going off still lifts
             // what it put down before it was routed.
-            let lifts = is_switch(controller) && !value.to_u7().is_on();
+            let lifts = SWITCH_CONTROLLERS.contains(&controller) && !value.to_u7().is_on();
             if self.is_routed(channel, controller) && !lifts {
                 self.apply_pitch_control(channel);
                 // The base receiver does not see it: the controller is all that changed.

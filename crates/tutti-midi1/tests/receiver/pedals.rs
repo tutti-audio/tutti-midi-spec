@@ -1,7 +1,7 @@
 //! Note Off, the pedals, the all-off messages and Reset All Controllers.
 
 use tutti_midi1::channel_voice;
-use tutti_midi1::receiver::{Event, Receiver};
+use tutti_midi1::receiver::{Event, Receiver, SWITCH_CONTROLLERS};
 
 use super::*;
 
@@ -484,4 +484,31 @@ fn all_sound_off_of_a_full_receiver_names_every_sound() {
     let events = rig.control_change(0, 120, 0);
     assert_eq!(events.len(), 32);
     assert!(events.len() <= POLY.max_events());
+}
+
+/// Every position the receiver keeps of a pedal or switch is among [`SWITCH_CONTROLLERS`], so
+/// lifting those lifts all.
+#[test]
+fn lifting_the_switch_controllers_lifts_every_position_kept() {
+    let mut rig = Rig::new(POLY);
+    for controller in 64..=69 {
+        rig.control_change(0, controller, 127);
+    }
+    let kept = |rig: &Rig| {
+        let receiver = &rig.receiver;
+        let on = channel(0);
+        [
+            receiver.is_damper_down(on),
+            receiver.is_portamento_on(on),
+            receiver.is_sostenuto_down(on),
+            receiver.is_soft_down(on),
+            receiver.is_legato_on(on),
+            receiver.is_hold_2_down(on),
+        ]
+    };
+    assert_eq!(kept(&rig), [true; 6]);
+    for controller in SWITCH_CONTROLLERS {
+        rig.control_change(0, controller.get(), 0);
+    }
+    assert_eq!(kept(&rig), [false; 6]);
 }

@@ -6,7 +6,7 @@ use tutti_midi1::channel_voice::{self, NoteNumber};
 use tutti_midi1::control_change::{ControllerNumber, Stop};
 use tutti_midi1::parameter_number::{DataEntry, DataStep, Nrpn, Rpn};
 use tutti_midi1::receiver as midi1;
-use tutti_midi1::receiver::ModeSettings;
+use tutti_midi1::receiver::{ModeSettings, SWITCH_CONTROLLERS};
 use tutti_midi1::{MidiChannel, U7};
 use tutti_units::{Bipolar, Losses, Normalized, RoundFrom, Semitones};
 
@@ -22,21 +22,11 @@ use tutti_ump::soundfont_nrpn;
 use tutti_ump::translation::{Translator, TranslatorChannel};
 use tutti_ump::{Address, Group, Message, Ump};
 
-/// The pedals and switches, CC 64 to 69, whose positions the channel note receiver keeps.
 const SELECTS: [ControllerNumber; 4] = [
     ControllerNumber::NRPN_LSB,
     ControllerNumber::NRPN_MSB,
     ControllerNumber::RPN_LSB,
     ControllerNumber::RPN_MSB,
-];
-
-const SWITCHES: [ControllerNumber; 6] = [
-    ControllerNumber::DAMPER_PEDAL,
-    ControllerNumber::PORTAMENTO_ON_OFF,
-    ControllerNumber::SOSTENUTO,
-    ControllerNumber::SOFT_PEDAL,
-    ControllerNumber::LEGATO_FOOTSWITCH,
-    ControllerNumber::HOLD_2,
 ];
 
 /// What a Note On or Note Off says besides the note number (M2-104 sections 7.4.1 and 7.4.2).
@@ -1498,8 +1488,8 @@ impl<Id: Copy + Eq> Receiver<Id> {
         self.output.out.clear();
         // A pedal that stays down keeps the value it was told.
         let index = channel.index();
-        let switches =
-            SWITCHES.map(|controller| (controller, self.channels[index].controller(controller)));
+        let switches = SWITCH_CONTROLLERS
+            .map(|controller| (controller, self.channels[index].controller(controller)));
         self.reset_values(channel);
         for (controller, value) in switches {
             self.channels[index].control(controller, value);
@@ -2151,7 +2141,7 @@ impl<Id: Copy + Eq> Receiver<Id> {
             let mut items = self.moved[channel.index()];
             state.differences(start, &mut items);
             // The pedals and switches go by the position the notes have them in, last.
-            for controller in SWITCHES {
+            for controller in SWITCH_CONTROLLERS {
                 if let Some(controller) = DataController::new(controller) {
                     items.remove(ChannelItem::Controller(controller));
                 }
