@@ -1,9 +1,6 @@
-//! [`Kind`]: the kind of a MIDI file, judged from its first bytes.
+//! [`Kind`]: which kind of MIDI file some bytes are.
 //!
-//! The file extension is not reliable: `.mid` and `.midi` are used for both
-//! formats, and M2-116 section 5 registers `.midi2` without retiring them. Both
-//! formats begin with a fixed signature, so [`Kind::from_bytes`]
-//! answers from the content.
+//! The file name is no guide: `.mid` and `.midi` turn up on both kinds, and M2-116 section 5 adds `.midi2` without retiring them. Both kinds begin with fixed bytes, so [`Kind::from_bytes`] looks there.
 
 use crate::clip::wire::CLIP_FILE_MAGIC;
 
@@ -11,23 +8,24 @@ use crate::clip::wire::CLIP_FILE_MAGIC;
 /// magic is `"SMF2CLIP"`, so the two never collide on their first four bytes.
 const SMF_MAGIC: [u8; 4] = *b"MThd";
 
-/// The kind of a MIDI file: a Standard MIDI File or a MIDI 2.0 Clip File.
+/// The two kinds of MIDI file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Kind {
-    /// A Standard MIDI File, which begins with `MThd`. Read with [`crate::Smf::from_bytes`].
+    /// A Standard MIDI File (`.mid`). Read it with [`crate::Smf::from_bytes`].
     Smf,
-    /// A MIDI 2.0 Clip File, which begins with `SMF2CLIP`. Read with [`crate::Clip::from_bytes`].
+    /// A MIDI 2.0 Clip File (`.midi2`). Read it with [`crate::Clip::from_bytes`].
     Clip,
 }
 
 impl Kind {
-    /// Returns the kind of file `bytes` hold, judged by the first eight bytes
-    /// (a Standard MIDI File begins with `MThd`, a Clip File with `SMF2CLIP`),
-    /// or `None` if they are neither or are too few to tell.
+    /// Tells the kind of a file from its first bytes.
     ///
-    /// The rest of the file is not checked, so `Some` does not mean the file
-    /// can be read.
+    /// A Standard MIDI File begins with `MThd` and a Clip File with `SMF2CLIP`. Returns `None` for anything else, or too few bytes to tell.
+    ///
+    /// The rest is not checked, so `Some` does not mean the file can be read.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///

@@ -1,18 +1,17 @@
-//! [`MidiFile`]: a file whose kind the caller does not know, read from its
-//! bytes.
+//! [`MidiFile`]: either kind of file.
 
 use super::{Kind, ReadError};
 use crate::Clip;
 use crate::Smf;
 use alloc::vec::Vec;
 
-/// A MIDI file that is either a Standard MIDI File or a MIDI 2.0 Clip File.
+/// A MIDI file of either kind: a `.mid` or a `.midi2`.
 ///
-/// Use it when you do not know which one you have.
-/// [`from_bytes`](Self::from_bytes) looks at the first bytes of the data, not
-/// the file name, because both kinds are found under `.mid`. Match on the
-/// result to get an [`Smf`] or a [`Clip`]. If you know the kind, read it as
-/// that type with [`Smf::from_bytes`] or [`Clip::from_bytes`].
+/// Use it when a user can hand you either. [`from_bytes`](Self::from_bytes) looks at the first bytes, not the file name, because both kinds turn up as `.mid`. If you know the kind, use [`Smf`] or [`Clip`] directly.
+///
+/// # Examples
+///
+/// Reading a file and matching on what it is:
 ///
 /// ```
 /// use tutti_midi_file::MidiFile;
@@ -35,7 +34,7 @@ use alloc::vec::Vec;
 /// needs no wildcard arm; adding a third kind would be a breaking change.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MidiFile {
-    /// A Standard MIDI File, whose bytes begin with the header chunk id.
+    /// A Standard MIDI File, whose bytes begin with `MThd`.
     Smf(Smf),
     /// A MIDI 2.0 Clip File, whose bytes begin with `SMF2CLIP`.
     Clip(Clip),
@@ -54,24 +53,29 @@ impl From<Clip> for MidiFile {
 }
 
 impl MidiFile {
-    /// The file extensions MIDI files use: `mid` and `midi` for Standard MIDI
-    /// Files and `midi2` for Clip Files (M2-116 section 4.1).
+    /// The file name endings MIDI files use: `mid`, `midi` and `midi2`.
     ///
-    /// [`from_bytes`](Self::from_bytes) ignores the name, since files do not
-    /// always use the extension for their kind.
+    /// `midi2` is for Clip Files (M2-116 section 4.1). Use this list to filter a file dialog; [`from_bytes`](Self::from_bytes) ignores the name.
     pub const EXTENSIONS: &'static [&'static str] = &["mid", "midi", "midi2"];
 
-    /// Reads a MIDI file from `bytes`, detecting the kind from its first
-    /// bytes: `MThd` for a Standard MIDI File, `SMF2CLIP` for a Clip File.
+    /// Reads a file of either kind from bytes.
     ///
     /// # Errors
     ///
-    /// - [`ReadError::Unrecognized`] when the magic matches neither kind (no
-    ///   decoder ran).
-    /// - [`ReadError::Smf`] for a Standard MIDI File that does not read, the
-    ///   [`crate::smf::read::ReadError`] naming why.
-    /// - [`ReadError::Clip`] for a Clip File that does not read, the
-    ///   [`crate::clip::ReadError`] naming why.
+    /// - [`ReadError::Unrecognized`] if the bytes start like neither kind.
+    /// - [`ReadError::Smf`] for a Standard MIDI File that does not read.
+    /// - [`ReadError::Clip`] for a Clip File that does not read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::MidiFile;
+    /// use tutti_midi_file::midi_file::ReadError;
+    ///
+    /// assert!(matches!(MidiFile::from_bytes(b"RIFF"), Err(ReadError::Unrecognized)));
+    /// // The right signature, but the file stops there.
+    /// assert!(matches!(MidiFile::from_bytes(b"MThd"), Err(ReadError::Smf(_))));
+    /// ```
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReadError> {
         match Kind::from_bytes(bytes) {
             Some(Kind::Smf) => Smf::from_bytes(bytes)
@@ -84,8 +88,26 @@ impl MidiFile {
         }
     }
 
-    /// Returns the file as the bytes to store; see [`Smf::to_bytes`] and
-    /// [`Clip::to_bytes`].
+    /// Returns the file as bytes, ready to store.
+    ///
+    /// See [`Smf::to_bytes`] and [`Clip::to_bytes`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::MidiFile;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let bytes = MidiFile::from(file.clone()).to_bytes();
+    /// assert_eq!(bytes, file.to_bytes());
+    /// assert!(bytes.starts_with(b"MThd"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
@@ -94,7 +116,22 @@ impl MidiFile {
         }
     }
 
-    /// Returns whether this is a Standard MIDI File or a Clip File.
+    /// Returns which kind of file this is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::{MidiFile, midi_file::Kind};
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(MidiFile::from(file).kind(), Kind::Smf);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn kind(&self) -> Kind {
         match self {

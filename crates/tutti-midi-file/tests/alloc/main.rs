@@ -20,15 +20,18 @@ struct Counting;
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let _ = BYTES.try_with(|n| n.set(n.get() + layout.size()));
+        // SAFETY: the caller meets `GlobalAlloc::alloc`'s contract, which is `System`'s.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` came from this allocator, so from `System`, with this `layout`.
         unsafe { System.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let _ = BYTES.try_with(|n| n.set(n.get() + new_size));
+        // SAFETY: `ptr` came from `System` with this `layout`, and the caller keeps `new_size` valid.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }

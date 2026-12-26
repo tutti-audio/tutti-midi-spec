@@ -15,10 +15,7 @@ use crate::smf::read::ParseError;
 ))]
 pub struct TicksPerQuarterNote(u16);
 
-/// The number of ticks in one SMPTE frame, from 1 to 255: the resolution of a
-/// file whose division is SMPTE.
-///
-/// SMF 1.0 section 2.1, the division word of the header chunk.
+/// How finely one video frame is cut: 1 to 255 ticks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[unit(range(what = "within 1..=255", valid = |raw| raw >= 1))]
 pub struct TicksPerFrame(u8);
@@ -30,29 +27,23 @@ impl From<TicksPerQuarterNote> for tutti_ump::utility::TicksPerQuarterNote {
     }
 }
 
-/// The frame rate of an SMPTE-timed file: 24, 25, 29.97 (drop-frame) or 30
-/// frames per second.
+/// The video frame rate of a file that counts in frames.
 ///
-/// The file header stores it as a negative number (-24, -25, -29, -30);
-/// [`get`](Self::get) and [`new`](Self::new) convert to and from that stored
-/// byte (`0xE8`, `0xE7`, `0xE3`, `0xE2`). SMF 1.0 section 2.1 says "-29
-/// corresponds to 30 drop frame", the 30000/1001 rate.
+/// The header stores it as a negative number, -24, -25, -29 or -30, which [`get`](Self::get) and [`new`](Self::new) convert as the byte `0xE8`, `0xE7`, `0xE3` or `0xE2`.
 ///
-/// These are the four values the SMF header allows, which is why the type is the header's own
-/// and not [`tutti_music::SmpteFrameRate`], the frame rates of SMPTE timecode in general
-/// (which `From<FrameRate>` converts to).
+/// SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame", the 30000/1001 rate. These are the header's four values only; [`tutti_music::SmpteFrameRate`], to which this converts, is the general type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum FrameRate {
-    /// 24 frames per second (stored as -24).
+    /// 24 frames a second, stored as -24.
     #[wire(0xE8)]
     Fps24,
-    /// 25 frames per second (stored as -25).
+    /// 25 frames a second, stored as -25.
     #[wire(0xE7)]
     Fps25,
-    /// 29.97 frames per second, drop-frame, exactly 30000/1001 (stored as -29).
+    /// 29.97 frames a second, "drop-frame", exactly 30000/1001, stored as -29.
     #[wire(0xE3)]
     Fps2997Df,
-    /// 30 frames per second, non-drop (stored as -30).
+    /// 30 frames a second, stored as -30.
     #[wire(0xE2)]
     Fps30,
 }
@@ -68,16 +59,13 @@ impl From<FrameRate> for SmpteFrameRate {
     }
 }
 
-/// What a tick means in a Standard MIDI File: a fraction of a quarter note
-/// ([`Metrical`](Self::Metrical)) or a fraction of a second at an SMPTE frame
-/// rate ([`Smpte`](Self::Smpte)).
+/// What one tick lasts: part of a quarter note, or part of a video frame.
 ///
-/// A metrical file has beats, a tempo map and a meter. An SMPTE file has none
-/// of them, because its ticks are fixed lengths of time. Most files are
-/// metrical, with 96 to 960 ticks per quarter note. The header stores the
-/// division as one 16-bit word: with the top bit clear it is the ticks per
-/// quarter note, and with it set the high byte is the frame rate as a negative
-/// number and the low byte the ticks per frame (SMF 1.0 section 2.1).
+/// With [`Metrical`](Self::Metrical) time the file has beats, a tempo and a meter. With [`Smpte`](Self::Smpte) time a tick is a fixed length of time and it has none of them. Most files are metrical, at 96 to 960 ticks per quarter note.
+///
+/// The header stores this as one 16-bit word (SMF 1.0 section 2.1). With the top bit clear it is the ticks per quarter note. With it set, the high byte is the frame rate as a negative number and the low byte the ticks per frame.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi_file::smf::header::{Division, FrameRate, TicksPerFrame};
@@ -90,25 +78,25 @@ impl From<FrameRate> for SmpteFrameRate {
 pub enum Division {
     /// Ticks per quarter note.
     Metrical(TicksPerQuarterNote),
-    /// SMPTE time: a frame rate and ticks per frame. The rate is one of the
-    /// four the header names ([`FrameRate`]).
+    /// Video frame time.
     Smpte {
         /// Frames per second.
         frames_per_second: FrameRate,
-        /// The resolution within a frame.
+        /// Ticks in each frame.
         ticks_per_frame: TicksPerFrame,
     },
 }
 
 impl Division {
-    /// Creates a metrical division with `ticks_per_quarter` ticks per quarter
-    /// note, for literals and constants.
+    /// Creates a division of so many ticks per quarter note.
     ///
-    /// Use [`TicksPerQuarterNote::new`] for a value that may be out of range.
+    /// This suits literals; use [`TicksPerQuarterNote::new`] for a number that may be out of range.
     ///
     /// # Panics
     ///
     /// Panics if `ticks_per_quarter` is not from 1 to 32767.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -147,7 +135,15 @@ impl Division {
         })
     }
 
-    /// Returns the 16-bit division word as it is stored in the file header.
+    /// Returns the 16-bit word the file header stores.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::smf::header::Division;
+    ///
+    /// assert_eq!(Division::per_quarter_note(96).word(), 0x0060);
+    /// ```
     #[must_use]
     pub const fn word(self) -> u16 {
         match self {

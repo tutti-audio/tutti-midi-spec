@@ -1,6 +1,4 @@
-//! The system exclusive events of a Standard MIDI File (SMF 1.0 section 2.2,
-//! "&lt;sysex event&gt;"): the [`Event`] of a complete message, a first packet or an
-//! escape.
+//! System Exclusive events: data a manufacturer defines (SMF 1.0 section 2.2).
 
 use alloc::boxed::Box;
 use tutti_midi1::U7;
@@ -8,35 +6,33 @@ use tutti_midi1::U7;
 #[cfg(doc)]
 use super::read::{BuildError, Change};
 
-/// A System Exclusive event in an SMF (SMF 1.0 section 3.2).
+/// One System Exclusive event in a file (SMF 1.0 section 3.2).
 ///
-/// A short message is [`Complete`](Self::Complete); you leave out the closing
-/// `F7`, which the writer adds. A long message can be split into a
-/// [`FirstPacket`](Self::FirstPacket) followed by [`Escape`](Self::Escape) events, the last
-/// ending with `F7`, with no other MIDI event between them
-/// ([`BuildError::SysExInterrupted`], [`BuildError::SysExNotEnded`]).
+/// System Exclusive carries a manufacturer's own data, such as a synthesizer's sounds. On the wire a message starts with the byte `F0` and ends with `F7`.
 ///
-/// Bytes inside a message are 7-bit: [`complete`](Self::complete) and
-/// [`first_packet`](Self::first_packet) return `None` if any byte is 128 or more, and `F0`
-/// and `F7` are not part of the data. A file whose `F0` event holds a byte of
-/// 128 or more is read as an [`Escape`](Self::Escape) of the bytes it transmits
-/// ([`read::Change::SysExEscaped`](super::read::Change::SysExEscaped)).
+/// Most are [`Complete`](Self::Complete): leave the `F7` out, the writer adds it. A long one can be split into a [`FirstPacket`](Self::FirstPacket) and [`Escape`](Self::Escape) events, the last ending in `F7`, with no other MIDI event between ([`BuildError::SysExInterrupted`], [`BuildError::SysExNotEnded`]).
+///
+/// Bytes inside a message are 7-bit, below 128. A file whose `F0` event holds a larger byte is read as an [`Escape`](Self::Escape) of the bytes it sends ([`read::Change::SysExEscaped`](super::read::Change::SysExEscaped)).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
-    /// A whole message: the bytes between the `F0` and the `F7`, which is not
-    /// part of them.
+    /// A whole message: the bytes between `F0` and `F7`.
     Complete(Box<[U7]>),
-    /// The first packet of a divided message: the bytes after the `F0`.
+    /// The start of a split message: the bytes after `F0`.
     FirstPacket(Box<[U7]>),
-    /// The continuation of a split message, or arbitrary bytes to transmit (an
-    /// SMF `F7` event). The file format does not tell the two apart, so neither
-    /// does this crate: it holds exactly the bytes to send.
+    /// Bytes to send as they are (an SMF `F7` event).
+    ///
+    /// This continues a split message, or carries arbitrary bytes. The file does not say which.
     Escape(Box<[u8]>),
 }
 
 impl Event {
-    /// Returns a complete message of `bytes`, or `None` if any byte is 128 or
-    /// more. Leave out the closing `F7`.
+    /// Creates a complete message from its bytes.
+    ///
+    /// Leave out the `F0` and the `F7`. Returns `None` if any byte is 128 or more.
+    ///
+    /// # Examples
+    ///
+    /// The message that switches a synthesizer to General MIDI:
     ///
     /// # Examples
     ///
@@ -51,9 +47,11 @@ impl Event {
         seven_bit(bytes).map(Self::Complete)
     }
 
-    /// Returns the first packet of a split message of `bytes`, or `None` if
-    /// any byte is 128 or more. The `F7` that ends the message is in its last
-    /// packet.
+    /// Creates the first part of a split message.
+    ///
+    /// Returns `None` if any byte is 128 or more. The `F7` that ends the message goes in the last part.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///

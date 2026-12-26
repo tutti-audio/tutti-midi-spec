@@ -1,4 +1,4 @@
-//! Converting a Standard MIDI File to a MIDI 2.0 Clip File: see [`Smf::to_clip`].
+//! Converting a Standard MIDI File to a MIDI 2.0 Clip File: [`Smf::to_clip`].
 
 use crate::smf::{default_tempo, default_time_signature};
 use alloc::string::String;
@@ -40,168 +40,133 @@ use lyrics::Lyrics;
 
 mod lyrics;
 
-/// Why a file cannot be converted to a Clip File ([`Smf::to_clip`]).
+/// Why a file cannot be converted to a Clip File.
 ///
-/// M2-116 section 3.3 and SMF 1.0 section 3 give the two sides.
+/// Returned by [`Smf::to_clip`] (M2-116 section 3.3, SMF 1.0 section 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The converted clip cannot be built: for example a gap between events is
-    /// so long that it would need more padding messages than the writer
-    /// supports ([`crate::clip::BuildError::TooLarge`]).
+    /// The converted clip cannot be made, for example because a gap is too long ([`crate::clip::BuildError::TooLarge`]).
     #[error(transparent)]
     Clip(#[from] crate::clip::BuildError),
-    /// The file's ticks are fractions of a second ([`Division::Smpte`]), but a
-    /// Clip File counts ticks per quarter note (the DCTPQ of M2-116).
+    /// The file counts video frames ([`Division::Smpte`]), but a Clip File counts ticks in a quarter note.
     #[error("a file in SMPTE time has no ticks per quarter note to make a clip of")]
     Smpte,
-    /// The file has independent sequences (format 2 or above), but a Clip File
-    /// has one timeline.
+    /// The file holds separate pieces (format 2 or above), but a Clip File has one timeline.
     #[error("a file of independent sequences has no one timeline to make a clip of")]
     Format2,
 }
 
-/// Why an SMF event is not in the converted clip.
+/// Why an event of the file is not in the clip.
 ///
 /// M2-116 section 3.3, Messages Replace the Former Meta Events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Reason {
-    /// No UMP message replaces it (M2-116 Appendix B lists none): Sequence
-    /// Number, Marker, Cue Point, Instrument, Program and Device Name,
-    /// Sequencer Specific, any other meta event, and an `F7` escape.
+    /// MIDI 2.0 has no message for it (M2-116 Appendix B lists none).
+    ///
+    /// This covers Sequence Number, Marker, Cue Point, Instrument, Program and Device Name, Sequencer Specific, any other meta event, and an `F7` escape.
     NoReplacement,
-    /// SMPTE Offset. M2-116 Appendix B names an SMPTE Offset message as its
-    /// successor, defined in M2-104, but M2-104 v1.1.2 defines no such
-    /// message, so there is nothing to write it as yet.
+    /// SMPTE Offset: M2-116 Appendix B names a successor, but M2-104 v1.1.2 defines none yet.
     ReplacementUndefined,
-    /// Channel Prefix and MIDI Port Prefix. They address the meta events
-    /// that follow to a channel or port, which the UMP does in the packet: a
-    /// Flex Data message carries its own address and a group names the port.
-    /// This conversion addresses every meta message to the whole group, so
-    /// the prefix has nothing left to say.
+    /// Channel Prefix or MIDI Port Prefix, which the packet itself already says.
+    ///
+    /// A prefix says which channel or port later meta events are about. In a clip every converted message is addressed to the whole Group, so nothing is left to say.
     Addressing,
-    /// The name of a track that is not the sequence's: a clip has no tracks
-    /// to name (SMF 1.0 section 3.3: only the first track of a format 1 file
-    /// names the sequence).
+    /// The name of a track other than the first: a clip has no tracks to name (SMF 1.0 section 3.3).
     TrackName,
-    /// A text that is not UTF-8. Flex Data text is UTF-8 (M2-104 sections
-    /// 1.8 and 7.5.9) and the SMF text is in no declared encoding, so it
-    /// cannot be carried as it is.
+    /// A text that is not UTF-8.
+    ///
+    /// The clip's text is UTF-8 (M2-104 sections 1.8 and 7.5.9), and the file does not say its encoding.
     TextNotUtf8,
-    /// A text or lyric syllable Flex Data cannot carry: one with a NUL, which
-    /// is its padding, or one past the 384 bytes of a message.
+    /// A text the message cannot carry: one with a NUL byte, or over 384 bytes.
     Text(SyllableError),
-    /// A lyric that is only breaks, or empty (a melisma, RP-017 section 7),
-    /// with no syllable before it to end or to go on.
+    /// A lyric of only line breaks, or empty (a note sung on, RP-017 section 7), with no syllable before it.
     LyricWithoutSyllable,
-    /// A lyric with bytes that are no character of the character code set in
-    /// effect (RP-026 section 5).
+    /// A lyric with bytes that are no character of the set in use (RP-026 section 5).
     LyricNotInCharacterSet,
-    /// A lyric in a character code set RP-026 does not define: such lyrics are
-    /// ignored until a defined set (section 5).
+    /// A lyric in a character set RP-026 does not define; lyrics are ignored until a defined one (section 5).
     UndefinedCharacterSet,
-    /// A lyric whose song information tag names no item RP-026 section 5
-    /// lists.
+    /// A lyric whose song information tag names no item RP-026 section 5 lists.
     UndefinedSongItem,
-    /// A Key Signature past 7 sharps or flats, which the Flex message does
-    /// not hold.
+    /// A key signature of more than 7 sharps or flats.
     KeySignatureOutOfRange,
-    /// A Time Signature with a denominator power of 0 (a whole note): the
-    /// Flex field reads 0 as non-standard (M2-104 section 7.5.4).
+    /// A time signature whose bottom number is a whole note, which the clip's field reads as non-standard (M2-104 section 7.5.4).
     WholeNoteDenominator,
-    /// A Time Signature with a numerator of 0, a bar of no beats: the Flex
-    /// field holds a value from 1 to 256 (M2-104 section 7.5.4).
+    /// A time signature of no beats; the field holds 1 to 256 (M2-104 section 7.5.4).
     ZeroNumerator,
-    /// A System Exclusive event that is not one complete message from `F0` to
-    /// `F7`: the first packet of a divided message (its `F0` part has no `F7`).
-    /// SysEx7 carries only the complete one.
+    /// A System Exclusive that is not one whole message from `F0` to `F7`.
     SysExNotComplete,
-    /// A MIDI-CI Property Exchange message (Universal System Exclusive
-    /// `7E`, sub-ID#1 `0D`, sub-ID#2 `30` to `3F`, M2-101 section 8):
-    /// Property Data for PE Resources is not included in a Clip File
-    /// (M2-116 section 6.4), and the sequence data holds no Property Exchange
-    /// message (7.2).
+    /// A MIDI-CI Property Exchange message, which a Clip File may not hold.
+    ///
+    /// It is Universal System Exclusive `7E`, sub-ID#1 `0D`, sub-ID#2 `30` to `3F` (M2-101 section 8; M2-116 sections 6.4 and 7.2).
     PropertyExchange,
-    /// A Set Tempo or Time Signature that a later one of its kind replaced:
-    /// a clip holds one of each at a position, and the later event wins
-    /// where both land on one (see [`Smf::to_clip`]).
+    /// A tempo or time signature that a later one took the place of.
+    ///
+    /// A clip holds one of each at a position (see [`Smf::to_clip`]).
     Replaced,
-    /// A meta event of a typed kind whose data the kind does not define
-    /// ([`meta::Event::Malformed`]): its value cannot be read.
+    /// A meta event whose data makes no sense for its type ([`meta::Event::Malformed`]).
     MalformedMeta,
-    /// A Set Tempo of zero microseconds per quarter note: no valid tempo, and a
-    /// Flex Set Tempo field of 0 is none either (M2-104 section 7.5.3). It
-    /// is not the file's first tempo, and the clip's default 120 BPM stands
-    /// where nothing else sets one.
+    /// A tempo of zero microseconds, which is no tempo (M2-104 section 7.5.3).
+    ///
+    /// Where nothing else sets one, the clip's default of 120 beats per minute stands.
     ZeroTempo,
-    /// A text event with no bytes, other than a lyric: SMF gives it no
-    /// meaning. (An empty lyric is a melisma, RP-017 section 7.)
+    /// A text with no bytes, other than a lyric.
     EmptyText,
 }
 
-/// Something dropped from a track: an [`Event`], or one of the track's starting
-/// metadata items ([`meta::Opening`]).
+/// Something left out: an event, or one of the track's opening items.
 ///
-/// SMF 1.0 section 3.3 (meta events) and section 3.2 (SysEx).
+/// SMF 1.0 sections 3.2 and 3.3.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Part {
     /// An event of the track.
     Event(Event),
-    /// A field of the track, at tick 0.
+    /// An opening item of the track, at tick 0.
     Opening(meta::Opening),
 }
 
-/// An SMF event or track field that is not in the clip: where it was (`track`,
-/// `tick`), what it was (`part`) and why it was left out (`reason`).
+/// An event of the file that is not in the clip, and why.
 ///
 /// M2-116 section 3.3.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
-    /// The track the part was in.
+    /// The track it was in.
     pub track: usize,
     /// Where it was.
     pub tick: Tick,
     /// What was left out.
     pub part: Part,
-    /// Why it was left out.
+    /// Why.
     pub reason: Reason,
 }
 
-/// How what the clip has of a lyric differs from its text in the file
-/// ([`Changed`]).
+/// How the clip's lyric differs from the file's.
 ///
-/// RP-026 sections 3 to 5. A command code, a Ruby part, a tag or a break moved
-/// to the syllable it ends is the text read as it is defined, and is not
-/// listed.
+/// RP-026 sections 3 to 5. Codes read as they are defined (Ruby, tags, breaks) do not count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LyricChange {
-    /// Bytes with no character code set tag that are also UTF-8 were read as
-    /// ANSI, the set RP-026 section 5 gives such a file. A file meant as UTF-8
-    /// says so with a byte order mark.
+    /// Bytes with no character set tag that are also UTF-8 were read as ANSI, as RP-026 section 5 says.
+    ///
+    /// A file meant as UTF-8 marks it with a byte order mark.
     Utf8ReadAsAnsi,
-    /// Part of the event is in a character code set RP-026 does not define,
-    /// and the rest is in the clip.
+    /// Part of the event is in an undefined character set; the rest is in the clip.
     UndefinedCharacterSetLeftOut,
-    /// A song information tag of the event names no item RP-026 lists, or its
-    /// text is one a message cannot carry; the rest is in the clip.
+    /// A song information tag names no listed item, or its text cannot be carried; the rest is in the clip.
     SongItemLeftOut,
-    /// The event's text belongs to a song information tag that an earlier
-    /// event opened and did not close: it is in that tag's message, not in a
-    /// Lyric.
+    /// The text belongs to a tag an earlier event opened, so it is in that tag's message.
     SongItemContinued,
 }
 
-/// A lyric the clip does not have as the file spells it, with where it was and
-/// what differs.
+/// A lyric the clip holds differently from the file.
 ///
 /// M2-116 section 3.3.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Changed {
-    /// The track the event was in.
+    /// The track it was in.
     pub track: usize,
     /// Where it was.
     pub tick: Tick,
@@ -211,15 +176,15 @@ pub struct Changed {
     pub change: LyricChange,
 }
 
-/// A Set Tempo or Time Signature that was shifted onto the grid a Clip File
-/// requires (M2-104 sections 7.5.3 and 7.5.4: a Set Tempo on a
-/// 1/24-quarter-note position, a Set Time Signature on a bar line).
+/// A tempo or time signature moved to where a Clip File allows it.
+///
+/// A tempo must sit on a 1/24 quarter note, and a time signature on a bar line (M2-104 sections 7.5.3 and 7.5.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Moved {
-    /// The track the event was in.
+    /// The track it was in.
     pub track: usize,
-    /// Where the SMF had it.
+    /// Where the file had it.
     pub from: Tick,
     /// Where the clip has it.
     pub moved_to: Tick,
@@ -227,15 +192,11 @@ pub struct Moved {
     pub event: Event,
 }
 
-/// The result of [`Smf::to_clip`]: the clip, and a report of everything that
-/// did not convert exactly.
+/// A converted clip and a report of what did not convert exactly.
 ///
-/// `dropped` lists each event the clip lacks, in the order the clip's sequence
-/// would have had them (by tick, then track, then the track's own order).
-/// `moved` lists the tempo and time signature events shifted to a valid
-/// position, and `altered` the lyrics with a [`LyricChange`]. Check them if exact
-/// conversion matters to you, for example to refuse a file that loses
-/// something you care about.
+/// Check the lists if an exact conversion matters to you.
+///
+/// `dropped` is in the order the clip would have had the events: by tick, track, then the track's order.
 ///
 /// M2-116 section 3.3, Messages Replace the Former Meta Events.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -244,16 +205,13 @@ pub struct Moved {
 pub struct Output {
     /// The Clip File.
     pub clip: Clip,
-    /// The events with no UMP equivalent.
+    /// The events with no counterpart.
     pub dropped: Vec<Dropped>,
-    /// The tempo and time signature events that were off their grid and sit
-    /// on the nearest grid position in the clip, in the order of `from`. An
-    /// event that took the position of an earlier one of its kind is in
-    /// `dropped` as [`Reason::Replaced`] instead.
+    /// The tempo and time signature events that were moved, in the order of `from`.
+    ///
+    /// One that took an earlier one's position appears in `dropped` as [`Reason::Replaced`] instead.
     pub moved: Vec<Moved>,
-    /// The lyrics the clip has only part of, or reads other than by a tag of
-    /// the file, by event and change, in the order of `tick`
-    /// ([`LyricChange`]).
+    /// The lyrics the clip holds only part of, or reads other than by the file's tags, in tick order.
     pub altered: Vec<Changed>,
 }
 
@@ -531,124 +489,82 @@ enum Source {
 impl Smf {
     /// Converts this file to a MIDI 2.0 Clip File.
     ///
-    /// It works for a format 0 or 1 file whose division is ticks per quarter
-    /// note. Channel and System Exclusive messages become UMP packets, and
-    /// meta events become the Flex Data messages that M2-116 Appendix B
-    /// assigns to them. Anything with no UMP equivalent is returned in
-    /// [`Output::dropped`] instead of being lost silently.
+    /// It works for a format 0 or 1 file that counts in beats. Notes and System Exclusive become UMP packets. Meta events become the Flex Data messages M2-116 Appendix B names. What has no counterpart is in [`Output::dropped`].
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::Format2`] for a format 2 file, which has no one timeline.
+    /// - [`Error::Smpte`] for a file that counts video frames.
+    /// - [`Error::Clip`] if the clip cannot be made.
     ///
     /// # Mapping
     ///
-    /// Each row is from M2-116 section 3.3 and Appendix B (fields from M2-104
-    /// section 7.5):
+    /// Each row is from M2-116 section 3.3 and Appendix B, with fields from M2-104 section 7.5.
     ///
-    /// | SMF | clip |
+    /// | file | clip |
     /// |---|---|
-    /// | channel message | the same [`Message::Midi1ChannelVoice`] packet, the first Group |
-    /// | Set Tempo `FF 51`, us per quarter | Flex Set Tempo, `us * 100` (10 ns units per quarter) |
-    /// | Time Signature `FF 58` | Flex Set Time Signature (numerator, denominator power, 32nds per quarter) then Flex Set Metronome (clocks per click; the bar undivided, its one accent part the numerator; no subdivisions) |
-    /// | Key Signature `FF 59` | Flex Set Key Signature: the sharps or flats, and the tonic's letter from the circle of fifths (a minor key's from the major key 3 sharps up) |
+    /// | channel message | the same [`Message::Midi1ChannelVoice`] packet, first Group |
+    /// | Set Tempo `FF 51`, microseconds per quarter | Flex Set Tempo, `us * 100` (10 ns units) |
+    /// | Time Signature `FF 58` | Flex Set Time Signature (numerator, denominator power, 32nds per quarter), then Flex Set Metronome (clocks per click; the bar one accent part, no subdivisions) |
+    /// | Key Signature `FF 59` | Flex Set Key Signature: sharps or flats and the tonic's letter, by the circle of fifths (a minor key's from the major key 3 sharps up) |
     /// | Copyright `FF 02` | Flex Copyright Notice |
-    /// | Lyric `FF 05` | Flex Lyrics, a syllable a message; Ruby parts as Flex Ruby; song information as Flex metadata text (below) |
-    /// | Track Name `FF 03` of format 0, or the first track of format 1 | Flex Composition Name (SMF 1.0 section 3.3: it names the sequence) |
+    /// | Lyric `FF 05` | Flex Lyrics, a syllable each; see below |
+    /// | name of the song (`FF 03` of format 0, or of format 1's first track) | Flex Composition Name |
     /// | Text `FF 01` | Flex Unknown Metadata Text |
-    /// | `F0` System Exclusive, complete and 7-bit | SysEx7 packets |
-    /// | divisions per quarter | the DCTPQ, and ticks carry over |
+    /// | whole `F0` System Exclusive | SysEx7 packets |
+    /// | ticks per quarter | the DCTPQ; ticks carry over |
     /// | End of Track | End of Clip, at the longest track's end |
     ///
-    /// Texts are split over Flex packets by [`tutti_ump::flex::MetadataText::packets`].
-    /// Nothing else is converted: [`Reason`] lists what has no successor.
+    /// Long texts are split over packets by [`tutti_ump::flex::MetadataText::packets`]. [`Reason`] lists what is left behind.
     ///
-    /// Format 1's tracks are merged into the clip's one sequence by tick, with
-    /// ties in track order and then the track's own order, as
-    /// [`events`](Sequence::events) does. The [header](Clip::configuration_header) is empty,
-    /// because the sequence data carries the tempo (M2-116 section 7.1.1).
+    /// Format 1's tracks are merged by tick, ties in track order then each track's own, as [`events`](Sequence::events) does. The [header](Clip::configuration_header) is empty, since the music carries the tempo (M2-116 section 7.1.1).
     ///
     /// # Tempo and time signature
     ///
-    /// A clip states its tempo and time signature at tick 0 (M2-116 sections
-    /// 7.1.1 and 7.1.2): the Set Tempo messages come first, then the Set Time
-    /// Signature messages, each with its Set Metronome, then the rest. If the
-    /// file has no Set Tempo at tick 0 the clip gets 120 beats per minute, and
-    /// if it has no Time Signature the clip gets 4/4 with 24 clocks per click
-    /// and eight 32nds per quarter (SMF 1.0 section 3.3), so the clip says
-    /// what an SMF reader assumed. Whether tick 0 has one is decided after the
-    /// events are placed, so a tempo that moves to tick 0 is the clip's first
-    /// and no default is added.
+    /// A clip states both at tick 0 (M2-116 sections 7.1.1 and 7.1.2): tempo first, then time signature with its Set Metronome, then the rest.
     ///
-    /// A later tempo or time signature stays on its own tick when that tick is
-    /// on the clip's grid. A Set Tempo must sit on a 1/24-quarter-note
-    /// position and a Set Time Signature on a bar boundary (M2-104 sections
-    /// 7.5.3 and 7.5.4, required in a file; M2-116 sections 6.1.1, 6.1.2 and
-    /// 7.1). An event off its grid moves to the nearest position (a tie goes
-    /// later; the last position at or before the clip's end if the nearest is
-    /// past it) and is listed in [`Output::moved`]. A bar is counted from
-    /// the previous Time Signature (as moved), the first from tick 0 in 4/4,
-    /// and a Time Signature never moves before it. When the division does not
-    /// make every 1/24 quarter or every bar line a whole tick, the grid is
-    /// the positions that are.
+    /// A file without a tempo at tick 0 gets 120 beats per minute. One without a time signature gets 4/4, with 24 clocks per click and eight 32nds per quarter (SMF 1.0 section 3.3). This is decided after moves, so a tempo that moves to tick 0 counts.
     ///
-    /// A moved event can end up on the other side of a note than it was in the
-    /// file, by less than the grid step. The notes keep their own ticks and
-    /// their order among themselves.
+    /// A tempo must sit on a 1/24 quarter note and a time signature on a bar line (M2-104 sections 7.5.3 and 7.5.4; M2-116 sections 6.1.1, 6.1.2 and 7.1). One off its grid moves to the nearest position, later on a tie, and no further than the last position before the clip's end. It is listed in [`Output::moved`].
     ///
-    /// A clip holds one Set Tempo and one Set Time Signature at a position.
-    /// When a tempo (or a Time Signature) lands on the position of the
-    /// previous one of its kind, whether both moved there or both were at that
-    /// tick, the later one wins and the earlier is in [`Output::dropped`]
-    /// as [`Reason::Replaced`]. A Time Signature that replaces another
-    /// counts its bars from the signature before the replaced one.
+    /// Bars count from the previous time signature, as moved, and the first from tick 0 in 4/4. A time signature never moves before the previous one. If the division does not make every position a whole tick, the grid is those that are.
+    ///
+    /// A moved event can cross a note by less than one grid step. Notes keep their ticks and order.
+    ///
+    /// When two of a kind land on one position, the later wins. The earlier is in [`Output::dropped`] as [`Reason::Replaced`], and a time signature that replaces another counts its bars from the one before.
     ///
     /// # Lyrics
     ///
-    /// A lyric is read as RP-017 (SMF Lyric Meta Event Definition) and RP-026
-    /// (SMF Language and Display Extensions) define it, and written as Lyric
-    /// Data, one syllable per message (M2-104 section 7.5.10).
+    /// A lyric is read by RP-017 (SMF Lyric Meta Event) and RP-026 (language and display extensions). It is written as Lyric Data, one syllable a message (M2-104 section 7.5.10).
     ///
-    /// | SMF lyric text | clip |
+    /// | lyric text in the file | clip |
     /// |---|---|
     /// | a syllable | a Lyric message at its tick (RP-017 section 1) |
-    /// | a space at its end | the space: the word ends (section 2); without one the word goes on |
+    /// | a space at its end | the word ends; without one it goes on (section 2) |
     /// | punctuation, hyphens, `/` | text (sections 3 and 6) |
-    /// | carriage return, `\r` | the end of the line, on the syllable before (section 4) |
-    /// | line feed, `\n` | a carriage return and line feed, the end of the paragraph (section 5) |
-    /// | no characters | a melisma (section 7); a word end the syllable before had follows it (M2-104 section 7.5.10.1) |
+    /// | carriage return, `\r` | end of line, on the syllable before (section 4) |
+    /// | line feed, `\n` | carriage return and line feed: end of paragraph (section 5) |
+    /// | nothing | the syllable sung on (section 7); a word end before follows it (M2-104 section 7.5.10.1) |
     /// | `\t` | a tab (RP-026 section 3) |
     /// | `\\` `\[` `\]` `\{` `\}` | the character (section 3) |
-    /// | `[..]` | Ruby Data (section 4; M2-104 section 7.5.12) |
-    /// | `{@LATIN}`, no tag | Windows code page 1252, written as UTF-8 (section 5) |
+    /// | `[..]` | Ruby Data, a reading guide above text (section 4; M2-104 section 7.5.12) |
+    /// | `{@LATIN}`, or no tag | Windows code page 1252, written as UTF-8 (section 5) |
     /// | a byte order mark | UTF-8 or UTF-16, written as UTF-8 (section 5) |
-    /// | `{@JP}` | MS-Kanji (Shift-JIS), written as UTF-8 (section 5) |
-    /// | any other code set | ignored until a defined one (section 5) |
+    /// | `{@JP}` | Shift-JIS, written as UTF-8 (section 5) |
+    /// | any other character set | ignored until a defined one (section 5) |
     /// | `{#Title=..}` | Flex Composition Name |
     /// | `{#Composer=..}` | Flex Composer Name |
     /// | `{#Lyrics=..}` | Flex Lyricist Name |
     /// | `{#Artist=..}` | Flex Primary Performer Name |
     /// | `{#}` | ends the tag before it |
     ///
-    /// Lyrics are read in the order of the merged sequence: the character code
-    /// set, an open tag and the syllable a break or melisma refers to carry
-    /// from one event to the next, over tracks. An event of several words
-    /// becomes one message per word, all at its tick.
+    /// The character set, an open tag and the syllable a break refers to carry from one event to the next, over tracks. An event of several words becomes a message per word, all at its tick.
     ///
-    /// A Ruby part annotates the text before it in its event, and its messages
-    /// follow that event's lyrics. With no text before it, it annotates the
-    /// event before, and its messages are at that event's tick. The last of
-    /// them ends a word, line or paragraph where the lyric does.
+    /// A Ruby part annotates the text before it in its event, after that event's lyrics. With no text before it, it annotates the event before, at that event's tick. The last of them ends a word, line or paragraph where the lyric does.
     ///
-    /// The spaces around a song information text are not part of it. A tag ends
-    /// at its `}`, at the next `{#`, or with the file.
+    /// Spaces around a song information text are not part of it. A tag ends at `}`, the next `{#` or the end of the file. A lyric the clip holds differently is in [`Output::altered`].
     ///
-    /// What is not in the clip is in [`Output::dropped`], and an event the clip
-    /// has only part of, or reads other than by its tags, is in
-    /// [`Output::altered`] ([`LyricChange`]).
-    ///
-    /// # Errors
-    ///
-    /// - [`Error::Format2`] for a format 2 file, whose sequences are
-    ///   independent and have no one timeline.
-    /// - [`Error::Smpte`] for a file whose division is SMPTE time.
-    /// - [`Error::Clip`] if the writer cannot hold the resulting clip.
+    /// # Examples
     ///
     /// # Examples
     ///

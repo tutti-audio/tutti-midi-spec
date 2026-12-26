@@ -1,5 +1,4 @@
-//! The meta events of a Standard MIDI File (SMF 1.0 section 3.3, "Meta-Events"):
-//! the [`Event`] enum and the types of its variants and fields.
+//! Meta events: facts about a song that are not sent to an instrument (SMF 1.0 section 3.3).
 
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -14,15 +13,11 @@ pub use super::opening::Opening;
 #[cfg(doc)]
 use super::track::Track;
 
-/// The kind of a text meta event: general text, instrument name, lyric,
-/// marker, cue point, program name or device name (SMF 1.0 section 3.3, types 1
-/// to 9).
+/// What a text in a file is: a lyric, a marker, an instrument name and so on.
 ///
-/// The copyright notice and Track Name are also text events in a file, but this
-/// crate stores them as fields of the file and track ([`Track`]).
+/// The copyright notice and Track Name are texts in a file too, but this crate keeps them as fields of the file and the [`Track`].
 ///
-/// The discriminants are the meta event type bytes, [`get`](Self::get) and
-/// [`new`](Self::new).
+/// The values are the meta event type bytes (SMF 1.0 section 3.3, types 1 to 9).
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, WireEnum)]
 pub enum TextType {
@@ -49,46 +44,43 @@ pub enum TextType {
     DeviceName,
 }
 
-/// A text meta event (SMF 1.0 section 3.3, types `01` to `09`): its kind and
-/// its bytes as the file stores them.
+/// A text in a track: its kind and its bytes.
+///
+/// SMF 1.0 section 3.3, types `01` to `09`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TextEvent {
     /// The kind of text.
     pub text_type: TextType,
-    /// The text, as the file stores it.
+    /// The text as the file stores it; no encoding is specified.
     pub bytes: Box<[u8]>,
 }
 
-/// Set Tempo (type `51`): the length of a quarter note in microseconds.
+/// A tempo change, stored as the length of a quarter note.
 ///
-/// Zero is not a usable tempo but is kept so a file writes back unchanged.
-/// Convert to and from beats per minute with [`Event::tempo`] and
-/// [`MicrosecondsPerQuarterNote::bpm`].
+/// Make one from beats per minute with [`Event::tempo`]; read it back with [`MicrosecondsPerQuarterNote::bpm`]. A value of zero is no tempo but is kept, so the file writes back unchanged.
 ///
 /// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SetTempo {
-    /// Microseconds per quarter note.
+    /// Microseconds in a quarter note; 500,000 is 120 beats per minute.
     pub microseconds_per_quarter_note: MicrosecondsPerQuarterNote,
     /// Bytes after the three this crate interprets. SMF 1.0 section 3.3 says
     /// programs ignore them; they are kept so the file writes back unchanged.
     pub extra: Box<[u8]>,
 }
 
-/// Time Signature (type `58`) as the file states it.
+/// A time signature, such as 3/4 or 6/8, as the file states it.
 ///
 /// SMF 1.0 section 3.3, `FF 58 04 nn dd cc bb` Time Signature.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimeSignature {
-    /// The numerator.
+    /// The top number: beats in a bar.
     pub numerator: u8,
-    /// The denominator, stored as a power of two (2 is a quarter note, 3 an
-    /// eighth note).
+    /// The bottom number as a power of two: 2 means a quarter note, 3 an eighth.
     pub denominator_power: u8,
-    /// The number of MIDI clocks in a metronome click.
+    /// How many MIDI clocks pass between metronome clicks; there are 24 to a quarter note.
     pub midi_clocks_per_metronome_click: u8,
-    /// The number of notated 32nd notes in a MIDI quarter note (24 MIDI
-    /// clocks), usually 8.
+    /// How many written 32nd notes make one MIDI quarter note, usually 8.
     pub thirty_second_notes_per_midi_quarter_note: u8,
     /// Bytes after the four this crate interprets, as `extra` of [`SetTempo`].
     /// A longer Time Signature occurs: compound signatures extend the event at
@@ -96,14 +88,14 @@ pub struct TimeSignature {
     pub extra: Box<[u8]>,
 }
 
-/// Key Signature (type `59`).
+/// A key signature, such as D major (two sharps).
 ///
 /// SMF 1.0 section 3.3, `FF 59 02 sf mi` Key Signature.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeySignature {
-    /// The number of sharps (positive) or flats (negative). The valid range is
-    /// -7 to 7, but any value read from a file is kept so it writes back
-    /// unchanged.
+    /// Sharps if positive, flats if negative.
+    ///
+    /// The valid range is -7 to 7, but any value read is kept so it writes back unchanged.
     pub sharps_flats: i8,
     /// Whether the key is minor.
     pub minor: bool,
@@ -111,9 +103,9 @@ pub struct KeySignature {
     pub extra: Box<[u8]>,
 }
 
-/// MIDI Channel Prefix (type `20`, `FF 20 01 cc`): the channel of the System
-/// Exclusive and meta events that follow it, until the next channel message or
-/// prefix ([`Track::events_with_channel`]).
+/// Says which channel the following meta and System Exclusive events are about.
+///
+/// It lasts until the next channel message or prefix ([`Track::events_with_channel`]).
 ///
 /// SMF 1.0 section 3.3, `FF 20 01 cc` MIDI Channel Prefix.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -124,9 +116,9 @@ pub struct MidiChannelPrefix {
     pub extra: Box<[u8]>,
 }
 
-/// Sequencer-Specific meta event (type `7F`, `FF 7F len data`): data for one
-/// manufacturer's software. The data starts with a manufacturer id of one byte
-/// or, after a `00`, of three.
+/// Private data of one maker's software.
+///
+/// The data starts with the maker's id, of one byte, or three after a `00`.
 ///
 /// SMF 1.0 section 3.3, `FF 7F len data` Sequencer Specific Meta-Event.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -137,26 +129,34 @@ pub struct SequencerSpecific {
     pub data: Box<[u8]>,
 }
 
-/// A meta event of a type this crate has no named variant for (for example
-/// MIDI Port `21`, or an unregistered type): its type byte and its data.
+/// A meta event of a type with no variant of its own, such as MIDI Port (`21`).
 ///
-/// SMF 1.0 section 3.3 has a reader skip a meta event of a type it does not know.
+/// SMF 1.0 section 3.3 has a reader skip a meta event it does not know; this crate keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Unknown {
-    /// The type byte. It is never one that has a named variant, so a write
-    /// and a read give the same event.
+    /// The type byte. It is never one that has its own variant.
     pub event_type: Type,
     /// The data, without its length.
     pub data: Box<[u8]>,
 }
 
-/// A meta event: information in a track that is not a MIDI message, such as
-/// tempo, time signature or text (SMF 1.0 section 3.3).
+/// A meta event: a fact in a track that is not a MIDI message.
 ///
-/// The End of Track event is the track's [`end_of_track`](Track::end_of_track), and the events
-/// that must open a track (Sequence Number, copyright notice, Track Name, SMPTE
-/// Offset) are fields of the track and file ([`Opening`]), so they are not `Event`
-/// values. Text is kept as bytes because the specification names no encoding.
+/// Tempo, time signature, key and lyrics are meta events (SMF 1.0 section 3.3).
+///
+/// Not every one is here. The End of Track is the track's [`end_of_track`](Track::end_of_track). The items that open a track are fields of the track and file ([`Opening`]).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_file::smf::meta;
+/// use tutti_units::Bpm;
+///
+/// let Some(meta::Event::SetTempo(tempo)) = meta::Event::tempo(Bpm::new(120.0).unwrap()) else {
+///     panic!("120 beats per minute fits");
+/// };
+/// assert_eq!(tempo.microseconds_per_quarter_note.get(), 500_000);
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Event {
     /// A text event.
@@ -173,8 +173,7 @@ pub enum Event {
     SequencerSpecific(SequencerSpecific),
     /// A meta event of any other type.
     Unknown(Unknown),
-    /// A meta event of a typed kind whose data the kind does not define, kept
-    /// as the file has it ([`Malformed`]).
+    /// A known type with data that makes no sense for it, kept as it is ([`Malformed`]).
     Malformed(Malformed),
 }
 
@@ -182,10 +181,11 @@ pub enum Event {
 pub(crate) const MICROS_PER_SECOND: f64 = 1_000_000.0;
 
 impl Event {
-    /// Returns a Set Tempo event for `bpm`, rounded to a whole number of
-    /// microseconds per quarter note, or `None` if the result does not fit the
-    /// 24-bit field (1 to 16,777,215): below about 3.6 BPM or above about 120
-    /// million BPM.
+    /// Creates a tempo change from beats per minute.
+    ///
+    /// The file stores whole microseconds per quarter note, so the tempo is rounded to that. Returns `None` if it does not fit the 24-bit field: below about 3.6 or above about 120 million beats per minute.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -207,7 +207,9 @@ impl Event {
         }))
     }
 
-    /// Creates a text event of `text_type` holding `text` as UTF-8.
+    /// Creates a text event holding `text` as UTF-8.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -225,11 +227,11 @@ impl Event {
         })
     }
 
-    /// Returns the characters of `bytes` that are ASCII, dropping bytes with
-    /// the top bit set.
+    /// Returns the ASCII characters of a text's bytes, dropping the rest.
     ///
-    /// SMF 1.0 section 3.3 recommends ASCII for text exchanged between
-    /// programs. The event itself keeps all its bytes.
+    /// SMF 1.0 section 3.3 recommends ASCII for text passed between programs. The event itself keeps every byte.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -248,6 +250,8 @@ impl Event {
     }
 
     /// Creates a MIDI Channel Prefix event for `channel`.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///

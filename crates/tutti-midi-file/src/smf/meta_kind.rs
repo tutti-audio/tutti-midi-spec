@@ -12,13 +12,11 @@ use crate::smf::MetaType;
 use crate::smf::meta::TextType;
 use tutti_units::{Bpm, Seconds, Unit};
 
-/// The length of a quarter note in microseconds, as a Set Tempo event stores
-/// it: 0 to 16,777,215 (SMF 1.0 section 3.3).
+/// How long a quarter note lasts, in microseconds: a file's tempo.
 ///
-/// Zero is not a usable tempo but is accepted so a file writes back unchanged.
-/// [`bpm`](Self::bpm) gives beats per minute.
+/// The range is 0 to 16,777,215. Zero is no usable tempo but is accepted, so a file writes back unchanged.
 ///
-/// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo: the tempo in microseconds per quarter-note.
+/// SMF 1.0 section 3.3, `FF 51 03 tttttt` Set Tempo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
     what = "within 0..=16777215",
@@ -28,6 +26,8 @@ pub struct MicrosecondsPerQuarterNote(u32);
 
 impl MicrosecondsPerQuarterNote {
     /// Returns the tempo in beats per minute, or `None` for zero.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -57,12 +57,11 @@ impl MicrosecondsPerQuarterNote {
     }
 }
 
-/// The SMPTE time at which a track starts: hours, minutes, seconds, frames and
-/// hundredths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
+/// The clock time a track starts at, as video equipment counts it.
 ///
-/// The hour byte also carries the frame rate, as MIDI Time Code encodes it, so
-/// the rate is one of MTC's four: [`new`](Self::new) returns `None` for any
-/// other.
+/// It is hours, minutes, seconds, frames and hundredths of a frame (SMF 1.0 section 3.3, `FF 54 05 hr mn se fr ff`).
+///
+/// The hour byte also carries the frame rate, as MIDI Time Code (MTC) does, so only MTC's four rates exist here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SmpteOffset {
     time: mtc::TimeCode,
@@ -70,10 +69,11 @@ pub struct SmpteOffset {
 }
 
 impl SmpteOffset {
-    /// Creates an offset of `time` plus `fractional_frames` hundredths of a frame, or
-    /// returns `None` if `time` is no [`mtc::TimeCode`]: its frame rate is not one that MIDI
-    /// Time Code can encode (24, 25, 29.97 drop-frame or 30), or drop-frame counting skips
-    /// its label.
+    /// Creates an offset of `time` plus `fractional_frames` hundredths of a frame.
+    ///
+    /// Returns `None` if `time` is no [`mtc::TimeCode`]: its frame rate is none of 24, 25, 29.97 drop-frame and 30, or drop-frame counting skips its label.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -95,13 +95,13 @@ impl SmpteOffset {
         })
     }
 
-    /// The hours, minutes, seconds and frames, at the rate the hour byte names.
+    /// Returns the hours, minutes, seconds and frames.
     #[must_use]
     pub const fn time(self) -> SmpteTimecode {
         self.time.timecode()
     }
 
-    /// The fractional frames, in 100ths of a frame.
+    /// Returns the hundredths of a frame.
     #[must_use]
     pub const fn fractional_frames(self) -> Subframes {
         self.fractional_frames
@@ -148,11 +148,9 @@ const fn is_typed(kind: u8) -> bool {
     TextType::new(kind).is_some() || MetaType::new(kind).is_some()
 }
 
-/// The type byte (0 to 127) of a meta event this crate has no named variant for
-/// ([`Event::Unknown`](crate::smf::meta::Event::Unknown)).
+/// The type byte of a meta event with no variant of its own.
 ///
-/// Type bytes that have a variant are refused, so the same event never has two
-/// representations.
+/// It is 0 to 127. Types that have a variant in [`Event`](crate::smf::meta::Event::Unknown) are refused, so no event has two forms.
 ///
 /// SMF 1.0 section 3.3, the `type` byte of `FF <type> <length> <bytes>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
@@ -162,13 +160,11 @@ const fn is_typed(kind: u8) -> bool {
 ))]
 pub struct Type(u8);
 
-/// A meta event of a known type whose data is invalid for that type, for
-/// example a Set Tempo with fewer than three data bytes, a Key Signature whose
-/// mode is neither 0 nor 1, a Channel Prefix past channel 15, or a type byte
-/// with its top bit set (SMF 1.0 section 3.3).
+/// A meta event of a known type whose data is wrong for it.
 ///
-/// A read keeps it unchanged, so the rest of the file is still read and the
-/// file writes back exactly. Building a file never produces one.
+/// Examples are a tempo of fewer than three bytes, or a type byte with its top bit set (SMF 1.0 section 3.3).
+///
+/// A read keeps it unchanged, so the rest of the file is read and it writes back exactly. Building a file never makes one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Malformed {
     event_type: u8,
@@ -184,13 +180,13 @@ impl Malformed {
         }
     }
 
-    /// The type byte as the file has it.
+    /// Returns the type byte as the file has it.
     #[must_use]
     pub const fn event_type(&self) -> u8 {
         self.event_type
     }
 
-    /// The data as the file has it, without its length.
+    /// Returns the data as the file has it, without its length.
     #[must_use]
     pub fn data(&self) -> &[u8] {
         &self.data

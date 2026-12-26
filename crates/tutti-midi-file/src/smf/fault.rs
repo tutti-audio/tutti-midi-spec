@@ -1,10 +1,8 @@
-//! [`ParseError`]: the rule a Standard MIDI File broke when it could not be read.
+//! [`ParseError`]: what was wrong with a Standard MIDI File.
 
-/// The rule that a Standard MIDI File broke when it could not be read; found
-/// in [`ReadError::Parse`](crate::smf::read::ReadError::Parse).
+/// What was wrong with a Standard MIDI File that could not be read.
 ///
-/// A file that ends too soon gives one of the `...CutOff` variants and is never
-/// read as a shorter file.
+/// Found in [`ReadError::Parse`](crate::smf::read::ReadError::Parse). A file that ends too soon gives a `Truncated` variant and is never read as a shorter file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {

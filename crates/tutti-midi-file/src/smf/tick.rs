@@ -5,13 +5,26 @@ use tutti_units::{Beat, Real};
 
 /// A time in a MIDI file, counted in whole ticks from the start.
 ///
-/// What a tick lasts depends on the file's division: a fraction of a quarter
-/// note or of a second. Whole ticks mean a file that is written and read again
-/// puts every event on the tick it was read at. Arithmetic is checked: methods
-/// return `None` instead of overflowing. [`Metrical::beat_at`] converts a
-/// tick to a [`Beat`].
+/// A tick is the file's smallest step: a part of a quarter note, or of a second, as its division says. Whole ticks mean a file written and read again keeps every event in place.
+///
+/// The arithmetic is checked: it returns `None` rather than overflow. [`Metrical::beat_at`] turns a tick into a [`Beat`].
 ///
 /// SMF 1.0 section 2.1 and M2-116 section 3.2: the delta-time and Delta Clockstamp unit.
+///
+/// # Examples
+///
+/// At 480 ticks to the quarter note:
+///
+/// ```
+/// use tutti_midi_file::Tick;
+/// use tutti_ump::utility::TicksPerQuarterNote;
+///
+/// let resolution = TicksPerQuarterNote::new(480).unwrap();
+/// let third_beat = Tick::from_quarters(2, resolution).unwrap();
+/// assert_eq!(third_beat.get(), 960);
+/// assert_eq!(third_beat.checked_ticks_since(Tick::new(480)), Some(480));
+/// assert_eq!(Tick::new(u64::MAX).checked_add(1), None);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(u64);
 

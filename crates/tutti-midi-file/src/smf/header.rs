@@ -1,5 +1,6 @@
-//! The header chunk of a Standard MIDI File: its format, the number of track
-//! chunks and the division (SMF 1.0 section 2.1, "Header Chunks").
+//! The file header: how the tracks relate and what a tick lasts.
+//!
+//! SMF 1.0 section 2.1, "Header Chunks".
 
 pub use super::division::{Division, FrameRate, TicksPerFrame, TicksPerQuarterNote};
 pub use super::format::{FirstTrack, Format, Pattern};

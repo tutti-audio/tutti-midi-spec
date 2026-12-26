@@ -1,169 +1,141 @@
-#![doc = include_str!("../README.md")]
+//! Read and write MIDI files: songs saved as timed notes and settings.
+//!
+//! A MIDI file does not hold sound. It holds what was played: which key, when, how hard, on which instrument. This crate reads such a file into Rust values and writes it back.
+//!
+//! There are two kinds. A *Standard MIDI File* (`.mid`, SMF 1.0) is the common one. A *Clip File* (`.midi2`, M2-116) is the newer one for MIDI 2.0.
+//!
+//! It does no file I/O: you give it bytes and get bytes.
+//!
+//! # Quick start
+//!
+//! Writing a one-note song to bytes, then reading it back:
+//!
+//! ```
+//! use tutti_midi_file::{Smf, Tick};
+//! use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+//! use tutti_midi_file::smf::track::Track;
+//! use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+//!
+//! // Middle C (60) for one quarter note, at 480 ticks to the quarter note.
+//! let middle_c = NoteNumber::new(60).unwrap();
+//! let loud = U7::new(100).unwrap();
+//! let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, middle_c, loud);
+//!
+//! let song = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+//! let bytes = song.to_bytes();
+//!
+//! let read = Smf::from_bytes(&bytes)?;
+//! let note = read.tracks()[0].notes().next().unwrap();
+//! assert_eq!((note.note, note.start, note.end), (middle_c, Tick::new(0), Tick::new(480)));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # What should you use?
+//!
+//! - [`Smf`] is a `.mid` file.
+//! - [`Clip`] is a `.midi2` file.
+//! - [`MidiFile`] is either, for when you do not know which you have.
+//! - [`Tick`] is a time in a file.
+//!
+//! Inside an [`Smf`]:
+//!
+//! - [`smf::track::Track`] is one list of timed events, often one instrument.
+//! - [`smf::track::Event`] is one of them: a note or other MIDI message, a System Exclusive message (a manufacturer's own data), or a meta event.
+//! - [`smf::meta`] has the meta events: facts about the song, such as tempo and lyrics, that are not sent to an instrument.
+//! - [`smf::Sequence`] puts the tracks that play together on one timeline, in beats or seconds.
+//! - [`Smf::to_clip`] converts to a [`Clip`].
+//!
+//! Inside a [`Clip`]:
+//!
+//! - [`clip::SequenceData`] is the music.
+//! - [`clip::ConfigurationHeader`] is what sets up the instrument first.
+//!
+//! Each event there is a UMP packet, the message format of MIDI 2.0 (see `tutti_ump`).
 //!
 //! # Two kinds of file
 //!
-//! A [`Smf`] and a [`Clip`] hold different things, so they are two types,
-//! each with only the methods that are true of it. Use [`MidiFile`] when you
-//! do not know which kind you have: [`MidiFile::from_bytes`] looks at the
-//! first bytes (not the file extension) and returns either an [`Smf`] or a
-//! [`Clip`], and you match on the result.
+//! The two hold different things, so they are two types.
 //!
 //! | | [`Smf`] | [`Clip`] |
 //! |---|---|---|
-//! | holds | a format, a division, [`Track`]s, a copyright notice, the corrections a read made | the number of ticks per quarter note (the DCTPQ), a [`ConfigurationHeader`], a [`clip::SequenceData`] |
-//! | an event is | a [`smf::track::Event`]: a `Midi` message, a `sysex::Event` (`F0` or `F7`) of any length, or a [`meta::Event`] | a UMP packet exactly as it appears in the file |
-//! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data Set Tempo and Set Time Signature messages, in the header or the sequence |
-//! | built with | [`Smf::new`] over a [`Format`] | [`Clip::new`] over a header and a sequence |
-//! | read with | [`Smf::from_bytes`] ([`smf::read::ReadError`]) | [`Clip::from_bytes`] ([`clip::ReadError`]) |
-//! | converts | [`Smf::to_clip`] gives a [`Clip`] | |
+//! | holds | a format, a division, tracks, a copyright notice | ticks per quarter note, a header, one sequence |
+//! | an event is | a [`smf::track::Event`] | a UMP packet as it stands in the file |
+//! | tempo and meter | Set Tempo and Time Signature meta events | Flex Data messages |
+//! | built with | [`Smf::new`] | [`Clip::new`] |
+//! | read with | [`Smf::from_bytes`] | [`Clip::from_bytes`] |
+//! | converts | [`Smf::to_clip`] | |
 //!
-//! Positions are whole ticks, so a file that is written and read again keeps
-//! every event on its tick. This crate does not convert between MIDI 1.0 and
-//! MIDI 2.0 data: a MIDI 1.0 Note On with velocity 0 stays a Note On with
-//! velocity 0 and is not turned into a Note Off. [`Smf::sequences`] gives the
-//! timelines the tracks of an [`Smf`] share, and a [`smf::Sequence`]'s
-//! [`events`](smf::Sequence::events) gives the merged timeline as
-//! [`Beat`](tutti_units::Beat)s. [`Track::notes`] and
-//! [`clip::SequenceData::notes`] pair each Note On with its Note Off.
+//! Positions are whole ticks, so a file that is written and read again keeps every event on its tick.
+//!
+//! Nothing converts between MIDI 1.0 and MIDI 2.0 data on the way. A MIDI 1.0 Note On with velocity 0 means "key up", and it stays as written.
 //!
 //! # A Standard MIDI File
 //!
-//! ## Events
+//! A file that is read and written again holds the same events, System Exclusive and meta events included. The bytes can differ in how they are packed (running status).
 //!
-//! A track holds [`smf::track::Event`]s: MIDI 1.0 channel messages, System Exclusive
-//! messages of any length (`F0` or `F7`), and meta events such as tempo and
-//! text. A file that is read and written again holds the same events, System
-//! Exclusive and meta events included. The bytes can differ in running
-//! status.
+//! ## What opens a track
 //!
-//! ## Metadata at the start of a track
+//! Four items must stand at the very start of a track, so they are fields rather than events ([`meta::Opening`]).
 //!
-//! A track's name, and a file's copyright notice, Sequence Number and SMPTE
-//! Offset, are fields rather than events, because the format requires them at
-//! the very start of the track. Set the name with [`Track::named`]. The other
-//! three belong to the file: set them with [`FirstTrack`] (format 0 and 1) or
-//! [`Pattern`] (format 2) and read them with [`Smf::copyright_notice`],
-//! [`Smf::sequence_number`] and [`Smf::smpte_offset`]. The four are called
-//! [`meta::Opening`]s. A [`Track`] cloned out of a file carries only its name.
+//! A track's name is set with [`Track::named`]. The copyright notice, Sequence Number and SMPTE Offset (a starting clock time) belong to the file. Set them with [`FirstTrack`] or, for format 2, [`Pattern`].
 //!
 //! ## Files that break the rules
 //!
-//! Many files in the wild put that metadata in the wrong place, leave out the
-//! tempo, or leave a System Exclusive message unfinished. Reading one does not
-//! fail. The read corrects the problem so the file can be written back, and
-//! records each correction in [`Smf::read_changes`] as a [`smf::read::Change`]: a late or
-//! duplicate event is dropped, one at tick 0 but not first is moved into its
-//! field, and an unfinished System Exclusive message is closed. A file you
-//! build with [`Smf::new`] is checked instead, and refused with a
-//! [`smf::read::BuildError`] if it cannot be written.
+//! Many real files put those items in the wrong place, leave out the tempo, or never finish a System Exclusive message.
 //!
-//! ## Default tempo and time signature
+//! Reading one does not fail. The read corrects it so it can be written back, and lists each correction in [`Smf::read_changes`].
 //!
-//! SMF 1.0 section 2.2 asks every file to state its tempo and time signature,
-//! and says a reader assumes 120 beats per minute in 4/4 without them. When
-//! the first track of a format 0 or 1 file (its tracks share one timeline), or
-//! a format 2 pattern, has no Set Tempo or Time Signature, [`Smf::new`] and a
-//! read add the default at tick 0. A read lists each one it added
-//! ([`smf::read::Change::DefaultTempo`], [`smf::read::Change::DefaultTimeSignature`]).
+//! A file you build with [`Smf::new`] is checked instead, and refused with a [`smf::read::BuildError`].
 //!
-//! ## Truncated files
+//! ## Tempo and time signature
 //!
-//! A file cut off before its end is an error ([`smf::read::ParseError::ChunkTruncated`]
-//! and its siblings, with the position it was found at), never a shorter file.
+//! A reader assumes 120 beats per minute in 4/4 for a file that says nothing (SMF 1.0 section 2.2). [`Smf::new`] and a read add those two events where a timeline lacks them.
+//!
+//! [`Metrical::tempo_map`] turns the tempo events into a map between ticks, beats and seconds. Reading a file changes no tempo in your program: apply the map yourself.
+//!
+//! A file stores a tempo as whole microseconds per quarter note. So 174 BPM reads back as about 174.0003.
+//!
+//! ## Frame time
+//!
+//! Some files count ticks by video frames instead of beats ([`smf::header::Division::Smpte`], 29.97 being 30000/1001).
+//!
+//! Such a file has no beats, tempo map or time signature of its own ([`Time::Smpte`]). [`smf::Sequence::events_in_seconds`] gives its times. To place it on beats, pass your own tempo map to [`timelines`](smf::Sequence::timelines). It cannot become a clip.
 //!
 //! ## Format 2
 //!
-//! Format 2 keeps its sequences apart: [`Smf::sequences`] gives one
-//! [`smf::Sequence`] per pattern, each with its own tempo map, and there is no
-//! timeline merged across tracks and no clip. A format number above 2, which
-//! the specification leaves undefined, is read as format 2 with each track its
-//! own pattern (section 2.1). The number is kept in [`Format::Format2`] and
-//! written back as read.
+//! A format 2 file holds separate pieces, one per track. [`Smf::sequences`] gives each with its own tempo map.
 //!
-//! ## Tempo
+//! A format number above 2 is undefined, so it is read as format 2 (section 2.1) and written back unchanged.
 //!
-//! The tempo is the list of Set Tempo events. [`Metrical::tempo_map`] turns it
-//! into a map from ticks to beats and seconds (120 BPM until the first Set
-//! Tempo if there is none at the start), and [`Metrical::seconds_at`] uses it.
-//! The map is derived from the events, so a Set Tempo stays an event of its
-//! track and is written back exactly. Reading a file changes no tempo or meter
-//! in your program: apply the map yourself.
+//! ## Cut-off files
 //!
-//! A Standard MIDI File stores tempo as a whole number of microseconds per
-//! quarter note, so 174.0 BPM cannot be stored exactly and reads back as about
-//! 174.0003 BPM.
-//!
-//! ## SMPTE time
-//!
-//! A division with its top bit set ([`smf::header::Division::Smpte`]) counts ticks of
-//! `frames_per_second * ticks per frame` a second, with 29.97 being 30000/1001.
-//! [`Smpte::seconds_at`] and [`smf::Sequence::events_in_seconds`] answer in
-//! seconds. Such a file has no beat grid, tempo map or meter of its own
-//! ([`Time::Smpte`] holds the rate and ticks per frame only), so
-//! [`timelines`](smf::Sequence::timelines) takes the tempo map that places its
-//! seconds on beats. It cannot be converted to a clip ([`smf::to_clip::Error::Smpte`]).
+//! A file that ends too soon is an error, never a shorter song ([`smf::read::ParseError::ChunkTruncated`] and its siblings).
 //!
 //! # A Clip File
 //!
-//! A [`Clip`] keeps UMP packets as stored. A [`clip::SequenceData`] holds
-//! `(Tick, Ump)` pairs. Padding (NOOP) messages, JR Clock and JR Timestamp
-//! messages and the Utility messages that M2-104 does not define are not kept
-//! as events (a write puts the padding back where a long gap needs it). Any
-//! other packet, even one the specification does not define, is kept as its
-//! 32-bit words, so a file that is read and written again keeps the same
-//! words.
+//! A [`Clip`] keeps its packets as stored. Padding and timing-helper messages (NOOP, JR Clock, JR Timestamp) and undefined Utility messages are not kept as events. Any other packet is kept, known or not.
 //!
-//! The file's structure is checked against M2-116, and a violation is
-//! reported as the matching [`clip::ParseError`] variant (one per ordering
-//! rule of sections 3.2 to 7.3), with the position of the word where it was
-//! found ([`clip::ReadError::Parse`]).
+//! A broken file is reported as the [`clip::ParseError`] for the M2-116 rule, with the word where it was found.
 //!
-//! The messages before Start of Clip (Set Profile On, the DCTPQ,
-//! configuration messages, at most one Set Tempo and one Set Time Signature)
-//! are the [`ConfigurationHeader`]. It has a clock of its own, not the
-//! sequence's. A header Set Tempo is the tempo from the sequence's first tick
-//! and a header Set Time Signature is the meter from beat 0. The header's
-//! leading Set Profile On messages are read as typed
-//! [`SetProfileOn`](tutti_midi_ci::profile_configuration::clip_file::SetProfileOn) values
-//! ([`ConfigurationHeader::profiles`]) and written with
-//! [`ConfigurationHeader::set_profile_on`]. One that cannot be read is refused
-//! with [`clip::ParseError::SetProfileOn`].
+//! The messages before the point named *Start of Clip* are the [`ConfigurationHeader`]. It has a timeline of its own. A tempo or time signature there holds from the first tick of the music.
 //!
-//! A clip's first bar starts at Start of Clip, tick 0 of the sequence. A
-//! pickup bar is a first bar with a Set Time Signature of its own length, and
-//! the bar after it starts with a new one; [`Smf::to_clip`] keeps both on the
-//! bar line the pickup's signature makes. The first Set Tempo and Set Time
-//! Signature at tick 0 are written under the Delta Clockstamp before Start of
-//! Clip. [`Clip::tempo_map`] and [`Clip::meter_map`] are derived from the Flex
-//! Data messages.
+//! A bar starts at tick 0 of the music. A short opening bar (a pickup) is a bar with its own Set Time Signature, followed by another.
 //!
-//! # To a Clip File
+//! # Converting to a Clip File
 //!
-//! [`Smf::to_clip`] converts a format 0 or 1 SMF in metrical time to a Clip
-//! File. Meta events become the Flex Data messages that M2-116 Appendix B
-//! assigns to them. Whatever cannot be represented is returned in
-//! [`smf::to_clip::Output::dropped`], so nothing is discarded unreported. A tempo or time
-//! signature off the grid a Clip File requires moves to the nearest position
-//! and is listed in [`smf::to_clip::Output::moved`]. There is no conversion the other
-//! way, and a [`Clip`] has no `to_clip` because it already is one.
+//! [`Smf::to_clip`] converts a format 0 or 1 file that counts in beats. Meta events become the Flex Data messages that M2-116 Appendix B names.
 //!
-//! # No file I/O
+//! Nothing is lost silently: [`Output::dropped`](smf::to_clip::Output::dropped) lists what has no counterpart. A tempo or time signature that a Clip File cannot place exactly is moved, and listed in [`Output::moved`](smf::to_clip::Output::moved).
 //!
-//! This crate does no file I/O. Read the file into a `Vec<u8>` and pass it to
-//! `from_bytes` ([`MidiFile::from_bytes`], [`Smf::from_bytes`],
-//! [`Clip::from_bytes`]). Write the result of `to_bytes` yourself
-//! ([`MidiFile::to_bytes`], [`Smf::to_bytes`], [`Clip::to_bytes`]), for
-//! example with `std::fs::write`. To replace a file safely, write to a
-//! temporary file beside it and rename. [`midi_file::Kind::from_bytes`] tells the
-//! two kinds apart by their first bytes, not by extension. Nothing here
-//! touches an OS MIDI API.
+//! There is no conversion the other way.
+//!
+//! # Files on disk
+//!
+//! Read a file with `std::fs::read` and pass the bytes to `from_bytes`. Write the result of `to_bytes` yourself. To replace a file safely, write a temporary file beside it and rename.
 //!
 //! # The two kinds cannot be mixed
 //!
-//! The two file types have different methods, so mixing them is a compile
-//! error rather than a runtime failure.
-//!
-//! A [`Track`] has no `set_profile_on`: that is a Clip File header setting.
+//! Mixing them is a compile error. A track takes no Clip File header setting:
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_ci::profile_configuration::id;
@@ -175,14 +147,13 @@
 //! let _ = Track::new().set_profile_on(on);
 //! ```
 //!
-//! A [`clip::SequenceData`] has no track name:
+//! A clip's sequence has no track name:
 //!
 //! ```compile_fail,E0599
 //! let _ = tutti_midi_file::clip::SequenceData::new().named("Lead");
 //! ```
 //!
-//! A meta event is not a packet, so a Clip File's sequence takes no tempo meta
-//! event:
+//! A meta event is not a packet, so a clip takes none:
 //!
 //! ```compile_fail,E0277
 //! use tutti_midi_file::Tick;
@@ -192,7 +163,7 @@
 //! let _ = tutti_midi_file::clip::SequenceData::new().push(Tick::new(0), meta::Event::tempo(Bpm::new(120.0).unwrap()).unwrap());
 //! ```
 //!
-//! A [`Clip`] has no `to_clip`: it already is a clip.
+//! A clip has no `to_clip`, because it already is one:
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_file::Clip;
@@ -204,7 +175,7 @@
 //! let _ = clip.to_clip();
 //! ```
 //!
-//! A [`Clip`] has no `format()`: format numbers belong to Standard MIDI Files.
+//! And it has no `format()`, which only Standard MIDI Files have:
 //!
 //! ```compile_fail,E0599
 //! use tutti_midi_file::Clip;
@@ -215,6 +186,10 @@
 //!     .unwrap();
 //! let _ = clip.format();
 //! ```
+//!
+//! # Crate features
+//!
+//! None. The crate is `no_std` and needs `alloc`.
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(test), no_std)]
@@ -244,3 +219,8 @@ pub use clip::file::Clip;
 pub use midi_file::file::MidiFile;
 pub use smf::standard::Smf;
 pub use smf::tick::Tick;
+
+/// Runs the README's example as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

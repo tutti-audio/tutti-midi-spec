@@ -18,22 +18,15 @@ use alloc::vec::Vec;
 #[cfg(doc)]
 use tutti_tempo::TempoMap;
 
-/// A Standard MIDI File kept in memory (SMF 1.0, RP-001).
+/// A Standard MIDI File (`.mid`) kept in memory.
 ///
-/// Create one with [`Smf::new`] or read one with [`Smf::from_bytes`], and
-/// write it with [`Smf::to_bytes`]. A file has a *format* that says how its
-/// tracks relate: format 0 is one track, format 1 is several tracks played
-/// together, format 2 is several independent patterns. Read events with
-/// [`tracks`](Self::tracks) and time with [`sequences`](Self::sequences): a
-/// format 0 or 1 file has one sequence, a format 2 file one per track. The
-/// tempo map is derived from the tracks' Set Tempo events, so the two never
-/// disagree.
+/// Read one with [`Smf::from_bytes`] or make one with [`Smf::new`], and write it with [`Smf::to_bytes`] (SMF 1.0, RP-001).
 ///
-/// A file whose division counts SMPTE frames ([`Division::Smpte`]) has no
-/// beats and no tempo map of its own: its seconds are placed on beats over a
-/// tempo map you give ([`Sequence::timelines`]). Only a file whose tracks share
-/// one timeline and whose division is ticks per quarter note can be converted
-/// with [`to_clip`](Self::to_clip).
+/// A file's *format* says how its tracks relate: one track, several played together, or several separate pieces. Read events with [`tracks`](Self::tracks) and time with [`sequences`](Self::sequences). The tempo map comes from the tracks' tempo events, so the two never disagree.
+///
+/// A file that counts video frames ([`Division::Smpte`]) has no beats of its own. Only a file of format 0 or 1 that counts in beats converts with [`to_clip`](Self::to_clip).
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_midi_file::Tick;
@@ -90,33 +83,25 @@ impl PartialEq for Smf {
 impl Eq for Smf {}
 
 impl Smf {
-    /// Creates a Standard MIDI File with `division` and the tracks in `format`.
+    /// Creates a file from a division and the tracks in `format`.
     ///
-    /// The variant of `format` chooses the file format (0, 1 or 2). Each
-    /// format also decides where the Sequence Number, SMPTE Offset and
-    /// copyright notice go: they belong to the file or the pattern, not to a
-    /// track (see [`FirstTrack`](super::header::FirstTrack) and [`Pattern`](super::header::Pattern)).
+    /// The division says what a tick lasts, and the [`Format`] variant chooses format 0, 1 or 2.
     ///
-    /// A file should state its tempo and time signature (SMF 1.0 section
-    /// 2.2). If the first track of a format 0 or 1 file, or a pattern of a
-    /// format 2 file, has no Set Tempo or no Time Signature at tick 0, this
-    /// adds the default there: 120 beats per minute, and 4/4 with 24 MIDI
-    /// clocks per click and eight 32nd notes per quarter note. A program that
-    /// reads the file then assumes the same values as this one. The added
-    /// events are in [`tracks`](Self::tracks). A file with an SMPTE division
-    /// gets them too, though they have no effect there.
+    /// A file should state its tempo and time signature (SMF 1.0 section 2.2). Where the first track (each pattern, for format 2) has none at tick 0, this adds 120 beats per minute, and 4/4 with 24 clocks per click and eight 32nd notes per quarter note. The added events are in [`tracks`](Self::tracks). A frame-time file gets them too, though they do nothing there.
     ///
     /// # Errors
     ///
-    /// Returns a [`BuildError`] if the tracks cannot be written as a valid
-    /// file: there is no track or there are more than 65535, two events are
-    /// more than 2^28 ticks apart, an event or the file is longer than the
-    /// format's length fields hold, a divided System Exclusive message does
-    /// not end in `F7` or has a channel message between its packets, a Set
-    /// Tempo or Time Signature is outside the first track of a format 1 file,
-    /// or the tempo events cannot form a [`TempoMap`]. The error names the
-    /// track and tick. The last two are stricter than SMF 1.0, which only
-    /// recommends them.
+    /// Returns a [`BuildError`], which names the track and tick, if the tracks make no valid file:
+    ///
+    /// - there is no track, or more than 65535;
+    /// - two events are more than 2^28 ticks apart, or a length does not fit its field;
+    /// - a split System Exclusive message does not end in `F7`, or a message comes between its parts;
+    /// - a tempo or time signature is outside the first track of format 1;
+    /// - the tempo events make no [`TempoMap`].
+    ///
+    /// The last two are stricter than SMF 1.0, which only recommends them.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -195,20 +180,16 @@ impl Smf {
         })
     }
 
-    /// Reads a Standard MIDI File from `bytes`.
+    /// Reads a Standard MIDI File from bytes.
     ///
-    /// Problems that SMF 1.0 leaves open are corrected rather than refused:
-    /// events that must open a track but sit later, System Exclusive messages
-    /// that never end, and a missing tempo or time signature. Each correction
-    /// is listed by [`read_changes`](Self::read_changes).
+    /// Some broken files are corrected rather than refused: opening items out of place, unfinished System Exclusive messages, a missing tempo or time signature. [`read_changes`](Self::read_changes) lists each correction.
     ///
     /// # Errors
     ///
-    /// - [`ReadError::Parse`] if the bytes are not a valid file: malformed,
-    ///   cut off before the end, or with a division of zero. The error names
-    ///   the track and the byte offset.
-    /// - [`ReadError::Tracks`] if the tempo events cannot form a
-    ///   [`TempoMap`].
+    /// - [`ReadError::Parse`] if the bytes are no valid file: malformed, cut off, or with a division of zero. It names the track and byte position.
+    /// - [`ReadError::Tracks`] if the tempo events make no [`TempoMap`].
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -227,13 +208,11 @@ impl Smf {
         Ok(Self::build(smf::read(bytes)?)?)
     }
 
-    /// Returns the file as bytes.
+    /// Returns the file as bytes, ready to store.
     ///
-    /// Reading the bytes gives a file equal to this one. The bytes can differ
-    /// from those of the file this one was read from, because the writer
-    /// chooses its own running status and delta-time encoding. Building the
-    /// file already checked everything the writer needs, so this cannot fail.
-    /// Storing the bytes is up to the caller.
+    /// Reading them gives a file equal to this one. They may differ from the bytes it was read from, since the writer packs running status and times its own way. This cannot fail.
+    ///
+    /// # Examples
     ///
     /// ```
     /// # use tutti_midi_file::Smf;
@@ -254,10 +233,24 @@ impl Smf {
         )
     }
 
-    /// Returns a [`Format`] holding the file's format and a copy of its tracks.
+    /// Returns the file's format with a copy of its tracks.
     ///
-    /// Change it and pass it to [`Smf::new`] with [`division`](Self::division)
-    /// to build a modified file.
+    /// Change it and pass it to [`Smf::new`] with [`division`](Self::division) to make a changed file.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// let again = Smf::new(file.division(), file.format())?;
+    /// assert_eq!(again, file);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn format(&self) -> Format {
         Format::new(
@@ -268,8 +261,21 @@ impl Smf {
         )
     }
 
-    /// Returns the file's [`Division`]: ticks per quarter note, or an SMPTE
-    /// frame rate and ticks per frame.
+    /// Returns what a tick lasts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.division(), Division::per_quarter_note(480));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn division(&self) -> Division {
         self.division
@@ -277,9 +283,21 @@ impl Smf {
 
     /// Returns the file's timelines.
     ///
-    /// A format 0 or 1 file has one [`Sequence`] covering all its tracks,
-    /// because they play together. A format 2 file has one per track, each with
-    /// its own tempo map.
+    /// A format 0 or 1 file has one [`Sequence`] over all its tracks, since they play together. A format 2 file has one per track, each with its own tempo.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.sequences().len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn sequences(&self) -> impl ExactSizeIterator<Item = Sequence<'_>> {
         let shared = self.kind.shares_timeline();
         self.times
@@ -297,6 +315,20 @@ impl Smf {
     }
 
     /// Returns the tracks in file order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.tracks()[0].notes().count(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
@@ -307,31 +339,17 @@ impl Smf {
         opening_events(&self.tracks, &self.openings, self.copyright.as_deref())
     }
 
-    /// Returns the corrections the reader made so the file could be written
-    /// back, in track order.
+    /// Returns what the read corrected, in track order.
     ///
-    /// The list is empty for a file built with [`new`](Self::new) and for a
-    /// file that already followed the rules.
+    /// SMF 1.0 puts some items at the start of a track and ends each System Exclusive message with `F7`. It does not say what a reader does otherwise, so this crate fixes the problem and lists it here ([`read::Change`]).
     ///
-    /// # What is corrected
+    /// A file without a tempo or time signature also gets the defaults, listed as [`read::Change::DefaultTempo`] and [`read::Change::DefaultTimeSignature`] (SMF 1.0 section 2.2). This happens for each timeline, including for frame time.
     ///
-    /// SMF 1.0 requires certain events to be at the start of a track
-    /// (Sequence Number, Track Name, SMPTE Offset, copyright notice), and
-    /// every System Exclusive message to end with `F7`, but it does not say
-    /// what a reader does with a file that breaks this. This crate accepts
-    /// such a file, fixes the problem and records it here. A misplaced event
-    /// is moved into its field or dropped, and an unfinished System Exclusive
-    /// message is closed ([`read::Change`] lists every case).
+    /// The list is empty for a file made with [`new`](Self::new), and for one that kept the rules.
     ///
-    /// # Default tempo and time signature
+    /// # Examples
     ///
-    /// A file should state its tempo and time signature, and if it does not,
-    /// a reader assumes 120 beats per minute in 4/4 (SMF 1.0 section 2.2).
-    /// When a track of a format 0 or 1 file, or a pattern of a format 2 file
-    /// (or a track of a file with a format above 2), has none at tick 0, the
-    /// reader adds the default there and lists it
-    /// ([`read::Change::DefaultTempo`], [`read::Change::DefaultTimeSignature`]).
-    /// This happens for an SMPTE division too, where they have no effect.
+    /// A file with no tempo gets the default one, and the read says so:
     ///
     /// # Examples
     ///
@@ -355,28 +373,67 @@ impl Smf {
         &self.read_changes
     }
 
-    /// Returns the copyright notice as raw bytes (the format does not name a
-    /// text encoding), or `None` if the file has none.
+    /// Returns the copyright notice's bytes, or `None`.
+    ///
+    /// The format names no text encoding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.copyright_notice(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn copyright_notice(&self) -> Option<&[u8]> {
         self.copyright.as_deref()
     }
 
-    /// Returns the Sequence Number of track `track` (counting from 0), or
-    /// `None` if there is no such track or it has none.
+    /// Returns the Sequence Number of track `track`, counting from 0.
     ///
-    /// In a format 0 or 1 file only the first track can have one.
+    /// `None` if there is no such track or it has none. In a format 0 or 1 file only the first track can have one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.sequence_number(0), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn sequence_number(&self, track: usize) -> Option<u16> {
         self.openings.get(track)?.number
     }
 
-    /// Returns the SMPTE time at which track `track` starts, or `None` if
-    /// there is no such track or it has no SMPTE Offset.
+    /// Returns the clock time track `track` starts at.
     ///
-    /// In a format 1 file only the first track can have one: it is stored with
-    /// the tempo map and "has no meaning in any of the other tracks" (SMF 1.0
-    /// section 3.3).
+    /// `None` if there is no such track or it has no SMPTE Offset. In a format 1 file only the first track can have one (SMF 1.0 section 3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// assert_eq!(file.smpte_offset(0), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn smpte_offset(&self, track: usize) -> Option<SmpteOffset> {
         self.openings.get(track)?.smpte_start

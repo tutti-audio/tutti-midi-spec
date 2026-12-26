@@ -1,8 +1,8 @@
-//! MIDI 2.0 Clip Files (M2-116, `.midi2`): one clip of UMP messages.
+//! MIDI 2.0 Clip Files (`.midi2`): one stretch of music as UMP packets (M2-116).
 //!
-//! A [`Clip`](crate::Clip) has a [`ConfigurationHeader`] of messages that set up the
-//! receiver, a [`SequenceData`] of timed messages, and the number of ticks per
-//! quarter note (the DCTPQ) that gives the ticks their length.
+//! A [`Clip`](crate::Clip) has a [`ConfigurationHeader`] that sets up the instrument and a [`SequenceData`] with the music.
+//!
+//! It also states how many ticks make a quarter note: the DCTPQ.
 
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -30,16 +30,26 @@ pub(crate) mod wire;
 pub use error::{BuildError, Part, ReadError, Unsupported};
 pub use wire::ParseError;
 
-/// The messages at the start of a Clip File that set up a receiver before the
-/// music begins: Set Profile On, Bank Select, Program Change, volume, System
-/// Exclusive, and at most one Set Tempo and one Set Time Signature (M2-116
-/// section 6).
+/// The messages at the start of a Clip File that set up the instrument.
 ///
-/// They do not play at the start of the clip. The header has its own timeline,
-/// counted from the start of the file in ticks of the DCTPQ; its end,
-/// [`start_of_clip`](Self::start_of_clip), is the time the file reserves for the
-/// receiver to configure itself (section 6.1: the Delta Clockstamps up to and
-/// including the one for Start of Clip add up to that time).
+/// They choose sounds and settings before the music starts, such as Bank Select, Program Change or Set Profile On. The header may hold one Set Tempo and one Set Time Signature (M2-116 section 6).
+///
+/// These messages do not play as part of the music. The header counts its own ticks from the start of the file. [`start_of_clip`](Self::start_of_clip) is where it ends, the time the file gives the instrument to get ready (section 6.1).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_file::Tick;
+/// use tutti_midi_file::clip::ConfigurationHeader;
+/// use tutti_midi1::{MidiChannel, U7, channel_voice};
+/// use tutti_ump::Message;
+///
+/// let sound = Message::midi1(MidiChannel::MIN, channel_voice::Message::ProgramChange(U7::new(5).unwrap()));
+/// let header = ConfigurationHeader::new().push(Tick::new(0), sound)?.start_of_clip_at_least(Tick::new(96));
+/// assert_eq!(header.messages().len(), 1);
+/// assert_eq!(header.start_of_clip(), Tick::new(96));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ConfigurationHeader {
     ordered: Ordered<Ump>,
@@ -47,6 +57,15 @@ pub struct ConfigurationHeader {
 
 impl ConfigurationHeader {
     /// Creates an empty header that ends at tick 0.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// assert_eq!(ConfigurationHeader::new().start_of_clip(), Tick::new(0));
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -59,33 +78,56 @@ impl ConfigurationHeader {
         }
     }
 
-    /// Adds `message` at `tick`, which must not be before the last message.
-    /// The header's end moves to `tick` if `tick` is past it.
+    /// Appends a message at `tick`, which must not be before the last one.
+    ///
+    /// The header's end moves to `tick` if it is past it.
     ///
     /// # Errors
     ///
-    /// Returns [`OutOfOrderError`] if `tick` is before the last message; the
-    /// message is not added.
+    /// Returns [`OutOfOrderError`] if `tick` is before the last message, and the message is not added.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    /// use tutti_midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::Message;
+    ///
+    /// let sound = Message::midi1(MidiChannel::MIN, channel_voice::Message::ProgramChange(U7::new(5).unwrap()));
+    /// let header = ConfigurationHeader::new().push(Tick::new(10), sound)?;
+    /// assert!(header.push(Tick::new(5), sound).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn push(mut self, tick: Tick, message: impl Into<Ump>) -> Result<Self, OutOfOrderError> {
         self.ordered.push(tick, message.into())?;
         Ok(self)
     }
 
-    /// Raises where the header ends, which is the tick of Start of Clip, to at least
-    /// `start`, or to the tick of the last message if that is later. Leave time
-    /// here if the receiver needs it to configure itself.
+    /// Moves the header's end, Start of Clip, to `start` or later.
+    ///
+    /// It never moves it before the last message. Leave time here if the instrument needs it to get ready.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// let header = ConfigurationHeader::new().start_of_clip_at_least(Tick::new(96));
+    /// assert_eq!(header.start_of_clip_at_least(Tick::new(1)).start_of_clip(), Tick::new(96));
+    /// ```
     #[must_use]
     pub fn start_of_clip_at_least(mut self, start: Tick) -> Self {
         self.ordered.end_at_least(start);
         self
     }
 
-    /// Adds a Set Profile On message, which enables a MIDI-CI Profile for the
-    /// clip, after the ones already at the start of the header (M2-116 section
-    /// 6.2).
+    /// Adds a Set Profile On message, after those already at the start.
     ///
-    /// It is written without a Delta Clockstamp, at tick 0, and is addressed to
-    /// every device (its MUIDs are Broadcast).
+    /// It turns on a MIDI-CI Profile, an agreed set of behaviour, for the clip (M2-116 section 6.2). It is written at tick 0 with no Delta Clockstamp, and addressed to every device (Broadcast).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi_ci::profile_configuration::id;
@@ -108,12 +150,17 @@ impl ConfigurationHeader {
         self
     }
 
-    /// Returns the Set Profile On messages at the start of the header, in
-    /// order.
+    /// Returns the Set Profile On requests, in order.
     ///
-    /// A header holds only messages that can be read: a file whose Set Profile
-    /// On cannot be read is refused when it is read, and
-    /// [`set_profile_on`](Self::set_profile_on) writes only whole ones.
+    /// A file whose request cannot be read is refused when read, so each one here is whole.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// assert_eq!(ConfigurationHeader::new().profiles().count(), 0);
+    /// ```
     pub fn profiles(&self) -> impl Iterator<Item = SetProfileOn> + '_ {
         wire::profiles(self.set_profile_on_messages().iter().map(|&(_, ump)| ump))
             .inspect(|request| {
@@ -125,29 +172,54 @@ impl ConfigurationHeader {
             .flatten()
     }
 
-    /// Returns the Set Profile On messages as UMP packets, each with its tick;
+    /// Returns the Set Profile On messages as packets, each with its tick.
+    ///
     /// [`profiles`](Self::profiles) returns them decoded.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// assert!(ConfigurationHeader::new().set_profile_on_messages().is_empty());
+    /// ```
     #[must_use]
     pub fn set_profile_on_messages(&self) -> &[(Tick, Ump)] {
         let packets = self.ordered.events();
         &packets[..wire::leading_profile_len(packets)]
     }
 
-    /// Returns every message in the header with its tick on the header's own
-    /// timeline, in order.
+    /// Returns every message with its tick in the header's own time, in order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// assert!(ConfigurationHeader::new().messages().is_empty());
+    /// ```
     #[must_use]
     pub fn messages(&self) -> &[(Tick, Ump)] {
         self.ordered.events()
     }
 
-    /// Returns the messages that configure a receiver, such as Bank Select and
-    /// Program Change, in order.
+    /// Returns the messages that set up the instrument, in order.
     ///
-    /// The Set Profile On messages ([`set_profile_on_messages`](Self::set_profile_on_messages))
-    /// and the Set Tempo and Set Time Signature messages that define the clip's
-    /// tempo ([`Clip::tempo_map`](crate::Clip::tempo_map)) and meter ([`Clip::meter_map`](crate::Clip::meter_map), or
-    /// [`Clip::invalid_time_signatures`](crate::Clip::invalid_time_signatures)) are not included. A Set Tempo of 0
-    /// defines no tempo, so it is included.
+    /// These are the ones such as Bank Select and Program Change. Left out are the Set Profile On messages and the Set Tempo and Set Time Signature ones that make the clip's [tempo](crate::Clip::tempo_map) and [meter](crate::Clip::meter_map). A Set Tempo of 0 sets no tempo, so it is included.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    /// use tutti_midi1::{MidiChannel, U7, channel_voice};
+    /// use tutti_ump::Message;
+    ///
+    /// let sound = Message::midi1(MidiChannel::MIN, channel_voice::Message::ProgramChange(U7::new(5).unwrap()));
+    /// let header = ConfigurationHeader::new().push(Tick::new(0), sound)?;
+    /// assert_eq!(header.other_messages().count(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn other_messages(&self) -> impl Iterator<Item = (Tick, Ump)> + '_ {
         let leading = self.set_profile_on_messages().len();
         self.messages()[leading..]
@@ -156,22 +228,42 @@ impl ConfigurationHeader {
             .filter(|&(_, ump)| matches!(Statement::from(ump), Statement::Unused))
     }
 
-    /// Returns the tick of Start of Clip on the header's own timeline: the last
-    /// message's tick plus the delay before Start of Clip, or tick 0 for a
-    /// header that asks for no time.
+    /// Returns where the header ends, in its own ticks.
+    ///
+    /// It is the last message's tick plus the wait before Start of Clip, or 0 for a header that asks for no time.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Tick;
+    /// use tutti_midi_file::clip::ConfigurationHeader;
+    ///
+    /// let header = ConfigurationHeader::new().start_of_clip_at_least(Tick::new(48));
+    /// assert_eq!(header.start_of_clip(), Tick::new(48));
+    /// ```
     #[must_use]
     pub fn start_of_clip(&self) -> Tick {
         self.ordered.end()
     }
 }
 
-/// The music of a Clip File: UMP packets in time order, each at a tick counted
-/// from Start of Clip, and the tick at which the clip ends (M2-116 section 7).
+/// The music of a Clip File: UMP packets in time order.
 ///
-/// Packets are stored as given, with no conversion between MIDI 1.0 and MIDI
-/// 2.0 forms: a MIDI 1.0 Note On with velocity 0 stays as it is. Build one with
-/// [`SequenceData::new`], [`note`](Self::note) and [`push`](Self::push); they keep
-/// the events in tick order and the end at or after the last event.
+/// Each is at a tick counted from Start of Clip, and the clip has an end (M2-116 section 7).
+///
+/// Packets are kept as given, with no conversion between MIDI 1.0 and 2.0. A MIDI 1.0 Note On with velocity 0 stays one.
+///
+/// # Examples
+///
+/// ```
+/// # use tutti_midi_file::Tick;
+/// # use tutti_midi_file::clip::SequenceData;
+/// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+/// # let sequence = SequenceData::new().note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+/// // One note is a Note On and a Note Off.
+/// assert_eq!(sequence.events().len(), 2);
+/// assert_eq!(sequence.end_of_clip(), Tick::new(96));
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SequenceData {
     ordered: Ordered<Ump>,
@@ -179,6 +271,8 @@ pub struct SequenceData {
 
 impl SequenceData {
     /// Creates an empty sequence that ends at tick 0.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -206,14 +300,21 @@ impl SequenceData {
         }
     }
 
-    /// Adds a note, a Note On at `start` and a Note Off at `end`, at `address`.
-    /// A bare [`MidiChannel`](tutti_midi1::MidiChannel) converts to an address
-    /// in the first Group.
+    /// Adds a note: the key goes down at `start` and comes up at `end`.
     ///
-    /// The Note Off has release velocity 64 ("unspecified"). If `end` is before
-    /// `start` the note has no length. Notes can be added in any order, overlap
-    /// or start together (a chord); events are kept in time order, and events
-    /// at one tick stay in the order they were added.
+    /// `address` is a Group and channel; a bare [`MidiChannel`](tutti_midi1::MidiChannel) means the first Group. The release has velocity 64 ("unspecified").
+    ///
+    /// If `end` is before `start` the note has no length. Notes can be added in any order, overlap or start together. Events stay in time order, and those at one tick in the order added.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::Tick;
+    /// # use tutti_midi_file::clip::SequenceData;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # let sequence = SequenceData::new().note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// assert_eq!(sequence.notes().count(), 1);
+    /// ```
     #[must_use]
     pub fn note(
         mut self,
@@ -243,16 +344,15 @@ impl SequenceData {
         self
     }
 
-    /// Adds `message`, a [`Message`] or any [`Ump`], at `tick`, which must not
-    /// be before the last event.
+    /// Appends a packet at `tick`, which must not be before the last one.
     ///
-    /// Unlike [`note`](Self::note) it does not reorder events. The end of the
-    /// clip moves to `tick` if `tick` is past it.
+    /// The message is a [`Message`] or any [`Ump`]. Unlike [`note`](Self::note) this does not reorder. The clip's end moves to `tick` if it is past it.
     ///
     /// # Errors
     ///
-    /// Returns [`OutOfOrderError`] if `tick` is before the last event; the
-    /// event is not added.
+    /// Returns [`OutOfOrderError`] if `tick` is before the last event, and the event is not added.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -273,15 +373,34 @@ impl SequenceData {
         Ok(self)
     }
 
-    /// Raises where the clip ends (the End of Clip message) to at least `end`, or to the
-    /// last event's tick if that is later.
+    /// Returns the tick where the clip ends, never before the last event.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::Tick;
+    /// # use tutti_midi_file::clip::SequenceData;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # let sequence = SequenceData::new().note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// assert_eq!(sequence.end_of_clip(), Tick::new(96));
+    /// ```
     #[must_use]
     pub fn end_of_clip_at_least(mut self, end: Tick) -> Self {
         self.ordered.end_at_least(end);
         self
     }
 
-    /// Returns the events in time order.
+    /// Returns the packets in time order, each with its tick.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::Tick;
+    /// # use tutti_midi_file::clip::SequenceData;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # let sequence = SequenceData::new().note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// assert_eq!(sequence.events()[1].0, Tick::new(96));
+    /// ```
     #[must_use]
     pub fn events(&self) -> &[(Tick, Ump)] {
         self.ordered.events()
@@ -293,11 +412,20 @@ impl SequenceData {
         self.ordered.end()
     }
 
-    /// Returns the sequence's notes, each a Note On with the Note Off that ends
-    /// it, ordered by start tick, then Group, channel and note number. The
-    /// pairing rules are those of [`Track::notes`](crate::smf::track::Track::notes).
+    /// Returns the notes, each a key press with its release.
     ///
-    /// Each call walks the whole sequence and allocates.
+    /// They are paired and ordered as [`Track::notes`](crate::smf::track::Track::notes) does. Each call walks the whole sequence and allocates.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::Tick;
+    /// # use tutti_midi_file::clip::SequenceData;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # let sequence = SequenceData::new().note(Tick::new(0), Tick::new(96), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// let note = sequence.notes().next().unwrap();
+    /// assert_eq!((note.start, note.end), (Tick::new(0), Tick::new(96)));
+    /// ```
     pub fn notes(&self) -> impl ExactSizeIterator<Item = events::Note> {
         pair_notes(self.ordered.events().iter().copied())
     }
@@ -322,17 +450,16 @@ impl Extend<(Tick, Ump)> for SequenceData {
     }
 }
 
-/// A Clip File's sequence as UMP packets with their positions in beats,
-/// returned by [`Clip::timeline`](crate::Clip::timeline).
+/// A clip's music as packets with their positions in beats.
 ///
-/// Its Set Tempo and Set Time Signature messages are the Clip Configuration Header and Clip Sequence Data of M2-116 sections 6.1 and 7.
+/// Returned by [`Clip::timeline`](crate::Clip::timeline). Its tempo and time signature come from the messages of M2-116 sections 6.1 and 7.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`unknown` lists the packets that are not played"]
 #[non_exhaustive]
 pub struct Timeline {
     /// The packets in time order, each with its beat.
     pub packets: Vec<(Beat, Ump)>,
-    /// Packets that are not defined messages, each with its beat, in order.
+    /// Packets that are no defined message, each with its beat, in order.
     pub unknown: Vec<(Beat, Unknown)>,
 }
 

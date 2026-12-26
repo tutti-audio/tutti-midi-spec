@@ -96,26 +96,23 @@ pub(crate) fn pair_notes(
     out.into_iter()
 }
 
-/// A note: a Note On together with the Note Off that ends it, as returned by
-/// [`Track::notes`] and
-/// [`clip::SequenceData::notes`](crate::clip::SequenceData::notes).
+/// A note: a key press together with its release.
 ///
-/// SMF 1.0 section 2.2 pairs a Note On with its Note Off in the track.
+/// Returned by [`Track::notes`] and [`clip::SequenceData::notes`](crate::clip::SequenceData::notes). SMF 1.0 section 2.2 pairs a Note On with its Note Off in the track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Note {
-    /// The UMP Group; always the first Group for an SMF. Notes on different
-    /// Groups are different notes, because each Group has its own 16 channels.
+    /// The UMP Group (MIDI 2.0's port number); always the first for a `.mid` file.
     pub group: Group,
     /// The channel.
     pub channel: MidiChannel,
     /// The key.
     pub note: NoteNumber,
-    /// The Note On velocity as a 16-bit MIDI 2.0 value. A MIDI 1.0 velocity is
-    /// scaled up by the rule in the MIDI 2.0 specification, and scaling it back
-    /// down gives the original.
+    /// How hard the key was struck, as a 16-bit MIDI 2.0 value.
+    ///
+    /// A MIDI 1.0 velocity is scaled up by the MIDI 2.0 rule, and scaling it back gives the original.
     pub velocity: Velocity,
-    /// The tick of the Note On.
+    /// The tick of the press.
     pub start: Tick,
-    /// The tick of the Note Off; never before `start`.
+    /// The tick of the release, never before `start`.
     pub end: Tick,
 }

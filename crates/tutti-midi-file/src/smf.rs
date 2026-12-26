@@ -1,24 +1,12 @@
-//! Standard MIDI Files (SMF 1.0, `.mid`).
+//! Standard MIDI Files, the common `.mid` (SMF 1.0).
 //!
-//! A file is a list of [`Track`](track::Track)s of timed [`Event`](track::Event)s, a division that says what
-//! a tick means, and the tempo map its Set Tempo events describe. Start with
-//! [`Smf`](crate::Smf). [`Sequence::events`] converts ticks to [`Beat`](tutti_units::Beat)s.
+//! Start with [`Smf`](crate::Smf). A file holds [`Track`](track::Track)s: lists of [`Event`](track::Event)s, each at a tick.
 //!
-//! A channel message is a MIDI 1.0
-//! [`ChannelVoice`](tutti_midi1::channel_voice::Message) message with no
-//! Group, and its values are 7-bit. A MIDI 1.0 Note On with velocity 0 stays as
-//! it is; it is a Note Off by the MIDI 1.0 rule, which [`Track::notes`](track::Track::notes) applies.
-//! MIDI 2.0 data lives in a [`Clip`](crate::Clip), which is a different
-//! format rather than a wider one.
+//! Its *division* says what a tick lasts. Its [`Sequence`]s turn ticks into beats and seconds.
 //!
-//! # Truncation
+//! A note here is a MIDI 1.0 [`channel_voice`](tutti_midi1::channel_voice::Message) message with 7-bit values. A Note On with velocity 0 stays as written; it means "key up", and [`Track::notes`](track::Track::notes) reads it so. MIDI 2.0 data lives in a [`Clip`](crate::Clip), a different format.
 //!
-//! A cut-off file is an error, never a shorter file: a chunk that runs past the
-//! end of the file, fewer track chunks than the header declares, or a track
-//! that ends in the middle of an event is a [`ReadError::Parse`](read::ReadError::Parse) with one of the
-//! cut-off [`ParseError`](read::ParseError) variants, naming the track and byte offset. A file
-//! that is too large to write is refused when it is built
-//! ([`BuildError::TooLarge`](read::BuildError::TooLarge)).
+//! A cut-off file is an error, never a shorter file ([`read::ParseError`]). A file too large to write is refused when it is built ([`BuildError::TooLarge`](read::BuildError::TooLarge)).
 mod check;
 mod defaults;
 mod divided_sysex;

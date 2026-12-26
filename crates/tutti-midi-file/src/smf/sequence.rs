@@ -27,18 +27,32 @@ fn merged(tracks: &[Track]) -> Vec<(Tick, &Event)> {
     all
 }
 
-/// How a sequence's ticks convert to time: as beats ([`Metrical`], with a tempo
-/// map and a meter) or as seconds ([`Smpte`], with a frame rate).
+/// What a sequence's ticks mean: beats or seconds.
 ///
-/// Which one depends on the file's [`Division`] (SMF 1.0 section 2.1);
-/// [`Sequence::time`] returns it.
+/// It depends on the file's [`Division`] (SMF 1.0 section 2.1). [`Sequence::time`] returns it.
+///
+/// # Examples
+///
+/// Most files count in beats:
+///
+/// ```
+/// use tutti_midi_file::smf::Time;
+/// # use tutti_midi_file::{Smf, Tick};
+/// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+/// # use tutti_midi_file::smf::track::Track;
+/// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+/// # // One quarter note of middle C at 480 ticks per quarter note.
+/// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+/// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+/// # let sequence = file.sequences().next().unwrap();
+/// assert!(matches!(sequence.time(), Time::Metrical(_)));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub enum Time {
-    /// Ticks are fractions of a quarter note: the sequence has a beat grid, a
-    /// tempo map and a meter.
+    /// Ticks are parts of a quarter note, so there are beats, a tempo and bars.
     Metrical(Metrical),
-    /// Ticks are fractions of a second: the sequence has no beat grid of its
-    /// own.
+    /// Ticks are parts of a second, so there is no beat grid.
     Smpte(Smpte),
 }
 
@@ -70,6 +84,21 @@ impl Time {
     }
 
     /// Returns the [`Division`] this time was made from.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.time().division(), Division::per_quarter_note(480));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn division(&self) -> Division {
         match self {
@@ -81,8 +110,26 @@ impl Time {
         }
     }
 
-    /// Returns the time in seconds from the start to `tick`; see
-    /// [`Metrical::seconds_at`] and [`Smpte::seconds_at`].
+    /// Returns the seconds from the start to `tick`.
+    ///
+    /// See [`Metrical::seconds_at`] and [`Smpte::seconds_at`].
+    ///
+    /// # Examples
+    ///
+    /// One quarter note at the default 120 beats per minute is half a second:
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.time().seconds_at(Tick::new(480)).get(), 0.5);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn seconds_at(&self, tick: Tick) -> Seconds {
         match self {
@@ -92,8 +139,9 @@ impl Time {
     }
 }
 
-/// The timing of a sequence whose ticks are fractions of a quarter note: the
-/// tempo map and meter found in its events (SMF 1.0 section 2.1).
+/// The timing of a sequence that counts in beats.
+///
+/// It holds the tempo map and the meter (the bar lengths) found in the sequence's events (SMF 1.0 section 2.1).
 #[derive(Clone, Debug)]
 pub struct Metrical {
     ticks: TicksPerQuarterNote,
@@ -103,13 +151,32 @@ pub struct Metrical {
 }
 
 impl Metrical {
-    /// Returns the number of ticks per quarter note.
+    /// Returns the number of ticks in a quarter note.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// assert_eq!(metrical.ticks_per_quarter_note().get(), 480);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn ticks_per_quarter_note(&self) -> TicksPerQuarterNote {
         self.ticks
     }
 
-    /// Returns the position of `tick` in quarter notes (beats).
+    /// Returns where `tick` falls, in quarter notes (beats).
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -132,10 +199,11 @@ impl Metrical {
         tick.to_beats(self.ticks.into())
     }
 
-    /// Returns the time in seconds from the start to `tick`, following the
-    /// [`tempo_map`](Self::tempo_map), with each stretch between two tempo
-    /// changes at its own tempo. The length of the whole file is
-    /// `seconds_at` of its end.
+    /// Returns the seconds from the start to `tick`, following the tempo changes.
+    ///
+    /// Each stretch between two changes runs at its own [tempo](Self::tempo_map). The length of a file is `seconds_at` of its end.
+    ///
+    /// # Examples
     ///
     /// # Examples
     ///
@@ -159,45 +227,87 @@ impl Metrical {
         self.tempo_map.seconds_at(self.beat_at(tick))
     }
 
-    /// Returns the tempo map made from the Set Tempo events of the sequence's
-    /// tracks.
+    /// Returns the tempo map: the tempo at each beat.
     ///
-    /// It has 120 BPM until the first Set Tempo if the file does not set one at
-    /// the start. If several Set Tempo events fall on one tick the last one
-    /// counts, and a Set Tempo with value 0 stays in the file but does not
-    /// change the map. The map describes the file: reading it changes nothing
-    /// in your program, so apply it yourself where you need it. Cloning the
-    /// returned `Arc` is cheap.
+    /// It is made from the Set Tempo events. It is 120 beats per minute until the first one, if the file sets none at the start. Of several on one tick the last counts. A Set Tempo of 0 stays in the file but changes nothing here.
+    ///
+    /// Reading this changes nothing in your program: apply it where you need it. Cloning the returned `Arc` is cheap.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Beat;
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// assert_eq!(metrical.tempo_map().tempo_at(Beat::new(0.0)).get(), 120.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn tempo_map(&self) -> &Arc<TempoMap> {
         &self.tempo_map
     }
 
-    /// Returns the meter, the bar lengths implied by the Time Signature events:
-    /// 4/4 from the start unless the file sets another.
+    /// Returns the meter: how many beats make a bar, from where.
     ///
-    /// A change in the middle of a bar shortens that bar. Time Signature events
-    /// that cannot be represented as a [`TimeSignature`] are not included; see
-    /// [`invalid_time_signatures`](Self::invalid_time_signatures).
+    /// It is 4/4 from the start unless the file says otherwise. A change in the middle of a bar shortens that bar. Time signatures that cannot be used are left out; see [`invalid_time_signatures`](Self::invalid_time_signatures).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_units::Beat;
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// assert_eq!(metrical.meter_map().signature_at(Beat::new(0.0)).beats_per_bar().get(), 4);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn meter_map(&self) -> &MeterMap {
         &self.meter
     }
 
-    /// Returns the Time Signature events that are not part of the
-    /// [`meter_map`](Self::meter_map) because they cannot be represented, for
-    /// example a numerator of 0.
+    /// Returns the time signatures left out of the meter, such as one with a top number of 0.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// assert!(metrical.invalid_time_signatures().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn invalid_time_signatures(&self) -> &[InvalidTimeSignature] {
         &self.refused
     }
 }
 
-/// The timing of a sequence whose ticks are fixed fractions of a second: a frame
-/// rate and a number of ticks per frame (SMF 1.0 section 2.1).
+/// The timing of a sequence that counts in video frames.
 ///
-/// Its Set Tempo and Time Signature events place nothing, so it has no tempo
-/// map or meter.
+/// A tick is a fixed part of a second, set by a frame rate and ticks per frame (SMF 1.0 section 2.1). Tempo and time signature events place nothing here, so there is no tempo map or meter.
 #[derive(Clone, Copy, Debug)]
 pub struct Smpte {
     frames_per_second: FrameRate,
@@ -206,22 +316,65 @@ pub struct Smpte {
 
 impl Smpte {
     /// Returns the frame rate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format, FrameRate, TicksPerFrame};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # // 25 frames a second, 40 ticks a frame: a tick is a millisecond.
+    /// # let division = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
+    /// # let file = Smf::new(division, Format::Format0(FirstTrack::new(Track::new())))?;
+    /// # let Time::Smpte(smpte) = file.sequences().next().unwrap().time() else { panic!() };
+    /// assert_eq!(smpte.frames_per_second(), tutti_music::SmpteFrameRate::Fps25);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn frames_per_second(self) -> SmpteFrameRate {
         self.frames_per_second.into()
     }
 
     /// Returns the number of ticks in a frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format, FrameRate, TicksPerFrame};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # // 25 frames a second, 40 ticks a frame: a tick is a millisecond.
+    /// # let division = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
+    /// # let file = Smf::new(division, Format::Format0(FirstTrack::new(Track::new())))?;
+    /// # let Time::Smpte(smpte) = file.sequences().next().unwrap().time() else { panic!() };
+    /// assert_eq!(smpte.ticks_per_frame().get(), 40);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn ticks_per_frame(self) -> TicksPerFrame {
         self.ticks_per_frame
     }
 
-    /// Returns the time in seconds from the start to `tick`.
+    /// Returns the seconds from the start to `tick`.
     ///
-    /// A second holds `frames_per_second * ticks per frame` ticks, with 29.97 frames per
-    /// second being 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30
-    /// drop frame").
+    /// A second holds `frames per second * ticks per frame` ticks. The rate 29.97 is exactly 30000/1001 (SMF 1.0 section 2.1: "-29 corresponds to 30 drop frame").
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format, FrameRate, TicksPerFrame};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # // 25 frames a second, 40 ticks a frame: a tick is a millisecond.
+    /// # let division = Division::Smpte { frames_per_second: FrameRate::Fps25, ticks_per_frame: TicksPerFrame::new(40).unwrap() };
+    /// # let file = Smf::new(division, Format::Format0(FirstTrack::new(Track::new())))?;
+    /// # let Time::Smpte(smpte) = file.sequences().next().unwrap().time() else { panic!() };
+    /// assert_eq!(smpte.seconds_at(Tick::new(1_500)).get(), 1.5);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn seconds_at(self, tick: Tick) -> Seconds {
         let (frames, per) = self.frames_per_second().ratio();
@@ -230,13 +383,32 @@ impl Smpte {
     }
 }
 
-/// A group of tracks that share one timeline, borrowed from an [`Smf`].
+/// Tracks that play together on one timeline, borrowed from an [`Smf`].
 ///
-/// A format 0 or 1 file has one sequence holding all its tracks; a format 2 file
-/// has one per track ([`Smf::sequences`]). A sequence says what its ticks mean
-/// ([`time`](Self::time)) and gives its events in time order.
+/// A format 0 or 1 file has one sequence holding all its tracks. A format 2 file has one per track ([`Smf::sequences`]).
+///
+/// Ask it what its ticks mean with [`time`](Self::time), and for its events in order.
 ///
 /// SMF 1.0 section 2.1: a track chunk, or the tracks of a format 1 file, played as one timeline.
+///
+/// # Examples
+///
+/// Each event with its time in seconds:
+///
+/// ```
+/// # use tutti_midi_file::{Smf, Tick};
+/// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+/// # use tutti_midi_file::smf::track::Track;
+/// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+/// # // One quarter note of middle C at 480 ticks per quarter note.
+/// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+/// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+/// # let sequence = file.sequences().next().unwrap();
+/// let seconds: Vec<f64> = sequence.events_in_seconds().map(|(at, _event)| at.get()).collect();
+/// // The default tempo and time signature, the key press, then its release.
+/// assert_eq!(seconds, [0.0, 0.0, 0.0, 0.5]);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Sequence<'a> {
     pub(super) time: &'a Time,
@@ -245,40 +417,110 @@ pub struct Sequence<'a> {
 }
 
 impl<'a> Sequence<'a> {
-    /// Returns what the sequence's ticks mean: metrical time has the beat
-    /// grid, the tempo map and the meter; SMPTE time has the frame rate.
+    /// Returns what the ticks mean.
+    ///
+    /// Beat time has the tempo map and meter; frame time has the frame rate.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.time().seconds_at(Tick::new(960)).get(), 1.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn time(self) -> &'a Time {
         self.time
     }
 
-    /// Returns the [`Division`]: ticks per quarter note, or an SMPTE frame rate
-    /// and ticks per frame.
+    /// Returns the [`Division`]: what a tick lasts.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.division().word(), 480);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn division(self) -> Division {
         self.time.division()
     }
 
-    /// Returns the sequence's number: the one its Sequence Number event gives,
-    /// otherwise its position in the file counting from 0.
+    /// Returns the sequence's number.
     ///
-    /// Duplicate numbers are not rejected: the specification does not call
-    /// numbers unique, and each sequence reports its own. For a file with one
-    /// timeline it is the first track's.
+    /// It is the one its Sequence Number event gives, or else its place in the file, from 0. Two sequences may carry the same number. A file with one timeline uses its first track's.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.number(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn number(self) -> u16 {
         self.number
     }
 
-    /// Returns the tracks of the sequence: all of them for a file with one
-    /// timeline, the one track of an independent sequence.
+    /// Returns the sequence's tracks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.tracks().len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn tracks(self) -> &'a [Track] {
         self.tracks
     }
 
-    /// Returns the tick at which the sequence ends: the latest end of its
-    /// tracks, or the last event if that is later.
+    /// Returns the tick where the sequence ends: the latest end of its tracks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// assert_eq!(sequence.end_of_track(), Tick::new(480));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn end_of_track(self) -> Tick {
         self.tracks
@@ -290,19 +532,50 @@ impl<'a> Sequence<'a> {
 
     /// Returns every event with its time in seconds, in time order.
     ///
-    /// Events at the same tick come out in track order, then in order within
-    /// their track.
+    /// Events at one tick come out in track order, then in their order within the track.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// let (last, _release) = sequence.events_in_seconds().last().unwrap();
+    /// assert_eq!(last.get(), 0.5);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn events_in_seconds(self) -> impl Iterator<Item = (Seconds, &'a Event)> {
         merged(self.tracks)
             .into_iter()
             .map(move |(tick, event)| (self.time.seconds_at(tick), event))
     }
 
-    /// Returns every event with its position in beats, in the order of
-    /// [`events_in_seconds`](Self::events_in_seconds).
+    /// Returns every event with its position in beats, in time order.
     ///
-    /// For a metrical sequence `tempo` is not used. For an SMPTE sequence
-    /// `tempo` converts the seconds to beats.
+    /// The order is that of [`events_in_seconds`](Self::events_in_seconds). `tempo` matters only for frame time, where it turns seconds into beats.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// let (beat, _release) = sequence.events(metrical.tempo_map()).last().unwrap();
+    /// assert_eq!(beat.get(), 1.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn events<'t>(
         self,
         tempo: &'t TempoMap,
@@ -320,33 +593,19 @@ impl<'a> Sequence<'a> {
         }
     }
 
-    /// Returns the sequence as UMP packets with their positions in beats, in
-    /// the order of [`events`](Self::events) and placed over `tempo` as it
-    /// does. Every beat is a finite number.
+    /// Returns the sequence as UMP packets with their positions in beats.
     ///
-    /// The rule, one event at a time:
+    /// This is what you play. The order and `tempo` work as in [`events`](Self::events), and every beat is finite.
     ///
-    /// - A [`Midi`](Event::Midi) message passes as its MIDI 1.0
-    ///   packet on the first Group.
-    /// - A [`sysex::Event`](Event::SysEx) ending in `F7` goes out as its SysEx7
-    ///   packets (M2-104 section 7.7), all at the event's beat.
-    /// - A divided message (SMF 1.0 section 3.2: an `F0` event not ending in
-    ///   `F7` starts it, the [`Escape`](crate::smf::sysex::Event::Escape) events after it
-    ///   continue it, and the one ending in `F7` ends it) goes out as a SysEx7
-    ///   Start, Continues and an End, each packet at the beat of the event its
-    ///   bytes are in, six bytes to a packet at most: the pauses between its
-    ///   parts stay. No transmittable event goes between its parts (SMF 1.0
-    ///   section 3.2), so one that does ends it unfinished, as does the next
-    ///   `F0` event or the end of the file.
-    /// - [`meta::Event`](Event::Meta) events are not messages: the tempo is a
-    ///   metrical time's [`tempo_map`](Metrical::tempo_map), and the rest
-    ///   (text, time and key signature, ...) are not on the timeline.
+    /// A channel message passes as its MIDI 1.0 packet on the first Group. A meta event is not a message, so it is left out: the tempo is in the [`tempo_map`](Metrical::tempo_map).
     ///
-    /// What has no packet is listed in [`Timeline::dropped`] with its
-    /// [`timeline::Dropped`](crate::smf::timeline::Dropped), not lost silently: a bare `F7`
-    /// escape (the arbitrary bytes SMF 1.0 section 3.2 allows, which no packet
-    /// holds), a divided message left unfinished, and one with a byte of 128
-    /// or more.
+    /// A System Exclusive message ending in `F7` goes out as SysEx7 packets (M2-104 section 7.7), all at its beat.
+    ///
+    /// A split message (SMF 1.0 section 3.2) is an `F0` event without `F7`, then [`Escape`](crate::smf::sysex::Event::Escape) events. It goes out as a SysEx7 Start, Continues and End, at most six bytes each. Each packet sits at the beat of its event, so the pauses stay. A transmittable event between the parts ends it unfinished, as does the next `F0` or the end of the file.
+    ///
+    /// What has no packet is listed in [`Timeline::dropped`] with the [reason](crate::smf::timeline::Dropped): a lone `F7` escape, an unfinished split message, or one with a byte of 128 or more.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_midi_file::Tick;
@@ -373,9 +632,28 @@ impl<'a> Sequence<'a> {
         Timeline::new(self.events(tempo))
     }
 
-    /// Returns the playable packets of each track separately, in track order,
-    /// with beats computed over `tempo`. See [`timeline`](Self::timeline) for
-    /// the rules.
+    /// Returns each track's packets separately, in track order.
+    ///
+    /// The rules are those of [`timeline`](Self::timeline).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_file::smf::Time;
+    /// # use tutti_midi_file::{Smf, Tick};
+    /// # use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// # use tutti_midi_file::smf::track::Track;
+    /// # use tutti_midi1::{MidiChannel, U7, channel_voice::NoteNumber};
+    /// # // One quarter note of middle C at 480 ticks per quarter note.
+    /// # let track = Track::new().note(Tick::new(0), Tick::new(480), MidiChannel::MIN, NoteNumber::new(60).unwrap(), U7::new(100).unwrap());
+    /// # let file = Smf::new(Division::per_quarter_note(480), Format::Format0(FirstTrack::new(track)))?;
+    /// # let sequence = file.sequences().next().unwrap();
+    /// # let Time::Metrical(metrical) = sequence.time() else { panic!() };
+    /// let per_track: Vec<_> = sequence.timelines(metrical.tempo_map()).collect();
+    /// assert_eq!(per_track.len(), 1);
+    /// assert_eq!(per_track[0].packets.len(), 2);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn timelines<'t>(
         self,
         tempo: &'t TempoMap,

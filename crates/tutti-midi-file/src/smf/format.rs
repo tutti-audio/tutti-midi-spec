@@ -13,13 +13,11 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
-/// The first track of a format 0 or 1 file together with the file-wide
-/// information SMF 1.0 stores in it: copyright notice, Sequence Number and SMPTE
-/// Offset (section 3.3).
+/// The first track of a format 0 or 1 file, with what the whole file says.
 ///
-/// Add them with the builder methods. They are written at tick 0 before the
-/// track's other events, in the order copyright notice, Sequence Number, Track
-/// Name, SMPTE Offset. Use it in [`Format::Format0`] and [`Format::Format1`].
+/// The copyright notice, Sequence Number and SMPTE Offset belong there (SMF 1.0 section 3.3). Add them with the methods; they are written at tick 0, ahead of the track's other events.
+///
+/// Use it in [`Format::Format0`] and [`Format::Format1`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FirstTrack {
     track: Track,
@@ -28,11 +26,21 @@ pub struct FirstTrack {
 }
 
 impl FirstTrack {
-    /// Creates a first track from `track`, with its events and name and no
-    /// copyright notice, Sequence Number or SMPTE Offset. Add them with
-    /// [`sequence_number`](Self::sequence_number),
-    /// [`smpte_offset`](Self::smpte_offset) and
-    /// [`copyright_notice`](Self::copyright_notice).
+    /// Wraps `track`, with no copyright notice, Sequence Number or SMPTE Offset.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
+    ///
+    /// let first = FirstTrack::new(Track::new().named("Song"));
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(first))?;
+    /// assert_eq!(file.tracks()[0].track_name(), Some("Song"));
+    /// assert_eq!(file.copyright_notice(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn new(track: Track) -> Self {
         Self {
@@ -42,27 +50,72 @@ impl FirstTrack {
         }
     }
 
-    /// The file's Sequence Number is `number` (replacing the one it has),
-    /// written at tick 0 where SMF 1.0 section 3.3 puts it: a format 0 or 1
-    /// file holds one sequence, whose number is in its first track.
+    /// Sets the file's number, replacing any earlier one.
+    ///
+    /// A format 0 or 1 file holds one sequence, whose number stands in its first track (SMF 1.0 section 3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
+    ///
+    /// let first = FirstTrack::new(Track::new()).sequence_number(7);
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(first))?;
+    /// assert_eq!(file.sequence_number(0), Some(7));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn sequence_number(mut self, number: u16) -> Self {
         self.opening.number = Some(number);
         self
     }
 
-    /// The file starts at the SMPTE time `offset` (replacing the one it has):
-    /// its SMPTE Offset is written at tick 0, where SMF 1.0 section 3.3 says
-    /// it belongs, and in a format 1 file it is stored with the tempo map.
+    /// Sets the clock time the file starts at, replacing any earlier one.
+    ///
+    /// It is an [`SmpteOffset`], a time as video equipment counts it (SMF 1.0 section 3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::meta::SmpteOffset;
+    /// use tutti_midi_file::smf::track::Track;
+    /// use tutti_music::{SmpteFrameRate, SmpteTimecode};
+    /// use tutti_universal_sysex::machine_control::Subframes;
+    ///
+    /// // One hour in, at 25 frames a second.
+    /// let time = SmpteTimecode::new(1, 0, 0, 0, SmpteFrameRate::Fps25).unwrap();
+    /// let offset = SmpteOffset::new(time, Subframes::new(0).unwrap()).unwrap();
+    /// let first = FirstTrack::new(Track::new()).smpte_offset(offset);
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(first))?;
+    /// assert_eq!(file.smpte_offset(0), Some(offset));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn smpte_offset(mut self, offset: SmpteOffset) -> Self {
         self.opening.smpte_start = Some(offset);
         self
     }
 
-    /// Sets the copyright notice, written as the file's first event at tick 0
-    /// (SMF 1.0 section 3.3). Calling it again appends the new text on a new
-    /// line, because a file holds one notice.
+    /// Sets the copyright notice, the first thing in the file.
+    ///
+    /// A file holds one notice, so a second call adds its text on a new line (SMF 1.0 section 3.3).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, FirstTrack, Format};
+    /// use tutti_midi_file::smf::track::Track;
+    ///
+    /// let first = FirstTrack::new(Track::new()).copyright_notice("(c) 2026").copyright_notice("Ann");
+    /// let file = Smf::new(Division::per_quarter_note(480), Format::Format0(first))?;
+    /// assert_eq!(file.copyright_notice(), Some(&b"(c) 2026\nAnn"[..]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn copyright_notice(mut self, notice: &str) -> Self {
         self.copyright = Some(append_notice(self.copyright.take(), notice));
@@ -70,10 +123,9 @@ impl FirstTrack {
     }
 }
 
-/// One independent pattern of a format 2 file: a [`Track`] with its own
-/// Sequence Number and SMPTE Offset (SMF 1.0 section 3.3).
+/// One piece of a format 2 file: a track with its own number and start time.
 ///
-/// They are written at tick 0 before the track's other events.
+/// The Sequence Number and SMPTE Offset are written at tick 0, ahead of the other events (SMF 1.0 section 3.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pattern {
     track: Track,
@@ -81,8 +133,21 @@ pub struct Pattern {
 }
 
 impl Pattern {
-    /// The pattern `track`, numbered by its place in the file until
-    /// [`sequence_number`](Self::sequence_number).
+    /// Wraps `track`. Its number is its place in the file until you set one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, Format, Pattern};
+    /// use tutti_midi_file::smf::track::Track;
+    ///
+    /// let patterns = vec![Pattern::new(Track::new().named("Verse")), Pattern::new(Track::new().named("Chorus"))];
+    /// let format = Format::Format2 { copyright_notice: None, patterns, unknown: None };
+    /// let file = Smf::new(Division::per_quarter_note(480), format)?;
+    /// assert_eq!(file.tracks()[1].track_name(), Some("Chorus"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn new(track: Track) -> Self {
         Self {
@@ -91,16 +156,33 @@ impl Pattern {
         }
     }
 
-    /// The pattern's Sequence Number is `number` (replacing the one it has),
-    /// which a Cue message in a song refers to.
+    /// Sets the pattern's number, replacing any earlier one.
+    ///
+    /// A Cue message in a song refers to a pattern by it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_file::Smf;
+    /// use tutti_midi_file::smf::header::{Division, Format, Pattern};
+    /// use tutti_midi_file::smf::track::Track;
+    ///
+    /// let patterns = vec![Pattern::new(Track::new()), Pattern::new(Track::new()).sequence_number(9)];
+    /// let format = Format::Format2 { copyright_notice: None, patterns, unknown: None };
+    /// let file = Smf::new(Division::per_quarter_note(480), format)?;
+    /// let numbers: Vec<_> = file.sequences().map(|sequence| sequence.number()).collect();
+    /// assert_eq!(numbers, [0, 9]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn sequence_number(mut self, number: u16) -> Self {
         self.opening.number = Some(number);
         self
     }
 
-    /// The pattern starts at the SMPTE time `offset` (replacing the one it
-    /// has).
+    /// Sets the clock time the pattern starts at, replacing any earlier one.
+    ///
+    /// It works as [`FirstTrack::smpte_offset`] does.
     #[must_use]
     pub fn smpte_offset(mut self, offset: SmpteOffset) -> Self {
         self.opening.smpte_start = Some(offset);
@@ -108,15 +190,13 @@ impl Pattern {
     }
 }
 
-/// Which SMF format a file uses, together with its tracks.
+/// How the tracks of a file relate, with the tracks.
 ///
-/// [`Format0`](Self::Format0) is one track, [`Format1`](Self::Format1) is
-/// several tracks that share one timeline, the first holding the tempo changes,
-/// and [`Format2`](Self::Format2) is independent patterns (SMF 1.0 section
-/// 2.1). Pass it to [`Smf::new`]; [`Smf::format`] gives back the value a file
-/// was built with. Each format holds the Sequence Number, SMPTE Offset and
-/// copyright notice only where the specification allows them, so none can be
-/// misplaced.
+/// The header calls these format 0, 1 and 2 (SMF 1.0 section 2.1). Pass one to [`Smf::new`]; [`Smf::format`] gives it back. Each variant holds the Sequence Number, SMPTE Offset and copyright notice only where the specification allows them.
+///
+/// # Examples
+///
+/// One timeline of two tracks, then two separate pieces:
 ///
 /// # Examples
 ///
@@ -143,30 +223,24 @@ impl Pattern {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
-    /// Format 0: one track holding everything.
+    /// Format 0: one track holds everything.
     Format0(FirstTrack),
-    /// Format 1: simultaneous tracks of one timeline. `first` is the first
-    /// track, which holds the file's Sequence Number, SMPTE Offset and
-    /// copyright notice and, by this crate's rule
-    /// ([`BuildError::TempoMapNotInFirstTrack`]), all the tempo changes.
+    /// Format 1: several tracks that play together.
     Format1 {
-        /// The first track.
+        /// The first track. It holds the file's number, start time and copyright notice. By this crate's rule it also holds all tempo changes ([`BuildError::TempoMapNotInFirstTrack`]).
         first: FirstTrack,
         /// The tracks after it.
         tracks: Vec<Track>,
     },
-    /// Format 2: independent sequences, each with its own timeline. A format
-    /// word above 2 is read as format 2 (SMF 1.0 section 2.1 lets a reader
-    /// take an unknown format as 1 or 2), each track its own pattern.
+    /// Format 2: separate pieces, each with its own timeline.
+    ///
+    /// A format number above 2 is read as this too (SMF 1.0 section 2.1 lets a reader take an unknown format as 1 or 2).
     Format2 {
-        /// The copyright notice of the file as it is stored, written as the
-        /// first event of the first pattern (SMF 1.0 section 3.3). Notices of
-        /// several pieces go together in this one.
+        /// The file's copyright notice, written first in the first pattern (SMF 1.0 section 3.3). Notices of several pieces go together here.
         copyright_notice: Option<Box<[u8]>>,
-        /// The patterns, in file order.
+        /// The pieces, in file order.
         patterns: Vec<Pattern>,
-        /// The format word when it is above 2, which the file is written back
-        /// with; `None` for the defined format 2.
+        /// The format number if it is above 2, to write it back; `None` for format 2.
         unknown: Option<UnknownFormat>,
     },
 }

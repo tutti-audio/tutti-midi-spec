@@ -1,5 +1,4 @@
-//! The events of a sequence as UMP packets with their positions in beats: a
-//! [`Timeline`] and the [`Dropped`] reasons for the events that have no packet.
+//! A sequence ready to play: a [`Timeline`] of packets, and why some events were [`Dropped`].
 
 use alloc::vec::Vec;
 use tutti_midi1::U7;
@@ -14,39 +13,36 @@ use super::{DividedSysex, Step, SysexRole, channel_packet};
 use crate::smf::sysex;
 use crate::smf::track::Event;
 
-/// A sequence's events as UMP packets with their positions in beats, ready to
-/// play, plus the events that could not be converted. Returned by
-/// [`Sequence::timeline`].
+/// UMP packets with their positions in beats, and the events that have none.
+///
+/// Returned by [`Sequence::timeline`] and [`Track::timeline`](crate::smf::track::Track::timeline).
 ///
 /// SMF 1.0 section 3.3 (Set Tempo, Time Signature) and section 2.1 (division).
 #[derive(Clone, Debug, PartialEq, Default)]
 #[must_use = "`dropped` lists the events with no packet"]
 #[non_exhaustive]
 pub struct Timeline {
-    /// The UMP packets in time order, each with its beat.
+    /// The packets in time order, each with its beat.
     pub packets: Vec<(Beat, Ump)>,
-    /// The [`SysEx`](Event::SysEx) and [`Escape`](super::sysex::Event::Escape) events that
-    /// have no UMP packet, each with its beat and the reason, in order. If one
-    /// split message cannot be converted, every part of it is listed.
+    /// The System Exclusive events with no packet, each with its beat and reason, in order.
+    ///
+    /// If a split message cannot be converted, every part of it is listed.
     pub dropped: Vec<(Beat, Event, Dropped)>,
 }
 
-/// The reason a System Exclusive event is not in [`Timeline::packets`]; see
-/// [`Timeline::dropped`].
+/// Why a System Exclusive event is not among the [packets](Timeline::packets).
 ///
 /// SMF 1.0 section 3.2 (System Exclusive events).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Dropped {
-    /// An `F7` event that does not continue a split message. It holds
-    /// arbitrary bytes (SMF 1.0 section 3.2), which a UMP System Exclusive
-    /// packet cannot carry.
+    /// An `F7` event that continues nothing.
+    ///
+    /// It holds arbitrary bytes, which no System Exclusive packet carries.
     BareEscape,
-    /// A part of a split message that never received its closing `F7`: another
-    /// MIDI event, another `F0` or the end of the file came first.
+    /// Part of a split message that never got its closing `F7`.
     Unfinished,
-    /// A part of a message with a byte of 128 or more, which a 7-bit System
-    /// Exclusive packet cannot hold.
+    /// Part of a message with a byte of 128 or more, which a packet cannot hold.
     NotSevenBit,
 }
 
