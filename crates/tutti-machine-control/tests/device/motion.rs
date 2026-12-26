@@ -440,3 +440,26 @@ fn a_reset_returns_the_tally_to_power_up() {
     assert_eq!(device.poll(), None);
     assert_eq!(tally(&mut device), [STOP, NONE, 1, 0]);
 }
+
+/// A target of 25 frames a second (`tt` `01`) on a device of 30: 2 seconds is frame 50 of 25.
+#[test]
+fn a_locate_reads_its_target_at_the_target_s_own_rate() {
+    let target = Moment::wrapping(Rate::Fps25, 50.0);
+    let locate = [Output::Move(Motion::Locate(target))];
+    let mut device = device();
+    assert_eq!(
+        run(
+            &mut device,
+            &[0x44, 0x06, 0x01, 0x20, 0x00, 0x02, 0x00, 0x00]
+        ),
+        locate
+    );
+    let write = [0x40, 0x06, 0x08, 0x20, 0x00, 0x02, 0x00, 0x00];
+    assert_eq!(
+        run(
+            &mut device,
+            &[&write[..], &[0x44, 0x02, 0x00, 0x08]].concat()
+        ),
+        locate
+    );
+}

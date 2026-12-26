@@ -790,9 +790,10 @@ impl ControlledDevice {
         self.ask(motion);
     }
 
-    /// LOCATE goes to a time read as a SELECTED TIME CODE, copied now (p.28).
+    /// LOCATE goes to the time of a register or of its own data, copied now (p.28), read at the
+    /// frame rate that time names.
     fn locate(&mut self, command: &Command, locate: Locate) {
-        let (frames, blank) = match locate {
+        let (frames, rate, blank) = match locate {
             Locate::Field(name) => {
                 let register = Register::new(support::code(&name))
                     .filter(|register| register.is_general_purpose());
@@ -802,24 +803,24 @@ impl ControlledDevice {
                     self.raise(Fault::new(error, command, 3));
                     return;
                 };
+                let label = self.registers.get(register).label;
                 (
                     self.registers.frames(register),
-                    self.registers.is_blank(register),
+                    label.time_code().rate(),
+                    label.is_blank(),
                 )
             }
-            Locate::Target(target) => (position_frames(target), target.label.is_blank()),
+            Locate::Target(target) => (
+                position_frames(target),
+                target.label.time_code().rate(),
+                target.label.is_blank(),
+            ),
         };
         if blank {
             self.transport.refuse(MotionControlProcess::Locate);
             self.raise(Fault::new(ErrorKind::BlankTimeCode, command, 0));
             return;
         }
-        let rate = self
-            .registers
-            .get(Register::SELECTED)
-            .label
-            .time_code()
-            .rate();
         let motion = Motion::Locate(Moment::wrapping(rate, frames));
         self.transport.start(motion);
         self.ask(motion);
