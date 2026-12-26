@@ -155,9 +155,12 @@ impl Responder {
     /// #     body_limit,
     /// # };
     /// # let now = Instant::from_micros(0);
-    /// # let mut store = Store::new();
+    /// # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+    /// # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+    /// # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+    /// # let mut store = Store::new(device_info);
     /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
-    /// # store.declare(entry.build().unwrap());
+    /// # store.declare(entry.build().unwrap()).unwrap();
     /// # store.put(None, Data::LocalOn(true)).unwrap();
     /// # let mut synth = Responder::new(
     /// #     synth_muid,
@@ -268,9 +271,12 @@ impl Responder {
     /// #     body_limit,
     /// # };
     /// # let now = Instant::from_micros(0);
-    /// # let mut store = Store::new();
+    /// # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+    /// # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+    /// # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+    /// # let mut store = Store::new(device_info);
     /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
-    /// # store.declare(entry.build().unwrap());
+    /// # store.declare(entry.build().unwrap()).unwrap();
     /// # store.put(None, Data::LocalOn(true)).unwrap();
     /// # let mut synth = Responder::new(
     /// #     synth_muid,
@@ -381,9 +387,12 @@ impl Responder {
     /// #     body_limit,
     /// # };
     /// # let now = Instant::from_micros(0);
-    /// # let mut store = Store::new();
+    /// # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+    /// # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+    /// # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+    /// # let mut store = Store::new(device_info);
     /// # let entry = resource_list::Entry::standard(Defined::LocalOn).can_subscribe(true);
-    /// # store.declare(entry.build().unwrap());
+    /// # store.declare(entry.build().unwrap()).unwrap();
     /// # store.put(None, Data::LocalOn(true)).unwrap();
     /// # let mut synth = Responder::new(
     /// #     synth_muid,
@@ -429,9 +438,9 @@ impl Responder {
     /// use tutti_midi_ci_pe::header::PartialUpdate;
     /// use tutti_midi_ci_pe::responder::PublishError;
     ///
-    /// let info = inquiry::Target::try_from(Defined::DeviceInfo).unwrap();
+    /// let other = inquiry::Target::try_from(Defined::ChannelList).unwrap();
     /// let mut tells = Vec::new();
-    /// let refused = synth.partial(&mut store, &info, PartialUpdate::new(), now, &mut tells);
+    /// let refused = synth.partial(&mut store, &other, PartialUpdate::new(), now, &mut tells);
     /// assert!(matches!(refused, Err(PublishError::NoData(_))));
     /// ```
     pub fn partial(

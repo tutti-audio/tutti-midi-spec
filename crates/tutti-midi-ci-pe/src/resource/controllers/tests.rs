@@ -4,8 +4,10 @@ use crate::property::InvalidValueError;
 use crate::property::Path;
 use crate::resource::Defined;
 use crate::resource::channels;
+use crate::resource::controllers::ActiveControllerMessage;
 use crate::resource::controllers::AllCtrlEntry;
 use crate::resource::controllers::CcIndex;
+use crate::resource::controllers::ChCtrlEntry;
 use crate::resource::controllers::Controller;
 use crate::resource::controllers::ControllerIndexError;
 use crate::resource::controllers::ControllerListError;
@@ -645,4 +647,52 @@ fn a_ch_ctrl_list_entry_carries_its_title_and_description() {
     assert_eq!(ctrl.description.as_deref(), Some("Opens the *filter*"));
     let untitled = r#"[{"ctrlType":"cc","ctrlIndex":[1]}]"#;
     assert!(decode(Defined::ChCtrlList, untitled).is_err());
+}
+
+fn titled(title: &str, controller: Controller, priority: Option<u8>) -> ActiveControllerMessage {
+    let mut message = ActiveControllerMessage::new(text(title), controller);
+    message.priority = priority.map(|p| Priority::new(p).unwrap());
+    message
+}
+
+/// M2-117 §2.1.1, §3.1.1: a list is written in the order of priority; what a peer sends keeps its
+/// order.
+///
+/// Spec: m2-117/2.1.1#2, m2-117/3.1.1#2
+#[test]
+fn a_built_controller_list_is_in_the_order_of_priority() {
+    let given = [
+        ("none", Controller::PitchBend, None),
+        ("low", Controller::ChannelPressure, Some(4)),
+        ("high", Controller::PolyPressure, Some(1)),
+        ("also high", Controller::PerNotePitchBend, Some(1)),
+    ];
+    let wanted = ["high", "also high", "low", "none"];
+    let all = EntryList::try_from(
+        given
+            .map(|(t, c, p)| AllCtrlEntry {
+                channel: channels::Channel::new(1).unwrap(),
+                ctrl: titled(t, c, p),
+            })
+            .to_vec(),
+    )
+    .unwrap();
+    let titles: Vec<_> = all
+        .as_slice()
+        .iter()
+        .map(|e| e.ctrl.title.as_str())
+        .collect();
+    assert_eq!(titles, wanted);
+    let channel = EntryList::try_from(
+        given
+            .map(|(t, c, p)| ChCtrlEntry::new(titled(t, c, p)))
+            .to_vec(),
+    )
+    .unwrap();
+    let titles: Vec<_> = channel
+        .as_slice()
+        .iter()
+        .map(|e| e.ctrl().title.as_str())
+        .collect();
+    assert_eq!(titles, wanted);
 }

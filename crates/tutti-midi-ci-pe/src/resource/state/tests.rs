@@ -107,7 +107,7 @@ fn stored(len: usize) -> Body {
 }
 
 fn store_with(states: &[(&str, Body)]) -> store::Store {
-    let mut store = store::Store::new();
+    let mut store = crate::testing::empty_store();
     store.declare_states();
     for (id, state) in states {
         let entry = Entry::new(state_id(id), text(id));
@@ -285,13 +285,15 @@ fn the_state_entry_lists_mcoded7_and_octet_stream() {
 fn a_state_is_listed_fetched_and_restored_over_many_chunks() {
     let original = stored(3000);
     let mut store = store_with(&[("buffer", original.clone()), ("system", stored(40))]);
-    store.declare(
-        resource_list::Entry::device_state_builder()
-            .fc_on_get(true)
-            .fc_on_set(true)
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::device_state_builder()
+                .fc_on_get(true)
+                .fc_on_set(true)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     let mut link = Link::new(store, 256);
 
     let made = collected(|out| link.init.list_states(page(), link.now, out));
@@ -479,7 +481,7 @@ fn a_set_of_the_state_list_is_refused() {
 // is refused as not listed.
 #[test]
 fn a_restore_to_a_device_without_state_is_refused_as_not_listed() {
-    let mut link = Link::new(store::Store::new(), 256);
+    let mut link = Link::new(crate::testing::empty_store(), 256);
     let saved = SavedState::new(device(), state_id("buffer"), stored(10));
     let error =
         collected(|out| link.init.restore_state(&saved, &device(), link.now, out)).unwrap_err();
@@ -561,7 +563,7 @@ fn the_store_lists_each_state_it_holds_with_its_size() {
 // M2-111 §3.4: a store that did not declare the states refuses them.
 #[test]
 fn a_store_without_the_states_declared_refuses_one() {
-    let mut store = store::Store::new();
+    let mut store = crate::testing::empty_store();
     let error = store
         .put_state(Entry::new(state_id("buffer"), text("B")), stored(1))
         .unwrap_err();
@@ -659,13 +661,15 @@ impl StateDevice for Device {
 
 fn big_link(device: Option<Box<dyn StateDevice>>) -> Link {
     let mut store = store_with(&[("buffer", stored(3000))]);
-    store.declare(
-        resource_list::Entry::device_state_builder()
-            .fc_on_get(true)
-            .fc_on_set(true)
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::device_state_builder()
+                .fc_on_get(true)
+                .fc_on_set(true)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     Link::with_state_device(store, 256, device)
 }
 

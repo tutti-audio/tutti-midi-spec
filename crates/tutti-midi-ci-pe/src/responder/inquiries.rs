@@ -144,9 +144,16 @@ impl Responder {
             }
             other => other,
         };
-        store
-            .put(target.res_id().cloned(), data)
-            .map_err(|e| refusal(status::Code::InternalDeviceError, e.to_string()))?;
+        store.put(target.res_id().cloned(), data).map_err(|e| {
+            // A value the Resource cannot take is the sender's; the rest are the app's.
+            let status = match e {
+                store::Error::UnknownMode(_) | store::Error::TooFewModes => {
+                    status::Code::BadRequest
+                }
+                _ => status::Code::InternalDeviceError,
+            };
+            refusal(status, e.to_string())
+        })?;
         out.extend([Action::Event(Event::Set {
             peer,
             target: target.clone(),

@@ -467,7 +467,7 @@ m2-103/8.3#2 | both | required | M2-103 §8.3 | na-other-side | standard Resourc
 m2-103/8.3#3 | both | required | M2-103 §8.3 | na-other-side | a Resource spec says which Properties are required and which optional | M2-103 §8.3: rule on the authors of Resource specifications
 m2-103/8.3#4 | responder | required | M2-103 §8.3 | covered | a required Property, including a required string, is never empty |
 m2-103/8.4#1 | responder | permitted | M2-103 §8.4 | covered | manufacturers can design devices with custom Resources |
-m2-103/8.4#2 | responder | required | M2-103 §8.4 | missing | a custom Resource follows the Property Exchange style rules |
+m2-103/8.4#2 | responder | required | M2-103 §8.4 | covered | a custom Resource follows the Property Exchange style rules |
 m2-103/8.4#3 | responder | required | M2-103 §8.4 | covered | custom Resource names carry an X- prefix |
 m2-103/8.5#1 | both | permitted | M2-103 §8.5 | covered | a Resource can require a resId Property |
 m2-103/8.5#2 | responder | permitted | M2-103 §8.5 | covered | a Resource can have several entries, any of which can be returned |
@@ -563,12 +563,12 @@ m2-103/12.2.4#4 | initiator | permitted | M2-103 §12.2.4 | informative | an Ini
 m2-103/13#1 | responder | permitted | M2-103 §13 | covered | a Resource returning an object or array can link to related Resources |
 m2-103/13#2 | both | required | M2-103 §13 | na-other-side | future specifications define the roles of linked Resources | M2-103 §13: rule on the authors of Resource specifications
 m2-103/13#3 | both | required | M2-103 §13 | na-other-side | role definitions come from the MMA/AMEI, a Resource spec or a manufacturer | M2-103 §13: rule on the authors of Resource specifications
-m2-103/13#4 | both | required | M2-103 §13 | missing | a manufacturer-specific role is prefixed with x- | a role name is any text; nothing requires the x- prefix
+m2-103/13#4 | both | required | M2-103 §13 | covered | a manufacturer-specific role is prefixed with x- | CustomRole requires x-; another role is only read from a peer (M2-103 §13)
 m2-103/13#5 | initiator | permitted | M2-103 §13 | informative | an Initiator can show link information to the user | what a user sees (M2-103 §13)
 m2-103/13.1#1 | responder | permitted | M2-103 §13.1 | covered | a Resource can be closely tied to or depend on another |
 m2-103/13.1#2 | responder | permitted | M2-103 §13.1 | covered | a Resource can declare those ties with an optional links Property |
 m2-103/13.1#3 | both | permitted | M2-103 §13.1 | informative | a triggered action can change device state, settings or configuration | what an action does inside the product (M2-103 §13.1)
-m2-103/13.1#4 | responder | recommended | M2-103 §13.1 | missing | a Responder declares only the roles it can process |
+m2-103/13.1#4 | responder | recommended | M2-103 §13.1 | covered | a Responder declares only the roles it can process |
 m2-103/13.1#5 | initiator | required | M2-103 §13.1 | covered | an Initiator uses only roles the Responder declared |
 m2-103/13.1.1#1 | both | permitted | M2-103 §13.1.1 | covered | a simpleAction can trigger its action directly or show a confirmation |
 m2-103/13.1.1#2 | initiator | required | M2-103 §13.1.1 | covered | an activated action sends Set Property Data |
@@ -577,7 +577,7 @@ m2-103/13.1.1#4 | responder | required | M2-103 §13.1.1 | covered | an action R
 m2-103/13.1.1#5 | initiator | required | M2-103 §13.1.1 | covered | an action link whose Resource needs a resId fills it |
 m2-103/13.1.2#1 | responder | permitted | M2-103 §13.1.2 | covered | a Link can offer options for the user to choose from |
 m2-103/13.1.2#2 | responder | required | M2-103 §13.1.2 | covered | a selector Link entry has three parts |
-m2-103/13.1.2#3 | responder | required | M2-103 §13.1.2 | missing | the Action Resource a selectorAction link sends its Set to is a Simple Property Resource |
+m2-103/13.1.2#3 | responder | required | M2-103 §13.1.2 | covered | the Action Resource a selectorAction link sends its Set to is a Simple Property Resource |
 m2-103/13.1.2#4 | initiator | permitted | M2-103 §13.1.2 | covered | the user selects a single option from the list |
 m2-103/13.1.2#5 | responder | required | M2-103 §13.1.2 | covered | the options list is a List Resource |
 m2-103/13.1.2#6 | initiator | required | M2-103 §13.1.2 | covered | a selector Link whose Resource needs a resId fills it |

@@ -49,6 +49,12 @@ pub enum TextError {
         /// The characters that are allowed.
         allowed: &'static str,
     },
+    /// The text lacks a prefix it must start with, or has nothing after it.
+    #[error("the text is not `{prefix}` and a name")]
+    NotPrefixed {
+        /// The prefix.
+        prefix: &'static str,
+    },
     /// The length or content rule that every bounded text shares was broken.
     #[error(transparent)]
     Bounded(#[from] BoundedTextError),

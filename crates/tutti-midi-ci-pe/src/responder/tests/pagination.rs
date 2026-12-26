@@ -102,7 +102,7 @@ fn a_set_with_a_page_is_refused_whether_or_not_the_entry_paginates() {
             .can_paginate(paginates)
             .build()
             .unwrap();
-        store.declare(entry);
+        store.declare(entry).unwrap();
         store.put(None, kept(name)).unwrap();
     }
     let mut link = Link::new(store, 256);

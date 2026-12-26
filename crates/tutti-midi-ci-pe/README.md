@@ -24,7 +24,11 @@ A keyboard reads one setting of a synth and turns it off. The two devices are in
 ```rust
 use tutti_midi_ci_pe::chunk::{BufferLimit, MessageLimit, ReassemblyLimits};
 use tutti_midi_ci_pe::encoding::BodyLimit;
-use tutti_midi_ci_pe::property::Data;
+use tutti_midi_ci_pe::property::{Data, Text};
+use tutti_midi_ci_pe::resource::device_info::Info;
+use tutti_midi_ci_pe::tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+use tutti_midi_ci_pe::tutti_midi1::sysex::ManufacturerId;
+use tutti_midi_ci_pe::tutti_midi1::{U7, U14};
 use tutti_midi_ci_pe::resource::{Defined, resource_list};
 use tutti_midi_ci_pe::tutti_midi_ci::Muid;
 use tutti_midi_ci_pe::tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
@@ -65,8 +69,17 @@ fn talk(
 
 fn main() {
     // The synth has one setting: whether its own keys play its own sounds.
-    let mut store = Store::new();
-    store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap());
+    let text = |t: &str| Text::try_from(t).unwrap();
+    let identity = IdentityReply {
+        manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), U7::MIN, U7::MIN]).unwrap(),
+        family_code: U14::MIN,
+        family_member_code: U14::MIN,
+        software_revision_level: SoftwareRevisionLevel::from([U7::MIN; 4]),
+    };
+    // Every device says what it is, with the ids its MIDI-CI Discovery sends.
+    let device_info = Info::new(identity, text("Acme"), text("Synths"), text("One"), text("1.0"));
+    let mut store = Store::new(device_info);
+    store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap()).unwrap();
     store.put(None, Data::LocalOn(true)).unwrap();
 
     // Each device picked a random address, its MUID.

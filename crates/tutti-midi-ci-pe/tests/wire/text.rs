@@ -2,7 +2,7 @@
 
 use tutti_midi_ci_pe::header;
 use tutti_midi_ci_pe::property;
-use tutti_midi_ci_pe::resource::links::RoleName;
+use tutti_midi_ci_pe::resource::links::CustomRole;
 use tutti_midi_ci_pe::resource::mode_list::ModeId;
 use tutti_midi_ci_pe::resource::state::StateId;
 use tutti_ump::unicode::BoundedTextError;
@@ -23,7 +23,13 @@ fn a_character_bounded_text_counts_characters() {
         assert_eq!(T::try_from("").map(drop), Err(header::TextError::Empty));
     }
     chars::<ModeId>(36);
-    chars::<RoleName>(32);
+    // A manufacturer's role counts its `x-` in the 32 (M2-103 §13).
+    let role = |n: usize| format!("x-{}", "é".repeat(n));
+    assert!(CustomRole::try_from(role(30).as_str()).is_ok());
+    assert_eq!(
+        CustomRole::try_from(role(31).as_str()).map(drop),
+        Err(header::TextError::TooManyChars { max: 32 })
+    );
 }
 
 /// M2-103 §8.3: a required string is not empty, and has no bound.
@@ -86,6 +92,6 @@ fn the_resource_text_types_round_trip_as_text_and_refuse_a_bad_decode() {
     }
     round_trip::<StateId>("fullState", "full state");
     round_trip::<ModeId>("mode é", "");
-    round_trip::<RoleName>("role", "");
+    round_trip::<CustomRole>("x-role", "role");
     round_trip::<property::Text>("title", "");
 }

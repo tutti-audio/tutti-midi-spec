@@ -45,6 +45,17 @@ fn reassembly() -> ReassemblyLimits {
     }
 }
 
+fn device_info() -> tutti_midi_ci_pe::resource::device_info::Info {
+    let text = |t: &str| tutti_midi_ci_pe::property::Text::try_from(t).expect("not empty");
+    tutti_midi_ci_pe::resource::device_info::Info::new(
+        device_identity_one_byte_manufacturer(),
+        text("Acme"),
+        text("Organs"),
+        text("One"),
+        text("1.0"),
+    )
+}
+
 fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
     let t0 = Instant::from_micros(0);
     let mut device = Device::builder(
@@ -80,7 +91,7 @@ fn run_machines(steps: &[(u64, Vec<u8>, bool)]) {
             max_subscriptions: 256,
         },
     );
-    let mut store = store::Store::new();
+    let mut store = store::Store::new(device_info());
     let mut now = t0;
     for (advance, bytes, timeout) in steps {
         now += Duration::from_millis(*advance);

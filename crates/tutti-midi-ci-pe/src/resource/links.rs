@@ -33,15 +33,15 @@ use alloc::string::String;
 
 use tutti_midi_derive::{CheckedText, TextEnum};
 
-/// The name of a Link role this crate has no variant for, 1 to 32 characters (M2-103 Table 64).
+/// A manufacturer's own Link role: `x-` and a name, at most 32 characters (M2-103 §13).
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_midi_ci_pe::resource::links::RoleName;
+/// use tutti_midi_ci_pe::resource::links::CustomRole;
 ///
-/// assert!(RoleName::new("x-preview").is_some());
-/// assert!(RoleName::new("").is_none());
+/// assert!(CustomRole::new("x-preview").is_some());
+/// assert!(CustomRole::new("preview").is_none());
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, CheckedText)]
 #[cfg_attr(
@@ -49,8 +49,50 @@ use tutti_midi_derive::{CheckedText, TextEnum};
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-#[checked_text(error = header::TextError, check = |t| crate::property::chars_between(t, 32))]
-pub struct RoleName(String);
+#[checked_text(error = header::TextError, check = check_custom_role)]
+pub struct CustomRole(String);
+
+fn check_custom_role(text: &str) -> Result<(), header::TextError> {
+    crate::property::chars_between(text, 32)?;
+    match text.strip_prefix("x-") {
+        Some(rest) if !rest.is_empty() => Ok(()),
+        _ => Err(header::TextError::NotPrefixed { prefix: "x-" }),
+    }
+}
+
+/// A role a peer sent that is neither one of this crate's nor a manufacturer's, such as one from a
+/// later version.
+///
+/// Only what is received holds one, so you cannot write a role of your own without `x-`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_midi_ci_pe::header::Json;
+/// use tutti_midi_ci_pe::property::Data;
+/// use tutti_midi_ci_pe::resource::Defined;
+/// use tutti_midi_ci_pe::resource::links::LinkRole;
+///
+/// let text = r#"[{"title":"T","channel":1,"links":[{"resource":"X-A","role":"later"}]}]"#;
+/// let json = Json::try_from(text.as_bytes()).unwrap();
+/// let Ok(Data::ChannelList(list)) = Data::decode(Defined::ChannelList, &json) else {
+///     panic!("a ChannelList");
+/// };
+/// let role = list.as_slice()[0].links[0].role.as_ref();
+/// assert!(matches!(role, Some(LinkRole::Unrecognized(r)) if r.as_str() == "later"));
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct UnrecognizedRole(String);
+
+impl UnrecognizedRole {
+    /// Returns the role's name as it was sent.
+    ///
+    /// See [`UnrecognizedRole`] for an example.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 /// How a Link is used (`role`, M2-103 §13.1, M2-117 §3.4.1).
 #[derive(Clone, Debug, PartialEq)]
@@ -62,8 +104,10 @@ pub enum LinkRole {
     SimpleAction(SimpleAction),
     /// `selectorAction`: a choice from a List Resource that sets another Resource (§13.1.2).
     SelectorAction(SelectorAction),
-    /// Any other role, from a later version or the manufacturer's own `x-` role (§13).
-    Other(RoleName),
+    /// The manufacturer's own role (§13).
+    Custom(CustomRole),
+    /// A role from a peer that this crate does not know.
+    Unrecognized(UnrecognizedRole),
 }
 
 /// Which buttons a confirmation box has (`confirmType`, M2-103 Table 68).
@@ -249,7 +293,8 @@ impl Link {
         match &self.role {
             None => {}
             Some(LinkRole::Cluster) => object.insert("role", "cluster".into()),
-            Some(LinkRole::Other(name)) => object.insert("role", name.as_str().into()),
+            Some(LinkRole::Custom(name)) => object.insert("role", name.as_str().into()),
+            Some(LinkRole::Unrecognized(name)) => object.insert("role", name.as_str().into()),
             Some(LinkRole::SimpleAction(action)) => {
                 object.insert("role", "simpleAction".into());
                 object.insert("propData", action.prop_data.clone());
@@ -303,9 +348,13 @@ impl Link {
                 }
                 Some(LinkRole::SelectorAction(read_selector(&mut f)?))
             }
-            Some(other) => Some(LinkRole::Other(
-                RoleName::try_from(other).map_err(|e| f.invalid("role", e))?,
+            Some(other) if other.starts_with("x-") => Some(LinkRole::Custom(
+                CustomRole::try_from(other).map_err(|e| f.invalid("role", e))?,
             )),
+            Some(other) => {
+                crate::property::chars_between(other, 32).map_err(|e| f.invalid("role", e))?;
+                Some(LinkRole::Unrecognized(UnrecognizedRole(other.to_owned())))
+            }
         };
         Ok(Self {
             resource,

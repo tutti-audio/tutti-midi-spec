@@ -66,6 +66,49 @@ pub struct Info {
 }
 
 impl Info {
+    /// Creates the required Properties, with no serial number and no Links.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_midi_ci_pe::property::Text;
+    /// use tutti_midi_ci_pe::resource::device_info::Info;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    ///
+    /// let text = |t: &str| Text::try_from(t).unwrap();
+    /// let info = Info::new(identity, text("Acme"), text("Organs"), text("One"), text("1.0"));
+    /// assert_eq!(info.identity, identity);
+    /// assert!(info.serial_number.is_none());
+    /// ```
+    #[must_use]
+    pub fn new(
+        identity: IdentityReply,
+        manufacturer: property::Text,
+        family: property::Text,
+        model: property::Text,
+        version: property::Text,
+    ) -> Self {
+        Self {
+            identity,
+            manufacturer,
+            family,
+            model,
+            version,
+            serial_number: None,
+            links: Vec::new(),
+            manufacturer_specific: ManufacturerSpecific::default(),
+        }
+    }
+
     pub(crate) fn to_json(&self) -> header::Json {
         let id = &self.identity;
         let mut o = header::Object::new();

@@ -140,3 +140,17 @@ fn the_smallest_device_meets_the_general_requirements() {
     collected(|out| device.on_message(&invalidate(PEER, ours), now, out));
     assert_ne!(device.muid().get(), ours);
 }
+
+/// M2-105 §3.2: the ids other parts of a device report are those its Discovery sends.
+///
+/// Spec: m2-105/3.2#3
+#[test]
+fn the_identity_of_a_device_is_the_one_its_discovery_sends() {
+    let (device, started, _) = device([OURS]);
+    let Some(message::Message::Management(management::Message::Discovery(discovery))) =
+        started[0].message()
+    else {
+        panic!("a Discovery");
+    };
+    assert_eq!(device.identity(), discovery.data.identity);
+}

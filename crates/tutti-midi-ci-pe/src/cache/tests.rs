@@ -386,10 +386,9 @@ fn a_set_drops_every_page_a_get_kept() {
     assert!(!read(&mut script, 0) && !read(&mut script, 3), "kept");
     let new = inquiry::Set::full(
         target(resource.clone()),
-        property::Data::Other(OtherData::new(
-            custom_name("X-ScoreList"),
-            header::Json::Array(Vec::new()),
-        )),
+        property::Data::Other(
+            OtherData::new(custom_name("X-ScoreList"), header::Json::Array(Vec::new())).unwrap(),
+        ),
     )
     .unwrap();
     let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
@@ -588,10 +587,9 @@ fn a_walk_page_overtaken_by_a_set_is_not_cached() {
     let walk_id = script.last_get_id();
     let new = inquiry::Set::full(
         target(resource.clone()),
-        property::Data::Other(OtherData::new(
-            custom_name("X-ScoreList"),
-            header::Json::Array(Vec::new()),
-        )),
+        property::Data::Other(
+            OtherData::new(custom_name("X-ScoreList"), header::Json::Array(Vec::new())).unwrap(),
+        ),
     )
     .unwrap();
     let (_, actions) = collected(|out| script.init.set(&new, script.now, out)).unwrap();
@@ -647,7 +645,8 @@ fn a_walk_of_a_custom_list_is_answered_from_the_cache() {
     }
     assert_eq!(sent_gets(&script), 2);
     let sent_json = json(r#"[{"n":1,"x":[1.5]},"a",{"n":2},null]"#);
-    let want = property::Data::Other(OtherData::new(custom_name("X-ScoreList"), sent_json));
+    let want =
+        property::Data::Other(OtherData::new(custom_name("X-ScoreList"), sent_json).unwrap());
     assert_eq!(got_data(&script, call), want);
     script.events.clear();
     let (call, actions) =

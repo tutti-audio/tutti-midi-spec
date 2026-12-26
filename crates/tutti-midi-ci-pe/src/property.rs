@@ -20,6 +20,7 @@
 
 use crate::resource;
 use alloc::boxed::Box;
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use core::iter;
@@ -65,6 +66,32 @@ pub(crate) use readers::*;
 pub(crate) use scalars::*;
 pub use text::Text;
 pub(crate) use text::chars_between;
+
+/// A property name that does not follow the Property Exchange style (M2-103 §6.1).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("the property name {name:?} is not camelCase letters and digits")]
+pub struct PropertyStyleError {
+    /// The name.
+    pub name: String,
+}
+
+/// Whether every property name in `json` is camelCase ASCII that is not all digits, or `x-` and
+/// such a name.
+fn check_style(json: &header::Json) -> Result<(), PropertyStyleError> {
+    match json {
+        header::Json::Object(object) => object.iter().try_for_each(|(name, value)| {
+            let bare = name.strip_prefix("x-").unwrap_or(name);
+            let styled = bare.bytes().all(|b| b.is_ascii_alphanumeric())
+                && bare.bytes().any(|b| b.is_ascii_alphabetic());
+            if !styled {
+                return Err(PropertyStyleError { name: name.clone() });
+            }
+            check_style(value)
+        }),
+        header::Json::Array(items) => items.iter().try_for_each(check_style),
+        _ => Ok(()),
+    }
+}
 
 /// The data of a Resource this crate has no Rust type for: JSON, or plain bytes (M2-103 §6.1.5).
 #[derive(Clone, Debug, PartialEq)]
@@ -177,7 +204,13 @@ pub struct OtherData {
 }
 
 impl OtherData {
-    /// Creates the data of `resource` from JSON.
+    /// Creates the data of `resource` from JSON whose property names follow the Property Exchange
+    /// style (M2-103 §6.1, §8.4): camelCase letters and digits, not all digits, or `x-` and such a
+    /// name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PropertyStyleError`] for the first name, at any depth, that does not.
     ///
     /// # Examples
     ///
@@ -188,7 +221,7 @@ impl OtherData {
     /// use tutti_midi_ci_pe::property::{OtherBody, OtherData};
     /// use tutti_midi_ci_pe::resource::Custom;
     ///
-    /// let data = OtherData::new(Custom::new("X-Colour").unwrap(), Json::from("red"));
+    /// let data = OtherData::new(Custom::new("X-Colour").unwrap(), Json::from("red")).unwrap();
     /// assert_eq!(data.resource().as_str(), "X-Colour");
     /// assert_eq!(data.body(), &OtherBody::Json(Json::from("red")));
     /// ```
@@ -203,10 +236,15 @@ impl OtherData {
     ///
     /// let _ = OtherData::new(Defined::LocalOn, Json::Bool(true));
     /// ```
-    #[must_use]
-    pub fn new(resource: impl Into<Other>, json: header::Json) -> Self {
+    pub fn new(resource: impl Into<Other>, json: header::Json) -> Result<Self, PropertyStyleError> {
+        check_style(&json)?;
+        Ok(Self::received(resource.into(), json))
+    }
+
+    /// The data as a peer sent it, whatever its names.
+    pub(crate) fn received(resource: Other, json: header::Json) -> Self {
         Self {
-            resource: resource.into(),
+            resource,
             body: OtherBody::Json(json),
         }
     }
@@ -462,7 +500,7 @@ impl Data {
         match resource.into() {
             resource::Resource::Defined(standard) => Self::decode_standard(standard, json),
             resource::Resource::Other(untyped) => {
-                Ok(Self::Other(OtherData::new(untyped, json.clone())))
+                Ok(Self::Other(OtherData::received(untyped, json.clone())))
             }
         }
     }

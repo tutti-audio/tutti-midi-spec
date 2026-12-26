@@ -4,6 +4,7 @@ use crate::property::InvalidValueError;
 use crate::resource::Defined;
 use crate::resource::links::ConfirmIcon;
 use crate::resource::links::ConfirmType;
+use crate::resource::links::CustomRole;
 use crate::resource::links::LinkRole;
 mod data;
 
@@ -150,7 +151,7 @@ fn another_role_is_kept_by_name() {
         panic!("not ChannelList");
     };
     assert!(
-        matches!(&list.as_slice()[0].links[0].role, Some(LinkRole::Other(n)) if n.as_str() == "x-vendorRole")
+        matches!(&list.as_slice()[0].links[0].role, Some(LinkRole::Custom(n)) if n.as_str() == "x-vendorRole")
     );
     assert!(
         crate::property::Data::decode(Defined::ChannelList, &json(&entry(&"r".repeat(33))))
@@ -225,4 +226,15 @@ fn a_link_res_id_has_only_the_characters_of_a_res_id() {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_')
     );
+}
+
+/// M2-103 §13: a manufacturer's own role starts with `x-`; only what is received holds another.
+///
+/// Spec: m2-103/13#4
+#[test]
+fn a_role_of_ones_own_needs_the_x_prefix() {
+    assert!(CustomRole::new("x-preview").is_some());
+    for bad in ["preview", "x-", "X-preview"] {
+        assert_eq!(CustomRole::new(bad), None, "{bad}");
+    }
 }

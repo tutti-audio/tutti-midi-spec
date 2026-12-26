@@ -48,7 +48,9 @@ impl AllCtrlEntry {
 impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     type Error = ControllerListError;
 
-    /// Creates the list from `entries`.
+    /// Creates the list from `entries`, the most important first (M2-117 §2.1.1).
+    ///
+    /// Entries of the same priority keep the order given, and those with none come last.
     ///
     /// # Errors
     ///
@@ -71,6 +73,8 @@ impl TryFrom<Vec<AllCtrlEntry>> for EntryList<AllCtrlEntry> {
     /// ```
     fn try_from(entries: Vec<AllCtrlEntry>) -> Result<Self, ControllerListError> {
         AllCtrlEntry::check_unique(&entries)?;
+        let mut entries = entries;
+        entries.sort_by_key(|e| e.ctrl.rank());
         Ok(Self::new(entries))
     }
 }

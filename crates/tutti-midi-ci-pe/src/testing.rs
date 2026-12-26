@@ -62,3 +62,8 @@ pub(crate) fn sent_chunk(action: &responder::Action) -> Option<(MessageKind, &Ch
         _ => None,
     }
 }
+
+/// A store with `DeviceInfo` and nothing else.
+pub(crate) fn empty_store() -> Store {
+    Store::new(device_info())
+}

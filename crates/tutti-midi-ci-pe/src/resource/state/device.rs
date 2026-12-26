@@ -142,14 +142,18 @@ impl store::Store {
     /// use tutti_midi_ci_pe::Store;
     /// use tutti_midi_ci_pe::resource::Defined;
     ///
-    /// let mut store = Store::new();
+    /// # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+    /// # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+    /// # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+    /// let mut store = Store::new(device_info);
     /// store.declare_states();
     /// assert!(store.entry(&Defined::State).is_some());
     /// assert!(store.entry(&Defined::StateList).is_some());
     /// ```
     pub fn declare_states(&mut self) {
-        self.declare(resource_list::Entry::state_list());
-        self.declare(resource_list::Entry::device_state());
+        // Neither entry is one `declare` can refuse.
+        self.insert(resource_list::Entry::state_list());
+        self.insert(resource_list::Entry::device_state());
         // An empty list answers a Get before any state is put.
         let _ = self.put(None, property::Data::StateList(EntryList::default()));
     }
@@ -173,7 +177,10 @@ impl store::Store {
     ///
     /// let entry = Entry::new(StateId::FULL_STATE, Text::new("All").unwrap());
     /// let body = Body::octet_stream(vec![1, 2, 3]);
-    /// let mut store = Store::new();
+    /// # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+    /// # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+    /// # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+    /// let mut store = Store::new(device_info);
     /// assert!(store.put_state(entry.clone(), body.clone()).is_err());
     /// store.declare_states();
     /// assert!(store.put_state(entry, body).is_ok());

@@ -105,23 +105,27 @@ pub(crate) fn program_edit() -> property::Data {
 
 /// A device with the Resources the tests use.
 pub(crate) fn store() -> store::Store {
-    let mut store = store::Store::new();
-    store.declare(
-        resource_list::Entry::standard(Defined::DeviceInfo)
-            .build()
-            .unwrap(),
-    );
+    let mut store = crate::testing::empty_store();
+    store
+        .declare(
+            resource_list::Entry::standard(Defined::DeviceInfo)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     store
         .put(None, property::Data::DeviceInfo(device_info()))
         .unwrap();
-    store.declare(
-        resource_list::Entry::standard(Defined::ChannelList)
-            .can_subscribe(true)
-            .fc_on_get(true)
-            .encodings(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7])
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::standard(Defined::ChannelList)
+                .can_subscribe(true)
+                .fc_on_get(true)
+                .encodings(vec![Mutual::Ascii, Mutual::Mcoded7, Mutual::ZlibMcoded7])
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     store
         .put(
             None,
@@ -131,45 +135,53 @@ pub(crate) fn store() -> store::Store {
             ])),
         )
         .unwrap();
-    store.declare(
-        resource_list::Entry::standard(Defined::ProgramList)
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::standard(Defined::ProgramList)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     store
         .put(
             Some(resource_id("general")),
             property::Data::ProgramList(EntryList::new((0..7).map(program).collect())),
         )
         .unwrap();
-    store.declare(
-        resource_list::Entry::standard(Defined::LocalOn)
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::standard(Defined::LocalOn)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     store.put(None, property::Data::LocalOn(false)).unwrap();
-    store.declare(
-        resource_list::Entry::standard(Defined::ChannelMode)
-            .build()
-            .unwrap(),
-    );
+    store
+        .declare(
+            resource_list::Entry::standard(Defined::ChannelMode)
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
     store
         .put(
             None,
             property::Data::ChannelMode(channel_mode::Mode::OmniOffPoly),
         )
         .unwrap();
-    store.declare(
-        custom_entry(
-            "X-ProgramEdit",
-            r#"{"title":"Program Edit","type":"object"}"#,
+    store
+        .declare(
+            custom_entry(
+                "X-ProgramEdit",
+                r#"{"title":"Program Edit","type":"object"}"#,
+            )
+            .can_set(CanSet::Partial)
+            .require_res_id(true)
+            .can_subscribe(true)
+            .build()
+            .unwrap(),
         )
-        .can_set(CanSet::Partial)
-        .require_res_id(true)
-        .can_subscribe(true)
-        .build()
-        .unwrap(),
-    );
+        .unwrap();
     store
         .put(Some(resource_id("abcd")), program_edit())
         .unwrap();
@@ -182,7 +194,7 @@ pub(crate) fn store() -> store::Store {
             .encodings(vec![Mutual::Mcoded7])
             .build()
             .unwrap();
-        store.declare(blob);
+        store.declare(blob).unwrap();
         store.put(None, blob_data(name, &blob_bytes(300))).unwrap();
     }
     store

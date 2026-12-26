@@ -261,7 +261,7 @@ impl Entry {
         Self::bare(Defined::StateList.into())
     }
 
-    fn bare(resource: resource::Resource) -> Self {
+    pub(crate) fn bare(resource: resource::Resource) -> Self {
         let d = resource.defaults();
         Self {
             can_get: d.can_get,

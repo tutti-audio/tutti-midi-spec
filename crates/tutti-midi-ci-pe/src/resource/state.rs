@@ -13,7 +13,10 @@
 //! use tutti_midi_ci_pe::property::Text;
 //! use tutti_midi_ci_pe::resource::state::{Body, Entry, StateId};
 //!
-//! let mut store = Store::new();
+//! # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+//! # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+//! # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+//! let mut store = Store::new(device_info);
 //! store.declare_states();
 //! let entry = Entry::new(StateId::FULL_STATE, Text::new("Everything").unwrap());
 //! store.put_state(entry, Body::octet_stream(vec![1, 2, 3])).unwrap();

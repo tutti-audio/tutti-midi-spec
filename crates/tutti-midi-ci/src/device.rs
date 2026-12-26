@@ -751,6 +751,39 @@ impl<R: FnMut() -> u32> Device<R> {
         self.muid
     }
 
+    /// Returns the identity the device's Discovery and Replies carry (M2-101 §5.5.1).
+    ///
+    /// What says the same elsewhere, such as the `DeviceInfo` Resource of Property Exchange, must
+    /// use it (M2-105 §3.2).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use tutti_midi_ci::device::Device;
+    /// # use tutti_ump::Instant;
+    /// # use tutti_midi1::device_inquiry::{IdentityReply, SoftwareRevisionLevel};
+    /// # use tutti_midi1::sysex::ManufacturerId;
+    /// # use tutti_midi1::{U7, U14};
+    /// # use tutti_midi_ci::discovery::ReceivableMaximumSysExMessageSize;
+    /// # let zero = U7::MIN;
+    /// # let identity = IdentityReply {
+    /// #     manufacturer: ManufacturerId::try_from([U7::new(0x7D).unwrap(), zero, zero]).unwrap(),
+    /// #     family_code: U14::MIN,
+    /// #     family_member_code: U14::MIN,
+    /// #     software_revision_level: SoftwareRevisionLevel::from([zero; 4]),
+    /// # };
+    /// # let size = ReceivableMaximumSysExMessageSize::new(512).unwrap();
+    /// # let builder = Device::builder(identity, size, 8);
+    /// # let mut n = 100;
+    /// # let now = Instant::from_micros(0);
+    /// let device = builder.start(move || { n += 1; n }, now, &mut Vec::new());
+    /// assert_eq!(device.identity(), identity);
+    /// ```
+    #[must_use]
+    pub fn identity(&self) -> IdentityReply {
+        self.own.identity
+    }
+
     /// Sets the Profiles this device offers (M2-101 §7, M2-102 §2.4).
     ///
     /// Peers are told what changed, with Reports pushed into `out`. A new entry is reported Added,

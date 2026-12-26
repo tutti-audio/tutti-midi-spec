@@ -64,8 +64,11 @@
 //! }
 //!
 //! // The synth has one setting: whether its own keys play its own sounds.
-//! let mut store = Store::new();
-//! store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap());
+//! # let device_info = r#"{"manufacturerId":[125,0,0],"familyId":[0,0],"modelId":[0,0],"versionId":[0,0,0,0],"manufacturer":"Acme","family":"Organs","model":"One","version":"1.0"}"#;
+//! # let device_info = tutti_midi_ci_pe::header::Json::try_from(device_info.as_bytes()).unwrap();
+//! # let Ok(tutti_midi_ci_pe::property::Data::DeviceInfo(device_info)) = tutti_midi_ci_pe::property::Data::decode(tutti_midi_ci_pe::resource::Defined::DeviceInfo, &device_info) else { panic!() };
+//! let mut store = Store::new(device_info);
+//! store.declare(resource_list::Entry::standard(Defined::LocalOn).build().unwrap()).unwrap();
 //! store.put(None, Data::LocalOn(true)).unwrap();
 //!
 //! // Each device picked a random address, its MUID.

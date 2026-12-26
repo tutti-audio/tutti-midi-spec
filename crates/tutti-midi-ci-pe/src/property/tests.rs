@@ -7,6 +7,7 @@ use crate::property::InvalidValueError;
 use crate::property::NonJson;
 use crate::property::OtherBody;
 use crate::property::OtherData;
+use crate::property::PropertyStyleError;
 use crate::property::ValueError;
 use crate::resource::Defined;
 use crate::resource::Other;
@@ -83,4 +84,30 @@ fn data_that_is_not_json_is_its_binary_in_place_of_json() {
         (Some(MediaType::OCTET_STREAM), vec![1, 2, 3])
     );
     assert!(Data::LocalOn(true).to_json().is_ok());
+}
+
+/// M2-103 §8.4: the data of a manufacturer's Resource follows the style of Property Exchange
+/// names; what a peer sends is read as it is.
+///
+/// Spec: m2-103/8.4#2
+#[test]
+fn a_custom_resources_data_takes_only_styled_property_names() {
+    let resource = || resource::Custom::new("X-Panel").unwrap();
+    for good in [r#"{"lfoSpeed":1,"x-colour":[{"a1":2}]}"#, "7", r#"["a b"]"#] {
+        assert!(OtherData::new(resource(), json(good)).is_ok(), "{good}");
+    }
+    for (bad, name) in [
+        (r#"{"lfo_speed":1}"#, "lfo_speed"),
+        (r#"{"a":[{"b c":1}]}"#, "b c"),
+        (r#"{"a":{"120":1}}"#, "120"),
+        (r#"{"x-":1}"#, "x-"),
+        (r#"{"\u00e9":1}"#, "é"),
+    ] {
+        assert_eq!(
+            OtherData::new(resource(), json(bad)),
+            Err(PropertyStyleError { name: name.into() }),
+            "{bad}"
+        );
+        assert!(Data::decode(resource(), &json(bad)).is_ok(), "{bad}");
+    }
 }

@@ -17,8 +17,8 @@ use crate::property::NonJson;
 use crate::property::OtherData;
 use crate::resource::Defined;
 use crate::resource::links;
+use crate::resource::links::CustomRole;
 use crate::resource::links::LinkRole;
-use crate::resource::links::RoleName;
 use crate::resource::links::SelectorAction;
 use crate::resource::links::SimpleAction;
 use crate::resource::resource_list;
@@ -116,8 +116,8 @@ fn an_action_is_made_only_of_the_role_the_link_declares() {
     let undeclared = [
         other(None),
         other(Some(LinkRole::Cluster)),
-        other(Some(LinkRole::Other(
-            RoleName::try_from("x-vendorRole").unwrap(),
+        other(Some(LinkRole::Custom(
+            CustomRole::try_from("x-vendorRole").unwrap(),
         ))),
     ];
     for link in undeclared.iter().chain([&selector]) {

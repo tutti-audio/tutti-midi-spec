@@ -388,6 +388,11 @@ pub struct ActiveControllerMessage {
 }
 
 impl ActiveControllerMessage {
+    /// Where it sorts in a list: priority 1 to 5, then none.
+    pub(crate) fn rank(&self) -> u8 {
+        self.priority.map_or(u8::MAX, Priority::get)
+    }
+
     /// Creates a controller with only what the spec requires.
     ///
     /// It sends and recognizes absolute values over the whole range.

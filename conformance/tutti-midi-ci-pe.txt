@@ -7,13 +7,13 @@ m2-105/1.4.1#3 | both | permitted | M2-105 §1.4.1 | informative | glossary: a P
 m2-105/1.4.1#4 | both | permitted | M2-105 §1.4.1 | informative | glossary: Property Exchange lets one device read another's properties, definition only | glossary definition, no requirement (M2-105 §1.4.1)
 m2-105/1.4.1#5 | both | permitted | M2-105 §1.4.1 | informative | glossary: a Transaction can have several replies, definition only | glossary definition, no requirement (M2-105 §1.4.1)
 m2-105/1.4.1#6 | both | permitted | M2-105 §1.4.1 | informative | glossary: a Transaction can be a longer exchange of inquiries and replies, definition only | glossary definition, no requirement (M2-105 §1.4.1)
-m2-105/2#1 | responder | required | M2-105 §2, §3 | missing | every Property Exchange device implements the DeviceInfo Resource |
+m2-105/2#1 | responder | required | M2-105 §2, §3 | covered | every Property Exchange device implements the DeviceInfo Resource |
 m2-105/2#2 | responder | recommended | M2-105 §2 | na-app | every Property Exchange device implements the ChannelList Resource | the app declares ChannelList and puts its channels, which only it knows: Store::declare and put (M2-105 §2)
-m2-105/2#3 | responder | required | M2-105 §2, §5 | missing | a device with manufacturer Resources whose schema is a midi+jsonschema reference implements the JSONSchema Resource |
+m2-105/2#3 | responder | required | M2-105 §2, §5 | covered | a device with manufacturer Resources whose schema is a midi+jsonschema reference implements the JSONSchema Resource |
 m2-105/3.1#1 | initiator | permitted | M2-105 §3.1 | covered | an Initiator can read DeviceInfo with a Get |
 m2-105/3.2#1 | responder | required | M2-105 §3.2 | covered | a Responder with DeviceInfo answers a Get with an object as the Property Data |
 m2-105/3.2#2 | responder | permitted | M2-105 §3.2 | covered | a device can report a unique serial number |
-m2-105/3.2#3 | responder | required | M2-105 §3.2 | missing | the family, model and version ids of DeviceInfo equal the fields of the Discovery message |
+m2-105/3.2#3 | responder | required | M2-105 §3.2 | covered | the family, model and version ids of DeviceInfo equal the fields of the Discovery message | Store::new takes the DeviceInfo and Device::identity gives the ids its Discovery sends (M2-105 §3.2)
 m2-105/4.1#1 | responder | recommended | M2-105 §4.1 | na-app | a ChannelList the user can edit on the device is subscribable | only the app knows that its user can edit the list; Entry can_subscribe declares it (M2-105 §4.1)
 m2-105/4.2#1 | initiator | permitted | M2-105 §4.2 | covered | an Initiator can read ChannelList with a Get |
 m2-105/4.3#1 | responder | required | M2-105 §4.3 | covered | a Responder with ChannelList answers a Get with its list as the Property Data |
@@ -32,11 +32,11 @@ m2-105/4.5.2#1 | initiator | permitted | M2-105 §4.5.2 | informative | an Initi
 m2-105/5.1#1 | initiator | permitted | M2-105 §5.1 | informative | an Initiator can read JSONSchema with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-105 §5.1)
 m2-106/1.1#1 | responder | recommended | M2-106 §1.1, §2.1 | na-app | a device with Modes supports the ModeList and CurrentMode Resources | only the app knows its product has Modes; the ModeList and CurrentMode types exist (M2-106 §1.1)
 m2-106/1.3#1 | both | permitted | M2-106 §1.3 | informative | glossary: Property Exchange lets one device read another's properties, definition only | glossary definition, no requirement (M2-106 §1.3)
-m2-106/2.1#2 | responder | recommended | M2-106 §2.1 | missing | a device with one Mode does not support ModeList |
-m2-106/2.1#3 | responder | required | M2-106 §2.1, §3.1 | missing | a device with ModeList implements CurrentMode |
+m2-106/2.1#2 | responder | recommended | M2-106 §2.1 | covered | a device with one Mode does not support ModeList |
+m2-106/2.1#3 | responder | required | M2-106 §2.1, §3.1 | covered | a device with ModeList implements CurrentMode |
 m2-106/2.2#1 | initiator | permitted | M2-106 §2.2 | informative | an Initiator can read ModeList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-106 §2.2)
 m2-106/2.2#2 | responder | required | M2-106 §2.2 | missing | a Responder with ModeList answers a Get with an array of objects |
-m2-106/3.1#2 | responder | recommended | M2-106 §3.1 | missing | a device with one Mode does not support CurrentMode |
+m2-106/3.1#2 | responder | recommended | M2-106 §3.1 | covered | a device with one Mode does not support CurrentMode |
 m2-106/3.2#1 | initiator | permitted | M2-106 §3.2 | informative | an Initiator can read CurrentMode with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-106 §3.2)
 m2-106/3.3#1 | initiator | permitted | M2-106 §3.3 | informative | an Initiator can change the Mode with a Set of CurrentMode | permission to use the common Set; only a doc example of inquiry::Set builds a Set of CurrentMode, no test sends one (M2-106 §3.3)
 m2-107/1.1#1 | responder | recommended | M2-107 §1.1 | na-app | a device whose Programs are chosen by Bank Select and Program Change supports ProgramList | whether the product chooses Programs that way is the app's knowledge; the ProgramList type exists (M2-107 §1.1)
@@ -104,7 +104,7 @@ m2-117/1.4.1#5 | both | permitted | M2-117 §1.4.1 | informative | glossary: a T
 m2-117/1.4.1#6 | both | permitted | M2-117 §1.4.1 | informative | glossary: a Transaction can be a longer exchange of inquiries and replies, definition only | glossary definition, no requirement (M2-117 §1.4.1)
 m2-117/2.1#1 | initiator | permitted | M2-117 §2.1 | informative | an Initiator can read AllCtrlList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-117 §2.1)
 m2-117/2.1.1#1 | responder | permitted | M2-117 §2.1.1 | covered | an AllCtrlList entry can carry a priority |
-m2-117/2.1.1#2 | responder | recommended | M2-117 §2.1.1 | missing | AllCtrlList entries are listed in priority order |
+m2-117/2.1.1#2 | responder | recommended | M2-117 §2.1.1 | covered | AllCtrlList entries are listed in priority order |
 m2-117/2.1.1#3 | responder | required | M2-117 §2.1.1 | covered | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/2.1.1#4 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's title can be shown to the user |
 m2-117/2.1.1#5 | initiator | permitted | M2-117 §2.1.1 | covered | an entry's description can be shown to the user |
@@ -133,7 +133,7 @@ m2-117/2.1.3#2 | responder | permitted | M2-117 §2.1.3 | covered | a type, inde
 m2-117/2.3#1 | initiator | recommended | M2-117 §2.3 | covered | an Initiator matches incoming messages to AllCtrlList entries by type, index and channel |
 m2-117/3.1#1 | initiator | permitted | M2-117 §3.1 | informative | an Initiator can read ChCtrlList with a Get | permission to use the common Get; no test sends a Get of this Resource, its data is only decoded (M2-117 §3.1)
 m2-117/3.1.1#1 | responder | permitted | M2-117 §3.1.1 | informative | a ChCtrlList entry can carry a priority | permission; priority is read by the code shared with AllCtrlList, but no test reads it from a ChCtrlList (M2-117 §3.1.1)
-m2-117/3.1.1#2 | responder | recommended | M2-117 §3.1.1 | missing | ChCtrlList entries are listed in priority order |
+m2-117/3.1.1#2 | responder | recommended | M2-117 §3.1.1 | covered | ChCtrlList entries are listed in priority order |
 m2-117/3.1.1#3 | responder | required | M2-117 §3.1.1 | missing | an Active Controller Message is listed once, unless its transmit and recognize entries differ |
 m2-117/3.1.1#4 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's title can be shown to the user |
 m2-117/3.1.1#5 | initiator | permitted | M2-117 §3.1.1 | covered | an entry's description can be shown to the user |

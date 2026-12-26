@@ -393,7 +393,7 @@ fn set_replaces_the_data_and_get_reads_it_back() {
 /// A device with the five Simple Resources of M2-108, M2-109 and M2-112 holding the
 /// values their specs' Get examples reply with.
 fn simple_resources_store() -> store::Store {
-    let mut store = store::Store::new();
+    let mut store = crate::testing::empty_store();
     let channel = |n| tutti_midi1::MidiChannel::new(n).unwrap();
     for (resource, data) in [
         (
@@ -411,7 +411,9 @@ fn simple_resources_store() -> store::Store {
         (Defined::LocalOn, property::Data::LocalOn(false)),
         (Defined::ExternalSync, property::Data::ExternalSync(false)),
     ] {
-        store.declare(resource_list::Entry::standard(resource).build().unwrap());
+        store
+            .declare(resource_list::Entry::standard(resource).build().unwrap())
+            .unwrap();
         store.put(None, data).unwrap();
     }
     store
@@ -505,6 +507,7 @@ fn the_resource_list_reply_declares_external_sync() {
     assert_eq!(
         names,
         [
+            "DeviceInfo",
             "ChannelMode",
             "BasicChannelRx",
             "BasicChannelTx",
@@ -527,7 +530,7 @@ fn a_resource_that_sets_can_get_false_refuses_a_get() {
         .encodings(vec![Mutual::Mcoded7])
         .build()
         .unwrap();
-    raw.store.declare(entry);
+    raw.store.declare(entry).unwrap();
     let list = resource_list_on_the_wire(&mut raw);
     let listed = list
         .as_slice()
