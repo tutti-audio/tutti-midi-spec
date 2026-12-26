@@ -140,7 +140,7 @@ fn seen(packets: impl Iterator<Item = Ump>) -> Seen {
 /// framing is the one every message of type 0xD uses: each text kind of both
 /// status banks, at either address, is a Start, a Continue and an End, and its
 /// packets say the kind and the address they were written with.
-/// Spec: m2-104/7.5#1
+/// Spec: m2-104/7.5#1, m2-104/7.5.1#1
 #[test]
 fn every_text_kind_is_framed_alike_at_a_channel_or_the_group() {
     use MetadataStatus as M;
@@ -254,7 +254,7 @@ fn project_and_clip_names_are_addressed_to_the_group() {
 /// M2-104 section 7.5.9.1, Multiple Entities/Names: entries in one message
 /// are separated by a comma, as in the specification's own example "John
 /// Lennon, Paul McCartney"; an entry holding a comma would read as two.
-/// Spec: m2-104/7.5.9.1#5
+/// Spec: m2-104/7.5.9.1#5, m2-104/7.5.9.1#4
 #[test]
 fn several_entities_in_one_text_are_separated_by_commas() {
     let list = |entries: &[&str]| {

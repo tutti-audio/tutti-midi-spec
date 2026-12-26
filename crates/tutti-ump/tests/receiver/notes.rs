@@ -45,6 +45,7 @@ fn a_note_on_at_velocity_zero_starts_a_note() {
 
 /// M2-104 section 7.4.15.3: an Attribute Pitch 7.9 is the pitch of its note, which goes with
 /// the note's start, and the Note Number is an index.
+/// Spec: m2-104/7.4.15.3#2
 #[test]
 fn an_attribute_pitch_is_the_notes_pitch() {
     let mut rig = Rig::new(POLY);

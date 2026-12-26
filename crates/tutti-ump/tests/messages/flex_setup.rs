@@ -18,7 +18,8 @@ fn setup(flex: Data) -> Ump {
 
 /// The three setup messages as written carry Format 0 and Address 1, and are
 /// addressed to a Group, so they ignore the Channel field.
-/// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4
+/// Spec: m2-104/7.5.3#5, m2-104/7.5.3#6, m2-104/7.5.4#4, m2-104/7.5.4#5, m2-104/7.5.5#3, m2-104/7.5.5#4,
+/// m2-104/7.5#2, m2-104/7.5.5#2
 #[test]
 fn setup_messages_are_complete_and_group_addressed() {
     let tempo = setup(Data::Setup(Setup::SetTempo(SetTempo::new(0x0262_5A00))));

@@ -273,7 +273,7 @@ fn a_reset_resets_the_note_and_defaults_the_next() {
 
 /// M2-104 section 7.4.13: the sensitivity is one channel's. Half the wheel
 /// is half of that channel's range.
-/// Spec: m2-104/rx/per-note-bend-sensitivity
+/// Spec: m2-104/rx/per-note-bend-sensitivity, m2-104/7.4.13.1#1
 #[test]
 fn the_bend_sensitivity_is_one_channels() {
     let mut s = state();
@@ -691,7 +691,7 @@ fn a_per_note_bend_is_an_offset_from_the_tuned_pitch() {
 /// M2-104 section 7.4.15: a Pitch 7.25 overrides the tuning, so a later tuning moves
 /// nothing; a note with no bend follows its own tuning with no event.
 ///
-/// Spec: m2-104/rx/pitch-precedence
+/// Spec: m2-104/rx/pitch-precedence, m2-104/7.4.15.2#1
 #[test]
 fn a_told_pitch_overrides_the_tuning_and_an_unbent_note_needs_no_event() {
     let mut s = state();

@@ -314,6 +314,7 @@ proptest! {
     /// The packet readers `words`, `group`, `address` and `channel` agree with M2-104
     /// Table 4 (the size, and the Group and Channel nibbles of the types that carry them) on every
     /// packet, and with `decode` on every packet that decodes.
+    /// Spec: m2-104/7.6.1#1
     #[test]
     fn the_packet_readers_agree_with_the_table_and_with_decode(
         w in raw_or_shaped_words(),

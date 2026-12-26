@@ -468,7 +468,7 @@ fn the_extremes_and_the_centre_keep_their_places() {
 
 /// Section 3.4 stated bit by bit: the result is the source's top bits, so the
 /// value is exact on the multiple of the step and constant over the step.
-/// Spec: m2-115/2.2#2
+/// Spec: m2-115/2.2#2, m2-115/2.2#1, m2-115/2.3#2
 #[test]
 fn the_top_bits_are_kept() {
     for v in 0..=127u32 {
@@ -495,6 +495,7 @@ fn the_top_bits_are_kept() {
     }
 }
 
+/// Spec: m2-115/2#1
 #[test]
 fn to_midi2_then_to_midi1_returns_every_seven_bit_value() {
     for v in 0..=127u8 {

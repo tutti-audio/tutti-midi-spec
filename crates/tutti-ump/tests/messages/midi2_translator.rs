@@ -296,7 +296,7 @@ fn rpn_and_nrpn_keep_their_own_numbers() {
 /// shall use Zero-Extension Scaling on all Registered Controller (RPN) Messages
 /// where the index (RPN LSB) is 0-31". MSB 127, LSB 127 is 0x3FFF, which
 /// zero-extended is `0x3FFF << 18` (0xFFFC_0000), not the scaled 0xFFFF_FFFF.
-/// Spec: m2-115/4.1#1, m2-115/4.3#1, m2-115/4#1
+/// Spec: m2-115/4.1#1, m2-115/4.3#1, m2-115/4#1, m2-104/d.1#1
 #[test]
 fn registered_controllers_0_to_31_are_zero_extended_in_every_bank() {
     for (bank, index) in [(0, 0), (0, 1), (0, 6), (0, 31), (1, 0), (1, 31), (127, 7)] {
@@ -1483,7 +1483,7 @@ fn the_null_function_and_the_data_entry_after_it_translate_to_nothing() {
 /// MIDI 1.0 System Reset returns a device to its power-up condition, where no parameter is
 /// selected and no bank or velocity prefix has arrived. On every channel of its Group, what
 /// follows it takes nothing from before it; another Group keeps what it had.
-/// Spec: m1/rx/system-reset-parameters
+/// Spec: m1/rx/system-reset-parameters, m2-104/2.1.2#4
 #[test]
 fn system_reset_forgets_its_groups_selection_data_entry_bank_and_prefix() {
     let on = |group: u8, channel: u8| Address {

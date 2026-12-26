@@ -409,7 +409,7 @@ fn note(on: bool, velocity: u16) -> Message {
 /// **D.1.5: near-zero data translates to 1 and near-maximum to maximum - 1**,
 /// and the minimum and maximum themselves stay (the default shift sends
 /// 0x0000_0001 to 0 and 0xFFFF_FFFE to 127, D.1.4's `value >> 25`).
-/// Spec: m2-104/d.1.5#1
+/// Spec: m2-104/d.1.5#1, m2-104/d#2
 #[test]
 fn avoided_extremes_move_near_values_off_the_minimum_and_maximum() {
     let default = Translation::Default;

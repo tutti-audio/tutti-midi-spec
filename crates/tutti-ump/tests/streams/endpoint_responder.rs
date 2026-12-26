@@ -194,7 +194,7 @@ fn name_endpoint(name: &str) -> Endpoint {
 /// than 15 bytes) (Form = 0x0) or comprised of one Start UMP (Form = 0x1), up to five optional
 /// Continue UMPs (Form = 0x2) and an End UMP (Form = 0x3). If the name ends in the middle of a UMP,
 /// then the remaining data bytes shall be set to 0x00." (7.1.4) A packet holds 14 bytes.
-/// Spec: m2-104/7.1.4#3, m2-104/7.1.4#4
+/// Spec: m2-104/7.1.4#3, m2-104/7.1.4#4, m2-104/7.1.4#2
 #[test]
 fn an_endpoint_name_is_complete_or_start_continue_end() {
     let name = |bytes: usize| "n".repeat(bytes);
@@ -232,7 +232,7 @@ fn an_endpoint_name_is_complete_or_start_continue_end() {
 /// "Product Instance Id shall not be any longer than 42 bytes in size, either in a Complete message
 /// (if less than 15 bytes) (Form = 0x0) or comprised of a Start message (Form = 0x1), a single
 /// Continue message (Form = 0x2) if needed, and an End message (Form = 0x3)." (7.1.5)
-/// Spec: m2-104/7.1.5#4
+/// Spec: m2-104/7.1.5#4, m2-104/7.1.5#5
 #[test]
 fn a_product_instance_id_is_complete_or_start_continue_end() {
     let id = "7".repeat(42);
@@ -310,7 +310,7 @@ fn a_part_the_endpoint_does_not_declare_is_not_sent() {
 /// version, the Device shall only process the fields, values, and bits defined in the received
 /// version of UMP." (7.1.1) UMP 1.0 defines no Stream message, so a Discovery of 1.0 or 0.0 is
 /// not answered.
-/// Spec: m2-104/7.1.1#3
+/// Spec: m2-104/7.1.1#3, m2-104/5#1, m2-104/7.1.1#4
 #[test]
 fn an_endpoint_discovery_of_a_lower_version_is_not_answered() {
     let mut endpoint = fixture();
@@ -480,7 +480,7 @@ fn a_block_info_carries_every_field_of_the_block() {
 
 /// "If the Function Block Discovery message has the Function Block Number field set to 0xFF, then
 /// the reply shall be one Function Block Info Notification message per Function Block." (7.1.8)
-/// Spec: m2-104/7.1.8#1, m2-104/7.1.8#2
+/// Spec: m2-104/7.1.8#1, m2-104/7.1.8#2, m2-104/1.4#1, m2-104/6.1#1, m2-104/6.1.1#3
 #[test]
 fn a_discovery_of_all_blocks_answers_one_info_per_block_in_number_order() {
     let mut endpoint = fixture();
@@ -619,7 +619,7 @@ fn an_endpoint_with_no_blocks_answers_no_block_discovery() {
 /// then the UMP Endpoint shall not have any inactive Function Blocks and all Function Blocks shall
 /// have this bit set to high." (7.1.8) A static Endpoint's Infos carry the active bit, and one with
 /// an inactive block is not built.
-/// Spec: m2-104/7.1.8#4
+/// Spec: m2-104/7.1.8#4, m2-104/7.1.8#5
 #[test]
 fn a_static_endpoint_has_only_active_blocks() {
     let mut builder = Endpoint::builder(capabilities(), Protocol::Midi1).static_function_blocks();
@@ -646,7 +646,7 @@ fn a_static_endpoint_has_only_active_blocks() {
 }
 
 /// "A UMP Endpoint may declare up to 32 Function Blocks." (6.1.1) The 33rd is refused.
-/// Spec: m2-104/6.1.1#2
+/// Spec: m2-104/6.1.1#2, m2-104/6.1.1#5, m2-104/6.1.1#6, m2-104/6.2.1.2#2, m2-104/6.2.2#1
 #[test]
 fn a_33rd_block_is_refused() {
     let block = blocks()[0];
@@ -664,7 +664,7 @@ fn a_33rd_block_is_refused() {
 /// "If this is a MIDI 1.0 Port, then Number of Groups Spanned shall be 1." (7.1.8) A MIDI 1.0 Port
 /// is built over one Group; the Groups of a range stop at Group 16 ("0x0 to 0xF", "1 (0x01) to 16
 /// (0x10)").
-/// Spec: m2-104/7.1.8#6
+/// Spec: m2-104/7.1.8#6, m2-104/6.2#1, m2-104/6.2#2
 #[test]
 fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
     let port = function_block::Builder::midi1_port(
@@ -684,7 +684,7 @@ fn a_port_spans_one_group_and_a_range_ends_at_group_16() {
 /// "a Function Block which declares that Direction is 'Output, transmits MIDI Messages only' shall
 /// not set the User Interface Hint field to declare that 'Function Block is primarily a
 /// Receiver'." (7.1.8) The Input block's Sender is its conflict too.
-/// Spec: m2-104/7.1.8#13
+/// Spec: m2-104/7.1.8#13, m2-104/7.1.8#7, m2-104/7.1.8#8
 #[test]
 fn a_ui_hint_that_conflicts_with_the_direction_is_refused() {
     let output = function_block::Builder::new(function_block::Direction::Output, range(0, 1));
@@ -1023,7 +1023,7 @@ fn an_active_change_notifies_the_configuration() {
 
 /// "may send a Device Identity Notification at any time" (7.1.3), "an Endpoint Name Notification
 /// message at any time" (7.1.4): a new identity, name or instance id is notified.
-/// Spec: m2-104/7.1.3#1, m2-104/7.1.4#1
+/// Spec: m2-104/7.1.3#1, m2-104/7.1.4#1, m2-104/7.1.5#3
 #[test]
 fn a_new_identity_name_or_instance_id_is_notified() {
     let mut endpoint = fixture();
@@ -1058,7 +1058,7 @@ fn a_new_identity_name_or_instance_id_is_notified() {
 /// Notification message has not declared that its Function Blocks are static" (7.1.9): the Info
 /// follows a property change, the Name a name change, neither follows an equal block. The number of
 /// blocks never changes (7.1.2), but a block "may change" its active state.
-/// Spec: m2-104/7.1.2#4, m2-104/7.1.2#5
+/// Spec: m2-104/7.1.2#4, m2-104/7.1.2#5, m2-104/7.1.8#3, m2-104/7.1.9#3
 #[test]
 fn a_dynamic_endpoints_block_change_notifies_info_and_name() {
     let mut endpoint = fixture();

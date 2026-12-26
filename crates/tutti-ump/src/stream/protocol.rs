@@ -117,6 +117,8 @@ mod tests {
     /// Every type nibble against both Protocols (M2-104 sections 3.2.1 and 3.3.1): MIDI 1.0 may use
     /// `0x0` to `0x3`, `0x5`, `0xD` and `0xF`, not `0x4`; MIDI 2.0 may use `0x0`, `0x1`, `0x3`,
     /// `0x4`, `0x5`, `0xD` and `0xF`, not `0x2`; a reserved type is allowed to neither.
+    /// Spec: m2-104/3.2#2, m2-104/3.2#3, m2-104/3.2.1.2#1, m2-104/3.3#1, m2-104/3.3.1#1,
+    /// m2-104/3.3.1#2, m2-104/7.4#1
     #[test]
     fn each_protocol_allows_its_own_message_types() {
         for nibble in 0..=0xFu32 {

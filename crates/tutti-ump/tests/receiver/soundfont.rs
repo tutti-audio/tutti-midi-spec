@@ -159,6 +159,7 @@ fn a_reset_receiver_has_no_selection_and_no_offsets() {
 
 /// M2-104 sections 7.4.7 and 7.4.8: the same generators by MIDI 2.0's Assignable Controllers,
 /// absolute and relative, and a chase tells a successor each.
+/// Spec: m2-104/rx/relative-assignable
 #[test]
 fn an_assignable_controller_of_bank_120_moves_its_generator_and_is_chased() {
     let nrpn = Nrpn::new(U7::new(120).unwrap(), U7::new(8).unwrap());
